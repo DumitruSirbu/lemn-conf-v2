@@ -52,7 +52,7 @@ session or a runaway script, and the owner kept those four.
 | Share writes | 60 / h / block (`:80`) | ADR 0156 | Exempt |
 | Reads and pages | 600 / h / block (`:84`); pages counted in the interceptor (`proxy.ts:156-170`) | ADR 0156 | Exempt (the interceptor: decision 4) |
 | Network-block reads judged **before** admission on staff routes (`staff-kitchens.ts:211`, `staff-audit-log.ts:59`, `price-dashboard-service.ts:282`, `staff-changed-count.ts:36-39`; changed-count 3,600 / h, `:102`) | — | ADR 0156, 0178 | Kept for everyone else (visitors and clients reach them before they are refused); skipped for an exempt session |
-| Preset reads | 1,200 / h / block (`:94`) | ADR 0167 *Outcomes* item 7 | Exempt |
+| Preset reads | 1,200 / h / block (`:94`) | ADR 0167 *Outcomes* item 7 | ~~Exempt~~ **Kept for staff too** (owner, 2026-11-15) |
 | Profile; export (if its gate admits staff) | per account (`:185`, `:191`) | ADR 0172 D5 family | Exempt |
 | **Preset creations** | 100 / day, everyone (`:113-121`) | ADR 0167 *Outcomes* item 8 | **Kept for staff** (T-1) |
 | **Audit page** | 300 / h / account (`:207-214`) | ADR 0173 | **Kept for staff** (T-1) |
@@ -168,13 +168,13 @@ member's own work on rows that are already audited. None guards a quota that cus
   longer applies to staff, and revoked links are kept by design (migration `0006`), so looping issue/revoke on a design
   that session holds a credential for grows `design_share_links` (Neon storage, backup chain) and churns that design's
   row lock. No other account's links are reachable. Pruning old revoked rows is a later owner call.
-- **Public preset reads are unlimited for a staff session** [W7c security review]. `GET /api/presets` and
-  `GET /api/presets/{id}/image` skip their limiter for exempt sessions (owner T-1), so decision 5's staff image (6,000/h)
-  and list (300/h) caps bound only the staff routes - i.e. only hidden presets. A stolen staff session or runaway
-  script can loop the public image route (up to 512 KiB per read, a changing query defeats the 60 s cache) for
-  unbounded egress and database load shared with customers. Likewise a loop of pre-cap refusals on
-  `POST /api/designs/{id}/preset` costs a session read, an exemption lookup and a stored-design load each time. Named,
-  not mitigated; limiting public preset reads for staff again would be an owner call.
+- **Public preset reads: superseded by an owner ruling, 2026-11-15.** The W7c security review found that exempting
+  `GET /api/presets` and `GET /api/presets/{id}/image` left decision 5's staff caps bounding only hidden presets. The
+  owner ruled: "staff get the normal customer limit on the public preset list and pictures" - those two routes keep
+  `refusalOfPresetReadLimit` for every caller; staff work goes through the staff routes and their own caps.
+- **A loop of pre-cap refusals on `POST /api/designs/{id}/preset`** (stale revision, refused candidate, oversized design,
+  invalid body) costs a session read, an exemption lookup and a stored-design load each time and spends no cap. Named,
+  not mitigated.
 - **The exemption's session read runs on every request that carries a well-formed session cookie** [sec F6]. That
   includes forged and refused cookies, and reads as well as writes. The shape check (`session-cookie.ts:22`) filters
   malformed values, not attackers. Each such request costs one indexed lookup within the deadline. If the driver does

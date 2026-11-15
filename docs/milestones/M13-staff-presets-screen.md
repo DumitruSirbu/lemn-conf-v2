@@ -75,6 +75,13 @@ ADR 0187 (limits).
 | T-5 | **A preset from a customer's kitchen:** "It's not the worst idea to use the existing customers' kitchens and make from them a preset. I think this can be an interesting option." | Optional final waves W8a–W8b, blocking nothing: "Salvează ca preset" from the staff kitchen page, administrator-only (`preset.create`). No customer data may reach the preset |
 | Acceptance | ADRs 0186 and 0187 accepted by the owner, conditional on the security-read fixes | Applied here (§12); W0 re-checks them |
 
+### Fifth set (2026-11-15, relayed by the coordinator)
+
+| # | Ruling | Effect on this plan |
+| --- | --- | --- |
+| F5-1 | **The staff card shows the same generated name as Step 1** ("{form}, {walls} mm, {finish}") | The finish is not a `presets` column and the list may not read `design_document` (F7). `0032` (W5a) also adds a nullable finish fact for the generated name, set on every save and update (W5a/W5e and the existing create route); the staff list selects it and the wire carries it. Presets saved before `0032` show the name without the finish until their next save or edit. W2a's wire gains it in W5b |
+| F5-2 | **Staff get the normal customer limit on the public preset list and pictures** (supersedes W7c's exemption of those two routes; ADR 0187 table and residuals updated) | W7c reverts those two routes to `refusalOfPresetReadLimit`; the preset save route keeps its exemption and the creation cap |
+
 ### Fourth ruling (2026-11-15, relayed by the coordinator)
 
 | # | Ruling | Effect on this plan |
