@@ -5,12 +5,18 @@ import { MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS } from "../src/staff-audit-store.
 import {
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
+  editedEntryOf,
   judgeVisibilityRequest,
   orderAfterMove,
   planMove,
+  planReplacement,
   visibilityEntryOf,
 } from "../src/staff-preset-store.js";
-import type { MovePresetRequest } from "../src/staff-preset-store.js";
+import type {
+  MovePresetRequest,
+  ReplacePresetContentRequest,
+} from "../src/staff-preset-store.js";
+import { designInRoomOf } from "./support/staff-preset-fixtures.js";
 
 const SESSION = {
   sessionTokenHash: "a".repeat(64),
@@ -243,5 +249,115 @@ describe("judgeVisibilityRequest and visibilityEntryOf", () => {
         }),
       ),
     ).toBe("PRESET_ID_NOT_WELL_FORMED");
+  });
+});
+
+describe("planReplacement", () => {
+  function aReplacement(
+    overrides: Partial<ReplacePresetContentRequest> = {},
+  ): ReplacePresetContentRequest {
+    return {
+      session: SESSION,
+      presetId: idOf(1),
+      expectedRevision: 1,
+      design: designInRoomOf("U"),
+      typedName: "Mea",
+      thumbnail: Uint8Array.of(1, 2, 255),
+      thumbnailType: "image/png",
+      ...overrides,
+    };
+  }
+
+  it("takes the room the update must find from the design's own room, a wall the shape lacks being absent", () => {
+    expect(planReplacement(aReplacement()).room).toEqual({
+      shape: "U",
+      walls: { aMm: 3200, bMm: 2400, cMm: 2800 },
+      heightMm: 2600,
+    });
+    expect(
+      planReplacement(aReplacement({ design: designInRoomOf("linear") })).room,
+    ).toEqual({ shape: "linear", walls: { aMm: 3200 }, heightMm: 2600 });
+  });
+
+  it("takes the finish from the design, as the generated name would, and the image as hex", () => {
+    const plan = planReplacement(aReplacement());
+
+    expect(JSON.parse(plan.finishJson ?? "null")).toEqual({
+      kind: "palette-entry",
+      entryId: "pal.alb",
+    });
+    expect(plan.thumbnailHex).toBe("0102ff");
+    expect(plan.documentJson).toBe(JSON.stringify(designInRoomOf("U")));
+  });
+
+  it("plans an absent typed name as null, which is a cleared name and not the old one kept", () => {
+    const nameless: ReplacePresetContentRequest = {
+      session: SESSION,
+      presetId: idOf(1),
+      expectedRevision: 1,
+      design: designInRoomOf("U"),
+      thumbnail: Uint8Array.of(1),
+      thumbnailType: "image/png",
+    };
+
+    expect(planReplacement(nameless).typedName).toBeNull();
+    expect(planReplacement(aReplacement()).typedName).toBe("Mea");
+  });
+
+  it.each([
+    ["a revision of 0", { expectedRevision: 0 }, "REVISION_NOT_WELL_FORMED"],
+    [
+      "a negative revision",
+      { expectedRevision: -1 },
+      "REVISION_NOT_WELL_FORMED",
+    ],
+    [
+      "a fractional revision",
+      { expectedRevision: 1.5 },
+      "REVISION_NOT_WELL_FORMED",
+    ],
+    [
+      "a revision that is not a number",
+      { expectedRevision: "1" as never },
+      "REVISION_NOT_WELL_FORMED",
+    ],
+    [
+      "a revision whose successor would not fit the column",
+      { expectedRevision: 2_147_483_647 },
+      "REVISION_NOT_WELL_FORMED",
+    ],
+    ["a malformed id", { presetId: "x" }, "PRESET_ID_NOT_WELL_FORMED"],
+    ["an empty typed name", { typedName: "" }, "CONTENT_NOT_STORABLE"],
+    [
+      "a typed name with a control character",
+      { typedName: "a\u0007b" },
+      "CONTENT_NOT_STORABLE",
+    ],
+    [
+      "an image of no bytes",
+      { thumbnail: new Uint8Array() },
+      "CONTENT_NOT_STORABLE",
+    ],
+    [
+      "an image type outside the three",
+      { thumbnailType: "image/gif" as never },
+      "CONTENT_NOT_STORABLE",
+    ],
+    ["a design with no room", { design: {} as never }, "CONTENT_NOT_STORABLE"],
+  ] as const)("refuses %s", (_name, overrides, code) => {
+    const refusal = refusalOf(() =>
+      planReplacement(
+        aReplacement(overrides as Partial<ReplacePresetContentRequest>),
+      ),
+    );
+
+    expect(refusal).toBe(code);
+  });
+
+  it("names the preset alone in its audit entry", () => {
+    expect(editedEntryOf(idOf(1))).toEqual({
+      action: "preset-edited",
+      detail: { presetId: idOf(1) },
+    });
   });
 });

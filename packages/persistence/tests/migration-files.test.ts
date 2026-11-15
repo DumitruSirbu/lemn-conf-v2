@@ -22,7 +22,7 @@ describe("readMigrationFiles", () => {
 
     expect(migrations.map((migration) => migration.version)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-      22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+      22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
     ]);
     expect(migrations.map((migration) => migration.fileName)).toEqual([
       "0001_create_designs.sql",
@@ -56,6 +56,7 @@ describe("readMigrationFiles", () => {
       "0029_create_kitchen_defaults.sql",
       "0030_create_design_thumbnails.sql",
       "0031_add_preset_sort_position.sql",
+      "0032_add_preset_content_revision.sql",
     ]);
   });
 

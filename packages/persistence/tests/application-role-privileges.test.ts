@@ -60,8 +60,10 @@ import {
   lockLivePresetsStatement,
   moveSettleStatement,
   moveShiftStatement,
+  replaceContentStatement,
   setVisibilityStatement,
 } from "../src/staff-preset-statements.js";
+import { planReplacement } from "../src/staff-preset-store.js";
 import type { StatementTag } from "../src/preset-statements.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
@@ -313,8 +315,30 @@ const PRESETS_COLUMNS_THE_ROLE_CANNOT_INSERT = ["created_at", "status"];
 const PRESETS_SORT_POSITION = "sort_position";
 
 /** The exact column `UPDATE` grant once `0031` and its grant are in (ADR 0186 decision 2): hide and show, and the order.
- *  `0032` and `0034` widen it in their own waves; until their columns exist, this is the whole set. */
+ *  `0032` widens it, and later waves widen it again in their own migrations; until `0032`'s columns exist, this is the
+ *  whole set. */
 const PRESETS_UPDATABLE_COLUMNS_AFTER_0031 = ["sort_position", "status"];
+
+/** The two columns migration `0032` adds. Written out here, not read from the repository. */
+const PRESETS_CONTENT_REVISION = "content_revision";
+const PRESETS_FINISH = "finish";
+
+/** What `0032`'s grant adds to the `UPDATE` set: the content a preset update replaces, and its revision. */
+const PRESETS_CONTENT_COLUMNS_UPDATABLE_AFTER_0032 = [
+  "design_document",
+  "schema_version",
+  "typed_name",
+  "thumbnail",
+  "thumbnail_type",
+  PRESETS_CONTENT_REVISION,
+  PRESETS_FINISH,
+];
+
+/** The exact column `UPDATE` grant once `0032` and its grant are in: nine columns, sorted. */
+const PRESETS_UPDATABLE_COLUMNS_AFTER_0032 = [
+  ...PRESETS_UPDATABLE_COLUMNS_AFTER_0031,
+  ...PRESETS_CONTENT_COLUMNS_UPDATABLE_AFTER_0032,
+].sort();
 
 /** Columns no grant of any migration of M13 ever reaches (ADR 0186 decision 2, "never granted"): a preset is defined by
  *  its room, and by when it was made. */
@@ -327,6 +351,16 @@ const PRESETS_COLUMNS_NEVER_UPDATABLE = [
   "wall_c_mm",
   "height_mm",
 ];
+
+/** The exact `UPDATE` set of the migrations applied to the database reached: none before `0031`, two after it, nine after
+ *  `0032`. Only the state that matches the schema is green, so a grant ahead of or behind a migration fails. */
+function updatableColumnsExpected(applied: {
+  readonly hasSortPosition: boolean;
+  readonly hasContentColumns: boolean;
+}): string[] {
+  if (applied.hasContentColumns) return PRESETS_UPDATABLE_COLUMNS_AFTER_0032;
+  return applied.hasSortPosition ? PRESETS_UPDATABLE_COLUMNS_AFTER_0031 : [];
+}
 
 /** Skips, with the reason the M8C plan (section 4) names, until the owner has applied `0011`: never a failure, never a
  *  pass. */
@@ -357,6 +391,27 @@ async function skipUnlessPresetsHaveSortPosition(
   context.skip(
     !(await presetsHaveSortPosition()),
     `${PRESETS}.${PRESETS_SORT_POSITION} does not exist yet on this database (migration 0031)`,
+  );
+}
+
+/** Whether `0032` has been applied to the database reached: both of its columns are there. */
+async function presetsHaveContentColumns(): Promise<boolean> {
+  const columns = await columnsOf(neon(readDatabaseUrl()), PRESETS);
+  return (
+    columns.includes(PRESETS_CONTENT_REVISION) &&
+    columns.includes(PRESETS_FINISH)
+  );
+}
+
+/** As for `0031`: skips only for the columns' absence, so on a database that has `0032` its arms are red until the
+ *  owner's grants are issued and are never skipped for another reason. */
+async function skipUnlessPresetsHaveContentColumns(
+  context: TestContext,
+): Promise<void> {
+  await skipUnlessThePresetsTableExists(context);
+  context.skip(
+    !(await presetsHaveContentColumns()),
+    `${PRESETS}.${PRESETS_CONTENT_REVISION} does not exist yet on this database (migration 0032)`,
   );
 }
 
@@ -486,6 +541,29 @@ function staffPresetStatementsUnderProbe(): Readonly<
       eventId,
     }),
   };
+}
+
+/** The staff preset store's content replacement, built by the function the store sends it from, for the reference
+ *  kitchen's own room and no typed name (so the cleared-name value is planned too). */
+function contentReplacementStatementUnderProbe(): RecordedStatement {
+  const presetId = "0".repeat(21);
+  return replaceContentStatement(recordedStatement, {
+    plan: planReplacement({
+      session: {
+        sessionTokenHash: "a".repeat(64),
+        idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+      },
+      presetId,
+      expectedRevision: 1,
+      design: KITCHEN_L_DESIGN,
+      thumbnail: Uint8Array.of(1, 2, 3),
+      thumbnailType: "image/png",
+    }),
+    audit: {
+      eventId: "2".repeat(21),
+      entry: { action: "preset-edited", detail: { presetId } },
+    },
+  });
 }
 
 /** A repository statement, planned and never run, with the values it sends. */
@@ -1263,6 +1341,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       await skipUnlessThePresetsTableExists(context);
       const sql = neon(readDatabaseUrl());
       const hasSortPosition = await presetsHaveSortPosition();
+      const hasContentColumns = await presetsHaveContentColumns();
 
       const known = await tablePrivilegesTheServerKnows(sql);
       expect(known).toEqual(
@@ -1277,14 +1356,22 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           ...PRESETS_INSERTABLE_COLUMNS,
           ...PRESETS_COLUMNS_THE_ROLE_CANNOT_INSERT,
           ...(hasSortPosition ? [PRESETS_SORT_POSITION] : []),
+          ...(hasContentColumns
+            ? [PRESETS_CONTENT_REVISION, PRESETS_FINISH]
+            : []),
         ].sort(),
       );
       expect(await columnsHolding(sql, PRESETS, "SELECT")).toEqual(columns);
       expect(
         [...(await columnsHolding(sql, PRESETS, "INSERT"))].sort(),
-      ).toEqual([...PRESETS_INSERTABLE_COLUMNS].sort());
+      ).toEqual(
+        [
+          ...PRESETS_INSERTABLE_COLUMNS,
+          ...(hasContentColumns ? [PRESETS_FINISH] : []),
+        ].sort(),
+      );
       expect(sorted(await columnsHolding(sql, PRESETS, "UPDATE"))).toEqual(
-        hasSortPosition ? PRESETS_UPDATABLE_COLUMNS_AFTER_0031 : [],
+        updatableColumnsExpected({ hasSortPosition, hasContentColumns }),
       );
       expect(await columnsHolding(sql, PRESETS, "REFERENCES")).toEqual([]);
       await expectNothingHeldWithGrantOption(sql, PRESETS, known);
@@ -1298,7 +1385,8 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   );
 
   // What the grant of `0031` lets the application do to a preset, and what it never does (ADR 0186 decision 2). The
-  // exact column set it holds is the test above's. This replaces the old negative control, `explain update presets set
+  // exact column set it holds is the test above's, and its negative arms are the columns no grant ever reaches, so it
+  // stays true after `0032` widens the set (the next test probes `0032`'s columns). This replaces the old negative control, `explain update presets set
   // status = 'hidden'` refused, which stopped being true when hiding became the staff screen's. It skips only while the
   // column is absent, so it is red on a database that has `0031` but not the grant. `explain` plans a statement and
   // never runs it, and a refusal with 42501 shows it checks privileges at all. `DELETE` and `TRUNCATE` are shown absent
@@ -1336,6 +1424,49 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           `an insert naming ${column} must be refused`,
         ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
       }
+      expect(await failureOf(`explain delete from ${PRESETS}`)).toMatchObject({
+        code: INSUFFICIENT_PRIVILEGE,
+      });
+    },
+  );
+
+  // What the grants of `0032` let the application do to a preset, and what they never do (ADR 0186 decisions 2 and 7). The exact `UPDATE` and `INSERT` sets are the first test's; this probes each column. It skips only while a
+  // column of `0032` is absent (F8), so it is red on a database that has `0032` but not the grants. Positive: the seven
+  // content columns are updatable and `finish` is insertable. Negative, each refused with 42501: no room column, `id` or
+  // `created_at` is updatable, a preset's revision is never inserted (it is born at 1), and nothing is deleted. `explain`
+  // plans a statement and never runs it.
+  guardedTest(
+    "may update the content columns and the revision on public.presets and no other column, and may insert finish but not content_revision, once 0032 is applied",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
+      const sql = neon(readDatabaseUrl());
+
+      for (const column of PRESETS_CONTENT_COLUMNS_UPDATABLE_AFTER_0032) {
+        await expect(
+          sql.query(`explain update ${PRESETS} set ${column} = ${column}`),
+          `an update of ${column} must be planned`,
+        ).resolves.toBeDefined();
+      }
+      await expect(
+        sql.query(
+          `explain insert into ${PRESETS} (id, ${PRESETS_FINISH}) values ('${"0".repeat(21)}', null)`,
+        ),
+        "an insert naming finish must be planned",
+      ).resolves.toBeDefined();
+      for (const column of PRESETS_COLUMNS_NEVER_UPDATABLE) {
+        expect(
+          await failureOf(
+            `explain update ${PRESETS} set ${column} = ${column}`,
+          ),
+          `an update of ${column} must be refused`,
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
+      expect(
+        await failureOf(
+          `explain insert into ${PRESETS} (id, ${PRESETS_CONTENT_REVISION}) values ('${"0".repeat(21)}', 2)`,
+        ),
+        "an insert naming content_revision must be refused",
+      ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
       expect(await failureOf(`explain delete from ${PRESETS}`)).toMatchObject({
         code: INSUFFICIENT_PRIVILEGE,
       });
@@ -1413,6 +1544,20 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       },
     );
   }
+
+  // The staff preset store's content replacement names `content_revision` and `finish`, so it can be planned only
+  // where `0032` is, and it skips, visibly, where it is not. Planned as the application role: the update needs `UPDATE` of
+  // the seven content columns and the audit insert the six audit columns, and a role lacking either fails this arm.
+  guardedTest(
+    "can have the staff preset store's content replacement with its audit row planned, once 0032 is applied",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
+
+      await expect(
+        explainOfThePresetStatement(contentReplacementStatementUnderProbe()),
+      ).resolves.toBeDefined();
+    },
+  );
 
   // M8B Lot 3 wave L3-S1: the runbook's grant proof for migrations `0020` to `0022`. The tables come from the
   // migrations; the grants are the owner's, so these skip with the reason until the tables exist. With a table present

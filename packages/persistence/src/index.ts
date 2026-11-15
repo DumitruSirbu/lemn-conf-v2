@@ -394,6 +394,8 @@ export {
 export type {
   MovePresetRequest,
   MovePresetResult,
+  ReplacePresetContentRequest,
+  ReplacePresetContentResult,
   SetPresetVisibilityRequest,
   SetPresetVisibilityResult,
   StaffPreset,
@@ -409,6 +411,7 @@ export type {
   FakeStaffPresetStoreOptions,
   HeldPresetAuditEvent,
   HeldStaffPreset,
+  HeldStaffPresetRow,
 } from "./fake-staff-preset-store.js";
 export { runMigrations } from "./migrate.js";
 export type { MigrationRunSummary } from "./migrate.js";

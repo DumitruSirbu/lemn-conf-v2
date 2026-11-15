@@ -1,3 +1,6 @@
+import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
+import type { Design, Finish } from "@lemnaria/configurator-domain";
+
 import type { PresetShape, PresetWalls } from "../../src/preset-repository.js";
 
 /** The argon2id shape the accounts table checks, with filler where the digest goes. */
@@ -41,4 +44,39 @@ export function wallColumnsOf(
 /** Oldest is rank 0: a larger rank is a later `created_at`. */
 export function createdAtOfRank(ageRank: number): Date {
   return new Date(FIRST_CREATED_AT_MS + ageRank * ONE_MINUTE_MS);
+}
+
+/** The height every planted preset has, in the fake and in the database. */
+export const PLANTED_HEIGHT_MM = 2600;
+
+const LINEAR_FLOOR_DEPTH_MM = 2400;
+
+export interface DesignRoomChange {
+  readonly aMm?: number;
+  readonly heightMm?: number;
+  readonly finish?: Finish;
+}
+
+/**
+ * A design whose own room is the room of a planted preset of `shape` (`WALLS_OF`, `PLANTED_HEIGHT_MM`), unless `change`
+ * moves wall A or the height off it. The store does not judge placements, only the room, the finish and the sizes, so the
+ * reference kitchen's placements stand for any content. A straight room's depth is the drawn floor's and no wall.
+ */
+export function designInRoomOf(
+  shape: PresetShape,
+  change: DesignRoomChange = {},
+): Design {
+  const { aMm, bMm, cMm } = WALLS_OF[shape];
+  const room: Design["room"] = {
+    shape,
+    widthMm: change.aMm ?? aMm,
+    depthMm: bMm ?? LINEAR_FLOOR_DEPTH_MM,
+    heightMm: change.heightMm ?? PLANTED_HEIGHT_MM,
+    ...(cMm === undefined ? {} : { wallCMm: cMm }),
+  };
+  const settings =
+    change.finish === undefined
+      ? KITCHEN_L_DESIGN.settings
+      : { ...KITCHEN_L_DESIGN.settings, finish: change.finish };
+  return { ...KITCHEN_L_DESIGN, room, settings };
 }

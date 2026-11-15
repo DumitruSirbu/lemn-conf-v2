@@ -13,7 +13,10 @@ import type { StatementTag } from "../src/preset-statements.js";
 import {
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
+  planReplacement,
 } from "../src/staff-preset-store.js";
+import type { ReplacePresetContentRequest } from "../src/staff-preset-store.js";
+import { designInRoomOf } from "./support/staff-preset-fixtures.js";
 import {
   WELL_FORMED_UNREACHABLE_VALUE,
   markersFoundOn,
@@ -73,8 +76,45 @@ const recordingTag: StatementTag<SentQuery> = (strings, ...values) => ({
   values,
 });
 
+const NEW_REVISION = 2;
+
+function aReplacement(
+  changes: Partial<ReplacePresetContentRequest> = {},
+): ReplacePresetContentRequest {
+  return {
+    session: SESSION,
+    presetId: idOf(1),
+    expectedRevision: 1,
+    design: designInRoomOf("L"),
+    typedName: "Noua",
+    thumbnail: Uint8Array.of(1, 2, 3),
+    thumbnailType: "image/png",
+    ...changes,
+  };
+}
+
+/** A request that clears the typed name, for a straight room, which has no wall B or C. */
+function aNamelessLinearReplacement(): ReplacePresetContentRequest {
+  return {
+    session: SESSION,
+    presetId: idOf(1),
+    expectedRevision: 1,
+    design: designInRoomOf("linear"),
+    thumbnail: Uint8Array.of(1, 2, 3),
+    thumbnailType: "image/png",
+  };
+}
+
 /** One call of every statement the module exports, by export name: a name missing here fails the census test below. */
 const STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> = {
+  replaceContentStatement: () =>
+    statementModule.replaceContentStatement(recordingTag, {
+      plan: planReplacement(aReplacement()),
+      audit: {
+        eventId: EVENT_ID,
+        entry: { action: "preset-edited", detail: { presetId: idOf(1) } },
+      },
+    }),
   listLiveStatement: () => statementModule.listLiveStatement(recordingTag),
   loadLiveImageStatement: () =>
     statementModule.loadLiveImageStatement(recordingTag, idOf(1)),
@@ -209,7 +249,11 @@ describe("the statement module", () => {
     expect(normalised(text)).not.toContain("status = 'published'");
   });
 
-  it.each(Object.keys(STATEMENT_CALLS))(
+  it.each(
+    Object.keys(STATEMENT_CALLS).filter(
+      (name) => name !== "replaceContentStatement",
+    ),
+  )(
     "has %s write only status and sort_position, and only into the audit table beside them",
     (name) => {
       const text = normalised(STATEMENT_CALLS[name]?.().text ?? "");
@@ -231,7 +275,11 @@ describe("the statement module", () => {
   );
 
   it("names the six audit columns the grant gives and never occurred_at", () => {
-    for (const name of ["setVisibilityStatement", "moveShiftStatement"]) {
+    for (const name of [
+      "setVisibilityStatement",
+      "moveShiftStatement",
+      "replaceContentStatement",
+    ]) {
       const text = normalised(STATEMENT_CALLS[name]?.().text ?? "");
 
       expect(text).toContain(
@@ -277,6 +325,7 @@ describe("the statement module", () => {
       "setVisibilityStatement",
       "moveShiftStatement",
       "moveSettleStatement",
+      "replaceContentStatement",
     ]) {
       expect(livenessPredicateOf(STATEMENT_CALLS[name]?.().text ?? "")).toBe(
         liveness,
@@ -285,7 +334,11 @@ describe("the statement module", () => {
   });
 
   it("takes the actor of an audit row from the live session in the same statement, from no value it was handed", () => {
-    for (const name of ["setVisibilityStatement", "moveShiftStatement"]) {
+    for (const name of [
+      "setVisibilityStatement",
+      "moveShiftStatement",
+      "replaceContentStatement",
+    ]) {
       const { text, values } = STATEMENT_CALLS[name]?.() ?? {
         text: "",
         values: [],
@@ -302,6 +355,7 @@ describe("the statement module", () => {
       "setVisibilityStatement",
       "moveShiftStatement",
       "moveSettleStatement",
+      "replaceContentStatement",
     ]) {
       const text = normalised(STATEMENT_CALLS[name]?.().text ?? "");
 
@@ -376,6 +430,267 @@ describe("the statement module", () => {
     ).toBe(
       "select id from presets where status in ('published','hidden') order by id for update",
     );
+  });
+});
+
+describe("the content replacement statement", () => {
+  const text = () =>
+    normalised(STATEMENT_CALLS["replaceContentStatement"]?.().text ?? "");
+  /** The one update, from `update presets` to its `returning`, so the actor's own `where` is not read as its filter. */
+  const updateStatement = () => {
+    const afterUpdate = text().split("update presets ")[1] ?? "";
+    return afterUpdate.split(" returning ")[0] ?? "";
+  };
+  const updateClause = () =>
+    updateStatement().split(" where ")[0]?.replace(/^set /, "") ?? "";
+  const updateWhere = () => updateStatement().split(" where ")[1] ?? "";
+
+  it("sets exactly the content columns and one more revision, in one update of presets, and nothing else", () => {
+    expect(text().match(/update presets/g)).toHaveLength(1);
+    expect(updateClause()).toBe(
+      "design_document = ?::jsonb, schema_version = ?::integer, typed_name = ?::text, " +
+        "thumbnail = decode(?::text, 'hex'), thumbnail_type = ?::text, finish = ?::jsonb, " +
+        "content_revision = content_revision + 1",
+    );
+  });
+
+  it.each([
+    "id",
+    "created_at",
+    "shape",
+    "wall_a_mm",
+    "wall_b_mm",
+    "wall_c_mm",
+    "height_mm",
+    "status",
+    "sort_position",
+  ])("does not set %s", (column) => {
+    expect(updateClause()).not.toMatch(new RegExp(`\\b${column} =`));
+  });
+
+  it("names the room in the update's WHERE, walls B and C with is not distinct from, so a room that differs updates no row", () => {
+    expect(updateWhere()).toContain("and shape = ?::text");
+    expect(updateWhere()).toContain("and wall_a_mm = ?::integer");
+    expect(updateWhere()).toContain(
+      "and wall_b_mm is not distinct from ?::integer",
+    );
+    expect(updateWhere()).toContain(
+      "and wall_c_mm is not distinct from ?::integer",
+    );
+    expect(updateWhere()).toContain("and height_mm = ?::integer");
+  });
+
+  it("names the expected revision in the update's WHERE, so a stale edit updates no row", () => {
+    expect(updateWhere()).toContain("and content_revision = ?::integer");
+    expect(updateWhere()).toContain(
+      "id = ? and status in ('published','hidden')",
+    );
+  });
+
+  it("writes the typed name as sent, with no coalesce that would keep the old one when it is cleared", () => {
+    expect(text()).not.toContain("coalesce");
+    expect(updateClause()).toContain("typed_name = ?::text,");
+  });
+
+  it("sends the room of the document, the revision, the document, the finish and the name as values, a null for the wall C an L lacks", () => {
+    const { values } = STATEMENT_CALLS["replaceContentStatement"]?.() ?? {
+      values: [],
+    };
+    const plan = planReplacement(aReplacement());
+
+    expect(values).toContain(3200);
+    expect(values).toContain(2400);
+    expect(values).toContain(2600);
+    expect(values).toContain(1);
+    expect(values).toContain("L");
+    expect(values).toContain("Noua");
+    expect(values).toContain(plan.documentJson);
+    expect(plan.documentJson).toBe(JSON.stringify(designInRoomOf("L")));
+    expect(plan.finishJson).not.toBeNull();
+    expect(values).toContain(plan.finishJson);
+    expect(values.filter((value) => value === null)).toHaveLength(2);
+  });
+
+  it("sends a null for a cleared name, and for each wall a straight room lacks, for SQL to store or compare as NULL", () => {
+    const plan = planReplacement(aNamelessLinearReplacement());
+    const { values } = statementModule.replaceContentStatement(recordingTag, {
+      plan,
+      audit: {
+        eventId: EVENT_ID,
+        entry: { action: "preset-edited", detail: { presetId: idOf(1) } },
+      },
+    });
+
+    expect(plan.typedName).toBeNull();
+    expect(values).not.toContain("Noua");
+    // Walls B and C each appear in the update and in the diagnosis, and the name once.
+    expect(values.filter((value) => value === null)).toHaveLength(5);
+  });
+
+  it("ends by dividing by whether the rows changed are the rows audited, and by whether a live session stands behind it", () => {
+    expect(text()).toContain(
+      "1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end) as audited",
+    );
+    expect(text()).toContain(
+      "1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live",
+    );
+    expect(text()).toContain("where exists (select 1 from changed)");
+  });
+});
+
+describe("a content replacement", () => {
+  const OK_ROW = {
+    changed_count: 1,
+    new_revision: NEW_REVISION,
+    is_present: true,
+    is_revision_current: true,
+    is_room_the_documents: true,
+    session_live: 1,
+    audited: 1,
+  };
+  const NO_ROW_CHANGED = { ...OK_ROW, changed_count: 0, new_revision: null };
+
+  async function replace(reply: unknown = [OK_ROW], request = aReplacement()) {
+    answerTransactionWith([reply]);
+    const result = await newStore().replaceContent(request);
+    return { result, batch: onlyBatch() };
+  }
+
+  it("is one transaction of one statement, in READ COMMITTED, and no lone statement", async () => {
+    const { batch } = await replace();
+
+    expect(batch.statements).toHaveLength(1);
+    expect(batch.options).toEqual({ isolationLevel: "ReadCommitted" });
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it("sends the session, the preset, the revision expected, an event id, and a detail that names only the preset", async () => {
+    const { batch } = await replace();
+
+    const { values } = batch.statements[0] ?? { values: [] };
+    expect(values).toContain(SESSION_HASH);
+    expect(values).toContain(JSON.stringify(LIFETIMES));
+    expect(values).toContain(idOf(1));
+    expect(values).toContain(1);
+    expect(values).toContain(EVENT_ID);
+    expect(values).toContain("preset-edited");
+    expect(values).toContain(JSON.stringify({ presetId: idOf(1) }));
+  });
+
+  it("answers replaced with the revision the statement returned", async () => {
+    const { result } = await replace();
+
+    expect(result).toEqual({ kind: "replaced", revision: NEW_REVISION });
+  });
+
+  it.each([
+    [
+      "preset-not-found, whatever the other facts say, when no live preset has the id",
+      {
+        ...NO_ROW_CHANGED,
+        is_present: false,
+        is_revision_current: false,
+        is_room_the_documents: false,
+      },
+      { kind: "preset-not-found" },
+    ],
+    [
+      "revision-changed when the revision is not the expected one",
+      { ...NO_ROW_CHANGED, is_revision_current: false },
+      { kind: "revision-changed" },
+    ],
+    [
+      "revision-changed, and not room-differs, when both the revision and the room are wrong: the gate's order",
+      {
+        ...NO_ROW_CHANGED,
+        is_revision_current: false,
+        is_room_the_documents: false,
+      },
+      { kind: "revision-changed" },
+    ],
+    [
+      "room-differs when the revision is current and the room is not the document's",
+      { ...NO_ROW_CHANGED, is_room_the_documents: false },
+      { kind: "room-differs" },
+    ],
+    [
+      "revision-changed when nothing changed and the facts all match, which is another edit having landed while this one waited",
+      { ...NO_ROW_CHANGED },
+      { kind: "revision-changed" },
+    ],
+  ])("answers %s", async (_name, row, expected) => {
+    const { result } = await replace([row]);
+
+    expect(result).toEqual(expected);
+  });
+
+  it.each([
+    ["no row", []],
+    ["two rows", [OK_ROW, OK_ROW]],
+    ["a count that is not a number", [{ ...OK_ROW, changed_count: "1" }]],
+    ["more than one preset changed", [{ ...OK_ROW, changed_count: 2 }]],
+    ["a change with no revision", [{ ...OK_ROW, new_revision: null }]],
+    ["a flag that is not a boolean", [{ ...OK_ROW, is_present: null }]],
+    [
+      "a revision flag that is not a boolean",
+      [{ ...OK_ROW, is_revision_current: 1 }],
+    ],
+    [
+      "a room flag that is not a boolean",
+      [{ ...OK_ROW, is_room_the_documents: "t" }],
+    ],
+  ])("refuses %s as an unexpected answer", async (_name, reply) => {
+    answerTransactionWith([reply]);
+
+    const failure = await failureOf(() =>
+      newStore().replaceContent(aReplacement()),
+    );
+
+    expect(failure.failure).toBe("unexpected-answer");
+  });
+
+  it("is never retried after a transient failure: one transaction is sent and the failure is raised", async () => {
+    failQueryWith(TRANSIENT_FAILURE());
+
+    const failure = await failureOf(() =>
+      newStore().replaceContent(aReplacement()),
+    );
+
+    expect(failure.failure).toBe("database");
+    expect(queryDriver.transactions).toHaveLength(1);
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it.each([
+    ["a revision of zero", aReplacement({ expectedRevision: 0 })],
+    ["a malformed id", aReplacement({ presetId: "not-an-id" })],
+    [
+      "a session that is not well formed",
+      aReplacement({ session: { ...SESSION, sessionTokenHash: "nope" } }),
+    ],
+    ["an empty typed name", aReplacement({ typedName: "" })],
+    ["an image of no bytes", aReplacement({ thumbnail: new Uint8Array() })],
+    ["a design with no room", aReplacement({ design: {} as never })],
+  ])("sends nothing for %s", async (_name, request) => {
+    await failureOf(() => newStore().replaceContent(request));
+
+    expect(queryDriver.transactions).toHaveLength(0);
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it("writes an audit entry the domain reads back", async () => {
+    const { batch } = await replace();
+
+    const detail = (batch.statements[0]?.values ?? []).find(
+      (value) => value === JSON.stringify({ presetId: idOf(1) }),
+    );
+    const entry = readPresetAuditEntry(
+      "preset-edited",
+      JSON.parse(String(detail)),
+    );
+
+    expect(entry).toMatchObject({ ok: true });
+    expect(entry).toMatchObject({ entry: { action: "preset-edited" } });
   });
 });
 

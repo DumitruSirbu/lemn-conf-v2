@@ -1,4 +1,9 @@
-import type { PresetAuditEntry } from "@lemnaria/configurator-domain";
+import type {
+  Design,
+  Finish,
+  PresetAuditEntry,
+  PresetRoom,
+} from "@lemnaria/configurator-domain";
 
 import { POSTGRES_INTEGER_MAX } from "./fake-preset-repository.js";
 import type {
@@ -12,16 +17,22 @@ import { isPresetId } from "./preset-validation.js";
 import type { SessionStore } from "./session-store.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 import {
+  REPLACE_PRESET_CONTENT,
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
+  editedEntryOf,
   judgeVisibilityRequest,
   planMove,
+  planReplacement,
   visibilityEntryOf,
 } from "./staff-preset-store.js";
 import type {
   MovePresetRequest,
   MovePresetResult,
   PlannedMove,
+  PlannedReplacement,
+  ReplacePresetContentRequest,
+  ReplacePresetContentResult,
   SetPresetVisibilityRequest,
   SetPresetVisibilityResult,
   StaffPreset,
@@ -30,7 +41,11 @@ import type {
   StaffPresetStore,
 } from "./staff-preset-store.js";
 
-/** A row of `presets` as the fake holds it. `sortPosition` is `null` while the preset was never placed. */
+/**
+ * A row of `presets` as the fake holds it. `sortPosition` is `null` while the preset was never placed. The three members
+ * after it are the columns `0032` and the content update added: a row planted without them is a row written before them
+ * (revision 1, no finish, no document the fake has read).
+ */
 export interface HeldStaffPreset {
   readonly id: string;
   readonly shape: PresetShape;
@@ -42,6 +57,17 @@ export interface HeldStaffPreset {
   readonly status: PresetStatus;
   readonly sortPosition: number | null;
   readonly createdAt: Date;
+  /** The stored document. Absent until a content update writes one. */
+  readonly design?: Design;
+  /** `content_revision`: 1 when not planted with one. */
+  readonly contentRevision?: number;
+  /** The finish stored beside the document, for the generated name. Absent is SQL NULL. */
+  readonly finish?: Finish;
+}
+
+/** A row as the fake reports it: the revision is always there. */
+export interface HeldStaffPresetRow extends HeldStaffPreset {
+  readonly contentRevision: number;
 }
 
 /** A row of `staff_audit_events` this store wrote. `detail` is the entry's own detail. */
@@ -72,9 +98,13 @@ export interface FakeStaffPresetStoreOptions {
  * first pass that left a position behind would make the second throw `database` and write nothing, as 23505 does. It
  * holds its audit rows itself and does not write them to the fake audit store, which does not know these
  * actions.
+ *
+ * `replaceContent` decides as the statement does: the live session first, then a preset that is there, a revision that is
+ * the expected one, a room that is the design's, and only then it writes the content, one more revision and the audit row
+ * together. A cleared name is no name. It writes no room column, status or position.
  */
 export class FakeStaffPresetStore implements StaffPresetStore {
-  private readonly rows = new Map<string, HeldStaffPreset>();
+  private readonly rows = new Map<string, HeldStaffPresetRow>();
   private readonly auditEvents: HeldPresetAuditEvent[] = [];
   private readonly now: () => Date;
   private readonly sessions: SessionStore;
@@ -97,11 +127,14 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     if (preset.sortPosition !== null) {
       this.requireFreePosition(preset.id, preset.sortPosition);
     }
+    if (preset.contentRevision !== undefined && preset.contentRevision < 1) {
+      throw new Error("The table would refuse a content_revision below 1.");
+    }
     this.rows.set(preset.id, copyOf(preset));
   }
 
   /** Copies, so a test cannot change what the fake holds through what it read. Oldest first. */
-  heldPresets(): readonly HeldStaffPreset[] {
+  heldPresets(): readonly HeldStaffPresetRow[] {
     return [...this.rows.values()]
       .sort(byOldestFirst)
       .map((held) => copyOf(held));
@@ -168,6 +201,27 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       },
     });
     return { kind: "moved", order: plan.nextOrder };
+  }
+
+  async replaceContent(
+    request: ReplacePresetContentRequest,
+  ): Promise<ReplacePresetContentResult> {
+    const plan = planReplacement(request);
+    const actorAccountId = await this.liveActorOf(
+      REPLACE_PRESET_CONTENT,
+      plan.session,
+    );
+    const held = this.rows.get(plan.presetId);
+    if (held === undefined) return { kind: "preset-not-found" };
+    if (held.contentRevision !== plan.expectedRevision) {
+      return { kind: "revision-changed" };
+    }
+    if (!isRoomOf(held, plan.room)) return { kind: "room-differs" };
+    this.commit(REPLACE_PRESET_CONTENT, actorAccountId, {
+      entry: editedEntryOf(plan.presetId),
+      apply: () => this.rows.set(plan.presetId, contentReplaced(held, plan)),
+    });
+    return { kind: "replaced", revision: held.contentRevision + 1 };
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- see listLive.
@@ -263,12 +317,49 @@ function isPositionHeld(
   );
 }
 
-function copyOf(held: HeldStaffPreset): HeldStaffPreset {
+function copyOf(held: HeldStaffPreset): HeldStaffPresetRow {
   return {
     ...held,
+    contentRevision: held.contentRevision ?? 1,
     walls: { ...held.walls },
     thumbnail: Uint8Array.from(held.thumbnail),
+    ...(held.design === undefined
+      ? {}
+      : { design: structuredClone(held.design) }),
+    ...(held.finish === undefined ? {} : { finish: { ...held.finish } }),
   };
+}
+
+/** The room columns equal the document's room: a wall the shape lacks is null in the table and absent here. */
+function isRoomOf(held: HeldStaffPreset, room: PresetRoom): boolean {
+  return (
+    held.shape === room.shape &&
+    held.walls.aMm === room.walls.aMm &&
+    held.walls.bMm === room.walls.bMm &&
+    held.walls.cMm === room.walls.cMm &&
+    held.heightMm === room.heightMm
+  );
+}
+
+/** The row after the update: the content columns and one more revision, and nothing else changed. A null name is absent. */
+function contentReplaced(
+  held: HeldStaffPresetRow,
+  plan: PlannedReplacement,
+): HeldStaffPresetRow {
+  const replaced: {
+    -readonly [Column in keyof HeldStaffPresetRow]: HeldStaffPresetRow[Column];
+  } = {
+    ...held,
+    thumbnail: Uint8Array.from(Buffer.from(plan.thumbnailHex, "hex")),
+    thumbnailType: plan.thumbnailType,
+    design: JSON.parse(plan.documentJson) as Design,
+    contentRevision: held.contentRevision + 1,
+  };
+  if (plan.typedName === null) delete replaced.typedName;
+  else replaced.typedName = plan.typedName;
+  if (plan.finishJson === null) delete replaced.finish;
+  else replaced.finish = JSON.parse(plan.finishJson) as Finish;
+  return replaced;
 }
 
 function staffPresetOf(held: HeldStaffPreset, position: number): StaffPreset {

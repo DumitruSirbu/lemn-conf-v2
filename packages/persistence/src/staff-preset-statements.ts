@@ -1,9 +1,11 @@
+import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
 import type { PresetAuditEntry } from "@lemnaria/configurator-domain";
 
 import type { StatementTag } from "./preset-statements.js";
 import { sessionStatementInputOf } from "./staff-kitchen-actions-statements.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 import { STAFF_PRESET_LIST_CEILING } from "./staff-preset-store.js";
+import type { PlannedReplacement } from "./staff-preset-store.js";
 
 /**
  * The staff preset store's statements, written once, here: the Neon store sends them and the privilege test plans them.
@@ -72,6 +74,98 @@ export function loadLiveImageStatement<Statement>(
     select encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type
     from presets
     where id = ${presetId} and status in ('published','hidden')
+  `;
+}
+
+export interface ReplaceContentStatementInput {
+  readonly plan: PlannedReplacement;
+  readonly audit: PresetAuditInput;
+}
+
+/**
+ * Replaces a preset's content in place, with the audit row in the same statement (ADR 0186 decision 7, plan P-12a and
+ * P-12b). The update is the only thing that writes, and its `WHERE` is the whole gate:
+ * - the preset is live, and its room columns are the document's own room (`is not distinct from` for walls B and C, which
+ *   are null for a shape without them), so a room that differs changes no row;
+ * - its `content_revision` is the one the editor was built from, so a stale edit changes no row;
+ * - a live session stands behind the call, whose account is the audit row's actor.
+ *
+ * It sets the revision to one more, the typed name to what was sent (null clears it, `coalesce` would keep the old one),
+ * and never a room column, `id`, `created_at`, `status` or `sort_position`. The final select names what a route needs to
+ * tell the refusals apart, read as of the statement's start: a preset that is not live, a revision that is not the
+ * expected one, a room that is not the document's. When none of the three is true and nothing changed, another edit
+ * committed while this one waited on the row, and the store reads that as a changed revision. It raises 22012 when no
+ * live session stands behind the call, and when the rows changed are not the audit rows written, so a change cannot commit
+ * without its row.
+ */
+export function replaceContentStatement<Statement>(
+  sql: StatementTag<Statement>,
+  input: ReplaceContentStatementInput,
+): Statement {
+  const { plan, audit } = input;
+  const { presetId, expectedRevision, room, thumbnailType } = plan;
+  const { aMm, bMm, cMm } = room.walls;
+  const { sessionTokenHash, lifetimes } = sessionStatementInputOf(plan.session);
+  const detail = JSON.stringify(audit.entry.detail);
+  return sql`
+    with actor as (
+      select s.account_id
+      from account_sessions s
+      join accounts a on a.id = s.account_id
+      where s.token_hash = ${sessionTokenHash}
+        and s.revoked_at is null
+        and s.absolute_expires_at > now()
+        and s.created_at >= a.password_changed_at
+        and s.last_seen_at
+          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+    ),
+    changed as (
+      update presets
+      set design_document = ${plan.documentJson}::jsonb,
+        schema_version = ${CURRENT_SCHEMA_VERSION}::integer,
+        typed_name = ${plan.typedName}::text,
+        thumbnail = decode(${plan.thumbnailHex}::text, 'hex'),
+        thumbnail_type = ${thumbnailType}::text,
+        finish = ${plan.finishJson}::jsonb,
+        content_revision = content_revision + 1
+      where id = ${presetId}
+        and status in ('published','hidden')
+        and shape = ${room.shape}::text
+        and wall_a_mm = ${aMm}::integer
+        and wall_b_mm is not distinct from ${bMm ?? null}::integer
+        and wall_c_mm is not distinct from ${cMm ?? null}::integer
+        and height_mm = ${room.heightMm}::integer
+        and content_revision = ${expectedRevision}::integer
+        and exists (select 1 from actor)
+      returning content_revision
+    ),
+    inserted as (
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
+      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb
+      from actor a
+      where exists (select 1 from changed)
+      returning id
+    )
+    select
+      (select count(*) from changed)::int as changed_count,
+      (select max(content_revision) from changed) as new_revision,
+      exists (select 1 from presets where id = ${presetId} and status in ('published','hidden')) as is_present,
+      exists (
+        select 1 from presets
+        where id = ${presetId} and status in ('published','hidden') and content_revision = ${expectedRevision}::integer
+      ) as is_revision_current,
+      exists (
+        select 1 from presets
+        where id = ${presetId}
+          and status in ('published','hidden')
+          and shape = ${room.shape}::text
+          and wall_a_mm = ${aMm}::integer
+          and wall_b_mm is not distinct from ${bMm ?? null}::integer
+          and wall_c_mm is not distinct from ${cMm ?? null}::integer
+          and height_mm = ${room.heightMm}::integer
+      ) as is_room_the_documents,
+      1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live,
+      1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end) as audited
   `;
 }
 

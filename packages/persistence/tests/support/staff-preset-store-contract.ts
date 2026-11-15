@@ -36,6 +36,19 @@ export interface StoredAuditEvent {
   readonly detail: unknown;
 }
 
+/** The content columns of a preset, as they are stored, read around the store. */
+export interface StoredContent {
+  readonly revision: number;
+  /** `null` is SQL NULL: the name is generated. */
+  readonly typedName: string | null;
+  readonly thumbnailHex: string;
+  readonly thumbnailType: string;
+  /** The stored finish; `null` is SQL NULL, a preset with no finish in its name. */
+  readonly finish: unknown;
+  /** The shape of the room in the stored document, `null` for a row planted with no document. */
+  readonly documentShape: string | null;
+}
+
 /**
  * What the contract needs of a store's surroundings. The fake and the live test database each build one, so the same
  * assertions run against both. Everything that reads a table reads it around the store. A world owns the presets and
@@ -53,6 +66,10 @@ export interface PresetsWorld {
   /** Every live row's stored `sort_position`, by id. */
   storedPositions(): Promise<ReadonlyMap<string, number | null>>;
   statusOf(presetId: string): Promise<PresetStatus | undefined>;
+  /** The preset's content columns as stored, or undefined when no row has the id. */
+  contentOf(presetId: string): Promise<StoredContent | undefined>;
+  /** The columns an update must never change (id, room, `created_at`), as one text to compare before and after. */
+  roomAndIdentityOf(presetId: string): Promise<string | undefined>;
   /** Every audit row whose actor is the account, oldest first. */
   auditEventsOf(actorAccountId: string): Promise<readonly StoredAuditEvent[]>;
   dispose(): Promise<void>;
@@ -62,7 +79,7 @@ type ValidMove = Parameters<StaffPresetStore["moveTo"]>[0];
 
 const OTHER_PRESET_ID = "Q".repeat(21);
 
-async function failureOf(
+export async function failureOf(
   pending: PromiseLike<unknown>,
 ): Promise<StaffPresetStoreError> {
   const failure = await rejectionOf(pending);
@@ -70,7 +87,7 @@ async function failureOf(
   return failure as StaffPresetStoreError;
 }
 
-async function withWorld<Outcome>(
+export async function withWorld<Outcome>(
   newWorld: () => Promise<PresetsWorld>,
   run: (world: PresetsWorld) => Promise<Outcome>,
 ): Promise<Outcome> {
@@ -90,7 +107,9 @@ async function listedPresets(
   return listing.presets;
 }
 
-async function liveOrder(store: StaffPresetStore): Promise<readonly string[]> {
+export async function liveOrder(
+  store: StaffPresetStore,
+): Promise<readonly string[]> {
   return (await listedPresets(store)).map(({ id }) => id);
 }
 

@@ -139,6 +139,31 @@ export function newLivePresetsWorld({
         await sql()`select status from presets where id = ${presetId}`;
       return rows[0]?.["status"] as "published" | "hidden" | undefined;
     },
+    async contentOf(presetId) {
+      const rows = await sql()`
+        select content_revision, typed_name, thumbnail_type, encode(thumbnail, 'hex') as thumbnail_hex, finish,
+          design_document #>> '{room,shape}' as document_shape
+        from presets where id = ${presetId}
+      `;
+      const [row] = rows;
+      if (row === undefined) return undefined;
+      return {
+        revision: row["content_revision"] as number,
+        typedName: row["typed_name"] as string | null,
+        thumbnailHex: row["thumbnail_hex"] as string,
+        thumbnailType: row["thumbnail_type"] as string,
+        finish: row["finish"] as unknown,
+        documentShape: row["document_shape"] as string | null,
+      };
+    },
+    async roomAndIdentityOf(presetId) {
+      const rows = await sql()`
+        select jsonb_build_object('id', id, 'shape', shape, 'a', wall_a_mm, 'b', wall_b_mm, 'c', wall_c_mm,
+          'height', height_mm, 'createdAt', created_at)::text as columns
+        from presets where id = ${presetId}
+      `;
+      return rows[0]?.["columns"] as string | undefined;
+    },
     async auditEventsOf(actorAccountId) {
       const rows = await sql()`
         select action, design_id, detail from staff_audit_events where actor_account_id = ${actorAccountId}

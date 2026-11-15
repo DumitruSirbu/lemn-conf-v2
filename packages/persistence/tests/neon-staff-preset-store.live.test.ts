@@ -32,6 +32,7 @@ import {
   waitForBlockedWriters,
 } from "./support/staff-preset-live-world.js";
 import type { LivePresetsWorld } from "./support/staff-preset-live-world.js";
+import { describeReplaceContentContract } from "./support/staff-preset-content-contract.js";
 import { describeStaffPresetStoreContract } from "./support/staff-preset-store-contract.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -81,6 +82,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   }
 
   describeStaffPresetStoreContract("NeonStaffPresetStore", newWorld);
+
+  // Needs `0032` on the test database: the suite's `beforeAll` applies every pending migration.
+  describeReplaceContentContract("NeonStaffPresetStore", newWorld, {
+    propertyRuns: 4,
+    longestCommandSequence: 8,
+    testTimeoutMs: LIVE_TEST_TIMEOUT_MS,
+  });
 
   describe("what only the database can show", () => {
     const aLibrary = (world: LivePresetsWorld, size: number) =>

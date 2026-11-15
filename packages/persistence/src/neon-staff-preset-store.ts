@@ -26,19 +26,25 @@ import {
   lockLivePresetsStatement,
   moveSettleStatement,
   moveShiftStatement,
+  replaceContentStatement,
   setVisibilityStatement,
 } from "./staff-preset-statements.js";
 import {
+  REPLACE_PRESET_CONTENT,
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
+  editedEntryOf,
   judgeVisibilityRequest,
   planMove,
+  planReplacement,
   visibilityEntryOf,
 } from "./staff-preset-store.js";
 import type {
   MovePresetRequest,
   MovePresetResult,
   PlannedMove,
+  ReplacePresetContentRequest,
+  ReplacePresetContentResult,
   SetPresetVisibilityRequest,
   SetPresetVisibilityResult,
   StaffPreset,
@@ -68,7 +74,7 @@ const EVEN_LENGTH_LOWERCASE_HEX = /^(?:[0-9a-f]{2})+$/;
  * Each write is **one `sql.transaction`, never retried**: the audit event's id is minted once, and the repeat of a batch
  * whose acknowledgement was lost would insert a second row or hit the primary key. A move is three statements: the lock
  * on every live row, the compare and first renumbering pass with its audit row, and the second pass. A visibility change
- * is one. A plain read may be retried, because it writes nothing.
+ * and a content replacement are one each. A plain read may be retried, because it writes nothing.
  *
  * The actor is the account of the live session in the statement that writes, so no caller can name another account. A
  * session that is not live raises 22012 in the statement, which rolls the batch back and reads as `not-recorded`; so
@@ -132,6 +138,18 @@ export class NeonStaffPresetStore implements StaffPresetStore {
       onlyRow(replies[SETTLE_REPLY_INDEX], MOVE),
       plan,
     );
+  }
+
+  async replaceContent(
+    request: ReplacePresetContentRequest,
+  ): Promise<ReplacePresetContentResult> {
+    const plan = planReplacement(request);
+    const statement = replaceContentStatement(this.sql, {
+      plan,
+      audit: { eventId: nanoid(), entry: editedEntryOf(plan.presetId) },
+    });
+    const [reply] = await this.commit(REPLACE_PRESET_CONTENT, [statement], 1);
+    return replacementResultFrom(onlyRow(reply, REPLACE_PRESET_CONTENT));
   }
 
   async loadImage(presetId: string): Promise<PresetImageLookup> {
@@ -238,6 +256,40 @@ function visibilityResultFrom(row: Row): SetPresetVisibilityResult {
   if (changedCount === 1) return { kind: "changed" };
   if (changedCount > 1) throw unexpectedAnswer(SET_VISIBILITY);
   return isPresent ? { kind: "unchanged" } : { kind: "preset-not-found" };
+}
+
+/**
+ * What the statement's one row says, in the order of the update's gate: a revision that is not the expected one before a
+ * room that is not the document's. Zero rows changed with a present preset whose revision and room both match means
+ * another edit committed while this one waited on the row, which is a changed revision. It detects, after the commit, an
+ * answer the statement cannot give (more than one row changed, or one without a revision). It cannot roll anything back.
+ */
+function replacementResultFrom(row: Row): ReplacePresetContentResult {
+  const changedCount = row["changed_count"];
+  const newRevision = row["new_revision"];
+  const {
+    is_present: isPresent,
+    is_revision_current: isRevisionCurrent,
+    is_room_the_documents: isRoomTheDocuments,
+  } = row;
+  if (
+    !isCount(changedCount) ||
+    typeof isPresent !== "boolean" ||
+    typeof isRevisionCurrent !== "boolean" ||
+    typeof isRoomTheDocuments !== "boolean"
+  ) {
+    throw unexpectedAnswer(REPLACE_PRESET_CONTENT);
+  }
+  if (changedCount > 1) throw unexpectedAnswer(REPLACE_PRESET_CONTENT);
+  if (changedCount === 1) {
+    if (typeof newRevision !== "number" || !Number.isInteger(newRevision)) {
+      throw unexpectedAnswer(REPLACE_PRESET_CONTENT);
+    }
+    return { kind: "replaced", revision: newRevision };
+  }
+  if (!isPresent) return { kind: "preset-not-found" };
+  if (isRevisionCurrent && !isRoomTheDocuments) return { kind: "room-differs" };
+  return { kind: "revision-changed" };
 }
 
 /**

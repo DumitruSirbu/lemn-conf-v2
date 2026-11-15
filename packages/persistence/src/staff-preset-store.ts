@@ -1,5 +1,14 @@
-import { ROLES } from "@lemnaria/configurator-domain";
-import type { PresetAuditEntry } from "@lemnaria/configurator-domain";
+import {
+  FinishSchema,
+  ROLES,
+  presetNameFactsOf,
+  presetRoomOf,
+} from "@lemnaria/configurator-domain";
+import type {
+  Design,
+  PresetAuditEntry,
+  PresetRoom,
+} from "@lemnaria/configurator-domain";
 
 import type {
   PresetImageLookup,
@@ -8,7 +17,7 @@ import type {
   PresetThumbnailType,
   PresetWalls,
 } from "./preset-repository.js";
-import { isPresetId } from "./preset-validation.js";
+import { isPresetId, requireValidPresetToRecord } from "./preset-validation.js";
 import { requireValidSessionLookupRequest } from "./session-store.js";
 import type { IdleLifetimeSecondsByRole } from "./session-store.js";
 import { MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS } from "./staff-audit-store.js";
@@ -18,7 +27,11 @@ export type StaffPresetOperation =
   | "list live presets"
   | "set a preset's visibility"
   | "move a preset"
+  | "replace a preset's content"
   | "load a live preset's image";
+
+export const REPLACE_PRESET_CONTENT: StaffPresetOperation =
+  "replace a preset's content";
 
 /**
  * Why a call failed, in the few kinds a route acts on:
@@ -46,7 +59,9 @@ export type StaffPresetRefusal =
   | "ORDER_NOT_WELL_FORMED"
   | "ORDER_TOO_LONG"
   | "PRESET_NOT_IN_ORDER"
-  | "POSITION_NOT_IN_ORDER";
+  | "POSITION_NOT_IN_ORDER"
+  | "REVISION_NOT_WELL_FORMED"
+  | "CONTENT_NOT_STORABLE";
 
 const FAILURE_REASON: Readonly<Record<StaffPresetFailure, string>> = {
   unavailable: "a table it uses, or the grant to write it, is not in place",
@@ -60,8 +75,9 @@ const FAILURE_REASON: Readonly<Record<StaffPresetFailure, string>> = {
 
 /**
  * Its message is built from fixed text and holds no value: no id, name or driver text. A cause, when there is one, is
- * built by the audit store's reading of a driver error: its type name, SQLSTATE and constraint name. The store logs
- * nothing.
+ * either the audit store's reading of a driver error (its type name, SQLSTATE and constraint name) or, for a refusal of
+ * a content replacement's content, the error the judging call threw. The second may name what the call read, so a route
+ * never answers it. The store logs nothing.
  */
 export class StaffPresetStoreError extends Error {
   readonly operation: StaffPresetOperation;
@@ -144,6 +160,33 @@ export type MovePresetResult =
   | { readonly kind: "unchanged" }
   | { readonly kind: "order-changed" };
 
+export interface ReplacePresetContentRequest {
+  readonly session: StaffActingSession;
+  readonly presetId: string;
+  /** The `content_revision` the editor was built from. The update changes a row only while it is still this. */
+  readonly expectedRevision: number;
+  /** The design as this build reads it. Its own room is the room the preset must still have: a preset is defined by its
+   *  room (owner ruling O-10), so the room is never a separate argument and is never written. */
+  readonly design: Design;
+  /** The one name typed, 1 to `MAX_PRESET_NAME_CHARACTERS` characters. Absent clears it: the name is generated again. */
+  readonly typedName?: string;
+  readonly thumbnail: Uint8Array;
+  readonly thumbnailType: PresetThumbnailType;
+}
+
+/**
+ * Judged in the order of ADR 0186 decision 7's gate (a stale revision, then a different room):
+ * - `replaced`: the content was written, the revision is now `revision` (one more), and its audit row committed with it.
+ * - `preset-not-found`: no live preset has this id. Nothing was written.
+ * - `revision-changed`: the preset's revision is not `expectedRevision`, or another edit landed while this one waited.
+ * - `room-differs`: the preset's room is not the design's room. Nothing was written.
+ */
+export type ReplacePresetContentResult =
+  | { readonly kind: "replaced"; readonly revision: number }
+  | { readonly kind: "preset-not-found" }
+  | { readonly kind: "revision-changed" }
+  | { readonly kind: "room-differs" };
+
 /**
  * The staff arm for reading and arranging presets, apart from `PresetRepository` so no public predicate is shared or
  * loosened: its reads cover every live preset (published or hidden), where the public ones cover published rows only.
@@ -151,7 +194,8 @@ export type MovePresetResult =
  * Every write commits its audit row in the same `sql.transaction` as the change, takes the actor from the live session
  * in the same statement, writes nothing when no live session stands behind the call, and is never retried: the audit
  * event's id is minted once, and a repeat after a lost acknowledgement would insert a second row or hit the primary key.
- * A write changes only `status` and `sort_position`.
+ * A visibility change writes `status` alone and a move `sort_position` alone; `replaceContent` writes the content columns
+ * and the revision (`0032`'s grant), never a room column, `id` or `created_at`.
  *
  * **A live session is not an authorised one.** A route must hold `preset.manage` before it calls any method here.
  *
@@ -167,6 +211,15 @@ export interface StaffPresetStore {
   ): Promise<SetPresetVisibilityResult>;
   /** Throws `StaffPresetStoreError`. Renumbers every live preset 1..n when `expectedOrder` is still the live order. */
   moveTo(request: MovePresetRequest): Promise<MovePresetResult>;
+  /**
+   * Throws `StaffPresetStoreError`. Replaces a preset's document, typed name, image and finish and moves its revision up by
+   * one, in one batch, only while the preset's room is the design's room and its revision is `expectedRevision`. A cleared
+   * name is stored as null. Never changes the order or the status. The room it compares is the room columns only
+   * (shape, walls, height): `cornerDirection` and any other room fact are the caller's to compare (P-12a).
+   */
+  replaceContent(
+    request: ReplacePresetContentRequest,
+  ): Promise<ReplacePresetContentResult>;
   /** The image of a live preset, published or hidden. A malformed id matches nothing. Throws `StaffPresetStoreError`. */
   loadImage(presetId: string): Promise<PresetImageLookup>;
 }
@@ -254,6 +307,133 @@ export function judgeVisibilityRequest(
   return { session, presetId, status };
 }
 
+/** The audit entry of a content replacement. */
+export function editedEntryOf(presetId: string): PresetAuditEntry {
+  return { action: "preset-edited", detail: { presetId } };
+}
+
+/** One less than the widest `integer`, so the revision after an update still fits its column. */
+const MAX_EXPECTED_REVISION = 2_147_483_646;
+
+/**
+ * What a content replacement needs once the request has been judged. Everything that can be read from the design is read
+ * from it here, once: the room the `WHERE` names and the finish stored beside the document are the document's own, so
+ * neither can be made to disagree with it by a caller.
+ */
+export interface PlannedReplacement {
+  readonly session: StaffActingSession;
+  readonly presetId: string;
+  readonly expectedRevision: number;
+  readonly room: PresetRoom;
+  readonly documentJson: string;
+  /** `null` stores SQL NULL: a cleared name is the generated name again, never the old one kept. */
+  readonly typedName: string | null;
+  readonly thumbnailHex: string;
+  readonly thumbnailType: PresetThumbnailType;
+  /** The design's resolved finish as JSON, or `null` when its material declares none. */
+  readonly finishJson: string | null;
+}
+
+/**
+ * Judges a content replacement before any statement, reading each member of the request once; throws an
+ * `invalid-request` error. The content is judged by the rules that judge a preset being saved
+ * (`requireValidPresetToRecord`), so an update cannot store what a save would refuse.
+ */
+export function planReplacement(
+  request: ReplacePresetContentRequest,
+): PlannedReplacement {
+  const { presetId, design, typedName, thumbnail, thumbnailType } = request;
+  const expectedRevision: unknown = request.expectedRevision;
+  const session = requireActingSession(REPLACE_PRESET_CONTENT, request.session);
+  requireWellFormedId(REPLACE_PRESET_CONTENT, presetId);
+  if (!isWellFormedRevision(expectedRevision)) {
+    throw refusedRequest(REPLACE_PRESET_CONTENT, "REVISION_NOT_WELL_FORMED");
+  }
+  const content = storableContentOf({
+    design,
+    typedName,
+    thumbnail,
+    thumbnailType,
+  });
+  return { session, presetId, expectedRevision, ...content };
+}
+
+function isWellFormedRevision(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_EXPECTED_REVISION
+  );
+}
+
+type ReplacementContent = Omit<
+  PlannedReplacement,
+  "session" | "presetId" | "expectedRevision"
+>;
+
+/** The members of a request that are content, read once from it. */
+type ReadContent = Pick<
+  ReplacePresetContentRequest,
+  "design" | "thumbnail" | "thumbnailType"
+> & { readonly typedName: string | undefined };
+
+function storableContentOf(content: ReadContent): ReplacementContent {
+  const { design, typedName, thumbnail, thumbnailType } = content;
+  const room = refusingUnstorableContent(() => presetRoomOf(design));
+  const documentJson = refusingUnstorableContent(() =>
+    requireValidPresetToRecord({
+      shape: room.shape,
+      walls: room.walls,
+      heightMm: room.heightMm,
+      design,
+      ...(typedName === undefined ? {} : { typedName }),
+      thumbnail,
+      thumbnailType,
+    }),
+  );
+  return {
+    room,
+    documentJson,
+    typedName: typedName ?? null,
+    thumbnailHex: Buffer.from(thumbnail).toString("hex"),
+    thumbnailType,
+    finishJson: finishJsonOf(design),
+  };
+}
+
+/**
+ * Turns what one judging call throws for a design that is not storable (the domain's reading of its room, the rules
+ * that judge a preset being saved) into a refusal. Each call is guarded alone, so a failure of any other step of the
+ * plan is not taken for bad content, and a throw that is no `Error` is not either. The refusal carries the error as its
+ * cause, so a fault of the code that judged is not lost behind a `400`.
+ */
+function refusingUnstorableContent<Result>(judge: () => Result): Result {
+  try {
+    return judge();
+  } catch (failure) {
+    if (failure instanceof Error) {
+      throw refusedRequest(
+        REPLACE_PRESET_CONTENT,
+        "CONTENT_NOT_STORABLE",
+        failure,
+      );
+    }
+    throw failure;
+  }
+}
+
+/** The design's resolved finish as stored beside it: `null` when its material declares none. */
+function finishJsonOf(design: Design): string | null {
+  const { finish } = presetNameFactsOf(design);
+  if (finish === undefined) return null;
+  const parsed = FinishSchema.safeParse(finish);
+  if (!parsed.success) {
+    throw refusedRequest(REPLACE_PRESET_CONTENT, "CONTENT_NOT_STORABLE");
+  }
+  return JSON.stringify(parsed.data);
+}
+
 /**
  * The session the call acts for, checked as `NeonSessionStore.findLive` and the audit store check theirs: a hash of the
  * shape the table holds, a positive idle lifetime per role, none above the longest the audit store bounds. The returned
@@ -320,6 +500,10 @@ function isListOfDistinctPresetIds(ids: readonly unknown[]): ids is string[] {
 export function refusedRequest(
   operation: StaffPresetOperation,
   refusal: StaffPresetRefusal,
+  cause?: Error,
 ): StaffPresetStoreError {
-  return new StaffPresetStoreError(operation, "invalid-request", { refusal });
+  return new StaffPresetStoreError(operation, "invalid-request", {
+    refusal,
+    ...(cause === undefined ? {} : { cause }),
+  });
 }

@@ -166,6 +166,32 @@ export function newFakeStaffPresetWorld(): FakeStaffPresetWorld {
         fake.heldPresets().find(({ id }) => id === presetId)?.status,
       );
     },
+    contentOf(presetId) {
+      const held = fake.heldPresets().find(({ id }) => id === presetId);
+      if (held === undefined) return Promise.resolve(undefined);
+      return Promise.resolve({
+        revision: held.contentRevision,
+        typedName: held.typedName ?? null,
+        thumbnailHex: Buffer.from(held.thumbnail).toString("hex"),
+        thumbnailType: held.thumbnailType,
+        finish: held.finish ?? null,
+        documentShape: held.design?.room.shape ?? null,
+      });
+    },
+    roomAndIdentityOf(presetId) {
+      const held = fake.heldPresets().find(({ id }) => id === presetId);
+      return Promise.resolve(
+        held === undefined
+          ? undefined
+          : JSON.stringify({
+              id: held.id,
+              shape: held.shape,
+              walls: held.walls,
+              heightMm: held.heightMm,
+              createdAt: held.createdAt.toISOString(),
+            }),
+      );
+    },
     auditEventsOf(actorAccountId) {
       return Promise.resolve(
         fake
