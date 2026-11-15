@@ -89,6 +89,12 @@ read (`findLive`) precedes the judge, and the exemption still makes its own look
 an account credential exists only for a holder of `design.read.own` / `design.edit.own`, which only a client holds
 (ADR 0172 Amendment B), so that arm is never exempt. The extra lookup is the residual below.
 
+*Dated note, 2026-11-15 (W7c, coordinator's ruling) [src].* `POST /api/designs/{id}/preset` reads the session
+(`mayAuthorPresets`, retrying `findLive`) before its save limiter, and its caller, an administrator, is exempt. The
+route still asks through the one shared, cross-site-guarded helper (`limits-unless-exempt.ts`) rather than reuse that
+read: one helper for every route outweighs one indexed lookup, which is bounded to a `preset.create` holder who passed
+the gate and stays under the kept creation cap (100 a day). This departs from "read once" on that route by choice.
+
 It answers "exempt" only when **all** of these hold:
 - a live session;
 - a confirmed address;
