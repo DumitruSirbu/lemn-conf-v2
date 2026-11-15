@@ -259,6 +259,11 @@ v4's "Cu insulă" sample is not a product shape.
   frozen.
 - Backups carry `sort_position`, `content_revision` and `deleted_at`.
 - **A leaked application credential [inf, rev N6]:**
+  - *Dated note, 2026-11-15 (W5c security review):* with `0033` it can also bind any design to any live preset under any
+    account id, so a design whose write token an administrator holds offers "Actualizează presetul"; dominated by
+    rewriting the preset directly. A restore of the presets export does not touch `preset_working_copies`: a preset
+    restored under its old id (e.g. after a hard delete) is joined again by its earlier working copies, which return to
+    update mode (still gated by `preset.manage`, the revision and the room).
   - can hide, reorder, soft-delete or rewrite any preset;
   - can write any `content_revision`;
   - can forge an audit row without a session (ADR 0173 F2).

@@ -771,6 +771,17 @@ ADR 0169.
 
 #### W5d — The working-copy route (Full + security)
 
+*Note, 2026-11-15 (W5c reviews).* The route checks `preset.manage` on a confirmed address before minting; it binds
+**only** the design id its own mint returned in the same request (never one from the body, query or path; a test asserts
+the bound id equals the minted id). Answers by store outcome after the mint: `bound` → success (set the write-token and
+visitor cookies only now); `already-bound` (an id collision) → 503; `preset-not-found` (a hard delete between the load and
+the bind) → 404, leaving an orphaned unbound design; `not-recorded` → 401, orphaned design; `unavailable`/`database` →
+503. Any result other than `bound` does not navigate (F9). Orphaned designs are residual R-10; cleaning them or old
+bindings needs an owner console job or a runbook-only `DELETE` grant. W5e/W5f call `bindingOf` only after
+`holdsWriteToken && preset.manage` (it asks no session), and treat a missing second read as null.
+W6 (hard delete) re-plan: a restore after a hard delete revives update mode on earlier working copies; a bind racing a
+delete can leave a dead binding (harmless; `bindingOf` answers none).
+
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
 | 1 | `POST /api/staff/presets/{id}/working-copy`: `isCrossSiteRequest` first, as the mint does (`api/designs/route.ts:42`) [sec F9] | `apps/web/src/app/api/staff/presets/[id]/working-copy/route.ts` (new) | P-11 |
