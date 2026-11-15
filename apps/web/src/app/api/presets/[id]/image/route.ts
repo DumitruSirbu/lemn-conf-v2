@@ -21,17 +21,16 @@ interface RouteParams {
 const NOT_FOUND_STATUS = 404;
 
 /**
- * Short, and not `immutable`: the owner hides a preset by hand and nothing here can recall a copy, so a hidden preset's
- * image may stay in a browser or a cache for this minute and no longer. No `stale-while-revalidate`, which would double
- * it (ADR 0112 Amendment A decision 5).
+ * Short, and not `immutable`: nothing here can recall a copy of a hidden or deleted preset's image, so the minute is
+ * how long one may stay. No `stale-while-revalidate`, which would double it (ADR 0186; ADR 0112 Amendment A decision 5).
  */
 const IMAGE_CACHE_CONTROL = "public, max-age=60";
 
 /**
  * One published preset's stored image, with the type it was stored as and nothing else the caller can influence. A
- * malformed id, an unknown id, a hidden preset and a store that gave no answer all answer the same `404`, byte for byte,
- * and a malformed id costs no query. The reads limiter is asked before the lookup and fails open. The image is never
- * decoded, and never a `data:` URL.
+ * malformed id, an unknown id, a hidden preset and a store that gave no answer all answer the same `404`, byte for byte.
+ * A malformed id costs no query and reaches no limiter. The reads limiter is asked before the lookup, fails open, and
+ * judges staff as it does a client (ADR 0187). The image is never decoded, and never a `data:` URL.
  */
 export async function GET(
   request: NextRequest,

@@ -36,7 +36,7 @@ import {
   presetTooLargeResponse,
 } from "@/lib/server/preset/preset-save-responses";
 import { refusalOfPresetCreationCap } from "@/lib/server/rate-limit/judge-preset-creation";
-import { refusalOfSaveLimit } from "@/lib/server/rate-limit/judge-save-request";
+import { refusalOfSaveLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { presetUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
 import {
   getAuthorizedDesignRepository,
@@ -81,7 +81,7 @@ export async function POST(
     reportDesignRefusal("preset-save", PRESET_AUTHORING_REFUSED);
     return designNotFoundResponse(id);
   }
-  const limited = await refusalOfSaveLimit(request.headers, {
+  const limited = await refusalOfSaveLimitUnlessExempt(request, {
     kind: "write-token",
     hash: credentials.writeTokenHash,
   });

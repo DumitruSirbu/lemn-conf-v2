@@ -11,9 +11,10 @@ import { refusalOfShareWriteLimit } from "@/lib/server/rate-limit/judge-share-wr
 import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
 
 /*
- * The design routes' customer limits, skipped for an exempt session (ADR 0187 decisions 2 to 4): an exempt request is
- * neither judged nor counted. The design routes call these rather than the three refusals, so none reaches a limiter
- * without the exemption asked.
+ * The customer limits the design routes and the preset save route reach, skipped for an exempt session (ADR 0187
+ * decisions 2 to 4): an exempt request is neither judged nor counted. They call these rather than the three refusals,
+ * so none reaches a limiter without the exemption asked. The preset-creation cap and the public preset reads are not
+ * here: staff stay under them.
  */
 
 /** The read limiter's refusal, or `undefined` when the request is exempt or the limiter serves it. */

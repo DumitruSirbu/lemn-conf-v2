@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { PRESET_CREATIONS_PER_DAY_FIGURE } from "@/lib/server/rate-limit/limit-policy";
 
+import { base64Of, pngOf } from "../../../support/png-fixture";
 import {
   AUTHOR_CREDENTIALS_COOKIE,
   AUTHOR_DESIGN_ID as DESIGN_ID,
@@ -94,22 +95,7 @@ beforeEach(async () => {
   administrator = await world.signIn({ role: "administrator" });
 });
 
-// ---- Images: only their headers are real, which is all the route reads ----
-
-function pngOf(widthPx: number, heightPx: number, totalBytes = 64): Uint8Array {
-  const bytes = new Uint8Array(totalBytes);
-  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
-  const header = new DataView(bytes.buffer);
-  header.setUint32(8, 13);
-  bytes.set([0x49, 0x48, 0x44, 0x52], 12);
-  header.setUint32(16, widthPx);
-  header.setUint32(20, heightPx);
-  return bytes;
-}
-
-function base64Of(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64");
-}
+// ---- Images ----
 
 const VALID_PNG = pngOf(WIDTH_PX, HEIGHT_PX);
 
