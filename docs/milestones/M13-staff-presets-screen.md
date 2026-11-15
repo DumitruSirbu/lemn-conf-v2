@@ -10,7 +10,7 @@ Status: **Planned** (2026-11-14, architect). Revised on 2026-11-15 four times:
   security re-check (2026-11-15) holds that acceptance**; its findings F1–F10 are applied here (§12).
 - **W0:** the numbering re-check and the ContBlocks2 re-render are **done** (coordinator, 2026-11-15; §7.1).
   **W1a and W7a are dispatchable.**
-- **One owner question is open: O-11** (deleting a preset: soft or hard). It blocks wave W6a only; §6.
+- **No owner question is open.** O-11 ruled 2026-11-15: a deleted preset is **not** restorable (hard delete, (b)). W6a–W6d are written for (a) and must be revised by the architect before W6a is dispatched.
 - **Branch:** `claude/presets-admin-panel-54e212`, cut from `main` at `c48992e8` (M11 merged as PR #17) [source-verified:
   `git log`].
 - **Numbering is checked (W0 item 5, done 2026-11-15).** The coordinator checked `origin/main`, every remote branch and the
@@ -74,6 +74,12 @@ ADR 0187 (limits).
 | T-4 | **Disable a preset** = the existing hide and show ("Ascunde" / "Arată"). The coordinator told the owner this and asked to be corrected if not | No new control; recorded |
 | T-5 | **A preset from a customer's kitchen:** "It's not the worst idea to use the existing customers' kitchens and make from them a preset. I think this can be an interesting option." | Optional final waves W8a–W8b, blocking nothing: "Salvează ca preset" from the staff kitchen page, administrator-only (`preset.create`). No customer data may reach the preset |
 | Acceptance | ADRs 0186 and 0187 accepted by the owner, conditional on the security-read fixes | Applied here (§12); W0 re-checks them |
+
+### Fourth ruling (2026-11-15, relayed by the coordinator)
+
+| # | Ruling | Effect on this plan |
+| --- | --- | --- |
+| O-11 | **"Should a deleted preset be restorable?" — "no".** Option (b), hard delete: the row is removed; only the nightly backup keeps it (14 days); the audit log then names it only as "Preset" | No `0034`. `DELETE` on `presets` is a runbook-only owner grant (never an executable GRANT in a migration, F10). The live predicate stays `status in ('published','hidden')`. **W6a–W6d must be re-planned by the architect for (b) before W6a is dispatched** (W6b's `deleted_at` backup work falls away; the delete batch still locks in id order and renumbers null-first) |
 
 ---
 

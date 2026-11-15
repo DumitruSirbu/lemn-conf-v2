@@ -2,8 +2,12 @@
 
 Status: **Accepted** (2026-11-15). The owner accepted it in chat on 2026-11-15, conditional on the security-read fixes.
 This revision applies them (M13 plan §12). **Security re-check 2026-11-15: acceptance holds; F1–F10 applied.**
-**Decision 11's choice between soft and hard delete is owner question O-11.** Until O-11 is answered, decision 11 is
-written for its recommended answer (a), and wave W6a waits.
+**Decision 11's choice between soft and hard delete was owner question O-11.** *Dated note, 2026-11-15:* the owner
+ruled **(b), hard delete** ("Should a deleted preset be restorable?" — "no"). Decision 11 below is still written for
+(a) and is superseded where it differs: no `deleted_at` / `0034`; `DELETE` on `presets` is a runbook-only owner grant;
+the row is removed in a batch that locks live rows in id order and renumbers null-first; the audit row keeps
+`{presetId, from}` and the audit page names a removed preset only as "Preset". The architect revises decision 11 and
+W6a–W6d before W6a is dispatched.
 
 Proposed 2026-11-14; revised 2026-11-15 for the owner's three sets of rulings and the two plan reviews.
 
