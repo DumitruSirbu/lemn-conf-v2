@@ -205,24 +205,58 @@ of "list of cabinets" side panel that was "built and rejected" (`DEVELOPMENT-SPE
 - The staff list serves at most **250 rows**; beyond that it answers 503 and logs.
 - Both figures are provisional.
 
-**11. Delete (owner T-3; recommended O-11 (a), soft).**
-- One batch:
-  - locks the live rows;
-  - sets `deleted_at = now()`, `status = 'hidden'` and `sort_position = null`, so every public `status = 'published'`
-    predicate stays untouched;
-  - renumbers the rest contiguously (two passes);
-  - writes `preset-deleted`.
-- A deleted preset is in no public route and not in the staff list. Every staff statement uses one live predicate
-  (`deleted_at is null` from `0034` on). It does not count against the library bound.
-- A working copy bound to it answers `presetToUpdate: null`, and shows "Salvează ca preset".
-- Customer kitchens are untouched: their `presetId` is informational.
-- The image is the row's `bytea`, so there is no blob to clean. The nightly backup carries the row with `deleted_at`. A
-  restore needs `0034` applied first.
-- Bringing a preset back is a runbook console step; there is no screen for it in M13.
-- Under (b), the row is removed through the `DELETE` grant. Backups keep it for 14 days, and the audit page then shows
-  "Preset".
-- The confirm dialog follows the S3E / S5I pattern: focus on "Anulează", "Șterge presetul" second, Esc closes. It names
-  `#n` and the name, and shows the thumbnail. The mockup draws no delete; this is a recorded addition.
+**11. Delete (owner T-3; O-11 ruled (b), hard delete, 2026-11-15).**
+
+*Dated note, 2026-11-16 (architect, re-planned for O-11 (b)).* This decision replaces its text of 2026-11-15, which
+was written for the recommended (a). That text had:
+- a `deleted_at` column (`0034`) with `UPDATE (deleted_at)`;
+- a deleted preset set `hidden` and unplaced;
+- the live predicate narrowed to `deleted_at is null`;
+- backups carrying `deleted_at`, and "a restore needs `0034`";
+- a console step to bring a preset back.
+
+None of it is built. Decision 2's `0034` row, and `deleted_at` in its *Never granted* list, describe that option,
+which was not taken.
+
+- **The grant.** There is no `0034`.
+  - `GRANT DELETE ON TABLE public.presets TO app_designs` is an owner-run runbook step, preview first. It is never an
+    executable `GRANT` in a migration: the unattended screen refuses one [sec F10].
+  - It is table-wide. Nothing else is granted: no `TRUNCATE`, and nothing on `preset_working_copies`.
+  - No schema change marks it, so the privilege test reads its state from the catalog, in two states: exactly `SELECT`,
+    or exactly `DELETE, SELECT`.
+- **The live predicate stays `status in ('published','hidden')`.** With the status check every row is live, and a
+  deleted preset is absent.
+- **One batch, sent once, as a move [rev S3, sec F2].** The request names the preset and the full order the screen shows
+  (`expectedOrder`, at most 250 ids). The batch:
+  1. locks every live row `order by id`;
+  2. compares the live order with `expectedOrder` in SQL. Only on a match does it delete the one row by id, set the
+     remaining rows' `sort_position` to null, and write `preset-deleted {presetId, from}`, where `from` is the
+     preset's `#n` in that order. Decision 5's session gate and count check apply;
+  3. writes 1..n−1 to the remaining rows, gated on this transaction's own audit row (decision 1's null-first
+     renumber).
+
+  The outcomes, judged after the session in this order: a preset that is not there (404); an order that changed (409,
+  `order-changed`); deleted. As after a move, every remaining preset is then placed, unplaced ones included, in the
+  order shown. A preset saved later is still unplaced and sorts last (O-5).
+- **Why the request carries the order.** The null-first renumber needs the target order as a bound value. Once the
+  first pass has cleared the positions, SQL can no longer rebuild that order, and a batch's statements share no value.
+  The order also makes `from` the `#n` the administrator confirmed.
+- **Where a deleted preset goes.** It is in no route, public or staff, and it frees a slot under decision 10's bound.
+- **Its working copies.** A working copy bound to it answers `presetToUpdate: null` and shows "Salvează ca preset". Its
+  binding row stays, inert: the role holds no `DELETE` on `preset_working_copies`.
+- **Customer kitchens** are untouched: their `presetId` is informational.
+- **The image** is the row's `bytea`, so there is no blob to clean.
+- **There is no restore in the application.**
+  - Each nightly export taken before the delete keeps the row for its retention: 14 days, at most 30 files, production
+    only.
+  - An owner-run restore of an export re-inserts every preset deleted since that export.
+  - The audit page names a deleted preset only as "Preset": the wire carries no preset id.
+- **The confirm dialog follows the S3E / S5I pattern.**
+  - Focus starts on "Anulează", with "Șterge presetul" second and red; Esc closes it.
+  - It names `#n` and the name, and shows the thumbnail. It says the deletion is final and offers no undo.
+  - Any live preset may be deleted, visible or hidden. Hiding is not a required first step; the dialog names "Ascunde"
+    as the reversible option.
+  - The mockup draws no delete (S5B `:318` reads "Nu există „Șterge”"). This is a recorded addition.
 
 **12. Disable is hide and show (owner T-4).** No new control.
 
@@ -249,7 +283,12 @@ v4's "Cu insulă" sample is not a product shape.
   customer's kitchen could overwrite a preset.
 - **Compare the room as JSON in SQL.** Rejected: a schema migration adding a room key would refuse a true match.
   Instead, the columns are compared in SQL and the whole room in the domain.
-- **Hard delete by default.** O-11 (b): an irreversible slip, and the first `DELETE` grant on the table.
+- **Soft delete (O-11 (a)).** It was the architect's recommendation: a slip is recoverable, and the role never gains
+  `DELETE` on presets. The owner rejected it on 2026-11-15, ruling (b). *Dated note, 2026-11-16:* this line replaces the
+  line of 2026-11-15, which listed hard delete as the rejected option.
+- **A delete by id alone, with no order** (2026-11-16). Rejected. The null-first renumber would have no bound order to
+  write. A single statement cannot both clear and settle positions under a unique index that cannot be deferred.
+- **Hide before delete** (2026-11-16). Rejected: it adds a step, and the confirm dialog is already the guard.
 - **S5H as drawn on desktop.** Rejected by the owner (O-9).
 - **No library bound.** Rejected [rev S-8]: past the list ceiling the screen would 503 with no way to delete.
 
@@ -257,20 +296,32 @@ v4's "Cu insulă" sample is not a product shape.
 
 - The `0011` header, the repository comment and the public route comments are repointed (W1a, W7c). `0011`'s bytes stay
   frozen.
-- Backups carry `sort_position`, `content_revision` and `deleted_at`.
+- Backups carry `sort_position` and `content_revision`. *Dated note, 2026-11-16 (O-11 (b)):* there is no `deleted_at`.
+  A deleted preset is absent from every export taken after its deletion.
 - **A leaked application credential [inf, rev N6]:**
   - *Dated note, 2026-11-15 (W5c security review):* with `0033` it can also bind any design to any live preset under any
     account id, so a design whose write token an administrator holds offers "Actualizează presetul"; dominated by
     rewriting the preset directly. A restore of the presets export does not touch `preset_working_copies`: a preset
     restored under its old id (e.g. after a hard delete) is joined again by its earlier working copies, which return to
     update mode (still gated by `preset.manage`, the revision and the room).
-  - can hide, reorder, soft-delete or rewrite any preset;
+  - can hide, reorder or rewrite any preset. *Dated note, 2026-11-16 (O-11 (b)):* once decision 11's grant is issued,
+    it can also **delete every preset in one statement**. The previous wording, "soft-delete", described the option
+    not taken. Recovery is then one of two:
+    - the nightly export: up to a day stale, kept 14 days, production only, never preview;
+    - Neon's 6-hour point-in-time restore;
   - can write any `content_revision`;
   - can forge an audit row without a session (ADR 0173 F2).
 
   ADR 0112 decision 4 is code, not a table check.
 - **Soft-deleted rows stay in the nightly preset export** (each up to 4 MiB of document and 512 KiB of image). They are
-  bounded by the kept creation cap [sec F10].
+  bounded by the kept creation cap [sec F10]. *Superseded 2026-11-16 by O-11 (b):* there are no soft-deleted rows. A
+  deleted preset stays only in exports taken before its deletion, for their retention.
+- **A delete cannot be undone in the application** (O-11 (b), 2026-11-16). The confirm dialog is the guard. Recovery is
+  the owner's alone: an owner-run restore of an export re-inserts every preset deleted since it, and gives that
+  preset's earlier working copies update mode again (see the W5c note above).
+- **The privilege test cannot tell a lost `DELETE` grant from one not yet issued** (2026-11-16). No schema change marks
+  it. The delete fails closed: 42501 becomes `unavailable`, then 503, and nothing is deleted. The runbook's probes
+  before and after the grant, and the batch arm quoted as run, are the proof.
 - **Working copies accumulate.** They have no account, and no client deletes them [rev N7]. The working-copy bucket
   bounds them. Trigger for a cleanup: 1,000 bindings, or the designs retention job.
 - **Owner-accepted (O-4):** hide, save and delete reach Step 1 after up to 60 s.

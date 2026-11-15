@@ -265,12 +265,12 @@ cannot settle are owner questions (§6).
 | # | Needed | Exists today [src] | Gap |
 | --- | --- | --- | --- |
 | G-1 | An order column | `presets` has no position (`0011_create_presets.sql:61-93`); nothing names `sort_position` [run: grep] | `0031` |
-| G-2 | The app may hide, show, delete | "The owner hides a preset by hand … no `UPDATE`" (`0011…sql:37-38, 44-47`); `preset-repository.ts:15, 77-81` say the same; `status` is `published` or `hidden` (`0011…sql:85-86`) | `UPDATE (status, sort_position)` (`0031`). Delete per O-11: `deleted_at` (`0034`, soft) or a `DELETE` grant (hard) |
+| G-2 | The app may hide, show, delete | "The owner hides a preset by hand … no `UPDATE`" (`0011…sql:37-38, 44-47`); `preset-repository.ts:15, 77-81` say the same; `status` is `published` or `hidden` (`0011…sql:85-86`) | `UPDATE (status, sort_position)` (`0031`). Delete (O-11 ruled (b), hard): a runbook-only `GRANT DELETE`, no migration (W6a) |
 | G-3 | Step 1 follows the admin's order | `order by created_at desc, id` then `limit` (`preset-statements.ts:81-82`) | One exported order fragment, used by Step 1 **and** the staff list (A1-2, A2a-2) |
 | G-4 | Staff read of hidden rows | Every repository read is `status = 'published'` (`preset-statements.ts:69, 94, 105`). The public image route serves published rows only (`api/presets/[id]/image/route.ts:24-28`). The image CSP is closed for that exact path only (`proxy.ts:389-399`) [rev] | A **separate** staff store and staff image route. The public predicates are untouched. The staff image path gets the same closed CSP (N5) |
 | G-5 | Page, gate, navigation | `StaffPage = "kitchens" \| "audit"` (`staff-paths.ts:11`); no presets in `CAPABILITY_OF_PAGE`, `BUILT_STAFF_PAGES`, `NAVIGATION_ORDER` (`staff-page.ts:26-47`), or `GROUP_OF_PAGE` (`staff-navigation-groups.ts:18-27`). The proxy already lists `presets` with exactly 3 segments (`proxy.ts:54-59, 340-345`) | Add `presets` → `preset.manage`, the catalog group after `defaults`, and the label |
 | G-6 | Audit actions | Closed list (`staff-audit-action.ts:32-48`). Adding to it breaks exhaustive records at `i18n/content.ts:1505`, `staff-audit-action.ts:143` and `qa-l3-s1-staff-tables.adversarial.test.ts:698`; the filter would list the new actions at once (`staff-audit-filters.tsx:103`) [rev B-1] | `PRESET_AUDIT_ACTIONS` lives in its own domain module (W1b), and joins the closed list only with its labels, copy and filter (W2c, W2d) |
-| G-7 | Backup keeps order, revision, deletion | `PresetBackupRow` names every column (`preset-row-source.ts:4-26`) | Add `sort_position`, `content_revision` and `deleted_at` |
+| G-7 | Backup keeps order and revision | `PresetBackupRow` names every column (`preset-row-source.ts:4-26`) | Add `sort_position` and `content_revision`. No deletion column: a deleted preset is absent (O-11 (b)) |
 | G-8 | Privilege test | Asserts the full presets column set, `columnsHolding(UPDATE)==[]`, and `set status` as a negative control (`application-role-privileges.test.ts:1144-1178`) [rev S4] | Exact UPDATE sets after `0031` and after `0032`; the negative controls replaced (W1a, W5a, W5c, W6a) |
 | G-9 | Preview of any preset | `PresetCarouselDialog` needs `copyStatus`, `onSelect` (`room/preset-carousel-dialog.tsx:61-69`); S5G draws only "Închide" | A close-only variant |
 | G-10 | Edit in 3D | The editor shows "Salvează ca preset" when `GET /api/designs/{id}` answers `canAuthorPresets` (`preset-authoring-policy.ts:7-9`). That answer already requires the write token (`api/designs/[id]/route.ts:121-122`) [rev N4]. The save reads the **stored** design (`api/designs/[id]/preset/route.ts:58-145`). `design.presetId` is client-written and is set on every kitchen started from a preset (`adapt-preset.ts:145`, `room/create-design.ts:40-77`) [rev S6]. The editor has no room command (`configure-screen.tsx:153`; `configurator-store.ts:120`). The adapter refuses a preset whose columns and document disagree (`adapt-preset.ts:121-131`) [rev S-10] | A server-made working copy with a recorded design→preset binding (`0033`, S6 (a)); an update route; the button and dialog in update mode; the content revision |
@@ -303,20 +303,20 @@ Amendment A dated note):**
 - every id checked to the 21-character shape; no foreign key (the `0015` precedent);
 - `GRANT SELECT`, and `INSERT (design_id, preset_id, created_by_account_id)` only.
 
-**`0034` (W6a), under O-11 (a).**
-- `deleted_at timestamptz null` (an added column, which the unattended screen accepts, `migration-safety.ts:47-50, 431-457`);
-- `GRANT UPDATE (deleted_at)`;
-- a deleted preset is also set `hidden`, so every public predicate (`status = 'published'`) is untouched.
-
-Widening the status check was rejected: dropping a constraint is refused by the unattended screen
-(`migration-safety.ts:73-78`), so it would have become an owner-run schema step.
+**No `0034` (O-11 ruled (b), hard delete, 2026-11-15) [owner].** *Re-planned 2026-11-16; the soft-delete text of
+2026-11-15 (`deleted_at`, `GRANT UPDATE (deleted_at)`, a deleted row set `hidden`) is not built.*
+- **The grant (W6a):** `GRANT DELETE ON TABLE public.presets TO app_designs`. It is an owner-run runbook step, preview
+  first. It is never an executable `GRANT` in a migration: the screen refuses one [sec F10].
+  - It is table-wide: Postgres has no column-scoped `DELETE`.
+  - Nothing else is granted: no `TRUNCATE`, and nothing on `preset_working_copies`.
+- **The live predicate stays** `PRESET_IS_LIVE_SQL` = `status in ('published','hidden')`. With `0011`'s status check, every
+  row is live, and a deleted preset is simply absent. Every public predicate (`status = 'published'`) is untouched.
+- **The privilege test reads the grant state from the catalog, in two states** (W6a), because no schema change marks
+  it. This replaces the column-existence switch of F8.
 
 **Every migration fits the unattended shapes** [sec F1]. `0031` uses a bare column, a guarded DO check and a partial
 unique index. The others add a column or a table. Grants are never in a migration file; each is an owner-run runbook
 step.
-
-**Under O-11 (b) there is no `0034`.** The `DELETE` grant is a runbook-only owner step, because the screen refuses an
-executable `GRANT` [sec F10].
 
 **Runbook fix [rev S4]:** the line at `:960` calls the preset grant `0023`; that number is now `price_book_versions`.
 Corrected in W1a.
@@ -359,12 +359,19 @@ Corrected in W1a.
 |  | - preset from a customer's kitchen, 60 / h, beside the kept creation cap |  |  |
 | P-17 | **The card's meta line** names the product shape only ("În L", "Drept", "În U"), followed by every wall the shape has, joined by " × " (a U shows three) [rev nit] | v4's `:238` sample ("Cu insulă", two walls for a U) | "Cu insulă" is not a product shape |
 | P-18 | **The staff image route** copies the public route's headers except `Cache-Control` (`private, no-store`) and its closed type check (`image/route.ts:62-77`). `proxy.ts` gives `/api/staff/presets/{id}/image` the same closed image CSP [rev N5] | Ad hoc headers | N5 |
-| P-19 | **Delete** (T-3; ADR 0186 d11; soft or hard is O-11): | — | T-3 |
-|  | - a confirm dialog, focus on "Anulează", Tab ① Anulează → ② Șterge presetul (danger), Esc closes; it names `#n` and the name and shows the thumbnail (the S3E / S5I pattern); |  |  |
-|  | - one batch: lock, set `deleted_at = now()`, `status = 'hidden'` and a null position, renumber the rest contiguously in two passes, audit `preset-deleted {presetId, from}`; gated on the live session and closed by the count check (F2); |  |  |
-|  | - a bound working copy then answers `presetToUpdate: null` and shows "Salvează ca preset"; |  |  |
+| P-19 | **Delete** (T-3; ADR 0186 d11; **O-11 ruled (b), hard delete**; re-planned 2026-11-16): | Soft delete (O-11 (a), ruled out by the owner). A delete by id alone (rejected: see the batch). Hide before delete (rejected: one more step, and the dialog already guards) | T-3, O-11; P-2's batch constraint |
+|  | - the card's "Șterge" control. It is undrawn and sits after "Previzualizează". It is offered on any live preset, visible or hidden; |  |  |
+|  | - a confirm dialog. Focus starts on "Anulează"; Tab goes ① Anulează → ② Șterge presetul (red: it deletes, S3E `:293`); Esc closes (S5I `:326`). It names `#n` and the name, and shows the thumbnail. It says the deletion is final and points to "Ascunde" as the reversible option. Nothing offers an undo (S5F's rule, `:324`); |  |  |
+|  | - `POST /api/staff/presets/{id}/delete`, body `{expectedOrder}`: the full order the screen shows, at most 250, as a move sends; |  |  |
+|  | - **one batch, sent once, three statements** (as the move): |  |  |
+|  |   1. lock every live row `order by id`; |  |  |
+|  |   2. compare the live order with `expectedOrder` in SQL. Only on a match: delete the one row by id, set the remaining listed rows' `sort_position` to null, and insert `preset-deleted {presetId, from}` (`from` is its `#n` in that order). The statement is gated on the live session and closed by the F2 count checks; |  |  |
+|  |   3. write 1..n−1 to the remaining rows, gated on this transaction's own audit row (`moveSettleStatement`); |  |  |
+|  | - outcomes, after the session: a preset that is not there is `404`; an order that changed is `409 {status: "order-changed"}`; otherwise deleted. **Why the order travels:** once the null pass has cleared the positions, SQL cannot rebuild the order, and a batch's statements share no value. It also makes `from` the `#n` the administrator confirmed; |  |  |
+|  | - the live predicate stays `status in ('published','hidden')`. There is no `deleted_at` and no `0034`. `DELETE` on `presets` is a runbook-only owner grant (F10); |  |  |
+|  | - a working copy bound to the preset then answers `presetToUpdate: null` and shows "Salvează ca preset". Its binding row stays, inert: the role has no `DELETE` on `preset_working_copies`; |  |  |
 |  | - customer kitchens are copies and are untouched; their `presetId` is informational; |  |  |
-|  | - no file or blob store is involved: the image is the row's `bytea`. Nightly backups keep the row (soft) or keep it for 14 days (hard) |  |  |
+|  | - no file or blob store is involved: the image is the row's `bytea`. The application offers no restore. Each nightly export taken before the delete keeps the row for its retention (14 days, production only) |  |  |
 | P-20 | **A preset from a customer's kitchen (T-5, optional)** is made from the version the staff 3D page shows, through a domain projection: |  | No customer text may reach a preset that every Step 1 shows |
 |  | - every instance identifier is re-keyed (identifiers are free strings up to `MAX_IDENTIFIER_LENGTH`, `design.ts:37`, so a customer could plant text in one); |  |  |
 |  | - every **other free string is closed** [sec F5]: `emptyColumns[].depthFromBuildId` and `columnExtents[].depthFromBuildId` (`design.ts:96-105`, unknown values not refused) are kept only if the current catalogue holds the build id, else dropped; `settings.materialTierId` and `hardwareTierId` (shape-only, `design.ts:160-172`) are kept only if the active price book holds them, else reset to the defaults. `buildId` is already closed (`UNKNOWN_BUILD_ID`); |  |  |
@@ -912,84 +919,323 @@ bucket [rev S-3].
 **QA, reviewer reading (one combined reviewer):** this section; P-11; ADR 0172 D8.
 **Visual reading (`configurator-verify-visual`):** the card at `CB2:184`; the editor at 390 × 844.
 
-### 7.6 Deleting a preset (T-3)
+### 7.6 Deleting a preset (T-3; O-11 ruled (b), hard delete)
 
-#### W6a — Soft delete in storage (Full + security; waits on O-11)
+*Re-planned 2026-11-16 (architect) for O-11 (b): a deleted preset is gone, and the application cannot restore it. This
+replaces the W6a–W6d of 2026-11-15, which were written for (a).*
+- **What falls away:**
+  - `0034` and `deleted_at`;
+  - the narrowed live predicate;
+  - the backup's `deleted_at` (the old W6b item 1);
+  - "a restore needs `0034`".
+- **What stays:**
+  - the library bound (P-10) and its dialog line;
+  - the delete route and its bucket (ADR 0187's "W6d");
+  - the confirm dialog.
+- **The old W6d is split** into W6d (server) and W6e (client). Checked against what W2b shipped (`b7fe4717`), a bucket
+  alone touches three production files.
+
+**What a delete does and does not do (every W6 wave reads this):**
+- **One row.** It removes exactly one row of `presets`, by id, in one batch with its audit row (P-19). Nothing else is
+  deleted: no design, no binding, no audit row, and no blob (the image is the row's `bytea`).
+- **Every remaining preset is placed,** as after a move: unplaced ones get positions too, in the order shown. A preset
+  saved later is still unplaced and sorts last (P-4).
+- **The live predicate stays** `PRESET_IS_LIVE_SQL` = `status in ('published','hidden')`. With `0011`'s status check
+  every row is live, so a deleted preset is simply absent. Two W1b carry-forwards are discharged:
+  - *The fake gains a real live filter* needs no work: the fake can hold only published or hidden rows.
+  - *A deleted row holding a position makes the second pass raise 23505* cannot happen: the row is gone. W6a corrects
+    the runbook's `0031` note (`:1568-1570`).
+- **Bindings (W5c and W5d notes).**
+  - A binding to a deleted preset stays in `preset_working_copies`. The role has no `DELETE` there and gets none.
+  - `bindingOf` joins `presets` and answers none, so the working copy answers `presetToUpdate: null` and shows "Salvează
+    ca preset". A bind racing a delete leaves the same inert row.
+  - The working copy is an ordinary private design. Its holder may save it as a **new** preset, under the creation cap
+    and the library bound; it lands last (O-5).
+- **An edit in flight.** Provisional; W5e and W5g own it and are not edited here.
+  - A `PUT` after the delete fails the live-binding gate and answers `designNotFoundResponse` (404).
+  - A `PUT` racing the batch waits on the row lock, and once the delete commits it updates nothing. Its probes read the
+    statement's snapshot, taken before the delete, so the store reads `revision-changed`, which is `409 PRESET_CHANGED`
+    (`neon-staff-preset-store.ts:294-326`). A hide or show racing the delete reads `unchanged`, a 200. In every case
+    nothing is written, no audit row is added, and the row does not come back. The next list or `GET` shows it gone.
+    No lock-first statement is added to `replaceContent` or `setVisibility` for this rare race: that would reopen W1b
+    and W5a.
+  - Until W6c, the dialog shows W5g's failure state (S5K) for a 404, or W5g's handling of the 409. The next load shows
+    "Salvează ca preset". W6c item 2 gives a 404 its own line.
+- **Customer kitchens** are copies (ADR 0131 §4) and are untouched; their `presetId` is informational. Step 1 drops the
+  preset within the 60 s public cache (O-4).
+- **The audit page** names the deleted preset, and every earlier row about it, only "Preset". W2c's left join finds no
+  row, W2d renders the gone marker, and the wire carries no preset id.
+- **Backups: no code change.**
+  - The nightly export reads `from presets`. A deleted preset is in every export taken before its deletion, for that
+    export's retention (14 days, at most 30 files), and nowhere else. Preview has no export.
+  - The application offers no restore.
+  - An owner-run restore of an export re-inserts every preset deleted since it, placed or unplaced, and gives its earlier
+    working copies update mode again (ADR 0186 residual; W5c note).
+  - After a restore, the owner deletes again what should stay gone and checks the count against the 200 bound.
+- **The bounds.**
+  - **200 live presets (P-10) stays.** A delete frees a slot.
+  - **The 250 list ceiling** bounds a delete as it bounds a move: `expectedOrder` holds at most 250 ids. Past 250 the
+    screen cannot list, so it cannot delete. W6a's runbook gives the console recipe.
+
+**Risks specific to W6:**
+- **W6-R1. An irreversible slip.**
+  - *Mitigations:*
+    - the dialog (A6e-1, A6e-2) names `#n`, the name and the thumbnail, and points to "Ascunde" as the reversible
+      option;
+    - `expectedOrder` refuses a delete made from a stale screen;
+    - the delete bucket allows 60 an hour.
+  - *Recovery is the owner's alone:* an export at most 14 days old, or Neon's 6-hour point-in-time restore.
+- **W6-R2. A leaked application credential can empty the library** with one `delete from presets`. The privilege is
+  table-wide; nothing scopes it to a row, because row-level security is not used. Recovery is as for W6-R1. ADR 0186
+  records this; the owner accepted it with O-11 (b).
+- **W6-R3. The privilege test cannot tell a lost grant from one not yet issued,** because no schema change marks it.
+  - The delete fails closed: 42501 becomes `unavailable`, then 503, and nothing is deleted.
+  - The proof is in the runbook: the probes before and after, and the batch arm quoted as **run, not skipped**.
+
+#### W6a — Hard delete in storage (Full + security; 5 production files)
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
-| 1 | `0034`: `deleted_at timestamptz` (add column, unattended-safe); the grant `UPDATE (deleted_at)`; the runbook section, with "restore needs `0034` first" | `packages/persistence/src/migrations/0034_add_preset_deleted_at.sql` (new); PRIV | ADR 0186 d2, d11 |
-| 2 | `PRESET_IS_LIVE_SQL` becomes `deleted_at is null` | SPS `staff-preset-statements.ts` | W1b item 2 |
-| 3 | `softDelete`, one batch: lock; set `deleted_at = now()`, `status = 'hidden'`, null position; renumber; `preset-deleted {presetId, from}` | SPS (all four) | P-19 |
+| 1 | **The port.** `deletePreset({session, presetId, expectedOrder})`. `planDeletion` judges the request: the session as `requireActingSession` does; the id well formed; the order through `requireWellFormedOrder`, made to take its operation (at most 250 distinct ids); the id in the order, else `PRESET_NOT_IN_ORDER`. It plans `remaining` (the order without the id) and `from` (its index + 1). Add `deletedEntryOf(presetId, from)` and the operation "delete a preset". Results: `deleted {order: remaining}`, `preset-not-found`, `order-changed`, judged in that precedence after the session | SPS `staff-preset-store.ts` | P-19; ADR 0186 d5, d6, d11; `staff-preset-store.ts:284-318, 568-584` |
+| 2 | **The statements: one batch of three, as the move's.** (1) `lockLivePresetsStatement`, reused: it locks in `id` order, so a delete and a move never deadlock. (2) `deleteAndClearStatement`: the `actor` CTE; the live order and the verdict compared in SQL; only on a match, `delete … where id = $presetId and <live> … returning id`, `sort_position = null` on `remaining`, and the `preset-deleted` audit row. Its final select answers `is_present`, `is_current`, the three counts, `session_live`, and the F2 check: when the order matched, exactly 1 deleted, `remaining`'s length cleared and 1 audit row; otherwise 0, 0, 0. (3) `moveSettleStatement`, reused with `remaining` and the event id: it writes 1..n−1, gated on this transaction's own audit row (`xmin`). Every statement names `PRESET_IS_LIVE_SQL` | SPS `staff-preset-statements.ts` | P-2, P-19; `staff-preset-statements.ts:237-432` |
+| 3 | **Neon and fake.** Neon: one `sql.transaction`, never retried; after the commit, consistency is read as `moveResultFrom` reads it. Fake: removes the row, renumbers the rest through its two-pass model, writes the audit row through `commit`, and keeps every binding. `unplant`'s comment ("the store has no delete yet") becomes "the owner's console delete: no audit row, no renumber". If the coordinator's revoked-session carry-forward (*Coordinator rulings*, third bullet) is still open, close it here: document the difference in the port, or align the fake | SPS `neon-staff-preset-store.ts`, `fake-staff-preset-store.ts` | `neon-staff-preset-store.ts:124-151, 353-390`; `fake-staff-preset-store.ts:155-158, 210-233, 320-339` |
+| 4 | Exports | `packages/persistence/src/index.ts` | — |
+| 5 | The grant as a runbook step, and two privilege states (below). `design-db-restore.md`'s *After a restore* says that deleted presets come back | PRIV; `docs/runbooks/design-db-restore.md` | §3; ADR 0186 d2, d11; runbook `0031`–`0033` sections; `application-role-privileges.test.ts:1353-1496` |
 
-+ tests.
++ tests:
+- the store contract over fake and Neon (`packages/persistence/tests/support/staff-preset-store-contract.ts`);
+- the statements test;
+- a live concurrent test. A delete renumbers every live preset, as a move does, so its live tests go in the files
+  `live-suite-census.test.ts:299-305` already holds exclusive on the presets table. A new live file needs its own census
+  entry;
+- `packages/persistence/tests/support/privilege-statements.ts` and its test.
+
+**Item 5, the grant (no migration) [sec F10]:**
+- **A new runbook section,** *Granting `DELETE` on `presets` (M13 W6a; no migration)*, in the form of the `0031`–`0033`
+  sections:
+  - preview first, then production;
+  - read `pg_default_acl`;
+  - **probes before the grant**, all expected false: `delete` on `presets`, `truncate`, and `delete` on
+    `preset_working_copies`;
+  - issue exactly `GRANT DELETE ON TABLE public.presets TO app_designs;`, as the owner role;
+  - **the same probes after:** only `delete` on `presets` reads true;
+  - steps 5–7 as `app_designs`, quoting the *reached database* line. The batch arm must have **run and passed, not
+    skipped**;
+  - **the rollback:** `REVOKE DELETE ON TABLE public.presets FROM app_designs;`. The delete then answers 503, and
+    nothing else changes;
+  - **never granted:** `TRUNCATE`, `ALL`, a grant option, anything to `PUBLIC`, or anything on
+    `preset_working_copies`.
+- **The section's order:**
+  - **after** W6a's privilege-test change is in the tree that steps 5–7 run from. Until then, five arms assert the
+    refusal and go red;
+  - **before** W6d deploys on that environment. Without the grant, the delete fails closed.
+- **What it supersedes, named in the section:**
+  - the "do not grant `DELETE`" and "expect `delete` false" lines of the `0011`, `0031` and `0032` sections;
+  - the `0031` note at `:1568-1570`.
+- **Its *What it does not bound*:**
+  - W6-R2;
+  - the console recipe for a library past 250 rows: `delete from presets where id = …`, as the owner. It writes no audit
+    row and leaves a gap in the positions, which the next move heals.
+- **The privilege test reads the state from the catalog. It accepts two states and nothing else:**
+  - **not granted:** the table privileges are exactly `SELECT`; `explain delete` is refused with 42501; the batch arm
+    skips, with the reason *"DELETE on public.presets is not granted on this database (runbook: Granting DELETE on
+    presets)"*;
+  - **granted:** exactly `DELETE, SELECT`; `explain delete from public.presets where id = '<21 zeros>'` is planned;
+    `deleteAndClearStatement` is planned as the role;
+  - **in both:** no `TRUNCATE`; nothing with grant option; nothing through `PUBLIC`; the column `UPDATE` and `INSERT`
+    sets unchanged; `DELETE` on `preset_working_copies` refused;
+  - five lines assert the refusal unconditionally today: `:1372`, `:1403`, `:1423`, `:1449` and `:1492`. They move into
+    the two-state check. The `0031` and `0032` arms keep their `TRUNCATE` and column negatives.
 
 **Acceptance:**
-- **A6a-1.** After a delete, positions are 1..n−1. Step 1 never lists the preset, through its existing `status =
-  'published'` predicate, which is untouched.
-- **A6a-2.** A repeated delete is 404 with no audit row.
-- **A6a-3.** Hide, show and move cannot touch a deleted row.
-- **A6a-4.** After `0034` the privilege test's exact UPDATE set is `status`, `sort_position`, the content columns and
-  `deleted_at`; `INSERT (deleted_at)` is refused; these arms run only once the column exists [sec F8].
+- **A6a-1 (property, fake and live).**
+  - *Input:* 1–30 live presets, placed and unplaced, published and hidden, and any target.
+  - *After a delete with the live order:* the target is absent; the others keep their relative order; their
+    `sort_position` is exactly 1..n−1; their status, content and room columns are byte-identical.
+  - *Step 1:* its listing never names the target, through its untouched `status = 'published'` predicate.
+  - *Named boundaries:* the only preset (n = 1, so nothing to renumber); the first; the last; an unplaced preset among
+    placed ones.
+- **A6a-2.** These write nothing: no row, no position and no audit row.
+  - A target that is not there answers `preset-not-found`.
+  - A stale order (a permutation, an id added, an id missing) answers `order-changed`.
+  - A delete repeated after it landed answers `preset-not-found`, never a second `preset-deleted`.
+- **A6a-3 [sec F2].**
+  - **One audit row.** Exactly one `preset-deleted {presetId, from}` per delete. `from` is the target's `#n` in the
+    compared order, and the actor is the live session's account.
+  - **A forced audit failure** (a colliding event id) rolls back both the delete and the renumber. The row is still
+    there, at its old position.
+  - **A revoked session.** A session revoked between admission and the batch deletes nothing and writes no row
+    (`not-recorded`), whatever the order.
+  - **Never retried.** The batch is sent once even when it fails: a spy counts one `transaction`.
+- **A6a-4 (live).**
+  - Take two concurrent deletes, or a delete and a move, from the same order. Exactly one succeeds. The other answers
+    `order-changed`, or `preset-not-found` when both name the same target.
+  - Positions end 1..m with no duplicate, and nothing deadlocks over 20 rounds.
+  - An edit racing the delete either lands first (and is deleted with the row) or reads `revision-changed`. A hide
+    racing it reads `unchanged`. Either way nothing is written, no audit row is added, and the row never comes back.
+- **A6a-5. After a delete:**
+  - `loadImage` answers none;
+  - `setVisibility`, `replaceContent` and `bindWorkingCopy` answer `preset-not-found`;
+  - `bindingOf` answers none for a design bound before, and the binding row is still in the table;
+  - fake and Neon agree on every outcome of a call made after the delete has landed (the shared contract). The fake
+    runs calls one after another, so it models only those outcomes, never the races of A6a-4.
+- **A6a-6 (must not).**
+  - The delete names one id. Sabotage (R6): drop `id = $presetId`; a property over two or more presets goes red.
+  - Only `sort_position` is written on the remaining rows.
+  - Every statement names `PRESET_IS_LIVE_SQL`; A1b-5's assertion covers the new statement.
+- **A6a-7 (privilege).**
+  - **Two states:** exactly the two above.
+  - **A pure function picks the state** from the catalog's table-privilege set, and is tested alone. `[SELECT]` and
+    `[DELETE, SELECT]` pass; `[]`, `[DELETE]`, `[SELECT, TRUNCATE]` and `[DELETE, SELECT, TRUNCATE]` fail.
+  - **Catalog and server must agree in both states.** An `explain delete` that the catalog allows and the server
+    refuses, or the reverse, is red.
 
-**QA reading:** this section; ADR 0186 d11; the W1b store.
-**Reviewer reading (logic, clean-code):** the diff; P-19.
-**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d2, d11; the runbook section;
-`migration-safety.ts:47-50, 73-78, 431-457`.
+**QA reading:** this section; P-2, P-19; ADR 0186 d5, d6, d11; the W1b store and
+`packages/persistence/tests/support/staff-preset-store-contract.ts`; `application-role-privileges.test.ts:1353-1496`;
+`engineering-conventions.md` *Coverage an adversarial pass owes*.
+**Reviewer reading (logic, clean-code):** the diff; P-2, P-19; ADR 0186 d1 (its null-first note), d6, d11.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d2, d5, d11 and its residuals; the new
+runbook section; the runbook's `0031`–`0033` sections; `design-db-restore.md` *Restoring the `presets` table*; ADR 0008;
+ADR 0173 F2.
 
-#### W6b — Backup and the library bound in storage (Full)
+#### W6b — The library bound in storage (Full; 4 production files)
+
+*There is no backup item: O-11 (b) has no `deleted_at`, so W6 leaves `preset-row-source.ts` and `backup-presets.ts`
+untouched. W6b does not wait for W6a, because a row the owner removes in the console frees a slot just as a delete
+does.*
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
-| 1 | Backup and restore carry `deleted_at` | PUB `preset-row-source.ts`, `backup-presets.ts` | G-7 |
-| 2 | The insert counts live rows; full means not recorded (P-10) | PUB `preset-statements.ts`, `fake-preset-repository.ts` | P-10 |
+| 1 | **The insert counts live rows in its own statement.** It counts with `PRESET_IS_LIVE_SQL`'s words, pinned by a statements test, and inserts only below `PRESET_LIBRARY_BOUND = 200`, a provisional constant. Its reply gains `is_library_full` beside `is_recorded`. `is_recorded` stays true for a row that an earlier attempt stored | PUB `preset-statements.ts` | P-10; ADR 0186 d10; `preset-statements.ts:18-53` |
+| 2 | **`record()` refuses a full library with a typed refusal,** never a generic failure. Whether that is a `PresetRepositoryError` failure `library-full` or a class of its own is the implementer's call; the port names it. Neon reads the widened reply; the reader pins the reply's keys today (`neon-preset-repository.ts:192-222`). The fake counts the same way | PUB `preset-repository.ts`, `fake-preset-repository.ts`; `packages/persistence/src/neon-preset-repository.ts` | `neon-preset-repository.ts:102, 192-222` |
 
-+ tests.
++ tests, fake and live.
 
 **Acceptance:**
-- **A6b-1.** The 201st live preset is refused; a delete frees a slot.
-- **A6b-2 (live).** Two concurrent inserts at 199 leave at most 201 rows, under the list's 250.
-- **A6b-3.** A backup keeps a deleted preset deleted.
+- **A6b-1.** At 200 live rows, in any mix of published and hidden, a new preset is refused as full and nothing is
+  written. At 199 it is recorded. Removing a row frees the slot, whether the owner does it in the console or W6a's delete
+  does, once built.
+- **A6b-2 (live).** Two concurrent inserts at 199 leave at most 201 rows, under the list's 250. That overshoot is
+  documented: the bound is not a table constraint.
+- **A6b-3.** A retried save whose first attempt landed answers recorded, even when that row filled the library.
+- **A6b-4 (must not).**
+  - The count is in one statement: no read-then-insert in application code (a statements test).
+  - The public listing, image and load statements are byte-identical.
+  - No other failure becomes "full", and "full" never becomes a generic 503.
 
-**QA reading:** this section; P-10.
-**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d10.
+**QA reading:** this section; P-10; ADR 0186 d10; `preset-statements.ts`; `neon-preset-repository.ts`;
+`fake-preset-repository.ts`.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d10; ADR 0167 *Outcomes after Amendment A* item 8 (the
+creation cap the bound sits beside).
 
-#### W6c — "Library full" in the save dialog (Light + visual)
-
-| # | Item | Files | Reading |
-| --- | --- | --- | --- |
-| 1 | `409 PRESET_LIBRARY_FULL`, and its line in the dialog | SAVE (all three); COPY | P-10 |
-
-+ tests.
-
-**Acceptance:** a full library shows the line, and the dialog keeps the typed name.
-
-**QA, reviewer reading (one combined reviewer):** this section; the M8D W3 dialog tests.
-**Visual reading (`configurator-verify-visual`):** 3S with the line, at 390 and 1440.
-
-#### W6d — The delete route and dialog (Full + security + visual; 6 production files, mini-review named)
+#### W6c — Two lines in the preset dialog (Light + visual; 5 production files)
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
-| 1 | `POST /api/staff/presets/{id}/delete` (`readGuardedBody`) | `apps/web/src/app/api/staff/presets/[id]/delete/route.ts` (new); SP | P-19 |
-| 2 | The delete bucket | LP | P-16 |
-| 3 | The dialog (P-19) and the card's "Șterge" | `apps/web/src/staff/staff-preset-delete-dialog.tsx` (new); CARD; COPY | S3E, S5I patterns |
-| 4 | The grid updates and moves focus | `apps/web/src/staff/use-staff-presets.ts` | — |
+| 1 | **A full library.** The save route maps W6b's refusal to `409 {code: "PRESET_LIBRARY_FULL"}`, the preset family's convention, after every existing gate. The dialog shows the line and keeps the typed name and the button | `apps/web/src/app/api/designs/[id]/preset/route.ts`; SAVE (all three); `apps/web/src/persistence/preset-save-client.ts`; COPY | P-10; `preset/route.ts:58-173` |
+| 2 | **An update answered 404 gets its own line,** in place of S5K's "Încearcă din nou". The 404 means the preset was deleted or the copy no longer qualifies. It is `designNotFoundResponse` byte for byte (ADR 0114 G5), so the line cannot say which. The edits stay, no retry is offered, and the line says to reload | same | W5e notes; W5g; ADR 0114 G5 |
 
 + tests.
+
+**Drafted copy** (the owner approves it at the close, O-3's pattern):
+- **full:** "Biblioteca de presete este plină. Șterge un preset din ecranul „Presete”, apoi salvează din nou." It gives no
+  figure, because 200 is provisional.
+- **404:** "Presetul nu mai poate fi actualizat din această copie: a fost șters sau schimbat. Modificările au rămas în
+  editor. Reîncarcă pagina."
 
 **Acceptance:**
-- **A6d-1.** Focus starts on "Anulează"; Esc closes.
-- **A6d-2.** After the delete, focus goes to the next card or the heading.
-- **A6d-3.** The dialog names `#n` and the name, and shows the thumbnail.
-- **A6d-4.** A bound working copy then shows "Salvează ca preset".
-- **A6d-5.** The 61st delete in an hour answers 429.
+- **A6c-1.** A full library shows its line, keeps the typed name and writes nothing. The creation cap's 429 and every
+  other answer are unchanged: the M8D W3 dialog tests stay green unchanged.
+- **A6c-2.** A 404 on an update shows its line, keeps the design and the name, and offers no retry. A `409
+  PRESET_CHANGED`, a 503 and a 429 keep W5g's handling.
+- **A6c-3.** The same at 390 and 1440, in ro and ru, with no ellipsis.
 
-**QA reading:** this section; P-19; ADR 0186 d11.
-**Reviewer reading (logic, clean-code):** the diff.
-**Reviewer reading (`configurator-review-security`):** the diff; ADR 0187 d5.
-**Visual reading (`configurator-verify-visual`):** the undrawn dialog against the S3E / S5I patterns, at 1920 / 1440
-and 390, ro and ru.
+**QA, reviewer reading (one combined reviewer):** this section; P-10; the route's diff; the M8D W3 dialog tests; W5g's
+dialog states.
+**Visual reading (`configurator-verify-visual`):** 3S with each line, at 390 and 1440 (`Presete.dc.html` 3S, 3T).
+
+#### W6d — The delete route (Full + security; 6 production files, mini-review named: three are one bucket's registration, as in W2b)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `POST /api/staff/presets/{id}/delete`, and `HEAD`. `readGuardedBody` comes first, as in the visibility route | `apps/web/src/app/api/staff/presets/[id]/delete/route.ts` (new) | P-19; `…/[id]/visibility/route.ts` |
+| 2 | **`deletePresetAsStaff`.** It checks `preset.manage`, then the bucket, then the body `{expectedOrder}`, then asks the store. The body takes `onlyMembersOf`, and must hold at most 250 distinct ids naming the target, else 400. Answers: `200 {order}`, the ids left; `404` for an id that is not well formed (no bucket, no store) and for `preset-not-found`; `409 {status: "order-changed"}`; `not-recorded` 401; `invalid-request` 400; `unavailable` (a missing grant included) and every other failure 503, with no detail | `apps/web/src/lib/server/staff/staff-preset-writes.ts`; `apps/web/src/staff/staff-preset-wire.ts` | P-7, P-19; W2b's move handler; `staff-preset-store-failures.ts` |
+| 3 | **The delete bucket:** 60 an hour per account. It fails closed, `rate-limit.exempt` does not lift it, and it has its own purpose and log event | LP `limit-policy.ts`; `apps/web/src/lib/server/rate-limit/judge-account-request.ts`; `apps/web/src/lib/server/account/account-log.ts` | P-16; ADR 0187 d5; `b7fe4717` |
+
++ tests, including the files that pin the purpose and event sets:
+- `apps/web/tests/lib/server/rate-limit/judge-account-request.test.ts`;
+- `limit-policy.test.ts` and `e2e-notice-across-judges.test.ts`, in the same folder;
+- `apps/web/tests/lib/server/account/account-log.test.ts`;
+- `apps/web/tests/support/staff-preset-write-routes.ts`, so the shared write-guard tests cover the route.
+
+**Acceptance:**
+- **A6d-1.** Both handlers refuse an operator, a client, an unconfirmed administrator and a visitor, and delete nothing.
+- **A6d-2.** These are refused before the store is asked: a cross-site request; a non-JSON body; an oversized body; an
+  unknown member; an `expectedOrder` over 250, or one that does not name the target.
+- **A6d-3.** Each answer of item 2 has its own test. A store that answers 42501 (the grant is missing) gives 503, and
+  nothing is deleted.
+- **A6d-4.** After a delete through the route:
+  - `GET /api/designs/{id}` of a working copy bound to the preset answers `presetToUpdate: null`;
+  - its `PUT …/preset` answers `designNotFoundResponse` byte for byte and writes nothing.
+- **A6d-5.** The 61st delete in an hour answers 429 and deletes nothing. An exempt session is still counted.
+- **A6d-6.** The staff audit log read lists the `preset-deleted` row, and every earlier row of that preset, with the
+  gone marker; W2d renders it "Preset".
+
+**QA reading:** this section; P-7, P-16, P-19; W2b's write routes and their tests; ADR 0186 d11.
+**Reviewer reading (logic, clean-code):** the diff; P-19; ADR 0186 d6, d11.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0187 d5; ADR 0186 d11 and its residuals; ADR 0173
+L3-S7 residual I1.
+
+#### W6e — The card's "Șterge" and the confirm dialog (Full + visual; 5 production files)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | **The card's "Șterge",** offered on any live preset, visible or hidden. It sits after "Previzualizează", in danger text, with the aria-label "Șterge presetul {name}" and a 44 px target | CARD; COPY | P-19; `CB2:175-187`; S5B `:318`, whose "Nu există „Șterge”" T-3 departs from |
+| 2 | **The dialog.** It takes S5I's focus and keys (`:326`) and S3E's colour rule (`:293`: red only because it deletes). It names `#n` and the name as the card shows them, and shows the thumbnail (`imageUrl`). While busy it reads "Se șterge…" with `aria-busy`, and the button keeps its width (S5I2, `:327`) | `apps/web/src/staff/staff-preset-delete-dialog.tsx` (new); `apps/web/src/staff/staff-presets.module.css` | S5I, S5I2, S3E |
+| 3 | **The send,** through W4b's one write at a time. The body is the order shown; the answers are W6d's | `apps/web/src/staff/use-staff-preset-delete.ts` (new) | P-7; W4b's `use-staff-preset-order.ts`, `use-one-write-at-a-time.ts` |
+| 4 | **After a 200:** the grid, the notice and the focus | `apps/web/src/staff/use-staff-presets.ts` | — |
+
++ tests.
+
+**Drafted copy** (the owner approves it at the close; the RU text is an agent draft):
+- **The control:** "Șterge".
+- **The dialog:**
+  - title: "Ștergi presetul?";
+  - body: "Presetul dispare din Pasul 1 și din această listă. Bucătăriile începute deja din el nu se schimbă. Ștergerea
+    nu poate fi anulată; dacă vrei doar să nu mai apară în Pasul 1, folosește „Ascunde”. Acțiunea apare în jurnal.";
+  - buttons: "Anulează", "Șterge presetul".
+- **After a 200:** "Presetul „{name}” a fost șters."
+- **409:** "Altcineva a schimbat lista între timp. Presetul nu a fost șters. Am încărcat lista actuală."
+- **404:** "Presetul fusese deja șters. Am încărcat lista actuală."
+- **503, 429 and no answer (P-7):** title "Presetul nu a fost șters"; text "Nu am putut șterge presetul. Nimic nu s-a
+  schimbat. Încearcă din nou în câteva minute."
+
+**Acceptance:**
+- **A6e-1.** Focus starts on "Anulează"; Tab goes ① Anulează → ② Șterge presetul, and focus is trapped. Esc and
+  "Anulează" close the dialog without a request and return focus to the card's "Șterge".
+- **A6e-2 (must not).** No text in the dialog, or after it, offers an undo or a restore. The dialog states that the
+  deletion is final (S5F's rule, `:324`).
+- **A6e-3 (property over the failure answers).**
+  - Nothing leaves the grid before a 200. After a 503, a 429, no answer or a 401, the grid, the order and every `#n` are
+    what they were.
+  - On a failure, the dialog shows the failure line (or the session sheet, P-7) and keeps focus.
+  - A 409 or a 404 closes the dialog, reloads the list and announces its line.
+- **A6e-4. After a 200:**
+  - the card is gone, and the rest read `#1..#n−1`;
+  - the notice is announced once;
+  - focus goes to the next card's "Editează în 3D", else the previous card's, else the heading. An emptied library
+    shows S5C.
+- **A6e-5.** One press sends one request. A delete waits behind a pending move or hide, and they wait behind it (W4b's
+  rule).
+- **A6e-6.** The dialog names the preset the card names (`#n`, name, thumbnail), for a typed and for a generated name,
+  with no ellipsis in ro or ru.
+
+**QA reading:** this section; P-7, P-19; W4b's hooks and their tests; `Presete administrare.dc.html` `:293`, `:324`,
+`:326-327`.
+**Reviewer reading (logic, clean-code):** the diff; P-7, P-19; ADR 0104 d1 and W0 item 2's note on the undrawn
+addition.
+**Visual reading (`configurator-verify-visual`):** the undrawn control and dialog against S3E, S5I and S5I2, at 1920,
+1440 and 390, in ro and ru; `browser-and-visual-qa.md`.
 
 ### 7.7 Limits (ADR 0187) — every wave Full + security
 
@@ -1105,10 +1351,9 @@ combined reviewer reads the W7d and W7e diffs first.
 | Wave | Tier | Security | Visual |
 | --- | --- | --- | --- |
 | W0 | Coordinator-only + security re-check | yes | re-render |
-| W1a, W1b, W2a, W2b, W2c, W5a, W5c, W5d, W5e, W6a, W8a | Full | yes | — |
-| W4b, W5g | Full | — | yes |
+| W1a, W1b, W2a, W2b, W2c, W5a, W5c, W5d, W5e, W6a, W6d, W8a | Full | yes | — |
+| W4b, W5g, W6e | Full | — | yes |
 | W5b, W5f, W6b | Full | — | — |
-| W6d | Full | yes | yes |
 | W7a–W7f | Full | yes | — |
 | W7g, W7h | Light | — | — |
 | W2d, W3, W4a, W4c, W5h, W6c, W8b | Light | — | yes |
@@ -1135,10 +1380,11 @@ combined reviewer reads the W7d and W7e diffs first.
 | W5f | 5 | — | W5e |
 | W5g | 4 | SAVE, COPY | W5f |
 | W5h | 2 | CARD | W5d, W4c |
-| W6a | 5 | SPS, PRIV | W5c; O-11 |
-| W6b | 4 | PUB | W6a, W5b |
-| W6c | 3 | SAVE, COPY | W6b, W5g |
-| W6d | 6 (named) | SP, LP, CARD, COPY | W6a, W5h |
+| W6a | 5 | SPS, PRIV, persistence `index.ts`, `docs/runbooks/design-db-restore.md` | W5c; W5e (both touch SPS; O-11 is ruled) |
+| W6b | 4 | PUB (`preset-statements.ts`, `preset-repository.ts`, `fake-preset-repository.ts`), `neon-preset-repository.ts` | W5b |
+| W6c | 5 | SAVE, COPY, `preset-save-client.ts`, `…/preset/route.ts` | W6b, W5g, W5e |
+| W6d | 6 (named) | LP, `judge-account-request.ts`, `account-log.ts`, `staff-preset-writes.ts`, `staff-preset-wire.ts` | W6a, W5e, W2d |
+| W6e | 5 | CARD, COPY, `use-staff-presets.ts`, `staff-presets.module.css` | W6d, W5h, W4b |
 | W7a | 6 (named: three are one session-store method) | CAPT | W0 |
 | W7b | 4 | `api/designs/[id]/route.ts` | W7a |
 | W7c | 3 | `…/preset/route.ts` | W7a |
@@ -1165,11 +1411,11 @@ combined reviewer reads the W7d and W7e diffs first.
 | 9 | W4b | W5d | none (CARD, COPY vs SP, LP) |
 | 10 | W4c | W5e | none (CARD vs SAVE response file, LP, design routes) |
 | 11 | W5f | W7f | none (design page vs `proxy.ts`, profile) |
-| 12 | W5g | W6a | none (SAVE, COPY vs SPS, PRIV). W6a needs O-11; without it, W5g runs alone |
-| 13 | W5h | W6b | none (CARD vs PUB) |
-| 14 | W6c | W7g | none (SAVE, COPY vs account classifiers) |
-| 15 | W6d | — | SP, LP, CARD, COPY: alone |
-| 16 | W7h | W8a | none (COPY vs LP) |
+| 12 | W5g | W6a | none (SAVE, COPY vs SPS, PRIV, persistence `index.ts`, restore runbook) |
+| 13 | W5h | W6b | none (CARD vs PUB, `neon-preset-repository.ts`) |
+| 14 | W6c | W7g | none (SAVE, COPY, `…/preset/route.ts`, `preset-save-client.ts` vs account classifiers) |
+| 15 | W6d | W7h | none (LP, `judge-account-request.ts`, `account-log.ts`, staff preset writes and wire vs COPY, staff notes and status UI) |
+| 16 | W6e | W8a | none (CARD, COPY, `use-staff-presets.ts` vs LP, projection, staff kitchen route) |
 | 17 | W8b | — | optional |
 | 18 | W9 | — | |
 
@@ -1179,6 +1425,9 @@ How a slot runs:
 - A wave that returns to its implementer frees its partner to close alone.
 - Every pair was checked against §7.11's file lists. A wave whose list grows at dispatch is re-checked against its
   partner before it starts.
+- *Added 2026-11-16 (W6 re-plan).* A new bucket also touches `judge-account-request.ts` and `account-log.ts` (W2b,
+  `b7fe4717`), so treat them as part of LP. No slot pairs two LP waves. W6a may move to an earlier slot once W5e has
+  landed, if its partner touches neither SPS nor PRIV.
 
 ## 8. Risks
 
@@ -1266,4 +1515,5 @@ How a slot runs:
 | Logic S-8 (screen 503s forever) | P-10: library bound plus list ceiling; delete exists (T-3) |
 | Logic S-9 (cleared name) | P-12b; A5a-3 |
 | Logic S-11 (no way back) | P-15 |
+| **Owner O-11 (b), 2026-11-15; architect re-plan, 2026-11-16** | §3: no `0034`; the runbook-only `DELETE` grant; two privilege states. P-19: the delete carries `expectedOrder` and runs as a three-statement batch. §7.6: W6a–W6e. W6b loses its backup item and its wait on W6a. The old W6d splits into W6d (route and bucket) and W6e (dialog and card). W6c gains the update's 404 line. §7.10–§7.12. ADR 0186 d11 is rewritten under a dated note |
 | Logic nits | 0187 waves fixed (W7a–W7f). A2a-1 names three handlers. §0 no longer says "editor reused as is". P-rows numbered in order. The exemption signature is fixed in W7a. `ACCOUNT_EMAIL_CHANGE_PER_ACCOUNT_DAY_FIGURE` listed as kept (O-8). `cornerDirection` compared (P-12a). One order constant (A2a-2). The meta-line rule (P-17). The `?v=` reason (W5b). `DEVELOPMENT-SPEC.md:333` cited (P-13) |
