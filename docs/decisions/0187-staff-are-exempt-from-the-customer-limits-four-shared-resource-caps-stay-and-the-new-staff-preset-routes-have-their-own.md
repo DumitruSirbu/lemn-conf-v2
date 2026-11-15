@@ -162,6 +162,15 @@ member's own work on rows that are already audited. None guards a quota that cus
   status changes without limit. Each writes an audit row. `staff_audit_events` and `design_notes` grow with it, in Neon
   storage and in the nightly backup chain [inf].
 - **Draft and seen rows.** A stolen session can churn price drafts and seen marks without limit [inf].
+- *Dated note, 2026-11-16 (W7d reviews) [src].* What the four removed buckets (note, status, unhide, seen) now allow a
+ stolen staff session, each audited and none sending mail (the daily digest goes only to the shop): **seen** writes a
+ `kitchen-seen` row to `staff_audit_events` on every admitted mark, even one that changes nothing (`design_staff_seen`
+ itself is one upserted row per design), so it is the cheapest audit-log flood; **notes** reach the client's own export,
+ so ADR 0173's note-spam and export-displacement residuals (newest 100 per kitchen, 2,000 in total) now apply without a
+ rate; **unhide** can reverse every client's hide in one burst (each kitchen reappears in its client's list; share links
+ stay revoked; a second unhide is a 409 with no row); **status** can be set to `closed` or cycled, emptying the shop's
+ daily digest. The cited lines in the table above (`staff-kitchen-actions.ts:286-299`, `staff-kitchen-seen.ts:65-97`)
+ were deleted in W7d. Owner ruling T-1 stands; listed for the owner's confirmation.
 - **A stolen staff session is unlimited on customer paths:** mints, saves, reads [sec F6]. It can grow the `designs` table,
   Neon storage and the nightly Blob export without bound. The owner ruled this way (T-1); it is named, not mitigated.
 - **Share links grow without bound for a stolen staff session** [W7b security review]. The share-write bucket no

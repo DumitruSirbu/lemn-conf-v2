@@ -6,8 +6,8 @@ This revision applies them (M13 plan §12). **Security re-check 2026-11-15: acce
 ruled **(b), hard delete** ("Should a deleted preset be restorable?" — "no"). Decision 11 below is still written for
 (a) and is superseded where it differs: no `deleted_at` / `0034`; `DELETE` on `presets` is a runbook-only owner grant;
 the row is removed in a batch that locks live rows in id order and renumbers null-first; the audit row keeps
-`{presetId, from}` and the audit page names a removed preset only as "Preset". The architect revises decision 11 and
-W6a–W6d before W6a is dispatched.
+`{presetId, from}` and the audit page names a removed preset only as "Preset". Decision 11 was rewritten for (b)
+on 2026-11-16, with W6 re-planned (see decision 11).
 
 Proposed 2026-11-14; revised 2026-11-15 for the owner's three sets of rulings and the two plan reviews.
 

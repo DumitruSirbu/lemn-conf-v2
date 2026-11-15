@@ -10,7 +10,7 @@ Status: **Planned** (2026-11-14, architect). Revised on 2026-11-15 four times:
   security re-check (2026-11-15) holds that acceptance**; its findings F1–F10 are applied here (§12).
 - **W0:** the numbering re-check and the ContBlocks2 re-render are **done** (coordinator, 2026-11-15; §7.1).
   **W1a and W7a are dispatchable.**
-- **No owner question is open.** O-11 ruled 2026-11-15: a deleted preset is **not** restorable (hard delete, (b)). W6a–W6d are written for (a) and must be revised by the architect before W6a is dispatched.
+- **No owner question is open.** O-11 ruled 2026-11-15: a deleted preset is **not** restorable (hard delete, (b)). W6 was re-planned for (b) on 2026-11-16 (five waves, §7.6).
 - **Branch:** `claude/presets-admin-panel-54e212`, cut from `main` at `c48992e8` (M11 merged as PR #17) [source-verified:
   `git log`].
 - **Numbering is checked (W0 item 5, done 2026-11-15).** The coordinator checked `origin/main`, every remote branch and the
@@ -18,7 +18,7 @@ Status: **Planned** (2026-11-14, architect). Revised on 2026-11-15 four times:
   later, no ADR 0186 or later, and no migration 0031 or later exists anywhere. This plan takes:
   - **M13**;
   - ADRs **0186–0187**;
-  - migrations **0031–0034**.
+  - migrations **0031–0033**, plus the runbook-only `DELETE` grant (W6a).
 
   A later collision is still possible if another branch lands first; whoever commits second re-checks.
 - **The design is v4** (owner's export of 14.11.2026), §1.
@@ -327,7 +327,7 @@ Corrected in W1a.
 | --- | --- | --- | --- |
 | P-1 | "Presete" in the **Catalog** group after "Setări implicite" | "Administrare" (price-4 file) | v4 is the later export |
 | P-2 | **A move names one preset, a target index and the full order the client shows; it runs as one SQL batch [rev S3].** Statement 1 locks every live row `order by id`. Statement 2 compares the current order (`sort_position nulls last, created_at desc, id`) with `expectedOrder` **in SQL**. Only on a match does it renumber by the explicit id list, 1..n, **in two passes** (+1000, then −1000; §3 `0031`), and insert the audit row. Zero rows returned means `409 PRESET_ORDER_CHANGED`. As for every preset write, every write's update is gated on the actor's **live session in SQL** (the audit store's contract, `neon-staff-audit-store.ts:147-190`), and the batch ends with `select 1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end)`, so a change without its audit row aborts the whole batch; a batch is never retried (`neon-staff-kitchen-actions-store.ts:101-103`) [sec F2]. No application code runs between the statements: the Neon staff stores send `sql.transaction([...])` batches (`neon-staff-kitchen-actions-store.ts:101, 218-229`) | Lot 3's `move {direction}`; a read-then-write in application code | A `SELECT … ORDER BY … FOR UPDATE` under READ COMMITTED can return the order from before its wait. A comparison inside the batch after the lock cannot |
-| P-3 | Hide and show are idempotent **in SQL**: `with changed as (update … where id = $1 and status <> $new and deleted_at is null returning id) (before `0034`: the live predicate of W1b) insert into staff_audit_events … select … from changed` [rev S3]. A no-op writes no audit row. As for every preset write, every write's update is gated on the actor's **live session in SQL** (the audit store's contract, `neon-staff-audit-store.ts:147-190`), and the batch ends with `select 1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end)`, so a change without its audit row aborts the whole batch; a batch is never retried (`neon-staff-kitchen-actions-store.ts:101-103`) [sec F2] | A read, then a write | The same batch constraint as P-2 |
+| P-3 | Hide and show are idempotent **in SQL**: `with changed as (update … where id = $1 and status <> $new and <the live predicate of W1b> returning id) insert into staff_audit_events … select … from changed` [rev S3]. A no-op writes no audit row. As for every preset write, every write's update is gated on the actor's **live session in SQL** (the audit store's contract, `neon-staff-audit-store.ts:147-190`), and the batch ends with `select 1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end)`, so a change without its audit row aborts the whole batch; a batch is never retried (`neon-staff-kitchen-actions-store.ts:101-103`) [sec F2] | A read, then a write | The same batch constraint as P-2 |
 | P-4 | A preset saved later has a null position and sorts after every positioned one, newest first (O-5) | — | O-L3-5, O-5 |
 | P-5 | The staff read goes through its own store. The public predicates are untouched | Widen `PresetRepository` | CG-L3-10 |
 | P-6 | Reads write no audit row; every write commits its audit row in the same batch, and fails closed | Audit the reads | Presets are product data |
@@ -403,7 +403,7 @@ Corrected in W1a.
 
 ## 6. Questions for the owner
 
-**One is open.**
+**None is open.** O-11 was ruled (b), hard delete, on 2026-11-15 (Fourth ruling). The row below is kept as the record.
 
 | # | Question | Options | Recommended | Blocks |
 | --- | --- | --- | --- | --- |
@@ -517,7 +517,7 @@ ADR 0169.
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
 | 1 | `PRESET_AUDIT_ACTIONS`: hidden, shown, moved, edited, deleted, made-from-kitchen, each with its detail shape. Kept **out of** `STAFF_AUDIT_ACTIONS` until W2c [rev B-1] | `packages/configurator-domain/src/staff/preset-audit-action.ts` (new) | ADR 0186 d5; ADR 0172 D10 |
-| 2 | One live predicate constant `PRESET_IS_LIVE_SQL` (`status in ('published','hidden')`; W6a narrows it). Every store statement uses it | SPS `staff-preset-statements.ts` (new) | ADR 0186 d11 |
+| 2 | One live predicate constant `PRESET_IS_LIVE_SQL` (`status in ('published','hidden')`; it stays under hard delete, O-11 (b)). Every store statement uses it | SPS `staff-preset-statements.ts` (new) | ADR 0186 d11 |
 | 3 | Port, Neon and fake: `listLive`, `setVisibility` (no-op in SQL, P-3), `moveTo` (in-SQL check, P-2), `loadImage` | SPS `staff-preset-store.ts`, `neon-staff-preset-store.ts`, `fake-staff-preset-store.ts` (new) | P-2, P-3; `neon-staff-kitchen-actions-store.ts:101, 218-229` |
 | 4 | Exports | `packages/persistence/src/index.ts` | — |
 | 5 | The store's statements as positive privilege arms | PRIV | G-8 |
@@ -1272,7 +1272,7 @@ addition.
 |  | 2 | Their tests | `apps/web/tests/app/api/staff/price-dashboard-read-route.test.ts`, `price-dashboard-draft-route.test.ts`, `price-dashboard-availability-route.test.ts`, `cabinet-list-source-world.test.ts`, `qa-m10-r4a2-draft-writes-shared-pipeline.adversarial.test.ts`; `apps/web/tests/support/price-dashboard-requests.ts` |
 | **W7f** | 1 | The interceptor asks only on refusal, through a non-throwing read; a failure keeps the 429 | `apps/web/src/proxy.ts` |
 |  | 2 | Exempt the profile read, and the export bucket if its gate admits staff | `apps/web/src/app/api/account/profile/route.ts`, `apps/web/src/lib/server/account/export-account.ts` |
-| **W7g** | 1 | Client cleanup, part 1: remove what the deleted buckets made unreachable in the request classifiers and the note, status and unhide hooks. A reference shared with a kept bucket stays and is reported | `apps/web/src/account/account-answer.ts`, `apps/web/src/account/send-account-request.ts`, `apps/web/src/staff/use-note-composer.ts`, `use-status-control.ts`, `use-unhide.ts` |
+| **W7g** | 1 | Client cleanup, part 1: remove what the deleted buckets made unreachable in the request classifiers and the note, status and unhide hooks. A reference shared with a kept bucket stays and is reported | `apps/web/src/account/account-answer.ts`, `apps/web/src/account/send-account-request.ts`, `apps/web/src/staff/use-note-composer.ts`, `use-status-control.ts`, `use-unhide.ts`, `use-one-write-at-a-time.ts` (its `rate-limited` arm), `unhide-banner.tsx` (W7d review); the status hook's reread after a save goes through the kept kitchen-open bucket and stays |
 |  | 2 | Their tests | `apps/web/tests/account/account-answer-staff-writes.test.ts`, `qa-l3-u4-classifier.adversarial.test.ts`, `staff-write-requests.test.ts` |
 | **W7h** | 1 | Client cleanup, part 2: seen and the notes and status UI; remove any wait leaf that became unreachable | `apps/web/src/staff/use-mark-seen.ts`, `staff-notes.tsx`, `staff-status-control.tsx`; COPY |
 |  | 2 | Their tests | `apps/web/tests/staff/qa-l3-u3-matrix.adversarial.dom.test.ts`, `qa-l3-u4-a11y.adversarial.dom.test.ts`, `qa-l3-u4-composer.adversarial.dom.test.ts`, `qa-l3-u4-conflicts.adversarial.dom.test.ts`, `qa-l3-u4-hostile.adversarial.dom.test.ts`, `qa-l3-u4-modals.adversarial.dom.test.ts`, `qa-l3-u4-waits.adversarial.dom.test.ts`, `staff-kitchen-screen.dom.test.ts`, `staff-notes.dom.test.ts`, `staff-status-control.dom.test.ts`; `apps/web/tests/e2e/staff-kitchen.e2e.spec.ts`, `staff-kitchen.desktop.e2e.spec.ts`, `apps/web/tests/e2e/support/staff-pages.ts` |
@@ -1341,7 +1341,7 @@ combined reviewer reads the W7d and W7e diffs first.
 2. **Visual pass:** every S5 frame and the undrawn dialog.
 3. **Test audit.**
 4. **Gates:** `pnpm check` and `pnpm ci:local`, quoted.
-5. **PR:** opened after `0031`–`0034`, their grants, and a privilege-test pass on preview and production.
+5. **PR:** opened after `0031`–`0033`, their grants, the `DELETE` grant, and a privilege-test pass on preview and production.
 
 **Reading (test auditor):** `docs/skills/lemnaria-test-audit/SKILL.md`; every test the waves added or changed.
 **Reading (`configurator-verify-visual`):** `:317-330`; the dialogs; `browser-and-visual-qa.md`.
@@ -1461,7 +1461,8 @@ How a slot runs:
 - ADR 0112 pointer to ADR 0186; ADR 0174 note that O-L3-5 is recorded and widened.
 - Pointers from every record ADR 0187 amends: ADR 0147, 0155, 0156, 0167, 0172 D7, 0173, 0178 and 0019.
 - The `decisions/README.md` rows.
-- The Lot 3 plan's L3-S10, L3-S11 and L3-U7 marked superseded.
+- The Lot 3 plan's L3-S10, L3-S11 and L3-U7 marked superseded; and P-L3-11's note, status and unhide bucket entries
+  (`M8B-account-screens-lot3-plan.md:353`) superseded by ADR 0187 (T-1), as a dated pointer.
 - O-11's answer.
 - The design README notes listed in W0 item 2.
 
@@ -1492,7 +1493,7 @@ How a slot runs:
 | Sec N7 / logic nit (working copies accumulate) | R-10 with its trigger |
 | Sec N8 (citation `:286` vs `:292`) | ADR 0187 cites `:286-299` (the function and its call) |
 | Sec W7a capability assertion | W7a item |
-| Logic B-1 (W1b cannot land green) | `PRESET_AUDIT_ACTIONS` stays separate until W2c and W2d. The same check was then run for every other widened or narrowed union [run: grep]: `StaffAreaPage` (NAVT joins W3), `CAPABILITIES` (CAPT joins W7a), the deleted limiter purposes (their server, client and test files join W7d, W7e, W7g and W7h; new Light waves W7g and W7h remove the branches left unreachable). `PresetStatus` is not widened: soft delete uses `deleted_at` |
+| Logic B-1 (W1b cannot land green) | `PRESET_AUDIT_ACTIONS` stays separate until W2c and W2d. The same check was then run for every other widened or narrowed union [run: grep]: `StaffAreaPage` (NAVT joins W3), `CAPABILITIES` (CAPT joins W7a), the deleted limiter purposes (their server, client and test files join W7d, W7e, W7g and W7h; new Light waves W7g and W7h remove the branches left unreachable). `PresetStatus` is not widened (hard delete, O-11 (b): no `deleted_at`) |
 | Architect follow-up: unattended migrations | `0034` uses an added column, not a widened check, because the unattended screen refuses a dropped constraint (`migration-safety.ts:73-78`) |
 | **Security re-check, 2026-11-15** | **Acceptance holds; F1–F10 applied** |
 | F1 (0031 fails the screen) | Option (a) (coordinator): a bare column, a guarded DO check, a partial unique index; every renumber in two passes; A1-3 rewritten; A1-6 added; citations corrected (§3, W1a, W6a, ADR 0186 d1–d2) |
@@ -1505,7 +1506,7 @@ How a slot runs:
 | F8 (privilege arms) | A5a-1, A6a-4; ADR 0186 d2 "never granted" |
 | F9 (working-copy route) | W5d items 1–2 (`visitor.ts` joins); A5d-4, A5d-7 |
 | F10 (nits) | §3 (no executable grant under O-11 (b)); P-12 computation order; ADR 0187's "W6d"; ADR 0186 residual on soft-deleted rows in the export |
-| Architect follow-up: one live predicate | `PRESET_IS_LIVE_SQL` from W1b on; W6a narrows it in one place (A1b-5) |
+| Architect follow-up: one live predicate | `PRESET_IS_LIVE_SQL` from W1b on; unchanged under hard delete (A1b-5) |
 | Architect follow-up: customer cost of update mode | A5f-3: no binding query without `preset.manage` |
 | Logic S-3 (save limiter on the existing POST; the PUT) | W5e note; W7c |
 | Logic S-4 (W2b missing audit files) | Split into W2c (domain, store) and W2d (page, copy) |
