@@ -34,12 +34,18 @@ export interface HeldPreset {
   readonly thumbnail: Uint8Array;
   readonly thumbnailType: PresetThumbnailType;
   readonly status: PresetStatus;
+  /** The administrator's place in the order, from 1; `null` while never placed (`presets.sort_position`). */
+  readonly sortPosition: number | null;
 }
+
+/** The largest value of the `integer` column `sort_position`: one past it is the table's 22003, not a position. */
+const POSTGRES_INTEGER_MAX = 2_147_483_647;
 
 /**
  * In-memory `PresetRepository` for tests that need the port's contract without a database. It refuses what the shared
- * checks refuse, answers published rows this build can read only, and orders a listing newest first. It cannot stand
- * for any refusal of a server beyond those, nor for how the driver carries bytes.
+ * checks refuse, answers published rows this build can read only, and orders a listing as `PRESET_ORDER_SQL` does:
+ * placed presets by position, then the rest newest first. It cannot stand for any refusal of a server beyond those, nor
+ * for how the driver carries bytes.
  */
 export class FakePresetRepository implements PresetRepository {
   /** Oldest first, so the newest is the last: the table's `created_at` order without a clock. */
@@ -62,6 +68,7 @@ export class FakePresetRepository implements PresetRepository {
       thumbnail: Uint8Array.from(preset.thumbnail),
       thumbnailType: preset.thumbnailType,
       status: "published",
+      sortPosition: null,
     });
     return { id };
   }
@@ -71,7 +78,7 @@ export class FakePresetRepository implements PresetRepository {
     neighbourhood: PresetNeighbourhood,
   ): Promise<PresetListing> {
     requireValidPresetNeighbourhood(neighbourhood);
-    const matching = this.publishedNewestFirst()
+    const matching = this.publishedInListingOrder()
       .filter(
         (held) =>
           held.shape === neighbourhood.shape &&
@@ -109,13 +116,25 @@ export class FakePresetRepository implements PresetRepository {
     };
   }
 
-  /** Test support only, standing for the owner's hiding by hand in the console: the port has no hide. */
+  /** Test support only, standing for the staff screen's hide (ADR 0186), which the port does not have. */
   hide(id: string): void {
     const index = this.presetsOldestFirst.findIndex((held) => held.id === id);
     const held = this.presetsOldestFirst[index];
     if (held !== undefined) {
       this.presetsOldestFirst[index] = { ...held, status: "hidden" };
     }
+  }
+
+  /**
+   * Test support only, standing for the administrator's move on the staff screen, which the port does not have. It
+   * refuses what the table refuses: a position below 1, a fraction, and a position another preset holds.
+   */
+  place(id: string, sortPosition: number | null): void {
+    const index = this.presetsOldestFirst.findIndex((held) => held.id === id);
+    const held = this.presetsOldestFirst[index];
+    if (held === undefined) throw new Error(`no preset ${id}`);
+    if (sortPosition !== null) this.requireFreePosition(held, sortPosition);
+    this.presetsOldestFirst[index] = { ...held, sortPosition };
   }
 
   /** Copies, so a test cannot change what the fake holds through what it read. Oldest first, hidden rows included. */
@@ -127,20 +146,51 @@ export class FakePresetRepository implements PresetRepository {
     }));
   }
 
-  private publishedNewestFirst(): HeldPreset[] {
+  /** Placed rows by position, then the rest newest first. The sort is stable, and no two rows share a time here, so a
+   *  tie on `id` (the last key of the SQL order) cannot arise. */
+  private publishedInListingOrder(): HeldPreset[] {
     return this.presetsOldestFirst
       .filter(
         (held) =>
           held.status === "published" &&
           held.schemaVersion <= CURRENT_SCHEMA_VERSION,
       )
-      .reverse();
+      .reverse()
+      .sort(byPlacedPositionThenKeepOrder);
+  }
+
+  private requireFreePosition(held: HeldPreset, sortPosition: number): void {
+    if (!Number.isInteger(sortPosition) || sortPosition < 1) {
+      throw new Error(`sort_position ${String(sortPosition)} is not above 0`);
+    }
+    if (sortPosition > POSTGRES_INTEGER_MAX) {
+      throw new Error(
+        `sort_position ${String(sortPosition)} is past the integer column`,
+      );
+    }
+    const isTaken = this.presetsOldestFirst.some(
+      (other) => other.id !== held.id && other.sortPosition === sortPosition,
+    );
+    if (isTaken) {
+      throw new Error(`sort_position ${String(sortPosition)} is already held`);
+    }
   }
 
   private publishedWithId(id: string): HeldPreset | undefined {
     if (!isPresetId(id)) return undefined;
-    return this.publishedNewestFirst().find((held) => held.id === id);
+    return this.publishedInListingOrder().find((held) => held.id === id);
   }
+}
+
+/** `sort_position asc nulls last`; a comparison of 0 keeps the order the rows came in. */
+function byPlacedPositionThenKeepOrder(
+  left: HeldPreset,
+  right: HeldPreset,
+): number {
+  if (left.sortPosition === right.sortPosition) return 0;
+  if (left.sortPosition === null) return 1;
+  if (right.sortPosition === null) return -1;
+  return left.sortPosition - right.sortPosition;
 }
 
 function storedPresetOf(held: HeldPreset): StoredPreset | undefined {

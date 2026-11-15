@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  PRESET_BACKUP_PAGE_SIZE,
+  backupPresets,
+  type BackupBlobClient,
+  type PresetBackupRow,
+  type PresetRowSource,
+} from "../../../src/lib/server/backup-presets";
+
+/**
+ * The presets export carries the administrator's order (M13 wave W1a, A1-4): every row leaves as the source read it, so a
+ * preset's `sort_position` is in its ndjson line, `null` for one never placed. The row source's own select (which names
+ * the column) and the restore recipe are asserted in `packages/persistence/tests/preset-row-source.statements.test.ts`.
+ */
+const NOW = new Date("2026-11-15T03:15:00.000Z");
+
+function aRow(id: string, sortPosition: number | null): PresetBackupRow {
+  return {
+    id,
+    shape: "L",
+    wall_a_mm: 3000,
+    wall_b_mm: 2600,
+    wall_c_mm: null,
+    height_mm: 2600,
+    schema_version: 1,
+    design_document: {},
+    typed_name: null,
+    thumbnail_hex: "00",
+    thumbnail_type: "image/png",
+    status: "published",
+    created_at: "2026-11-01T00:00:00.000Z",
+    sort_position: sortPosition,
+  };
+}
+
+function rowSourceServing(rows: readonly PresetBackupRow[]): PresetRowSource {
+  return {
+    fetchPresetPage: ({ afterId, pageSize }) =>
+      Promise.resolve(
+        rows
+          .filter((row) => afterId === undefined || row.id > afterId)
+          .slice(0, pageSize),
+      ),
+  };
+}
+
+class UploadRecorder implements BackupBlobClient {
+  readonly uploadedBodies: string[] = [];
+
+  async upload(
+    _pathname: string,
+    body: ReadableStream<Uint8Array>,
+  ): Promise<void> {
+    const decoder = new TextDecoder();
+    const reader = body.getReader();
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value);
+    }
+    this.uploadedBodies.push(text);
+  }
+
+  list(): Promise<never[]> {
+    return Promise.resolve([]);
+  }
+
+  delete(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+/** One exported line as a restore reads it: an export from before `0031` has no `sort_position` key. */
+interface ExportedLine {
+  readonly id: string;
+  readonly sort_position?: number | null;
+}
+
+function linesOf(body: string): ExportedLine[] {
+  return body
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as ExportedLine);
+}
+
+describe("backupPresets carries the order", () => {
+  it("writes each preset's sort_position into its line, a placed one as its number and an unplaced one as null", async () => {
+    const blobClient = new UploadRecorder();
+
+    const result = await backupPresets({
+      rowSource: rowSourceServing([
+        aRow("a", 2),
+        aRow("b", null),
+        aRow("c", 1),
+      ]),
+      blobClient,
+      now: NOW,
+    });
+
+    expect(result.status).toBe("ok");
+    expect(
+      linesOf(blobClient.uploadedBodies[0] ?? "").map((line) => [
+        line.id,
+        line.sort_position,
+      ]),
+    ).toEqual([
+      ["a", 2],
+      ["b", null],
+      ["c", 1],
+    ]);
+  });
+
+  it("carries the column across pages, not only on the first", async () => {
+    const blobClient = new UploadRecorder();
+    const ids = Array.from(
+      { length: PRESET_BACKUP_PAGE_SIZE + 2 },
+      (_, index) => `p${String(index).padStart(2, "0")}`,
+    );
+
+    await backupPresets({
+      rowSource: rowSourceServing(ids.map((id, index) => aRow(id, index + 1))),
+      blobClient,
+      now: NOW,
+    });
+
+    expect(
+      linesOf(blobClient.uploadedBodies[0] ?? "").map(
+        (line) => line.sort_position,
+      ),
+    ).toEqual(ids.map((_, index) => index + 1));
+  });
+
+  it("leaves a row from before 0031 as it came, with no sort_position key invented", async () => {
+    const blobClient = new UploadRecorder();
+    const beforeThe0031Row = Object.fromEntries(
+      Object.entries(aRow("old", null)).filter(
+        ([column]) => column !== "sort_position",
+      ),
+    );
+
+    await backupPresets({
+      rowSource: rowSourceServing([beforeThe0031Row as PresetBackupRow]),
+      blobClient,
+      now: NOW,
+    });
+
+    const [line] = linesOf(blobClient.uploadedBodies[0] ?? "");
+    expect(line).toBeDefined();
+    expect("sort_position" in (line ?? {})).toBe(false);
+  });
+});

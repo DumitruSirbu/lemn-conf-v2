@@ -468,6 +468,18 @@ test `:1144-1178`; `engineering-conventions.md` *Coverage an adversarial pass ow
 **Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d2; `0011`; the runbook section; ADR 0008;
 ADR 0169.
 
+**Note, 2026-11-15 (W1a built):**
+- A1-1 is skipped only while the column is absent (by analogy with F8), and is **owner-pending and never executed**
+  until runbook steps 5–7 are quoted for preview and for production.
+- A1-2's live property spans 8–30 presets in one room, deliberately: with fewer, or over several rooms, removing the
+  `order by` stayed green. The fake property covers 0–30 and every room.
+- `0031` is frozen (it is applied to the test database, and its checksum covers its comments). A tighter upper bound on
+  `sort_position`, and a header that states the renumber's offset, therefore move to W1b's renumber: both passes scoped
+  to the move's id list, the offset taken from `coalesce(max(sort_position), 0)` and not a fixed 1000. The runbook's
+  `0031` section records this.
+- `PRESET_ORDER_SQL` cannot be interpolated into a tagged template (it would bind as a value), so each statement writes
+  the order literally and a test pins the text against the constant. W1b's staff list does the same.
+
 #### W1b — The staff preset store, part 1 (Full + security; 6 production files, mini-review named: SPS is four files of one store)
 
 | # | Item | Files | Reading |

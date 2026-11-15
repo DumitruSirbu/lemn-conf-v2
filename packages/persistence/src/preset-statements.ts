@@ -54,9 +54,22 @@ export function insertUnlessHeldStatement<Statement>(
 }
 
 /**
+ * The order presets are shown in (ADR 0186 decision 3): the administrator's position first, a preset never placed after
+ * every placed one and newest first among themselves, and `id` to break a tie so the order is a total one. Applied
+ * before any `limit`.
+ *
+ * It is the one definition of the order, but it cannot be interpolated: the tagged template turns a `${...}` into a
+ * bound value, and `order by $1` sorts nothing. So each statement that orders writes these words in its own text, and
+ * `preset-order.test.ts` fails the moment one drifts from this constant.
+ */
+export const PRESET_ORDER_SQL =
+  "sort_position asc nulls last, created_at desc, id";
+
+/**
  * The window is read over the columns, so the snapshots of rooms far from this one are never loaded. A wall the room
  * lacks matches only a wall the row lacks (`is null` against `is null`). A row written by a newer build
- * (`schema_version` above this build's) is not selected. Newest first; `id` breaks a tie so the order is a total one.
+ * (`schema_version` above this build's) is not selected. Ordered by `PRESET_ORDER_SQL`, then limited. `sort_position`
+ * orders the rows and is not selected, so a listing's keys are the ones they were before the column existed.
  */
 export function selectPublishedNearStatement<Statement>(
   sql: StatementTag<Statement>,
@@ -78,7 +91,7 @@ export function selectPublishedNearStatement<Statement>(
         (wall_c_mm is null and ${walls.cMm ?? null}::integer is null)
         or abs(wall_c_mm - ${walls.cMm ?? null}::integer) <= ${windowMm}::integer
       )
-    order by created_at desc, id
+    order by sort_position asc nulls last, created_at desc, id
     limit ${limit}::integer
   `;
 }

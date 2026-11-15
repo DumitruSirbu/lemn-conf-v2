@@ -104,9 +104,9 @@ export class NeonPresetRepository implements PresetRepository {
   }
 
   /**
-   * The rows the window matches, newest first, read as presets. A row whose document this build cannot migrate is
-   * counted and dropped, so one bad row never takes Step 1 away from every room near it. The limit applies before the
-   * drop, so a listing can hold fewer than `limit` presets while more matching ones exist.
+   * The rows the window matches, in `PRESET_ORDER_SQL`'s order, read as presets. A row whose document this build cannot
+   * migrate is counted and dropped, so one bad row never takes Step 1 away from every room near it. The limit applies
+   * before the drop, so a listing can hold fewer than `limit` presets while more matching ones exist.
    */
   async listPublishedNear(
     neighbourhood: PresetNeighbourhood,

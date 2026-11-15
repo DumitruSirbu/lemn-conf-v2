@@ -291,6 +291,11 @@ test rows only).
 
 ## For `0011_create_presets.sql` (wave M8C P1, added 2026-10-18)
 
+**Dated note, 2026-11-15 (M13 wave W1a):** this section is the state at `0011`. From migration `0031` and its owner-run
+grant (`UPDATE (status, sort_position)`, section *For `0031_add_preset_sort_position.sql`* below), the application may
+hide, show and order presets, the table has 14 columns and 16 constraints, and the negative control "`explain update …
+set status` is refused" is replaced there. `0011`'s own grant and checks are unchanged.
+
 The steps above stand; the table is `presets`, the version is **11**. It holds the kitchens the owner saves as presets:
 the room each was saved in, a copy of the design at the schema version it was written in, an optional typed name, one
 image, a status and a time. It holds no design id and nothing personal. The decision and its reasons: [ADR 0112](../decisions/0112-the-preset-library-is-owner-authored-data-behind-a-server-side-gate.md)
@@ -957,7 +962,7 @@ exited 0], but applying them stays the owner's step.
 | `design_request_states` | `SELECT` | The kitchen page and the list read the status. **The S4 list left-joins this table, so a missing grant makes EVERY staff list answer 503** | Before the first staff route (L3-S6) ships |
 | `design_request_states` | `INSERT (design_id, status, changed_by_account_id)` and `UPDATE (status, changed_by_account_id, changed_at)` | The status is one row per design, upserted. No `INSERT (changed_at)`; no `UPDATE (design_id)` | Before the first staff route (L3-S6) ships |
 | `accounts` | **none in this section** | The staff-invitation grant `INSERT (role)` is `0024` and a later wave (O-L3-4; a decision record and a security review first). The runbook's `role insert` probe stays **false** | — |
-| `presets` | **none in this section** | The preset visibility and position grant is `0023` and a later wave (O-L3-5; an ADR 0112 amendment and a security review first). The `presets` probes stay as the older section has them | — |
+| `presets` | **none in this section** | The preset visibility and position grant is `0031` (M13 wave W1a; ADR 0186; section *For `0031_add_preset_sort_position.sql`* below), not `0023`, which is `price_book_versions`. The `presets` probes stay as the older section has them until that grant is issued | — |
 | `designs` | none | `app_designs` already holds table-level `UPDATE` (ADR 0019 decision 11); unhide clears `hidden_by_client_at` under it and the scope does not grow again (plan section 2.3) | — |
 
 **Grants the staff routes need, before the first staff route (L3-S6) ships** [added 2026-10-21 from the coordinator's brief and
@@ -1416,6 +1421,157 @@ so its passing arm for this table runs only where steps 5 to 7 are run.
   level; same table shape, same default ACL, pre-grant probes all false, the same two grants, the same post-grant
   pattern. Privilege test: `reached database "lemn-conf-v2" as role "app_designs"`, 55 passed, 0 skipped.
 - **Step 8:** nothing on `designs` changed; no statement touched it.
+
+## For `0031_add_preset_sort_position.sql` (M13 wave W1a, added 2026-11-15)
+
+The steps above stand; the table is `presets`, the version is **31**. It adds one column, `sort_position`: the place the
+administrator gives a preset, which is the order Step 1 shows presets in. The decision and its reasons: [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
+decisions 1 to 3, and the plan, `docs/milestones/M13-staff-presets-screen.md`, section 3. This section was written by the
+W1a developer **and has not been executed anywhere** [src: written from the migration and the privilege test; nothing was
+run against a database]. **Order of environments: preview first, then production**, every step on one database before the
+next. Applying it, to any database, is asked of the owner first.
+
+**Superseded by this section:** the `0011` section above says the application never hides, shows or rewrites a preset
+and that the privilege test proves `update … set status` is refused. From this grant on the application role may update
+`status` and `sort_position` and nothing else; the `0011` section's own grant and its hand-run hide and show recipes stay
+as they are, and the owner's console route keeps working.
+
+**The order against the code matters, as for `0030`.** Step 1's listing orders by `sort_position`, so against a database
+without the column **every Step 1 listing fails** (and falls open to composition, as for any preset read error), **and the
+nightly presets export fails too**, because it selects `sort_position` (a failed export leaves fewer recovery points).
+A push of
+a branch containing W1a is a preview deploy and a merge to `main` is a production deploy [inference: the Vercel project
+settings were not checked], so the migration and the grant are owed on preview before the push and on production before
+the merge. The order is the migration, then the grant, then the privilege test as `app_designs`, then the deploy of any code
+that contains W1a. **Do not use `.github/workflows/deploy.yml` for this rollout**: it migrates and deploys in one run and
+has no grant step. **The grant is an owner-run runbook statement and never an executable line of a migration file**: the
+unattended screen refuses a `GRANT`, and `0031` carries none.
+
+- **Step 1:** `pnpm --filter @lemnaria/persistence run migrate <environment>`, then
+  `pnpm --filter @lemnaria/persistence run migrate:status <environment>`. The ledger reads **31** (1 to 30 before). For
+  preview, pass `PREVIEW_OWNER_DATABASE_URL` as `MIGRATION_DATABASE_URL` for that one invocation, with the label `preview`
+  ([environments-and-resources.md](../best-practices/environments-and-resources.md)).
+- **Step 2, for `0031`:** `add column if not exists` passes over a column of the same name, so confirm the column is the
+  one `0031` describes. Read-only, in the database console, with the migration credential:
+
+  ```sql
+  -- Expect 14 (the 13 of 0011, and sort_position).
+  select count(*) as columns
+  from information_schema.columns
+  where table_schema = 'public' and table_name = 'presets';
+
+  -- Expect c = 15, p = 1. (PostgreSQL 18 also lists NOT NULL as 'n'; the filter leaves it out.)
+  select contype, count(*) as constraints
+  from pg_constraint
+  where conrelid = 'public.presets'::regclass and contype in ('c', 'p')
+  group by contype order by contype;
+
+  -- Expect one row: presets_sort_position_is_positive.
+  select conname
+  from pg_constraint
+  where conrelid = 'public.presets'::regclass and conname = 'presets_sort_position_is_positive';
+
+  -- Expect one row: a unique index, where sort_position IS NOT NULL.
+  select indexdef
+  from pg_indexes
+  where schemaname = 'public' and tablename = 'presets' and indexname = 'presets_sort_position_unique';
+
+  -- Expect 0 before the administrator has placed a preset: nothing is backfilled.
+  select count(*) as placed from presets where sort_position is not null;
+  ```
+
+  That is **14 columns and 16 constraints**: the 15 of `0011` and `presets_sort_position_is_positive`. Any other answer
+  means stop and report.
+- **Before step 4, on each database, read `pg_default_acl`** with the query in the `0009` section. Any row that would reach
+  `presets` for `app_designs` or `PUBLIC` means stop and report, as in step 3.
+- **Before step 4, on each database: the pre-grant probes.** Read-only, with the migration credential. **Expect `held =
+  false` on every row before step 4**; a `true` there came through `PUBLIC`, a default privilege or a role membership, and
+  is a stop-and-report:
+
+  ```sql
+  select 'update status' as probe, has_column_privilege('app_designs', 'public.presets', 'status', 'UPDATE') as held
+  union all select 'update sort_position', has_column_privilege('app_designs', 'public.presets', 'sort_position', 'UPDATE')
+  union all select 'update id', has_column_privilege('app_designs', 'public.presets', 'id', 'UPDATE')
+  union all select 'update created_at', has_column_privilege('app_designs', 'public.presets', 'created_at', 'UPDATE')
+  union all select 'update shape', has_column_privilege('app_designs', 'public.presets', 'shape', 'UPDATE')
+  union all select 'update wall_a_mm', has_column_privilege('app_designs', 'public.presets', 'wall_a_mm', 'UPDATE')
+  union all select 'update wall_b_mm', has_column_privilege('app_designs', 'public.presets', 'wall_b_mm', 'UPDATE')
+  union all select 'update wall_c_mm', has_column_privilege('app_designs', 'public.presets', 'wall_c_mm', 'UPDATE')
+  union all select 'update height_mm', has_column_privilege('app_designs', 'public.presets', 'height_mm', 'UPDATE')
+  union all select 'insert sort_position', has_column_privilege('app_designs', 'public.presets', 'sort_position', 'INSERT')
+  union all select 'insert status', has_column_privilege('app_designs', 'public.presets', 'status', 'INSERT')
+  union all select 'delete', has_table_privilege('app_designs', 'public.presets', 'DELETE')
+  union all select 'truncate', has_table_privilege('app_designs', 'public.presets', 'TRUNCATE');
+  ```
+
+  Run the same query again after step 4. Exactly `update status` and `update sort_position` then read true, and every
+  other row must still read false; any other `true` is a stop-and-report.
+
+  **Then the column-level `PUBLIC` check**, which `has_column_privilege` above would also show but which names the
+  cause. Read-only, with the migration credential. **Expect no rows**, before and after step 4; a row is a column
+  granted to `PUBLIC` and is a stop-and-report:
+
+  ```sql
+  select a.attname as column_granted_to_public
+  from pg_attribute a
+  cross join lateral aclexplode(a.attacl) as entry
+  where a.attrelid = 'public.presets'::regclass and a.attnum > 0 and not a.attisdropped and entry.grantee = 0;
+  ```
+- **Step 3:** with the column present and the grant not yet issued, the privilege test's `public.presets` arms are **red**,
+  not skipped: the first test fails on the exact column `UPDATE` set (expected `sort_position` and `status`, held none),
+  and the test *may update status and sort_position on public.presets and no other column* fails on the same set. A skip,
+  *"public.presets.sort_position does not exist yet on this database (migration 0031)"*, means `0031` is not on the
+  database reached.
+- **Step 4: issue exactly this one statement, preview first, as the owner (migration) role of that environment** (its
+  connection value supplied for that one invocation and never printed or written into a file):
+
+  ```sql
+  GRANT UPDATE (status, sort_position) ON TABLE public.presets TO app_designs;
+  ```
+
+  Never grant `UPDATE` of `id`, `created_at`, `shape`, `wall_a_mm`, `wall_b_mm`, `wall_c_mm` or `height_mm` (a preset is
+  defined by its room and by when it was made), and never `INSERT (status)` or `INSERT (sort_position)` (a preset is born
+  published and unplaced, so a leaked credential cannot insert a row already hidden or already first). Do not grant
+  `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER` or `ALL`. Do not add `WITH GRANT OPTION`. Grant nothing to `PUBLIC` and
+  nothing on `ALL TABLES IN SCHEMA`. `0011`'s grant, `SELECT` and `INSERT` on eleven named columns, is unchanged.
+- **Steps 5 to 7, as `app_designs` on each database.** Run the privilege test file with `DATABASE_URL` set to that
+  environment's application-role URL, for that one invocation. Use the command in the `0009` section. Quote the run's own
+  line `reached database "…" as role "…"` with the outcome, for preview and again for production. The two
+  `public.presets` tests of `0011` and the test named *may update status and sort_position on public.presets and no other
+  column* must have **run, not skipped**:
+  - *Holds exactly the grant:* table-level `SELECT` and nothing else; column `INSERT` on the eleven columns of `0011`'s
+    step 4; column `UPDATE` on exactly `sort_position` and `status`; no `REFERENCES`; nothing with grant option; nothing
+    through `PUBLIC`.
+  - *The `0031` arm.* **Positive:** `explain update public.presets set status = status` and `set sort_position =
+    sort_position` are planned without error. **Negative controls**, each refused with SQLSTATE **`42501`**: `explain
+    update` of `id`, `created_at`, `shape`, `wall_a_mm`, `wall_b_mm`, `wall_c_mm` and `height_mm`; `explain insert` naming
+    `status`, and naming `sort_position`; `explain delete`. They replace the `0011` section's old negative control,
+    `explain update public.presets set status = 'hidden'` refused, which stopped being true when the owner's hiding became
+    the staff screen's. `TRUNCATE` is shown absent from the catalog (the table-level privileges are exactly `SELECT`), and
+    no statement that would empty the table is ever sent.
+  - *The planning test.* **Positive:** `explain` of the repository's record statement, and of the listing statement (which
+    names `sort_position`, and so is planned only where the column exists).
+- **Step 8:** `designs` is unchanged. On production, read it with `has_table_privilege`, not by attempting a delete.
+
+**What `0031` does not bound, and what the renumber must therefore do.** The migration is frozen (it is applied to the
+test database, and its checksum covers its comments), so these are recorded here, not fixed there:
+- The check admits **any positive integer**, up to the column's maximum, not only 1 to 250. A position written by hand
+  or restored from an export can be anything.
+- The migration's header describes the two-pass renumber with a fixed offset of 1000. The staff store's renumber (M13
+  W1b) must **scope both passes to the move's own id list**, and take its offset from
+  `coalesce(max(sort_position), 0)` of the table, never from a fixed 1000, or the first pass can collide with a position
+  that is already high.
+
+**Placing a preset by hand is not a step.** `sort_position` is written by the staff presets screen (M13). Until it ships
+nothing writes it, every preset reads as unplaced, and Step 1 shows the order it always did, newest first.
+
+**The nightly presets export carries the column** (`design-db-restore.md`, *Restoring the `presets` table*). A restore of an
+export taken before `0031` reads `sort_position` as null. A restored position that another live preset now holds is refused
+by the unique index, so that row is skipped and counted; the restore section says how to put it back unplaced.
+
+**The test database.** The live persistence suite applies `0031` to the test database on its next run, as it does every
+migration. No grant is needed there. The privilege test needs the application role, which the test database does not hold,
+so its passing arms for this column run only where steps 5 to 7 are run.
 
 ## Why step 5 names the application role
 

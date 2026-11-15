@@ -280,6 +280,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "writes kitchens and their thumbnails under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact; its one blocked-write test holds a row lock on a kitchen of its own (M11 wave W4a)",
   },
+  "neon-preset-order.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "writes preset rows in rooms and at positions only it uses, deletes them by the ids it made when each case finishes, asserts no whole-table figure and needs the schema intact (M13 wave W1a)",
+  },
+  "neon-preset-order.adversarial.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M13 wave W1a: writes preset rows in a room and at positions only it uses, deletes them by the ids it made after every case, re-runs migration 0031 (additive, idempotent) and asserts no whole-table figure (M13 W1a QA)",
+  },
   "neon-account-kitchen-store.thumbnail-delete.live.test.ts": {
     gate: "live test database",
     lock: "shared",
