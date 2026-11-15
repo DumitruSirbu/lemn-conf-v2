@@ -1,13 +1,12 @@
 import {
-  FinishSchema,
   ROLES,
   auditActionAcceptsDesignId,
   isPresetAuditEntry,
   isPresetShape,
+  presetNameFactsOfColumns,
   readStaffAuditEntry,
 } from "@lemnaria/configurator-domain";
 import type {
-  Finish,
   PresetNameFacts,
   StaffAuditAction,
   StaffAuditEntry,
@@ -15,6 +14,7 @@ import type {
 import { nanoid } from "nanoid";
 
 import { showablePresetName } from "./preset-name.js";
+import { finishOfStoredColumn } from "./preset-validation.js";
 import { requireValidSessionLookupRequest } from "./session-store.js";
 import type { IdleLifetimeSecondsByRole } from "./session-store.js";
 
@@ -211,7 +211,8 @@ export interface StaffAuditPresetRef {
 /**
  * What a preset row stores of its name, before the name rule, the shape check, the wall check and the finish check are
  * applied to it. A row whose shape is not one of the three, or one of whose walls is not a whole number, reads as a
- * preset with no name and no facts, like a preset that is gone: one bad row does not fail the page.
+ * preset with no name and no facts, like a preset that is gone; so does one with no typed name and no wall A. One bad
+ * row does not fail the page.
  */
 export interface StoredPresetNameColumns {
   readonly typedName: string | null;
@@ -362,14 +363,20 @@ export function presetRefOf(
   if (!isPresetShape(shape) || !areWholeNumbers(wallsMm)) return unnamed;
   const name = showablePresetName(stored.typedName) ?? null;
   if (name !== null) return { id, name, nameFacts: null };
+  const [aMm, bMm, cMm] = wallsMm;
+  if (aMm === undefined) return unnamed;
   return {
     id,
     name: null,
-    nameFacts: {
+    nameFacts: presetNameFactsOfColumns({
       shape,
-      wallsMm: [...wallsMm],
-      finish: finishOf(stored.finish),
-    },
+      walls: {
+        aMm,
+        ...(bMm === undefined ? {} : { bMm }),
+        ...(cMm === undefined ? {} : { cMm }),
+      },
+      finish: finishOfStoredColumn(stored.finish),
+    }),
   };
 }
 
@@ -377,12 +384,6 @@ function areWholeNumbers(
   values: readonly unknown[],
 ): values is readonly number[] {
   return values.every((value) => Number.isInteger(value));
-}
-
-/** A finish that does not read as one is no finish: the generated name then leaves the colour out. */
-function finishOf(stored: unknown): Finish | undefined {
-  const parsed = FinishSchema.safeParse(stored);
-  return parsed.success ? parsed.data : undefined;
 }
 
 /** Refuses a page request the table would answer wrongly or not at all; throws an `invalid-record` error. */

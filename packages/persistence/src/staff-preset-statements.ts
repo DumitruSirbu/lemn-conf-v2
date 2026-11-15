@@ -51,13 +51,14 @@ export interface MoveSettleStatementInput {
 
 /**
  * The list: every live preset in the one order Step 1 uses, `PRESET_ORDER_SQL`, so a row's place here is its `#n`. It
- * selects neither the document nor the image bytes.
+ * selects neither the document nor the image bytes. It does select `finish` (`0032`), the copy of the finish the
+ * generated name carries, so the card names a preset as Step 1 does without the document.
  */
 export function listLiveStatement<Statement>(
   sql: StatementTag<Statement>,
 ): Statement {
   return sql`
-    select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, typed_name, thumbnail_type, status
+    select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, typed_name, thumbnail_type, status, finish
     from presets
     where status in ('published','hidden')
     order by sort_position asc nulls last, created_at desc, id

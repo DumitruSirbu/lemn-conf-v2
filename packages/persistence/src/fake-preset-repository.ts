@@ -1,4 +1,5 @@
 import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
+import type { Finish } from "@lemnaria/configurator-domain";
 
 import { generateDesignId } from "./generate-design-id.js";
 import type {
@@ -19,6 +20,7 @@ import {
   isWithinWindow,
   requireValidPresetNeighbourhood,
   requireValidPresetToRecord,
+  storedFinishJsonOf,
 } from "./preset-validation.js";
 import { readablePresetOf } from "./readable-preset.js";
 
@@ -36,6 +38,10 @@ export interface HeldPreset {
   readonly status: PresetStatus;
   /** The administrator's place in the order, from 1; `null` while never placed (`presets.sort_position`). */
   readonly sortPosition: number | null;
+  /** `content_revision`: 1 when saved, one more each time `reviseContent` stands for an update. */
+  readonly contentRevision: number;
+  /** The finish stored beside the document (`presets.finish`). Absent is SQL NULL. */
+  readonly finish?: Finish;
 }
 
 /** The largest value of the `integer` column `sort_position`: one past it is the table's 22003, not a position. */
@@ -54,6 +60,7 @@ export class FakePresetRepository implements PresetRepository {
   // eslint-disable-next-line @typescript-eslint/require-await -- a refusal rejects, as the Neon repository's does.
   async record(preset: PresetToRecord): Promise<{ readonly id: string }> {
     const document = requireValidPresetToRecord(preset);
+    const finishJson = storedFinishJsonOf(preset.design);
     const id = generateDesignId();
     this.presetsOldestFirst.push({
       id,
@@ -69,6 +76,10 @@ export class FakePresetRepository implements PresetRepository {
       thumbnailType: preset.thumbnailType,
       status: "published",
       sortPosition: null,
+      contentRevision: 1,
+      ...(finishJson === null
+        ? {}
+        : { finish: JSON.parse(finishJson) as Finish }),
     });
     return { id };
   }
@@ -126,6 +137,29 @@ export class FakePresetRepository implements PresetRepository {
   }
 
   /**
+   * Test support only, standing for the staff screen's content update, which the port does not have: it
+   * replaces the image and moves the revision up by one, as the update statement does. The document and the finish
+   * stay as saved; it does not re-derive the finish the way the real update does.
+   */
+  reviseContent(
+    id: string,
+    image: {
+      readonly thumbnail: Uint8Array;
+      readonly thumbnailType: PresetThumbnailType;
+    },
+  ): void {
+    const index = this.presetsOldestFirst.findIndex((held) => held.id === id);
+    const held = this.presetsOldestFirst[index];
+    if (held === undefined) throw new Error(`no preset ${id}`);
+    this.presetsOldestFirst[index] = {
+      ...held,
+      thumbnail: Uint8Array.from(image.thumbnail),
+      thumbnailType: image.thumbnailType,
+      contentRevision: held.contentRevision + 1,
+    };
+  }
+
+  /**
    * Test support only, standing for the administrator's move on the staff screen, which the port does not have. It
    * refuses what the table refuses: a position below 1, a fraction, and a position another preset holds.
    */
@@ -143,6 +177,7 @@ export class FakePresetRepository implements PresetRepository {
       ...held,
       walls: { ...held.walls },
       thumbnail: Uint8Array.from(held.thumbnail),
+      ...(held.finish === undefined ? {} : { finish: { ...held.finish } }),
     }));
   }
 
@@ -203,5 +238,6 @@ function storedPresetOf(held: HeldPreset): StoredPreset | undefined {
     document: JSON.parse(held.document),
     typedName: held.typedName,
     thumbnailType: held.thumbnailType,
+    contentRevision: held.contentRevision,
   });
 }

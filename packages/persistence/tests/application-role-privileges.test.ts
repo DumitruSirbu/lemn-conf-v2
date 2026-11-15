@@ -53,7 +53,10 @@ import {
   insertUnlessHeldStatement,
   selectPublishedNearStatement,
 } from "../src/preset-statements.js";
-import { requireValidPresetToRecord } from "../src/preset-validation.js";
+import {
+  requireValidPresetToRecord,
+  storedFinishJsonOf,
+} from "../src/preset-validation.js";
 import {
   bindWorkingCopyStatement,
   bindingOfStatement,
@@ -491,6 +494,9 @@ function aPresetToRecord(): PresetToRecord {
   };
 }
 
+/** The one staff statement that names `finish` (`0032`), so the one planned only where that column is. */
+const LIST_LIVE_PROBE_NAME = "list of live presets";
+
 /** The staff preset store's statements, each built by the function the store sends it from, with values of the shape it
  *  sends. Named by what each does, so a statement the store gains is a name added here. */
 function staffPresetStatementsUnderProbe(): Readonly<
@@ -504,7 +510,7 @@ function staffPresetStatementsUnderProbe(): Readonly<
   const ids = [presetId, "1".repeat(21)];
   const eventId = "2".repeat(21);
   return {
-    "list of live presets": listLiveStatement(recordedStatement),
+    [LIST_LIVE_PROBE_NAME]: listLiveStatement(recordedStatement),
     "image of a live preset": loadLiveImageStatement(
       recordedStatement,
       presetId,
@@ -1498,21 +1504,22 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // As for the csp tables and `contact_submission_views`: `explain` shows the server finds the column grant enough for
   // the two statements the repository sends that the role can plan. They are the repository's own statements, built by
   // the same functions, so they cannot drift from what is planned here. The negative controls show the column grant
-  // is what is checked: an insert that names `status`, or `created_at`, is refused with 42501.
+  // is what is checked: an insert that names `status`, or `created_at`, is refused with 42501. The record statement
+  // names `finish` (`0032`), so it is planned only where that column is.
   guardedTest(
-    "can have the repository's record statement planned, and cannot have an insert naming status or created_at planned, once the table exists",
+    "can have the repository's record statement planned, and cannot have an insert naming status or created_at planned, once 0032 is applied",
     async (context) => {
-      await skipUnlessThePresetsTableExists(context);
+      await skipUnlessPresetsHaveContentColumns(context);
       const preset = aPresetToRecord();
 
       await expect(
         explainOfThePresetStatement(
-          insertUnlessHeldStatement(
-            recordedStatement,
-            "0".repeat(21),
+          insertUnlessHeldStatement(recordedStatement, {
+            id: "0".repeat(21),
             preset,
-            requireValidPresetToRecord(preset),
-          ),
+            documentJson: requireValidPresetToRecord(preset),
+            finishJson: storedFinishJsonOf(preset.design),
+          }),
         ),
       ).resolves.toBeDefined();
 
@@ -1527,12 +1534,13 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
-  // The listing orders by `sort_position` (`0031`), so it can be planned only where the column is, and it skips, visibly,
-  // where it is not. The privilege it needs is the table-level `SELECT` the first test asserts.
+  // The listing orders by `sort_position` (`0031`) and selects `content_revision` (`0032`), so it can be planned only
+  // where both columns are, and it skips, visibly, where they are not. The privilege it needs is the table-level
+  // `SELECT` the first test asserts.
   guardedTest(
-    "can have the repository's list statement planned, once 0031 is applied",
+    "can have the repository's list statement planned, once 0032 is applied",
     async (context) => {
-      await skipUnlessPresetsHaveSortPosition(context);
+      await skipUnlessPresetsHaveContentColumns(context);
 
       await expect(
         explainOfThePresetStatement(
@@ -1556,9 +1564,13 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     staffPresetStatementsUnderProbe(),
   )) {
     guardedTest(
-      `can have the staff preset store's ${name} planned, once 0031 is applied`,
+      `can have the staff preset store's ${name} planned, once ${name === LIST_LIVE_PROBE_NAME ? "0032" : "0031"} is applied`,
       async (context) => {
-        await skipUnlessPresetsHaveSortPosition(context);
+        if (name === LIST_LIVE_PROBE_NAME) {
+          await skipUnlessPresetsHaveContentColumns(context);
+        } else {
+          await skipUnlessPresetsHaveSortPosition(context);
+        }
 
         await expect(
           explainOfThePresetStatement(statement),

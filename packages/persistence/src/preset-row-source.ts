@@ -2,14 +2,16 @@ import { openApplicationDatabase } from "./open-application-database.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 
 /**
- * Raw `presets` rows mirroring the table's columns (`migrations/0011_create_presets.sql`, and `0031` for
- * `sort_position`), not the domain preset: a restore migrates each document from the `schema_version` it was written
- * with, which reading it as a `Design` would erase. Every column is carried, `status`, `created_at` and `sort_position`
- * included, so a hidden preset stays hidden after a restore and the listing order, the administrator's placing of
- * presets among it, survives it. An export taken before `0031` has no `sort_position` in its rows, which a restore
- * reads as `null`. `thumbnail_hex` is the image as lowercase hex text (`encode(thumbnail, 'hex')`), the same way the
- * repository reads and writes it: `JSON.stringify` of the driver's byte value is not the bytes, and a restore turns the
- * text back with `decode(..., 'hex')`.
+ * Raw `presets` rows mirroring the table's columns (`migrations/0011_create_presets.sql`, `0031` for `sort_position`,
+ * `0032` for `content_revision` and `finish`), not the domain preset: a restore migrates each document from the
+ * `schema_version` it was written with, which reading it as a `Design` would erase. Every column is carried, `status`,
+ * `created_at` and `sort_position` included, so a hidden preset stays hidden after a restore and the listing order, the
+ * administrator's placing of presets among it, survives it. An export taken before `0031` has no `sort_position` in its
+ * rows, which a restore reads as `null`; one taken before `0032` has no `content_revision` or `finish`, which a restore
+ * reads as revision 1 and no finish. `finish` is the generated name's finish as stored (an object, or `null` for none),
+ * which a restore writes back as `jsonb`. `thumbnail_hex` is the image as lowercase hex text
+ * (`encode(thumbnail, 'hex')`), the same way the repository reads and writes it: `JSON.stringify` of the driver's byte
+ * value is not the bytes, and a restore turns the text back with `decode(..., 'hex')`.
  */
 export interface PresetBackupRow {
   readonly id: string;
@@ -26,6 +28,8 @@ export interface PresetBackupRow {
   readonly status: string;
   readonly created_at: string;
   readonly sort_position: number | null;
+  readonly content_revision: number;
+  readonly finish: object | null;
 }
 
 /** One page of a keyset walk over `presets`, ordered by `id`. Keyset for the reasons `DesignRowPageQuery` gives. */
@@ -60,7 +64,7 @@ export function createNeonPresetRowSource(
           ? sql`
               select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
                      typed_name, encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type, status, created_at,
-                     sort_position
+                     sort_position, content_revision, finish
               from presets
               order by id
               limit ${pageSize}
@@ -68,7 +72,7 @@ export function createNeonPresetRowSource(
           : sql`
               select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
                      typed_name, encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type, status, created_at,
-                     sort_position
+                     sort_position, content_revision, finish
               from presets
               where id > ${afterId}
               order by id

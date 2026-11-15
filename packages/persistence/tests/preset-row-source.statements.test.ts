@@ -22,7 +22,8 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * What the scheduled presets backup reads out of `presets`, as the text that leaves for the database, with no database,
  * and what the restore recipe does with a row of an export. A restore can only bring back what was exported, so the
  * column list is the contract: since `0031` it names `sort_position`, or a full-loss restore would
- * bring every preset back unplaced and the administrator's order would be lost with the table.
+ * bring every preset back unplaced and the administrator's order would be lost with the table; since `0032` it names
+ * `content_revision` and `finish`, or every preset would come back at revision 1 with no finish in its name.
  */
 const BACKUP_COLUMNS = [
   "id",
@@ -39,6 +40,8 @@ const BACKUP_COLUMNS = [
   "status",
   "created_at",
   "sort_position",
+  "content_revision",
+  "finish",
 ];
 const PAGE_SIZE = 5;
 const AFTER_ID = "an-id-from-the-previous-page";
@@ -111,7 +114,7 @@ beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
 describe("the presets backup row source's statements", () => {
-  it("selects exactly the backup columns, sort_position included, on the first page and on every later page", async () => {
+  it("selects exactly the backup columns, sort_position, content_revision and finish included, on the first page and on every later page", async () => {
     expect(selectedColumnsOf(await firstPageStatement())).toEqual(
       BACKUP_COLUMNS,
     );
@@ -146,7 +149,9 @@ describe("the restore recipe for presets", () => {
   it("lists sort_position among the export's columns and says an export from before 0031 reads as null", () => {
     const section = restoreSection();
 
-    expect(section).toContain("created_at, sort_position`");
+    expect(section).toContain(
+      "created_at, sort_position, content_revision, finish`",
+    );
     expect(section).toContain("an export taken before `0031` has no such key");
   });
 
@@ -155,7 +160,7 @@ describe("the restore recipe for presets", () => {
 
     expect(section).toContain("sort_position?: number | null;");
     expect(section).toContain(
-      "typed_name, thumbnail, thumbnail_type, status, created_at, sort_position",
+      "typed_name, thumbnail, thumbnail_type, status, created_at, sort_position, content_revision, finish",
     );
     expect(section).toContain("${row.sort_position ?? null}::integer");
   });
@@ -183,5 +188,118 @@ describe("the restore recipe for presets", () => {
 
     expect(section).toContain("coalesce(sort_position::text, '')");
     expect(section).toContain('${r.sort_position ?? ""}');
+  });
+
+  it("verifies the content revision in the diff on both sides, an export from before 0032 reading as 1", () => {
+    const section = restoreSection();
+
+    expect(section).toContain("content_revision::text");
+    expect(section).toContain("${r.content_revision ?? 1}");
+  });
+});
+
+/**
+ * The recipe's own insert, read as text: the column each bound expression stands for, and what the
+ * expression is worth for a row of an export taken before `0032`, which has neither `content_revision` nor `finish`.
+ * Each expression is matched by its exact text, so rewording one in the runbook fails the test.
+ */
+function restoreInsertOfRunbook(): {
+  readonly columns: readonly string[];
+  readonly expressions: readonly string[];
+} {
+  const section = restoreSection();
+  const opening = "const inserted = await sql`";
+  const start = section.indexOf(opening);
+  expect(start, "the presets restore has its insert").toBeGreaterThan(-1);
+  const body = section.slice(
+    start + opening.length,
+    section.indexOf("`;", start),
+  );
+  const columnList = /insert into presets \(([^)]*)\)/.exec(body)?.[1] ?? "";
+  return {
+    columns: columnList.split(",").map((column) => column.trim()),
+    expressions: [...body.matchAll(/\$\{([^}]+)\}/g)].map(
+      (match) => match[1] ?? "",
+    ),
+  };
+}
+
+interface RowOfAnExport {
+  readonly id: string;
+  readonly sort_position?: number | null;
+  readonly content_revision?: number;
+  readonly finish?: object | null;
+}
+
+/** The runbook's expressions for the two columns, each by its exact text: a reworded one fails here, unread. */
+const VALUE_OF_RUNBOOK_EXPRESSION: Readonly<
+  Record<string, (row: RowOfAnExport) => unknown>
+> = {
+  "row.content_revision ?? 1": (row) => row.content_revision ?? 1,
+  "row.finish == null ? null : JSON.stringify(row.finish)": (row) =>
+    row.finish == null ? null : JSON.stringify(row.finish),
+};
+
+function valueTheRunbookBindsTo(column: string, row: RowOfAnExport): unknown {
+  const { columns, expressions } = restoreInsertOfRunbook();
+  expect(expressions, "each column has one bound expression").toHaveLength(
+    columns.length,
+  );
+  const expression = expressions[columns.indexOf(column)];
+  expect(expression, `the restore insert names ${column}`).toBeDefined();
+  const valueOf = VALUE_OF_RUNBOOK_EXPRESSION[expression ?? ""];
+  if (valueOf === undefined) {
+    throw new Error(
+      `the runbook binds ${column} by an expression this test does not know: ${expression ?? ""}`,
+    );
+  }
+  return valueOf(row);
+}
+
+const A_ROW_FROM_BEFORE_0032 = {
+  id: "P0000000000000000001",
+  sort_position: 4,
+};
+
+describe("the restore recipe and an export from before 0032 (A5b-2)", () => {
+  it("restores a row with no content_revision key at revision 1, and one with no finish key without a finish", () => {
+    expect(
+      valueTheRunbookBindsTo("content_revision", A_ROW_FROM_BEFORE_0032),
+    ).toBe(1);
+    expect(valueTheRunbookBindsTo("finish", A_ROW_FROM_BEFORE_0032)).toBeNull();
+  });
+
+  it("restores the revision and the finish a newer export carries, the finish as the text of its object", () => {
+    const finish = { kind: "free-colour", value: "#b8c4a1" };
+    const row = { ...A_ROW_FROM_BEFORE_0032, content_revision: 7, finish };
+
+    expect(valueTheRunbookBindsTo("content_revision", row)).toBe(7);
+    expect(valueTheRunbookBindsTo("finish", row)).toBe(JSON.stringify(finish));
+  });
+
+  it("restores a row exported with a null finish as no finish", () => {
+    const row = {
+      ...A_ROW_FROM_BEFORE_0032,
+      content_revision: 2,
+      finish: null,
+    };
+
+    expect(valueTheRunbookBindsTo("finish", row)).toBeNull();
+  });
+
+  it("types both keys as optional and says an export from before 0032 reads as revision 1 and no finish", () => {
+    const section = restoreSection();
+
+    expect(section).toContain("content_revision?: number;");
+    expect(section).toContain("finish?: object | null;");
+    expect(section).toContain(
+      "an export taken before `0032` has neither key, and the script reads that as revision 1 and no finish",
+    );
+  });
+
+  it("names the owner role as the one that restores a revision, as the application role may not insert it", () => {
+    expect(restoreSection().replace(/\s+/g, " ")).toContain(
+      "without `status`, `created_at`, `sort_position` and `content_revision`",
+    );
   });
 });

@@ -51,6 +51,7 @@ const { GET } = await import("@/app/api/staff/presets/route");
 const WIRE_MEMBERS = [
   "id",
   "imageUrl",
+  "nameFacts",
   "position",
   "shape",
   "status",
@@ -108,6 +109,11 @@ describe("a row that carries more than the wire names", () => {
             sortPosition: 1,
             deletedAt: null,
             contentRevision: 4,
+            finish: {
+              kind: "free-colour",
+              value: "#102030",
+              leak: "SECRET-FINISH-EXTRA",
+            },
           },
         ],
       });
@@ -121,7 +127,37 @@ describe("a row that carries more than the wire names", () => {
       [...WIRE_MEMBERS, "typedName"].sort(),
     );
     expect(preset?.walls).toEqual({ aMm: 3000, bMm: 2000, cMm: 2500 });
+    expect(preset?.nameFacts).toEqual({
+      shape: "U",
+      wallsMm: [3000, 2000, 2500],
+      finish: { kind: "free-colour", value: "#102030" },
+    });
     expect(text).not.toMatch(/SECRET|customer@|Strada|dMm|image\/png/);
+  });
+
+  it("carries the facts of the generated name, the stored finish included, and no finish for a preset that has none or a malformed one", async () => {
+    freshStaffPresetWorld();
+    const stored = { kind: "free-colour", value: "#b8c4a1" } as const;
+    plantStaffPreset({
+      shape: "L",
+      walls: { aMm: 2800, bMm: 1900 },
+      finish: stored,
+    });
+    plantStaffPreset({ shape: "linear", walls: { aMm: 2800 } });
+    plantStaffPreset({
+      shape: "linear",
+      walls: { aMm: 2700 },
+      finish: { kind: "free-colour", value: "not-a-colour" } as never,
+    });
+
+    const answer = await list();
+    const presets = await presetsOf(answer);
+
+    expect(presets.map((preset) => preset.nameFacts)).toEqual([
+      { shape: "linear", wallsMm: [2700] },
+      { shape: "linear", wallsMm: [2800] },
+      { shape: "L", wallsMm: [2800, 1900], finish: stored },
+    ]);
   });
 
   it("names the walls the shape has and no wall it has not, never as null", async () => {

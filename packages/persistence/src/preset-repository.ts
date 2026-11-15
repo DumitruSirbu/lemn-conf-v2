@@ -44,6 +44,8 @@ export interface StoredPreset {
   readonly heightMm: number;
   readonly typedName?: string;
   readonly thumbnailType: PresetThumbnailType;
+  /** `content_revision`, from 1: one more each time the preset's content is replaced. It versions the image address. */
+  readonly contentRevision: number;
   readonly design: Design;
 }
 

@@ -31,6 +31,8 @@ function aRow(id: string, sortPosition: number | null): PresetBackupRow {
     status: "published",
     created_at: "2026-11-01T00:00:00.000Z",
     sort_position: sortPosition,
+    content_revision: 1,
+    finish: null,
   };
 }
 
@@ -76,6 +78,8 @@ class UploadRecorder implements BackupBlobClient {
 interface ExportedLine {
   readonly id: string;
   readonly sort_position?: number | null;
+  readonly content_revision?: number;
+  readonly finish?: object | null;
 }
 
 function linesOf(body: string): ExportedLine[] {
@@ -149,5 +153,52 @@ describe("backupPresets carries the order", () => {
     const [line] = linesOf(blobClient.uploadedBodies[0] ?? "");
     expect(line).toBeDefined();
     expect("sort_position" in (line ?? {})).toBe(false);
+  });
+});
+
+describe("backupPresets carries the content revision and the finish", () => {
+  it("writes each preset's content_revision and finish into its line, as the source read them", async () => {
+    const blobClient = new UploadRecorder();
+    const finish = { kind: "free-colour", value: "#b8c4a1" };
+
+    await backupPresets({
+      rowSource: rowSourceServing([
+        { ...aRow("a", 1), content_revision: 5, finish },
+        aRow("b", null),
+      ]),
+      blobClient,
+      now: NOW,
+    });
+
+    expect(
+      linesOf(blobClient.uploadedBodies[0] ?? "").map((line) => [
+        line.id,
+        line.content_revision,
+        line.finish,
+      ]),
+    ).toEqual([
+      ["a", 5, finish],
+      ["b", 1, null],
+    ]);
+  });
+
+  it("leaves a row from before 0032 as it came, with no content_revision or finish key invented", async () => {
+    const blobClient = new UploadRecorder();
+    const beforeThe0032Row = Object.fromEntries(
+      Object.entries(aRow("old", null)).filter(
+        ([column]) => column !== "content_revision" && column !== "finish",
+      ),
+    );
+
+    await backupPresets({
+      rowSource: rowSourceServing([beforeThe0032Row as PresetBackupRow]),
+      blobClient,
+      now: NOW,
+    });
+
+    const [line] = linesOf(blobClient.uploadedBodies[0] ?? "");
+    expect(line).toBeDefined();
+    expect("content_revision" in (line ?? {})).toBe(false);
+    expect("finish" in (line ?? {})).toBe(false);
   });
 });

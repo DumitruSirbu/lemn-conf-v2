@@ -1050,6 +1050,7 @@ describe("the reads", () => {
     typed_name: null,
     thumbnail_type: "image/png",
     status: "hidden",
+    finish: null,
   };
 
   it("lists live presets, numbering them in the order the statement returned them", async () => {
@@ -1085,6 +1086,81 @@ describe("the reads", () => {
       ],
     });
   });
+
+  it("selects the stored finish for the card's name, and neither the document nor the image", () => {
+    const text = normalised(
+      STATEMENT_CALLS["listLiveStatement"]?.().text ?? "",
+    );
+    const selected = text.slice(
+      "select ".length,
+      text.indexOf(" from presets"),
+    );
+
+    expect(selected.split(",").map((column) => column.trim())).toEqual([
+      "id",
+      "shape",
+      "wall_a_mm",
+      "wall_b_mm",
+      "wall_c_mm",
+      "height_mm",
+      "typed_name",
+      "thumbnail_type",
+      "status",
+      "finish",
+    ]);
+  });
+
+  it("carries a stored finish onto its preset, parsed, and no finish for a null one", async () => {
+    const stored = { kind: "free-colour", value: "#b8c4a1" };
+    answerQueryWith([
+      { ...ROW, finish: stored },
+      { ...ROW, id: idOf(2), finish: null },
+    ]);
+
+    const listing = await newStore().listLive();
+
+    expect(listing).toMatchObject({
+      kind: "listed",
+      presets: [{ finish: stored }, {}],
+    });
+    expect(listing.kind === "listed" && listing.presets[1]).not.toHaveProperty(
+      "finish",
+    );
+  });
+
+  it.each([
+    ["a text", "pal.alb"],
+    ["a number", 7],
+    ["a list of a finish", [{ kind: "free-colour", value: "#b8c4a1" }]],
+    ["an object of no kind", { value: "#b8c4a1" }],
+    [
+      "a palette entry that is not in the palette",
+      { kind: "palette-entry", entryId: "no-such-entry" },
+    ],
+    ["a free colour that is no colour", { kind: "free-colour", value: "red" }],
+    [
+      "a finish with an extra member",
+      { kind: "free-colour", value: "#b8c4a1", extra: 1 },
+    ],
+    ["an empty object", {}],
+  ])(
+    "degrades a row whose stored finish is %s to a preset with no finish, and lists the rows beside it",
+    async (_name, finish) => {
+      const good = { kind: "free-colour", value: "#102030" };
+      answerQueryWith([
+        { ...ROW, finish },
+        { ...ROW, id: idOf(2), finish: good },
+      ]);
+
+      const listing = await newStore().listLive();
+
+      expect(listing.kind).toBe("listed");
+      const presets = listing.kind === "listed" ? listing.presets : [];
+      expect(presets).toHaveLength(2);
+      expect(presets[0]).not.toHaveProperty("finish");
+      expect(presets[1]?.finish).toEqual(good);
+    },
+  );
 
   it("answers too-many for one row more than the ceiling", async () => {
     answerQueryWith(

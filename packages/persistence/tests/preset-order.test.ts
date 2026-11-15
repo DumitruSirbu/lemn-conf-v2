@@ -83,7 +83,7 @@ describe("the listing statement's order", () => {
     expect(text).toContain("abs(wall_a_mm - ?::integer) <= ?::integer");
   });
 
-  it("orders by sort_position without selecting it, so a listing's keys are the ones it had before 0031", () => {
+  it("orders by sort_position without selecting it, and selects content_revision (0032) for the image address", () => {
     const text = normalised(listingStatement().text);
     const selected = text.slice(
       "select ".length,
@@ -101,12 +101,13 @@ describe("the listing statement's order", () => {
       "design_document",
       "typed_name",
       "thumbnail_type",
+      "content_revision",
     ]);
   });
 });
 
 describe("the fake repository's listing", () => {
-  it("gives a listed preset the keys it had before 0031", async () => {
+  it("gives a listed preset no position, and the revision its image address needs (0032)", async () => {
     const presets = new FakePresetRepository();
     const { id } = await presets.record(aPresetIn(AN_L_ROOM));
     presets.place(id, 1);
@@ -116,7 +117,15 @@ describe("the fake repository's listing", () => {
     );
 
     expect(listed.map((preset) => Object.keys(preset).sort())).toEqual([
-      ["design", "heightMm", "id", "shape", "thumbnailType", "walls"],
+      [
+        "contentRevision",
+        "design",
+        "heightMm",
+        "id",
+        "shape",
+        "thumbnailType",
+        "walls",
+      ],
     ]);
   });
 

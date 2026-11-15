@@ -1,5 +1,6 @@
 // What the staff presets routes answer, as the browser reads it (M13 P-5, P-10, P-17). It lives outside `lib/server`
 // because the client bundle may not import a server-only module: the routes build it and the staff screen reads it.
+import type { PresetNameFacts } from "@lemnaria/configurator-domain";
 import type {
   PresetShape,
   PresetStatus,
@@ -28,6 +29,9 @@ export interface StaffPresetWire {
   readonly walls: PresetWalls;
   /** The one name the administrator typed and Step 1 would show; absent means the screen shows the generated name. */
   readonly typedName?: string;
+  /** What the generated name is made of, the same facts, and so the same sentence, as Step 1's. `finish` is absent for
+   *  a preset saved before `0032`, one whose material declares none, and one whose stored finish is not a finish. */
+  readonly nameFacts: PresetNameFacts;
   readonly imageUrl: string;
 }
 

@@ -13,7 +13,7 @@ import type {
   PresetThumbnailType,
   PresetWalls,
 } from "./preset-repository.js";
-import { isIdShape } from "./preset-validation.js";
+import { finishOfStoredColumn, isIdShape } from "./preset-validation.js";
 import type { SessionStore } from "./session-store.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 import {
@@ -432,6 +432,7 @@ function contentReplaced(
 }
 
 function staffPresetOf(held: HeldStaffPreset, position: number): StaffPreset {
+  const finish = finishOfStoredColumn(held.finish);
   return {
     id: held.id,
     position,
@@ -441,6 +442,7 @@ function staffPresetOf(held: HeldStaffPreset, position: number): StaffPreset {
     heightMm: held.heightMm,
     ...(held.typedName === undefined ? {} : { typedName: held.typedName }),
     thumbnailType: held.thumbnailType,
+    ...(finish === undefined ? {} : { finish }),
   };
 }
 

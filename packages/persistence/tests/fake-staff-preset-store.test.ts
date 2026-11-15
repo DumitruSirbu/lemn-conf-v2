@@ -1,12 +1,36 @@
 import { readPresetAuditEntry } from "@lemnaria/configurator-domain";
+import { nanoid } from "nanoid";
 import { describe, expect, it } from "vitest";
 
+import type { HeldStaffPreset } from "../src/fake-staff-preset-store.js";
 import { STAFF_PRESET_LIST_CEILING } from "../src/staff-preset-store.js";
 import { newFakeStaffPresetWorld } from "./support/fake-staff-preset-world.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import {
+  A_PNG,
+  WALLS_OF,
+  createdAtOfRank,
+} from "./support/staff-preset-fixtures.js";
 import { describeReplaceContentContract } from "./support/staff-preset-content-contract.js";
 import { describeStaffPresetStoreContract } from "./support/staff-preset-store-contract.js";
 import { describeWorkingCopyContract } from "./support/staff-working-copy-contract.js";
+
+function aHeldPreset(
+  change: Pick<HeldStaffPreset, "finish"> & { readonly ageRank: number },
+): HeldStaffPreset {
+  return {
+    id: nanoid(),
+    shape: "L",
+    walls: WALLS_OF.L,
+    heightMm: 2600,
+    thumbnail: A_PNG,
+    thumbnailType: "image/png",
+    status: "published",
+    sortPosition: null,
+    createdAt: createdAtOfRank(change.ageRank),
+    ...(change.finish === undefined ? {} : { finish: change.finish }),
+  };
+}
 
 /** The fake as the contract's world. The same contract runs against `NeonStaffPresetStore` in the live file. */
 describeStaffPresetStoreContract("FakeStaffPresetStore", () =>
@@ -100,6 +124,23 @@ describe("FakeStaffPresetStore, beyond the contract", () => {
         entry,
       });
     }
+  });
+
+  it("lists the finish a preset holds, and none for one whose held finish is not a finish, as the database's list does", async () => {
+    const world = newFakeStaffPresetWorld();
+    const stored = { kind: "free-colour", value: "#b8c4a1" } as const;
+    world.fake.plant(aHeldPreset({ ageRank: 2, finish: stored }));
+    world.fake.plant(
+      aHeldPreset({
+        ageRank: 1,
+        finish: { kind: "free-colour", value: "red" } as never,
+      }),
+    );
+
+    const listing = await world.store.listLive();
+
+    const presets = listing.kind === "listed" ? listing.presets : [];
+    expect(presets.map((preset) => preset.finish)).toEqual([stored, undefined]);
   });
 
   it("answers too-many instead of a part of a list past the ceiling", async () => {

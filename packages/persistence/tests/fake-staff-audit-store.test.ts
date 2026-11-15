@@ -319,6 +319,19 @@ describe("FakeStaffAuditStore: the preset a preset row names", () => {
     },
   );
 
+  it("has a null name and no facts for a preset with no typed name and no wall at all", async () => {
+    const page = await pageAfterPlanting(
+      { presetId: PRESET_ID },
+      { ...A_LIVE_PRESET, wallsMm: [] },
+    );
+
+    expect(page.events[0]?.preset).toEqual({
+      id: PRESET_ID,
+      name: null,
+      nameFacts: null,
+    });
+  });
+
   it("names no preset for a row whose detail the domain refuses, even when that preset exists", async () => {
     const page = await pageAfterPlanting(
       { presetId: PRESET_ID, note: "x" },

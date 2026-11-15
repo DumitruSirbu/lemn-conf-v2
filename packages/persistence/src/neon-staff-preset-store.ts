@@ -18,7 +18,7 @@ import type {
   PresetStatus,
   PresetWalls,
 } from "./preset-repository.js";
-import { isIdShape } from "./preset-validation.js";
+import { finishOfStoredColumn, isIdShape } from "./preset-validation.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 import {
   bindWorkingCopyStatement,
@@ -393,6 +393,7 @@ function staffPresetFrom(row: Row, position: number): StaffPreset {
   const { id, shape, status, thumbnail_type: thumbnailType } = row;
   const heightMm = row["height_mm"];
   const typedName = row["typed_name"];
+  const finish = finishOfStoredColumn(row["finish"]);
   if (
     typeof id !== "string" ||
     !isPresetShape(shape) ||
@@ -412,6 +413,7 @@ function staffPresetFrom(row: Row, position: number): StaffPreset {
     heightMm,
     ...(typedName === null ? {} : { typedName }),
     thumbnailType,
+    ...(finish === undefined ? {} : { finish }),
   };
 }
 

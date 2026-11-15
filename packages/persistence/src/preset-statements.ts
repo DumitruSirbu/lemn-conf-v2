@@ -15,17 +15,26 @@ export type StatementTag<Statement> = (
   ...values: unknown[]
 ) => Statement;
 
+export interface InsertUnlessHeldStatementInput {
+  readonly id: string;
+  readonly preset: PresetToRecord;
+  readonly documentJson: string;
+  /** `storedFinishJsonOf`'s value: the finish as JSON text, `null` for none. */
+  readonly finishJson: string | null;
+}
+
 /**
  * One statement. The insert's own rows are invisible to the statement's read of the table, so `inserted` answers for a
  * row stored now and the read for one stored by an earlier attempt. The image travels as hex text through `decode`, so
- * nothing depends on how the driver maps `bytea`.
+ * nothing depends on how the driver maps `bytea`. `finishJson` is the finish the generated name carries, derived by
+ * `storedFinishJsonOf` (the one derivation, shared with a content replacement); `null` is SQL NULL. It names `finish`,
+ * which exists from `0032`, so that migration is applied before a build that sends this statement is deployed.
  */
 export function insertUnlessHeldStatement<Statement>(
   sql: StatementTag<Statement>,
-  id: string,
-  preset: PresetToRecord,
-  documentJson: string,
+  input: InsertUnlessHeldStatementInput,
 ): Statement {
+  const { id, preset, documentJson, finishJson } = input;
   const { shape, walls, heightMm, typedName, thumbnail, thumbnailType } =
     preset;
   const thumbnailHex = Buffer.from(thumbnail).toString("hex");
@@ -33,12 +42,13 @@ export function insertUnlessHeldStatement<Statement>(
     with inserted as (
       insert into presets (
         id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
-        typed_name, thumbnail, thumbnail_type
+        typed_name, thumbnail, thumbnail_type, finish
       )
       values (
         ${id}, ${shape}, ${walls.aMm}::integer, ${walls.bMm ?? null}::integer, ${walls.cMm ?? null}::integer,
         ${heightMm}::integer, ${CURRENT_SCHEMA_VERSION}::integer, ${documentJson}::jsonb,
-        ${typedName ?? null}::text, decode(${thumbnailHex}::text, 'hex'), ${thumbnailType}
+        ${typedName ?? null}::text, decode(${thumbnailHex}::text, 'hex'), ${thumbnailType},
+        ${finishJson}::jsonb
       )
       on conflict (id) do nothing
       returning id
@@ -69,7 +79,8 @@ export const PRESET_ORDER_SQL =
  * The window is read over the columns, so the snapshots of rooms far from this one are never loaded. A wall the room
  * lacks matches only a wall the row lacks (`is null` against `is null`). A row written by a newer build
  * (`schema_version` above this build's) is not selected. Ordered by `PRESET_ORDER_SQL`, then limited. `sort_position`
- * orders the rows and is not selected, so a listing's keys are the ones they were before the column existed.
+ * orders the rows and is not selected. `content_revision` (`0032`) is, so the image address a listing carries names the
+ * content the listing describes.
  */
 export function selectPublishedNearStatement<Statement>(
   sql: StatementTag<Statement>,
@@ -77,7 +88,7 @@ export function selectPublishedNearStatement<Statement>(
 ): Statement {
   return sql`
     select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
-      typed_name, thumbnail_type
+      typed_name, thumbnail_type, content_revision
     from presets
     where status = 'published'
       and schema_version <= ${CURRENT_SCHEMA_VERSION}::integer
@@ -102,7 +113,7 @@ export function selectPublishedStatement<Statement>(
 ): Statement {
   return sql`
     select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
-      typed_name, thumbnail_type
+      typed_name, thumbnail_type, content_revision
     from presets
     where id = ${id} and status = 'published' and schema_version <= ${CURRENT_SCHEMA_VERSION}::integer
   `;

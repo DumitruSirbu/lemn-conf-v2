@@ -608,6 +608,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     if (expression === "row.sort_position ?? null") {
       return row.sort_position ?? null;
     }
+    if (expression === "row.content_revision ?? 1") {
+      return (row as { content_revision?: number }).content_revision ?? 1;
+    }
+    if (expression === "row.finish ? JSON.stringify(row.finish) : null") {
+      const { finish } = row as { finish?: object | null };
+      return finish ? JSON.stringify(finish) : null;
+    }
     throw new Error(
       `the runbook binds an expression this test does not know: ${expression}`,
     );

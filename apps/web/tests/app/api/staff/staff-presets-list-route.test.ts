@@ -141,6 +141,7 @@ describe("the list", () => {
         shape: "L",
         walls: { aMm: 3560, bMm: 2920 },
         typedName: "Kitchen typed by hand",
+        nameFacts: { shape: "L", wallsMm: [3560, 2920] },
         imageUrl: `/api/staff/presets/${named.id}/image`,
       },
       {
@@ -149,6 +150,7 @@ describe("the list", () => {
         status: "published",
         shape: "linear",
         walls: { aMm: 3000 },
+        nameFacts: { shape: "linear", wallsMm: [3000] },
         imageUrl: `/api/staff/presets/${unnamed.id}/image`,
       },
     ]);
@@ -164,6 +166,7 @@ describe("the list", () => {
     expect(Object.keys(preset ?? {}).sort()).toEqual([
       "id",
       "imageUrl",
+      "nameFacts",
       "position",
       "shape",
       "status",

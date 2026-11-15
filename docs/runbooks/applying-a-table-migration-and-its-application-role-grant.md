@@ -1598,10 +1598,11 @@ and nothing else. From this grant on it may update nine columns: those two and t
 catalog, so they are three states (before `0031`, after `0031`, after `0032`) and only the matching one is green on a
 database.
 
-**The order against the code matters, as for `0031`.** Three pieces of code name the columns: the store's content
-replacement (`replaceContent`, W5a; it has no caller in the application until the update route of W5e), the preset save,
-which writes `finish` (W5b), and the listing, which reads `content_revision` and `finish` (W5b). Once the code of W5b and
-W5e runs against a database without the columns, preset edits, preset saves and the listing fail; the code of W5a alone
+**The order against the code matters, as for `0031`.** Five places in the code name the columns: the store's content
+replacement (`replaceContent`, W5a; it has no caller in the application until the update route of W5e), and, from W5b,
+the preset save (writes `finish`), the public listing and single-preset read (select `content_revision`), the staff list
+(selects `finish`) and the nightly presets export (selects both). Once the code of W5b and W5e runs against a database
+without the columns, preset edits, preset saves and the listings fail; the code of W5a alone
 adds no caller that does [src: no `replaceContent` in `apps/web/src`]. The order below is nonetheless kept for the push of
 W5a, as a precaution and the owner's call. A push of a branch is a preview deploy and a merge to `main` is a production
 deploy [inference: the Vercel project settings were not checked], so the migration and the grants are owed on preview
@@ -1742,9 +1743,16 @@ unattended screen refuses a `GRANT`, and `0032` carries none.
 - **Nothing is backfilled.** Every preset written before this migration reads revision 1 and no finish, and its generated
   name shows without the finish until its next save or edit (owner ruling F5-1).
 
-**The nightly presets export** does not carry `content_revision` or `finish` until M13 wave W5b (plan §7.5, item 2, covers
-the revision; the finish is reported to the architect as not yet named there). A restore of an export taken before then
-reads revision 1 and no finish.
+**The nightly presets export** carries `content_revision` and `finish` from M13 wave W5b, and the restore recipe in
+`design-db-restore.md` writes them back; an export taken before reads revision 1 and no finish when restored.
+
+**Release order, from W5b (added 2026-11-15).** Of the five places in the code that name the columns of `0032` (above),
+W5b adds four, so **`0032` and both of its grants (`UPDATE` of the seven content columns, `INSERT (finish)`) must be on a
+database before the build that contains W5b runs against it**: the public listing and the single-preset read select `content_revision` (a database
+without it answers every Step 1 listing with an error, and Step 1 goes on without presets); the preset save inserts
+`finish` (without the column it fails, and without `INSERT (finish)` it is refused with 42501); the staff list selects
+`finish`; and the nightly export selects both columns (without them the cron fails and the newest recovery point stops
+advancing). Preview before the push, production before the merge, as for the rest of this section.
 
 **The test database.** The live persistence suite applies `0032` to the test database on its next run, as it does every
 migration. No grant is needed there. The privilege test needs the application role, which the test database does not hold,

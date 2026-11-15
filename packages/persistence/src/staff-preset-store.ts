@@ -1,11 +1,7 @@
-import {
-  FinishSchema,
-  ROLES,
-  presetNameFactsOf,
-  presetRoomOf,
-} from "@lemnaria/configurator-domain";
+import { ROLES, presetRoomOf } from "@lemnaria/configurator-domain";
 import type {
   Design,
+  Finish,
   PresetAuditEntry,
   PresetRoom,
 } from "@lemnaria/configurator-domain";
@@ -17,7 +13,11 @@ import type {
   PresetThumbnailType,
   PresetWalls,
 } from "./preset-repository.js";
-import { isIdShape, requireValidPresetToRecord } from "./preset-validation.js";
+import {
+  isIdShape,
+  requireValidPresetToRecord,
+  storedFinishJsonOf,
+} from "./preset-validation.js";
 import { requireValidSessionLookupRequest } from "./session-store.js";
 import type { IdleLifetimeSecondsByRole } from "./session-store.js";
 import { MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS } from "./staff-audit-store.js";
@@ -122,6 +122,9 @@ export interface StaffPreset {
   readonly heightMm: number;
   readonly typedName?: string;
   readonly thumbnailType: PresetThumbnailType;
+  /** The finish of the preset's generated name, as stored. Absent: none stored (a preset saved before `0032`, a design
+   *  whose material declares none) or a stored value that is not a finish. */
+  readonly finish?: Finish;
 }
 
 /** `too-many`: more live presets than `STAFF_PRESET_LIST_CEILING`; the list is not answered in part. */
@@ -484,7 +487,7 @@ function storableContentOf(content: ReadContent): ReplacementContent {
     typedName: typedName ?? null,
     thumbnailHex: Buffer.from(thumbnail).toString("hex"),
     thumbnailType,
-    finishJson: finishJsonOf(design),
+    finishJson: refusingUnstorableContent(() => storedFinishJsonOf(design)),
   };
 }
 
@@ -507,17 +510,6 @@ function refusingUnstorableContent<Result>(judge: () => Result): Result {
     }
     throw failure;
   }
-}
-
-/** The design's resolved finish as stored beside it: `null` when its material declares none. */
-function finishJsonOf(design: Design): string | null {
-  const { finish } = presetNameFactsOf(design);
-  if (finish === undefined) return null;
-  const parsed = FinishSchema.safeParse(finish);
-  if (!parsed.success) {
-    throw refusedRequest(REPLACE_PRESET_CONTENT, "CONTENT_NOT_STORABLE");
-  }
-  return JSON.stringify(parsed.data);
 }
 
 /**

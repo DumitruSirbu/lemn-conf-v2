@@ -1,4 +1,5 @@
 import {
+  FinishSchema,
   MAX_DESIGN_BYTES,
   MAX_PRESET_DESIGN_BYTES,
   MAX_PRESET_NAME_CHARACTERS,
@@ -10,8 +11,9 @@ import {
   isPresetThumbnailType,
   isShowablePresetName,
   isUnstorableText,
+  presetNameFactsOf,
 } from "@lemnaria/configurator-domain";
-import type { Design } from "@lemnaria/configurator-domain";
+import type { Design, Finish } from "@lemnaria/configurator-domain";
 
 import type {
   PresetNeighbourhood,
@@ -34,6 +36,7 @@ const REFUSALS = {
   walls:
     "the walls must be whole millimetres, wall B for an L and a U, wall C for a U alone",
   heightMm: "the height must be a whole number of millimetres above zero",
+  finish: "the design's finish must be one a finish schema reads, or none",
   designSize: `the design must serialise to at most ${String(MAX_PRESET_DESIGN_BYTES)} bytes, as a listing sends it`,
   design: `the design must be an object with a room, in text the database can hold, of at most ${String(MAX_DESIGN_BYTES)} bytes`,
   room: "the shape, the walls and the height must be those of the design's own room",
@@ -81,6 +84,32 @@ export function requireValidPresetToRecord(preset: PresetToRecord): string {
   }
   requireRoomOfTheDesign(preset);
   return documentJson;
+}
+
+/**
+ * The finish stored beside a preset's document (`presets.finish`, `0032`) as JSON text, or `null` when the design's
+ * material declares none: the finish its generated name carries, read from the design and from nothing a caller
+ * passes. The one derivation, shared by the save (`record`) and the content replacement (`planReplacement`), so the two
+ * paths cannot store a different finish for the same design. Throws the refusal of a finish `FinishSchema` does not
+ * read, labelled `record` on both paths; the replacement turns it into its own `CONTENT_NOT_STORABLE`. The stored text
+ * is the schema's own parse, so it carries no member the schema does not name.
+ */
+export function storedFinishJsonOf(design: Design): string | null {
+  const { finish } = presetNameFactsOf(design);
+  if (finish === undefined) return null;
+  const parsed = FinishSchema.safeParse(finish);
+  if (!parsed.success) throw refusalOf("record", "finish");
+  return JSON.stringify(parsed.data);
+}
+
+/**
+ * The finish of a stored `presets.finish` value, or `undefined` for none. A value that is null, or that is not a
+ * finish (the column's check bounds only its size, so a leaked credential can write any small object there), reads as
+ * no finish and never throws: one bad row must not take the staff list away from every other.
+ */
+export function finishOfStoredColumn(value: unknown): Finish | undefined {
+  const parsed = FinishSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
 /** The same refusal for a listing: a shape and walls that fit, a window and a limit within their bounds. */
@@ -187,7 +216,8 @@ function requireRoomOfTheDesign(preset: PresetToRecord): void {
   if (!isSameRoom) throw refusalOf("record", "room");
 }
 
-function isPositiveColumnInteger(value: unknown): boolean {
+/** A whole number from 1 to what an `integer` column holds. */
+export function isPositiveColumnInteger(value: unknown): value is number {
   return isWholeNumberWithin(value, 1, INTEGER_COLUMN_MAX);
 }
 
@@ -195,7 +225,7 @@ function isWholeNumberWithin(
   value: unknown,
   least: number,
   greatest: number,
-): boolean {
+): value is number {
   return (
     typeof value === "number" &&
     Number.isInteger(value) &&

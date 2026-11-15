@@ -240,7 +240,8 @@ function buildPageQuery(afterId: string | undefined): PresetRowPageQuery {
 }
 
 /** One JSON object per line, newline-terminated, so a restore can read the file a chunk at a time. A row goes out as
- *  the source read it, every column of `PresetBackupRow` included (`sort_position` is `null` if never placed). */
+ *  the source read it, every column of `PresetBackupRow` included (`sort_position` is `null` if never placed;
+ *  `content_revision` and `finish` are the content's revision and the generated name's finish, `null` for none). */
 function toNdjson(rows: readonly PresetBackupRow[]): string {
   return rows.map((row) => `${JSON.stringify(row)}\n`).join("");
 }

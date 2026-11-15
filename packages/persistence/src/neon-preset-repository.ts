@@ -28,8 +28,10 @@ import type {
 } from "./preset-repository.js";
 import {
   isIdShape,
+  isPositiveColumnInteger,
   requireValidPresetNeighbourhood,
   requireValidPresetToRecord,
+  storedFinishJsonOf,
 } from "./preset-validation.js";
 import { readablePresetOf } from "./readable-preset.js";
 import type { PresetFields } from "./readable-preset.js";
@@ -51,6 +53,7 @@ interface PresetRow {
   readonly design_document: object;
   readonly typed_name: string | null;
   readonly thumbnail_type: PresetThumbnailType;
+  readonly content_revision: number;
 }
 
 interface ImageRow {
@@ -69,6 +72,7 @@ const PRESET_ROW_KEYS = [
   "design_document",
   "typed_name",
   "thumbnail_type",
+  "content_revision",
 ];
 
 const IMAGE_ROW_KEYS = ["thumbnail_hex", "thumbnail_type"];
@@ -95,9 +99,15 @@ export class NeonPresetRepository implements PresetRepository {
    */
   async record(preset: PresetToRecord): Promise<{ readonly id: string }> {
     const documentJson = requireValidPresetToRecord(preset);
+    const finishJson = storedFinishJsonOf(preset.design);
     const id = generateDesignId();
     const rows = await this.queryRows("record a preset", () =>
-      insertUnlessHeldStatement(this.sql, id, preset, documentJson),
+      insertUnlessHeldStatement(this.sql, {
+        id,
+        preset,
+        documentJson,
+        finishJson,
+      }),
     );
     if (!isRecorded(rows)) throw new PresetRepositoryError("record a preset");
     return { id };
@@ -206,6 +216,7 @@ function fieldsOf(row: object, operation: PresetOperation): PresetFields {
     document: row.design_document,
     typedName: row.typed_name,
     thumbnailType: row.thumbnail_type,
+    contentRevision: row.content_revision,
   };
 }
 
@@ -238,7 +249,8 @@ function isPresetRow(row: object): row is PresetRow {
     isObject(candidate.design_document) &&
     (candidate.typed_name === null ||
       typeof candidate.typed_name === "string") &&
-    isPresetThumbnailType(candidate.thumbnail_type)
+    isPresetThumbnailType(candidate.thumbnail_type) &&
+    isPositiveColumnInteger(candidate.content_revision)
   );
 }
 
