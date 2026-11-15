@@ -24,6 +24,7 @@ it open. Deviating is a decision to record in `../decisions/`.
 | [M8C](M8C-generation-fill-and-preset-authoring.md) | Generation fills every free wall-run end; the owner saves, lists and uses presets. Mobile-gated (P4, P8). | Waves F0 to P9 committed (2026-10-18); not closed: owner obligations open (plan banner) |
 | [M8B](M8B-customer-profiles.md) | Customer profiles: e-mail and password, a dashboard, claiming anonymous designs. Mobile-gated. | Planned; no wave dispatched |
 | [M11](M11-owner-feedback-2026-11-07.md) | Owner feedback of 2026-11-07: account icon on My kitchens, share-sheet row, card thumbnails, contact prefill, staff open-in-3D. | In progress (2026-11-13); W0 and W1 committed, W2-W5 not started |
+| [M13](M13-staff-presets-screen.md) | Staff "Presete" screen (S5, v4 mockup): order, hide/show, preview, edit in 3D in place, delete; Step 1 follows the administrator's order; staff exempt from customer limits (ADR 0187). | Planned 2026-11-14, revised 2026-11-15; ADRs 0186–0187 Accepted (security re-check holds, F1–F10 applied); W0 checks done; W1a and W7a dispatchable; open: owner O-11 (blocks W6a only) |
 | [M9](M9-delivery-preparation.md) | Delivery preparation: hosting, providers, the launch gate. Inherits M8's waves 8R, 8S. | Proposed stub; no plan, no waves |
 | [8q-s0-measurements](8q-s0-measurements.md) | Measurement record for the 8Q wave. | No status in STATUS; 8Q2 is done |
 | [migration-environment-safety-check](migration-environment-safety-check.md) | Standalone plan: migration environment safety check. | No status in STATUS |

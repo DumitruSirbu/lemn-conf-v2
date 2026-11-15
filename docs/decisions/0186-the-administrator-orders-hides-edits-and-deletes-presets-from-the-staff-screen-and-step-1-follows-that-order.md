@@ -1,0 +1,259 @@
+# ADR 0186 — The administrator orders, hides, edits and deletes presets from the staff screen, and Step 1 follows that order
+
+Status: **Accepted** (2026-11-15). The owner accepted it in chat on 2026-11-15, conditional on the security-read fixes.
+This revision applies them (M13 plan §12). **Security re-check 2026-11-15: acceptance holds; F1–F10 applied.**
+**Decision 11's choice between soft and hard delete is owner question O-11.** Until O-11 is answered, decision 11 is
+written for its recommended answer (a), and wave W6a waits.
+
+Proposed 2026-11-14; revised 2026-11-15 for the owner's three sets of rulings and the two plan reviews.
+
+- Date: 2026-11-14; revised and accepted 2026-11-15
+- Type: Decision record (owner rulings O-L3-5, O-1 to O-10, T-3 to T-5; architect rulings)
+- Milestone: M13 ([plan](../milestones/M13-staff-presets-screen.md))
+- Number: provisional (ADRs 0182–0185 exist uncommitted in the primary checkout; W0 re-checks before commit).
+- Companion: [ADR 0187](0187-staff-are-exempt-from-the-customer-limits-four-shared-resource-caps-stay-and-the-new-staff-preset-routes-have-their-own.md),
+  which covers the limits.
+
+**Evidence tiers:**
+- **[doc]**: a record, quoted.
+- **[src]**: source at `c48992e8`.
+- **[mock]**: `docs/design/mockups/Presete administrare.dc.html`, by line.
+- **[owner]**: relayed rulings.
+- **[rev]**: a 2026-11-15 plan-review finding.
+- **[inf]**: inference.
+
+## Context
+
+**O-L3-5 (2026-10-20), now recorded.** The owner ruled that the application may `UPDATE` only `status` and
+`sort_position`, with a new position column, and that Step 1 follows the administrator's order: unordered presets
+after, newest first (`M8B-account-screens-lot3-plan.md` §5.3) [doc].
+
+That ruling reverses three things:
+- `0011`'s "the owner hides a preset by hand … no `UPDATE`";
+- ADR 0112 decision 1's `SELECT, INSERT` grant;
+- ADR 0112 Amendment A decision 5's "newest first".
+
+**The owner widened it on 2026-11-15 [owner]:**
+- **O-1:** full 3D editing, saved in place; "Salvează ca preset" becomes "Actualizează presetul".
+- **O-2, O-9:** the standard editor on every width. While it updates a preset it hides the price bar and "Cere oferta".
+- **O-10:** "a preset is defined by its room"; the room never changes through an update. "Step one shouldn't be part
+  of the preset update, only the second step."
+- **T-3:** "I want to have a way to delete a preset." This supersedes O-L3-5's "no delete".
+- **T-4:** "disable" is hide and show.
+- **T-5:** a preset may be made from a customer's kitchen.
+
+Copy-on-use (ADR 0131 §4; ADR 0112 Amendment A) makes all of this safe for customers. A kitchen started from a preset
+is a copy, so a preset's later update or deletion never reaches it.
+
+## Decision
+
+**1. Position.** Migration `0031` uses only the shapes the unattended screen accepts [sec F1]: a bare added column
+`sort_position integer`; a DO block guarded on `pg_constraint` adding `check (sort_position is null or sort_position >
+0)`; and `create unique index if not exists … (sort_position) where sort_position is not null`. The index cannot be
+deferred, so every renumber runs in two passes inside its batch (each new position +1000, then −1000), both conditional
+on the order match. The 250-row ceiling keeps the two ranges apart.
+
+**2. Grants, column by column. Each is a runbook step the owner runs, preview first; never through `deploy.yml`.**
+
+| Migration | Grant |
+| --- | --- |
+| `0031` | `UPDATE (status, sort_position)` |
+| `0032` | `UPDATE (design_document, schema_version, typed_name, thumbnail, thumbnail_type, content_revision)` (adds `content_revision`) |
+| `0033` | Table `preset_working_copies`: `SELECT`, and `INSERT (design_id, preset_id, created_by_account_id)` |
+| `0034`, O-11 (a) | Adds `deleted_at timestamptz null`; grants `UPDATE (deleted_at)`. The status check is not touched: dropping a constraint is refused by the unattended screen (`migration-safety.ts:73-78`) |
+| O-11 (b) | No `0034`. `DELETE` on `presets` is a runbook-only owner step: the screen refuses an executable `GRANT` [sec F10] |
+
+Never granted:
+- an update of `id`, `created_at` or a room column (`shape`, `wall_a_mm`, `wall_b_mm`, `wall_c_mm`, `height_mm`);
+- `TRUNCATE`;
+- `INSERT (status, sort_position, content_revision, deleted_at)` [sec F8];
+- any grant option, or anything to `PUBLIC`.
+
+The privilege test asserts the exact sets after each migration [rev S4].
+
+**3. Step 1's order is one exported SQL fragment:** `sort_position asc nulls last, created_at desc, id`.
+- It is applied before the limit of 8.
+- The staff list uses the same constant.
+- A new preset sorts last (O-5). In a room with 8 or more positioned matches, it is not shown until it is moved up.
+
+**4. A separate staff store and staff routes**, gated by `preset.manage`, each with its own per-account limit (ADR 0187
+decision 5):
+
+| Route | Method |
+| --- | --- |
+| `/api/staff/presets` | `GET` |
+| `/api/staff/presets/{id}/image` | `GET` |
+| `/api/staff/presets/{id}/visibility` | `POST` |
+| `/api/staff/presets/{id}/position` | `POST` |
+| `/api/staff/presets/{id}/working-copy` | `POST` |
+| `/api/staff/presets/{id}/delete` | `POST` |
+
+The public `PresetRepository` predicates stay untouched. The staff image copies the public route's headers and closed
+type check, except `Cache-Control: private, no-store`. The proxy gives it the same closed image CSP [rev N5].
+
+**5. Audit, written in the same batch as the change, failing closed [sec F2].** Every preset write's update is gated
+on the actor's **live session in SQL**, as the audit store's contract requires (`neon-staff-audit-store.ts:147-190`).
+The batch ends with `select 1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else
+0 end)`, so a change whose audit row did not land aborts the batch. A batch is never retried
+(`neon-staff-kitchen-actions-store.ts:101-103`). A session revoked between admission and the batch changes nothing.
+
+| Action | Detail |
+| --- | --- |
+| `preset-hidden`, `preset-shown`, `preset-edited` | `{presetId}` |
+| `preset-moved` | `{presetId, from, to}` |
+| `preset-deleted` | `{presetId, from}` |
+
+- The preset id is in `detail`, never in `design_id`. Names are resolved when the audit page reads.
+- A request that changes nothing writes no row.
+- `PRESET_AUDIT_ACTIONS` joins the closed list only together with its labels [rev B-1].
+
+**6. Moves and visibility are decided in SQL [rev S3].** The Neon staff stores send `sql.transaction([...])` batches,
+with no application code between statements.
+- **A move:**
+  - locks every live row `order by id`;
+  - compares the current order with the client's `expectedOrder` inside the batch;
+  - renumbers by the explicit id list (two passes, decision 1) and inserts the audit row only on a match, under
+    decision 5's gate;
+  - zero rows returned means `409 PRESET_ORDER_CHANGED`.
+- **Visibility:** `with changed as (update … where status <> $new and <live predicate> returning …) insert … select
+  … from changed`.
+
+**7. Editing a preset.**
+
+*Working copy [rev S6 (a)].*
+- "Editează în 3D" calls `POST /api/staff/presets/{id}/working-copy`.
+- The server loads the stored row and mints a private design from the stored document **as is**. The room is therefore
+  the preset's own, with no Step 1 screen and no adapter (O-10).
+- The server sets that design's write-token and visitor cookies, as the mint does, and records the binding
+  `design_id → preset_id` (`0033`).
+- The card then opens `/[locale]/d/{id}`.
+- The design's client-written `presetId` decides nothing.
+
+*The button.* `GET /api/designs/{id}` answers `presetToUpdate: {id, typedName?, position, contentRevision,
+thumbnailUrl} | null`. It is computed only after `holdsWriteToken` and `preset.manage` both hold [sec F10]. It is non-null
+only when **all** of these hold:
+- the request holds the design's write token [rev N4];
+- the session holds `preset.manage`;
+- a binding names a preset that is not deleted;
+- the migrated rooms are equal, whole, `cornerDirection` included.
+
+When it is set, "Salvează ca preset" becomes "Actualizează presetul". The design page reads the session and the binding
+on the server, so update-mode chrome is right from the first paint [rev S-5].
+
+*The update.* `PUT /api/designs/{id}/preset`. Its gate, in order [sec F4]:
+1. the cross-site guard;
+2. the write token **and** the visitor (as `POST` does);
+3. `preset.manage` on a confirmed address;
+4. a live binding;
+5. the stored revision against the body's;
+6. an equal room.
+
+Each refusal answers `designNotFoundResponse` byte for byte (ADR 0114 G5). The target comes from the binding, never the
+body. The server snapshots
+the **stored** design and re-runs:
+- ADR 0112 decision 4;
+- the size bounds;
+- the image check.
+
+One batch then updates the content columns. Its `WHERE` names the room columns and `content_revision = $expected`, and
+the update increments the revision [rev S5]. Zero rows means `409 PRESET_CHANGED` or `409 PRESET_ROOM_DIFFERS`. A
+cleared name writes `NULL` [rev S-9]. The batch writes `preset-edited`. The public image URL carries `?v={revision}`.
+
+*Update mode in the editor (owner O-9; architect, reading O-10).* It shows:
+- no price bar, no "Cere oferta", no Step 1 link;
+- "‹ Presete" to `/{locale}/staff/presets`;
+- the badge "Editezi un preset";
+- the dialog naming `#n`, the name and the thumbnail;
+- S5J's saved line [rev S-11].
+
+**8. Navigation.** "Presete" sits in the Catalog group after "Setări implicite" (v4).
+
+**9. S5H's staff-frame editor and S5J's return are not built** (owner, O-2 and O-9). S5H's cabinet column is the kind
+of "list of cabinets" side panel that was "built and rejected" (`DEVELOPMENT-SPEC.md:333`).
+
+**10. Two bounds [rev S-8].**
+- At most **200 live presets**. The insert's own statement enforces it, and a full library refuses with `409
+  PRESET_LIBRARY_FULL`.
+- The staff list serves at most **250 rows**; beyond that it answers 503 and logs.
+- Both figures are provisional.
+
+**11. Delete (owner T-3; recommended O-11 (a), soft).**
+- One batch:
+  - locks the live rows;
+  - sets `deleted_at = now()`, `status = 'hidden'` and `sort_position = null`, so every public `status = 'published'`
+    predicate stays untouched;
+  - renumbers the rest contiguously (two passes);
+  - writes `preset-deleted`.
+- A deleted preset is in no public route and not in the staff list. Every staff statement uses one live predicate
+  (`deleted_at is null` from `0034` on). It does not count against the library bound.
+- A working copy bound to it answers `presetToUpdate: null`, and shows "Salvează ca preset".
+- Customer kitchens are untouched: their `presetId` is informational.
+- The image is the row's `bytea`, so there is no blob to clean. The nightly backup carries the row with `deleted_at`. A
+  restore needs `0034` applied first.
+- Bringing a preset back is a runbook console step; there is no screen for it in M13.
+- Under (b), the row is removed through the `DELETE` grant. Backups keep it for 14 days, and the audit page then shows
+  "Preset".
+- The confirm dialog follows the S3E / S5I pattern: focus on "Anulează", "Șterge presetul" second, Esc closes. It names
+  `#n` and the name, and shows the thumbnail. The mockup draws no delete; this is a recorded addition.
+
+**12. Disable is hide and show (owner T-4).** No new control.
+
+**13. A preset from a customer's kitchen (owner T-5; optional).**
+- Administrator-only (`preset.create`), from the version the staff 3D page shows.
+- A domain projection:
+  - re-keys every instance identifier (they are free strings, `design.ts:37`);
+  - closes every other free string [sec F5]: `depthFromBuildId` (`design.ts:96-105`) is kept only if the catalogue holds
+    it, else dropped. The material and hardware tier ids (`design.ts:160-172`) are kept only if the active book holds
+    them, else reset to the defaults;
+  - nulls `presetId` and sets the timestamps to now;
+  - reads none of the design's `name`, account, visitor, token, request, notes or contact.
+- The typed name starts empty. The image is captured from the scene (ADR 0112 decision 6).
+- It goes through `record()`, so the creation cap (kept, ADR 0187) and the library bound apply.
+
+**14. Meta line.** The card's meta line names the product shape only, with every wall that shape has (a U shows three).
+v4's "Cu insulă" sample is not a product shape.
+
+## Alternatives considered
+
+- **Widen `PresetRepository`.** Rejected (CG-L3-10).
+- **A move as read-then-write in application code.** Rejected [rev S3].
+- **Mint the working copy in the client and trust `design.presetId`.** Rejected [rev S6]: on a shared machine a
+  customer's kitchen could overwrite a preset.
+- **Compare the room as JSON in SQL.** Rejected: a schema migration adding a room key would refuse a true match.
+  Instead, the columns are compared in SQL and the whole room in the domain.
+- **Hard delete by default.** O-11 (b): an irreversible slip, and the first `DELETE` grant on the table.
+- **S5H as drawn on desktop.** Rejected by the owner (O-9).
+- **No library bound.** Rejected [rev S-8]: past the list ceiling the screen would 503 with no way to delete.
+
+## Consequences and residuals
+
+- The `0011` header, the repository comment and the public route comments are repointed (W1a, W7c). `0011`'s bytes stay
+  frozen.
+- Backups carry `sort_position`, `content_revision` and `deleted_at`.
+- **A leaked application credential [inf, rev N6]:**
+  - can hide, reorder, soft-delete or rewrite any preset;
+  - can write any `content_revision`;
+  - can forge an audit row without a session (ADR 0173 F2).
+
+  ADR 0112 decision 4 is code, not a table check.
+- **Soft-deleted rows stay in the nightly preset export** (each up to 4 MiB of document and 512 KiB of image). They are
+  bounded by the kept creation cap [sec F10].
+- **Working copies accumulate.** They have no account, and no client deletes them [rev N7]. The working-copy bucket
+  bounds them. Trigger for a cleanup: 1,000 bindings, or the designs retention job.
+- **Owner-accepted (O-4):** hide, save and delete reach Step 1 after up to 60 s.
+- **An administrator's own Step 1 kitchen** started from a preset is never bound, so it always shows "Salvează ca
+  preset".
+
+## Decision-record sweep
+
+| Record | What it says | How it is settled |
+| --- | --- | --- |
+| ADR 0112 d1, Am. A d1, d5 (Accepted) | `SELECT, INSERT`; newest first | Superseded by the owner (decisions 2, 3) |
+| ADR 0112 d2, d3, d4, d6 | The server decides; snapshot; refusals; capture | Kept (decisions 7, 13) |
+| ADR 0174 O-L3-5 | Status and position only; no delete | Recorded here; widened by the owner (O-1, T-3) |
+| ADR 0131 §4 | Copy-on-use; the administrator updates | Followed |
+| ADR 0104 d1 | Mockups are the chrome specification | S5H and S5J departed from (owner); the delete dialog is an undrawn addition |
+| ADR 0173 (Proposed) | Audit in the batch; a separate store | Followed |
+| ADR 0167 *Outcomes* items 6, 8 | 128 KiB listing bound; creation cap | Kept |
+| ADR 0172 D7 | `preset.manage`, `preset.create` | Followed |
+| ADR 0147, 0156, 0187 | Limits | ADR 0187 |

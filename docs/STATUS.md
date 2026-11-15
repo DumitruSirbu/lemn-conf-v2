@@ -257,6 +257,49 @@ nothing].** The review fixes are in: the fake store's hidden set is replaced by 
 store calls `checkDesignThumbnail`. Reported: 265 tests green across 11 files [relayed, not re-run by the scribe]. W4a is
 about to be committed; it is not committed as of this entry.
 
+**2026-11-14 (M13, staff "Presete" screen: planned) [architect; nothing built; only `cmp`, `shasum`, `diff` and `git`
+were run].** Section 1's branch lines above are stale: M11 merged to `main` as PR #17 (`c48992e8`) [source-verified:
+`git log`]. Plan: [`M13-staff-presets-screen.md`](milestones/M13-staff-presets-screen.md). Design: the owner's v4 export,
+copied to `docs/design/mockups/Presete administrare.dc.html`; `ContBlocks2.dc.html` was replaced by v4's copy (the
+Lot 2/Lot 3 re-render check is owed, W0). ADR 0186 (**Proposed**) records owner ruling O-L3-5 (the app may `UPDATE`
+only `status` and `sort_position`; Step 1 follows the administrator's order). Owner questions O-1 to O-6 are open; O-1
+(how "Editează în 3D" saves: v4's edit frames need more than O-L3-5 allows) and O-2 (phones) block the edit waves only.
+**2026-11-15 update [owner rulings relayed by the coordinator; architect; nothing run].** O-1 to O-6 are ruled. In short:
+- presets are edited in place, in the standard editor on every width ("Actualizează presetul"), never changing the room;
+- the copy is approved as drafted, the 60 s cache is accepted, and a new preset lands last;
+- staff are not rate-limited: ADR 0187 (Proposed) amends ADRs 0147, 0155, 0156, 0167 and 0172 D7.
+
+O-7 to O-10 were ruled the same day (second set): the two staff kitchens-list limits stay, the sign-in protections stay,
+the standard editor on desktop hides the price and "Cere oferta" while updating, and a preset's room never changes. **No
+owner question was open then.** W0 still owes the numbering re-check, the ContBlocks2 re-render check and the security read of
+ADRs 0186–0187.
+
+**2026-11-15, later (M13: plan reviews applied; owner's third set; ADRs Accepted) [architect; nothing run but `grep`,
+`sed`, `cmp`, `shasum`, `git`].** This supersedes "ADR 0187 (Proposed)" and "No owner question is open" above.
+- **ADRs 0186 and 0187 are Accepted.** The owner accepted them in chat on 2026-11-15, conditional on the security-read
+  fixes. This revision applies the fixes; a security re-check is W0.
+- **Third-set rulings (relayed):**
+  - four caps are kept for staff: preset creation, audit page, item usage, contact form;
+  - six staff-only buckets are removed;
+  - the new staff preset routes get per-account limits;
+  - presets can be deleted, and "disable" means hide;
+  - an optional final wave makes a preset from a customer's kitchen.
+- **The working copy is now made on the server**, with a recorded design→preset binding (security finding S6).
+- **One owner question is open:** O-11, soft or hard delete. It blocks wave W6a only.
+- **Waves:** 32 code waves plus W0 and W9, run two at a time in 18 slots (plan §7.12).
+- **W0 then still owed:** the numbering re-check, the ContBlocks2 re-render and the security re-check. **All three are done
+  the same day (next entry).**
+
+**2026-11-15, latest (M13: security re-check; W0 checks done) [coordinator ran the checks; architect applied F1–F10; nothing
+built].**
+- **Security re-check:** the conditional acceptance of ADRs 0186 and 0187 holds. Findings F1–F10 are applied to the plan
+  and both ADRs (plan §12). Notably, `0031` is rewritten so the unattended migration screen accepts it (F1), and every
+  preset write is gated on the live session with an aborting count check (F2).
+- **Numbering:** checked by the coordinator on `origin/main`, every remote branch and `fix/owner-feedback-2026-11-14`
+  (`b77142ee`, M12 committed with ADRs 0182–0185). No M13+, ADR 0186+ or migration 0031+ exists.
+- **Re-render:** recorded in `docs/design/README.md`.
+- **W1a and W7a are dispatchable.** O-11 (soft or hard delete) is still open; it blocks W6a only.
+
 ## 2. Phase table
 
 Read column: **No** = do not open. A row marked **UNCLEAR** would be a contradiction inside the history, left
@@ -286,6 +329,7 @@ for the owner to rule, not guessed; none is open now.
 | M8D Preset screens to the v2 mockup | W0 done; W1 in progress (2026-10-18, relayed) | Runs on this branch before its PR and before M8B (owner O-5) | Yes, [`M8D-...md`](milestones/M8D-preset-screens-to-mockup.md) | coordinator's brief (relayed) + doc-quoted plan banner |
 | M10 Manufacturer price dashboard | **Done 2026-11-11, archived** (section 1, *M10 CLOSED* entry; gate figures there). Everything after this sentence in the cell is the earlier history and is superseded. *Earlier:* **In progress** (2026-11-09, rewritten; the 2026-11-04 text was stale). Merged on `m10-price-dashboard`, pushed only up to `a6b23c18`, later commits local (corrected 2026-11-10; per the 2026-11-09 entries in section 1; the R4a/R4b merge state is not restated here): R5b, T4, T5, Q3a-Q3d, Q4, Q5a, Q5b, Q5c, Q5d, the e2e rewrite, R4c1. **Update 2026-11-10: R4c2 merged (`a9a35ce1`) and R4c3 merged and closed (`c9dd3536`); nothing in flight.** **Update 2026-11-10, latest: pushed, local and origin both `99857d26`; the final `ci:local` on this tree was in progress, result unknown.** **Update 2026-11-11: Z1 visual pass and Z2 audit done, `77fadd67` local, origin at `d3cb086b`; the final-tip `ci:local` re-run is pending; NOT archived (section 1, 2026-11-11 entry).** **Remaining:** see section 1, *Push state and Z gate, latest* (live S2/S4/S7 passed on staging; stray designs deleted; privilege test not run on staging; Z2 waits). K2a parked until K2b. **Push:** the ADR 0081 block is lifted by the owner's ruling of 2026-11-10; a green `pnpm ci:local` is still required. Open items: section 1, 2026-11-10 owner rulings | Branch `m10-price-dashboard`; runs in parallel with the open M8 work by owner instruction of 2026-10-26 (ADR 0176). Push state of the 2026-11-04 tip is not re-checked by the scribe | No (`milestones/done/M10-price-dashboard.md`; release notes: [`release-notes/m10-price-dashboard.md`](release-notes/m10-price-dashboard.md)) | coordinator's RUN results quoted in section 1 (relayed; the scribe ran nothing) |
 | M11 Owner feedback of 2026-11-07 | **In progress** (2026-11-13): W0 `dfc9db48`, W1 `05d1dc74`, ADR acceptance `c3f504c9`, W2a `99f641e7`, W3a `0a30f012` committed, not pushed; W2b `ea4b2a96` and W3b `ceacdaed` committed; W4a implemented, uncommitted, review fixes in progress (2026-11-14, push hold in section 1); W4b, W4c, W5 not started | Branch `fix/owner-feedback-2026-11-07`; ADRs 0179-0181 Accepted; `ci:local` not run (section 1, later 2026-11-13 entry) | Yes, [`M11-owner-feedback-2026-11-07.md`](milestones/M11-owner-feedback-2026-11-07.md) | coordinator's report (relayed; the scribe ran nothing) |
+| M13 Staff "Presete" screen (S5, v4) | **Planned** 2026-11-14; revised 2026-11-15 (owner rulings, three sets; plan reviews applied); nothing dispatched or built | Branch `claude/presets-admin-panel-54e212` (from `main` `c48992e8`). ADRs 0186 (presets) and 0187 (limits) **Accepted** 2026-11-15 by the owner, conditional on the security fixes; security re-check 2026-11-15: acceptance holds, F1–F10 applied. Numbering checked (no collision). W1a and W7a dispatchable. Open: owner O-11 (soft or hard delete; blocks W6a only) | Yes, [`M13-staff-presets-screen.md`](milestones/M13-staff-presets-screen.md) | architect's plan (doc); nothing run but `cmp`/`shasum`/`diff`/`grep`/`git` |
 | M9 Delivery preparation | Proposed stub | No plan, no waves; inherits 8R/8S and the launch gate | When started, [`M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) | doc-quoted H:616 |
 | Adversarial review remediation | Done (S1-S12 shipped, commits db9c4024..); only SEC-001 stays open, as a launch gate tracked in `docs/backlog/open.md` and M9 | Plan archived at `milestones/done/adversarial-review-remediation.md` | No | doc-quoted H:617, 625-642; shipped state verified in git/source by a read-only analyst (coordinator-relayed) |
 | dom-003 set-width split | Done (shipped in 30283571) | Nine-module `set-width.ts` split; plan archived at `milestones/done/dom-003-set-width-split.md` | No | doc-quoted H:617, 630; commit verified in git by a read-only analyst (coordinator-relayed) |

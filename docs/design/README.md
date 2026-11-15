@@ -100,6 +100,26 @@ figure already read `60.000`, and the application's grouping is not decided by t
   frames are **departed from on that point** and nothing else. Plan: [`M11-owner-feedback-2026-11-07.md`](../milestones/M11-owner-feedback-2026-11-07.md),
   wave W1a. An ADR 0104 amendment recording the departure is owed (the plan's §9). The mockup file is not edited.
 
+- **Dated note 2026-11-14, the staff presets screen (S5), owner's v4 export of 14.11.2026 [architect; run: `cp`, `cmp`
+  exit 0, `shasum -a 256`].** `Presete administrare.dc.html` (86,368 B, sha256
+  `50b86a8bf406c060005f9f1e88911fa978560b3dfb164bae83260d5bf4b6379a`) is copied verbatim from
+  `design-source/v4/`. It renders S5 only (`PAGE.ids=['S5']`, line 146); its script is otherwise identical to v3's
+  `Bucatarii clienti.dc.html` (lines 20–24 and 146 differ). **`ContBlocks2.dc.html` is replaced** by v4's copy (now
+  `63422251496649e6c0fcdfb55387a45bffe102f14997f568e29208e89c9bf45f`, 46,687 B; was `8be0fd0b…7623ea`, 40,562 B): it
+  adds the `lnk` and `acc` blocks and the preset card's "Editează în 3D" link, and changes the `kv` and `prev` markup
+  that Lot 2 and Lot 3 import. **Re-render, 2026-11-15 (M13 W0 item 2) [run: `python3 -m http.server`, `playwright-core`
+  headless Chromium, 1440x900 and 390x844; `cmp` of both copies against `design-source/v4/` exit 0].** Lot 2: text dump
+  and PNG byte-identical old vs new. Lot 3: two differences. (1) **Known mockup defect:** v4 renders the `prev` block's
+  badge from `b.badge`, which only `Presete administrare` supplies, so Lot 3's read-only previews show an empty dark pill
+  where the old file showed "Doar vizualizare" (console: `ContBlocks2: {{ b.badge }} never resolved`). Read that badge
+  as "Doar vizualizare"; the owner's file is not patched. (2) Lot 3's preset-grid cards now show "Editează în 3D"; for
+  the presets screen, v4's `Presete administrare` supersedes Lot 3's S5 frames, so this matches the newer design.
+  `support.js` and
+  `ContBlocks.dc.html` in v4 are byte-identical to the copies here; v4's `Lemnaria Dashboard v2.dc.html` is this folder's
+  `Lemnaria Dashboard.dc.html`. Frames S5H–S5K are drawn on desktop only (line 325). **Departure, owner rulings of 2026-11-15 [relayed]:** on a phone the preset is edited in the standard mobile editor, where "Salvează ca preset" becomes "Actualizează presetul". **Owner ruling O-9 (a), 2026-11-15:** the same on desktop, and while it updates a preset the editor hides the price bar and "Cere oferta". S5H's staff-frame editor and S5J's return to the grid are not built, and S5I, S5I2 and S5K's texts move into the editor's preset dialog (M13 P-13; ADR 0186 decision 9). **Undrawn addition, owner ruling T-3 of 2026-11-15:** a "Șterge" control on the preset card and its confirm dialog (focus on "Anulează", naming `#n`, the name and the thumbnail), built on the S3E / S5I dialog pattern (ADR 0186 decision 11). Plan:
+  [`M13-staff-presets-screen.md`](../milestones/M13-staff-presets-screen.md). v4's `Personal.dc.html` (S4) and
+  `Traduceri.dc.html` (S7) are not copied by this plan.
+
 `support.js` was in this list until 2026-10-18. The screen files already loaded it, so before that
 date the tracked mockups could not render on their own; it is now copied because the v2 preset
 frames are produced entirely by its runtime from data in a script.

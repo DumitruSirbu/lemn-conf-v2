@@ -1,0 +1,1185 @@
+# M13 — The staff "Presete" screen (S5): order, hide and show, preview, edit in 3D, delete
+
+Status: **Planned** (2026-11-14, architect). Revised on 2026-11-15 four times:
+- for the owner's three sets of rulings;
+- for the two plan reviews (security and logic), whose findings are applied below and listed in §12.
+
+**Nothing is built and nothing is dispatchable yet.**
+
+- **ADRs 0186 and 0187 are Accepted** (owner, 2026-11-15, in chat), conditional on the security-read fixes. **The
+  security re-check (2026-11-15) holds that acceptance**; its findings F1–F10 are applied here (§12).
+- **W0:** the numbering re-check and the ContBlocks2 re-render are **done** (coordinator, 2026-11-15; §7.1).
+  **W1a and W7a are dispatchable.**
+- **One owner question is open: O-11** (deleting a preset: soft or hard). It blocks wave W6a only; §6.
+- **Branch:** `claude/presets-admin-panel-54e212`, cut from `main` at `c48992e8` (M11 merged as PR #17) [source-verified:
+  `git log`].
+- **Numbering is checked (W0 item 5, done 2026-11-15).** The coordinator checked `origin/main`, every remote branch and the
+  primary checkout's `fix/owner-feedback-2026-11-14` (`b77142ee`; M12 committed with ADRs `0182`–`0185`). No M13 or
+  later, no ADR 0186 or later, and no migration 0031 or later exists anywhere. This plan takes:
+  - **M13**;
+  - ADRs **0186–0187**;
+  - migrations **0031–0034**.
+
+  A later collision is still possible if another branch lands first; whoever commits second re-checks.
+- **The design is v4** (owner's export of 14.11.2026), §1.
+- **What this plan inherits.** M8B Lot 3's outline waves L3-S10, L3-S11 and L3-U7 (`M8B-account-screens-lot3-plan.md`
+  §7.3) are superseded by this plan.
+
+**Evidence tiers.**
+- **[mock]** The repository copy `docs/design/mockups/Presete administrare.dc.html`, cited by line. Card markup is
+  cited from `docs/design/mockups/ContBlocks2.dc.html` (`CB2:`).
+- **[src]** Source read at `c48992e8`, cited as `file:line`.
+- **[doc]** A repository record, quoted.
+- **[owner]** The owner's rulings, relayed by the coordinator.
+- **[rev]** A finding of the 2026-11-15 plan reviews, verified by the reviewer in source.
+- **[run]** A command the architect ran (`cmp`, `shasum`, `diff`, `grep`, `git`). No test, gate or browser was run.
+- **[inf]** The architect's inference, with what would falsify it.
+
+## Owner rulings, 2026-11-15
+
+All relayed by the coordinator from the owner's chat, in substance [owner]. They are recorded in ADR 0186 (presets) and
+ADR 0187 (limits).
+
+### First set
+
+| # | Ruling | Effect on this plan |
+| --- | --- | --- |
+| O-1 | **(a), broadened.** Copy-on-use makes it safe: a kitchen started from a preset is a copy, so updating a preset never changes kitchens started from it. "Editing a preset" means **full 3D editing**, everything the 3D editor can do. Saving **updates the existing preset in place**. In the editor, "Salvează ca preset" **becomes "Actualizează presetul"** when the design being edited is a preset. The id never changes | `0032`, the update path, the server-decided button (§4 P-11 to P-13) |
+| O-2 | **On a phone, "Editează în 3D" opens the standard mobile 3D editor** with the update button; no new design is needed | One editor on every width (with O-9) |
+| O-3 | **As recommended:** the new Romanian copy is approved as drafted | Leaves enter the copy lock as `Drafted`; Russian stays an agent draft (ADR 0095) |
+| O-4 | **As recommended (a):** the toasts keep their words; up to 60 s of public caching is accepted | An owner-accepted residual |
+| O-5 | **As recommended (a):** a newly saved preset lands last | P-4 |
+| O-6 | Staff have **no limits**; limits apply only to end users | ADR 0187. **Narrowed by the third set** (items 1 and 2 below) |
+
+### Second set
+
+| # | Ruling | Effect on this plan |
+| --- | --- | --- |
+| O-7 | **(a): keep the two staff kitchens-list buckets** (300 list pages and 600 kitchens opened per hour per account). The owner's remark: "I doubt an operator will edit more than 20 kitchens per hour… 600 per hour is really a lot." He finds both figures very generous | Kept at their figures; lowering them is a non-blocking follow-up (§6) |
+| O-8 | **(a): keep every sign-in and account-protection limit as it is** | Untouched by every wave |
+| O-9 | **(a): the standard editor on desktop too.** While it updates a preset it **hides the price bar and "Cere oferta"** | S5H's staff-frame editor and S5J's return are owner-ruled departures |
+| O-10 | **A preset is defined by its room: shape and wall widths. Room and walls never change through a preset update.** Only what the 3D editor (Step 2) offers can change. "Step one shouldn't be part of the preset update, only the second step." | The update refuses any room not exactly the preset's. No grant ever covers a room column. The working copy enters Step 2 in the preset's own room |
+
+### Third set
+
+| # | Ruling | Effect on this plan |
+| --- | --- | --- |
+| T-1 | **Caps: "keep the four, remove the rest."** | ADR 0187 rewritten (decision 4); waves W7d, W7e |
+|  | Kept for staff too, at today's figures: the preset-creation cap (100 a day), the audit-log page bucket (300 an hour), the item-usage bucket (120 an hour), and the contact-form limits |  |
+|  | Removed, all staff-only per-account buckets: note (120 / h), status (120 / h), unhide (60 / day), seen (600 / h), price-dashboard read (300 / h), price draft (600 / h) |  |
+|  | Staff stay exempt from every customer limit (mint, saves, shares, reads, preset reads, profile) **except the contact form** |  |
+|  | The kitchens list and kitchen open stay (O-7); the sign-in limits stay (O-8) |  |
+| T-2 | **"Add rate limits" on the new staff preset routes.** Per-account limits on list, image, visibility, move, update, delete and working copy. The figures are generous enough that no normal work reaches them, framed as protection against a stolen session or a runaway script, like O-7 | §4 P-16; ADR 0187 decision 5 names them as the exception to "staff not limited". Figures are provisional and the owner may retune them |
+| T-3 | **Delete a preset:** "I want to have a way to delete a preset." This supersedes O-L3-5's "no delete". Kitchens started from a preset are copies and are unaffected | Waves W6a–W6c; ADR 0186 decision 11. Soft or hard is **O-11** |
+| T-4 | **Disable a preset** = the existing hide and show ("Ascunde" / "Arată"). The coordinator told the owner this and asked to be corrected if not | No new control; recorded |
+| T-5 | **A preset from a customer's kitchen:** "It's not the worst idea to use the existing customers' kitchens and make from them a preset. I think this can be an interesting option." | Optional final waves W8a–W8b, blocking nothing: "Salvează ca preset" from the staff kitchen page, administrator-only (`preset.create`). No customer data may reach the preset |
+| Acceptance | ADRs 0186 and 0187 accepted by the owner, conditional on the security-read fixes | Applied here (§12); W0 re-checks them |
+
+---
+
+## 0. Goal, scope, non-goals
+
+**Goal.** An administrator can do all of the following on `/[locale]/staff/presets`:
+- see every live preset, visible and hidden, in the order Step 1 uses;
+- hide or show one (this is also "disable", T-4);
+- move one;
+- preview one;
+- delete one (T-3);
+- edit one in the standard 3D editor, in place.
+
+Step 1 follows that order and never shows a hidden or deleted preset. Staff are exempt from the customer limits, as
+ADR 0187 rules. Optionally, an administrator can make a preset from a customer's kitchen (T-5).
+
+**Out of scope.**
+- The client's Step 1 chooser (`Presete.dc.html`, M8D).
+- The S3 revision (M12).
+- S4 Personal and S7 Traduceri (v4 pages exist; future work).
+- Creating a preset other than from the editor (or from a customer's kitchen, T-5).
+- A restore screen for deleted presets (O-11).
+
+**What changes outside the staff area.**
+- The editor's preset dialog and chrome while it updates a preset (W5g; P-13, P-15).
+- Step 1's order (W1a).
+- No geometry builder, placement rule or price rule changes. `product-invariants.md` has no anchor, scaling rule or
+  structural dependency at stake.
+- The one 3D-adjacent item is the thumbnail re-capture. It reuses the existing overview capture: 1280 × 960, at most
+  512 KiB (ADR 0112 Amendment A, decisions 4 and 6).
+
+## 1. The design source, as copied
+
+**Copied in planning (2026-11-14) [run: `cp`, then `cmp` exit 0 for both files]:**
+
+| Repo file | From | sha256 | Bytes |
+| --- | --- | --- | --- |
+| `docs/design/mockups/Presete administrare.dc.html` (new) | `design-source/v4/Presete administrare.dc.html` | `50b86a8b…bf4b6379a` | 86,368 |
+| `docs/design/mockups/ContBlocks2.dc.html` (**replaced**) | `design-source/v4/ContBlocks2.dc.html` | `63422251…89c9bf45f` (was `8be0fd0b…7623ea`, 40,562 B) | 46,687 |
+
+**Not copied, because the repository already holds byte-identical copies [run: `shasum`]:**
+- `support.js` (`8fe7df74…`) and `ContBlocks.dc.html` (`78b1acba…`).
+- `Lemnaria Dashboard v2.dc.html`, which **is** the repository's `Lemnaria Dashboard.dc.html` (`35d189fe…`, the price-4
+  file of `3d4d892a`). The brief named that file as the baseline to compare against, but it has no S5 screen. The
+  baseline for S5 is `Lemnaria Cont Lot 3.dc.html` (§1.2).
+
+**Why ContBlocks2 is overwritten rather than added.** Every page imports it by name (`dc-import name="ContBlocks2"`,
+e.g. `:65`) [mock], and the v4 S5 card needs v4's copy:
+- the card's "Editează în 3D" link (`ContBlocks2.dc.html:184`);
+- the `prev` block's views and badge (`:163`);
+- the `lnk` and `acc` blocks (`:165`, `:167`).
+
+The v4 copy also changes the `kv` and `prev` markup, which `Lemnaria Cont Lot 2.dc.html` and `Lemnaria Cont Lot
+3.dc.html` use. On 2026-10-20 the same kind of replacement was checked by re-rendering (`docs/design/README.md`, *Not
+copied*); **that check is owed here** (W0 item 3). No test reads `ContBlocks2`: the hits in `apps/` are comments in
+`account/` CSS and TSX [run: `grep -rln ContBlocks2 apps packages`].
+
+### 1.1 How the v4 file is built
+
+v4's four staff pages are **one script with different headers**. `Presete administrare.dc.html` differs from v3's
+`Bucatarii clienti.dc.html` only at lines 20–24 and at line 146, which reads `const PAGE={ids:['S5'],extra:0};`
+[run: `diff`]. The S5 data and frames are therefore **identical in v3 and v4**. v4's change is that it *renders* S5:
+none of v3's three pages listed `'S5'` in `PAGE.ids`.
+
+The header states the status: "Neimplementat · blocat: amendament ADR 0112, revizie de securitate (ADR 0174)" (`:24`),
+"Textele sunt provizorii · Server: de stabilit" (`:26`) [mock].
+
+### 1.2 What v4 adds over the repository's last S5 design (`Lemnaria Cont Lot 3.dc.html`, 2026-10-20) [run: `diff`]
+
+- **New frames S5H, S5I, S5I2, S5J, S5K**: edit in 3D, the save confirm, saving, saved, save failed (`:325-329`).
+- **The card's main action "Editează în 3D"** (`:318` note; `ContBlocks2.dc.html:184`).
+- **The audit row "a modificat presetul"** (`:257`) and the RU action «Пресет изменён» (`:341`).
+- **Navigation regrouped.** Admin nav: Clienți · Catalog (Dulapuri, Feronerie, Materiale, Accesorii, Setări implicite,
+  **Presete**) · Prețuri · Conținut (Traduceri) · Echipă (Personal) · Jurnal de audit (`:199`, `:390`).
+  - Lot 3 had a flat list (`Lemnaria Cont Lot 3.dc.html:198`).
+  - The price-4 dashboard put "Presete" under "Administrare" (`Lemnaria Dashboard.dc.html:535`, `gA:'Administrare'`).
+  - **Ruling P-1 (§5): v4 wins.** It is the owner's latest export, and ADR 0104 decision 1 makes the mockups the chrome
+    specification.
+- **S6 Prețuri is removed from this family** (it lives in the price dashboard now).
+
+### 1.3 A correction to the coordinator's list of v4 states
+
+The relayed brief lists "notes ('Nota nu a fost salvată')", "session-expired" and "service-unavailable" states for the
+presets screen. **They are not S5 frames.**
+- `PAGE.ids=['S5']` renders exactly 14 frames: S5A, S5B, S5B2, S5C, S5D, S5D2, S5E, S5F, S5G, S5H, S5I, S5I2, S5J,
+  S5K (`:316-330`; S5B2 is mobile-only by `:401`) [mock].
+- "Nota nu a fost salvată" is S3's notes column (`:219`); the session-expired sheet is S1C/S2F (`:270`, `:283`).
+  Both sit in the shared script but are not drawn on this page.
+- S5's only 503 frames are the reorder failure (S5E, `:323`) and the save failure (S5K, `:329`).
+- The session-expired, list-503, 429 and 403 states of S5 are **undrawn**. §4 rules how they are built.
+
+## 2. What the v4 frames specify (S5) [mock unless marked]
+
+Route: `/[locale]/staff/presets (propusă)` (`:316`). Role: every S5 frame is `role:'adm'`, `nav:'p'` (`:317-330`). The
+administrator alone holds `preset.manage`: `ADMINISTRATOR_CAPABILITIES` is every capability but the client's own pair
+(`capabilities.ts:55-57`) [src]. The operator's menu has "Bucătării clienți" only (`:198`, S1A `:268`). Title:
+"Presete". Subtitle on every grid frame except S5C: "Presetele noi se creează din editor, cu „Salvează ca preset”."
+(`:242`, `:317`).
+
+### 2.1 The grid card (`psg` block: data `:238-240`, `:386`; markup `ContBlocks2.dc.html:175-187`)
+
+| Element | Spec |
+| --- | --- |
+| Thumbnail | "miniatură Pasul 1" placeholder (`CB2:179`). The card height is 150 px on desktop and 120 px on mobile (`th`, `:240`, `:318`). It is the preset's stored image. |
+| Position | `#n`, from 1, over **every** preset, the hidden ones included: the hidden preset sits at `#6` (`PSL[5]`, `:238`; `pos:'#'+(i+1)`, `:239`) |
+| Badge | "✓ Vizibil" (green, solid) or "⊘ Ascuns" (dashed outline); for a hidden card the whole card's border is dashed as well (`:386`) |
+| Drag handle | `role="button"`, aria-label "Trage presetul {name}", glyph "⋮⋮", 44 px (`CB2:180`; note `:318`) |
+| Name | `{formă}, {pereți} mm, {finisaj}` generated, or the typed name (note `:318`) |
+| Meta | shape · walls, e.g. "În L · 3200 × 2400 mm" (`:238`) |
+| Busy | "Se mută…", `aria-busy`, `role="status"` on the moving card (`:239`, `CB2:183`) |
+| Main action | "Editează în 3D", aria-label "Editează în 3D presetul {name}" (`CB2:184`) |
+| Move | "▲ Mută mai sus" and "▼ Mută mai jos", `aria-disabled` at the first and the last card (`:386`, `CB2:185`) |
+| Toggle | "Ascunde" or "Arată", aria-label "{Ascunde\|Arată} presetul {name}" (`CB2:186`) |
+| Preview | "Previzualizează", aria-label "Previzualizează {name}" (`CB2:186`) |
+| Focus rings | 2 px `#7c5c3d`, offset 2 px, one per control (`OL`, `:147`; `:386`) |
+| Grid | 4 columns on desktop, 1 on mobile (`:240`, `:318`) |
+
+### 2.2 The frames
+
+| Frame | State | Copy (RO) and behaviour | Server note |
+| --- | --- | --- | --- |
+| S5A `:317` | Loading | four skeleton cards; mobile shows two skeletons | "GET presete: de stabilit" |
+| S5B `:318` | Grid, visible and hidden | as §2.1. "„Ascunde” scoate presetul din Pasul 1 și îl păstrează aici." "Nu există „Șterge”." "„Editează în 3D” este acțiunea principală a cardului (S5H)." | "GET presete: de stabilit" |
+| S5B2 `:319` | Mobile, scrolled | the second frame for a long list | — |
+| S5C `:320` | Empty | hero "Niciun preset încă. Creează unul din editor." / "Presetele noi se creează din editor, cu „Salvează ca preset”." (no subtitle) | "GET presete: de stabilit" |
+| S5D `:321` | Order saving, focus on "Mută mai jos" | notice "Se salvează ordinea…"; the moved card shows "Se mută…"; "Mutarea cu tastatura: Tab la butonul „Mută mai jos”, Enter. Starea se anunță într-o regiune live." | "de stabilit" |
+| S5D2 `:322` | Order saved | notice "Ordinea a fost salvată" | "de stabilit" |
+| S5E `:323` | Order error, reverted | error title "Ordinea nu a fost schimbată", text "Nu am putut salva ordinea. Ordinea a revenit la cea de dinainte. Încearcă din nou în câteva minute." "Textul spune ce s-a întâmplat cu ordinea, nu doar culoarea." | "503 unavailable" |
+| S5F `:324` | Hide, no confirm | toast "„{name}” este ascuns. Nu mai apare în Pasul 1." Focus stays on the toggle. "Mesajul nu promite „anulează”." Answer 7: no confirm (`:409`) | "de stabilit" |
+| S5G `:330` | Preview | "Este fereastra 1G din Presete.dc.html, nu una nouă." Title "Previzualizare: {name}"; one button "Închide" (focused) | — |
+| S5H `:325` | Edit in 3D, preset mode (**desktop only**: "Desenat doar pe desktop") | back "Presete"; title "Editează presetul"; subtitle "{name} · poziția #1 în Pasul 1 · vizibil"; info banner "Schimbările se aplică doar bucătăriilor noi pornite din Pasul 1. Bucătăriile pe care clienții le-au început deja din acest preset nu se schimbă." (`:243`); left: the configurator's 3D editor with badge "Editezi un preset" and views Vedere generală / Perete A / Perete B (`:244`); right: field "Numele presetului", the line "Apare clienților în Pasul 1.", and the accordion "Corpurile presetului", which "se actualizează pe măsură ce editezi"; footer "Salvează presetul" and "Renunță" (`:245`). "Același editor … diferă doar: bannerul, câmpul de nume, „Salvează presetul” în loc de „Cere oferta”, fără preț și fără cerere." "Doar administratorul." | "GET preset: de stabilit" |
+| S5I `:326` | Save confirm, focus on "Anulează" | dialog "Salvezi presetul?" / "Clienții noi îl văd așa în Pasul 1. Bucătăriile începute deja din acest preset nu se schimbă. Acțiunea apare în jurnal." Tab ① Anulează → ② Salvează presetul; focus trapped; Esc closes | — |
+| S5I2 `:327` | Saving | "Se salvează…", button keeps its width, `aria-busy`, the editor stays on screen | "de stabilit" |
+| S5J `:328` | Saved, back in the grid | notice "Presetul „{name}” a fost salvat. Bucătăriile noi îl folosesc de acum."; focus returns to that card's "Editează în 3D"; "Miniatura se actualizează." | "de stabilit · acțiunea se scrie în jurnal" |
+| S5K `:329` | Save failed, edits kept | title "Presetul nu a fost salvat", text "Nu am putut salva presetul. Modificările au rămas în editor. Încearcă din nou în câteva minute."; "Nimic nu s-a schimbat pentru clienți." | "503 unavailable" |
+
+**RU (agent draft; "traducere de lucru — de verificat", `:123`):**
+- title «Пресеты»; primary «Скрыть / Показать»; error «Не удалось сохранить порядок. Порядок возвращён.»;
+- extras «Редактировать в 3D · Сохранить пресет · Изменения применяются только к новым кухням.», «Новые пресеты
+  создаются в редакторе: «Сохранить как пресет».», «Переместить выше · Переместить ниже · Предпросмотр», «✓ Порядок
+  сохранён», «Видим / Скрыт» (`:316`).
+
+**Audit (S8, same script):**
+- rows "a ascuns presetul" and "a modificat presetul", each with the object "Preset" (`:257`);
+- the filter value "a ascuns presetul" (S8D, `:345`);
+- RU «Пресет скрыт» · «Пресет изменён» (`:341`).
+
+### 2.3 Every "de stabilit" the owner left on S5
+
+1. "Textele sunt provizorii · Server: de stabilit" (`:26`).
+2. S5A, S5B, S5C: "GET presete: de stabilit" (`:317`, `:318`, `:320`).
+3. S5D, S5D2: "de stabilit" (`:321`, `:322`).
+4. S5F: "de stabilit" (`:324`).
+5. S5H: "GET preset: de stabilit" (`:325`).
+6. S5I2: "de stabilit" (`:327`).
+7. S5J: "de stabilit · acțiunea se scrie în jurnal" (`:328`).
+8. The route itself is "(propusă)" (`:316`).
+
+All of them are server contracts, not product questions. This plan settles them in §5 and ADR 0186. The ones a mockup
+cannot settle are owner questions (§6).
+
+## 3. Gap analysis against the code at `c48992e8`
+
+| # | Needed | Exists today [src] | Gap |
+| --- | --- | --- | --- |
+| G-1 | An order column | `presets` has no position (`0011_create_presets.sql:61-93`); nothing names `sort_position` [run: grep] | `0031` |
+| G-2 | The app may hide, show, delete | "The owner hides a preset by hand … no `UPDATE`" (`0011…sql:37-38, 44-47`); `preset-repository.ts:15, 77-81` say the same; `status` is `published` or `hidden` (`0011…sql:85-86`) | `UPDATE (status, sort_position)` (`0031`). Delete per O-11: `deleted_at` (`0034`, soft) or a `DELETE` grant (hard) |
+| G-3 | Step 1 follows the admin's order | `order by created_at desc, id` then `limit` (`preset-statements.ts:81-82`) | One exported order fragment, used by Step 1 **and** the staff list (A1-2, A2a-2) |
+| G-4 | Staff read of hidden rows | Every repository read is `status = 'published'` (`preset-statements.ts:69, 94, 105`). The public image route serves published rows only (`api/presets/[id]/image/route.ts:24-28`). The image CSP is closed for that exact path only (`proxy.ts:389-399`) [rev] | A **separate** staff store and staff image route. The public predicates are untouched. The staff image path gets the same closed CSP (N5) |
+| G-5 | Page, gate, navigation | `StaffPage = "kitchens" \| "audit"` (`staff-paths.ts:11`); no presets in `CAPABILITY_OF_PAGE`, `BUILT_STAFF_PAGES`, `NAVIGATION_ORDER` (`staff-page.ts:26-47`), or `GROUP_OF_PAGE` (`staff-navigation-groups.ts:18-27`). The proxy already lists `presets` with exactly 3 segments (`proxy.ts:54-59, 340-345`) | Add `presets` → `preset.manage`, the catalog group after `defaults`, and the label |
+| G-6 | Audit actions | Closed list (`staff-audit-action.ts:32-48`). Adding to it breaks exhaustive records at `i18n/content.ts:1505`, `staff-audit-action.ts:143` and `qa-l3-s1-staff-tables.adversarial.test.ts:698`; the filter would list the new actions at once (`staff-audit-filters.tsx:103`) [rev B-1] | `PRESET_AUDIT_ACTIONS` lives in its own domain module (W1b), and joins the closed list only with its labels, copy and filter (W2c, W2d) |
+| G-7 | Backup keeps order, revision, deletion | `PresetBackupRow` names every column (`preset-row-source.ts:4-26`) | Add `sort_position`, `content_revision` and `deleted_at` |
+| G-8 | Privilege test | Asserts the full presets column set, `columnsHolding(UPDATE)==[]`, and `set status` as a negative control (`application-role-privileges.test.ts:1144-1178`) [rev S4] | Exact UPDATE sets after `0031` and after `0032`; the negative controls replaced (W1a, W5a, W5c, W6a) |
+| G-9 | Preview of any preset | `PresetCarouselDialog` needs `copyStatus`, `onSelect` (`room/preset-carousel-dialog.tsx:61-69`); S5G draws only "Închide" | A close-only variant |
+| G-10 | Edit in 3D | The editor shows "Salvează ca preset" when `GET /api/designs/{id}` answers `canAuthorPresets` (`preset-authoring-policy.ts:7-9`). That answer already requires the write token (`api/designs/[id]/route.ts:121-122`) [rev N4]. The save reads the **stored** design (`api/designs/[id]/preset/route.ts:58-145`). `design.presetId` is client-written and is set on every kitchen started from a preset (`adapt-preset.ts:145`, `room/create-design.ts:40-77`) [rev S6]. The editor has no room command (`configure-screen.tsx:153`; `configurator-store.ts:120`). The adapter refuses a preset whose columns and document disagree (`adapt-preset.ts:121-131`) [rev S-10] | A server-made working copy with a recorded design→preset binding (`0033`, S6 (a)); an update route; the button and dialog in update mode; the content revision |
+| G-11 | Limits staff hit | No limiter reads the session to exempt anyone; full table in ADR 0187 | ADR 0187: exempt from the customer limits; four caps kept (T-1); new staff preset buckets (T-2) |
+| G-12 | Copy | No `staffPresets` namespace | New leaves. Those under O-3 are approved as drafted. Later leaves (delete, update-mode extras) enter as `Drafted`, and the owner's approval is a close item |
+
+**Migrations and grants (all provisional numbers; each has a runbook section in the `0011` form; all are applied, with
+the privilege test run as `app_designs`, before the milestone's PR deploys; `deploy.yml` is not used, ADR 0112
+Amendment A dated note):**
+
+**`0031` (W1a) [sec F1: the shapes below were run through the unattended screen by the security re-check].**
+- `alter table presets add column if not exists sort_position integer` (a bare added column; an inline `check` is
+  refused, `migration-safety.ts:455, 585-597`);
+- a DO block guarded on `pg_constraint` that adds `check (sort_position is null or sort_position > 0)` (the one DO shape
+  the screen accepts, `:505-509`);
+- `create unique index if not exists presets_sort_position_unique on presets (sort_position) where sort_position is not
+  null`. A unique index cannot be deferred, so **every renumber is two passes** inside one batch: first set each new
+  position plus 1000, then subtract 1000 where it is above 1000. Both passes are conditional on the in-batch order
+  match. The 250-row list ceiling keeps 1001..1250 clear of 1..250;
+- `GRANT UPDATE (status, sort_position)` (runbook step).
+
+**`0032` (W5a).**
+- `content_revision integer not null default 1` (a bare added column, no inline check [sec F1]);
+- `GRANT UPDATE (design_document, schema_version, typed_name, thumbnail, thumbnail_type, content_revision)`.
+- **Never** a room column (`shape`, `wall_a_mm`, `wall_b_mm`, `wall_c_mm`, `height_mm`), `id` or `created_at` (O-10).
+
+**`0033` (W5c).** `preset_working_copies`:
+- columns `design_id text primary key`, `preset_id text not null`, `created_by_account_id text not null`,
+  `created_at timestamptz not null default now()`;
+- every id checked to the 21-character shape; no foreign key (the `0015` precedent);
+- `GRANT SELECT`, and `INSERT (design_id, preset_id, created_by_account_id)` only.
+
+**`0034` (W6a), under O-11 (a).**
+- `deleted_at timestamptz null` (an added column, which the unattended screen accepts, `migration-safety.ts:47-50, 431-457`);
+- `GRANT UPDATE (deleted_at)`;
+- a deleted preset is also set `hidden`, so every public predicate (`status = 'published'`) is untouched.
+
+Widening the status check was rejected: dropping a constraint is refused by the unattended screen
+(`migration-safety.ts:73-78`), so it would have become an owner-run schema step.
+
+**Every migration fits the unattended shapes** [sec F1]. `0031` uses a bare column, a guarded DO check and a partial
+unique index. The others add a column or a table. Grants are never in a migration file; each is an owner-run runbook
+step.
+
+**Under O-11 (b) there is no `0034`.** The `DELETE` grant is a runbook-only owner step, because the screen refuses an
+executable `GRANT` [sec F10].
+
+**Runbook fix [rev S4]:** the line at `:960` calls the preset grant `0023`; that number is now `price_book_versions`.
+Corrected in W1a.
+
+## 4. Rulings the architect takes (P-rows; recorded in ADR 0186 and ADR 0187)
+
+| # | Ruling | Alternatives | Why |
+| --- | --- | --- | --- |
+| P-1 | "Presete" in the **Catalog** group after "Setări implicite" | "Administrare" (price-4 file) | v4 is the later export |
+| P-2 | **A move names one preset, a target index and the full order the client shows; it runs as one SQL batch [rev S3].** Statement 1 locks every live row `order by id`. Statement 2 compares the current order (`sort_position nulls last, created_at desc, id`) with `expectedOrder` **in SQL**. Only on a match does it renumber by the explicit id list, 1..n, **in two passes** (+1000, then −1000; §3 `0031`), and insert the audit row. Zero rows returned means `409 PRESET_ORDER_CHANGED`. As for every preset write, every write's update is gated on the actor's **live session in SQL** (the audit store's contract, `neon-staff-audit-store.ts:147-190`), and the batch ends with `select 1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end)`, so a change without its audit row aborts the whole batch; a batch is never retried (`neon-staff-kitchen-actions-store.ts:101-103`) [sec F2]. No application code runs between the statements: the Neon staff stores send `sql.transaction([...])` batches (`neon-staff-kitchen-actions-store.ts:101, 218-229`) | Lot 3's `move {direction}`; a read-then-write in application code | A `SELECT … ORDER BY … FOR UPDATE` under READ COMMITTED can return the order from before its wait. A comparison inside the batch after the lock cannot |
+| P-3 | Hide and show are idempotent **in SQL**: `with changed as (update … where id = $1 and status <> $new and deleted_at is null returning id) (before `0034`: the live predicate of W1b) insert into staff_audit_events … select … from changed` [rev S3]. A no-op writes no audit row. As for every preset write, every write's update is gated on the actor's **live session in SQL** (the audit store's contract, `neon-staff-audit-store.ts:147-190`), and the batch ends with `select 1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end)`, so a change without its audit row aborts the whole batch; a batch is never retried (`neon-staff-kitchen-actions-store.ts:101-103`) [sec F2] | A read, then a write | The same batch constraint as P-2 |
+| P-4 | A preset saved later has a null position and sorts after every positioned one, newest first (O-5) | — | O-L3-5, O-5 |
+| P-5 | The staff read goes through its own store. The public predicates are untouched | Widen `PresetRepository` | CG-L3-10 |
+| P-6 | Reads write no audit row; every write commits its audit row in the same batch, and fails closed | Audit the reads | Presets are product data |
+| P-7 | Undrawn states reuse their drawn twins. 401 → the staff session sheet (S1C/S2F). List 503 → S2E's notice. 403 → S1D in the shell. **429 on a staff preset write → S5E's revert wording with "Încearcă din nou în câteva minute"**, the same as a 503 (T-2 makes 429 reachable) | New frames | Lot 3 rule |
+| P-8 | Drag is its own wave, after the buttons | Drag only | `:318` |
+| P-9 | The preview is a close-only variant of `PresetCarouselDialog` | A new dialog | `:330` |
+| P-10 | **Two bounds.** **The library:** at most **200 live presets** (published or hidden), enforced in the preset insert's own statement; a full library refuses the save with `409 PRESET_LIBRARY_FULL` and a dialog line. **The staff list read:** at most **250 rows**. Above that (a race past the library bound, or a row added in the console) it answers 503 and logs; the runbook says how to hide or delete from the console. Both figures are provisional constants [rev S-8] | One cap and no library bound | Without a library bound the screen could 503 forever, and with delete only reachable from that screen, nothing could clear it |
+| P-11 | **"Editează în 3D" asks the server for a working copy [rev S6 (a)].** `POST /api/staff/presets/{id}/working-copy` (`preset.manage`) loads the stored row, mints a private design **server-side** with the stored document as is (so the preset's own room; no Step 1 screen and no adapter, `room/preset-offers.ts:10`), and records the binding `design_id → preset_id`. The route sets the design's write-token and visitor cookies as the mint does (`setWriteTokenCookie`, `setVisitorCookie`; `api/designs/route.ts:39-55`) and answers the design id; the card then goes to `/[locale]/d/{id}`. The client-written `presetId` decides nothing | Mint in the client from the document (the first plan) | On a shared machine with an administrator signed in, a customer's kitchen in X's exact room would otherwise show "Actualizează presetul" and overwrite X [rev S6] |
+| P-12 | **The server decides "Actualizează presetul".** `presetToUpdate: {id, typedName?, position, contentRevision, thumbnailUrl} \| null`, answered by `GET /api/designs/{id}`. It is computed **only after** `holdsWriteToken` and `preset.manage` both hold, so no binding query runs otherwise [sec F10]. It is non-null only when **all** of these hold: the request holds the design's write token [rev N4]; the session holds `preset.manage`; a binding names a live (not deleted) preset; and the stored design's room equals the preset's | Decide from `design.presetId` | ADR 0112 d2; S6 |
+| P-12a | **Room equality is checked twice.** In the domain, the migrated rooms are compared whole, `cornerDirection` included (`design.ts:127`). In SQL, the update's `WHERE` names `shape`, the three walls (`is not distinct from`) and `height_mm`, so a room mismatch updates zero rows [rev S5, S-10] | Compare the document's room JSON in SQL | A schema migration could add a room key and break a JSON comparison. The columns must keep agreeing with the document, or the adapter drops the preset (`adapt-preset.ts:121-131`) |
+| P-12b | **Stale edit check:** the update's `WHERE` has `content_revision = $expected` and sets `content_revision = content_revision + 1`; a mismatch is `409 PRESET_CHANGED` [rev S5, S-1]. **A cleared name writes `NULL`** (the generated name), never keeps the old one [rev S-9] | Last write wins | Two administrators must not silently overwrite each other |
+| P-13 | **One editor on every width** (owner, O-2, O-9). S5H, S5I, S5I2 and S5K become states of the standard editor's preset dialog. S5H's cabinet column is not built: a cabinet-list side panel "was built and rejected" (`DEVELOPMENT-SPEC.md:333`) | S5H as drawn | Owner-ruled |
+| P-14 | The limits exemption is a capability checked on the server, with its own deadline, failing toward limiting (ADR 0187 d1–d3) | Role names; a header | ADR 0172 D7 |
+| P-15 | **Update mode in the editor** (P-12 non-null): | Keep the links | O-10: "Step one shouldn't be part of the preset update". S-11: the update mode had no way back |
+|  | - no price bar, no "Cere oferta", no Step 1 link (O-9; the `"shared"` variant hides the same links, `configure-screen.tsx:62-67`); |  |  |
+|  | - a "‹ Presete" link (a full-page anchor) to `/{locale}/staff/presets` (`:245`); |  |  |
+|  | - the badge "Editezi un preset" (`:244`); |  |  |
+|  | - the dialog's saved state reads S5J's line "Presetul „{name}” a fost salvat. Bucătăriile noi îl folosesc de acum." (`:328`); |  |  |
+|  | - the dialog names its target: `#n`, name and thumbnail [rev S6] |  |  |
+| P-15a | **No first-paint flash [rev S-5].** The design page (`app/[locale]/d/[id]/page.tsx`) reads the session and the binding on the server (the session cookie reaches the page; the write token does not) and passes a `presetUpdateCandidate` flag. With it set, the editor renders update-mode chrome from the first paint; the button stays pending until `presetToUpdate` answers. Without it, nothing changes | Decide in the client after load | A preset's working copy must never show "Cere oferta", even for a frame |
+| P-16 | **Per-account limits on the new staff preset routes (T-2)**, all failing closed, all provisional; a routine day never reaches them: | No limit | T-2: against a stolen session or a runaway script, like O-7 |
+|  | - list, 300 / h, about one load every 12 s; |  |  |
+|  | - image, 6,000 / h, which allows a full 200-preset grid 30 times an hour; |  |  |
+|  | - visibility, 300 / h; |  |  |
+|  | - move, 600 / h (a drag session); |  |  |
+|  | - update, 120 / h; |  |  |
+|  | - delete, 60 / h; |  |  |
+|  | - working copy, 120 / h; |  |  |
+|  | - preset from a customer's kitchen, 60 / h, beside the kept creation cap |  |  |
+| P-17 | **The card's meta line** names the product shape only ("În L", "Drept", "În U"), followed by every wall the shape has, joined by " × " (a U shows three) [rev nit] | v4's `:238` sample ("Cu insulă", two walls for a U) | "Cu insulă" is not a product shape |
+| P-18 | **The staff image route** copies the public route's headers except `Cache-Control` (`private, no-store`) and its closed type check (`image/route.ts:62-77`). `proxy.ts` gives `/api/staff/presets/{id}/image` the same closed image CSP [rev N5] | Ad hoc headers | N5 |
+| P-19 | **Delete** (T-3; ADR 0186 d11; soft or hard is O-11): | — | T-3 |
+|  | - a confirm dialog, focus on "Anulează", Tab ① Anulează → ② Șterge presetul (danger), Esc closes; it names `#n` and the name and shows the thumbnail (the S3E / S5I pattern); |  |  |
+|  | - one batch: lock, set `deleted_at = now()`, `status = 'hidden'` and a null position, renumber the rest contiguously in two passes, audit `preset-deleted {presetId, from}`; gated on the live session and closed by the count check (F2); |  |  |
+|  | - a bound working copy then answers `presetToUpdate: null` and shows "Salvează ca preset"; |  |  |
+|  | - customer kitchens are copies and are untouched; their `presetId` is informational; |  |  |
+|  | - no file or blob store is involved: the image is the row's `bytea`. Nightly backups keep the row (soft) or keep it for 14 days (hard) |  |  |
+| P-20 | **A preset from a customer's kitchen (T-5, optional)** is made from the version the staff 3D page shows, through a domain projection: |  | No customer text may reach a preset that every Step 1 shows |
+|  | - every instance identifier is re-keyed (identifiers are free strings up to `MAX_IDENTIFIER_LENGTH`, `design.ts:37`, so a customer could plant text in one); |  |  |
+|  | - every **other free string is closed** [sec F5]: `emptyColumns[].depthFromBuildId` and `columnExtents[].depthFromBuildId` (`design.ts:96-105`, unknown values not refused) are kept only if the current catalogue holds the build id, else dropped; `settings.materialTierId` and `hardwareTierId` (shape-only, `design.ts:160-172`) are kept only if the active price book holds them, else reset to the defaults. `buildId` is already closed (`UNKNOWN_BUILD_ID`); |  |  |
+|  | - `presetId` is null and timestamps are now; |  |  |
+|  | - the design's `name` column, the account, the visitor, the token, the request and the notes are never read into it; |  |  |
+|  | - the typed name starts empty; |  |  |
+|  | - the image is captured from the scene only |  |  |
+
+## 5. ADR conflicts and the decision-record sweep
+
+[run: `grep` over `docs/decisions/`, the Lot 3, M8C and M8D plans and `docs/BACKLOG.md` for `preset`, `sort_position`,
+`O-L3-5`, `preset.manage`, `hidden`, `delete`, `newest first`, `rate`, `limit`]
+
+| Record | What it says | How it is settled |
+| --- | --- | --- |
+| ADR 0174 O-L3-5 | The app may `UPDATE` only `status` and `sort_position`; no delete | Recorded by ADR 0186. **Widened by the owner**: content columns (O-1), delete (T-3) |
+| `0011` header; `preset-repository.ts:15, 77-81`; public route comments (`api/presets/route.ts:23-27`, image route `:24-26`) | "The owner hides by hand … no `UPDATE`" | Superseded by ADR 0186. Comments repointed: the repository in W1a, the two routes in W7c [rev S-7]. `0011`'s bytes are frozen |
+| ADR 0112 d1, Am. A d1, d5 (Accepted) | `SELECT, INSERT` only; newest first | Superseded by ADR 0186 (owner) |
+| ADR 0112 d2, d3, d4, d6 | The server decides the control; snapshot the stored design; refusals; one capture | **Kept** |
+| ADR 0131 §4 | Copy-on-use | Basis of O-1 and T-3 |
+| ADR 0104 d1 | Mockups are the chrome specification | S5H, S5J departed from by the owner's ruling (O-2, O-9). The delete control and dialog are undrawn additions (T-3), recorded as a dated note |
+| ADR 0147, 0155, 0156, 0019 d5 (Accepted) | Customer limits for everyone | Amended by ADR 0187 (owner O-6, T-1): staff exempt |
+| ADR 0167 *Outcomes after Amendment A* items 7, 8 (**Proposed**; owner figures) | Preset read limit; creation cap 100 a day | Item 7: staff exempt. Item 8: **kept for staff** (T-1) |
+| ADR 0173 (**Proposed**; owner ruling 2026-10-21) | Staff per-account buckets; the list's hard limit | List and open kept (O-7), audit page kept (T-1), note, status and unhide removed (T-1) |
+| ADR 0178 | Price-dashboard buckets; seen | Read, draft and seen removed; usage kept (T-1) |
+| ADR 0172 D5, D7 (Accepted) | Sign-in limits; the capability list | D5 unchanged (O-8). D7 gains `rate-limit.exempt` by dated amendment |
+| `DEVELOPMENT-SPEC.md:333` | A cabinet-list side panel was rejected | Supports P-13 |
+| Milestones README, *Mobile gate* | Only the layout shell branches | Satisfied (P-13) |
+
+## 6. Questions for the owner
+
+**One is open.**
+
+| # | Question | Options | Recommended | Blocks |
+| --- | --- | --- | --- | --- |
+| **O-11** | **When you delete a preset, should it be gone for good, or put aside so it can be brought back?** Either way it disappears from the presets screen at once and from Step 1 within a minute, and kitchens customers already started from it do not change. | **(a) Put aside:** the preset is marked deleted (and hidden) and kept in the database. Bringing it back is a short console step from the runbook (no button for it in this milestone). Its name still shows in the audit log. The database change is an added column, which applies like the others. **(b) Gone for good:** the row is removed. Only the nightly backup keeps it, for 14 days, and the audit log then shows only "Preset". You run one extra database permission step, the first that lets the application delete presets | **(a)**: a slip of the finger is recoverable, and the database login the application uses never gains the right to destroy presets | W6a (W6b–W6d are written for (a); under (b), W6a's statement and grant change, and the "live" predicate stays the status one) |
+
+**Non-blocking follow-ups (the owner's call; no wave waits):**
+- **O-7's figures.** The kitchens-list figures, 300 list pages and 600 kitchens per account per hour (`limit-policy.ts:199,
+  206`), were called very generous by the owner. They may be lowered later; each is one constant.
+- **New provisional figures.** These may be retuned like O-7's:
+  - the library bound (200 live presets) and the staff list's ceiling (250), both P-10;
+  - the T-2 figures (P-16).
+- **New copy.** The delete dialog, the toast, the "library full" line, and the update-mode badge and back link enter as
+  `Drafted`. They need the owner's approval at the milestone close (O-3's pattern).
+
+## 7. Waves
+
+Every wave follows `docs/WORKFLOW.md`: implement, then adversarial QA, which **gates** review, then review, verify,
+commit, and the scribe.
+
+Rules every brief carries:
+- Ban `git stash`, `git checkout -- .`, `git reset --hard` and `git clean` by name.
+- Each wave has at most 5 items. Its table lists **every file it touches**, production and shared. "+ tests" means the
+  wave's own new test files.
+- A wave over five production files says so and names its mini-review.
+- Each wave names its tier (§7.10) and the reading for each agent, QA and every reviewer. The coordinator pastes these
+  verbatim (WORKFLOW, *Scope discipline*).
+
+**Shared-file groups.** Two waves in one slot never touch the same group (§7.12).
+
+| Group | Files |
+| --- | --- |
+| **COPY** | `apps/web/src/i18n/content.ts`, `apps/web/src/messages/ro.json`, `ru.json`, `ro.d.json.ts`, `apps/web/tests/support/approved-romanian-messages.ts` |
+| **PRIV** | `packages/persistence/tests/application-role-privileges.test.ts`, `docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md` |
+| **LP** | `apps/web/src/lib/server/rate-limit/limit-policy.ts`, `apps/web/tests/lib/server/rate-limit/limit-policy.test.ts` |
+| **SPS** | `packages/persistence/src/staff-preset-store.ts`, `staff-preset-statements.ts`, `neon-staff-preset-store.ts`, `fake-staff-preset-store.ts` |
+| **PUB** | `packages/persistence/src/preset-statements.ts`, `fake-preset-repository.ts`, `preset-repository.ts`, `preset-row-source.ts`, `apps/web/src/lib/server/backup-presets.ts` |
+| **CARD** | `apps/web/src/staff/staff-preset-card.tsx` |
+| **SP** | `apps/web/src/lib/server/staff/staff-presets.ts` |
+| **SAVE** | `apps/web/src/app/configurator/configure/save-as-preset.tsx`, `use-save-as-preset.ts`, `apps/web/src/lib/server/preset/preset-save-responses.ts` |
+| **NAVT** (tests that assert the staff navigation) | `apps/web/tests/lib/server/staff/staff-page.test.ts`, `qa-l3-u1-staff-page.adversarial.test.ts`, `apps/web/tests/app/qa-m10-u1-catalog-gate.adversarial.test.ts`, `apps/web/tests/price-dashboard/staff-navigation-groups.dom.test.ts`, `hardware-list.dom.test.ts`, `kitchen-defaults-nav.dom.test.ts`, `material-list.dom.test.ts`, `apps/web/tests/staff/staff-paths.test.ts` [run: grep for `StaffAreaPage`, `BUILT_STAFF_PAGES`, `staffNavigationOf`] |
+| **CAPT** (tests that assert capability sets) | `apps/web/tests/lib/server/account/require-capability.test.ts`, `apps/web/tests/account/session/describe-session-staff-area.test.ts`, `account-control-staff-area.dom.test.ts`, `apps/web/tests/account/qa-w1-account-header-control.adversarial.dom.test.ts`, `apps/web/tests/contact/profile-prefill.dom.test.ts`, `apps/web/tests/lib/server/preset/preset-authoring-policy.test.ts`, `qa-l3-u1-staff-page.adversarial.test.ts` [run: grep for `ROLES.*`, `"account.manage.own"`] |
+
+Edit a CAPT or NAVT test only where it asserts an exact set; a test that merely names a member is left alone.
+
+### 7.1 W0 — Records (Coordinator-only for the copies; security re-check for the ADRs)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | Re-run `cmp` of both mockup copies against `design-source/v4/`; commit them | `docs/design/mockups/Presete administrare.dc.html`, `ContBlocks2.dc.html` | §1 |
+| 2 | Dated notes: the copy; ContBlocks2 replaced; S5H and S5J departed from (owner); the delete control and dialog are undrawn (T-3) | `docs/design/README.md` | §1; ADR 0186 d9, d11 |
+| 3 | **Done 2026-11-15 (coordinator).** Re-render of Lot 2 and Lot 3 with the old and the new ContBlocks2, and `cmp` exit 0 of both copies. Result recorded in `docs/design/README.md` (the v4 dated note): Lot 2 is identical; Lot 3 shows an empty `prev` badge (a known mockup defect) and the new card link | `docs/design/README.md` (coordinator's paragraph, not edited here) | — |
+| 4 | **Done 2026-11-15.** Security re-check: the acceptance holds; F1–F10 applied (§12) | ADRs 0186, 0187 | — |
+| 5 | **Done 2026-11-15 (coordinator).** `origin/main`, every remote branch and the primary checkout's `fix/owner-feedback-2026-11-14` (`b77142ee`, M12 committed with ADRs 0182–0185) hold no M13+, no ADR 0186+ and no migration 0031+ | — | — |
+
+**Acceptance:**
+- Items 3–5 are done.
+- Items 1 and 2 are commit work: the copies and the design README notes are in the tree, and are committed with this
+  plan.
+- W1a and W7a may be dispatched now. Every later wave follows §7.12.
+
+**Reading (`configurator-review-security`):** §4, §12; ADRs 0186 and 0187; the coordinator's findings file.
+
+### 7.2 Storage of order
+
+#### W1a — The order column, Step 1's order, the backup (Full + security; 6 production files, mini-review named: one is a comment)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `0031`, exactly as §3 states: a bare added column, a guarded DO check, a partial unique index (the shapes the unattended screen accepts, `migration-safety.ts:47-50, 431-457, 505-509`; `migration-safety.test.ts:30-38` and `deploy.yml:110` must stay green). The grant and its runbook section; fix the runbook's `:960` | `packages/persistence/src/migrations/0031_add_preset_sort_position.sql` (new); PRIV | §3; ADR 0186 d1–d2; `0011`; runbook `0011` section |
+| 2 | One exported order fragment `PRESET_ORDER_SQL`, used by the Step 1 listing | PUB `preset-statements.ts` | P-2; ADR 0186 d3 |
+| 3 | The fake repository orders the same way | PUB `fake-preset-repository.ts` | — |
+| 4 | Backup and restore carry `sort_position` | PUB `preset-row-source.ts`, `backup-presets.ts` | G-7 |
+| 5 | Repoint the insert-only comment [rev S-7]; privilege arms per §3 [rev S4] | PUB `preset-repository.ts`; PRIV | G-2, G-8 |
+
++ tests.
+
+**Acceptance:**
+- **A1-1.** As `app_designs`:
+  - may update: `status`, `sort_position`;
+  - may not update: `id`, `created_at`, `shape`, `wall_a_mm`, `wall_b_mm`, `wall_c_mm`, `height_mm`;
+  - may not `delete`, `truncate`, or insert `status` or `sort_position`.
+
+  Each arm is red before the grant and is never skipped.
+- **A1-2 (property, fake and live).** For 0–30 random presets and any room, the listing equals `PRESET_ORDER_SQL`'s
+  order, then the published rows within the window, then the first 8.
+- **A1-3.** A renumber (two passes) succeeds; a duplicate position fails; a position of 0 fails.
+- **A1-6.** `unattendedMigrationRefusals` reports nothing for `0031`.
+- **A1-4.** A pre-`0031` backup restores with a null position.
+- **A1-5 (must not).** The public listing's keys are unchanged.
+
+**QA reading:** this section; ADR 0186 d1–d3; `preset-statements.ts:56-107`; `fake-preset-repository.ts`; the privilege
+test `:1144-1178`; `engineering-conventions.md` *Coverage an adversarial pass owes*.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d1–d3; ADR 0112 Am. A d5.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d2; `0011`; the runbook section; ADR 0008;
+ADR 0169.
+
+#### W1b — The staff preset store, part 1 (Full + security; 6 production files, mini-review named: SPS is four files of one store)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `PRESET_AUDIT_ACTIONS`: hidden, shown, moved, edited, deleted, made-from-kitchen, each with its detail shape. Kept **out of** `STAFF_AUDIT_ACTIONS` until W2c [rev B-1] | `packages/configurator-domain/src/staff/preset-audit-action.ts` (new) | ADR 0186 d5; ADR 0172 D10 |
+| 2 | One live predicate constant `PRESET_IS_LIVE_SQL` (`status in ('published','hidden')`; W6a narrows it). Every store statement uses it | SPS `staff-preset-statements.ts` (new) | ADR 0186 d11 |
+| 3 | Port, Neon and fake: `listLive`, `setVisibility` (no-op in SQL, P-3), `moveTo` (in-SQL check, P-2), `loadImage` | SPS `staff-preset-store.ts`, `neon-staff-preset-store.ts`, `fake-staff-preset-store.ts` (new) | P-2, P-3; `neon-staff-kitchen-actions-store.ts:101, 218-229` |
+| 4 | Exports | `packages/persistence/src/index.ts` | — |
+| 5 | The store's statements as positive privilege arms | PRIV | G-8 |
+
++ tests, including a live concurrent-moves test.
+
+**Acceptance:**
+- **A1b-1 (property).** A valid move gives a permutation, positions 1..n, and the rest in their relative order.
+- **A1b-2.** A stale order changes nothing, the audit table included.
+- **A1b-3 (live).** Of two concurrent moves from the same order, exactly one succeeds.
+- **A1b-4.** A changing visibility writes one audit row; a no-op writes none; a forced audit failure rolls the change
+  back. **A session revoked between admission and the batch changes nothing and writes no row** [sec F2]. A batch is
+  never retried.
+- **A1b-5 (must not).** Only `status` and `sort_position` are written. Every statement names `PRESET_IS_LIVE_SQL`
+  (asserted over the statement module). Sabotage (R6): give `listLive` the published-only predicate; the suite goes red.
+
+**QA reading:** this section; ADR 0186 d4–d6, d11; the batch pattern above.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d5–d6.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0173 P-L3-3, F1, F2, F5; ADR 0146 B3.
+
+### 7.3 Staff routes and the audit page
+
+#### W2a — Read routes (Full + security; 6 production files, mini-review named: `proxy.ts` is one path rule)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | The gate (`preset.manage`, staff admission), the responses and the wire shape | SP (new); `apps/web/src/lib/server/staff/staff-preset-store-instance.ts` (new) | P-5; `staff-admission.ts`; `staff-responses.ts` |
+| 2 | `GET /api/staff/presets` | `apps/web/src/app/api/staff/presets/route.ts` (new) | P-10, P-16 |
+| 3 | `GET /api/staff/presets/{id}/image` | `apps/web/src/app/api/staff/presets/[id]/image/route.ts` (new) | P-18; `api/presets/[id]/image/route.ts:24-85` |
+| 4 | The list and image buckets | LP | P-16; ADR 0187 d5 |
+| 5 | The closed image CSP for the staff image path | `apps/web/src/proxy.ts` | P-18; `proxy.ts:380-400` |
+
++ tests.
+
+**Acceptance:**
+- **A2a-1.** Each of the three handlers (list, image, `HEAD`) refuses an operator, a client, an unconfirmed address
+  and a visitor.
+- **A2a-2.** The list uses `PRESET_ORDER_SQL` (asserted) and contiguous positions.
+- **A2a-3.** The staff image serves a hidden preset; the public route still answers 404.
+- **A2a-4.** The staff image carries the closed CSP and `private, no-store`.
+- **A2a-5.** Over 250 rows the list answers 503.
+- **A2a-6.** The 301st list request in an hour answers 429.
+- **A2a-7.** The list statement selects neither `design_document` nor `thumbnail` (asserted on the statement) [sec F7].
+  The preview needs only `imageUrl` (`room/preset-carousel-dialog.tsx:52-57`).
+
+**QA reading:** this section; P-5, P-10, P-16, P-18; the files in the Reading column.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d4.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d4; ADR 0187 d5; ADR 0173 P-L3-2, CG-L3-10.
+
+#### W2b — Write routes (Full + security)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `POST /api/staff/presets/{id}/visibility` | `apps/web/src/app/api/staff/presets/[id]/visibility/route.ts` (new) | P-3; `readGuardedBody` |
+| 2 | `POST /api/staff/presets/{id}/position` | `apps/web/src/app/api/staff/presets/[id]/position/route.ts` (new) | P-2 |
+| 3 | The handlers' shared answers | SP | — |
+| 4 | The visibility and move buckets | LP | P-16 |
+
++ tests.
+
+**Acceptance:**
+- **A2b-1.** A cross-site request, a non-JSON body or an oversized body is refused before the store is asked.
+- **A2b-2.** An `expectedOrder` longer than 250 is a 400.
+- **A2b-3.** The 301st visibility write and the 601st move in an hour answer 429, and change nothing.
+
+**QA reading:** this section; P-2, P-3, P-16.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d6.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0187 d5; ADR 0173 L3-S7 residual I1.
+
+#### W2c — Audit: the closed list and the store (Full + security)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `STAFF_AUDIT_ACTIONS` gains `PRESET_AUDIT_ACTIONS`; names at `:143` | `packages/configurator-domain/src/staff/staff-audit-action.ts` | G-6 |
+| 2 | The store resolves `{presetId}` to a name with a left join on `presets` | `packages/persistence/src/staff-audit-store.ts`, `neon-staff-audit-store.ts` (`:118-138`), `fake-staff-audit-store.ts` | ADR 0186 d5 |
+| 3 | The persistence QA record | `packages/persistence/tests/qa-l3-s1-staff-tables.adversarial.test.ts` (`:698`) | — |
+
++ tests.
+
+**Acceptance:**
+- **A2c-1.** The six actions are recognised; a missing preset gives a null name.
+- **A2c-2.** An unknown detail key reads as unrecognised.
+
+**QA reading:** this section; `staff-audit-action.ts`; `neon-staff-audit-store.ts:100-140`.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d5.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0173 F5.
+
+#### W2d — Audit: the page (Light + visual)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | Read the preset rows | `apps/web/src/staff/staff-audit-wire-reading.ts` | W2c |
+| 2 | The labels and the filter entries. The label "a făcut un preset din bucătărie" is listed now; its rows appear only once W8 is built | `apps/web/src/staff/staff-audit-rows.tsx` (`:141-144`), `staff-audit-filters.tsx` (`:103`); COPY | frames `:257`, `:341`, `:345` |
+
++ tests.
+
+**Acceptance:**
+- **A2d-1.** Each row shows its label and the name, or "Preset".
+- **A2d-2.** The filter lists the six actions.
+
+**QA, reviewer reading (one combined reviewer):** this section; frames `:257`, `:341`, `:345`; ADR 0186 d5.
+**Visual reading (`configurator-verify-visual`):** S8B with preset rows; `browser-and-visual-qa.md`.
+
+### 7.4 The grid
+
+#### W3 — Page, gate, navigation, data hook (Light + visual; 6 production files, mini-review named)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `presets` joins the staff pages and its path | `apps/web/src/staff/staff-paths.ts` | G-5 |
+| 2 | `CAPABILITY_OF_PAGE`, `BUILT_STAFF_PAGES`, `NAVIGATION_ORDER` | `apps/web/src/lib/server/staff/staff-page.ts` | P-1 |
+| 3 | `GROUP_OF_PAGE`, the label | `apps/web/src/staff/staff-navigation-groups.ts`; COPY | `:199`, `:390` |
+| 4 | The page and its states: S5A, S5C, 503, 401, 403 | `apps/web/src/app/[locale]/staff/presets/page.tsx` (new), `apps/web/src/staff/staff-presets-screen.tsx` (new) | P-7 |
+| 5 | The data hook (moved here, [rev S-6]); the navigation tests | `apps/web/src/staff/use-staff-presets.ts` (new); NAVT | — |
+
++ tests.
+
+**Acceptance:**
+- **A3-1.** The operator's menu is unchanged. The administrator's Catalog group lists Dulapuri, Feronerie, Materiale,
+  Accesorii, Setări implicite, Presete.
+- **A3-2.** An operator gets S1D.
+- **A3-3.** The empty state is S5C with no subtitle.
+
+**QA reading:** this section; `staff-page.ts`; `staff-navigation-groups.ts`; the NAVT files; S1 frames `:268-272`.
+**Reviewer reading (one combined reviewer):** the diff; P-1, P-7.
+**Visual reading (`configurator-verify-visual`):** S1B, S5A, S5C at 1920 / 1440 and 390, ro and ru.
+
+#### W4a — Cards, read-only (Light + visual)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | The card: every element of §2.1, with the meta line of P-17 | CARD (new); COPY | §2.1; `CB2:175-187` |
+| 2 | The grid: 4 columns on desktop, 1 on a phone | `apps/web/src/staff/staff-presets-grid.tsx` (new), `staff-presets.module.css` (new) | `:240`, `:386` |
+
++ tests.
+
+**Acceptance:**
+- **A4a-1.** Names follow §2.1.
+- **A4a-2.** Controls at the edges are `aria-disabled`.
+- **A4a-3.** The badge is text.
+- **A4a-4.** A U shows three walls.
+- **A4a-5.** No ellipsis, in ro or ru.
+
+**QA reading:** this section; §2.1; P-17; `apps/web/src/staff/staff-kitchens-list.tsx` (pattern).
+**Reviewer reading (one combined reviewer):** the diff; §2.1.
+**Visual reading (`configurator-verify-visual`):** S5B, S5B2.
+
+#### W4b — Hide, show, the buttons (Full + visual)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | Hide and show, the toast | CARD; `apps/web/src/staff/use-staff-presets.ts`; COPY | `:324`, `:409` |
+| 2 | Move up and down; the live region | `apps/web/src/staff/use-staff-preset-order.ts` (new) | `:321-322`; P-2 |
+| 3 | Errors: 503, 429 and no answer revert the order (P-7); a 409 reloads | same | `:323` |
+
++ tests.
+
+**Acceptance:**
+- **A4b-1.** After any failed move, the order on screen is the order before.
+- **A4b-2.** Writes go one at a time.
+- **A4b-3.** Focus follows the moved card.
+- **A4b-4.** Each state is announced once.
+- **A4b-5.** No undo is offered.
+
+**QA reading:** this section; P-2, P-3, P-7; `use-one-write-at-a-time.ts`.
+**Reviewer reading (logic, clean-code):** the diff; P-2, P-7.
+**Visual reading (`configurator-verify-visual`):** S5D, S5D2, S5E, S5F.
+
+#### W4c — Drag and preview (Light + visual)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | The drag handle, through W4b's one write | `apps/web/src/staff/use-preset-drag.ts` (new); CARD; `staff-presets-grid.tsx` | P-8; `CB2:180` |
+| 2 | A close-only preview | `apps/web/src/room/preset-carousel-dialog.tsx` | P-9; `:330` |
+
++ tests.
+
+**Acceptance:**
+- **A4c-1.** A drag and the equivalent button presses store the same order.
+- **A4c-2.** The M8D carousel tests stay green unchanged.
+
+**QA reading:** this section; P-8, P-9; the carousel and its tests.
+**Reviewer reading (one combined reviewer):** the diff; ADR 0104 Amendment G.
+**Visual reading (`configurator-verify-visual`):** S5G; `Presete.dc.html` 1G and D1G.
+
+### 7.5 Editing a preset
+
+#### W5a — Content revision and the update statement (Full + security)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `0032`: `content_revision` (add column) and the content grant; its runbook section | `packages/persistence/src/migrations/0032_add_preset_content_revision.sql` (new); PRIV | §3; ADR 0186 d2 |
+| 2 | `replaceContent`: the room columns and the revision in the `WHERE`; a null name stays null; `preset-edited` in the batch | SPS | P-12a, P-12b |
+
++ tests.
+
+**Acceptance:**
+- **A5a-1.** The privilege test's exact UPDATE set after `0032` holds; no room column, `id` or `created_at` can be
+  updated; `INSERT (content_revision)` is refused. The `0032` arms run only once the column exists [sec F8].
+- **A5a-2.** A room or revision mismatch updates zero rows.
+- **A5a-3.** A null name is stored as null.
+- **A5a-4 (property).** The revision moves only through `replaceContent`, by 1 each time.
+
+**QA reading:** this section; ADR 0186 d2, d7; the W1b store.
+**Reviewer reading (logic, clean-code):** the diff; P-12a, P-12b.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d2, d7; the runbook section; ADR 0008.
+
+#### W5b — The revision travels (Full; 6 production files, mini-review named)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | The listing reads `content_revision`; the image URL gains `?v=` | PUB `preset-statements.ts`, `preset-repository.ts`, `fake-preset-repository.ts`; `apps/web/src/lib/server/preset/preset-summary.ts` | `preset-summary.ts:38-48` |
+| 2 | Backup and restore carry it | PUB `preset-row-source.ts`, `backup-presets.ts` | G-7 |
+
++ tests. **Why `?v=`:** a listing and its image must describe the same content within one 60 s cache.
+
+**Acceptance:**
+- **A5b-1.** After an update, `imageUrl` changes and serves the new bytes.
+- **A5b-2.** An older backup restores revision 1.
+
+**QA reading:** this section; ADR 0186 d7.
+**Reviewer reading (one combined reviewer, plus the named logic mini-review):** the diff; ADR 0112 Am. A d5.
+
+#### W5c — The working-copy binding (Full + security)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `0033`: `preset_working_copies` (create table) and its grant; the runbook section | `packages/persistence/src/migrations/0033_create_preset_working_copies.sql` (new); PRIV | §3 |
+| 2 | `bindWorkingCopy`, `bindingOf` | SPS | P-11 |
+
++ tests.
+
+**Acceptance:**
+- **A5c-1.** `SELECT` and the named `INSERT` columns only.
+- **A5c-2.** One preset per design.
+
+**QA reading:** this section; P-11.
+**Reviewer reading (logic, clean-code):** the diff.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d2, d7; ADR 0015 precedent (no foreign key).
+
+#### W5d — The working-copy route (Full + security)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `POST /api/staff/presets/{id}/working-copy`: `isCrossSiteRequest` first, as the mint does (`api/designs/route.ts:42`) [sec F9] | `apps/web/src/app/api/staff/presets/[id]/working-copy/route.ts` (new) | P-11 |
+| 2 | Load the row, mint server-side through `resolveVisitorForMint` and the repository's mint, save the document as is, bind. If the bind fails after the mint, answer 503; the card does not navigate [sec F9] | `apps/web/src/lib/server/staff/staff-preset-working-copy.ts` (new); `apps/web/src/lib/server/visitor.ts` (amend the comment at `:75-76` to name this second minting caller) | `api/designs/route.ts:39-55`; `write-token.ts:30-60`; `visitor.ts:58-80` |
+| 3 | Shared answers | SP | — |
+| 4 | The working-copy bucket | LP | P-16 |
+
++ tests.
+
+**Acceptance:**
+- **A5d-1.** The new design's document is the preset's, its room is the preset's columns, and `account_id` is null.
+- **A5d-2.** No Step 1 module is imported (an import check).
+- **A5d-3.** A missing or deleted preset answers 404 and mints nothing.
+- **A5d-4.** A bind failure after the mint answers 503 and leaves an unbound design (residual R-10); the card stays
+  put.
+- **A5d-7.** A cross-site request is refused before anything is read.
+- **A5d-5.** The 121st request in an hour answers 429.
+- **A5d-6.** The route asks no customer mint limit.
+
+**QA reading:** this section; P-11; the files in the Reading column.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d7.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d7; ADR 0114 G4, H1, H2; ADR 0187 d5.
+
+#### W5e — The server decides and performs the update (Full + security; 6 production files, mini-review named)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `presetToUpdateOf` (P-12), failing closed | `apps/web/src/lib/server/preset/preset-update-target.ts` (new) | P-12 |
+| 2 | `GET /api/designs/{id}` answers `presetToUpdate` | `apps/web/src/app/api/designs/[id]/route.ts` | `:115-125` |
+| 3 | `PUT /api/designs/{id}/preset`. Its gate, in order [sec F4]: the cross-site guard; the write token **and** the visitor (as `POST` does, `preset/route.ts:74-79, 99-109`); `preset.manage` on a confirmed address; a live binding; the stored design's revision against the body's (as `POST` does at `:124`); an equal room. Each gate refusal answers `designNotFoundResponse` byte for byte (ADR 0114 G5). Then the refusals, the bounds and `replaceContent` | `apps/web/src/app/api/designs/[id]/preset/route.ts`; `apps/web/src/lib/server/preset/preset-save-body.ts` | `:58-173` |
+| 4 | Answers `409 PRESET_CHANGED`, `409 PRESET_ROOM_DIFFERS`, `404` | SAVE `preset-save-responses.ts` | — |
+| 5 | The update bucket | LP | P-16 |
+
++ tests. The existing `POST` keeps the creation cap. Staff skip its save limiter in W7c. The `PUT` asks only its staff
+bucket [rev S-3].
+
+**Acceptance:**
+- **A5e-1.** Sabotage (R6): take the target or the document from the body; the suite goes red.
+- **A5e-2.** `presetToUpdate` is null for:
+  - a client, an operator, an unconfirmed administrator and a visitor;
+  - a request without the write token;
+  - an unbound design whose `presetId` names a real preset;
+  - a binding to a deleted preset.
+- **A5e-3 (property).** Walls, height and corner direction are perturbed; the update succeeds only at zero.
+- **A5e-4.** Of two administrators saving the same preset, the second gets 409.
+- **A5e-5.** A copy-on-use kitchen minted before the save is byte-identical after it.
+- **A5e-6.** Id, status and position are unchanged.
+- **A5e-7.** One test per gate refusal of item 3. Each answer is byte-identical to `designNotFoundResponse`, and none
+  writes a row [sec F4].
+
+**QA reading:** this section; ADR 0186 d7; ADR 0112 d2–d4, d6, Am. A d3; the route and its tests;
+`adapt-preset.ts:121-150`.
+**Reviewer reading (logic, clean-code):** the diff; P-12, P-12a, P-12b.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d7; ADR 0114 G4, G5; ADR 0146 B3.
+
+#### W5f — Update mode reaches the editor (Full)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | The server reads the session and the binding (only when the session holds `preset.manage`) and passes `presetUpdateCandidate` | `apps/web/src/lib/server/preset/preset-update-candidate.ts` (new); `apps/web/src/app/[locale]/d/[id]/page.tsx` | P-15a |
+| 2 | Hydration carries it | `apps/web/src/app/d/[id]/hydrate-and-configure.tsx` | — |
+| 3 | The client reads `presetToUpdate` | `apps/web/src/persistence/fetch-configuration-repository.ts`; `apps/web/src/preset/preset-authoring-store.ts` | `:31` |
+
++ tests.
+
+**Acceptance:**
+- **A5f-1.** The first server render of a bound working copy for an administrator has no price bar, no "Cere oferta"
+  and no Step 1 link.
+- **A5f-2.** Every other design renders as today.
+- **A5f-3.** A session without `preset.manage` makes **no** binding query (a spy counts 0), so customers pay nothing.
+
+**QA reading:** this section; P-15a; the page and hydration files.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0133 (the first server-rendered frame).
+
+#### W5g — The update dialog and chrome (Full + visual; mobile-gated)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | The button label and the dialog: target `#n` with name and thumbnail; S5I, S5I2, S5K, S5J | SAVE `save-as-preset.tsx`; COPY | P-13, P-15; `Presete.dc.html` 3S/3T; `:325-329` |
+| 2 | The update send | SAVE `use-save-as-preset.ts`; `apps/web/src/persistence/preset-save-client.ts` | `use-save-as-preset.ts:27-80` |
+| 3 | The chrome: no price bar, no "Cere oferta", no Step 1 link; "‹ Presete"; the badge | `apps/web/src/app/configurator/configure/configure-screen.tsx` | P-15; `:62-67`, `:153-156`; `:244-245` |
+
++ tests.
+
+**Acceptance:**
+- **A5g-1.** With `presetToUpdate` null, the M8D tests stay green unchanged.
+- **A5g-2.** The label and the dialog are the same at 390 and 1440.
+- **A5g-3.** A failed update keeps the design and the name.
+- **A5g-4.** "‹ Presete" is a full-page link.
+
+**QA reading:** this section; P-13, P-15; `save-as-preset.tsx`; `configure-screen.tsx:60-160`; the M8D W3 tests.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0104 Amendment G.
+**Visual reading (`configurator-verify-visual`):** 3S, 3T, D3S, D3T; `:244-245`, `:325-329`; the milestones README
+*Mobile gate*.
+
+#### W5h — The card's "Editează în 3D" (Light + visual)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | Call W5d, then a full-page navigation to the editor | `apps/web/src/staff/use-preset-working-copy.ts` (new); CARD | P-11 |
+| 2 | Busy and error lines from existing leaves | same | P-7 |
+
++ tests.
+
+**Acceptance:**
+- **A5h-1.** One press makes one copy.
+- **A5h-2.** A phone opens the mobile editor.
+- **A5h-3.** A 429 or 503 shows the error line.
+
+**QA, reviewer reading (one combined reviewer):** this section; P-11; ADR 0172 D8.
+**Visual reading (`configurator-verify-visual`):** the card at `CB2:184`; the editor at 390 × 844.
+
+### 7.6 Deleting a preset (T-3)
+
+#### W6a — Soft delete in storage (Full + security; waits on O-11)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `0034`: `deleted_at timestamptz` (add column, unattended-safe); the grant `UPDATE (deleted_at)`; the runbook section, with "restore needs `0034` first" | `packages/persistence/src/migrations/0034_add_preset_deleted_at.sql` (new); PRIV | ADR 0186 d2, d11 |
+| 2 | `PRESET_IS_LIVE_SQL` becomes `deleted_at is null` | SPS `staff-preset-statements.ts` | W1b item 2 |
+| 3 | `softDelete`, one batch: lock; set `deleted_at = now()`, `status = 'hidden'`, null position; renumber; `preset-deleted {presetId, from}` | SPS (all four) | P-19 |
+
++ tests.
+
+**Acceptance:**
+- **A6a-1.** After a delete, positions are 1..n−1. Step 1 never lists the preset, through its existing `status =
+  'published'` predicate, which is untouched.
+- **A6a-2.** A repeated delete is 404 with no audit row.
+- **A6a-3.** Hide, show and move cannot touch a deleted row.
+- **A6a-4.** After `0034` the privilege test's exact UPDATE set is `status`, `sort_position`, the content columns and
+  `deleted_at`; `INSERT (deleted_at)` is refused; these arms run only once the column exists [sec F8].
+
+**QA reading:** this section; ADR 0186 d11; the W1b store.
+**Reviewer reading (logic, clean-code):** the diff; P-19.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d2, d11; the runbook section;
+`migration-safety.ts:47-50, 73-78, 431-457`.
+
+#### W6b — Backup and the library bound in storage (Full)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | Backup and restore carry `deleted_at` | PUB `preset-row-source.ts`, `backup-presets.ts` | G-7 |
+| 2 | The insert counts live rows; full means not recorded (P-10) | PUB `preset-statements.ts`, `fake-preset-repository.ts` | P-10 |
+
++ tests.
+
+**Acceptance:**
+- **A6b-1.** The 201st live preset is refused; a delete frees a slot.
+- **A6b-2 (live).** Two concurrent inserts at 199 leave at most 201 rows, under the list's 250.
+- **A6b-3.** A backup keeps a deleted preset deleted.
+
+**QA reading:** this section; P-10.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0186 d10.
+
+#### W6c — "Library full" in the save dialog (Light + visual)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `409 PRESET_LIBRARY_FULL`, and its line in the dialog | SAVE (all three); COPY | P-10 |
+
++ tests.
+
+**Acceptance:** a full library shows the line, and the dialog keeps the typed name.
+
+**QA, reviewer reading (one combined reviewer):** this section; the M8D W3 dialog tests.
+**Visual reading (`configurator-verify-visual`):** 3S with the line, at 390 and 1440.
+
+#### W6d — The delete route and dialog (Full + security + visual; 6 production files, mini-review named)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | `POST /api/staff/presets/{id}/delete` (`readGuardedBody`) | `apps/web/src/app/api/staff/presets/[id]/delete/route.ts` (new); SP | P-19 |
+| 2 | The delete bucket | LP | P-16 |
+| 3 | The dialog (P-19) and the card's "Șterge" | `apps/web/src/staff/staff-preset-delete-dialog.tsx` (new); CARD; COPY | S3E, S5I patterns |
+| 4 | The grid updates and moves focus | `apps/web/src/staff/use-staff-presets.ts` | — |
+
++ tests.
+
+**Acceptance:**
+- **A6d-1.** Focus starts on "Anulează"; Esc closes.
+- **A6d-2.** After the delete, focus goes to the next card or the heading.
+- **A6d-3.** The dialog names `#n` and the name, and shows the thumbnail.
+- **A6d-4.** A bound working copy then shows "Salvează ca preset".
+- **A6d-5.** The 61st delete in an hour answers 429.
+
+**QA reading:** this section; P-19; ADR 0186 d11.
+**Reviewer reading (logic, clean-code):** the diff.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0187 d5.
+**Visual reading (`configurator-verify-visual`):** the undrawn dialog against the S3E / S5I patterns, at 1920 / 1440
+and 390, ro and ru.
+
+### 7.7 Limits (ADR 0187) — every wave Full + security
+
+**Common acceptance A7-1 to A7-6:**
+- **A7-1.** An exempt session is never refused by a customer limit, and is not counted. The interceptor is the
+  exception: it counts, and lifts only the refusal.
+- **A7-2.** Others are judged as before.
+- **A7-3.** The exemption has its own 250 ms deadline and no retry. A throw or a timeout means not exempt. Sabotage
+  (R6) is applied.
+- **A7-4.** No header, body or document field exempts.
+- **A7-5.** A demoted role is limited on its next request.
+- **A7-6.** These stay unchanged for everyone:
+  - the four kept caps (T-1);
+  - the kitchens list and open (O-7);
+  - the sign-in limits (O-8).
+
+**Reading for every W7 wave:**
+- **QA:** this section; ADR 0187; the wave's files and their tests.
+- **Reviewer (logic, clean-code):** the diff; ADR 0187 d1–d4.
+- **Reviewer (`configurator-review-security`):** the diff; ADR 0187 whole; ADR 0019 d5; ADR 0147; ADR 0155;
+  ADR 0156; ADR 0172 D5, D7; ADR 0173 (the owner's 2026-10-21 ruling).
+
+| Wave | # | Item | Files |
+| --- | --- | --- | --- |
+| **W7a** | 1 | The capability (operator; administrator inherits it), never held without a confirmed address | `packages/configurator-domain/src/account/capabilities.ts`; CAPT |
+|  | 2 | A **new no-retry session lookup** with the deadline, beside `findLive` (which retries, `neon-session-store.ts:107-108`) [sec F3] | `packages/persistence/src/session-store.ts`, `neon-session-store.ts`, `fake-session-store.ts` |
+|  | 3 | `limitExemptionOf`: its own read **before** the limiter, through item 2; 250 ms; fails toward limiting. A route's existing session read stays exactly where it is (after the limiter), and a lapsed deadline never changes access or ownership | `apps/web/src/lib/server/rate-limit/limit-exemption.ts` (new) |
+|  | 4 | The mint asks it before `judgeMintRequest` (`api/designs/route.ts:44`); its own read at `:101` is unchanged | `apps/web/src/app/api/designs/route.ts` |
+| **W7b** | 1 | Exempt before the save, share and read judges | `apps/web/src/app/api/designs/[id]/route.ts`, `…/[id]/share/route.ts`, `…/[id]/price-notice/route.ts`, `…/[id]/price-notice/acknowledge/route.ts` |
+| **W7c** | 1 | Exempt before the preset read judge and `POST …/preset`'s save limiter; the creation cap stays; repoint the route comments | `apps/web/src/app/api/presets/route.ts`, `apps/web/src/app/api/presets/[id]/image/route.ts`, `apps/web/src/app/api/designs/[id]/preset/route.ts` |
+| **W7d** | 1 | Delete the note, status, unhide (`:286-299`) and seen buckets, and their purposes | `apps/web/src/lib/server/staff/staff-kitchen-actions.ts`, `staff-kitchen-seen.ts`, `apps/web/src/lib/server/rate-limit/judge-account-request.ts`, `apps/web/src/lib/server/account/account-log.ts`; LP |
+|  | 2 | Their server tests | `apps/web/tests/app/api/staff/staff-write-limits.test.ts`, `staff-seen-route.test.ts`, `staff-session-keep-alive.test.ts`; `apps/web/tests/lib/server/rate-limit/judge-account-request.test.ts`, `e2e-notice-across-judges.test.ts`; `apps/web/tests/lib/server/account/account-log.test.ts`; `apps/web/tests/support/staff-write-routes.ts` [run: grep for the deleted purposes] |
+| **W7e** | 1 | Delete the price read and draft buckets. Skip the network-block read for exempt sessions in the price dashboard, the staff kitchens, the audit page and the changed count; their per-account buckets stay (T-1, O-7) | `apps/web/src/lib/server/price-dashboard/price-dashboard-service.ts`, `apps/web/src/lib/server/staff/staff-kitchens.ts`, `staff-audit-log.ts`, `staff-changed-count.ts`; LP |
+|  | 2 | Their tests | `apps/web/tests/app/api/staff/price-dashboard-read-route.test.ts`, `price-dashboard-draft-route.test.ts`, `price-dashboard-availability-route.test.ts`, `cabinet-list-source-world.test.ts`, `qa-m10-r4a2-draft-writes-shared-pipeline.adversarial.test.ts`; `apps/web/tests/support/price-dashboard-requests.ts` |
+| **W7f** | 1 | The interceptor asks only on refusal, through a non-throwing read; a failure keeps the 429 | `apps/web/src/proxy.ts` |
+|  | 2 | Exempt the profile read, and the export bucket if its gate admits staff | `apps/web/src/app/api/account/profile/route.ts`, `apps/web/src/lib/server/account/export-account.ts` |
+| **W7g** | 1 | Client cleanup, part 1: remove what the deleted buckets made unreachable in the request classifiers and the note, status and unhide hooks. A reference shared with a kept bucket stays and is reported | `apps/web/src/account/account-answer.ts`, `apps/web/src/account/send-account-request.ts`, `apps/web/src/staff/use-note-composer.ts`, `use-status-control.ts`, `use-unhide.ts` |
+|  | 2 | Their tests | `apps/web/tests/account/account-answer-staff-writes.test.ts`, `qa-l3-u4-classifier.adversarial.test.ts`, `staff-write-requests.test.ts` |
+| **W7h** | 1 | Client cleanup, part 2: seen and the notes and status UI; remove any wait leaf that became unreachable | `apps/web/src/staff/use-mark-seen.ts`, `staff-notes.tsx`, `staff-status-control.tsx`; COPY |
+|  | 2 | Their tests | `apps/web/tests/staff/qa-l3-u3-matrix.adversarial.dom.test.ts`, `qa-l3-u4-a11y.adversarial.dom.test.ts`, `qa-l3-u4-composer.adversarial.dom.test.ts`, `qa-l3-u4-conflicts.adversarial.dom.test.ts`, `qa-l3-u4-hostile.adversarial.dom.test.ts`, `qa-l3-u4-modals.adversarial.dom.test.ts`, `qa-l3-u4-waits.adversarial.dom.test.ts`, `staff-kitchen-screen.dom.test.ts`, `staff-notes.dom.test.ts`, `staff-status-control.dom.test.ts`; `apps/web/tests/e2e/staff-kitchen.e2e.spec.ts`, `staff-kitchen.desktop.e2e.spec.ts`, `apps/web/tests/e2e/support/staff-pages.ts` |
+
+Every W7 wave adds + tests. **W7g and W7h are Light**: no new behaviour, only unreachable branches removed. Their single
+combined reviewer reads the W7d and W7e diffs first.
+
+**Wave-specific acceptance:**
+- **A7a-1.** The client's set is unchanged. The operator's and the administrator's gain only `rate-limit.exempt`.
+- **A7a-2.** The new lookup never retries, and returns "not exempt" at the deadline. `findLive` and every existing
+  session read are byte-identical. A deadline that lapses on the mint changes neither the minted design's owner nor its
+  account.
+- **A7d-1.** Every staff gate is unchanged, and the audit row is still written per note, status and unhide.
+- **A7e-1.** Visitors and clients hitting a staff route are counted and refused as before.
+- **A7f-1.** An allowed page performs no session lookup.
+- **A7f-2.** A refused page with a throwing store answers 429 [rev S2].
+- **A7g-1, A7h-1.** `tsc` and the full `apps/web` suite are green, and no remaining code names a deleted purpose
+  (`rtk proxy grep`).
+
+### 7.8 A preset from a customer's kitchen (T-5; optional, blocks nothing)
+
+#### W8a — Projection and route (Full + security)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | The projection (P-20): re-key every identifier, null `presetId`, fresh timestamps | `packages/configurator-domain/src/preset/preset-from-customer-design.ts` (new) | P-20; `design.ts:37, 195-225` |
+| 2 | `POST /api/staff/kitchens/{id}/preset`: `preset.create`; reads through the staff kitchen reader; `record()` (creation cap, library bound); audit `preset-made-from-kitchen` (`design_id` is the kitchen, detail `{presetId}`) | `apps/web/src/app/api/staff/kitchens/[id]/preset/route.ts` (new), `apps/web/src/lib/server/staff/staff-kitchen-preset.ts` (new) | ADR 0186 d13; ADR 0173 P-L3-3 |
+| 3 | Its bucket | LP | P-16 |
+
++ tests.
+
+**Acceptance:**
+- **A8a-1 (property, over a closed string set) [sec F5].** Every string in the output is one of these: a fresh id, a
+  held `buildId`, a held tier id, a palette id, or `#rrggbb`. No input identifier appears. The geometry is equal, and the
+  output parses. One sabotage case per string field: keep that field's input value, and the suite goes red.
+- **A8a-2.** None of the kitchen's name, account, visitor, token, request, notes or contact appears in the preset row
+  or the audit detail.
+- **A8a-3.** An operator is refused.
+- **A8a-4.** Each save spends the creation cap.
+
+**QA reading:** this section; P-20; ADR 0186 d13; `design.ts`.
+**Reviewer reading (logic, clean-code):** the diff; ADR 0112 d3, d4.
+**Reviewer reading (`configurator-review-security`):** the diff; ADR 0153 d1; ADR 0172 D11; ADR 0186 d13.
+
+#### W8b — The control (Light + visual)
+
+| # | Item | Files | Reading |
+| --- | --- | --- | --- |
+| 1 | An administrator-only "Salvează ca preset" on S3, leading to the 3D page | `apps/web/src/staff/staff-kitchen-view.tsx`; COPY | ADR 0186 d13 |
+| 2 | The 3S dialog over the read-only scene; capture as ADR 0112 d6 | `apps/web/src/staff/staff-kitchen-3d-screen.tsx` | ADR 0180 |
+
++ tests.
+
+**Acceptance:** an operator never sees the control; the dialog works at 390 and 1440.
+
+**QA, reviewer reading (one combined reviewer):** this section; ADR 0180; `save-as-preset.tsx`.
+**Visual reading (`configurator-verify-visual`):** 3S, D3S over the staff 3D page.
+
+### 7.9 W9 — Close
+
+1. **e2e at 390 and 1440:**
+   - hide, move and delete a preset, and see Step 1 follow;
+   - the edit round trip, with copy-on-use;
+   - a staff session mints more than 20 designs;
+   - the 101st preset save in a day is refused.
+2. **Visual pass:** every S5 frame and the undrawn dialog.
+3. **Test audit.**
+4. **Gates:** `pnpm check` and `pnpm ci:local`, quoted.
+5. **PR:** opened after `0031`–`0034`, their grants, and a privilege-test pass on preview and production.
+
+**Reading (test auditor):** `docs/skills/lemnaria-test-audit/SKILL.md`; every test the waves added or changed.
+**Reading (`configurator-verify-visual`):** `:317-330`; the dialogs; `browser-and-visual-qa.md`.
+
+### 7.10 Review tiers
+
+| Wave | Tier | Security | Visual |
+| --- | --- | --- | --- |
+| W0 | Coordinator-only + security re-check | yes | re-render |
+| W1a, W1b, W2a, W2b, W2c, W5a, W5c, W5d, W5e, W6a, W8a | Full | yes | — |
+| W4b, W5g | Full | — | yes |
+| W5b, W5f, W6b | Full | — | — |
+| W6d | Full | yes | yes |
+| W7a–W7f | Full | yes | — |
+| W7g, W7h | Light | — | — |
+| W2d, W3, W4a, W4c, W5h, W6c, W8b | Light | — | yes |
+
+### 7.11 Wave sizes and dependencies (production files)
+
+| Wave | Prod | Shared groups and files | After |
+| --- | --- | --- | --- |
+| W1a | 6 (named) | PUB, PRIV | W0 |
+| W1b | 6 (named) | SPS, PRIV | W1a |
+| W2a | 6 (named) | SP, LP, `proxy.ts` | W1b |
+| W2b | 4 | SP, LP | W2a |
+| W2c | 4 | audit store files | W1b |
+| W2d | 3 | COPY | W2c |
+| W3 | 6 (named) | COPY, NAVT | W2a |
+| W4a | 3 | CARD, COPY | W3 |
+| W4b | 3 | CARD, COPY | W4a, W2b |
+| W4c | 4 | CARD | W4b |
+| W5a | 5 | SPS, PRIV | W1b |
+| W5b | 6 (named) | PUB | W5a |
+| W5c | 5 | SPS, PRIV | W5a |
+| W5d | 5 | SP, LP | W5c, W2b |
+| W5e | 6 (named) | SAVE (`preset-save-responses.ts`), LP, `api/designs/[id]/route.ts`, `…/preset/route.ts` | W5c, W7b, W7c |
+| W5f | 5 | — | W5e |
+| W5g | 4 | SAVE, COPY | W5f |
+| W5h | 2 | CARD | W5d, W4c |
+| W6a | 5 | SPS, PRIV | W5c; O-11 |
+| W6b | 4 | PUB | W6a, W5b |
+| W6c | 3 | SAVE, COPY | W6b, W5g |
+| W6d | 6 (named) | SP, LP, CARD, COPY | W6a, W5h |
+| W7a | 6 (named: three are one session-store method) | CAPT | W0 |
+| W7b | 4 | `api/designs/[id]/route.ts` | W7a |
+| W7c | 3 | `…/preset/route.ts` | W7a |
+| W7d | 5 | LP | W7a |
+| W7e | 5 | LP | W7d |
+| W7f | 3 | `proxy.ts` | W7a, W2a |
+| W7g | 5 | — | W7d, W7e |
+| W7h | 3 | COPY | W7g |
+| W8a | 4 | LP | W6b, W2c |
+| W8b | 2 | COPY | W8a |
+
+### 7.12 Parallel schedule (two waves at a time; no shared file; dependencies respected)
+
+| Slot | Wave A | Wave B | Shared? |
+| --- | --- | --- | --- |
+| 1 | W1a | W7a | none (PUB, PRIV vs capabilities, CAPT, mint) |
+| 2 | W1b | W7b | none (SPS, PRIV vs design routes) |
+| 3 | W2a | W7c | none (SP, LP, `proxy.ts` vs public preset routes) |
+| 4 | W2b | W5a | none (SP, LP vs SPS, PRIV) |
+| 5 | W2c | W5c | none (audit store vs SPS, PRIV) |
+| 6 | W2d | W5b | none (COPY vs PUB) |
+| 7 | W3 | W7d | none (COPY, NAVT vs LP, staff actions, server tests) |
+| 8 | W4a | W7e | none (CARD, COPY vs LP, price dashboard) |
+| 9 | W4b | W5d | none (CARD, COPY vs SP, LP) |
+| 10 | W4c | W5e | none (CARD vs SAVE response file, LP, design routes) |
+| 11 | W5f | W7f | none (design page vs `proxy.ts`, profile) |
+| 12 | W5g | W6a | none (SAVE, COPY vs SPS, PRIV). W6a needs O-11; without it, W5g runs alone |
+| 13 | W5h | W6b | none (CARD vs PUB) |
+| 14 | W6c | W7g | none (SAVE, COPY vs account classifiers) |
+| 15 | W6d | — | SP, LP, CARD, COPY: alone |
+| 16 | W7h | W8a | none (COPY vs LP) |
+| 17 | W8b | — | optional |
+| 18 | W9 | — | |
+
+How a slot runs:
+- Each pair runs in **two worktrees** from the same base (R2).
+- The scribe runs after both commits of a slot.
+- A wave that returns to its implementer frees its partner to close alone.
+- Every pair was checked against §7.11's file lists. A wave whose list grows at dispatch is re-checked against its
+  partner before it starts.
+
+## 8. Risks
+
+- **R-1. A hidden or deleted preset reaches Step 1.** Mitigations: P-5, A1-2, A2a-3, A6a-1.
+- **R-2. Concurrent moves corrupt positions.** Mitigations: P-2's in-SQL check and A1b-3.
+- **R-3. An edit publishes a kitchen the product would not propose.** Mitigations: ADR 0112 d4 at the update, A5e-*.
+- **R-4. A grant widens past the rulings.** Mitigation: every column is named; no room column is ever granted.
+- **R-5. Merge with the uncommitted M12.** Both touch STATUS, the milestones README, `docs/design/README.md`,
+  `docs/design/mockups/` and ADR 0112. Whoever merges second re-runs the W0 copy check.
+- **R-6. The update control appears for a customer.** Mitigations: the binding (P-11), `preset.manage`, the write
+  token, and A5e-2.
+- **R-7. The re-render of Lot 2 and Lot 3 shifts.** Mitigation: W0 item 3.
+- **R-8. The exemption leaks to clients.** Mitigations: A7-2 to A7-5.
+- **R-9. A stolen staff session.** It is bounded by the kept caps (T-1), the kitchens-list buckets (O-7), the new staff
+  preset buckets (T-2), the audit log, and the 12-hour session.
+- **R-10. Working copies accumulate** (`account_id` null; no client deletes them) [rev N7]. They are bounded by the
+  working-copy bucket. **Trigger** (ADR 0118 form): when `preset_working_copies` passes 1,000 rows, or the designs
+  retention job is built, a cleanup of working copies older than 30 days is planned.
+
+## 9. Verification method
+
+- **Persistence:** fakes, plus the live suite on the allow-listed database (ADR 0006, ADR 0128), for every A1-*,
+  A1b-*, A5a-*, A5c-* and A6a-* criterion. The concurrent-moves and concurrent-insert tests are live only.
+- **Sabotage in both directions (R6)** for A1-2, A1b-5, A5e-1, A7-3 and A8a-1.
+- **Routes:** a test per refusal. **UI:** DOM tests and Playwright (W9).
+- **Visual:** captures compared to the repository's mockups.
+- **Evidence:** quoted under `rtk proxy` (R9). No inferred figure (R4).
+
+## 10. Owed by the scribe
+
+- ADR 0112 pointer to ADR 0186; ADR 0174 note that O-L3-5 is recorded and widened.
+- Pointers from every record ADR 0187 amends: ADR 0147, 0155, 0156, 0167, 0172 D7, 0173, 0178 and 0019.
+- The `decisions/README.md` rows.
+- The Lot 3 plan's L3-S10, L3-S11 and L3-U7 marked superseded.
+- O-11's answer.
+- The design README notes listed in W0 item 2.
+
+## 11. Not built here
+
+- A restore screen for deleted presets.
+- Lowering O-7's figures.
+- Cleanup of working copies (R-10 trigger).
+- The S4 and S7 v4 pages.
+
+## 12. How the 2026-11-15 plan reviews were applied
+
+| Finding | Disposition |
+| --- | --- |
+| Sec B1 (four controls deleted on a circular argument) | **Owner-ruled (T-1): the four are kept.** ADR 0187 rationale rewritten; residuals named |
+| Sec S1 (exemption lookup without a deadline) | W7a: own deadline of 250 ms, no transient retry, deadline = not exempt; A7-3 tests the throw and the timeout |
+| Sec S2 (interceptor turns a throwing lookup into a pass) | W7f: non-throwing read, refusal kept on any failure; the test named; ADR 0187 d4 notes the flood path |
+| Sec S3 (reorder check unbuildable over HTTP batches) | P-2, P-3 rewritten as in-SQL batches; live concurrent test in W1b |
+| Sec S4 (privilege test and runbook) | §3 and W1a, W5a, W5c, W6a: exact arms; the `:960` fix; "not `deploy.yml`"; all migrations and grants before the PR deploys |
+| Sec S5 / logic S-1, S-10 (room and revision in SQL) | P-12a, P-12b; W5a, W5e |
+| Sec S6 (client-written `presetId`) | **Option (a):** server working copy and binding (P-11; `0033`; W5c, W5d); the dialog names its target (P-15) |
+| Sec N1 (changed-count deleted vs kept) | Reconciled: its network-block read is skipped for exempt sessions, not deleted (ADR 0187) |
+| Sec N2 (read the session once) | W7a |
+| Sec N3 (cookie shape check is inherited) | ADR 0187 says so |
+| Sec N4 / logic S-2 (write token) | P-12; A5e-2 |
+| Sec N5 (staff image CSP) | P-18; W2a |
+| Sec N6 (leaked credential writes any revision) | ADR 0186 residual |
+| Sec N7 / logic nit (working copies accumulate) | R-10 with its trigger |
+| Sec N8 (citation `:286` vs `:292`) | ADR 0187 cites `:286-299` (the function and its call) |
+| Sec W7a capability assertion | W7a item |
+| Logic B-1 (W1b cannot land green) | `PRESET_AUDIT_ACTIONS` stays separate until W2c and W2d. The same check was then run for every other widened or narrowed union [run: grep]: `StaffAreaPage` (NAVT joins W3), `CAPABILITIES` (CAPT joins W7a), the deleted limiter purposes (their server, client and test files join W7d, W7e, W7g and W7h; new Light waves W7g and W7h remove the branches left unreachable). `PresetStatus` is not widened: soft delete uses `deleted_at` |
+| Architect follow-up: unattended migrations | `0034` uses an added column, not a widened check, because the unattended screen refuses a dropped constraint (`migration-safety.ts:73-78`) |
+| **Security re-check, 2026-11-15** | **Acceptance holds; F1–F10 applied** |
+| F1 (0031 fails the screen) | Option (a) (coordinator): a bare column, a guarded DO check, a partial unique index; every renumber in two passes; A1-3 rewritten; A1-6 added; citations corrected (§3, W1a, W6a, ADR 0186 d1–d2) |
+| F2 (a change can commit without its audit row) | Every preset write is gated on the live session in SQL, and closed by a count check that aborts the batch; never retried (P-2, P-3, P-19; A1b-4; ADR 0186 d5, d6, d11) |
+| F3 (the exemption read retries and runs after the limiter) | W7a gains a no-retry session lookup (three persistence files), read before the limiter; existing reads untouched (A7a-2; ADR 0187 d2–d3) |
+| F4 (the `PUT` gate) | W5e item 3 lists the gate in order; A5e-7 |
+| F5 (other free strings in a customer's kitchen) | P-20 closes them; A8a-1 becomes a closed-set property with sabotage cases (ADR 0186 d13) |
+| F6 (0187 residuals understated) | ADR 0187 *Residuals* names the unbounded growth of designs, Neon and the export, and the session read on every request with a well-formed cookie |
+| F7 (staff list columns) | A2a-7 |
+| F8 (privilege arms) | A5a-1, A6a-4; ADR 0186 d2 "never granted" |
+| F9 (working-copy route) | W5d items 1–2 (`visitor.ts` joins); A5d-4, A5d-7 |
+| F10 (nits) | §3 (no executable grant under O-11 (b)); P-12 computation order; ADR 0187's "W6d"; ADR 0186 residual on soft-deleted rows in the export |
+| Architect follow-up: one live predicate | `PRESET_IS_LIVE_SQL` from W1b on; W6a narrows it in one place (A1b-5) |
+| Architect follow-up: customer cost of update mode | A5f-3: no binding query without `preset.manage` |
+| Logic S-3 (save limiter on the existing POST; the PUT) | W5e note; W7c |
+| Logic S-4 (W2b missing audit files) | Split into W2c (domain, store) and W2d (page, copy) |
+| Logic S-5 (W5d missing files; first-paint flash) | P-15a; W5f lists the files; A5f-1 |
+| Logic S-6 (hook arrives after the states that need it) | `use-staff-presets.ts` moved to W3 |
+| Logic S-7 (orphan comments) | W1a (repository), W7c (routes) |
+| Logic S-8 (screen 503s forever) | P-10: library bound plus list ceiling; delete exists (T-3) |
+| Logic S-9 (cleared name) | P-12b; A5a-3 |
+| Logic S-11 (no way back) | P-15 |
+| Logic nits | 0187 waves fixed (W7a–W7f). A2a-1 names three handlers. §0 no longer says "editor reused as is". P-rows numbered in order. The exemption signature is fixed in W7a. `ACCOUNT_EMAIL_CHANGE_PER_ACCOUNT_DAY_FIGURE` listed as kept (O-8). `cornerDirection` compared (P-12a). One order constant (A2a-2). The meta-line rule (P-17). The `?v=` reason (W5b). `DEVELOPMENT-SPEC.md:333` cited (P-13) |
