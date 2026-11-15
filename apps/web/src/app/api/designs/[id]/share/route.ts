@@ -10,8 +10,10 @@ import {
   type DesignOperation,
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
-import { refusalOfReadLimit } from "@/lib/server/rate-limit/judge-read-request";
-import { refusalOfShareWriteLimit } from "@/lib/server/rate-limit/judge-share-write";
+import {
+  refusalOfReadLimitUnlessExempt,
+  refusalOfShareWriteLimitUnlessExempt,
+} from "@/lib/server/rate-limit/limits-unless-exempt";
 import { getShareLinkRepository } from "@/lib/server/repository";
 import { createShareToken } from "@/lib/server/share-token";
 import { readVisitorHash } from "@/lib/server/visitor";
@@ -52,8 +54,8 @@ export async function POST(
   if (refused) return refused;
   const credential = await shareCredentialFor(request, id);
   if (!credential) return designNotFoundResponse(id);
-  const limited = await refusalOfShareWriteLimit(
-    request.headers,
+  const limited = await refusalOfShareWriteLimitUnlessExempt(
+    request,
     "share-issue",
   );
   if (limited) return limited;
@@ -87,8 +89,8 @@ export async function DELETE(
   if (refused) return refused;
   const credential = await shareCredentialFor(request, id);
   if (!credential) return designNotFoundResponse(id);
-  const limited = await refusalOfShareWriteLimit(
-    request.headers,
+  const limited = await refusalOfShareWriteLimitUnlessExempt(
+    request,
     "share-revoke",
   );
   if (limited) return limited;
@@ -110,7 +112,8 @@ export async function DELETE(
 }
 
 /** Whether the design has an active link right now — never which one, and never its token. Counted as a read, and
- *  asked before the credentials are looked at, so a refusal is the same for an owner and a stranger. */
+ *  asked before the credentials are looked at, so a refusal is the same for an owner and a stranger. An exempt session
+ *  is not counted. */
 export async function GET(
   request: NextRequest,
   { params }: RouteParams,
@@ -118,7 +121,7 @@ export async function GET(
   const { id } = await params;
   const refused = refusedShareRequest(request, id, "share-status");
   if (refused) return refused;
-  const limited = await refusalOfReadLimit(request.headers);
+  const limited = await refusalOfReadLimitUnlessExempt(request);
   if (limited) return limited;
   const credential = await shareCredentialFor(request, id);
   if (!credential) return designNotFoundResponse(id);

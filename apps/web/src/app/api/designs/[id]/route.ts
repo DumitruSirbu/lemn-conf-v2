@@ -38,8 +38,10 @@ import {
 import { touchCurrentSession } from "@/lib/server/account/current-session";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { mayAuthorPresets } from "@/lib/server/preset/preset-authoring-policy";
-import { refusalOfReadLimit } from "@/lib/server/rate-limit/judge-read-request";
-import { refusalOfSaveLimit } from "@/lib/server/rate-limit/judge-save-request";
+import {
+  refusalOfReadLimitUnlessExempt,
+  refusalOfSaveLimitUnlessExempt,
+} from "@/lib/server/rate-limit/limits-unless-exempt";
 import { getRepository } from "@/lib/server/repository";
 import {
   refreshVisitorCookie,
@@ -82,24 +84,25 @@ const EXPECTED_REVISION_HEADER = "x-expected-revision";
  * the session's half is derived from the same `mayEdit` the save reads (`editingAccountIdOf`). It is a boolean; no
  * token, hash or fragment leaves this handler.
  *
- * `canAuthorPresets` is the same kind of fact: the server's answer, by the policy the preset save route asks, to whether
- * the editor may show its save-as-preset control (ADR 0112 decision 2, bullet 3). It is true only for a browser that
- * holds the write token, never for a session alone: the preset save route re-proves the write token and the visitor
- * (`loadAuthorized`) and asks the policy again, and an account session carries neither.
+ * `canAuthorPresets` is the same kind of fact: the server's answer, by the policy the preset save route asks, to
+ * whether the editor may show its save-as-preset control (ADR 0112 decision 2, bullet 3). It is true only for a browser
+ * that holds the write token, never for a session alone: the preset save route re-proves the write token and the
+ * visitor (`loadAuthorized`) and asks the policy again, and an account session carries neither.
  *
  * It is advisory, never the authorisation decision. Nothing may be written on the strength of a
  * `canWrite` this route returned: `PUT`/`PATCH` make the hash part of `saveAuthorized`'s own `update`
  * predicate, and a check-then-write window is what ADR 0019 closes.
  *
- * Counted as a read first of all, before the cookie and before any lookup: a refusal is the same for an owner and a
- * stranger and says nothing of whether the design exists.
+ * Counted as a read before the design's own credentials and lookups, so a refusal is the same for an owner and a
+ * stranger and says nothing of whether the design exists. An exempt session (ADR 0187) is not counted; the exemption's
+ * session lookup never names the design, so it may precede the limiter.
  */
 export async function GET(
   request: NextRequest,
   { params }: RouteParams,
 ): Promise<NextResponse> {
   const { id } = await params;
-  const limited = await refusalOfReadLimit(request.headers);
+  const limited = await refusalOfReadLimitUnlessExempt(request);
   if (limited) return limited;
   const { accessor, accountMayEdit } = await readRequestDesignAccess(
     request.cookies,
@@ -163,8 +166,9 @@ async function saveDesign(
   if (expectedRevision === undefined) return revisionRequiredResponse();
 
   // Counted after the two refusals that are not, and before the body is read: a refusal reads no body, writes no row
-  // and touches no cookie, and nothing of the limiter runs between the write and its answer.
-  const limited = await refusalOfSaveLimit(request.headers, credential);
+  // and touches no cookie, and nothing of the limiter runs between the write and its answer. An exempt session is not
+  // counted.
+  const limited = await refusalOfSaveLimitUnlessExempt(request, credential);
   if (limited) return limited;
   // The account arm is the session's, and `saveCredentialOf` already answered a cross-site request as no credential.
   // After the limiter, so a refusal writes no row; bookkeeping that fails never fails the save.

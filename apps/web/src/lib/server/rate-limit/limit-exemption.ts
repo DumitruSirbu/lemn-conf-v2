@@ -29,11 +29,12 @@ class LimitExemptionDeadlineError extends Error {
  *
  * **It fails toward limiting and never throws.** No cookie, a malformed one, no live session, an unconfirmed address, a
  * role without the capability, a store that throws and a lookup that outlives its deadline all answer `false`, and the
- * request is then judged exactly as it was before. It reads the session itself, through the store's no-retry lookup, so
- * it may run **before** the limiter. A route's own session read stays where it is: a lapsed deadline here never
- * changes who owns what, or what the request may see.
+ * request is then judged by the limiter. It reads the session itself, through the store's no-retry lookup, so it may
+ * run **before** the limiter. A route's own session read is separate: a lapsed deadline here never changes who owns
+ * what, or what the request may see.
  *
- * A request that carries no well-formed session cookie performs no lookup.
+ * A request that carries no well-formed session cookie performs no lookup. A failure is logged once per process for
+ * each cause, never once per request: one flood must not buy a log write for each request.
  */
 export async function limitExemptionOf(
   cookies: SessionCookieReader,
@@ -42,10 +43,29 @@ export async function limitExemptionOf(
     const sessionValue = readSessionCookie(cookies);
     if (sessionValue === undefined) return false;
     return await isExemptWithinDeadline(sessionValue);
-  } catch {
-    reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+  } catch (failure) {
+    reportUnavailableOnce(failure);
     return false;
   }
+}
+
+type UnavailableCause = "deadline-passed" | "lookup-failed";
+
+const causesReported = new Set<UnavailableCause>();
+
+function reportUnavailableOnce(failure: unknown): void {
+  const cause: UnavailableCause =
+    failure instanceof LimitExemptionDeadlineError
+      ? "deadline-passed"
+      : "lookup-failed";
+  if (causesReported.has(cause)) return;
+  causesReported.add(cause);
+  reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+}
+
+/** Forgets which causes were reported, as a fresh process would. For tests only; the application never calls it. */
+export function resetLimitExemptionReportsForTests(): void {
+  causesReported.clear();
 }
 
 async function isExemptWithinDeadline(sessionValue: string): Promise<boolean> {

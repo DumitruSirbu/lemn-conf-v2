@@ -4,6 +4,7 @@ import { SESSION_COOKIE_NAME } from "@/lib/server/account/session-cookie";
 import {
   LIMIT_EXEMPTION_DEADLINE_MS,
   limitExemptionOf,
+  resetLimitExemptionReportsForTests,
 } from "@/lib/server/rate-limit/limit-exemption";
 
 import {
@@ -17,7 +18,7 @@ import {
 } from "../../../support/account-world";
 
 /**
- * `limitExemptionOf` (ADR 0187 decisions 1-3; M13 W7a, A7-1 to A7-5, A7a-2). The session store is the persistence
+ * `limitExemptionOf` (ADR 0187 decisions 1-3; A7-1 to A7-5, A7a-2). The session store is the persistence
  * package's fake, joined to its account store as the database joins the tables; the lookup, the capability table and the
  * deadline are the real ones.
  */
@@ -48,6 +49,7 @@ async function sessionOf(account: SeededAccount) {
 
 beforeEach(() => {
   freshAccountWorld();
+  resetLimitExemptionReportsForTests();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
@@ -324,5 +326,69 @@ describe("it fails toward limiting (A7-3)", () => {
 
       expect(vi.getTimerCount()).toBe(0);
     });
+  });
+});
+
+describe("the failure line is written once for each cause in a process, never once for each request", () => {
+  const UNAVAILABLE_LINE = [
+    "[account]",
+    { event: "session-read", outcome: "unavailable" },
+  ];
+
+  async function operatorCookies() {
+    const account = await seedVerifiedAccount({
+      email: "operator@example.test",
+      role: "operator",
+    });
+    return sessionOf(account);
+  }
+
+  async function exemptionAfterALapsedDeadline(
+    cookies: Awaited<ReturnType<typeof operatorCookies>>,
+  ): Promise<void> {
+    currentAccountWorld().intercept(
+      NO_LOOKUP,
+      () => new Promise<never>(() => undefined),
+    );
+    vi.useFakeTimers();
+    const pending = limitExemptionOf(cookies);
+    await vi.advanceTimersByTimeAsync(LIMIT_EXEMPTION_DEADLINE_MS);
+    await pending;
+  }
+
+  it("a store that keeps throwing is logged for its first request only", async () => {
+    const cookies = await operatorCookies();
+    currentAccountWorld().failOn(NO_LOOKUP);
+
+    for (let request = 0; request < 5; request += 1) {
+      await expect(limitExemptionOf(cookies)).resolves.toBe(false);
+    }
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([UNAVAILABLE_LINE]);
+  });
+
+  it("a lapsed deadline is a second cause: logged once, beside the store's failure", async () => {
+    const cookies = await operatorCookies();
+    currentAccountWorld().failOn(NO_LOOKUP);
+    await limitExemptionOf(cookies);
+    await limitExemptionOf(cookies);
+
+    await exemptionAfterALapsedDeadline(cookies);
+    await exemptionAfterALapsedDeadline(cookies);
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      UNAVAILABLE_LINE,
+      UNAVAILABLE_LINE,
+    ]);
+  });
+
+  it("a request the store answers writes no line, however many came before", async () => {
+    const cookies = await operatorCookies();
+
+    for (let request = 0; request < 3; request += 1) {
+      await expect(limitExemptionOf(cookies)).resolves.toBe(true);
+    }
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([]);
   });
 });
