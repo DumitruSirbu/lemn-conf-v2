@@ -174,7 +174,9 @@ member's own work on rows that are already audited. None guards a quota that cus
   `refusalOfPresetReadLimit` for every caller; staff work goes through the staff routes and their own caps.
 - **A loop of pre-cap refusals on `POST /api/designs/{id}/preset`** (stale revision, refused candidate, oversized design,
   invalid body) costs a session read, an exemption lookup and a stored-design load each time and spends no cap. Named,
-  not mitigated.
+  not mitigated. The same holds for the staff write routes `POST /api/staff/presets/{id}/visibility` and
+  `/position` [W2b security review]: a malformed id or body is refused after admission (a session read and touch) and
+  before the bucket, so such a loop is uncapped; it writes no preset row and no audit row.
 - **The exemption's session read runs on every request that carries a well-formed session cookie** [sec F6]. That
   includes forged and refused cookies, and reads as well as writes. The shape check (`session-cookie.ts:22`) filters
   malformed values, not attackers. Each such request costs one indexed lookup within the deadline. If the driver does

@@ -82,6 +82,18 @@ ADR 0187 (limits).
 | F5-1 | **The staff card shows the same generated name as Step 1** ("{form}, {walls} mm, {finish}") | The finish is not a `presets` column and the list may not read `design_document` (F7). `0032` (W5a) also adds a nullable finish fact for the generated name, set on every save and update (W5a/W5e and the existing create route); the staff list selects it and the wire carries it. Presets saved before `0032` show the name without the finish until their next save or edit. W2a's wire gains it in W5b |
 | F5-2 | **Staff get the normal customer limit on the public preset list and pictures** (supersedes W7c's exemption of those two routes; ADR 0187 table and residuals updated) | W7c reverts those two routes to `refusalOfPresetReadLimit`; the preset save route keeps its exemption and the creation cap |
 
+### Coordinator rulings and carry-forwards from the W2b reviews (2026-11-15)
+
+- **409 body shape on the staff move route:** `{status: "order-changed"}`, in the staff routes' kebab-case `status`
+  convention (ADR 0186 d6's `PRESET_ORDER_CHANGED` names the condition, not the wire spelling). The preset-family
+  routes under `/api/designs/{id}/preset` (W5e) keep their `{code: "PRESET_…"}` convention.
+- **The 409 copy** ("Altcineva a schimbat ordinea între timp. Am încărcat ordinea actuală.") is not drawn in the v4
+  mockup; it is the owner-approved O-3 draft. W4b cites O-3 as its source.
+- **Fake vs Neon on a revoked session (W1b store, for a later persistence wave):** for a stale or no-op move, and an
+  `unchanged` visibility, Neon answers 409/200 while the fake answers 401 (it checks the actor first). Nothing is written
+  either way. Document the difference in the port, or align the fake, in the next wave that touches the store.
+- **W2c** still owes merging the fake staff preset store's audit rows into the fake audit store.
+
 ### Fourth ruling (2026-11-15, relayed by the coordinator)
 
 | # | Ruling | Effect on this plan |
