@@ -29,6 +29,8 @@ export const ACCOUNT_EVENTS = [
   "staff-price-usage",
   "staff-presets",
   "staff-preset-image",
+  "staff-preset-visibility",
+  "staff-preset-move",
   "kitchen-rename",
   "kitchen-duplicate",
   "kitchen-hide",

@@ -73,6 +73,8 @@ async function freshJudges() {
     "staff-price-usage-by-account": () => Promise.resolve(undefined),
     "staff-presets-list-by-account": () => Promise.resolve(undefined),
     "staff-preset-image-by-account": () => Promise.resolve(undefined),
+    "staff-preset-visibility-by-account": () => Promise.resolve(undefined),
+    "staff-preset-move-by-account": () => Promise.resolve(undefined),
   };
   return askers;
 }

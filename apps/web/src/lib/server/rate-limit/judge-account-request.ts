@@ -83,7 +83,9 @@ export type AccountKeyedPurpose =
   | "staff-price-draft"
   | "staff-price-usage"
   | "staff-presets-list"
-  | "staff-preset-image";
+  | "staff-preset-image"
+  | "staff-preset-visibility"
+  | "staff-preset-move";
 
 /**
  * What the subject stage is judged from, keyed by purpose so that the text a purpose counts cannot be left out: an
@@ -228,6 +230,14 @@ const SUBJECT_PLAN_OF_PURPOSE: Readonly<
   "staff-preset-image": {
     event: "staff-preset-image",
     buckets: ["staff-preset-image-by-account"],
+  },
+  "staff-preset-visibility": {
+    event: "staff-preset-visibility",
+    buckets: ["staff-preset-visibility-by-account"],
+  },
+  "staff-preset-move": {
+    event: "staff-preset-move",
+    buckets: ["staff-preset-move-by-account"],
   },
 };
 

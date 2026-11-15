@@ -23,10 +23,8 @@ import {
   reportAccountEvent,
   type AccountEvent,
 } from "@/lib/server/account/account-log";
-import { parseJsonObject } from "@/lib/server/account/account-request";
 import {
   answerOfJudgement,
-  invalidRequestResponse,
   unauthenticatedResponse,
 } from "@/lib/server/account/account-responses";
 import type { SignedInSession } from "@/lib/server/account/current-session";
@@ -36,6 +34,10 @@ import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-reque
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
 import { admitStaff } from "@/lib/server/staff/staff-admission";
+import {
+  onlyMembersOf,
+  type Judged,
+} from "@/lib/server/staff/staff-body-judgement";
 import { getStaffKitchenActionsStore } from "@/lib/server/staff/staff-kitchen-actions-store-instance";
 import {
   staffConflictResponse,
@@ -75,10 +77,6 @@ export interface StaffBodyActionRequest extends StaffActionRequest {
   /** The body's text, already read to its bound by the route. */
   readonly bodyText: string;
 }
-
-export type Judged<Value> =
-  | { readonly kind: "judged"; readonly value: Value }
-  | { readonly kind: "refused"; readonly response: NextResponse };
 
 interface StoreTarget {
   readonly session: StaffActingSession;
@@ -241,32 +239,6 @@ function judgedStatusSave(bodyText: string): Judged<StatusSaveInput> {
     ...(status.ok ? [] : [{ field: "status", code: status.code } as const]),
     ...(seen.ok ? [] : [{ field: "from", code: seen.code } as const]),
   ]);
-}
-
-/** The body is an object whose members are among the ones this route takes. Any other member, whatever its name, is a
- *  request this route does not read, and its name is not echoed. Each member is judged by the caller: an absent member is
- *  `undefined`. */
-export function onlyMembersOf<Name extends string>(
-  bodyText: string,
-  names: readonly Name[],
-): Judged<Readonly<Record<Name, unknown>>> {
-  const body = parseJsonObject(bodyText);
-  if (body === undefined) return refusedRequest();
-  const allowed: readonly string[] = names;
-  if (Object.keys(body).some((member) => !allowed.includes(member))) {
-    return refusedRequest();
-  }
-  const value = Object.fromEntries(
-    names.map((name) => [
-      name,
-      Object.hasOwn(body, name) ? body[name] : undefined,
-    ]),
-  ) as Record<Name, unknown>;
-  return { kind: "judged", value };
-}
-
-function refusedRequest(): Judged<never> {
-  return { kind: "refused", response: invalidRequestResponse() };
 }
 
 function refusedInput(issue: StaffWriteIssue): Judged<never> {

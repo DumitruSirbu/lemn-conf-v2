@@ -25,7 +25,7 @@ import { admitStaff } from "@/lib/server/staff/staff-admission";
 import {
   onlyMembersOf,
   type Judged,
-} from "@/lib/server/staff/staff-kitchen-actions";
+} from "@/lib/server/staff/staff-body-judgement";
 import {
   staffSeenConflictResponse,
   staffSeenInvalidResponse,

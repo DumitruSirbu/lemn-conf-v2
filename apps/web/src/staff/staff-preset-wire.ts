@@ -34,3 +34,36 @@ export interface StaffPresetWire {
 export interface StaffPresetListWire {
   readonly presets: readonly StaffPresetWire[];
 }
+
+/** The body of `POST /api/staff/presets/{id}/visibility`: `hidden` takes the preset off Step 1, `published` puts it back. */
+export interface StaffPresetVisibilityRequestWire {
+  readonly status: PresetStatus;
+}
+
+/** `200` of a visibility write: the status the preset has now, whether this request changed it or it already had it. */
+export interface StaffPresetVisibilityWire {
+  readonly id: string;
+  readonly status: PresetStatus;
+}
+
+/** The body of `POST /api/staff/presets/{id}/position`: the new `#n`, and every live preset's id in the order shown. */
+export interface StaffPresetMoveRequestWire {
+  readonly toPosition: number;
+  readonly expectedOrder: readonly string[];
+}
+
+/** `200` of a move: every live preset's id in the order now, whether this request moved anything or it already stood there. */
+export interface StaffPresetOrderWire {
+  readonly order: readonly string[];
+}
+
+/** `409` of a move: the live order is no longer the one the request carried. Nothing was written; reload the list. */
+export interface StaffPresetOrderChangedWire {
+  readonly status: "order-changed";
+}
+
+/** Every body the two write routes answer with, whatever the status. */
+export type StaffPresetWriteWire =
+  | StaffPresetVisibilityWire
+  | StaffPresetOrderWire
+  | StaffPresetOrderChangedWire;

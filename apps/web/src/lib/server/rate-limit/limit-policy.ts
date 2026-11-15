@@ -253,6 +253,17 @@ export const STAFF_PRESETS_LIST_PER_ACCOUNT_HOUR_FIGURE = 300;
  * this constant and no code.
  */
 export const STAFF_PRESET_IMAGE_PER_ACCOUNT_HOUR_FIGURE = 6000;
+/**
+ * PROVISIONAL: how many hides and shows one administrator may make in an hour (T-2, M13 P-16). It **fails closed** and
+ * is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_VISIBILITY_PER_ACCOUNT_HOUR_FIGURE = 300;
+/**
+ * PROVISIONAL: how many moves one administrator may make in an hour (T-2, M13 P-16), room for a drag session. It
+ * **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this
+ * constant and no code.
+ */
+export const STAFF_PRESET_MOVE_PER_ACCOUNT_HOUR_FIGURE = 600;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */
 export const DESIGN_DUPLICATE_PER_ACCOUNT_DAY_FIGURE = 20;
@@ -629,6 +640,22 @@ export const STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
+export const STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-visibility-by-account",
+  {
+    figure: STAFF_PRESET_VISIBILITY_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-move-by-account",
+  {
+    figure: STAFF_PRESET_MOVE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
 export const ACCOUNT_EXPORT_BY_ACCOUNT_POLICY = policyOf(
   "account-export-by-account",
   {
@@ -709,7 +736,9 @@ export type PolicyPurpose =
   | "staff-price-draft-by-account"
   | "staff-price-usage-by-account"
   | "staff-presets-list-by-account"
-  | "staff-preset-image-by-account";
+  | "staff-preset-image-by-account"
+  | "staff-preset-visibility-by-account"
+  | "staff-preset-move-by-account";
 
 interface Twins {
   readonly production: LimitPolicy;
@@ -841,6 +870,12 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   ),
   "staff-preset-image-by-account": sameInProduction(
     STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-visibility-by-account": sameInProduction(
+    STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-move-by-account": sameInProduction(
+    STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY,
   ),
 };
 

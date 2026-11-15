@@ -12,7 +12,7 @@ import { aDesignId, currentAccountWorld } from "./account-world";
 export interface StaffPresetWorld {
   readonly fake: FakeStaffPresetStore;
   readonly port: StaffPresetStore;
-  /** Every port method the route called, in order, as `store.listLive` or `store.loadImage`. */
+  /** Every port method the route called, in order, as `store.listLive` or `store.moveTo`. */
   readonly calls: string[];
   /** Makes every port method reject with this error. */
   failWith: Error | undefined;
@@ -47,8 +47,14 @@ export function freshStaffPresetWorld(): StaffPresetWorld {
         calls.push("store.loadImage");
         return answerOrFail(world, () => fake.loadImage(presetId));
       },
-      setVisibility: (request) => fake.setVisibility(request),
-      moveTo: (request) => fake.moveTo(request),
+      setVisibility: (request) => {
+        calls.push("store.setVisibility");
+        return answerOrFail(world, () => fake.setVisibility(request));
+      },
+      moveTo: (request) => {
+        calls.push("store.moveTo");
+        return answerOrFail(world, () => fake.moveTo(request));
+      },
     },
   };
   current = world;
