@@ -84,6 +84,11 @@ So `limitExemptionOf` reads the session itself, **before** the limiter, through 
 the deadline of decision 3. The existing reads stay exactly as they are. "Read once" applies only where a read already
 precedes the judge. A lapsed deadline never changes access or ownership.
 
+*Dated note, 2026-11-15 (W7b review) [src].* On the account arm of save, share and acknowledge, the credential
+read (`findLive`) precedes the judge, and the exemption still makes its own lookup. "Read once" does not arise there:
+an account credential exists only for a holder of `design.read.own` / `design.edit.own`, which only a client holds
+(ADR 0172 Amendment B), so that arm is never exempt. The extra lookup is the residual below.
+
 It answers "exempt" only when **all** of these hold:
 - a live session;
 - a confirmed address;
@@ -150,6 +155,10 @@ member's own work on rows that are already audited. None guards a quota that cus
 - **Draft and seen rows.** A stolen session can churn price drafts and seen marks without limit [inf].
 - **A stolen staff session is unlimited on customer paths:** mints, saves, reads [sec F6]. It can grow the `designs` table,
   Neon storage and the nightly Blob export without bound. The owner ruled this way (T-1); it is named, not mitigated.
+- **Share links grow without bound for a stolen staff session** [W7b security review]. The share-write bucket no
+  longer applies to staff, and revoked links are kept by design (migration `0006`), so looping issue/revoke on a design
+  that session holds a credential for grows `design_share_links` (Neon storage, backup chain) and churns that design's
+  row lock. No other account's links are reachable. Pruning old revoked rows is a later owner call.
 - **The exemption's session read runs on every request that carries a well-formed session cookie** [sec F6]. That
   includes forged and refused cookies, and reads as well as writes. The shape check (`session-cookie.ts:22`) filters
   malformed values, not attackers. Each such request costs one indexed lookup within the deadline. If the driver does
