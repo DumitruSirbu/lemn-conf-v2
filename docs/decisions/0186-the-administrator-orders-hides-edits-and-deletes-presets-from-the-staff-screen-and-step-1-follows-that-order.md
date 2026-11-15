@@ -74,6 +74,23 @@ position anywhere is healed by the next move.
 | `0034`, O-11 (a) | Adds `deleted_at timestamptz null`; grants `UPDATE (deleted_at)`. The status check is not touched: dropping a constraint is refused by the unattended screen (`migration-safety.ts:73-78`) |
 | O-11 (b) | No `0034`. `DELETE` on `presets` is a runbook-only owner step: the screen refuses an executable `GRANT` [sec F10] |
 
+*Dated note, 2026-11-15 (W5a reviews; owner ruling F5-1) [src].* `0032` also adds `finish jsonb` (nullable, a copy of the
+generated name's finish, derived from the document; no backfill) with a guarded size and shape check
+(`finish is null or finish::text ~ '^[{][^{}]{1,200}[}]$'`, **kept** by the security review: every other writable
+column has a table bound, and the staff list reads this one for up to 250 rows; relaxing it later means dropping a
+constraint, an owner-run step). The `0032` grant is therefore `UPDATE (design_document, schema_version, typed_name,
+thumbnail, thumbnail_type, content_revision, finish)` and `INSERT (finish)`; never `INSERT (content_revision)`.
+`INSERT (finish)` is granted with the column although the create route writes it only from W5b: it adds no power
+beyond `UPDATE (finish)`, and the privilege test tells grant states apart only by column existence.
+*The store compares the room columns only*; `cornerDirection` and any other room fact are the caller's to compare
+(P-12a, W5e). Residuals a leaked application credential adds with `0032`: it can rewrite curated presets in place;
+write a document whose room disagrees with the room columns (only the application's WHERE enforces agreement); set
+`content_revision` to 2147483647, after which every edit is refused until a console fix; and write a small non-finish
+object into `finish` (the list reader must parse each row with `FinishSchema` and degrade to "no finish"). The stored
+finish is frozen at save: if a later build changes a material's default finish, the staff card and Step 1 disagree
+until the next edit.
+
+
 Never granted:
 - an update of `id`, `created_at` or a room column (`shape`, `wall_a_mm`, `wall_b_mm`, `wall_c_mm`, `height_mm`);
 - `TRUNCATE`;

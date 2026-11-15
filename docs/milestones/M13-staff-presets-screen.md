@@ -741,6 +741,7 @@ ADR 0169.
 | --- | --- | --- | --- |
 | 1 | The listing reads `content_revision`; the image URL gains `?v=` | PUB `preset-statements.ts`, `preset-repository.ts`, `fake-preset-repository.ts`; `apps/web/src/lib/server/preset/preset-summary.ts` | `preset-summary.ts:38-48` |
 | 2 | Backup and restore carry it | PUB `preset-row-source.ts`, `backup-presets.ts` | G-7 |
+| 3 | **`finish` (F5-1, W5a review S-2):** the create statement (`record()` / `recordPresetStatement`) writes `finish`, derived as `planReplacement` derives it through one shared helper; the staff list (`listLive`) selects it and each row is `FinishSchema`-parsed, degrading to "no finish"; the staff wire carries it; backup and restore carry it | PUB `preset-statements.ts`; SPS `staff-preset-statements.ts`, `neon-staff-preset-store.ts`; `apps/web/src/staff/staff-preset-wire.ts`, `staff-preset-wire-of.ts` | F5-1 |
 
 + tests. **Why `?v=`:** a listing and its image must describe the same content within one 60 s cache.
 
@@ -794,6 +795,14 @@ ADR 0169.
 **Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d7; ADR 0114 G4, H1, H2; ADR 0187 d5.
 
 #### W5e — The server decides and performs the update (Full + security; 6 production files, mini-review named)
+
+*Note, 2026-11-15 (W5a reviews).* (1) The route needs a staff read on the live predicate returning the migrated
+`design_document` and `content_revision` from one SELECT (the public repository sees published rows only); it compares
+the whole room, `cornerDirection` included, then calls `replaceContent` with that revision. (2) Answer mapping: the
+pre-batch gates (no binding, stale revision, room differs) answer `designNotFoundResponse` byte for byte (ADR 0186 d7);
+the store's `revision-changed` / `room-differs`, reachable only through a race, answer `409 {code: "PRESET_CHANGED"}`
+/ `{code: "PRESET_ROOM_DIFFERS"}` in the preset family's convention. (3) A cleared name is sent to the store as an
+absent key, never `null` (pinned by a test).
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
