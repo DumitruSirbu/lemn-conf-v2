@@ -90,6 +90,13 @@ object into `finish` (the list reader must parse each row with `FinishSchema` an
 finish is frozen at save: if a later build changes a material's default finish, the staff card and Step 1 disagree
 until the next edit.
 
+*Dated note, 2026-11-16 (W5b reviews; coordinator, provisional — owner to confirm).* The image route ignores `?v=`:
+it stops an old picture beside a new listing, but a listing still cached at revision N whose card asks `?v=N` after an
+edit gets the new picture beside the old name, for at most that listing's remaining 60 s. Accepted as within O-4's
+"up to a minute"; refusing a stale `v` with 404 was not chosen. A migration that retires or renames a palette entry
+makes a stored finish fail `FinishSchema` (the staff card then shows no finish while Step 1 shows the migrated one) —
+the same "frozen at save" residual.
+
 
 Never granted:
 - an update of `id`, `created_at` or a room column (`shape`, `wall_a_mm`, `wall_b_mm`, `wall_c_mm`, `height_mm`);
