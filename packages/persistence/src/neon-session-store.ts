@@ -21,7 +21,8 @@ import type {
 
 /**
  * `SessionStore` on Neon Postgres, over `account_sessions` joined to `accounts` (migrations `0012`, `0013`). Every
- * query is a tagged-template `sql`, which parameterises values, and each method is **one statement**, so it is atomic.
+ * query is a tagged-template `sql`, which parameterises values (`findLiveWithoutRetry` alone uses `sql.query` with
+ * numbered parameters, to carry an abort signal), and each method is **one statement**, so it is atomic.
  *
  * The statements write only what the application role is granted: INSERT of a session and UPDATE of `last_seen_at` and
  * `revoked_at`. None deletes, and none writes `token_hash`, `account_id`, `created_at` or `absolute_expires_at` after
@@ -125,8 +126,38 @@ export class NeonSessionStore implements SessionStore {
   }
 
   /**
+   * `findLive`'s question, sent **once**, with the caller's `signal` handed to the driver's `fetch` (ADR 0187 decision
+   * 3): a transient failure is thrown, not repeated, and a lapsed deadline stops the wait and rejects with the signal's
+   * reason, never with rows. It is `sql.query` and not a tagged template because only `query` takes the options that
+   * carry a signal; the values are still parameters (`$1`, `$2`), never part of the text. The liveness predicate is
+   * `findLive`'s written out again, and a statements test compares the two copies.
+   *
+   * Aborting stops the HTTP request on this side. Whether Neon then cancels the statement in Postgres is not
+   * something this repository can observe.
+   */
+  async findLiveWithoutRetry(
+    { tokenHash, idleLifetimeSeconds }: SessionLookupRequest,
+    signal: AbortSignal,
+  ): Promise<SessionLookup> {
+    requireValidSessionLookupRequest(
+      { tokenHash, idleLifetimeSeconds },
+      "look up a session",
+    );
+    signal.throwIfAborted();
+    const lifetimes = JSON.stringify(idleLifetimeSeconds);
+    const rows = await rowsUnlessAborted(signal, () =>
+      this.sql.query(FIND_LIVE_ONCE_STATEMENT, [tokenHash, lifetimes], {
+        fetchOptions: { signal },
+      }),
+    );
+    return lookupFrom(rows);
+  }
+
+  /**
    * Writes only a session that is **live by `findLive`'s test, repeated here** (a tagged-template `sql` cannot be
-   * interpolated into another, so the predicate is written twice and must change together), and whose `last_seen_at`
+   * interpolated into another, so the predicate is written three times, here, in `findLive` and in
+   * `FIND_LIVE_ONCE_STATEMENT`, and must change together; `neon-session-store.find-live-without-retry.test.ts` pins
+   * `findLive` against `FIND_LIVE_ONCE_STATEMENT`, and no test compares either with this one), and whose `last_seen_at`
    * is older than the touch interval. The idle lifetime is therefore asked here and not left to a caller's earlier
    * read: a touch of an idle-expired session changes nothing, so it cannot revive it.
    */
@@ -185,6 +216,39 @@ export class NeonSessionStore implements SessionStore {
       ),
     );
   }
+}
+
+/** `findLive`'s statement for `findLiveWithoutRetry`, as text with numbered parameters: `$1` the token hash, `$2` the
+ *  idle lifetimes as JSON. Its `from` and `where` are `findLive`'s, word for word. */
+const FIND_LIVE_ONCE_STATEMENT = `
+  select a.id, a.email, a.role,
+    (a.email_verified_at is not null) as is_email_verified,
+    (extract(epoch from s.last_seen_at) * 1000)::bigint::text as last_seen_ms
+  from account_sessions s
+  join accounts a on a.id = s.account_id
+  where s.token_hash = $1
+    and s.revoked_at is null
+    and s.absolute_expires_at > now()
+    and s.created_at >= a.password_changed_at
+    and s.last_seen_at
+      + (($2::jsonb ->> a.role)::double precision * interval '1 second') > now()
+`;
+
+/** A statement sent once. A failure after the signal aborted is the abort's reason, not a store error, and rows that
+ *  arrive after it are never answered. */
+async function rowsUnlessAborted(
+  signal: AbortSignal,
+  runQuery: () => PromiseLike<unknown>,
+): Promise<readonly Record<string, unknown>[]> {
+  let rows: readonly Record<string, unknown>[];
+  try {
+    rows = await queryRows("look up a session", runQuery);
+  } catch (failure) {
+    signal.throwIfAborted();
+    throw failure;
+  }
+  signal.throwIfAborted();
+  return rows;
 }
 
 /** The rows of a statement, or the store error. A failure leaves as a store error holding a built cause (ADR 0146 B3),

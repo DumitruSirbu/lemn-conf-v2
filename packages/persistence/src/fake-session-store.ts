@@ -103,6 +103,19 @@ export class FakeSessionStore implements SessionStore {
     });
   }
 
+  /** The fake has no transient failure to repeat, so this is `findLive`'s answer with the deadline's two checks: before
+   *  the lookup, and after it, so a lookup that outlived its signal is never answered. */
+  async findLiveWithoutRetry(
+    request: SessionLookupRequest,
+    signal: AbortSignal,
+  ): Promise<SessionLookup> {
+    requireValidSessionLookupRequest(request, "look up a session");
+    signal.throwIfAborted();
+    const lookup = await this.findLive(request);
+    signal.throwIfAborted();
+    return lookup;
+  }
+
   touch(request: SessionLookupRequest): Promise<void> {
     return settle(() => {
       requireValidSessionLookupRequest(request, "touch a session");

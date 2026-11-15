@@ -79,6 +79,27 @@ describe("the capabilities of each role", () => {
           "design.read.any",
           "design.unhide",
           "note.write",
+          "rate-limit.exempt",
+        ].sort(),
+      );
+    });
+
+    it("administrator gains only rate-limit.exempt over the set it held before", () => {
+      expect([...capabilitiesOf("administrator")].sort()).toEqual(
+        [
+          "account.manage.own",
+          "audit.read",
+          "contact.read",
+          "contact.update-status",
+          "design.read.any",
+          "design.unhide",
+          "note.write",
+          "preset.create",
+          "preset.manage",
+          "price.edit",
+          "rate-limit.exempt",
+          "translation.edit",
+          "user.manage",
         ].sort(),
       );
     });
@@ -89,6 +110,28 @@ describe("the capabilities of each role", () => {
           (capability) => !CLIENT_DESIGN_PAIR.includes(capability),
         ).sort(),
       );
+    });
+  });
+
+  describe("rate-limit.exempt: staff are not limited as customers are (ADR 0187 decision 1)", () => {
+    const EXEMPT: Capability = "rate-limit.exempt";
+
+    it("is a listed capability", () => {
+      expect(CAPABILITIES).toContain(EXEMPT);
+    });
+
+    it.each(["operator", "administrator"] as const)("%s holds it", (role) => {
+      expect(hasCapability(role, EXEMPT)).toBe(true);
+    });
+
+    it("the client never holds it", () => {
+      expect(hasCapability("client", EXEMPT)).toBe(false);
+    });
+
+    it("a role the table does not know never holds it", () => {
+      for (const role of ["", "root", "Operator", "ADMINISTRATOR"]) {
+        expect(hasCapability(role, EXEMPT)).toBe(false);
+      }
     });
   });
 

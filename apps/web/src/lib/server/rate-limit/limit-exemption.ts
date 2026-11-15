@@ -1,0 +1,85 @@
+import "server-only";
+
+import { reportAccountEvent } from "@/lib/server/account/account-log";
+import { isCapabilityHeld } from "@/lib/server/account/require-capability";
+import {
+  readSessionCookie,
+  type SessionCookieReader,
+} from "@/lib/server/account/session-cookie";
+import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
+import { getSessionStore } from "@/lib/server/account/session-store-instance";
+import { sha256Hex } from "@/lib/server/sha256-hex";
+
+/** Below the guarded limiter's own bounds (300 ms for a read, 3,000 ms for a write). The ask can still add up to this
+ *  much wait to a request, before the limiter's own wait: the wait is bounded here, not removed (ADR 0187 decision 3). */
+export const LIMIT_EXEMPTION_DEADLINE_MS = 250;
+
+/** What a lapsed deadline rejects with, so the signal's reason and the race's rejection are one error. */
+class LimitExemptionDeadlineError extends Error {
+  constructor() {
+    super("The limit exemption lookup did not finish within its deadline.");
+    this.name = "LimitExemptionDeadlineError";
+  }
+}
+
+/**
+ * Whether this request is exempt from the customer limits (ADR 0187): a live session, a confirmed address and a role
+ * holding `rate-limit.exempt`. The only input is the session cookie; nothing in a header, a query, a body or a design
+ * document is read.
+ *
+ * **It fails toward limiting and never throws.** No cookie, a malformed one, no live session, an unconfirmed address, a
+ * role without the capability, a store that throws and a lookup that outlives its deadline all answer `false`, and the
+ * request is then judged exactly as it was before. It reads the session itself, through the store's no-retry lookup, so
+ * it may run **before** the limiter. A route's own session read stays where it is: a lapsed deadline here never
+ * changes who owns what, or what the request may see.
+ *
+ * A request that carries no well-formed session cookie performs no lookup.
+ */
+export async function limitExemptionOf(
+  cookies: SessionCookieReader,
+): Promise<boolean> {
+  try {
+    const sessionValue = readSessionCookie(cookies);
+    if (sessionValue === undefined) return false;
+    return await isExemptWithinDeadline(sessionValue);
+  } catch {
+    reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+    return false;
+  }
+}
+
+async function isExemptWithinDeadline(sessionValue: string): Promise<boolean> {
+  const lookup = await withinDeadline((signal) =>
+    getSessionStore().findLiveWithoutRetry(
+      {
+        tokenHash: sha256Hex(sessionValue),
+        idleLifetimeSeconds: IDLE_LIFETIME_SECONDS_BY_ROLE,
+      },
+      signal,
+    ),
+  );
+  return (
+    lookup.kind === "live" &&
+    isCapabilityHeld(lookup.account, "rate-limit.exempt")
+  );
+}
+
+/** Runs `start` with a signal that aborts at the deadline; past it this rejects, whatever `start` is waiting on. */
+async function withinDeadline<Result>(
+  start: (signal: AbortSignal) => Promise<Result>,
+): Promise<Result> {
+  const cancelled = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const lapsed = new LimitExemptionDeadlineError();
+      cancelled.abort(lapsed);
+      reject(lapsed);
+    }, LIMIT_EXEMPTION_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([start(cancelled.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
