@@ -488,6 +488,19 @@ export {
   type PricePublishedDetail,
   type PriceRestoredToDraftDetail,
 } from "./staff/dashboard-audit-action.js";
+// What an administrator did to a preset: a list of its own beside `STAFF_AUDIT_ACTIONS`.
+export {
+  isPresetAuditAction,
+  PRESET_AUDIT_ACTION_NAMES_DESIGN,
+  PRESET_AUDIT_ACTIONS,
+  readPresetAuditEntry,
+  type PresetAuditAction,
+  type PresetAuditEntry,
+  type PresetAuditEntryReading,
+  type PresetDeletedDetail,
+  type PresetMovedDetail,
+  type PresetNamedDetail,
+} from "./staff/preset-audit-action.js";
 export {
   judgeNoteText,
   NOTE_TEXT_MAX_LENGTH,

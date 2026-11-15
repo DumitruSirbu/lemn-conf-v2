@@ -292,6 +292,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "adversarial QA of M13 wave W1a: writes preset rows in a room and at positions only it uses, deletes them by the ids it made after every case, re-runs migration 0031 (additive, idempotent) and asserts no whole-table figure (M13 W1a QA)",
   },
+  "neon-staff-preset-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "a move renumbers every live preset in the table and the list answers every one, so no other file may write a preset while it runs; writes presets, accounts, sessions and audit rows under random ids it mints and deletes them by those ids when each test ends, and holds a row lock on every live preset from a second connection in one test",
+  },
+  "qa-m13-w1b-neon-staff-preset-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "adversarial QA of M13 W1b: a move renumbers every live preset in the table and the list answers every one, so no other file may write a preset while it runs; writes presets (up to 251 in one case), accounts, sessions and audit rows under ids it mints and deletes them by those ids when each test ends, and holds a row lock on every live preset from a second connection in one test",
+  },
   "neon-account-kitchen-store.thumbnail-delete.live.test.ts": {
     gate: "live test database",
     lock: "shared",

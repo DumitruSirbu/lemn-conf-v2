@@ -54,6 +54,14 @@ import {
   selectPublishedNearStatement,
 } from "../src/preset-statements.js";
 import { requireValidPresetToRecord } from "../src/preset-validation.js";
+import {
+  listLiveStatement,
+  loadLiveImageStatement,
+  lockLivePresetsStatement,
+  moveSettleStatement,
+  moveShiftStatement,
+  setVisibilityStatement,
+} from "../src/staff-preset-statements.js";
 import type { StatementTag } from "../src/preset-statements.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
@@ -423,6 +431,60 @@ function aPresetToRecord(): PresetToRecord {
     design: KITCHEN_L_DESIGN,
     thumbnail: Uint8Array.of(1, 2, 3),
     thumbnailType: "image/png",
+  };
+}
+
+/** The staff preset store's statements, each built by the function the store sends it from, with values of the shape it
+ *  sends. Named by what each does, so a statement the store gains is a name added here. */
+function staffPresetStatementsUnderProbe(): Readonly<
+  Record<string, RecordedStatement>
+> {
+  const session = {
+    sessionTokenHash: "a".repeat(64),
+    idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+  };
+  const presetId = "0".repeat(21);
+  const ids = [presetId, "1".repeat(21)];
+  const eventId = "2".repeat(21);
+  return {
+    "list of live presets": listLiveStatement(recordedStatement),
+    "image of a live preset": loadLiveImageStatement(
+      recordedStatement,
+      presetId,
+    ),
+    "lock on every live preset": lockLivePresetsStatement(recordedStatement),
+    "visibility change with its audit row": setVisibilityStatement(
+      recordedStatement,
+      {
+        session,
+        presetId,
+        status: "hidden",
+        audit: {
+          eventId,
+          entry: { action: "preset-hidden", detail: { presetId } },
+        },
+      },
+    ),
+    "first pass of a move with its audit row": moveShiftStatement(
+      recordedStatement,
+      {
+        session,
+        expectedOrder: ids,
+        nextOrder: [...ids].reverse(),
+        audit: {
+          eventId,
+          entry: {
+            action: "preset-moved",
+            detail: { presetId, from: 1, to: 2 },
+          },
+        },
+      },
+    ),
+    "second pass of a move": moveSettleStatement(recordedStatement, {
+      session,
+      nextOrder: [...ids].reverse(),
+      eventId,
+    }),
   };
 }
 
@@ -1331,6 +1393,26 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       ).resolves.toBeDefined();
     },
   );
+
+  // The staff preset store sends only the statements of `staff-preset-statements.ts`. Each is planned here as the
+  // application role, by name, so a grant a statement needs and the role lacks (`UPDATE (status, sort_position)` for the
+  // two updates and for `select ... for update`; the six audit columns for the insert) fails its own arm. `explain`
+  // plans and never runs. Like the grant of `0031`, they skip only while the column is absent, and are red on a database
+  // that has it but not the grant.
+  for (const [name, statement] of Object.entries(
+    staffPresetStatementsUnderProbe(),
+  )) {
+    guardedTest(
+      `can have the staff preset store's ${name} planned, once 0031 is applied`,
+      async (context) => {
+        await skipUnlessPresetsHaveSortPosition(context);
+
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      },
+    );
+  }
 
   // M8B Lot 3 wave L3-S1: the runbook's grant proof for migrations `0020` to `0022`. The tables come from the
   // migrations; the grants are the owner's, so these skip with the reason until the tables exist. With a table present

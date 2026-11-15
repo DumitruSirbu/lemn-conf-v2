@@ -1551,6 +1551,12 @@ unattended screen refuses a `GRANT`, and `0031` carries none.
     no statement that would empty the table is ever sent.
   - *The planning test.* **Positive:** `explain` of the repository's record statement, and of the listing statement (which
     names `sort_position`, and so is planned only where the column exists).
+  - *The staff preset store's six planned arms.* **Positive**, each `can have the staff preset store's <name> planned, once
+    0031 is applied`, and each must have **run and passed, not skipped**: `list of live presets`, `image of a live
+    preset`, `lock on every live preset`, `visibility change with its audit row`, `first pass of a move with its audit
+    row`, `second pass of a move`. They plan the store's own statements as the application role, so a grant a statement
+    needs (`UPDATE (status, sort_position)` for the two updates and for `select ... for update`; `INSERT` on the six audit
+    columns) and the role lacks fails its own arm.
 - **Step 8:** `designs` is unchanged. On production, read it with `has_table_privilege`, not by attempting a delete.
 
 **What `0031` does not bound, and what the renumber must therefore do.** The migration is frozen (it is applied to the
@@ -1558,9 +1564,10 @@ test database, and its checksum covers its comments), so these are recorded here
 - The check admits **any positive integer**, up to the column's maximum, not only 1 to 250. A position written by hand
   or restored from an export can be anything.
 - The migration's header describes the two-pass renumber with a fixed offset of 1000. The staff store's renumber (M13
-  W1b) must **scope both passes to the move's own id list**, and take its offset from
-  `coalesce(max(sort_position), 0)` of the table, never from a fixed 1000, or the first pass can collide with a position
-  that is already high.
+  W1b) **scopes both passes to the move's own id list** and takes no offset: the first pass sets the listed rows'
+  `sort_position` to null (the index ignores null; the check admits it) and the second writes 1..n, so a stray position
+  anywhere, up to the column's maximum, is healed by the next move. The index covers every row, so a row outside the
+  list (a deleted one, from M13 W6a) holding a position at most n would still make the second pass raise 23505.
 
 **Placing a preset by hand is not a step.** `sort_position` is written by the staff presets screen (M13). Until it ships
 nothing writes it, every preset reads as unplaced, and Step 1 shows the order it always did, newest first.

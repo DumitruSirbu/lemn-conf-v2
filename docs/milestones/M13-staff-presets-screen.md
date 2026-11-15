@@ -506,6 +506,23 @@ ADR 0169.
 **Reviewer reading (logic, clean-code):** the diff; ADR 0186 d5–d6.
 **Reviewer reading (`configurator-review-security`):** the diff; ADR 0173 P-L3-3, F1, F2, F5; ADR 0146 B3.
 
+**Note, 2026-11-15 (W1b review fix):**
+- **The renumber is null-first**, which supersedes the W1a note's offset from `coalesce(max(sort_position), 0)`. The first
+  pass sets the listed rows' `sort_position` to null (the partial unique index ignores null; the `0031` check admits it)
+  and the second writes 1..n. Why: an offset below n collides row by row on an index that cannot be deferred. With A at
+  1 and B and C unplaced, moving C to 1 shifts to 2, 3, 4 and then writes C=1, A=2 while the row that took 2 has not
+  been rewritten yet. `greatest(max, n)` fixed that and then overflowed `integer` when a stray position sat near its
+  largest value, which failed every move. Null has no sum to overflow, so a stray position anywhere is healed by the
+  next move. The sanctioned contract change: the tests that read a stray near the maximum as "fails closed" now read "a
+  stray position is healed by the next move".
+- **The second pass gates on this transaction's own audit row** (`id = eventId and xmin = pg_current_xact_id()::xid`), so
+  a row another transaction wrote under the same id cannot carry a first pass's verdict.
+- **Carry-forwards.** W2a and W2b route handlers gate on `preset.manage`, and their per-account limiters are **not**
+  covered by `rate-limit.exempt` (ADR 0187 d5). W2c merges the fake store's audit rows into the fake audit store, and
+  ships with W2b. W6a: the fake gains a real live filter; delete starts with the lock in `id` order and runs the same two
+  passes; a deleted row keeps a null position, and a restore must not bring one back (the index covers every row, so a
+  deleted row that held a position at most n would make the second pass raise 23505).
+
 ### 7.3 Staff routes and the audit page
 
 #### W2a — Read routes (Full + security; 6 production files, mini-review named: `proxy.ts` is one path rule)

@@ -53,6 +53,13 @@ is a copy, so a preset's later update or deletion never reaches it.
 deferred, so every renumber runs in two passes inside its batch (each new position +1000, then −1000), both conditional
 on the order match. The 250-row ceiling keeps the two ranges apart.
 
+*Dated note, 2026-11-15 (W1b review) [src].* The renumber is **null-first**, which departs from the "+offset" wording
+above (and from `0031`'s header, whose bytes are frozen): the first pass sets the listed rows' `sort_position` to null,
+which the partial index ignores and the check admits, and the second writes 1..n. An offset cannot be chosen safely: one
+below n collides row by row on an index that cannot be deferred, and one derived from the table's largest position
+overflows `integer` when a stray position sits near it, which fails every move. Null has no sum to overflow, so a stray
+position anywhere is healed by the next move.
+
 **2. Grants, column by column. Each is a runbook step the owner runs, preview first; never through `deploy.yml`.**
 
 | Migration | Grant |
@@ -112,8 +119,8 @@ with no application code between statements.
 - **A move:**
   - locks every live row `order by id`;
   - compares the current order with the client's `expectedOrder` inside the batch;
-  - renumbers by the explicit id list (two passes, decision 1) and inserts the audit row only on a match, under
-    decision 5's gate;
+  - renumbers by the explicit id list (two passes, decision 1; null-first, see its dated note) and inserts the audit
+    row only on a match, under decision 5's gate;
   - zero rows returned means `409 PRESET_ORDER_CHANGED`.
 - **Visibility:** `with changed as (update … where status <> $new and <live predicate> returning …) insert … select
   … from changed`.
@@ -243,6 +250,8 @@ v4's "Cu insulă" sample is not a product shape.
 - **Owner-accepted (O-4):** hide, save and delete reach Step 1 after up to 60 s.
 - **An administrator's own Step 1 kitchen** started from a preset is never bound, so it always shows "Salvează ca
   preset".
+- **The 200-live library bound is enforced at insert, not by the table** [src, W1b review]. Past 250 live rows the list
+  answers too-many and every move answers order-changed, and nothing in the application recovers from it.
 
 ## Decision-record sweep
 

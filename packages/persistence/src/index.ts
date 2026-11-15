@@ -387,6 +387,29 @@ export type {
   HeldDesignNote,
   HeldRequestState,
 } from "./fake-staff-kitchen-actions-store.js";
+export {
+  STAFF_PRESET_LIST_CEILING,
+  StaffPresetStoreError,
+} from "./staff-preset-store.js";
+export type {
+  MovePresetRequest,
+  MovePresetResult,
+  SetPresetVisibilityRequest,
+  SetPresetVisibilityResult,
+  StaffPreset,
+  StaffPresetFailure,
+  StaffPresetListing,
+  StaffPresetOperation,
+  StaffPresetRefusal,
+  StaffPresetStore,
+} from "./staff-preset-store.js";
+export { NeonStaffPresetStore } from "./neon-staff-preset-store.js";
+export { FakeStaffPresetStore } from "./fake-staff-preset-store.js";
+export type {
+  FakeStaffPresetStoreOptions,
+  HeldPresetAuditEvent,
+  HeldStaffPreset,
+} from "./fake-staff-preset-store.js";
 export { runMigrations } from "./migrate.js";
 export type { MigrationRunSummary } from "./migrate.js";
 export {

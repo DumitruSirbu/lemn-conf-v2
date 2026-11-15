@@ -39,7 +39,7 @@ export interface HeldPreset {
 }
 
 /** The largest value of the `integer` column `sort_position`: one past it is the table's 22003, not a position. */
-const POSTGRES_INTEGER_MAX = 2_147_483_647;
+export const POSTGRES_INTEGER_MAX = 2_147_483_647;
 
 /**
  * In-memory `PresetRepository` for tests that need the port's contract without a database. It refuses what the shared

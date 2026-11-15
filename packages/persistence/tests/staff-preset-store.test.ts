@@ -1,0 +1,247 @@
+import { fc } from "@fast-check/vitest";
+import { describe, expect, it } from "vitest";
+
+import { MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS } from "../src/staff-audit-store.js";
+import {
+  STAFF_PRESET_LIST_CEILING,
+  StaffPresetStoreError,
+  judgeVisibilityRequest,
+  orderAfterMove,
+  planMove,
+  visibilityEntryOf,
+} from "../src/staff-preset-store.js";
+import type { MovePresetRequest } from "../src/staff-preset-store.js";
+
+const SESSION = {
+  sessionTokenHash: "a".repeat(64),
+  idleLifetimeSeconds: {
+    client: 2_592_000,
+    operator: 43_200,
+    administrator: 43_200,
+  },
+};
+const idOf = (index: number) => index.toString().padStart(21, "0");
+const ORDER = [idOf(1), idOf(2), idOf(3), idOf(4)];
+
+function aMove(overrides: Partial<MovePresetRequest> = {}): MovePresetRequest {
+  return {
+    session: SESSION,
+    presetId: idOf(3),
+    toPosition: 1,
+    expectedOrder: ORDER,
+    ...overrides,
+  };
+}
+
+function refusalOf(call: () => unknown): unknown {
+  try {
+    call();
+  } catch (failure) {
+    expect(failure).toBeInstanceOf(StaffPresetStoreError);
+    expect(failure).toMatchObject({ failure: "invalid-request" });
+    return (failure as StaffPresetStoreError).refusal;
+  }
+  throw new Error("expected the request to be refused");
+}
+
+describe("orderAfterMove", () => {
+  const anyMove = fc
+    .integer({ min: 1, max: STAFF_PRESET_LIST_CEILING })
+    .chain((size) =>
+      fc.record({
+        size: fc.constant(size),
+        moverIndex: fc.integer({ min: 0, max: size - 1 }),
+        toPosition: fc.integer({ min: 1, max: size }),
+      }),
+    );
+
+  it("is a permutation with the preset at its place and every other preset in its relative order, for any valid move", () => {
+    fc.assert(
+      fc.property(anyMove, ({ size, moverIndex, toPosition }) => {
+        const order = Array.from({ length: size }, (_n, index) => idOf(index));
+        const mover = order[moverIndex] ?? "";
+
+        const after = orderAfterMove(order, mover, toPosition);
+
+        expect([...after].sort()).toEqual([...order].sort());
+        expect(after.indexOf(mover) + 1).toBe(toPosition);
+        expect(after.filter((id) => id !== mover)).toEqual(
+          order.filter((id) => id !== mover),
+        );
+      }),
+    );
+  });
+
+  it("changes nothing for a move to the place the preset already has", () => {
+    expect(orderAfterMove(ORDER, idOf(3), 3)).toEqual(ORDER);
+  });
+
+  it.each([
+    [idOf(1), 4, [idOf(2), idOf(3), idOf(4), idOf(1)]],
+    [idOf(4), 1, [idOf(4), idOf(1), idOf(2), idOf(3)]],
+    [idOf(2), 3, [idOf(1), idOf(3), idOf(2), idOf(4)]],
+  ])("moves %s to place %i", (presetId, toPosition, expected) => {
+    expect(orderAfterMove(ORDER, presetId, toPosition)).toEqual(expected);
+  });
+});
+
+describe("planMove", () => {
+  it("names the places the preset leaves and takes, and the order after", () => {
+    expect(planMove(aMove())).toMatchObject({
+      presetId: idOf(3),
+      from: 3,
+      to: 1,
+      expectedOrder: ORDER,
+      nextOrder: [idOf(3), idOf(1), idOf(2), idOf(4)],
+    });
+  });
+
+  it("holds copies: a later write to the caller's order or session changes nothing it planned", () => {
+    const expectedOrder = [...ORDER];
+    const session = {
+      sessionTokenHash: SESSION.sessionTokenHash,
+      idleLifetimeSeconds: { ...SESSION.idleLifetimeSeconds },
+    };
+
+    const plan = planMove(aMove({ expectedOrder, session }));
+    expectedOrder.reverse();
+    session.idleLifetimeSeconds.operator = 1;
+
+    expect(plan.expectedOrder).toEqual(ORDER);
+    expect(plan.session.idleLifetimeSeconds.operator).toBe(43_200);
+  });
+
+  it("reads the order and the session once, so a getter cannot answer differently after the check", () => {
+    let orderReads = 0;
+    const request = {
+      ...aMove(),
+      get expectedOrder() {
+        orderReads += 1;
+        return orderReads === 1 ? ORDER : [idOf(9)];
+      },
+    };
+
+    const plan = planMove(request);
+
+    expect(plan.expectedOrder).toEqual(ORDER);
+    expect(orderReads).toBe(1);
+  });
+
+  it.each([
+    [
+      "a preset that is not in the order",
+      { presetId: idOf(9) },
+      "PRESET_NOT_IN_ORDER",
+    ],
+    ["an empty order", { expectedOrder: [] }, "PRESET_NOT_IN_ORDER"],
+    ["a place of zero", { toPosition: 0 }, "POSITION_NOT_IN_ORDER"],
+    ["a place past the end", { toPosition: 5 }, "POSITION_NOT_IN_ORDER"],
+    ["a fractional place", { toPosition: 1.5 }, "POSITION_NOT_IN_ORDER"],
+    [
+      "a place that is not a number",
+      { toPosition: "1" as unknown as number },
+      "POSITION_NOT_IN_ORDER",
+    ],
+    [
+      "an id twice",
+      { expectedOrder: [...ORDER, idOf(1)] },
+      "ORDER_NOT_WELL_FORMED",
+    ],
+    [
+      "a malformed id in the order",
+      { expectedOrder: [...ORDER, "short"] },
+      "ORDER_NOT_WELL_FORMED",
+    ],
+    [
+      "an order that is not a list",
+      { expectedOrder: "abc" as unknown as string[] },
+      "ORDER_NOT_WELL_FORMED",
+    ],
+    ["a malformed preset id", { presetId: "x" }, "PRESET_ID_NOT_WELL_FORMED"],
+  ])("refuses %s", (_name, overrides, refusal) => {
+    expect(refusalOf(() => planMove(aMove(overrides)))).toBe(refusal);
+  });
+
+  it("refuses an order one longer than the ceiling, and accepts one of exactly the ceiling", () => {
+    const ids = Array.from({ length: STAFF_PRESET_LIST_CEILING + 1 }, (_n, i) =>
+      idOf(i),
+    );
+
+    expect(
+      refusalOf(() =>
+        planMove(aMove({ presetId: ids[0] ?? "", expectedOrder: ids })),
+      ),
+    ).toBe("ORDER_TOO_LONG");
+    expect(
+      planMove(
+        aMove({ presetId: ids[0] ?? "", expectedOrder: ids.slice(0, -1) }),
+      ).nextOrder,
+    ).toHaveLength(STAFF_PRESET_LIST_CEILING);
+  });
+
+  it.each([
+    [
+      "a hash that is not 64 hexadecimal characters",
+      { ...SESSION, sessionTokenHash: "nope" },
+    ],
+    [
+      "an idle lifetime of zero",
+      {
+        ...SESSION,
+        idleLifetimeSeconds: { ...SESSION.idleLifetimeSeconds, operator: 0 },
+      },
+    ],
+    [
+      "a role without an idle lifetime",
+      { ...SESSION, idleLifetimeSeconds: { client: 1, operator: 1 } },
+    ],
+    [
+      "an idle lifetime past the longest the audit store bounds",
+      {
+        ...SESSION,
+        idleLifetimeSeconds: {
+          ...SESSION.idleLifetimeSeconds,
+          administrator: MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS + 1,
+        },
+      },
+    ],
+  ])("refuses a session with %s", (_name, session) => {
+    expect(
+      refusalOf(() => planMove(aMove({ session: session as never }))),
+    ).toBe("SESSION_NOT_WELL_FORMED");
+  });
+});
+
+describe("judgeVisibilityRequest and visibilityEntryOf", () => {
+  it("names a hide and a show by their own audit action, with the preset in the detail", () => {
+    expect(visibilityEntryOf(idOf(1), "hidden")).toEqual({
+      action: "preset-hidden",
+      detail: { presetId: idOf(1) },
+    });
+    expect(visibilityEntryOf(idOf(1), "published")).toEqual({
+      action: "preset-shown",
+      detail: { presetId: idOf(1) },
+    });
+  });
+
+  it("refuses a status outside the two a preset can have, and a malformed id", () => {
+    expect(
+      refusalOf(() =>
+        judgeVisibilityRequest({
+          session: SESSION,
+          presetId: idOf(1),
+          status: "deleted" as never,
+        }),
+      ),
+    ).toBe("STATUS_NOT_LISTED");
+    expect(
+      refusalOf(() =>
+        judgeVisibilityRequest({
+          session: SESSION,
+          presetId: "x",
+          status: "hidden",
+        }),
+      ),
+    ).toBe("PRESET_ID_NOT_WELL_FORMED");
+  });
+});
