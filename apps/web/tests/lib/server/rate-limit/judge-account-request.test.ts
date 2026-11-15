@@ -31,7 +31,6 @@ import {
   STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY,
   STAFF_KITCHEN_OPEN_BY_ACCOUNT_POLICY,
   STAFF_KITCHENS_LIST_BY_ACCOUNT_POLICY,
-  STAFF_NOTE_BY_ACCOUNT_POLICY,
   STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
   STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY,
   STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY,
@@ -39,9 +38,6 @@ import {
   STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
   STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
   STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-  STAFF_STATUS_BY_ACCOUNT_POLICY,
-  STAFF_SEEN_BY_ACCOUNT_POLICY,
-  STAFF_UNHIDE_BY_ACCOUNT_POLICY,
   type LimitPolicy,
 } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
@@ -284,22 +280,6 @@ describe("the subject stage: an address's or an account's own buckets", () => {
         [STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY],
       ],
       [
-        { purpose: "staff-note", headers: HEADERS, accountId: ACCOUNT_ID },
-        [STAFF_NOTE_BY_ACCOUNT_POLICY],
-      ],
-      [
-        { purpose: "staff-status", headers: HEADERS, accountId: ACCOUNT_ID },
-        [STAFF_STATUS_BY_ACCOUNT_POLICY],
-      ],
-      [
-        { purpose: "staff-unhide", headers: HEADERS, accountId: ACCOUNT_ID },
-        [STAFF_UNHIDE_BY_ACCOUNT_POLICY],
-      ],
-      [
-        { purpose: "staff-seen", headers: HEADERS, accountId: ACCOUNT_ID },
-        [STAFF_SEEN_BY_ACCOUNT_POLICY],
-      ],
-      [
         {
           purpose: "staff-prices-read",
           headers: HEADERS,
@@ -464,6 +444,10 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       "",
       undefined,
       "kitchen-list",
+      "staff-note",
+      "staff-status",
+      "staff-unhide",
+      "staff-seen",
     ]) {
       const judgement = await judgeAccountSubject({
         purpose: purpose as never,
@@ -557,10 +541,6 @@ describe("what a judgement writes down", () => {
     ["staff-kitchens-list", "staff-kitchens"],
     ["staff-kitchen-open", "staff-kitchen"],
     ["staff-audit-page", "staff-audit"],
-    ["staff-note", "staff-note"],
-    ["staff-status", "staff-status"],
-    ["staff-unhide", "staff-unhide"],
-    ["staff-seen", "staff-seen"],
     ["staff-prices-read", "staff-prices"],
     ["staff-price-draft", "staff-price-draft"],
     ["staff-price-usage", "staff-price-usage"],
@@ -583,10 +563,6 @@ describe("what a judgement writes down", () => {
         "staff-kitchens-list": STAFF_KITCHENS_LIST_BY_ACCOUNT_POLICY,
         "staff-kitchen-open": STAFF_KITCHEN_OPEN_BY_ACCOUNT_POLICY,
         "staff-audit-page": STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY,
-        "staff-note": STAFF_NOTE_BY_ACCOUNT_POLICY,
-        "staff-status": STAFF_STATUS_BY_ACCOUNT_POLICY,
-        "staff-unhide": STAFF_UNHIDE_BY_ACCOUNT_POLICY,
-        "staff-seen": STAFF_SEEN_BY_ACCOUNT_POLICY,
         "staff-prices-read": STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
         "staff-price-draft": STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
         "staff-price-usage": STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,

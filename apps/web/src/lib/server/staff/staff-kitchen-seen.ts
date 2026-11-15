@@ -12,12 +12,8 @@ import {
   reportAccountEvent,
   type AccountEvent,
 } from "@/lib/server/account/account-log";
-import { answerOfJudgement } from "@/lib/server/account/account-responses";
-import type { SignedInSession } from "@/lib/server/account/current-session";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
-import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
-import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { judgeDisplayedRevision } from "@/lib/server/staff/displayed-revision";
 import { getKitchenChangeStore } from "@/lib/server/staff/kitchen-change-store-instance";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
@@ -42,7 +38,6 @@ const SEEN_BODY_MEMBERS = ["displayedRevision"] as const;
 
 export interface StaffSeenRequest {
   readonly cookies: SessionCookieReader;
-  readonly headers: HeaderReader;
   /** The URL segment as it arrived: its shape is judged here. */
   readonly designId: string;
   /** The body's text, already read to its bound by the route. */
@@ -52,7 +47,7 @@ export interface StaffSeenRequest {
 export async function markKitchenSeenAsStaff(
   request: StaffSeenRequest,
 ): Promise<NextResponse> {
-  const { cookies, headers, designId, bodyText } = request;
+  const { cookies, designId, bodyText } = request;
   const admission = await admitStaff({
     cookies,
     event: STAFF_SEEN_EVENT,
@@ -62,8 +57,6 @@ export async function markKitchenSeenAsStaff(
   if (!isDesignId(designId)) return refused(designNotFoundResponse(designId));
   const judged = judgedDisplayedRevision(bodyText);
   if (judged.kind === "refused") return refused(judged.response);
-  const limited = await refusalOfSeenLimit(admission.session, headers);
-  if (limited !== undefined) return limited;
   const result = await getKitchenChangeStore().markSeen({
     designId,
     displayedRevision: judged.value,
@@ -84,21 +77,6 @@ function judgedDisplayedRevision(bodyText: string): Judged<DesignRevision> {
     kind: "refused",
     response: staffSeenInvalidResponse(judgement.code),
   };
-}
-
-/** One mark counted in the account's own bucket, once, before the store is asked; a bucket that cannot be counted is
- *  `503` and writes nothing (ADR 0156). */
-async function refusalOfSeenLimit(
-  session: SignedInSession,
-  headers: HeaderReader,
-): Promise<NextResponse | undefined> {
-  return answerOfJudgement(
-    await judgeAccountSubject({
-      purpose: "staff-seen",
-      headers,
-      accountId: session.accountId,
-    }),
-  );
 }
 
 function answerOfSeen(

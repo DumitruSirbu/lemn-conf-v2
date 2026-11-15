@@ -23,15 +23,9 @@ import {
   reportAccountEvent,
   type AccountEvent,
 } from "@/lib/server/account/account-log";
-import {
-  answerOfJudgement,
-  unauthenticatedResponse,
-} from "@/lib/server/account/account-responses";
-import type { SignedInSession } from "@/lib/server/account/current-session";
+import { unauthenticatedResponse } from "@/lib/server/account/account-responses";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
-import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
-import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
 import { admitStaff } from "@/lib/server/staff/staff-admission";
 import {
@@ -50,11 +44,10 @@ import {
 
 // What a staff member writes on a client's kitchen (ADR 0173). The route has checked the origin, the media type and the
 // body's size. From there the order is the same for every write: the session, the capability the write names, the id's
-// shape, the body's members, the account's own bucket (which **fails closed**), and only then the store, which commits
-// the change and its audit row together or neither. A live session is not an authorised one, so the capability is
-// checked before any store method: a client's session reaches no store and leaves no row. Everything here runs inside
-// the route's `answerUnavailableOnFailure`, so anything thrown that this file does not map is a `503` that carries no
-// cause, no note text and no kitchen data.
+// shape and the body's members, and only then the store, which commits the change and its audit row together or
+// neither. A live session is not an authorised one, so the capability is checked before any store method: a client's
+// session reaches no store and leaves no row. Everything here runs inside the route's `answerUnavailableOnFailure`, so
+// anything thrown that this file does not map is a `503` that carries no cause, no note text and no kitchen data.
 
 /** The log event of each write, defined once: the routes name their failure wrapper by it too. */
 export const STAFF_WRITE_EVENTS = {
@@ -68,7 +61,6 @@ type StaffWriteEvent =
 
 interface StaffActionRequest {
   readonly cookies: SessionCookieReader;
-  readonly headers: HeaderReader;
   /** The URL segment as it arrived: its shape is judged here. */
   readonly designId: string;
 }
@@ -187,7 +179,7 @@ async function runStaffWrite<Input, Result>(
   if (admission.kind === "refused") return admission.response;
   if (!isDesignId(designId)) return notFound(event, designId);
   try {
-    return await performWrite(write, request, admission.session, bodyText);
+    return await performWrite(write, request, bodyText);
   } catch (failure) {
     return answerOfStoreFailure(write, failure);
   }
@@ -195,14 +187,11 @@ async function runStaffWrite<Input, Result>(
 
 async function performWrite<Input, Result>(
   write: StaffWrite<Input, Result>,
-  { cookies, headers, designId }: StaffActionRequest,
-  session: SignedInSession,
+  { cookies, designId }: StaffActionRequest,
   bodyText: string,
 ): Promise<NextResponse> {
   const judged = write.judge(bodyText);
   if (judged.kind === "refused") return refusal(write.event, judged.response);
-  const limited = await refusalOfWriteLimit(write.event, session, headers);
-  if (limited !== undefined) return limited;
   const target = { session: actingSessionOf(cookies), designId };
   const result = await write.call(
     getStaffKitchenActionsStore(),
@@ -247,26 +236,6 @@ function refusedInput(issue: StaffWriteIssue): Judged<never> {
 
 function refusedInputs(issues: readonly StaffWriteIssue[]): Judged<never> {
   return { kind: "refused", response: staffInvalidInputResponse(issues) };
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The limiter and the store
-
-/** One write counted in the account's own bucket, once, before the store is asked. The bucket is the account's, so the
- *  network and the session that asked do not matter, and a bucket that cannot be counted is `503` and writes nothing:
- *  a write fails closed (ADR 0156). */
-async function refusalOfWriteLimit(
-  purpose: StaffWriteEvent,
-  session: SignedInSession,
-  headers: HeaderReader,
-): Promise<NextResponse | undefined> {
-  return answerOfJudgement(
-    await judgeAccountSubject({
-      purpose,
-      headers,
-      accountId: session.accountId,
-    }),
-  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

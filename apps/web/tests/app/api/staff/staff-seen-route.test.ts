@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { designNotFoundResponse } from "@/lib/server/design-errors";
-import { STAFF_SEEN_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -9,7 +8,6 @@ import {
   aDesignId,
   captureConsole,
   cookieOfValue,
-  expectAWaitWithinTheWindowOf,
   freshAccountWorld,
   jsonOf,
   limiterLedger,
@@ -22,6 +20,7 @@ import {
   seenRequest,
   type SeenWorld,
 } from "../../../support/staff-seen-world";
+import { MANY_WRITES } from "../../../support/staff-write-routes";
 import { signedInAs, type StaffCaller } from "../../../support/staff-world";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
@@ -435,56 +434,20 @@ describe("a mark fails closed", () => {
     expect(console_.everything()).not.toContain(DRIVER_FAILURE_MARKER);
     expect(seen.ledger.heldEvents()).toEqual([]);
   });
-
-  it("is 503 without asking the store when the account's bucket cannot be counted", async () => {
-    const { designId } = plantSeenKitchen();
-    limiterLedger.unavailable.add(STAFF_SEEN_BY_ACCOUNT_POLICY.name);
-
-    const answer = await mark(designId, "5", await operatorCookie());
-
-    expect(answer.status).toBe(503);
-    nothingWasWritten();
-  });
 });
 
-describe("the account's bucket", () => {
-  it("is 600 an hour, counted in its own policy", () => {
-    expect([
-      STAFF_SEEN_BY_ACCOUNT_POLICY.name,
-      STAFF_SEEN_BY_ACCOUNT_POLICY.figure,
-      STAFF_SEEN_BY_ACCOUNT_POLICY.window,
-    ]).toEqual([
-      "staff-seen-by-account-per-60-utc-minutes",
-      600,
-      { kind: "utc-minutes", minutes: 60 },
-    ]);
-  });
-
-  it("refuses with 429 and a wait within the window above the figure, without asking the store", async () => {
-    const { designId } = plantSeenKitchen();
-    limiterLedger.refusing.set(STAFF_SEEN_BY_ACCOUNT_POLICY.name, 1);
-
-    const answer = await mark(designId, "5", await operatorCookie());
-
-    expect(answer.status).toBe(429);
-    expectAWaitWithinTheWindowOf(answer, STAFF_SEEN_BY_ACCOUNT_POLICY.name);
-    nothingWasWritten();
-  });
-
-  it("counts a valid mark once in its own bucket, and a malformed revision not at all", async () => {
+describe("no bucket counts a mark", () => {
+  it("never answers 429, counts nothing, and writes a row for every mark however many are made", async () => {
     const { designId } = plantSeenKitchen();
     const cookie = await operatorCookie();
-    await mark(designId, "05", cookie);
-    expect(limiterLedger.counted).not.toContain(
-      STAFF_SEEN_BY_ACCOUNT_POLICY.name,
-    );
+    const answers: number[] = [];
 
-    await mark(designId, "5", cookie);
+    for (let asked = 0; asked < MANY_WRITES; asked += 1) {
+      answers.push((await mark(designId, "5", cookie)).status);
+    }
 
-    expect(
-      limiterLedger.counted.filter(
-        (name) => name === STAFF_SEEN_BY_ACCOUNT_POLICY.name,
-      ),
-    ).toHaveLength(1);
+    expect(answers.every((status) => status === 200)).toBe(true);
+    expect(limiterLedger.counted).toEqual([]);
+    expect(seen.ledger.heldEvents()).toHaveLength(MANY_WRITES);
   });
 });

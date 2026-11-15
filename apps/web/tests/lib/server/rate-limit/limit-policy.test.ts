@@ -21,6 +21,7 @@ import {
   isE2eTwin,
   isOwnPolicy,
   MINT_POLICY_NAME,
+  NO_POLICY,
   READ_POLICY,
   READS_PER_BLOCK_FIGURE,
   SAVE_BY_BLOCK_POLICY,
@@ -79,10 +80,6 @@ const PURPOSE_RECORD: Record<PolicyPurpose, true> = {
   "staff-kitchens-list-by-account": true,
   "staff-kitchen-open-by-account": true,
   "staff-audit-page-by-account": true,
-  "staff-note-by-account": true,
-  "staff-status-by-account": true,
-  "staff-unhide-by-account": true,
-  "staff-seen-by-account": true,
   "staff-prices-read-by-account": true,
   "staff-price-draft-by-account": true,
   "staff-price-usage-by-account": true,
@@ -264,6 +261,24 @@ describe("the policies of saves, shares and reads as data", () => {
     // a floor, so that a derivation which found nothing cannot pass for a structure
     expect(EVERY_PURPOSE.length).toBeGreaterThanOrEqual(30);
     expect(twins.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it("has no bucket for the removed staff writes: a note, a status save, an unhide and a seen mark are never counted", () => {
+    const removed = ["note", "status", "unhide", "seen"].map(
+      (write) => `staff-${write}-by-account`,
+    );
+    const policyNames = ALL_LIMIT_POLICIES.map((policy) => policy.name);
+
+    for (const purpose of removed) {
+      expect(EVERY_PURPOSE, purpose).not.toContain(purpose);
+      expect(choosePolicy({}, purpose as PolicyPurpose), purpose).toEqual(
+        NO_POLICY,
+      );
+      expect(
+        policyNames.filter((name) => name.startsWith(`${purpose}-`)),
+        purpose,
+      ).toEqual([]);
+    }
   });
 
   it("lists every policy the module exports, and exports every policy it lists", () => {

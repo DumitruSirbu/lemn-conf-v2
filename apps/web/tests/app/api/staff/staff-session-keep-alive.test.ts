@@ -187,23 +187,6 @@ describe.each(ROUTES)("$title", (route) => {
     expect(touches()).toBe(1);
   });
 
-  it("marks the session seen when its bucket refuses the request", async () => {
-    const { session } = await signedInOperator();
-    const id = route.plantKitchenId();
-    for (const name of [
-      "staff-kitchens-list-by-account-per-60-utc-minutes",
-      "staff-kitchen-open-by-account-per-60-utc-minutes",
-      "staff-note-by-account-per-60-utc-minutes",
-    ]) {
-      limiterLedger.refusing.set(name, 1);
-    }
-
-    const answer = await route.ask(id, { cookie: session.cookie });
-
-    expect(answer.status).toBe(429);
-    expect(touches()).toBe(1);
-  });
-
   it("marks no session seen for a request refused before admission", async () => {
     const client = await signedInAs({ role: "client" });
     const id = route.plantKitchenId();
@@ -237,6 +220,24 @@ describe.each(ROUTES)("$title", (route) => {
     expect(answer.status).toBeLessThan(300);
     expect(await answer.clone().text()).not.toContain(DRIVER_FAILURE_MARKER);
     expect(console_.everything()).not.toContain(DRIVER_FAILURE_MARKER);
+  });
+});
+
+describe.each([LIST_ROUTE, ONE_ROUTE])("$title", (route) => {
+  it("marks the session seen when its bucket refuses the request", async () => {
+    const { session } = await signedInOperator();
+    const id = route.plantKitchenId();
+    for (const name of [
+      "staff-kitchens-list-by-account-per-60-utc-minutes",
+      "staff-kitchen-open-by-account-per-60-utc-minutes",
+    ]) {
+      limiterLedger.refusing.set(name, 1);
+    }
+
+    const answer = await route.ask(id, { cookie: session.cookie });
+
+    expect(answer.status).toBe(429);
+    expect(touches()).toBe(1);
   });
 });
 

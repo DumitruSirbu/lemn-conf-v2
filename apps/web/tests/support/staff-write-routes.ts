@@ -3,13 +3,8 @@ import { NextRequest } from "next/server";
 
 import { POST as NOTES } from "@/app/api/staff/kitchens/[id]/notes/route";
 import { PUT as STATUS } from "@/app/api/staff/kitchens/[id]/status/route";
+import { POST as SEEN } from "@/app/api/staff/kitchens/[id]/seen/route";
 import { POST as UNHIDE } from "@/app/api/staff/kitchens/[id]/unhide/route";
-import {
-  STAFF_NOTE_BY_ACCOUNT_POLICY,
-  STAFF_STATUS_BY_ACCOUNT_POLICY,
-  STAFF_UNHIDE_BY_ACCOUNT_POLICY,
-  type LimitPolicy,
-} from "@/lib/server/rate-limit/limit-policy";
 
 import { ORIGIN } from "./account-world";
 import {
@@ -18,10 +13,15 @@ import {
   statusRequest,
   unhideRequest,
 } from "./staff-actions-world";
+import { plantSeenKitchen, seenRequest } from "./staff-seen-world";
 
-// The three staff write routes as one table for their tests: what each is called, which capability and bucket it
-// names, what a request that succeeds looks like and which kitchen it needs. A test file that uses it mocks the session
-// store and the staff actions store instance.
+// The staff write routes as one table for their tests: what each is called, which capability it names, what a request
+// that succeeds looks like and which kitchen it needs. A test file that uses it mocks the session store and the staff
+// actions store instance. `SEEN_ROUTE` is kept out of `WRITE_ROUTES` because its writes go to the kitchen change store:
+// a test that asks it also mocks that instance and calls `freshSeenWorld()`.
+
+/** A burst of writes in one window. No route counts them, so none is refused however many are made. */
+export const MANY_WRITES = 130;
 
 export type WriteRouteName = "notes" | "status" | "unhide";
 export type WriteEvent = "staff-note" | "staff-status" | "staff-unhide";
@@ -44,12 +44,14 @@ export interface RawAskInit {
   readonly network?: string | null;
 }
 
-export interface WriteRoute {
-  readonly name: WriteRouteName;
-  readonly event: WriteEvent;
+export interface WriteRoute<
+  Name extends string = WriteRouteName,
+  Event extends string = WriteEvent,
+> {
+  readonly name: Name;
+  readonly event: Event;
   readonly method: "POST" | "PUT";
   readonly capability: Capability;
-  readonly policy: LimitPolicy;
   readonly takesBody: boolean;
   readonly success: 200 | 201 | 204;
   readonly validBody: Readonly<Record<string, unknown>> | undefined;
@@ -66,7 +68,7 @@ type RouteHandler = (
 
 function rawRequestFor(
   method: string,
-  name: WriteRouteName,
+  name: string,
   id: string,
   { cookie, body, contentType, network = "192.0.2.10" }: RawAskInit,
 ): NextRequest {
@@ -81,12 +83,12 @@ function rawRequestFor(
   );
 }
 
-function routeOf(
-  definition: Omit<WriteRoute, "ask" | "askRaw"> & {
+function routeOf<Name extends string, Event extends string>(
+  definition: Omit<WriteRoute<Name, Event>, "ask" | "askRaw"> & {
     readonly handler: RouteHandler;
     readonly build: typeof noteRequest;
   },
-): WriteRoute {
+): WriteRoute<Name, Event> {
   const { handler, build, ...fields } = definition;
   const context = (id: string) => ({ params: Promise.resolve({ id }) });
   return {
@@ -108,7 +110,6 @@ export const NOTES_ROUTE = routeOf({
   event: "staff-note",
   method: "POST",
   capability: "note.write",
-  policy: STAFF_NOTE_BY_ACCOUNT_POLICY,
   takesBody: true,
   success: 201,
   validBody: { text: "A note" },
@@ -122,7 +123,6 @@ export const STATUS_ROUTE = routeOf({
   event: "staff-status",
   method: "PUT",
   capability: "contact.update-status",
-  policy: STAFF_STATUS_BY_ACCOUNT_POLICY,
   takesBody: true,
   success: 200,
   validBody: { status: "contacted", from: "new" },
@@ -136,13 +136,25 @@ export const UNHIDE_ROUTE = routeOf({
   event: "staff-unhide",
   method: "POST",
   capability: "design.unhide",
-  policy: STAFF_UNHIDE_BY_ACCOUNT_POLICY,
   takesBody: false,
   success: 204,
   validBody: undefined,
   plantReady: () => plantActionKitchen({ isHidden: true }).id,
   handler: UNHIDE,
   build: unhideRequest,
+});
+
+export const SEEN_ROUTE = routeOf({
+  name: "seen",
+  event: "staff-seen",
+  method: "POST",
+  capability: "contact.read",
+  takesBody: true,
+  success: 200,
+  validBody: { displayedRevision: "5" },
+  plantReady: () => plantSeenKitchen().designId,
+  handler: SEEN,
+  build: seenRequest,
 });
 
 export const WRITE_ROUTES: readonly WriteRoute[] = [

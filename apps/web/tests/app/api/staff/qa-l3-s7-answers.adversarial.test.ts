@@ -9,7 +9,6 @@ import {
   captureConsole,
   freshAccountWorld,
   jsonOf,
-  limiterLedger,
   type AccountWorld,
 } from "../../../support/account-world";
 import {
@@ -182,26 +181,6 @@ const SCENARIOS: readonly Scenario[] = [
     run: async (route) => {
       const { session } = await signedInOperator();
       return askWith(route, UNKNOWN_ID, { cookie: session.cookie });
-    },
-  },
-  {
-    title: "a bucket that is full",
-    status: 429,
-    line: { outcome: "limited", hasPolicy: true },
-    run: async (route) => {
-      const { session } = await signedInOperator();
-      limiterLedger.refusing.set(route.policy.name, 1);
-      return askWith(route, route.plantReady(), { cookie: session.cookie });
-    },
-  },
-  {
-    title: "a bucket that cannot be counted",
-    status: 503,
-    line: UNAVAILABLE,
-    run: async (route) => {
-      const { session } = await signedInOperator();
-      limiterLedger.unavailable.add(route.policy.name);
-      return askWith(route, route.plantReady(), { cookie: session.cookie });
     },
   },
   {
@@ -718,7 +697,6 @@ describe("a session store that fails", () => {
       expect(answer.status).toBe(503);
       expect(await jsonOf(answer)).toEqual({ status: "unavailable" });
       expect(actions.calls).toEqual([]);
-      expect(limiterLedger.counted).toEqual([]);
     },
   );
 

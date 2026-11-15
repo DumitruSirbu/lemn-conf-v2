@@ -213,21 +213,6 @@ export const STAFF_KITCHEN_OPEN_PER_ACCOUNT_HOUR_FIGURE = 600;
  */
 export const STAFF_AUDIT_PAGE_PER_ACCOUNT_HOUR_FIGURE = 300;
 /**
- * PROVISIONAL: how many writes one staff account may make on the clients' kitchens. Notes and status saves are counted
- * by the clock hour, 120 each. Unhides are counted by the UTC day, 60, not the Chisinau day: a refusal can tell a wait
- * of up to about 24 hours, and the classifier's clock-time wording covers it. A request that cannot be counted is
- * refused, as every account write is (ADR 0156). The owner's answer changes these constants and no code; see ADR 0173.
- */
-export const STAFF_NOTE_PER_ACCOUNT_HOUR_FIGURE = 120;
-export const STAFF_STATUS_PER_ACCOUNT_HOUR_FIGURE = 120;
-export const STAFF_UNHIDE_PER_ACCOUNT_DAY_FIGURE = 60;
-/**
- * PROVISIONAL: how many seen marks one staff account may write in an hour. A page marks one kitchen seen each time it
- * opens, so the figure equals the opening bucket's (600), and like every account write it **fails closed**. The owner's
- * answer changes this constant and no code; see ADR 0178 A-12.
- */
-export const STAFF_SEEN_PER_ACCOUNT_HOUR_FIGURE = 600;
-/**
  * PROVISIONAL: how many times one administrator may read the price dashboard's state in an hour, and how many draft
  * writes (a change, a revert, a bulk action) the same account may make. Each read is audited and serves the whole active
  * book, so it **fails closed** like the audit page; 300 matches it. A person editing prices makes a write per field, so
@@ -575,31 +560,6 @@ export const STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
-export const STAFF_NOTE_BY_ACCOUNT_POLICY = policyOf("staff-note-by-account", {
-  figure: STAFF_NOTE_PER_ACCOUNT_HOUR_FIGURE,
-  window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-});
-
-export const STAFF_STATUS_BY_ACCOUNT_POLICY = policyOf(
-  "staff-status-by-account",
-  {
-    figure: STAFF_STATUS_PER_ACCOUNT_HOUR_FIGURE,
-    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-  },
-);
-
-export const STAFF_UNHIDE_BY_ACCOUNT_POLICY = policyOf(
-  "staff-unhide-by-account",
-  {
-    figure: STAFF_UNHIDE_PER_ACCOUNT_DAY_FIGURE,
-    window: utcMinutes(ACCOUNT_DAY_MINUTES),
-  },
-);
-
-export const STAFF_SEEN_BY_ACCOUNT_POLICY = policyOf("staff-seen-by-account", {
-  figure: STAFF_SEEN_PER_ACCOUNT_HOUR_FIGURE,
-  window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-});
 export const STAFF_PRICES_READ_BY_ACCOUNT_POLICY = policyOf(
   "staff-prices-read-by-account",
   {
@@ -728,10 +688,6 @@ export type PolicyPurpose =
   | "staff-kitchens-list-by-account"
   | "staff-kitchen-open-by-account"
   | "staff-audit-page-by-account"
-  | "staff-note-by-account"
-  | "staff-status-by-account"
-  | "staff-unhide-by-account"
-  | "staff-seen-by-account"
   | "staff-prices-read-by-account"
   | "staff-price-draft-by-account"
   | "staff-price-usage-by-account"
@@ -852,10 +808,6 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   "staff-audit-page-by-account": sameInProduction(
     STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY,
   ),
-  "staff-note-by-account": sameInProduction(STAFF_NOTE_BY_ACCOUNT_POLICY),
-  "staff-status-by-account": sameInProduction(STAFF_STATUS_BY_ACCOUNT_POLICY),
-  "staff-unhide-by-account": sameInProduction(STAFF_UNHIDE_BY_ACCOUNT_POLICY),
-  "staff-seen-by-account": sameInProduction(STAFF_SEEN_BY_ACCOUNT_POLICY),
   "staff-prices-read-by-account": sameInProduction(
     STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
   ),

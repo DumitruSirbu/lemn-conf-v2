@@ -33,7 +33,6 @@ export async function PUT(
   return answerUnavailableOnFailure(STAFF_WRITE_EVENTS.status, () =>
     setStatusAsStaff({
       cookies: request.cookies,
-      headers: request.headers,
       designId: id,
       bodyText: body.text,
     }),
