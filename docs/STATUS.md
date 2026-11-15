@@ -11,6 +11,17 @@ Nothing here was re-run by the scribe; no test counts are restated.
 
 ## 1. Current position
 
+**PUSH HOLD — M13 (branch `claude/presets-admin-panel-54e212`), 2026-11-16 [coordinator].** Before this branch is
+pushed to a deployment that reaches a database, the owner applies on **preview** — and before the merge, on
+**production** — migrations `0031`, `0032`, `0033` and their grants, each by its runbook section
+(`docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md`), then runs the privilege test as
+`app_designs`. Without them: Step 1's preset listing answers 503 for customers (it reads `sort_position` and
+`content_revision`), every preset save fails, the nightly preset backup fails, and the staff audit page fails (it reads
+`presets.finish`). The runbook-only `DELETE` grant follows W6a. Nothing of M13 is pushed. The shared test database's
+migration ledger is damaged ({1, 31}) — an owner repair (BACKLOG 69 class); live suites ran only with the migration
+runner stubbed.
+
+
 - Branch: `fix/empty-space-fill-and-preset-save`; HEAD `dd40bf16` [coordinator's `git log`, 2026-10-17].
 - Committed on it, per that `git log` (M8C, plan [`M8C-generation-fill-and-preset-authoring.md`](milestones/M8C-generation-fill-and-preset-authoring.md)):
   - wave F0 (docs): `d91b7063`

@@ -754,6 +754,9 @@ before W2c's code is deployed, or every audit page read fails.
 
 #### W5b — The revision travels (Full; 6 production files, mini-review named)
 
+**Release order:** the public listing, the save, the staff list and the nightly export name `content_revision`/`finish`,
+so `0032` and both of its grants are applied on a database before this code is deployed there (STATUS push hold).
+
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
 | 1 | The listing reads `content_revision`; the image URL gains `?v=` | PUB `preset-statements.ts`, `preset-repository.ts`, `fake-preset-repository.ts`; `apps/web/src/lib/server/preset/preset-summary.ts` | `preset-summary.ts:38-48` |
