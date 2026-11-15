@@ -92,8 +92,11 @@ an account credential exists only for a holder of `design.read.own` / `design.ed
 *Dated note, 2026-11-15 (W7c, coordinator's ruling) [src].* `POST /api/designs/{id}/preset` reads the session
 (`mayAuthorPresets`, retrying `findLive`) before its save limiter, and its caller, an administrator, is exempt. The
 route still asks through the one shared, cross-site-guarded helper (`limits-unless-exempt.ts`) rather than reuse that
-read: one helper for every route outweighs one indexed lookup, which is bounded to a `preset.create` holder who passed
-the gate and stays under the kept creation cap (100 a day). This departs from "read once" on that route by choice.
+read: one helper for every route outweighs one indexed lookup, reached only by a `preset.create` holder (today the
+administrator) who passed the gate. This departs from "read once" on that route by choice. *Corrected 2026-11-15
+(W7c security review):* the kept creation cap bounds only stored rows; refusals before it (a stale revision, a refused
+candidate, an oversized design, an invalid body) never spend it, so such a loop is bounded by nothing - see the
+residual on customer paths below.
 
 It answers "exempt" only when **all** of these hold:
 - a live session;
@@ -165,6 +168,13 @@ member's own work on rows that are already audited. None guards a quota that cus
   longer applies to staff, and revoked links are kept by design (migration `0006`), so looping issue/revoke on a design
   that session holds a credential for grows `design_share_links` (Neon storage, backup chain) and churns that design's
   row lock. No other account's links are reachable. Pruning old revoked rows is a later owner call.
+- **Public preset reads are unlimited for a staff session** [W7c security review]. `GET /api/presets` and
+  `GET /api/presets/{id}/image` skip their limiter for exempt sessions (owner T-1), so decision 5's staff image (6,000/h)
+  and list (300/h) caps bound only the staff routes - i.e. only hidden presets. A stolen staff session or runaway
+  script can loop the public image route (up to 512 KiB per read, a changing query defeats the 60 s cache) for
+  unbounded egress and database load shared with customers. Likewise a loop of pre-cap refusals on
+  `POST /api/designs/{id}/preset` costs a session read, an exemption lookup and a stored-design load each time. Named,
+  not mitigated; limiting public preset reads for staff again would be an owner call.
 - **The exemption's session read runs on every request that carries a well-formed session cookie** [sec F6]. That
   includes forged and refused cookies, and reads as well as writes. The shape check (`session-cookie.ts:22`) filters
   malformed values, not attackers. Each such request costs one indexed lookup within the deadline. If the driver does
