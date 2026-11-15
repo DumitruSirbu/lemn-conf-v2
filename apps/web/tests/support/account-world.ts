@@ -247,9 +247,15 @@ export const limiterLedger = {
   /** Policies whose bucket the store answers with a count past the figure, so the limiter refuses. The value is not
    *  used: the wait is the real window's. */
   refusing: new Map<string, number>(),
+  /** Policies whose every bucket the store counts as already holding this many hits, so the figure is reached in a
+   *  few requests, not thousands. It is per policy, not per account: a test of two accounts counts for real. */
+  preloaded: new Map<string, number>(),
   /** Policies whose bucket the store cannot count, so the limiter cannot judge. */
   unavailable: new Set<string>(),
   subjects: [...NETWORK_SUBJECTS] as KnownSubject[],
+  preload(policyName: string, hits: number): void {
+    this.preloaded.set(policyName, hits);
+  },
   knowAccount(accountId: string): void {
     this.subjects.push({ kind: "account", subject: accountId });
   },
@@ -259,6 +265,7 @@ export const limiterLedger = {
   reset(): void {
     this.counted.length = 0;
     this.refusing.clear();
+    this.preloaded.clear();
     this.unavailable.clear();
     this.subjects = [...NETWORK_SUBJECTS];
   },
@@ -297,7 +304,12 @@ export function watchTheLimiter(): void {
     if (names.some((name) => limiterLedger.refusing.has(name))) {
       return Promise.resolve(buckets.map(() => COUNT_ABOVE_ANY_FIGURE));
     }
-    return real(buckets);
+    return real(buckets).then((counts) =>
+      counts.map(
+        (count, index) =>
+          count + (limiterLedger.preloaded.get(names[index] ?? "") ?? 0),
+      ),
+    );
   });
 }
 

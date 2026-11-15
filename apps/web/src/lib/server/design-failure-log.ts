@@ -285,8 +285,11 @@ export function reportReadLimitOnce(line: ReadLimitLine): void {
   });
 }
 
-/** The two public reads of the presets table: the listing and one image. */
-export type PresetReadOperation = "preset-list" | "preset-image";
+/** The presets table's reads logged by operation: `preset-list` and `preset-image` (public), `staff-preset-list`. */
+export type PresetReadOperation =
+  | "preset-list"
+  | "preset-image"
+  | "staff-preset-list";
 
 const announcedPresetReadFailures = new Set<string>();
 
@@ -300,7 +303,25 @@ export function reportPresetReadFailureOnce(
   operation: PresetReadOperation,
   error: unknown,
 ): void {
-  const errorName = errorNameOf(error);
+  announcePresetReadFailureOnce(operation, errorNameOf(error));
+}
+
+/** What the staff list's line names a library past its ceiling by: no error is thrown, so no error names it. */
+const TOO_MANY_PRESETS_NAME = "TooManyPresets";
+
+/**
+ * The staff list found more live presets than it answers (M13 P-10) and answered `503`. Written once for a process, so
+ * a screen that keeps asking buys no line for each request, and told apart from an outage by its name. It carries no
+ * count and nothing of a preset: the runbook says how to hide or delete from the console.
+ */
+export function reportStaffPresetListTooManyOnce(): void {
+  announcePresetReadFailureOnce("staff-preset-list", TOO_MANY_PRESETS_NAME);
+}
+
+function announcePresetReadFailureOnce(
+  operation: PresetReadOperation,
+  errorName: string,
+): void {
   const identity = `${operation}:${errorName}`;
   if (announcedPresetReadFailures.has(identity)) return;
   announcedPresetReadFailures.add(identity);

@@ -33,6 +33,8 @@ import {
   STAFF_KITCHENS_LIST_BY_ACCOUNT_POLICY,
   STAFF_NOTE_BY_ACCOUNT_POLICY,
   STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
+  STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY,
+  STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
   STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
   STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
   STAFF_STATUS_BY_ACCOUNT_POLICY,
@@ -319,6 +321,22 @@ describe("the subject stage: an address's or an account's own buckets", () => {
         },
         [STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY],
       ],
+      [
+        {
+          purpose: "staff-presets-list",
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
+        [STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY],
+      ],
+      [
+        {
+          purpose: "staff-preset-image",
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
+        [STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY],
+      ],
     ];
 
   it.each(SUBJECT_TABLE)(
@@ -528,6 +546,8 @@ describe("what a judgement writes down", () => {
     ["staff-prices-read", "staff-prices"],
     ["staff-price-draft", "staff-price-draft"],
     ["staff-price-usage", "staff-price-usage"],
+    ["staff-presets-list", "staff-presets"],
+    ["staff-preset-image", "staff-preset-image"],
   ] as const)("names the flow of %s as %s", async (purpose, event) => {
     const console_ = captureConsole();
     limiterLedger.refusing.set(
@@ -550,6 +570,8 @@ describe("what a judgement writes down", () => {
         "staff-prices-read": STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
         "staff-price-draft": STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
         "staff-price-usage": STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
+        "staff-presets-list": STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
+        "staff-preset-image": STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY,
       }[purpose].name,
       5,
     );

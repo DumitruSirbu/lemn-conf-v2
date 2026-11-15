@@ -384,18 +384,28 @@ function isAccountPageIn(pathname: string, pages: readonly string[]): boolean {
   );
 }
 
-/** `/api/presets/{id}/image`, unprefixed: the one address the image route answers on. A locale in front of `/api` is an
- *  ordinary framework 404, which gets the page policy like any other. */
+/** `/api/presets/{id}/image` and the staff route's `/api/staff/presets/{id}/image`, unprefixed: the only two addresses a
+ *  preset image is answered on (M13 P-18). A locale in front of `/api` is an ordinary framework 404, which gets the page
+ *  policy like any other. */
 function isPresetImagePath(pathname: string): boolean {
-  const [api, presets, id, image, ...rest] = pathname
-    .split("/")
-    .filter(Boolean);
+  const segments = pathname.split("/").filter(Boolean);
+  const [api, ...route] = segments;
+  if (api !== "api") return false;
   return (
-    api === "api" &&
-    presets === "presets" &&
-    id !== undefined &&
-    image === "image" &&
-    rest.length === 0
+    isImageRouteBelow(route, "presets") ||
+    isImageRouteBelow(route, "staff", "presets")
+  );
+}
+
+/** `{...prefix}/{id}/image`, nothing before or after: the one shape each preset image route has. */
+function isImageRouteBelow(
+  segments: readonly string[],
+  ...prefix: readonly string[]
+): boolean {
+  const [id, image, ...rest] = segments.slice(prefix.length);
+  const isUnderPrefix = prefix.every((word, index) => segments[index] === word);
+  return (
+    isUnderPrefix && id !== undefined && image === "image" && rest.length === 0
   );
 }
 

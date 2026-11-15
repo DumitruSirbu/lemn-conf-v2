@@ -302,3 +302,48 @@ describe("reportDesignFailure, for the share view's read, which anyone can ask w
     expect(errorSpy).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("reportStaffPresetListTooManyOnce, for a library past the staff list's ceiling", () => {
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+
+  /** The once-per-process memory lives as long as its module, so each case reads a module of its own. */
+  async function freshModule() {
+    vi.resetModules();
+    return import("../../../src/lib/server/design-failure-log");
+  }
+
+  beforeEach(() => {
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  it("writes one line for a process however often the list is asked, and the line carries no count, id or message", async () => {
+    const { reportStaffPresetListTooManyOnce } = await freshModule();
+
+    reportStaffPresetListTooManyOnce();
+    reportStaffPresetListTooManyOnce();
+    reportStaffPresetListTooManyOnce();
+
+    expect(errorSpy.mock.calls.map((call) => call[1])).toEqual([
+      {
+        event: "preset-read-failed",
+        operation: "staff-preset-list",
+        errorName: "TooManyPresets",
+      },
+    ]);
+  });
+
+  it("is told apart from an outage of the same operation, which writes a line of its own", async () => {
+    const { reportPresetReadFailureOnce, reportStaffPresetListTooManyOnce } =
+      await freshModule();
+
+    reportStaffPresetListTooManyOnce();
+    reportPresetReadFailureOnce("staff-preset-list", driverError("down"));
+    reportPresetReadFailureOnce("staff-preset-list", driverError("down"));
+
+    expect(
+      errorSpy.mock.calls.map(
+        (call) => (call[1] as { errorName: string }).errorName,
+      ),
+    ).toEqual(["TooManyPresets", "NeonDbError"]);
+  });
+});

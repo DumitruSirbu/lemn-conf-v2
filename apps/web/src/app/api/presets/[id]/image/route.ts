@@ -1,14 +1,13 @@
 import {
   isDesignId,
   isPresetThumbnailType,
-  type PresetThumbnailType,
 } from "@lemnaria/configurator-domain";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { reportPresetReadFailureOnce } from "@/lib/server/design-failure-log";
+import { presetImageResponse } from "@/lib/server/preset/preset-image-response";
 import { refusalOfPresetReadLimit } from "@/lib/server/rate-limit/judge-read-request";
 import { getPresetRepository } from "@/lib/server/repository";
-import { PRESET_IMAGE_CONTENT_SECURITY_POLICY } from "@/lib/security-headers";
 
 // Talks to Postgres with the application role and decides per request what to count; never prerendered.
 export const runtime = "nodejs";
@@ -47,32 +46,11 @@ export async function GET(
     if (lookup.kind === "none" || !isPresetThumbnailType(lookup.type)) {
       return notFoundResponse();
     }
-    return imageResponse(lookup.bytes, lookup.type);
+    return presetImageResponse(lookup.bytes, lookup.type, IMAGE_CACHE_CONTROL);
   } catch (error) {
     reportPresetReadFailureOnce("preset-image", error);
     return notFoundResponse();
   }
-}
-
-/**
- * `nosniff` is the site's (`next.config.ts`) and is stated again here so the route does not depend on it. The policy
- * is also set by `src/proxy.ts`, whose copy is the one that reaches the browser.
- */
-function imageResponse(
-  bytes: Uint8Array,
-  type: PresetThumbnailType,
-): NextResponse {
-  return new NextResponse(Buffer.from(bytes), {
-    status: 200,
-    headers: {
-      "Content-Type": type,
-      "Content-Disposition": "inline",
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": PRESET_IMAGE_CONTENT_SECURITY_POLICY,
-      "Cross-Origin-Resource-Policy": "same-origin",
-      "Cache-Control": IMAGE_CACHE_CONTROL,
-    },
-  });
 }
 
 /** One body and one set of headers for every cause, so the answer says nothing of which it was; never kept. */

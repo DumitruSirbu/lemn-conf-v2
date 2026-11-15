@@ -1,0 +1,36 @@
+// What the staff presets routes answer, as the browser reads it (M13 P-5, P-10, P-17). It lives outside `lib/server`
+// because the client bundle may not import a server-only module: the routes build it and the staff screen reads it.
+import type {
+  PresetShape,
+  PresetStatus,
+  PresetWalls,
+} from "@lemnaria/persistence";
+
+export const STAFF_PRESET_LIST_PATH = "/api/staff/presets";
+
+/** The address of one preset's image for staff, served by `GET /api/staff/presets/{id}/image`: a hidden preset's too.
+ *  Same-origin, so the page policy's `img-src 'self'` admits it. */
+export function staffPresetImagePath(presetId: string): string {
+  return `${STAFF_PRESET_LIST_PATH}/${presetId}/image`;
+}
+
+/**
+ * One live preset, published or hidden, as the staff screen is told of it. It carries what a card needs to name an
+ * unnamed preset and to show its meta line (the shape and the walls are the room's columns, never a customer's data)
+ * and nothing of the stored document or the image bytes: the image is fetched from `imageUrl`.
+ */
+export interface StaffPresetWire {
+  readonly id: string;
+  /** The `#n` the card shows: the preset's place among every live preset in Step 1's order, from 1 with no gap. */
+  readonly position: number;
+  readonly status: PresetStatus;
+  readonly shape: PresetShape;
+  readonly walls: PresetWalls;
+  /** The one name the administrator typed and Step 1 would show; absent means the screen shows the generated name. */
+  readonly typedName?: string;
+  readonly imageUrl: string;
+}
+
+export interface StaffPresetListWire {
+  readonly presets: readonly StaffPresetWire[];
+}

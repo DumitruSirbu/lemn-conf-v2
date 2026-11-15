@@ -241,6 +241,18 @@ export const STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE = 600;
  * The owner's answer changes this constant and no code; see ADR 0178.
  */
 export const STAFF_PRICE_USAGE_PER_ACCOUNT_HOUR_FIGURE = 120;
+/**
+ * PROVISIONAL: how many times one administrator may load the staff presets list in an hour (T-2, M13 P-16): about one
+ * load every 12 seconds. The bucket guards a stolen session or a runaway script, **fails closed**, and is not lifted by
+ * `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESETS_LIST_PER_ACCOUNT_HOUR_FIGURE = 300;
+/**
+ * PROVISIONAL: how many preset images one administrator may load in an hour (T-2, M13 P-16): a grid of 200 presets 30
+ * times. It **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes
+ * this constant and no code.
+ */
+export const STAFF_PRESET_IMAGE_PER_ACCOUNT_HOUR_FIGURE = 6000;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */
 export const DESIGN_DUPLICATE_PER_ACCOUNT_DAY_FIGURE = 20;
@@ -601,6 +613,22 @@ export const STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
+export const STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY = policyOf(
+  "staff-presets-list-by-account",
+  {
+    figure: STAFF_PRESETS_LIST_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-image-by-account",
+  {
+    figure: STAFF_PRESET_IMAGE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
 export const ACCOUNT_EXPORT_BY_ACCOUNT_POLICY = policyOf(
   "account-export-by-account",
   {
@@ -679,7 +707,9 @@ export type PolicyPurpose =
   | "staff-seen-by-account"
   | "staff-prices-read-by-account"
   | "staff-price-draft-by-account"
-  | "staff-price-usage-by-account";
+  | "staff-price-usage-by-account"
+  | "staff-presets-list-by-account"
+  | "staff-preset-image-by-account";
 
 interface Twins {
   readonly production: LimitPolicy;
@@ -805,6 +835,12 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   ),
   "staff-price-usage-by-account": sameInProduction(
     STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-presets-list-by-account": sameInProduction(
+    STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-image-by-account": sameInProduction(
+    STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY,
   ),
 };
 

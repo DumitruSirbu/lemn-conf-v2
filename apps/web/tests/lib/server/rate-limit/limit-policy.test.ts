@@ -86,6 +86,8 @@ const PURPOSE_RECORD: Record<PolicyPurpose, true> = {
   "staff-prices-read-by-account": true,
   "staff-price-draft-by-account": true,
   "staff-price-usage-by-account": true,
+  "staff-presets-list-by-account": true,
+  "staff-preset-image-by-account": true,
 };
 const EVERY_PURPOSE = Object.keys(PURPOSE_RECORD) as PolicyPurpose[];
 const FLAGGED: NetworkEnvironment = { [E2E_RATE_LIMIT_POLICY_FLAG]: "1" };
