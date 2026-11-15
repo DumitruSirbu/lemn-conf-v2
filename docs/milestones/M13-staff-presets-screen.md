@@ -617,6 +617,16 @@ ADR 0169.
 
 #### W2d — Audit: the page (Light + visual)
 
+*Note, 2026-11-15 (W2c reviews).* W2d also owns what W2c left as interim: `apps/web/src/lib/server/staff/staff-responses.ts`
+(replace the preset arm that sends `{kind:"unrecognised", action}`, and have `auditEventWireOf` carry the preset ref),
+`apps/web/src/staff/staff-kitchens-wire-contract.ts` (a recognised preset arm and its wire type; drop `PresetAuditAction`
+from the `Exclude`), the export of `StaffAuditPresetRef` from `packages/persistence/src/index.ts`, a client reader that
+validates `nameFacts` key by key, and the "Preset" fallback copy reusing Step 1's generated-name renderer. The wire sends
+`{name, nameFacts}` or a gone marker, **not the preset id** (no link needs it; O-11 names a removed preset only "Preset").
+The name renders only as a React text node. Still owed (moved from W2c): merging the fake staff preset store's audit rows
+into the fake audit store. **Release order:** the audit page selects `presets.finish` from W2c on, so `0032` must be applied
+before W2c's code is deployed, or every audit page read fails.
+
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
 | 1 | Read the preset rows | `apps/web/src/staff/staff-audit-wire-reading.ts` | W2c |
