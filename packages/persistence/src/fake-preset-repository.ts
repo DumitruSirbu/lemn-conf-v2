@@ -15,7 +15,7 @@ import type {
   StoredPreset,
 } from "./preset-repository.js";
 import {
-  isPresetId,
+  isIdShape,
   isWithinWindow,
   requireValidPresetNeighbourhood,
   requireValidPresetToRecord,
@@ -177,7 +177,7 @@ export class FakePresetRepository implements PresetRepository {
   }
 
   private publishedWithId(id: string): HeldPreset | undefined {
-    if (!isPresetId(id)) return undefined;
+    if (!isIdShape(id)) return undefined;
     return this.publishedInListingOrder().find((held) => held.id === id);
   }
 }

@@ -6,6 +6,7 @@ import { newFakeStaffPresetWorld } from "./support/fake-staff-preset-world.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import { describeReplaceContentContract } from "./support/staff-preset-content-contract.js";
 import { describeStaffPresetStoreContract } from "./support/staff-preset-store-contract.js";
+import { describeWorkingCopyContract } from "./support/staff-working-copy-contract.js";
 
 /** The fake as the contract's world. The same contract runs against `NeonStaffPresetStore` in the live file. */
 describeStaffPresetStoreContract("FakeStaffPresetStore", () =>
@@ -16,6 +17,12 @@ describeReplaceContentContract(
   "FakeStaffPresetStore",
   () => Promise.resolve(newFakeStaffPresetWorld()),
   { propertyRuns: 80, longestCommandSequence: 20, testTimeoutMs: 30_000 },
+);
+
+describeWorkingCopyContract(
+  "FakeStaffPresetStore",
+  () => Promise.resolve(newFakeStaffPresetWorld()),
+  { testTimeoutMs: 30_000 },
 );
 
 describe("FakeStaffPresetStore, beyond the contract", () => {

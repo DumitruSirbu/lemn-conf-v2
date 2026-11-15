@@ -18,9 +18,11 @@ import type {
   PresetStatus,
   PresetWalls,
 } from "./preset-repository.js";
-import { isPresetId } from "./preset-validation.js";
+import { isIdShape } from "./preset-validation.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 import {
+  bindWorkingCopyStatement,
+  bindingOfStatement,
   listLiveStatement,
   loadLiveImageStatement,
   lockLivePresetsStatement,
@@ -30,16 +32,21 @@ import {
   setVisibilityStatement,
 } from "./staff-preset-statements.js";
 import {
+  BIND_WORKING_COPY,
   REPLACE_PRESET_CONTENT,
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
+  bindWorkingCopyResultOf,
   editedEntryOf,
+  judgeBindingRequest,
   judgeVisibilityRequest,
   planMove,
   planReplacement,
   visibilityEntryOf,
 } from "./staff-preset-store.js";
 import type {
+  BindWorkingCopyRequest,
+  BindWorkingCopyResult,
   MovePresetRequest,
   MovePresetResult,
   PlannedMove,
@@ -51,6 +58,7 @@ import type {
   StaffPresetListing,
   StaffPresetOperation,
   StaffPresetStore,
+  WorkingCopyBinding,
 } from "./staff-preset-store.js";
 
 type ApplicationSql = NeonQueryFunction<false, false>;
@@ -59,6 +67,7 @@ const LIST = "list live presets";
 const SET_VISIBILITY = "set a preset's visibility";
 const MOVE = "move a preset";
 const LOAD_IMAGE = "load a live preset's image";
+const READ_BINDING = "read a working copy's binding";
 
 const BATCH_OPTIONS = { isolationLevel: "ReadCommitted" } as const;
 const MOVE_BATCH_SIZE = 3;
@@ -74,7 +83,8 @@ const EVEN_LENGTH_LOWERCASE_HEX = /^(?:[0-9a-f]{2})+$/;
  * Each write is **one `sql.transaction`, never retried**: the audit event's id is minted once, and the repeat of a batch
  * whose acknowledgement was lost would insert a second row or hit the primary key. A move is three statements: the lock
  * on every live row, the compare and first renumbering pass with its audit row, and the second pass. A visibility change
- * and a content replacement are one each. A plain read may be retried, because it writes nothing.
+ * and a content replacement are one each, and so is a working-copy binding, which writes no audit row. A plain read may
+ * be retried, because it writes nothing.
  *
  * The actor is the account of the live session in the statement that writes, so no caller can name another account. A
  * session that is not live raises 22012 in the statement, which rolls the batch back and reads as `not-recorded`; so
@@ -152,8 +162,31 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     return replacementResultFrom(onlyRow(reply, REPLACE_PRESET_CONTENT));
   }
 
+  async bindWorkingCopy(
+    request: BindWorkingCopyRequest,
+  ): Promise<BindWorkingCopyResult> {
+    const judged = judgeBindingRequest(request);
+    const [reply] = await this.commit(
+      BIND_WORKING_COPY,
+      [bindWorkingCopyStatement(this.sql, judged)],
+      1,
+    );
+    return bindingResultFrom(onlyRow(reply, BIND_WORKING_COPY));
+  }
+
+  async bindingOf(designId: string): Promise<WorkingCopyBinding> {
+    if (!isIdShape(designId)) return { kind: "none" };
+    const rows = await this.readRows(READ_BINDING, () =>
+      bindingOfStatement(this.sql, designId),
+    );
+    const [row, ...others] = rows;
+    if (row === undefined) return { kind: "none" };
+    if (others.length > 0) throw unexpectedAnswer(READ_BINDING);
+    return bindingFrom(row);
+  }
+
   async loadImage(presetId: string): Promise<PresetImageLookup> {
-    if (!isPresetId(presetId)) return { kind: "none" };
+    if (!isIdShape(presetId)) return { kind: "none" };
     const rows = await this.readRows(LOAD_IMAGE, () =>
       loadLiveImageStatement(this.sql, presetId),
     );
@@ -290,6 +323,26 @@ function replacementResultFrom(row: Row): ReplacePresetContentResult {
   if (!isPresent) return { kind: "preset-not-found" };
   if (isRevisionCurrent && !isRoomTheDocuments) return { kind: "room-differs" };
   return { kind: "revision-changed" };
+}
+
+/** Detects, after the commit, an answer the statement cannot give (more than one row written). It cannot roll anything back. */
+function bindingResultFrom(row: Row): BindWorkingCopyResult {
+  const boundCount = row["bound_count"];
+  const isPresetLive = row["is_preset_live"];
+  if (
+    !isCount(boundCount) ||
+    boundCount > 1 ||
+    typeof isPresetLive !== "boolean"
+  ) {
+    throw unexpectedAnswer(BIND_WORKING_COPY);
+  }
+  return bindWorkingCopyResultOf({ boundCount, isPresetLive });
+}
+
+function bindingFrom(row: Row): WorkingCopyBinding {
+  const presetId = row["preset_id"];
+  if (!isIdShape(presetId)) throw unexpectedAnswer(READ_BINDING);
+  return { kind: "bound", presetId };
 }
 
 /**

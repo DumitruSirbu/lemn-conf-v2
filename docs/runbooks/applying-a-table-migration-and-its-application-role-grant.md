@@ -1750,6 +1750,147 @@ reads revision 1 and no finish.
 migration. No grant is needed there. The privilege test needs the application role, which the test database does not hold,
 so its passing arms for these columns run only where steps 5 to 7 are run.
 
+## For `0033_create_preset_working_copies.sql` (M13 wave W5c, added 2026-11-15)
+
+The steps at the top stand; the table is `preset_working_copies`, the version is **33**. It records, for a working copy the
+server mints so an administrator can edit a preset in 3D, which preset the copy was made from: one row per design, written
+once. The decision and its reasons: [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
+decisions 2 and 7, and the plan, `docs/milestones/M13-staff-presets-screen.md`, section 3 and wave W5c. This section was
+written by the W5c developer **and has not been executed anywhere** [src: written from the migration and the privilege test;
+nothing was run against a database]. **Order of environments: preview first, then production**, every step on one database
+before the next. Applying it, to any database, is asked of the owner first.
+
+**The order against the code matters.** The store's `bindWorkingCopy` and `bindingOf` name the table and its grant. W5c adds
+no caller of either in the application [src: no `bindWorkingCopy` or `bindingOf` in `apps/web/src` at W5c], so the code of
+W5c alone fails nothing; the working-copy route (W5d) and the update decision (W5e) are the callers, and against a database
+without the table or the grant they answer 503 (`bindingOf` fails closed: `unavailable`, never "no binding"). The order below is
+nonetheless kept for the push of W5c, as a precaution and the owner's call. A push of a branch is a preview deploy and a merge
+to `main` is a production deploy [inference: the Vercel project settings were not checked], so the migration and the grant are
+owed on preview before the push and on production before the merge. The order is the migration, then the grant, then the
+privilege test as `app_designs`, then the deploy of any code that contains W5c. **Do not use
+`.github/workflows/deploy.yml` for this rollout**: it migrates and deploys in one run and has no grant step. **The grant is an
+owner-run runbook statement and never an executable line of a migration file**: the unattended screen refuses a `GRANT`, and
+`0033` carries none.
+
+- **Step 1:** `pnpm --filter @lemnaria/persistence run migrate <environment>`, then
+  `pnpm --filter @lemnaria/persistence run migrate:status <environment>`. The ledger reads **33** (1 to 32 before). For
+  preview, pass `PREVIEW_OWNER_DATABASE_URL` as `MIGRATION_DATABASE_URL` for that one invocation, with the label `preview`
+  ([environments-and-resources.md](../best-practices/environments-and-resources.md)).
+- **Step 2, for `0033`:** `create table if not exists` passes over a table of the same name, so confirm it is the one `0033`
+  describes. Read-only, in the database console, with the migration credential:
+
+  ```sql
+  -- Expect 4 rows: design_id text NO, preset_id text NO, created_by_account_id text NO, created_at timestamp with time zone NO (default now()).
+  select column_name, data_type, is_nullable, column_default
+  from information_schema.columns
+  where table_schema = 'public' and table_name = 'preset_working_copies'
+  order by ordinal_position;
+
+  -- Expect c = 3, p = 1. (PostgreSQL 18 also lists NOT NULL as 'n'; the filter leaves it out.)
+  select contype, count(*) as constraints
+  from pg_constraint
+  where conrelid = 'public.preset_working_copies'::regclass and contype in ('c', 'p')
+  group by contype order by contype;
+
+  -- Expect exactly three rows, all contype 'c': preset_working_copies_created_by_account_id_shape,
+  -- preset_working_copies_design_id_shape and preset_working_copies_preset_id_shape. No row of type 'f': there is no foreign key.
+  select conname, contype
+  from pg_constraint
+  where conrelid = 'public.preset_working_copies'::regclass and contype in ('c', 'f')
+  order by conname;
+
+  -- Expect 0 rows, on a database that has not had the working-copy route yet.
+  select count(*) as bindings from public.preset_working_copies;
+  ```
+
+  That is **4 columns and 4 constraints** (the primary key and one shape check per id). Any other answer means stop and
+  report. [inference: the counts are derived from the migration file by adding; no database was read.]
+- **Before step 4, on each database, read `pg_default_acl`** with the query in the `0009` section. Any row that would reach
+  `preset_working_copies` for `app_designs` or `PUBLIC` means stop and report, as in step 3.
+- **Before step 4, on each database: the pre-grant probes.** Read-only, with the migration credential. **Expect `held =
+  false` on every row before step 4**; a `true` there came through `PUBLIC`, a default privilege or a role membership, and is
+  a stop-and-report.
+
+  ```sql
+  select 'select' as probe, has_table_privilege('app_designs', 'public.preset_working_copies', 'SELECT') as held
+  union all select 'insert design_id', has_column_privilege('app_designs', 'public.preset_working_copies', 'design_id', 'INSERT')
+  union all select 'insert preset_id', has_column_privilege('app_designs', 'public.preset_working_copies', 'preset_id', 'INSERT')
+  union all select 'insert created_by_account_id', has_column_privilege('app_designs', 'public.preset_working_copies', 'created_by_account_id', 'INSERT')
+  union all select 'insert created_at', has_column_privilege('app_designs', 'public.preset_working_copies', 'created_at', 'INSERT')
+  union all select 'update preset_id', has_column_privilege('app_designs', 'public.preset_working_copies', 'preset_id', 'UPDATE')
+  union all select 'delete', has_table_privilege('app_designs', 'public.preset_working_copies', 'DELETE')
+  union all select 'truncate', has_table_privilege('app_designs', 'public.preset_working_copies', 'TRUNCATE')
+  union all select 'references', has_table_privilege('app_designs', 'public.preset_working_copies', 'REFERENCES')
+  union all select 'trigger', has_table_privilege('app_designs', 'public.preset_working_copies', 'TRIGGER');
+  ```
+
+  Run the same query again after step 4. Exactly `select` and the three `insert` rows of `design_id`, `preset_id` and
+  `created_by_account_id` then read true, and every other row must still read false; any other `true` (above all `insert
+  created_at`, `update preset_id`, `delete`, `references` and `trigger`) is a stop-and-report. Then run `0031`'s column-level `PUBLIC` check with
+  `public.preset_working_copies` in place of `public.presets`: **expect no rows**, before and after step 4.
+- **Step 3:** with the table present and the grant not yet issued, the privilege test's `public.preset_working_copies` arms
+  are **red**, not skipped: `SELECT` is not held, so the first of them fails on the table's privileges, and the arms named in
+  step 5 below fail on their own. A skip, *"public.preset_working_copies does not exist yet on this database"*, means `0033`
+  is not on the database reached.
+- **Step 4: issue exactly this statement, preview first, as the owner (migration) role of that environment** (its connection
+  value supplied for that one invocation and never printed or written into a file):
+
+  ```sql
+  GRANT SELECT, INSERT (design_id, preset_id, created_by_account_id) ON TABLE public.preset_working_copies TO app_designs;
+  ```
+
+  Never grant `INSERT (created_at)` (the table stamps it, so a leaked credential cannot backdate a binding), `UPDATE` (a
+  binding is never moved to another preset), `DELETE` or `TRUNCATE`, `REFERENCES`, `TRIGGER` or `ALL`. Do not add `WITH GRANT
+  OPTION`. Grant nothing to `PUBLIC` and nothing on `ALL TABLES IN SCHEMA`.
+- **Steps 5 to 7, as `app_designs` on each database.** Run the privilege test file with `DATABASE_URL` set to that
+  environment's application-role URL, for that one invocation. Use the command in the `0009` section. Quote the run's own line
+  `reached database "…" as role "…"` with the outcome, for preview and again for production. These tests must have **run and
+  passed, not skipped**:
+  - *The first arm of the staff table loop*, named *the staff table public.preset_working_copies effectively holds select,
+    insert and update on exactly its named columns, nothing through PUBLIC and no grant option, once it exists*: table-level
+    `SELECT` and nothing else; every column readable; column `INSERT` on exactly the three columns; no column `UPDATE`; no
+    `REFERENCES`; nothing with grant option; nothing through `PUBLIC` on the table.
+  - *Its second arm*, named *the staff table public.preset_working_copies can have the store's write planned, and cannot have a
+    delete, an insert or an update the grant leaves out planned, once it exists*. **Positive:** `explain insert … on conflict
+    (design_id) do nothing` naming the three columns is planned. **Negative controls**, each refused with SQLSTATE
+    **`42501`**: `explain delete`, `explain insert` of `created_at`, and `explain update` of `preset_id`.
+  - *The dedicated arm*, named *holds exactly select and insert of design_id, preset_id and created_by_account_id on
+    public.preset_working_copies, and no update, delete, truncate, column privilege to PUBLIC or grant option, once 0033 is
+    applied*. It adds what the loop cannot see: **no column on which `PUBLIC` holds a privilege of its own** (the column's
+    ACL, not the table's), and the three refusals again.
+  - *The store arm*, named *can have the staff preset store's working-copy binding and its read planned, once 0033 is applied*:
+    it plans the store's own two statements as the application role, so a grant a statement needs (`INSERT` on the three
+    columns, `SELECT` on the table, the session and account columns the actor is read from) and the role lacks fails it.
+- **Step 8:** `designs` and `presets` are unchanged. On production, read them with `has_table_privilege`, not by attempting a
+  delete.
+
+**What `0033` does not bound.**
+- **Rows accumulate.** A working copy has no account and no client deletes it (ADR 0186, residual N7), and the application
+  role holds no `DELETE` here. The working-copy route's rate bucket bounds how fast they are written. **Retention is a later
+  owner call:** the trigger named for it is 1,000 bindings or the designs retention job, whichever comes first. Removing
+  rows needs an owner console job or a runbook-only `DELETE` grant, written and approved when that call is made; until
+  then nothing removes a row but the owner in the console.
+- **The attribution is the statement's, not the table's.** `created_by_account_id` is in the `INSERT` grant, so a leaked
+  application credential can bind **any** design id to **any** live preset under **any** account id. The store takes the
+  account from the live session in SQL and its input has no account member; the table cannot enforce that. A binding
+  alone makes nothing writable: the update route also requires the design's write token, `preset.manage` on a confirmed
+  address, and a room equal to the preset's (ADR 0186 decision 7).
+- **The store does not check the design.** `bindWorkingCopy` binds the design id it is given. The route (W5d) must pass only the
+  design it has just minted; a binding of a design that does not exist is inert (no one holds its write token).
+- **A binding outlives its preset and its design.** There is no foreign key (`0015`'s precedent). `bindingOf` joins `presets`
+  and answers none for a deleted preset; a deleted design leaves an inert row.
+- **Nothing is backfilled.** The table starts empty, and a kitchen started from a preset in Step 1 is never bound, so it
+  always offers "Salvează ca preset".
+
+**The nightly presets export** does not carry this table [src: `preset-row-source.ts` reads `from presets` alone]: it is not
+preset content. A restore of the presets export does not touch `preset_working_copies`, so a preset restored under its old
+id (after a hard delete, say) is joined again by its earlier working copies, which return to update mode, still gated by
+`preset.manage`, the revision and the room.
+
+**The test database.** The live persistence suite applies `0033` to the test database on its next run, as it does every
+migration. No grant is needed there. The privilege test needs the application role, which the test database does not hold, so
+its passing arms for this table run only where steps 5 to 7 are run.
+
 ## Why step 5 names the application role
 
 The file is safe on any credential (criterion 13): it refuses to run past its guard as an owner. It is also only

@@ -13,20 +13,25 @@ import type {
   PresetThumbnailType,
   PresetWalls,
 } from "./preset-repository.js";
-import { isPresetId } from "./preset-validation.js";
+import { isIdShape } from "./preset-validation.js";
 import type { SessionStore } from "./session-store.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 import {
+  BIND_WORKING_COPY,
   REPLACE_PRESET_CONTENT,
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
+  bindWorkingCopyResultOf,
   editedEntryOf,
+  judgeBindingRequest,
   judgeVisibilityRequest,
   planMove,
   planReplacement,
   visibilityEntryOf,
 } from "./staff-preset-store.js";
 import type {
+  BindWorkingCopyRequest,
+  BindWorkingCopyResult,
   MovePresetRequest,
   MovePresetResult,
   PlannedMove,
@@ -39,6 +44,7 @@ import type {
   StaffPresetListing,
   StaffPresetOperation,
   StaffPresetStore,
+  WorkingCopyBinding,
 } from "./staff-preset-store.js";
 
 /**
@@ -77,6 +83,14 @@ export interface HeldPresetAuditEvent {
   readonly entry: PresetAuditEntry;
 }
 
+/** A row of `preset_working_copies` as the fake holds it. `createdByAccountId` is the live session's account. */
+export interface HeldWorkingCopy {
+  readonly designId: string;
+  readonly presetId: string;
+  readonly createdByAccountId: string;
+  readonly createdAt: Date;
+}
+
 export interface FakeStaffPresetStoreOptions {
   /** The database's clock, for `occurred_at`. */
   readonly now?: () => Date;
@@ -102,10 +116,15 @@ export interface FakeStaffPresetStoreOptions {
  * `replaceContent` decides as the statement does: the live session first, then a preset that is there, a revision that is
  * the expected one, a room that is the design's, and only then it writes the content, one more revision and the audit row
  * together. A cleared name is no name. It writes no room column, status or position.
+ *
+ * `bindWorkingCopy` takes the account of the binding from the live session and from nothing the caller passes, binds a
+ * design once, and only to a preset that is there; it writes no audit row. `bindingOf` reads none for a binding whose
+ * preset was removed (`unplant`), as the statement's join does.
  */
 export class FakeStaffPresetStore implements StaffPresetStore {
   private readonly rows = new Map<string, HeldStaffPresetRow>();
   private readonly auditEvents: HeldPresetAuditEvent[] = [];
+  private readonly bindings = new Map<string, HeldWorkingCopy>();
   private readonly now: () => Date;
   private readonly sessions: SessionStore;
   private isNextAuditRowRefused = false;
@@ -121,7 +140,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
   /** Writes a row the way a script around the store would. The table's checks apply: a position is a whole number
    *  from 1, and no two rows share one. */
   plant(preset: HeldStaffPreset): void {
-    if (!isPresetId(preset.id) || this.rows.has(preset.id)) {
+    if (!isIdShape(preset.id) || this.rows.has(preset.id)) {
       throw new Error("The table would refuse this planted preset's id.");
     }
     if (preset.sortPosition !== null) {
@@ -131,6 +150,16 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       throw new Error("The table would refuse a content_revision below 1.");
     }
     this.rows.set(preset.id, copyOf(preset));
+  }
+
+  /** Removes a row the way the owner's console would: the store has no delete yet, and a binding outlives its preset. */
+  unplant(presetId: string): void {
+    this.rows.delete(presetId);
+  }
+
+  /** Every binding held, in the order made. Copies. */
+  heldWorkingCopies(): readonly HeldWorkingCopy[] {
+    return [...this.bindings.values()].map((held) => ({ ...held }));
   }
 
   /** Copies, so a test cannot change what the fake holds through what it read. Oldest first. */
@@ -224,9 +253,44 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     return { kind: "replaced", revision: held.contentRevision + 1 };
   }
 
+  /** As the statement decides: the live session first, then a live preset, then a design that is not yet bound. */
+  async bindWorkingCopy(
+    request: BindWorkingCopyRequest,
+  ): Promise<BindWorkingCopyResult> {
+    const { session, designId, presetId } = judgeBindingRequest(request);
+    const createdByAccountId = await this.liveActorOf(
+      BIND_WORKING_COPY,
+      session,
+    );
+    const result = bindWorkingCopyResultOf({
+      boundCount: this.canBind(designId, presetId) ? 1 : 0,
+      isPresetLive: this.rows.has(presetId),
+    });
+    if (result.kind === "bound") {
+      this.bindings.set(designId, {
+        designId,
+        presetId,
+        createdByAccountId,
+        createdAt: this.now(),
+      });
+    }
+    return result;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- see listLive.
+  async bindingOf(designId: string): Promise<WorkingCopyBinding> {
+    const binding = isIdShape(designId)
+      ? this.bindings.get(designId)
+      : undefined;
+    if (binding === undefined || !this.rows.has(binding.presetId)) {
+      return { kind: "none" };
+    }
+    return { kind: "bound", presetId: binding.presetId };
+  }
+
   // eslint-disable-next-line @typescript-eslint/require-await -- see listLive.
   async loadImage(presetId: string): Promise<PresetImageLookup> {
-    const held = isPresetId(presetId) ? this.rows.get(presetId) : undefined;
+    const held = isIdShape(presetId) ? this.rows.get(presetId) : undefined;
     if (held === undefined) return { kind: "none" };
     return {
       kind: "found",
@@ -286,6 +350,11 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       throw new StaffPresetStoreError(operation, "not-recorded");
     }
     return lookup.account.id;
+  }
+
+  /** The insert's rows: a live preset to bind, and a design that no binding holds (the table's primary key). */
+  private canBind(designId: string, presetId: string): boolean {
+    return this.rows.has(presetId) && !this.bindings.has(designId);
   }
 
   private requireFreePosition(id: string, position: number): void {

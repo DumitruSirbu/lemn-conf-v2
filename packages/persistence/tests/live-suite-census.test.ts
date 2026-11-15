@@ -296,7 +296,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "a move renumbers every live preset in the table and the list answers every one, so no other file may write a preset while it runs; writes presets, accounts, sessions and audit rows under random ids it mints and deletes them by those ids when each test ends, and holds a row lock on every live preset from a second connection in one test",
+      "a move renumbers every live preset in the table and the list answers every one, so no other file may write a preset while it runs; writes presets, accounts, sessions, audit rows and working-copy bindings under random ids it mints and deletes them by those ids when each test ends, and holds a row lock on every live preset from a second connection in one test",
   },
   "qa-m13-w1b-neon-staff-preset-store.live.test.ts": {
     gate: "live test database",

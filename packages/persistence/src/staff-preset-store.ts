@@ -17,7 +17,7 @@ import type {
   PresetThumbnailType,
   PresetWalls,
 } from "./preset-repository.js";
-import { isPresetId, requireValidPresetToRecord } from "./preset-validation.js";
+import { isIdShape, requireValidPresetToRecord } from "./preset-validation.js";
 import { requireValidSessionLookupRequest } from "./session-store.js";
 import type { IdleLifetimeSecondsByRole } from "./session-store.js";
 import { MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS } from "./staff-audit-store.js";
@@ -28,10 +28,14 @@ export type StaffPresetOperation =
   | "set a preset's visibility"
   | "move a preset"
   | "replace a preset's content"
+  | "bind a working copy"
+  | "read a working copy's binding"
   | "load a live preset's image";
 
 export const REPLACE_PRESET_CONTENT: StaffPresetOperation =
   "replace a preset's content";
+
+export const BIND_WORKING_COPY: StaffPresetOperation = "bind a working copy";
 
 /**
  * Why a call failed, in the few kinds a route acts on:
@@ -55,6 +59,7 @@ export type StaffPresetFailure =
 export type StaffPresetRefusal =
   | "SESSION_NOT_WELL_FORMED"
   | "PRESET_ID_NOT_WELL_FORMED"
+  | "DESIGN_ID_NOT_WELL_FORMED"
   | "STATUS_NOT_LISTED"
   | "ORDER_NOT_WELL_FORMED"
   | "ORDER_TOO_LONG"
@@ -187,6 +192,31 @@ export type ReplacePresetContentResult =
   | { readonly kind: "revision-changed" }
   | { readonly kind: "room-differs" };
 
+/** There is no account here: the actor is the account of the live session, taken in the statement. */
+export interface BindWorkingCopyRequest {
+  readonly session: StaffActingSession;
+  /** The design the server just minted for the preset. */
+  readonly designId: string;
+  readonly presetId: string;
+}
+
+/**
+ * Judged in this order, so a call that fits two kinds is the first:
+ * - `bound`: the binding was written, once, for the preset's design.
+ * - `preset-not-found`: no live preset has this id. Nothing was written, even where the design is already bound.
+ * - `already-bound`: the design already has a binding, to this preset or another, and it is unchanged. A design is bound
+ *   once, so a second attempt is refused and never repeated.
+ */
+export type BindWorkingCopyResult =
+  | { readonly kind: "bound" }
+  | { readonly kind: "preset-not-found" }
+  | { readonly kind: "already-bound" };
+
+/** `bound`: the design is the working copy of the live preset `presetId`. `none`: it is not, or that preset is gone. */
+export type WorkingCopyBinding =
+  | { readonly kind: "bound"; readonly presetId: string }
+  | { readonly kind: "none" };
+
 /**
  * The staff arm for reading and arranging presets, apart from `PresetRepository` so no public predicate is shared or
  * loosened: its reads cover every live preset (published or hidden), where the public ones cover published rows only.
@@ -220,6 +250,21 @@ export interface StaffPresetStore {
   replaceContent(
     request: ReplacePresetContentRequest,
   ): Promise<ReplacePresetContentResult>;
+  /**
+   * Throws `StaffPresetStoreError`. Records that a design is the working copy of a live preset (`0033`), in one statement,
+   * never retried. The row's account is the live session's, never the caller's. It writes no audit row (ADR 0186 d5 lists
+   * no binding action). **The store does not check that the design exists or is the caller's:** the route binds only the
+   * design it has just minted.
+   */
+  bindWorkingCopy(
+    request: BindWorkingCopyRequest,
+  ): Promise<BindWorkingCopyResult>;
+  /**
+   * The live preset a design is the working copy of. A malformed id has no binding, and no statement is sent. A binding
+   * whose preset is not live reads as none. It asks no session: a route asks `preset.manage` first (plan P-12). Throws
+   * `StaffPresetStoreError`.
+   */
+  bindingOf(designId: string): Promise<WorkingCopyBinding>;
   /** The image of a live preset, published or hidden. A malformed id matches nothing. Throws `StaffPresetStoreError`. */
   loadImage(presetId: string): Promise<PresetImageLookup>;
 }
@@ -305,6 +350,47 @@ export function judgeVisibilityRequest(
     throw refusedRequest("set a preset's visibility", "STATUS_NOT_LISTED");
   }
   return { session, presetId, status };
+}
+
+/** A binding that has been judged: the checked session, design and preset. */
+export interface JudgedBinding {
+  readonly session: StaffActingSession;
+  readonly designId: string;
+  readonly presetId: string;
+}
+
+/** Judges a binding before any statement, reading each member once; throws an `invalid-request` error. */
+export function judgeBindingRequest(
+  request: BindWorkingCopyRequest,
+): JudgedBinding {
+  const { designId, presetId } = request;
+  const session = requireActingSession(BIND_WORKING_COPY, request.session);
+  requireWellFormedDesignId(BIND_WORKING_COPY, designId);
+  requireWellFormedId(BIND_WORKING_COPY, presetId);
+  return { session, designId, presetId };
+}
+
+/**
+ * What one binding statement says, in the order `BindWorkingCopyResult` states: a row written is `bound`; no live preset
+ * is `preset-not-found`; anything else (a binding already there, or one committed by another call during this one) is
+ * `already-bound`.
+ */
+export function bindWorkingCopyResultOf(counts: {
+  readonly boundCount: number;
+  readonly isPresetLive: boolean;
+}): BindWorkingCopyResult {
+  if (counts.boundCount === 1) return { kind: "bound" };
+  if (!counts.isPresetLive) return { kind: "preset-not-found" };
+  return { kind: "already-bound" };
+}
+
+function requireWellFormedDesignId(
+  operation: StaffPresetOperation,
+  designId: unknown,
+): asserts designId is string {
+  if (!isIdShape(designId)) {
+    throw refusedRequest(operation, "DESIGN_ID_NOT_WELL_FORMED");
+  }
 }
 
 /** The audit entry of a content replacement. */
@@ -474,7 +560,7 @@ export function requireWellFormedId(
   operation: StaffPresetOperation,
   presetId: unknown,
 ): asserts presetId is string {
-  if (!isPresetId(presetId)) {
+  if (!isIdShape(presetId)) {
     throw refusedRequest(operation, "PRESET_ID_NOT_WELL_FORMED");
   }
 }
@@ -494,7 +580,7 @@ function requireWellFormedOrder(order: unknown): readonly string[] {
 }
 
 function isListOfDistinctPresetIds(ids: readonly unknown[]): ids is string[] {
-  return ids.every(isPresetId) && new Set(ids).size === ids.length;
+  return ids.every(isIdShape) && new Set(ids).size === ids.length;
 }
 
 export function refusedRequest(

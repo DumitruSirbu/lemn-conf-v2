@@ -34,6 +34,7 @@ import {
 import type { LivePresetsWorld } from "./support/staff-preset-live-world.js";
 import { describeReplaceContentContract } from "./support/staff-preset-content-contract.js";
 import { describeStaffPresetStoreContract } from "./support/staff-preset-store-contract.js";
+import { describeWorkingCopyContract } from "./support/staff-working-copy-contract.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive: a move renumbers every live preset in the table, so no other file may write a preset while this one runs.
@@ -88,6 +89,98 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     propertyRuns: 4,
     longestCommandSequence: 8,
     testTimeoutMs: LIVE_TEST_TIMEOUT_MS,
+  });
+
+  // Needs `0033` on the test database: the suite's `beforeAll` applies every pending migration.
+  describeWorkingCopyContract("NeonStaffPresetStore", newWorld, {
+    testTimeoutMs: LIVE_TEST_TIMEOUT_MS,
+  });
+
+  describe("the working-copy table itself, under the owner's credential", () => {
+    const CHECK_VIOLATION = "23514";
+    const DESIGN_ID = nanoid();
+    const PRESET_ID = nanoid();
+    const ACCOUNT_ID = nanoid();
+
+    afterEach(async () => {
+      await sql()`delete from preset_working_copies where design_id = ${DESIGN_ID}`;
+    }, LIVE_TEST_TIMEOUT_MS);
+
+    const insertBinding = (columns: {
+      designId: string;
+      presetId: string;
+      accountId: string;
+    }) =>
+      sql()`
+        insert into preset_working_copies (design_id, preset_id, created_by_account_id)
+        values (${columns.designId}, ${columns.presetId}, ${columns.accountId})
+      `;
+
+    it(
+      "refuses a second row for a design with the primary key, whatever the preset",
+      async () => {
+        await insertBinding({
+          designId: DESIGN_ID,
+          presetId: PRESET_ID,
+          accountId: ACCOUNT_ID,
+        });
+
+        const code = await sqlstateOf(
+          insertBinding({
+            designId: DESIGN_ID,
+            presetId: nanoid(),
+            accountId: ACCOUNT_ID,
+          }),
+        );
+
+        expect(code).toBe(UNIQUE_VIOLATION);
+      },
+      LIVE_TEST_TIMEOUT_MS,
+    );
+
+    it.each([
+      ["design_id", { designId: "short" }],
+      ["preset_id", { presetId: "not an id, with spaces" }],
+      ["created_by_account_id", { accountId: `${nanoid()}\n` }],
+    ])(
+      "refuses %s that has not the shape of an id",
+      async (_column, change) => {
+        const code = await sqlstateOf(
+          insertBinding({
+            designId: DESIGN_ID,
+            presetId: PRESET_ID,
+            accountId: ACCOUNT_ID,
+            ...change,
+          }),
+        );
+
+        expect(code).toBe(CHECK_VIOLATION);
+      },
+      LIVE_TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "holds no foreign key, so a binding is accepted for a preset and a design that have no row",
+      async () => {
+        await insertBinding({
+          designId: DESIGN_ID,
+          presetId: PRESET_ID,
+          accountId: ACCOUNT_ID,
+        });
+
+        const rows = await sql()`
+          select count(*)::int as bindings from preset_working_copies where design_id = ${DESIGN_ID}
+        `;
+        const keys = await sql()`
+          select count(*)::int as foreign_keys from pg_constraint
+          where conrelid = 'public.preset_working_copies'::regclass and contype = 'f'
+        `;
+
+        expect(rows[0]?.["bindings"]).toBe(1);
+        expect(keys[0]?.["foreign_keys"]).toBe(0);
+      },
+      LIVE_TEST_TIMEOUT_MS,
+    );
   });
 
   describe("what only the database can show", () => {

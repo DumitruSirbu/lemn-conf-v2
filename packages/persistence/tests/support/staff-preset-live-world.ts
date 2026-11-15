@@ -6,10 +6,7 @@ import { nanoid } from "nanoid";
 import type { StaffPresetStore } from "../../src/staff-preset-store.js";
 import { PRESET_ORDER_SQL } from "../../src/preset-statements.js";
 import { PRESET_IS_LIVE_SQL } from "../../src/staff-preset-statements.js";
-import type {
-  AttackWorld,
-  DeadSessionKind,
-} from "./qa-m13-w1b-attack-contract.js";
+import type { DeadSessionKind } from "./qa-m13-w1b-attack-contract.js";
 import { rejectionOf } from "./rejection-of.js";
 import {
   A_PNG_HEX,
@@ -19,6 +16,7 @@ import {
   wallColumnsOf,
 } from "./staff-preset-fixtures.js";
 import type { PresetSpec, StaffMember } from "./staff-preset-store-contract.js";
+import type { WorkingCopyWorld } from "./staff-working-copy-contract.js";
 
 export const LIVE_TEST_TIMEOUT_MS = 180_000;
 const POLL_INTERVAL_MS = 100;
@@ -26,7 +24,7 @@ const POLL_ATTEMPTS = 150;
 
 export type LiveSql = () => NeonQueryFunction<false, false>;
 
-export interface LivePresetsWorld extends AttackWorld {
+export interface LivePresetsWorld extends WorkingCopyWorld {
   readonly accountIds: readonly string[];
   readonly presetIds: string[];
 }
@@ -50,6 +48,7 @@ export function newLivePresetsWorld({
 }: LiveWorldOptions): LivePresetsWorld {
   const accountIds: string[] = [];
   const presetIds: string[] = [];
+  const designIds: string[] = [];
   let nextAgeRank = 0;
 
   async function signIn(): Promise<StaffMember> {
@@ -164,6 +163,23 @@ export function newLivePresetsWorld({
       `;
       return rows[0]?.["columns"] as string | undefined;
     },
+    aDesignId() {
+      const id = nanoid();
+      designIds.push(id);
+      return id;
+    },
+    async bindingRowsOf(designId) {
+      const rows = await sql()`
+        select preset_id, created_by_account_id from preset_working_copies where design_id = ${designId}
+      `;
+      return rows.map((row) => ({
+        presetId: row["preset_id"] as string,
+        createdByAccountId: row["created_by_account_id"] as string,
+      }));
+    },
+    async removePreset(presetId) {
+      await sql()`delete from presets where id = ${presetId}`;
+    },
     async auditEventsOf(actorAccountId) {
       const rows = await sql()`
         select action, design_id, detail from staff_audit_events where actor_account_id = ${actorAccountId}
@@ -176,6 +192,9 @@ export function newLivePresetsWorld({
       }));
     },
     async dispose() {
+      if (designIds.length > 0) {
+        await sql()`delete from preset_working_copies where design_id = any(${designIds})`;
+      }
       await sql()`delete from staff_audit_events where actor_account_id = any(${accountIds})`;
       await sql()`delete from presets where id = any(${presetIds})`;
       await sql()`delete from account_sessions where account_id = any(${accountIds})`;

@@ -5,10 +5,7 @@ import { nanoid } from "nanoid";
 import { FakeSessionStore } from "../../src/fake-session-store.js";
 import { FakeStaffPresetStore } from "../../src/fake-staff-preset-store.js";
 import type { HeldStaffPreset } from "../../src/fake-staff-preset-store.js";
-import type {
-  AttackWorld,
-  DeadSessionKind,
-} from "./qa-m13-w1b-attack-contract.js";
+import type { DeadSessionKind } from "./qa-m13-w1b-attack-contract.js";
 import {
   A_PNG,
   FAKE_CLOCK_MS,
@@ -22,8 +19,9 @@ import {
   createdAtOfRank,
 } from "./staff-preset-fixtures.js";
 import type { PresetSpec, StaffMember } from "./staff-preset-store-contract.js";
+import type { WorkingCopyWorld } from "./staff-working-copy-contract.js";
 
-export interface FakeStaffPresetWorld extends AttackWorld {
+export interface FakeStaffPresetWorld extends WorkingCopyWorld {
   readonly fake: FakeStaffPresetStore;
 }
 
@@ -191,6 +189,22 @@ export function newFakeStaffPresetWorld(): FakeStaffPresetWorld {
               createdAt: held.createdAt.toISOString(),
             }),
       );
+    },
+    aDesignId: () => nanoid(),
+    bindingRowsOf(designId) {
+      return Promise.resolve(
+        fake
+          .heldWorkingCopies()
+          .filter((held) => held.designId === designId)
+          .map(({ presetId, createdByAccountId }) => ({
+            presetId,
+            createdByAccountId,
+          })),
+      );
+    },
+    removePreset(presetId) {
+      fake.unplant(presetId);
+      return Promise.resolve();
     },
     auditEventsOf(actorAccountId) {
       return Promise.resolve(

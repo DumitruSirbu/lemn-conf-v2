@@ -55,6 +55,8 @@ import {
 } from "../src/preset-statements.js";
 import { requireValidPresetToRecord } from "../src/preset-validation.js";
 import {
+  bindWorkingCopyStatement,
+  bindingOfStatement,
   listLiveStatement,
   loadLiveImageStatement,
   lockLivePresetsStatement,
@@ -656,6 +658,14 @@ const DESIGN_THUMBNAILS_UPDATABLE_COLUMNS = [
   "revision",
 ];
 
+const PRESET_WORKING_COPIES = "public.preset_working_copies";
+/** The `INSERT` grant of `0033`, sorted, written out here and not read from the migration or the statement. */
+const PRESET_WORKING_COPIES_INSERTABLE_COLUMNS = [
+  "created_by_account_id",
+  "design_id",
+  "preset_id",
+];
+
 const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.staff_audit_events",
@@ -869,6 +879,18 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       `(design_id, acknowledged_version_id, acknowledged_availability_revision) values ('${A_PROBE_ID}', '${A_PROBE_ID}', 0) ` +
       "on conflict (design_id) do update set acknowledged_version_id = excluded.acknowledged_version_id, " +
       "acknowledged_availability_revision = excluded.acknowledged_availability_revision, acknowledged_at = now()",
+  },
+  {
+    table: "public.preset_working_copies",
+    columns: ["design_id", "preset_id", "created_by_account_id", "created_at"],
+    insertable: ["design_id", "preset_id", "created_by_account_id"],
+    updatable: [],
+    refusedInsertTail: "(created_at) values (now())",
+    notUpdatable: "preset_id",
+    updateTail: null,
+    insertTail:
+      `(design_id, preset_id, created_by_account_id) values ('${A_PROBE_ID}', '${A_PROBE_ID}', '${A_PROBE_ID}') ` +
+      "on conflict (design_id) do nothing",
   },
 ];
 
@@ -2055,6 +2077,75 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           afterId: "",
           pageSize: 100,
         }),
+      ]) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // Adds to the staff table loop what it does not read: a column privilege held by `PUBLIC` lives in the column's own ACL,
+  // which `grantsToPublicOn` does not see.
+  guardedTest(
+    "holds exactly select and insert of design_id, preset_id and created_by_account_id on public.preset_working_copies, and no update, delete, truncate, column privilege to PUBLIC or grant option, once 0033 is applied",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PRESET_WORKING_COPIES);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(await privilegesHeldOn(sql, PRESET_WORKING_COPIES, known)).toEqual(
+        ["SELECT"],
+      );
+      expect(
+        sorted(await columnsHolding(sql, PRESET_WORKING_COPIES, "INSERT")),
+      ).toEqual(PRESET_WORKING_COPIES_INSERTABLE_COLUMNS);
+      for (const privilege of ["UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, PRESET_WORKING_COPIES, privilege),
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(sql, PRESET_WORKING_COPIES, known);
+      expect(await grantsToPublicOn(sql, PRESET_WORKING_COPIES)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PRESET_WORKING_COPIES)).toEqual(
+        [],
+      );
+      for (const refused of [
+        `explain delete from ${PRESET_WORKING_COPIES} where design_id = '${A_PROBE_ID}'`,
+        `explain update ${PRESET_WORKING_COPIES} set preset_id = preset_id`,
+        `explain insert into ${PRESET_WORKING_COPIES} (created_at) values (now())`,
+      ]) {
+        expect(await failureOf(refused), refused).toMatchObject({
+          code: INSUFFICIENT_PRIVILEGE,
+        });
+      }
+    },
+  );
+
+  // The store's own binding and its read, planned and never run.
+  guardedTest(
+    "can have the staff preset store's working-copy binding and its read planned, once 0033 is applied",
+    async (context) => {
+      for (const table of [
+        PRESET_WORKING_COPIES,
+        "public.presets",
+        "public.account_sessions",
+        "public.accounts",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const session = {
+        sessionTokenHash: "a".repeat(64),
+        idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+      };
+
+      for (const statement of [
+        bindWorkingCopyStatement(recordedStatement, {
+          session,
+          designId: A_PROBE_ID,
+          presetId: A_PROBE_ID,
+        }),
+        bindingOfStatement(recordedStatement, A_PROBE_ID),
       ]) {
         await expect(
           explainOfThePresetStatement(statement),

@@ -392,6 +392,8 @@ export {
   StaffPresetStoreError,
 } from "./staff-preset-store.js";
 export type {
+  BindWorkingCopyRequest,
+  BindWorkingCopyResult,
   MovePresetRequest,
   MovePresetResult,
   ReplacePresetContentRequest,
@@ -404,6 +406,7 @@ export type {
   StaffPresetOperation,
   StaffPresetRefusal,
   StaffPresetStore,
+  WorkingCopyBinding,
 } from "./staff-preset-store.js";
 export { NeonStaffPresetStore } from "./neon-staff-preset-store.js";
 export { FakeStaffPresetStore } from "./fake-staff-preset-store.js";
@@ -412,6 +415,7 @@ export type {
   HeldPresetAuditEvent,
   HeldStaffPreset,
   HeldStaffPresetRow,
+  HeldWorkingCopy,
 } from "./fake-staff-preset-store.js";
 export { runMigrations } from "./migrate.js";
 export type { MigrationRunSummary } from "./migrate.js";

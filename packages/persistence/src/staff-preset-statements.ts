@@ -169,6 +169,71 @@ export function replaceContentStatement<Statement>(
   `;
 }
 
+export interface BindWorkingCopyStatementInput {
+  readonly session: StaffActingSession;
+  /** The design the server just minted for the preset. */
+  readonly designId: string;
+  readonly presetId: string;
+}
+
+/**
+ * Binds a design to a live preset, under the account of the live session the hash names (the input has no account).
+ * `on conflict (design_id) do nothing` leaves a design's first binding. `is_preset_live` is read as of the statement's
+ * start and `bound_count` is what the insert wrote, so a binding another call committed while this one waited on the key
+ * reads as a count of zero with a live preset: already bound. The final select raises 22012 with no live session.
+ */
+export function bindWorkingCopyStatement<Statement>(
+  sql: StatementTag<Statement>,
+  input: BindWorkingCopyStatementInput,
+): Statement {
+  const { designId, presetId } = input;
+  const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
+    input.session,
+  );
+  return sql`
+    with actor as (
+      select s.account_id
+      from account_sessions s
+      join accounts a on a.id = s.account_id
+      where s.token_hash = ${sessionTokenHash}
+        and s.revoked_at is null
+        and s.absolute_expires_at > now()
+        and s.created_at >= a.password_changed_at
+        and s.last_seen_at
+          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+    ),
+    bound as (
+      insert into preset_working_copies (design_id, preset_id, created_by_account_id)
+      select ${designId}::text, p.id, a.account_id
+      from actor a
+      join presets p on p.id = ${presetId} and p.status in ('published','hidden')
+      on conflict (design_id) do nothing
+      returning design_id
+    )
+    select
+      (select count(*) from bound)::int as bound_count,
+      exists (select 1 from presets where id = ${presetId} and status in ('published','hidden')) as is_preset_live,
+      1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live
+  `;
+}
+
+/**
+ * The preset a design is the working copy of, when that preset is live: none for a design with no binding, and none for a
+ * binding whose preset has since been deleted (the table has no foreign key, so the join is what makes it so). It is a
+ * read, so it writes no audit row and asks no session.
+ */
+export function bindingOfStatement<Statement>(
+  sql: StatementTag<Statement>,
+  designId: string,
+): Statement {
+  return sql`
+    select b.preset_id
+    from preset_working_copies b
+    join presets p on p.id = b.preset_id and p.status in ('published','hidden')
+    where b.design_id = ${designId}
+  `;
+}
+
 /**
  * First of a move: waits for and takes the row lock of every live preset, in `id` order, so two movers cannot deadlock.
  * The statements after it, in the same transaction, then start from the order the last mover committed: under READ

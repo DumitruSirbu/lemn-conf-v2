@@ -109,8 +109,9 @@ export function isWithinPresetDesignBound(design: Design): boolean {
   );
 }
 
-/** Whether a string has the shape of an id `record` made. Anything else names no row, so no statement is sent. */
-export function isPresetId(value: unknown): value is string {
+/** Whether a value has the shape of a generated id, which a preset and a design share. Anything else names no row, so
+ *  no statement is sent. */
+export function isIdShape(value: unknown): value is string {
   return typeof value === "string" && isDesignId(value);
 }
 

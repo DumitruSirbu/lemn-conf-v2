@@ -151,6 +151,25 @@ const STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> = {
     }),
 };
 
+const DESIGN_ID = "D".repeat(21);
+
+/**
+ * The statements of the working-copy binding (`0033`). They write `preset_working_copies`, not `presets` or the audit
+ * table, so the loops above that hold every preset statement to "writes `status` and `sort_position` only, and audits"
+ * are not run over them; their own describe blocks below hold them to their own rules. The census still counts them.
+ */
+const WORKING_COPY_STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> =
+  {
+    bindWorkingCopyStatement: () =>
+      statementModule.bindWorkingCopyStatement(recordingTag, {
+        session: SESSION,
+        designId: DESIGN_ID,
+        presetId: idOf(1),
+      }),
+    bindingOfStatement: () =>
+      statementModule.bindingOfStatement(recordingTag, DESIGN_ID),
+  };
+
 function newStore(): NeonStaffPresetStore {
   return new NeonStaffPresetStore(WELL_FORMED_UNREACHABLE_VALUE);
 }
@@ -226,7 +245,12 @@ describe("the statement module", () => {
     .sort();
 
   it("is exactly the statements this file calls, so a new statement cannot escape the assertions below", () => {
-    expect(statementNames).toEqual(Object.keys(STATEMENT_CALLS).sort());
+    expect(statementNames).toEqual(
+      [
+        ...Object.keys(STATEMENT_CALLS),
+        ...Object.keys(WORKING_COPY_STATEMENT_CALLS),
+      ].sort(),
+    );
   });
 
   it("states the live predicate as published or hidden", () => {
@@ -1135,5 +1159,257 @@ describe("the reads", () => {
     const failure = await failureOf(() => newStore().loadImage(idOf(1)));
 
     expect(failure.failure).toBe("unexpected-answer");
+  });
+});
+
+describe("the working-copy statements", () => {
+  const bind = () =>
+    normalised(
+      WORKING_COPY_STATEMENT_CALLS["bindWorkingCopyStatement"]?.().text ?? "",
+    );
+  const bindingOf = () =>
+    normalised(
+      WORKING_COPY_STATEMENT_CALLS["bindingOfStatement"]?.().text ?? "",
+    );
+
+  it.each([
+    ["bindWorkingCopyStatement", 2],
+    ["bindingOfStatement", 1],
+  ])(
+    "has %s state the live predicate, word for word, %i time(s)",
+    (name, expectedOccurrences) => {
+      const { text } = WORKING_COPY_STATEMENT_CALLS[name]?.() ?? { text: "" };
+
+      expect(normalised(text).split(PRESET_IS_LIVE_SQL)).toHaveLength(
+        expectedOccurrences + 1,
+      );
+    },
+  );
+
+  it("inserts into preset_working_copies alone, naming the three granted columns and never created_at", () => {
+    const text = bind();
+
+    expect(
+      [...text.matchAll(/insert into ([a-z_]+)/g)].map((match) => match[1]),
+    ).toEqual(["preset_working_copies"]);
+    expect(text).toContain(
+      "insert into preset_working_copies (design_id, preset_id, created_by_account_id)",
+    );
+    const insert = text.slice(
+      text.indexOf("insert into"),
+      text.indexOf(" returning "),
+    );
+    expect(insert).not.toContain("created_at");
+    expect(text).not.toContain("staff_audit_events");
+  });
+
+  it("writes nothing but that insert: no update, delete, truncate, drop, alter or grant", () => {
+    expect(bind()).not.toMatch(/\b(update|delete|truncate|drop|alter|grant)\b/);
+    expect(bindingOf()).not.toMatch(
+      /\b(insert|update|delete|truncate|drop|alter|grant)\b/,
+    );
+  });
+
+  it("takes the account of the binding from the live session's actor, not from a value", () => {
+    expect(bind()).toContain("select ?::text, p.id, a.account_id from actor a");
+  });
+
+  it("binds only a live preset, joined where the insert reads it", () => {
+    expect(bind()).toContain(
+      "join presets p on p.id = ? and p.status in ('published','hidden')",
+    );
+  });
+
+  it("leaves a design's first binding alone, with on conflict do nothing and never an update of it", () => {
+    expect(bind()).toContain("on conflict (design_id) do nothing");
+    expect(bind()).not.toMatch(/do update/);
+  });
+
+  it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
+    answerQueryWith([]);
+    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
+      tokenHash: SESSION_HASH,
+      idleLifetimeSeconds: LIFETIMES,
+    });
+    const [lone] = queryDriver.statements;
+
+    expect(
+      livenessPredicateOf(
+        WORKING_COPY_STATEMENT_CALLS["bindWorkingCopyStatement"]?.().text ?? "",
+      ),
+    ).toBe(livenessPredicateOf(lone?.text ?? ""));
+  });
+
+  it("raises 22012 when no live session stands behind it, and answers the count written and whether the preset is live", () => {
+    expect(bind()).toContain(
+      "1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live",
+    );
+    expect(bind()).toContain(
+      "(select count(*) from bound)::int as bound_count",
+    );
+    expect(bind()).toContain(
+      `exists (select 1 from presets where id = ? and ${PRESET_IS_LIVE_SQL}) as is_preset_live`,
+    );
+  });
+
+  it("reads a binding through the live preset it names, by design id, and selects the preset id alone", () => {
+    expect(bindingOf()).toBe(
+      "select b.preset_id from preset_working_copies b join presets p on p.id = b.preset_id and p.status in ('published','hidden') where b.design_id = ?",
+    );
+  });
+});
+
+describe("a working-copy binding", () => {
+  const OK_ROW = { bound_count: 1, is_preset_live: true, session_live: 1 };
+
+  async function bindOnce(reply: unknown = [OK_ROW]) {
+    answerTransactionWith([reply]);
+    const result = await newStore().bindWorkingCopy({
+      session: SESSION,
+      designId: DESIGN_ID,
+      presetId: idOf(1),
+    });
+    return { result, batch: onlyBatch() };
+  }
+
+  function bindFailure() {
+    return failureOf(() =>
+      newStore().bindWorkingCopy({
+        session: SESSION,
+        designId: DESIGN_ID,
+        presetId: idOf(1),
+      }),
+    );
+  }
+
+  it("is one transaction of one statement, in READ COMMITTED, and no lone statement", async () => {
+    const { batch } = await bindOnce();
+
+    expect(batch.statements).toHaveLength(1);
+    expect(batch.options).toEqual({ isolationLevel: "ReadCommitted" });
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it("writes no audit row: ADR 0186 decision 5 lists no binding action", async () => {
+    const { batch } = await bindOnce();
+
+    expect(normalised(batch.statements[0]?.text ?? "")).not.toContain(
+      "staff_audit_events",
+    );
+    expect(mintedIds.count).toBe(0);
+  });
+
+  it.each([
+    ["bound", { ...OK_ROW }, { kind: "bound" }],
+    [
+      "already-bound, for a design another binding holds",
+      { ...OK_ROW, bound_count: 0 },
+      { kind: "already-bound" },
+    ],
+    [
+      "preset-not-found, for a preset that is not live",
+      { ...OK_ROW, bound_count: 0, is_preset_live: false },
+      { kind: "preset-not-found" },
+    ],
+  ])(
+    "answers %s from the row the statement returns",
+    async (_name, row, expected) => {
+      const { result } = await bindOnce([row]);
+
+      expect(result).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["no row", []],
+    ["two rows", [OK_ROW, OK_ROW]],
+    ["a count that is not a number", [{ ...OK_ROW, bound_count: "1" }]],
+    ["more than one row written", [{ ...OK_ROW, bound_count: 2 }]],
+    ["no liveness flag", [{ ...OK_ROW, is_preset_live: null }]],
+  ])("refuses %s as an unexpected answer", async (_name, reply) => {
+    answerTransactionWith([reply]);
+
+    expect((await bindFailure()).failure).toBe("unexpected-answer");
+  });
+
+  it("is never retried after a transient failure: one transaction is sent and the failure is raised", async () => {
+    failQueryWith(TRANSIENT_FAILURE());
+
+    expect((await bindFailure()).failure).toBe("database");
+    expect(queryDriver.transactions).toHaveLength(1);
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it.each([
+    ["22012", "not-recorded"],
+    ["42501", "unavailable"],
+    ["42P01", "unavailable"],
+    ["23505", "database"],
+  ])(
+    "reads SQLSTATE %s as %s, with none of the driver's text",
+    async (code, kind) => {
+      failQueryWith(aDriverError(code));
+
+      const failure = await bindFailure();
+
+      expect(failure.failure).toBe(kind);
+      expect(failure.message).not.toContain(SECRET);
+      expect(markersFoundOn(failure)).toEqual([]);
+    },
+  );
+});
+
+describe("reading a working copy's binding", () => {
+  it("answers the preset id the statement returns", async () => {
+    answerQueryWith([{ preset_id: idOf(1) }]);
+
+    expect(await newStore().bindingOf(DESIGN_ID)).toEqual({
+      kind: "bound",
+      presetId: idOf(1),
+    });
+    expect(queryDriver.statements[0]?.values).toEqual([DESIGN_ID]);
+  });
+
+  it("answers none for a design with no binding, or whose preset is gone", async () => {
+    answerQueryWith([]);
+
+    expect(await newStore().bindingOf(DESIGN_ID)).toEqual({ kind: "none" });
+  });
+
+  it("sends nothing for a design id of the wrong shape", async () => {
+    expect(await newStore().bindingOf("../x")).toEqual({ kind: "none" });
+    expect(await newStore().bindingOf("")).toEqual({ kind: "none" });
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it("retries a plain read after a transient failure", async () => {
+    failQueryWith(TRANSIENT_FAILURE());
+    answerQueryWith([{ preset_id: idOf(1) }]);
+
+    expect((await newStore().bindingOf(DESIGN_ID)).kind).toBe("bound");
+    expect(queryDriver.statements).toHaveLength(2);
+  });
+
+  it.each([
+    ["two rows", [{ preset_id: idOf(1) }, { preset_id: idOf(2) }]],
+    ["a preset id that is not an id", [{ preset_id: "x" }]],
+    ["no preset id", [{ preset_id: null }]],
+  ])(
+    "refuses a reply with %s as an unexpected answer",
+    async (_name, reply) => {
+      answerQueryWith(reply);
+
+      const failure = await failureOf(() => newStore().bindingOf(DESIGN_ID));
+
+      expect(failure.failure).toBe("unexpected-answer");
+    },
+  );
+
+  it("reads a missing table as unavailable, never as no binding", async () => {
+    failQueryWith(aDriverError("42P01"));
+
+    const failure = await failureOf(() => newStore().bindingOf(DESIGN_ID));
+
+    expect(failure.failure).toBe("unavailable");
   });
 });

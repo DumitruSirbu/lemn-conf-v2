@@ -59,6 +59,14 @@ export function freshStaffPresetWorld(): StaffPresetWorld {
         calls.push("store.replaceContent");
         return answerOrFail(world, () => fake.replaceContent(request));
       },
+      bindWorkingCopy: (request) => {
+        calls.push("store.bindWorkingCopy");
+        return answerOrFail(world, () => fake.bindWorkingCopy(request));
+      },
+      bindingOf: (designId) => {
+        calls.push("store.bindingOf");
+        return answerOrFail(world, () => fake.bindingOf(designId));
+      },
     },
   };
   current = world;

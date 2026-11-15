@@ -27,7 +27,7 @@ import type {
   StoredPreset,
 } from "./preset-repository.js";
 import {
-  isPresetId,
+  isIdShape,
   requireValidPresetNeighbourhood,
   requireValidPresetToRecord,
 } from "./preset-validation.js";
@@ -125,7 +125,7 @@ export class NeonPresetRepository implements PresetRepository {
   }
 
   async loadPublished(id: string): Promise<PresetLookup> {
-    if (!isPresetId(id)) return { kind: "none" };
+    if (!isIdShape(id)) return { kind: "none" };
     const rows = await this.queryRows("load a published preset", () =>
       selectPublishedStatement(this.sql, id),
     );
@@ -139,7 +139,7 @@ export class NeonPresetRepository implements PresetRepository {
   }
 
   async loadPublishedImage(id: string): Promise<PresetImageLookup> {
-    if (!isPresetId(id)) return { kind: "none" };
+    if (!isIdShape(id)) return { kind: "none" };
     const operation = "load a published preset's image";
     const rows = await this.queryRows(operation, () =>
       selectPublishedImageStatement(this.sql, id),
@@ -228,7 +228,7 @@ function isPresetRow(row: object): row is PresetRow {
   const candidate = row as PresetRow;
   return (
     hasExactlyKeys(row, PRESET_ROW_KEYS) &&
-    isPresetId(candidate.id) &&
+    isIdShape(candidate.id) &&
     isPresetShape(candidate.shape) &&
     Number.isInteger(candidate.wall_a_mm) &&
     isIntegerOrNull(candidate.wall_b_mm) &&

@@ -91,6 +91,7 @@ const ALL_MIGRATION_FILE_NAMES = [
   "0030_create_design_thumbnails.sql",
   "0031_add_preset_sort_position.sql",
   "0032_add_preset_content_revision.sql",
+  "0033_create_preset_working_copies.sql",
 ];
 
 /** Every version after the first, read from disk. Forgetting a *suffix* of the ledger is the only
