@@ -80,6 +80,7 @@ function pageHolding(
         actor: { id: "A1b2C3d4E5f6G7h8I9j0_", email: null, name: null },
         subject: null,
         design: null,
+        preset: null,
         reading: { kind: "recognised", entry: reading.entry },
       },
     ],

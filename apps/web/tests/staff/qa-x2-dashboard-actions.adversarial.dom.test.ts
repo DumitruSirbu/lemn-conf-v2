@@ -3,9 +3,13 @@
 // Wave X2 (adversarial QA): the audit page over the nine price dashboard actions, in both languages. Every action of the
 // staff list must be offered in the filter by words, asked for by its code, and told on a row in the same words; no
 // action may fall through to "unknown", show a message key or a bare code, or share its words with another action.
+// The preset actions are offered and asked for by their words too, but their rows are told as unrecognised, so the row
+// checks run over the other actions.
 import {
   DASHBOARD_AUDIT_ACTIONS,
+  PRESET_AUDIT_ACTIONS,
   STAFF_AUDIT_ACTIONS,
+  isPresetAuditAction,
 } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -65,6 +69,11 @@ const DETAILS: Readonly<Record<string, unknown>> = {
   "price-catalogue-viewed": { section: "history" },
 };
 
+/** The actions whose rows the page tells in their own words: every one but the presets'. */
+const ROW_ACTIONS = STAFF_AUDIT_ACTIONS.filter(
+  (action) => !isPresetAuditAction(action),
+);
+
 const LABEL_KEYS: Readonly<Record<string, string>> = {
   "kitchen-opened": "actionKitchenOpened",
   "note-added": "actionNoteAdded",
@@ -82,6 +91,12 @@ const LABEL_KEYS: Readonly<Record<string, string>> = {
   "kitchen-defaults-saved": "actionKitchenDefaultsSaved",
   "kitchen-seen": "actionKitchenSeen",
   "price-catalogue-viewed": "actionPriceCatalogueViewed",
+  "preset-hidden": "actionPresetHidden",
+  "preset-shown": "actionPresetShown",
+  "preset-moved": "actionPresetMoved",
+  "preset-edited": "actionPresetEdited",
+  "preset-deleted": "actionPresetDeleted",
+  "preset-made-from-kitchen": "actionPresetMadeFromKitchen",
 };
 
 function wordsOf(locale: TestLocale, action: string): string {
@@ -109,7 +124,7 @@ afterEach(() => {
 });
 
 describe("the catalogues hold words for every action of the list", () => {
-  it("names a label key for exactly the sixteen actions", () => {
+  it("names a label key for exactly the listed actions", () => {
     expect(Object.keys(LABEL_KEYS).sort()).toEqual(
       [...STAFF_AUDIT_ACTIONS].sort(),
     );
@@ -135,7 +150,10 @@ describe("the catalogues hold words for every action of the list", () => {
   );
 
   it("keeps the Russian words in Cyrillic and the Romanian words free of it", () => {
-    for (const action of DASHBOARD_AUDIT_ACTIONS) {
+    for (const action of [
+      ...DASHBOARD_AUDIT_ACTIONS,
+      ...PRESET_AUDIT_ACTIONS,
+    ]) {
       expect(wordsOf("ru", action), action).toMatch(/\p{Script=Cyrillic}/u);
       expect(wordsOf("ro", action), action).not.toMatch(/\p{Script=Cyrillic}/u);
     }
@@ -143,15 +161,15 @@ describe("the catalogues hold words for every action of the list", () => {
 });
 
 describe.each(LOCALES)(
-  "the audit page in %s over all sixteen actions",
+  "the audit page in %s over every listed action",
   (locale) => {
     beforeEach(async () => {
       harness.answers((request) => {
         const asked = request.url.searchParams.get("action");
         const shown =
           asked === null
-            ? STAFF_AUDIT_ACTIONS
-            : STAFF_AUDIT_ACTIONS.filter((action) => action === asked);
+            ? ROW_ACTIONS
+            : ROW_ACTIONS.filter((action) => action === asked);
         return {
           body: wireAuditPage(
             shown.map((action, index) => recognisedRow(index + 1, action)),
@@ -167,12 +185,12 @@ describe.each(LOCALES)(
       );
 
       expect(cells).toEqual(
-        STAFF_AUDIT_ACTIONS.map((action) => wordsOf(locale, action)),
+        ROW_ACTIONS.map((action) => wordsOf(locale, action)),
       );
       expect(cells).not.toContain(CATALOGUES[locale].staffAudit.actionUnknown);
     });
 
-    it("offers the sixteen in the menu in their words, each valued by its code", () => {
+    it("offers every listed action in the menu in their words, each valued by its code", () => {
       const options = allIn<HTMLOptionElement>(
         harness.actionSelect(),
         "option",
@@ -186,7 +204,16 @@ describe.each(LOCALES)(
       );
     });
 
-    it.each(STAFF_AUDIT_ACTIONS)(
+    it.each(PRESET_AUDIT_ACTIONS)(
+      "choosing %s asks the route for that code, from the first page",
+      async (action) => {
+        await harness.choose(harness.actionSelect(), action);
+
+        expect(harness.queries().at(-1)).toEqual({ page: "1", action });
+      },
+    );
+
+    it.each(ROW_ACTIONS)(
       "choosing %s asks the route for that code, from the first page, and shows its row in its words",
       async (action) => {
         await harness.choose(harness.actionSelect(), action);

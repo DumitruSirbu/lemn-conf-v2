@@ -13,9 +13,9 @@ import {
 } from "./audit-refusal.js";
 
 // What an administrator did to a preset. A detail names the preset by id and a position by number, so no name, text or
-// image has a field to be written into, and a key outside a list refuses the whole detail. These actions are not in
-// `STAFF_AUDIT_ACTIONS`: that list grows only together with the audit page's labels and filter, which are exhaustive
-// records over it.
+// image has a field to be written into, and a key outside a list refuses the whole detail. They are spread into
+// `STAFF_AUDIT_ACTIONS`, and `readStaffAuditEntry` defers to `readPresetAuditEntry` here, so the audit page's labels
+// and filter, which are exhaustive records over that list, name each of them.
 
 export const PRESET_AUDIT_ACTIONS = Object.freeze([
   "preset-hidden",
@@ -84,6 +84,13 @@ export function isPresetAuditAction(
   value: unknown,
 ): value is PresetAuditAction {
   return PRESET_AUDIT_ACTIONS.some((action) => action === value);
+}
+
+/** Whether an entry of the staff audit list is a preset's; the one test of "a preset row" for every reader. */
+export function isPresetAuditEntry<Entry extends { readonly action: string }>(
+  entry: Entry,
+): entry is Extract<Entry, PresetAuditEntry> {
+  return isPresetAuditAction(entry.action);
 }
 
 /** An action and its detail as one entry: what a store may write, and what it may read back from a row. */

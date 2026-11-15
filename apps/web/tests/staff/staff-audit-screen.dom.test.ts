@@ -634,6 +634,7 @@ describe.each(LOCALES)("in %s", (locale) => {
         words.actionAuditViewed,
         words.actionKitchenViewed3d,
         ...dashboardActionWords(words),
+        ...presetActionWords(words),
       ]);
     });
   });
@@ -653,6 +654,20 @@ function dashboardActionWords(
     words.actionKitchenDefaultsSaved,
     words.actionKitchenSeen,
     words.actionPriceCatalogueViewed,
+  ];
+}
+
+/** The preset actions' words, in the order of `PRESET_AUDIT_ACTIONS`. */
+function presetActionWords(
+  words: ReturnType<typeof auditWords>,
+): readonly string[] {
+  return [
+    words.actionPresetHidden,
+    words.actionPresetShown,
+    words.actionPresetMoved,
+    words.actionPresetEdited,
+    words.actionPresetDeleted,
+    words.actionPresetMadeFromKitchen,
   ];
 }
 
@@ -757,7 +772,7 @@ describe("what each action says (frame S8B)", () => {
   ] as const;
 
   it.each(LOCALES)(
-    "gives every action of the closed list its own label in %s, and admits that every one of them has one",
+    "gives every action of the closed list that has a row its own label in %s, and admits that every one of them has one",
     async (locale) => {
       auditAnswers(() =>
         pageOf(
@@ -785,7 +800,7 @@ describe("what each action says (frame S8B)", () => {
         words.actionKitchenViewed3d,
         ...dashboardActionWords(words),
       ]);
-      expect(new Set(labels).size).toBe(STAFF_AUDIT_ACTIONS.length);
+      expect(new Set(labels).size).toBe(ENTRIES.length);
     },
   );
 

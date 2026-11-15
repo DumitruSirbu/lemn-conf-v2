@@ -21,6 +21,7 @@ function pageHolding(entry: StaffAuditEntry): StaffAuditPage {
         actor: { id: "A".repeat(21), email: "ana@example.test", name: null },
         subject: null,
         design: { id: KITCHEN_ID, name: null, client: null },
+        preset: null,
         reading: { kind: "recognised", entry },
       },
     ],

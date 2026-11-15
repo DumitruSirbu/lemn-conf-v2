@@ -1,5 +1,6 @@
 import {
   isAccountId,
+  isPresetAuditEntry,
   readStaffAuditEntry,
 } from "@lemnaria/configurator-domain";
 
@@ -72,9 +73,11 @@ function entryFrom(raw: unknown): StaffAuditEntryWire | undefined {
   if (kind === "unrecognised") return { kind, action };
   if (kind !== "recognised") return undefined;
   const reading = readStaffAuditEntry(action, ownValueOf(raw, "detail"));
-  return reading.ok
-    ? { kind: "recognised", ...reading.entry }
-    : { kind: "unrecognised", action };
+  // The wire has no member for a preset row: it reads as unrecognised, its action code only.
+  if (!reading.ok || isPresetAuditEntry(reading.entry)) {
+    return { kind: "unrecognised", action };
+  }
+  return { kind: "recognised", ...reading.entry };
 }
 
 function actorFrom(raw: unknown): StaffAuditActorWire | undefined {

@@ -6,6 +6,8 @@ import {
   StaffAuditStoreError,
   offsetOfStaffAuditPage,
   prepareStaffAuditRecord,
+  presetIdNamedBy,
+  presetRefOf,
   readingOfStoredEvent,
   requireValidPageRequest,
 } from "./staff-audit-store.js";
@@ -15,8 +17,11 @@ import type {
   StaffAuditPage,
   StaffAuditPageRequest,
   StaffAuditPageRow,
+  StaffAuditPresetRef,
+  StaffAuditReading,
   StaffAuditRecord,
   StaffAuditStore,
+  StoredPresetNameColumns,
 } from "./staff-audit-store.js";
 
 /** A row of `staff_audit_events` as it is held. `detail` is `null` for SQL null. */
@@ -46,10 +51,14 @@ export interface StaffAuditDirectoryDesign {
   readonly isDeletedByClient: boolean;
 }
 
-/** The two tables the page left-joins. Without one, every account and kitchen reads as gone. */
+/** What the page reads from `presets`, the columns of a preset's name; `undefined` is a preset with no row. */
+export type StaffAuditDirectoryPreset = StoredPresetNameColumns;
+
+/** The three tables the page left-joins. Without one, every account, kitchen and preset reads as gone. */
 export interface StaffAuditDirectory {
   accountOf(accountId: string): StaffAuditDirectoryAccount | undefined;
   designOf(designId: string): StaffAuditDirectoryDesign | undefined;
+  presetOf(presetId: string): StaffAuditDirectoryPreset | undefined;
 }
 
 export interface FakeStaffAuditStoreOptions {
@@ -68,15 +77,16 @@ export interface StagedStaffAuditEvent {
 const NOTHING_RESOLVES: StaffAuditDirectory = {
   accountOf: () => undefined,
   designOf: () => undefined,
+  presetOf: () => undefined,
 };
 
 /**
  * In-memory `StaffAuditStore` with `NeonStaffAuditStore`'s contract: the actor is the account of the live session, a
  * session that is not live writes nothing and throws `not-recorded`, the same code refusals, `detail` as null for an
- * entry without one, newest first by `(occurred_at desc, id desc)`, and a page that keeps a row whose actor, subject or
- * kitchen no longer resolves and reads one the domain refuses as `unrecognised`. It cannot stand for the database's
- * microsecond clock (it holds milliseconds), for its text collation (ties on `occurred_at` break by code-unit order of
- * `id`), or for a retry after a lost acknowledgement.
+ * entry without one, newest first by `(occurred_at desc, id desc)`, and a page that keeps a row whose actor, subject,
+ * kitchen or preset no longer resolves and reads one the domain refuses as `unrecognised`. It cannot stand for the
+ * database's microsecond clock (it holds milliseconds), for its text collation (ties on `occurred_at` break by
+ * code-unit order of `id`), or for a retry after a lost acknowledgement.
  *
  * `stage` is the seam for a store whose write must commit its audit row with the change: it runs every refusal and the
  * session test first and returns the row to `commit` after the change is made, so a refusal leaves the change unmade,
@@ -181,6 +191,7 @@ export class FakeStaffAuditStore implements StaffAuditStore {
   }
 
   private rowOf(event: HeldStaffAuditEvent): StaffAuditPageRow {
+    const reading = readingOfStoredEvent(event.action, event.detail);
     return {
       id: event.id,
       occurredAt: event.occurredAt,
@@ -190,8 +201,17 @@ export class FakeStaffAuditStore implements StaffAuditStore {
           ? null
           : this.accountRefOf(event.subjectAccountId),
       design: event.designId === null ? null : this.designRefOf(event.designId),
-      reading: readingOfStoredEvent(event.action, event.detail),
+      preset: this.presetRefFrom(reading),
+      reading,
     };
+  }
+
+  private presetRefFrom(
+    reading: StaffAuditReading,
+  ): StaffAuditPresetRef | null {
+    const presetId = presetIdNamedBy(reading);
+    if (presetId === null) return null;
+    return presetRefOf(presetId, this.directory.presetOf(presetId));
   }
 
   private accountRefOf(accountId: string): StaffAuditAccountRef {

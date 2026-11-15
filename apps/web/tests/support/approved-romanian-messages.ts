@@ -1667,6 +1667,18 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     actionKitchenDefaultsSaved: "a salvat setările implicite",
     actionKitchenSeen: "a marcat bucătăria ca văzută",
     actionPriceCatalogueViewed: "a deschis panoul de prețuri",
+    // Frame wording: S8 draws "a ascuns presetul" (`Presete administrare.dc.html:257`).
+    actionPresetHidden: "a ascuns presetul",
+    // Drafted (M13 O-3, owner-approved as drafted; no frame draws it): the opposite of "a ascuns presetul".
+    actionPresetShown: "a arătat presetul",
+    // Drafted (M13 O-3, owner-approved as drafted; no frame draws it).
+    actionPresetMoved: "a mutat presetul",
+    // Frame wording: S8 draws "a modificat presetul" (`Presete administrare.dc.html:257`).
+    actionPresetEdited: "a modificat presetul",
+    // Drafted (coordinator draft 2026-11-15, owner approval owed at the M13 close; no frame draws it).
+    actionPresetDeleted: "a șters presetul",
+    // Drafted (M13 W2d item 2: listed now, its rows appear once W8 is built).
+    actionPresetMadeFromKitchen: "a făcut un preset din bucătărie",
     actionUnknown: "Acțiune necunoscută",
     detailStatusChanged: "{from} → {to}",
     detailVersionSent: "versiunea trimisă",

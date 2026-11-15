@@ -4,6 +4,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type {
   DashboardAuditEntry,
+  PresetAuditEntry,
   StaffAuditEntry,
 } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
@@ -174,6 +175,20 @@ const DASHBOARD_ENTRIES: readonly DashboardAuditEntry[] = [
   { action: "price-catalogue-viewed", detail: { section: "history" } },
 ];
 
+const A_PRESET_ID = "P".repeat(21);
+
+const PRESET_ENTRIES: readonly PresetAuditEntry[] = [
+  { action: "preset-hidden", detail: { presetId: A_PRESET_ID } },
+  { action: "preset-shown", detail: { presetId: A_PRESET_ID } },
+  {
+    action: "preset-moved",
+    detail: { presetId: A_PRESET_ID, from: 3, to: 1 },
+  },
+  { action: "preset-edited", detail: { presetId: A_PRESET_ID } },
+  { action: "preset-deleted", detail: { presetId: A_PRESET_ID, from: 2 } },
+  { action: "preset-made-from-kitchen", detail: { presetId: A_PRESET_ID } },
+];
+
 function entryOf(action: string): StaffAuditEntry {
   if (action === "status-changed") return STATUS_CHANGED;
   if (action === "kitchens-listed") return KITCHENS_LISTED;
@@ -183,6 +198,8 @@ function entryOf(action: string): StaffAuditEntry {
     (entry) => entry.action === action,
   );
   if (dashboardEntry !== undefined) return dashboardEntry;
+  const presetEntry = PRESET_ENTRIES.find((entry) => entry.action === action);
+  if (presetEntry !== undefined) return presetEntry;
   return { action, detail: null } as StaffAuditEntry;
 }
 

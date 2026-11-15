@@ -7,6 +7,7 @@ import { fc, test as propertyTest } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
 import { DASHBOARD_AUDIT_ACTIONS } from "../../src/staff/dashboard-audit-action.js";
+import { PRESET_AUDIT_ACTIONS } from "../../src/staff/preset-audit-action.js";
 import {
   INITIAL_REQUEST_STATUS,
   REQUEST_STATUSES,
@@ -34,6 +35,7 @@ const HAS_DETAIL: readonly string[] = [
   "audit-viewed",
   "kitchen-viewed-3d",
   ...DASHBOARD_AUDIT_ACTIONS,
+  ...PRESET_AUDIT_ACTIONS,
 ];
 
 function detailOf(entry: StaffAuditEntry): object {

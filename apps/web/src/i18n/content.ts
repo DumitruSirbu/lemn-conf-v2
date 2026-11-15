@@ -1527,6 +1527,14 @@ export function resolveStaffAuditCopy(translate: ContentTranslator) {
     "price-catalogue-viewed": translate(
       "staffAudit.actionPriceCatalogueViewed",
     ),
+    "preset-hidden": translate("staffAudit.actionPresetHidden"),
+    "preset-shown": translate("staffAudit.actionPresetShown"),
+    "preset-moved": translate("staffAudit.actionPresetMoved"),
+    "preset-edited": translate("staffAudit.actionPresetEdited"),
+    "preset-deleted": translate("staffAudit.actionPresetDeleted"),
+    "preset-made-from-kitchen": translate(
+      "staffAudit.actionPresetMadeFromKitchen",
+    ),
   };
   const rows = (count: number) => translate("staffAudit.detailRows", { count });
   return {

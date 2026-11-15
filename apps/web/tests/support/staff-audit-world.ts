@@ -61,6 +61,7 @@ export function freshAuditPageWorld(): AuditPageWorld {
     directory: {
       accountOf: (accountId) => accounts.get(accountId),
       designOf: (designId) => designs.get(designId),
+      presetOf: () => undefined,
     },
   });
   const calls: string[] = [];

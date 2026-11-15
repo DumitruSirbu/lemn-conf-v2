@@ -148,7 +148,7 @@ describe("an action is one of five codes spelled exactly", () => {
     ["valueOf", "valueOf"],
     ["__proto__", "__proto__"],
     ["a wildcard", "*"],
-    ["a code a later build might write", "preset-hidden"],
+    ["a code a later build might write", "staff-invited"],
   ])("refuses %s as an unknown value", (_title, action) => {
     expect(issuesOf(`action=${action}`)).toEqual([
       { field: "action", code: "UNKNOWN_VALUE" },

@@ -4,11 +4,13 @@ import {
   PRESET_AUDIT_ACTIONS,
   PRESET_AUDIT_ACTION_NAMES_DESIGN,
   isPresetAuditAction,
+  isPresetAuditEntry,
   readPresetAuditEntry,
   type PresetAuditAction,
 } from "../../src/staff/preset-audit-action.js";
 import {
   STAFF_AUDIT_ACTIONS,
+  auditActionNamesDesign,
   isStaffAuditAction,
   readStaffAuditEntry,
 } from "../../src/staff/staff-audit-action.js";
@@ -40,14 +42,36 @@ describe("the preset audit actions", () => {
     }
   });
 
-  it("are not in the staff audit list, so the audit page's exhaustive records are untouched", () => {
+  it("follow the dashboard's actions in the staff audit list, each recognised by the staff reader", () => {
+    expect(STAFF_AUDIT_ACTIONS.slice(-PRESET_AUDIT_ACTIONS.length)).toEqual(
+      PRESET_AUDIT_ACTIONS,
+    );
     for (const action of PRESET_AUDIT_ACTIONS) {
-      expect(STAFF_AUDIT_ACTIONS).not.toContain(action);
-      expect(isStaffAuditAction(action)).toBe(false);
+      expect(isStaffAuditAction(action)).toBe(true);
       expect(readStaffAuditEntry(action, VALID_DETAILS[action])).toEqual({
-        ok: false,
-        code: "UNKNOWN_ACTION",
+        ok: true,
+        entry: { action, detail: VALID_DETAILS[action] },
       });
+    }
+  });
+
+  it.each(PRESET_AUDIT_ACTIONS)(
+    "%s read through the staff reader refuses a detail key outside its list (ADR 0173 F5)",
+    (action) => {
+      const detail = { ...VALID_DETAILS[action], note: "x" };
+
+      expect(readStaffAuditEntry(action, detail)).toEqual({
+        ok: false,
+        code: "INVALID_DETAIL",
+      });
+    },
+  );
+
+  it("is classified for a design by the staff list's own record, equal to the preset module's", () => {
+    for (const action of PRESET_AUDIT_ACTIONS) {
+      expect(auditActionNamesDesign(action)).toBe(
+        PRESET_AUDIT_ACTION_NAMES_DESIGN[action],
+      );
     }
   });
 
@@ -151,4 +175,19 @@ describe("the preset audit actions", () => {
       });
     },
   );
+});
+
+describe("the test for a preset entry", () => {
+  it.each(PRESET_AUDIT_ACTIONS)("holds for the entry of %s", (action) => {
+    expect(isPresetAuditEntry({ action, detail: VALID_DETAILS[action] })).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["a kitchen action", { action: "kitchen-opened", detail: null }],
+    ["a dashboard action", { action: "kitchen-seen", detail: {} }],
+  ])("does not hold for the entry of %s", (_label, entry) => {
+    expect(isPresetAuditEntry(entry)).toBe(false);
+  });
 });

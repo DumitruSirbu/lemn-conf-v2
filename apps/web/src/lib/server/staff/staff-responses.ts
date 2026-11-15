@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import {
   DASHBOARD_DETAIL_KEYS,
+  isPresetAuditEntry,
   type DashboardAuditEntry,
   type StaffKitchenQueryIssue,
 } from "@lemnaria/configurator-domain";
@@ -362,6 +363,10 @@ function auditEntryWireOf(reading: StaffAuditReading): StaffAuditEntryWire {
     return { kind: "unrecognised", action: reading.action };
   }
   const { entry } = reading;
+  // The wire has no member for a preset row: it leaves as unrecognised, its action code and never the preset id.
+  if (isPresetAuditEntry(entry)) {
+    return { kind: "unrecognised", action: entry.action };
+  }
   switch (entry.action) {
     case "status-changed":
       return {

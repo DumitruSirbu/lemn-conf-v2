@@ -212,10 +212,13 @@ describe("the domain barrels", () => {
     expect(barrel.PRICE_GROUP_CODES).toBe(auditModule.PRICE_GROUP_CODES);
   });
 
-  it("fold the dashboard list into the staff list: the seven kitchen actions, then the nine", () => {
-    expect([...barrel.STAFF_AUDIT_ACTIONS]).toHaveLength(16);
-    expect(barrel.STAFF_AUDIT_ACTIONS.slice(7)).toEqual([
+  it("fold the dashboard list and the preset list into the staff list: the kitchen actions, the dashboard's, then the presets'", () => {
+    const afterKitchen = 7 + barrel.DASHBOARD_AUDIT_ACTIONS.length;
+    expect(barrel.STAFF_AUDIT_ACTIONS.slice(7, afterKitchen)).toEqual([
       ...barrel.DASHBOARD_AUDIT_ACTIONS,
+    ]);
+    expect(barrel.STAFF_AUDIT_ACTIONS.slice(afterKitchen)).toEqual([
+      ...barrel.PRESET_AUDIT_ACTIONS,
     ]);
   });
 });

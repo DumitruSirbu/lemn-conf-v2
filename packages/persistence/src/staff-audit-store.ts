@@ -1,14 +1,20 @@
 import {
+  FinishSchema,
   ROLES,
   auditActionAcceptsDesignId,
+  isPresetAuditEntry,
+  isPresetShape,
   readStaffAuditEntry,
 } from "@lemnaria/configurator-domain";
 import type {
+  Finish,
+  PresetNameFacts,
   StaffAuditAction,
   StaffAuditEntry,
 } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 
+import { showablePresetName } from "./preset-name.js";
 import { requireValidSessionLookupRequest } from "./session-store.js";
 import type { IdleLifetimeSecondsByRole } from "./session-store.js";
 
@@ -190,6 +196,32 @@ export interface StaffAuditDesignRef {
   readonly client: StaffAuditAccountRef | null;
 }
 
+/**
+ * The preset a preset row names, as it reads now (ADR 0186 d5: the row holds the id, the page resolves the name). Both
+ * members are `null` when the preset no longer exists: the page says "Preset". `name` is the typed name, when it passes
+ * the name rule; `nameFacts` is what the generated name is made of, given only when there is no showable typed name.
+ * Read from the columns of `presets` alone, never from its document.
+ */
+export interface StaffAuditPresetRef {
+  readonly id: string;
+  readonly name: string | null;
+  readonly nameFacts: PresetNameFacts | null;
+}
+
+/**
+ * What a preset row stores of its name, before the name rule, the shape check, the wall check and the finish check are
+ * applied to it. A row whose shape is not one of the three, or one of whose walls is not a whole number, reads as a
+ * preset with no name and no facts, like a preset that is gone: one bad row does not fail the page.
+ */
+export interface StoredPresetNameColumns {
+  readonly typedName: string | null;
+  readonly shape: unknown;
+  /** The walls the row holds, in the order A, B, C: a missing wall is left out. */
+  readonly wallsMm: readonly unknown[];
+  /** The `finish` column as the driver read it: `null` for none (every preset saved before `0032`). */
+  readonly finish: unknown;
+}
+
 /** An `unrecognised` row is one whose action or detail this build's domain refuses: an action a later build writes, or
  *  a row written around the store. It carries the action code and nothing else, never the stored detail. */
 export type StaffAuditReading =
@@ -204,6 +236,8 @@ export interface StaffAuditPageRow {
   readonly actor: StaffAuditAccountRef;
   readonly subject: StaffAuditAccountRef | null;
   readonly design: StaffAuditDesignRef | null;
+  /** Set for a recognised preset action only, and then always: a preset that is gone has a ref with no name. */
+  readonly preset: StaffAuditPresetRef | null;
   readonly reading: StaffAuditReading;
 }
 
@@ -308,6 +342,47 @@ export function readingOfStoredEvent(
     "read the staff audit log",
     "unexpected-answer",
   );
+}
+
+/** The preset a recognised row names in its detail, or `null` for any other row, an unrecognised one included. */
+export function presetIdNamedBy(reading: StaffAuditReading): string | null {
+  if (reading.kind !== "recognised") return null;
+  const { entry } = reading;
+  return isPresetAuditEntry(entry) ? entry.detail.presetId : null;
+}
+
+/** The ref of a named preset: `stored` is `undefined` when no row of `presets` has the id. */
+export function presetRefOf(
+  id: string,
+  stored: StoredPresetNameColumns | undefined,
+): StaffAuditPresetRef {
+  const unnamed = { id, name: null, nameFacts: null };
+  if (stored === undefined) return unnamed;
+  const { shape, wallsMm } = stored;
+  if (!isPresetShape(shape) || !areWholeNumbers(wallsMm)) return unnamed;
+  const name = showablePresetName(stored.typedName) ?? null;
+  if (name !== null) return { id, name, nameFacts: null };
+  return {
+    id,
+    name: null,
+    nameFacts: {
+      shape,
+      wallsMm: [...wallsMm],
+      finish: finishOf(stored.finish),
+    },
+  };
+}
+
+function areWholeNumbers(
+  values: readonly unknown[],
+): values is readonly number[] {
+  return values.every((value) => Number.isInteger(value));
+}
+
+/** A finish that does not read as one is no finish: the generated name then leaves the colour out. */
+function finishOf(stored: unknown): Finish | undefined {
+  const parsed = FinishSchema.safeParse(stored);
+  return parsed.success ? parsed.data : undefined;
 }
 
 /** Refuses a page request the table would answer wrongly or not at all; throws an `invalid-record` error. */

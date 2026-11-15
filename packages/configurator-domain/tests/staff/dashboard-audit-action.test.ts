@@ -20,6 +20,7 @@ import {
   readDashboardAuditEntry,
   type DashboardAuditAction,
 } from "../../src/staff/dashboard-audit-action.js";
+import { PRESET_AUDIT_ACTIONS } from "../../src/staff/preset-audit-action.js";
 import {
   STAFF_AUDIT_ACTIONS,
   readStaffAuditEntry,
@@ -99,17 +100,14 @@ describe("the dashboard audit actions", () => {
     expect(Object.isFrozen(DASHBOARD_AUDIT_ACTIONS)).toBe(true);
   });
 
-  it("follow the seven kitchen actions in the staff audit list, each once", () => {
-    expect(STAFF_AUDIT_ACTIONS).toEqual([
-      "kitchen-opened",
-      "note-added",
-      "status-changed",
-      "kitchen-unhidden",
-      "kitchens-listed",
-      "audit-viewed",
-      "kitchen-viewed-3d",
-      ...DASHBOARD_AUDIT_ACTIONS,
-    ]);
+  it("follow the kitchen actions in the staff audit list, before the preset actions, each once", () => {
+    const first = STAFF_AUDIT_ACTIONS.indexOf(DASHBOARD_AUDIT_ACTIONS[0]);
+    expect(
+      STAFF_AUDIT_ACTIONS.slice(first, first + DASHBOARD_AUDIT_ACTIONS.length),
+    ).toEqual(DASHBOARD_AUDIT_ACTIONS);
+    expect(STAFF_AUDIT_ACTIONS.indexOf(PRESET_AUDIT_ACTIONS[0])).toBe(
+      first + DASHBOARD_AUDIT_ACTIONS.length,
+    );
     expect(new Set(STAFF_AUDIT_ACTIONS).size).toBe(STAFF_AUDIT_ACTIONS.length);
   });
 

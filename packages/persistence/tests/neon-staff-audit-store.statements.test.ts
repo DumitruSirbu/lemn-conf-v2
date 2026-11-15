@@ -92,6 +92,7 @@ const AUDIT_VIEWED: Extract<StaffAuditEntry, { action: "audit-viewed" }> = {
     hasDateFilter: true,
   },
 };
+const PRESET_ID = "P".repeat(21);
 const ACTIONS_WITHOUT_DETAIL = STAFF_AUDIT_ACTIONS.filter(
   (action) => readStaffAuditEntry(action, null).ok,
 );
@@ -106,6 +107,7 @@ const WRITTEN_AND_SELECTED_STATEMENTS = 2;
 function detailOfEntryNamingADesign(action: string): object | null {
   if (action === "kitchen-seen") return {};
   if (action === "kitchen-viewed-3d") return { version: "sent" };
+  if (action === "preset-made-from-kitchen") return { presetId: PRESET_ID };
   return null;
 }
 
@@ -937,6 +939,31 @@ describe("the audit page (page)", () => {
     }
   });
 
+  it("left-joins presets on the preset id in the detail, for the columns of a preset's name only (ADR 0186 d5)", async () => {
+    const text = normalised(await sentByPage(aPageRequest()));
+
+    expect(text).toContain(
+      "left join presets preset on preset.id = f.detail ->> 'presetid'",
+    );
+    const presetColumns = [...text.matchAll(/\bpreset\.(\w+)/g)].map(
+      ([, column]) => column,
+    );
+    expect(new Set(presetColumns)).toEqual(
+      new Set([
+        "id",
+        "typed_name",
+        "shape",
+        "wall_a_mm",
+        "wall_b_mm",
+        "wall_c_mm",
+        "finish",
+      ]),
+    );
+    for (const never of ["design_document", "thumbnail", "content_revision"]) {
+      expect(text).not.toContain(never);
+    }
+  });
+
   it("orders newest first by occurred_at and id, in the page and in the result", async () => {
     const text = normalised(await sentByPage(aPageRequest()));
 
@@ -1072,6 +1099,7 @@ describe("the rows the page reads", () => {
             name: "Casa",
             client: { id: SUBJECT_ID, email: "client@example.com", name: null },
           },
+          preset: null,
           reading: { kind: "recognised", entry: KITCHEN_OPENED },
         },
       ],
@@ -1296,6 +1324,188 @@ describe("the rows the page reads", () => {
     ],
   ])("is not read as a page: %s", async (_label, rows) => {
     const failure = await failureOf(() => pageOf(rows));
+
+    expect(failure.failure).toBe("unexpected-answer");
+  });
+});
+
+describe("the preset a preset row names", () => {
+  const EVENT_ID = "E".repeat(21);
+  const OTHER_PRESET_ID = "Q".repeat(21);
+
+  function presetEventRow(
+    overrides: Record<string, unknown> = {},
+  ): Record<string, unknown> {
+    return {
+      total: 1,
+      id: EVENT_ID,
+      occurred_ms: String(Date.parse("2026-11-15T09:00:00.000Z")),
+      action: "preset-hidden",
+      detail: { presetId: PRESET_ID },
+      actor_account_id: ACTOR_ID,
+      actor_email: "staff@example.com",
+      actor_name: null,
+      subject_account_id: null,
+      subject_email: null,
+      subject_name: null,
+      design_id: null,
+      design_name: null,
+      client_account_id: null,
+      client_email: null,
+      client_name: null,
+      preset_id: PRESET_ID,
+      preset_typed_name: null,
+      preset_shape: "L",
+      preset_wall_a_mm: 3200,
+      preset_wall_b_mm: 2400,
+      preset_wall_c_mm: null,
+      preset_finish: { kind: "free-colour", value: "#b8c4a1" },
+      ...overrides,
+    };
+  }
+
+  async function presetOfRow(overrides: Record<string, unknown> = {}) {
+    resetQueryDriver();
+    answerQueryWith([presetEventRow(overrides)]);
+    const page = await newStore().page(aPageRequest());
+    return page.events[0]?.preset;
+  }
+
+  it("is a null name for a preset that was deleted, with the id the row holds", async () => {
+    const preset = await presetOfRow({
+      preset_id: null,
+      preset_shape: null,
+      preset_wall_a_mm: null,
+      preset_wall_b_mm: null,
+      preset_finish: null,
+    });
+
+    expect(preset).toEqual({ id: PRESET_ID, name: null, nameFacts: null });
+  });
+
+  it("is the typed name when it may be shown, and no facts then", async () => {
+    const preset = await presetOfRow({ preset_typed_name: "Typed name A" });
+
+    expect(preset).toEqual({
+      id: PRESET_ID,
+      name: "Typed name A",
+      nameFacts: null,
+    });
+  });
+
+  it.each([
+    ["padded with a space", " Ana "],
+    ["holding a right-to-left override", "Ana\u202Eava"],
+    ["longer than 80 characters", "a".repeat(81)],
+  ])(
+    "is the generated name's facts when the typed name is %s",
+    async (_label, typedName) => {
+      const preset = await presetOfRow({ preset_typed_name: typedName });
+
+      expect(preset).toEqual({
+        id: PRESET_ID,
+        name: null,
+        nameFacts: {
+          shape: "L",
+          wallsMm: [3200, 2400],
+          finish: { kind: "free-colour", value: "#b8c4a1" },
+        },
+      });
+    },
+  );
+
+  it.each([
+    ["no finish", null],
+    ["a finish that does not read as one", { kind: "nonsense" }],
+    ["a finish that is not an object", "white"],
+  ])("leaves the colour out of the facts for %s", async (_label, finish) => {
+    const preset = await presetOfRow({ preset_finish: finish });
+
+    expect(preset?.nameFacts).toEqual({
+      shape: "L",
+      wallsMm: [3200, 2400],
+      finish: undefined,
+    });
+  });
+
+  it("holds every wall a U has, in the order A, B, C", async () => {
+    const preset = await presetOfRow({
+      preset_shape: "U",
+      preset_wall_c_mm: 3000,
+    });
+
+    expect(preset?.nameFacts?.wallsMm).toEqual([3200, 2400, 3000]);
+  });
+
+  it("is none for a row that names no preset", async () => {
+    resetQueryDriver();
+    answerQueryWith([
+      presetEventRow({ action: "kitchen-opened", detail: null }),
+    ]);
+
+    const page = await newStore().page(aPageRequest());
+
+    expect(page.events[0]?.preset).toBeNull();
+  });
+
+  it("is none for a row the domain refuses, even when the join found a preset", async () => {
+    resetQueryDriver();
+    answerQueryWith([
+      presetEventRow({ detail: { presetId: PRESET_ID, note: "x" } }),
+    ]);
+
+    const [event] = (await newStore().page(aPageRequest())).events;
+
+    expect(event?.reading).toEqual({
+      kind: "unrecognised",
+      action: "preset-hidden",
+    });
+    expect(event?.preset).toBeNull();
+  });
+
+  it.each([
+    ["a shape outside the three", { preset_shape: "round" }],
+    ["a wall that is not a whole number", { preset_wall_a_mm: 3200.5 }],
+    ["a wall that is text", { preset_wall_a_mm: "3200" }],
+  ])(
+    "is a null name and no facts for a preset row with %s, typed name or not",
+    async (_label, overrides) => {
+      const preset = await presetOfRow({
+        preset_typed_name: "Typed name A",
+        ...overrides,
+      });
+
+      expect(preset).toEqual({ id: PRESET_ID, name: null, nameFacts: null });
+    },
+  );
+
+  it("serves the other rows of a page when one preset row's columns are unusable", async () => {
+    resetQueryDriver();
+    answerQueryWith([
+      presetEventRow({ total: 2, id: "1".repeat(21), preset_shape: "round" }),
+      presetEventRow({ total: 2, id: "2".repeat(21) }),
+    ]);
+
+    const page = await newStore().page(aPageRequest());
+
+    expect(page.events.map(({ preset }) => preset)).toEqual([
+      { id: PRESET_ID, name: null, nameFacts: null },
+      {
+        id: PRESET_ID,
+        name: null,
+        nameFacts: expect.objectContaining({ shape: "L" }) as unknown,
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "a joined id that is not the one in the detail",
+      { preset_id: OTHER_PRESET_ID },
+    ],
+    ["a typed name that is not text", { preset_typed_name: 7 }],
+  ])("is not read as a page: %s", async (_label, overrides) => {
+    const failure = await failureOf(() => presetOfRow(overrides));
 
     expect(failure.failure).toBe("unexpected-answer");
   });

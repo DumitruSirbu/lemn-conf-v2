@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { isPresetAuditAction } from "../../src/staff/preset-audit-action.js";
 import {
   STAFF_AUDIT_ACTIONS,
   STAFF_AUDIT_ACTION_NAMES_DESIGN,
@@ -170,7 +171,9 @@ describe("no other action's reading moved", () => {
         "kitchens-listed",
         "audit-viewed",
         "kitchen-seen",
-      ].includes(action) && STAFF_AUDIT_ACTION_NAMES_DESIGN[action],
+      ].includes(action) &&
+      !isPresetAuditAction(action) &&
+      STAFF_AUDIT_ACTION_NAMES_DESIGN[action],
   );
 
   it("has at least one other action that takes no detail to compare against", () => {

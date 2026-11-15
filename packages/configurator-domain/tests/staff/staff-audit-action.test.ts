@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DASHBOARD_AUDIT_ACTIONS } from "../../src/staff/dashboard-audit-action.js";
+import { PRESET_AUDIT_ACTIONS } from "../../src/staff/preset-audit-action.js";
 import { REQUEST_STATUSES } from "../../src/staff/request-status.js";
 import {
   STAFF_AUDIT_ACTIONS,
@@ -28,7 +29,7 @@ function entryOf(action: unknown, detail: unknown): StaffAuditEntry {
 }
 
 describe("the staff audit actions", () => {
-  it("are the seven the kitchen pages build then the nine of the price dashboard, each a code and not a sentence", () => {
+  it("are the kitchen pages' actions, the price dashboard's, then the presets', each a code and not a sentence", () => {
     expect(STAFF_AUDIT_ACTIONS).toEqual([
       "kitchen-opened",
       "note-added",
@@ -38,8 +39,8 @@ describe("the staff audit actions", () => {
       "audit-viewed",
       "kitchen-viewed-3d",
       ...DASHBOARD_AUDIT_ACTIONS,
+      ...PRESET_AUDIT_ACTIONS,
     ]);
-    expect(STAFF_AUDIT_ACTIONS).toHaveLength(16);
   });
 
   it("cannot be edited by a caller that imports the list", () => {
@@ -53,7 +54,6 @@ describe("the staff audit actions", () => {
   it.each([
     ["the empty string", ""],
     ["a different case", "Kitchen-Opened"],
-    ["a preset action no wave builds yet", "preset-hidden"],
     ["an invitation action no wave builds yet", "staff-invited"],
     ["an inherited object member", "constructor"],
     ["the prototype key", "__proto__"],

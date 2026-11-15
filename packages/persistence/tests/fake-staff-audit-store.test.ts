@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
-import type { StaffAuditDirectory } from "../src/fake-staff-audit-store.js";
+import type {
+  StaffAuditDirectory,
+  StaffAuditDirectoryPreset,
+} from "../src/fake-staff-audit-store.js";
 import { StaffAuditStoreError } from "../src/staff-audit-store.js";
 import type { StaffAuditRecord } from "../src/staff-audit-store.js";
 import { rejectionOf } from "./support/rejection-of.js";
@@ -41,10 +44,12 @@ interface HeldDesign {
 function newFakeWorld(): AuditWorld & {
   readonly fake: FakeStaffAuditStore;
   readonly sessions: FakeSessionStore;
+  readonly presets: Map<string, StaffAuditDirectoryPreset>;
 } {
   const now = () => new Date("2026-10-21T09:00:00.000Z");
   const accounts = new Map<string, HeldAccount>();
   const designs = new Map<string, HeldDesign>();
+  const presets = new Map<string, StaffAuditDirectoryPreset>();
   const sessions = new FakeSessionStore({
     now,
     accountOf: (accountId) => {
@@ -68,6 +73,7 @@ function newFakeWorld(): AuditWorld & {
   const directory: StaffAuditDirectory = {
     accountOf: (accountId) => accounts.get(accountId),
     designOf: (designId) => designs.get(designId),
+    presetOf: (presetId) => presets.get(presetId),
   };
   const fake = new FakeStaffAuditStore({ now, sessions, directory });
 
@@ -94,6 +100,7 @@ function newFakeWorld(): AuditWorld & {
   return {
     fake,
     sessions,
+    presets,
     store: fake,
     aStaffMember: signedIn,
     async aStaffMemberWhoseSessionIsRevoked() {
@@ -216,5 +223,112 @@ describe("FakeStaffAuditStore.plant", () => {
         detail: null,
       });
     }).toThrow("planted audit row");
+  });
+});
+
+describe("FakeStaffAuditStore: the preset a preset row names", () => {
+  const PRESET_ID = "P".repeat(21);
+  const A_LIVE_PRESET: StaffAuditDirectoryPreset = {
+    typedName: null,
+    shape: "linear",
+    wallsMm: [3600],
+    finish: { kind: "palette-entry", entryId: "pal.antracit" },
+  };
+
+  async function pageAfterPlanting(
+    detail: Record<string, unknown>,
+    held: StaffAuditDirectoryPreset | undefined,
+  ) {
+    const world = newFakeWorld();
+    const member = await world.aStaffMember();
+    if (held !== undefined) world.presets.set(PRESET_ID, held);
+    await world.plantEvent({
+      occurredAt: new Date("2026-11-15T09:00:00.000Z"),
+      actorAccountId: member.accountId,
+      action: "preset-hidden",
+      detail,
+    });
+    return world.fake.page({
+      actorAccountId: member.accountId,
+      action: null,
+      occurredFrom: null,
+      occurredBefore: null,
+      page: 1,
+    });
+  }
+
+  it("has a null name and no facts once the preset is deleted", async () => {
+    const page = await pageAfterPlanting({ presetId: PRESET_ID }, undefined);
+
+    expect(page.events[0]?.preset).toEqual({
+      id: PRESET_ID,
+      name: null,
+      nameFacts: null,
+    });
+  });
+
+  it("is the typed name while the preset exists and the name may be shown", async () => {
+    const page = await pageAfterPlanting(
+      { presetId: PRESET_ID },
+      { ...A_LIVE_PRESET, typedName: "Typed name B" },
+    );
+
+    expect(page.events[0]?.preset).toEqual({
+      id: PRESET_ID,
+      name: "Typed name B",
+      nameFacts: null,
+    });
+  });
+
+  it("is the generated name's facts for a preset nobody named, or whose typed name may not be shown", async () => {
+    for (const typedName of [null, " padded ", "a".repeat(81)]) {
+      const page = await pageAfterPlanting(
+        { presetId: PRESET_ID },
+        { ...A_LIVE_PRESET, typedName },
+      );
+
+      expect(page.events[0]?.preset).toEqual({
+        id: PRESET_ID,
+        name: null,
+        nameFacts: {
+          shape: "linear",
+          wallsMm: [3600],
+          finish: { kind: "palette-entry", entryId: "pal.antracit" },
+        },
+      });
+    }
+  });
+
+  it.each([
+    ["a shape outside the three", { shape: "round" }],
+    ["a wall that is not a whole number", { wallsMm: [3600.5] }],
+    ["a wall that is text", { wallsMm: ["3600"] }],
+  ])(
+    "has a null name and no facts for a preset held with %s, typed name or not",
+    async (_label, unusable) => {
+      const page = await pageAfterPlanting(
+        { presetId: PRESET_ID },
+        { ...A_LIVE_PRESET, typedName: "Typed name B", ...unusable },
+      );
+
+      expect(page.events[0]?.preset).toEqual({
+        id: PRESET_ID,
+        name: null,
+        nameFacts: null,
+      });
+    },
+  );
+
+  it("names no preset for a row whose detail the domain refuses, even when that preset exists", async () => {
+    const page = await pageAfterPlanting(
+      { presetId: PRESET_ID, note: "x" },
+      A_LIVE_PRESET,
+    );
+
+    expect(page.events[0]?.reading).toEqual({
+      kind: "unrecognised",
+      action: "preset-hidden",
+    });
+    expect(page.events[0]?.preset).toBeNull();
   });
 });

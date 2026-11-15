@@ -2,6 +2,7 @@ import type {
   AuditViewedDetail,
   DashboardAuditAction,
   DashboardAuditEntry,
+  PresetAuditAction,
   Design,
   KitchensListedDetail,
   KitchenViewed3dDetail,
@@ -246,6 +247,7 @@ export type StaffAuditEntryWire =
         | "audit-viewed"
         | "kitchen-viewed-3d"
         | DashboardAuditAction
+        | PresetAuditAction
       >;
       readonly detail: null;
     }
