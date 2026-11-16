@@ -978,6 +978,16 @@ bucket [rev S-3].
   retryable. Residual: a signed-in client pays a second session lookup per design page (`loadOwnedDesign` already reads
   it); sharing the read needs `load-owned-design.ts`.
 
+*W5f review rulings, 2026-11-16 (coordinator, provisional; logic and clean-code: no blocker):*
+- QA found the client reader accepted 0, negatives and unsafe integers for `position` and `contentRevision`; both now
+  must be positive safe integers, and `thumbnailUrl` must equal the server's exact path (one `staffPresetImageUrl`
+  shared by both sides). `usePresetToUpdateFor(designId)` answers null for any other design.
+- The authoring store joins ADR 0133 A1's server-render-isolation test.
+- Residuals: the candidate's session and binding reads have no timeout (a hung session store already hangs this page
+  for every signed-in user through `loadOwnedDesign`; only `preset.manage` holders reach the binding read; a future
+  bound times out to `false`). The second session lookup applies to every signed-in session, staff included.
+- The review page's update mode is W5g item 4.
+
 #### W5g — The update dialog and chrome (Full + visual; mobile-gated)
 
 | # | Item | Files | Reading |
@@ -985,6 +995,7 @@ bucket [rev S-3].
 | 1 | The button label and the dialog: target `#n` with name and thumbnail; S5I, S5I2, S5K, S5J | SAVE `save-as-preset.tsx`; COPY | P-13, P-15; `Presete.dc.html` 3S/3T; `:325-329` |
 | 2 | The update send | SAVE `use-save-as-preset.ts`; `apps/web/src/persistence/preset-save-client.ts` | `use-save-as-preset.ts:27-80` |
 | 3 | The chrome: no price bar, no "Cere oferta", no Step 1 link; "‹ Presete"; the badge | `apps/web/src/app/configurator/configure/configure-screen.tsx` | P-15; `:62-67`, `:153-156`; `:244-245` |
+| 4 | The quote flow (W5f review, provisional): the review page computes the candidate too, and for a bound working copy and a `preset.manage` session it redirects to `/[locale]/d/{id}`. Update mode has no quote flow; the qa-8d door guard is revisited here | `apps/web/src/app/[locale]/d/[id]/review/page.tsx` | P-15a; W5f's `preset-update-candidate.ts` |
 
 + tests.
 
