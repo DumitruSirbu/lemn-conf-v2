@@ -21,7 +21,7 @@ import {
   type PresetAuthoringRequest,
 } from "@/lib/server/preset/preset-authoring-policy";
 import { getStaffPresetStore } from "@/lib/server/staff/staff-preset-store-instance";
-import { staffPresetImagePath } from "@/staff/staff-preset-wire";
+import { staffPresetImageUrl } from "@/staff/staff-preset-wire";
 
 /** What the editor shows of its target, and the revision it was read at. */
 export interface PresetUpdateTarget {
@@ -55,7 +55,7 @@ export function presetManagerOf(
 
 /** The request's session when it holds `preset.manage`. A session store that is down is no session. */
 export async function presetManagerSessionOf(
-  request: PresetAuthoringRequest,
+  request: Pick<PresetAuthoringRequest, "cookies">,
 ): Promise<SignedInSession | undefined> {
   return presetManagerOf(await readSessionFailingClosed(request));
 }
@@ -125,7 +125,7 @@ function wireOf(target: PresetUpdateTarget): PresetToUpdateWire {
     ...(typedName === undefined ? {} : { typedName }),
     position,
     contentRevision,
-    thumbnailUrl: `${staffPresetImagePath(presetId)}?v=${String(contentRevision)}`,
+    thumbnailUrl: staffPresetImageUrl(presetId, contentRevision),
   };
 }
 

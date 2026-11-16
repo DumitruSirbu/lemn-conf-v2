@@ -46,6 +46,10 @@ vi.mock("next/navigation", async (importOriginal) => ({
     throw new Error("NEXT_NOT_FOUND");
   },
 }));
+// The design page reads the session cookie itself for the first-frame hint; an anonymous request carries none.
+vi.mock("next/headers", () => ({
+  cookies: () => Promise.resolve({ get: () => undefined }),
+}));
 vi.mock("@/lib/server/load-owned-design", () => ({
   loadOwnedDesign: () =>
     Promise.resolve(

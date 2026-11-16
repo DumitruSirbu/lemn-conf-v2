@@ -443,7 +443,13 @@ describe("a stored row, read through the real load seam", () => {
     expect(priceBookRootOf(reviewPage)).toEqual(priceBookRootOf(editorPage));
     expect(editor.type).toBe(hydrateAndConfigure);
     expect(review.type).toBe(hydrateAndReview);
-    expect(review.props).toEqual(editor.props);
+    // The editor alone is told whether the design may be a preset's working copy (M13 W5f); every other prop is the
+    // one both doors hand their screen, so a prop added to one door and not the other fails here.
+    const { presetUpdateCandidate, ...editorSharedProps } = editor.props as {
+      presetUpdateCandidate: unknown;
+    };
+    expect(presetUpdateCandidate).toBe(false);
+    expect(review.props).toEqual(editorSharedProps);
     expect(review.props).toEqual({
       design: KITCHEN_L_DESIGN,
       designId: OWNED_ID,

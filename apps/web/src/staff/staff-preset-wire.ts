@@ -15,6 +15,15 @@ export function staffPresetImagePath(presetId: string): string {
   return `${STAFF_PRESET_LIST_PATH}/${presetId}/image`;
 }
 
+/** The address of a preset's image at one content revision: the revision in the query makes the browser fetch a replaced
+ *  image instead of a cached one. */
+export function staffPresetImageUrl(
+  presetId: string,
+  contentRevision: number,
+): string {
+  return `${staffPresetImagePath(presetId)}?v=${String(contentRevision)}`;
+}
+
 /**
  * One live preset, published or hidden, as the staff screen is told of it. It carries what a card needs to name an
  * unnamed preset and to show its meta line (the shape and the walls are the room's columns, never a customer's data)

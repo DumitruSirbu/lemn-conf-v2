@@ -40,7 +40,7 @@ export const WIRED_PRESET_AUTHORING_POLICY: PresetAuthoringPolicy =
  * guess, and is logged.
  */
 export async function readSessionFailingClosed(
-  request: PresetAuthoringRequest,
+  request: Pick<PresetAuthoringRequest, "cookies">,
 ): Promise<CurrentSession> {
   try {
     return await readCurrentSessionOrThrow(request.cookies);

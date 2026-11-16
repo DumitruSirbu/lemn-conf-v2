@@ -6,7 +6,10 @@ import { useEffect } from "react";
 
 import { ConfigureScreen } from "@/app/configurator/configure/configure-screen";
 import { sessionConfigurationRepository } from "@/persistence/fetch-configuration-repository";
-import { usePresetAuthoring } from "@/preset/preset-authoring-store";
+import {
+  PresetUpdateCandidateProvider,
+  usePresetAuthoring,
+} from "@/preset/preset-authoring-store";
 import {
   ConfiguratorSnapshotProvider,
   hydrateSessionStoreInBrowser,
@@ -22,10 +25,13 @@ export function HydrateAndConfigure({
   design,
   designId,
   revision,
+  presetUpdateCandidate,
 }: {
   design: Design;
   designId: DesignId;
   revision: DesignRevision;
+  /** The server's hint that this design may be a preset's working copy, so the first frame can draw update mode. */
+  presetUpdateCandidate: boolean;
 }) {
   // `"checking"`, not a guess: this page's own request could not carry the `Path=/api/designs/{id}` write-token
   // cookie, so nothing here knows. `useWriteAccessProbe` asks the one route that does, and until it answers the
@@ -39,7 +45,9 @@ export function HydrateAndConfigure({
   usePresetAuthoringProbe(designId);
   return (
     <ConfiguratorSnapshotProvider loaded={loaded}>
-      <ConfigureScreen />
+      <PresetUpdateCandidateProvider value={presetUpdateCandidate}>
+        <ConfigureScreen />
+      </PresetUpdateCandidateProvider>
     </ConfiguratorSnapshotProvider>
   );
 }
@@ -66,17 +74,21 @@ function useWriteAccessProbe(designId: DesignId): void {
       .loadWithAccess(designId)
       // The answer's design and revision are taken together, and only where the store holds no unsaved edit and the
       // answer's revision is the greater: a revision must never stand beside a document it was not read with (WEB-003).
-      .then(({ design, revision, canWrite, canAuthorPresets }) => {
-        if (!isCurrent) return;
-        // Recorded first: `applyWriteAccess` moves `canWrite`, which `usePresetAuthoringProbe` watches, and it must
-        // find this answer already there.
-        usePresetAuthoring.getState().record({ designId, canAuthorPresets });
-        useConfiguratorStore.getState().applyWriteAccess({
-          designId,
-          canWrite,
-          stored: { design, revision },
-        });
-      })
+      .then(
+        ({ design, revision, canWrite, canAuthorPresets, presetToUpdate }) => {
+          if (!isCurrent) return;
+          // Recorded first: `applyWriteAccess` moves `canWrite`, which `usePresetAuthoringProbe` watches, and it must
+          // find this answer already there.
+          usePresetAuthoring
+            .getState()
+            .record({ designId, canAuthorPresets, presetToUpdate });
+          useConfiguratorStore.getState().applyWriteAccess({
+            designId,
+            canWrite,
+            stored: { design, revision },
+          });
+        },
+      )
       .catch(() => {
         if (isCurrent)
           useConfiguratorStore.getState().failWriteAccessCheck({ designId });
@@ -93,7 +105,8 @@ function useWriteAccessProbe(designId: DesignId): void {
  * `hydrateSessionStoreInBrowser` skips a design the session already holds, and then `canWrite` is already `true`, so
  * `useWriteAccessProbe` never runs and nothing would record the answer: the control would be missing until a reload.
  * This is that gap's one read (`GET /api/designs/{id}`, counted against the read limit once per design per session). It
- * records `canAuthorPresets` only. A failed read leaves the control absent: the server has not said yes.
+ * records the preset answers (`canAuthorPresets`, `presetToUpdate`) only. A failed read leaves the control absent: the
+ * server has not said yes.
  *
  * **It reads the session store itself and never the rendered `canWrite`.** This component stands outside the snapshot
  * provider, so while React hydrates a full load its hook answers the seeded store's `true` for one pass, before the
@@ -112,9 +125,11 @@ function usePresetAuthoringProbe(designId: DesignId): void {
     let isCurrent = true;
     void sessionConfigurationRepository
       .loadWithAccess(designId)
-      .then(({ canAuthorPresets }) => {
+      .then(({ canAuthorPresets, presetToUpdate }) => {
         if (isCurrent) {
-          usePresetAuthoring.getState().record({ designId, canAuthorPresets });
+          usePresetAuthoring
+            .getState()
+            .record({ designId, canAuthorPresets, presetToUpdate });
         }
       })
       .catch(() => {

@@ -155,6 +155,7 @@ function editorOnTheKeptPage() {
         design: KEPT_PAGE,
         designId: DESIGN_ID,
         revision: KEPT_PAGE_REVISION,
+        presetUpdateCandidate: false,
       }),
     }),
   );

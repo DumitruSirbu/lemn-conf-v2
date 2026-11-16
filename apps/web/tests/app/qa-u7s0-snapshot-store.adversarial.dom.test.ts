@@ -173,6 +173,7 @@ describe("the client-side snapshot store reaches no network and no session store
             design: designBefore,
             designId: LOADED.designId,
             revision: LOADED.revision,
+            presetUpdateCandidate: false,
           }),
         ),
       );
