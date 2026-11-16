@@ -1171,6 +1171,13 @@ creation cap the bound sits beside).
 dialog states.
 **Visual reading (`configurator-verify-visual`):** 3S with each line, at 390 and 1440 (`Presete.dc.html` 3S, 3T).
 
+*W6b review carry-forwards, 2026-11-16 (coordinator):*
+- Until W6c lands, `PresetLibraryFullError` reaches `designErrorResponse`, which logs a defect and rethrows (a 500). The
+  M13 PR must not open before W6c.
+- `preset/route.ts:66-67` says only a save that would store a row spends the creation-cap token. A full-library
+  refusal spends one too, because the cap is taken before the insert. W6c corrects the comment and states it as an
+  accepted cost (provisional).
+
 #### W6d — The delete route (Full + security; 6 production files, mini-review named: three are one bucket's registration, as in W2b)
 
 | # | Item | Files | Reading |
