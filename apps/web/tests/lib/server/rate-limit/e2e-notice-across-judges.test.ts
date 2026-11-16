@@ -70,6 +70,7 @@ async function freshJudges() {
     "staff-preset-visibility-by-account": () => Promise.resolve(undefined),
     "staff-preset-move-by-account": () => Promise.resolve(undefined),
     "staff-preset-update-by-account": () => Promise.resolve(undefined),
+    "staff-preset-working-copy-by-account": () => Promise.resolve(undefined),
   };
   return askers;
 }

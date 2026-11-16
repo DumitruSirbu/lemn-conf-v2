@@ -1,5 +1,8 @@
 import { KITCHEN_L_DESIGN, type Design } from "@lemnaria/configurator-domain";
-import { StaffPresetStoreError } from "@lemnaria/persistence";
+import {
+  StaffPresetStoreError,
+  type ReplacePresetContentResult,
+} from "@lemnaria/persistence";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -405,6 +408,19 @@ describe("the store's other race refusals", () => {
     expect(await wireOf(answer)).toBe(
       await wireOf(designNotFoundResponse(copy.id)),
     );
+  });
+
+  it("answers 503, never a saved update, to a result the route does not know", async () => {
+    const session = await administrator();
+    const { copy, cookie } = await boundPair(session);
+    vi.spyOn(presetWorld.fake, "replaceContent").mockResolvedValue({
+      kind: "something-new",
+    } as unknown as ReplacePresetContentResult);
+
+    const answer = await put(copy.id, { cookie });
+
+    expect(answer.status).toBe(503);
+    expect(await jsonOf(answer)).not.toHaveProperty("contentRevision");
   });
 
   it("answers the design-not-found response when no live session stands behind the write", async () => {

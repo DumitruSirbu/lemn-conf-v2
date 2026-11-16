@@ -358,13 +358,28 @@ function answerOfReplacement(
   id: string,
   target: PresetUpdateTarget,
 ): NextResponse {
-  if (result.kind === "preset-not-found") {
-    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_TARGET_GONE);
+  switch (result.kind) {
+    case "replaced":
+      reportAccountEvent({
+        event: "staff-preset-update",
+        outcome: "succeeded",
+      });
+      return presetUpdatedResponse(target.presetId, result.revision);
+    case "preset-not-found":
+      return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_TARGET_GONE);
+    case "revision-changed":
+      return presetChangedResponse();
+    case "room-differs":
+      return presetRoomDiffersResponse();
+    default:
+      return unavailableForUnknownReplacement(result);
   }
-  if (result.kind === "revision-changed") return presetChangedResponse();
-  if (result.kind === "room-differs") return presetRoomDiffersResponse();
-  reportAccountEvent({ event: "staff-preset-update", outcome: "succeeded" });
-  return presetUpdatedResponse(target.presetId, result.revision);
+}
+
+/** A result this route does not know is never taken for a saved update. */
+function unavailableForUnknownReplacement(unknownResult: never): NextResponse {
+  void unknownResult;
+  return presetUnavailableResponse();
 }
 
 /**

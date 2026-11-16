@@ -56,6 +56,7 @@ describe("the lists", () => {
       "staff-preset-visibility",
       "staff-preset-move",
       "staff-preset-update",
+      "staff-preset-working-copy",
       "kitchen-rename",
       "kitchen-duplicate",
       "kitchen-hide",

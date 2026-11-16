@@ -61,6 +61,12 @@ export interface StaffPresetOrderWire {
   readonly order: readonly string[];
 }
 
+/** `200` of `POST /api/staff/presets/{id}/working-copy`: the design the server minted and bound. The cookies travel in
+ *  `Set-Cookie` only. */
+export interface StaffPresetWorkingCopyWire {
+  readonly id: string;
+}
+
 /** The `status` word of the `404` of a write: the preset is not a live one. */
 export const PRESET_NOT_FOUND_STATUS = "not-found";
 
