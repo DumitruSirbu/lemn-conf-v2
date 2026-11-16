@@ -14,13 +14,7 @@ import {
   type RequestStatus,
 } from "@lemnaria/configurator-domain";
 
-import {
-  FormNotice,
-  InlineRefusal,
-  RateLimitNotice,
-  fullWaitOfFeedback,
-  useSecondsUntil,
-} from "@/account/account-form-parts";
+import { FormNotice, InlineRefusal } from "@/account/account-form-parts";
 import {
   useAccountKitCopy,
   useStaffActionsCopy,
@@ -159,9 +153,7 @@ function SaveButton({ control }: { readonly control: StatusControl }) {
   const copy = useStaffActionsCopy();
   const { feedback, isBusy } = control;
   const isSaved = feedback.kind === "saved";
-  const waitEndsAtMs = fullWaitOfFeedback(feedback)?.endsAtMs;
-  const isWaiting = useSecondsUntil(waitEndsAtMs) > 0;
-  const isOff = isBusy || isSaved || isWaiting;
+  const isOff = isBusy || isSaved;
   return (
     <button
       type="button"
@@ -197,9 +189,9 @@ function stateOf({
 }
 
 /**
- * The words under the select. What is announced politely (the saved word, a conflict, a limit being waited out) stands in a
- * status region that is mounted before any of it comes; a region that appears together with its words is not reliably
- * announced. The refusals that are not about the choice are alerts.
+ * The words under the select. What is announced politely (the saved word, a conflict) stands in a status region that is
+ * mounted before either comes; a region that appears together with its words is not reliably announced. The refusals that
+ * are not about the choice are alerts.
  */
 function StatusNotice({ feedback }: { readonly feedback: StatusFeedback }) {
   return (
@@ -234,8 +226,6 @@ function StatusAnnouncement({
           {conflictSentence(copy.status, feedback)}
         </FormNotice>
       );
-    case "rate-limited":
-      return <RateLimitNotice notice={feedback.notice} isInLiveRegion />;
     default:
       return null;
   }

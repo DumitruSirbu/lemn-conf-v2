@@ -177,16 +177,8 @@ function statusFeedbackAfter(outcome: SignedInOutcome): StatusFeedback {
     case "invalid-input":
       return refusedStatusFrom(outcome.issues);
     default:
-      return (
-        conflictFeedbackOf(outcome) ?? withoutLimit(writeFailureOf(outcome))
-      );
+      return conflictFeedbackOf(outcome) ?? writeFailureOf(outcome);
   }
-}
-
-/** The status route names no limiter, so a `429` that reaches here is not the route's: it reads as a failure and holds
- *  nothing. */
-function withoutLimit(failure: WriteFailure): StatusFeedback {
-  return failure.kind === "rate-limited" ? { kind: "failed" } : failure;
 }
 
 function refusedStatusFrom(

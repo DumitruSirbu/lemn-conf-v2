@@ -289,39 +289,27 @@ function roleOf(
 export function RateLimitNotice({
   notice,
   ref,
-  isInLiveRegion = false,
 }: {
   readonly notice: AccountRateLimitNotice;
   readonly ref?: Ref<HTMLDivElement> | undefined;
-  readonly isInLiveRegion?: boolean;
 }) {
   return notice.kind === "countdown" ? (
-    <CountdownRateLimitNotice
-      endsAtMs={notice.endsAtMs}
-      ref={ref}
-      isInLiveRegion={isInLiveRegion}
-    />
+    <CountdownRateLimitNotice endsAtMs={notice.endsAtMs} ref={ref} />
   ) : (
-    <SentenceRateLimitNotice
-      sentence={notice}
-      ref={ref}
-      isInLiveRegion={isInLiveRegion}
-    />
+    <SentenceRateLimitNotice sentence={notice} ref={ref} />
   );
 }
 
 function SentenceRateLimitNotice({
   sentence,
   ref,
-  isInLiveRegion,
 }: {
   readonly sentence: AccountRateLimitSentence;
   readonly ref?: Ref<HTMLDivElement> | undefined;
-  readonly isInLiveRegion: boolean;
 }) {
   const copy = useAccountKitCopy();
   return (
-    <FormNotice tone="warning" ref={ref} isInLiveRegion={isInLiveRegion}>
+    <FormNotice tone="warning" ref={ref}>
       {copy.rateLimit(sentence, renderStrong)}
     </FormNotice>
   );
@@ -335,11 +323,9 @@ function SentenceRateLimitNotice({
 function CountdownRateLimitNotice({
   endsAtMs,
   ref,
-  isInLiveRegion,
 }: {
   readonly endsAtMs: number;
   readonly ref?: Ref<HTMLDivElement> | undefined;
-  readonly isInLiveRegion: boolean;
 }) {
   const copy = useAccountKitCopy();
   const remaining = useSecondsUntil(endsAtMs);
@@ -348,7 +334,7 @@ function CountdownRateLimitNotice({
   );
   if (remaining === 0) {
     return (
-      <FormNotice tone="info" ref={ref} isInLiveRegion={isInLiveRegion}>
+      <FormNotice tone="info" ref={ref}>
         {copy.rateLimitReady}
       </FormNotice>
     );
@@ -359,7 +345,7 @@ function CountdownRateLimitNotice({
     "0",
   );
   return (
-    <FormNotice tone="warning" ref={ref} isInLiveRegion={isInLiveRegion}>
+    <FormNotice tone="warning" ref={ref}>
       <span aria-hidden="true">
         {copy.rateLimitCountdown(minutes, secondsPart, renderStrong)}
       </span>

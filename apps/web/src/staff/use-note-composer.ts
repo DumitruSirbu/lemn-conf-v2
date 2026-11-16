@@ -139,12 +139,6 @@ function noteFeedbackAfter(outcome: SignedInOutcome): NoteFeedback {
         : { kind: "text-refused", issue };
     }
     default:
-      return withoutLimit(writeFailureOf(outcome));
+      return writeFailureOf(outcome);
   }
-}
-
-/** The note route names no limiter, so a `429` that reaches here is not the route's: it reads as a failure and holds
- *  nothing. */
-function withoutLimit(failure: WriteFailure): NoteFeedback {
-  return failure.kind === "rate-limited" ? { kind: "failed" } : failure;
 }

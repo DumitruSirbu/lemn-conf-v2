@@ -2,17 +2,15 @@
 
 import { useCallback, useRef, useState } from "react";
 
-import {
-  rateLimitNoticeOf,
-  type SignedInOutcome,
-} from "@/account/account-answer";
+import type { SignedInOutcome } from "@/account/account-answer";
 import { fullWaitOfFeedback } from "@/account/account-form-parts";
-import type { AccountRateLimitNotice } from "@/i18n/content";
 
 import type { StaffKitchenReading } from "./use-staff-kitchen";
 
-// What the three staff writes (a note, a status, an unhide) have in common: one request at a time, a `429` that holds the
-// button for its whole wait, and the classes of answer that are not the write's own. Nothing here sends a request.
+// What the staff writes have in common: one request at a time, and the classes of answer that are not the write's own. The
+// hold, which keeps a write off for the whole wait of a `429`, is what serves the preset hide, show and move writes
+// (through their own outcome). A note, a status and an unhide meet no limiter of their own: a stray `429` reaches
+// `writeFailureOf` as any other unknown answer and reads as a failure. Nothing here sends a request.
 
 /** How a write changes the page's kitchen, or reads it again behind the page. */
 export type KitchenEditing = Pick<StaffKitchenReading, "edit" | "refresh">;
@@ -21,11 +19,6 @@ export type KitchenEditing = Pick<StaffKitchenReading, "edit" | "refresh">;
 export type WriteFailure =
   /** The service was not there, the request got no answer, or the answer was not one of the route's. */
   | { readonly kind: "failed" }
-  | {
-      readonly kind: "rate-limited";
-      /** Told once, when the answer came, so the sentence does not drift as the page redraws. */
-      readonly notice: AccountRateLimitNotice;
-    }
   /** A live session that holds no right to this write. */
   | { readonly kind: "forbidden" }
   /** The one `404`: the kitchen is gone or is not one staff may open. */
@@ -34,11 +27,6 @@ export type WriteFailure =
 /** The shared classes of an answer that is not the write's own success, conflict or refusal of its input. */
 export function writeFailureOf(outcome: SignedInOutcome): WriteFailure {
   switch (outcome.kind) {
-    case "rate-limited":
-      return {
-        kind: "rate-limited",
-        notice: rateLimitNoticeOf(outcome.wait, Date.now()),
-      };
     case "forbidden":
       return { kind: "forbidden" };
     case "kitchen-unavailable":
@@ -50,21 +38,6 @@ export function writeFailureOf(outcome: SignedInOutcome): WriteFailure {
 
 /** What `fullWaitOfFeedback` reads of a feedback: a `429` states the instant it ends. */
 export type WaitingFeedback = Parameters<typeof fullWaitOfFeedback>[0];
-
-/** Whether a `429` is still being waited out. */
-export function isWaitingOut(feedback: WaitingFeedback): boolean {
-  const wait = fullWaitOfFeedback(feedback);
-  return wait !== undefined && wait.endsAtMs > Date.now();
-}
-
-/** What a change of the field, the choice or the dialog leaves of the feedback: a wait still running stays, so the button and
- *  its notice keep saying so; anything else is cleared. */
-export function afterChange<Feedback extends WaitingFeedback>(
-  current: Feedback,
-  cleared: Feedback,
-): Feedback {
-  return isWaitingOut(current) ? current : cleared;
-}
 
 /**
  * One write at a time. `isHeld` says a request is out or a `429` has not run out; `begin` claims the turn; `settle` ends it.
