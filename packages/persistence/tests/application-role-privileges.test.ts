@@ -67,10 +67,14 @@ import {
   lockLivePresetsStatement,
   moveSettleStatement,
   moveShiftStatement,
+  recordFromKitchenStatement,
   replaceContentStatement,
   setVisibilityStatement,
 } from "../src/staff-preset-statements.js";
-import { planReplacement } from "../src/staff-preset-store.js";
+import {
+  madeFromKitchenEntryOf,
+  planReplacement,
+} from "../src/staff-preset-store.js";
 import type { StatementTag } from "../src/preset-statements.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
@@ -2298,6 +2302,44 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
       }
+    },
+  );
+
+  // The one statement that inserts a preset and its audit row together (ADR 0186 decision 13): the role holds INSERT on
+  // the preset columns the public record names and on the audit table's, and the statement names no other. Planned,
+  // never run; it names `finish` (`0032`), so only where that column is.
+  guardedTest(
+    "can have the staff preset store's preset-from-a-kitchen insert planned, once 0032 is applied",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
+      for (const table of [
+        "public.account_sessions",
+        "public.accounts",
+        "public.staff_audit_events",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const preset = aPresetToRecord();
+
+      await expect(
+        explainOfThePresetStatement(
+          recordFromKitchenStatement(recordedStatement, {
+            session: {
+              sessionTokenHash: "a".repeat(64),
+              idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+            },
+            presetId: "0".repeat(21),
+            preset,
+            documentJson: requireValidPresetToRecord(preset),
+            finishJson: storedFinishJsonOf(preset.design),
+            kitchen: { designId: A_PROBE_ID, subjectAccountId: A_PROBE_ID },
+            audit: {
+              eventId: "2".repeat(21),
+              entry: madeFromKitchenEntryOf("0".repeat(21)),
+            },
+          }),
+        ),
+      ).resolves.toBeDefined();
     },
   );
 });

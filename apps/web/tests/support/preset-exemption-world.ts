@@ -7,7 +7,9 @@ import {
 } from "@lemnaria/configurator-domain";
 import {
   FakePresetRepository,
+  StaffPresetStoreError,
   type LoadOwnedOutcome,
+  type RecordPresetFromKitchenRequest,
 } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
@@ -32,6 +34,12 @@ import {
   startDesignRoutesWorld,
 } from "./design-routes-world";
 import { base64Of, pngOf } from "./png-fixture";
+import {
+  clearStaffPresetStore,
+  registerStaffPresetStore,
+  staffPresetStoreOf,
+} from "./staff-preset-store-registry";
+import { currentStaffWorld } from "./staff-world";
 
 /**
  * The three preset routes under test with their databases faked: the session and account stores (`account-world`), the
@@ -67,14 +75,58 @@ export function presetRepositoriesModule() {
   };
 }
 
+/**
+ * The staff preset store's one method a preset-from-a-kitchen route calls, as the contract states it
+ * (`staff-kitchen-preset-contract.ts`, run against the fake and the live database), over this world's own fakes: the
+ * live session first (`not-recorded`), the audit log's switch (`staff-world`: a refused row writes nothing, a lost
+ * session is no live session), then the library's bound, the preset and its audit row. It is not the contract-tested
+ * `FakeStaffPresetStore` because the route tests assert on the public repository fake's rows and spy on its `record`.
+ * The route tests hold what the route makes of those answers; the store's own tests hold the atomicity.
+ */
+async function recordPresetFromKitchen(
+  request: RecordPresetFromKitchenRequest,
+): Promise<{ readonly id: string }> {
+  const staff = currentStaffWorld();
+  staff.calls.push("presetStore.recordPresetFromKitchen");
+  const operation = "record a preset from a kitchen";
+  if (staff.auditBehaviour === "lose-session") {
+    await currentAccountWorld().sessions.revokeAllForAccount(
+      staff.signedOutAccountId ?? "",
+    );
+  }
+  const live = await currentAccountWorld().sessions.findLive({
+    tokenHash: request.session.sessionTokenHash,
+    idleLifetimeSeconds: request.session.idleLifetimeSeconds,
+  });
+  if (live.kind === "none") {
+    throw new StaffPresetStoreError(operation, "not-recorded");
+  }
+  if (staff.auditBehaviour === "reject") {
+    throw new StaffPresetStoreError(operation, "database");
+  }
+  const { id } = await presetWorld.presets.record(request.preset);
+  await staff.audit.record({
+    sessionTokenHash: request.session.sessionTokenHash,
+    idleLifetimeSeconds: request.session.idleLifetimeSeconds,
+    entry: { action: "preset-made-from-kitchen", detail: { presetId: id } },
+    designId: request.kitchen.designId,
+    subjectAccountId: request.kitchen.subjectAccountId,
+  });
+  return { id };
+}
+
 /** A fresh account world and limiter, an empty preset store and the network named. Pair it with `endPresetWorld`. */
 export function startPresetWorld(): void {
   startDesignRoutesWorld();
   presetWorld.presets = new FakePresetRepository();
   presetWorld.authorizedLoads = 0;
+  registerStaffPresetStore(() =>
+    staffPresetStoreOf({ recordPresetFromKitchen }),
+  );
 }
 
 export function endPresetWorld(): void {
+  clearStaffPresetStore();
   endDesignRoutesWorld();
 }
 

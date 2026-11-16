@@ -13,6 +13,7 @@ import {
   designInRoomOf,
 } from "./support/staff-preset-fixtures.js";
 import { describeReplaceContentContract } from "./support/staff-preset-content-contract.js";
+import { describeKitchenPresetContract } from "./support/staff-kitchen-preset-contract.js";
 import { describeStaffPresetStoreContract } from "./support/staff-preset-store-contract.js";
 import { describeWorkingCopyContract } from "./support/staff-working-copy-contract.js";
 
@@ -47,6 +48,12 @@ describeReplaceContentContract(
 );
 
 describeWorkingCopyContract(
+  "FakeStaffPresetStore",
+  () => Promise.resolve(newFakeStaffPresetWorld()),
+  { testTimeoutMs: 30_000 },
+);
+
+describeKitchenPresetContract(
   "FakeStaffPresetStore",
   () => Promise.resolve(newFakeStaffPresetWorld()),
   { testTimeoutMs: 30_000 },
@@ -186,6 +193,37 @@ describe("FakeStaffPresetStore, beyond the contract", () => {
       ]),
     );
     expect(world.fake.heldAuditEvents()).toEqual([]);
+  });
+
+  it("keeps no preset made from a kitchen when its audit row is refused, in the store or in the log, and the next one goes through", async () => {
+    const world = newFakeStaffPresetWorld();
+    const staff = await world.aStaffMember();
+    const designId = nanoid();
+    const request = {
+      session: staff.session,
+      preset: {
+        shape: "L" as const,
+        walls: WALLS_OF.L,
+        heightMm: 2600,
+        design: designInRoomOf("L"),
+        thumbnail: A_PNG,
+        thumbnailType: "image/png" as const,
+      },
+      kitchen: { designId, subjectAccountId: null },
+    };
+    world.fake.refuseNextAuditRow();
+
+    const failure = await rejectionOf(
+      world.store.recordPresetFromKitchen(request),
+    );
+
+    expect(failure).toMatchObject({ failure: "database" });
+    expect(world.fake.heldPresets()).toEqual([]);
+    expect(world.audit.heldEvents()).toEqual([]);
+    expect(world.fake.heldAuditEvents()).toEqual([]);
+    const { id } = await world.store.recordPresetFromKitchen(request);
+    expect(world.fake.heldPresets().map((held) => held.id)).toEqual([id]);
+    expect(world.audit.heldEvents()).toHaveLength(1);
   });
 
   it("deletes the only preset: an empty list, nothing to renumber, and one audit row", async () => {

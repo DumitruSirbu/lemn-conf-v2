@@ -12,10 +12,12 @@ import type {
 } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 
+import { generateDesignId } from "./generate-design-id.js";
 import { isCount, isRecord } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
 import { staffAuditStoreErrorFrom } from "./neon-staff-audit-store.js";
 import { openApplicationDatabase } from "./open-application-database.js";
+import { PresetLibraryFullError } from "./preset-repository.js";
 import type {
   PresetImageLookup,
   PresetStatus,
@@ -37,6 +39,7 @@ import {
   lockLivePresetsStatement,
   moveSettleStatement,
   moveShiftStatement,
+  recordFromKitchenStatement,
   replaceContentStatement,
   setVisibilityStatement,
 } from "./staff-preset-statements.js";
@@ -44,6 +47,7 @@ import {
   BIND_WORKING_COPY,
   DELETE_PRESET,
   MOVE_PRESET,
+  RECORD_PRESET_FROM_KITCHEN,
   REPLACE_PRESET_CONTENT,
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
@@ -52,7 +56,9 @@ import {
   editedEntryOf,
   judgeBindingRequest,
   judgeVisibilityRequest,
+  madeFromKitchenEntryOf,
   planDeletion,
+  planKitchenPreset,
   planMove,
   planReplacement,
   visibilityEntryOf,
@@ -64,6 +70,7 @@ import type {
   DeletePresetResult,
   MovePresetRequest,
   MovePresetResult,
+  RecordPresetFromKitchenRequest,
   PlannedDeletion,
   PlannedMove,
   LivePresetContentLookup,
@@ -214,6 +221,37 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     });
     const [reply] = await this.commit(REPLACE_PRESET_CONTENT, [statement], 1);
     return replacementResultFrom(onlyRow(reply, REPLACE_PRESET_CONTENT));
+  }
+
+  /**
+   * One statement in one transaction, never retried: the preset's id and the audit event's id are made once, here, so a
+   * repeat after a lost acknowledgement could not insert the preset twice, and it is never made. A library at its bound
+   * is `PresetLibraryFullError`, which the statement says itself; nothing was written.
+   */
+  async recordPresetFromKitchen(
+    request: RecordPresetFromKitchenRequest,
+  ): Promise<{ readonly id: string }> {
+    const plan = planKitchenPreset(request);
+    const id = generateDesignId();
+    const statement = recordFromKitchenStatement(this.sql, {
+      session: plan.session,
+      presetId: id,
+      preset: plan.preset,
+      documentJson: plan.documentJson,
+      finishJson: plan.finishJson,
+      kitchen: plan.kitchen,
+      audit: { eventId: nanoid(), entry: madeFromKitchenEntryOf(id) },
+    });
+    const [reply] = await this.commit(
+      RECORD_PRESET_FROM_KITCHEN,
+      [statement],
+      1,
+    );
+    const outcome = kitchenPresetOutcomeFrom(
+      onlyRow(reply, RECORD_PRESET_FROM_KITCHEN),
+    );
+    if (outcome === "library-full") throw new PresetLibraryFullError();
+    return { id };
   }
 
   async bindWorkingCopy(
@@ -388,6 +426,27 @@ function replacementResultFrom(row: Row): ReplacePresetContentResult {
   if (!isPresent) return { kind: "preset-not-found" };
   if (isRevisionCurrent && !isRoomTheDocuments) return { kind: "room-differs" };
   return { kind: "revision-changed" };
+}
+
+/**
+ * What the statement's one row says: a preset and its audit row both written, or a library with no room and nothing
+ * written. Anything else is an answer the statement cannot give (an id already held, or more than one row), read after
+ * the commit: it cannot roll anything back.
+ */
+function kitchenPresetOutcomeFrom(row: Row): "recorded" | "library-full" {
+  const inserted = row["inserted_count"];
+  const audited = row["audited_count"];
+  const isLibraryFull = row["is_library_full"];
+  if (
+    !isCount(inserted) ||
+    !isCount(audited) ||
+    typeof isLibraryFull !== "boolean"
+  ) {
+    throw unexpectedAnswer(RECORD_PRESET_FROM_KITCHEN);
+  }
+  if (inserted === 1 && audited === 1 && !isLibraryFull) return "recorded";
+  if (inserted === 0 && audited === 0 && isLibraryFull) return "library-full";
+  throw unexpectedAnswer(RECORD_PRESET_FROM_KITCHEN);
 }
 
 /** Detects, after the commit, an answer the statement cannot give (more than one row written). It cannot roll anything back. */

@@ -34,6 +34,7 @@ export const ACCOUNT_EVENTS = [
   "staff-preset-update",
   "staff-preset-working-copy",
   "staff-preset-delete",
+  "staff-preset-from-kitchen",
   "kitchen-rename",
   "kitchen-duplicate",
   "kitchen-hide",

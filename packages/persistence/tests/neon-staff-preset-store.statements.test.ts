@@ -2,13 +2,19 @@ import {
   CURRENT_SCHEMA_VERSION,
   KITCHEN_L_DESIGN,
   migrateDesign,
+  presetRoomOf,
   readPresetAuditEntry,
 } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonSessionStore } from "../src/neon-session-store.js";
 import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
-import { PRESET_ORDER_SQL } from "../src/preset-statements.js";
+import { PresetLibraryFullError } from "../src/preset-repository.js";
+import {
+  PRESET_LIBRARY_BOUND,
+  PRESET_ORDER_SQL,
+  insertUnlessHeldStatement,
+} from "../src/preset-statements.js";
 import * as statementModule from "../src/staff-preset-statements.js";
 import {
   PRESET_IS_LIVE_SQL,
@@ -18,6 +24,8 @@ import type { StatementTag } from "../src/preset-statements.js";
 import {
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
+  madeFromKitchenEntryOf,
+  planKitchenPreset,
   planReplacement,
 } from "../src/staff-preset-store.js";
 import type { ReplacePresetContentRequest } from "../src/staff-preset-store.js";
@@ -186,6 +194,49 @@ const STATEMENTS_WITH_THEIR_OWN_WRITE_RULES = [
 ];
 
 const DESIGN_ID = "D".repeat(21);
+const CLIENT_ID = "C".repeat(21);
+
+function aKitchenPreset() {
+  const design = designInRoomOf("L");
+  const { shape, walls, heightMm } = presetRoomOf(design);
+  return {
+    shape,
+    walls,
+    heightMm,
+    design,
+    thumbnail: Uint8Array.of(1, 2, 3),
+    thumbnailType: "image/png" as const,
+  };
+}
+
+/**
+ * The statement of a preset made from a kitchen (ADR 0186 decision 13). It inserts into `presets` and the audit table,
+ * so the loops that hold every preset statement to "writes `status` and `sort_position` only" are not run over it; its
+ * own describe blocks below hold it to its own rules. The census still counts it.
+ */
+const KITCHEN_PRESET_STATEMENT_CALLS: Readonly<
+  Record<string, () => SentQuery>
+> = {
+  recordFromKitchenStatement: () => {
+    const plan = planKitchenPreset({
+      session: SESSION,
+      preset: aKitchenPreset(),
+      kitchen: { designId: DESIGN_ID, subjectAccountId: CLIENT_ID },
+    });
+    return statementModule.recordFromKitchenStatement(recordingTag, {
+      session: plan.session,
+      presetId: idOf(7),
+      preset: plan.preset,
+      documentJson: plan.documentJson,
+      finishJson: plan.finishJson,
+      kitchen: plan.kitchen,
+      audit: {
+        eventId: EVENT_ID,
+        entry: madeFromKitchenEntryOf(idOf(7)),
+      },
+    });
+  },
+};
 
 /**
  * The statements of the working-copy binding (`0033`). They write `preset_working_copies`, not `presets` or the audit
@@ -283,6 +334,7 @@ describe("the statement module", () => {
       [
         ...Object.keys(STATEMENT_CALLS),
         ...Object.keys(WORKING_COPY_STATEMENT_CALLS),
+        ...Object.keys(KITCHEN_PRESET_STATEMENT_CALLS),
       ].sort(),
     );
   });
@@ -1983,5 +2035,207 @@ describe("reading a working copy's binding", () => {
     const failure = await failureOf(() => newStore().bindingOf(DESIGN_ID));
 
     expect(failure.failure).toBe("unavailable");
+  });
+});
+
+describe("the statement of a preset made from a kitchen", () => {
+  const text = () =>
+    normalised(
+      KITCHEN_PRESET_STATEMENT_CALLS["recordFromKitchenStatement"]?.().text ??
+        "",
+    );
+  const values = () =>
+    KITCHEN_PRESET_STATEMENT_CALLS["recordFromKitchenStatement"]?.().values ??
+    [];
+
+  /** The library bound's own words, as the public insert writes them (`insertUnlessHeldStatement`). */
+  function roomCteOf(statementText: string): string {
+    const start = statementText.indexOf("room as (");
+    return statementText.slice(start, statementText.indexOf("),", start) + 1);
+  }
+
+  it("counts room in the library in the public insert's own words, against the one bound", () => {
+    const publicInsert = normalised(
+      insertUnlessHeldStatement(recordingTag, {
+        id: idOf(7),
+        preset: aKitchenPreset(),
+        documentJson: "{}",
+        finishJson: null,
+      }).text,
+    );
+
+    expect(roomCteOf(text())).toBe(roomCteOf(publicInsert));
+    expect(values()).toContain(PRESET_LIBRARY_BOUND);
+  });
+
+  it("takes the actor with the liveness test the other staff writes use, word for word", () => {
+    const replacement = STATEMENT_CALLS["replaceContentStatement"]?.().text;
+
+    expect(livenessPredicateOf(text())).toBe(
+      livenessPredicateOf(replacement ?? ""),
+    );
+    expect(livenessPredicateOf(text())).not.toBe("");
+  });
+
+  it("inserts the preset only with room and a live session, and the audit row only for an inserted row, from the actor", () => {
+    expect(text()).toContain(
+      "where room.has_room and exists (select 1 from actor)",
+    );
+    expect(text()).toContain("on conflict (id) do nothing");
+    expect(text()).toContain(
+      "from actor a where exists (select 1 from inserted)",
+    );
+    expect(text().match(/insert into presets/g)).toHaveLength(1);
+    expect(text().match(/insert into staff_audit_events/g)).toHaveLength(1);
+    expect(text()).not.toMatch(/\b(update|delete)\b/);
+  });
+
+  it("ends by dividing by whether a live session stands behind it and by whether the rows inserted are the rows audited", () => {
+    expect(text()).toContain(
+      "1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live",
+    );
+    expect(text()).toContain(
+      "1 / (case when (select count(*) from inserted) = (select count(*) from audited) then 1 else 0 end) as audited",
+    );
+  });
+
+  it("reads a library with no room as full only when the preset is not there, and raises nothing for it", () => {
+    expect(text()).toContain(
+      "not (select has_room from room) and not exists (select 1 from presets where id = ?) ) as is_library_full",
+    );
+  });
+
+  it("sends the kitchen as the audit row's design and the client as its subject, and the detail as the preset's id alone", () => {
+    const sent = values();
+
+    expect(sent).toContain(DESIGN_ID);
+    expect(sent).toContain(CLIENT_ID);
+    expect(sent).toContain("preset-made-from-kitchen");
+    expect(sent).toContain(JSON.stringify({ presetId: idOf(7) }));
+    expect(sent).not.toContain("Noua");
+  });
+});
+
+describe("a preset recorded from a kitchen", () => {
+  const OK_ROW = {
+    inserted_count: 1,
+    audited_count: 1,
+    is_library_full: false,
+    session_live: 1,
+    audited: 1,
+  };
+
+  const request = () => ({
+    session: SESSION,
+    preset: aKitchenPreset(),
+    kitchen: { designId: DESIGN_ID, subjectAccountId: CLIENT_ID },
+  });
+
+  async function recordOnce(reply: unknown = [OK_ROW]) {
+    answerTransactionWith([reply]);
+    const recorded = await newStore().recordPresetFromKitchen(request());
+    return { recorded, batch: onlyBatch() };
+  }
+
+  it("is one transaction of one statement, in READ COMMITTED, never a lone statement, and answers the id it made", async () => {
+    const { recorded, batch } = await recordOnce();
+
+    expect(batch.statements).toHaveLength(1);
+    expect(batch.options).toEqual({ isolationLevel: "ReadCommitted" });
+    expect(queryDriver.statements).toHaveLength(0);
+    expect(recorded).toEqual({ id: "000000000000000000001" });
+    expect(batch.statements[0]?.values).toContain(recorded.id);
+    expect(batch.statements[0]?.values).toContain(
+      JSON.stringify({ presetId: recorded.id }),
+    );
+  });
+
+  it("raises PresetLibraryFullError for a library with no room, and only for that row", async () => {
+    answerTransactionWith([
+      [
+        {
+          ...OK_ROW,
+          inserted_count: 0,
+          audited_count: 0,
+          is_library_full: true,
+        },
+      ],
+    ]);
+
+    const refusal = await rejectionOf(
+      newStore().recordPresetFromKitchen(request()),
+    );
+
+    expect(refusal).toBeInstanceOf(PresetLibraryFullError);
+  });
+
+  it.each([
+    ["no row", []],
+    ["two rows", [OK_ROW, OK_ROW]],
+    ["a count that is not a number", [{ ...OK_ROW, inserted_count: "1" }]],
+    ["no fullness flag", [{ ...OK_ROW, is_library_full: null }]],
+    ["a preset with no audit row", [{ ...OK_ROW, audited_count: 0 }]],
+    ["an audit row with no preset", [{ ...OK_ROW, inserted_count: 0 }]],
+    [
+      "nothing written and the library not full (an id already held)",
+      [{ ...OK_ROW, inserted_count: 0, audited_count: 0 }],
+    ],
+    [
+      "a preset written into a library read as full",
+      [{ ...OK_ROW, is_library_full: true }],
+    ],
+  ])("refuses %s as an unexpected answer", async (_name, reply) => {
+    answerTransactionWith([reply]);
+
+    const failure = await failureOf(() =>
+      newStore().recordPresetFromKitchen(request()),
+    );
+
+    expect(failure.failure).toBe("unexpected-answer");
+  });
+
+  it("is never retried after a transient failure: one transaction is sent and the failure is raised", async () => {
+    failQueryWith(TRANSIENT_FAILURE());
+
+    const failure = await failureOf(() =>
+      newStore().recordPresetFromKitchen(request()),
+    );
+
+    expect(failure.failure).toBe("database");
+    expect(queryDriver.transactions).toHaveLength(1);
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it.each([
+    ["22012", "not-recorded"],
+    ["42501", "unavailable"],
+    ["42P01", "unavailable"],
+    ["23505", "database"],
+  ])(
+    "reads SQLSTATE %s as %s, with none of the driver's text",
+    async (code, kind) => {
+      failQueryWith(aDriverError(code));
+
+      const failure = await failureOf(() =>
+        newStore().recordPresetFromKitchen(request()),
+      );
+
+      expect(failure.failure).toBe(kind);
+      expect(failure.message).not.toContain(SECRET);
+      expect(markersFoundOn(failure)).toEqual([]);
+    },
+  );
+
+  it("sends no statement for a request it refuses", async () => {
+    const failure = await failureOf(() =>
+      newStore().recordPresetFromKitchen({
+        ...request(),
+        kitchen: { designId: "not an id", subjectAccountId: null },
+      }),
+    );
+
+    expect(failure.failure).toBe("invalid-request");
+    expect(queryDriver.transactions).toHaveLength(0);
+    expect(queryDriver.statements).toHaveLength(0);
   });
 });

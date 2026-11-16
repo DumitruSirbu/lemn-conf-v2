@@ -11,6 +11,7 @@ import type {
   PresetShape,
   PresetStatus,
   PresetThumbnailType,
+  PresetToRecord,
   PresetWalls,
 } from "./preset-repository.js";
 import {
@@ -30,6 +31,7 @@ export type StaffPresetOperation =
   | "delete a preset"
   | "replace a preset's content"
   | "bind a working copy"
+  | "record a preset from a kitchen"
   | "read a working copy's binding"
   | "load a live preset's content"
   | "load a live preset's image";
@@ -42,6 +44,9 @@ export const REPLACE_PRESET_CONTENT: StaffPresetOperation =
   "replace a preset's content";
 
 export const BIND_WORKING_COPY: StaffPresetOperation = "bind a working copy";
+
+export const RECORD_PRESET_FROM_KITCHEN: StaffPresetOperation =
+  "record a preset from a kitchen";
 
 /**
  * Why a call failed, in the few kinds a route acts on:
@@ -72,6 +77,7 @@ export type StaffPresetRefusal =
   | "PRESET_NOT_IN_ORDER"
   | "POSITION_NOT_IN_ORDER"
   | "REVISION_NOT_WELL_FORMED"
+  | "ACCOUNT_ID_NOT_WELL_FORMED"
   | "CONTENT_NOT_STORABLE";
 
 const FAILURE_REASON: Readonly<Record<StaffPresetFailure, string>> = {
@@ -219,6 +225,20 @@ export type ReplacePresetContentResult =
   | { readonly kind: "revision-changed" }
   | { readonly kind: "room-differs" };
 
+/** The kitchen a preset is made from, as its audit row names it. The store reads nothing of the kitchen. */
+export interface KitchenOfAPreset {
+  readonly designId: string;
+  /** The kitchen's client account, or `null` for a kitchen with none. */
+  readonly subjectAccountId: string | null;
+}
+
+export interface RecordPresetFromKitchenRequest {
+  readonly session: StaffActingSession;
+  /** The preset to keep, judged by the rules that judge any preset being saved (`requireValidPresetToRecord`). */
+  readonly preset: PresetToRecord;
+  readonly kitchen: KitchenOfAPreset;
+}
+
 /** There is no account here: the actor is the account of the live session, taken in the statement. */
 export interface BindWorkingCopyRequest {
   readonly session: StaffActingSession;
@@ -307,6 +327,18 @@ export interface StaffPresetStore {
   replaceContent(
     request: ReplacePresetContentRequest,
   ): Promise<ReplacePresetContentResult>;
+  /**
+   * Throws `StaffPresetStoreError`, and `PresetLibraryFullError` when the library already holds `PRESET_LIBRARY_BOUND`
+   * live presets (nothing is written). Inserts a preset made from a customer's kitchen and its
+   * `preset-made-from-kitchen {presetId}` audit row, whose `design_id` is the kitchen, **in one batch, never retried**:
+   * the insert is gated on the live session and on room in the library, the audit row's actor is that session's account
+   * and is written only for an inserted row, and the batch ends with the count-equality divide, so a session revoked
+   * between a route's admission and the batch writes nothing. Answers the new preset's id. The preset is published, as
+   * any saved preset is, so a row without its audit row is a state this method cannot produce.
+   */
+  recordPresetFromKitchen(
+    request: RecordPresetFromKitchenRequest,
+  ): Promise<{ readonly id: string }>;
   /**
    * Throws `StaffPresetStoreError`. Records that a design is the working copy of a live preset (`0033`), in one statement,
    * never retried. The row's account is the live session's, never the caller's. It writes no audit row (ADR 0186 d5 lists
@@ -490,6 +522,69 @@ function requireWellFormedDesignId(
   if (!isIdShape(designId)) {
     throw refusedRequest(operation, "DESIGN_ID_NOT_WELL_FORMED");
   }
+}
+
+/** What a preset from a kitchen needs once the request has been judged: the checked session and kitchen, and the
+ *  document's JSON text and stored finish, both derived from the design alone. */
+export interface PlannedKitchenPreset {
+  readonly session: StaffActingSession;
+  readonly kitchen: KitchenOfAPreset;
+  readonly preset: PresetToRecord;
+  readonly documentJson: string;
+  readonly finishJson: string | null;
+}
+
+/** Judges a preset from a kitchen before any statement, reading each member once; throws an `invalid-request` error. */
+export function planKitchenPreset(
+  request: RecordPresetFromKitchenRequest,
+): PlannedKitchenPreset {
+  const { preset } = request;
+  const { designId, subjectAccountId } = request.kitchen;
+  const session = requireActingSession(
+    RECORD_PRESET_FROM_KITCHEN,
+    request.session,
+  );
+  requireWellFormedDesignId(RECORD_PRESET_FROM_KITCHEN, designId);
+  if (subjectAccountId !== null && !isIdShape(subjectAccountId)) {
+    throw refusedRequest(
+      RECORD_PRESET_FROM_KITCHEN,
+      "ACCOUNT_ID_NOT_WELL_FORMED",
+    );
+  }
+  const { documentJson, finishJson } = refusingUnstorablePreset(preset);
+  return {
+    session,
+    kitchen: { designId, subjectAccountId },
+    preset,
+    documentJson,
+    finishJson,
+  };
+}
+
+function refusingUnstorablePreset(preset: PresetToRecord): {
+  readonly documentJson: string;
+  readonly finishJson: string | null;
+} {
+  try {
+    return {
+      documentJson: requireValidPresetToRecord(preset),
+      finishJson: storedFinishJsonOf(preset.design),
+    };
+  } catch (failure) {
+    if (failure instanceof Error) {
+      throw refusedRequest(
+        RECORD_PRESET_FROM_KITCHEN,
+        "CONTENT_NOT_STORABLE",
+        failure,
+      );
+    }
+    throw failure;
+  }
+}
+
+/** The audit entry of a preset made from a kitchen. The kitchen is the row's `design_id`, never part of the detail. */
+export function madeFromKitchenEntryOf(presetId: string): PresetAuditEntry {
+  return { action: "preset-made-from-kitchen", detail: { presetId } };
 }
 
 /** The audit entry of a content replacement. */

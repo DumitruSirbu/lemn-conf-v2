@@ -16,7 +16,7 @@ import {
   wallColumnsOf,
 } from "./staff-preset-fixtures.js";
 import type { PresetSpec, StaffMember } from "./staff-preset-store-contract.js";
-import type { WorkingCopyWorld } from "./staff-working-copy-contract.js";
+import type { KitchenPresetWorld } from "./staff-kitchen-preset-contract.js";
 
 export const LIVE_TEST_TIMEOUT_MS = 180_000;
 const POLL_INTERVAL_MS = 100;
@@ -24,7 +24,7 @@ const POLL_ATTEMPTS = 150;
 
 export type LiveSql = () => NeonQueryFunction<false, false>;
 
-export interface LivePresetsWorld extends WorkingCopyWorld {
+export interface LivePresetsWorld extends KitchenPresetWorld {
   readonly accountIds: readonly string[];
   readonly presetIds: string[];
 }
@@ -190,6 +190,21 @@ export function newLivePresetsWorld({
         designId: row["design_id"] as string | null,
         detail: row["detail"] as unknown,
       }));
+    },
+    async kitchenAuditRowsOf(designId) {
+      const rows = await sql()`
+        select actor_account_id, action, subject_account_id, detail from staff_audit_events
+        where design_id = ${designId} order by occurred_at, id
+      `;
+      return rows.map((row) => ({
+        actorAccountId: row["actor_account_id"] as string,
+        action: row["action"] as string,
+        subjectAccountId: row["subject_account_id"] as string | null,
+        detail: row["detail"] as unknown,
+      }));
+    },
+    keepForCleanup(presetId) {
+      presetIds.push(presetId);
     },
     async dispose() {
       if (designIds.length > 0) {

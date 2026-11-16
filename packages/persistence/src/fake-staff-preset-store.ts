@@ -8,7 +8,9 @@ import type {
 import { nanoid } from "nanoid";
 
 import { POSTGRES_INTEGER_MAX } from "./fake-preset-repository.js";
+import { generateDesignId } from "./generate-design-id.js";
 import type { FakeStaffAuditStore } from "./fake-staff-audit-store.js";
+import { PresetLibraryFullError } from "./preset-repository.js";
 import type {
   PresetImageLookup,
   PresetShape,
@@ -16,6 +18,7 @@ import type {
   PresetThumbnailType,
   PresetWalls,
 } from "./preset-repository.js";
+import { PRESET_LIBRARY_BOUND } from "./preset-statements.js";
 import { finishOfStoredColumn, isIdShape } from "./preset-validation.js";
 import type { SessionStore } from "./session-store.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
@@ -23,6 +26,7 @@ import {
   BIND_WORKING_COPY,
   DELETE_PRESET,
   MOVE_PRESET,
+  RECORD_PRESET_FROM_KITCHEN,
   REPLACE_PRESET_CONTENT,
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
@@ -31,7 +35,9 @@ import {
   editedEntryOf,
   judgeBindingRequest,
   judgeVisibilityRequest,
+  madeFromKitchenEntryOf,
   planDeletion,
+  planKitchenPreset,
   planMove,
   planReplacement,
   visibilityEntryOf,
@@ -44,7 +50,9 @@ import type {
   LivePresetContentLookup,
   MovePresetRequest,
   MovePresetResult,
+  PlannedKitchenPreset,
   PlannedReplacement,
+  RecordPresetFromKitchenRequest,
   ReplacePresetContentRequest,
   ReplacePresetContentResult,
   SetPresetVisibilityRequest,
@@ -128,6 +136,10 @@ export interface FakeStaffPresetStoreOptions {
  * `replaceContent` decides as the statement does: the live session first, then a preset that is there, a revision that is
  * the expected one, a room that is the design's, and only then it writes the content, one more revision and the audit row
  * together. A cleared name is no name. It writes no room column, status or position.
+ *
+ * `recordPresetFromKitchen` decides as the statement does: the live session first, then room in the library (a full
+ * library throws `PresetLibraryFullError` and writes nothing, no audit row either), then the new published preset and
+ * its `preset-made-from-kitchen` row together or not at all: an audit row the log would refuse leaves no preset.
  *
  * `bindWorkingCopy` takes the account of the binding from the live session and from nothing the caller passes, binds a
  * design once, and only to a preset that is there; it writes no audit row. `bindingOf` reads none for a binding whose
@@ -289,6 +301,28 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     return { kind: "replaced", revision: held.contentRevision + 1 };
   }
 
+  /** As the statement decides: the live session, then room in the library, then the preset and its audit row
+   *  together. */
+  async recordPresetFromKitchen(
+    request: RecordPresetFromKitchenRequest,
+  ): Promise<{ readonly id: string }> {
+    const plan = planKitchenPreset(request);
+    const actorAccountId = await this.liveActorOf(
+      RECORD_PRESET_FROM_KITCHEN,
+      plan.session,
+    );
+    if (this.rows.size >= PRESET_LIBRARY_BOUND) {
+      throw new PresetLibraryFullError();
+    }
+    const id = generateDesignId();
+    this.commit(RECORD_PRESET_FROM_KITCHEN, actorAccountId, {
+      entry: madeFromKitchenEntryOf(id),
+      kitchen: plan.kitchen,
+      apply: () => this.rows.set(id, keptRowOf(id, plan, this.now())),
+    });
+    return { id };
+  }
+
   /** As the statement decides: the live session first, then a live preset, then a design that is not yet bound. */
   async bindWorkingCopy(
     request: BindWorkingCopyRequest,
@@ -357,7 +391,12 @@ export class FakeStaffPresetStore implements StaffPresetStore {
   private commit(
     operation: StaffPresetOperation,
     actorAccountId: string,
-    change: { readonly entry: PresetAuditEntry; readonly apply: () => void },
+    change: {
+      readonly entry: PresetAuditEntry;
+      readonly apply: () => void;
+      /** The kitchen the row names, for a preset made from one; every other change names no design and no account. */
+      readonly kitchen?: PlannedKitchenPreset["kitchen"];
+    },
   ): void {
     if (this.isNextAuditRowRefused) {
       this.isNextAuditRowRefused = false;
@@ -369,8 +408,8 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       occurredAt,
       actorAccountId,
       action: change.entry.action,
-      designId: null,
-      subjectAccountId: null,
+      designId: change.kitchen?.designId ?? null,
+      subjectAccountId: change.kitchen?.subjectAccountId ?? null,
       detail: { ...change.entry.detail },
     });
     change.apply();
@@ -471,6 +510,31 @@ function copyOf(held: HeldStaffPreset): HeldStaffPresetRow {
       ? {}
       : { design: structuredClone(held.design) }),
     ...(held.finish === undefined ? {} : { finish: { ...held.finish } }),
+  };
+}
+
+/** The row a preset made from a kitchen is: published, never placed, at its first revision, as an insert leaves it. */
+function keptRowOf(
+  id: string,
+  { preset, documentJson, finishJson }: PlannedKitchenPreset,
+  createdAt: Date,
+): HeldStaffPresetRow {
+  return {
+    id,
+    shape: preset.shape,
+    walls: { ...preset.walls },
+    heightMm: preset.heightMm,
+    ...(preset.typedName === undefined ? {} : { typedName: preset.typedName }),
+    thumbnail: Uint8Array.from(preset.thumbnail),
+    thumbnailType: preset.thumbnailType,
+    status: "published",
+    sortPosition: null,
+    createdAt,
+    design: JSON.parse(documentJson) as Design,
+    contentRevision: 1,
+    ...(finishJson === null
+      ? {}
+      : { finish: JSON.parse(finishJson) as Finish }),
   };
 }
 

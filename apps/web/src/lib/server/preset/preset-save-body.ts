@@ -52,6 +52,16 @@ export interface PresetSubmission {
   readonly imageType: PresetThumbnailType;
 }
 
+/** What a preset's image is once it has passed the strict base64 and the thumbnail check. */
+export interface CheckedPresetImage {
+  readonly image: Uint8Array;
+  readonly imageType: PresetThumbnailType;
+}
+
+export type PresetImageOutcome =
+  | ({ readonly ok: true } & CheckedPresetImage)
+  | { readonly ok: false };
+
 export type PresetSubmissionOutcome =
   | { readonly ok: true; readonly submission: PresetSubmission }
   | { readonly ok: false; readonly response: NextResponse };
@@ -62,11 +72,12 @@ const BYTES_PER_BASE64_GROUP = 3;
 const ENVELOPE_ALLOWANCE_BYTES = 8 * 1024;
 
 /**
- * The most a save's body may be: the largest image's base64 and an allowance for the rest, so an image one byte over
+ * The most a preset body may be: the largest image's base64 and an allowance for the rest, so an image one byte over
  * its cap still arrives and is refused as an image (`422`), and a body of any other size is cut off at the limit
- * (`413`) before it is held whole.
+ * (`413`) before it is held whole. The preset from a kitchen shares it: its body is smaller (no name, no revision), and
+ * the allowance only makes the cut-off a little more generous there.
  */
-const MAX_PRESET_SAVE_BODY_BYTES =
+export const MAX_PRESET_SAVE_BODY_BYTES =
   Math.ceil(MAX_PRESET_THUMBNAIL_BYTES / BYTES_PER_BASE64_GROUP) *
     BASE64_CHARACTERS_PER_THREE_BYTES +
   ENVELOPE_ALLOWANCE_BYTES;
@@ -166,15 +177,35 @@ export function checkPresetSubmission(
 ): PresetSubmissionOutcome {
   const name = judgedTypedName(body.name);
   if (name.kind === "refused") return refused(presetNameRefusedResponse());
-  const image = bytesOfStrictBase64(body.image);
-  if (image === undefined) return refused(presetImageRefusedResponse());
-  const thumbnail = checkThumbnail(body.imageType, image);
-  if (thumbnail.kind === "refused")
-    return refused(presetImageRefusedResponse());
+  const checked = checkPresetImage(body);
+  if (!checked.ok) return refused(presetImageRefusedResponse());
   return {
     ok: true,
-    submission: { typedName: name.typedName, image, imageType: thumbnail.type },
+    submission: {
+      typedName: name.typedName,
+      image: checked.image,
+      imageType: checked.imageType,
+    },
   };
+}
+
+/**
+ * The image's own rules, apart from the name: strict base64, then the declared type, the size cap and the header's
+ * capture size. Shared by a save and by a preset made from a kitchen, which has no name to judge. The caller builds the
+ * refusal, so each can write down the event it belongs to.
+ */
+export function checkPresetImage({
+  imageType,
+  image,
+}: {
+  readonly imageType: unknown;
+  readonly image: string;
+}): PresetImageOutcome {
+  const bytes = bytesOfStrictBase64(image);
+  if (bytes === undefined) return { ok: false };
+  const thumbnail = checkThumbnail(imageType, bytes);
+  if (thumbnail.kind === "refused") return { ok: false };
+  return { ok: true, image: bytes, imageType: thumbnail.type };
 }
 
 type TypedNameVerdict =

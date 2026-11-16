@@ -36,6 +36,7 @@ import {
   STAFF_PRESET_UPDATE_BY_ACCOUNT_POLICY,
   STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY,
   STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY,
+  STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
   STAFF_PRESET_WORKING_COPY_BY_ACCOUNT_POLICY,
   STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY,
   STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
@@ -348,6 +349,14 @@ describe("the subject stage: an address's or an account's own buckets", () => {
           STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY,
         ],
       ],
+      [
+        {
+          purpose: "staff-preset-from-kitchen",
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
+        [STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY],
+      ],
     ];
 
   it.each(SUBJECT_TABLE)(
@@ -562,6 +571,7 @@ describe("what a judgement writes down", () => {
     ["staff-preset-update", "staff-preset-update"],
     ["staff-preset-working-copy", "staff-preset-working-copy"],
     ["staff-preset-delete", "staff-preset-delete"],
+    ["staff-preset-from-kitchen", "staff-preset-from-kitchen"],
   ] as const)("names the flow of %s as %s", async (purpose, event) => {
     const console_ = captureConsole();
     limiterLedger.refusing.set(
@@ -586,6 +596,8 @@ describe("what a judgement writes down", () => {
         "staff-preset-working-copy":
           STAFF_PRESET_WORKING_COPY_BY_ACCOUNT_POLICY,
         "staff-preset-delete": STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY,
+        "staff-preset-from-kitchen":
+          STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
       }[purpose].name,
       5,
     );

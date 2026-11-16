@@ -22,9 +22,9 @@ import {
   createdAtOfRank,
 } from "./staff-preset-fixtures.js";
 import type { PresetSpec, StaffMember } from "./staff-preset-store-contract.js";
-import type { WorkingCopyWorld } from "./staff-working-copy-contract.js";
+import type { KitchenPresetWorld } from "./staff-kitchen-preset-contract.js";
 
-export interface FakeStaffPresetWorld extends WorkingCopyWorld {
+export interface FakeStaffPresetWorld extends KitchenPresetWorld {
   readonly fake: FakeStaffPresetStore;
   /** The audit log the fake commits its rows to; it names a preset from the rows the fake holds. */
   readonly audit: FakeStaffAuditStore;
@@ -247,6 +247,20 @@ export function newFakeStaffPresetWorld(): FakeStaffPresetWorld {
           })),
       );
     },
+    kitchenAuditRowsOf(designId) {
+      return Promise.resolve(
+        audit
+          .heldEvents()
+          .filter((event) => event.designId === designId)
+          .map(({ actorAccountId, action, subjectAccountId, detail }) => ({
+            actorAccountId,
+            action,
+            subjectAccountId,
+            detail,
+          })),
+      );
+    },
+    keepForCleanup: () => undefined,
     dispose: () => Promise.resolve(),
   };
 }

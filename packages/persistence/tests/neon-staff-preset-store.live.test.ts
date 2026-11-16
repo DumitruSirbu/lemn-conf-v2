@@ -9,8 +9,10 @@ import {
   lockLivePresetsStatement,
   moveSettleStatement,
   moveShiftStatement,
+  recordFromKitchenStatement,
   setVisibilityStatement,
 } from "../src/staff-preset-statements.js";
+import { madeFromKitchenEntryOf } from "../src/staff-preset-store.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -19,6 +21,7 @@ import {
 import {
   DIVISION_BY_ZERO,
   UNIQUE_VIOLATION,
+  designInRoomOf,
 } from "./support/staff-preset-fixtures.js";
 import {
   LIVE_TEST_TIMEOUT_MS,
@@ -33,6 +36,7 @@ import {
 } from "./support/staff-preset-live-world.js";
 import type { LivePresetsWorld } from "./support/staff-preset-live-world.js";
 import { describeReplaceContentContract } from "./support/staff-preset-content-contract.js";
+import { describeKitchenPresetContract } from "./support/staff-kitchen-preset-contract.js";
 import { describeStaffPresetStoreContract } from "./support/staff-preset-store-contract.js";
 import { describeWorkingCopyContract } from "./support/staff-working-copy-contract.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
@@ -97,6 +101,61 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   // Needs `0033` on the test database: the suite's `beforeAll` applies every pending migration.
   describeWorkingCopyContract("NeonStaffPresetStore", newWorld, {
     testTimeoutMs: LIVE_TEST_TIMEOUT_MS,
+  });
+
+  // Needs the library below its bound, or fills it: the contract adds the presets it needs and `dispose` removes them.
+  describeKitchenPresetContract("NeonStaffPresetStore", newWorld, {
+    testTimeoutMs: LIVE_TEST_TIMEOUT_MS,
+  });
+
+  describe("a preset made from a kitchen, under the owner's credential", () => {
+    it(
+      "rolls the preset back when its audit row cannot be written, so a published preset never outlives its row",
+      async () => {
+        const world = await newWorld();
+        const staff = await world.aStaffMember();
+        const designId = world.aDesignId();
+        const presetId = nanoid();
+        world.keepForCleanup(presetId);
+        const takenEventId = nanoid();
+        await sql()`
+          insert into staff_audit_events (id, actor_account_id, action, detail)
+          values (${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
+        `;
+        const before = await world.statusOf(presetId);
+        const connection = sql();
+
+        const code = await sqlstateOf(
+          connection.transaction([
+            recordFromKitchenStatement(connection, {
+              session: staff.session,
+              presetId,
+              preset: {
+                shape: "L",
+                walls: { aMm: 3560, bMm: 2920 },
+                heightMm: 2600,
+                design: designInRoomOf("L"),
+                thumbnail: Uint8Array.of(1, 2, 3),
+                thumbnailType: "image/png",
+              },
+              documentJson: JSON.stringify(designInRoomOf("L")),
+              finishJson: null,
+              kitchen: { designId, subjectAccountId: null },
+              audit: {
+                eventId: takenEventId,
+                entry: madeFromKitchenEntryOf(presetId),
+              },
+            }),
+          ]),
+        );
+
+        expect(before).toBeUndefined();
+        expect(code).toBe(UNIQUE_VIOLATION);
+        expect(await world.statusOf(presetId)).toBeUndefined();
+        expect(await world.kitchenAuditRowsOf(designId)).toEqual([]);
+      },
+      LIVE_TEST_TIMEOUT_MS,
+    );
   });
 
   describe("the working-copy table itself, under the owner's credential", () => {

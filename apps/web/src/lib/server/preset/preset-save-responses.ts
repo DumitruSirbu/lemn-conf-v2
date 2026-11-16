@@ -10,11 +10,15 @@ import {
   designNotFoundResponse,
   PER_CREDENTIAL_HEADERS,
 } from "@/lib/server/design-errors";
-import { reportDesignRefusal } from "@/lib/server/design-failure-log";
+import {
+  reportDesignRefusal,
+  type DesignRefusal,
+} from "@/lib/server/design-failure-log";
 import {
   PRESET_CHANGED_CODE,
   PRESET_IMAGE_REFUSED_CODE,
   PRESET_LIBRARY_FULL_CODE,
+  PRESET_MATERIAL_NOT_OFFERED_CODE,
   PRESET_NAME_REFUSED_CODE,
   PRESET_REQUEST_INVALID_CODE,
   PRESET_ROOM_DIFFERS_CODE,
@@ -29,6 +33,16 @@ import {
  *
  * The credential refusals are not here: they answer `designNotFoundResponse`, byte for byte (ADR 0114 decision G4).
  */
+
+/** Where a refusal is written down. The customer's save writes every one as a `preset-save` line; a route that logs its
+ *  own event (the staff preset from a kitchen) passes `writesNoLine`, so its refusals are not counted as customers'. */
+export type RefusalWriter = (refusal: DesignRefusal) => void;
+
+const writesPresetSaveLine: RefusalWriter = (refusal) => {
+  reportDesignRefusal("preset-save", refusal);
+};
+
+export const writesNoLine: RefusalWriter = () => undefined;
 
 /** The log-only codes of the refusals that answer as a design that does not exist. */
 export const PRESET_CROSS_SITE_REFUSED = {
@@ -67,12 +81,17 @@ const UNPROCESSABLE_STATUS = 422;
 const CREATED_STATUS = 201;
 
 /** `400`: the body is not the request this route reads. */
-export function presetRequestInvalidResponse(): NextResponse {
-  return refusal({
-    code: PRESET_REQUEST_INVALID_CODE,
-    status: BAD_REQUEST_STATUS,
-    sentence: "The preset request was not understood.",
-  });
+export function presetRequestInvalidResponse(
+  write: RefusalWriter = writesPresetSaveLine,
+): NextResponse {
+  return refusal(
+    {
+      code: PRESET_REQUEST_INVALID_CODE,
+      status: BAD_REQUEST_STATUS,
+      sentence: "The preset request was not understood.",
+    },
+    write,
+  );
 }
 
 /** `422`: the typed name fails the name rule. The rule is the dialog's to state, not this answer's. */
@@ -85,21 +104,45 @@ export function presetNameRefusedResponse(): NextResponse {
 }
 
 /** `422`: the image is not a thumbnail this route accepts, whichever check ended it. */
-export function presetImageRefusedResponse(): NextResponse {
-  return refusal({
-    code: PRESET_IMAGE_REFUSED_CODE,
-    status: UNPROCESSABLE_STATUS,
-    sentence: "The preset image was refused.",
-  });
+export function presetImageRefusedResponse(
+  write: RefusalWriter = writesPresetSaveLine,
+): NextResponse {
+  return refusal(
+    {
+      code: PRESET_IMAGE_REFUSED_CODE,
+      status: UNPROCESSABLE_STATUS,
+      sentence: "The preset image was refused.",
+    },
+    write,
+  );
 }
 
 /** `422`: the stored kitchen is larger than a preset may be, the size a listing sends. Reached only by the design's author. */
-export function presetTooLargeResponse(): NextResponse {
-  return refusal({
-    code: PRESET_TOO_LARGE_CODE,
-    status: UNPROCESSABLE_STATUS,
-    sentence: "The design is too large to be kept as a preset.",
-  });
+export function presetTooLargeResponse(
+  write: RefusalWriter = writesPresetSaveLine,
+): NextResponse {
+  return refusal(
+    {
+      code: PRESET_TOO_LARGE_CODE,
+      status: UNPROCESSABLE_STATUS,
+      sentence: "The design is too large to be kept as a preset.",
+    },
+    write,
+  );
+}
+
+/** `422`: the kitchen's material is one the price book does not offer, so the preset would not be that kitchen. */
+export function presetMaterialNotOfferedResponse(
+  write: RefusalWriter = writesPresetSaveLine,
+): NextResponse {
+  return refusal(
+    {
+      code: PRESET_MATERIAL_NOT_OFFERED_CODE,
+      status: UNPROCESSABLE_STATUS,
+      sentence: "The kitchen's material is not offered.",
+    },
+    write,
+  );
 }
 
 /** `409`: the kitchen the editor shows is not the one stored, so no row was made. Reached only by the design's author. */
@@ -112,12 +155,17 @@ export function presetStaleResponse(): NextResponse {
 }
 
 /** `409`: the library holds as many live presets as it may, so no row was made. Deleting one frees a slot. */
-export function presetLibraryFullResponse(): NextResponse {
-  return refusal({
-    code: PRESET_LIBRARY_FULL_CODE,
-    status: CONFLICT_STATUS,
-    sentence: "The preset library is full.",
-  });
+export function presetLibraryFullResponse(
+  write: RefusalWriter = writesPresetSaveLine,
+): NextResponse {
+  return refusal(
+    {
+      code: PRESET_LIBRARY_FULL_CODE,
+      status: CONFLICT_STATUS,
+      sentence: "The preset library is full.",
+    },
+    write,
+  );
 }
 
 /** `409`: a stale edit or a lost race: the preset's content is no longer the revision the editor was built from. */
@@ -164,8 +212,9 @@ export function presetUpdatedResponse(
  */
 export function presetCandidateRefusedResponse(
   candidateRefusal: PresetRefusal,
+  write: RefusalWriter = writesPresetSaveLine,
 ): NextResponse {
-  reportDesignRefusal("preset-save", {
+  write({
     code: candidateRefusal.code,
     status: UNPROCESSABLE_STATUS,
   });
@@ -197,7 +246,10 @@ interface Refusal {
   readonly sentence: string;
 }
 
-function refusal({ code, status, sentence }: Refusal): NextResponse {
-  reportDesignRefusal("preset-save", { code, status });
+function refusal(
+  { code, status, sentence }: Refusal,
+  write: RefusalWriter = writesPresetSaveLine,
+): NextResponse {
+  write({ code, status });
   return NextResponse.json({ code, error: sentence }, { status });
 }

@@ -71,6 +71,10 @@ export function freshStaffPresetWorld(
         calls.push("store.replaceContent");
         return answerOrFail(world, () => fake.replaceContent(request));
       },
+      recordPresetFromKitchen: (request) => {
+        calls.push("store.recordPresetFromKitchen");
+        return answerOrFail(world, () => fake.recordPresetFromKitchen(request));
+      },
       bindWorkingCopy: (request) => {
         calls.push("store.bindWorkingCopy");
         return answerOrFail(world, () => fake.bindWorkingCopy(request));

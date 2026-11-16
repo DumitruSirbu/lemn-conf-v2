@@ -1,11 +1,16 @@
 import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
 import type { PresetAuditEntry } from "@lemnaria/configurator-domain";
 
+import type { PresetToRecord } from "./preset-repository.js";
+import { PRESET_LIBRARY_BOUND } from "./preset-statements.js";
 import type { StatementTag } from "./preset-statements.js";
 import { sessionStatementInputOf } from "./staff-kitchen-actions-statements.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 import { STAFF_PRESET_LIST_CEILING } from "./staff-preset-store.js";
-import type { PlannedReplacement } from "./staff-preset-store.js";
+import type {
+  KitchenOfAPreset,
+  PlannedReplacement,
+} from "./staff-preset-store.js";
 
 /**
  * The staff preset store's statements, written once, here: the Neon store sends them and the privilege test plans them.
@@ -199,6 +204,93 @@ export function replaceContentStatement<Statement>(
       ) as is_room_the_documents,
       1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live,
       1 / (case when (select count(*) from changed) = (select count(*) from inserted) then 1 else 0 end) as audited
+  `;
+}
+
+export interface RecordFromKitchenStatementInput {
+  readonly session: StaffActingSession;
+  /** The new preset's id, made once by the caller. */
+  readonly presetId: string;
+  readonly preset: PresetToRecord;
+  readonly documentJson: string;
+  /** `storedFinishJsonOf`'s value: the finish as JSON text, `null` for none. */
+  readonly finishJson: string | null;
+  readonly kitchen: KitchenOfAPreset;
+  readonly audit: PresetAuditInput;
+}
+
+/**
+ * Inserts a preset made from a customer's kitchen and its audit row in one statement (ADR 0186 decision 13, ADR 0173
+ * P-L3-3). The insert is `insertUnlessHeldStatement`'s (`preset-statements.ts`), with its library bound and its words
+ * (`has_room` counts live presets as `PRESET_IS_LIVE_SQL` does), and is gated on a live session as well: the actor test
+ * is `NeonSessionStore.findLive`'s, written out. The audit row's actor is the account of that session, its `design_id`
+ * the kitchen and its subject the kitchen's client, and it is written only for an inserted row. The final select
+ * raises 22012 when no live session stands behind the call, and when the rows inserted are not the audit rows
+ * written, so a preset cannot commit without its row. `is_library_full` is read as of the statement's start: no
+ * room, nothing inserted, nothing audited and no raise. An id already held inserts nothing and is not the library
+ * being full: the store reads it as an answer it cannot give, and never repeats the batch.
+ */
+export function recordFromKitchenStatement<Statement>(
+  sql: StatementTag<Statement>,
+  input: RecordFromKitchenStatementInput,
+): Statement {
+  const { presetId, preset, documentJson, finishJson, kitchen, audit } = input;
+  const { shape, walls, heightMm, typedName, thumbnail, thumbnailType } =
+    preset;
+  const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
+    input.session,
+  );
+  const thumbnailHex = Buffer.from(thumbnail).toString("hex");
+  const detail = JSON.stringify(audit.entry.detail);
+  return sql`
+    with actor as (
+      select s.account_id
+      from account_sessions s
+      join accounts a on a.id = s.account_id
+      where s.token_hash = ${sessionTokenHash}
+        and s.revoked_at is null
+        and s.absolute_expires_at > now()
+        and s.created_at >= a.password_changed_at
+        and s.last_seen_at
+          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+    ),
+    room as (
+      select count(*) < ${PRESET_LIBRARY_BOUND}::integer as has_room
+      from presets
+      where status in ('published','hidden')
+    ),
+    inserted as (
+      insert into presets (
+        id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
+        typed_name, thumbnail, thumbnail_type, finish
+      )
+      select
+        ${presetId}, ${shape}, ${walls.aMm}::integer, ${walls.bMm ?? null}::integer, ${walls.cMm ?? null}::integer,
+        ${heightMm}::integer, ${CURRENT_SCHEMA_VERSION}::integer, ${documentJson}::jsonb,
+        ${typedName ?? null}::text, decode(${thumbnailHex}::text, 'hex'), ${thumbnailType},
+        ${finishJson}::jsonb
+      from room
+      where room.has_room and exists (select 1 from actor)
+      on conflict (id) do nothing
+      returning id
+    ),
+    audited as (
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
+      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, ${kitchen.designId}::text,
+        ${kitchen.subjectAccountId}::text, ${detail}::jsonb
+      from actor a
+      where exists (select 1 from inserted)
+      returning id
+    )
+    select
+      (select count(*) from inserted)::int as inserted_count,
+      (select count(*) from audited)::int as audited_count,
+      (
+        not (select has_room from room)
+        and not exists (select 1 from presets where id = ${presetId})
+      ) as is_library_full,
+      1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live,
+      1 / (case when (select count(*) from inserted) = (select count(*) from audited) then 1 else 0 end) as audited
   `;
 }
 

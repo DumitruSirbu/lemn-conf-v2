@@ -266,6 +266,12 @@ export const STAFF_PRESET_DELETE_PER_ACCOUNT_HOUR_FIGURE = 10;
  * `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
  */
 export const STAFF_PRESET_DELETE_PER_ACCOUNT_DAY_FIGURE = 30;
+/**
+ * PROVISIONAL: how many presets one administrator may make from customers' kitchens in an hour (T-2, M13 P-16), beside
+ * the kept creation cap that bounds every preset row. Each save reads a customer's kitchen. It **fails closed** and is
+ * not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_FROM_KITCHEN_PER_ACCOUNT_HOUR_FIGURE = 60;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */
 export const DESIGN_DUPLICATE_PER_ACCOUNT_DAY_FIGURE = 20;
@@ -649,6 +655,14 @@ export const STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY = policyOf(
   },
 );
 
+export const STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-from-kitchen-by-account",
+  {
+    figure: STAFF_PRESET_FROM_KITCHEN_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
 export const ACCOUNT_EXPORT_BY_ACCOUNT_POLICY = policyOf(
   "account-export-by-account",
   {
@@ -729,7 +743,8 @@ export type PolicyPurpose =
   | "staff-preset-update-by-account"
   | "staff-preset-working-copy-by-account"
   | "staff-preset-delete-by-account"
-  | "staff-preset-delete-by-account-day";
+  | "staff-preset-delete-by-account-day"
+  | "staff-preset-from-kitchen-by-account";
 
 interface Twins {
   readonly production: LimitPolicy;
@@ -869,6 +884,9 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   ),
   "staff-preset-delete-by-account-day": sameInProduction(
     STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY,
+  ),
+  "staff-preset-from-kitchen-by-account": sameInProduction(
+    STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
   ),
 };
 

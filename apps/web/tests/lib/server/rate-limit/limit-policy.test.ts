@@ -30,6 +30,7 @@ import {
   SAVES_PER_CREDENTIAL_FIGURE,
   SHARE_WRITE_POLICY,
   SHARE_WRITES_PER_BLOCK_FIGURE,
+  STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
   type LimitPolicy,
   type PolicyPurpose,
 } from "@/lib/server/rate-limit/limit-policy";
@@ -89,6 +90,7 @@ const PURPOSE_RECORD: Record<PolicyPurpose, true> = {
   "staff-preset-working-copy-by-account": true,
   "staff-preset-delete-by-account": true,
   "staff-preset-delete-by-account-day": true,
+  "staff-preset-from-kitchen-by-account": true,
 };
 const EVERY_PURPOSE = Object.keys(PURPOSE_RECORD) as PolicyPurpose[];
 const FLAGGED: NetworkEnvironment = { [E2E_RATE_LIMIT_POLICY_FLAG]: "1" };
@@ -185,6 +187,15 @@ describe("the policies of saves, shares and reads as data", () => {
       {
         name: "read-by-block-per-60-utc-minutes",
         figure: 600,
+        window: HOUR,
+      } as LimitPolicy,
+    ],
+    [
+      "preset from a customer's kitchen by account, provisional (M13 P-16)",
+      STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
+      {
+        name: "staff-preset-from-kitchen-by-account-per-60-utc-minutes",
+        figure: 60,
         window: HOUR,
       } as LimitPolicy,
     ],

@@ -13,6 +13,9 @@ export const PRESET_ROOM_DIFFERS_CODE = "PRESET_ROOM_DIFFERS";
 export const PRESET_TOO_LARGE_CODE = "PRESET_TOO_LARGE";
 /** The library already holds as many live presets as it may (ADR 0186 decision 10): nothing was stored. */
 export const PRESET_LIBRARY_FULL_CODE = "PRESET_LIBRARY_FULL";
+/** A customer's kitchen is in a material the price book does not offer, so a preset made from it would be a different
+ *  kitchen (ADR 0186 decision 13): nothing was stored. */
+export const PRESET_MATERIAL_NOT_OFFERED_CODE = "PRESET_MATERIAL_NOT_OFFERED";
 export const PRESET_LIMIT_REACHED_CODE = "PRESET_LIMIT_REACHED";
 export const PRESET_UNAVAILABLE_CODE = "PRESET_UNAVAILABLE";
 

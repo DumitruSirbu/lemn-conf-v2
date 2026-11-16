@@ -82,7 +82,8 @@ export type AccountKeyedPurpose =
   | "staff-preset-move"
   | "staff-preset-update"
   | "staff-preset-working-copy"
-  | "staff-preset-delete";
+  | "staff-preset-delete"
+  | "staff-preset-from-kitchen";
 
 /**
  * What the subject stage is judged from, keyed by purpose so that the text a purpose counts cannot be left out: an
@@ -232,6 +233,10 @@ const SUBJECT_PLAN_OF_PURPOSE: Readonly<
       "staff-preset-delete-by-account-day",
       "staff-preset-delete-by-account",
     ],
+  },
+  "staff-preset-from-kitchen": {
+    event: "staff-preset-from-kitchen",
+    buckets: ["staff-preset-from-kitchen-by-account"],
   },
 };
 
