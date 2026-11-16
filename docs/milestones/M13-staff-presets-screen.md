@@ -727,6 +727,16 @@ cleanup; a domain `wallsFitPresetShape` replaces the client and persistence copi
 **Reviewer reading (logic, clean-code):** the diff; P-2, P-7.
 **Visual reading (`configurator-verify-visual`):** S5D, S5D2, S5E, S5F.
 
+*W4b QA rulings, 2026-11-16 (coordinator, provisional):*
+- The "Se mută…" row is a `role=status` region without `aria-busy`, which could hold back its only announcement.
+- A 401 on the reload that follows a 409 shows the sign-in sheet alone, as a 401 on the write does.
+- A 409 whose reload returns an empty library still announces the conflict line. The outcome region stays mounted.
+- A 429 with an unreadable `Retry-After` holds nothing (`waitFrom` reads it as unreadable).
+- The toast stays 6 s (`TOAST_VISIBLE_MS`), a figure of the implementer's own; the mockup draws a static toast.
+- A 429 holds every write on the screen for the whole stated wait.
+- The drafted copy owed at the close: `shownToast`, `visibilityFailedTitle`, `visibilityFailedBody`, and all ru leaves.
+- Carried to W7h: once W4b merges, `afterChange` and `isWaitingOut` in `use-one-write-at-a-time.ts` have no callers (W7g report). W7h removes them if W4b still does not use them.
+
 #### W4c — Drag and preview (Light + visual)
 
 | # | Item | Files | Reading |
