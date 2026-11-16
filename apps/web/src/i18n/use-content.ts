@@ -33,6 +33,7 @@ import {
   resolveStaffKitchenCopy,
   resolveStaffKitchensCopy,
   resolveStaffNotesCopy,
+  resolveStaffPresetsCopy,
   resolveStaffShellCopy,
   resolveVisitorAccountCardCopy,
   type ContentTranslator,
@@ -88,6 +89,10 @@ export function useStaffShellCopy() {
 
 export function useStaffKitchensCopy() {
   return useResolved(resolveStaffKitchensCopy);
+}
+
+export function useStaffPresetsCopy() {
+  return useResolved(resolveStaffPresetsCopy);
 }
 
 export function useStaffAuditCopy() {

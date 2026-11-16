@@ -1382,12 +1382,26 @@ export function resolveStaffShellCopy(translate: ContentTranslator) {
     pages: {
       kitchens: translate("staffShell.navKitchens"),
       audit: translate("staffShell.navAudit"),
+      presets: translate("staffShell.navPresets"),
     },
     backTo: (name: string) => translate("staffShell.backTo", { name }),
   };
 }
 
 export type StaffShellCopy = ReturnType<typeof resolveStaffShellCopy>;
+
+/** The staff presets page: its title, the line that says where a new preset comes from (the page's subtitle, and the
+ *  empty state's body), the loading line and the empty state's title. */
+export function resolveStaffPresetsCopy(translate: ContentTranslator) {
+  return {
+    title: translate("staffPresets.title"),
+    createHint: translate("staffPresets.createHint"),
+    loading: translate("staffPresets.loading"),
+    emptyTitle: translate("staffPresets.emptyTitle"),
+  };
+}
+
+export type StaffPresetsCopy = ReturnType<typeof resolveStaffPresetsCopy>;
 
 /** The staff list of every client's kitchens. A kitchen nobody named is called by the name its facts generate, as the
  *  client's own list calls it. */

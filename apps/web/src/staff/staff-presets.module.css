@@ -1,0 +1,92 @@
+/* The staff presets page (frames S5A, S5C): the line under the title, the skeleton cards of the loading frame and the
+ * list that stands in for the cards until they are drawn. The page's own frame, heading and states are the staff kitchens
+ * list's (`staff-kitchens.module.css`). One column on a phone, four from 900 px, as the frames draw them. */
+.subtitle {
+  margin: 0;
+  font: 400 14px/1.5 var(--font-ui);
+  color: var(--ink-muted);
+}
+
+.skeletonCards,
+.presetList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* A phone draws two skeleton cards, a desktop four. */
+.skeletonCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.skeletonCard:nth-child(n + 3) {
+  display: none;
+}
+
+.skeletonThumb {
+  display: block;
+  height: 120px;
+  background: var(--tint);
+  border-radius: 8px;
+}
+
+.skeletonLine {
+  display: block;
+  height: 12px;
+  background: var(--tint);
+  border-radius: 4px;
+}
+
+.skeletonLine[data-size="name"] {
+  width: 70%;
+}
+
+.skeletonLine[data-size="meta"] {
+  width: 45%;
+}
+
+.presetItem {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 12px;
+  font: 400 14px/1.4 var(--font-ui);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.presetPosition {
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.presetName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 900px) {
+  .skeletonCards,
+  .presetList {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .skeletonCard:nth-child(n + 3) {
+    display: flex;
+  }
+
+  .skeletonThumb {
+    height: 150px;
+  }
+}

@@ -269,6 +269,7 @@ describe("what each kind of account is shown", () => {
           "accessories",
           "defaults",
           "publish",
+          "presets",
         ],
         pendingPriceCount: SEEDED_WORLD_PENDING_PRICES,
       },

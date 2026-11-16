@@ -60,6 +60,7 @@ const EVERY_PAGE: readonly StaffAreaPage[] = [
   "accessories",
   "defaults",
   "publish",
+  "presets",
 ];
 
 async function shellOf(page: StaffAreaPage) {
@@ -115,6 +116,7 @@ describe("an administrator", () => {
       "accessories",
       "defaults",
       "publish",
+      "presets",
     ]);
   });
 

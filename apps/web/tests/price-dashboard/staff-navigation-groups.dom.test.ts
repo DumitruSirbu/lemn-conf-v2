@@ -52,6 +52,7 @@ const WHOLE_MENU: readonly StaffAreaPage[] = [
   "accessories",
   "defaults",
   "publish",
+  "presets",
 ];
 
 let screen: MountedScreen | undefined;
@@ -122,6 +123,7 @@ describe("the administrator's whole menu (frame D1C)", () => {
             nav.materials,
             nav.accessories,
             nav.defaults,
+            staffShell.navPresets,
           ],
         ],
         [nav.groupPrices, [nav.publish]],
@@ -144,6 +146,7 @@ describe("the administrator's whole menu (frame D1C)", () => {
       "/ru/staff/catalog/materials",
       "/ru/staff/catalog/accessories",
       "/ru/staff/catalog/defaults",
+      "/ru/staff/presets",
       "/ru/staff/catalog/publish",
       "/ru/staff/audit",
     ]);
@@ -310,9 +313,16 @@ describe("the phone's menu sheet (frame D1M)", () => {
       [nav.groupCustomers, ["/ro/staff/kitchens"]],
       [
         nav.groupCatalog,
-        ["cabinets", "hardware", "materials", "accessories", "defaults"].map(
-          (page) => `/ro/staff/catalog/${page}`,
-        ),
+        [
+          ...[
+            "cabinets",
+            "hardware",
+            "materials",
+            "accessories",
+            "defaults",
+          ].map((page) => `/ro/staff/catalog/${page}`),
+          "/ro/staff/presets",
+        ],
       ],
       [nav.groupPrices, ["/ro/staff/catalog/publish"]],
     ]);

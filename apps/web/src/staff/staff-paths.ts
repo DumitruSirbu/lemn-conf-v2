@@ -8,7 +8,7 @@ import {
 // imports neither.
 
 /** The staff pages that have a screen to name in the navigation. */
-export type StaffPage = "kitchens" | "audit";
+export type StaffPage = "kitchens" | "audit" | "presets";
 
 /**
  * The pages of the price dashboard, which live under `/staff/catalog/`. A closed list of their own: each is judged by

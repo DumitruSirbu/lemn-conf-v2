@@ -1421,6 +1421,9 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     roleAdministrator: "Administrator",
     navKitchens: "Bucătării clienți",
     navAudit: "Jurnal de audit",
+    // Not part of the O-L3-7 approval above: the label is the v4 frame's own word (`Presete administrare.dc.html:199`), added
+    // by M13 W3.
+    navPresets: "Presete",
     backTo: "Înapoi la {name}",
   },
   // Drafted, approved as drafted by the owner (O-L3-7, relayed 2026-10-20; ADR 0174 decision 5): the staff kitchens list
@@ -2488,6 +2491,15 @@ export const APPROVED_ROMANIAN_MESSAGES = {
       savedBody: "Bucătăriile deja salvate nu se schimbă.",
       itemUnavailable: "O opțiune aleasă nu mai este disponibilă. Alege alta.",
     },
+  },
+  // The staff presets page (M13 frames S5A, S5C). `title`, `createHint`, `emptyTitle` and `navPresets` are the frames' own
+  // words (`Presete administrare.dc.html:199, 242, 320`). Drafted, not approved: `loading`, which the frames do not draw
+  // (they show skeleton cards and no words). Owner approval of it is owed at the M13 close.
+  staffPresets: {
+    title: "Presete",
+    createHint: "Presetele noi se creează din editor, cu „Salvează ca preset”.",
+    loading: "Se încarcă presetele",
+    emptyTitle: "Niciun preset încă. Creează unul din editor.",
   },
   // Drafted, not approved: the Romanian is the agent's draft of the M10 copy (plan M10, wave T1), pending the owner's
   // approval of the M10 Romanian copy as drafted (OQ-11). The Russian is an agent draft, unapproved under ADR 0095

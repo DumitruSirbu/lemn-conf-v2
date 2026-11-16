@@ -1071,6 +1071,7 @@ declare const messages: {
     "roleAdministrator": "Administrator",
     "navKitchens": "Bucătării clienți",
     "navAudit": "Jurnal de audit",
+    "navPresets": "Presete",
     "backTo": "Înapoi la {name}"
   },
   "staffKitchens": {
@@ -1870,6 +1871,12 @@ declare const messages: {
       "savedBody": "Bucătăriile deja salvate nu se schimbă.",
       "itemUnavailable": "O opțiune aleasă nu mai este disponibilă. Alege alta."
     }
+  },
+  "staffPresets": {
+    "title": "Presete",
+    "createHint": "Presetele noi se creează din editor, cu „Salvează ca preset”.",
+    "loading": "Se încarcă presetele",
+    "emptyTitle": "Niciun preset încă. Creează unul din editor."
   },
   "staffChanges": {
     "badge": "Modificată după ce ai văzut-o",

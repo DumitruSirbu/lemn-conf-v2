@@ -108,6 +108,7 @@ describe("an administrator", () => {
           "accessories",
           "defaults",
           "publish",
+          "presets",
         ],
         pendingPriceCount: SEEDED_WORLD_PENDING_PRICES,
       },
