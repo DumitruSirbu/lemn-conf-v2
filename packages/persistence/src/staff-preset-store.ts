@@ -30,6 +30,7 @@ export type StaffPresetOperation =
   | "replace a preset's content"
   | "bind a working copy"
   | "read a working copy's binding"
+  | "load a live preset's content"
   | "load a live preset's image";
 
 export const REPLACE_PRESET_CONTENT: StaffPresetOperation =
@@ -221,6 +222,24 @@ export type WorkingCopyBinding =
   | { readonly kind: "none" };
 
 /**
+ * What a route needs of one live preset to decide an update: the preset's document as this build reads it, and the
+ * revision the update's `WHERE` is held to, read together so the two are one moment's. `position` is its `#n` in the
+ * list and `typedName` the name as stored, for the label an editor shows.
+ */
+export interface LivePresetContent {
+  readonly position: number;
+  readonly typedName?: string;
+  /** `content_revision`, from 1. */
+  readonly contentRevision: number;
+  readonly design: Design;
+}
+
+/** `none`: no live preset has this id, or its document is one this build cannot read (the listing drops such a row). */
+export type LivePresetContentLookup =
+  | { readonly kind: "found"; readonly content: LivePresetContent }
+  | { readonly kind: "none" };
+
+/**
  * The staff arm for reading and arranging presets, apart from `PresetRepository` so no public predicate is shared or
  * loosened: its reads cover every live preset (published or hidden), where the public ones cover published rows only.
  *
@@ -268,6 +287,11 @@ export interface StaffPresetStore {
    * `StaffPresetStoreError`.
    */
   bindingOf(designId: string): Promise<WorkingCopyBinding>;
+  /**
+   * The document, revision, `#n` and name of a live preset, published or hidden, in one read. A malformed id matches
+   * nothing. It asks no session: a route asks `preset.manage` first. Throws `StaffPresetStoreError`.
+   */
+  loadLiveContent(presetId: string): Promise<LivePresetContentLookup>;
   /** The image of a live preset, published or hidden. A malformed id matches nothing. Throws `StaffPresetStoreError`. */
   loadImage(presetId: string): Promise<PresetImageLookup>;
 }

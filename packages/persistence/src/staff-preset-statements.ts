@@ -78,6 +78,27 @@ export function loadLiveImageStatement<Statement>(
   `;
 }
 
+/**
+ * One live preset's document, revision, `#n` and name from a single SELECT, so the revision an update is held to is the
+ * revision of the document it was compared against. `position` is the rank in the list's own order over every live
+ * preset (`listLiveStatement`'s), ranked by id alone; the document is read for the one row. A read: no audit row.
+ */
+export function loadLiveContentStatement<Statement>(
+  sql: StatementTag<Statement>,
+  presetId: string,
+): Statement {
+  return sql`
+    select ranked.position, p.typed_name, p.content_revision, p.schema_version, p.design_document
+    from (
+      select id, row_number() over (order by sort_position asc nulls last, created_at desc, id)::int as position
+      from presets
+      where status in ('published','hidden')
+    ) as ranked
+    join presets p on p.id = ranked.id
+    where ranked.id = ${presetId}
+  `;
+}
+
 export interface ReplaceContentStatementInput {
   readonly plan: PlannedReplacement;
   readonly audit: PresetAuditInput;

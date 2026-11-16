@@ -10,6 +10,7 @@ import {
   A_PNG,
   WALLS_OF,
   createdAtOfRank,
+  designInRoomOf,
 } from "./support/staff-preset-fixtures.js";
 import { describeReplaceContentContract } from "./support/staff-preset-content-contract.js";
 import { describeStaffPresetStoreContract } from "./support/staff-preset-store-contract.js";
@@ -48,6 +49,66 @@ describeWorkingCopyContract(
   () => Promise.resolve(newFakeStaffPresetWorld()),
   { testTimeoutMs: 30_000 },
 );
+
+describe("FakeStaffPresetStore.loadLiveContent", () => {
+  it("answers the planted document, revision, #n and name of a live preset, hidden ones included", async () => {
+    const world = newFakeStaffPresetWorld();
+    const design = designInRoomOf("L");
+    world.fake.plant({
+      ...aHeldPreset({ ageRank: 1 }),
+      id: "a".repeat(21),
+      status: "hidden",
+      sortPosition: 2,
+      typedName: "Hidden one",
+      contentRevision: 4,
+      design,
+    });
+    world.fake.plant({
+      ...aHeldPreset({ ageRank: 2 }),
+      id: "b".repeat(21),
+      sortPosition: 1,
+    });
+
+    const lookup = await world.fake.loadLiveContent("a".repeat(21));
+
+    expect(lookup).toEqual({
+      kind: "found",
+      content: {
+        position: 2,
+        typedName: "Hidden one",
+        contentRevision: 4,
+        design,
+      },
+    });
+  });
+
+  it("answers none for an unknown id, a malformed id and a row that holds no document", async () => {
+    const world = newFakeStaffPresetWorld();
+    const held = { ...aHeldPreset({ ageRank: 1 }), id: "c".repeat(21) };
+    world.fake.plant(held);
+
+    expect(await world.fake.loadLiveContent("d".repeat(21))).toEqual({
+      kind: "none",
+    });
+    expect(await world.fake.loadLiveContent("../x")).toEqual({ kind: "none" });
+    expect(await world.fake.loadLiveContent(held.id)).toEqual({ kind: "none" });
+  });
+
+  it("hands out a copy, so a caller's change to the design is not the store's", async () => {
+    const world = newFakeStaffPresetWorld();
+    const id = "e".repeat(21);
+    const design = designInRoomOf("L");
+    world.fake.plant({ ...aHeldPreset({ ageRank: 1 }), id, design });
+
+    const first = await world.fake.loadLiveContent(id);
+    if (first.kind === "found") first.content.design.room.heightMm = 1;
+    const second = await world.fake.loadLiveContent(id);
+
+    expect(second.kind === "found" && second.content.design.room.heightMm).toBe(
+      design.room.heightMm,
+    );
+  });
+});
 
 describe("FakeStaffPresetStore, beyond the contract", () => {
   it("rolls a change back when its audit row is refused, and the next change goes through", async () => {

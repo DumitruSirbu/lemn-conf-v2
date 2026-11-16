@@ -6,12 +6,17 @@ import {
 } from "@lemnaria/configurator-domain";
 import { NextResponse } from "next/server";
 
-import { PER_CREDENTIAL_HEADERS } from "@/lib/server/design-errors";
+import {
+  designNotFoundResponse,
+  PER_CREDENTIAL_HEADERS,
+} from "@/lib/server/design-errors";
 import { reportDesignRefusal } from "@/lib/server/design-failure-log";
 import {
+  PRESET_CHANGED_CODE,
   PRESET_IMAGE_REFUSED_CODE,
   PRESET_NAME_REFUSED_CODE,
   PRESET_REQUEST_INVALID_CODE,
+  PRESET_ROOM_DIFFERS_CODE,
   PRESET_STALE_CODE,
   PRESET_TOO_LARGE_CODE,
 } from "@/preset/preset-wire-contract";
@@ -21,7 +26,7 @@ import {
  * sentence: nothing of the body, the name, the image or the stored design is echoed, and each refusal is written down
  * as a fixed-size line (`reportDesignRefusal`) that carries nothing the caller chose.
  *
- * The credential refusals are not here: they answer `designNotFoundResponse`, byte for byte (ADR 0114 decision G5).
+ * The credential refusals are not here: they answer `designNotFoundResponse`, byte for byte (ADR 0114 decision G4).
  */
 
 /** The log-only codes of the refusals that answer as a design that does not exist. */
@@ -31,6 +36,27 @@ export const PRESET_CROSS_SITE_REFUSED = {
 } as const;
 export const PRESET_AUTHORING_REFUSED = {
   code: "PRESET_AUTHORING_REFUSED",
+  status: 404,
+} as const;
+
+export const PRESET_UPDATE_NOT_PERMITTED = {
+  code: "PRESET_UPDATE_NOT_PERMITTED",
+  status: 404,
+} as const;
+export const PRESET_UPDATE_NO_BINDING = {
+  code: "PRESET_UPDATE_NO_BINDING",
+  status: 404,
+} as const;
+export const PRESET_UPDATE_DESIGN_STALE = {
+  code: "PRESET_UPDATE_DESIGN_STALE",
+  status: 404,
+} as const;
+export const PRESET_UPDATE_ROOM_REFUSED = {
+  code: "PRESET_UPDATE_ROOM_REFUSED",
+  status: 404,
+} as const;
+export const PRESET_UPDATE_TARGET_GONE = {
+  code: "PRESET_UPDATE_TARGET_GONE",
   status: 404,
 } as const;
 
@@ -82,6 +108,44 @@ export function presetStaleResponse(): NextResponse {
     status: CONFLICT_STATUS,
     sentence: "The design changed since it was loaded.",
   });
+}
+
+/** `409`: a stale edit or a lost race: the preset's content is no longer the revision the editor was built from. */
+export function presetChangedResponse(): NextResponse {
+  return refusal({
+    code: PRESET_CHANGED_CODE,
+    status: CONFLICT_STATUS,
+    sentence: "The preset changed since it was loaded.",
+  });
+}
+
+/** `409`: the preset's room columns were edited outside the app, so they are no longer the design's room. */
+export function presetRoomDiffersResponse(): NextResponse {
+  return refusal({
+    code: PRESET_ROOM_DIFFERS_CODE,
+    status: CONFLICT_STATUS,
+    sentence: "The preset's room is not the design's room.",
+  });
+}
+
+/** `404` as `designNotFoundResponse` (ADR 0114 G4), with the reason written down as a fixed-size line. */
+export function presetUpdateRefusedAsNotFound(
+  id: string,
+  reason: { readonly code: string; readonly status: number },
+): NextResponse {
+  reportDesignRefusal("preset-save", reason);
+  return designNotFoundResponse(id);
+}
+
+/** `200`: the content was replaced; the revision is the new one. */
+export function presetUpdatedResponse(
+  id: string,
+  contentRevision: number,
+): NextResponse {
+  return NextResponse.json(
+    { id, contentRevision },
+    { status: 200, headers: PER_CREDENTIAL_HEADERS },
+  );
 }
 
 /**

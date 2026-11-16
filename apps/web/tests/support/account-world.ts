@@ -652,7 +652,17 @@ export function captureConsole(): {
 /** A body that types an address teaches the ledger that address as a subject it may find a bucket of. */
 function knowAddressesTyped(json: unknown): void {
   const text = typeof json === "string" ? json : JSON.stringify(json);
-  for (const match of text.matchAll(/[^"\s\\]+@[^"\s\\]+/g)) {
-    limiterLedger.knowAddress(match[0]);
-  }
+  for (const token of addressTokensOf(text)) limiterLedger.knowAddress(token);
+}
+
+/**
+ * The runs of text between quotes, white space and backslashes that hold an `@` with something on each side. A scan,
+ * not a pattern: a pattern with two open-ended classes either side of the `@` takes quadratic time on a long run with
+ * no `@`.
+ */
+export function addressTokensOf(text: string): string[] {
+  return text.split(/["\s\\]+/).filter((token) => {
+    const at = token.indexOf("@", 1);
+    return at !== -1 && at < token.length - 1;
+  });
 }

@@ -121,6 +121,37 @@ function describeWhatIsWritten(
       });
     });
 
+    it("reads back, from one call, the document and the revision a replacement wrote, for a hidden preset too", async () => {
+      await withWorld(newWorld, async (world) => {
+        const staff = await world.aStaffMember();
+        const presetId = await world.aPreset({
+          typedName: OLD_NAME,
+          status: "hidden",
+        });
+        const design = designInRoomOf("L", { finish: A_FREE_COLOUR });
+        await world.store.replaceContent(
+          replacementOf(staff, presetId, 1, { design, typedName: NEW_NAME }),
+        );
+
+        const lookup = await world.store.loadLiveContent(presetId);
+
+        expect(lookup.kind).toBe("found");
+        if (lookup.kind !== "found") return;
+        expect(lookup.content.contentRevision).toBe(2);
+        expect(lookup.content.typedName).toBe(NEW_NAME);
+        expect(lookup.content.design.room).toEqual(design.room);
+        expect(lookup.content.design.settings?.finish).toEqual(A_FREE_COLOUR);
+      });
+    });
+
+    it("reads back no content for a preset that is not there", async () => {
+      await withWorld(newWorld, async (world) => {
+        expect(await world.store.loadLiveContent(UNKNOWN_PRESET_ID)).toEqual({
+          kind: "none",
+        });
+      });
+    });
+
     it("stores a cleared name as null and does not keep the old one", async () => {
       await withWorld(newWorld, async (world) => {
         const staff = await world.aStaffMember();

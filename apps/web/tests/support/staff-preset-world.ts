@@ -16,6 +16,8 @@ export interface StaffPresetWorld {
   readonly calls: string[];
   /** Makes every port method reject with this error. */
   failWith: Error | undefined;
+  /** Awaited after `loadLiveContent` has read and before it answers, so a test can hold two reads at the same moment. */
+  afterContentRead: (() => Promise<void>) | undefined;
 }
 
 let current: StaffPresetWorld | undefined;
@@ -38,6 +40,7 @@ export function freshStaffPresetWorld(): StaffPresetWorld {
     fake,
     calls,
     failWith: undefined,
+    afterContentRead: undefined,
     port: {
       listLive: () => {
         calls.push("store.listLive");
@@ -66,6 +69,14 @@ export function freshStaffPresetWorld(): StaffPresetWorld {
       bindingOf: (designId) => {
         calls.push("store.bindingOf");
         return answerOrFail(world, () => fake.bindingOf(designId));
+      },
+      loadLiveContent: (presetId) => {
+        calls.push("store.loadLiveContent");
+        return answerOrFail(world, async () => {
+          const lookup = await fake.loadLiveContent(presetId);
+          await world.afterContentRead?.();
+          return lookup;
+        });
       },
     },
   };

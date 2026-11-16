@@ -397,6 +397,8 @@ export {
 export type {
   BindWorkingCopyRequest,
   BindWorkingCopyResult,
+  LivePresetContent,
+  LivePresetContentLookup,
   MovePresetRequest,
   MovePresetResult,
   ReplacePresetContentRequest,

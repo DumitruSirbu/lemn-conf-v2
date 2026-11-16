@@ -243,6 +243,11 @@ export const STAFF_PRESET_VISIBILITY_PER_ACCOUNT_HOUR_FIGURE = 300;
  * constant and no code.
  */
 export const STAFF_PRESET_MOVE_PER_ACCOUNT_HOUR_FIGURE = 600;
+/**
+ * PROVISIONAL: how many preset updates one administrator may make in an hour (T-2, M13 P-16). It **fails closed** and is
+ * not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_UPDATE_PER_ACCOUNT_HOUR_FIGURE = 120;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */
 export const DESIGN_DUPLICATE_PER_ACCOUNT_DAY_FIGURE = 20;
@@ -594,6 +599,14 @@ export const STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
+export const STAFF_PRESET_UPDATE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-update-by-account",
+  {
+    figure: STAFF_PRESET_UPDATE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
 export const ACCOUNT_EXPORT_BY_ACCOUNT_POLICY = policyOf(
   "account-export-by-account",
   {
@@ -670,7 +683,8 @@ export type PolicyPurpose =
   | "staff-presets-list-by-account"
   | "staff-preset-image-by-account"
   | "staff-preset-visibility-by-account"
-  | "staff-preset-move-by-account";
+  | "staff-preset-move-by-account"
+  | "staff-preset-update-by-account";
 
 interface Twins {
   readonly production: LimitPolicy;
@@ -798,6 +812,9 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   ),
   "staff-preset-move-by-account": sameInProduction(
     STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-update-by-account": sameInProduction(
+    STAFF_PRESET_UPDATE_BY_ACCOUNT_POLICY,
   ),
 };
 

@@ -61,6 +61,7 @@ import {
   bindWorkingCopyStatement,
   bindingOfStatement,
   listLiveStatement,
+  loadLiveContentStatement,
   loadLiveImageStatement,
   lockLivePresetsStatement,
   moveSettleStatement,
@@ -494,8 +495,14 @@ function aPresetToRecord(): PresetToRecord {
   };
 }
 
-/** The one staff statement that names `finish` (`0032`), so the one planned only where that column is. */
+/** The staff statements that name a `0032` column (`finish`, `content_revision`), so the ones planned only where that
+ *  column is. */
 const LIST_LIVE_PROBE_NAME = "list of live presets";
+const LOAD_CONTENT_PROBE_NAME = "content of a live preset";
+const PROBES_NEEDING_CONTENT_COLUMNS: readonly string[] = [
+  LIST_LIVE_PROBE_NAME,
+  LOAD_CONTENT_PROBE_NAME,
+];
 
 /** The staff preset store's statements, each built by the function the store sends it from, with values of the shape it
  *  sends. Named by what each does, so a statement the store gains is a name added here. */
@@ -512,6 +519,10 @@ function staffPresetStatementsUnderProbe(): Readonly<
   return {
     [LIST_LIVE_PROBE_NAME]: listLiveStatement(recordedStatement),
     "image of a live preset": loadLiveImageStatement(
+      recordedStatement,
+      presetId,
+    ),
+    [LOAD_CONTENT_PROBE_NAME]: loadLiveContentStatement(
       recordedStatement,
       presetId,
     ),
@@ -1564,9 +1575,9 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     staffPresetStatementsUnderProbe(),
   )) {
     guardedTest(
-      `can have the staff preset store's ${name} planned, once ${name === LIST_LIVE_PROBE_NAME ? "0032" : "0031"} is applied`,
+      `can have the staff preset store's ${name} planned, once ${PROBES_NEEDING_CONTENT_COLUMNS.includes(name) ? "0032" : "0031"} is applied`,
       async (context) => {
-        if (name === LIST_LIVE_PROBE_NAME) {
+        if (PROBES_NEEDING_CONTENT_COLUMNS.includes(name)) {
           await skipUnlessPresetsHaveContentColumns(context);
         } else {
           await skipUnlessPresetsHaveSortPosition(context);

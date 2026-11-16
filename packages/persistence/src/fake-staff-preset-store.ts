@@ -32,6 +32,7 @@ import {
 import type {
   BindWorkingCopyRequest,
   BindWorkingCopyResult,
+  LivePresetContentLookup,
   MovePresetRequest,
   MovePresetResult,
   PlannedMove,
@@ -286,6 +287,24 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       return { kind: "none" };
     }
     return { kind: "bound", presetId: binding.presetId };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- see listLive.
+  async loadLiveContent(presetId: string): Promise<LivePresetContentLookup> {
+    const held = isIdShape(presetId) ? this.rows.get(presetId) : undefined;
+    if (held?.design === undefined) return { kind: "none" };
+    const position = this.liveInListingOrder().findIndex(
+      ({ id }) => id === presetId,
+    );
+    return {
+      kind: "found",
+      content: {
+        position: position + 1,
+        ...(held.typedName === undefined ? {} : { typedName: held.typedName }),
+        contentRevision: held.contentRevision,
+        design: structuredClone(held.design),
+      },
+    };
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- see listLive.

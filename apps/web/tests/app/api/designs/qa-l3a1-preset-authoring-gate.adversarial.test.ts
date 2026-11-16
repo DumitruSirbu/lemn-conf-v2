@@ -450,7 +450,7 @@ describe("the editor's answer and the save never disagree", () => {
 });
 
 describe("the route answers the one method it is written for", () => {
-  it("exports a handler for POST and for no other HTTP method", async () => {
+  it("exports a handler for POST and for PUT (the update) and for no other HTTP method", async () => {
     const route = await import(
       "../../../../src/app/api/designs/[id]/preset/route"
     );
@@ -458,7 +458,8 @@ describe("the route answers the one method it is written for", () => {
 
     const exported = methods.filter((method) => method in route);
 
-    expect(exported).toEqual([]);
+    expect(exported).toEqual(["PUT"]);
     expect(typeof route.POST).toBe("function");
+    expect(typeof route.PUT).toBe("function");
   });
 });

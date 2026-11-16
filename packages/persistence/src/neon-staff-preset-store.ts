@@ -1,7 +1,10 @@
 import {
+  InvalidDesignError,
   isPresetShape,
   isPresetThumbnailType,
+  migrateDesign,
 } from "@lemnaria/configurator-domain";
+import type { Design } from "@lemnaria/configurator-domain";
 import type { PresetAuditEntry } from "@lemnaria/configurator-domain";
 import type {
   NeonQueryFunction,
@@ -18,12 +21,17 @@ import type {
   PresetStatus,
   PresetWalls,
 } from "./preset-repository.js";
-import { finishOfStoredColumn, isIdShape } from "./preset-validation.js";
+import {
+  finishOfStoredColumn,
+  isIdShape,
+  isPositiveColumnInteger,
+} from "./preset-validation.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 import {
   bindWorkingCopyStatement,
   bindingOfStatement,
   listLiveStatement,
+  loadLiveContentStatement,
   loadLiveImageStatement,
   lockLivePresetsStatement,
   moveSettleStatement,
@@ -50,6 +58,7 @@ import type {
   MovePresetRequest,
   MovePresetResult,
   PlannedMove,
+  LivePresetContentLookup,
   ReplacePresetContentRequest,
   ReplacePresetContentResult,
   SetPresetVisibilityRequest,
@@ -67,6 +76,7 @@ const LIST = "list live presets";
 const SET_VISIBILITY = "set a preset's visibility";
 const MOVE = "move a preset";
 const LOAD_IMAGE = "load a live preset's image";
+const LOAD_CONTENT = "load a live preset's content";
 const READ_BINDING = "read a working copy's binding";
 
 const BATCH_OPTIONS = { isolationLevel: "ReadCommitted" } as const;
@@ -183,6 +193,17 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     if (row === undefined) return { kind: "none" };
     if (others.length > 0) throw unexpectedAnswer(READ_BINDING);
     return bindingFrom(row);
+  }
+
+  async loadLiveContent(presetId: string): Promise<LivePresetContentLookup> {
+    if (!isIdShape(presetId)) return { kind: "none" };
+    const rows = await this.readRows(LOAD_CONTENT, () =>
+      loadLiveContentStatement(this.sql, presetId),
+    );
+    const [row, ...others] = rows;
+    if (row === undefined) return { kind: "none" };
+    if (others.length > 0) throw unexpectedAnswer(LOAD_CONTENT);
+    return contentFrom(row);
   }
 
   async loadImage(presetId: string): Promise<PresetImageLookup> {
@@ -437,6 +458,60 @@ function wallsFrom(row: Row): PresetWalls {
 
 function isPresetStatus(value: unknown): value is PresetStatus {
   return value === "published" || value === "hidden";
+}
+
+/**
+ * A row of the right shape whose document this build cannot migrate reads as no preset, as the public listing drops it:
+ * an update compares rooms and cannot, so it must not proceed. The error is not kept, since its message may carry
+ * document content.
+ */
+function contentFrom(row: Row): LivePresetContentLookup {
+  const {
+    position,
+    typed_name: typedName,
+    content_revision: contentRevision,
+    schema_version: schemaVersion,
+    design_document: document,
+  } = row;
+  if (
+    !isPositiveColumnInteger(position) ||
+    !isPositiveColumnInteger(contentRevision) ||
+    typeof schemaVersion !== "number" ||
+    !Number.isInteger(schemaVersion) ||
+    !(typedName === null || typeof typedName === "string") ||
+    typeof document !== "object" ||
+    document === null
+  ) {
+    throw unexpectedAnswer(LOAD_CONTENT);
+  }
+  const design = readableDesignOrUndefined(schemaVersion, document);
+  if (design === undefined) return { kind: "none" };
+  return {
+    kind: "found",
+    content: {
+      position,
+      ...(typedName === null ? {} : { typedName }),
+      contentRevision,
+      design,
+    },
+  };
+}
+
+/**
+ * The design as the product reads it, or `undefined` when the domain refuses the document (`InvalidDesignError`, which
+ * every refusal of a stored document is). Any other failure of the migration is a defect, not a missing preset, so it is
+ * the store's unexpected answer. The refusal is dropped whole: it can quote the document.
+ */
+function readableDesignOrUndefined(
+  schemaVersion: number,
+  document: object,
+): Design | undefined {
+  try {
+    return migrateDesign(schemaVersion, document);
+  } catch (failure) {
+    if (failure instanceof InvalidDesignError) return undefined;
+    throw unexpectedAnswer(LOAD_CONTENT);
+  }
 }
 
 function imageFrom(row: Row): PresetImageLookup {

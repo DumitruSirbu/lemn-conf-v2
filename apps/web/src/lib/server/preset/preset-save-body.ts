@@ -35,6 +35,9 @@ export interface PresetSaveBody {
   readonly imageType: unknown;
   /** The image's base64 text as it arrived, likewise unchecked. */
   readonly image: string;
+  /** What the body said of the preset's content revision, unchecked: only a preset update reads it
+   *  (`expectedContentRevisionOf`), and a save never does. */
+  readonly expectedContentRevision: unknown;
 }
 
 export type PresetSaveBodyOutcome =
@@ -98,6 +101,7 @@ interface Fields {
   readonly name: unknown;
   readonly imageType: unknown;
   readonly image: unknown;
+  readonly expectedContentRevision: unknown;
 }
 
 function fieldsOf(text: string): Fields | undefined {
@@ -111,6 +115,7 @@ function fieldsOf(text: string): Fields | undefined {
     name: record.name,
     imageType: record.imageType,
     image: record.image,
+    expectedContentRevision: record.expectedContentRevision,
   };
 }
 
@@ -130,8 +135,25 @@ function bodyOf(fields: Fields): PresetSaveBodyOutcome {
       name: name ?? undefined,
       imageType: fields.imageType,
       image,
+      expectedContentRevision: fields.expectedContentRevision,
     },
   };
+}
+
+/**
+ * The `content_revision` a preset update says its editor was built from: a positive safe integer, or `undefined` for
+ * anything else (absent, a string, a fraction, zero, a negative). The update holds the preset to it, so a stale edit
+ * is refused rather than overwriting what another administrator saved.
+ */
+export function expectedContentRevisionOf(
+  body: PresetSaveBody,
+): number | undefined {
+  const { expectedContentRevision } = body;
+  const isPositiveSafeInteger =
+    typeof expectedContentRevision === "number" &&
+    Number.isSafeInteger(expectedContentRevision) &&
+    expectedContentRevision >= 1;
+  return isPositiveSafeInteger ? expectedContentRevision : undefined;
 }
 
 /**

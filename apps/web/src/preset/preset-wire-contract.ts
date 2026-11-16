@@ -6,6 +6,10 @@ export const PRESET_REQUEST_INVALID_CODE = "PRESET_REQUEST_INVALID";
 export const PRESET_NAME_REFUSED_CODE = "PRESET_NAME_REFUSED";
 export const PRESET_IMAGE_REFUSED_CODE = "PRESET_IMAGE_REFUSED";
 export const PRESET_STALE_CODE = "PRESET_STALE";
+/** A stale edit or a lost race: the preset's content is not the revision the editor was built from. */
+export const PRESET_CHANGED_CODE = "PRESET_CHANGED";
+/** The preset's room columns were edited outside the app, so they are no longer the document's room. */
+export const PRESET_ROOM_DIFFERS_CODE = "PRESET_ROOM_DIFFERS";
 export const PRESET_TOO_LARGE_CODE = "PRESET_TOO_LARGE";
 export const PRESET_LIMIT_REACHED_CODE = "PRESET_LIMIT_REACHED";
 export const PRESET_UNAVAILABLE_CODE = "PRESET_UNAVAILABLE";

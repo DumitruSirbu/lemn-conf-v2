@@ -37,7 +37,11 @@ import {
 } from "@/lib/server/account/design-reader";
 import { touchCurrentSession } from "@/lib/server/account/current-session";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
-import { mayAuthorPresets } from "@/lib/server/preset/preset-authoring-policy";
+import {
+  mayAuthorPresetsAs,
+  readSessionFailingClosed,
+} from "@/lib/server/preset/preset-authoring-policy";
+import { presetToUpdateOf } from "@/lib/server/preset/preset-update-target";
 import {
   refusalOfReadLimitUnlessExempt,
   refusalOfSaveLimitUnlessExempt,
@@ -89,6 +93,10 @@ const EXPECTED_REVISION_HEADER = "x-expected-revision";
  * that holds the write token, never for a session alone: the preset save route re-proves the write token and the
  * visitor (`loadAuthorized`) and asks the policy again, and an account session carries neither.
  *
+ * `presetToUpdate` is the server's decision, from the binding, of which preset the editor updates (ADR 0186 decision 7):
+ * `null` unless the request holds the design's write token, its session holds `preset.manage`, a binding names a live
+ * preset and the preset's room is the design's. It reads no binding before the first two hold, and any doubt is `null`.
+ *
  * It is advisory, never the authorisation decision. Nothing may be written on the strength of a
  * `canWrite` this route returned: `PUT`/`PATCH` make the hash part of `saveAuthorized`'s own `update`
  * predicate, and a check-then-write window is what ADR 0019 closes.
@@ -116,6 +124,10 @@ export async function GET(
     const outcome = await getRepository().loadOwned({ id, accessor });
     if (outcome.kind === "none") return designNotFoundResponse(id);
     const holdsWriteToken = hasWriteCredentialFor(request.cookies, id);
+    // One session read serves both presets answers, and only a request that carries the write token cookie reads it.
+    const session = holdsWriteToken
+      ? await readSessionFailingClosed(request)
+      : undefined;
     const canWriteAsAccount =
       accountMayEdit && outcome.isOwnedByAccount === true;
     return NextResponse.json(
@@ -124,7 +136,11 @@ export async function GET(
         design: outcome.design,
         revision: outcome.revision,
         canWrite: holdsWriteToken || canWriteAsAccount,
-        canAuthorPresets: holdsWriteToken && (await mayAuthorPresets(request)),
+        canAuthorPresets: session !== undefined && mayAuthorPresetsAs(session),
+        presetToUpdate:
+          session === undefined
+            ? null
+            : await presetToUpdateOf(id, outcome.design, session),
       },
       { headers: PER_CREDENTIAL_HEADERS },
     );

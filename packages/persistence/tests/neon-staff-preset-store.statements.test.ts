@@ -1,4 +1,9 @@
-import { readPresetAuditEntry } from "@lemnaria/configurator-domain";
+import {
+  CURRENT_SCHEMA_VERSION,
+  KITCHEN_L_DESIGN,
+  migrateDesign,
+  readPresetAuditEntry,
+} from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonSessionStore } from "../src/neon-session-store.js";
@@ -34,6 +39,13 @@ import { rejectionOf } from "./support/rejection-of.js";
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
 
 /** Ids in order: a call's audit event is the first one it mints. */
+/** The real migration, which a test of the store's reading of a defect replaces for one call. */
+vi.mock("@lemnaria/configurator-domain", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("@lemnaria/configurator-domain")>();
+  return { ...original, migrateDesign: vi.fn(original.migrateDesign) };
+});
+
 vi.mock("nanoid", () => ({
   nanoid: () => String(++mintedIds.count).padStart(21, "0"),
 }));
@@ -118,6 +130,8 @@ const STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> = {
   listLiveStatement: () => statementModule.listLiveStatement(recordingTag),
   loadLiveImageStatement: () =>
     statementModule.loadLiveImageStatement(recordingTag, idOf(1)),
+  loadLiveContentStatement: () =>
+    statementModule.loadLiveContentStatement(recordingTag, idOf(1)),
   lockLivePresetsStatement: () =>
     statementModule.lockLivePresetsStatement(recordingTag),
   setVisibilityStatement: () =>
@@ -1233,6 +1247,124 @@ describe("the reads", () => {
     answerQueryWith(reply);
 
     const failure = await failureOf(() => newStore().loadImage(idOf(1)));
+
+    expect(failure.failure).toBe("unexpected-answer");
+  });
+});
+
+describe("loading a live preset's content", () => {
+  const CONTENT_ROW = {
+    position: 2,
+    typed_name: null,
+    content_revision: 3,
+    schema_version: CURRENT_SCHEMA_VERSION,
+    design_document: KITCHEN_L_DESIGN,
+  };
+
+  it("reads the document and the revision in one statement, over the live predicate", () => {
+    const statement = normalised(
+      STATEMENT_CALLS["loadLiveContentStatement"]?.().text ?? "",
+    );
+
+    expect(statement).toContain("content_revision");
+    expect(statement).toContain("design_document");
+    expect(statement).toContain(PRESET_IS_LIVE_SQL);
+    expect(statement).toContain(
+      "row_number() over (order by sort_position asc nulls last, created_at desc, id)",
+    );
+  });
+
+  it("ranks by id alone, and reads the document only for the one row", () => {
+    const statement = normalised(
+      STATEMENT_CALLS["loadLiveContentStatement"]?.().text ?? "",
+    );
+    const ranking = /from \((.*)\) as ranked/.exec(statement)?.[1] ?? "";
+
+    expect(ranking).toContain("row_number()");
+    expect(ranking).not.toContain("design_document");
+    expect(statement).toContain("p.design_document");
+    expect(statement).toContain("where ranked.id =");
+  });
+
+  it("answers the store's unexpected answer, never a missing preset, when the migration itself fails", async () => {
+    answerQueryWith([CONTENT_ROW]);
+    vi.mocked(migrateDesign).mockImplementationOnce(() => {
+      throw new TypeError("a defect in the migration");
+    });
+
+    const failure = await failureOf(() => newStore().loadLiveContent(idOf(1)));
+
+    expect(failure.failure).toBe("unexpected-answer");
+  });
+
+  it("refuses a schema version that is not a whole number as an unexpected answer", async () => {
+    answerQueryWith([{ ...CONTENT_ROW, schema_version: 1.5 }]);
+
+    const failure = await failureOf(() => newStore().loadLiveContent(idOf(1)));
+
+    expect(failure.failure).toBe("unexpected-answer");
+  });
+
+  it("answers the migrated design, its revision, its #n and no name for a stored null", async () => {
+    answerQueryWith([CONTENT_ROW]);
+
+    const lookup = await newStore().loadLiveContent(idOf(1));
+
+    expect(lookup).toEqual({
+      kind: "found",
+      content: { position: 2, contentRevision: 3, design: KITCHEN_L_DESIGN },
+    });
+    expect(queryDriver.statements).toHaveLength(1);
+  });
+
+  it("carries a stored name", async () => {
+    answerQueryWith([{ ...CONTENT_ROW, typed_name: "Kitchen in L" }]);
+
+    const lookup = await newStore().loadLiveContent(idOf(1));
+
+    expect(lookup.kind === "found" && lookup.content.typedName).toBe(
+      "Kitchen in L",
+    );
+  });
+
+  it("answers none for a row that is not there, and sends nothing for a malformed id", async () => {
+    answerQueryWith([]);
+
+    expect(await newStore().loadLiveContent(idOf(2))).toEqual({ kind: "none" });
+    const sentBefore = queryDriver.statements.length;
+    expect(await newStore().loadLiveContent("../x")).toEqual({ kind: "none" });
+    expect(queryDriver.statements).toHaveLength(sentBefore);
+  });
+
+  it("answers none for a document this build cannot migrate", async () => {
+    answerQueryWith([
+      { ...CONTENT_ROW, design_document: { unreadable: true } },
+    ]);
+
+    expect(await newStore().loadLiveContent(idOf(1))).toEqual({ kind: "none" });
+  });
+
+  it.each([
+    ["a revision of zero", { ...CONTENT_ROW, content_revision: 0 }],
+    ["a position that is not a number", { ...CONTENT_ROW, position: "2" }],
+    ["a name that is not text", { ...CONTENT_ROW, typed_name: 7 }],
+    [
+      "a document that is not an object",
+      { ...CONTENT_ROW, design_document: 4 },
+    ],
+    ["a missing document", { ...CONTENT_ROW, design_document: null }],
+  ])("refuses a row with %s as an unexpected answer", async (_name, row) => {
+    answerQueryWith([row]);
+
+    const failure = await failureOf(() => newStore().loadLiveContent(idOf(1)));
+
+    expect(failure.failure).toBe("unexpected-answer");
+  });
+
+  it("refuses two rows as an unexpected answer", async () => {
+    answerQueryWith([CONTENT_ROW, CONTENT_ROW]);
+
+    const failure = await failureOf(() => newStore().loadLiveContent(idOf(1)));
 
     expect(failure.failure).toBe("unexpected-answer");
   });

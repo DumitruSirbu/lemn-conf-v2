@@ -451,6 +451,7 @@ describe("GET /api/designs/[id]", () => {
       design: SEEDED_MINT_DESIGN,
       canWrite: false,
       canAuthorPresets: false,
+      presetToUpdate: null,
     });
   });
 
@@ -533,6 +534,7 @@ describe("GET /api/designs/[id]", () => {
       "canWrite",
       "design",
       "id",
+      "presetToUpdate",
       "revision",
     ]);
   });
