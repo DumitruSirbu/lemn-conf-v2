@@ -1090,6 +1090,9 @@ bucket [rev S-3].
   as `use-claim.ts` does), so its held turn and busy line never come back frozen.
 - An answer after the screen has gone does nothing at all: no reload, line, or session sheet.
 - The 404 notice kind is `preset-gone`, shared by hide, show and the working copy.
+- *W6c review, 2026-11-16 (coordinator):* no blocker. Noted for the copy approval: a `PUT` refused as a stale design
+  revision is also a 404, so it now shows `presetUpdate.gone` ("…a fost șters sau schimbat… Reîncarcă pagina") where a
+  plain retry would have cured it; reloading still cures it. `NOT_FOUND_STATUS` stays local to the save client.
 - Accepted as is: `sendPresetWorkingCopy` takes `isStillWanted` (QA's tests pin that shape), and `answerWorkingCopy`
   both acts and returns whether the turn is released, as `answerVisibility` does.
 
