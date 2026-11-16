@@ -27,8 +27,7 @@ export async function GET(
   const { id } = await params;
   return answerUnavailableOnFailure("staff-kitchen", () =>
     openKitchenForStaff({
-      cookies: request.cookies,
-      headers: request.headers,
+      request,
       designId: id,
     }),
   );

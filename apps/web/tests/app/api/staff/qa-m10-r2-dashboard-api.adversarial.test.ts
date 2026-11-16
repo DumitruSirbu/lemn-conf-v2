@@ -16,10 +16,6 @@ import type {
 } from "@/lib/server/price-dashboard/bulk-planner";
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
 import { isRevisionShape } from "@/lib/server/price-dashboard/revision-shape";
-import {
-  STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
-  STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-} from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -27,6 +23,7 @@ import {
   freshAccountWorld,
   jsonOf,
   limiterLedger,
+  READ_POLICY_NAME,
   type AccountWorld,
 } from "../../../support/account-world";
 import {
@@ -1039,12 +1036,9 @@ describe("a bulk action", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // The guards, the capability and the buckets keep their order
 
-describe("with the account's bucket refusing", () => {
-  const DRAFT_BUCKET = STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name;
-
-  it("a cross-site, a non-JSON, an over-sized, a malformed and an unreadable-revision request are still answered by their own guard, not 429", async () => {
+describe("the guards answer first, and the network block still judges whom it must", () => {
+  it("a cross-site, a non-JSON, an over-sized, a malformed and an unreadable-revision request are answered by their own guard", async () => {
     const cookie = await administrator();
-    limiterLedger.refusing.set(DRAFT_BUCKET, 5);
     const valid = {
       expectedDraftRevision: "0",
       change: { address: { kind: "depth-rule" }, value: 20 },
@@ -1084,37 +1078,10 @@ describe("with the account's bucket refusing", () => {
     expect(draftRows()).toEqual([]);
   });
 
-  it("a revert and a bulk action are refused 429 by the same bucket and reach no store", async () => {
-    const cookie = await administrator();
-    limiterLedger.refusing.set(DRAFT_BUCKET, 5);
-
-    const reverted = await revertDraft({
-      cookie,
-      json: {
-        expectedDraftRevision: "0",
-        target: { kind: "change", address: { kind: "provisional" } },
-      },
-    });
-    const bulked = await bulkDraft({
-      cookie,
-      json: {
-        expectedDraftRevision: "0",
-        target: { scope: "all" },
-        percent: 5,
-      },
-    });
-
-    expect(reverted.status).toBe(429);
-    expect(bulked.status).toBe(429);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(plannerCalls).toEqual([]);
-    expect(draftRows()).toEqual([]);
-  });
-
-  it("a read that is cross-site, anonymous or an operator's is not spent against the account's read bucket", async () => {
+  it("a read with the network block spent: a visitor is refused 429, a cross-site read 403, and an exempt operator or administrator is still answered", async () => {
     const cookie = await administrator();
     const operator = await signedInAs({ role: "operator" }, "op2@example.test");
-    limiterLedger.refusing.set(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name, 5);
+    limiterLedger.refusing.set(READ_POLICY_NAME, 5);
 
     const crossSite = await readState({ cookie, secFetchSite: "cross-site" });
     const anonymous = await readState({});
@@ -1122,10 +1089,9 @@ describe("with the account's bucket refusing", () => {
     const administratorAnswer = await readState({ cookie });
 
     expect(crossSite.status).toBe(403);
-    expect(anonymous.status).toBe(401);
+    expect(anonymous.status).toBe(429);
     expect(operatorAnswer.status).toBe(403);
-    expect(administratorAnswer.status).toBe(429);
-    expect(priceStoreAsks.count).toBe(0);
+    expect(administratorAnswer.status).toBe(200);
   });
 });
 
@@ -1150,13 +1116,13 @@ describe("the routes' own methods", () => {
     ]);
   });
 
-  it("a read writes one price-catalogue-viewed row per request and none for a read refused by the bucket", async () => {
+  it("a read writes one price-catalogue-viewed row per request, and none for a visitor the network block refuses", async () => {
     const cookie = await administrator();
+    limiterLedger.refusing.set(READ_POLICY_NAME, 5);
 
     await readState({ cookie });
     await readState({ cookie });
-    limiterLedger.refusing.set(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name, 5);
-    const refused = await readState({ cookie });
+    const refused = await readState({});
 
     expect(refused.status).toBe(429);
     const viewed = staffWorld.audit
@@ -1924,27 +1890,15 @@ describe("DELETE with scope all", () => {
     expect(await storedChanges()).toEqual(["junk"]);
   });
 
-  it("is judged by the account's draft bucket like every write: 429 when it refuses, a body that is refused is not counted", async () => {
+  it("counts nothing: neither a body that is refused nor a discard that is made", async () => {
     const { cookie } = await administratorSession();
     limiterLedger.counted.length = 0;
 
-    await discardRaw(cookie, ',"scope":"nope"');
-    expect(
-      limiterLedger.counted.filter((name) =>
-        name.startsWith(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name),
-      ),
-    ).toEqual([]);
+    const refused = await discardRaw(cookie, ',"scope":"nope"');
+    const discarded = await discardRaw(cookie, ',"scope":"all"');
 
-    await discardRaw(cookie, ',"scope":"all"');
-    expect(
-      limiterLedger.counted.filter((name) =>
-        name.startsWith(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name),
-      ),
-    ).toHaveLength(1);
-
-    limiterLedger.refusing.set(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name, 5);
-    const refused = await discardRaw(cookie, ',"scope":"all"');
-    expect(refused.status).toBe(429);
+    expect([refused.status, discarded.status]).toEqual([400, 200]);
+    expect(limiterLedger.counted).toEqual([]);
   });
 
   it("racing a second discard and a write on one revision has exactly one winner and one row", async () => {

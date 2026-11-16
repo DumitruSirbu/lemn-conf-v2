@@ -10,7 +10,6 @@ import {
 } from "@lemnaria/configurator-domain";
 
 import { readActivePriceBook } from "@/lib/server/active-price-book";
-import { STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -364,9 +363,7 @@ describe("a version that cannot be restored", () => {
     await restore(cookie, "x".repeat(500));
 
     expect(priceStoreAsks.count).toBe(0);
-    expect(limiterLedger.counted).not.toContain(
-      STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name,
-    );
+    expect(limiterLedger.counted).toEqual([]);
   });
 
   it("is 503 when the stored book is not a book, and writes nothing", async () => {
@@ -570,22 +567,6 @@ describe("a restore and its audit row are one thing", () => {
 
     expect(answer.status).toBe(401);
     vi.restoreAllMocks();
-    expect(await snapshot()).toEqual(before);
-  });
-
-  it("is counted in the draft bucket, refused with 429 above it, and fails closed", async () => {
-    const { cookie } = await administrator();
-    await publishAnchor(cookie, OTHER_ANCHOR_MINOR);
-    const before = await snapshot();
-    limiterLedger.refusing.set(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name, 5);
-
-    const limited = await restore(cookie, versionOne());
-    limiterLedger.refusing.clear();
-    limiterLedger.unavailable.add(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name);
-    const failedClosed = await restore(cookie, versionOne());
-
-    expect(limited.status).toBe(429);
-    expect(failedClosed.status).toBe(503);
     expect(await snapshot()).toEqual(before);
   });
 });

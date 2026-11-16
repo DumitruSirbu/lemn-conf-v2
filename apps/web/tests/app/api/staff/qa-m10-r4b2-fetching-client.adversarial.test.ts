@@ -14,7 +14,6 @@ import {
   PUT as DEFAULTS_PUT,
 } from "@/app/api/staff/prices/defaults/route";
 import { GET as STATE_GET } from "@/app/api/staff/prices/route";
-import { STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import {
   defaultsSaveOutcomeOf,
@@ -30,7 +29,6 @@ import {
   captureConsole,
   currentAccountWorld,
   freshAccountWorld,
-  limiterLedger,
 } from "../../../support/account-world";
 import {
   administrator,
@@ -138,17 +136,6 @@ async function requestWith(
 }
 
 describe("every answer the real PUT route can give a save", () => {
-  it("is failed for a 429 of the draft bucket the save shares, and nothing is saved", async () => {
-    const request = await requestWith({ handle: "black" });
-    limiterLedger.refusing.set(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name, 5);
-
-    const outcome = await FETCHING_KITCHEN_DEFAULTS_CLIENT.save(request);
-
-    expect(outcome).toEqual({ kind: "failed" });
-    limiterLedger.refusing.clear();
-    expect((await factsOrFail()).state.saved).toBe(false);
-  });
-
   it("is failed for a 503 whose audit row cannot be written, and nothing is saved", async () => {
     const request = await requestWith({ handle: "black" });
     const stage = vi

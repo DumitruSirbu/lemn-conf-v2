@@ -64,12 +64,11 @@ const AVAILABILITY_WRITE: StaffWrite<AvailabilityRequest> = {
  * Switches one item on or off for every customer's next evaluation, against the availability revision the page read
  * (ADR 0178, A-17). It is outside the draft and needs no publish.
  *
- * The pipeline is the draft writes': the session and `price.edit`, the body's members, the draft's own account bucket
- * (shared, and failing closed), and only then the stores. The availability head is read first, then the book, and the
- * saved defaults last, so a defaults save landing before the last read is judged against its new defaults, and one
- * landing after it fails the write's compare-and-set on the head. The write and its audit row commit in one transaction
- * or not at all. A request for the state an item is already in writes nothing and is answered with the head as it is,
- * whatever revision it names.
+ * The pipeline is the draft writes': the session and `price.edit`, the body's members, and only then the stores; it
+ * counts nothing. The availability head is read first, then the book, and the saved defaults last, so a defaults save
+ * landing before the last read is judged against its new defaults, and one landing after it fails the write's
+ * compare-and-set on the head. The write and its audit row commit in one transaction or not at all. A request for the
+ * state an item is already in writes nothing and is answered with the head as it is, whatever revision it names.
  */
 export function setItemActiveAsStaff(
   request: DashboardWriteRequest,

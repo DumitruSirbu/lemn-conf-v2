@@ -80,8 +80,6 @@ const PURPOSE_RECORD: Record<PolicyPurpose, true> = {
   "staff-kitchens-list-by-account": true,
   "staff-kitchen-open-by-account": true,
   "staff-audit-page-by-account": true,
-  "staff-prices-read-by-account": true,
-  "staff-price-draft-by-account": true,
   "staff-price-usage-by-account": true,
   "staff-presets-list-by-account": true,
   "staff-preset-image-by-account": true,

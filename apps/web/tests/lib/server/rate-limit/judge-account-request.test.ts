@@ -31,13 +31,11 @@ import {
   STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY,
   STAFF_KITCHEN_OPEN_BY_ACCOUNT_POLICY,
   STAFF_KITCHENS_LIST_BY_ACCOUNT_POLICY,
-  STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
   STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY,
   STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY,
   STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY,
   STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
   STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
-  STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
   type LimitPolicy,
 } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
@@ -278,22 +276,6 @@ describe("the subject stage: an address's or an account's own buckets", () => {
           accountId: ACCOUNT_ID,
         },
         [STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY],
-      ],
-      [
-        {
-          purpose: "staff-prices-read",
-          headers: HEADERS,
-          accountId: ACCOUNT_ID,
-        },
-        [STAFF_PRICES_READ_BY_ACCOUNT_POLICY],
-      ],
-      [
-        {
-          purpose: "staff-price-draft",
-          headers: HEADERS,
-          accountId: ACCOUNT_ID,
-        },
-        [STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY],
       ],
       [
         {
@@ -541,8 +523,6 @@ describe("what a judgement writes down", () => {
     ["staff-kitchens-list", "staff-kitchens"],
     ["staff-kitchen-open", "staff-kitchen"],
     ["staff-audit-page", "staff-audit"],
-    ["staff-prices-read", "staff-prices"],
-    ["staff-price-draft", "staff-price-draft"],
     ["staff-price-usage", "staff-price-usage"],
     ["staff-presets-list", "staff-presets"],
     ["staff-preset-image", "staff-preset-image"],
@@ -563,8 +543,6 @@ describe("what a judgement writes down", () => {
         "staff-kitchens-list": STAFF_KITCHENS_LIST_BY_ACCOUNT_POLICY,
         "staff-kitchen-open": STAFF_KITCHEN_OPEN_BY_ACCOUNT_POLICY,
         "staff-audit-page": STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY,
-        "staff-prices-read": STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-        "staff-price-draft": STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
         "staff-price-usage": STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
         "staff-presets-list": STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
         "staff-preset-image": STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY,

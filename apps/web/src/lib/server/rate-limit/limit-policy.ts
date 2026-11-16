@@ -213,17 +213,11 @@ export const STAFF_KITCHEN_OPEN_PER_ACCOUNT_HOUR_FIGURE = 600;
  */
 export const STAFF_AUDIT_PAGE_PER_ACCOUNT_HOUR_FIGURE = 300;
 /**
- * PROVISIONAL: how many times one administrator may read the price dashboard's state in an hour, and how many draft
- * writes (a change, a revert, a bulk action) the same account may make. Each read is audited and serves the whole active
- * book, so it **fails closed** like the audit page; 300 matches it. A person editing prices makes a write per field, so
- * 600 an hour is one every 6 seconds. The owner's answer changes these constants and no code; see ADR 0178 (the M10 record, ruling R2-Q5).
- */
-export const STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE = 300;
-export const STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE = 600;
-/**
- * PROVISIONAL: how many usage questions one administrator may ask in an hour. A question names up to 50 items and walks
- * every stored design once (`neon-kitchen-usage-reader.ts`), so the bucket **fails closed**; 120 is a fixed UTC hour's allowance, which a burst may spend at once.
- * The owner's answer changes this constant and no code; see ADR 0178.
+ * PROVISIONAL: how many counts of the saved designs one administrator may run in an hour: an item-usage question, a
+ * draft change that deletes a row the book states, and a publish that deletes one each spend one. A count of up to 50
+ * items walks every stored design once (`neon-kitchen-usage-reader.ts`), so the bucket **fails closed**; 120 is a fixed
+ * UTC hour's allowance, which a burst may spend at once. The owner's answer changes this constant and no code; see
+ * ADR 0178.
  */
 export const STAFF_PRICE_USAGE_PER_ACCOUNT_HOUR_FIGURE = 120;
 /**
@@ -560,22 +554,6 @@ export const STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
-export const STAFF_PRICES_READ_BY_ACCOUNT_POLICY = policyOf(
-  "staff-prices-read-by-account",
-  {
-    figure: STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE,
-    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-  },
-);
-
-export const STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY = policyOf(
-  "staff-price-draft-by-account",
-  {
-    figure: STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE,
-    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-  },
-);
-
 export const STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY = policyOf(
   "staff-price-usage-by-account",
   {
@@ -688,8 +666,6 @@ export type PolicyPurpose =
   | "staff-kitchens-list-by-account"
   | "staff-kitchen-open-by-account"
   | "staff-audit-page-by-account"
-  | "staff-prices-read-by-account"
-  | "staff-price-draft-by-account"
   | "staff-price-usage-by-account"
   | "staff-presets-list-by-account"
   | "staff-preset-image-by-account"
@@ -807,12 +783,6 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   ),
   "staff-audit-page-by-account": sameInProduction(
     STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY,
-  ),
-  "staff-prices-read-by-account": sameInProduction(
-    STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-  ),
-  "staff-price-draft-by-account": sameInProduction(
-    STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
   ),
   "staff-price-usage-by-account": sameInProduction(
     STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,

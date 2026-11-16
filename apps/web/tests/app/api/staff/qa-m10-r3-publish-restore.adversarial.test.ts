@@ -7,10 +7,6 @@ import {
 } from "@lemnaria/configurator-domain";
 
 import { readActivePriceBook } from "@/lib/server/active-price-book";
-import {
-  STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
-  STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-} from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -479,8 +475,8 @@ describe("requests that race for one draft revision", () => {
   );
 });
 
-describe("the draft bucket both writes spend", () => {
-  it("is spent by a 409 publish and a 409 restore, and by nothing a 400 or a 404 refuses", async () => {
+describe("the draft writes count nothing", () => {
+  it("is so for a publish and a restore, whether the draft they find is current or has moved", async () => {
     const { cookie } = await administrator();
     limiterLedger.counted.length = 0;
 
@@ -493,61 +489,29 @@ describe("the draft bucket both writes spend", () => {
       json: { expectedDraftRevision: await currentDraftRevision() },
     });
     await restoreVersion(firstVersionId(), { cookie, json: { nope: 1 } });
-    const spentOnRefusals = limiterLedger.counted.filter(
-      (name) => name === STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name,
-    );
-
     const publishConflict = await publishDraft({
       cookie,
       json: await publishBody(),
     });
     const restoreConflict = await restore(cookie, firstVersionId());
-    const spent = limiterLedger.counted.filter(
-      (name) => name === STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name,
-    );
 
     expect(publishConflict.status).toBe(409);
     expect(restoreConflict.status).toBe(409);
-    expect(spentOnRefusals).toEqual([]);
-    expect(spent).toHaveLength(2);
+    expect(limiterLedger.counted).toEqual([]);
   });
 
-  it("refuses a publish and a restore alike with 429 once it is spent, before any store is read", async () => {
-    const { cookie } = await administrator();
-    await putChange(cookie, ANCHOR_ADDRESS, NEW_ANCHOR_MINOR);
-    const publishJson = await publishBody();
-    const restoreJson = { expectedDraftRevision: await currentDraftRevision() };
-    limiterLedger.refusing.set(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name, 1);
-    priceStoreAsks.count = 0;
-    const before = await worldFacts();
-    priceStoreAsks.count = 0;
-
-    const publishAnswer = await publishDraft({ cookie, json: publishJson });
-    const restoreAnswer = await restoreVersion(firstVersionId(), {
-      cookie,
-      json: restoreJson,
-    });
-
-    expect(publishAnswer.status).toBe(429);
-    expect(restoreAnswer.status).toBe(429);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(await worldFacts()).toEqual(before);
-  });
-
-  it("is not the read bucket: a read does not spend it and a write does not spend the read bucket", async () => {
+  it("serves a publish and a read alike with nothing counted: an exempt administrator is neither judged nor counted", async () => {
     const { cookie } = await administrator();
     limiterLedger.counted.length = 0;
 
-    await readVersion(firstVersionId(), { cookie });
-    await publishDraft({ cookie, json: await publishBody() });
-    const counted = new Set(limiterLedger.counted);
+    const read = await readVersion(firstVersionId(), { cookie });
+    const published = await publishDraft({
+      cookie,
+      json: await publishBody(),
+    });
 
-    expect(counted.has(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name)).toBe(true);
-    expect(
-      limiterLedger.counted.filter(
-        (name) => name === STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name,
-      ),
-    ).toHaveLength(1);
+    expect([read.status, published.status]).toEqual([200, 409]);
+    expect(limiterLedger.counted).toEqual([]);
   });
 });
 
@@ -580,11 +544,7 @@ describe("a path id that no store could hold", () => {
 
       expect(answer.status).toBe(404);
       if (priceStoreAsks.count > 0) reachedAStore.push(title);
-      if (
-        limiterLedger.counted.includes(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name)
-      ) {
-        spentABucket.push(title);
-      }
+      if (limiterLedger.counted.length > 0) spentABucket.push(title);
     }
 
     expect({ reachedAStore, spentABucket }).toEqual({
@@ -605,11 +565,7 @@ describe("a path id that no store could hold", () => {
 
       expect(answer.status).toBe(404);
       if (priceStoreAsks.count > 0) reachedAStore.push(title);
-      if (
-        limiterLedger.counted.includes(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name)
-      ) {
-        spentABucket.push(title);
-      }
+      if (limiterLedger.counted.length > 0) spentABucket.push(title);
     }
 
     expect({ reachedAStore, spentABucket }).toEqual({

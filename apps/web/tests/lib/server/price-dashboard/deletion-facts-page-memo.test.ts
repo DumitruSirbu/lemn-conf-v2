@@ -22,6 +22,7 @@ import {
 import { USAGE_READ_DEADLINE_MS } from "@/lib/server/price-dashboard/item-usage-read";
 import type { PriceStores } from "@/lib/server/price-stores";
 
+import { NO_USAGE_CHARGE } from "../../../support/no-usage-charge";
 import { deleting } from "../../../support/planted-draft";
 
 const held = vi.hoisted(() => ({ stores: {} as PriceStores }));
@@ -198,7 +199,7 @@ describe("a publish, whatever a page remembers", () => {
         changes: CHANGES,
         deletedItems: deletedItemsOf(CHANGES, BOOK),
       } as never,
-      { stores: held.stores, book: BOOK },
+      { stores: held.stores, book: BOOK, chargeUsageCount: NO_USAGE_CHARGE },
     );
 
     expect(counted).toHaveLength(2);
@@ -216,7 +217,7 @@ describe("a publish, whatever a page remembers", () => {
         changes: CHANGES,
         deletedItems: deletedItemsOf(CHANGES, BOOK),
       } as never,
-      { stores: held.stores, book: BOOK },
+      { stores: held.stores, book: BOOK, chargeUsageCount: NO_USAGE_CHARGE },
     );
     usedBy = 0;
 

@@ -103,8 +103,8 @@ function heldRows() {
 }
 
 describe("the order of the checks", () => {
-  it("counts the network's read limit before it reads the session, so a refusal is the same for every caller", async () => {
-    const { session } = await signedInOperator();
+  it("counts the network's read limit before it admits anyone who is not exempt, so a refusal is the same for a visitor and a client", async () => {
+    const { session } = await signedInAs({ role: "client" });
     limiterLedger.refusing.set(READ_POLICY_NAME, 120);
     world.calls.length = 0;
     // The two answers are compared byte for byte, and `retry-after` counts whole seconds from now: a second boundary
@@ -120,7 +120,8 @@ describe("the order of the checks", () => {
       expect(await jsonOf(answer)).toEqual({ status: "rate-limited" });
     }
     expect(await wireOf(signedIn)).toBe(await wireOf(anonymous));
-    expect(world.calls).toEqual([]);
+    expect(world.calls).not.toContain("sessions.findLive");
+    expect(world.calls).not.toContain("sessions.touch");
     expect(staffWorld.calls).toEqual([]);
     expect(heldRows()).toEqual([]);
   });
@@ -551,11 +552,18 @@ describe("the account's page limit fails closed", () => {
 
     await GET(listRequest({ cookie: session.cookie }));
 
-    expect(limiterLedger.counted).toEqual([
-      READ_POLICY_NAME,
-      STAFF_LIST_POLICY_NAME,
-    ]);
+    expect(limiterLedger.counted).toEqual([STAFF_LIST_POLICY_NAME]);
     expect(staffWorld.calls).toEqual(["reader.listPage", "audit.record"]);
+  });
+
+  it("skips the network's read limit for an exempt operator, who is still counted by the page bucket", async () => {
+    const { session } = await signedInOperator();
+    limiterLedger.refusing.set(READ_POLICY_NAME, 120);
+
+    const answer = await GET(listRequest({ cookie: session.cookie }));
+
+    expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).toEqual([STAFF_LIST_POLICY_NAME]);
   });
 });
 

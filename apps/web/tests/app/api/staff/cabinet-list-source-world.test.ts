@@ -10,7 +10,6 @@ import {
   readCabinetDetail,
   readCabinetList,
 } from "@/price-dashboard/cabinet-list-source";
-import { STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -93,17 +92,10 @@ describe("a page render writes nothing and spends nothing", () => {
     expect(accountWorld.calls.slice(callsBefore)).toEqual([]);
     expect(limiterLedger.counted.slice(bucketsBefore)).toEqual([]);
   });
-
-  it("stays the list past the account's hourly read limit, which only the route's read spends", async () => {
-    const reads = STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE + 1;
-
-    for (let read = 0; read < reads; read += 1) {
-      expect((await readCabinetList()).kind, String(read)).toBe("ready");
-    }
-  });
 });
 
 describe("one cabinet's page over the same worlds", () => {
+  const REPEATED_READS = 5;
   const BASE_CABINET_RULE = "cabinet.base-cabinet";
 
   it("is the seeded book's cabinet, and a rule the book lacks is not-found", async () => {
@@ -120,11 +112,7 @@ describe("one cabinet's page over the same worlds", () => {
     const callsBefore = accountWorld.calls.length;
     const bucketsBefore = limiterLedger.counted.length;
 
-    for (
-      let read = 0;
-      read <= STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE;
-      read += 1
-    ) {
+    for (let read = 0; read < REPEATED_READS; read += 1) {
       expect(
         (await readCabinetDetail(BASE_CABINET_RULE)).kind,
         String(read),

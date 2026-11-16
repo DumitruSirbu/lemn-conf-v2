@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PRICE_VERSION_PAGE_SIZE } from "@lemnaria/persistence";
 
-import { STAFF_PRICES_READ_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import { HEAD as HEAD_LIST } from "@/app/api/staff/prices/versions/route";
 import { HEAD as HEAD_ONE } from "@/app/api/staff/prices/versions/[id]/route";
@@ -10,7 +9,6 @@ import { HEAD as HEAD_ONE } from "@/app/api/staff/prices/versions/[id]/route";
 import {
   DRIVER_FAILURE_MARKER,
   captureConsole,
-  expectAWaitWithinTheWindowOf,
   freshAccountWorld,
   jsonOf,
   limiterLedger,
@@ -342,9 +340,7 @@ describe("one version", () => {
     await readVersion("x".repeat(500), { cookie });
 
     expect(priceStoreAsks.count).toBe(0);
-    expect(limiterLedger.counted).not.toContain(
-      STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name,
-    );
+    expect(limiterLedger.counted).toEqual([]);
   });
 
   it("is 503, never a half-version, when the stored book is not a book", async () => {
@@ -417,26 +413,5 @@ describe("the guards", () => {
     }
     expect(limiterLedger.counted).toEqual([]);
     expect(priceStoreAsks.count).toBe(0);
-  });
-
-  it("refuses with 429 above the read bucket and fails closed when it cannot be counted", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.refusing.set(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name, 5);
-
-    const limited = await readVersions({ cookie });
-    const limitedOne = await readVersion(prices.versionId ?? "", { cookie });
-
-    expect(limited.status).toBe(429);
-    expect(limitedOne.status).toBe(429);
-    expectAWaitWithinTheWindowOf(
-      limited,
-      STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name,
-    );
-    expect(priceStoreAsks.count).toBe(0);
-
-    limiterLedger.refusing.clear();
-    limiterLedger.unavailable.add(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name);
-    expect((await readVersions({ cookie })).status).toBe(503);
-    expect(staffWorld.audit.heldEvents()).toEqual([]);
   });
 });

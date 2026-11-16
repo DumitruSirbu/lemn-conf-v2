@@ -242,8 +242,8 @@ describe.each([LIST_ROUTE, ONE_ROUTE])("$title", (route) => {
 });
 
 describe("the reads", () => {
-  it("mark no session seen when the network's read limit refuses, which is asked before the session", async () => {
-    const { session } = await signedInOperator();
+  it("mark no session seen when the network's read limit refuses a caller who is not exempt, which is asked before the session", async () => {
+    const { session } = await signedInAs({ role: "client" });
     limiterLedger.refusing.set(READ_POLICY_NAME, 1);
 
     const answers = [

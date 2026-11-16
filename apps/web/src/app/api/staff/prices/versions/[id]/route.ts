@@ -30,15 +30,14 @@ export async function GET(
   const { id } = await params;
   return answerUnavailableOnFailure(PRICE_READ_EVENT, () =>
     readVersionForStaff({
-      cookies: request.cookies,
-      headers: request.headers,
+      request,
       versionId: id,
     }),
   );
 }
 
-/** Declared so the framework does not run `GET` for it: that would write an audit row and spend a bucket for a request
- *  that wants no body. */
+/** Declared so the framework does not run `GET` for it: that would write an audit row and count the request for a
+ *  request that wants no body. */
 export function HEAD(): NextResponse {
   return staffHeadRefusedResponse();
 }

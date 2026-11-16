@@ -19,8 +19,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
   return answerUnavailableOnFailure("staff-audit", () =>
     readAuditLogForStaff({
-      cookies: request.cookies,
-      headers: request.headers,
+      request,
       searchParams: request.nextUrl.searchParams,
     }),
   );

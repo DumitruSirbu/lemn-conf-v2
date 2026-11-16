@@ -15,21 +15,20 @@ export const dynamic = "force-dynamic";
 
 /**
  * One page of the published versions, newest first, for an administrator (ADR 0178). Each page is served only after its
- * `price-catalogue-viewed` row has committed, and the account's bucket fails closed. No other route serves a version.
+ * `price-catalogue-viewed` row has committed. No other route serves a version.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
   return answerUnavailableOnFailure(PRICE_READ_EVENT, () =>
     listVersionsForStaff({
-      cookies: request.cookies,
-      headers: request.headers,
+      request,
       searchParams: request.nextUrl.searchParams,
     }),
   );
 }
 
-/** Declared so the framework does not run `GET` for it: that would write an audit row and spend a bucket for a request
- *  that wants no body. */
+/** Declared so the framework does not run `GET` for it: that would write an audit row and count the request for a
+ *  request that wants no body. */
 export function HEAD(): NextResponse {
   return staffHeadRefusedResponse();
 }

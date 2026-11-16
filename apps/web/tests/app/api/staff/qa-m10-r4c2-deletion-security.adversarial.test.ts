@@ -9,7 +9,7 @@ import {
 import { NONE_SAVED, type ItemUsageProbe } from "@lemnaria/persistence";
 
 import { USAGE_READ_DEADLINE_MS } from "@/lib/server/price-dashboard/item-usage-read";
-import { STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
+import { STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -403,33 +403,6 @@ describe("a request refused before the plan never reaches the draft, the saved d
     expect(await stateOfTheWorld()).toEqual(before);
   });
 
-  it("is a 429 from the draft bucket, before the draft, the saved defaults or the count, and writes nothing", async () => {
-    const spies = await NOT_REACHED();
-    const before = await stateOfTheWorld();
-    spies.readingDraft.mockClear();
-    spies.readingDefaults.mockClear();
-    limiterLedger.refusing.set(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name, 5);
-
-    const answer = await deleteRow(VENEER);
-
-    expect(answer.status).toBe(429);
-    expectNoRead(spies, "rate limited");
-    limiterLedger.refusing.clear();
-    expect(await stateOfTheWorld()).toEqual(before);
-  });
-
-  it("is a 503 from a limiter that cannot judge, before any read of the defaults or the count", async () => {
-    const spies = await NOT_REACHED();
-    spies.readingDraft.mockClear();
-    limiterLedger.unavailable.add(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name);
-
-    const answer = await deleteRow(VENEER);
-
-    expect(answer.status).toBe(503);
-    expect(spies.counting).not.toHaveBeenCalled();
-    expect(spies.readingDefaults).not.toHaveBeenCalled();
-  });
-
   it("is a 403 for an operator, with no read of the draft, the defaults or the count", async () => {
     const operator = await signedInAs({ role: "operator" }, "op@example.test");
     const spies = await NOT_REACHED();
@@ -497,20 +470,17 @@ describe("a request refused before the plan never reaches the draft, the saved d
 // What the reader is asked
 
 describe("what the pre-check asks of the stores", () => {
-  it("is bounded by the draft bucket alone: a refused deletion and an accepted one each spend it once, and the usage bucket never", async () => {
+  it("is bounded by the usage bucket alone: a refused deletion and an accepted one are each charged once, to nothing else", async () => {
     aDesignNaming(VENEER);
     limiterLedger.counted.length = 0;
 
     await deleteRow(VENEER);
     await deleteRow(PREMIUM);
 
-    const draftSpent = limiterLedger.counted.filter(
-      (name) => name === STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name,
-    );
-    expect(draftSpent.length).toBeGreaterThanOrEqual(2);
-    expect(
-      limiterLedger.counted.filter((name) => name.includes("usage")),
-    ).toEqual([]);
+    expect(limiterLedger.counted).toEqual([
+      STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY.name,
+      STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY.name,
+    ]);
   });
 
   it.each(DELETABLE.map((item) => [JSON.stringify(item), item] as const))(

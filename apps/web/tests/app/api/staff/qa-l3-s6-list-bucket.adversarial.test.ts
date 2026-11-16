@@ -295,13 +295,25 @@ describe("a store that cannot give a trustworthy count serves no page", () => {
     expect(Date.now() - startedAt).toBeLessThan(RATE_LIMIT_DEADLINE_MS + 2000);
   });
 
-  it("serves a page when only the network's general read limit cannot be judged, which fails open", async () => {
+  it("serves a page when only the network's general read limit cannot be judged: an exempt operator is not asked at all", async () => {
     const { session } = await signedInOperator();
 
     limiterLedger.unavailable.add("read-by-block-per-60-utc-minutes");
     const answer = await askList(session.cookie);
 
     expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).not.toContain(
+      "read-by-block-per-60-utc-minutes",
+    );
+  });
+
+  it("fails open for a visitor, who is judged by the network's read limit: a limit that cannot be judged answers 401, not 503", async () => {
+    limiterLedger.unavailable.add("read-by-block-per-60-utc-minutes");
+
+    const answer = await askList(undefined);
+
+    expect(answer.status).toBe(401);
+    expect(limiterLedger.counted).toContain("read-by-block-per-60-utc-minutes");
   });
 });
 

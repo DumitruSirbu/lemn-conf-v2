@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SAMPLE_PRICE_BOOK } from "@lemnaria/configurator-domain";
 
 import { readActivePriceBook } from "@/lib/server/active-price-book";
-import { STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -836,30 +835,15 @@ describe("the guards and the account's bucket", () => {
     expect(await versionCount()).toBe(1);
   });
 
-  it("counts a publish in the draft bucket and refuses with 429 above it, without asking a store", async () => {
+  it("counts nothing for a publish: the draft has no bucket, so none can refuse or fail it", async () => {
     const { cookie } = await administrator();
     await putChange(cookie, ANCHOR_ADDRESS, NEW_ANCHOR_MINOR);
     limiterLedger.counted.length = 0;
-    const body = await publishBody();
-    limiterLedger.refusing.set(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name, 5);
-    priceStoreAsks.count = 0;
-
-    const answer = await publishDraft({ cookie, json: body });
-
-    expect(answer.status).toBe(429);
-    expect(await jsonOf(answer)).toEqual({ status: "rate-limited" });
-    expect(priceStoreAsks.count).toBe(0);
-    expect(await versionCount()).toBe(1);
-  });
-
-  it("fails closed: a bucket that cannot be counted publishes nothing", async () => {
-    const { cookie } = await administrator();
-    await putChange(cookie, ANCHOR_ADDRESS, NEW_ANCHOR_MINOR);
-    limiterLedger.unavailable.add(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name);
 
     const answer = await publish(cookie);
 
-    expect(answer.status).toBe(503);
-    expect(await versionCount()).toBe(1);
+    expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).toEqual([]);
+    expect(await versionCount()).toBe(2);
   });
 });

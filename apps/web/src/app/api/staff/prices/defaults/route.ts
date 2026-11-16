@@ -29,21 +29,18 @@ export const dynamic = "force-dynamic";
 const ALLOWED_METHODS = "GET, PUT";
 
 /**
- * The saved defaults, completed from the fixed fallbacks, with the revisions a save is made against. Admitted, limited
- * and audited exactly as `GET /api/staff/prices` is, and it holds no tier offers (ADR 0178).
+ * The saved defaults, completed from the fixed fallbacks, with the revisions a save is made against. Admitted, judged by
+ * the network's block and audited exactly as `GET /api/staff/prices` is, and it holds no tier offers (ADR 0178).
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
   return answerUnavailableOnFailure(PRICE_READ_EVENT, () =>
-    answerReadForStaff(
-      { cookies: request.cookies, headers: request.headers },
-      readDefaultsAnswer,
-    ),
+    answerReadForStaff({ request }, readDefaultsAnswer),
   );
 }
 
-/** Declared so the framework does not run `GET` for it: that would spend a bucket and write a row for a request that
- *  wants no body. */
+/** Declared so the framework does not run `GET` for it: that would count the request and write a row for a request
+ *  that wants no body. */
 export function HEAD(): NextResponse {
   return staffHeadRefusedResponse(ALLOWED_METHODS);
 }

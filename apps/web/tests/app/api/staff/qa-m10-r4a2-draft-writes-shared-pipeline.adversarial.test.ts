@@ -1,4 +1,4 @@
-// The draft writes held to their own bucket, event and 401 after their pipeline was shared with the usage read.
+// The draft writes held to no bucket, their own event and 401 after their pipeline was shared with the usage read.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -6,10 +6,7 @@ import {
   type KitchenUsageReader,
 } from "@lemnaria/persistence";
 
-import {
-  STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
-  STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
-} from "@/lib/server/rate-limit/limit-policy";
+import { STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -50,7 +47,6 @@ vi.mock("@/lib/server/price-stores", () =>
 const VENEER = { kind: "material", tierId: "material.veneer" } as const;
 const SOFT_CLOSE = { kind: "hardware", tierId: "hardware.soft-close" } as const;
 const THE_BUCKET = STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY.name;
-const THE_DRAFT_BUCKET = STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name;
 
 let prices: PriceDashboardWorld;
 let admin: Administrator;
@@ -101,27 +97,25 @@ describe("the draft writes, after their pipeline was shared with the usage read"
     });
   }
 
-  it("spend the draft bucket and never the usage one, and log under the draft's event", async () => {
+  it("count nothing, not even the usage bucket, and log under the draft's event", async () => {
     limiterLedger.counted.length = 0;
 
     const answer = await aSwitchOff();
 
     expect(answer.status).toBe(200);
-    expect(budgetOf(THE_DRAFT_BUCKET)).toBeGreaterThan(0);
+    expect(limiterLedger.counted).toEqual([]);
     expect(budgetOf(THE_BUCKET)).toBe(0);
     expect(accountLinesOf("staff-price-usage")).toEqual([]);
     expect(accountLinesOf("staff-price-draft").length).toBeGreaterThan(0);
   });
 
-  it("are refused 429 by the draft bucket, and not by a drained usage one", async () => {
-    limiterLedger.refusing.set(THE_DRAFT_BUCKET, 5);
+  it("are not refused by a drained usage bucket, which still refuses the usage question", async () => {
+    limiterLedger.refusing.set(THE_BUCKET, 5);
 
     const draft = await aSwitchOff();
-    limiterLedger.refusing.clear();
-    limiterLedger.refusing.set(THE_BUCKET, 5);
     const usage = await askedFor([VENEER]);
 
-    expect([draft.status, usage.status]).toEqual([429, 429]);
+    expect([draft.status, usage.status]).toEqual([200, 429]);
     expect(accountLinesOf("staff-price-usage").length).toBeGreaterThan(0);
     expect(accountLinesOf("staff-price-draft").length).toBeGreaterThan(0);
   });

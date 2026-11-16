@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paletteFinish } from "@lemnaria/configurator-domain";
 
 import { GET, HEAD } from "@/app/api/staff/prices/defaults/route";
-import { STAFF_PRICES_READ_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -239,29 +238,15 @@ describe("a caller who may not read the defaults", () => {
   });
 });
 
-describe("the account's read bucket, which the defaults share with the dashboard", () => {
-  it("refuses with 429 above the figure, asking no store and writing no row", async () => {
+describe("the defaults read counts nothing of the account's", () => {
+  it("serves an exempt administrator with no limiter count: the read bucket is gone, and the network block is skipped", async () => {
     const { cookie } = await administrator();
-    limiterLedger.refusing.set(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name, 5);
-    priceStoreAsks.count = 0;
+    limiterLedger.counted.length = 0;
 
     const answer = await readDefaults({ cookie });
 
-    expect(answer.status).toBe(429);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(viewedRows()).toEqual([]);
-  });
-
-  it("fails closed: a bucket that cannot be counted serves no defaults", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.unavailable.add(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name);
-    priceStoreAsks.count = 0;
-
-    const answer = await readDefaults({ cookie });
-
-    expect(answer.status).toBe(503);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(viewedRows()).toEqual([]);
+    expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).toEqual([]);
   });
 });
 

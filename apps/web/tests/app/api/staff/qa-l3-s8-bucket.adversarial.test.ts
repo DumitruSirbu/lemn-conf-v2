@@ -356,14 +356,24 @@ describe("a limiter store that cannot give a trustworthy count serves no page", 
     expect(Date.now() - startedAt).toBeLessThan(RATE_LIMIT_DEADLINE_MS + 2000);
   });
 
-  it("serves a page when only the network's general read limit cannot be judged, which fails open, and still counts the page", async () => {
+  it("serves a page when only the network's general read limit cannot be judged: an exempt administrator is not asked at all, and the page is still counted", async () => {
     const { session } = await signedInAdministrator();
     limiterLedger.unavailable.add(READ_POLICY_NAME);
 
     const answer = await askPage(session.cookie);
 
     expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).not.toContain(READ_POLICY_NAME);
     expect(pagesCounted()).toBe(1);
+  });
+
+  it("fails open for a visitor, who is judged by the network's read limit: a limit that cannot be judged answers 401, not 503", async () => {
+    limiterLedger.unavailable.add(READ_POLICY_NAME);
+
+    const answer = await askPage(undefined);
+
+    expect(answer.status).toBe(401);
+    expect(limiterLedger.counted).toContain(READ_POLICY_NAME);
   });
 });
 

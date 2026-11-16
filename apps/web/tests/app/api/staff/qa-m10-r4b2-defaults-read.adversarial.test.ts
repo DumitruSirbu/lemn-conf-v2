@@ -3,10 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as defaultsRoute from "@/app/api/staff/prices/defaults/route";
 import { GET as DEFAULTS_GET } from "@/app/api/staff/prices/defaults/route";
 import { GET as STATE_GET } from "@/app/api/staff/prices/route";
-import {
-  READ_POLICY,
-  STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-} from "@/lib/server/rate-limit/limit-policy";
+import { READ_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -57,7 +54,6 @@ vi.mock("@/lib/server/price-stores", () =>
  */
 
 const NETWORK = { "x-forwarded-for": "192.0.2.10" };
-const ACCOUNT_BUCKET = STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name;
 const NETWORK_BUCKET = READ_POLICY.name;
 const DEFAULTS_ADDRESS = "/api/staff/prices/defaults";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -159,18 +155,39 @@ const SCENARIOS: readonly Scenario[] = [
     expected: { status: 429, counted: [NETWORK_BUCKET], storeAsks: 0, rows: 0 },
   },
   {
-    name: "an operator",
+    name: "an operator, who is exempt from the network's read limit and so is not counted by it",
     arrange: async () => ({
       cookie: (await signedInAs({ role: "operator" })).session.cookie,
     }),
-    expected: { status: 403, counted: [NETWORK_BUCKET], storeAsks: 0, rows: 0 },
+    expected: { status: 403, counted: [], storeAsks: 0, rows: 0 },
   },
   {
-    name: "an operator while the network's read limit refuses",
+    name: "an operator while the network's read limit refuses (exempt: still refused by the gate, not by the limit)",
     arrange: async () => {
       limiterLedger.refusing.set(NETWORK_BUCKET, 5);
       return {
         cookie: (await signedInAs({ role: "operator" })).session.cookie,
+      };
+    },
+    expected: { status: 403, counted: [], storeAsks: 0, rows: 0 },
+  },
+  {
+    name: "a client, who is not exempt, while the network's read limit refuses",
+    arrange: async () => {
+      limiterLedger.refusing.set(NETWORK_BUCKET, 5);
+      return {
+        cookie: (await signedInAs({ role: "client" })).session.cookie,
+      };
+    },
+    expected: { status: 429, counted: [NETWORK_BUCKET], storeAsks: 0, rows: 0 },
+  },
+  {
+    name: "an administrator whose address is not confirmed, who is not exempt, while the network's read limit refuses",
+    arrange: async () => {
+      limiterLedger.refusing.set(NETWORK_BUCKET, 5);
+      return {
+        cookie: (await signedInAs({ role: "administrator", isVerified: false }))
+          .session.cookie,
       };
     },
     expected: { status: 429, counted: [NETWORK_BUCKET], storeAsks: 0, rows: 0 },
@@ -185,43 +202,28 @@ const SCENARIOS: readonly Scenario[] = [
     expected: { status: 401, counted: [NETWORK_BUCKET], storeAsks: 0, rows: 0 },
   },
   {
-    name: "an administrator whose own read bucket refuses",
+    name: "an administrator while the network's read limit refuses (exempt: no network count, and no account bucket is left)",
     arrange: async () => {
-      limiterLedger.refusing.set(ACCOUNT_BUCKET, 5);
+      limiterLedger.refusing.set(NETWORK_BUCKET, 5);
       return { cookie: (await administrator()).cookie };
     },
-    expected: {
-      status: 429,
-      counted: [NETWORK_BUCKET, ACCOUNT_BUCKET],
-      storeAsks: 0,
-      rows: 0,
-    },
+    expected: { status: 200, counted: [], storeAsks: 1, rows: 1 },
   },
   {
-    name: "an administrator whose own read bucket cannot be counted",
-    arrange: async () => {
-      limiterLedger.unavailable.add(ACCOUNT_BUCKET);
-      return { cookie: (await administrator()).cookie };
+    name: "no session while the network's limit cannot count (a read fails open: the visitor is answered, not stopped)",
+    arrange: () => {
+      limiterLedger.unavailable.add(NETWORK_BUCKET);
+      return Promise.resolve({});
     },
-    expected: {
-      status: 503,
-      counted: [NETWORK_BUCKET, ACCOUNT_BUCKET],
-      storeAsks: 0,
-      rows: 0,
-    },
+    expected: { status: 401, counted: [NETWORK_BUCKET], storeAsks: 0, rows: 0 },
   },
   {
-    name: "an administrator whose read the network's limit cannot count (a read fails open)",
+    name: "an administrator whose read the network's limit cannot count (exempt: nothing is asked of it)",
     arrange: async () => {
       limiterLedger.unavailable.add(NETWORK_BUCKET);
       return { cookie: (await administrator()).cookie };
     },
-    expected: {
-      status: 200,
-      counted: [NETWORK_BUCKET, ACCOUNT_BUCKET],
-      storeAsks: 1,
-      rows: 1,
-    },
+    expected: { status: 200, counted: [], storeAsks: 1, rows: 1 },
   },
 ];
 
@@ -242,12 +244,12 @@ describe("the order of the checks, the same for the defaults and for the dashboa
     }
   }
 
-  it("a served read counts the network's block bucket first and the account's own second, once each", async () => {
+  it("a served read of an exempt administrator counts nothing: not the network's block bucket, and no bucket of the account's", async () => {
     const { cookie } = await administrator();
 
     const outcome = await outcomeOf(DEFAULTS_GET, DEFAULTS_ADDRESS, cookie);
 
-    expect(outcome.counted).toEqual([NETWORK_BUCKET, ACCOUNT_BUCKET]);
+    expect(outcome.counted).toEqual([]);
   });
 });
 

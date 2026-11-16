@@ -75,8 +75,6 @@ export type AccountKeyedPurpose =
   | "staff-kitchens-list"
   | "staff-kitchen-open"
   | "staff-audit-page"
-  | "staff-prices-read"
-  | "staff-price-draft"
   | "staff-price-usage"
   | "staff-presets-list"
   | "staff-preset-image"
@@ -196,14 +194,6 @@ const SUBJECT_PLAN_OF_PURPOSE: Readonly<
   "staff-audit-page": {
     event: "staff-audit",
     buckets: ["staff-audit-page-by-account"],
-  },
-  "staff-prices-read": {
-    event: "staff-prices",
-    buckets: ["staff-prices-read-by-account"],
-  },
-  "staff-price-draft": {
-    event: "staff-price-draft",
-    buckets: ["staff-price-draft-by-account"],
   },
   "staff-price-usage": {
     event: "staff-price-usage",

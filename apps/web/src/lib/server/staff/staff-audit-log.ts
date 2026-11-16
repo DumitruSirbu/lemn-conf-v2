@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { NextResponse } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 import type { StaffAuditEntry } from "@lemnaria/configurator-domain";
 import type {
@@ -9,14 +9,10 @@ import type {
 } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
-import {
-  answerOfJudgement,
-  answerOfReadJudgement,
-} from "@/lib/server/account/account-responses";
+import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
-import { judgeReadRequest } from "@/lib/server/rate-limit/judge-read-request";
-import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { refusalOfAccountReadLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { admitStaff } from "@/lib/server/staff/staff-admission";
 import { commitAuditRow } from "@/lib/server/staff/staff-audit-commit";
 import { readStaffAuditQuery } from "@/lib/server/staff/staff-audit-query";
@@ -39,27 +35,26 @@ import {
 // Everything here runs inside the route's `answerUnavailableOnFailure`, so anything thrown is a `503` with no cause.
 
 export interface StaffAuditReadRequest {
-  readonly cookies: SessionCookieReader;
-  readonly headers: HeaderReader;
+  readonly request: NextRequest;
   readonly searchParams: URLSearchParams;
 }
 
 const AUDIT_EVENT = "staff-audit" as const;
 
 /**
- * One page of the log, newest first. The network's read limit comes first (it fails open), then the session and
- * `audit.read`, which only an administrator with a confirmed address holds, then the query, then the account's own page
- * bucket, which **fails closed**; only then is the store asked, and the page is served after its audit row commits.
+ * One page of the log, newest first. The network's read limit comes first (it fails open, and an exempt session skips
+ * it), then the session and `audit.read`, which only an administrator with a confirmed address holds, then the query,
+ * then the account's own page bucket, which **fails closed**; only then is the store asked, and the page is served
+ * after its audit row commits.
  */
 export async function readAuditLogForStaff({
-  cookies,
-  headers,
+  request,
   searchParams,
 }: StaffAuditReadRequest): Promise<NextResponse> {
-  const limited = answerOfReadJudgement(await judgeReadRequest(headers));
+  const limited = await refusalOfAccountReadLimitUnlessExempt(request);
   if (limited !== undefined) return limited;
   const admission = await admitStaff({
-    cookies,
+    cookies: request.cookies,
     event: AUDIT_EVENT,
     capability: "audit.read",
   });
@@ -69,12 +64,12 @@ export async function readAuditLogForStaff({
   const refusal = answerOfJudgement(
     await judgeAccountSubject({
       purpose: "staff-audit-page",
-      headers,
+      headers: request.headers,
       accountId: admission.session.accountId,
     }),
   );
   if (refusal !== undefined) return refusal;
-  return servePage(cookies, reading.request);
+  return servePage(request.cookies, reading.request);
 }
 
 async function servePage(

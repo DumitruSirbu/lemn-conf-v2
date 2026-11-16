@@ -265,7 +265,7 @@ describe("who may open a kitchen in 3D: the detail endpoint's answers, byte for 
 
 describe("the reads limiter comes before everything, the parameter included (W3a-6)", () => {
   it("answers 429 for ?version=bogus when the network's read limit is spent, as it does for a good version", async () => {
-    const { session } = await signedInOperator();
+    const { session } = await signedInAs({ role: "client" });
     const kitchen = plantKitchen();
     limiterLedger.refusing.set(READ_POLICY_NAME, 120);
 

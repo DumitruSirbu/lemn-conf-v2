@@ -33,6 +33,7 @@ import {
 import { shippedCatalogue } from "@/lib/server/price-dashboard/shipped-catalogue";
 import { MAX_USAGE_ITEMS } from "@/price-dashboard/price-dashboard-wire-contract";
 
+import { NO_USAGE_CHARGE } from "../../../support/no-usage-charge";
 import { deleting } from "../../../support/planted-draft";
 
 /**
@@ -259,7 +260,7 @@ describe("the count of the deleted items", () => {
         changes,
         deletedItems: deletedItemsOf(changes, book),
       },
-      { stores, book },
+      { stores, book, chargeUsageCount: NO_USAGE_CHARGE },
     );
 
     expect(asked).toHaveLength(2);
@@ -355,6 +356,7 @@ describe("the answer to a deletion the judgement refuses", () => {
     const refusal = await refusalOfDeletions(planDeleting(fallback), {
       stores,
       book: SAMPLE_PRICE_BOOK,
+      chargeUsageCount: NO_USAGE_CHARGE,
     });
 
     expect(refusal?.status).toBe(409);
@@ -372,6 +374,7 @@ describe("the answer to a deletion the judgement refuses", () => {
       refusalOfDeletions(planDeleting(colour), {
         stores,
         book: SAMPLE_PRICE_BOOK,
+        chargeUsageCount: NO_USAGE_CHARGE,
       }),
     ).rejects.toBeInstanceOf(UnansweredDeletionRefusalError);
   });

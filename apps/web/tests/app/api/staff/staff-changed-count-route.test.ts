@@ -133,8 +133,8 @@ describe("who may read it", () => {
     expect(staffWorld.calls).toEqual([]);
   });
 
-  it("is refused with the poll's own network limit before the session is read", async () => {
-    const { session } = await signedInOperator();
+  it("is refused with the poll's own network limit before the session is admitted, for a caller who is not exempt", async () => {
+    const { session } = await signedInAs({ role: "client" });
     limiterLedger.refusing.set(POLL_POLICY_NAME, 30);
     world.calls.length = 0;
 
@@ -142,7 +142,18 @@ describe("who may read it", () => {
 
     expect(answer.status).toBe(429);
     expectAWaitWithinTheWindowOf(answer, POLL_POLICY_NAME);
+    expect(world.calls).not.toContain("sessions.findLive");
     expect(staffWorld.calls).toEqual([]);
+  });
+
+  it("skips the poll's network limit for an exempt operator, who is counted by nothing", async () => {
+    const { session } = await signedInOperator();
+    limiterLedger.refusing.set(POLL_POLICY_NAME, 30);
+
+    const answer = await COUNT(countRequest({ cookie: session.cookie }));
+
+    expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).toEqual([]);
   });
 });
 
@@ -159,33 +170,36 @@ async function cookieOf(who: string | undefined): Promise<string | undefined> {
 }
 
 describe("the poll's network budget", () => {
-  it("counts a poll in its own bucket and never in the one pages and design reads share", async () => {
-    const { session } = await signedInOperator();
+  it("counts a poll of a caller who is not exempt in its own bucket and never in the one pages and design reads share", async () => {
+    const { session } = await signedInAs(
+      { role: "operator", isVerified: false },
+      "unconfirmed@example.test",
+    );
 
-    await countFor(session.cookie);
+    const answer = await COUNT(countRequest({ cookie: session.cookie }));
 
+    expect(answer.status).toBe(403);
     expect(limiterLedger.counted).toEqual([POLL_POLICY_NAME]);
     expect(limiterLedger.counted).not.toContain(READ_POLICY_NAME);
   });
 
-  it("is not stopped by a network whose page reads are spent", async () => {
+  it("is not stopped by a network whose page reads are spent, for a visitor judged by the poll's bucket or an exempt operator", async () => {
     const { session } = await signedInOperator();
     limiterLedger.refusing.set(READ_POLICY_NAME, 30);
 
-    const answer = await COUNT(countRequest({ cookie: session.cookie }));
+    const exempt = await COUNT(countRequest({ cookie: session.cookie }));
+    const visitor = await COUNT(countRequest());
 
-    expect(answer.status).toBe(200);
+    expect([exempt.status, visitor.status]).toEqual([200, 401]);
   });
 
   it("refuses a poll with the shape of the read refusal: status, body and cache header", async () => {
-    const { session } = await signedInOperator();
     limiterLedger.refusing.set(POLL_POLICY_NAME, 30);
-    const refusedPoll = await COUNT(countRequest({ cookie: session.cookie }));
+    const refusedPoll = await COUNT(countRequest());
     limiterLedger.refusing.clear();
     limiterLedger.refusing.set(READ_POLICY_NAME, 30);
     const refusedRead = await LIST(
       accountRequest("/api/staff/kitchens", {
-        cookie: session.cookie,
         headers: { "x-forwarded-for": "192.0.2.10" },
       }),
     );

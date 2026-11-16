@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { NextResponse } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 import {
   isDesignId,
@@ -20,15 +20,12 @@ import {
   reportAccountEvent,
   type AccountEvent,
 } from "@/lib/server/account/account-log";
-import {
-  answerOfJudgement,
-  answerOfReadJudgement,
-} from "@/lib/server/account/account-responses";
+import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import type { SignedInSession } from "@/lib/server/account/current-session";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
-import { judgeReadRequest } from "@/lib/server/rate-limit/judge-read-request";
+import { refusalOfAccountReadLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import {
   admitStaff,
@@ -53,8 +50,7 @@ import { shownDesignOf, type ShownDesign } from "@/staff/shown-design";
 // `503` with no cause and no kitchen data.
 
 interface StaffReadRequest {
-  readonly cookies: SessionCookieReader;
-  readonly headers: HeaderReader;
+  readonly request: NextRequest;
 }
 
 export interface StaffListRequest extends StaffReadRequest {
@@ -82,16 +78,18 @@ const LIST_EVENT = "staff-kitchens" as const satisfies AccountEvent;
 const ONE_EVENT = "staff-kitchen" as const satisfies AccountEvent;
 
 /**
- * One page of the list. The network's read limit comes first (it fails open), then the session, `design.read.any` and
- * the query, then the account's page bucket, which **fails closed**; only then is the reader asked. The audit row
- * names the query's codes, counts and whether it asked for the changed kitchens alone, never the search text.
+ * One page of the list. The network's read limit comes first (it fails open, and an exempt session skips it), then the
+ * session, `design.read.any` and the query, then the account's page bucket, which **fails closed**; only then is the
+ * reader asked. The audit row names the query's codes, counts and whether it asked for the changed kitchens alone, never
+ * the search text.
  */
 export async function listKitchensForStaff(
-  request: StaffListRequest,
+  staffRequest: StaffListRequest,
 ): Promise<NextResponse> {
-  const admission = await admitReader(request, LIST_EVENT);
+  const { request, searchParams } = staffRequest;
+  const admission = await admitReader(staffRequest, LIST_EVENT);
   if (admission.kind === "refused") return admission.response;
-  const reading = readStaffKitchenQuery(queryMembersOf(request.searchParams));
+  const reading = readStaffKitchenQuery(queryMembersOf(searchParams));
   if (!reading.ok) return refusedQuery(reading.issues);
   const limited = await refusalOfBucket(
     "staff-kitchens-list",
@@ -110,19 +108,20 @@ export async function listKitchensForStaff(
  * kitchen and, when it has one, the client's account.
  */
 export async function openKitchenForStaff(
-  request: StaffOpenRequest,
+  staffRequest: StaffOpenRequest,
 ): Promise<NextResponse> {
-  const admission = await admitReader(request, ONE_EVENT);
+  const { request, designId } = staffRequest;
+  const admission = await admitReader(staffRequest, ONE_EVENT);
   if (admission.kind === "refused") return admission.response;
-  if (!isDesignId(request.designId)) return notFound(request.designId);
+  if (!isDesignId(designId)) return notFound(designId);
   const limited = await refusalOfBucket(
     "staff-kitchen-open",
     admission.session,
     request.headers,
   );
   if (limited !== undefined) return limited;
-  const reading = await getStaffKitchenReader().readOne(request.designId);
-  if (reading.kind === "none") return notFound(request.designId);
+  const reading = await getStaffKitchenReader().readOne(designId);
+  if (reading.kind === "none") return notFound(designId);
   return serveKitchen(request.cookies, reading.kitchen);
 }
 
@@ -133,21 +132,22 @@ export async function openKitchenForStaff(
  * with no row. The row, `kitchen-viewed-3d`, names the copy served and is committed before the design is sent.
  */
 export async function openKitchenIn3dForStaff(
-  request: StaffOpen3dRequest,
+  staffRequest: StaffOpen3dRequest,
 ): Promise<NextResponse> {
-  const admission = await admitReader(request, ONE_EVENT);
+  const { request, searchParams, designId } = staffRequest;
+  const admission = await admitReader(staffRequest, ONE_EVENT);
   if (admission.kind === "refused") return admission.response;
-  const requested = readRequestedVersion(request.searchParams);
+  const requested = readRequestedVersion(searchParams);
   if (!requested.ok) return refusedVersion();
-  if (!isDesignId(request.designId)) return notFound(request.designId);
+  if (!isDesignId(designId)) return notFound(designId);
   const limited = await refusalOfBucket(
     "staff-kitchen-open",
     admission.session,
     request.headers,
   );
   if (limited !== undefined) return limited;
-  const reading = await getStaffKitchenReader().readOne(request.designId);
-  if (reading.kind === "none") return notFound(request.designId);
+  const reading = await getStaffKitchenReader().readOne(designId);
+  if (reading.kind === "none") return notFound(designId);
   const shown = shownDesignOf(reading.kitchen, requested.version);
   if (shown === undefined) return unreadable();
   return serveKitchenIn3d(request.cookies, reading.kitchen, shown);
@@ -203,14 +203,21 @@ async function serveKitchenIn3d(
   return response;
 }
 
-/** The network's read limit (fails open), then the shared staff admission for `design.read.any`. */
+/**
+ * The network's read limit (fails open; an exempt session skips it), then the shared staff admission for
+ * `design.read.any`.
+ */
 async function admitReader(
-  { cookies, headers }: StaffReadRequest,
+  { request }: StaffReadRequest,
   event: AccountEvent,
 ): Promise<StaffAdmission> {
-  const limited = answerOfReadJudgement(await judgeReadRequest(headers));
+  const limited = await refusalOfAccountReadLimitUnlessExempt(request);
   if (limited !== undefined) return { kind: "refused", response: limited };
-  return admitStaff({ cookies, event, capability: "design.read.any" });
+  return admitStaff({
+    cookies: request.cookies,
+    event,
+    capability: "design.read.any",
+  });
 }
 
 type RequestedVersion =
