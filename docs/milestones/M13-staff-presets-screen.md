@@ -1445,6 +1445,15 @@ L3-S7 residual I1.
 - **Residual (the carried W4b item):** a hide that reads `unchanged` still shows the toast; `StaffPresetVisibilityWire`
   is `{id, status}` for both, and the wire is not widened. A toast whose preset has left the list is no longer shown.
 
+*W6e QA and review rulings, 2026-11-16 (coordinator, provisional; QA red once; logic and clean-code: no blocker):*
+- The dialog holds the target's id and draws it from the current list; the focus neighbour is chosen when the delete
+  is answered, from the list as last drawn. Closing the dialog and removing the card happen in one batch.
+- A confirm whose target has already left the list (a reload landed under the open dialog) sends nothing and closes
+  with the "already deleted" line; the route would answer that body 400 and spend a delete.
+- A confirm pressed while another write holds the turn, or during a 429 wait, does nothing and says nothing (W4b's
+  rule). Noted for the copy approval: a 404 followed by a failed reload says "Nimic nu s-a schimbat".
+- The order helpers and the "screen has gone" hook are shared with the move and working-copy hooks.
+
 **QA reading:** this section; P-7, P-19; W4b's hooks and their tests; `Presete administrare.dc.html` `:293`, `:324`,
 `:326-327`.
 **Reviewer reading (logic, clean-code):** the diff; P-7, P-19; ADR 0104 d1 and W0 item 2's note on the undrawn
