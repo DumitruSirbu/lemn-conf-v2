@@ -889,6 +889,19 @@ bucket [rev S-3].
 **Reviewer reading (logic, clean-code):** the diff; P-12, P-12a, P-12b.
 **Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d7; ADR 0114 G4, G5; ADR 0146 B3.
 
+*W5e rulings, 2026-11-16 (coordinator, provisional):*
+- The `PUT` body requires `expectedContentRevision`, the `contentRevision` from `presetToUpdate`. Missing or invalid
+  answers 400 `PRESET_REQUEST_INVALID`. A value that differs from the read answers `409 PRESET_CHANGED` with nothing
+  written. `replaceContent` receives the body's value (P-12b), so sequential saves by two administrators cannot
+  silently overwrite each other.
+- **W5f/W5g must send it.** Until they do, every `PUT` answers 400.
+- New persistence read `loadLiveContent`: one SELECT, over the live predicate, of the migrated document,
+  `content_revision`, `#n` and the typed name. It is planned in the privilege probe and needs no new grant
+  (table-level SELECT, 0011).
+- The bucket is `staff-preset-update-by-account`, 120 per hour, and fails closed.
+- Success answers 200 `{id, contentRevision}`.
+- The adversarial authoring-gate census now admits `PUT`.
+
 #### W5f — Update mode reaches the editor (Full)
 
 | # | Item | Files | Reading |
