@@ -1600,6 +1600,17 @@ every caller mapped them to `failed` or never passed them.
   preset request" holds for operators; ADR 0186 d13 supersedes it for administrators.
 - Owed to the visual pass: capture from the shared scene, and the button's place above the price bar at 390 and 1440.
 
+*W8b QA and review rulings, 2026-11-17 (coordinator, provisional; QA red once; light review: no blocker):*
+- An answer after the page has gone does nothing, and a press whose page goes before the capture sends nothing (as
+  W5h and W6e). The control follows the scene's `<main>` when the scene replaces it, and the request's state lives
+  above the portal so a replaced `<main>` neither drops a 201 nor offers a second save. The chip is hidden when no
+  scene can be captured.
+- A 422 `PRESET_TOO_LARGE` reads as the failed line here: the administrator cannot remove parts from a customer's
+  kitchen. Findings also read as failed.
+- The focus and capture helpers shared with the customer's dialog move to `apps/web/src/preset/`.
+- Residual: with `version: current`, a customer edit between the page load and the press stores the new copy under
+  the old picture (the body carries no revision, W8a ruling).
+
 **QA, reviewer reading (one combined reviewer):** this section; ADR 0180; `save-as-preset.tsx`.
 **Visual reading (`configurator-verify-visual`):** 3S, D3S over the staff 3D page.
 
