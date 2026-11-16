@@ -37,12 +37,13 @@ import { raiseStaffSessionExpired } from "./staff-session-expiry";
 import { useOneWriteAtATime } from "./use-one-write-at-a-time";
 
 // The presets of the staff screen (frames S5A to S5C): every live preset, published or hidden, in Step 1's order, read
-// once from `GET /api/staff/presets` and again only when the person asks ("Încearcă din nou") or has signed in again after
-// a refused session. The list is never polled: a `429` or `503` waits for the person.
+// once from `GET /api/staff/presets` and again only when the person asks ("Încearcă din nou") or has signed in again
+// after a refused session. The list is never polled: a `429` or `503` waits for the person.
 //
-// The writes of the screen (a hide or show, a move) share one turn and one line of notice, both kept here, so a second
-// write waits for the first and the page says one thing at a time. A write replaces the shown list in place; a list read
-// again behind the page (after a refused move) never draws the loading frame and never loses the list it could not replace.
+// The writes of the screen (a hide or show, a move, a delete) share one turn and one line of notice, both kept here, so
+// a second write waits for the first and the page says one thing at a time. A write replaces the shown list in place; a
+// list read again behind the page (after a refused move) never draws the loading frame and never loses the list it
+// could not replace.
 
 export type StaffPresetsState =
   | { readonly phase: "loading" }
@@ -52,8 +53,8 @@ export type StaffPresetsState =
   | { readonly phase: "ready"; readonly presets: readonly StaffPresetWire[] };
 
 /** The line a write leaves on the page: the order's saving, saved and failed words, the reload after a refused move,
- *  the failed hide or show, a preset found gone, and a working copy that could not be started. A `429` is told as the
- *  failure it is (M13 P-7); its wait is the turn's. */
+ *  the failed hide or show, a preset found gone, a working copy that could not be started, and what became of a
+ *  delete. A `429` is told as the failure it is (M13 P-7); its wait is the turn's. */
 export type StaffPresetsNotice =
   | { readonly kind: "none" }
   | { readonly kind: "order-saving" }
@@ -65,7 +66,17 @@ export type StaffPresetsNotice =
   | { readonly kind: "preset-gone" }
   /** A working copy that could not be started: a limit, the outage, no answer or an answer that is no design (P-7: one
    *  line for all of them). The preset is as it was. */
-  | { readonly kind: "working-copy-failed" };
+  | { readonly kind: "working-copy-failed" }
+  /** `200` of a delete: the preset is gone from the list shown, and the line names it. */
+  | { readonly kind: "preset-deleted"; readonly preset: StaffPresetWire }
+  /** `409` of a delete: the list changed under the person, nothing was deleted, and the list shown is the one read
+   *  again. */
+  | { readonly kind: "delete-changed" }
+  /** `404` of a delete: the preset was already gone, and the list shown is the one read again. */
+  | { readonly kind: "delete-gone" }
+  /** A delete answered `409` or `404` whose list could not be read again: the preset was not deleted by this
+   *  request. */
+  | { readonly kind: "delete-failed" };
 
 export const NO_NOTICE: StaffPresetsNotice = { kind: "none" };
 
@@ -82,7 +93,7 @@ export interface StaffPresetsReading {
   /** Reads the list again behind the page. Whether the list now shown is the one just read: a list that could not be had
    *  leaves the shown one as it is, a refused session is the staff sheet's, and a screen that has gone reads nothing. */
   readonly reloadInPlace: () => Promise<ReloadOutcome>;
-  /** The one write at a time of the screen: a hide, a show and a move all take it. */
+  /** The one write at a time of the screen: a hide, a show, a move and a delete all take it. */
   readonly writeTurn: ReturnType<typeof useOneWriteAtATime>;
   readonly notice: StaffPresetsNotice;
   readonly announce: (notice: StaffPresetsNotice) => void;
@@ -265,7 +276,20 @@ export function useStaffPresetVisibility(reading: StaffPresetsReading): {
     [announce, answerVisibility, begin, settle],
   );
 
-  return { toast, toggleVisibility };
+  return { toast: toastOfListedPreset(toast, reading.state), toggleVisibility };
+}
+
+/** A toast about a preset the list no longer holds (it was deleted since) is not told: it would say a card is shown or
+ *  hidden that is not there. */
+function toastOfListedPreset(
+  toast: StaffPresetToast | undefined,
+  state: StaffPresetsState,
+): StaffPresetToast | undefined {
+  const isListed =
+    toast !== undefined &&
+    state.phase === "ready" &&
+    state.presets.some(({ id }) => id === toast.preset.id);
+  return isListed ? toast : undefined;
 }
 
 /** A `200` that names this preset and the status asked for. Anything else is not a stored change. */
@@ -354,8 +378,8 @@ async function readPresets(signal: AbortSignal): Promise<Step> {
 }
 
 function stepOf(answer: AccountAnswer): Step {
-  // The staff list's flow reads `200` as data and has no refusal of one kitchen; the presets list asks no more of it. The
-  // library past the list's ceiling answers the same `503` as a store that cannot be read.
+  // The staff list's flow reads `200` as data and has no refusal of one kitchen; the presets list asks no more of it.
+  // The library past the list's ceiling answers the same `503` as a store that cannot be read.
   const outcome = classifySignedInAnswer("kitchens", answer);
   switch (outcome.kind) {
     case "received":

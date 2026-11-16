@@ -8,6 +8,7 @@ import {
 import { useTextAfterFirstPaint } from "./staff-kitchens-states";
 import type { StaffPresetWire } from "./staff-preset-wire";
 import styles from "./staff-presets.module.css";
+import type { ButtonRefFor } from "./use-focus-after-delete";
 import type { PresetDragOfCard } from "./use-preset-drag";
 import type {
   PresetFocusRequest,
@@ -46,6 +47,12 @@ export interface StaffPresetControls {
   readonly previewButtonRef: (
     presetId: string,
   ) => (button: HTMLButtonElement | null) => void;
+  /** Opens the question that deletes this preset. */
+  readonly onDelete: (preset: StaffPresetWire) => void;
+  /** The ref callbacks of a card's "Șterge" and "Editează în 3D", so focus can go to either after the question
+   *  closes. */
+  readonly deleteButtonRef: ButtonRefFor;
+  readonly editButtonRef: ButtonRefFor;
 }
 
 export function StaffPresetCard({
@@ -118,6 +125,7 @@ export function StaffPresetCard({
         type="button"
         className={styles.primary}
         data-testid="staff-preset-edit"
+        ref={controls.editButtonRef(preset.id)}
         aria-label={copy.editNamed(name)}
         aria-disabled={controls.workingCopyId === preset.id ? true : undefined}
         onClick={() => {
@@ -179,6 +187,22 @@ export function StaffPresetCard({
           }}
         >
           {copy.preview}
+        </button>
+      </div>
+      <div className={styles.row}>
+        <button
+          type="button"
+          className={styles.secondary}
+          data-tone="danger"
+          data-testid="staff-preset-delete"
+          aria-haspopup="dialog"
+          aria-label={copy.deleteNamed(name)}
+          ref={controls.deleteButtonRef(preset.id)}
+          onClick={() => {
+            controls.onDelete(preset);
+          }}
+        >
+          {copy.delete}
         </button>
       </div>
     </li>

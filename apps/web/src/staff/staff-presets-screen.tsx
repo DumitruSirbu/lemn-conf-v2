@@ -15,6 +15,7 @@ import type { AppLocale } from "@/i18n/routing";
 import { useAccountKitCopy, useStaffPresetsCopy } from "@/i18n/use-content";
 
 import type { StaffPresetControls } from "./staff-preset-card";
+import { StaffPresetDeleteDialog } from "./staff-preset-delete-dialog";
 import { StaffPresetPreview, usePresetPreview } from "./staff-preset-preview";
 import { StaffPresetsGrid } from "./staff-presets-grid";
 import styles from "./staff-presets.module.css";
@@ -30,6 +31,7 @@ import {
   type StaffShellContext,
 } from "./staff-shell";
 import { usePresetWorkingCopy } from "./use-preset-working-copy";
+import { useStaffPresetDelete } from "./use-staff-preset-delete";
 import { useStaffPresetOrder } from "./use-staff-preset-order";
 import {
   useStaffPresetVisibility,
@@ -39,12 +41,12 @@ import {
   type StaffPresetsReading,
 } from "./use-staff-presets";
 
-// "Presete" (frames S5A to S5C): every live preset, in the order Step 1 uses, as the grid of cards of S5B. The states the
-// frames do not draw reuse their drawn twins: a refused session is the frame's sheet, a staff account without
+// "Presete" (frames S5A to S5C): every live preset, in the order Step 1 uses, as the grid of cards of S5B. The states
+// the frames do not draw reuse their drawn twins: a refused session is the frame's sheet, a staff account without
 // `preset.manage` is S1D, and a list that could not be had is the kitchens list's notice with its one retry. Every name
-// is a React text child: nothing here builds markup from one. A hide, a show and a move (frames S5D to S5F) are written
-// from the cards and answered here, in one line of notice and one toast: each a live region that is on the page before it
-// has anything to say.
+// is a React text child: nothing here builds markup from one. A hide, a show, a move and a delete (frames S5D to S5F,
+// S5I) are written from the cards and answered here, in one line of notice and one toast: each a live region that is on
+// the page before it has anything to say.
 
 const SKELETON_CARD_COUNT = 4;
 
@@ -83,6 +85,7 @@ function StaffPresetsContent({
   const visibility = useStaffPresetVisibility(presets);
   const workingCopy = usePresetWorkingCopy(presets, locale);
   const pageRef = useRef<HTMLElement>(null);
+  const deletion = useStaffPresetDelete(presets, pageRef);
   const preview = usePresetPreview(pageRef);
   const controls: StaffPresetControls = {
     movingId: order.movingId,
@@ -95,6 +98,9 @@ function StaffPresetsContent({
     onEditIn3d: workingCopy.startWorkingCopy,
     onPreview: preview.open,
     previewButtonRef: preview.previewButtonRef,
+    onDelete: deletion.open,
+    deleteButtonRef: deletion.deleteButtonRef,
+    editButtonRef: deletion.editButtonRef,
   };
   return (
     <section
@@ -133,6 +139,7 @@ function StaffPresetsContent({
       {state.phase === "ready" ? (
         <StaffPresetPreview presets={state.presets} preview={preview} />
       ) : null}
+      <StaffPresetDeleteDialog deletion={deletion} />
     </section>
   );
 }
@@ -176,6 +183,30 @@ function PresetsNotice({ notice }: { readonly notice: StaffPresetsNotice }) {
         {notice.kind === "preset-gone" ? (
           <FormNotice tone="info" isInLiveRegion>
             {copy.visibility.gone}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "preset-deleted" ? (
+          <FormNotice tone="success" isInLiveRegion>
+            {copy.deletion.deleted(copy.card.name(notice.preset))}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "delete-changed" ? (
+          <FormNotice tone="info" isInLiveRegion>
+            {copy.deletion.changed}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "delete-gone" ? (
+          <FormNotice tone="info" isInLiveRegion>
+            {copy.deletion.gone}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "delete-failed" ? (
+          <FormNotice
+            tone="error"
+            title={copy.deletion.failedTitle}
+            isInLiveRegion
+          >
+            {copy.deletion.failedBody}
           </FormNotice>
         ) : null}
         {notice.kind === "working-copy-failed" ? (

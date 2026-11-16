@@ -1432,6 +1432,9 @@ export function resolveStaffPresetsCopy(translate: ContentTranslator) {
       previewNamed: (name: string) =>
         translate("staffPresets.previewNamed", { name }),
       moving: translate("staffPresets.moving"),
+      delete: translate("staffPresets.delete"),
+      deleteNamed: (name: string) =>
+        translate("staffPresets.deleteNamed", { name }),
     },
     order: {
       saving: translate("staffPresets.orderSaving"),
@@ -1452,6 +1455,18 @@ export function resolveStaffPresetsCopy(translate: ContentTranslator) {
     preview: {
       title: (name: string) => translate("staffPresets.previewTitle", { name }),
       close: translate("staffPresets.previewClose"),
+    },
+    deletion: {
+      title: translate("staffPresets.deleteTitle"),
+      body: translate("staffPresets.deleteBody"),
+      confirm: translate("staffPresets.deleteConfirm"),
+      cancel: translate("staffPresets.deleteCancel"),
+      busy: translate("staffPresets.deleteBusy"),
+      deleted: (name: string) => translate("staffPresets.deleted", { name }),
+      changed: translate("staffPresets.deleteChanged"),
+      gone: translate("staffPresets.deleteGone"),
+      failedTitle: translate("staffPresets.deleteFailedTitle"),
+      failedBody: translate("staffPresets.deleteFailedBody"),
     },
   };
 }

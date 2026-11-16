@@ -64,6 +64,8 @@ const CARD_LEAVES = [
   "showNamed",
   "preview",
   "previewNamed",
+  "delete",
+  "deleteNamed",
 ] as const;
 const RAW_KEY_OR_PLACEHOLDER =
   /staffPresets|presetSave\.|room\.shapes|\{\w*\}|undefined|NaN|\[object/u;
@@ -133,7 +135,7 @@ describe.each(LOCALES)("every element of §2.1 on a card in %s", (locale) => {
   );
 
   it.each(CASES)(
-    "draws the picture, #n, badge, handle, name, meta and the four action controls of a $status $shape",
+    "draws the picture, #n, badge, handle, name, meta and the five action controls of a $status $shape",
     ({ shape, status }) => {
       const [card] = drawGrid(locale, [
         presetAt(7, { shape, status, typedName: "Nume" }),
@@ -156,6 +158,7 @@ describe.each(LOCALES)("every element of §2.1 on a card in %s", (locale) => {
         words.moveDown,
         status === "hidden" ? words.show : words.hide,
         words.preview,
+        words.delete,
       ]);
     },
   );
@@ -477,6 +480,7 @@ describe.each(LOCALES)("the names in %s (A4a-1)", (locale) => {
         withName(words.moveDownNamed, typedName),
         withName(words.hideNamed, typedName),
         withName(words.previewNamed, typedName),
+        withName(words.deleteNamed, typedName),
       ]);
     },
   );
@@ -606,7 +610,7 @@ describe.each(LOCALES)(
   (locale) => {
     const words = CATALOGUES[locale].staffPresets;
 
-    it("holds the controls in the order handle, edit, up, down, toggle, preview and no other", () => {
+    it("holds the controls in the order handle, edit, up, down, toggle, preview, delete and no other", () => {
       for (const status of ["published", "hidden"] as const) {
         const [card] = drawGrid(locale, [
           presetAt(1, { status, typedName: "N" }),
@@ -624,6 +628,7 @@ describe.each(LOCALES)(
               [withName(words.hideNamed, "N")]: "toggle",
               [withName(words.showNamed, "N")]: "toggle",
               [withName(words.previewNamed, "N")]: "preview",
+              [withName(words.deleteNamed, "N")]: "delete",
             }[label ?? ""] ?? `unknown ${control.outerHTML}`
           );
         });
@@ -634,6 +639,7 @@ describe.each(LOCALES)(
           "down",
           "toggle",
           "preview",
+          "delete",
         ]);
       }
     });

@@ -46,6 +46,9 @@ export const INERT_CONTROLS: StaffPresetControls = {
   onEditIn3d: () => undefined,
   onPreview: () => undefined,
   previewButtonRef: () => () => undefined,
+  onDelete: () => undefined,
+  deleteButtonRef: () => () => undefined,
+  editButtonRef: () => () => undefined,
 };
 
 /** Walls for `shape` from the first sizes given: one for a linear kitchen, two for an L, three for a U. */

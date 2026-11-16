@@ -12,6 +12,7 @@ import {
   ORDER_CHANGED_STATUS,
   PRESET_NOT_FOUND_STATUS,
   STAFF_PRESET_LIST_PATH,
+  type StaffPresetDeleteRequestWire,
   type StaffPresetMoveRequestWire,
   type StaffPresetVisibilityRequestWire,
 } from "./staff-preset-wire";
@@ -31,7 +32,7 @@ const NOT_FOUND_STATUS = 404;
 export type PresetWriteOutcome =
   /** `200`. The body is the route's; the caller reads it and trusts nothing of it. */
   | { readonly kind: "succeeded"; readonly body: unknown }
-  /** `409` of a move: the live order is no longer the one the request carried. Nothing was written. */
+  /** `409` of a move or a delete: the live order is no longer the one the request carried. Nothing was written. */
   | { readonly kind: "order-changed" }
   /** `404`: the preset is no longer a live one, or was never one. Nothing was written. */
   | { readonly kind: "not-found" }
@@ -55,6 +56,13 @@ export function sendPresetMove(
   request: StaffPresetMoveRequestWire,
 ): Promise<PresetWriteOutcome> {
   return sendPresetWrite(`${presetPath(presetId)}/position`, request);
+}
+
+export function sendPresetDelete(
+  presetId: string,
+  request: StaffPresetDeleteRequestWire,
+): Promise<PresetWriteOutcome> {
+  return sendPresetWrite(`${presetPath(presetId)}/delete`, request);
 }
 
 /**

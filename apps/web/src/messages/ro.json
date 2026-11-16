@@ -1916,7 +1916,19 @@
     "visibilityFailedBody": "Nu am putut salva schimbarea. Presetul a rămas cum era. Încearcă din nou în câteva minute.",
     "visibilityGone": "Presetul nu mai există. Am reîncărcat lista.",
     "previewTitle": "Previzualizare: {name}",
-    "previewClose": "Închide"
+    "previewClose": "Închide",
+    "delete": "Șterge",
+    "deleteNamed": "Șterge presetul {name}",
+    "deleteTitle": "Ștergi presetul?",
+    "deleteBody": "Presetul dispare din Pasul 1 și din această listă. Bucătăriile începute deja din el nu se schimbă. Ștergerea nu poate fi anulată; dacă vrei doar să nu mai apară în Pasul 1, folosește „Ascunde”. Acțiunea apare în jurnal.",
+    "deleteConfirm": "Șterge presetul",
+    "deleteCancel": "Anulează",
+    "deleteBusy": "Se șterge…",
+    "deleted": "Presetul „{name}” a fost șters.",
+    "deleteChanged": "Altcineva a schimbat lista între timp. Presetul nu a fost șters. Am încărcat lista actuală.",
+    "deleteGone": "Presetul fusese deja șters. Am încărcat lista actuală.",
+    "deleteFailedTitle": "Presetul nu a fost șters",
+    "deleteFailedBody": "Nu am putut șterge presetul. Nimic nu s-a schimbat. Încearcă din nou în câteva minute."
   },
   "staffChanges": {
     "badge": "Modificată după ce ai văzut-o",

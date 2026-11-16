@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 
-import { ownValueOf } from "./staff-kitchens-wire-reading";
+import { inOrder, isPermutation, orderOf } from "./staff-preset-order-wire";
 import { sendPresetMove, type PresetWriteOutcome } from "./staff-preset-write";
 import type { StaffPresetWire } from "./staff-preset-wire";
 import {
@@ -192,36 +192,4 @@ function movedTo(
 ): readonly string[] {
   const others = order.filter((id) => id !== presetId);
   return [...others.slice(0, index), presetId, ...others.slice(index)];
-}
-
-/** The presets in the order of `ids`, each given the `#n` its place carries; a preset the ids do not name is dropped. */
-function inOrder(
-  presets: readonly StaffPresetWire[],
-  ids: readonly string[],
-): readonly StaffPresetWire[] {
-  const byId = new Map(presets.map((preset) => [preset.id, preset]));
-  return ids.flatMap((id, index) => {
-    const preset = byId.get(id);
-    return preset === undefined ? [] : [{ ...preset, position: index + 1 }];
-  });
-}
-
-function orderOf(body: unknown): readonly string[] | undefined {
-  const order = ownValueOf(body, "order");
-  return Array.isArray(order) &&
-    order.every((id): id is string => typeof id === "string")
-    ? order
-    : undefined;
-}
-
-/** The same ids, once each, in any order. */
-function isPermutation(
-  order: readonly string[],
-  ids: readonly string[],
-): boolean {
-  return (
-    order.length === ids.length &&
-    new Set(order).size === order.length &&
-    order.every((id) => ids.includes(id))
-  );
 }

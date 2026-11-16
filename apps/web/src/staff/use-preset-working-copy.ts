@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { isDesignId } from "@lemnaria/configurator-domain";
 
@@ -12,6 +12,7 @@ import {
   sendPresetWorkingCopy,
   type PresetWriteOutcome,
 } from "./staff-preset-write";
+import { useHasScreenLeft } from "./use-has-screen-left";
 import {
   NO_NOTICE,
   reactToRefusedWrite,
@@ -44,16 +45,7 @@ export function usePresetWorkingCopy(
   const { writeTurn, announce, reloadInPlace } = reading;
   const { begin, settle } = writeTurn;
   const [pendingId, setPendingId] = useState<string | undefined>(undefined);
-  const hasLeftRef = useRef(false);
-
-  useEffect(() => {
-    hasLeftRef.current = false;
-    return () => {
-      hasLeftRef.current = true;
-    };
-  }, []);
-
-  const hasLeft = useCallback(() => hasLeftRef.current, []);
+  const hasLeft = useHasScreenLeft();
 
   const startWorkingCopy = useCallback(
     (presetId: string) => {

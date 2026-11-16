@@ -35,7 +35,12 @@ import {
 export type ScriptedAnswer = ServerAnswer | "hold" | "offline";
 
 const LIST_PATH = "/api/staff/presets";
-const WRITE_PATH_ENDINGS = ["/position", "/visibility", "/working-copy"];
+const WRITE_PATH_ENDINGS = [
+  "/position",
+  "/visibility",
+  "/working-copy",
+  "/delete",
+];
 const ADMINISTRATOR_ADDRESS = "elena.munteanu@lemnaria.md";
 const CONTEXT: StaffShellContext = {
   role: "administrator",
@@ -206,7 +211,12 @@ export function cardNamed(name: string): HTMLElement {
   return found;
 }
 
-export type CardControl = "move-up" | "move-down" | "toggle" | "edit";
+export type CardControl =
+  | "move-up"
+  | "move-down"
+  | "toggle"
+  | "edit"
+  | "delete";
 
 export function controlOf(name: string, control: CardControl): HTMLElement {
   return requireIn(cardNamed(name), `[data-testid="staff-preset-${control}"]`);

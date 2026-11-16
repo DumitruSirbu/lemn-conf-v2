@@ -2538,6 +2538,8 @@ export const APPROVED_ROMANIAN_MESSAGES = {
   // `visibilityFailedBody` (no frame draws a failed hide or show; they borrow the order's failure wording, M13 P-7), and
   // `visibilityGone`, the line of a `404` on a hide or show, which no frame draws. The preview's (W4c): `previewTitle` and
   // `previewClose` are frame S5G's own words ("Previzualizare: {name}", "Închide"; `Presete administrare.dc.html:330`).
+  // Drafted, not approved, and owed owner approval at the M13 close (W6e): every `delete*` leaf and `deleted`, the
+  // words of the card's "Șterge", its confirm dialog and the answers to it (M13 P-19, P-7). No frame draws them.
   staffPresets: {
     title: "Presete",
     createHint: "Presetele noi se creează din editor, cu „Salvează ca preset”.",
@@ -2575,6 +2577,21 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     visibilityGone: "Presetul nu mai există. Am reîncărcat lista.",
     previewTitle: "Previzualizare: {name}",
     previewClose: "Închide",
+    delete: "Șterge",
+    deleteNamed: "Șterge presetul {name}",
+    deleteTitle: "Ștergi presetul?",
+    deleteBody:
+      "Presetul dispare din Pasul 1 și din această listă. Bucătăriile începute deja din el nu se schimbă. Ștergerea nu poate fi anulată; dacă vrei doar să nu mai apară în Pasul 1, folosește „Ascunde”. Acțiunea apare în jurnal.",
+    deleteConfirm: "Șterge presetul",
+    deleteCancel: "Anulează",
+    deleteBusy: "Se șterge…",
+    deleted: "Presetul „{name}” a fost șters.",
+    deleteChanged:
+      "Altcineva a schimbat lista între timp. Presetul nu a fost șters. Am încărcat lista actuală.",
+    deleteGone: "Presetul fusese deja șters. Am încărcat lista actuală.",
+    deleteFailedTitle: "Presetul nu a fost șters",
+    deleteFailedBody:
+      "Nu am putut șterge presetul. Nimic nu s-a schimbat. Încearcă din nou în câteva minute.",
   },
   // Drafted, not approved: the Romanian is the agent's draft of the M10 copy (plan M10, wave T1), pending the owner's
   // approval of the M10 Romanian copy as drafted (OQ-11). The Russian is an agent draft, unapproved under ADR 0095

@@ -64,6 +64,7 @@ describe.each(LOCALES)("the preset cards in %s", (locale) => {
         words.moveDownNamed.replace("{name}", "Garsoniera compact"),
         words.hideNamed.replace("{name}", "Garsoniera compact"),
         words.previewNamed.replace("{name}", "Garsoniera compact"),
+        words.deleteNamed.replace("{name}", "Garsoniera compact"),
       ]);
     });
 

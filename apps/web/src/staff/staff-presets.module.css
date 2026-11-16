@@ -286,6 +286,35 @@
   border-color: var(--line);
 }
 
+/* "Șterge" is in the danger colour: it deletes, and nothing takes it back (S3E's rule). */
+.secondary[data-tone="danger"] {
+  color: var(--refusal-ink);
+  border-color: var(--refusal);
+}
+
+/* The preset the delete question is about: its picture and its `#n` and name, as its card draws them. */
+.deleteSummary {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.deleteThumbnail {
+  flex: 0 0 96px;
+  height: 72px;
+  overflow: hidden;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.deleteIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .handle:focus-visible,
 .primary:focus-visible,
 .secondary:focus-visible {
