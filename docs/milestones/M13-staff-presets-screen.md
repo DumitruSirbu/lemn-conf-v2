@@ -864,6 +864,15 @@ delete can leave a dead binding (harmless; `bindingOf` answers none).
 **Reviewer reading (logic, clean-code):** the diff; ADR 0186 d7.
 **Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d7; ADR 0114 G4, H1, H2; ADR 0187 d5.
 
+*W5d rulings, 2026-11-16 (coordinator, provisional):*
+- W5d is based on W5e and loads the row through `StaffPresetStore.loadLiveContent` (published or hidden).
+- Success answers 200 `{id}`; the answers live in `staff-preset-working-copy.ts`; the wire type is in
+  `staff-preset-wire.ts`. LP for this wave also covers `judge-account-request.ts`, `account-log.ts` and their tests.
+- **The visitor cookie is set after every committed mint, whatever the bind outcome.** On the rotate path the mint moves
+  the browser's existing designs to the new visitor hash; withholding the cookie on a failed bind would lock that
+  browser out of them. The write-token cookie and `{id}` stay `bound`-only, so the card still does not navigate. A
+  failed mint sets no cookie. This amends the W5d note's "set the write-token and visitor cookies only now".
+
 #### W5e — The server decides and performs the update (Full + security; 6 production files, mini-review named)
 
 *Note, 2026-11-15 (W5a reviews).* (1) The route needs a staff read on the live predicate returning the migrated
@@ -945,6 +954,17 @@ bucket [rev S-3].
 
 **QA reading:** this section; P-15a; the page and hydration files.
 **Reviewer reading (logic, clean-code):** the diff; ADR 0133 (the first server-rendered frame).
+
+*W5f rulings, 2026-11-16 (coordinator, provisional):*
+- A5f-1's visible half (no price bar, no review CTA, no Step 1 links) needs `configure-screen.tsx`, which is W5g item 3;
+  it moves to W5g. W5f's A5f-1 is that the candidate is `true` in the first server frame for an administrator on a
+  bound working copy, read through a React context (not module state, ADR 0133 d4).
+- The candidate is session plus live binding only: the write-token cookie is scoped to `/api/designs/{id}` and never
+  reaches the page. Room equality and the token stay with `GET /api/designs/{id}`'s `presetToUpdate`.
+- Carried to W5g: candidate `true` with `presetToUpdate` null (room differs, no token, preset gone) falls back to the
+  normal chrome; after `200 {id, contentRevision}` the store records the new revision; `409 PRESET_ROOM_DIFFERS` is not
+  retryable. Residual: a signed-in client pays a second session lookup per design page (`loadOwnedDesign` already reads
+  it); sharing the read needs `load-owned-design.ts`.
 
 #### W5g — The update dialog and chrome (Full + visual; mobile-gated)
 
@@ -1356,6 +1376,11 @@ combined reviewer reads the W7d and W7e diffs first.
 included. W4b's preset hide, show and move writes use the hook, and their staff preset bucket is kept, so the arm
 stays reachable. Every arm that `classifySignedInAnswer("kitchens", …)` reaches stays, because W4b's
 `staff-preset-write.ts` classifies through it.
+
+*W7h review ruling, 2026-11-16 (coordinator, provisional):* the W7g ruling is narrowed. The one-write hook's hold stays
+(the preset writes use it through their own outcome), but `WriteFailure`'s `rate-limited` member, its `writeFailureOf`
+arm, `WriteFailureWithoutLimit`, both `withoutLimit` copies and `RateLimitNotice`'s `isInLiveRegion` prop are removed:
+every caller mapped them to `failed` or never passed them.
 
 **Wave-specific acceptance:**
 - **A7a-1.** The client's set is unchanged. The operator's and the administrator's gain only `rate-limit.exempt`.
