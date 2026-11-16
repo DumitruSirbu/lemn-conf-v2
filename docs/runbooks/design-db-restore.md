@@ -618,8 +618,14 @@ field, which is expected. Into a table that already held rows, expect `diff` to 
 
 ### After a restore, check what the restore cannot know
 
-- **Deleted rows come back.** The table has no application `DELETE`, but the owner can delete by hand; anything deleted
-  since the export reappears. Delete it again if it should stay gone.
+- **Deleted presets come back.** The staff screen deletes a preset for good (M13, owner ruling O-11 (b)): the row is
+  removed, and the application cannot restore it. Every preset deleted since the export reappears, placed or unplaced,
+  and so does one the owner deleted by hand. A preset restored under its old id is joined again by its earlier working
+  copies (`preset_working_copies` is not in the export and is never deleted from), which return to update mode, still
+  gated by `preset.manage`, the revision and the room. Afterwards **the owner deletes again what should stay gone** (from
+  the staff screen, or in the console as the runbook for applying a table migration describes under *Granting DELETE on
+  presets*) **and checks the live count against the bound of 200**: a restore inserts without that bound, and past 250
+  the screen cannot list, so it cannot delete.
 - **A Path 1 (PITR) restore moves the whole database back**, so a preset hidden after the restore point is published
   again. Re-check the hidden presets afterwards (the hiding statement is in the runbook for applying a table migration,
   *For `0011`*, the owner's hand steps) and hide them again.

@@ -42,8 +42,19 @@ export interface MoveStatementInput {
   readonly audit: PresetAuditInput;
 }
 
+export interface DeleteStatementInput {
+  readonly session: StaffActingSession;
+  readonly presetId: string;
+  /** Every live id in the order the person saw, the preset included. */
+  readonly expectedOrder: readonly string[];
+  /** `expectedOrder` without the preset: the rows whose positions are cleared. */
+  readonly remaining: readonly string[];
+  readonly audit: PresetAuditInput;
+}
+
 export interface MoveSettleStatementInput {
   readonly session: StaffActingSession;
+  /** The ids to place 1..n, in order: a move's new order, or a delete's `remaining`. */
   readonly nextOrder: readonly string[];
   /** The id of the audit row the first pass writes. */
   readonly eventId: string;
@@ -401,11 +412,91 @@ export function moveShiftStatement<Statement>(
 }
 
 /**
- * Last of a move: puts every listed preset on its place, 1..n. It acts only when the audit row of the first pass is
- * there and a live session stands behind the call. That row is written if and only if the first pass cleared the
- * positions, so it carries that verdict across statements that share no value. The row must be this transaction's own:
- * a row of that id written by another transaction would pass a test on the id alone, so the gate also compares the
- * row's `xmin` with `pg_current_xact_id()`.
+ * Second of a delete (after the lock, before `moveSettleStatement` with `remaining`): on a match of the live order with
+ * the order seen it removes the one row, clears the others' positions and audits. `is_present` and `is_current` are read
+ * at the statement's start, so a row it removes is still present to it. The `1 / 0` terms roll the batch back when no
+ * session is live or the removed, cleared and audited counts are not 1, `remaining`'s length and 1 (0, 0 and 0 on no
+ * match). No binding is deleted. For one preset, a session revoked between this statement and the settle still commits,
+ * because this one already authorised and audited it.
+ */
+export function deleteAndClearStatement<Statement>(
+  sql: StatementTag<Statement>,
+  input: DeleteStatementInput,
+): Statement {
+  const { presetId, expectedOrder, remaining, audit } = input;
+  const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
+    input.session,
+  );
+  const detail = JSON.stringify(audit.entry.detail);
+  return sql`
+    with actor as (
+      select s.account_id
+      from account_sessions s
+      join accounts a on a.id = s.account_id
+      where s.token_hash = ${sessionTokenHash}
+        and s.revoked_at is null
+        and s.absolute_expires_at > now()
+        and s.created_at >= a.password_changed_at
+        and s.last_seen_at
+          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+    ),
+    live_order as (
+      select coalesce(array_agg(id order by sort_position asc nulls last, created_at desc, id), '{}'::text[]) as ids
+      from presets
+      where status in ('published','hidden')
+    ),
+    verdict as (
+      select l.ids = ${expectedOrder}::text[] as is_current
+      from live_order l
+    ),
+    removed as (
+      delete from presets
+      using verdict v
+      where id = ${presetId}
+        and status in ('published','hidden')
+        and v.is_current
+        and exists (select 1 from actor)
+      returning id
+    ),
+    cleared as (
+      update presets
+      set sort_position = null
+      from verdict v
+      where id = any(${remaining}::text[])
+        and status in ('published','hidden')
+        and v.is_current
+        and exists (select 1 from actor)
+      returning id
+    ),
+    inserted as (
+      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
+      select ${audit.eventId}::text, a.account_id, ${audit.entry.action}::text, null::text, null::text, ${detail}::jsonb
+      from actor a
+      where exists (select 1 from removed)
+      returning id
+    )
+    select v.is_current,
+      exists (select 1 from presets where id = ${presetId} and status in ('published','hidden')) as is_present,
+      (select count(*) from removed)::int as deleted_count,
+      (select count(*) from cleared)::int as cleared_count,
+      (select count(*) from inserted)::int as audited_count,
+      1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live,
+      1 / (case
+        when (select count(*) from removed) = (case when v.is_current then 1 else 0 end)
+          and (select count(*) from cleared) = (case when v.is_current then cardinality(${remaining}::text[]) else 0 end)
+          and (select count(*) from inserted) = (case when v.is_current then 1 else 0 end)
+        then 1 else 0
+      end) as audited
+    from verdict v
+  `;
+}
+
+/**
+ * Last of a move, and of a delete (with the delete's `remaining`): puts every listed preset on its place, 1..n. It acts
+ * only when the audit row of the first pass is there and a live session stands behind the call. That row is written if
+ * and only if the first pass cleared the positions, so it carries that verdict across statements that share no value.
+ * The row must be this transaction's own: a row of that id written by another transaction would pass a test on the id
+ * alone, so the gate also compares the row's `xmin` with `pg_current_xact_id()`.
  *
  * It raises 22012 when the row is there and the rows were not all placed. A session revoked between the passes
  * therefore rolls the first pass and its audit row back with the batch.

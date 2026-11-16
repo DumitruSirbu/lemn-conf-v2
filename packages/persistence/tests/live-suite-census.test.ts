@@ -316,6 +316,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "adversarial QA of M13 W1b: a move renumbers every live preset in the table and the list answers every one, so no other file may write a preset while it runs; writes presets (up to 251 in one case), accounts, sessions and audit rows under ids it mints and deletes them by those ids when each test ends, and holds a row lock on every live preset from a second connection in one test",
   },
+  "neon-staff-preset-delete.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "a delete renumbers every live preset in the table as a move does, and its races assert that the whole table's positions end 1..m, so no other file may write a preset while it runs; writes presets, accounts, sessions, audit rows and a taken audit id under random ids it mints and deletes them by those ids when each test ends, holds a row lock on every live preset, or an uncommitted delete, from a second connection while concurrent deletes, moves, edits and hides queue behind it, and removes every other preset inside one transaction it rolls back (M13 wave W6a)",
+  },
   "neon-account-kitchen-store.thumbnail-delete.live.test.ts": {
     gate: "live test database",
     lock: "shared",

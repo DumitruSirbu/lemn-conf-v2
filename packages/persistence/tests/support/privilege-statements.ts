@@ -9,3 +9,18 @@ export function privilegeStatementsOf(text: string): string[] {
     found.replace(/\s+/g, " ").trim(),
   );
 }
+
+/** The statements of `privilegeStatementsOf` that give a privilege: the `GRANT`s, in order. */
+export function grantStatementsOf(text: string): string[] {
+  return privilegeStatementsOf(text).filter((statement) =>
+    /^grant\s/i.test(statement),
+  );
+}
+
+/** The statements of `privilegeStatementsOf` that take a privilege away: the `REVOKE`s, in order. A runbook's rollback
+ *  is one, so a test reads it apart from the grant it undoes. */
+export function revokeStatementsOf(text: string): string[] {
+  return privilegeStatementsOf(text).filter((statement) =>
+    /^revoke\s/i.test(statement),
+  );
+}

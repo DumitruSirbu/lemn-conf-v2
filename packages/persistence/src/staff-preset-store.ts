@@ -27,11 +27,16 @@ export type StaffPresetOperation =
   | "list live presets"
   | "set a preset's visibility"
   | "move a preset"
+  | "delete a preset"
   | "replace a preset's content"
   | "bind a working copy"
   | "read a working copy's binding"
   | "load a live preset's content"
   | "load a live preset's image";
+
+export const MOVE_PRESET: StaffPresetOperation = "move a preset";
+
+export const DELETE_PRESET: StaffPresetOperation = "delete a preset";
 
 export const REPLACE_PRESET_CONTENT: StaffPresetOperation =
   "replace a preset's content";
@@ -109,7 +114,7 @@ export class StaffPresetStoreError extends Error {
   }
 }
 
-/** The most live presets the staff list answers, and so the longest order a move names. A provisional bound. */
+/** The most live presets the staff list answers, and so the longest order a move or a delete names. A provisional bound. */
 export const STAFF_PRESET_LIST_CEILING = 250;
 
 /** One row of the staff list: never the document or the image bytes. */
@@ -167,6 +172,24 @@ export interface MovePresetRequest {
 export type MovePresetResult =
   | { readonly kind: "moved"; readonly order: readonly string[] }
   | { readonly kind: "unchanged" }
+  | { readonly kind: "order-changed" };
+
+export interface DeletePresetRequest {
+  readonly session: StaffActingSession;
+  readonly presetId: string;
+  /** Every live preset's id in the order the person sees, `StaffPreset.position` ascending, the preset included. */
+  readonly expectedOrder: readonly string[];
+}
+
+/**
+ * Judged in this order, after the session:
+ * - `deleted`: the row is gone, the others are numbered 1..n-1 and the audit row committed. `order` is what remains.
+ * - `preset-not-found`: no live preset has this id, whatever the order; a repeated delete answers this.
+ * - `order-changed`: the live order is not `expectedOrder`. Nothing was written.
+ */
+export type DeletePresetResult =
+  | { readonly kind: "deleted"; readonly order: readonly string[] }
+  | { readonly kind: "preset-not-found" }
   | { readonly kind: "order-changed" };
 
 export interface ReplacePresetContentRequest {
@@ -247,7 +270,12 @@ export type LivePresetContentLookup =
  * in the same statement, writes nothing when no live session stands behind the call, and is never retried: the audit
  * event's id is minted once, and a repeat after a lost acknowledgement would insert a second row or hit the primary key.
  * A visibility change writes `status` alone and a move `sort_position` alone; `replaceContent` writes the content columns
- * and the revision (`0032`'s grant), never a room column, `id` or `created_at`.
+ * and the revision (`0032`'s grant), never a room column, `id` or `created_at`. A delete removes one row and then writes
+ * `sort_position` alone, and needs `DELETE` on `presets`, which is a runbook-only grant (runbook: *Granting DELETE on
+ * presets*): without it the call throws `unavailable`, and nothing is deleted.
+ *
+ * **A session that is not live fails every write with `not-recorded`, whatever the call would otherwise have decided**,
+ * a stale order, a no-op or an absent preset included.
  *
  * **A live session is not an authorised one.** A route must hold `preset.manage` before it calls any method here.
  *
@@ -263,6 +291,13 @@ export interface StaffPresetStore {
   ): Promise<SetPresetVisibilityResult>;
   /** Throws `StaffPresetStoreError`. Renumbers every live preset 1..n when `expectedOrder` is still the live order. */
   moveTo(request: MovePresetRequest): Promise<MovePresetResult>;
+  /**
+   * Throws `StaffPresetStoreError`. Removes one preset and renumbers every other live preset 1..n-1, when `expectedOrder`
+   * is still the live order, in one batch with its `preset-deleted {presetId, from}` audit row. It removes no design, no
+   * binding and no other audit row: a binding to the preset stays in `preset_working_copies`, and `bindingOf` answers none
+   * for it. The application cannot restore it.
+   */
+  deletePreset(request: DeletePresetRequest): Promise<DeletePresetResult>;
   /**
    * Throws `StaffPresetStoreError`. Replaces a preset's document, typed name, image and finish and moves its revision up by
    * one, in one batch, only while the preset's room is the design's room and its revision is `expectedRevision`. A cleared
@@ -322,17 +357,17 @@ export function orderAfterMove(
 export function planMove(request: MovePresetRequest): PlannedMove {
   const { presetId, toPosition } = request;
   const orderSeen: unknown = request.expectedOrder;
-  const session = requireActingSession("move a preset", request.session);
-  requireWellFormedId("move a preset", presetId);
-  const expectedOrder = requireWellFormedOrder(orderSeen);
+  const session = requireActingSession(MOVE_PRESET, request.session);
+  requireWellFormedId(MOVE_PRESET, presetId);
+  const expectedOrder = requireWellFormedOrder(MOVE_PRESET, orderSeen);
   const from = expectedOrder.indexOf(presetId) + 1;
-  if (from === 0) throw refusedRequest("move a preset", "PRESET_NOT_IN_ORDER");
+  if (from === 0) throw refusedRequest(MOVE_PRESET, "PRESET_NOT_IN_ORDER");
   const isPositionInOrder =
     Number.isSafeInteger(toPosition) &&
     toPosition >= 1 &&
     toPosition <= expectedOrder.length;
   if (!isPositionInOrder) {
-    throw refusedRequest("move a preset", "POSITION_NOT_IN_ORDER");
+    throw refusedRequest(MOVE_PRESET, "POSITION_NOT_IN_ORDER");
   }
   return {
     session,
@@ -342,6 +377,43 @@ export function planMove(request: MovePresetRequest): PlannedMove {
     from,
     to: toPosition,
   };
+}
+
+/** What a delete needs once the request has been judged: the checked session and preset, the order the person saw, the
+ *  order that remains and the preset's `#n` in the order seen. */
+export interface PlannedDeletion {
+  readonly session: StaffActingSession;
+  readonly presetId: string;
+  readonly expectedOrder: readonly string[];
+  /** `expectedOrder` without the preset: what the other presets are renumbered by, 1..n-1. */
+  readonly remaining: readonly string[];
+  readonly from: number;
+}
+
+/** Judges a delete before any statement. Reads each member of the request once, and the plan holds copies. */
+export function planDeletion(request: DeletePresetRequest): PlannedDeletion {
+  const { presetId } = request;
+  const orderSeen: unknown = request.expectedOrder;
+  const session = requireActingSession(DELETE_PRESET, request.session);
+  requireWellFormedId(DELETE_PRESET, presetId);
+  const expectedOrder = requireWellFormedOrder(DELETE_PRESET, orderSeen);
+  const from = expectedOrder.indexOf(presetId) + 1;
+  if (from === 0) throw refusedRequest(DELETE_PRESET, "PRESET_NOT_IN_ORDER");
+  return {
+    session,
+    presetId,
+    expectedOrder,
+    remaining: Object.freeze(expectedOrder.filter((id) => id !== presetId)),
+    from,
+  };
+}
+
+/** The audit entry of a delete: the preset, and the `#n` it had in the order the person confirmed. */
+export function deletedEntryOf(
+  presetId: string,
+  from: number,
+): PresetAuditEntry {
+  return { action: "preset-deleted", detail: { presetId, from } };
 }
 
 /** The audit entry of a visibility change: a hide, or a show. */
@@ -581,16 +653,19 @@ export function requireWellFormedId(
   }
 }
 
-function requireWellFormedOrder(order: unknown): readonly string[] {
+function requireWellFormedOrder(
+  operation: StaffPresetOperation,
+  order: unknown,
+): readonly string[] {
   if (!Array.isArray(order)) {
-    throw refusedRequest("move a preset", "ORDER_NOT_WELL_FORMED");
+    throw refusedRequest(operation, "ORDER_NOT_WELL_FORMED");
   }
   if (order.length > STAFF_PRESET_LIST_CEILING) {
-    throw refusedRequest("move a preset", "ORDER_TOO_LONG");
+    throw refusedRequest(operation, "ORDER_TOO_LONG");
   }
   const ids = Array.from<unknown>(order);
   if (!isListOfDistinctPresetIds(ids)) {
-    throw refusedRequest("move a preset", "ORDER_NOT_WELL_FORMED");
+    throw refusedRequest(operation, "ORDER_NOT_WELL_FORMED");
   }
   return Object.freeze(ids);
 }

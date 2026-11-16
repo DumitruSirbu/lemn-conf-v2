@@ -82,7 +82,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return Promise.resolve(world);
   }
 
-  describeStaffPresetStoreContract("NeonStaffPresetStore", newWorld);
+  describeStaffPresetStoreContract("NeonStaffPresetStore", newWorld, {
+    propertyRuns: 4,
+    testTimeoutMs: LIVE_TEST_TIMEOUT_MS,
+  });
 
   // Needs `0032` on the test database: the suite's `beforeAll` applies every pending migration.
   describeReplaceContentContract("NeonStaffPresetStore", newWorld, {

@@ -60,6 +60,7 @@ import {
 import {
   bindWorkingCopyStatement,
   bindingOfStatement,
+  deleteAndClearStatement,
   listLiveStatement,
   loadLiveContentStatement,
   loadLiveImageStatement,
@@ -101,6 +102,11 @@ import {
   LOAD_VIEW_STATEMENT_TEXT,
   RECORD_VIEW_STATEMENT_TEXT,
 } from "./support/sent-kitchen-view-statements.js";
+import {
+  DELETE_NOT_GRANTED_SKIP_REASON,
+  presetsDeleteGrantStateOf,
+} from "./support/presets-delete-grant.js";
+import type { PresetsDeleteGrantState } from "./support/presets-delete-grant.js";
 import {
   TABLE_PRIVILEGES_EVERY_SERVER_KNOWS,
   privilegesHeldOn,
@@ -292,9 +298,9 @@ async function skipUnlessTheViewsTableExists(
 }
 
 const PRESETS = "public.presets";
-/** The table-level grant of ADR 0112 decision 1 as the security review narrowed it: `SELECT`, and no table-level
- *  privilege besides. What the role may update is by column (ADR 0186 decision 2), asserted separately. */
-const PRESETS_TABLE_PRIVILEGES = ["SELECT"];
+/** The table-level grant is `SELECT` (ADR 0112 decision 1), plus `DELETE` once the owner's runbook-only grant is issued
+ *  (ADR 0186 decision 11); `presetsDeleteGrantStateOf` reads which. Column updates are asserted separately. */
+const PRESETS_DELETE_PROBE = `explain delete from ${PRESETS} where id = '${"0".repeat(21)}'`;
 /** The eleven columns the grant names for `INSERT`, written out here and not read from the repository, so a column
  *  added to the table or to the grant is unnoticed until someone names it. Sorted in the test, as `READABLE_COLUMNS`
  *  is, because the catalog's order depends on the collation. */
@@ -419,6 +425,67 @@ async function skipUnlessPresetsHaveContentColumns(
     !(await presetsHaveContentColumns()),
     `${PRESETS}.${PRESETS_CONTENT_REVISION} does not exist yet on this database (migration 0032)`,
   );
+}
+
+/** Which of the two states the role's table privileges on `presets` are in. Throws, naming them, for any other set. */
+async function presetsDeleteGrantStateNow(): Promise<PresetsDeleteGrantState> {
+  const sql = neon(readDatabaseUrl());
+  const known = await tablePrivilegesTheServerKnows(sql);
+  expect(known).toEqual(
+    expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+  );
+  return presetsDeleteGrantStateOf(await privilegesHeldOn(sql, PRESETS, known));
+}
+
+/**
+ * The catalog and the server must agree: `explain delete` plans where the catalog says the role may delete and is refused
+ * with 42501 where it says it may not. `explain` never runs, so no row is touched.
+ */
+async function expectTheServerToAgreeWithTheCatalogOnDeletingPresets(
+  state: PresetsDeleteGrantState,
+): Promise<void> {
+  const failure = await failureOf(PRESETS_DELETE_PROBE);
+  if (state === "granted") {
+    expect(
+      failure,
+      "the catalog says the role may delete from presets, and the server refused to plan a delete",
+    ).toBeUndefined();
+    return;
+  }
+  expect(
+    failure,
+    "the catalog says the role may not delete from presets, and the server planned a delete",
+  ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+}
+
+/** Skips, with the reason the runbook's section names, while `DELETE` on `presets` is not granted. Never a failure. */
+async function skipUnlessDeleteOnPresetsIsGranted(
+  context: TestContext,
+): Promise<void> {
+  await skipUnlessPresetsHaveSortPosition(context);
+  context.skip(
+    (await presetsDeleteGrantStateNow()) === "not-granted",
+    DELETE_NOT_GRANTED_SKIP_REASON,
+  );
+}
+
+/** The staff preset store's delete, built by the function the store sends it from, for two presets. */
+function deleteStatementUnderProbe(): RecordedStatement {
+  const presetId = "0".repeat(21);
+  const ids = [presetId, "1".repeat(21)];
+  return deleteAndClearStatement(recordedStatement, {
+    session: {
+      sessionTokenHash: "a".repeat(64),
+      idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+    },
+    presetId,
+    expectedOrder: ids,
+    remaining: ids.slice(1),
+    audit: {
+      eventId: "2".repeat(21),
+      entry: { action: "preset-deleted", detail: { presetId, from: 1 } },
+    },
+  });
 }
 
 /** One of the repository's statements, planned and never run, with values of the shape it sends. */
@@ -592,6 +659,22 @@ function explainOfThePresetStatement(
   return neon(readDatabaseUrl()).query(`explain ${statement.numberedText}`, [
     ...statement.values,
   ]);
+}
+
+/** What the server answered a repository statement's plan with: the failure it raised, or `undefined` when it planned. */
+function failureOfPlanning(statement: RecordedStatement): Promise<unknown> {
+  return explainOfThePresetStatement(statement).then(
+    () => undefined,
+    (failure: unknown) => failure,
+  );
+}
+
+/** Whether the database reached holds the table. A read of the catalog; it sends nothing to the table. */
+async function tableExists(tableName: string): Promise<boolean> {
+  const [probe] = (await neon(readDatabaseUrl())`
+    select to_regclass(${tableName}::text) is not null as exists
+  `) as { exists: boolean }[];
+  return probe?.exists === true;
 }
 
 /** What the server answered a statement with, as the failure it raised or `undefined` when it raised none. */
@@ -1375,7 +1458,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // The column `UPDATE` set is asserted exactly: none before `0031`, `status` and `sort_position` after (M13, ADR 0186
   // decision 2), and the arm that probes each column is the next test.
   guardedTest(
-    "effectively holds select on public.presets, insert on exactly eleven named columns and not on created_at or status, update on exactly the columns the applied migrations grant, nothing through PUBLIC, and has a delete refused, once it exists",
+    "effectively holds select on public.presets, insert on exactly eleven named columns and not on created_at or status, update on exactly the columns the applied migrations grant, nothing through PUBLIC, and has a delete planned only where the owner has granted it, once it exists",
     async (context) => {
       await skipUnlessThePresetsTableExists(context);
       const sql = neon(readDatabaseUrl());
@@ -1386,8 +1469,8 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       expect(known).toEqual(
         expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
       );
-      expect(await privilegesHeldOn(sql, PRESETS, known)).toEqual(
-        PRESETS_TABLE_PRIVILEGES,
+      const deleteGrantState = presetsDeleteGrantStateOf(
+        await privilegesHeldOn(sql, PRESETS, known),
       );
       const columns = await columnsOf(sql, PRESETS);
       expect([...columns].sort()).toEqual(
@@ -1417,9 +1500,58 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       expect(await grantsToPublicOn(sql, PRESETS)).toBe(0);
       expect(await columnsGrantedToPublic(sql, PRESETS)).toEqual([]);
 
-      expect(await failureOf(`explain delete from ${PRESETS}`)).toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-      });
+      await expectTheServerToAgreeWithTheCatalogOnDeletingPresets(
+        deleteGrantState,
+      );
+    },
+  );
+
+  // `DELETE` on `presets` is the owner's runbook-only grant ("Granting DELETE on presets"), so the state is read from the
+  // catalog: exactly `SELECT` (not granted) or exactly `DELETE, SELECT` (granted). In both: no `TRUNCATE`, no grant
+  // option, nothing through `PUBLIC`, `DELETE` on `preset_working_copies` refused, and the server agreeing with the
+  // catalog. Without the grant the store's delete statement is refused with 42501, which is how the store fails closed.
+  guardedTest(
+    "holds exactly select on public.presets or exactly delete and select, never truncate, and has the server agree with the catalog about a delete, once it exists",
+    async (context) => {
+      await skipUnlessThePresetsTableExists(context);
+      const sql = neon(readDatabaseUrl());
+      const known = await tablePrivilegesTheServerKnows(sql);
+      const state = await presetsDeleteGrantStateNow();
+
+      expect(await privilegesHeldOn(sql, PRESETS, ["TRUNCATE"])).toEqual([]);
+      await expectNothingHeldWithGrantOption(sql, PRESETS, known);
+      expect(await grantsToPublicOn(sql, PRESETS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PRESETS)).toEqual([]);
+      await expectTheServerToAgreeWithTheCatalogOnDeletingPresets(state);
+      if (state === "not-granted" && (await presetsHaveSortPosition())) {
+        expect(
+          await failureOfPlanning(deleteStatementUnderProbe()),
+          "without the grant the store's delete statement must be refused, so the store fails closed",
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
+      if (await tableExists(PRESET_WORKING_COPIES)) {
+        expect(
+          await privilegesHeldOn(sql, PRESET_WORKING_COPIES, ["DELETE"]),
+        ).toEqual([]);
+        expect(
+          await failureOf(
+            `explain delete from ${PRESET_WORKING_COPIES} where design_id = '${A_PROBE_ID}'`,
+          ),
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
+    },
+  );
+
+  // The batch arm: where the grant is issued, the delete statement is planned as the role, so a privilege it needs and
+  // the role lacks fails here and not at the first delete. The runbook quotes it as run, not skipped.
+  guardedTest(
+    "can have the staff preset store's delete of a preset with its audit row planned, once DELETE on presets is granted",
+    async (context) => {
+      await skipUnlessDeleteOnPresetsIsGranted(context);
+
+      await expect(
+        explainOfThePresetStatement(deleteStatementUnderProbe()),
+      ).resolves.toBeDefined();
     },
   );
 
@@ -1428,17 +1560,15 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // stays true after `0032` widens the set (the next test probes `0032`'s columns). This replaces the old negative control, `explain update presets set
   // status = 'hidden'` refused, which stopped being true when hiding became the staff screen's. It skips only while the
   // column is absent, so it is red on a database that has `0031` but not the grant. `explain` plans a statement and
-  // never runs it, and a refusal with 42501 shows it checks privileges at all. `DELETE` and `TRUNCATE` are shown absent
-  // from the catalog: no statement that would empty the table is ever sent.
+  // never runs it, and a refusal with 42501 shows it checks privileges at all. `TRUNCATE` is shown absent from the
+  // catalog: no statement that would empty the table is ever sent. `DELETE` is the two tests above's, in both states.
   guardedTest(
     "may update status and sort_position on public.presets and no other column, and may not insert either, once 0031 is applied",
     async (context) => {
       await skipUnlessPresetsHaveSortPosition(context);
       const sql = neon(readDatabaseUrl());
 
-      expect(
-        await privilegesHeldOn(sql, PRESETS, ["DELETE", "TRUNCATE"]),
-      ).toEqual([]);
+      expect(await privilegesHeldOn(sql, PRESETS, ["TRUNCATE"])).toEqual([]);
       for (const column of PRESETS_UPDATABLE_COLUMNS_AFTER_0031) {
         await expect(
           sql.query(`explain update ${PRESETS} set ${column} = ${column}`),
@@ -1463,17 +1593,14 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           `an insert naming ${column} must be refused`,
         ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
       }
-      expect(await failureOf(`explain delete from ${PRESETS}`)).toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-      });
     },
   );
 
   // What the grants of `0032` let the application do to a preset, and what they never do (ADR 0186 decisions 2 and 7). The exact `UPDATE` and `INSERT` sets are the first test's; this probes each column. It skips only while a
   // column of `0032` is absent (F8), so it is red on a database that has `0032` but not the grants. Positive: the seven
   // content columns are updatable and `finish` is insertable. Negative, each refused with 42501: no room column, `id` or
-  // `created_at` is updatable, a preset's revision is never inserted (it is born at 1), and nothing is deleted. `explain`
-  // plans a statement and never runs it.
+  // `created_at` is updatable, and a preset's revision is never inserted (it is born at 1). `explain` plans a statement
+  // and never runs it. `DELETE` is the two-state arm's, and is true here with the owner's grant issued and without it.
   guardedTest(
     "may update the content columns and the revision on public.presets and no other column, and may insert finish but not content_revision, once 0032 is applied",
     async (context) => {
@@ -1506,9 +1633,6 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         ),
         "an insert naming content_revision must be refused",
       ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
-      expect(await failureOf(`explain delete from ${PRESETS}`)).toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-      });
     },
   );
 

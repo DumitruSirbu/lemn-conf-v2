@@ -1,18 +1,22 @@
 import { fc } from "@fast-check/vitest";
+import { readPresetAuditEntry } from "@lemnaria/configurator-domain";
 import { describe, expect, it } from "vitest";
 
 import { MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS } from "../src/staff-audit-store.js";
 import {
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
+  deletedEntryOf,
   editedEntryOf,
   judgeVisibilityRequest,
   orderAfterMove,
+  planDeletion,
   planMove,
   planReplacement,
   visibilityEntryOf,
 } from "../src/staff-preset-store.js";
 import type {
+  DeletePresetRequest,
   MovePresetRequest,
   ReplacePresetContentRequest,
 } from "../src/staff-preset-store.js";
@@ -215,6 +219,173 @@ describe("planMove", () => {
     expect(
       refusalOf(() => planMove(aMove({ session: session as never }))),
     ).toBe("SESSION_NOT_WELL_FORMED");
+  });
+});
+
+function aDeletion(
+  overrides: Partial<DeletePresetRequest> = {},
+): DeletePresetRequest {
+  return {
+    session: SESSION,
+    presetId: idOf(3),
+    expectedOrder: ORDER,
+    ...overrides,
+  };
+}
+
+describe("planDeletion", () => {
+  it("names the order that remains and the place the preset had in the order seen", () => {
+    expect(planDeletion(aDeletion())).toMatchObject({
+      presetId: idOf(3),
+      from: 3,
+      expectedOrder: ORDER,
+      remaining: [idOf(1), idOf(2), idOf(4)],
+    });
+  });
+
+  it("plans an empty order that remains for the only preset", () => {
+    expect(
+      planDeletion(aDeletion({ presetId: idOf(1), expectedOrder: [idOf(1)] })),
+    ).toMatchObject({ from: 1, remaining: [] });
+  });
+
+  it("holds copies: a later write to the caller's order or session changes nothing it planned", () => {
+    const expectedOrder = [...ORDER];
+    const session = {
+      sessionTokenHash: SESSION.sessionTokenHash,
+      idleLifetimeSeconds: { ...SESSION.idleLifetimeSeconds },
+    };
+
+    const plan = planDeletion(aDeletion({ expectedOrder, session }));
+    expectedOrder.reverse();
+    session.idleLifetimeSeconds.operator = 1;
+
+    expect(plan.expectedOrder).toEqual(ORDER);
+    expect(plan.remaining).toEqual([idOf(1), idOf(2), idOf(4)]);
+    expect(plan.session.idleLifetimeSeconds.operator).toBe(43_200);
+  });
+
+  it("reads the order once, so a getter cannot answer differently after the check", () => {
+    let orderReads = 0;
+    const request = {
+      ...aDeletion(),
+      get expectedOrder() {
+        orderReads += 1;
+        return orderReads === 1 ? ORDER : [idOf(9)];
+      },
+    };
+
+    const plan = planDeletion(request);
+
+    expect(plan.expectedOrder).toEqual(ORDER);
+    expect(orderReads).toBe(1);
+  });
+
+  it.each([
+    [
+      "a preset that is not in the order",
+      { presetId: idOf(9) },
+      "PRESET_NOT_IN_ORDER",
+    ],
+    ["an empty order", { expectedOrder: [] }, "PRESET_NOT_IN_ORDER"],
+    [
+      "an id twice",
+      { expectedOrder: [...ORDER, idOf(1)] },
+      "ORDER_NOT_WELL_FORMED",
+    ],
+    [
+      "a malformed id in the order",
+      { expectedOrder: [...ORDER, "short"] },
+      "ORDER_NOT_WELL_FORMED",
+    ],
+    [
+      "an order that is not a list",
+      { expectedOrder: "abc" as unknown as string[] },
+      "ORDER_NOT_WELL_FORMED",
+    ],
+    ["a malformed preset id", { presetId: "x" }, "PRESET_ID_NOT_WELL_FORMED"],
+  ])("refuses %s", (_name, overrides, refusal) => {
+    expect(refusalOf(() => planDeletion(aDeletion(overrides)))).toBe(refusal);
+  });
+
+  it("names the operation it was refused for, so a refused delete is not reported as a refused move", () => {
+    try {
+      planDeletion(aDeletion({ presetId: idOf(9) }));
+    } catch (failure) {
+      expect(failure).toMatchObject({ operation: "delete a preset" });
+      return;
+    }
+    throw new Error("expected the request to be refused");
+  });
+
+  it("refuses an order one longer than the ceiling, and accepts one of exactly the ceiling", () => {
+    const ids = Array.from({ length: STAFF_PRESET_LIST_CEILING + 1 }, (_n, i) =>
+      idOf(i),
+    );
+
+    expect(
+      refusalOf(() =>
+        planDeletion(aDeletion({ presetId: ids[0] ?? "", expectedOrder: ids })),
+      ),
+    ).toBe("ORDER_TOO_LONG");
+    expect(
+      planDeletion(
+        aDeletion({ presetId: ids[0] ?? "", expectedOrder: ids.slice(0, -1) }),
+      ).remaining,
+    ).toHaveLength(STAFF_PRESET_LIST_CEILING - 1);
+  });
+
+  it("refuses a session that is not well formed", () => {
+    expect(
+      refusalOf(() =>
+        planDeletion(
+          aDeletion({ session: { ...SESSION, sessionTokenHash: "nope" } }),
+        ),
+      ),
+    ).toBe("SESSION_NOT_WELL_FORMED");
+  });
+
+  it("leaves the order that remains as the order seen without the preset, for any order and any member", () => {
+    const anyDeletion = fc
+      .integer({ min: 1, max: STAFF_PRESET_LIST_CEILING })
+      .chain((size) =>
+        fc.record({
+          size: fc.constant(size),
+          targetIndex: fc.integer({ min: 0, max: size - 1 }),
+        }),
+      );
+
+    fc.assert(
+      fc.property(anyDeletion, ({ size, targetIndex }) => {
+        const order = Array.from({ length: size }, (_n, index) => idOf(index));
+        const presetId = order[targetIndex] ?? "";
+
+        const plan = planDeletion(
+          aDeletion({ presetId, expectedOrder: order }),
+        );
+
+        expect(plan.from).toBe(targetIndex + 1);
+        expect(plan.remaining).toEqual([
+          ...order.slice(0, targetIndex),
+          ...order.slice(targetIndex + 1),
+        ]);
+      }),
+    );
+  });
+});
+
+describe("deletedEntryOf", () => {
+  it("names the preset and the place it had, as an entry the domain reads back", () => {
+    const entry = deletedEntryOf(idOf(3), 3);
+
+    expect(entry).toEqual({
+      action: "preset-deleted",
+      detail: { presetId: idOf(3), from: 3 },
+    });
+    expect(readPresetAuditEntry(entry.action, entry.detail)).toEqual({
+      ok: true,
+      entry,
+    });
   });
 });
 

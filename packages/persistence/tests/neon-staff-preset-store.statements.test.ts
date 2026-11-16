@@ -163,7 +163,27 @@ const STATEMENT_CALLS: Readonly<Record<string, () => SentQuery>> = {
       nextOrder: ORDER,
       eventId: EVENT_ID,
     }),
+  deleteAndClearStatement: () =>
+    statementModule.deleteAndClearStatement(recordingTag, {
+      session: SESSION,
+      presetId: idOf(2),
+      expectedOrder: ORDER,
+      remaining: [idOf(1), idOf(3)],
+      audit: {
+        eventId: EVENT_ID,
+        entry: {
+          action: "preset-deleted",
+          detail: { presetId: idOf(2), from: 2 },
+        },
+      },
+    }),
 };
+
+/** The statements that remove a row, or rewrite a document: each has its own describe block for what it writes. */
+const STATEMENTS_WITH_THEIR_OWN_WRITE_RULES = [
+  "replaceContentStatement",
+  "deleteAndClearStatement",
+];
 
 const DESIGN_ID = "D".repeat(21);
 
@@ -289,7 +309,7 @@ describe("the statement module", () => {
 
   it.each(
     Object.keys(STATEMENT_CALLS).filter(
-      (name) => name !== "replaceContentStatement",
+      (name) => !STATEMENTS_WITH_THEIR_OWN_WRITE_RULES.includes(name),
     ),
   )(
     "has %s write only status and sort_position, and only into the audit table beside them",
@@ -317,6 +337,7 @@ describe("the statement module", () => {
       "setVisibilityStatement",
       "moveShiftStatement",
       "replaceContentStatement",
+      "deleteAndClearStatement",
     ]) {
       const text = normalised(STATEMENT_CALLS[name]?.().text ?? "");
 
@@ -364,6 +385,7 @@ describe("the statement module", () => {
       "moveShiftStatement",
       "moveSettleStatement",
       "replaceContentStatement",
+      "deleteAndClearStatement",
     ]) {
       expect(livenessPredicateOf(STATEMENT_CALLS[name]?.().text ?? "")).toBe(
         liveness,
@@ -376,6 +398,7 @@ describe("the statement module", () => {
       "setVisibilityStatement",
       "moveShiftStatement",
       "replaceContentStatement",
+      "deleteAndClearStatement",
     ]) {
       const { text, values } = STATEMENT_CALLS[name]?.() ?? {
         text: "",
@@ -394,6 +417,7 @@ describe("the statement module", () => {
       "moveShiftStatement",
       "moveSettleStatement",
       "replaceContentStatement",
+      "deleteAndClearStatement",
     ]) {
       const text = normalised(STATEMENT_CALLS[name]?.().text ?? "");
 
@@ -1021,6 +1045,346 @@ describe("a move", () => {
 
     expect(entry).toMatchObject({ ok: true });
     expect(entry).toMatchObject({ entry: { action: "preset-moved" } });
+  });
+});
+
+describe("the delete statement", () => {
+  const text = () =>
+    normalised(STATEMENT_CALLS["deleteAndClearStatement"]?.().text ?? "");
+  const DELETE_CLAUSE = `delete from presets using verdict v where id = ? and ${PRESET_IS_LIVE_SQL} and v.is_current and exists (select 1 from actor) returning id`;
+  const CLEAR_CLAUSE = `update presets set sort_position = null from verdict v where id = any(?::text[]) and ${PRESET_IS_LIVE_SQL} and v.is_current and exists (select 1 from actor) returning id`;
+
+  it("removes one row, named by id and held to the live predicate, and only on a match of the order and for a live session", () => {
+    expect(text().match(/delete from/g)).toHaveLength(1);
+    expect(text()).toContain(DELETE_CLAUSE);
+  });
+
+  it("names the one preset as a bound value in the delete and again in the presence test, and never builds the id into the text", () => {
+    const { values } = STATEMENT_CALLS["deleteAndClearStatement"]?.() ?? {
+      values: [],
+    };
+
+    expect(values.filter((value) => value === idOf(2))).toHaveLength(2);
+    expect(text()).not.toContain(idOf(2).toLowerCase());
+  });
+
+  it("deletes from presets alone: no other table, no truncate, drop, alter or grant", () => {
+    expect(
+      [...text().matchAll(/delete from ([a-z_]+)/g)].map((m) => m[1]),
+    ).toEqual(["presets"]);
+    expect(text()).not.toMatch(/\b(truncate|drop|alter|grant)\b/);
+    expect(text()).not.toContain("preset_working_copies");
+  });
+
+  it("clears the position of the remaining listed presets and writes no other column, in one update", () => {
+    expect(text().match(/update presets/g)).toHaveLength(1);
+    expect(text()).toContain(CLEAR_CLAUSE);
+    expect([...text().matchAll(/ set ([a-z_]+) = /g)].map((m) => m[1])).toEqual(
+      ["sort_position"],
+    );
+  });
+
+  it("names the live predicate in the order it reads, the delete, the clear and the presence test", () => {
+    expect(text().split(PRESET_IS_LIVE_SQL)).toHaveLength(5);
+  });
+
+  it("compares the live order of PRESET_ORDER_SQL with the order the person saw, in SQL, before it writes", () => {
+    expect(text()).toContain(`array_agg(id order by ${PRESET_ORDER_SQL})`);
+    expect(text()).toContain(
+      "select l.ids = ?::text[] as is_current from live_order l",
+    );
+  });
+
+  it("writes the audit row only when a row was removed, and takes its actor from the live session", () => {
+    expect(
+      [...text().matchAll(/insert into ([a-z_]+)/g)].map((match) => match[1]),
+    ).toEqual(["staff_audit_events"]);
+    expect(text()).toContain("where exists (select 1 from removed)");
+    expect(text()).toContain("select ?::text, a.account_id,");
+  });
+
+  it("answers the order's verdict, the presence as of its start, and the three counts", () => {
+    expect(text()).toContain("select v.is_current,");
+    expect(text()).toContain(
+      `exists (select 1 from presets where id = ? and ${PRESET_IS_LIVE_SQL}) as is_present`,
+    );
+    for (const count of ["removed", "cleared", "inserted"]) {
+      expect(text()).toContain(
+        `(select count(*) from ${count})::int as ${count === "removed" ? "deleted" : count === "inserted" ? "audited" : "cleared"}_count`,
+      );
+    }
+  });
+
+  it("raises 22012 with no live session, wherever the preset is and whatever the order", () => {
+    expect(text()).toContain(
+      "1 / (case when exists (select 1 from actor) then 1 else 0 end) as session_live",
+    );
+  });
+
+  it("ends with the count check: one removed, the remaining cleared and one audited when the order matched, and none of the three when it did not [sec F2]", () => {
+    expect(text()).toContain(
+      "1 / (case when (select count(*) from removed) = (case when v.is_current then 1 else 0 end) " +
+        "and (select count(*) from cleared) = (case when v.is_current then cardinality(?::text[]) else 0 end) " +
+        "and (select count(*) from inserted) = (case when v.is_current then 1 else 0 end) then 1 else 0 end) as audited",
+    );
+  });
+
+  it("sends the order seen, the order that remains and the same detail the audit entry reads back", () => {
+    const { values } = STATEMENT_CALLS["deleteAndClearStatement"]?.() ?? {
+      values: [],
+    };
+
+    expect(values).toContainEqual(ORDER);
+    expect(values).toContainEqual([idOf(1), idOf(3)]);
+    expect(values).toContain(EVENT_ID);
+    expect(values).toContain("preset-deleted");
+    expect(values).toContain(JSON.stringify({ presetId: idOf(2), from: 2 }));
+  });
+});
+
+describe("a delete", () => {
+  const REMAINING = [idOf(1), idOf(3)];
+  const LOCK_ROWS = [{ id: idOf(1) }];
+
+  function replies(
+    overrides: {
+      compare?: Record<string, unknown>;
+      settled?: number;
+    } = {},
+  ) {
+    return [
+      LOCK_ROWS,
+      [
+        {
+          is_current: true,
+          is_present: true,
+          deleted_count: 1,
+          cleared_count: 2,
+          audited_count: 1,
+          session_live: 1,
+          audited: 1,
+          ...overrides.compare,
+        },
+      ],
+      [{ settled_count: overrides.settled ?? 2, settled_all: 1 }],
+    ];
+  }
+
+  const NOTHING_WRITTEN = {
+    deleted_count: 0,
+    cleared_count: 0,
+    audited_count: 0,
+  };
+
+  const aDeleteOfTheSecond = () =>
+    newStore().deletePreset({
+      session: SESSION,
+      presetId: idOf(2),
+      expectedOrder: ORDER,
+    });
+
+  async function deleteSecond(reply: unknown[] = replies()) {
+    answerTransactionWith(reply);
+    const result = await aDeleteOfTheSecond();
+    return { result, batch: onlyBatch() };
+  }
+
+  it("is one transaction of the lock, the delete and the settle, in that order, in READ COMMITTED", async () => {
+    const { batch } = await deleteSecond();
+
+    expect(batch.statements).toHaveLength(3);
+    expect(batch.options).toEqual({ isolationLevel: "ReadCommitted" });
+    const [lock, deletion, settle] = batch.statements.map(({ text }) =>
+      normalised(text),
+    );
+    expect(lock).toBe(
+      "select id from presets where status in ('published','hidden') order by id for update",
+    );
+    expect(deletion).toContain("delete from presets using verdict v");
+    expect(settle).toContain(
+      "update presets set sort_position = array_position",
+    );
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it("sends the order seen and the order that remains to the delete, the same order that remains and the same event id to the settle", async () => {
+    const { batch } = await deleteSecond();
+
+    const [, deletion, settle] = batch.statements;
+    expect(deletion?.values).toContain(EVENT_ID);
+    expect(deletion?.values).toContainEqual(ORDER);
+    expect(deletion?.values).toContainEqual(REMAINING);
+    expect(deletion?.values).toContain(
+      JSON.stringify({ presetId: idOf(2), from: 2 }),
+    );
+    expect(settle?.values).toContain(EVENT_ID);
+    expect(settle?.values).toContainEqual(REMAINING);
+  });
+
+  it("answers deleted with the order that remains when the preset was removed, the others cleared and placed, and one row audited", async () => {
+    const { result } = await deleteSecond();
+
+    expect(result).toEqual({ kind: "deleted", order: REMAINING });
+  });
+
+  it("answers deleted for the only preset, with nothing to clear or place", async () => {
+    answerTransactionWith(
+      replies({ compare: { cleared_count: 0 }, settled: 0 }),
+    );
+
+    const result = await newStore().deletePreset({
+      session: SESSION,
+      presetId: idOf(1),
+      expectedOrder: [idOf(1)],
+    });
+
+    expect(result).toEqual({ kind: "deleted", order: [] });
+    const [, deletion, settle] = onlyBatch().statements;
+    expect(deletion?.values).toContainEqual([]);
+    expect(settle?.values).toContainEqual([]);
+  });
+
+  it("answers preset-not-found when the preset is not there, and nothing was written", async () => {
+    const { result } = await deleteSecond(
+      replies({
+        compare: { is_current: false, is_present: false, ...NOTHING_WRITTEN },
+        settled: 0,
+      }),
+    );
+
+    expect(result).toEqual({ kind: "preset-not-found" });
+  });
+
+  it("answers order-changed when the preset is there and the compare found another order, and nothing was written", async () => {
+    const { result } = await deleteSecond(
+      replies({
+        compare: { is_current: false, ...NOTHING_WRITTEN },
+        settled: 0,
+      }),
+    );
+
+    expect(result).toEqual({ kind: "order-changed" });
+  });
+
+  it("answers preset-not-found, and not order-changed, when the preset is not there and the order is also stale", async () => {
+    const { result } = await deleteSecond(
+      replies({
+        compare: { is_present: false, is_current: false, ...NOTHING_WRITTEN },
+        settled: 0,
+      }),
+    );
+
+    expect(result.kind).toBe("preset-not-found");
+  });
+
+  it.each([
+    [
+      "a row removed with the order not matching",
+      { compare: { is_current: false }, settled: 0 },
+    ],
+    ["a row removed with no audit row", { compare: { audited_count: 0 } }],
+    ["two rows removed", { compare: { deleted_count: 2 } }],
+    ["fewer presets cleared than remain", { compare: { cleared_count: 1 } }],
+    ["fewer presets placed than remain", { settled: 1 }],
+    [
+      "something cleared where the order did not match",
+      {
+        compare: { is_current: false, deleted_count: 0, audited_count: 0 },
+        settled: 0,
+      },
+    ],
+    [
+      "a placement where nothing was removed",
+      { compare: { is_current: false, ...NOTHING_WRITTEN }, settled: 2 },
+    ],
+    [
+      "nothing removed although the preset is there and the order matched",
+      { compare: { ...NOTHING_WRITTEN }, settled: 0 },
+    ],
+    ["a flag that is not a boolean", { compare: { is_current: 1 } }],
+    ["a count that is not a number", { compare: { deleted_count: "1" } }],
+  ])("refuses %s as an unexpected answer", async (_name, overrides) => {
+    answerTransactionWith(replies(overrides));
+
+    const failure = await failureOf(aDeleteOfTheSecond);
+
+    expect(failure.failure).toBe("unexpected-answer");
+  });
+
+  it("refuses a reply of the wrong length as an unexpected answer", async () => {
+    answerTransactionWith(replies().slice(0, 2));
+
+    expect((await failureOf(aDeleteOfTheSecond)).failure).toBe(
+      "unexpected-answer",
+    );
+  });
+
+  it("is never retried after a transient failure: one transaction is sent and the failure is raised", async () => {
+    failQueryWith(TRANSIENT_FAILURE());
+
+    const failure = await failureOf(aDeleteOfTheSecond);
+
+    expect(failure.failure).toBe("database");
+    expect(queryDriver.transactions).toHaveLength(1);
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it.each([
+    ["22012", "not-recorded"],
+    ["42501", "unavailable"],
+    ["42P01", "unavailable"],
+    ["23505", "database"],
+  ])(
+    "reads SQLSTATE %s as %s, with none of the driver's text, and still sends one transaction",
+    async (code, kind) => {
+      failQueryWith(aDriverError(code));
+
+      const failure = await failureOf(aDeleteOfTheSecond);
+
+      expect(failure.failure).toBe(kind);
+      expect(failure.message).not.toContain(SECRET);
+      expect(markersFoundOn(failure)).toEqual([]);
+      expect(queryDriver.transactions).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["a preset that is not in the order", { presetId: idOf(9) }],
+    ["a malformed preset id", { presetId: "x" }],
+    [
+      "an order that is not well formed",
+      { expectedOrder: [...ORDER, "short"] },
+    ],
+    [
+      "a session that is not well formed",
+      { session: { ...SESSION, sessionTokenHash: "nope" } },
+    ],
+  ])("sends nothing for %s", async (_name, change) => {
+    await failureOf(() =>
+      newStore().deletePreset({
+        session: SESSION,
+        presetId: idOf(2),
+        expectedOrder: ORDER,
+        ...change,
+      }),
+    );
+
+    expect(queryDriver.transactions).toHaveLength(0);
+    expect(queryDriver.statements).toHaveLength(0);
+  });
+
+  it("writes an audit entry the domain reads back", async () => {
+    const { batch } = await deleteSecond();
+
+    const entry = auditEntryOf(batch.statements[1]);
+
+    expect(entry).toMatchObject({ ok: true });
+    expect(entry).toMatchObject({
+      entry: {
+        action: "preset-deleted",
+        detail: { presetId: idOf(2), from: 2 },
+      },
+    });
   });
 });
 

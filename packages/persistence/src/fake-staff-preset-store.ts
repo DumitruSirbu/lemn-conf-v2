@@ -18,13 +18,17 @@ import type { SessionStore } from "./session-store.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 import {
   BIND_WORKING_COPY,
+  DELETE_PRESET,
+  MOVE_PRESET,
   REPLACE_PRESET_CONTENT,
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
   bindWorkingCopyResultOf,
+  deletedEntryOf,
   editedEntryOf,
   judgeBindingRequest,
   judgeVisibilityRequest,
+  planDeletion,
   planMove,
   planReplacement,
   visibilityEntryOf,
@@ -32,10 +36,11 @@ import {
 import type {
   BindWorkingCopyRequest,
   BindWorkingCopyResult,
+  DeletePresetRequest,
+  DeletePresetResult,
   LivePresetContentLookup,
   MovePresetRequest,
   MovePresetResult,
-  PlannedMove,
   PlannedReplacement,
   ReplacePresetContentRequest,
   ReplacePresetContentResult,
@@ -103,7 +108,8 @@ export interface FakeStaffPresetStoreOptions {
  * In-memory `StaffPresetStore` with `NeonStaffPresetStore`'s contract: the actor is the account of the live session, a
  * call with no live session writes nothing and throws `not-recorded`, every live preset (published or hidden) is read
  * in `PRESET_ORDER_SQL`'s order, a change that changes nothing writes no audit row, a move compares the live order with
- * the one the caller saw before it writes, and the audit row is committed only together with the change.
+ * the one the caller saw before it writes, and the audit row is committed only together with the change. A delete decides
+ * as a move does and keeps every binding.
  *
  * The decision after the session lookup is synchronous, so two concurrent moves from the same order give one `moved`
  * and one `order-changed`, as the lock does in the database. It cannot stand for the database's text collation (ties on
@@ -153,7 +159,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     this.rows.set(preset.id, copyOf(preset));
   }
 
-  /** Removes a row the way the owner's console would: the store has no delete yet, and a binding outlives its preset. */
+  /** The owner's console delete: no audit row, no renumber, and a binding outlives its preset. */
   unplant(presetId: string): void {
     this.rows.delete(presetId);
   }
@@ -210,10 +216,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
 
   async moveTo(request: MovePresetRequest): Promise<MovePresetResult> {
     const plan = planMove(request);
-    const actorAccountId = await this.liveActorOf(
-      "move a preset",
-      plan.session,
-    );
+    const actorAccountId = await this.liveActorOf(MOVE_PRESET, plan.session);
     const liveOrder = this.liveInListingOrder().map(({ id }) => id);
     if (!isSameOrder(liveOrder, plan.expectedOrder)) {
       return { kind: "order-changed" };
@@ -221,16 +224,40 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     if (isSameOrder(plan.expectedOrder, plan.nextOrder)) {
       return { kind: "unchanged" };
     }
-    this.commit("move a preset", actorAccountId, {
+    this.commit(MOVE_PRESET, actorAccountId, {
       entry: {
         action: "preset-moved",
         detail: { presetId: plan.presetId, from: plan.from, to: plan.to },
       },
       apply: () => {
-        this.renumber(plan);
+        this.replaceRows(
+          renumberedRows(this.rows, plan.nextOrder, MOVE_PRESET),
+        );
       },
     });
     return { kind: "moved", order: plan.nextOrder };
+  }
+
+  /** The session first, then the preset, then the order; the removal, renumber and audit row together. Bindings stay. */
+  async deletePreset(
+    request: DeletePresetRequest,
+  ): Promise<DeletePresetResult> {
+    const plan = planDeletion(request);
+    const actorAccountId = await this.liveActorOf(DELETE_PRESET, plan.session);
+    if (!this.rows.has(plan.presetId)) return { kind: "preset-not-found" };
+    const liveOrder = this.liveInListingOrder().map(({ id }) => id);
+    if (!isSameOrder(liveOrder, plan.expectedOrder)) {
+      return { kind: "order-changed" };
+    }
+    this.commit(DELETE_PRESET, actorAccountId, {
+      entry: deletedEntryOf(plan.presetId, plan.from),
+      apply: () => {
+        const others = new Map(this.rows);
+        others.delete(plan.presetId);
+        this.replaceRows(renumberedRows(others, plan.remaining, DELETE_PRESET));
+      },
+    });
+    return { kind: "deleted", order: plan.remaining };
   }
 
   async replaceContent(
@@ -336,25 +363,11 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     });
   }
 
-  /** Two passes over a copy of the rows, kept only if the second never meets a position another row holds. */
-  private renumber({ nextOrder }: PlannedMove): void {
-    const renumbered = new Map(this.rows);
-    for (const id of nextOrder) {
-      const held = renumbered.get(id);
-      if (held !== undefined) {
-        renumbered.set(id, { ...held, sortPosition: null });
-      }
-    }
-    nextOrder.forEach((id, index) => {
-      const held = renumbered.get(id);
-      if (held === undefined) return;
-      if (isPositionHeld(renumbered, id, index + 1)) {
-        throw new StaffPresetStoreError("move a preset", "database");
-      }
-      renumbered.set(id, { ...held, sortPosition: index + 1 });
-    });
+  /** The rows after the change, all or nothing: they replace what is held only once the change has been built. */
+  private replaceRows(rows: ReadonlyMap<string, HeldStaffPresetRow>): void {
+    const next = new Map(rows);
     this.rows.clear();
-    for (const [id, held] of renumbered) this.rows.set(id, held);
+    for (const [id, held] of next) this.rows.set(id, held);
   }
 
   private async liveActorOf(
@@ -392,6 +405,34 @@ export class FakeStaffPresetStore implements StaffPresetStore {
   private liveInListingOrder(): HeldStaffPreset[] {
     return [...this.rows.values()].sort(byListingOrder);
   }
+}
+
+/**
+ * Two passes over a copy of the rows, as the statements do: the listed presets' positions are set to null, then written
+ * 1..n. The copy is kept only if the second pass never meets a position another row holds, which throws `database` and
+ * writes nothing, as 23505 does.
+ */
+function renumberedRows(
+  rows: ReadonlyMap<string, HeldStaffPresetRow>,
+  order: readonly string[],
+  operation: StaffPresetOperation,
+): Map<string, HeldStaffPresetRow> {
+  const renumbered = new Map(rows);
+  for (const id of order) {
+    const held = renumbered.get(id);
+    if (held !== undefined) {
+      renumbered.set(id, { ...held, sortPosition: null });
+    }
+  }
+  order.forEach((id, index) => {
+    const held = renumbered.get(id);
+    if (held === undefined) return;
+    if (isPositionHeld(renumbered, id, index + 1)) {
+      throw new StaffPresetStoreError(operation, "database");
+    }
+    renumbered.set(id, { ...held, sortPosition: index + 1 });
+  });
+  return renumbered;
 }
 
 /** The unique index on `sort_position`: another row already holds the position. */

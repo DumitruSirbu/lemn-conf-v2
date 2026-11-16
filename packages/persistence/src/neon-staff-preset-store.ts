@@ -30,6 +30,7 @@ import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 import {
   bindWorkingCopyStatement,
   bindingOfStatement,
+  deleteAndClearStatement,
   listLiveStatement,
   loadLiveContentStatement,
   loadLiveImageStatement,
@@ -41,13 +42,17 @@ import {
 } from "./staff-preset-statements.js";
 import {
   BIND_WORKING_COPY,
+  DELETE_PRESET,
+  MOVE_PRESET,
   REPLACE_PRESET_CONTENT,
   STAFF_PRESET_LIST_CEILING,
   StaffPresetStoreError,
   bindWorkingCopyResultOf,
+  deletedEntryOf,
   editedEntryOf,
   judgeBindingRequest,
   judgeVisibilityRequest,
+  planDeletion,
   planMove,
   planReplacement,
   visibilityEntryOf,
@@ -55,8 +60,11 @@ import {
 import type {
   BindWorkingCopyRequest,
   BindWorkingCopyResult,
+  DeletePresetRequest,
+  DeletePresetResult,
   MovePresetRequest,
   MovePresetResult,
+  PlannedDeletion,
   PlannedMove,
   LivePresetContentLookup,
   ReplacePresetContentRequest,
@@ -74,14 +82,14 @@ type ApplicationSql = NeonQueryFunction<false, false>;
 
 const LIST = "list live presets";
 const SET_VISIBILITY = "set a preset's visibility";
-const MOVE = "move a preset";
 const LOAD_IMAGE = "load a live preset's image";
 const LOAD_CONTENT = "load a live preset's content";
 const READ_BINDING = "read a working copy's binding";
 
 const BATCH_OPTIONS = { isolationLevel: "ReadCommitted" } as const;
-const MOVE_BATCH_SIZE = 3;
-const SHIFT_REPLY_INDEX = 1;
+/** A move and a delete are each three statements: the lock, the compare with its first pass, and the settle. */
+const RENUMBERING_BATCH_SIZE = 3;
+const COMPARE_REPLY_INDEX = 1;
 const SETTLE_REPLY_INDEX = 2;
 
 const EVEN_LENGTH_LOWERCASE_HEX = /^(?:[0-9a-f]{2})+$/;
@@ -92,9 +100,10 @@ const EVEN_LENGTH_LOWERCASE_HEX = /^(?:[0-9a-f]{2})+$/;
  *
  * Each write is **one `sql.transaction`, never retried**: the audit event's id is minted once, and the repeat of a batch
  * whose acknowledgement was lost would insert a second row or hit the primary key. A move is three statements: the lock
- * on every live row, the compare and first renumbering pass with its audit row, and the second pass. A visibility change
- * and a content replacement are one each, and so is a working-copy binding, which writes no audit row. A plain read may
- * be retried, because it writes nothing.
+ * on every live row, the compare and first renumbering pass with its audit row, and the second pass. A delete is the same
+ * three, its second statement also removing the row; it fails closed (`unavailable`) without the owner's `DELETE` grant. A
+ * visibility change and a content replacement are one each, and so is a working-copy binding, which writes no audit row.
+ * A plain read may be retried, because it writes nothing.
  *
  * The actor is the account of the live session in the statement that writes, so no caller can name another account. A
  * session that is not live raises 22012 in the statement, which rolls the batch back and reads as `not-recorded`; so
@@ -136,7 +145,7 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     const { session } = plan;
     const audit = { eventId: nanoid(), entry: movedEntryOf(plan) };
     const replies = await this.commit(
-      MOVE,
+      MOVE_PRESET,
       [
         lockLivePresetsStatement(this.sql),
         moveShiftStatement(this.sql, {
@@ -151,11 +160,46 @@ export class NeonStaffPresetStore implements StaffPresetStore {
           eventId: audit.eventId,
         }),
       ],
-      MOVE_BATCH_SIZE,
+      RENUMBERING_BATCH_SIZE,
     );
     return moveResultFrom(
-      onlyRow(replies[SHIFT_REPLY_INDEX], MOVE),
-      onlyRow(replies[SETTLE_REPLY_INDEX], MOVE),
+      onlyRow(replies[COMPARE_REPLY_INDEX], MOVE_PRESET),
+      onlyRow(replies[SETTLE_REPLY_INDEX], MOVE_PRESET),
+      plan,
+    );
+  }
+
+  async deletePreset(
+    request: DeletePresetRequest,
+  ): Promise<DeletePresetResult> {
+    const plan = planDeletion(request);
+    const { session, presetId, expectedOrder, remaining } = plan;
+    const audit = {
+      eventId: nanoid(),
+      entry: deletedEntryOf(presetId, plan.from),
+    };
+    const replies = await this.commit(
+      DELETE_PRESET,
+      [
+        lockLivePresetsStatement(this.sql),
+        deleteAndClearStatement(this.sql, {
+          session,
+          presetId,
+          expectedOrder,
+          remaining,
+          audit,
+        }),
+        moveSettleStatement(this.sql, {
+          session,
+          nextOrder: remaining,
+          eventId: audit.eventId,
+        }),
+      ],
+      RENUMBERING_BATCH_SIZE,
+    );
+    return deletionResultFrom(
+      onlyRow(replies[COMPARE_REPLY_INDEX], DELETE_PRESET),
+      onlyRow(replies[SETTLE_REPLY_INDEX], DELETE_PRESET),
       plan,
     );
   }
@@ -385,13 +429,13 @@ function moveResultFrom(
     !isCount(shifted) ||
     !isCount(settled)
   ) {
-    throw unexpectedAnswer(MOVE);
+    throw unexpectedAnswer(MOVE_PRESET);
   }
   const listedCount = plan.nextOrder.length;
   if (!isCurrent) return noMoveOrThrow({ shifted, settled }, "order-changed");
   if (!isMove) return noMoveOrThrow({ shifted, settled }, "unchanged");
   if (shifted !== listedCount || settled !== listedCount) {
-    throw unexpectedAnswer(MOVE);
+    throw unexpectedAnswer(MOVE_PRESET);
   }
   return { kind: "moved", order: plan.nextOrder };
 }
@@ -405,9 +449,66 @@ function noMoveOrThrow(
   kind: "order-changed" | "unchanged",
 ): MovePresetResult {
   if (counts.shifted !== 0 || counts.settled !== 0) {
-    throw unexpectedAnswer(MOVE);
+    throw unexpectedAnswer(MOVE_PRESET);
   }
   return { kind };
+}
+
+/** What the compare-and-delete statement and the settle statement counted, read from their two rows. */
+interface DeletionCounts {
+  readonly isCurrent: boolean;
+  readonly isPresent: boolean;
+  readonly deleted: number;
+  readonly cleared: number;
+  readonly audited: number;
+  readonly settled: number;
+}
+
+function deletionCountsFrom(deleteRow: Row, settleRow: Row): DeletionCounts {
+  const { is_current: isCurrent, is_present: isPresent } = deleteRow;
+  const deleted = deleteRow["deleted_count"];
+  const cleared = deleteRow["cleared_count"];
+  const audited = deleteRow["audited_count"];
+  const settled = settleRow["settled_count"];
+  if (
+    typeof isCurrent !== "boolean" ||
+    typeof isPresent !== "boolean" ||
+    !isCount(deleted) ||
+    !isCount(cleared) ||
+    !isCount(audited) ||
+    !isCount(settled)
+  ) {
+    throw unexpectedAnswer(DELETE_PRESET);
+  }
+  return { isCurrent, isPresent, deleted, cleared, audited, settled };
+}
+
+/** Detects, after the commit, a count the statements cannot give. It cannot roll anything back. Not-found precedes stale. */
+function deletionResultFrom(
+  deleteRow: Row,
+  settleRow: Row,
+  plan: PlannedDeletion,
+): DeletePresetResult {
+  const counts = deletionCountsFrom(deleteRow, settleRow);
+  const otherCount = plan.remaining.length;
+  if (counts.deleted === 1) {
+    const isWholeDelete =
+      counts.isCurrent &&
+      counts.cleared === otherCount &&
+      counts.settled === otherCount &&
+      counts.audited === 1;
+    if (!isWholeDelete) throw unexpectedAnswer(DELETE_PRESET);
+    return { kind: "deleted", order: plan.remaining };
+  }
+  const isNothingWritten =
+    counts.deleted === 0 &&
+    counts.cleared === 0 &&
+    counts.audited === 0 &&
+    counts.settled === 0;
+  if (!isNothingWritten) throw unexpectedAnswer(DELETE_PRESET);
+  if (!counts.isPresent) return { kind: "preset-not-found" };
+  if (!counts.isCurrent) return { kind: "order-changed" };
+  throw unexpectedAnswer(DELETE_PRESET);
 }
 
 function staffPresetFrom(row: Row, position: number): StaffPreset {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { privilegeStatementsOf } from "./support/privilege-statements.js";
+import {
+  grantStatementsOf,
+  privilegeStatementsOf,
+  revokeStatementsOf,
+} from "./support/privilege-statements.js";
 
 describe("privilegeStatementsOf", () => {
   it.each([
@@ -42,5 +46,45 @@ describe("privilegeStatementsOf", () => {
     expect(
       privilegeStatementsOf("Never grant `INSERT (created_at)` or `DELETE`."),
     ).toEqual([]);
+  });
+});
+
+describe("grantStatementsOf and revokeStatementsOf", () => {
+  const GRANT = "GRANT DELETE ON TABLE public.presets TO app_designs;";
+  const REVOKE = "REVOKE DELETE ON TABLE public.presets FROM app_designs;";
+  const RUNBOOK_FENCES = `\`\`\`sql\n${GRANT}\n\`\`\`\n\nThe rollback:\n\n\`\`\`sql\n${REVOKE}\n\`\`\`\n`;
+
+  it("tells the grant from the revoke that undoes it, each exactly as written", () => {
+    expect(grantStatementsOf(RUNBOOK_FENCES)).toEqual([GRANT]);
+    expect(revokeStatementsOf(RUNBOOK_FENCES)).toEqual([REVOKE]);
+  });
+
+  it("finds an alter default privileges in neither, so a test that wants no grant still sees it in privilegeStatementsOf", () => {
+    const text =
+      "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO app_designs;";
+
+    expect(grantStatementsOf(text)).toEqual([]);
+    expect(revokeStatementsOf(text)).toEqual([]);
+    expect(privilegeStatementsOf(text)).toHaveLength(1);
+  });
+
+  it("finds a statement written in lower case or split over lines", () => {
+    expect(
+      grantStatementsOf(
+        "grant\n  delete on table public.presets to app_designs;",
+      ),
+    ).toEqual(["grant delete on table public.presets to app_designs;"]);
+    expect(
+      revokeStatementsOf(
+        "revoke delete on table public.presets from app_designs;",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("counts a statement quoted inline in prose, which is why a section keeps each one in a fence only", () => {
+    const inline = `Run \`${GRANT}\` and, to undo it, \`${REVOKE}\`.`;
+
+    expect(grantStatementsOf(inline)).toEqual([GRANT]);
+    expect(revokeStatementsOf(inline)).toEqual([REVOKE]);
   });
 });

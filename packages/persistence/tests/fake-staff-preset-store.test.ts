@@ -34,8 +34,10 @@ function aHeldPreset(
 }
 
 /** The fake as the contract's world. The same contract runs against `NeonStaffPresetStore` in the live file. */
-describeStaffPresetStoreContract("FakeStaffPresetStore", () =>
-  Promise.resolve(newFakeStaffPresetWorld()),
+describeStaffPresetStoreContract(
+  "FakeStaffPresetStore",
+  () => Promise.resolve(newFakeStaffPresetWorld()),
+  { propertyRuns: 150, testTimeoutMs: 30_000 },
 );
 
 describeReplaceContentContract(
@@ -157,6 +159,73 @@ describe("FakeStaffPresetStore, beyond the contract", () => {
     expect(failure).toMatchObject({ failure: "database" });
     expect((await world.storedPositions()).get(first)).toBeNull();
     expect(world.fake.heldAuditEvents()).toEqual([]);
+  });
+
+  it("rolls a delete and its renumbering back when its audit row is refused: the row is still there, at its old position", async () => {
+    const world = newFakeStaffPresetWorld();
+    const staff = await world.aStaffMember();
+    const first = await world.aPreset({ ageRank: 1, sortPosition: 1 });
+    const second = await world.aPreset({ ageRank: 2, sortPosition: 2 });
+    const third = await world.aPreset({ ageRank: 3, sortPosition: 3 });
+    world.fake.refuseNextAuditRow();
+
+    const failure = await rejectionOf(
+      world.store.deletePreset({
+        session: staff.session,
+        presetId: first,
+        expectedOrder: [first, second, third],
+      }),
+    );
+
+    expect(failure).toMatchObject({ failure: "database" });
+    expect(await world.storedPositions()).toEqual(
+      new Map([
+        [first, 1],
+        [second, 2],
+        [third, 3],
+      ]),
+    );
+    expect(world.fake.heldAuditEvents()).toEqual([]);
+  });
+
+  it("deletes the only preset: an empty list, nothing to renumber, and one audit row", async () => {
+    const world = newFakeStaffPresetWorld();
+    const staff = await world.aStaffMember();
+    const only = await world.aPreset({ sortPosition: 5 });
+
+    const result = await world.store.deletePreset({
+      session: staff.session,
+      presetId: only,
+      expectedOrder: [only],
+    });
+
+    expect(result).toEqual({ kind: "deleted", order: [] });
+    expect(await world.store.listLive()).toEqual({
+      kind: "listed",
+      presets: [],
+    });
+    expect(world.fake.heldAuditEvents()).toHaveLength(1);
+  });
+
+  it("keeps every binding when a delete removes the preset: bindingOf answers none, and the row is still held", async () => {
+    const world = newFakeStaffPresetWorld();
+    const staff = await world.aStaffMember();
+    const presetId = await world.aPreset();
+    const designId = world.aDesignId();
+    await world.store.bindWorkingCopy({
+      session: staff.session,
+      designId,
+      presetId,
+    });
+
+    await world.store.deletePreset({
+      session: staff.session,
+      presetId,
+      expectedOrder: [presetId],
+    });
+
+    expect(world.fake.heldWorkingCopies()).toHaveLength(1);
+    expect(await world.store.bindingOf(designId)).toEqual({ kind: "none" });
   });
 
   it("writes only audit entries the domain reads back", async () => {

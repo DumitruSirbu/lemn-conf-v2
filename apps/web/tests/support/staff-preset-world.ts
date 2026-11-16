@@ -58,6 +58,10 @@ export function freshStaffPresetWorld(): StaffPresetWorld {
         calls.push("store.moveTo");
         return answerOrFail(world, () => fake.moveTo(request));
       },
+      deletePreset: (request) => {
+        calls.push("store.deletePreset");
+        return answerOrFail(world, () => fake.deletePreset(request));
+      },
       replaceContent: (request) => {
         calls.push("store.replaceContent");
         return answerOrFail(world, () => fake.replaceContent(request));
