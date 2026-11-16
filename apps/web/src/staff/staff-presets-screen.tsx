@@ -2,13 +2,6 @@
 
 import { useRef } from "react";
 
-import {
-  AccountActions,
-  AccountHeading,
-  AccountPane,
-  AccountShell,
-  PrimaryAction,
-} from "@/account/account-shell";
 import { FormNotice } from "@/account/account-form-parts";
 import { useReloadOnPageRestore } from "@/account/use-claim";
 import type { AppLocale } from "@/i18n/routing";
@@ -20,16 +13,13 @@ import { StaffPresetPreview, usePresetPreview } from "./staff-preset-preview";
 import { StaffPresetsGrid } from "./staff-presets-grid";
 import styles from "./staff-presets.module.css";
 import pageStyles from "./staff-kitchens.module.css";
-import {
-  FailedList,
-  ListFailureNotice,
-  useTextAfterFirstPaint,
-} from "./staff-kitchens-states";
+import { FailedList, useTextAfterFirstPaint } from "./staff-kitchens-states";
 import {
   StaffForbiddenScreen,
   StaffShell,
   type StaffShellContext,
 } from "./staff-shell";
+import { StaffUnavailableScreen } from "./staff-unavailable-screen";
 import { usePresetWorkingCopy } from "./use-preset-working-copy";
 import { useStaffPresetDelete } from "./use-staff-preset-delete";
 import { useStaffPresetOrder } from "./use-staff-preset-order";
@@ -295,30 +285,12 @@ function EmptyPresets() {
   );
 }
 
-/** The page when the server gate could not read the session store: nothing is known of the person, so no staff frame is
- *  drawn and no request is made, and the way on is the page itself asked for again. */
+/** The page when the server gate could not read the session store, under this area's own title. */
 export function StaffPresetsUnavailableScreen({
   locale,
 }: {
   readonly locale: AppLocale;
 }) {
   const copy = useStaffPresetsCopy();
-  const kit = useAccountKitCopy();
-  return (
-    <AccountShell locale={locale} isWide>
-      <AccountPane>
-        <AccountHeading title={copy.title} />
-        <ListFailureNotice failure={{ kind: "unavailable" }} />
-      </AccountPane>
-      <AccountActions>
-        <PrimaryAction
-          onClick={() => {
-            window.location.reload();
-          }}
-        >
-          {kit.retry}
-        </PrimaryAction>
-      </AccountActions>
-    </AccountShell>
-  );
+  return <StaffUnavailableScreen locale={locale} title={copy.title} />;
 }
