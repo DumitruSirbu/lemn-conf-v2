@@ -337,6 +337,15 @@ v4's "Cu insulă" sample is not a product shape.
 - **The 200-live library bound is enforced at insert, not by the table** [src, W1b review]. Past 250 live rows the list
   answers too-many and every move answers order-changed, and nothing in the application recovers from it.
 
+- **A stolen administrator session can empty the library** [W6a security review, 2026-11-16]. The delete route allows
+  60 per hour per account, so a 200-preset library is gone in about 3 h 20 min, and each extra administrator account
+  adds 60/h. Every delete is audited, none can be undone in the application; recovery is Neon's 6-hour PITR or the
+  14-day export (preview has none). Lowering the bucket or adding a daily cap is the owner's call.
+- **A delete is not erasure** [W6a security review]. The document survives in every working copy minted from it (and
+  the nightly designs export), in every customer kitchen started from it, in `backups/presets/` for up to 14 days and
+  in PITR for 6 hours. Its binding rows and its audit rows (with the actor's account) stay, under ADR 0173's open
+  retention question.
+
 ## Decision-record sweep
 
 | Record | What it says | How it is settled |

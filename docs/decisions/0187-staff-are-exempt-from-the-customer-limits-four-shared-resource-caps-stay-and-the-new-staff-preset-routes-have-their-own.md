@@ -217,9 +217,12 @@ member's own work on rows that are already audited. None guards a quota that cus
   The same holds for `POST /api/staff/presets/{id}/working-copy` [W5d security review]: a forged session (one read,
   401), a client or operator (one read, 403), or an administrator's malformed id (a read and a session touch, 404) is
   refused before the working-copy bucket.
+  W6d's `POST /api/staff/presets/{id}/delete` joins this list: a malformed id or body is refused after admission and
+  before its bucket.
 - **Staff writes re-check the live session in SQL, not the role or capability** [W5e security review]. An administrator
   demoted or unconfirmed in the milliseconds between admission and the batch still commits that one write. This holds
   for every staff write, not only the preset update; closing it means joining a role predicate into each `actor` step.
+  With W6, one such write is a delete that cannot be undone [W6a security review].
 - **The exemption's session read runs on every request that carries a well-formed session cookie** [sec F6]. That
   includes forged and refused cookies, and reads as well as writes. The shape check (`session-cookie.ts:22`) filters
   malformed values, not attackers. Each such request costs one indexed lookup within the deadline. If the driver does

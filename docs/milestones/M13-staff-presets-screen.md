@@ -1183,8 +1183,11 @@ replaces the W6a–W6d of 2026-11-15, which were written for (a).*
   - Take two concurrent deletes, or a delete and a move, from the same order. Exactly one succeeds. The other answers
     `order-changed`, or `preset-not-found` when both name the same target.
   - Positions end 1..m with no duplicate, and nothing deadlocks over 20 rounds.
-  - An edit racing the delete either lands first (and is deleted with the row) or reads `revision-changed`. A hide
-    racing it reads `unchanged`. Either way nothing is written, no audit row is added, and the row never comes back.
+  - An edit racing the delete lands first (and is deleted with the row), reads `revision-changed` if it waited on the
+    batch, or `preset-not-found` if it started after. A hide racing it lands first (`changed`, then deleted), reads
+    `unchanged` if it waited, or `preset-not-found` if it started after. A waiting edit or hide writes nothing and adds
+    no audit row; the row never comes back. *(Reworded 2026-11-16, W6a logic review: the waiting cases are pinned with a
+    lock holder; the untimed races admit all three.)*
 - **A6a-5. After a delete:**
   - `loadImage` answers none;
   - `setVisibility`, `replaceContent` and `bindWorkingCopy` answer `preset-not-found`;
@@ -1209,6 +1212,15 @@ replaces the W6a–W6d of 2026-11-15, which were written for (a).*
 **Reviewer reading (`configurator-review-security`):** the diff; ADR 0186 d2, d5, d11 and its residuals; the new
 runbook section; the runbook's `0031`–`0033` sections; `design-db-restore.md` *Restoring the `presets` table*; ADR 0008;
 ADR 0173 F2.
+
+*W6a review rulings, 2026-11-16 (coordinator, provisional; logic, security, clean-code: no blocker):*
+- The live tests pin the waiting races with a lock holder, prove the A6a-4 overlap with `waitForBlockedWriters`,
+  check Step 1 through `listPublishedNear` on a readable document, and make Neon see `remaining = []`. All unrun until
+  the test database has `0031`–`0033`.
+- The grant is issued on each environment **immediately before W6d deploys there, not earlier** (ADR 0008). The
+  runbook probes also catch a grant option and a table-level `PUBLIC` grant, and re-probe after a rollback.
+- Residuals named in ADR 0186 and 0187: a stolen administrator session can empty the library through the delete route
+  (60/h per account); a delete is not erasure.
 
 #### W6b — The library bound in storage (Full; 4 production files)
 
