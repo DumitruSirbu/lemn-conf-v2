@@ -21,6 +21,7 @@ import type { StaffShellContext } from "@/staff/staff-shell";
 
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
+import { PRESET_CARD, presetLineOf } from "../support/staff-presets-wire";
 import { flushPromises } from "../support/render-hook";
 import {
   allIn,
@@ -54,7 +55,6 @@ const CONTEXT: StaffShellContext = {
   navigation: ["kitchens", "audit", "presets"],
 };
 const SUBTITLE = '[data-testid="staff-presets-subtitle"]';
-const LINES = '[data-testid="staff-preset-line"]';
 const FAILED_NOTICE = '[role="alert"]';
 const ANY_RAW_KEY =
   /\b(?:staffPresets|staffShell|staffKitchens|priceDashboard|accountForm|accountForbidden|sessionExpiredSheet|presetSave|room\.shapes)\.[A-Za-z]|MISSING_MESSAGE|\[object Object\]|\bundefined\b|\bNaN\b/u;
@@ -219,7 +219,7 @@ describe.each(LOCALES)("every state of the screen in %s", (locale) => {
       wallsMm: [3200, 2400],
       finish: undefined,
     });
-    expect(requireIn(container, LINES).textContent).toBe(`#1${name}`);
+    expect(presetLineOf(requireIn(container, PRESET_CARD))).toBe(`#1${name}`);
     expect(container.textContent).toContain(words.title);
   });
 
@@ -297,7 +297,7 @@ describe.each(LOCALES)(
     ): Promise<{ container: HTMLElement; line: HTMLElement }> {
       presetsAnswer({ body: bodyOf([preset(1, { typedName })]) });
       const container = await mount(locale);
-      return { container, line: requireIn(container, LINES) };
+      return { container, line: requireIn(container, PRESET_CARD) };
     }
 
     async function shapeOfPlainPage(): Promise<number> {
@@ -316,12 +316,12 @@ describe.each(LOCALES)(
 
         const { container, line } = await lineFor(payload);
 
-        expect(line.textContent).toBe(`#1${payload}`);
+        expect(presetLineOf(line)).toBe(`#1${payload}`);
         expect(container.querySelectorAll("*").length).toBe(plainShape);
         expect(
           allIn(
             container,
-            "img, script, svg, iframe, a[href^='javascript'], [onerror], [onload]",
+            "img:not([data-testid='staff-preset-image']), script, svg, iframe, a[href^='javascript'], [onerror], [onload]",
           ),
         ).toEqual([]);
         expect(Reflect.get(globalThis, "pwned")).toBeUndefined();
@@ -344,7 +344,7 @@ describe.each(LOCALES)(
           wallsMm: [3200, 2400],
           finish: undefined,
         });
-        expect(line.textContent).toBe(`#1${generated}`);
+        expect(presetLineOf(line)).toBe(`#1${generated}`);
       },
     );
 
@@ -365,7 +365,7 @@ describe.each(LOCALES)(
           async (typedName) => {
             const { container, line } = await lineFor(typedName);
 
-            expect(line.textContent).toBe(
+            expect(presetLineOf(line)).toBe(
               isShowablePresetName(typedName)
                 ? `#1${typedName}`
                 : `#1${generated}`,
@@ -385,12 +385,13 @@ describe("the #n of a line", () => {
 
     const container = await mount("ro");
 
-    const lines = allIn(container, LINES);
+    const lines = allIn(container, PRESET_CARD);
     expect(lines).toHaveLength(251);
     lines.forEach((line, index) => {
-      expect(line.querySelector("span")?.textContent).toBe(
-        `#${String(index + 1)}`,
-      );
+      expect(
+        line.querySelector('[data-testid="staff-preset-position"]')
+          ?.textContent,
+      ).toBe(`#${String(index + 1)}`);
     });
   });
 
@@ -404,7 +405,7 @@ describe("the #n of a line", () => {
 
     const container = await mount("ro");
 
-    expect(allIn(container, LINES).map((line) => line.textContent)).toEqual(
+    expect(allIn(container, PRESET_CARD).map(presetLineOf)).toEqual(
       names.map((name, index) => `#${String(index + 1)}${name}`),
     );
   });
@@ -418,7 +419,7 @@ describe("the #n of a line", () => {
 
     const container = await mount("ro");
 
-    expect(allIn(container, LINES)).toHaveLength(0);
+    expect(allIn(container, PRESET_CARD)).toHaveLength(0);
     expect(container.querySelector(FAILED_NOTICE)).not.toBeNull();
   });
 
@@ -443,7 +444,7 @@ describe("the #n of a line", () => {
 
       const container = await mount("ro");
 
-      expect(allIn(container, LINES)).toHaveLength(0);
+      expect(allIn(container, PRESET_CARD)).toHaveLength(0);
       expect(container.querySelector(FAILED_NOTICE)).not.toBeNull();
     });
 

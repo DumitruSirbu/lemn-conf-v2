@@ -62,3 +62,13 @@ export function wirePresetList(
 ): Record<string, unknown> {
   return { presets };
 }
+
+/** One card of the grid, as the screen draws it. */
+export const PRESET_CARD = '[data-testid="staff-preset-card"]';
+
+/** The `#n` and the name of a card, which is what a list of lines used to say: nothing of its controls. */
+export function presetLineOf(card: Element): string {
+  const position = card.querySelector('[data-testid="staff-preset-position"]');
+  const name = card.querySelector('[data-testid="staff-preset-name"]');
+  return `${position?.textContent ?? ""}${name?.textContent ?? ""}`;
+}

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAccountSessionForTests } from "@/account/session/use-account-session";
 import { resolvePresetName } from "@/i18n/content";
 import { staffPathOf } from "@/staff/staff-paths";
+import { staffPresetImagePath } from "@/staff/staff-preset-wire";
 import {
   StaffPresetsScreen,
   StaffPresetsUnavailableScreen,
@@ -41,7 +42,13 @@ import {
   type ServerAnswer,
   type StaffKitchensServer,
 } from "../support/staff-kitchens-wire";
-import { wirePreset, wirePresetList } from "../support/staff-presets-wire";
+import {
+  PRESET_CARD,
+  presetLineOf,
+  staffPresetIdOf,
+  wirePreset,
+  wirePresetList,
+} from "../support/staff-presets-wire";
 
 const CATALOGUES = { ro: roMessages, ru: ruMessages } as const;
 const LOCALES = ["ro", "ru"] as const;
@@ -54,7 +61,6 @@ const CONTEXT: StaffShellContext = {
 const SUBTITLE = '[data-testid="staff-presets-subtitle"]';
 const SKELETON = '[data-testid="staff-presets-skeleton"]';
 const EMPTY = '[data-testid="staff-presets-empty"]';
-const LINES = '[data-testid="staff-preset-line"]';
 
 let screen: MountedScreen | undefined;
 let server: StaffKitchensServer;
@@ -146,7 +152,16 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
       expect(requireIn(container(), '[role="status"]').textContent).toBe(
         words.loading,
       );
-      expect(container().querySelector(LINES)).toBeNull();
+      expect(container().querySelector(PRESET_CARD)).toBeNull();
+    });
+
+    it("names the skeleton a list, so `list-style: none` does not take its list semantics away in Safari", async () => {
+      presetsAnswer("hold");
+      await mount(locale);
+
+      expect(requireIn(container(), SKELETON).getAttribute("role")).toBe(
+        "list",
+      );
     });
 
     it("hides the skeleton from a screen reader, which hears the live region only", async () => {
@@ -159,7 +174,7 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
     });
   });
 
-  describe("the presets (frame S5B, without its cards)", () => {
+  describe("the presets (frame S5B)", () => {
     it("lists every preset, hidden ones too, by #n and name, under the line that says where a new one comes from", async () => {
       presetsAnswer({
         body: wirePresetList([
@@ -175,13 +190,11 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
       await mount(locale);
 
       const translate = translatorFor(locale);
-      expect(allIn(container(), LINES).map((line) => line.textContent)).toEqual(
-        [
-          "#1Garsoniera compact",
-          `#2${resolvePresetName(translate, { shape: "linear", wallsMm: [2800], finish: undefined })}`,
-          `#3${resolvePresetName(translate, { shape: "U", wallsMm: [4100, 2800, 2000], finish: undefined })}`,
-        ],
-      );
+      expect(allIn(container(), PRESET_CARD).map(presetLineOf)).toEqual([
+        "#1Garsoniera compact",
+        `#2${resolvePresetName(translate, { shape: "linear", wallsMm: [2800], finish: undefined })}`,
+        `#3${resolvePresetName(translate, { shape: "U", wallsMm: [4100, 2800, 2000], finish: undefined })}`,
+      ]);
       expect(requireIn(container(), SUBTITLE).textContent).toBe(
         words.createHint,
       );
@@ -204,7 +217,9 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
         finish: undefined,
       });
       expect(withFinish).not.toBe(withoutFinish);
-      expect(requireIn(container(), LINES).textContent).toBe(`#1${withFinish}`);
+      expect(presetLineOf(requireIn(container(), PRESET_CARD))).toBe(
+        `#1${withFinish}`,
+      );
     });
 
     it("draws a name as text, never as markup", async () => {
@@ -215,10 +230,29 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
       });
       await mount(locale);
 
-      expect(container().querySelector("img")).toBeNull();
-      expect(requireIn(container(), LINES).textContent).toContain(
-        "<img src=x onerror=alert(1)>",
+      expect(allIn(container(), "img")).toHaveLength(1);
+      expect(container().querySelector("[onerror]")).toBeNull();
+      expect(presetLineOf(requireIn(container(), PRESET_CARD))).toBe(
+        "#1<img src=x onerror=alert(1)>",
       );
+    });
+
+    it("draws each card's picture as a plain image at the address the list named, hidden presets too", async () => {
+      presetsAnswer({
+        body: wirePresetList([
+          wirePreset(1),
+          wirePreset(2, { status: "hidden" }),
+        ]),
+      });
+      await mount(locale);
+
+      const sources = allIn(container(), `${PRESET_CARD} img`).map((image) =>
+        image.getAttribute("src"),
+      );
+      expect(sources).toEqual([
+        staffPresetImagePath(staffPresetIdOf(1)),
+        staffPresetImagePath(staffPresetIdOf(2)),
+      ]);
     });
 
     it("asks the list route once and never again on its own", async () => {
@@ -244,7 +278,7 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
       expect(
         requireIn(container(), EMPTY).querySelector("p")?.textContent,
       ).toBe(words.createHint);
-      expect(container().querySelector(LINES)).toBeNull();
+      expect(container().querySelector(PRESET_CARD)).toBeNull();
       expect(container().querySelector(SKELETON)).toBeNull();
     });
 
@@ -308,7 +342,7 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
       expect(requireIn(container(), '[role="alert"]').textContent).toContain(
         account.requestFailedTitle,
       );
-      expect(container().querySelector(LINES)).toBeNull();
+      expect(container().querySelector(PRESET_CARD)).toBeNull();
     });
   });
 
@@ -334,7 +368,7 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
       expect(
         container().querySelector('[data-testid="staff-session-sheet"]'),
       ).not.toBeNull();
-      expect(container().querySelector(LINES)).toBeNull();
+      expect(container().querySelector(PRESET_CARD)).toBeNull();
 
       isSignedIn = true;
       act(() => {
@@ -343,7 +377,7 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
       await settle();
 
       expect(presetRequests()).toHaveLength(2);
-      expect(allIn(container(), LINES)).toHaveLength(1);
+      expect(allIn(container(), PRESET_CARD)).toHaveLength(1);
     });
 
     it("draws the forbidden screen inside the staff frame on a 403, never an expired session", async () => {
@@ -359,7 +393,7 @@ describe.each(LOCALES)("the presets page in %s", (locale) => {
       expect(
         container().querySelector('[data-testid="staff-role-chip"]'),
       ).not.toBeNull();
-      expect(container().querySelector(LINES)).toBeNull();
+      expect(container().querySelector(PRESET_CARD)).toBeNull();
     });
   });
 

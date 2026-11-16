@@ -2495,11 +2495,33 @@ export const APPROVED_ROMANIAN_MESSAGES = {
   // The staff presets page (M13 frames S5A, S5C). `title`, `createHint`, `emptyTitle` and `navPresets` are the frames' own
   // words (`Presete administrare.dc.html:199, 242, 320`). Drafted, not approved: `loading`, which the frames do not draw
   // (they show skeleton cards and no words). Owner approval of it is owed at the M13 close.
+  // The words of a grid card are the frames' own, except `moveUpNamed` and `moveDownNamed`: the badge words, the toggle
+  // words and the "Mută" labels are the data and markup of the `psg` block (`Presete administrare.dc.html:386`,
+  // `ContBlocks2.dc.html:180-186`, glyphs "✓", "⊘", "▲", "▼", "⋮⋮" left to the markup), and `meta` is the sample's own
+  // sentence shape (`:238`, "În L · 3200 × 2400 mm"), with the shape named by the product's own short names (M13 P-17).
+  // Drafted, not approved: `moveUpNamed` and `moveDownNamed`, which are not from the frames. Owner approval of both
+  // is owed at the M13 close.
   staffPresets: {
     title: "Presete",
     createHint: "Presetele noi se creează din editor, cu „Salvează ca preset”.",
     loading: "Se încarcă presetele",
     emptyTitle: "Niciun preset încă. Creează unul din editor.",
+    meta: "{shape} · {walls} mm",
+    badgeVisible: "Vizibil",
+    badgeHidden: "Ascuns",
+    dragNamed: "Trage presetul {name}",
+    edit: "Editează în 3D",
+    editNamed: "Editează în 3D presetul {name}",
+    moveUp: "Mută mai sus",
+    moveUpNamed: "Mută mai sus presetul {name}",
+    moveDown: "Mută mai jos",
+    moveDownNamed: "Mută mai jos presetul {name}",
+    hide: "Ascunde",
+    show: "Arată",
+    hideNamed: "Ascunde presetul {name}",
+    showNamed: "Arată presetul {name}",
+    preview: "Previzualizează",
+    previewNamed: "Previzualizează {name}",
   },
   // Drafted, not approved: the Romanian is the agent's draft of the M10 copy (plan M10, wave T1), pending the owner's
   // approval of the M10 Romanian copy as drafted (OQ-11). The Russian is an agent draft, unapproved under ADR 0095

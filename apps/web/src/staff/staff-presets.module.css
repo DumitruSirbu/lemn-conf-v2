@@ -1,6 +1,7 @@
-/* The staff presets page (frames S5A, S5C): the line under the title, the skeleton cards of the loading frame and the
- * list that stands in for the cards until they are drawn. The page's own frame, heading and states are the staff kitchens
- * list's (`staff-kitchens.module.css`). One column on a phone, four from 900 px, as the frames draw them. */
+/* The staff presets page (frames S5A to S5C): the line under the title, the skeleton cards of the loading frame and the
+ * grid of cards. The page's own frame, heading and states are the staff kitchens list's (`staff-kitchens.module.css`).
+ * One column on a phone, four from 900 px, as the frames draw them. Nothing on a card is cut with an ellipsis: a long
+ * name or a long Russian label wraps and the card grows. */
 .subtitle {
   margin: 0;
   font: 400 14px/1.5 var(--font-ui);
@@ -8,10 +9,10 @@
 }
 
 .skeletonCards,
-.presetList {
+.grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 20px;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -54,31 +55,174 @@
   width: 45%;
 }
 
-.presetItem {
+.card {
   display: flex;
+  flex-direction: column;
   gap: 10px;
-  align-items: baseline;
-  padding: 12px;
-  font: 400 14px/1.4 var(--font-ui);
-  color: var(--ink);
+  min-width: 0;
+  padding: 14px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
 }
 
-.presetPosition {
-  font-weight: 700;
+/* A hidden preset is out of Step 1: its whole card is dashed, and so is its badge. */
+.card[data-status="hidden"] {
+  border-style: dashed;
+  border-color: var(--ink-muted);
+}
+
+.thumbnail {
+  height: 120px;
+  overflow: hidden;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.position {
+  font: 700 13px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.badge {
+  padding: 5px 9px;
+  font: 700 12px/1.15 var(--font-ui);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px dashed var(--ink-muted);
+  border-radius: 999px;
+}
+
+.badge[data-status="published"] {
+  color: var(--sent-ink);
+  background: var(--sent-surface);
+  border: 1px solid var(--sent-edge);
+}
+
+.badge[data-status="published"]::before {
+  content: "\2713\00a0" / "";
+}
+
+.badge[data-status="hidden"]::before {
+  content: "\2298\00a0" / "";
+}
+
+.name {
+  font: 700 15px/1.3 var(--font-ui);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.meta {
+  font: 400 13px/1.4 var(--font-ui);
+  font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
 }
 
-.presetName {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.handle,
+.primary,
+.secondary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  box-sizing: border-box;
+  padding: 0 10px;
+  font: 700 13px/1.2 var(--font-ui);
+  color: var(--accent-strong);
+  text-align: center;
+  cursor: pointer;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.handle {
+  flex: 0 0 var(--touch-target);
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: -0.1em;
+}
+
+.handle::before {
+  content: "\22ee\22ee" / "";
+}
+
+.secondary[data-mark="up"]::before {
+  content: "\25b2" / "";
+}
+
+.secondary[data-mark="down"]::before {
+  content: "\25bc" / "";
+}
+
+.primary {
+  padding: 0 12px;
+  font-size: 13.5px;
+  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.secondary {
+  flex: 1 1 130px;
+}
+
+.secondary[data-tone="accent"] {
+  border-color: var(--accent);
+}
+
+/* The first card cannot move up and the last cannot move down: the control stays reachable and says so. */
+.secondary[aria-disabled="true"] {
+  color: var(--ink-muted);
+  cursor: default;
+  background: var(--tint);
+}
+
+.handle:focus-visible,
+.primary:focus-visible,
+.secondary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @media (min-width: 900px) {
   .skeletonCards,
-  .presetList {
+  .grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
@@ -87,6 +231,10 @@
   }
 
   .skeletonThumb {
+    height: 150px;
+  }
+
+  .thumbnail {
     height: 150px;
   }
 }

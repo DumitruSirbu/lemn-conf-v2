@@ -1,7 +1,5 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-
 import {
   AccountActions,
   AccountHeading,
@@ -10,11 +8,10 @@ import {
   PrimaryAction,
 } from "@/account/account-shell";
 import { useReloadOnPageRestore } from "@/account/use-claim";
-import { resolvePresetName } from "@/i18n/content";
 import type { AppLocale } from "@/i18n/routing";
 import { useAccountKitCopy, useStaffPresetsCopy } from "@/i18n/use-content";
 
-import type { StaffPresetWire } from "./staff-preset-wire";
+import { StaffPresetsGrid } from "./staff-presets-grid";
 import styles from "./staff-presets.module.css";
 import pageStyles from "./staff-kitchens.module.css";
 import {
@@ -29,10 +26,10 @@ import {
 } from "./staff-shell";
 import { useStaffPresets, type StaffPresetsReading } from "./use-staff-presets";
 
-// "Presete" (frames S5A and S5C): every live preset, in the order Step 1 uses. The cards of S5B are not drawn yet; each
-// preset is a line with its `#n` and its name. The states the frames do not draw reuse their drawn twins: a refused
-// session is the frame's sheet, a staff account without `preset.manage` is S1D, and a list that could not be had is the
-// kitchens list's notice with its one retry. Every name is a React text child: nothing here builds markup from one.
+// "Presete" (frames S5A to S5C): every live preset, in the order Step 1 uses, as the grid of cards of S5B. The states the
+// frames do not draw reuse their drawn twins: a refused session is the frame's sheet, a staff account without
+// `preset.manage` is S1D, and a list that could not be had is the kitchens list's notice with its one retry. Every name
+// is a React text child: nothing here builds markup from one.
 
 const SKELETON_CARD_COUNT = 4;
 
@@ -81,7 +78,7 @@ function StaffPresetsContent({
         {state.phase === "ready" && state.presets.length === 0 ? (
           <EmptyPresets />
         ) : null}
-        {isListed ? <PresetLines presets={state.presets} /> : null}
+        {isListed ? <StaffPresetsGrid presets={state.presets} /> : null}
       </div>
     </section>
   );
@@ -98,6 +95,7 @@ function LoadingPresets() {
       </p>
       <ul
         className={styles.skeletonCards}
+        role="list"
         aria-hidden="true"
         data-testid="staff-presets-skeleton"
       >
@@ -123,37 +121,6 @@ function EmptyPresets() {
       <p className={pageStyles.stateBody}>{copy.createHint}</p>
     </section>
   );
-}
-
-function PresetLines({
-  presets,
-}: {
-  readonly presets: readonly StaffPresetWire[];
-}) {
-  const nameOf = usePresetNameOf();
-  return (
-    <ol className={styles.presetList} data-testid="staff-presets-list">
-      {presets.map((preset) => (
-        <li
-          key={preset.id}
-          className={styles.presetItem}
-          data-testid="staff-preset-line"
-        >
-          <span
-            className={styles.presetPosition}
-          >{`#${String(preset.position)}`}</span>
-          <span className={styles.presetName}>{nameOf(preset)}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** The name Step 1 shows: the typed one, else the generated one, made of the facts the wire carries. */
-function usePresetNameOf(): (preset: StaffPresetWire) => string {
-  const translate = useTranslations();
-  return (preset) =>
-    preset.typedName ?? resolvePresetName(translate, preset.nameFacts);
 }
 
 /** The page when the server gate could not read the session store: nothing is known of the person, so no staff frame is

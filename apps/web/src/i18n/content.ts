@@ -1391,13 +1391,47 @@ export function resolveStaffShellCopy(translate: ContentTranslator) {
 export type StaffShellCopy = ReturnType<typeof resolveStaffShellCopy>;
 
 /** The staff presets page: its title, the line that says where a new preset comes from (the page's subtitle, and the
- *  empty state's body), the loading line and the empty state's title. */
+ *  empty state's body), the loading line and the empty state's title, and the words of a grid card (frame S5B). A card
+ *  names a preset as Step 1 does, and its meta line is the product shape and every wall the shape has (M13 P-17). */
 export function resolveStaffPresetsCopy(translate: ContentTranslator) {
   return {
     title: translate("staffPresets.title"),
     createHint: translate("staffPresets.createHint"),
     loading: translate("staffPresets.loading"),
     emptyTitle: translate("staffPresets.emptyTitle"),
+    card: {
+      name: (preset: {
+        readonly typedName?: string;
+        readonly nameFacts: PresetNameFacts;
+      }) => preset.typedName ?? resolvePresetName(translate, preset.nameFacts),
+      meta: (facts: PresetNameFacts) =>
+        translate("staffPresets.meta", {
+          shape: resolveShapeShortName(translate, facts.shape),
+          walls: facts.wallsMm.join(PRESET_WALL_JOINER),
+        }),
+      badgeVisible: translate("staffPresets.badgeVisible"),
+      badgeHidden: translate("staffPresets.badgeHidden"),
+      dragNamed: (name: string) =>
+        translate("staffPresets.dragNamed", { name }),
+      edit: translate("staffPresets.edit"),
+      editNamed: (name: string) =>
+        translate("staffPresets.editNamed", { name }),
+      moveUp: translate("staffPresets.moveUp"),
+      moveUpNamed: (name: string) =>
+        translate("staffPresets.moveUpNamed", { name }),
+      moveDown: translate("staffPresets.moveDown"),
+      moveDownNamed: (name: string) =>
+        translate("staffPresets.moveDownNamed", { name }),
+      hide: translate("staffPresets.hide"),
+      show: translate("staffPresets.show"),
+      hideNamed: (name: string) =>
+        translate("staffPresets.hideNamed", { name }),
+      showNamed: (name: string) =>
+        translate("staffPresets.showNamed", { name }),
+      preview: translate("staffPresets.preview"),
+      previewNamed: (name: string) =>
+        translate("staffPresets.previewNamed", { name }),
+    },
   };
 }
 
