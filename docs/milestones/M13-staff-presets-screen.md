@@ -1551,9 +1551,14 @@ every caller mapped them to `failed` or never passed them.
 - The domain barrel (`packages/configurator-domain/src/index.ts`) exports the projection; the package's build reaches
   only what the barrel reaches.
 - Unknown tier ids are reset to the defaults, not refused; with no readable price book the route answers 503.
-- The audit row is a second write after `record()`. A failed audit write answers 503, so no 200 leaves without a
-  committed row (P-L3-3), but the preset row stays without its audit row, and a retry makes a second preset (bounded
-  by the creation cap). Named in ADR 0186 d13's residuals; one batch would need a persistence method.
+- ~~The audit row is a second write after `record()`.~~ **Revised after W8a QA (red):** the unaudited row would be a
+  *published* preset on every Step 1, and a retry makes two. The insert and its `preset-made-from-kitchen` row are one
+  batch on the staff preset store (not `PresetRepository`, CG-L3-10), never retried, gated on the live session as every
+  staff preset write (F2), and bounded by W6b's library statement.
+- The projection closes every vocabulary: a finish `value` is `#rrggbb`, a palette entry is in the palette, and `wall`,
+  `handle` and `shape` are in their enums; the stored-kitchen reader's strict parse already stops these, so this is
+  defence in depth.
+- A full-library refusal spends a creation-cap token here too (as W6c's accepted cost).
 - The audit row's subject is the kitchen's client account (or null), as the other kitchen rows; the detail is
   `{presetId}` only. The bucket is `staff-preset-from-kitchen-by-account`, 60 an hour, not exempt.
 - The body carries no revision (the 3D page has none, and the as-sent copy does not move) and no media-type check.
