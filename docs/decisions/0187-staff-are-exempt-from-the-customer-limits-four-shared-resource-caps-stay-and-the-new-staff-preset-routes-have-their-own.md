@@ -214,6 +214,9 @@ member's own work on rows that are already audited. None guards a quota that cus
   forged session cookie costs one session read (with its transient retries) and one log line per request, before the
   account bucket; no limiter covers `/api`. Named, not mitigated; a network-keyed limiter ahead of the session read is
   the owner's option.
+  The same holds for `POST /api/staff/presets/{id}/working-copy` [W5d security review]: a forged session (one read,
+  401), a client or operator (one read, 403), or an administrator's malformed id (a read and a session touch, 404) is
+  refused before the working-copy bucket.
 - **Staff writes re-check the live session in SQL, not the role or capability** [W5e security review]. An administrator
   demoted or unconfirmed in the milliseconds between admission and the batch still commits that one write. This holds
   for every staff write, not only the preset update; closing it means joining a role predicate into each `actor` step.

@@ -873,6 +873,18 @@ delete can leave a dead binding (harmless; `bindingOf` answers none).
   browser out of them. The write-token cookie and `{id}` stay `bound`-only, so the card still does not navigate. A
   failed mint sets no cookie. This amends the W5d note's "set the write-token and visitor cookies only now".
 
+*W5d review rulings, 2026-11-16 (coordinator, provisional; logic, security, clean-code: no blocker):*
+- A5d-4 reads: a bind failure after the mint does not navigate and leaves an unbound design; `preset-not-found` answers
+  404, `not-recorded` 401, everything else (including `invalid-request`) 503. `answerOfBinding` and the W5e `PUT`'s
+  replacement answer are exhaustive switches.
+- The working-copy bucket bounds this route's design growth (120/h per administrator, about 15 MiB/h). ADR 0187's F6
+  residual stays open: the exempt `POST /api/designs` still mints without limit.
+- Residuals, named not mitigated: a mint that commits but loses its reply answers 503 with no visitor cookie and can
+  lock the browser out after a rotation (shared with `POST /api/designs`); starting a working copy writes no audit row,
+  so an orphaned design (R-10) is unattributable; the pre-cap refusal loops (forged session, client or operator, a
+  malformed id after admission) are named in ADR 0187.
+- **For the owner (R-11 below):** a working copy left on a shared browser can be claimed into a client's account.
+
 #### W5e — The server decides and performs the update (Full + security; 6 production files, mini-review named)
 
 *Note, 2026-11-15 (W5a reviews).* (1) The route needs a staff read on the live predicate returning the migrated
@@ -1000,6 +1012,10 @@ bucket [rev S-3].
 - **A5h-1.** One press makes one copy.
 - **A5h-2.** A phone opens the mobile editor.
 - **A5h-3.** A 429 or 503 shows the error line.
+
+- **A5h-4** (W5d reviews). The call runs inside `withCreateDesignLock` (ADR 0114 H6) and the button is disabled while
+  it is pending: two tabs, or a press while another tab mints, never rotate the visitor twice at once (H6 measured 29
+  of 30 rounds losing earlier designs without the lock).
 
 **QA, reviewer reading (one combined reviewer):** this section; P-11; ADR 0172 D8.
 **Visual reading (`configurator-verify-visual`):** the card at `CB2:184`; the editor at 390 × 844.
@@ -1548,6 +1564,12 @@ How a slot runs:
 - **R-10. Working copies accumulate** (`account_id` null; no client deletes them) [rev N7]. They are bounded by the
   working-copy bucket. **Trigger** (ADR 0118 form): when `preset_working_copies` passes 1,000 rows, or the designs
   retention job is built, a cleanup of working copies older than 30 days is planned.
+- **R-11. A working copy on a shared browser** [W5d security review]. The claim takes every unclaimed row of the jar's
+  visitor, working copies included, and sign-out keeps the visitor and write-token cookies. A customer who later uses
+  that browser can open the copy (a hidden preset's document) and, on sign-in, claim it into their account. They cannot
+  update the preset (`presetToUpdate` needs `preset.manage`). **Owner's choice:** accept it, or exclude bound designs
+  from both claim statements (`and not exists (select 1 from preset_working_copies w where w.design_id = designs.id)`,
+  needing a privilege check on the claim's role).
 
 ## 9. Verification method
 
