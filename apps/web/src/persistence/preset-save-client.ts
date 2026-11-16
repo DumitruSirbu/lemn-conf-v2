@@ -13,6 +13,7 @@ import {
   PAYLOAD_TOO_LARGE_STATUS,
   PRESET_CHANGED_CODE,
   PRESET_IMAGE_REFUSED_CODE,
+  PRESET_LIBRARY_FULL_CODE,
   PRESET_LIMIT_REACHED_CODE,
   PRESET_NAME_REFUSED_CODE,
   PRESET_ROOM_DIFFERS_CODE,
@@ -27,6 +28,8 @@ import {
   SAVE_LIMIT_REACHED_STATUS,
 } from "./design-request-errors";
 import type { PresetFailureReason } from "./preset-update-refusal";
+
+const NOT_FOUND_STATUS = 404;
 
 /** What a save asks for. It names the revision the editor shows as saved and carries no document (ADR 0112 decision 3). */
 export interface PresetSaveRequest {
@@ -47,6 +50,7 @@ export type PresetRefusalReason =
   | "nameRefused"
   | "imageRefused"
   | "tooLarge"
+  | "libraryFull"
   | "presetLimit"
   | "saveLimit"
   | "unavailable"
@@ -141,6 +145,8 @@ function updateReasonOf(
 ): PresetFailureReason {
   if (body.code === PRESET_CHANGED_CODE) return "presetChanged";
   if (body.code === PRESET_ROOM_DIFFERS_CODE) return "roomDiffers";
+  // `designNotFoundResponse` byte for byte (ADR 0114 G4): the preset was deleted, or the copy no longer qualifies.
+  if (status === NOT_FOUND_STATUS) return "presetGone";
   // The staff update bucket answers `429 {status: "rate-limited"}` with no `code`, unlike the save's own limit.
   if (status === SAVE_LIMIT_REACHED_STATUS) return "saveLimit";
   return reasonOf(status, body);
@@ -168,6 +174,8 @@ function reasonOf(status: number, body: RefusalBody): PresetRefusalReason {
       return "imageRefused";
     case PRESET_TOO_LARGE_CODE:
       return "tooLarge";
+    case PRESET_LIBRARY_FULL_CODE:
+      return "libraryFull";
     case PRESET_LIMIT_REACHED_CODE:
       return "presetLimit";
     case SAVE_LIMIT_REACHED_CODE:

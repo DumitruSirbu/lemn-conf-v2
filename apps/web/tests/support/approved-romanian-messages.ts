@@ -77,6 +77,10 @@ export const APPROVED_ROMANIAN_MESSAGES = {
       imageRefused: "Imaginea nu a fost acceptată. Încearcă din nou.",
       tooLarge:
         "Pentru preset, bucătăria este prea mare. Elimină câteva elemente și încearcă din nou.",
+      // Drafted, not approved, and owed owner approval at the M13 close (W6c, `409 PRESET_LIBRARY_FULL`): it gives no figure,
+      // because the library bound is provisional. The Russian is an agent's draft.
+      libraryFull:
+        "Biblioteca de presete este plină. Șterge un preset din ecranul „Presete”, apoi salvează din nou.",
       presetLimit: "Astăzi nu se mai pot salva alte presete. Încearcă mâine.",
       saveLimit:
         "Salvările sunt oprite pentru moment. Încearcă din nou puțin mai târziu.",
@@ -91,8 +95,8 @@ export const APPROVED_ROMANIAN_MESSAGES = {
   // The frames' own words: `intro` (S5I's body), `confirm` (S5I's button), `saved` (S5J), `failed` (S5K's body; the frame's
   // title "Presetul nu a fost salvat" is not drawn, the dialog's one status line carries the body alone), `presetsBack`
   // and `badge` (S5H). The owner's own words: `open`, "Actualizează presetul" (ruling O-1). Drafted, not approved, and owed
-  // owner approval at the M13 close: `changed` (the answer of a `409 PRESET_CHANGED`) and `roomDiffers` (a `409
-  // PRESET_ROOM_DIFFERS`), which no frame draws. The Russian is an agent's draft the owner has not read.
+  // owner approval at the M13 close: `changed` (the answer of a `409 PRESET_CHANGED`), `roomDiffers` (a `409
+  // PRESET_ROOM_DIFFERS`) and `gone` (W6c: the answer of a `404` on an update), which no frame draws. The Russian is an agent's draft the owner has not read.
   presetUpdate: {
     open: "Actualizează presetul",
     intro:
@@ -106,6 +110,7 @@ export const APPROVED_ROMANIAN_MESSAGES = {
       "Presetul a fost schimbat între timp. Modificările tale au rămas în editor. Reîncarcă pagina, apoi salvează din nou.",
     roomDiffers:
       "Camera presetului nu mai este cea din această copie, așa că nu poate fi actualizat. Modificările au rămas în editor.",
+    gone: "Presetul nu mai poate fi actualizat din această copie: a fost șters sau schimbat. Modificările au rămas în editor. Reîncarcă pagina.",
     presetsBack: "Presete",
     badge: "Editezi un preset",
   },

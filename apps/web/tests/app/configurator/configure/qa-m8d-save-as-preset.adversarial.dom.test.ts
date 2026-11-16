@@ -64,6 +64,7 @@ const EVERY_REFUSAL = {
   nameRefused: true,
   imageRefused: true,
   tooLarge: true,
+  libraryFull: true,
   presetLimit: true,
   saveLimit: true,
   unavailable: true,

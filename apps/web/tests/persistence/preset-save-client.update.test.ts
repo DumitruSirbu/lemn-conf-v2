@@ -160,7 +160,45 @@ describe("what an update's answer becomes", () => {
   });
 
   it.each([
-    ["a 404", 404, { error: "not found" }, "failed"],
+    ["the not-found body", { error: "not found" }],
+    ["a body that is not JSON", undefined],
+  ] as const)(
+    "says the preset is gone for a 404 with %s",
+    async (_case, body) => {
+      answerWith(() =>
+        Promise.resolve(
+          new Response(body === undefined ? "<html>" : JSON.stringify(body), {
+            status: 404,
+          }),
+        ),
+      );
+
+      expect(await updatePreset(UPDATE)).toEqual({
+        kind: "refused",
+        reason: "presetGone",
+      });
+    },
+  );
+
+  it("keeps a 404 on a new preset's save a plain failure: only an update has a preset to be gone", async () => {
+    answerJson(404, { error: "not found" });
+
+    expect(await savePreset(REQUEST)).toEqual({
+      kind: "refused",
+      reason: "failed",
+    });
+  });
+
+  it("tells a full library from a 409 PRESET_LIBRARY_FULL on a new preset's save", async () => {
+    answerJson(409, { code: "PRESET_LIBRARY_FULL" });
+
+    expect(await savePreset(REQUEST)).toEqual({
+      kind: "refused",
+      reason: "libraryFull",
+    });
+  });
+
+  it.each([
     ["a 503", 503, { code: "PRESET_UNAVAILABLE" }, "unavailable"],
     ["a 400", 400, { code: "PRESET_REQUEST_INVALID" }, "failed"],
     ["an unnamed 409", 409, { code: "PRESET_STALE" }, "stale"],

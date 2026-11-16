@@ -341,11 +341,7 @@ describe("after a stored update", () => {
 describe("a failed update keeps the design and the name", () => {
   const FAILURES = [
     ["a 503", "unavailable", () => roMessages.presetUpdate.failed],
-    [
-      "a 404 or a network failure",
-      "failed",
-      () => roMessages.presetUpdate.failed,
-    ],
+    ["a network failure", "failed", () => roMessages.presetUpdate.failed],
   ] as const;
 
   it.each(FAILURES)(

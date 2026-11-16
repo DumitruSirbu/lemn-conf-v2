@@ -11,6 +11,8 @@ export const PRESET_CHANGED_CODE = "PRESET_CHANGED";
 /** The preset's room columns were edited outside the app, so they are no longer the document's room. */
 export const PRESET_ROOM_DIFFERS_CODE = "PRESET_ROOM_DIFFERS";
 export const PRESET_TOO_LARGE_CODE = "PRESET_TOO_LARGE";
+/** The library already holds as many live presets as it may (ADR 0186 decision 10): nothing was stored. */
+export const PRESET_LIBRARY_FULL_CODE = "PRESET_LIBRARY_FULL";
 export const PRESET_LIMIT_REACHED_CODE = "PRESET_LIMIT_REACHED";
 export const PRESET_UNAVAILABLE_CODE = "PRESET_UNAVAILABLE";
 

@@ -53,6 +53,8 @@ function updateRefusalLine(
       return update.changed;
     case "roomDiffers":
       return update.roomDiffers;
+    case "presetGone":
+      return update.gone;
     case "unavailable":
     case "failed":
       return update.failed;

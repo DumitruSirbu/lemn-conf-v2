@@ -54,6 +54,7 @@ declare const messages: {
       "nameRefused": "Numele nu este acceptat. Încearcă un nume mai scurt, fără caractere speciale.",
       "imageRefused": "Imaginea nu a fost acceptată. Încearcă din nou.",
       "tooLarge": "Pentru preset, bucătăria este prea mare. Elimină câteva elemente și încearcă din nou.",
+      "libraryFull": "Biblioteca de presete este plină. Șterge un preset din ecranul „Presete”, apoi salvează din nou.",
       "presetLimit": "Astăzi nu se mai pot salva alte presete. Încearcă mâine.",
       "saveLimit": "Salvările sunt oprite pentru moment. Încearcă din nou puțin mai târziu.",
       "unavailable": "Presetele nu se pot salva acum. Încearcă din nou mai târziu.",
@@ -69,6 +70,7 @@ declare const messages: {
     "failed": "Nu am putut salva presetul. Modificările au rămas în editor. Încearcă din nou în câteva minute.",
     "changed": "Presetul a fost schimbat între timp. Modificările tale au rămas în editor. Reîncarcă pagina, apoi salvează din nou.",
     "roomDiffers": "Camera presetului nu mai este cea din această copie, așa că nu poate fi actualizat. Modificările au rămas în editor.",
+    "gone": "Presetul nu mai poate fi actualizat din această copie: a fost șters sau schimbat. Modificările au rămas în editor. Reîncarcă pagina.",
     "presetsBack": "Presete",
     "badge": "Editezi un preset"
   },

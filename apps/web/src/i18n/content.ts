@@ -2251,6 +2251,7 @@ export function resolvePresetUpdateCopy(translate: ContentTranslator) {
     failed: translate("presetUpdate.failed"),
     changed: translate("presetUpdate.changed"),
     roomDiffers: translate("presetUpdate.roomDiffers"),
+    gone: translate("presetUpdate.gone"),
     presetsBack: translate("presetUpdate.presetsBack"),
     badge: translate("presetUpdate.badge"),
   };
@@ -2469,6 +2470,7 @@ export function resolveContent(translate: ContentTranslator) {
         nameRefused: translate("presetSave.refusal.nameRefused"),
         imageRefused: translate("presetSave.refusal.imageRefused"),
         tooLarge: translate("presetSave.refusal.tooLarge"),
+        libraryFull: translate("presetSave.refusal.libraryFull"),
         presetLimit: translate("presetSave.refusal.presetLimit"),
         saveLimit: translate("presetSave.refusal.saveLimit"),
         unavailable: translate("presetSave.refusal.unavailable"),

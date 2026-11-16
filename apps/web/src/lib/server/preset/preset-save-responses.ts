@@ -14,6 +14,7 @@ import { reportDesignRefusal } from "@/lib/server/design-failure-log";
 import {
   PRESET_CHANGED_CODE,
   PRESET_IMAGE_REFUSED_CODE,
+  PRESET_LIBRARY_FULL_CODE,
   PRESET_NAME_REFUSED_CODE,
   PRESET_REQUEST_INVALID_CODE,
   PRESET_ROOM_DIFFERS_CODE,
@@ -107,6 +108,15 @@ export function presetStaleResponse(): NextResponse {
     code: PRESET_STALE_CODE,
     status: CONFLICT_STATUS,
     sentence: "The design changed since it was loaded.",
+  });
+}
+
+/** `409`: the library holds as many live presets as it may, so no row was made. Deleting one frees a slot. */
+export function presetLibraryFullResponse(): NextResponse {
+  return refusal({
+    code: PRESET_LIBRARY_FULL_CODE,
+    status: CONFLICT_STATUS,
+    sentence: "The preset library is full.",
   });
 }
 

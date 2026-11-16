@@ -7,6 +7,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import {
   isWithinPresetDesignBound,
+  PresetLibraryFullError,
   PresetRepositoryError,
   StaffPresetStoreError,
   type PresetToRecord,
@@ -43,6 +44,7 @@ import {
   PRESET_UPDATE_TARGET_GONE,
   presetCandidateRefusedResponse,
   presetChangedResponse,
+  presetLibraryFullResponse,
   presetRequestInvalidResponse,
   presetRoomDiffersResponse,
   presetSavedResponse,
@@ -88,8 +90,9 @@ interface AuthorCredentials {
  *
  * The order is the share route's, then the rest, and every refusal before the insert leaves no row. A credential
  * refusal, a cross-site request and a policy refusal answer `designNotFoundResponse` byte for byte (ADR 0114 G4).
- * The day's cap over every caller is asked last, immediately before the insert, so only a save that would have stored
- * a row spends it.
+ * The day's cap over every caller is asked last, immediately before the insert, so a save that is refused before it
+ * spends nothing. A save that reaches the insert spends one token even when a full library then refuses it
+ * (`PRESET_LIBRARY_FULL`), because the cap is taken before the insert: an accepted cost, provisional.
  */
 export async function POST(
   request: NextRequest,
@@ -195,9 +198,13 @@ function presetToRecord(
   };
 }
 
-/** A preset store that gave no trustworthy answer is unavailable and nothing was stored; a stored design this build
- *  cannot read is the load's own answer; anything else is a defect, logged and rethrown. */
+/** A library already full is a `409` and nothing was stored; a preset store that gave no trustworthy answer is
+ *  unavailable and nothing was stored; a stored design this build cannot read is the load's own answer; anything else is
+ *  a defect, logged and rethrown. */
 function failureResponseFor(error: unknown): NextResponse {
+  if (error instanceof PresetLibraryFullError) {
+    return presetLibraryFullResponse();
+  }
   if (error instanceof PresetRepositoryError) {
     reportDesignFailure("preset-save", error);
     return presetUnavailableResponse();
