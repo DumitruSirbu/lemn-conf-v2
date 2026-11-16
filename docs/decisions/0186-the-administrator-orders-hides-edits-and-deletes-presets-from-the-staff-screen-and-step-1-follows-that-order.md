@@ -337,9 +337,12 @@ v4's "Cu insulă" sample is not a product shape.
 - **The 200-live library bound is enforced at insert, not by the table** [src, W1b review]. Past 250 live rows the list
   answers too-many and every move answers order-changed, and nothing in the application recovers from it.
 
-- **A stolen administrator session can empty the library** [W6a security review, 2026-11-16]. The delete route allows
-  60 per hour per account, so a 200-preset library is gone in about 3 h 20 min, and each extra administrator account
-  adds 60/h. Every delete is audited, none can be undone in the application; recovery is Neon's 6-hour PITR or the
+- **A stolen administrator session can empty the library** [W6a security review, 2026-11-16; corrected by the W6d
+  security review]. The hourly bucket is a fixed UTC clock hour, so 60 at hh:59 and 60 at hh+1:00 are both allowed: a
+  200-preset library goes in about 2 h, 120 of them in the first two minutes, and each extra administrator account
+  multiplies it. Nothing alerts anyone (the daily digest does not mention presets). **Mitigated provisionally** by a
+  per-account daily cap of 30 deletes per UTC day (coordinator, provisional; the owner sets the figure), which stretches
+  a drain to about 7 days. Every delete is audited, none can be undone in the application; recovery is Neon's 6-hour PITR or the
   14-day export (preview has none). Lowering the bucket or adding a daily cap is the owner's call.
 - **A delete is not erasure** [W6a security review]. The document survives in every working copy minted from it (and
   the nightly designs export), in every customer kitchen started from it, in `backups/presets/` for up to 14 days and

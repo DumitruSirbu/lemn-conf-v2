@@ -217,8 +217,13 @@ member's own work on rows that are already audited. None guards a quota that cus
   The same holds for `POST /api/staff/presets/{id}/working-copy` [W5d security review]: a forged session (one read,
   401), a client or operator (one read, 403), or an administrator's malformed id (a read and a session touch, 404) is
   refused before the working-copy bucket.
-  W6d's `POST /api/staff/presets/{id}/delete` joins this list for a malformed id only, refused after admission and before
-  its bucket; a malformed body is judged after the bucket and spends one delete (W6d plan order, corrected 2026-11-16).
+  The same holds for W6d's `POST /api/staff/presets/{id}/delete`: a forged session (one read, 401), a client or operator
+  (one read, 403), or an administrator's malformed id (a read and a session touch, 404) is refused before its buckets.
+  A malformed body is judged after the buckets and spends one delete (W6d plan order, corrected 2026-11-16).
+- **Every admitted delete request spends a delete** [W6d security review]: a refused body, a 404, a 409 and every 503
+  (including before the `DELETE` grant is issued). A looping client bug or a stolen session can use up an
+  administrator's deletes for the rest of the hour (and of the day, under the daily cap) without writing an audit row.
+  No data is touched; the feature is unavailable until the window turns.
 - **Staff writes re-check the live session in SQL, not the role or capability** [W5e security review]. An administrator
   demoted or unconfirmed in the milliseconds between admission and the batch still commits that one write. This holds
   for every staff write, not only the preset update; closing it means joining a role predicate into each `actor` step.
