@@ -409,6 +409,11 @@ Corrected in W1a.
 | --- | --- | --- | --- | --- |
 | **O-11** | **When you delete a preset, should it be gone for good, or put aside so it can be brought back?** Either way it disappears from the presets screen at once and from Step 1 within a minute, and kitchens customers already started from it do not change. | **(a) Put aside:** the preset is marked deleted (and hidden) and kept in the database. Bringing it back is a short console step from the runbook (no button for it in this milestone). Its name still shows in the audit log. The database change is an added column, which applies like the others. **(b) Gone for good:** the row is removed. Only the nightly backup keeps it, for 14 days, and the audit log then shows only "Preset". You run one extra database permission step, the first that lets the application delete presets | **(a)**: a slip of the finger is recoverable, and the database login the application uses never gains the right to destroy presets | W6a (W6b–W6d are written for (a); under (b), W6a's statement and grant change, and the "live" predicate stays the status one) |
 
+**Owner rulings, 2026-11-16 (Fifth ruling):**
+- **Delete limits:** at most **10 deletes per hour and 30 per UTC day** per administrator (the hourly figure was 60).
+  W6d carries both.
+- **Reused copy:** the leaves this milestone reuses instead of drafting new ones are accepted.
+
 **Non-blocking follow-ups (the owner's call; no wave waits):**
 - **O-7's figures.** The kitchens-list figures, 300 list pages and 600 kitchens per account per hour (`limit-policy.ts:199,
   206`), were called very generous by the owner. They may be lowered later; each is one constant.
