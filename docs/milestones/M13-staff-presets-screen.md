@@ -1010,6 +1010,23 @@ bucket [rev S-3].
 **Visual reading (`configurator-verify-visual`):** 3S, 3T, D3S, D3T; `:244-245`, `:325-329`; the milestones README
 *Mobile gate*.
 
+*W5g rulings, 2026-11-16 (coordinator, provisional; QA red once, then logic and clean-code: no blocker):*
+- **The chrome follows the binding; the button follows the target** (amends W5f's fallback ruling). Update chrome
+  whenever the first-frame candidate is true or a target was answered, for the owner variant: no price row, no
+  flagged-total warning, no review CTA, no Step 1 links, no price-notice `GET`, banner or `SentKitchenNote`, no back
+  guard; "‹ Presete" and the badge. With a target the button reads "Actualizează presetul"; with null it falls back to
+  "Salvează ca preset"; after a failed probe there is no button (ADR 0112 d2).
+- `409 PRESET_CHANGED` and `409 PRESET_ROOM_DIFFERS` are non-retryable and held per design in the authoring store until
+  a new answer is recorded. A 429 on the update shows the save-limit line. A 200 counts only when its revision is
+  greater than the expected one. The verb (PUT or POST) is fixed at the press.
+- The review, contact and done pages redirect a bound working copy with a `preset.manage` session to the editor.
+- Residuals: the quote API (`POST /api/contact-submissions`) does not refuse a working copy, so a signed-out
+  administrator's browser, or a copy of a deleted preset, can still send a lead; a committed update whose 200 is lost
+  reads `failed` and the retry meets a self-inflicted 409. The visual check (390 and 1440) is owed at the close (needs a
+  database with `0031`–`0033`).
+- Owner question at the copy approval: `presetUpdate.changed` says "Reîncarcă pagina, apoi salvează din nou", which
+  steers toward overwriting the other administrator's change.
+
 #### W5h — The card's "Editează în 3D" (Light + visual)
 
 | # | Item | Files | Reading |
