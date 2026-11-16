@@ -281,6 +281,17 @@ which was not taken.
 - *W8a (2026-11-16, coordinator, provisional):* the insert and its `preset-made-from-kitchen` audit row are one batch
   on the staff preset store, gated on the live session (P-L3-3, F2); an earlier ruling that accepted two writes was
   withdrawn after QA showed the unaudited row would be a published preset.
+- *W8a security review residuals (2026-11-17), named, not mitigated:*
+  - two saves at 199 live presets can both pass the library bound (inherited from W6b, P-10);
+  - the batch re-checks the live session, not the role: an administrator demoted mid-request completes one save;
+  - a refusal after the kitchen read (a 422 with a finding code) writes no audit row; P-L3-3 covers 200s only;
+  - the customer's layout and colours become a published preset with no consent recorded (owner ruling T-5); the
+    preset outlives the kitchen and the account; numbers and `#rrggbb` values are a narrow covert channel, and the
+    administrator's look at the preview is the control;
+  - the image is the administrator's own upload, checked only as PNG or JPEG (as the customer's save);
+  - every save past the projection spends a creation-cap token, a full library included;
+  - the grants this statement needs are held already, but the privilege test has not run on preview or production
+    (the W9 PR gate).
 
 **14. Meta line.** The card's meta line names the product shape only, with every wall that shape has (a U shows three).
 v4's "Cu insulă" sample is not a product shape.

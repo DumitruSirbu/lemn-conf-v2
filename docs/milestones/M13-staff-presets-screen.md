@@ -1559,6 +1559,18 @@ every caller mapped them to `failed` or never passed them.
   `handle` and `shape` are in their enums; the stored-kitchen reader's strict parse already stops these, so this is
   defence in depth.
 - A full-library refusal spends a creation-cap token here too (as W6c's accepted cost).
+
+*W8a review rulings, 2026-11-17 (coordinator, provisional; logic, clean-code, security: no blocker; live store suite
+110/110 on the test database):*
+- **Amends "tiers reset to the defaults":** a kitchen whose *material* tier is no longer held is refused (422
+  `PRESET_MATERIAL_NOT_OFFERED`, no creation cap spent). Resetting it would turn an MDF or veneer kitchen into white PAL,
+  or leave an unoffered-finish finding the administrator cannot fix. A hardware tier no longer held still resets
+  (price only).
+- The route also requires `design.read.any`; the projected document is parsed against the current schema before it
+  is stored; the image is checked before the kitchen is read.
+- Refusals here are reported only as `staff-preset-from-kitchen`, not also as the customer's `preset-save`.
+- The body bound and the image check are shared with the customer's save; the route tests' store is the fake staff
+  preset store, registered through one typed helper.
 - The audit row's subject is the kitchen's client account (or null), as the other kitchen rows; the detail is
   `{presetId}` only. The bucket is `staff-preset-from-kitchen-by-account`, 60 an hour, not exempt.
 - The body carries no revision (the 3D page has none, and the as-sent copy does not move) and no media-type check.
