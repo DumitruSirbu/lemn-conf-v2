@@ -2501,6 +2501,12 @@ export const APPROVED_ROMANIAN_MESSAGES = {
   // sentence shape (`:238`, "În L · 3200 × 2400 mm"), with the shape named by the product's own short names (M13 P-17).
   // Drafted, not approved: `moveUpNamed` and `moveDownNamed`, which are not from the frames. Owner approval of both
   // is owed at the M13 close.
+  // The words of a move and of a hide or show. The frames' own (`Presete administrare.dc.html:321-324`, `:239`): `moving`,
+  // `orderSaving`, `orderSaved`, `orderFailedTitle`, `orderFailedBody` and `hiddenToast`. Drafted, approved as drafted by
+  // the owner (2026-11-15, ruling O-3): `orderChanged`, the line of a `409`, which no frame draws. Drafted, not approved,
+  // and owed owner approval at the M13 close: `shownToast` (the frames draw only the hide), `visibilityFailedTitle` and
+  // `visibilityFailedBody` (no frame draws a failed hide or show; they borrow the order's failure wording, M13 P-7), and
+  // `visibilityGone`, the line of a `404` on a hide or show, which no frame draws.
   staffPresets: {
     title: "Presete",
     createHint: "Presetele noi se creează din editor, cu „Salvează ca preset”.",
@@ -2522,6 +2528,20 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     showNamed: "Arată presetul {name}",
     preview: "Previzualizează",
     previewNamed: "Previzualizează {name}",
+    moving: "Se mută…",
+    orderSaving: "Se salvează ordinea…",
+    orderSaved: "Ordinea a fost salvată",
+    orderFailedTitle: "Ordinea nu a fost schimbată",
+    orderFailedBody:
+      "Nu am putut salva ordinea. Ordinea a revenit la cea de dinainte. Încearcă din nou în câteva minute.",
+    orderChanged:
+      "Altcineva a schimbat ordinea între timp. Am încărcat ordinea actuală.",
+    hiddenToast: "„{name}” este ascuns. Nu mai apare în Pasul 1.",
+    shownToast: "„{name}” este vizibil. Apare din nou în Pasul 1.",
+    visibilityFailedTitle: "Vizibilitatea nu a fost schimbată",
+    visibilityFailedBody:
+      "Nu am putut salva schimbarea. Presetul a rămas cum era. Încearcă din nou în câteva minute.",
+    visibilityGone: "Presetul nu mai există. Am reîncărcat lista.",
   },
   // Drafted, not approved: the Romanian is the agent's draft of the M10 copy (plan M10, wave T1), pending the owner's
   // approval of the M10 Romanian copy as drafted (OQ-11). The Russian is an agent draft, unapproved under ADR 0095

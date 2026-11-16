@@ -1431,6 +1431,23 @@ export function resolveStaffPresetsCopy(translate: ContentTranslator) {
       preview: translate("staffPresets.preview"),
       previewNamed: (name: string) =>
         translate("staffPresets.previewNamed", { name }),
+      moving: translate("staffPresets.moving"),
+    },
+    order: {
+      saving: translate("staffPresets.orderSaving"),
+      saved: translate("staffPresets.orderSaved"),
+      failedTitle: translate("staffPresets.orderFailedTitle"),
+      failedBody: translate("staffPresets.orderFailedBody"),
+      changed: translate("staffPresets.orderChanged"),
+    },
+    visibility: {
+      hiddenToast: (name: string) =>
+        translate("staffPresets.hiddenToast", { name }),
+      shownToast: (name: string) =>
+        translate("staffPresets.shownToast", { name }),
+      failedTitle: translate("staffPresets.visibilityFailedTitle"),
+      failedBody: translate("staffPresets.visibilityFailedBody"),
+      gone: translate("staffPresets.visibilityGone"),
     },
   };
 }

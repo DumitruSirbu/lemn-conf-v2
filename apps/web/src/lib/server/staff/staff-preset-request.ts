@@ -13,6 +13,7 @@ import {
   type AccountKeyedPurpose,
 } from "@/lib/server/rate-limit/judge-account-request";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { PRESET_NOT_FOUND_STATUS } from "@/staff/staff-preset-wire";
 
 /** The buckets of the staff preset handlers: each is one account's own. */
 export type PurposeOfBucket = Extract<
@@ -50,7 +51,7 @@ export async function refusalOfBucket(
 /** One body and one set of headers for every cause, so the answer says nothing of which it was. */
 export function presetNotFoundResponse(): NextResponse {
   return NextResponse.json(
-    { status: "not-found" },
+    { status: PRESET_NOT_FOUND_STATUS },
     { status: 404, headers: ACCOUNT_RESPONSE_HEADERS },
   );
 }

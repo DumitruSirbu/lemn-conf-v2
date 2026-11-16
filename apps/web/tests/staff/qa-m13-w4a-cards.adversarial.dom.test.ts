@@ -31,6 +31,7 @@ import { codeOf, importClosureOf } from "../support/source-import-closure";
 import {
   drawGrid,
   drawnGrid,
+  INERT_CONTROLS,
   isMarkedDisabled,
   part,
   presetAt,
@@ -261,7 +262,10 @@ describe.each(LOCALES)("the edge controls in %s (A4a-2)", (locale) => {
             locale,
             messages: CATALOGUES[locale] as typeof roMessages,
             timeZone: "Europe/Chisinau",
-            children: createElement(StaffPresetsGrid, { presets }),
+            children: createElement(StaffPresetsGrid, {
+              presets,
+              controls: INERT_CONTROLS,
+            }),
           }),
         );
       });

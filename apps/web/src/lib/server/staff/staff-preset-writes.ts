@@ -30,13 +30,14 @@ import {
   type PurposeOfBucket,
   type StaffPresetTargetRequest,
 } from "@/lib/server/staff/staff-preset-request";
-import type {
-  StaffPresetMoveRequestWire,
-  StaffPresetOrderChangedWire,
-  StaffPresetOrderWire,
-  StaffPresetVisibilityRequestWire,
-  StaffPresetVisibilityWire,
-  StaffPresetWriteWire,
+import {
+  ORDER_CHANGED_STATUS,
+  type StaffPresetMoveRequestWire,
+  type StaffPresetOrderChangedWire,
+  type StaffPresetOrderWire,
+  type StaffPresetVisibilityRequestWire,
+  type StaffPresetVisibilityWire,
+  type StaffPresetWriteWire,
 } from "@/staff/staff-preset-wire";
 
 // `preset.manage`, then the account's own bucket, which fails closed and is not lifted by `rate-limit.exempt` (ADR 0187
@@ -203,7 +204,7 @@ function answerOfMove(
 ): NextResponse {
   const event = STAFF_PRESET_WRITE_EVENTS.move;
   if (result.kind === "order-changed") {
-    const body: StaffPresetOrderChangedWire = { status: "order-changed" };
+    const body: StaffPresetOrderChangedWire = { status: ORDER_CHANGED_STATUS };
     return refusal(event, jsonOf(body, 409));
   }
   const body: StaffPresetOrderWire = {

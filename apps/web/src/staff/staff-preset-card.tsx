@@ -1,7 +1,14 @@
+import { useEffect, useRef, type RefObject } from "react";
+
 import { useStaffPresetsCopy } from "@/i18n/use-content";
 
+import { useTextAfterFirstPaint } from "./staff-kitchens-states";
 import type { StaffPresetWire } from "./staff-preset-wire";
 import styles from "./staff-presets.module.css";
+import type {
+  PresetFocusRequest,
+  PresetMoveDirection,
+} from "./use-staff-preset-order";
 
 // The edge "Mută" controls are `aria-disabled`, never `disabled`, so they stay reachable. The marks ("⋮⋮", "▲", "▼")
 // are drawn by the stylesheet: no glyph is text. The picture is a plain `<img>`, never `next/image`, so a staff
@@ -10,23 +17,39 @@ import styles from "./staff-presets.module.css";
 /** The name stands beside the picture, so the picture adds nothing for a screen reader to say. */
 const DECORATIVE_IMAGE_ALT = "";
 
+/** What the screen lets a card do. A press of a control that cannot act (an edge, a write already out) reaches the
+ *  screen's one write at a time and is ignored there. */
+export interface StaffPresetControls {
+  /** The preset whose move is out: its card says so. */
+  readonly movingId: string | undefined;
+  readonly focusRequest: PresetFocusRequest | undefined;
+  readonly onMove: (presetId: string, direction: PresetMoveDirection) => void;
+  readonly onToggleVisibility: (preset: StaffPresetWire) => void;
+}
+
 export function StaffPresetCard({
   preset,
   isFirst,
   isLast,
+  controls,
 }: {
   readonly preset: StaffPresetWire;
   readonly isFirst: boolean;
   readonly isLast: boolean;
+  readonly controls: StaffPresetControls;
 }) {
   const { card: copy } = useStaffPresetsCopy();
   const name = copy.name(preset);
   const isHidden = preset.status === "hidden";
+  const cardRef = useRef<HTMLLIElement>(null);
+  useFocusWhenRequested(preset.id, controls.focusRequest, cardRef);
   return (
     <li
+      ref={cardRef}
       className={styles.card}
       data-testid="staff-preset-card"
       data-status={preset.status}
+      data-moving={controls.movingId === preset.id ? true : undefined}
     >
       <div className={styles.thumbnail}>
         <img
@@ -61,6 +84,7 @@ export function StaffPresetCard({
       <span className={styles.meta} data-testid="staff-preset-meta">
         {copy.meta(preset.nameFacts)}
       </span>
+      {controls.movingId === preset.id ? <MovingRow /> : null}
       <button
         type="button"
         className={styles.primary}
@@ -76,6 +100,9 @@ export function StaffPresetCard({
           data-testid="staff-preset-move-up"
           aria-label={copy.moveUpNamed(name)}
           aria-disabled={isFirst ? true : undefined}
+          onClick={() => {
+            controls.onMove(preset.id, "up");
+          }}
         >
           {copy.moveUp}
         </button>
@@ -86,6 +113,9 @@ export function StaffPresetCard({
           data-testid="staff-preset-move-down"
           aria-label={copy.moveDownNamed(name)}
           aria-disabled={isLast ? true : undefined}
+          onClick={() => {
+            controls.onMove(preset.id, "down");
+          }}
         >
           {copy.moveDown}
         </button>
@@ -95,7 +125,11 @@ export function StaffPresetCard({
           type="button"
           className={styles.secondary}
           data-tone="accent"
+          data-testid="staff-preset-toggle"
           aria-label={isHidden ? copy.showNamed(name) : copy.hideNamed(name)}
+          onClick={() => {
+            controls.onToggleVisibility(preset);
+          }}
         >
           {isHidden ? copy.show : copy.hide}
         </button>
@@ -109,4 +143,39 @@ export function StaffPresetCard({
       </div>
     </li>
   );
+}
+
+/** The moving card's own line (frame S5D). Its words arrive after the first paint, so the live region it is announces them
+ *  as a change and not as what it was drawn with. */
+function MovingRow() {
+  const { card: copy } = useStaffPresetsCopy();
+  const words = useTextAfterFirstPaint(copy.moving);
+  return (
+    <div className={styles.busy} role="status" data-testid="staff-preset-busy">
+      <span className={styles.busyMark} aria-hidden="true" />
+      {words}
+    </div>
+  );
+}
+
+/**
+ * A move that reorders the cards may drop the focus the browser held on the pressed control (a node moved in the page is
+ * blurred). When asked, focus goes back to the moved card's own button, but only if it has fallen to the page: a person who
+ * has gone to another control is not taken from it.
+ */
+function useFocusWhenRequested(
+  presetId: string,
+  request: PresetFocusRequest | undefined,
+  cardRef: RefObject<HTMLLIElement | null>,
+): void {
+  useEffect(() => {
+    if (request?.presetId !== presetId) return;
+    const { activeElement } = document;
+    if (activeElement === null || activeElement === document.body) {
+      const button = cardRef.current?.querySelector<HTMLButtonElement>(
+        `[data-mark="${request.direction}"]`,
+      );
+      button?.focus();
+    }
+  }, [cardRef, presetId, request]);
 }

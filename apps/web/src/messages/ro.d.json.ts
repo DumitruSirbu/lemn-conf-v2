@@ -1892,7 +1892,18 @@ declare const messages: {
     "hideNamed": "Ascunde presetul {name}",
     "showNamed": "Arată presetul {name}",
     "preview": "Previzualizează",
-    "previewNamed": "Previzualizează {name}"
+    "previewNamed": "Previzualizează {name}",
+    "moving": "Se mută…",
+    "orderSaving": "Se salvează ordinea…",
+    "orderSaved": "Ordinea a fost salvată",
+    "orderFailedTitle": "Ordinea nu a fost schimbată",
+    "orderFailedBody": "Nu am putut salva ordinea. Ordinea a revenit la cea de dinainte. Încearcă din nou în câteva minute.",
+    "orderChanged": "Altcineva a schimbat ordinea între timp. Am încărcat ordinea actuală.",
+    "hiddenToast": "„{name}” este ascuns. Nu mai apare în Pasul 1.",
+    "shownToast": "„{name}” este vizibil. Apare din nou în Pasul 1.",
+    "visibilityFailedTitle": "Vizibilitatea nu a fost schimbată",
+    "visibilityFailedBody": "Nu am putut salva schimbarea. Presetul a rămas cum era. Încearcă din nou în câteva minute.",
+    "visibilityGone": "Presetul nu mai există. Am reîncărcat lista."
   },
   "staffChanges": {
     "badge": "Modificată după ce ai văzut-o",

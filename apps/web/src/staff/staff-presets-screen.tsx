@@ -7,10 +7,12 @@ import {
   AccountShell,
   PrimaryAction,
 } from "@/account/account-shell";
+import { FormNotice } from "@/account/account-form-parts";
 import { useReloadOnPageRestore } from "@/account/use-claim";
 import type { AppLocale } from "@/i18n/routing";
 import { useAccountKitCopy, useStaffPresetsCopy } from "@/i18n/use-content";
 
+import type { StaffPresetControls } from "./staff-preset-card";
 import { StaffPresetsGrid } from "./staff-presets-grid";
 import styles from "./staff-presets.module.css";
 import pageStyles from "./staff-kitchens.module.css";
@@ -24,12 +26,21 @@ import {
   StaffShell,
   type StaffShellContext,
 } from "./staff-shell";
-import { useStaffPresets, type StaffPresetsReading } from "./use-staff-presets";
+import { useStaffPresetOrder } from "./use-staff-preset-order";
+import {
+  useStaffPresetVisibility,
+  useStaffPresets,
+  type StaffPresetToast,
+  type StaffPresetsNotice,
+  type StaffPresetsReading,
+} from "./use-staff-presets";
 
 // "Presete" (frames S5A to S5C): every live preset, in the order Step 1 uses, as the grid of cards of S5B. The states the
 // frames do not draw reuse their drawn twins: a refused session is the frame's sheet, a staff account without
 // `preset.manage` is S1D, and a list that could not be had is the kitchens list's notice with its one retry. Every name
-// is a React text child: nothing here builds markup from one.
+// is a React text child: nothing here builds markup from one. A hide, a show and a move (frames S5D to S5F) are written
+// from the cards and answered here, in one line of notice and one toast: each a live region that is on the page before it
+// has anything to say.
 
 const SKELETON_CARD_COUNT = 4;
 
@@ -62,6 +73,14 @@ function StaffPresetsContent({
   const copy = useStaffPresetsCopy();
   const { state } = presets;
   const isListed = state.phase === "ready" && state.presets.length > 0;
+  const order = useStaffPresetOrder(presets);
+  const visibility = useStaffPresetVisibility(presets);
+  const controls: StaffPresetControls = {
+    movingId: order.movingId,
+    focusRequest: order.focusRequest,
+    onMove: order.movePreset,
+    onToggleVisibility: visibility.toggleVisibility,
+  };
   return (
     <section className={pageStyles.page} data-testid="staff-presets-page">
       <h1 className={pageStyles.heading}>{copy.title}</h1>
@@ -75,12 +94,100 @@ function StaffPresetsContent({
         {state.phase === "failed" ? (
           <FailedList failure={state.failure} onRetry={presets.retry} />
         ) : null}
+        {state.phase === "ready" ? (
+          <PresetsNotice notice={presets.notice} />
+        ) : null}
         {state.phase === "ready" && state.presets.length === 0 ? (
           <EmptyPresets />
         ) : null}
-        {isListed ? <StaffPresetsGrid presets={state.presets} /> : null}
+        {isListed ? (
+          <StaffPresetsGrid presets={state.presets} controls={controls} />
+        ) : null}
       </div>
+      {isListed ? <PresetsToast toast={visibility.toast} /> : null}
     </section>
+  );
+}
+
+/**
+ * What the last write left on the page. One region holds the outcome, so each state is announced once, as the change of
+ * its text. The saving line is drawn outside it: the moving card's own line is the live announcement of that state. It is
+ * kept above the empty frame, so a list read again that turns out to be empty keeps the region that was already on the
+ * page and the conflict is still announced.
+ */
+function PresetsNotice({ notice }: { readonly notice: StaffPresetsNotice }) {
+  const copy = useStaffPresetsCopy();
+  return (
+    <>
+      {notice.kind === "order-saving" ? (
+        <FormNotice tone="info" isInLiveRegion>
+          {copy.order.saving}
+        </FormNotice>
+      ) : null}
+      <div role="status" data-testid="staff-presets-notice">
+        {notice.kind === "order-saved" ? (
+          <FormNotice tone="success" isInLiveRegion>
+            {copy.order.saved}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "order-failed" ? (
+          <FormNotice
+            tone="error"
+            title={copy.order.failedTitle}
+            isInLiveRegion
+          >
+            {copy.order.failedBody}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "order-changed" ? (
+          <FormNotice tone="info" isInLiveRegion>
+            {copy.order.changed}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "visibility-gone" ? (
+          <FormNotice tone="info" isInLiveRegion>
+            {copy.visibility.gone}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "visibility-failed" ? (
+          <FormNotice
+            tone="error"
+            title={copy.visibility.failedTitle}
+            isInLiveRegion
+          >
+            {copy.visibility.failedBody}
+          </FormNotice>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** Frame S5F's toast. It says what is now so and offers nothing to press: "Arată" on the same card is the way back. */
+function PresetsToast({
+  toast,
+}: {
+  readonly toast: StaffPresetToast | undefined;
+}) {
+  const { card, visibility } = useStaffPresetsCopy();
+  const sentence =
+    toast === undefined
+      ? undefined
+      : (toast.status === "hidden"
+          ? visibility.hiddenToast
+          : visibility.shownToast)(card.name(toast.preset));
+  return (
+    <div
+      role="status"
+      className={styles.toastRegion}
+      data-testid="staff-presets-toast-region"
+    >
+      {sentence === undefined ? null : (
+        <p className={styles.toast} data-testid="staff-presets-toast">
+          {sentence}
+        </p>
+      )}
+    </div>
   );
 }
 

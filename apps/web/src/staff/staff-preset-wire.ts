@@ -61,9 +61,15 @@ export interface StaffPresetOrderWire {
   readonly order: readonly string[];
 }
 
+/** The `status` word of the `404` of a write: the preset is not a live one. */
+export const PRESET_NOT_FOUND_STATUS = "not-found";
+
+/** The `status` word of the `409` of a move. */
+export const ORDER_CHANGED_STATUS = "order-changed";
+
 /** `409` of a move: the live order is no longer the one the request carried. Nothing was written; reload the list. */
 export interface StaffPresetOrderChangedWire {
-  readonly status: "order-changed";
+  readonly status: typeof ORDER_CHANGED_STATUS;
 }
 
 /** Every body the two write routes answer with, whatever the status. */

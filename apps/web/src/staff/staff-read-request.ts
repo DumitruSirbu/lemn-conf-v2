@@ -3,7 +3,10 @@ import {
   type AccountAnswer,
   type SignedInOutcome,
 } from "@/account/account-answer";
-import { NO_REFERRER_POLICY } from "@/account/send-account-request";
+import {
+  NO_REFERRER_POLICY,
+  readJsonOrNothing,
+} from "@/account/send-account-request";
 import type { AccountRateLimitNotice } from "@/i18n/content";
 
 // The one way the staff screens ask a staff route for something to read: a GET with no referrer, an abort the caller can
@@ -47,14 +50,6 @@ export async function askStaffRoute(
     };
   } catch {
     return signal.aborted ? { kind: "aborted" } : { kind: "offline" };
-  }
-}
-
-async function readJsonOrNothing(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return undefined;
   }
 }
 

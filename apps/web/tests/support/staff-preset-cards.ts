@@ -8,6 +8,7 @@ import {
 import type { PresetStatus, PresetWalls } from "@lemnaria/persistence";
 import { createElement } from "react";
 
+import type { StaffPresetControls } from "@/staff/staff-preset-card";
 import { StaffPresetsGrid } from "@/staff/staff-presets-grid";
 import {
   staffPresetImagePath,
@@ -32,6 +33,14 @@ export interface PresetOptions {
 }
 
 let drawn: MountedScreen | undefined;
+
+/** Controls that do nothing: a card drawn on its own is read, not pressed. */
+export const INERT_CONTROLS: StaffPresetControls = {
+  movingId: undefined,
+  focusRequest: undefined,
+  onMove: () => undefined,
+  onToggleVisibility: () => undefined,
+};
 
 /** Walls for `shape` from the first sizes given: one for a linear kitchen, two for an L, three for a U. */
 export function wallsOfShape(
@@ -72,10 +81,11 @@ export function presetAt(
 export function drawGrid<const Presets extends readonly StaffPresetWire[]>(
   locale: TestLocale,
   presets: Presets,
+  controls: StaffPresetControls = INERT_CONTROLS,
 ): { [Index in keyof Presets]: HTMLElement } {
   drawn?.unmount();
   drawn = mountInCatalogue(
-    createElement(StaffPresetsGrid, { presets }),
+    createElement(StaffPresetsGrid, { presets, controls }),
     locale,
   );
   return allIn(drawn.container, PRESET_CARD) as {

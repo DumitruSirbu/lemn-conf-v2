@@ -13,7 +13,7 @@ import {
   resetStaffSessionExpiryForTests,
   resolveStaffSessionExpired,
 } from "@/staff/staff-session-expiry";
-import { useStaffPresets } from "@/staff/use-staff-presets";
+import { useStaffPresets, type ReloadOutcome } from "@/staff/use-staff-presets";
 
 import { flushPromises, renderHook } from "../support/render-hook";
 import {
@@ -338,5 +338,115 @@ describe("the presets hook, for each answer of the list route", () => {
 
     expect(held?.signal.aborted).toBe(true);
     mounted = renderHook(() => useStaffPresets());
+  });
+});
+
+describe("the presets hook, for a list that is changed or read again behind the page", () => {
+  const TWO = { body: wirePresetList([wirePreset(1), wirePreset(2)]) };
+  const SWAPPED = {
+    body: wirePresetList([
+      wirePreset(2, { position: 1 }),
+      wirePreset(1, { position: 2 }),
+    ]),
+  };
+
+  function reload(): Promise<ReloadOutcome> {
+    let reloaded: Promise<ReloadOutcome> | undefined;
+    act(() => {
+      reloaded = mounted.result.current.reloadInPlace();
+    });
+    if (reloaded === undefined) throw new Error("no reload was started");
+    return reloaded;
+  }
+
+  it("replaces the shown list with what the update makes of it", async () => {
+    server.script(() => TWO);
+    await mountHook();
+
+    act(() => {
+      mounted.result.current.replacePresets((current) => current.slice(1));
+    });
+
+    expect(readyPresets().map(({ id }) => id)).toEqual([staffPresetIdOf(2)]);
+  });
+
+  it("replaces nothing while there is no list, however the update would change it", async () => {
+    server.script(() => UNAVAILABLE_ANSWER);
+    await mountHook();
+
+    act(() => {
+      mounted.result.current.replacePresets(() => []);
+    });
+
+    expect(state().phase).toBe("failed");
+  });
+
+  it("reads again without ever showing the loading frame, and shows the list it read", async () => {
+    server.script(() => TWO);
+    await mountHook();
+    server.script(() => "hold");
+
+    const reloaded = reload();
+    await flushPromises(2);
+
+    expect(state().phase).toBe("ready");
+    expect(server.requests).toHaveLength(2);
+
+    server.held[0]?.answer(SWAPPED);
+    await flushPromises(4);
+
+    await expect(reloaded).resolves.toBe("loaded");
+    expect(readyPresets().map(({ id }) => id)).toEqual([
+      staffPresetIdOf(2),
+      staffPresetIdOf(1),
+    ]);
+  });
+
+  it.each([
+    ["an outage", UNAVAILABLE_ANSWER],
+    ["a limit", RATE_LIMITED_ANSWER(30)],
+    ["no answer", "offline" as const],
+    ["a list it cannot read", { body: { presets: "none" } }],
+  ])(
+    "keeps the list it has, and says it did not load, for %s",
+    async (_label, answer) => {
+      server.script(() => TWO);
+      await mountHook();
+      server.script(() => answer);
+
+      const reloaded = reload();
+      await flushPromises(4);
+
+      await expect(reloaded).resolves.toBe("not-loaded");
+      expect(readyPresets().map(({ id }) => id)).toEqual([
+        staffPresetIdOf(1),
+        staffPresetIdOf(2),
+      ]);
+    },
+  );
+
+  it("becomes forbidden when the account may no longer see the list", async () => {
+    server.script(() => TWO);
+    await mountHook();
+    server.script(() => FORBIDDEN_ANSWER);
+
+    const reloaded = reload();
+    await flushPromises(4);
+
+    await expect(reloaded).resolves.toBe("not-loaded");
+    expect(state()).toEqual({ phase: "forbidden" });
+  });
+
+  it("raises the session sheet for a refused session and keeps the list", async () => {
+    server.script(() => TWO);
+    await mountHook();
+    server.script(() => UNAUTHENTICATED_ANSWER);
+
+    const reloaded = reload();
+    await flushPromises(4);
+
+    await expect(reloaded).resolves.toBe("session-refused");
+    expect(getStaffSessionExpiry()).toBeDefined();
+    expect(state().phase).toBe("ready");
   });
 });
