@@ -278,6 +278,9 @@ which was not taken.
   - reads none of the design's `name`, account, visitor, token, request, notes or contact.
 - The typed name starts empty. The image is captured from the scene (ADR 0112 decision 6).
 - It goes through `record()`, so the creation cap (kept, ADR 0187) and the library bound apply.
+- *Residual, W8a (2026-11-16, coordinator, provisional):* the audit row `preset-made-from-kitchen` is written after
+  `record()`, not in its batch. A failed audit write answers 503 and leaves an unaudited preset; a retry makes a second
+  one, bounded by the creation cap.
 
 **14. Meta line.** The card's meta line names the product shape only, with every wall that shape has (a U shows three).
 v4's "Cu insulă" sample is not a product shape.

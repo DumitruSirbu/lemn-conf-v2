@@ -1530,6 +1530,17 @@ every caller mapped them to `failed` or never passed them.
 - **A8a-3.** An operator is refused.
 - **A8a-4.** Each save spends the creation cap.
 
+*W8a rulings, 2026-11-16 (coordinator, provisional):*
+- The domain barrel (`packages/configurator-domain/src/index.ts`) exports the projection; the package's build reaches
+  only what the barrel reaches.
+- Unknown tier ids are reset to the defaults, not refused; with no readable price book the route answers 503.
+- The audit row is a second write after `record()`. A failed audit write answers 503, so no 200 leaves without a
+  committed row (P-L3-3), but the preset row stays without its audit row, and a retry makes a second preset (bounded
+  by the creation cap). Named in ADR 0186 d13's residuals; one batch would need a persistence method.
+- The audit row's subject is the kitchen's client account (or null), as the other kitchen rows; the detail is
+  `{presetId}` only. The bucket is `staff-preset-from-kitchen-by-account`, 60 an hour, not exempt.
+- The body carries no revision (the 3D page has none, and the as-sent copy does not move) and no media-type check.
+
 **QA reading:** this section; P-20; ADR 0186 d13; `design.ts`.
 **Reviewer reading (logic, clean-code):** the diff; ADR 0112 d3, d4.
 **Reviewer reading (`configurator-review-security`):** the diff; ADR 0153 d1; ADR 0172 D11; ADR 0186 d13.
