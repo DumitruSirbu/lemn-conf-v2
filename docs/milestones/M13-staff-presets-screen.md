@@ -1063,6 +1063,11 @@ bucket [rev S-3].
   it is pending: two tabs, or a press while another tab mints, never rotate the visitor twice at once (H6 measured 29
   of 30 rounds losing earlier designs without the lock).
 
+  > **Coordinator ruling, 2026-11-16 (provisional, for the owner):** "disabled" here means `aria-disabled="true"`, not
+  > the `disabled` attribute, so keyboard focus stays on the pressed button while its copy is pending. The hook's
+  > `begin()` guard is what stops a second send. The 429 wording and the busy line `accountKitchens.copying` stay as
+  > they are.
+
 **QA, reviewer reading (one combined reviewer):** this section; P-11; ADR 0172 D8.
 **Visual reading (`configurator-verify-visual`):** the card at `CB2:184`; the editor at 390 × 844.
 
