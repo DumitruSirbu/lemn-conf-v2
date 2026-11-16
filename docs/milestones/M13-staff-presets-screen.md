@@ -681,6 +681,10 @@ card, replaces the interim list and its CSS classes, and deletes the "cards not 
 replace the list in place after a hide or move and to reload after a 409 without the S5A skeleton (not `retry`); a
 shared `StaffUnavailableScreen({locale, title})` replaces the three copies (kitchens, audit, presets) in W4a or a named
 cleanup; a domain `wallsFitPresetShape` replaces the client and persistence copies when a third caller appears.
+*W4a review, 2026-11-16 (coordinator):* W4a did not do the shared `StaffUnavailableScreen`; it is the named cleanup
+**W9-c1**, run at the close before the test audit (files: `staff-presets-screen.tsx`, `staff-audit-page.tsx`,
+`staff-kitchens-states.tsx`, one new shared component and its test). W4a's move buttons carry draft `aria-label`s
+("Mută mai sus/jos presetul {name}"), owed owner approval at the close with the other drafted copy.
 
 #### W4a — Cards, read-only (Light + visual)
 
