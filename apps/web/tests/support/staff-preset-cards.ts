@@ -42,6 +42,8 @@ export const INERT_CONTROLS: StaffPresetControls = {
   onMoveTo: () => undefined,
   canStartDrag: () => false,
   onToggleVisibility: () => undefined,
+  workingCopyId: undefined,
+  onEditIn3d: () => undefined,
   onPreview: () => undefined,
   previewButtonRef: () => () => undefined,
 };

@@ -35,6 +35,7 @@ import {
 export type ScriptedAnswer = ServerAnswer | "hold" | "offline";
 
 const LIST_PATH = "/api/staff/presets";
+const WRITE_PATH_ENDINGS = ["/position", "/visibility", "/working-copy"];
 const ADMINISTRATOR_ADDRESS = "elena.munteanu@lemnaria.md";
 const CONTEXT: StaffShellContext = {
   role: "administrator",
@@ -64,6 +65,12 @@ export interface WritesScreen {
 
 let screen: MountedScreen | undefined;
 let current: WritesScreen | undefined;
+
+/** Every address the page was sent to by a full navigation (`location.assign`) since the screen was mounted. */
+export const navigations: string[] = [];
+
+/** One entry for each `location.reload()` since the screen was mounted. */
+export const reloads: string[] = [];
 
 /** The wire list of the first `count` presets, named by `NAMES`, in order. */
 export function libraryOf(
@@ -108,9 +115,11 @@ export async function mountWritesScreen(
   vi.useFakeTimers();
   resetAccountSessionForTests();
   resetStaffSessionExpiryForTests();
+  navigations.length = 0;
+  reloads.length = 0;
   vi.stubGlobal("location", {
-    assign: () => undefined,
-    reload: () => undefined,
+    assign: (address: string) => navigations.push(address),
+    reload: () => reloads.push("reload"),
   });
   const server = installStaffKitchensServer();
   const writes: WritesScreen = {
@@ -132,7 +141,7 @@ export async function mountWritesScreen(
 function answerOf(writes: WritesScreen, request: RecordedRequest) {
   const { pathname } = request.url;
   if (pathname === LIST_PATH) return writes.listAnswer;
-  if (pathname.endsWith("/position") || pathname.endsWith("/visibility")) {
+  if (WRITE_PATH_ENDINGS.some((ending) => pathname.endsWith(ending))) {
     return writes.writeResponder?.(request) ?? writes.writeAnswer;
   }
   return {
@@ -142,6 +151,12 @@ function answerOf(writes: WritesScreen, request: RecordedRequest) {
       capabilities: ["preset.manage", "account.manage.own"],
     },
   };
+}
+
+/** Takes the page away and leaves the stand-ins as they are, so an answer can still arrive for a page that has gone. */
+export function leavePage(): void {
+  screen?.unmount();
+  screen = undefined;
 }
 
 export function unmountWritesScreen(): void {
@@ -191,7 +206,7 @@ export function cardNamed(name: string): HTMLElement {
   return found;
 }
 
-export type CardControl = "move-up" | "move-down" | "toggle";
+export type CardControl = "move-up" | "move-down" | "toggle" | "edit";
 
 export function controlOf(name: string, control: CardControl): HTMLElement {
   return requireIn(cardNamed(name), `[data-testid="staff-preset-${control}"]`);

@@ -1,6 +1,9 @@
 import { useEffect, useRef, type RefObject } from "react";
 
-import { useStaffPresetsCopy } from "@/i18n/use-content";
+import {
+  useAccountKitchensCopy,
+  useStaffPresetsCopy,
+} from "@/i18n/use-content";
 
 import { useTextAfterFirstPaint } from "./staff-kitchens-states";
 import type { StaffPresetWire } from "./staff-preset-wire";
@@ -12,11 +15,11 @@ import type {
 } from "./use-staff-preset-order";
 
 // `data-mark` has two jobs: the stylesheet draws a control's glyph by it, and focus is given back to a control by it.
-// The edge "Mută" controls are `aria-disabled`, never `disabled`, so they stay reachable. The drag handle is for a pointer
-// and a finger: it is named, and can hold focus when a drop gives it back, but it is not a tab stop, since it has no key
-// action and the "Mută" buttons are the keyboard's way. The marks ("⋮⋮", "▲", "▼")
-// are drawn by the stylesheet: no glyph is text. The picture is a plain `<img>`, never `next/image`, so a staff
-// address never reaches the optimiser's cache.
+// The edge "Mută" controls and a pending "Editează în 3D" are `aria-disabled`, never `disabled`, so they stay
+// reachable and keep focus. The drag handle is for a pointer and a finger: it is named, and can hold focus when a
+// drop gives it back, but it is not a tab stop, since it has no key action and the "Mută" buttons are the keyboard's
+// way. The marks ("⋮⋮", "▲", "▼") are drawn by the stylesheet: no glyph is text. The picture is a plain `<img>`,
+// never `next/image`, so a staff address never reaches the optimiser's cache.
 
 /** The name stands beside the picture, so the picture adds nothing for a screen reader to say. */
 const DECORATIVE_IMAGE_ALT = "";
@@ -33,6 +36,10 @@ export interface StaffPresetControls {
   readonly canStartDrag: () => boolean;
   /** A card dragged by its handle was released over the card at `toIndex`. */
   readonly onMoveTo: (presetId: string, toIndex: number) => void;
+  /** The preset whose working copy is being made: its "Editează în 3D" is off. */
+  readonly workingCopyId: string | undefined;
+  /** "Editează în 3D": asks for a private working copy and opens it in the editor. */
+  readonly onEditIn3d: (presetId: string) => void;
   /** Opens the close-only preview on this preset. */
   readonly onPreview: (presetId: string) => void;
   /** The ref callback of a card's "Previzualizează", so focus can go back to it when the preview closes. */
@@ -106,10 +113,16 @@ export function StaffPresetCard({
         {copy.meta(preset.nameFacts)}
       </span>
       {controls.movingId === preset.id ? <MovingRow /> : null}
+      {controls.workingCopyId === preset.id ? <CopyingRow /> : null}
       <button
         type="button"
         className={styles.primary}
+        data-testid="staff-preset-edit"
         aria-label={copy.editNamed(name)}
+        aria-disabled={controls.workingCopyId === preset.id ? true : undefined}
+        onClick={() => {
+          controls.onEditIn3d(preset.id);
+        }}
       >
         {copy.edit}
       </button>
@@ -172,11 +185,23 @@ export function StaffPresetCard({
   );
 }
 
-/** The moving card's own line (frame S5D). Its words arrive after the first paint, so the live region it is announces them
- *  as a change and not as what it was drawn with. */
+/** The moving card's own line (frame S5D). */
 function MovingRow() {
   const { card: copy } = useStaffPresetsCopy();
-  const words = useTextAfterFirstPaint(copy.moving);
+  return <BusyRow sentence={copy.moving} />;
+}
+
+/** The card whose working copy is being made says so, in the words of the account area's own "Duplică": no frame draws
+ *  this state, and it is the same act (a private copy being made). */
+function CopyingRow() {
+  const { duplicate } = useAccountKitchensCopy();
+  return <BusyRow sentence={duplicate.pending} />;
+}
+
+/** A card's own line while a write of its own is out. Its words arrive after the first paint, so the live region it is
+ *  announces them as a change and not as what it was drawn with. */
+function BusyRow({ sentence }: { readonly sentence: string }) {
+  const words = useTextAfterFirstPaint(sentence);
   return (
     <div className={styles.busy} role="status" data-testid="staff-preset-busy">
       <span className={styles.busyMark} aria-hidden="true" />

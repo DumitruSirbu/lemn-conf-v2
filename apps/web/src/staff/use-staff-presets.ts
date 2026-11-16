@@ -52,7 +52,8 @@ export type StaffPresetsState =
   | { readonly phase: "ready"; readonly presets: readonly StaffPresetWire[] };
 
 /** The line a write leaves on the page: the order's saving, saved and failed words, the reload after a refused move,
- *  and the failed hide or show. A `429` is told as the failure it is (M13 P-7); its wait is the turn's. */
+ *  the failed hide or show, a preset found gone, and a working copy that could not be started. A `429` is told as the
+ *  failure it is (M13 P-7); its wait is the turn's. */
 export type StaffPresetsNotice =
   | { readonly kind: "none" }
   | { readonly kind: "order-saving" }
@@ -60,8 +61,11 @@ export type StaffPresetsNotice =
   | { readonly kind: "order-failed" }
   | { readonly kind: "order-changed" }
   | { readonly kind: "visibility-failed" }
-  /** `404` of a hide or show: the preset is gone, and the list shown is the one read again. */
-  | { readonly kind: "visibility-gone" };
+  /** `404` of a hide, show or working copy: the preset is gone, and the list shown is the one read again. */
+  | { readonly kind: "preset-gone" }
+  /** A working copy that could not be started: a limit, the outage, no answer or an answer that is no design (P-7: one
+   *  line for all of them). The preset is as it was. */
+  | { readonly kind: "working-copy-failed" };
 
 export const NO_NOTICE: StaffPresetsNotice = { kind: "none" };
 
@@ -231,7 +235,10 @@ export function useStaffPresetVisibility(reading: StaffPresetsReading): {
         replacePresets((current) => withStatus(current, preset.id, status));
         setToast({ status, preset });
       } else if (outcome.kind === "not-found") {
-        await readAfterPresetGone({ announce, reloadInPlace });
+        await readAfterPresetGone(
+          { announce, reloadInPlace },
+          { kind: "visibility-failed" },
+        );
       } else {
         reactToRefusedWrite(
           outcome,
@@ -311,20 +318,21 @@ async function reloadAfterForbidden({
   if ((await reloadInPlace()) === "session-refused") announce(NO_NOTICE);
 }
 
-/** The preset a hide or show named is gone: the list is read again, and the line says so only if the list now shown is
- *  the one just read. A refused session on that read is the sheet alone. */
-async function readAfterPresetGone({
-  announce,
-  reloadInPlace,
-}: Pick<StaffPresetsReading, "announce" | "reloadInPlace">): Promise<void> {
+/** The preset a write named is gone: the list is read again, and the line says so only if the list now shown is the one
+ *  just read; otherwise it is the write's own failure line, `failed`. A refused session on that read is the sheet alone. */
+export async function readAfterPresetGone(
+  {
+    announce,
+    reloadInPlace,
+  }: Pick<StaffPresetsReading, "announce" | "reloadInPlace">,
+  failed: StaffPresetsNotice,
+): Promise<void> {
   const reloaded = await reloadInPlace();
   if (reloaded === "session-refused") {
     announce(NO_NOTICE);
     return;
   }
-  announce({
-    kind: reloaded === "loaded" ? "visibility-gone" : "visibility-failed",
-  });
+  announce(reloaded === "loaded" ? { kind: "preset-gone" } : failed);
 }
 
 /** What a write whose chain threw is settled as, so the one write at a time is never left held. */

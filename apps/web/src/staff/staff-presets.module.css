@@ -276,11 +276,14 @@
   border-color: var(--accent);
 }
 
-/* The first card cannot move up and the last cannot move down: the control stays reachable and says so. */
+/* A control that cannot act now stays reachable and says so: the first card cannot move up, the last cannot move down, and a
+   card whose working copy is being made cannot start another. */
+.primary[aria-disabled="true"],
 .secondary[aria-disabled="true"] {
   color: var(--ink-muted);
   cursor: default;
   background: var(--tint);
+  border-color: var(--line);
 }
 
 .handle:focus-visible,

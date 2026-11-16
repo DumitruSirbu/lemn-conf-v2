@@ -16,8 +16,9 @@ import {
   type StaffPresetVisibilityRequestWire,
 } from "./staff-preset-wire";
 
-// The two writes of the staff presets screen, as the browser sends them and as the answer is told: one `POST` with a JSON
-// body, no more. Nothing here keeps state, and a request that got no answer is a failure like any other, never a throw.
+// The writes of the staff presets screen, as the browser sends them and as the answer is told: one `POST`, with a JSON
+// body for a hide, show or move and with none for a working copy. Nothing here keeps state, and a request that got no
+// answer is a failure like any other, never a throw.
 
 const JSON_MEDIA_TYPE = "application/json";
 /** A `POST` under `no-referrer` could carry an `Origin` of `null`, which the cross-site guard refuses: the real origin
@@ -56,13 +57,26 @@ export function sendPresetMove(
   return sendPresetWrite(`${presetPath(presetId)}/position`, request);
 }
 
+/**
+ * Starts a private working copy of the preset. The route reads no body: the id in the address is all it takes.
+ * `isStillWanted` is asked at the moment of sending, which may be long after the press (the create-design lock is
+ * waited for): when it says no, nothing is sent and the answer is `undefined`.
+ */
+export function sendPresetWorkingCopy(
+  presetId: string,
+  isStillWanted: () => boolean,
+): Promise<PresetWriteOutcome | undefined> {
+  if (!isStillWanted()) return Promise.resolve(undefined);
+  return sendPresetWrite(`${presetPath(presetId)}/working-copy`, undefined);
+}
+
 function presetPath(presetId: string): string {
   return `${STAFF_PRESET_LIST_PATH}/${presetId}`;
 }
 
 async function sendPresetWrite(
   path: string,
-  body: object,
+  body: object | undefined,
 ): Promise<PresetWriteOutcome> {
   const answer = await answerTo(path, body);
   return answer === undefined ? { kind: "failed" } : outcomeOf(answer);
@@ -70,13 +84,17 @@ async function sendPresetWrite(
 
 async function answerTo(
   path: string,
-  body: object,
+  body: object | undefined,
 ): Promise<AccountAnswer | undefined> {
   try {
     const response = await fetch(path, {
       method: "POST",
-      headers: { "content-type": JSON_MEDIA_TYPE },
-      body: JSON.stringify(body),
+      ...(body === undefined
+        ? {}
+        : {
+            headers: { "content-type": JSON_MEDIA_TYPE },
+            body: JSON.stringify(body),
+          }),
       referrerPolicy: SAME_ORIGIN_REFERRER_POLICY,
     });
     return {

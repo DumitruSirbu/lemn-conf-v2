@@ -29,6 +29,7 @@ import {
   StaffShell,
   type StaffShellContext,
 } from "./staff-shell";
+import { usePresetWorkingCopy } from "./use-preset-working-copy";
 import { useStaffPresetOrder } from "./use-staff-preset-order";
 import {
   useStaffPresetVisibility,
@@ -63,14 +64,16 @@ export function StaffPresetsScreen({
   }
   return (
     <StaffShell locale={locale} page="presets" context={context}>
-      <StaffPresetsContent presets={presets} />
+      <StaffPresetsContent locale={locale} presets={presets} />
     </StaffShell>
   );
 }
 
 function StaffPresetsContent({
+  locale,
   presets,
 }: {
+  readonly locale: AppLocale;
   readonly presets: StaffPresetsReading;
 }) {
   const copy = useStaffPresetsCopy();
@@ -78,6 +81,7 @@ function StaffPresetsContent({
   const isListed = state.phase === "ready" && state.presets.length > 0;
   const order = useStaffPresetOrder(presets);
   const visibility = useStaffPresetVisibility(presets);
+  const workingCopy = usePresetWorkingCopy(presets, locale);
   const pageRef = useRef<HTMLElement>(null);
   const preview = usePresetPreview(pageRef);
   const controls: StaffPresetControls = {
@@ -87,6 +91,8 @@ function StaffPresetsContent({
     onMoveTo: order.movePresetTo,
     canStartDrag: () => !order.isWriteHeld(),
     onToggleVisibility: visibility.toggleVisibility,
+    workingCopyId: workingCopy.pendingId,
+    onEditIn3d: workingCopy.startWorkingCopy,
     onPreview: preview.open,
     previewButtonRef: preview.previewButtonRef,
   };
@@ -139,6 +145,7 @@ function StaffPresetsContent({
  */
 function PresetsNotice({ notice }: { readonly notice: StaffPresetsNotice }) {
   const copy = useStaffPresetsCopy();
+  const kit = useAccountKitCopy();
   return (
     <>
       {notice.kind === "order-saving" ? (
@@ -166,9 +173,14 @@ function PresetsNotice({ notice }: { readonly notice: StaffPresetsNotice }) {
             {copy.order.changed}
           </FormNotice>
         ) : null}
-        {notice.kind === "visibility-gone" ? (
+        {notice.kind === "preset-gone" ? (
           <FormNotice tone="info" isInLiveRegion>
             {copy.visibility.gone}
+          </FormNotice>
+        ) : null}
+        {notice.kind === "working-copy-failed" ? (
+          <FormNotice tone="error" title={kit.unavailable.title} isInLiveRegion>
+            {kit.unavailable.body}
           </FormNotice>
         ) : null}
         {notice.kind === "visibility-failed" ? (
