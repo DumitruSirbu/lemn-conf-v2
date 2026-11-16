@@ -1304,6 +1304,11 @@ addition.
 Every W7 wave adds + tests. **W7g and W7h are Light**: no new behaviour, only unreachable branches removed. Their single
 combined reviewer reads the W7d and W7e diffs first.
 
+*W7g dispatch, 2026-11-16 (coordinator):* W7g leaves `use-one-write-at-a-time.ts` untouched, `rate-limited` arm
+included. W4b's preset hide, show and move writes use the hook, and their staff preset bucket is kept, so the arm
+stays reachable. Every arm that `classifySignedInAnswer("kitchens", …)` reaches stays, because W4b's
+`staff-preset-write.ts` classifies through it.
+
 **Wave-specific acceptance:**
 - **A7a-1.** The client's set is unchanged. The operator's and the administrator's gain only `rate-limit.exempt`.
 - **A7a-2.** The new lookup never retries, and returns "not exempt" at the deadline. `findLive` and every existing
