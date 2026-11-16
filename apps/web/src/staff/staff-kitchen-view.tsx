@@ -7,12 +7,14 @@ import {
   kitchenSummaryOf,
   type Design,
   type Finish,
+  type KitchenViewed3dVersion,
   type PricedDesign,
   type WholeKitchenPriceLine,
 } from "@lemnaria/configurator-domain";
 
 import { describeKitchenPrice } from "@/account/kitchens/kitchen-summary";
 import type { Content, StaffKitchenCopy } from "@/i18n/content";
+import type { AppLocale } from "@/i18n/routing";
 import {
   useContent,
   useStaffChangesCopy,
@@ -34,6 +36,8 @@ import {
 } from "@/store/configurator-store";
 
 import styles from "./staff-kitchen.module.css";
+import { staffKitchen3dPathOf } from "./staff-paths";
+import type { StaffRole } from "./staff-shell";
 
 // The first column of the staff kitchen page (frames S3B, S3C): the kitchen to look at, and what it is made of.
 //
@@ -166,6 +170,36 @@ function KitchenScene({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * *Salvează ca preset* on the kitchen's page (ADR 0186 decision 13): for an administrator alone, a link in the same tab
+ * to the kitchen's 3D view, where the preset is made from the scene. Any other role gets nothing, since the preset
+ * route refuses it. `version` is the copy the version switch shows, as for the *Deschide în 3D* link, and is absent
+ * when the page has no switch.
+ */
+export function SaveAsPresetLink({
+  role,
+  locale,
+  kitchenId,
+  version,
+}: {
+  readonly role: StaffRole;
+  readonly locale: AppLocale;
+  readonly kitchenId: string;
+  readonly version: KitchenViewed3dVersion | undefined;
+}) {
+  const content = useContent();
+  if (role !== "administrator") return null;
+  return (
+    <a
+      className={styles.open3d}
+      href={staffKitchen3dPathOf({ locale, kitchenId, version })}
+      data-testid="staff-kitchen-save-as-preset"
+    >
+      {content.presetSave.open}
+    </a>
   );
 }
 

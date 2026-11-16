@@ -52,6 +52,7 @@
       "imageRefused": "Imaginea nu a fost acceptată. Încearcă din nou.",
       "tooLarge": "Pentru preset, bucătăria este prea mare. Elimină câteva elemente și încearcă din nou.",
       "libraryFull": "Biblioteca de presete este plină. Șterge un preset din ecranul „Presete”, apoi salvează din nou.",
+      "materialNotOffered": "Materialul acestei bucătării nu mai este oferit. Presetul nu a fost salvat.",
       "presetLimit": "Astăzi nu se mai pot salva alte presete. Încearcă mâine.",
       "saveLimit": "Salvările sunt oprite pentru moment. Încearcă din nou puțin mai târziu.",
       "unavailable": "Presetele nu se pot salva acum. Încearcă din nou mai târziu.",

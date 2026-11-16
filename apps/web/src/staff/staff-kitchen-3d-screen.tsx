@@ -1,12 +1,14 @@
 "use client";
 
 import type { KitchenViewed3dVersion } from "@lemnaria/configurator-domain";
+import { useRef } from "react";
 
 import { useReloadOnPageRestore } from "@/account/use-claim";
 import { SharedDesignView } from "@/app/s/[token]/shared-design-view";
 import type { AppLocale } from "@/i18n/routing";
 import { useStaffKitchenCopy } from "@/i18n/use-content";
 
+import { StaffPresetFromKitchen } from "./staff-preset-from-kitchen-dialog";
 import { FailedKitchens } from "./staff-kitchens-states";
 import {
   CannotShowNotice,
@@ -20,6 +22,7 @@ import {
   type StaffShellContext,
 } from "./staff-shell";
 import styles from "./staff-kitchen.module.css";
+import type { ShownDesign } from "./shown-design";
 import {
   useStaffKitchen3d,
   type StaffKitchen3dState,
@@ -42,9 +45,12 @@ export function StaffKitchen3dScreen({
   const { state, retry } = useStaffKitchen3d({ designId, version });
   if (state.phase === "ready") {
     return (
-      <SharedDesignView
-        design={state.shown.design}
-        localeQuery={version === undefined ? undefined : { version }}
+      <ReadyScene
+        locale={locale}
+        context={context}
+        designId={designId}
+        version={version}
+        shown={state.shown}
       />
     );
   }
@@ -72,6 +78,51 @@ export function StaffKitchen3dScreen({
       </section>
     </StaffShell>
   );
+}
+
+/**
+ * The read-only scene, and over it, for an administrator alone, the button that makes a preset from the copy on screen
+ * (ADR 0186 decision 13). Anyone else gets the scene as before, with nothing else mounted: the server refuses them too.
+ */
+function ReadyScene({
+  locale,
+  context,
+  designId,
+  version,
+  shown,
+}: {
+  readonly locale: AppLocale;
+  readonly context: StaffShellContext;
+  readonly designId: string;
+  readonly version: KitchenViewed3dVersion | undefined;
+  readonly shown: ShownDesign;
+}) {
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const scene = (
+    <SharedDesignView
+      design={shown.design}
+      localeQuery={version === undefined ? undefined : { version }}
+    />
+  );
+  if (context.role !== "administrator") return scene;
+  return (
+    <div ref={sceneRef}>
+      {scene}
+      <StaffPresetFromKitchen
+        sceneRef={sceneRef}
+        locale={locale}
+        email={context.email}
+        kitchenId={designId}
+        version={versionShownBy(shown)}
+      />
+    </div>
+  );
+}
+
+/** The copy the page actually shows, which is not the one the address names when that one could not be read: the
+ *  preset is made from what is on screen. */
+function versionShownBy(shown: ShownDesign): KitchenViewed3dVersion {
+  return shown.source === "current" ? "current" : "sent";
 }
 
 function NoSceneStates({

@@ -47,11 +47,12 @@ import {
   KitchenNotAvailable,
   LoadingKitchen,
 } from "./staff-kitchen-states";
-import { StaffKitchenSummary } from "./staff-kitchen-view";
+import { SaveAsPresetLink, StaffKitchenSummary } from "./staff-kitchen-view";
 import { StaffNotes } from "./staff-notes";
 import {
   StaffForbiddenScreen,
   StaffShell,
+  type StaffRole,
   type StaffShellContext,
 } from "./staff-shell";
 import styles from "./staff-kitchen.module.css";
@@ -114,6 +115,7 @@ export function StaffKitchenScreen({
       >
         <StaffKitchenStates
           locale={locale}
+          role={context.role}
           state={reading.state}
           onRetry={heading.retry}
           editing={editing}
@@ -148,11 +150,13 @@ function useHeadingFocusAfterRetry(reading: StaffKitchenReading): {
 
 function StaffKitchenStates({
   locale,
+  role,
   state,
   onRetry,
   editing,
 }: {
   readonly locale: AppLocale;
+  readonly role: StaffRole;
   readonly state: StaffKitchenState;
   readonly onRetry: () => void;
   readonly editing: KitchenEditing;
@@ -183,6 +187,7 @@ function StaffKitchenStates({
       return (
         <ReadyKitchen
           locale={locale}
+          role={role}
           kitchen={state.kitchen}
           editing={editing}
         />
@@ -194,10 +199,12 @@ function StaffKitchenStates({
 
 function ReadyKitchen({
   locale,
+  role,
   kitchen: wire,
   editing,
 }: {
   readonly locale: AppLocale;
+  readonly role: StaffRole;
   readonly kitchen: StaffKitchenOpenedWire;
   readonly editing: KitchenEditing;
 }) {
@@ -269,11 +276,19 @@ function ReadyKitchen({
           {/* A page with no version switch has one readable copy, so the link names none. It sits under the
           picture so the three columns start level. */}
           {shown === undefined ? null : (
-            <OpenIn3dLink
-              locale={locale}
-              kitchenId={kitchen.id}
-              version={versionLabels === undefined ? undefined : shownVersion}
-            />
+            <>
+              <OpenIn3dLink
+                locale={locale}
+                kitchenId={kitchen.id}
+                version={versionLabels === undefined ? undefined : shownVersion}
+              />
+              <SaveAsPresetLink
+                role={role}
+                locale={locale}
+                kitchenId={kitchen.id}
+                version={versionLabels === undefined ? undefined : shownVersion}
+              />
+            </>
           )}
           {versions === undefined || versionLabels === undefined ? null : (
             <KitchenVersionCabinets versions={versions} shown={shownVersion} />

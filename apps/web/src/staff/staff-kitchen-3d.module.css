@@ -1,0 +1,15 @@
+/*
+ * The administrator's *Salvează ca preset* over the staff 3D page's scene (M13 W8b). It borrows the configurator's chip
+ * (`configure.module.css`'s `.savePreset`: look, touch target, focus ring) and only changes where it stands: the share
+ * view that mounts the scene has no slot for it, so it is drawn into the screen's `<main>` and fixed to the viewport's
+ * bottom-right, above the price bar and the actions.
+ *
+ * Unmeasured: the offset above the bars, and whether the desktop's rail needs the chip to clear it, are owed to the
+ * visual pass (frames 3S and D3S).
+ */
+.savePresetChip {
+  position: fixed;
+  right: 0;
+  bottom: 140px;
+  z-index: 4;
+}

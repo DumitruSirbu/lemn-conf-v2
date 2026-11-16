@@ -264,7 +264,8 @@ describe("golden-output fixture coverage", () => {
     // M10 Q3b: +1 for `globalSettings.pricesUnavailable`, the sheet's line when no book can be read.
     // M10 Q5c: +1 for `replacementSheet.headerMaterialToChoose`, the pill's material while a material is owed.
     // M13 W6c: +1 for `presetSave.refusal.libraryFull`, the sentence for a full preset library.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(266);
+    // M13 W8b: +1 for `presetSave.refusal.materialNotOffered`, the sentence for a kitchen whose material is no longer offered.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(267);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -320,7 +321,8 @@ describe("golden-output fixture coverage", () => {
     // M10 Q3b: +1 static fixture for `globalSettings.pricesUnavailable`.
     // M10 Q5c: +1 static fixture for `replacementSheet.headerMaterialToChoose`.
     // M13 W6c: +1 static fixture for `presetSave.refusal.libraryFull`.
-    expect(GOLDEN_FIXTURES).toHaveLength(587);
+    // M13 W8b: +1 static fixture for `presetSave.refusal.materialNotOffered`.
+    expect(GOLDEN_FIXTURES).toHaveLength(588);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

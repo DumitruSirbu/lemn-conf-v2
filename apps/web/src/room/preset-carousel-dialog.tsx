@@ -22,7 +22,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 
@@ -32,6 +31,7 @@ import {
   useEscapeToDismiss,
 } from "@/components/use-modal-focus";
 import { useContent } from "@/i18n/use-content";
+import { keepFocus } from "@/preset/keep-focus";
 import {
   PresetStatusNotice,
   type PresetStatus,
@@ -389,11 +389,6 @@ function SlideImages({
       })}
     </div>
   );
-}
-
-/** A press on the scrim must not take focus from the dialog: it is not focusable, so the page would get it. */
-function keepFocus(event: ReactMouseEvent<HTMLElement>): void {
-  event.preventDefault();
 }
 
 function ignore(): void {

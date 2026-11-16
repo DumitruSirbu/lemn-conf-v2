@@ -81,6 +81,10 @@ export const APPROVED_ROMANIAN_MESSAGES = {
       // because the library bound is provisional. The Russian is an agent's draft.
       libraryFull:
         "Biblioteca de presete este plină. Șterge un preset din ecranul „Presete”, apoi salvează din nou.",
+      // Drafted, not approved, and owed owner approval at the M13 close (W8b, `422 PRESET_MATERIAL_NOT_OFFERED` of a preset made from
+      // a customer's kitchen). The Russian is an agent's draft.
+      materialNotOffered:
+        "Materialul acestei bucătării nu mai este oferit. Presetul nu a fost salvat.",
       presetLimit: "Astăzi nu se mai pot salva alte presete. Încearcă mâine.",
       saveLimit:
         "Salvările sunt oprite pentru moment. Încearcă din nou puțin mai târziu.",

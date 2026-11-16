@@ -2486,6 +2486,7 @@ export function resolveContent(translate: ContentTranslator) {
         imageRefused: translate("presetSave.refusal.imageRefused"),
         tooLarge: translate("presetSave.refusal.tooLarge"),
         libraryFull: translate("presetSave.refusal.libraryFull"),
+        materialNotOffered: translate("presetSave.refusal.materialNotOffered"),
         presetLimit: translate("presetSave.refusal.presetLimit"),
         saveLimit: translate("presetSave.refusal.saveLimit"),
         unavailable: translate("presetSave.refusal.unavailable"),

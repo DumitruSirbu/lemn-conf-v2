@@ -9,6 +9,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { DesignRevision } from "@lemnaria/persistence";
 
+import { missingPartsReason } from "@/preset/missing-parts-reason";
 import {
   PAYLOAD_TOO_LARGE_STATUS,
   PRESET_CHANGED_CODE,
@@ -183,15 +184,6 @@ function reasonOf(status: number, body: RefusalBody): PresetRefusalReason {
     default:
       return "failed";
   }
-}
-
-function missingPartsReason(missing: unknown): PresetRefusalReason {
-  const parts = Array.isArray(missing) ? (missing as unknown[]) : [];
-  const lacksSink = parts.includes("sink");
-  const lacksHob = parts.includes("hob");
-  if (lacksSink && lacksHob) return "missingSinkAndHob";
-  if (lacksSink) return "missingSink";
-  return lacksHob ? "missingHob" : "failed";
 }
 
 async function readBody(response: Response): Promise<RefusalBody> {

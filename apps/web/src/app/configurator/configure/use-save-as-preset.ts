@@ -23,7 +23,7 @@ import {
   usePresetToUpdateFor,
   usePresetUpdateBlockFor,
 } from "@/preset/preset-authoring-store";
-import { captureSceneImage } from "@/scene/capture-scene-image";
+import { captureOrNothing } from "@/preset/capture-or-nothing";
 import {
   hasUnsavedEdit,
   useConfiguratorStore,
@@ -195,14 +195,6 @@ function phaseOfUpdate(
     ...(sent.name === undefined ? {} : { typedName: sent.name }),
   });
   return { kind: "saved" };
-}
-
-async function captureOrNothing() {
-  try {
-    return await captureSceneImage();
-  } catch {
-    return undefined;
-  }
 }
 
 function refused(reason: PresetFailureReason): PresetSavePhase {

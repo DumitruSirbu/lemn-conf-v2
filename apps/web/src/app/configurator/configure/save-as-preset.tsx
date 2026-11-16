@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 
@@ -25,10 +24,12 @@ import {
   useIsAwaitingPresetUpdateAnswer,
   usePresetToUpdateFor,
 } from "@/preset/preset-authoring-store";
+import { keepFocus } from "@/preset/keep-focus";
 import {
   PresetStatusNotice,
   type PresetStatus,
 } from "@/preset/preset-status-notice";
+import { useFocusInsideWhileLocked } from "@/preset/use-focus-inside-while-locked";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./configure.module.css";
@@ -445,36 +446,18 @@ function useDialogFocus(
   phaseKind: PresetSavePhase["kind"],
 ): void {
   const { surface, field, close, confirm } = targets;
-  const wasMovedToClose = useRef(false);
 
   useEffect(() => {
     const opening = matchesMedia(FINE_POINTER_QUERY) ? field : surface;
     opening.current?.focus();
   }, [field, surface]);
 
-  useEffect(() => {
-    const isLocked = phaseKind === "sending" || phaseKind === "saved";
-    if (isLocked && isFocusStranded(field.current, confirm.current)) {
-      close.current?.focus();
-      wasMovedToClose.current = true;
-    } else if (!isLocked && wasMovedToClose.current) {
-      wasMovedToClose.current = false;
-      if (document.activeElement === close.current) confirm.current?.focus();
-    }
-  }, [phaseKind, field, close, confirm]);
-}
-
-/** True when focus is on the page or on a control that is about to be disabled. */
-function isFocusStranded(
-  ...disabling: readonly (HTMLElement | null)[]
-): boolean {
-  const active = document.activeElement;
-  return active === document.body || disabling.includes(active as HTMLElement);
-}
-
-/** A press on the scrim must not take focus from the dialog: it is not focusable, so the page would get it. */
-function keepFocus(event: ReactMouseEvent<HTMLElement>): void {
-  event.preventDefault();
+  useFocusInsideWhileLocked({
+    isLocked: phaseKind === "sending" || phaseKind === "saved",
+    closeAction: close,
+    confirmAction: confirm,
+    nameField: field,
+  });
 }
 
 function ignore(): void {
