@@ -210,6 +210,13 @@ member's own work on rows that are already audited. None guards a quota that cus
   not mitigated. The same holds for the staff write routes `POST /api/staff/presets/{id}/visibility` and
   `/position` [W2b security review]: a malformed id or body is refused after admission (a session read and touch) and
   before the bucket, so such a loop is uncapped; it writes no preset row and no audit row.
+  The same holds for `PUT /api/designs/{id}/preset` [W5e security review]: a present write cookie plus a well-formed
+  forged session cookie costs one session read (with its transient retries) and one log line per request, before the
+  account bucket; no limiter covers `/api`. Named, not mitigated; a network-keyed limiter ahead of the session read is
+  the owner's option.
+- **Staff writes re-check the live session in SQL, not the role or capability** [W5e security review]. An administrator
+  demoted or unconfirmed in the milliseconds between admission and the batch still commits that one write. This holds
+  for every staff write, not only the preset update; closing it means joining a role predicate into each `actor` step.
 - **The exemption's session read runs on every request that carries a well-formed session cookie** [sec F6]. That
   includes forged and refused cookies, and reads as well as writes. The shape check (`session-cookie.ts:22`) filters
   malformed values, not attackers. Each such request costs one indexed lookup within the deadline. If the driver does

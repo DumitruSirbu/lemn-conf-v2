@@ -735,7 +735,22 @@ cleanup; a domain `wallsFitPresetShape` replaces the client and persistence copi
 - The toast stays 6 s (`TOAST_VISIBLE_MS`), a figure of the implementer's own; the mockup draws a static toast.
 - A 429 holds every write on the screen for the whole stated wait.
 - The drafted copy owed at the close: `shownToast`, `visibilityFailedTitle`, `visibilityFailedBody`, and all ru leaves.
-- Carried to W7h: once W4b merges, `afterChange` and `isWaitingOut` in `use-one-write-at-a-time.ts` have no callers (W7g report). W7h removes them if W4b still does not use them.
+- Carried to W7h: `afterChange` and `isWaitingOut` in `use-one-write-at-a-time.ts` have no callers once W7g lands
+  (W7g light review, grep at 167b5504: W4b never used them; the only callers were the three hooks W7g edits). W7h
+  deletes them and the stale header comment at `use-one-write-at-a-time.ts:14-15`, whose 429 arm now serves the preset
+  writes.
+
+*W4b review rulings, 2026-11-16 (coordinator, provisional):*
+- A hide or show answered 404 (the preset is gone) reloads the list in place and says
+  `staffPresets.visibilityGone` (draft ro "Presetul nu mai există. Am reîncărcat lista." and a ru draft). A failed
+  reload shows the failed line; a 401 on it shows the sheet alone. One QA row that expected the "try again" line was
+  re-pinned under this ruling.
+- A 401 on the reload after a 403 clears the line, as after a 409. The write turn is released even if the chain rejects.
+- `readJsonOrNothing` is shared from `send-account-request.ts`; the copies in `price-dashboard/dashboard-fetch.ts` and
+  `contact/send-contact-request.ts` are left. `ORDER_CHANGED_STATUS` and `PRESET_NOT_FOUND_STATUS` are shared wire words.
+- Left open (nits): after signing in again following a 409, the conflict line is not announced; a hide that races a
+  delete and reads `unchanged` still shows the toast. W6's delete UI wave takes the second.
+- The QA harness `qa-m13-w4b-harness.adversarial.ts` stays apart from `tests/support` by design (QA independence).
 
 #### W4c — Drag and preview (Light + visual)
 
@@ -901,6 +916,16 @@ bucket [rev S-3].
 - The bucket is `staff-preset-update-by-account`, 120 per hour, and fails closed.
 - Success answers 200 `{id, contentRevision}`.
 - The adversarial authoring-gate census now admits `PUT`.
+
+*W5e review rulings, 2026-11-16 (coordinator, provisional; logic, security and clean-code: no blocker):*
+- GET `presetToUpdate` "holds the write token" means the cookie is present, as for `canWrite`; the `PUT` proves the
+  token in SQL. A forged cookie on the minting administrator's own browser learns only the bound preset.
+- Carried to W5g: `409 PRESET_ROOM_DIFFERS` means the room columns were edited outside the app; it repeats on every
+  `PUT`, so the dialog must not offer it as retryable.
+- Carried to W6: a preset deleted while an update waits on its row lock answers `409 PRESET_CHANGED`, not the 404.
+  Nothing is written; a reload settles it.
+- Residuals named in ADR 0187: the `PUT`'s pre-cap refusal loop; the write SQL re-checks the live session, not the
+  role or capability (as every staff write).
 
 #### W5f — Update mode reaches the editor (Full)
 
