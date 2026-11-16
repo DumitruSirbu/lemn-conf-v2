@@ -704,6 +704,14 @@ cleanup; a domain `wallsFitPresetShape` replaces the client and persistence copi
 **W9-c1**, run at the close before the test audit (files: `staff-presets-screen.tsx`, `staff-audit-page.tsx`,
 `staff-kitchens-states.tsx`, one new shared component and its test). W4a's move buttons carry draft `aria-label`s
 ("Mută mai sus/jos presetul {name}"), owed owner approval at the close with the other drafted copy.
+*Live test run, 2026-11-16 (coordinator):* the first live persistence run on the migrated test database had 6 reds,
+both test-fidelity (merged `ceba0415`). It found that `FakeStaffPresetStore` returns the held document without
+`migrateDesign`, so an unoffered stored finish reads back unchanged on the fake and as the material's default on Neon
+(ADR 0099 d6). Named cleanup **W9-c2**, run at the close with W9-c1: the fake returns
+`migrateDesign(CURRENT_SCHEMA_VERSION, held.design)` (as `fake-sent-kitchen-view-repository.ts:72`), and a contract
+case pins "an unoffered stored finish reads back as the default" on both. Also named, not a defect: `replaceContent`
+stores the `finish` column from the unmigrated document, so for a document carrying an unoffered finish the column and
+the loaded document disagree; this build's own commands never produce one.
 
 #### W4a — Cards, read-only (Light + visual)
 
@@ -928,7 +936,7 @@ absent key, never `null` (pinned by a test).
 | --- | --- | --- | --- |
 | 1 | `presetToUpdateOf` (P-12), failing closed | `apps/web/src/lib/server/preset/preset-update-target.ts` (new) | P-12 |
 | 2 | `GET /api/designs/{id}` answers `presetToUpdate` | `apps/web/src/app/api/designs/[id]/route.ts` | `:115-125` |
-| 3 | `PUT /api/designs/{id}/preset`. Its gate, in order [sec F4]: the cross-site guard; the write token **and** the visitor (as `POST` does, `preset/route.ts:74-79, 99-109`); `preset.manage` on a confirmed address; a live binding; the stored design's revision against the body's (as `POST` does at `:124`); an equal room. Each gate refusal answers `designNotFoundResponse` byte for byte (ADR 0114 G5). Then the refusals, the bounds and `replaceContent` | `apps/web/src/app/api/designs/[id]/preset/route.ts`; `apps/web/src/lib/server/preset/preset-save-body.ts` | `:58-173` |
+| 3 | `PUT /api/designs/{id}/preset`. Its gate, in order [sec F4]: the cross-site guard; the write token **and** the visitor (as `POST` does, `preset/route.ts:74-79, 99-109`); `preset.manage` on a confirmed address; a live binding; the stored design's revision against the body's (as `POST` does at `:124`); an equal room. Each gate refusal answers `designNotFoundResponse` byte for byte (ADR 0114 G4). Then the refusals, the bounds and `replaceContent` | `apps/web/src/app/api/designs/[id]/preset/route.ts`; `apps/web/src/lib/server/preset/preset-save-body.ts` | `:58-173` |
 | 4 | Answers `409 PRESET_CHANGED`, `409 PRESET_ROOM_DIFFERS`, `404` | SAVE `preset-save-responses.ts` | — |
 | 5 | The update bucket | LP | P-16 |
 
@@ -1325,7 +1333,7 @@ creation cap the bound sits beside).
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
 | 1 | **A full library.** The save route maps W6b's refusal to `409 {code: "PRESET_LIBRARY_FULL"}`, the preset family's convention, after every existing gate. The dialog shows the line and keeps the typed name and the button | `apps/web/src/app/api/designs/[id]/preset/route.ts`; SAVE (all three); `apps/web/src/persistence/preset-save-client.ts`; COPY | P-10; `preset/route.ts:58-173` |
-| 2 | **An update answered 404 gets its own line,** in place of S5K's "Încearcă din nou". The 404 means the preset was deleted or the copy no longer qualifies. It is `designNotFoundResponse` byte for byte (ADR 0114 G5), so the line cannot say which. The edits stay, no retry is offered, and the line says to reload | same | W5e notes; W5g; ADR 0114 G5 |
+| 2 | **An update answered 404 gets its own line,** in place of S5K's "Încearcă din nou". The 404 means the preset was deleted or the copy no longer qualifies. It is `designNotFoundResponse` byte for byte (ADR 0114 G4), so the line cannot say which. The edits stay, no retry is offered, and the line says to reload | same | W5e notes; W5g; ADR 0114 G5 |
 
 + tests.
 
