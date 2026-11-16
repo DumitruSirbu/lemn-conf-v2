@@ -17,11 +17,9 @@ pushed to a deployment that reaches a database, the owner applies on **preview**
 (`docs/runbooks/applying-a-table-migration-and-its-application-role-grant.md`), then runs the privilege test as
 `app_designs`. Without them: Step 1's preset listing answers 503 for customers (it reads `sort_position` and
 `content_revision`), every preset save fails, the nightly preset backup fails, and the staff audit page fails (it reads
-`presets.finish`). The runbook-only `DELETE` grant follows W6a. Nothing of M13 is pushed. The shared test database's
-migration ledger is damaged ({1, 31}) — an owner repair (BACKLOG 69 class); live suites ran only with the migration
-runner stubbed. Since 2026-11-16 the shared test database's `presets` also lacks `sort_position`, `content_revision` and
-`finish` (column list read by W6b QA), so even the stubbed harness cannot run a live suite that names them; W6b's live
-cases are written and unrun, and its SQL was replayed only on PGlite. Repair: owner.
+`presets.finish`). The runbook-only `DELETE` grant follows W6a. Nothing of M13 is pushed. On 2026-11-16, with the owner's approval, `migrate test` applied
+`0031`–`0033` to the shared test database (`lemn-conf-v2-staging`); `migrate:status test` then read **level**, ledger
+1–33 (the earlier damaged reading had healed itself, as in BACKLOG 69). The M13 live suites can now run; none has yet.
 
 
 - Branch: `fix/empty-space-fill-and-preset-save`; HEAD `dd40bf16` [coordinator's `git log`, 2026-10-17].
