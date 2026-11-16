@@ -1449,6 +1449,10 @@ export function resolveStaffPresetsCopy(translate: ContentTranslator) {
       failedBody: translate("staffPresets.visibilityFailedBody"),
       gone: translate("staffPresets.visibilityGone"),
     },
+    preview: {
+      title: (name: string) => translate("staffPresets.previewTitle", { name }),
+      close: translate("staffPresets.previewClose"),
+    },
   };
 }
 

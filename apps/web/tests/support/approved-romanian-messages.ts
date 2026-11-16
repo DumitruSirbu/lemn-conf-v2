@@ -2531,7 +2531,8 @@ export const APPROVED_ROMANIAN_MESSAGES = {
   // the owner (2026-11-15, ruling O-3): `orderChanged`, the line of a `409`, which no frame draws. Drafted, not approved,
   // and owed owner approval at the M13 close: `shownToast` (the frames draw only the hide), `visibilityFailedTitle` and
   // `visibilityFailedBody` (no frame draws a failed hide or show; they borrow the order's failure wording, M13 P-7), and
-  // `visibilityGone`, the line of a `404` on a hide or show, which no frame draws.
+  // `visibilityGone`, the line of a `404` on a hide or show, which no frame draws. The preview's (W4c): `previewTitle` and
+  // `previewClose` are frame S5G's own words ("Previzualizare: {name}", "Închide"; `Presete administrare.dc.html:330`).
   staffPresets: {
     title: "Presete",
     createHint: "Presetele noi se creează din editor, cu „Salvează ca preset”.",
@@ -2567,6 +2568,8 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     visibilityFailedBody:
       "Nu am putut salva schimbarea. Presetul a rămas cum era. Încearcă din nou în câteva minute.",
     visibilityGone: "Presetul nu mai există. Am reîncărcat lista.",
+    previewTitle: "Previzualizare: {name}",
+    previewClose: "Închide",
   },
   // Drafted, not approved: the Romanian is the agent's draft of the M10 copy (plan M10, wave T1), pending the owner's
   // approval of the M10 Romanian copy as drafted (OQ-11). The Russian is an agent draft, unapproved under ADR 0095

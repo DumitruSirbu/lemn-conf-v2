@@ -12,6 +12,9 @@
 //
 // Tab order is × → Previous → Next → Select on every screen (the DOM order); desktop draws Select between the two by
 // grid placement alone.
+//
+// The staff presets screen opens the same pop-up in its close-only mode (M13 P-9, frame S5G): the same carousel, with no
+// Select and no copy status, and one button, to close it, where Select stands. It takes its words from the caller.
 import {
   useCallback,
   useEffect,
@@ -58,33 +61,54 @@ export interface PresetSlide {
   readonly isAdjusted: boolean;
 }
 
-export interface PresetCarouselDialogProps {
+interface PresetCarouselBaseProps {
   readonly slides: readonly PresetSlide[];
   readonly startIndex: number;
+  readonly onClose: () => void;
+}
+
+/** Step 1's pop-up: the customer picks the slide on screen. Every caller before the staff screen is this one. */
+export interface PresetChoosingProps extends PresetCarouselBaseProps {
+  readonly mode?: "choose";
   readonly copyStatus: PresetCopyStatus;
   /** Chooses the slide on screen, by its id: read when the button is pressed, not when the pop-up opened. */
   readonly onSelect: (presetId: string) => void;
   /** The slide on screen changed, so what was said about the last one no longer applies. */
   readonly onSlideChange: () => void;
-  readonly onClose: () => void;
 }
 
-export function PresetCarouselDialog({
-  slides,
-  startIndex,
-  copyStatus,
-  onSelect,
-  onSlideChange,
-  onClose,
-}: PresetCarouselDialogProps) {
+/** The staff screen's pop-up: nothing to choose, one button that closes it. */
+export interface PresetCloseOnlyProps extends PresetCarouselBaseProps {
+  readonly mode: "close-only";
+  /** The words of the one button, which closes the pop-up and holds focus when it opens. */
+  readonly closeLabel: string;
+  /** The title of a slide, from its name. */
+  readonly titleOf: (slideName: string) => string;
+  /** A person stepped to another slide: the id of the one now on screen. */
+  readonly onShownChange: (presetId: string) => void;
+}
+
+export type PresetCarouselDialogProps =
+  | PresetChoosingProps
+  | PresetCloseOnlyProps;
+
+export function PresetCarouselDialog(props: PresetCarouselDialogProps) {
+  const { slides, startIndex, onClose } = props;
+  const closeOnly = props.mode === "close-only" ? props : undefined;
+  const isCloseOnly = closeOnly !== undefined;
+  const copyStatus = props.mode === "close-only" ? "idle" : props.copyStatus;
+  const onSlideChange =
+    props.mode === "close-only" ? ignore : props.onSlideChange;
+  const onShownChange =
+    props.mode === "close-only" ? props.onShownChange : ignore;
   const content = useContent();
   const hostRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const previousRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
-  const selectRef = useRef<HTMLButtonElement>(null);
+  const actionRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
-  const [index, setIndex] = useState(startIndex);
+  const { index, show } = useCurrentSlide(slides, startIndex);
   const slide = slides[index];
   const isWriting = copyStatus === "saving";
   // The day's limit and a write in flight both leave Select unable to act. It stays focusable (`aria-disabled`, not
@@ -94,31 +118,38 @@ export function PresetCarouselDialog({
   const dismiss = isWriting ? ignore : onClose;
 
   useEffect(() => {
-    surfaceRef.current?.focus();
-  }, []);
+    (isCloseOnly ? actionRef : surfaceRef).current?.focus();
+  }, [isCloseOnly]);
   useEffect(() => {
     if (isWriting && isFocusStranded(previousRef, nextRef)) {
-      selectRef.current?.focus();
+      actionRef.current?.focus();
     }
   }, [isWriting]);
   useEscapeToDismiss(true, dismiss);
   useBackgroundInert(true, hostRef);
+  useEffect(() => {
+    // With no slide there is nothing to draw, and a pop-up that draws nothing still holds the page inert. Step 1's keeps
+    // its own way out: a copy may be in flight, and nothing leaves until it is answered.
+    if (isCloseOnly && slides.length === 0) onClose();
+  }, [isCloseOnly, slides.length, onClose]);
 
   const moveBy = useCallback(
     (step: SlideStep) => {
       const target = slideTransition({ index, count: slides.length, step });
       if (isWriting || target === index) return;
-      setIndex(target);
+      show(target);
       onSlideChange();
+      const shownId = slides[target]?.id;
+      if (shownId !== undefined) onShownChange(shownId);
       // A button that has focus and is about to be disabled drops focus to the page, outside the Tab ring, and the other
-      // way on may be disabled itself at this moment. Select is never disabled here, so focus goes to it first.
+      // way on may be disabled itself at this moment. The action is never disabled here, so focus goes to it first.
       const pressed = step === 1 ? nextRef : previousRef;
       const isReachingTheEnd = target === (step === 1 ? slides.length - 1 : 0);
       if (isReachingTheEnd && document.activeElement === pressed.current) {
-        selectRef.current?.focus();
+        actionRef.current?.focus();
       }
     },
-    [index, isWriting, slides.length, onSlideChange],
+    [index, isWriting, slides, show, onSlideChange, onShownChange],
   );
   const swipe = useSlideSwipe({ isEnabled: !isWriting, onStep: moveBy });
 
@@ -187,7 +218,9 @@ export function PresetCarouselDialog({
             className={styles.slideTitle}
             data-testid="preset-carousel-name"
           >
-            {slide.name}
+            {closeOnly === undefined
+              ? slide.name
+              : closeOnly.titleOf(slide.name)}
           </h2>
           {slide.isAdjusted ? (
             <AdjustedNote testId="preset-carousel-adjusted" />
@@ -232,23 +265,64 @@ export function PresetCarouselDialog({
               </button>
             </>
           )}
-          <button
-            ref={selectRef}
-            type="button"
-            className={styles.selectButton}
-            aria-busy={isWriting}
-            aria-disabled={isSelectInert}
-            data-testid="preset-carousel-select"
-            onClick={() => {
-              if (!isSelectInert) onSelect(slide.id);
-            }}
-          >
-            {content.presetChooser.select}
-          </button>
+          {props.mode === "close-only" ? (
+            <button
+              ref={actionRef}
+              type="button"
+              className={styles.selectButton}
+              data-testid="preset-carousel-close-action"
+              onClick={onClose}
+            >
+              {props.closeLabel}
+            </button>
+          ) : (
+            <button
+              ref={actionRef}
+              type="button"
+              className={styles.selectButton}
+              aria-busy={isWriting}
+              aria-disabled={isSelectInert}
+              data-testid="preset-carousel-select"
+              onClick={() => {
+                if (!isSelectInert) props.onSelect(slide.id);
+              }}
+            >
+              {content.presetChooser.select}
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
+}
+
+/**
+ * The slide on screen, kept by its id: a list that is reordered under the pop-up leaves it on the preset it shows, and
+ * one that loses the slide leaves it at the same place, or at the last slide when the list is now shorter.
+ */
+function useCurrentSlide(
+  slides: readonly PresetSlide[],
+  startIndex: number,
+): { readonly index: number; readonly show: (index: number) => void } {
+  const [currentId, setCurrentId] = useState(slides[startIndex]?.id);
+  const lastIndex = useRef(startIndex);
+  const foundIndex = slides.findIndex(({ id }) => id === currentId);
+  const index =
+    foundIndex >= 0
+      ? foundIndex
+      : Math.min(lastIndex.current, slides.length - 1);
+  const shownId = slides[index]?.id;
+  useEffect(() => {
+    lastIndex.current = index;
+    if (shownId !== undefined && shownId !== currentId) setCurrentId(shownId);
+  }, [index, shownId, currentId]);
+  const show = useCallback(
+    (target: number) => {
+      setCurrentId(slides[target]?.id);
+    },
+    [slides],
+  );
+  return { index, show };
 }
 
 /** What the status area says for the copy's progress: nothing while idle. */

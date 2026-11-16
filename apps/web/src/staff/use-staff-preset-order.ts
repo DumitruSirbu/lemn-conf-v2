@@ -17,14 +17,19 @@ import {
 // changed. A write that was not stored puts the order back at once: the screen never keeps an order the server does not
 // hold. A refused session and a refused right are the page's own frames, a limit, the outage and no answer are one line,
 // and a changed order is read again behind the page and told only once the list shown is the one just read. Nothing here
-// offers to undo a move: the buttons on the same card are the way back.
+// offers to undo a move: the buttons on the same card are the way back. A drag of the handle (`use-preset-drag.ts`) is the
+// same move to another place: it names the index it was dropped on and goes through the same write, so it is refused,
+// answered and told in the same words.
 
 export type PresetMoveDirection = "up" | "down";
 
-/** Which control of which card should hold focus. A new object is a new request, even for the same card and direction. */
+/** The control a move came from, which is the one focus goes back to: a button of the card, or its drag handle. */
+export type PresetMoveControl = PresetMoveDirection | "drag";
+
+/** Which control of which card should hold focus. A new object is a new request, even for the same card and control. */
 export interface PresetFocusRequest {
   readonly presetId: string;
-  readonly direction: PresetMoveDirection;
+  readonly control: PresetMoveControl;
 }
 
 export interface StaffPresetOrder {
@@ -35,26 +40,29 @@ export interface StaffPresetOrder {
     presetId: string,
     direction: PresetMoveDirection,
   ) => void;
+  /** Moves a preset to the place `toIndex` (from 0) holds in the list shown. A place it already holds sends nothing. */
+  readonly movePresetTo: (presetId: string, toIndex: number) => void;
+  /** True while a write is out or a `429` has not run out: the one write at a time would turn a move away. */
+  readonly isWriteHeld: () => boolean;
 }
 
 export function useStaffPresetOrder(
   reading: StaffPresetsReading,
 ): StaffPresetOrder {
   const { state, replacePresets, reloadInPlace, announce, writeTurn } = reading;
-  const { begin, settle } = writeTurn;
+  const { begin, settle, isHeld } = writeTurn;
   const [movingId, setMovingId] = useState<string | undefined>(undefined);
   const [focusRequest, setFocusRequest] = useState<
     PresetFocusRequest | undefined
   >(undefined);
 
-  const movePreset = useCallback(
-    (presetId: string, direction: PresetMoveDirection) => {
+  const moveTo = useCallback(
+    (presetId: string, toIndex: number, control: PresetMoveControl) => {
       if (state.phase !== "ready") return;
       const shown = state.presets;
-      const toIndex = indexAfterMove(shown, presetId, direction);
-      if (toIndex === undefined || !begin()) return;
+      if (!isAnotherPlace(shown, presetId, toIndex) || !begin()) return;
       const askFocus = () => {
-        setFocusRequest({ presetId, direction });
+        setFocusRequest({ presetId, control });
       };
       const orderBefore = shown.map(({ id }) => id);
       setMovingId(presetId);
@@ -84,7 +92,29 @@ export function useStaffPresetOrder(
     [announce, begin, reloadInPlace, replacePresets, settle, state],
   );
 
-  return { movingId, focusRequest, movePreset };
+  const movePreset = useCallback(
+    (presetId: string, direction: PresetMoveDirection) => {
+      const shown = state.phase === "ready" ? state.presets : [];
+      const toIndex = indexAfterStep(shown, presetId, direction);
+      if (toIndex !== undefined) moveTo(presetId, toIndex, direction);
+    },
+    [moveTo, state],
+  );
+
+  const movePresetTo = useCallback(
+    (presetId: string, toIndex: number) => {
+      moveTo(presetId, toIndex, "drag");
+    },
+    [moveTo],
+  );
+
+  return {
+    movingId,
+    focusRequest,
+    movePreset,
+    movePresetTo,
+    isWriteHeld: isHeld,
+  };
 }
 
 type MoveReaction = Pick<
@@ -130,16 +160,28 @@ async function readAgain({
   announce({ kind: reloaded === "loaded" ? "order-changed" : "order-failed" });
 }
 
-/** The index the preset would have after one step, or `undefined` when it is not listed or the step leaves the list. */
-function indexAfterMove(
+/** The index one step from the preset's own, or `undefined` when it is not listed. Whether that is a place of the list is
+ *  `isAnotherPlace`'s to say. */
+function indexAfterStep(
   presets: readonly StaffPresetWire[],
   presetId: string,
   direction: PresetMoveDirection,
 ): number | undefined {
   const index = presets.findIndex(({ id }) => id === presetId);
   if (index < 0) return undefined;
-  const target = direction === "up" ? index - 1 : index + 1;
-  return target >= 0 && target < presets.length ? target : undefined;
+  return direction === "up" ? index - 1 : index + 1;
+}
+
+/** True when the preset is listed and `toIndex` is a place of the list other than the one it holds. */
+function isAnotherPlace(
+  presets: readonly StaffPresetWire[],
+  presetId: string,
+  toIndex: number,
+): boolean {
+  const index = presets.findIndex(({ id }) => id === presetId);
+  return (
+    index >= 0 && toIndex !== index && toIndex >= 0 && toIndex < presets.length
+  );
 }
 
 /** The ids with `presetId` taken out and put at `index`; every other id keeps its relative order. */

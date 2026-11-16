@@ -58,6 +58,8 @@ export interface WritesScreen {
   listAnswer: ScriptedAnswer;
   /** What either write route answers next. */
   writeAnswer: ScriptedAnswer;
+  /** When set, answers each write from its request, in place of `writeAnswer`: a stand-in for a server that stores. */
+  writeResponder: ((request: RecordedRequest) => ScriptedAnswer) | undefined;
 }
 
 let screen: MountedScreen | undefined;
@@ -115,6 +117,7 @@ export async function mountWritesScreen(
     server,
     listAnswer: list,
     writeAnswer: { status: 503, body: { status: "unavailable" } },
+    writeResponder: undefined,
   };
   server.script((request) => answerOf(writes, request));
   screen = mountInCatalogue(
@@ -130,7 +133,7 @@ function answerOf(writes: WritesScreen, request: RecordedRequest) {
   const { pathname } = request.url;
   if (pathname === LIST_PATH) return writes.listAnswer;
   if (pathname.endsWith("/position") || pathname.endsWith("/visibility")) {
-    return writes.writeAnswer;
+    return writes.writeResponder?.(request) ?? writes.writeAnswer;
   }
   return {
     body: {

@@ -5,12 +5,16 @@ import { useStaffPresetsCopy } from "@/i18n/use-content";
 import { useTextAfterFirstPaint } from "./staff-kitchens-states";
 import type { StaffPresetWire } from "./staff-preset-wire";
 import styles from "./staff-presets.module.css";
+import type { PresetDragOfCard } from "./use-preset-drag";
 import type {
   PresetFocusRequest,
   PresetMoveDirection,
 } from "./use-staff-preset-order";
 
-// The edge "Mută" controls are `aria-disabled`, never `disabled`, so they stay reachable. The marks ("⋮⋮", "▲", "▼")
+// `data-mark` has two jobs: the stylesheet draws a control's glyph by it, and focus is given back to a control by it.
+// The edge "Mută" controls are `aria-disabled`, never `disabled`, so they stay reachable. The drag handle is for a pointer
+// and a finger: it is named, and can hold focus when a drop gives it back, but it is not a tab stop, since it has no key
+// action and the "Mută" buttons are the keyboard's way. The marks ("⋮⋮", "▲", "▼")
 // are drawn by the stylesheet: no glyph is text. The picture is a plain `<img>`, never `next/image`, so a staff
 // address never reaches the optimiser's cache.
 
@@ -25,6 +29,16 @@ export interface StaffPresetControls {
   readonly focusRequest: PresetFocusRequest | undefined;
   readonly onMove: (presetId: string, direction: PresetMoveDirection) => void;
   readonly onToggleVisibility: (preset: StaffPresetWire) => void;
+  /** False while a write is out or a `429` is held: a press on a handle then starts no drag. */
+  readonly canStartDrag: () => boolean;
+  /** A card dragged by its handle was released over the card at `toIndex`. */
+  readonly onMoveTo: (presetId: string, toIndex: number) => void;
+  /** Opens the close-only preview on this preset. */
+  readonly onPreview: (presetId: string) => void;
+  /** The ref callback of a card's "Previzualizează", so focus can go back to it when the preview closes. */
+  readonly previewButtonRef: (
+    presetId: string,
+  ) => (button: HTMLButtonElement | null) => void;
 }
 
 export function StaffPresetCard({
@@ -32,11 +46,13 @@ export function StaffPresetCard({
   isFirst,
   isLast,
   controls,
+  drag,
 }: {
   readonly preset: StaffPresetWire;
   readonly isFirst: boolean;
   readonly isLast: boolean;
   readonly controls: StaffPresetControls;
+  readonly drag: PresetDragOfCard;
 }) {
   const { card: copy } = useStaffPresetsCopy();
   const name = copy.name(preset);
@@ -50,6 +66,7 @@ export function StaffPresetCard({
       data-testid="staff-preset-card"
       data-status={preset.status}
       data-moving={controls.movingId === preset.id ? true : undefined}
+      data-drag={drag.role}
     >
       <div className={styles.thumbnail}>
         <img
@@ -75,7 +92,11 @@ export function StaffPresetCard({
         <button
           type="button"
           className={styles.handle}
+          data-mark="drag"
+          data-testid="staff-preset-handle"
+          tabIndex={-1}
           aria-label={copy.dragNamed(name)}
+          {...drag.handleProps}
         />
       </div>
       <span className={styles.name} data-testid="staff-preset-name">
@@ -136,7 +157,13 @@ export function StaffPresetCard({
         <button
           type="button"
           className={styles.secondary}
+          data-testid="staff-preset-preview"
+          aria-haspopup="dialog"
           aria-label={copy.previewNamed(name)}
+          ref={controls.previewButtonRef(preset.id)}
+          onClick={() => {
+            controls.onPreview(preset.id);
+          }}
         >
           {copy.preview}
         </button>
@@ -173,7 +200,7 @@ function useFocusWhenRequested(
     const { activeElement } = document;
     if (activeElement === null || activeElement === document.body) {
       const button = cardRef.current?.querySelector<HTMLButtonElement>(
-        `[data-mark="${request.direction}"]`,
+        `[data-mark="${request.control}"]`,
       );
       button?.focus();
     }

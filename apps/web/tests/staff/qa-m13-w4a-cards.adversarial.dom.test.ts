@@ -638,11 +638,13 @@ describe.each(LOCALES)(
       }
     });
 
-    it("has no tabindex, no link and no '#' address anywhere in a list of cards", () => {
+    it("has no tabindex but the drag handles' -1, no link and no '#' address anywhere in a list of cards", () => {
       drawGrid(locale, librarySized(5));
 
       const root = drawnGrid()?.container ?? document.body;
-      expect(allIn(root, "[tabindex]")).toEqual([]);
+      expect(
+        allIn(root, "[tabindex]:not([data-mark='drag'][tabindex='-1'])"),
+      ).toEqual([]);
       expect(allIn(root, "a, [href], [role=link]")).toEqual([]);
       expect(root.innerHTML).not.toContain('href="#"');
     });

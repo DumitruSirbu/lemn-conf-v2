@@ -39,7 +39,11 @@ export const INERT_CONTROLS: StaffPresetControls = {
   movingId: undefined,
   focusRequest: undefined,
   onMove: () => undefined,
+  onMoveTo: () => undefined,
+  canStartDrag: () => false,
   onToggleVisibility: () => undefined,
+  onPreview: () => undefined,
+  previewButtonRef: () => () => undefined,
 };
 
 /** Walls for `shape` from the first sizes given: one for a linear kitchen, two for an L, three for a U. */

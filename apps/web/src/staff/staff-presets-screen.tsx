@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+
 import {
   AccountActions,
   AccountHeading,
@@ -13,6 +15,7 @@ import type { AppLocale } from "@/i18n/routing";
 import { useAccountKitCopy, useStaffPresetsCopy } from "@/i18n/use-content";
 
 import type { StaffPresetControls } from "./staff-preset-card";
+import { StaffPresetPreview, usePresetPreview } from "./staff-preset-preview";
 import { StaffPresetsGrid } from "./staff-presets-grid";
 import styles from "./staff-presets.module.css";
 import pageStyles from "./staff-kitchens.module.css";
@@ -75,15 +78,31 @@ function StaffPresetsContent({
   const isListed = state.phase === "ready" && state.presets.length > 0;
   const order = useStaffPresetOrder(presets);
   const visibility = useStaffPresetVisibility(presets);
+  const pageRef = useRef<HTMLElement>(null);
+  const preview = usePresetPreview(pageRef);
   const controls: StaffPresetControls = {
     movingId: order.movingId,
     focusRequest: order.focusRequest,
     onMove: order.movePreset,
+    onMoveTo: order.movePresetTo,
+    canStartDrag: () => !order.isWriteHeld(),
     onToggleVisibility: visibility.toggleVisibility,
+    onPreview: preview.open,
+    previewButtonRef: preview.previewButtonRef,
   };
   return (
-    <section className={pageStyles.page} data-testid="staff-presets-page">
-      <h1 className={pageStyles.heading}>{copy.title}</h1>
+    <section
+      ref={pageRef}
+      className={pageStyles.page}
+      data-testid="staff-presets-page"
+    >
+      <h1
+        className={pageStyles.heading}
+        tabIndex={-1}
+        data-testid="staff-presets-heading"
+      >
+        {copy.title}
+      </h1>
       {state.phase === "loading" || isListed ? (
         <p className={styles.subtitle} data-testid="staff-presets-subtitle">
           {copy.createHint}
@@ -105,6 +124,9 @@ function StaffPresetsContent({
         ) : null}
       </div>
       {isListed ? <PresetsToast toast={visibility.toast} /> : null}
+      {state.phase === "ready" ? (
+        <StaffPresetPreview presets={state.presets} preview={preview} />
+      ) : null}
     </section>
   );
 }

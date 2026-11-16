@@ -1915,7 +1915,9 @@ declare const messages: {
     "shownToast": "„{name}” este vizibil. Apare din nou în Pasul 1.",
     "visibilityFailedTitle": "Vizibilitatea nu a fost schimbată",
     "visibilityFailedBody": "Nu am putut salva schimbarea. Presetul a rămas cum era. Încearcă din nou în câteva minute.",
-    "visibilityGone": "Presetul nu mai există. Am reîncărcat lista."
+    "visibilityGone": "Presetul nu mai există. Am reîncărcat lista.",
+    "previewTitle": "Previzualizare: {name}",
+    "previewClose": "Închide"
   },
   "staffChanges": {
     "badge": "Modificată după ce ai văzut-o",
