@@ -187,6 +187,14 @@ member's own work on rows that are already audited. None guards a quota that cus
  before). A page reached by a typed address or bookmark (`Sec-Fetch-Site: none`) is never exempt in the interceptor —
  "cross-site never exempt" applied literally. The account profile's own save cap (30/h) is exempt for staff with the
  read (decision 4 table, "own profile"). ADR 0178 is owed a dated pointer to this record (scribe, close).
+- *Dated note, 2026-11-16 (W7f reviews; coordinator, provisional — owner to confirm).* The export's condition "if its
+  gate admits staff" is settled: every role holds `account.manage.own`, so staff skip the daily export bucket. A stolen
+  staff session can therefore loop `POST /api/account/export` (a measure, four reads, one log line per request) and
+  the profile save (one `UPDATE accounts` and one log line per request) without a cap. This is the same class as the
+  operator refusal loop above: named, not mitigated. Decision 2's "read once where a read already precedes the judge"
+  gains a second departure beside `POST …/preset` (W7c). The profile save and the export read the session at their
+  gate and again, through the one cross-site-guarded helper, for the exemption: one indexed lookup within 250 ms on
+  low-volume endpoints. That is chosen over a second exemption path.
 - **A stolen staff session is unlimited on customer paths:** mints, saves, reads [sec F6]. It can grow the `designs` table,
   Neon storage and the nightly Blob export without bound. The owner ruled this way (T-1); it is named, not mitigated.
 - **Share links grow without bound for a stolen staff session** [W7b security review]. The share-write bucket no
