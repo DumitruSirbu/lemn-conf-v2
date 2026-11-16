@@ -262,12 +262,6 @@ describe("an id that is not a preset's, whatever it looks like", () => {
 });
 
 describe("the document the route saves", () => {
-  function withoutSettings(design: Design): Design {
-    return Object.fromEntries(
-      Object.entries(design).filter(([key]) => key !== "settings"),
-    ) as unknown as Design;
-  }
-
   const DOCUMENTS: readonly (readonly [string, Design])[] = [
     [
       "a kitchen with settings no new-kitchen default would hold",
@@ -281,9 +275,11 @@ describe("the document the route saves", () => {
         },
       },
     ],
+    // A current document cannot omit its settings: `migrateDesign` refuses one without `cabinetDepthMm`, so the database
+    // reads such a row as no preset content. The least a readable document holds is that one key.
     [
-      "a kitchen with no settings key at all",
-      withoutSettings(KITCHEN_L_DESIGN),
+      "a kitchen whose settings hold nothing but the cabinet depth",
+      { ...KITCHEN_L_DESIGN, settings: { cabinetDepthMm: 600 } },
     ],
   ];
 

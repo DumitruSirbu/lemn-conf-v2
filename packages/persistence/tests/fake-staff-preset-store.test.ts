@@ -1,4 +1,5 @@
 import { readPresetAuditEntry } from "@lemnaria/configurator-domain";
+import type { Design } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 import { describe, expect, it, vi } from "vitest";
 
@@ -101,6 +102,25 @@ describe("FakeStaffPresetStore.loadLiveContent", () => {
     });
     expect(await world.fake.loadLiveContent("../x")).toEqual({ kind: "none" });
     expect(await world.fake.loadLiveContent(held.id)).toEqual({ kind: "none" });
+  });
+
+  /**
+   * Fake-only: the shared contract cannot plant an invalid document on the database (`replaceContent` validates what it
+   * writes), so this pins the fake's mirror of `NeonStaffPresetStore`'s `readableDesignOrUndefined` by planting one.
+   */
+  it("answers none for a stored document the domain refuses, as the database's read does", async () => {
+    const world = newFakeStaffPresetWorld();
+    const id = "f".repeat(21);
+    const withoutSettings = Object.fromEntries(
+      Object.entries(designInRoomOf("L")).filter(([key]) => key !== "settings"),
+    ) as unknown as Design;
+    world.fake.plant({
+      ...aHeldPreset({ ageRank: 1 }),
+      id,
+      design: withoutSettings,
+    });
+
+    expect(await world.fake.loadLiveContent(id)).toEqual({ kind: "none" });
   });
 
   it("hands out a copy, so a caller's change to the design is not the store's", async () => {

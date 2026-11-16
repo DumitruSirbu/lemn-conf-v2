@@ -1,3 +1,8 @@
+import {
+  CURRENT_SCHEMA_VERSION,
+  InvalidDesignError,
+  migrateDesign,
+} from "@lemnaria/configurator-domain";
 import type {
   Design,
   Finish,
@@ -132,6 +137,10 @@ export interface FakeStaffPresetStoreOptions {
  * first pass that left a position behind would make the second throw `database` and write nothing, as 23505 does. It
  * holds its audit rows itself, and writes each to the `audit` store it is given, when it is given one, so the audit page
  * reads what the preset screen did.
+ *
+ * A read that returns a stored document goes through `migrateDesign`, as the database's does (ADR 0099 d6): a finish the
+ * material does not offer reads back as the material's default, and a document the domain refuses reads as no content,
+ * as `NeonStaffPresetStore.loadLiveContent` answers. `migrateDesign` builds a new document, so the read is still a copy.
  *
  * `replaceContent` decides as the statement does: the live session first, then a preset that is there, a revision that is
  * the expected one, a room that is the design's, and only then it writes the content, one more revision and the audit row
@@ -362,6 +371,8 @@ export class FakeStaffPresetStore implements StaffPresetStore {
   async loadLiveContent(presetId: string): Promise<LivePresetContentLookup> {
     const held = isIdShape(presetId) ? this.rows.get(presetId) : undefined;
     if (held?.design === undefined) return { kind: "none" };
+    const design = readableDesignOrUndefined(held.design);
+    if (design === undefined) return { kind: "none" };
     const position = this.liveInListingOrder().findIndex(
       ({ id }) => id === presetId,
     );
@@ -371,7 +382,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
         position: position + 1,
         ...(held.typedName === undefined ? {} : { typedName: held.typedName }),
         contentRevision: held.contentRevision,
-        design: structuredClone(held.design),
+        design,
       },
     };
   }
@@ -568,6 +579,16 @@ function contentReplaced(
   if (plan.finishJson === null) delete replaced.finish;
   else replaced.finish = JSON.parse(plan.finishJson) as Finish;
   return replaced;
+}
+
+/** `NeonStaffPresetStore`'s `readableDesignOrUndefined`: a document the domain refuses (`InvalidDesignError`) is unread. */
+function readableDesignOrUndefined(document: Design): Design | undefined {
+  try {
+    return migrateDesign(CURRENT_SCHEMA_VERSION, document);
+  } catch (failure) {
+    if (failure instanceof InvalidDesignError) return undefined;
+    throw failure;
+  }
 }
 
 function staffPresetOf(held: HeldStaffPreset, position: number): StaffPreset {

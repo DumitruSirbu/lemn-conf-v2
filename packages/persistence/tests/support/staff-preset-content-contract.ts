@@ -153,6 +153,25 @@ function describeWhatIsWritten(
       });
     });
 
+    it("reads back an unoffered stored finish as the material's default", async () => {
+      await withWorld(newWorld, async (world) => {
+        const staff = await world.aStaffMember();
+        const presetId = await world.aPreset();
+        const design = designInRoomOf("L", { finish: A_FREE_COLOUR });
+        await world.store.replaceContent(
+          replacementOf(staff, presetId, 1, { design }),
+        );
+
+        const lookup = await world.store.loadLiveContent(presetId);
+
+        expect(lookup.kind).toBe("found");
+        if (lookup.kind !== "found") return;
+        expect(lookup.content.design.settings?.finish).toEqual(
+          paletteFinish("pal.alb"),
+        );
+      });
+    });
+
     it("reads back no content for a preset that is not there", async () => {
       await withWorld(newWorld, async (world) => {
         expect(await world.store.loadLiveContent(UNKNOWN_PRESET_ID)).toEqual({

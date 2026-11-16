@@ -1192,8 +1192,10 @@ describe("the whole room is compared as the preset's own, whatever shape it has"
         fc.option(spellingArbitrary, { nil: undefined }),
         async (stored, maybeProposed) => {
           const proposed = maybeProposed ?? stored;
+          // No placements: the reference kitchen's would stand above or beyond the smaller generated rooms, and the
+          // database reads no document the domain refuses (`migrateDesign`), so only a valid plant can be judged.
           const preset = plantPresetOf(
-            { ...PRESET_DESIGN, room: roomOf(stored) },
+            { ...PRESET_DESIGN, room: roomOf(stored), placements: [] },
             { contentRevision: 3 },
           );
           const design: Design = { ...EDITED_DESIGN, room: roomOf(proposed) };
