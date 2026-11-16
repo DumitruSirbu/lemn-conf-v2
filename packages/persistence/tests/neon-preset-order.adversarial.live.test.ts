@@ -464,6 +464,47 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
 
     it(
+      "brings back the content revision and the finish, and reads an export from before 0032 as revision 1 and no finish",
+      async () => {
+        const [finished = "", beforeThirtyTwo = ""] = await recordPresets(2);
+        await sql()`
+          update presets set content_revision = 3, finish = '{"kind":"free-colour","value":"#b8c4a1"}'::jsonb
+          where id = ${finished}
+        `;
+        await sql()`update presets set content_revision = 9 where id = ${beforeThirtyTwo}`;
+        const exported = await exportedRows([finished, beforeThirtyTwo]);
+        const exportedFinished = exported.find((row) => row.id === finished);
+        const exportedOld = exported.find((row) => row.id === beforeThirtyTwo);
+        if (exportedFinished === undefined || exportedOld === undefined) {
+          throw new Error("the export did not hold both rows");
+        }
+        const asExportedBeforeThirtyTwo = Object.fromEntries(
+          Object.entries(exportedOld).filter(
+            ([column]) => column !== "content_revision" && column !== "finish",
+          ),
+        ) as unknown as PresetBackupRow;
+        await sql()`delete from presets where id = any(${[finished, beforeThirtyTwo]})`;
+
+        await restoreOne(exportedFinished);
+        await restoreOne(asExportedBeforeThirtyTwo);
+
+        const restored = (await sql()`
+          select id, content_revision, finish from presets where id = any(${[finished, beforeThirtyTwo]})
+        `) as { id: string; content_revision: number; finish: unknown }[];
+        const byId = new Map(restored.map((row) => [row.id, row]));
+        expect(byId.get(finished)).toMatchObject({
+          content_revision: 3,
+          finish: { kind: "free-colour", value: "#b8c4a1" },
+        });
+        expect(byId.get(beforeThirtyTwo)).toMatchObject({
+          content_revision: 1,
+          finish: null,
+        });
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
       "restores an export taken wholly before 0031 as unplaced, newest first",
       async () => {
         const ids = await recordPresets(4);
@@ -611,9 +652,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     if (expression === "row.content_revision ?? 1") {
       return (row as { content_revision?: number }).content_revision ?? 1;
     }
-    if (expression === "row.finish ? JSON.stringify(row.finish) : null") {
+    if (
+      expression === "row.finish == null ? null : JSON.stringify(row.finish)"
+    ) {
       const { finish } = row as { finish?: object | null };
-      return finish ? JSON.stringify(finish) : null;
+      return finish == null ? null : JSON.stringify(finish);
     }
     throw new Error(
       `the runbook binds an expression this test does not know: ${expression}`,

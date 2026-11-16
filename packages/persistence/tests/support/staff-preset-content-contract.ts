@@ -1,5 +1,6 @@
 import { fc } from "@fast-check/vitest";
 import {
+  paletteFinish,
   presetNameFactsOf,
   readPresetAuditEntry,
 } from "@lemnaria/configurator-domain";
@@ -37,6 +38,12 @@ const NEW_IMAGE_TYPE = "image/webp";
 const NEW_NAME = "Noua mea bucatarie";
 const OLD_NAME = "Veche";
 const A_FREE_COLOUR: Finish = { kind: "free-colour", value: "#b8c4a1" };
+/**
+ * A finish the reference kitchen's own material offers and that is not its default (`pal.alb`). A read goes through
+ * `migrateDesign`, which rewrites a finish the material does not offer to the material's default, so a read-back asserted
+ * on `A_FREE_COLOUR` (a PAL kitchen offers palette entries only) reads back the default, not what was written.
+ */
+const AN_OFFERED_FINISH: Finish = paletteFinish("pal.antracit");
 const UNKNOWN_PRESET_ID = "Y".repeat(21);
 const SHAPES: readonly PresetShape[] = ["L", "linear", "U"];
 /** Far from the positions another file plants, so a placed preset here collides with none. */
@@ -128,7 +135,7 @@ function describeWhatIsWritten(
           typedName: OLD_NAME,
           status: "hidden",
         });
-        const design = designInRoomOf("L", { finish: A_FREE_COLOUR });
+        const design = designInRoomOf("L", { finish: AN_OFFERED_FINISH });
         await world.store.replaceContent(
           replacementOf(staff, presetId, 1, { design, typedName: NEW_NAME }),
         );
@@ -140,7 +147,9 @@ function describeWhatIsWritten(
         expect(lookup.content.contentRevision).toBe(2);
         expect(lookup.content.typedName).toBe(NEW_NAME);
         expect(lookup.content.design.room).toEqual(design.room);
-        expect(lookup.content.design.settings?.finish).toEqual(A_FREE_COLOUR);
+        expect(lookup.content.design.settings?.finish).toEqual(
+          AN_OFFERED_FINISH,
+        );
       });
     });
 
