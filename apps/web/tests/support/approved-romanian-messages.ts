@@ -87,6 +87,28 @@ export const APPROVED_ROMANIAN_MESSAGES = {
       failed: "Presetul nu a putut fi salvat. Încearcă din nou.",
     },
   },
+  // The editor while it updates a preset (M13 W5g; frames S5H to S5K, `Presete administrare.dc.html:244-245, 325-329`).
+  // The frames' own words: `intro` (S5I's body), `confirm` (S5I's button), `saved` (S5J), `failed` (S5K's body; the frame's
+  // title "Presetul nu a fost salvat" is not drawn, the dialog's one status line carries the body alone), `presetsBack`
+  // and `badge` (S5H). The owner's own words: `open`, "Actualizează presetul" (ruling O-1). Drafted, not approved, and owed
+  // owner approval at the M13 close: `changed` (the answer of a `409 PRESET_CHANGED`) and `roomDiffers` (a `409
+  // PRESET_ROOM_DIFFERS`), which no frame draws. The Russian is an agent's draft the owner has not read.
+  presetUpdate: {
+    open: "Actualizează presetul",
+    intro:
+      "Clienții noi îl văd așa în Pasul 1. Bucătăriile începute deja din acest preset nu se schimbă. Acțiunea apare în jurnal.",
+    confirm: "Salvează presetul",
+    saved:
+      "Presetul „{name}” a fost salvat. Bucătăriile noi îl folosesc de acum.",
+    failed:
+      "Nu am putut salva presetul. Modificările au rămas în editor. Încearcă din nou în câteva minute.",
+    changed:
+      "Presetul a fost schimbat între timp. Modificările tale au rămas în editor. Reîncarcă pagina, apoi salvează din nou.",
+    roomDiffers:
+      "Camera presetului nu mai este cea din această copie, așa că nu poate fi actualizat. Modificările au rămas în editor.",
+    presetsBack: "Presete",
+    badge: "Editezi un preset",
+  },
   // Approved by the owner, 2026-10-18 (relayed), as drafted in M8C wave P8 (plan section 3.6, the owner's Q-6 ruling of
   // 2026-10-17; ADR 0113 decision 2), with the two pop-up failure sentences settled by O-1 (see them below): Step 1's
   // preset wait (1D), its list (1E) and the Preview pop-up. `heading` and `waiting` are frames 1D and 1E's own words;

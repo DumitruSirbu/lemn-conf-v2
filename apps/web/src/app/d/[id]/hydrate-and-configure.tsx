@@ -52,6 +52,13 @@ export function HydrateAndConfigure({
   );
 }
 
+/** A failed read is an answer of "no control, no target": a pending update button stops waiting, nothing is offered. */
+function recordNoPresetAuthoring(designId: DesignId): void {
+  usePresetAuthoring
+    .getState()
+    .record({ designId, canAuthorPresets: false, presetToUpdate: null });
+}
+
 /**
  * Asks whether this browser may edit the design it just loaded, and tells the store, including when it cannot find
  * out. The write credential is a cookie scoped `Path=/api/designs/{id}` (ADR 0019 decision 1, `write-token.ts`), so
@@ -90,8 +97,9 @@ function useWriteAccessProbe(designId: DesignId): void {
         },
       )
       .catch(() => {
-        if (isCurrent)
-          useConfiguratorStore.getState().failWriteAccessCheck({ designId });
+        if (!isCurrent) return;
+        recordNoPresetAuthoring(designId);
+        useConfiguratorStore.getState().failWriteAccessCheck({ designId });
       });
     return () => {
       isCurrent = false;
@@ -105,8 +113,8 @@ function useWriteAccessProbe(designId: DesignId): void {
  * `hydrateSessionStoreInBrowser` skips a design the session already holds, and then `canWrite` is already `true`, so
  * `useWriteAccessProbe` never runs and nothing would record the answer: the control would be missing until a reload.
  * This is that gap's one read (`GET /api/designs/{id}`, counted against the read limit once per design per session). It
- * records the preset answers (`canAuthorPresets`, `presetToUpdate`) only. A failed read leaves the control absent: the
- * server has not said yes.
+ * records the preset answers (`canAuthorPresets`, `presetToUpdate`) only. A failed read records no control and no target
+ * (`recordNoPresetAuthoring`).
  *
  * **It reads the session store itself and never the rendered `canWrite`.** This component stands outside the snapshot
  * provider, so while React hydrates a full load its hook answers the seeded store's `true` for one pass, before the
@@ -133,7 +141,7 @@ function usePresetAuthoringProbe(designId: DesignId): void {
         }
       })
       .catch(() => {
-        // The control stays absent; nothing else depends on this answer.
+        if (isCurrent) recordNoPresetAuthoring(designId);
       });
     return () => {
       isCurrent = false;

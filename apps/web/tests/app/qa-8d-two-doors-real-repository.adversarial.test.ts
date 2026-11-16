@@ -443,8 +443,8 @@ describe("a stored row, read through the real load seam", () => {
     expect(priceBookRootOf(reviewPage)).toEqual(priceBookRootOf(editorPage));
     expect(editor.type).toBe(hydrateAndConfigure);
     expect(review.type).toBe(hydrateAndReview);
-    // The editor alone is told whether the design may be a preset's working copy (M13 W5f); every other prop is the
-    // one both doors hand their screen, so a prop added to one door and not the other fails here.
+    // Both doors ask whether the design may be a working copy; only the editor is handed the answer, and the review
+    // redirects on it instead. Every other prop is shared, so a prop added to one door and not the other fails here.
     const { presetUpdateCandidate, ...editorSharedProps } = editor.props as {
       presetUpdateCandidate: unknown;
     };

@@ -440,6 +440,21 @@ function readPresetToUpdate(payload: unknown): PresetToUpdate | null {
   };
 }
 
+/** The target after a stored update: the new revision and its picture address, and the stored name (absent if cleared). */
+export function presetToUpdateAfterSave(
+  target: PresetToUpdate,
+  contentRevision: number,
+  typedName: string | undefined,
+): PresetToUpdate {
+  return {
+    id: target.id,
+    ...(typedName === undefined ? {} : { typedName }),
+    position: target.position,
+    contentRevision,
+    thumbnailUrl: staffPresetImageUrl(target.id, contentRevision),
+  };
+}
+
 function isPresetToUpdateShape(target: unknown): target is PresetToUpdate {
   if (typeof target !== "object" || target === null) return false;
   const { id, typedName, position, contentRevision, thumbnailUrl } =

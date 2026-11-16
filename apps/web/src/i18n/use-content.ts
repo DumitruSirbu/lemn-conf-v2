@@ -24,6 +24,7 @@ import {
   resolveClaimDialogCopy,
   resolveContent,
   resolveLogoutEverywhereCopy,
+  resolvePresetUpdateCopy,
   resolvePriceNoticeCopy,
   resolveSentKitchenNoteCopy,
   resolveSessionExpiredSheetCopy,
@@ -49,6 +50,10 @@ function useResolved<Copy>(
 
 export function useContent() {
   return useResolved(resolveContent);
+}
+
+export function usePresetUpdateCopy() {
+  return useResolved(resolvePresetUpdateCopy);
 }
 
 export function useAccountKitCopy() {

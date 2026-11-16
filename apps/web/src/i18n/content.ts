@@ -2232,6 +2232,23 @@ export function resolvePriceNoticeCopy(translate: ContentTranslator) {
   };
 }
 
+/** The editor's words while it updates a preset (M13 P-13, P-15): the dialog's, the way back and the badge. */
+export function resolvePresetUpdateCopy(translate: ContentTranslator) {
+  return {
+    open: translate("presetUpdate.open"),
+    intro: translate("presetUpdate.intro"),
+    confirm: translate("presetUpdate.confirm"),
+    saved: (name: string) => translate("presetUpdate.saved", { name }),
+    failed: translate("presetUpdate.failed"),
+    changed: translate("presetUpdate.changed"),
+    roomDiffers: translate("presetUpdate.roomDiffers"),
+    presetsBack: translate("presetUpdate.presetsBack"),
+    badge: translate("presetUpdate.badge"),
+  };
+}
+
+export type PresetUpdateCopy = ReturnType<typeof resolvePresetUpdateCopy>;
+
 /** C5A, the closable note above the price of a kitchen already sent (ADR 0062 Amendment 5, point 3). */
 export function resolveSentKitchenNoteCopy(translate: ContentTranslator) {
   return {

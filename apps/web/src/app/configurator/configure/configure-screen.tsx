@@ -28,6 +28,7 @@ import { Link } from "@/i18n/navigation";
 import { useContent } from "@/i18n/use-content";
 import { reviewHref } from "@/review/design-hrefs";
 import { roomHrefFromDesignRoom } from "@/room/room-url-state";
+import { useIsUpdatingPreset } from "@/preset/preset-authoring-store";
 import { OverflowWarning } from "@/scene/overflow-warning";
 import { GlobalSettings } from "@/settings/global-settings";
 import { SettingsPillMeasurement } from "@/settings/settings-pill-measurement";
@@ -50,6 +51,7 @@ import { useBackConfirmation } from "./use-back-confirmation";
 import { useBackGuard } from "./use-back-guard";
 import { useHonourArrival } from "./use-honour-arrival";
 import { useTopBarFit } from "./use-top-bar-fit";
+import { EditorBackLink, UpdateModeBadge } from "./update-mode-chrome";
 
 // The canvas never renders on the server, and its bundle is only fetched on the step that needs 3D.
 const KitchenCanvas = dynamic(() => import("@/scene/kitchen-canvas"), {
@@ -82,6 +84,10 @@ export function ConfigureScreen({
   const roomHref = roomHrefFromDesignRoom(room);
   const support = useWebGLSupport();
   const designId = useConfiguratorStore((state) => state.designId);
+  // The chrome follows the binding the first-frame hint names; `presetToUpdate` decides only the button.
+  // Each band reads one of these two flags; the share view has neither.
+  const showUpdateChrome = useIsUpdatingPreset(designId) && variant === "owner";
+  const showQuoteChrome = variant === "owner" && !showUpdateChrome;
   // Module-scope, not `useState`: a language switch changes the `[locale]` segment and remounts this
   // subtree, and the camera was the one thing on the screen that did not survive it. See
   // `scene/camera-preset-store.ts`.
@@ -95,14 +101,14 @@ export function ConfigureScreen({
   const sessionExpiry = useSessionExpiry();
   const savePreset = useSaveAsPresetControl(variant === "owner");
   // The one reader of the price notice's `GET`; the share view never asks (it mounts this screen with `variant="shared"`).
-  const priceNotice = usePriceNotice({ isOwner: variant === "owner" });
+  const priceNotice = usePriceNotice({ isOwner: showQuoteChrome });
   // The forced-replacement sheet (C4A-D). It opens only where the notice hook's `GET` runs, so the share view and a page
   // that cannot write get no sheet, no pending bar and no disabled control: they refuse the price as they always did.
   const replacementSheet = useReplacementSheet(priceNotice);
   // Where focus lands when the sheet closes and the control that had it before is gone.
   const reviewCtaRef = useRef<HTMLAnchorElement>(null);
   const backGuard = useBackGuard({
-    isOwner: variant === "owner",
+    isOwner: showQuoteChrome,
     isLinkQuestionOpen: backConfirmation.isAsking,
   });
 
@@ -155,17 +161,19 @@ export function ConfigureScreen({
 
             Absent in the shared variant: Step 1 is the owner's own screen, and a link there from a
             share session would hand a visitor with no write credential a dead end (criterion 12). */}
-        {variant === "owner" && (
-          <Link
-            className={styles.back}
-            aria-label={content.configure.back}
-            data-testid="top-bar-back"
-            href={roomHref}
-            onClick={backConfirmation.ask}
-          >
-            <span aria-hidden="true">‹</span>
-          </Link>
-        )}
+        <EditorBackLink showUpdateChrome={showUpdateChrome}>
+          {showQuoteChrome && (
+            <Link
+              className={styles.back}
+              aria-label={content.configure.back}
+              data-testid="top-bar-back"
+              href={roomHref}
+              onClick={backConfirmation.ask}
+            >
+              <span aria-hidden="true">‹</span>
+            </Link>
+          )}
+        </EditorBackLink>
         <span className={styles.wordmark}>{content.brand}</span>
         {/* The step, twice over and from one source (`src/messages/ro.json`): the pill the frames
             draw, and — as its accessible name — the sentence the caption it replaced said. "2/4"
@@ -227,8 +235,10 @@ export function ConfigureScreen({
           ) : (
             <KitchenCanvas view={view} onSettled={arrival.onSceneSettled} />
           )}
+          {showUpdateChrome && <UpdateModeBadge />}
           <div
             className={styles.presets}
+            data-below-badge={showUpdateChrome}
             role="group"
             aria-label={content.configure.cameraGroupLabel}
           >
@@ -289,7 +299,7 @@ export function ConfigureScreen({
                 <span>{content.configure.orbitHint}</span>
               </p>
             )}
-            <FlaggedTotalWarning />
+            {!showUpdateChrome && <FlaggedTotalWarning />}
             <OverflowWarning />
           </div>
         </div>
@@ -303,25 +313,27 @@ export function ConfigureScreen({
           The breakdown's control stands beside the figure it explains in both frames — which is also
           what makes the desktop popover a popover *anchored to the price* rather than a panel that
           happens to open near it. */}
-      <div className={styles.priceRow}>
-        <div className={styles.priceColumn}>
-          <PriceBar
-            pendingReplacementPrompt={
-              replacementSheet.isPending
-                ? replacementSheet.priceLine
-                : undefined
-            }
-          />
-          <PriceBreakdown />
+      {!showUpdateChrome && (
+        <div className={styles.priceRow} data-testid="price-row">
+          <div className={styles.priceColumn}>
+            <PriceBar
+              pendingReplacementPrompt={
+                replacementSheet.isPending
+                  ? replacementSheet.priceLine
+                  : undefined
+              }
+            />
+            <PriceBreakdown />
+          </div>
         </div>
-      </div>
+      )}
       {/* Frame 2A `:515–519`'s second bottom row, and frame D2A `:567`'s CTA. The room back link and
           the review link are live; a design with no id yet has no review to open, so it keeps the label
           without the link.
 
           The whole row is absent in the shared variant (criterion 12): both controls lead back to
           the owner's own Step 1 or M8's review, neither of which a share session may reach. */}
-      {variant === "owner" && (
+      {showQuoteChrome && (
         <div className={styles.actions}>
           <Link
             className={styles.backAction}

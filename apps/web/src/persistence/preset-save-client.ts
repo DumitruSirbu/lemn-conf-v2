@@ -1,4 +1,4 @@
-// The browser half of `POST /api/designs/{id}/preset` (ADR 0112 decisions 3 and 4, Amendment A). It sits beside
+// The browser half of `POST` and `PUT /api/designs/{id}/preset` (ADR 0112 decisions 3 and 4, Amendment A). It sits beside
 // `share-link-client.ts` for that file's reason: the write-token and visitor cookies are ambient, same-origin
 // credentials, and nothing here reads, holds or logs either. Nor does it log the image: a request that fails is told
 // to the dialog as one of a closed list of reasons and the body, the name and the image are never echoed.
@@ -11,16 +11,22 @@ import type { DesignRevision } from "@lemnaria/persistence";
 
 import {
   PAYLOAD_TOO_LARGE_STATUS,
+  PRESET_CHANGED_CODE,
   PRESET_IMAGE_REFUSED_CODE,
   PRESET_LIMIT_REACHED_CODE,
   PRESET_NAME_REFUSED_CODE,
+  PRESET_ROOM_DIFFERS_CODE,
   PRESET_STALE_CODE,
   PRESET_TOO_LARGE_CODE,
   SERVICE_UNAVAILABLE_STATUS,
 } from "@/preset/preset-wire-contract";
 import type { EncodedPresetImage } from "@/scene/capture-scene-image";
 
-import { SAVE_LIMIT_REACHED_CODE } from "./design-request-errors";
+import {
+  SAVE_LIMIT_REACHED_CODE,
+  SAVE_LIMIT_REACHED_STATUS,
+} from "./design-request-errors";
+import type { PresetFailureReason } from "./preset-update-refusal";
 
 /** What a save asks for. It names the revision the editor shows as saved and carries no document (ADR 0112 decision 3). */
 export interface PresetSaveRequest {
@@ -50,29 +56,59 @@ export type PresetSaveOutcome =
   | { readonly kind: "saved" }
   | { readonly kind: "refused"; readonly reason: PresetRefusalReason };
 
+/** An update: the save's own request, held to the preset revision the editor was built from. */
+export interface PresetUpdateRequest extends PresetSaveRequest {
+  readonly expectedContentRevision: number;
+}
+
+export type { PresetUpdateRefusalReason } from "./preset-update-refusal";
+
+export type PresetUpdateOutcome =
+  | { readonly kind: "updated"; readonly contentRevision: number }
+  | { readonly kind: "refused"; readonly reason: PresetFailureReason };
+
 /** Never rejects: a network that fails, a body that does not read and a status nobody planned for are all `failed`. */
 export async function savePreset(
   request: PresetSaveRequest,
 ): Promise<PresetSaveOutcome> {
   try {
-    const response = await fetch(
-      `/api/designs/${encodeURIComponent(request.designId)}/preset`,
-      {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          revision: request.revision,
-          ...(request.name === undefined ? {} : { name: request.name }),
-          imageType: request.image.imageType,
-          image: request.image.base64,
-        }),
-      },
-    );
-    return await outcomeOf(response);
+    return await outcomeOf(await sendPreset("POST", request, {}));
   } catch {
     return refused("failed");
   }
+}
+
+/** The save's twin for a preset that exists: `PUT`, held to `expectedContentRevision`. Never rejects. */
+export async function updatePreset(
+  request: PresetUpdateRequest,
+): Promise<PresetUpdateOutcome> {
+  try {
+    const response = await sendPreset("PUT", request, {
+      expectedContentRevision: request.expectedContentRevision,
+    });
+    return await updateOutcomeOf(response, request.expectedContentRevision);
+  } catch {
+    return { kind: "refused", reason: "failed" };
+  }
+}
+
+function sendPreset(
+  method: "POST" | "PUT",
+  request: PresetSaveRequest,
+  extraFields: Readonly<Record<string, number>>,
+): Promise<Response> {
+  return fetch(`/api/designs/${encodeURIComponent(request.designId)}/preset`, {
+    method,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      revision: request.revision,
+      ...(request.name === undefined ? {} : { name: request.name }),
+      imageType: request.image.imageType,
+      image: request.image.base64,
+      ...extraFields,
+    }),
+  });
 }
 
 async function outcomeOf(response: Response): Promise<PresetSaveOutcome> {
@@ -80,9 +116,40 @@ async function outcomeOf(response: Response): Promise<PresetSaveOutcome> {
   return refused(reasonOf(response.status, await readBody(response)));
 }
 
+/** A `200` is a stored update only when it names a revision after the expected one. */
+async function updateOutcomeOf(
+  response: Response,
+  expectedContentRevision: number,
+): Promise<PresetUpdateOutcome> {
+  const body = await readBody(response);
+  if (!response.ok) {
+    return { kind: "refused", reason: updateReasonOf(response.status, body) };
+  }
+  const { contentRevision } = body;
+  const isRevision =
+    typeof contentRevision === "number" &&
+    Number.isSafeInteger(contentRevision) &&
+    contentRevision > expectedContentRevision;
+  return isRevision
+    ? { kind: "updated", contentRevision }
+    : { kind: "refused", reason: "failed" };
+}
+
+function updateReasonOf(
+  status: number,
+  body: RefusalBody,
+): PresetFailureReason {
+  if (body.code === PRESET_CHANGED_CODE) return "presetChanged";
+  if (body.code === PRESET_ROOM_DIFFERS_CODE) return "roomDiffers";
+  // The staff update bucket answers `429 {status: "rate-limited"}` with no `code`, unlike the save's own limit.
+  if (status === SAVE_LIMIT_REACHED_STATUS) return "saveLimit";
+  return reasonOf(status, body);
+}
+
 interface RefusalBody {
   readonly code?: unknown;
   readonly missing?: unknown;
+  readonly contentRevision?: unknown;
 }
 
 function reasonOf(status: number, body: RefusalBody): PresetRefusalReason {

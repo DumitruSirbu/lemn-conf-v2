@@ -58,6 +58,17 @@
       "failed": "Presetul nu a putut fi salvat. Încearcă din nou."
     }
   },
+  "presetUpdate": {
+    "open": "Actualizează presetul",
+    "intro": "Clienții noi îl văd așa în Pasul 1. Bucătăriile începute deja din acest preset nu se schimbă. Acțiunea apare în jurnal.",
+    "confirm": "Salvează presetul",
+    "saved": "Presetul „{name}” a fost salvat. Bucătăriile noi îl folosesc de acum.",
+    "failed": "Nu am putut salva presetul. Modificările au rămas în editor. Încearcă din nou în câteva minute.",
+    "changed": "Presetul a fost schimbat între timp. Modificările tale au rămas în editor. Reîncarcă pagina, apoi salvează din nou.",
+    "roomDiffers": "Camera presetului nu mai este cea din această copie, așa că nu poate fi actualizat. Modificările au rămas în editor.",
+    "presetsBack": "Presete",
+    "badge": "Editezi un preset"
+  },
   "presetChooser": {
     "heading": "Bucătării care încap",
     "waiting": "Verificăm ce presete încap în camera ta…",
