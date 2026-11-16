@@ -4,12 +4,7 @@ import { useId, useMemo, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { AccountDialog } from "@/account/account-dialog";
-import {
-  FormNotice,
-  RateLimitNotice,
-  fullWaitOfFeedback,
-  useSecondsUntil,
-} from "@/account/account-form-parts";
+import { FormNotice } from "@/account/account-form-parts";
 import {
   useAccountKitCopy,
   useStaffActionsCopy,
@@ -74,7 +69,6 @@ export function HiddenBanner({
 function UnhideDialog({ unhide, returnFocusFallbackRef }: HiddenBannerProps) {
   const copy = useStaffActionsCopy();
   const shareNoteId = useId();
-  const isOff = useIsWaitingOut(unhide.failure);
   return createPortal(
     <AccountDialog
       kind="destructive"
@@ -86,7 +80,6 @@ function UnhideDialog({ unhide, returnFocusFallbackRef }: HiddenBannerProps) {
         label: copy.unhide.confirm,
         busyLabel: copy.unhide.busy,
         isBusy: unhide.isBusy,
-        isOff,
         onPress: unhide.confirm,
       }}
       cancel={{ label: copy.unhide.cancel, onPress: unhide.closeDialog }}
@@ -101,14 +94,6 @@ function UnhideDialog({ unhide, returnFocusFallbackRef }: HiddenBannerProps) {
   );
 }
 
-/** Whether a limit the last confirmation met is still being waited out: the confirmation is off for it, and wakes by itself
- *  at the end of it without sending anything. */
-function useIsWaitingOut(failure: UnhideFailure | undefined): boolean {
-  const wait = failure === undefined ? undefined : fullWaitOfFeedback(failure);
-  return useSecondsUntil(wait?.endsAtMs) > 0;
-}
-
-/** A limit stands in a status region mounted with the dialog; the other failures are alerts. */
 function UnhideFailureNotice({
   failure,
 }: {
@@ -118,11 +103,6 @@ function UnhideFailureNotice({
   const kit = useAccountKitCopy();
   return (
     <>
-      <div role="status" className={styles.liveRegion}>
-        {failure?.kind === "rate-limited" ? (
-          <RateLimitNotice notice={failure.notice} isInLiveRegion />
-        ) : null}
-      </div>
       {failure?.kind === "forbidden" ? (
         <FormNotice tone="error">{copy.unhide.forbiddenBody}</FormNotice>
       ) : null}

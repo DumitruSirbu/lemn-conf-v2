@@ -8,7 +8,6 @@ import { sendSignedInRequest } from "@/account/send-account-request";
 import { raiseStaffSessionExpired } from "./staff-session-expiry";
 import type { StaffKitchenWire } from "./staff-kitchens-wire-contract";
 import {
-  isWaitingOut,
   useOneWriteAtATime,
   writeFailureOf,
   type KitchenEditing,
@@ -26,10 +25,10 @@ export type UnhideAnnouncement =
   | "was-visible-reread"
   | "gone";
 
-/** A failure the dialog can stay open with: the one `404` closes it instead. */
-export type UnhideFailure = Exclude<
+/** A failure the dialog can stay open with: the one `404` closes it instead, and the route has no limit to wait out. */
+export type UnhideFailure = Extract<
   WriteFailure,
-  { readonly kind: "kitchen-unavailable" }
+  { readonly kind: "failed" | "forbidden" }
 >;
 
 export interface UnhideAction {
@@ -59,9 +58,7 @@ export function useUnhide(
   });
 
   const openDialog = useCallback(() => {
-    setFailure((current) =>
-      current !== undefined && isWaitingOut(current) ? current : undefined,
-    );
+    setFailure(undefined);
     setIsDialogOpen(true);
   }, []);
   const closeDialog = useCallback(() => {
@@ -176,10 +173,10 @@ function unhideResultOf(outcome: SignedInOutcome): UnhideResult {
   }
 }
 
-/** The one `404` has its own branch, so what is left is a failure the dialog can show. */
+/** The one `404` has its own branch and the route states no limit: what is left is a refused right or a failure. */
 function staysOpenWith(outcome: SignedInOutcome): UnhideFailure {
   const failure = writeFailureOf(outcome);
-  return failure.kind === "kitchen-unavailable" ? { kind: "failed" } : failure;
+  return failure.kind === "forbidden" ? failure : { kind: "failed" };
 }
 
 function withKitchenVisible<Kitchen extends StaffKitchenWire>(

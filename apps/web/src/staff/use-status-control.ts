@@ -17,7 +17,6 @@ import type {
   StaffStatusSavedWire,
 } from "./staff-kitchens-wire-contract";
 import {
-  afterChange,
   useFocusRequest,
   useOneWriteAtATime,
   writeFailureOf,
@@ -86,7 +85,7 @@ export function useStatusControl({
   const choose = useCallback((value: string) => {
     if (!isRequestStatus(value)) return;
     setSelected(value);
-    setFeedback((current) => afterChange(current, NO_FEEDBACK));
+    setFeedback(NO_FEEDBACK);
   }, []);
 
   const answer = useStatusAnswer({
@@ -178,8 +177,16 @@ function statusFeedbackAfter(outcome: SignedInOutcome): StatusFeedback {
     case "invalid-input":
       return refusedStatusFrom(outcome.issues);
     default:
-      return conflictFeedbackOf(outcome) ?? writeFailureOf(outcome);
+      return (
+        conflictFeedbackOf(outcome) ?? withoutLimit(writeFailureOf(outcome))
+      );
   }
+}
+
+/** The status route names no limiter, so a `429` that reaches here is not the route's: it reads as a failure and holds
+ *  nothing. */
+function withoutLimit(failure: WriteFailure): StatusFeedback {
+  return failure.kind === "rate-limited" ? { kind: "failed" } : failure;
 }
 
 function refusedStatusFrom(
