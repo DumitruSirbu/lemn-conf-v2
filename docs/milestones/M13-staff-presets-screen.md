@@ -1590,6 +1590,16 @@ every caller mapped them to `failed` or never passed them.
 
 **Acceptance:** an operator never sees the control; the dialog works at 390 and 1440.
 
+*W8b rulings, 2026-11-17 (coordinator, provisional):*
+- The S3 link is mounted in `staff-kitchen-page.tsx` (where the role, locale, kitchen and version are known) and opens
+  the 3D page in the same tab. The 3D page has its own dialog and sender, not the customer's (whose store holds the
+  shared view's sentinel id); the version sent is the copy the page shows.
+- After a 201 the control stays off for that page view, so a second press cannot make a duplicate preset.
+- The dialog is portalled into the share view's own `<main>`; a slot in `SharedDesignView` is a named follow-up.
+- New drafted copy owed at the close: `presetSave.refusal.materialNotOffered`. ADR 0180 d4's "the 3D view carries no
+  preset request" holds for operators; ADR 0186 d13 supersedes it for administrators.
+- Owed to the visual pass: capture from the shared scene, and the button's place above the price bar at 390 and 1440.
+
 **QA, reviewer reading (one combined reviewer):** this section; ADR 0180; `save-as-preset.tsx`.
 **Visual reading (`configurator-verify-visual`):** 3S, D3S over the staff 3D page.
 
