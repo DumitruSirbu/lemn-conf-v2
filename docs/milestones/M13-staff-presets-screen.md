@@ -672,6 +672,16 @@ before W2c's code is deployed, or every audit page read fails.
 **Reviewer reading (one combined reviewer):** the diff; P-1, P-7.
 **Visual reading (`configurator-verify-visual`):** S1B, S5A, S5C at 1920 / 1440 and 390, ro and ru.
 
+*Coordinator rulings, 2026-11-16 (W3 QA and review; provisional, owner to confirm).* The staff presets hook makes the
+whole list "failed" when the walls do not fit the shape, when positions are not exactly 1..n in order, or when an id
+repeats — each can only come from a bug or a tampered answer (positions are `index + 1`, ids the primary key, walls a
+table check), the server already refuses a whole list on a bad row, and W4b's `expectedOrder` is built from these ids.
+A bad finish or typed name degrades on its own row. **Carry-forwards:** W4a moves the screen's name hook next to the
+card, replaces the interim list and its CSS classes, and deletes the "cards not drawn yet" comment; W4b needs the hook to
+replace the list in place after a hide or move and to reload after a 409 without the S5A skeleton (not `retry`); a
+shared `StaffUnavailableScreen({locale, title})` replaces the three copies (kitchens, audit, presets) in W4a or a named
+cleanup; a domain `wallsFitPresetShape` replaces the client and persistence copies when a third caller appears.
+
 #### W4a — Cards, read-only (Light + visual)
 
 | # | Item | Files | Reading |
