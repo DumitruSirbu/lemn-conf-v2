@@ -181,6 +181,12 @@ member's own work on rows that are already audited. None guards a quota that cus
  version per pair and flips live prices each time; an admitted staff read makes two session lookups (the exemption's
  and admission's). The table's line citations for `staff-kitchens.ts`, `price-dashboard-service.ts` and
  `staff-changed-count.ts` moved in W7e.
+- *Dated note, 2026-11-16 (W7e and W7f reviews; coordinator, provisional — owner to confirm).* An exempt **operator**
+ (who holds neither `price.edit` nor `audit.read`) looping the price or audit reads now skips the block and is refused
+ 403 at admission: two session reads and one `refused` log line per request, uncapped (the 600/h block bounded it
+ before). A page reached by a typed address or bookmark (`Sec-Fetch-Site: none`) is never exempt in the interceptor —
+ "cross-site never exempt" applied literally. The account profile's own save cap (30/h) is exempt for staff with the
+ read (decision 4 table, "own profile"). ADR 0178 is owed a dated pointer to this record (scribe, close).
 - **A stolen staff session is unlimited on customer paths:** mints, saves, reads [sec F6]. It can grow the `designs` table,
   Neon storage and the nightly Blob export without bound. The owner ruled this way (T-1); it is named, not mitigated.
 - **Share links grow without bound for a stolen staff session** [W7b security review]. The share-write bucket no
