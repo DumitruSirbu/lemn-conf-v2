@@ -421,7 +421,7 @@ describe("a row whose action this build does not know", () => {
   });
 
   it.each(PRESET_AUDIT_ACTIONS)(
-    "tells %s as unrecognised, with its code and no preset id",
+    "tells %s as unrecognised when it carries a stored detail and no preset, with its code and no preset id",
     (action) => {
       const detail = presetAuditDetailOf(action);
       expect(readPresetAuditEntry(action, detail).ok).toBe(true);

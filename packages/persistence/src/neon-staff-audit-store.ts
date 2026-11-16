@@ -24,6 +24,7 @@ import {
   presetRefOf,
   readingOfStoredEvent,
   requireValidPageRequest,
+  wallsInColumnOrder,
 } from "./staff-audit-store.js";
 import type {
   PreparedStaffAuditRecord,
@@ -339,13 +340,13 @@ function joinedPresetFrom(
   };
 }
 
-/** Wall A, then B and C when the room has them. */
+/** Wall A, then B and C when the room has them, by position. */
 function wallsMmFrom(row: Row): readonly unknown[] {
-  return [
+  return wallsInColumnOrder([
     row["preset_wall_a_mm"],
     row["preset_wall_b_mm"],
     row["preset_wall_c_mm"],
-  ].filter((wall) => wall !== null);
+  ]);
 }
 
 function designRefFrom(row: Row): StaffAuditDesignRef | null {

@@ -37,7 +37,7 @@ export function staffPresetWireOf(preset: StaffPreset): StaffPresetWire {
 }
 
 /** Only the finish's own members, so a row's finish that carries more never reaches the body. */
-function finishWireOf(finish: Finish | undefined): Finish | undefined {
+export function finishWireOf(finish: Finish | undefined): Finish | undefined {
   if (finish === undefined) return undefined;
   return finish.kind === "palette-entry"
     ? { kind: "palette-entry", entryId: finish.entryId }

@@ -1287,6 +1287,7 @@ declare const messages: {
     "actionPresetDeleted": "a șters presetul",
     "actionPresetMadeFromKitchen": "a făcut un preset din bucătărie",
     "actionUnknown": "Acțiune necunoscută",
+    "presetUnnamed": "Preset",
     "detailStatusChanged": "{from} → {to}",
     "detailVersionSent": "versiunea trimisă",
     "detailVersionCurrent": "versiunea curentă",

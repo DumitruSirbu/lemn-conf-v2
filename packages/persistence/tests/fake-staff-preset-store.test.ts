@@ -1,6 +1,6 @@
 import { readPresetAuditEntry } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { HeldStaffPreset } from "../src/fake-staff-preset-store.js";
 import { STAFF_PRESET_LIST_CEILING } from "../src/staff-preset-store.js";
@@ -289,5 +289,107 @@ describe("FakeStaffPresetStore, beyond the contract", () => {
     expect(() => world.aPreset({ sortPosition: 3 })).toThrow();
     expect(() => world.aPreset({ sortPosition: 0 })).toThrow();
     expect(() => world.aPreset({ sortPosition: 1.5 })).toThrow();
+  });
+});
+
+describe("FakeStaffPresetStore's audit rows in the fake audit log (M13 W2d)", () => {
+  const FIRST_PAGE = {
+    actorAccountId: null,
+    action: null,
+    occurredFrom: null,
+    occurredBefore: null,
+    page: 1,
+  } as const;
+
+  it("commits a change's audit row to the audit log, where the page names the preset it is about", async () => {
+    const world = newFakeStaffPresetWorld();
+    const staff = await world.aStaffMember();
+    const presetId = await world.aPreset({ typedName: "Compact" });
+
+    await world.store.setVisibility({
+      session: staff.session,
+      presetId,
+      status: "hidden",
+    });
+
+    const page = await world.audit.page(FIRST_PAGE);
+    expect(page.total).toBe(1);
+    expect(page.events[0]?.actor.id).toBe(staff.accountId);
+    expect(page.events[0]?.preset).toEqual({
+      id: presetId,
+      name: "Compact",
+      nameFacts: null,
+    });
+    expect(page.events[0]?.reading).toMatchObject({
+      kind: "recognised",
+      entry: { action: "preset-hidden", detail: { presetId } },
+    });
+  });
+
+  it("reads a deleted preset's row, and an earlier row about it, with no name", async () => {
+    const world = newFakeStaffPresetWorld();
+    const staff = await world.aStaffMember();
+    const presetId = await world.aPreset({ typedName: "Compact" });
+    await world.store.setVisibility({
+      session: staff.session,
+      presetId,
+      status: "hidden",
+    });
+
+    await world.store.deletePreset({
+      session: staff.session,
+      presetId,
+      expectedOrder: [presetId],
+    });
+
+    const page = await world.audit.page(FIRST_PAGE);
+    expect(page.events.map((event) => event.preset)).toEqual([
+      { id: presetId, name: null, nameFacts: null },
+      { id: presetId, name: null, nameFacts: null },
+    ]);
+  });
+
+  it("writes nothing to the audit log for a change that changes nothing, or whose audit row is refused", async () => {
+    const world = newFakeStaffPresetWorld();
+    const staff = await world.aStaffMember();
+    const presetId = await world.aPreset();
+    await world.store.setVisibility({
+      session: staff.session,
+      presetId,
+      status: "published",
+    });
+    world.fake.refuseNextAuditRow();
+    await rejectionOf(
+      world.store.setVisibility({
+        session: staff.session,
+        presetId,
+        status: "hidden",
+      }),
+    );
+
+    expect((await world.audit.page(FIRST_PAGE)).total).toBe(0);
+  });
+});
+
+describe("FakeStaffPresetStore when the audit log would refuse its row (M13 W2d)", () => {
+  it("makes no change and writes no row: the row is checked before the change is made", async () => {
+    const world = newFakeStaffPresetWorld();
+    const staff = await world.aStaffMember();
+    const presetId = await world.aPreset();
+    vi.spyOn(world.audit, "checkedForPlanting").mockImplementation(() => {
+      throw new Error("The table would refuse this planted audit row.");
+    });
+
+    await expect(
+      world.store.setVisibility({
+        session: staff.session,
+        presetId,
+        status: "hidden",
+      }),
+    ).rejects.toThrow("refuse");
+
+    expect(await world.statusOf(presetId)).toBe("published");
+    expect(world.fake.heldAuditEvents()).toEqual([]);
+    expect(world.audit.heldEvents()).toEqual([]);
   });
 });

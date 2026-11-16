@@ -310,6 +310,7 @@ export type {
   StaffAuditPage,
   StaffAuditPageRequest,
   StaffAuditPageRow,
+  StaffAuditPresetRef,
   StaffAuditReading,
   StaffAuditRecord,
   StaffAuditRecordRefusal,

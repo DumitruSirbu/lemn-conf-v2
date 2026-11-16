@@ -1,9 +1,9 @@
 import {
   ROLES,
+  arePresetWallsOfShape,
   auditActionAcceptsDesignId,
   isPresetAuditEntry,
   isPresetShape,
-  presetNameFactsOfColumns,
   readStaffAuditEntry,
 } from "@lemnaria/configurator-domain";
 import type {
@@ -217,7 +217,7 @@ export interface StaffAuditPresetRef {
 export interface StoredPresetNameColumns {
   readonly typedName: string | null;
   readonly shape: unknown;
-  /** The walls the row holds, in the order A, B, C: a missing wall is left out. */
+  /** The walls the row holds by position, A, B, C (`wallsInColumnOrder`): a missing wall after the last is left out. */
   readonly wallsMm: readonly unknown[];
   /** The `finish` column as the driver read it: `null` for none (every preset saved before `0032`). */
   readonly finish: unknown;
@@ -360,30 +360,38 @@ export function presetRefOf(
   const unnamed = { id, name: null, nameFacts: null };
   if (stored === undefined) return unnamed;
   const { shape, wallsMm } = stored;
-  if (!isPresetShape(shape) || !areWholeNumbers(wallsMm)) return unnamed;
+  if (!isPresetShape(shape) || !arePresetWallsOfShape(shape, wallsMm)) {
+    return unnamed;
+  }
   const name = showablePresetName(stored.typedName) ?? null;
   if (name !== null) return { id, name, nameFacts: null };
-  const [aMm, bMm, cMm] = wallsMm;
-  if (aMm === undefined) return unnamed;
   return {
     id,
     name: null,
-    nameFacts: presetNameFactsOfColumns({
+    nameFacts: {
       shape,
-      walls: {
-        aMm,
-        ...(bMm === undefined ? {} : { bMm }),
-        ...(cMm === undefined ? {} : { cMm }),
-      },
+      wallsMm: [...wallsMm],
       finish: finishOfStoredColumn(stored.finish),
-    }),
+    },
   };
 }
 
-function areWholeNumbers(
-  values: readonly unknown[],
-): values is readonly number[] {
-  return values.every((value) => Number.isInteger(value));
+/**
+ * The three wall columns as `StoredPresetNameColumns.wallsMm` holds them: by position, A, B, C, with the missing ones
+ * after the last wall left out. A gap (`a`, none, `c`) stays a gap, so the wall rule refuses it, never closes it up.
+ */
+export function wallsInColumnOrder(
+  columns: readonly [unknown, unknown, unknown],
+): readonly unknown[] {
+  const walls = [...columns];
+  while (walls.length > 0 && isMissingWall(walls[walls.length - 1])) {
+    walls.pop();
+  }
+  return walls;
+}
+
+function isMissingWall(wall: unknown): boolean {
+  return wall === null || wall === undefined;
 }
 
 /** Refuses a page request the table would answer wrongly or not at all; throws an `invalid-record` error. */

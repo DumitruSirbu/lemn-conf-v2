@@ -1,8 +1,8 @@
-// A preset row leaves the server as an unrecognised row, its action code and nothing a preset holds (ADR 0186 d5, ADR
-// 0173 F5), and the page reads whatever arrives for one the same way. What is attacked: that the wire does not depend on
-// the preset's id, name, facts or positions at all (invariance, over arbitrary rows), that a hostile body cannot make the
-// reader carry a detail across, that the filter and the catalogues know every listed action, and that the other rows are
-// told as they were.
+// A preset row leaves the server with the preset's name or the facts of its generated name, or a gone marker, and
+// nothing else a preset holds (ADR 0186 d5, ADR 0173 F5; W2d), and the page reads whatever arrives for one the same way.
+// What is attacked: that the wire does not depend on the preset's id or the row's positions at all (invariance, over
+// arbitrary rows), that a hostile body cannot make the reader carry a detail across, that the filter and the catalogues
+// know every listed action, and that the other rows are told as they were.
 import { fc } from "@fast-check/vitest";
 import {
   PRESET_AUDIT_ACTIONS,
@@ -81,20 +81,10 @@ const arbitraryPresetRef = fc.oneof(
   }),
 );
 
-describe("the audit answer for a preset row does not depend on anything a preset holds", () => {
+describe("the audit answer for a preset row does not depend on the preset's id or the row's positions", () => {
   it.each(PRESET_AUDIT_ACTIONS)(
-    "is, for %s, the same text whatever the preset's id, name, facts and positions are (invariance)",
+    "is, for %s, the same text whatever the preset's id and positions are (invariance)",
     async (action) => {
-      const baseline = await bodyTextOf(
-        pageOf(
-          presetRowOf(
-            action,
-            presetAuditDetailOf(action, AUDITED_PRESET_ID, { from: 7, to: 9 }),
-            null,
-          ),
-        ),
-      );
-
       await fc.assert(
         fc.asyncProperty(
           arbitraryPresetId,
@@ -102,17 +92,28 @@ describe("the audit answer for a preset row does not depend on anything a preset
           arbitraryPosition,
           arbitraryPresetRef,
           async (presetId, from, to, preset) => {
-            const text = await bodyTextOf(
-              pageOf(
-                presetRowOf(
-                  action,
-                  presetAuditDetailOf(action, presetId, { from, to }),
-                  preset,
+            const textFor = (
+              id: string,
+              positions: { from: number; to: number },
+            ) =>
+              bodyTextOf(
+                pageOf(
+                  presetRowOf(
+                    action,
+                    presetAuditDetailOf(action, id, positions),
+                    preset === null ? null : { ...preset, id },
+                  ),
                 ),
-              ),
-            );
+              );
 
-            expect(text).toBe(baseline);
+            const baseline = await textFor(AUDITED_PRESET_ID, {
+              from: 7,
+              to: 9,
+            });
+
+            expect(await textFor(presetId, { from, to })).toBe(baseline);
+            expect(baseline).not.toContain(presetId);
+            expect(baseline).not.toContain("presetId");
           },
         ),
         { numRuns: 300 },
@@ -146,11 +147,12 @@ describe("the audit answer for a preset row does not depend on anything a preset
       name: "Casa Ana",
     });
     expect(body.events[0]?.entry).toEqual({
-      kind: "unrecognised",
+      kind: "recognised",
       action: "preset-made-from-kitchen",
+      detail: null,
+      preset: { kind: "named", name: "Typed name E" },
     });
     expect(await bodyTextOf(pageOf(row))).not.toContain(AUDITED_PRESET_ID);
-    expect(await bodyTextOf(pageOf(row))).not.toContain("Typed name E");
   });
 
   it("keeps a page of preset rows and older rows whole: every row served, in order, the older ones as they were", async () => {
@@ -188,12 +190,28 @@ describe("the audit answer for a preset row does not depend on anything a preset
     };
 
     expect(body.events.map(({ id, entry }) => [id, entry])).toEqual([
-      ["row-1", { kind: "unrecognised", action: "preset-hidden" }],
+      [
+        "row-1",
+        {
+          kind: "recognised",
+          action: "preset-hidden",
+          detail: null,
+          preset: { kind: "gone" },
+        },
+      ],
       [
         "row-older",
         { kind: "recognised", action: "kitchen-opened", detail: null },
       ],
-      ["row-3", { kind: "unrecognised", action: "preset-deleted" }],
+      [
+        "row-3",
+        {
+          kind: "recognised",
+          action: "preset-deleted",
+          detail: null,
+          preset: { kind: "gone" },
+        },
+      ],
     ]);
   });
 });

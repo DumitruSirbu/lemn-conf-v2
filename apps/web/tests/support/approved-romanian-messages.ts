@@ -1705,6 +1705,9 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     // Drafted (M13 W2d item 2: listed now, its rows appear once W8 is built).
     actionPresetMadeFromKitchen: "a făcut un preset din bucătărie",
     actionUnknown: "Acțiune necunoscută",
+    // Owner wording (M13 O-11): the audit log names a removed preset, and a preset no column can name, only "Preset".
+    // The word is the frame's too, where it is the sub-line under a live preset's name (`Presete administrare.dc.html:257`).
+    presetUnnamed: "Preset",
     detailStatusChanged: "{from} → {to}",
     detailVersionSent: "versiunea trimisă",
     detailVersionCurrent: "versiunea curentă",

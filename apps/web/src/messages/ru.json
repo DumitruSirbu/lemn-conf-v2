@@ -1284,6 +1284,7 @@
     "actionPresetDeleted": "Пресет удалён",
     "actionPresetMadeFromKitchen": "Пресет создан из кухни",
     "actionUnknown": "Неизвестное действие",
+    "presetUnnamed": "Пресет",
     "detailStatusChanged": "{from} → {to}",
     "detailVersionSent": "отправленная версия",
     "detailVersionCurrent": "текущая версия",

@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 //
-// Wave X2 (adversarial QA): the audit page over the nine price dashboard actions, in both languages. Every action of the
-// staff list must be offered in the filter by words, asked for by its code, and told on a row in the same words; no
-// action may fall through to "unknown", show a message key or a bare code, or share its words with another action.
-// The preset actions are offered and asked for by their words too, but their rows are told as unrecognised, so the row
-// checks run over the other actions.
+// Wave X2 (adversarial QA): the audit page over the nine price dashboard actions and the six preset actions, in both
+// languages. Every action of the staff list must be offered in the filter by words, asked for by its code, and told on a
+// row in the same words; no action may fall through to "unknown", show a message key or a bare code, or share its words
+// with another action.
 import {
   DASHBOARD_AUDIT_ACTIONS,
   PRESET_AUDIT_ACTIONS,
@@ -69,11 +68,6 @@ const DETAILS: Readonly<Record<string, unknown>> = {
   "price-catalogue-viewed": { section: "history" },
 };
 
-/** The actions whose rows the page tells in their own words: every one but the presets'. */
-const ROW_ACTIONS = STAFF_AUDIT_ACTIONS.filter(
-  (action) => !isPresetAuditAction(action),
-);
-
 const LABEL_KEYS: Readonly<Record<string, string>> = {
   "kitchen-opened": "actionKitchenOpened",
   "note-added": "actionNoteAdded",
@@ -107,10 +101,12 @@ function wordsOf(locale: TestLocale, action: string): string {
   return words;
 }
 
+/** A preset row has no detail on the wire: it names its preset, here one that is gone. */
 function recognisedRow(serial: number, action: string) {
-  return wireAuditEvent(serial, {
-    entry: { kind: "recognised", action, detail: DETAILS[action] },
-  });
+  const entry = isPresetAuditAction(action)
+    ? { kind: "recognised", action, detail: null, preset: { kind: "gone" } }
+    : { kind: "recognised", action, detail: DETAILS[action] };
+  return wireAuditEvent(serial, { entry });
 }
 
 let harness: AuditHarness;
@@ -168,8 +164,8 @@ describe.each(LOCALES)(
         const asked = request.url.searchParams.get("action");
         const shown =
           asked === null
-            ? ROW_ACTIONS
-            : ROW_ACTIONS.filter((action) => action === asked);
+            ? STAFF_AUDIT_ACTIONS
+            : STAFF_AUDIT_ACTIONS.filter((action) => action === asked);
         return {
           body: wireAuditPage(
             shown.map((action, index) => recognisedRow(index + 1, action)),
@@ -185,7 +181,7 @@ describe.each(LOCALES)(
       );
 
       expect(cells).toEqual(
-        ROW_ACTIONS.map((action) => wordsOf(locale, action)),
+        STAFF_AUDIT_ACTIONS.map((action) => wordsOf(locale, action)),
       );
       expect(cells).not.toContain(CATALOGUES[locale].staffAudit.actionUnknown);
     });
@@ -204,16 +200,7 @@ describe.each(LOCALES)(
       );
     });
 
-    it.each(PRESET_AUDIT_ACTIONS)(
-      "choosing %s asks the route for that code, from the first page",
-      async (action) => {
-        await harness.choose(harness.actionSelect(), action);
-
-        expect(harness.queries().at(-1)).toEqual({ page: "1", action });
-      },
-    );
-
-    it.each(ROW_ACTIONS)(
+    it.each(STAFF_AUDIT_ACTIONS)(
       "choosing %s asks the route for that code, from the first page, and shows its row in its words",
       async (action) => {
         await harness.choose(harness.actionSelect(), action);

@@ -5,7 +5,10 @@ import type {
   PresetRoom,
 } from "@lemnaria/configurator-domain";
 
+import { nanoid } from "nanoid";
+
 import { POSTGRES_INTEGER_MAX } from "./fake-preset-repository.js";
+import type { FakeStaffAuditStore } from "./fake-staff-audit-store.js";
 import type {
   PresetImageLookup,
   PresetShape,
@@ -102,6 +105,8 @@ export interface FakeStaffPresetStoreOptions {
   readonly now?: () => Date;
   /** The session table the actor is taken from, by the same liveness test the real statements repeat. */
   readonly sessions: SessionStore;
+  /** The audit log the page reads: every audit row this store writes is committed to it too, with the change. */
+  readonly audit?: FakeStaffAuditStore;
 }
 
 /**
@@ -117,8 +122,8 @@ export interface FakeStaffPresetStoreOptions {
  * A move renumbers in two passes, as the database does: the first sets the listed presets' positions to null, the second
  * writes 1..n and checks each against the unique index, so a stray position anywhere is healed by the next move, and a
  * first pass that left a position behind would make the second throw `database` and write nothing, as 23505 does. It
- * holds its audit rows itself and does not write them to the fake audit store, which does not know these
- * actions.
+ * holds its audit rows itself, and writes each to the `audit` store it is given, when it is given one, so the audit page
+ * reads what the preset screen did.
  *
  * `replaceContent` decides as the statement does: the live session first, then a preset that is there, a revision that is
  * the expected one, a room that is the design's, and only then it writes the content, one more revision and the audit row
@@ -134,14 +139,17 @@ export class FakeStaffPresetStore implements StaffPresetStore {
   private readonly bindings = new Map<string, HeldWorkingCopy>();
   private readonly now: () => Date;
   private readonly sessions: SessionStore;
+  private readonly audit: FakeStaffAuditStore | undefined;
   private isNextAuditRowRefused = false;
 
   constructor({
     now = () => new Date(),
     sessions,
+    audit,
   }: FakeStaffPresetStoreOptions) {
     this.now = now;
     this.sessions = sessions;
+    this.audit = audit;
   }
 
   /** Writes a row the way a script around the store would. The table's checks apply: a position is a whole number
@@ -345,7 +353,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     };
   }
 
-  /** The change and its audit row, together or not at all. */
+  /** The change and its audit row, together or not at all: the audit row is checked before the change, written after it. */
   private commit(
     operation: StaffPresetOperation,
     actorAccountId: string,
@@ -355,12 +363,19 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       this.isNextAuditRowRefused = false;
       throw new StaffPresetStoreError(operation, "database");
     }
-    change.apply();
-    this.auditEvents.push({
-      occurredAt: this.now(),
+    const occurredAt = this.now();
+    const writeToAuditLog = this.audit?.checkedForPlanting({
+      id: nanoid(),
+      occurredAt,
       actorAccountId,
-      entry: change.entry,
+      action: change.entry.action,
+      designId: null,
+      subjectAccountId: null,
+      detail: { ...change.entry.detail },
     });
+    change.apply();
+    writeToAuditLog?.();
+    this.auditEvents.push({ occurredAt, actorAccountId, entry: change.entry });
   }
 
   /** The rows after the change, all or nothing: they replace what is held only once the change has been built. */

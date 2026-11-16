@@ -3,8 +3,11 @@ import { randomBytes } from "node:crypto";
 import { nanoid } from "nanoid";
 
 import { FakeSessionStore } from "../../src/fake-session-store.js";
+import { FakeStaffAuditStore } from "../../src/fake-staff-audit-store.js";
 import { FakeStaffPresetStore } from "../../src/fake-staff-preset-store.js";
 import type { HeldStaffPreset } from "../../src/fake-staff-preset-store.js";
+import { wallsInColumnOrder } from "../../src/staff-audit-store.js";
+import type { StoredPresetNameColumns } from "../../src/staff-audit-store.js";
 import type { DeadSessionKind } from "./qa-m13-w1b-attack-contract.js";
 import {
   A_PNG,
@@ -23,6 +26,18 @@ import type { WorkingCopyWorld } from "./staff-working-copy-contract.js";
 
 export interface FakeStaffPresetWorld extends WorkingCopyWorld {
   readonly fake: FakeStaffPresetStore;
+  /** The audit log the fake commits its rows to; it names a preset from the rows the fake holds. */
+  readonly audit: FakeStaffAuditStore;
+}
+
+function nameColumnsOf(held: HeldStaffPreset): StoredPresetNameColumns {
+  const { aMm, bMm, cMm } = held.walls;
+  return {
+    typedName: held.typedName ?? null,
+    shape: held.shape,
+    wallsMm: wallsInColumnOrder([aMm, bMm, cMm]),
+    finish: held.finish ?? null,
+  };
 }
 
 function columnsButStatusAndPosition(held: HeldStaffPreset): string {
@@ -62,9 +77,22 @@ export function newFakeStaffPresetWorld(): FakeStaffPresetWorld {
           new Date("2026-01-01T00:00:00.000Z"))
         : undefined,
   });
-  const fake = new FakeStaffPresetStore({
+  const audit = new FakeStaffAuditStore({
     now: () => new Date(FAKE_CLOCK_MS),
     sessions,
+    directory: {
+      accountOf: () => undefined,
+      designOf: () => undefined,
+      presetOf: (presetId) => {
+        const held = fake.heldPresets().find(({ id }) => id === presetId);
+        return held === undefined ? undefined : nameColumnsOf(held);
+      },
+    },
+  });
+  const fake: FakeStaffPresetStore = new FakeStaffPresetStore({
+    now: () => new Date(FAKE_CLOCK_MS),
+    sessions,
+    audit,
   });
   let nextAgeRank = 0;
 
@@ -113,6 +141,7 @@ export function newFakeStaffPresetWorld(): FakeStaffPresetWorld {
 
   return {
     fake,
+    audit,
     store: fake,
     anotherStore: () => fake,
     aStaffMember: () => signedIn(),

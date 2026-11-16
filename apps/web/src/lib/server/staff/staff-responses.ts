@@ -6,6 +6,7 @@ import {
   DASHBOARD_DETAIL_KEYS,
   isPresetAuditEntry,
   type DashboardAuditEntry,
+  type PresetAuditAction,
   type StaffKitchenQueryIssue,
 } from "@lemnaria/configurator-domain";
 import type {
@@ -14,7 +15,7 @@ import type {
   StaffAuditDesignRef,
   StaffAuditPage,
   StaffAuditPageRow,
-  StaffAuditReading,
+  StaffAuditPresetRef,
   StaffKitchenClient,
   StaffKitchenDetail,
   StaffKitchenNote,
@@ -26,6 +27,7 @@ import type {
 
 import { ACCOUNT_RESPONSE_HEADERS } from "@/lib/server/account/account-responses";
 import type { StaffAuditQueryIssue } from "@/lib/server/staff/staff-audit-query";
+import { finishWireOf } from "@/lib/server/staff/staff-preset-wire-of";
 import type { ShownDesign } from "@/staff/shown-design";
 import type {
   StaffAuditActorWire,
@@ -35,6 +37,7 @@ import type {
   StaffAuditInvalidQueryWire,
   StaffAuditKitchenWire,
   StaffAuditPageWire,
+  StaffAuditPresetWire,
   StaffClientWire,
   StaffConflictWire,
   StaffInvalidInputWire,
@@ -351,22 +354,22 @@ function auditEventWireOf(row: StaffAuditPageRow): StaffAuditEventWire {
   return {
     id: row.id,
     occurredAt: row.occurredAt.toISOString(),
-    entry: auditEntryWireOf(row.reading),
+    entry: auditEntryWireOf(row),
     actor: auditActorWireOf(row.actor),
     subject: row.subject === null ? null : auditClientWireOf(row.subject),
     kitchen: row.design === null ? null : auditKitchenWireOf(row.design),
   };
 }
 
-function auditEntryWireOf(reading: StaffAuditReading): StaffAuditEntryWire {
+function auditEntryWireOf({
+  reading,
+  preset,
+}: StaffAuditPageRow): StaffAuditEntryWire {
   if (reading.kind === "unrecognised") {
     return { kind: "unrecognised", action: reading.action };
   }
   const { entry } = reading;
-  // The wire has no member for a preset row: it leaves as unrecognised, its action code and never the preset id.
-  if (isPresetAuditEntry(entry)) {
-    return { kind: "unrecognised", action: entry.action };
-  }
+  if (isPresetAuditEntry(entry)) return presetEntryWireOf(entry.action, preset);
   switch (entry.action) {
     case "status-changed":
       return {
@@ -424,6 +427,36 @@ function auditEntryWireOf(reading: StaffAuditReading): StaffAuditEntryWire {
     default:
       return degradedEntryOf(entry);
   }
+}
+
+// A preset row carries the preset by name or by the facts of its generated name, or marks it gone. Neither the preset's
+// id nor the row's positions leave with it. A recognised preset row the store gave no ref (a store and a domain that
+// disagree) degrades to unrecognised, as any row this build cannot draw does.
+function presetEntryWireOf(
+  action: PresetAuditAction,
+  preset: StaffAuditPresetRef | null,
+): StaffAuditEntryWire {
+  if (preset === null) return { kind: "unrecognised", action };
+  return {
+    kind: "recognised",
+    action,
+    detail: null,
+    preset: presetWireOf(preset),
+  };
+}
+
+function presetWireOf(preset: StaffAuditPresetRef): StaffAuditPresetWire {
+  if (preset.name !== null) return { kind: "named", name: preset.name };
+  if (preset.nameFacts === null) return { kind: "gone" };
+  const { shape, wallsMm, finish } = preset.nameFacts;
+  return {
+    kind: "generated",
+    nameFacts: {
+      shape,
+      wallsMm: [...wallsMm],
+      finish: finishWireOf(finish),
+    },
+  };
 }
 
 // A dashboard action's detail is copied key by key from the domain's closed list for that action, so a member beyond

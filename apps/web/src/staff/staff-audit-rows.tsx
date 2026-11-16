@@ -15,6 +15,7 @@ import listStyles from "./staff-kitchens.module.css";
 import type {
   StaffAuditEntryWire,
   StaffAuditEventWire,
+  StaffAuditPresetWire,
 } from "./staff-kitchens-wire-contract";
 import type { StaffAuditListing } from "./staff-audit-listing";
 
@@ -68,7 +69,7 @@ function factsOf({
   const detail = detailPartsOf(event.entry, copy, kitchensCopy);
   const clientEmail = event.subject?.email ?? null;
   const clientAddress = clientEmail === null ? [] : [isolated(clientEmail)];
-  const objectOf = objectWordsOf({ event, detail, kitchensCopy });
+  const objectOf = objectWordsOf({ event, detail, copy, kitchensCopy });
   return {
     event,
     when: dayAndTimeOf(event.occurredAt, locale),
@@ -151,17 +152,22 @@ function detailPartsOf(
 }
 
 /** The kitchen's name stands first; a row that names no kitchen (a list, the log itself, a dashboard action, a kitchen the
- *  client deleted) says what it did instead, or a dash. */
+ *  client deleted) says what it did instead, or a dash. A preset row stands on the preset's name instead. */
 function objectWordsOf({
   event,
   detail,
+  copy,
   kitchensCopy,
 }: {
   readonly event: StaffAuditEventWire;
   readonly detail: readonly string[];
+  readonly copy: StaffAuditCopy;
   readonly kitchensCopy: StaffKitchensCopy;
 }): { readonly primary: string; readonly detail: readonly string[] } {
-  const { kitchen } = event;
+  const { kitchen, entry } = event;
+  if (entry.kind === "recognised" && "preset" in entry) {
+    return presetObjectWordsOf({ preset: entry.preset, kitchen, copy });
+  }
   if (kitchen === null) {
     return {
       primary: detail[0] ?? kitchensCopy.noValue,
@@ -172,6 +178,42 @@ function objectWordsOf({
   const primary =
     name === null || name.trim() === "" ? kitchensCopy.noValue : isolated(name);
   return { primary, detail };
+}
+
+/** The preset's name stands first, then the word "Preset" under a name (frame S8B); a gone preset is "Preset" alone. A
+ *  preset made from a kitchen says which kitchen after it. Typed names and the kitchen's are text a person wrote, so each
+ *  is isolated. */
+function presetObjectWordsOf({
+  preset,
+  kitchen,
+  copy,
+}: {
+  readonly preset: StaffAuditPresetWire;
+  readonly kitchen: StaffAuditEventWire["kitchen"];
+  readonly copy: StaffAuditCopy;
+}): { readonly primary: string; readonly detail: readonly string[] } {
+  const kitchenName = kitchen?.name?.trim() ?? "";
+  return {
+    primary: presetNameWordsOf(preset, copy),
+    detail: [
+      ...(preset.kind === "gone" ? [] : [copy.presetUnnamed]),
+      ...(kitchenName === "" ? [] : [isolated(kitchenName)]),
+    ],
+  };
+}
+
+function presetNameWordsOf(
+  preset: StaffAuditPresetWire,
+  copy: StaffAuditCopy,
+): string {
+  switch (preset.kind) {
+    case "named":
+      return isolated(preset.name);
+    case "generated":
+      return copy.presetGeneratedName(preset.nameFacts);
+    case "gone":
+      return copy.presetUnnamed;
+  }
 }
 
 export function AuditTable({

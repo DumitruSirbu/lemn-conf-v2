@@ -1,7 +1,16 @@
 import {
+  FinishSchema,
   isAccountId,
+  isPresetAuditAction,
+  arePresetWallsOfShape,
   isPresetAuditEntry,
+  isPresetShape,
+  isShowablePresetName,
   readStaffAuditEntry,
+} from "@lemnaria/configurator-domain";
+import type {
+  PresetAuditAction,
+  PresetNameFacts,
 } from "@lemnaria/configurator-domain";
 
 import {
@@ -16,6 +25,7 @@ import type {
   StaffAuditEventWire,
   StaffAuditKitchenWire,
   StaffAuditPageWire,
+  StaffAuditPresetWire,
 } from "./staff-kitchens-wire-contract";
 
 // What the audit route answers, as the audit page reads it. The body arrives as untyped data and every member is checked
@@ -65,19 +75,57 @@ function eventFrom(raw: unknown): StaffAuditEventWire | undefined {
 }
 
 /** A recognised row is believed only as far as the domain reads it: the domain is asked again, so a body that calls a
- *  row recognised with a code or a detail it refuses is told as unrecognised. */
+ *  row recognised with a code or a detail it refuses is told as unrecognised. A preset row has no detail on the wire,
+ *  only the preset's name or the facts of its generated name, which are read here member by member. */
 function entryFrom(raw: unknown): StaffAuditEntryWire | undefined {
   const kind = ownValueOf(raw, "kind");
   const action = ownValueOf(raw, "action");
   if (typeof action !== "string") return undefined;
   if (kind === "unrecognised") return { kind, action };
   if (kind !== "recognised") return undefined;
+  if (isPresetAuditAction(action)) return presetEntryFrom(raw, action);
   const reading = readStaffAuditEntry(action, ownValueOf(raw, "detail"));
-  // The wire has no member for a preset row: it reads as unrecognised, its action code only.
   if (!reading.ok || isPresetAuditEntry(reading.entry)) {
     return { kind: "unrecognised", action };
   }
   return { kind: "recognised", ...reading.entry };
+}
+
+function presetEntryFrom(
+  raw: unknown,
+  action: PresetAuditAction,
+): StaffAuditEntryWire {
+  const preset = presetFrom(ownValueOf(raw, "preset"));
+  if (ownValueOf(raw, "detail") !== null || preset === undefined) {
+    return { kind: "unrecognised", action };
+  }
+  return { kind: "recognised", action, detail: null, preset };
+}
+
+function presetFrom(raw: unknown): StaffAuditPresetWire | undefined {
+  const kind = ownValueOf(raw, "kind");
+  if (kind === "gone") return { kind };
+  if (kind === "named") {
+    const name = ownValueOf(raw, "name");
+    return isShowablePresetName(name) ? { kind, name } : undefined;
+  }
+  if (kind !== "generated") return undefined;
+  const nameFacts = nameFactsFrom(ownValueOf(raw, "nameFacts"));
+  return nameFacts === undefined ? undefined : { kind, nameFacts };
+}
+
+/** The facts of a generated name, member by member: a shape the product has, the whole walls that shape has, and a
+ *  finish that is one or absent. Anything else is refused, never drawn as a name. */
+function nameFactsFrom(raw: unknown): PresetNameFacts | undefined {
+  const shape = ownValueOf(raw, "shape");
+  const wallsMm = ownValueOf(raw, "wallsMm");
+  const finish = ownValueOf(raw, "finish");
+  if (!isPresetShape(shape) || !arePresetWallsOfShape(shape, wallsMm))
+    return undefined;
+  if (finish === undefined) return { shape, wallsMm: [...wallsMm], finish };
+  const parsed = FinishSchema.safeParse(finish);
+  if (!parsed.success) return undefined;
+  return { shape, wallsMm: [...wallsMm], finish: parsed.data };
 }
 
 function actorFrom(raw: unknown): StaffAuditActorWire | undefined {

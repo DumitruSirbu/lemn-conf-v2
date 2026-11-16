@@ -61,3 +61,35 @@ const LISTING_SUMMARY_ALLOWANCE_BYTES = 16 * 1024;
 export const MAX_LISTING_BYTES =
   PRESET_LIST_LIMIT *
   (MAX_PRESET_DESIGN_BYTES + LISTING_SUMMARY_ALLOWANCE_BYTES);
+
+const WALL_COUNT_OF_SHAPE: Readonly<Record<PresetShape, number>> =
+  Object.freeze({
+    linear: 1,
+    L: 2,
+    U: 3,
+  });
+
+/** How many walls a room of this shape has: one for a straight room, two for an L, three for a U. */
+export function presetWallCountOf(shape: PresetShape): number {
+  return WALL_COUNT_OF_SHAPE[shape];
+}
+
+/**
+ * Whether `walls` are the walls a room of `shape` has, in millimetres: `presetWallCountOf(shape)` of them, each a
+ * positive whole number. The rule the audit store applies to a stored preset's columns and the page applies to the
+ * answer, so the two never disagree about whether a name can be made; the write side's `wallsFitShape` reads the same
+ * wall count and adds its column's cap. A hole in a list is not a wall.
+ */
+export function arePresetWallsOfShape(
+  shape: PresetShape,
+  walls: unknown,
+): walls is readonly number[] {
+  return (
+    Array.isArray(walls) &&
+    walls.length === presetWallCountOf(shape) &&
+    Array.from(walls as readonly unknown[]).every(
+      (wall) =>
+        typeof wall === "number" && Number.isSafeInteger(wall) && wall > 0,
+    )
+  );
+}

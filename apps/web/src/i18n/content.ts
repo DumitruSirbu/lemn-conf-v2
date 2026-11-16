@@ -1626,6 +1626,11 @@ export function resolveStaffAuditCopy(translate: ContentTranslator) {
     },
     actionLabels: new Map<string, string>(Object.entries(actionLabels)),
     unknownAction: translate("staffAudit.actionUnknown"),
+    /** A preset no typed name or generated name can name: one that is gone (frame S8, O-11). */
+    presetUnnamed: translate("staffAudit.presetUnnamed"),
+    /** A preset's generated name, as Step 1 renders it. */
+    presetGeneratedName: (facts: PresetNameFacts) =>
+      resolvePresetName(translate, facts),
     dashboard: resolveDashboardAuditDetailCopy(translate),
     details: {
       statusChanged: (change: { from: string; to: string }) =>

@@ -157,6 +157,14 @@ export class FakeStaffAuditStore implements StaffAuditStore {
 
   /** Writes a row the way a script around the store would: the table's shape checks apply, the domain's do not. */
   plant(event: PlantedStaffAuditEvent): void {
+    this.checkedForPlanting(event)();
+  }
+
+  /**
+   * The table's checks on a row a script would write, made now; the returned function writes it. For a store that must
+   * know its audit row would be accepted before it makes its change, and that cannot be refused after.
+   */
+  checkedForPlanting(event: PlantedStaffAuditEvent): () => void {
     const isShaped =
       STORED_ID_SHAPE.test(event.id) &&
       STORED_ID_SHAPE.test(event.actorAccountId) &&
@@ -167,7 +175,10 @@ export class FakeStaffAuditStore implements StaffAuditStore {
     if (!isShaped || this.events.some(({ id }) => id === event.id)) {
       throw new Error("The table would refuse this planted audit row.");
     }
-    this.events.push({ ...event });
+    const row = { ...event };
+    return () => {
+      this.events.push(row);
+    };
   }
 
   /** Every row held, in the order written. */

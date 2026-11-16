@@ -2,11 +2,12 @@ import type {
   AuditViewedDetail,
   DashboardAuditAction,
   DashboardAuditEntry,
-  PresetAuditAction,
   Design,
   KitchensListedDetail,
   KitchenViewed3dDetail,
   NoteTextRefusalCode,
+  PresetAuditAction,
+  PresetNameFacts,
   PriceBookCurrency,
   PricingFailureCode,
   RequestStatus,
@@ -216,6 +217,14 @@ export interface StaffAuditKitchenWire {
   readonly name: string | null;
 }
 
+/** The preset a preset row is about, as it reads now, and never by its id (no link needs it; a removed preset is named
+ *  only "Preset"). `named` is a typed name that passes the name rule; `generated` is what the generated name is made of
+ *  when no typed name is showable; `gone` is a preset that no longer exists or whose columns cannot name it. */
+export type StaffAuditPresetWire =
+  | { readonly kind: "named"; readonly name: string }
+  | { readonly kind: "generated"; readonly nameFacts: PresetNameFacts }
+  | { readonly kind: "gone" };
+
 /** What the row's action carries, in the shape of that action. Built member by member from the domain's reading. */
 export type StaffAuditEntryWire =
   | {
@@ -250,6 +259,12 @@ export type StaffAuditEntryWire =
         | PresetAuditAction
       >;
       readonly detail: null;
+    }
+  | {
+      readonly kind: "recognised";
+      readonly action: PresetAuditAction;
+      readonly detail: null;
+      readonly preset: StaffAuditPresetWire;
     }
   | ({ readonly kind: "recognised" } & DashboardAuditEntry)
   /** A row this build's domain refuses: its action code and nothing of its stored detail. */

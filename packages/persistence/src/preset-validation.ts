@@ -12,8 +12,13 @@ import {
   isShowablePresetName,
   isUnstorableText,
   presetNameFactsOf,
+  presetWallCountOf,
 } from "@lemnaria/configurator-domain";
-import type { Design, Finish } from "@lemnaria/configurator-domain";
+import type {
+  Design,
+  Finish,
+  PresetShape,
+} from "@lemnaria/configurator-domain";
 
 import type {
   PresetNeighbourhood,
@@ -190,12 +195,11 @@ function requireShapeAndWalls(
 }
 
 /** `presets_walls_match_shape`, with each wall a positive whole number that the column holds. */
-function wallsFitShape(shape: string, walls: PresetWalls): boolean {
-  const { aMm, bMm, cMm } = walls;
-  if (!isPositiveColumnInteger(aMm)) return false;
-  if (shape === "linear") return bMm === undefined && cMm === undefined;
-  if (shape === "L") return isPositiveColumnInteger(bMm) && cMm === undefined;
-  return isPositiveColumnInteger(bMm) && isPositiveColumnInteger(cMm);
+function wallsFitShape(shape: PresetShape, walls: PresetWalls): boolean {
+  const wallCount = presetWallCountOf(shape);
+  return [walls.aMm, walls.bMm, walls.cMm].every((wall, index) =>
+    index < wallCount ? isPositiveColumnInteger(wall) : wall === undefined,
+  );
 }
 
 /**

@@ -163,7 +163,14 @@ describe("the sites that draw a string somebody typed", () => {
       ).sort();
 
     expect(argumentsOf(rows)).toEqual(
-      ["clientEmail", "entry.action", "event.actor.email", "name"].sort(),
+      [
+        "clientEmail",
+        "entry.action",
+        "event.actor.email",
+        "kitchenName",
+        "name",
+        "preset.name",
+      ].sort(),
     );
     expect(argumentsOf(filters)).toEqual(["email"]);
   });
