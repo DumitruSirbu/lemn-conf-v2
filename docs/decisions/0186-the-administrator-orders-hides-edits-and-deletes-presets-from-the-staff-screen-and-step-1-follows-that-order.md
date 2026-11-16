@@ -340,10 +340,10 @@ v4's "Cu insulă" sample is not a product shape.
 - **A stolen administrator session can empty the library** [W6a security review, 2026-11-16; corrected by the W6d
   security review]. The hourly bucket is a fixed UTC clock hour, so 60 at hh:59 and 60 at hh+1:00 are both allowed: a
   200-preset library goes in about 2 h, 120 of them in the first two minutes, and each extra administrator account
-  multiplies it. Nothing alerts anyone (the daily digest does not mention presets). **Mitigated provisionally** by a
-  per-account daily cap of 30 deletes per UTC day (coordinator, provisional; the owner sets the figure), which stretches
-  a drain to about 7 days. Every delete is audited, none can be undone in the application; recovery is Neon's 6-hour PITR or the
-  14-day export (preview has none). Lowering the bucket or adding a daily cap is the owner's call.
+  multiplies it. Nothing alerts anyone (the daily digest does not mention presets). **Mitigated by owner ruling
+  (2026-11-16):** the delete bucket is 10 per fixed UTC hour (it was 60) and a second bucket allows 30 per UTC day, per
+  account; a drain of 200 now takes about 7 days per account (20 in the first two minutes across an hour boundary). Every delete is audited, none can be undone in the application; recovery is Neon's 6-hour PITR or the
+  14-day export (preview has none). The figures are one constant each.
 - **A delete is not erasure** [W6a security review]. The document survives in every working copy minted from it (and
   the nightly designs export), in every customer kitchen started from it, in `backups/presets/` for up to 14 days and
   in PITR for 6 hours. Its binding rows and its audit rows (with the actor's account) stay, under ADR 0173's open

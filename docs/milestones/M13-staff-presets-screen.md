@@ -1146,7 +1146,7 @@ replaces the W6a–W6d of 2026-11-15, which were written for (a).*
     - the dialog (A6e-1, A6e-2) names `#n`, the name and the thumbnail, and points to "Ascunde" as the reversible
       option;
     - `expectedOrder` refuses a delete made from a stale screen;
-    - the delete bucket allows 60 an hour.
+    - the delete buckets allow 10 an hour and 30 a UTC day (owner ruling, 2026-11-16).
   - *Recovery is the owner's alone:* an export at most 14 days old, or Neon's 6-hour point-in-time restore.
 - **W6-R2. A leaked application credential can empty the library** with one `delete from presets`. The privilege is
   table-wide; nothing scopes it to a row, because row-level security is not used. Recovery is as for W6-R1. ADR 0186
@@ -1271,7 +1271,7 @@ ADR 0173 F2.
 - The grant is issued on each environment **immediately before W6d deploys there, not earlier** (ADR 0008). The
   runbook probes also catch a grant option and a table-level `PUBLIC` grant, and re-probe after a rollback.
 - Residuals named in ADR 0186 and 0187: a stolen administrator session can empty the library through the delete route
-  (60/h per account); a delete is not erasure.
+  (10/h and 30/day per account since the owner's ruling); a delete is not erasure.
 
 #### W6b — The library bound in storage (Full; 4 production files)
 
@@ -1342,7 +1342,7 @@ dialog states.
 | --- | --- | --- | --- |
 | 1 | `POST /api/staff/presets/{id}/delete`, and `HEAD`. `readGuardedBody` comes first, as in the visibility route | `apps/web/src/app/api/staff/presets/[id]/delete/route.ts` (new) | P-19; `…/[id]/visibility/route.ts` |
 | 2 | **`deletePresetAsStaff`.** It checks `preset.manage`, then the bucket, then the body `{expectedOrder}`, then asks the store. The body takes `onlyMembersOf`, and must hold at most 250 distinct ids naming the target, else 400. Answers: `200 {order}`, the ids left; `404` for an id that is not well formed (no bucket, no store) and for `preset-not-found`; `409 {status: "order-changed"}`; `not-recorded` 401; `invalid-request` 400; `unavailable` (a missing grant included) and every other failure 503, with no detail | `apps/web/src/lib/server/staff/staff-preset-writes.ts`; `apps/web/src/staff/staff-preset-wire.ts` | P-7, P-19; W2b's move handler; `staff-preset-store-failures.ts` |
-| 3 | **The delete bucket:** 60 an hour per account. It fails closed, `rate-limit.exempt` does not lift it, and it has its own purpose and log event | LP `limit-policy.ts`; `apps/web/src/lib/server/rate-limit/judge-account-request.ts`; `apps/web/src/lib/server/account/account-log.ts` | P-16; ADR 0187 d5; `b7fe4717` |
+| 3 | **The delete bucket:** 60 an hour per account (since lowered to 10 an hour plus 30 a UTC day, owner ruling 2026-11-16; the day is counted first). It fails closed, `rate-limit.exempt` does not lift it, and it has its own purpose and log event | LP `limit-policy.ts`; `apps/web/src/lib/server/rate-limit/judge-account-request.ts`; `apps/web/src/lib/server/account/account-log.ts` | P-16; ADR 0187 d5; `b7fe4717` |
 
 + tests, including the files that pin the purpose and event sets:
 - `apps/web/tests/lib/server/rate-limit/judge-account-request.test.ts`;

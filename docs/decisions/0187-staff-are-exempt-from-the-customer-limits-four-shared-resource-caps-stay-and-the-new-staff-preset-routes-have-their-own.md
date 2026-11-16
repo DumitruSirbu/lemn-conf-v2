@@ -137,7 +137,7 @@ Nothing in a header, query, body or design document can make a request exempt.
 | Visibility | 300 / h |
 | Move | 600 / h |
 | Update | 120 / h |
-| Delete | 60 / h |
+| Delete | 10 / h and 30 / UTC day (owner ruling, 2026-11-16) |
 | Working copy | 120 / h |
 | Preset from a customer's kitchen | 60 / h, besides the creation cap |
 
