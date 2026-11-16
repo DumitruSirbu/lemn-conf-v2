@@ -22,6 +22,8 @@ import {
   requireValidPresetToRecord,
   storedFinishJsonOf,
 } from "./preset-validation.js";
+import { PresetLibraryFullError } from "./preset-repository.js";
+import { PRESET_LIBRARY_BOUND } from "./preset-statements.js";
 import { readablePresetOf } from "./readable-preset.js";
 
 /** What the fake holds for one preset, for a test to read. The Neon repository has no such reading. */
@@ -48,10 +50,8 @@ export interface HeldPreset {
 export const POSTGRES_INTEGER_MAX = 2_147_483_647;
 
 /**
- * In-memory `PresetRepository` for tests that need the port's contract without a database. It refuses what the shared
- * checks refuse, answers published rows this build can read only, and orders a listing as `PRESET_ORDER_SQL` does:
- * placed presets by position, then the rest newest first. It cannot stand for any refusal of a server beyond those, nor
- * for how the driver carries bytes.
+ * In-memory `PresetRepository` for tests that need the port's contract without a database. It cannot stand for a
+ * server's refusals beyond the shared checks and the library bound, nor for how the driver carries bytes.
  */
 export class FakePresetRepository implements PresetRepository {
   /** Oldest first, so the newest is the last: the table's `created_at` order without a clock. */
@@ -61,6 +61,9 @@ export class FakePresetRepository implements PresetRepository {
   async record(preset: PresetToRecord): Promise<{ readonly id: string }> {
     const document = requireValidPresetToRecord(preset);
     const finishJson = storedFinishJsonOf(preset.design);
+    if (this.liveCount() >= PRESET_LIBRARY_BOUND) {
+      throw new PresetLibraryFullError();
+    }
     const id = generateDesignId();
     this.presetsOldestFirst.push({
       id,
@@ -127,9 +130,16 @@ export class FakePresetRepository implements PresetRepository {
     };
   }
 
+  /** Test support only, standing for the owner's delete in the console, which frees a slot of the library. */
+  remove(id: string): void {
+    const index = this.indexOfHeld(id);
+    if (index === -1) throw new Error(`no preset ${id}`);
+    this.presetsOldestFirst.splice(index, 1);
+  }
+
   /** Test support only, standing for the staff screen's hide (ADR 0186), which the port does not have. */
   hide(id: string): void {
-    const index = this.presetsOldestFirst.findIndex((held) => held.id === id);
+    const index = this.indexOfHeld(id);
     const held = this.presetsOldestFirst[index];
     if (held !== undefined) {
       this.presetsOldestFirst[index] = { ...held, status: "hidden" };
@@ -192,6 +202,15 @@ export class FakePresetRepository implements PresetRepository {
       )
       .reverse()
       .sort(byPlacedPositionThenKeepOrder);
+  }
+
+  private indexOfHeld(id: string): number {
+    return this.presetsOldestFirst.findIndex((held) => held.id === id);
+  }
+
+  /** Every held row is published or hidden, which is `PRESET_IS_LIVE_SQL`'s live: hiding a preset frees no slot. */
+  private liveCount(): number {
+    return this.presetsOldestFirst.length;
   }
 
   private requireFreePosition(held: HeldPreset, sortPosition: number): void {

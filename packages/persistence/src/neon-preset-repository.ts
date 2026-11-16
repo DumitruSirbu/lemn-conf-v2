@@ -12,7 +12,10 @@ import {
   selectPublishedNearStatement,
   selectPublishedStatement,
 } from "./preset-statements.js";
-import { PresetRepositoryError } from "./preset-repository.js";
+import {
+  PresetLibraryFullError,
+  PresetRepositoryError,
+} from "./preset-repository.js";
 import type {
   PresetImageLookup,
   PresetListing,
@@ -39,7 +42,10 @@ import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 
 interface RecordedRow {
   readonly is_recorded: boolean;
+  readonly is_library_full: boolean;
 }
+
+type RecordOutcome = "recorded" | "library-full" | "no-answer";
 
 /** A listed row. Wall columns are `null` where the shape has no such wall. */
 interface PresetRow {
@@ -60,6 +66,8 @@ interface ImageRow {
   readonly thumbnail_hex: string;
   readonly thumbnail_type: PresetThumbnailType;
 }
+
+const RECORDED_ROW_KEYS = ["is_recorded", "is_library_full"];
 
 const PRESET_ROW_KEYS = [
   "id",
@@ -95,7 +103,8 @@ export class NeonPresetRepository implements PresetRepository {
   /**
    * One statement. The id is made before the retried callback and stays there: a fresh id per retry would publish a
    * second row when only an acknowledgement was lost (ADR 0145). An id held by another preset reads as not recorded and
-   * is the repository error.
+   * is the repository error. A library at `PRESET_LIBRARY_BOUND` is `PresetLibraryFullError`, and only that: the
+   * statement says so itself, and nothing else is read as full.
    */
   async record(preset: PresetToRecord): Promise<{ readonly id: string }> {
     const documentJson = requireValidPresetToRecord(preset);
@@ -109,7 +118,10 @@ export class NeonPresetRepository implements PresetRepository {
         finishJson,
       }),
     );
-    if (!isRecorded(rows)) throw new PresetRepositoryError("record a preset");
+    const outcome = recordOutcomeOf(rows);
+    if (outcome === "library-full") throw new PresetLibraryFullError();
+    if (outcome === "no-answer")
+      throw new PresetRepositoryError("record a preset");
     return { id };
   }
 
@@ -193,14 +205,14 @@ function copiedRowsOf(reply: unknown, operation: PresetOperation): object[] {
   throw new PresetRepositoryError(operation);
 }
 
-function isRecorded(rows: readonly object[]): boolean {
+/** `is_recorded` wins: a retried save whose first attempt landed is recorded even when that row filled the library. */
+function recordOutcomeOf(rows: readonly object[]): RecordOutcome {
   const [row, ...others] = rows;
-  return (
-    row !== undefined &&
-    others.length === 0 &&
-    isRecordedRow(row) &&
-    row.is_recorded
-  );
+  if (row === undefined || others.length > 0 || !isRecordedRow(row)) {
+    return "no-answer";
+  }
+  if (row.is_recorded) return "recorded";
+  return row.is_library_full ? "library-full" : "no-answer";
 }
 
 /** A row that is not the shape the statement names is no trustworthy answer, and throws; a row of the right shape whose
@@ -229,9 +241,11 @@ function wallsOf(row: PresetRow): PresetWalls {
 }
 
 function isRecordedRow(row: object): row is RecordedRow {
+  const candidate = row as RecordedRow;
   return (
-    hasExactlyKeys(row, ["is_recorded"]) &&
-    typeof (row as RecordedRow).is_recorded === "boolean"
+    hasExactlyKeys(row, RECORDED_ROW_KEYS) &&
+    typeof candidate.is_recorded === "boolean" &&
+    typeof candidate.is_library_full === "boolean"
   );
 }
 

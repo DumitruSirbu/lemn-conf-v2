@@ -84,7 +84,10 @@ export type {
   FakeSentKitchenViewRepositoryOptions,
   HeldSentKitchenView,
 } from "./fake-sent-kitchen-view-repository.js";
-export { PresetRepositoryError } from "./preset-repository.js";
+export {
+  PresetLibraryFullError,
+  PresetRepositoryError,
+} from "./preset-repository.js";
 export {
   MAX_PRESET_DESIGN_BYTES,
   MAX_PRESET_NAME_CHARACTERS,

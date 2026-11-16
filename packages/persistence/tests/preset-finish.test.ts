@@ -16,6 +16,7 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { normalised } from "./support/preset-library-bound-support.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import { designInRoomOf } from "./support/staff-preset-fixtures.js";
 
@@ -111,7 +112,7 @@ describe("the save writes the finish the content replacement would", () => {
     "binds the same finish text to the insert's finish column for %s",
     async (_name, design) => {
       resetQueryDriver();
-      answerQueryWith([{ is_recorded: true }]);
+      answerQueryWith([{ is_recorded: true, is_library_full: false }]);
 
       await new NeonPresetRepository(WELL_FORMED_UNREACHABLE_VALUE).record(
         presetOf(design),
@@ -121,7 +122,7 @@ describe("the save writes the finish the content replacement would", () => {
       expect(sent?.text).toMatch(
         /typed_name, thumbnail, thumbnail_type, finish\s*\)/,
       );
-      expect(sent?.text).toContain("?::jsonb\n      )");
+      expect(normalised(sent?.text ?? "")).toContain("?::jsonb from room");
       expect(valueBoundToTheInsertsLastColumn(sent)).toBe(
         finishJsonOfTheUpdate(design),
       );

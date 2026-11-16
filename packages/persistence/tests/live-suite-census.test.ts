@@ -286,6 +286,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "writes preset rows in rooms and at positions only it uses, deletes them by the ids it made when each case finishes, asserts no whole-table figure and needs the schema intact (M13 wave W1a)",
   },
+  "neon-preset-library-bound.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "the bound counts every live preset in the table, so no other file may write a preset while it runs; it fills the library to a count with presets under random ids it mints, writes up to 200 of them, and deletes them by those ids when each case ends",
+  },
+  "neon-preset-library-bound.adversarial.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "the bound counts every live preset in the table, so no other file may write a preset while it runs; it fills the library to a count, up to 225 rows, under random ids it mints, and deletes them by those ids when each case ends",
+  },
   "neon-preset-order.adversarial.live.test.ts": {
     gate: "live test database",
     lock: "shared",

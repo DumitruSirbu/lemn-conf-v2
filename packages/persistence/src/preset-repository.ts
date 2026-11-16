@@ -83,8 +83,10 @@ export type PresetImageLookup =
  * by hand" is superseded. Every read answers for a `published` row only, in `PRESET_ORDER_SQL`'s order.
  */
 export interface PresetRepository {
-  /** Rejects with a refusal before any statement for a preset the table would refuse, and with
-   *  `PresetRepositoryError` when the database gives no trustworthy answer. Answers the new preset's id. */
+  /** Rejects with a refusal before any statement for a preset the table would refuse, with `PresetLibraryFullError`
+   *  (and nothing written) when the library already holds `PRESET_LIBRARY_BOUND` live presets, and with
+   *  `PresetRepositoryError` when the database gives no trustworthy answer. Answers the new preset's id. A retried save
+   *  whose first attempt landed answers its id even if that row filled the library. */
   record(preset: PresetToRecord): Promise<{ readonly id: string }>;
   /** In `PRESET_ORDER_SQL`'s order (placed presets by position, then newest first), at most `limit` rows before any
    *  unreadable one is dropped. Rejects with a refusal for a neighbourhood whose walls do not fit its shape. */
@@ -107,5 +109,17 @@ export class PresetRepositoryError extends Error {
     );
     this.name = "PresetRepositoryError";
     this.operation = operation;
+  }
+}
+
+/**
+ * The library holds as many live presets as it may (`PRESET_LIBRARY_BOUND`, ADR 0186 decision 10), so nothing was
+ * written. A class of its own, not a `PresetRepositoryError`: the database answered, truthfully, and a caller that
+ * treats every `PresetRepositoryError` as an unavailable store must never meet this one.
+ */
+export class PresetLibraryFullError extends Error {
+  constructor() {
+    super("The preset library is full: no preset was recorded.");
+    this.name = "PresetLibraryFullError";
   }
 }

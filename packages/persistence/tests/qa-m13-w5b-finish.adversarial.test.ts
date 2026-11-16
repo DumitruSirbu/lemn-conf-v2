@@ -141,7 +141,7 @@ function valueBoundToTheInsertsLastColumn(
 
 async function finishJsonTheNeonSaveBinds(design: Design): Promise<unknown> {
   resetQueryDriver();
-  answerQueryWith([{ is_recorded: true }]);
+  answerQueryWith([{ is_recorded: true, is_library_full: false }]);
   await new NeonPresetRepository(WELL_FORMED_UNREACHABLE_VALUE).record(
     presetOf(design),
   );
