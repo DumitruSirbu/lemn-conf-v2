@@ -171,6 +171,16 @@ member's own work on rows that are already audited. None guards a quota that cus
  stay revoked; a second unhide is a 409 with no row); **status** can be set to `closed` or cycled, emptying the shop's
  daily digest. The cited lines in the table above (`staff-kitchen-actions.ts:286-299`, `staff-kitchen-seen.ts:65-97`)
  were deleted in W7d. Owner ruling T-1 stands; listed for the owner's confirmation.
+- *Dated note, 2026-11-16 (W7e reviews; coordinator, provisional — owner to confirm) [src].* Removing the price draft
+ bucket left one draft path uncapped that is not a stored-row cost: a draft change (and a publish) that deletes a row
+ the active book states runs the item-usage count — a scan of every stored design under a 10 s deadline, the very cost
+ decision 6 keeps the usage bucket for — and a refused change writes nothing, so it can be replayed. **Ruling:** that
+ deletion count is charged to the kept `staff-price-usage` bucket (120/h, fail-closed); ordinary draft writes stay
+ unlimited. Also named: every price-dashboard read writes a `price-catalogue-viewed` audit row, so plain GETs from a
+ stolen staff session grow `staff_audit_events` without limit; a change-then-publish loop stores one full price-book
+ version per pair and flips live prices each time; an admitted staff read makes two session lookups (the exemption's
+ and admission's). The table's line citations for `staff-kitchens.ts`, `price-dashboard-service.ts` and
+ `staff-changed-count.ts` moved in W7e.
 - **A stolen staff session is unlimited on customer paths:** mints, saves, reads [sec F6]. It can grow the `designs` table,
   Neon storage and the nightly Blob export without bound. The owner ruled this way (T-1); it is named, not mitigated.
 - **Share links grow without bound for a stolen staff session** [W7b security review]. The share-write bucket no
