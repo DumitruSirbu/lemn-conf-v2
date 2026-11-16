@@ -1437,6 +1437,14 @@ L3-S7 residual I1.
 - **A6e-6.** The dialog names the preset the card names (`#n`, name, thumbnail), for a typed and for a generated name,
   with no ellipsis in ro or ru.
 
+*W6e rulings, 2026-11-16 (coordinator, provisional):*
+- The wave also edits `staff-presets-screen.tsx` (the dialog mount, the controls, the notices), `staff-preset-write.ts`
+  (`sendPresetDelete`) and two test supports: 7 production files with COPY as one, read as a mini-review.
+- A 200 whose `order` is not the shown order minus the target falls back to that order; the 200 is the server's word
+  that the delete happened. A 409 or 404 keeps the dialog busy until the reload answers, then closes it with its line.
+- **Residual (the carried W4b item):** a hide that reads `unchanged` still shows the toast; `StaffPresetVisibilityWire`
+  is `{id, status}` for both, and the wire is not widened. A toast whose preset has left the list is no longer shown.
+
 **QA reading:** this section; P-7, P-19; W4b's hooks and their tests; `Presete administrare.dc.html` `:293`, `:324`,
 `:326-327`.
 **Reviewer reading (logic, clean-code):** the diff; P-7, P-19; ADR 0104 d1 and W0 item 2's note on the undrawn
