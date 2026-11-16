@@ -1085,6 +1085,14 @@ bucket [rev S-3].
   answer that arrives after the screen has gone does not navigate. The minted copy is then an orphan (R-10).
 - The card accepts only a 21-character nanoid as the copy's id; the server mints every design id that way.
 
+*W5h review rulings, 2026-11-16 (coordinator, provisional; one light reviewer: no blocker):*
+- A presets page restored from the back-forward cache after a successful press reloads (`pageshow` with `persisted`,
+  as `use-claim.ts` does), so its held turn and busy line never come back frozen.
+- An answer after the screen has gone does nothing at all: no reload, line, or session sheet.
+- The 404 notice kind is `preset-gone`, shared by hide, show and the working copy.
+- Accepted as is: `sendPresetWorkingCopy` takes `isStillWanted` (QA's tests pin that shape), and `answerWorkingCopy`
+  both acts and returns whether the turn is released, as `answerVisibility` does.
+
 **QA, reviewer reading (one combined reviewer):** this section; P-11; ADR 0172 D8.
 **Visual reading (`configurator-verify-visual`):** the card at `CB2:184`; the editor at 390 × 844.
 
