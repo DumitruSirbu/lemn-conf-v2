@@ -413,6 +413,12 @@ Corrected in W1a.
 - **Delete limits:** at most **10 deletes per hour and 30 per UTC day** per administrator (the hourly figure was 60).
   W6d carries both.
 - **Reused copy:** the leaves this milestone reuses instead of drafting new ones are accepted.
+- **R-11 (shared browser): accepted, option (a).** A working copy left on a shared browser may be claimed into a
+  customer's account; no claim exclusion is added.
+- **The preview walks every preset** in list order, hidden ones included (W4c), not a single slide.
+- **Every coordinator ruling dated up to 2026-11-16 is confirmed** (W2d, W3, W4b, W4c, W5d–W5g, W6a, W7h), including
+  `presetUpdate.changed` keeping "Reîncarcă pagina, apoi salvează din nou". The drafted copy is still approved at the
+  close.
 
 **Non-blocking follow-ups (the owner's call; no wave waits):**
 - **O-7's figures.** The kitchens-list figures, 300 list pages and 600 kitchens per account per hour (`limit-policy.ts:199,
