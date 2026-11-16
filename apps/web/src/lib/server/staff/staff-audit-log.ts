@@ -12,7 +12,7 @@ import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
-import { refusalOfAccountReadLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
+import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { admitStaff } from "@/lib/server/staff/staff-admission";
 import { commitAuditRow } from "@/lib/server/staff/staff-audit-commit";
 import { readStaffAuditQuery } from "@/lib/server/staff/staff-audit-query";
@@ -51,7 +51,7 @@ export async function readAuditLogForStaff({
   request,
   searchParams,
 }: StaffAuditReadRequest): Promise<NextResponse> {
-  const limited = await refusalOfAccountReadLimitUnlessExempt(request);
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
   if (limited !== undefined) return limited;
   const admission = await admitStaff({
     cookies: request.cookies,

@@ -102,7 +102,7 @@ import {
   judgeAccountSubject,
   type AccountKeyedPurpose,
 } from "@/lib/server/rate-limit/judge-account-request";
-import { refusalOfAccountReadLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
+import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
 import { admitStaff } from "@/lib/server/staff/staff-admission";
@@ -278,7 +278,7 @@ type ReaderAdmission =
 
 /** The network's read limit (which fails open; an exempt session skips it), then the session and `price.edit`. */
 async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
-  const limited = await refusalOfAccountReadLimitUnlessExempt(request);
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
   if (limited !== undefined) return { kind: "refused", response: limited };
   const admission = await admitStaff({
     cookies: request.cookies,

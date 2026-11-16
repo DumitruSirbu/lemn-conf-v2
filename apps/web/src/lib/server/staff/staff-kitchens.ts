@@ -25,7 +25,7 @@ import type { SignedInSession } from "@/lib/server/account/current-session";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
-import { refusalOfAccountReadLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
+import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import {
   admitStaff,
@@ -211,7 +211,7 @@ async function admitReader(
   { request }: StaffReadRequest,
   event: AccountEvent,
 ): Promise<StaffAdmission> {
-  const limited = await refusalOfAccountReadLimitUnlessExempt(request);
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
   if (limited !== undefined) return { kind: "refused", response: limited };
   return admitStaff({
     cookies: request.cookies,

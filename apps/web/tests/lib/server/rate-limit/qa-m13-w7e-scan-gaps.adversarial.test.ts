@@ -4,6 +4,11 @@ import { describe, expect, it } from "vitest";
 
 import { filesUnder } from "../../../support/files-under";
 import {
+  HELPERS_FILE,
+  OWN_ACCOUNT_SERVICES,
+  STAFF_READ_SERVICES,
+} from "../../../support/exemption-users";
+import {
   SOURCE_ROOT,
   routeNames,
   sourceOf,
@@ -18,16 +23,8 @@ import {
  */
 
 const APP_ROOT = join(SOURCE_ROOT, "..");
-const HELPERS_FILE = "lib/server/rate-limit/limits-unless-exempt.ts";
 const READ_JUDGE_FILE = "lib/server/rate-limit/judge-read-request.ts";
 const EXEMPTION_FILE = "lib/server/rate-limit/limit-exemption.ts";
-
-const STAFF_READ_SERVICES = [
-  "lib/server/price-dashboard/price-dashboard-service.ts",
-  "lib/server/staff/staff-kitchens.ts",
-  "lib/server/staff/staff-audit-log.ts",
-  "lib/server/staff/staff-changed-count.ts",
-];
 
 function relativeToSrc(file: string): string {
   return file.slice(SOURCE_ROOT.length + 1);
@@ -53,7 +50,6 @@ describe("the judges of the staff reads are reached through the exemption alone"
       READ_JUDGE_FILE,
       "lib/server/rate-limit/page-limit-response.ts",
       "app/api/account/kitchens/route.ts",
-      "app/api/account/profile/route.ts",
     ]);
 
     const unknownUsers = sourcesNaming(/\bjudgeReadRequest\b/).filter(
@@ -80,10 +76,20 @@ describe("the judges of the staff reads are reached through the exemption alone"
     },
   );
 
+  it.each(OWN_ACCOUNT_SERVICES)(
+    "%s reaches the account's own bucket through the helpers, and names no judge",
+    (relativePath) => {
+      const source = sourceUnderSrc(relativePath);
+
+      expect(source).toMatch(/\brefusalOfAccountBucketUnlessExempt\(/);
+      expect(source).not.toMatch(/\b(judgeAccountSubject|answerOfJudgement)\b/);
+    },
+  );
+
   it("names the two account-style helpers in the staff reads' own files and the helpers at least", () => {
     expect(
       sourcesNaming(
-        /\b(refusalOfAccountReadLimitUnlessExempt|refusalOfChangedCountLimitUnlessExempt)\b/,
+        /\b(refusalOfNetworkReadBlockUnlessExempt|refusalOfChangedCountLimitUnlessExempt)\b/,
       ),
     ).toEqual(expect.arrayContaining([HELPERS_FILE, ...STAFF_READ_SERVICES]));
   });
@@ -122,7 +128,7 @@ describe("the exemption is asked through one guarded check", () => {
   }
 
   it.each([
-    ["refusalOfAccountReadLimitUnlessExempt", "judgeReadRequest"],
+    ["refusalOfNetworkReadBlockUnlessExempt", "judgeReadRequest"],
     ["refusalOfChangedCountLimitUnlessExempt", "judgeChangedCountRequest"],
   ])("%s asks the exemption, then %s, and no other judge", (helper, judge) => {
     const body = bodyOf(helper);

@@ -7,7 +7,7 @@ import {
   STAFF_CHANGED_COUNT_POLICY,
 } from "@/lib/server/rate-limit/limit-policy";
 import {
-  refusalOfAccountReadLimitUnlessExempt,
+  refusalOfNetworkReadBlockUnlessExempt,
   refusalOfChangedCountLimitUnlessExempt,
 } from "@/lib/server/rate-limit/limits-unless-exempt";
 
@@ -243,7 +243,7 @@ describe("the two account-style read helpers", () => {
     spendTheNetworkBlock(STAFF_CHANGED_COUNT_POLICY);
     const visitor = () => staffGet("/api/staff/audit");
 
-    const read = await refusalOfAccountReadLimitUnlessExempt(visitor());
+    const read = await refusalOfNetworkReadBlockUnlessExempt(visitor());
     const poll = await refusalOfChangedCountLimitUnlessExempt(visitor());
 
     expect([read, poll?.status]).toEqual([undefined, 429]);
@@ -252,7 +252,7 @@ describe("the two account-style read helpers", () => {
   it("answer a refusal with the whole body being the word rate-limited", async () => {
     spendTheNetworkBlock(READ_POLICY);
 
-    const read = await refusalOfAccountReadLimitUnlessExempt(
+    const read = await refusalOfNetworkReadBlockUnlessExempt(
       staffGet("/api/staff/audit"),
     );
 

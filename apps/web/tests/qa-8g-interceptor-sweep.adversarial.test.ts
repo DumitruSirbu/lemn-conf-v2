@@ -483,13 +483,16 @@ describe("reads source: what the interceptor's own module graph reaches without 
     ).toEqual([]);
   });
 
-  it("has one dynamic import in the interceptor, and it is the refused page's module", () => {
+  it("has two dynamic imports in the interceptor: the refused page's module, then the exemption's helpers", () => {
     const source = readFileSync(join(SOURCE_ROOT, "proxy.ts"), "utf8");
 
     expect(
       [...source.matchAll(/\bimport\(\s*["']([^"']+)["']/g)].map(
         ([, target]) => target,
       ),
-    ).toEqual(["@/lib/server/rate-limit/page-limit-response"]);
+    ).toEqual([
+      "@/lib/server/rate-limit/page-limit-response",
+      "@/lib/server/rate-limit/limits-unless-exempt",
+    ]);
   });
 });

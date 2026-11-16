@@ -5,6 +5,11 @@ import {
   sourceOf,
   sourceUnderSrc,
 } from "../../support/route-source-scan";
+import {
+  EXEMPT_ROUTES,
+  HELPERS_FILE,
+  MINT_ROUTE,
+} from "../../support/exemption-users";
 
 /**
  * A route handler reaches a customer limiter only through `limits-unless-exempt` (ADR 0187 decisions 2 to 4), so that an
@@ -13,50 +18,22 @@ import {
  * contact and CSP-report limiters are outside the names it looks for (ADR 0187 keeps them for everyone).
  */
 
-const HELPERS = "limits-unless-exempt";
-const HELPERS_FILE = `lib/server/rate-limit/${HELPERS}.ts`;
-
-interface ExemptRoute {
-  /** The unless-exempt helper calls the route makes: one per limiter it reaches. */
-  readonly helperCalls: number;
-  /** The only rate-limit modules the route may import; any other is a way round the exemption. */
-  readonly allowedModules: readonly string[];
-}
-
-const EXEMPT_ROUTES: Readonly<Record<string, ExemptRoute>> = {
-  "designs/[id]/route.ts": { helperCalls: 2, allowedModules: [HELPERS] },
-  "designs/[id]/share/route.ts": { helperCalls: 3, allowedModules: [HELPERS] },
-  "designs/[id]/price-notice/route.ts": {
-    helperCalls: 1,
-    allowedModules: [HELPERS],
-  },
-  "designs/[id]/price-notice/acknowledge/route.ts": {
-    helperCalls: 1,
-    allowedModules: [HELPERS],
-  },
-  "designs/[id]/preset/route.ts": {
-    helperCalls: 1,
-    allowedModules: [HELPERS, "judge-preset-creation", "rate-limited-response"],
-  },
-};
-
 const STAFF_KEEP_PUBLIC_PRESET_READS =
   "owner 2026-11-15: staff keep the customer limit on public preset reads (ADR 0187)";
 
 /** Routes that name a judge directly, each for a stated reason. */
 const JUDGES_NAMED_ON_PURPOSE: Readonly<Record<string, string>> = {
-  "designs/route.ts":
+  [MINT_ROUTE]:
     "the mint asks the exemption itself, under its own deadline (ADR 0187 decision 4)",
   "account/kitchens/route.ts":
     "client-only: gated on design.read.own, which only a client holds (ADR 0187)",
   "presets/route.ts": STAFF_KEEP_PUBLIC_PRESET_READS,
   "presets/[id]/image/route.ts": STAFF_KEEP_PUBLIC_PRESET_READS,
-  "account/profile/route.ts":
-    "ADR 0187 exempts it, but it still judges directly until that change lands; delete this entry with it",
 };
 
 const RATE_LIMIT_MODULE = /@\/lib\/server\/rate-limit\/([a-z-]+)"/g;
-const HELPER_CALL = /\brefusalOf(Read|Save|ShareWrite)LimitUnlessExempt\(/g;
+const HELPER_CALL =
+  /\b(refusalOf(Read|Save|ShareWrite)LimitUnlessExempt|refusalOfNetworkReadBlockUnlessExempt)\(/g;
 const PRESET_CREATION_CAP_CALL = /\brefusalOfPresetCreationCap\(/g;
 /** The judges and refusals under the helpers: naming one in a route is a limiter reached without the exemption. */
 const JUDGE_LEVEL_NAMES =

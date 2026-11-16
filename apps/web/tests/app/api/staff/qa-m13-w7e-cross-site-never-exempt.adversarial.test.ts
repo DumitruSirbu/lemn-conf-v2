@@ -6,7 +6,7 @@ import {
   STAFF_CHANGED_COUNT_POLICY,
 } from "@/lib/server/rate-limit/limit-policy";
 import {
-  refusalOfAccountReadLimitUnlessExempt,
+  refusalOfNetworkReadBlockUnlessExempt,
   refusalOfChangedCountLimitUnlessExempt,
 } from "@/lib/server/rate-limit/limits-unless-exempt";
 
@@ -97,7 +97,7 @@ describe("a cross-site request to the two account-style read helpers", () => {
         const request = () =>
           staffGet("/api/staff/audit", { cookie, secFetchSite });
 
-        const read = await refusalOfAccountReadLimitUnlessExempt(request());
+        const read = await refusalOfNetworkReadBlockUnlessExempt(request());
         const poll = await refusalOfChangedCountLimitUnlessExempt(request());
 
         expect([read?.status, poll?.status]).toEqual([429, 429]);
@@ -122,7 +122,7 @@ describe("a cross-site request to the two account-style read helpers", () => {
           headers: { origin },
         });
 
-      const read = await refusalOfAccountReadLimitUnlessExempt(request());
+      const read = await refusalOfNetworkReadBlockUnlessExempt(request());
       const poll = await refusalOfChangedCountLimitUnlessExempt(request());
 
       expect([read?.status, poll?.status]).toEqual([429, 429]);
@@ -152,7 +152,7 @@ describe("a cross-site request to the two account-style read helpers", () => {
         ...(origin === undefined ? {} : { headers: { origin } }),
       });
 
-    const read = await refusalOfAccountReadLimitUnlessExempt(request());
+    const read = await refusalOfNetworkReadBlockUnlessExempt(request());
     const poll = await refusalOfChangedCountLimitUnlessExempt(request());
 
     expect([read, poll]).toEqual([undefined, undefined]);

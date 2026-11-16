@@ -3,9 +3,13 @@ import "server-only";
 import type { SaveCredential } from "@lemnaria/persistence";
 import type { NextRequest, NextResponse } from "next/server";
 
-import { answerOfReadJudgement } from "@/lib/server/account/account-responses";
+import {
+  answerOfJudgement,
+  answerOfReadJudgement,
+} from "@/lib/server/account/account-responses";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import type { ShareWriteOperation } from "@/lib/server/design-failure-log";
+import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 import {
   judgeChangedCountRequest,
   judgeReadRequest,
@@ -16,16 +20,16 @@ import { refusalOfShareWriteLimit } from "@/lib/server/rate-limit/judge-share-wr
 import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
 
 /*
- * The customer limits the design routes, the preset save route and the staff reads reach, skipped for an exempt session
- * (ADR 0187 decisions 2 to 4): an exempt request is neither judged nor counted. They call these rather than the judges,
- * so none reaches a limiter without the exemption asked. The preset-creation cap and the public preset reads are not
- * here: staff stay under them.
+ * The customer limits the design routes, the preset save route, the staff reads and the account's own profile and export
+ * reach, skipped for an exempt session (ADR 0187 decisions 2 to 4): an exempt request is neither judged nor counted.
+ * They call these rather than the judges, so none reaches a limiter without the exemption asked. The preset-creation
+ * cap and the public preset reads are not here: staff stay under them.
  *
  * Two answers are in use. The design routes' read, save and share-write helpers answer in the design routes' own coded
- * body. The two account-style helpers below judge the same network blocks (the pages' read block and the staff menu
- * poll's own) and differ only in the response they map a refusal to: the account answers' `429` of `rate-limited`.
- * Whatever a staff route counts after admission (the kitchens list, a kitchen opened, an audit page, an item-usage
- * question) is a per-account bucket the exemption does not lift.
+ * body. The account-style helpers below answer in the account answers' `429` of `rate-limited`: two judge the network
+ * blocks (the pages' read block and the staff menu poll's own), and one judges the account's own profile or export
+ * bucket. Whatever a staff route counts after admission (the kitchens list, a kitchen opened, an audit page, an
+ * item-usage question) is a per-account bucket the exemption does not lift.
  */
 
 /** The read limiter's refusal, or `undefined` when the request is exempt or the limiter serves it. */
@@ -55,12 +59,12 @@ export async function refusalOfShareWriteLimitUnlessExempt(
 }
 
 /**
- * The network read block's refusal in the account answers' `429`, or `undefined` when the request is exempt or the
- * block serves it. This is what a staff or account read asks before it admits anyone, and it takes the whole
+ * The network read block's refusal (keyed on the caller's network, not on an account) in the account answers' `429`, or
+ * `undefined` when the request is exempt or the block serves it. This is what a staff or account read asks before it admits anyone, and it takes the whole
  * `NextRequest`, not its cookies and headers: the exemption refuses a cross-site request, which is judged from the
  * request's `Sec-Fetch-Site` and `Origin` against its own address.
  */
-export async function refusalOfAccountReadLimitUnlessExempt(
+export async function refusalOfNetworkReadBlockUnlessExempt(
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
   if (await isExemptFromTheCustomerLimits(request)) return undefined;
@@ -73,6 +77,31 @@ export async function refusalOfChangedCountLimitUnlessExempt(
 ): Promise<NextResponse | undefined> {
   if (await isExemptFromTheCustomerLimits(request)) return undefined;
   return answerOfReadJudgement(await judgeChangedCountRequest(request.headers));
+}
+
+/** The account's own limits that staff are exempt from: the profile's saves and the data export's daily bucket. */
+export interface OwnAccountLimit {
+  readonly purpose: "profile" | "export";
+  readonly accountId: string;
+}
+
+/**
+ * The per-account bucket's refusal (not a network block's) in the account answers' `429`, or `undefined` when the
+ * request is exempt or the bucket allows it. The caller has read the session, so `accountId` is the session's; every
+ * other account is counted.
+ */
+export async function refusalOfAccountBucketUnlessExempt(
+  request: NextRequest,
+  { purpose, accountId }: OwnAccountLimit,
+): Promise<NextResponse | undefined> {
+  if (await isExemptFromTheCustomerLimits(request)) return undefined;
+  return answerOfJudgement(
+    await judgeAccountSubject({
+      purpose,
+      headers: request.headers,
+      accountId,
+    }),
+  );
 }
 
 /**

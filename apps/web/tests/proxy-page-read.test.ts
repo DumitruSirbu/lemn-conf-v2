@@ -290,23 +290,19 @@ describe("proxy: a read that cannot be judged, or is late, is served", () => {
 describe("proxy.ts", () => {
   const source = readSource("proxy.ts");
 
-  it("reads source: one dynamic import in a try reaches the limiter, and no message file or judge is static", () => {
+  it("reads source: no judge, store, message file, limiter or exemption module is imported statically", () => {
     const staticImports = [
       ...source.matchAll(/^import [^;]*?from "([^"]+)";/gms),
     ].map((match) => match[1] ?? "");
 
     expect(
       staticImports.filter((path) =>
-        /judge|enforce|digest|store|rate-limited-response|design-failure-log|page-limit|messages/.test(
+        /judge|enforce|digest|store|rate-limited-response|design-failure-log|page-limit|messages|exempt/.test(
           path,
         ),
       ),
     ).toEqual([]);
     expect(staticImports).toContain("@/lib/server/rate-limit/network-source");
-    expect(source.match(/await import\(/g)).toHaveLength(1);
-    expect(source.indexOf("try {")).toBeLessThan(
-      source.indexOf("await import("),
-    );
   });
 
   it("reads source: the interceptor is not async and awaits nothing: only the counted read's function waits", () => {

@@ -19,6 +19,7 @@ import {
   type SeededSession,
   expectAWaitWithinTheWindowOf,
 } from "../../../support/account-world";
+import { EXEMPTION_LOOKUP } from "../../../support/exemption-sessions";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -164,18 +165,19 @@ describe("the order of the checks", () => {
     expect(limiterLedger.counted).toEqual([]);
   });
 
-  it("measures the size, then counts the daily bucket, then reads everything, in that order", async () => {
+  it("measures the size, asks the exemption, counts the daily bucket, then reads everything, in that order", async () => {
     seedMany(2);
     world.calls.length = 0;
 
     const answer = await download();
 
     expect(answer.status).toBe(200);
-    expect(world.calls.slice(0, 2)).toEqual([
+    expect(world.calls.slice(0, 3)).toEqual([
       "sessions.findLive",
       "kitchens.measureExport",
+      EXEMPTION_LOOKUP,
     ]);
-    expect([...world.calls.slice(2, -1)].sort()).toEqual([
+    expect([...world.calls.slice(3, -1)].sort()).toEqual([
       "accounts.findById",
       "accounts.findProfile",
       "kitchens.exportAll",
@@ -196,6 +198,7 @@ describe("the order of the checks", () => {
     expect(world.calls).toEqual([
       "sessions.findLive",
       "kitchens.measureExport",
+      EXEMPTION_LOOKUP,
     ]);
   });
 
@@ -275,7 +278,7 @@ describe("an account with more kitchens than one export carries", () => {
     expect(over.headers.get("retry-after")).toBeNull();
   });
 
-  it("does not spend the daily bucket, however often it is asked", async () => {
+  it("asks no exemption and does not spend the daily bucket, however often it is asked", async () => {
     seedMany(MAX_EXPORTED_KITCHENS + 1);
     world.calls.length = 0;
 
@@ -285,6 +288,7 @@ describe("an account with more kitchens than one export carries", () => {
       expect(answer.status).toBe(409);
     }
     expect(limiterLedger.counted).toEqual([]);
+    expect(world.calls).not.toContain(EXEMPTION_LOOKUP);
     expect(world.calls).not.toContain("kitchens.exportAll");
     expect(world.calls).not.toContain("accounts.findById");
   });

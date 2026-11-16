@@ -12,6 +12,7 @@ import {
   freshAccountWorld,
   limiterLedger,
 } from "./account-world";
+import { EXEMPTION_LOOKUP } from "./exemption-sessions";
 
 /**
  * The design routes under test with their databases faked: the session and account stores (`account-world`), the
@@ -19,7 +20,7 @@ import {
  * here, and builds its routes from `design-routes-table`. This module imports no route: a route is loaded while its
  * mock factory is being resolved, so a route imported here would wait on this module and this module on the route.
  */
-export const EXEMPTION_LOOKUP = "sessions.findLiveWithoutRetry";
+export { EXEMPTION_LOOKUP };
 export const OWNERSHIP_LOOKUP = "sessions.findLive";
 
 export const DESIGN_ID = "V1StGXR8Z5jdHi6BmyT_a";
