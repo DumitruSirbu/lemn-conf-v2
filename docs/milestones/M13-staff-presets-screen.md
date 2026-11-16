@@ -1333,7 +1333,7 @@ creation cap the bound sits beside).
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
 | 1 | **A full library.** The save route maps W6b's refusal to `409 {code: "PRESET_LIBRARY_FULL"}`, the preset family's convention, after every existing gate. The dialog shows the line and keeps the typed name and the button | `apps/web/src/app/api/designs/[id]/preset/route.ts`; SAVE (all three); `apps/web/src/persistence/preset-save-client.ts`; COPY | P-10; `preset/route.ts:58-173` |
-| 2 | **An update answered 404 gets its own line,** in place of S5K's "Încearcă din nou". The 404 means the preset was deleted or the copy no longer qualifies. It is `designNotFoundResponse` byte for byte (ADR 0114 G4), so the line cannot say which. The edits stay, no retry is offered, and the line says to reload | same | W5e notes; W5g; ADR 0114 G5 |
+| 2 | **An update answered 404 gets its own line,** in place of S5K's "Încearcă din nou". The 404 means the preset was deleted or the copy no longer qualifies. It is `designNotFoundResponse` byte for byte (ADR 0114 G4), so the line cannot say which. The edits stay, no retry is offered, and the line says to reload | same | W5e notes; W5g; ADR 0114 G4 |
 
 + tests.
 
