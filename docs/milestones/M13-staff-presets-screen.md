@@ -648,6 +648,14 @@ before W2c's code is deployed, or every audit page read fails.
 **QA, reviewer reading (one combined reviewer):** this section; frames `:257`, `:341`, `:345`; ADR 0186 d5.
 **Visual reading (`configurator-verify-visual`):** S8B with preset rows; `browser-and-visual-qa.md`.
 
+*W2d rulings, 2026-11-16 (coordinator, provisional; QA red once, light review: no blocker):*
+- The wire carries `{kind:"named", name}`, `{kind:"generated", nameFacts}` or `{kind:"gone"}` inside the entry, never
+  the preset id or its positions; `PresetAuditAction` stays in the `Exclude` arm. Live rows show the name with "Preset"
+  as its sub-line (frame `:257`); a gone row shows "Preset" alone. Positions (`from`/`to`) are not shown.
+- One domain rule (`presetWallCountOf`, `arePresetWallsOfShape`) judges a preset's walls on the write side, in the audit
+  store and on the page; a stored row that fails it reads as gone.
+- Drafted copy owed at the close: `actionPresetDeleted`, `actionPresetMadeFromKitchen`, ru `presetUnnamed`.
+
 ### 7.4 The grid
 
 #### W3 — Page, gate, navigation, data hook (Light + visual; 6 production files, mini-review named)
@@ -768,6 +776,16 @@ cleanup; a domain `wallsFitPresetShape` replaces the client and persistence copi
 **QA reading:** this section; P-8, P-9; the carousel and its tests.
 **Reviewer reading (one combined reviewer):** the diff; ADR 0104 Amendment G.
 **Visual reading (`configurator-verify-visual`):** S5G; `Presete.dc.html` 1G and D1G.
+
+*W4c rulings, 2026-11-16 (coordinator, provisional; QA red once, light review: no blocker):*
+- A drop goes through W4b's one move write; a drop on its own place, in a gap, outside the list, or by
+  `pointercancel` / `lostpointercapture` sends nothing. Pointer and touch only; the handle is `tabIndex={-1}` (the W4a
+  "no tabindex" QA check was narrowed to admit it). No edge auto-scroll.
+- The preview is close-only and walks every preset in list order, hidden ones included (owner to confirm against a
+  single-slide preview). It follows the slide on screen by id and closes when that preset is gone; focus returns to the
+  opener, or to the list's first control, or to the heading.
+- Owed at the close: touch drag and the drop-target outline in a real browser (visual check); drafted copy
+  `previewTitle`, `previewClose`.
 
 ### 7.5 Editing a preset
 
