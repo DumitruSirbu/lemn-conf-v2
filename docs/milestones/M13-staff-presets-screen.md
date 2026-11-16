@@ -1079,6 +1079,12 @@ bucket [rev S-3].
   > `begin()` guard is what stops a second send. The 429 wording and the busy line `accountKitchens.copying` stay as
   > they are.
 
+*W5h QA rulings, 2026-11-16 (coordinator, provisional; QA red once):*
+- The pending button is drawn off, as the edge move controls are (`.primary[aria-disabled="true"]`).
+- Leaving the page abandons the press: a press still waiting for the create-design lock sends nothing, and a design
+  answer that arrives after the screen has gone does not navigate. The minted copy is then an orphan (R-10).
+- The card accepts only a 21-character nanoid as the copy's id; the server mints every design id that way.
+
 **QA, reviewer reading (one combined reviewer):** this section; P-11; ADR 0172 D8.
 **Visual reading (`configurator-verify-visual`):** the card at `CB2:184`; the editor at 390 × 844.
 
