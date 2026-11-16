@@ -87,6 +87,8 @@ const PURPOSE_RECORD: Record<PolicyPurpose, true> = {
   "staff-preset-move-by-account": true,
   "staff-preset-update-by-account": true,
   "staff-preset-working-copy-by-account": true,
+  "staff-preset-delete-by-account": true,
+  "staff-preset-delete-by-account-day": true,
 };
 const EVERY_PURPOSE = Object.keys(PURPOSE_RECORD) as PolicyPurpose[];
 const FLAGGED: NetworkEnvironment = { [E2E_RATE_LIMIT_POLICY_FLAG]: "1" };

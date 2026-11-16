@@ -1,9 +1,12 @@
 import { NextRequest } from "next/server";
 import { expect } from "vitest";
 
+import * as deleteModule from "@/app/api/staff/presets/[id]/delete/route";
 import * as positionModule from "@/app/api/staff/presets/[id]/position/route";
 import * as visibilityModule from "@/app/api/staff/presets/[id]/visibility/route";
 import {
+  STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY,
+  STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY,
   STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY,
   STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY,
   type LimitPolicy,
@@ -17,9 +20,9 @@ import {
 } from "./account-world";
 import { currentStaffPresetWorld } from "./staff-preset-world";
 
-// The two staff preset write routes as one table; a file using it mocks the session store and the preset store instance.
+// The staff preset write routes as one table; a file using it mocks the session store and the preset store instance.
 
-export type PresetWriteRouteName = "visibility" | "move";
+export type PresetWriteRouteName = "visibility" | "move" | "delete";
 
 type FrameworkHandler = (
   request: NextRequest,
@@ -36,7 +39,14 @@ export interface RawPresetWriteInit {
 
 export interface PresetWriteRoute {
   readonly name: PresetWriteRouteName;
+  /** The hourly bucket of the route: the one a test preloads to spend it. */
   readonly policy: LimitPolicy;
+  /** The names of every bucket one admitted request counts, in the order they are counted. */
+  readonly countedPolicyNames: readonly string[];
+  /** Whether a body the route refuses has already counted the account's bucket (the delete) or counted nothing. */
+  readonly bodyRefusalSpendsBucket: boolean;
+  /** Whether the same valid body answers 200 as often as the figure allows (a delete answers 404 the second time). */
+  readonly isRepeatable: boolean;
   readonly path: (presetId: string) => string;
   /** A body the route answers 200 to when `presetId` is the only live preset. */
   readonly validBodyFor: (
@@ -95,6 +105,9 @@ function routeOf(
 export const VISIBILITY_WRITE_ROUTE = routeOf({
   name: "visibility",
   policy: STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY,
+  countedPolicyNames: [STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY.name],
+  bodyRefusalSpendsBucket: false,
+  isRepeatable: true,
   path: (presetId) => `/api/staff/presets/${presetId}/visibility`,
   validBodyFor: () => ({ status: "hidden" }),
   post: visibilityModule.POST,
@@ -105,6 +118,9 @@ export const VISIBILITY_WRITE_ROUTE = routeOf({
 export const MOVE_WRITE_ROUTE = routeOf({
   name: "move",
   policy: STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY,
+  countedPolicyNames: [STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY.name],
+  bodyRefusalSpendsBucket: false,
+  isRepeatable: true,
   path: (presetId) => `/api/staff/presets/${presetId}/position`,
   validBodyFor: (presetId) => ({ toPosition: 1, expectedOrder: [presetId] }),
   post: positionModule.POST,
@@ -112,9 +128,26 @@ export const MOVE_WRITE_ROUTE = routeOf({
   exportedNames: Object.keys(positionModule),
 });
 
+export const DELETE_WRITE_ROUTE = routeOf({
+  name: "delete",
+  policy: STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY,
+  countedPolicyNames: [
+    STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY.name,
+    STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY.name,
+  ],
+  bodyRefusalSpendsBucket: true,
+  isRepeatable: false,
+  path: (presetId) => `/api/staff/presets/${presetId}/delete`,
+  validBodyFor: (presetId) => ({ expectedOrder: [presetId] }),
+  post: deleteModule.POST,
+  head: deleteModule.HEAD,
+  exportedNames: Object.keys(deleteModule),
+});
+
 export const PRESET_WRITE_ROUTES: readonly PresetWriteRoute[] = [
   VISIBILITY_WRITE_ROUTE,
   MOVE_WRITE_ROUTE,
+  DELETE_WRITE_ROUTE,
 ];
 
 /** The request reached no session, no bucket and no store: no session read, no port call, no count, no audit row. */
@@ -164,4 +197,13 @@ export function chunksOf(
     chunks.push(bytes.slice(start, start + size));
   }
   return chunks;
+}
+
+/** One delete of `presetId` as the administrator whose session cookie is `cookie`. */
+export function deletion(
+  presetId: string,
+  cookie: string,
+  json: unknown,
+): Promise<Response> {
+  return DELETE_WRITE_ROUTE.ask(presetId, { cookie, json });
 }

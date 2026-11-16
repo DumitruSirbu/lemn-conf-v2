@@ -196,7 +196,9 @@ describe.each(PRESET_WRITE_ROUTES)(
       expect(answer.status).toBe(400);
       expect(await jsonOf(answer)).toEqual({ status: "invalid-request" });
       expect(presetWorld.calls).toEqual([]);
-      expect(limiterLedger.counted).toEqual([]);
+      expect(limiterLedger.counted).toEqual(
+        route.bodyRefusalSpendsBucket ? route.countedPolicyNames : [],
+      );
     });
   },
 );
@@ -311,7 +313,9 @@ describe.each(PRESET_WRITE_ROUTES)(
         expect(answer.status).toBe(400);
         expect(await jsonOf(answer)).toEqual({ status: "invalid-request" });
         expect(presetWorld.calls).toEqual([]);
-        expect(limiterLedger.counted).toEqual([]);
+        expect(limiterLedger.counted).toEqual(
+          route.bodyRefusalSpendsBucket ? route.countedPolicyNames : [],
+        );
         expect(presetWorld.fake.heldAuditEvents()).toEqual([]);
       },
     );

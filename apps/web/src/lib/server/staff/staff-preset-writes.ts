@@ -3,20 +3,29 @@ import "server-only";
 import { NextResponse } from "next/server";
 
 import { isDesignId } from "@lemnaria/configurator-domain";
-import type {
-  MovePresetResult,
-  SetPresetVisibilityResult,
-  StaffActingSession,
-  StaffPresetStore,
+import {
+  STAFF_PRESET_LIST_CEILING,
+  type DeletePresetResult,
+  type MovePresetResult,
+  type SetPresetVisibilityResult,
+  type StaffActingSession,
+  type StaffPresetStore,
 } from "@lemnaria/persistence";
 
 import {
   reportAccountEvent,
   type AccountEvent,
 } from "@/lib/server/account/account-log";
-import { ACCOUNT_RESPONSE_HEADERS } from "@/lib/server/account/account-responses";
+import {
+  ACCOUNT_RESPONSE_HEADERS,
+  unavailableResponse,
+} from "@/lib/server/account/account-responses";
+import type { SignedInSession } from "@/lib/server/account/current-session";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
-import { admitStaff } from "@/lib/server/staff/staff-admission";
+import {
+  admitStaff,
+  type StaffAdmission,
+} from "@/lib/server/staff/staff-admission";
 import {
   onlyMembersOf,
   refusedRequest,
@@ -32,6 +41,7 @@ import {
 } from "@/lib/server/staff/staff-preset-request";
 import {
   ORDER_CHANGED_STATUS,
+  type StaffPresetDeleteRequestWire,
   type StaffPresetMoveRequestWire,
   type StaffPresetOrderChangedWire,
   type StaffPresetOrderWire,
@@ -47,6 +57,7 @@ import {
 export const STAFF_PRESET_WRITE_EVENTS = {
   visibility: "staff-preset-visibility",
   move: "staff-preset-move",
+  delete: "staff-preset-delete",
 } as const satisfies Record<string, AccountEvent>;
 
 type StaffPresetWriteEvent =
@@ -65,6 +76,8 @@ interface StorePresetTarget {
 interface StaffPresetWrite<Input, Result> {
   readonly event: StaffPresetWriteEvent;
   readonly purpose: PurposeOfBucket;
+  /** Whether the account's bucket is counted before the body is judged, so a refused body spends one request. */
+  readonly bucketBeforeBody: boolean;
   readonly judge: (bodyText: string) => Judged<Input>;
   readonly call: (
     store: StaffPresetStore,
@@ -84,6 +97,7 @@ const VISIBILITY_WRITE: StaffPresetWrite<
 > = {
   event: STAFF_PRESET_WRITE_EVENTS.visibility,
   purpose: "staff-preset-visibility",
+  bucketBeforeBody: false,
   judge: judgedVisibility,
   call: (store, target, { status }) =>
     store.setVisibility({ ...target, status }),
@@ -96,10 +110,24 @@ const MOVE_WRITE: StaffPresetWrite<
 > = {
   event: STAFF_PRESET_WRITE_EVENTS.move,
   purpose: "staff-preset-move",
+  bucketBeforeBody: false,
   judge: judgedMove,
-  call: (store, target, input) => store.moveTo({ ...target, ...input }),
+  call: (store, target, input) => store.moveTo({ ...input, ...target }),
   answer: answerOfMove,
 };
+
+function deleteWriteOf(
+  presetId: string,
+): StaffPresetWrite<StaffPresetDeleteRequestWire, DeletePresetResult> {
+  return {
+    event: STAFF_PRESET_WRITE_EVENTS.delete,
+    purpose: "staff-preset-delete",
+    bucketBeforeBody: true,
+    judge: (bodyText) => judgedDeletion(bodyText, presetId),
+    call: (store, target, input) => store.deletePreset({ ...input, ...target }),
+    answer: answerOfDeletion,
+  };
+}
 
 /**
  * Hides or shows one live preset. The order is the session and `preset.manage`; the id's shape (a malformed id is a
@@ -123,34 +151,88 @@ export function movePresetAsStaff(
   return runStaffPresetWrite(MOVE_WRITE, request);
 }
 
+/**
+ * Deletes one live preset against the order the person saw. The body is judged after the bucket, so a refused body
+ * spends a delete.
+ */
+export function deletePresetAsStaff(
+  request: StaffPresetWriteRequest,
+): Promise<NextResponse> {
+  return runStaffPresetWrite(deleteWriteOf(request.presetId), request);
+}
+
 async function runStaffPresetWrite<Input, Result>(
   write: StaffPresetWrite<Input, Result>,
-  { cookies, headers, presetId, bodyText }: StaffPresetWriteRequest,
+  request: StaffPresetWriteRequest,
 ): Promise<NextResponse> {
-  const { event } = write;
+  const admitted = await admittedToPreset(write.event, request);
+  if (admitted.kind === "refused") return admitted.response;
+  const checked = write.bucketBeforeBody
+    ? await countedThenJudged(write, request, admitted.session)
+    : await judgedThenCounted(write, request, admitted.session);
+  if (checked.kind === "refused") return checked.response;
+  return askedOfStore(write, request, checked.value);
+}
+
+async function countedThenJudged<Input, Result>(
+  write: StaffPresetWrite<Input, Result>,
+  { headers, bodyText }: StaffPresetWriteRequest,
+  session: SignedInSession,
+): Promise<Judged<Input>> {
+  const limited = await refusalOfBucket(write.purpose, session, headers);
+  if (limited !== undefined) return { kind: "refused", response: limited };
+  return judgedBody(write, bodyText);
+}
+
+async function judgedThenCounted<Input, Result>(
+  write: StaffPresetWrite<Input, Result>,
+  { headers, bodyText }: StaffPresetWriteRequest,
+  session: SignedInSession,
+): Promise<Judged<Input>> {
+  const judged = judgedBody(write, bodyText);
+  if (judged.kind === "refused") return judged;
+  const limited = await refusalOfBucket(write.purpose, session, headers);
+  return limited === undefined
+    ? judged
+    : { kind: "refused", response: limited };
+}
+
+function judgedBody<Input, Result>(
+  write: StaffPresetWrite<Input, Result>,
+  bodyText: string,
+): Judged<Input> {
+  const judged = write.judge(bodyText);
+  if (judged.kind === "judged") return judged;
+  return { kind: "refused", response: refusal(write.event, judged.response) };
+}
+
+/** `preset.manage`, then the id's shape: a malformed id is the one `404` of a preset that is not there. */
+async function admittedToPreset(
+  event: StaffPresetWriteEvent,
+  { cookies, presetId }: StaffPresetTargetRequest,
+): Promise<StaffAdmission> {
   const admission = await admitStaff({
     cookies,
     event,
     capability: "preset.manage",
   });
-  if (admission.kind === "refused") return admission.response;
-  if (!isDesignId(presetId)) return refusal(event, presetNotFoundResponse());
-  const judged = write.judge(bodyText);
-  if (judged.kind === "refused") return refusal(event, judged.response);
-  const limited = await refusalOfBucket(
-    write.purpose,
-    admission.session,
-    headers,
-  );
-  if (limited !== undefined) return limited;
-  return answeringStaffPresetStoreErrors(event, async () => {
+  if (admission.kind === "refused") return admission;
+  if (isDesignId(presetId)) return admission;
+  return {
+    kind: "refused",
+    response: refusal(event, presetNotFoundResponse()),
+  };
+}
+
+function askedOfStore<Input, Result>(
+  write: StaffPresetWrite<Input, Result>,
+  { cookies, presetId }: StaffPresetTargetRequest,
+  input: Input,
+): Promise<NextResponse> {
+  return answeringStaffPresetStoreErrors(write.event, async () => {
     const target = { session: actingSessionOf(cookies), presetId };
-    const result = await write.call(
-      getStaffPresetStore(),
-      target,
-      judged.value,
-    );
-    return write.answer(result, judged.value, presetId);
+    const result = await write.call(getStaffPresetStore(), target, input);
+    return write.answer(result, input, presetId);
   });
 }
 
@@ -172,6 +254,31 @@ function judgedMove(bodyText: string): Judged<StaffPresetMoveRequestWire> {
     return refusedRequest();
   }
   return { kind: "judged", value: { toPosition, expectedOrder } };
+}
+
+function judgedDeletion(
+  bodyText: string,
+  presetId: string,
+): Judged<StaffPresetDeleteRequestWire> {
+  const members = onlyMembersOf(bodyText, ["expectedOrder"]);
+  if (members.kind === "refused") return members;
+  const { expectedOrder } = members.value;
+  if (!isListOfText(expectedOrder)) return refusedRequest();
+  if (!isOrderNamingThePreset(expectedOrder, presetId)) return refusedRequest();
+  return { kind: "judged", value: { expectedOrder } };
+}
+
+/** At most the list ceiling of distinct, well-formed ids, the target among them; the store judges the same again. */
+function isOrderNamingThePreset(
+  order: readonly string[],
+  presetId: string,
+): boolean {
+  return (
+    order.length <= STAFF_PRESET_LIST_CEILING &&
+    new Set(order).size === order.length &&
+    order.every(isDesignId) &&
+    order.includes(presetId)
+  );
 }
 
 function isListOfText(value: unknown): value is readonly string[] {
@@ -204,13 +311,38 @@ function answerOfMove(
 ): NextResponse {
   const event = STAFF_PRESET_WRITE_EVENTS.move;
   if (result.kind === "order-changed") {
-    const body: StaffPresetOrderChangedWire = { status: ORDER_CHANGED_STATUS };
-    return refusal(event, jsonOf(body, 409));
+    return refusal(event, orderChangedResponse());
   }
   const body: StaffPresetOrderWire = {
     order: result.kind === "moved" ? result.order : expectedOrder,
   };
   return succeeded(event, body);
+}
+
+function answerOfDeletion(result: DeletePresetResult): NextResponse {
+  const event = STAFF_PRESET_WRITE_EVENTS.delete;
+  switch (result.kind) {
+    case "deleted": {
+      const body: StaffPresetOrderWire = { order: result.order };
+      return succeeded(event, body);
+    }
+    case "preset-not-found":
+      return refusal(event, presetNotFoundResponse());
+    case "order-changed":
+      return refusal(event, orderChangedResponse());
+    default:
+      return unavailableForUnknownDeletion(result);
+  }
+}
+
+/** An outcome this route does not know is never taken for a deletion: it is the `503` of every other failure. */
+function unavailableForUnknownDeletion(unknownResult: never): NextResponse {
+  void unknownResult;
+  reportAccountEvent({
+    event: STAFF_PRESET_WRITE_EVENTS.delete,
+    outcome: "unavailable",
+  });
+  return unavailableResponse();
 }
 
 function refusal(
@@ -227,6 +359,11 @@ function succeeded(
 ): NextResponse {
   reportAccountEvent({ event, outcome: "succeeded" });
   return jsonOf(body, 200);
+}
+
+function orderChangedResponse(): NextResponse {
+  const body: StaffPresetOrderChangedWire = { status: ORDER_CHANGED_STATUS };
+  return jsonOf(body, 409);
 }
 
 function jsonOf(body: StaffPresetWriteWire, status: number): NextResponse {

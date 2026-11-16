@@ -65,7 +65,12 @@ export interface StaffPresetMoveRequestWire {
   readonly expectedOrder: readonly string[];
 }
 
-/** `200` of a move: every live preset's id in the order now, whether this request moved anything or it already stood there. */
+/** The body of `POST /api/staff/presets/{id}/delete`: every live preset's id in the order shown, the target too. */
+export interface StaffPresetDeleteRequestWire {
+  readonly expectedOrder: readonly string[];
+}
+
+/** `200` of a move: every live preset's id in the order now, moved or already there. `200` of a delete: the ids left. */
 export interface StaffPresetOrderWire {
   readonly order: readonly string[];
 }
@@ -79,15 +84,15 @@ export interface StaffPresetWorkingCopyWire {
 /** The `status` word of the `404` of a write: the preset is not a live one. */
 export const PRESET_NOT_FOUND_STATUS = "not-found";
 
-/** The `status` word of the `409` of a move. */
+/** The `status` word of the `409` of a move or a delete. */
 export const ORDER_CHANGED_STATUS = "order-changed";
 
-/** `409` of a move: the live order is no longer the one the request carried. Nothing was written; reload the list. */
+/** `409` of a move or a delete: the live order is not the one the request carried. Nothing was written. */
 export interface StaffPresetOrderChangedWire {
   readonly status: typeof ORDER_CHANGED_STATUS;
 }
 
-/** Every body the two write routes answer with, whatever the status. */
+/** Every body the staff preset write routes answer with, whatever the status. */
 export type StaffPresetWriteWire =
   | StaffPresetVisibilityWire
   | StaffPresetOrderWire

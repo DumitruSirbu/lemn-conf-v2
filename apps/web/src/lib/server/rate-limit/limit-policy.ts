@@ -254,6 +254,18 @@ export const STAFF_PRESET_UPDATE_PER_ACCOUNT_HOUR_FIGURE = 120;
  * 5). The route asks no customer mint limit. The owner's answer changes this constant and no code.
  */
 export const STAFF_PRESET_WORKING_COPY_PER_ACCOUNT_HOUR_FIGURE = 120;
+/**
+ * PROVISIONAL: how many presets one administrator may delete in an hour (T-2, M13 P-16): a delete cannot be undone by
+ * the application. It **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's
+ * answer changes this constant and no code.
+ */
+export const STAFF_PRESET_DELETE_PER_ACCOUNT_HOUR_FIGURE = 10;
+/**
+ * PROVISIONAL: how many presets one administrator may delete in a UTC day (M13 S1): the hour's window is a fixed clock
+ * hour, so a stolen session could otherwise empty the library in two. It **fails closed** and is not lifted by
+ * `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_DELETE_PER_ACCOUNT_DAY_FIGURE = 30;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */
 export const DESIGN_DUPLICATE_PER_ACCOUNT_DAY_FIGURE = 20;
@@ -621,6 +633,22 @@ export const STAFF_PRESET_WORKING_COPY_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
+export const STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-delete-by-account",
+  {
+    figure: STAFF_PRESET_DELETE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY = policyOf(
+  "staff-preset-delete-by-account-day",
+  {
+    figure: STAFF_PRESET_DELETE_PER_ACCOUNT_DAY_FIGURE,
+    window: utcMinutes(ACCOUNT_DAY_MINUTES),
+  },
+);
+
 export const ACCOUNT_EXPORT_BY_ACCOUNT_POLICY = policyOf(
   "account-export-by-account",
   {
@@ -699,7 +727,9 @@ export type PolicyPurpose =
   | "staff-preset-visibility-by-account"
   | "staff-preset-move-by-account"
   | "staff-preset-update-by-account"
-  | "staff-preset-working-copy-by-account";
+  | "staff-preset-working-copy-by-account"
+  | "staff-preset-delete-by-account"
+  | "staff-preset-delete-by-account-day";
 
 interface Twins {
   readonly production: LimitPolicy;
@@ -833,6 +863,12 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   ),
   "staff-preset-working-copy-by-account": sameInProduction(
     STAFF_PRESET_WORKING_COPY_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-delete-by-account": sameInProduction(
+    STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-delete-by-account-day": sameInProduction(
+    STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY,
   ),
 };
 

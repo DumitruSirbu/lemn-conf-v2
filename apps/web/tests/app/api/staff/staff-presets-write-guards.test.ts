@@ -127,7 +127,7 @@ describe.each(PRESET_WRITE_ROUTES)(
 
       expect(answer.status).toBe(status);
       if (status === 200) {
-        expect(limiterLedger.counted).toEqual([route.policy.name]);
+        expect(limiterLedger.counted).toEqual(route.countedPolicyNames);
         return;
       }
       expect(await jsonOf(answer)).toEqual({

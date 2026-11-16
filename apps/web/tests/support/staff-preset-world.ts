@@ -1,5 +1,7 @@
 import {
   FakeStaffPresetStore,
+  type FakeStaffAuditStore,
+  type StaffAuditDirectory,
   type HeldStaffPreset,
   type StaffPresetStore,
 } from "@lemnaria/persistence";
@@ -32,9 +34,12 @@ export function currentStaffPresetWorld(): StaffPresetWorld {
   return current;
 }
 
-export function freshStaffPresetWorld(): StaffPresetWorld {
+/** `audit` is the log the fake commits its audit rows to, for a test that reads them back through the audit page. */
+export function freshStaffPresetWorld(
+  options: { readonly audit?: FakeStaffAuditStore } = {},
+): StaffPresetWorld {
   const { sessions, now } = currentAccountWorld();
-  const fake = new FakeStaffPresetStore({ sessions, now });
+  const fake = new FakeStaffPresetStore({ sessions, now, ...options });
   const calls: string[] = [];
   const world: StaffPresetWorld = {
     fake,
@@ -127,4 +132,36 @@ export function plantStaffPreset(
   };
   currentStaffPresetWorld().fake.plant(preset);
   return preset;
+}
+
+/** `count` live presets placed 1 to `count`, in the order a person sees them. */
+export function plantPlacedPresets(count: number): readonly string[] {
+  return Array.from(
+    { length: count },
+    (_, index) => plantStaffPreset({ sortPosition: index + 1 }).id,
+  );
+}
+
+/** The ids of every preset the fake holds, in the order the staff list shows them. */
+export async function shownPresetOrder(): Promise<readonly string[]> {
+  const listing = await currentStaffPresetWorld().fake.listLive();
+  if (listing.kind !== "listed") throw new Error("the fake listed too many");
+  return listing.presets.map(({ id }) => id);
+}
+
+/** What the audit page names a preset by while its row is held; a deleted preset has none, so it reads as gone. */
+export function auditNameColumnsOf(
+  presetId: string,
+): ReturnType<StaffAuditDirectory["presetOf"]> {
+  const held = currentStaffPresetWorld()
+    .fake.heldPresets()
+    .find(({ id }) => id === presetId);
+  if (held === undefined) return undefined;
+  const { aMm, bMm } = held.walls;
+  return {
+    typedName: held.typedName ?? null,
+    shape: held.shape,
+    wallsMm: [aMm, bMm],
+    finish: null,
+  };
 }

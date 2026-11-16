@@ -102,6 +102,12 @@ async function repeatedWrites(
   return statuses;
 }
 
+/** A request that is valid for a well-formed id no live preset has, so the store answers it. */
+function askUnknownPreset(route: PresetWriteRoute, cookie: string) {
+  const unknown = aDesignId();
+  return route.ask(unknown, { cookie, json: route.validBodyFor(unknown) });
+}
+
 describe.each(PRESET_WRITE_ROUTES)("the $name write's bucket", (route) => {
   const figure = route.name === "visibility" ? VISIBILITY_FIGURE : MOVE_FIGURE;
 
@@ -113,78 +119,97 @@ describe.each(PRESET_WRITE_ROUTES)("the $name write's bucket", (route) => {
       json: route.validBodyFor(presetId),
     });
 
-    expect(limiterLedger.counted).toEqual([route.policy.name]);
+    expect(limiterLedger.counted).toEqual(route.countedPolicyNames);
   });
 
-  it("serves exactly `figure` requests of one account in the hour, over two sessions, and refuses every one after; a second account is untouched", async () => {
-    const first = await signedInAs({ role: "administrator" }, "a@example.test");
-    const secondSession = await seedSession(first.account);
-    const other = await signedInAs({ role: "administrator" }, "b@example.test");
+  it.skipIf(!route.isRepeatable)(
+    "serves exactly `figure` requests of one account in the hour, over two sessions, and refuses every one after; a second account is untouched",
+    async () => {
+      const first = await signedInAs(
+        { role: "administrator" },
+        "a@example.test",
+      );
+      const secondSession = await seedSession(first.account);
+      const other = await signedInAs(
+        { role: "administrator" },
+        "b@example.test",
+      );
 
-    const byFirst = await repeatedWrites(
-      route,
-      first.session.cookie,
-      figure / 2,
-    );
-    const bySecond = await repeatedWrites(
-      route,
-      secondSession.cookie,
-      figure / 2,
-    );
-    const afterFirst = await route.ask(presetId, {
-      cookie: first.session.cookie,
-      json: route.validBodyFor(presetId),
-    });
-    const afterSecond = await route.ask(presetId, {
-      cookie: secondSession.cookie,
-      json: route.validBodyFor(presetId),
-    });
-    const byOther = await route.ask(presetId, {
-      cookie: other.session.cookie,
-      json: route.validBodyFor(presetId),
-    });
-
-    expect([...byFirst, ...bySecond].every((status) => status === 200)).toBe(
-      true,
-    );
-    expect([afterFirst.status, afterSecond.status]).toEqual([429, 429]);
-    expect(byOther.status).toBe(200);
-  });
-
-  it("is not spent by requests refused before it: a figure's worth of unauthenticated, forbidden, malformed-id, bad-body and cross-site requests leaves the whole figure", async () => {
-    const admin = await signedInAs({ role: "administrator" });
-    const operator = await signedInAs({ role: "operator" }, "op@example.test");
-    for (let attempt = 0; attempt <= figure; attempt += 1) {
-      await route.ask(presetId, { json: route.validBodyFor(presetId) });
-      await route.ask(presetId, {
-        cookie: operator.session.cookie,
+      const byFirst = await repeatedWrites(
+        route,
+        first.session.cookie,
+        figure / 2,
+      );
+      const bySecond = await repeatedWrites(
+        route,
+        secondSession.cookie,
+        figure / 2,
+      );
+      const afterFirst = await route.ask(presetId, {
+        cookie: first.session.cookie,
         json: route.validBodyFor(presetId),
       });
-      await route.ask("not-an-id", {
+      const afterSecond = await route.ask(presetId, {
+        cookie: secondSession.cookie,
+        json: route.validBodyFor(presetId),
+      });
+      const byOther = await route.ask(presetId, {
+        cookie: other.session.cookie,
+        json: route.validBodyFor(presetId),
+      });
+
+      expect([...byFirst, ...bySecond].every((status) => status === 200)).toBe(
+        true,
+      );
+      expect([afterFirst.status, afterSecond.status]).toEqual([429, 429]);
+      expect(byOther.status).toBe(200);
+    },
+  );
+
+  it.skipIf(route.bodyRefusalSpendsBucket)(
+    "is not spent by requests refused before it: a figure's worth of unauthenticated, forbidden, malformed-id, bad-body and cross-site requests leaves the whole figure",
+    async () => {
+      const admin = await signedInAs({ role: "administrator" });
+      const operator = await signedInAs(
+        { role: "operator" },
+        "op@example.test",
+      );
+      for (let attempt = 0; attempt <= figure; attempt += 1) {
+        await route.ask(presetId, { json: route.validBodyFor(presetId) });
+        await route.ask(presetId, {
+          cookie: operator.session.cookie,
+          json: route.validBodyFor(presetId),
+        });
+        await route.ask("not-an-id", {
+          cookie: admin.session.cookie,
+          json: route.validBodyFor(presetId),
+        });
+        await route.ask(presetId, {
+          cookie: admin.session.cookie,
+          json: { nonsense: true },
+        });
+        await route.ask(presetId, {
+          cookie: admin.session.cookie,
+          json: route.validBodyFor(presetId),
+          secFetchSite: "cross-site",
+        });
+      }
+      expect(limiterLedger.counted).toEqual([]);
+
+      const statuses = await repeatedWrites(
+        route,
+        admin.session.cookie,
+        figure,
+      );
+      const refused = await route.ask(presetId, {
         cookie: admin.session.cookie,
         json: route.validBodyFor(presetId),
       });
-      await route.ask(presetId, {
-        cookie: admin.session.cookie,
-        json: { nonsense: true },
-      });
-      await route.ask(presetId, {
-        cookie: admin.session.cookie,
-        json: route.validBodyFor(presetId),
-        secFetchSite: "cross-site",
-      });
-    }
-    expect(limiterLedger.counted).toEqual([]);
 
-    const statuses = await repeatedWrites(route, admin.session.cookie, figure);
-    const refused = await route.ask(presetId, {
-      cookie: admin.session.cookie,
-      json: route.validBodyFor(presetId),
-    });
-
-    expect(statuses.every((status) => status === 200)).toBe(true);
-    expect(refused.status).toBe(429);
-  });
+      expect(statuses.every((status) => status === 200)).toBe(true);
+      expect(refused.status).toBe(429);
+    },
+  );
 
   it("refuses with 429 once spent, with a wait, the not-cached headers and no store call, whatever the request", async () => {
     const { session } = await signedInAs({ role: "administrator" });
@@ -221,7 +246,7 @@ describe.each(PRESET_WRITE_ROUTES)("the $name write's bucket", (route) => {
       });
 
       expect(answer.status).toBe(200);
-      expect(limiterLedger.counted).toEqual([route.policy.name]);
+      expect(limiterLedger.counted).toEqual(route.countedPolicyNames);
     },
   );
 
@@ -258,7 +283,7 @@ describe.each(PRESET_WRITE_ROUTES)("the $name write's bucket", (route) => {
 
     expect(answer.status).toBeGreaterThanOrEqual(400);
     expect(answer.status).toBeLessThan(500);
-    expect(limiterLedger.counted).toEqual([route.policy.name]);
+    expect(limiterLedger.counted).toEqual(route.countedPolicyNames);
     expect(presetWorld.calls).toHaveLength(1);
   });
 });
@@ -346,10 +371,7 @@ describe.each(PRESET_WRITE_ROUTES)(
                 cookie: admin.session.cookie,
                 json: { toPosition: 1, expectedOrder: [presetId, aDesignId()] },
               })
-            : route.ask(aDesignId(), {
-                cookie: admin.session.cookie,
-                ...valid,
-              });
+            : askUnknownPreset(route, admin.session.cookie);
         default:
           presetWorld.failWith = new StaffPresetStoreError(
             route.name === "move"
