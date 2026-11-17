@@ -113,7 +113,10 @@ export async function startFromPreset(
   await expect(page.getByTestId("preset-carousel-name")).toHaveText(name);
   if (expectedPictureSource !== undefined) {
     await expect(
-      page.getByTestId("preset-carousel-dialog").locator("img").first(),
+      // The picture of this preset's own slide: the dialog keeps the neighbours' pictures mounted, each named for its preset.
+      page.getByTestId("preset-carousel-dialog").getByAltText(name, {
+        exact: true,
+      }),
     ).toHaveAttribute("src", expectedPictureSource);
   }
   await press(page, page.getByTestId("preset-carousel-select"));

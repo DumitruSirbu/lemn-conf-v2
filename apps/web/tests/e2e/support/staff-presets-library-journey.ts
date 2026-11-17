@@ -32,6 +32,7 @@ const NOT_FOUND = 404;
 const OK = 200;
 /** A move that is overtaken by a write elsewhere answers "order changed" and reloads: the person presses again. */
 const MOVE_ATTEMPTS = 3;
+const DELETE_ATTEMPTS = 3;
 const HUES = { alfa: 20, beta: 140, gama: 260 } as const;
 
 /** The three presets, saved first to last: alfa, beta, gama. Unplaced, a new preset sorts newest first, so the screen draws
@@ -222,15 +223,7 @@ export async function deleteAndSeeStepOneFollow(
   await expect(dialog).toBeHidden();
   await expect(card, "cancelling deletes nothing").toBeVisible();
 
-  await pressCard(page, card, "staff-preset-delete");
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: romanian("staffPresets.deleteConfirm") })
-    .click();
-
-  await expect(page.getByTestId("staff-presets-notice")).toContainText(
-    romanian("staffPresets.deleted", { name: names.beta }),
-  );
+  await confirmDeleting(page, names.beta);
   await expect(card).toHaveCount(0);
   expect(await namesOnTheScreen(page, names.all)).toEqual([
     names.alfa,
@@ -335,6 +328,35 @@ async function expectEdgesCannotMove(page: Page): Promise<void> {
   await expect(
     presetCards(page).last().getByTestId("staff-preset-move-down"),
   ).toHaveAttribute("aria-disabled", "true");
+}
+
+/**
+ * "Șterge" on the card of `name` and "Șterge presetul" in its question, until the screen says it is deleted. A delete
+ * another worker overtook is reported by the screen ("Altcineva a schimbat lista") with the list loaded again and nothing
+ * deleted, and the person asks again on the list that was loaded.
+ */
+async function confirmDeleting(page: Page, name: string): Promise<void> {
+  const deleted = romanian("staffPresets.deleted", { name });
+  const overtaken = romanian("staffPresets.deleteChanged");
+  const notice = page.getByTestId("staff-presets-notice");
+  for (let attempt = 0; attempt < DELETE_ATTEMPTS; attempt += 1) {
+    await pressCard(page, cardOf(page, name), "staff-preset-delete");
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: romanian("staffPresets.deleteConfirm") })
+      .click();
+    await expect(notice).toContainText(
+      new RegExp(`${escapedForRegExp(deleted)}|${escapedForRegExp(overtaken)}`),
+    );
+    if ((await notice.textContent())?.includes(deleted) === true) return;
+  }
+  throw new Error(
+    `The delete of ${name} was overtaken ${String(DELETE_ATTEMPTS)} times`,
+  );
+}
+
+function escapedForRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 }
 
 /**
