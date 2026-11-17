@@ -209,6 +209,17 @@ describe.each(LOCALES)("the staff 3D page's preset control in %s", (locale) => {
       expect(presetRequests()).toEqual([]);
     });
 
+    it("starts with its dialog closed for an administrator, and leaves the scene live", async () => {
+      serve("as-sent");
+
+      await mount(locale, ADMINISTRATOR);
+
+      expect(has("staff-save-as-preset")).toBe(true);
+      expect(has("staff-preset-from-kitchen-dialog")).toBe(false);
+      expect(container().querySelector("[inert]")).toBeNull();
+      expect(presetRequests()).toEqual([]);
+    });
+
     it("is not drawn while the kitchen is still being read", async () => {
       server.script(() => "hold");
 

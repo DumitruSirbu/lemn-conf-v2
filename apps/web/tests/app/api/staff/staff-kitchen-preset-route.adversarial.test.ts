@@ -461,7 +461,7 @@ describe("the copy it is made from: sent or current", () => {
     const kitchen = plantKitchen({ design: KITCHEN_L_DESIGN });
     plantSentCopyOf(kitchen.id, { isRevoked: false });
 
-    await makeFromKitchen(kitchen.id, { cookie, fields: { version: "sent" } });
+    await makeFromKitchen(kitchen.id, { cookie });
     await makeFromKitchen(kitchen.id, {
       cookie,
       fields: { version: "current" },

@@ -149,6 +149,34 @@ const arbitraryDetail = fc
       : record;
   });
 
+/**
+ * A detail of this action that the contract accepts, whatever the draw: its own keys, in any order, an id of the
+ * right shape and positive safe-integer positions, on a plain or a prototype-less object. The properties over
+ * accepted details draw from it so that every action is checked on every run, not on the few draws of
+ * `arbitraryDetail` that happen to be accepted (ADR 0152 decision 1.5, a floor per arm).
+ */
+function arbitraryAcceptedDetail(action: PresetAuditAction) {
+  const keys = KEYS_OF[action];
+  return fc
+    .record({
+      presetId: fc.oneof(fc.constant(PRESET_ID), fc.stringMatching(ID_SHAPE)),
+      position: fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER }),
+      order: fc.shuffledSubarray([...keys], {
+        minLength: keys.length,
+        maxLength: keys.length,
+      }),
+      isBare: fc.boolean(),
+    })
+    .map(({ presetId, position, order, isBare }) => {
+      const record = Object.fromEntries(
+        order.map((key) => [key, key === "presetId" ? presetId : position]),
+      );
+      return isBare
+        ? Object.assign(Object.create(null) as object, record)
+        : record;
+    });
+}
+
 const arbitraryNonObject = fc.oneof(
   fc.constant(null),
   fc.constant(undefined),
@@ -195,9 +223,12 @@ describe("a stored preset detail, read for each of the six actions", () => {
     "%s keeps of an accepted detail its own keys and nothing else, and what it keeps is frozen",
     (action) => {
       fc.assert(
-        fc.property(arbitraryDetail, (detail) => {
+        fc.property(arbitraryAcceptedDetail(action), (detail) => {
+          expect(isAcceptedByContract(action, detail)).toBe(true);
           const reading = readStaffAuditEntry(action, detail);
-          if (!reading.ok) return;
+          if (!reading.ok) {
+            expect.unreachable("an accepted detail was refused");
+          }
 
           const kept = reading.entry.detail as object;
           expect(Object.keys(kept).sort()).toEqual([...KEYS_OF[action]].sort());
@@ -213,9 +244,11 @@ describe("a stored preset detail, read for each of the six actions", () => {
     "%s reading its own output again gives the same entry (the write path reads what the read path returns)",
     (action) => {
       fc.assert(
-        fc.property(arbitraryDetail, (detail) => {
+        fc.property(arbitraryAcceptedDetail(action), (detail) => {
           const first = readStaffAuditEntry(action, detail);
-          if (!first.ok) return;
+          if (!first.ok) {
+            expect.unreachable("an accepted detail was refused");
+          }
 
           expect(readStaffAuditEntry(action, first.entry.detail)).toEqual(
             first,
