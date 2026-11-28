@@ -191,7 +191,11 @@ export function ConfigureScreen({
         >
           {content.configure.stepPill}
         </span>
-        <span className={styles.title} data-testid="top-bar-title">
+        <span
+          className={styles.title}
+          data-testid="top-bar-title"
+          data-preset-update={showUpdateChrome ? "true" : undefined}
+        >
           {content.configure.title}
         </span>
       </header>

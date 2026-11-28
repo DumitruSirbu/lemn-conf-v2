@@ -234,6 +234,12 @@
   display: none;
 }
 
+/* On the phone, a preset's update mode has no room for the title: "‹ Presete" and the step pill leave it 5 px (the M13
+ * visual pass), and the "Editezi un preset" chip already says where the administrator is. */
+.title[data-preset-update="true"] {
+  display: none;
+}
+
 /* The step, as the refreshed frames draw it. `tabular-nums` is the mockups' own `.num` class: the
  * numerator changes with the step and a proportional `1` would move the slash. */
 .stepPill {
@@ -825,6 +831,10 @@
   .title {
     flex: 0 1 auto;
     font-size: 19px;
+  }
+
+  .title[data-preset-update="true"] {
+    display: block;
   }
 
   .actions {
