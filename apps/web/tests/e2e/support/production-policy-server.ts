@@ -59,6 +59,12 @@ export const CSP_SINK_SERVER_PORT = 4329;
 /** 4330: a failed render: a server whose database cannot be reached. */
 export const FAILED_RENDER_SERVER_PORT = 4330;
 
+/** 4331 and 4332: the staff limits specs (M13 W9), one server for the 390 px spec and one for the 1440 px spec, which run at
+ *  once. Each counts under a secret of its own, so the day's preset cap and mint figure are the production ones and no
+ *  other spec's saves or mints stand in either. */
+export const STAFF_LIMITS_MOBILE_SERVER_PORT = 4331;
+export const STAFF_LIMITS_DESKTOP_SERVER_PORT = 4332;
+
 /** A developer whose 4322 is taken sets this; a spec that names its own port ignores it. Read when a server starts,
  *  never when the module loads. */
 const PORT_OVERRIDE_VARIABLE = "E2E_PRODUCTION_POLICY_PORT";
