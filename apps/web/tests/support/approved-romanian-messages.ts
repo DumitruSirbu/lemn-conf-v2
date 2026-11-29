@@ -1209,10 +1209,11 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     signedInAs: "Conectat ca",
     myKitchens: "Bucătăriile mele",
     profile: "Profil",
-    // Drafted, approved as drafted by the owner (O-L3-7, relayed 2026-10-20; ADR 0174 decision 5): the staff menu row that
-    // leaves the configurator for the staff area (plan P-L3-9). The same words as `staffShell.areaName`. The owner may
-    // reword later.
-    staffArea: "Zona personalului",
+    // The staff menu row that leaves the configurator for the staff area (plan P-L3-9). Reworded by the owner on
+    // 2026-11-14 (M12 item 4) to "Panoul de administrare" and moved last: owner-given wording, so approved. It is no longer
+    // the words of `staffShell.areaName`, which keeps "Zona personalului" (approved as drafted, O-L3-7, 2026-10-20). The
+    // Russian "Панель администрирования" is an agent's draft the owner has not read.
+    staffArea: "Panoul de administrare",
     close: "Închide",
     signOutHere: "Ieși din cont",
     signOutEverywhere: "Ieși de pe toate dispozitivele",
@@ -1531,10 +1532,9 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     pageNumber: "Pagina {page, number, ::group-off}",
   },
   // Drafted, approved as drafted by the owner (O-L3-7, relayed 2026-10-20; ADR 0174 decision 5): the staff kitchen page
-  // (Lot 3 frames S3A, S3B, S3C, S3H and S3I). The words are the frames' own, bar the request line, which is the plan's C-L3-2
-  // wording under the owner's option (c) (the request's reference and date; its contact is in the shop's e-mail), the
-  // summary headings and "Varianta actuală", which tell which copy of the kitchen is on screen, and the texts of a kitchen
-  // whose document this build cannot read and of a browser without WebGL. The owner may reword later.
+  // (Lot 3 frames S3A, S3B, S3C, S3H and S3I). The words are the frames' own, bar the summary headings and
+  // "Varianta actuală", which tell which copy of the kitchen is on screen, and the texts of a kitchen whose document
+  // this build cannot read and of a browser without WebGL. The owner may reword later.
   staffKitchen: {
     title: "Bucătăria clientului",
     loading: "Se încarcă bucătăria",
@@ -1544,6 +1544,16 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     viewCurrent: "Varianta actuală",
     viewNoWebgl: "Vizualizarea 3D nu este disponibilă în acest browser.",
     open3d: "Deschide în 3D",
+    // Drafted, not approved (M12 W6a; ADR 0185 decision 1): the v3 mockup's link card, which ADR 0174 decision 5 does
+    // not cover. `linkCopied` and `linkCopyRefused` are the agent's own, no frame writes them.
+    linkTitle: "Link către bucătărie",
+    linkBadge: "Doar citire",
+    linkCopy: "Copiază linkul",
+    linkCopied: "Linkul a fost copiat.",
+    linkCopyRefused:
+      "Linkul nu a putut fi copiat. Selectează-l și copiază-l manual.",
+    linkNote:
+      "Se deschide într-o filă nouă, în 3D, fără comenzi de editare și fără „Cere oferta”.",
     subSent: "Trimisă de {email} · {date}",
     subSentNoAccount: "Trimisă fără cont · {date}",
     subDraft: "Ciornă a {email} · modificată {when}",
@@ -1565,7 +1575,6 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     statusLastChange: "Ultima schimbare: {name}, {when}",
     draftNoStatus: "Ciorna nu are cerere trimisă, deci nu are status.",
     requestTitle: "Cerere",
-    requestLine: "Cererea trimisă: {reference}, {date}.",
     requestContactNote:
       "Datele de contact din cerere sunt în e-mailul trimis magazinului.",
     profileTitle: "Contul clientului",
@@ -1573,6 +1582,14 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     profileEmail: "E-mail",
     profileName: "Nume",
     profilePhone: "Telefon",
+    // Drafted, not approved (M12 W6f; ADR 0185 decision 7): the address row is the profile form's label without its
+    // "(opțional)"; "Sună" and "Scrie" are the v3 mockup's words, and the two sentences carry the value the link acts on
+    // into its accessible name.
+    profileAddress: "Adresă / localitate",
+    profileCall: "Sună",
+    profileCallTo: "Sună la {number}",
+    profileWrite: "Scrie",
+    profileWriteTo: "Scrie la {email}",
     accessLogged: "Accesul este înregistrat în jurnal.",
     notFoundTitle: "Bucătăria nu este disponibilă.",
     notFoundBody: "Poate nu există sau nu ai voie să o vezi.",
@@ -2614,18 +2631,36 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     versionLabel: "Versiunea",
     versionSent: "Trimisă · {date}",
     versionCurrent: "Actuală · {when}",
-    tableLabel: "Corpuri",
-    columnBody: "Corp / setare",
-    columnSize: "Mărime",
     rowDiffers: "diferă",
-    rowAdded: "nou în versiunea actuală",
     rowRemoved: "scos în versiunea actuală",
     rowWasInSent: "în cea trimisă: {value}",
+    // Drafted, not approved (M12 W6c; ADR 0185 decision 3): the v3 mockup's words for a cabinet added after sending
+    // ("Nou după trimitere") and for the list's "Extinde tot" / "Restrânge tot". The per-group count is the agent's own,
+    // worded as the other cabinet counts are (the bare noun in every arm).
+    rowNewAfterSending: "Nou după trimitere",
+    cabinetsExpandAll: "Extinde tot",
+    cabinetsCollapseAll: "Restrânge tot",
+    cabinetGroupCount:
+      "{count, plural, one {{count, number, ::group-off} corp} few {{count, number, ::group-off} corpuri} other {{count, number, ::group-off} corpuri}}",
     estimateSent: "Estimare · trimisă",
     estimateCurrent: "Estimare · actuală",
+    // Drafted, not approved (M12 W6b; ADR 0185 decision 5): the v3 mockup's price card, whose words it writes for the two
+    // lines and the "Diferă" marker. The signed-difference line and the three notes by cause are the agent's own: the
+    // mockup's "Clientul a modificat…" is true only when the client edited, so an unchanged kitchen, and a kitchen whose
+    // copy this build cannot read, have sentences that claim nothing more than today's book and rules.
+    estimateSameLabel: "Trimis și actual",
+    estimateAtSendingLabel: "La trimitere",
+    estimateNowLabel: "Acum",
+    estimateDiffers: "Diferă",
+    estimateDifference: "Diferență: {amount}",
+    estimateNoteSame: "Prețul nu s-a schimbat de la trimitere.",
+    estimateNoteClientChanged: "Clientul a modificat bucătăria după trimitere.",
+    estimateNoteUnchanged:
+      "Bucătăria nu s-a schimbat de la trimitere; prețul de acum se calculează cu prețurile și regulile de azi.",
+    estimateNoteUnknown:
+      "Prețul de acum se calculează cu prețurile și regulile de azi.",
     highlightNote:
       "Rândurile evidențiate diferă între versiuni; nu arătăm o comparație detaliată.",
-    sizeValue: "{size} mm",
     cabinetsUnavailable:
       "Lista corpurilor nu poate fi afișată pentru această versiune.",
     changedWhileOpen:

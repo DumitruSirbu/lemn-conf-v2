@@ -113,6 +113,10 @@ function seatDepthMmOf(design: Design, placementId: string): number {
   return toMillimetres(recordOf(design, placementId).frame.d);
 }
 
+/** What a wall body over the freestanding fridge is built to at every setting: the deepest declared cabinet depth,
+ *  written as the owner's number (ADR 0183 decision 4). The seeded `p24` records it too since W3b, so no swap changes it. */
+const OVER_THE_FRIDGE_DEPTH_MM = 700;
+
 interface SwapCase {
   readonly id: string;
   readonly buildId: string;
@@ -168,10 +172,10 @@ describe("a swap never changes a wall body's depth", () => {
   );
 
   // Named separately as well, because it is the case the amendment was written for and a sweep that
-  // silently stopped covering it would read green. 600 is the depth, not the width: `p24` stands over
-  // the fridge, where §7's head-clearance cap is lifted.
+  // silently stopped covering it would read green. 700 is the depth, not the width: `p24` stands over
+  // the fridge, where §7's head-clearance cap is lifted and the depth is the fridge arm's (ADR 0183 decision 4).
   it("rebuilds the 700 mm over-fridge cabinet as its own catalogue entry", () => {
-    expect(swapDepthMm("p24", "wall-cabinet")).toBe(600);
+    expect(swapDepthMm("p24", "wall-cabinet")).toBe(OVER_THE_FRIDGE_DEPTH_MM);
   });
 });
 
@@ -189,7 +193,7 @@ describe("§7's head-clearance cap follows what is under the opening", () => {
     { id: "p13", underneath: "the hob's worktop", depthMm: 330 },
     { id: "p22", underneath: "a tall oven tower", depthMm: 600 },
     { id: "p23", underneath: "a tall pantry", depthMm: 600 },
-    { id: "p24", underneath: "the fridge", depthMm: 600 },
+    { id: "p24", underneath: "the fridge", depthMm: OVER_THE_FRIDGE_DEPTH_MM },
   ])(
     "$id sits over $underneath, so a wall cabinet is built to $depthMm mm",
     ({ id, depthMm }) => {

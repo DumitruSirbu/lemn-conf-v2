@@ -390,10 +390,7 @@ function toBreakdownGroup(
 ): BreakdownGroup {
   return {
     key: `${group.wall}-${group.band}`,
-    heading: content.priceBreakdown.groupHeading(
-      group.wall,
-      content.priceBreakdown.bandHeadings[group.band],
-    ),
+    heading: describeGroupHeading(group, content),
     rows: group.entries.map((entry) => ({
       key: entry.placementId,
       label: describePlacementLabel(entry, content),
@@ -403,6 +400,17 @@ function toBreakdownGroup(
       ),
     })),
   };
+}
+
+/** A group's heading, *Perete A · bază*: the one wording of it, for every surface that lists the projection's groups. */
+export function describeGroupHeading(
+  group: Pick<DisplayGroup, "wall" | "band">,
+  content: Content,
+): string {
+  return content.priceBreakdown.groupHeading(
+    group.wall,
+    content.priceBreakdown.bandHeadings[group.band],
+  );
 }
 
 /** A body's name without its width: the first line of a two-line row. The label above is this and the width, from
@@ -446,6 +454,12 @@ function toUnplacedRow(
  *  line reaches zero, and `0` beside a body is a number that is not a price. */
 function describeRowAmount(amountMinor: number, content: Content): string {
   if (amountMinor === 0) return content.priceBreakdown.included;
+  return describeStoredLineAmount(amountMinor);
+}
+
+/** A priced line's amount, stored with a sent request, at the ten lei every line is shown to: the one call of the line
+ *  formatter, so a surface that lists stored amounts words them as the rows do. */
+export function describeStoredLineAmount(amountMinor: number): string {
   return describeLineAmount(amountMinor);
 }
 

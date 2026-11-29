@@ -213,17 +213,26 @@ describe.each(LOCALES)("the structure of the page in %s", (locale) => {
       await harness.mount({ locale });
     });
 
-    it("is the way back, the camera chips, the open-in-3D link under the picture, the status select and its button, then the note field and its button, in the order they are drawn, after the frame's own controls", () => {
+    it("is the way back, the camera chips, the copy button and the open-in-3D link of the link card under the picture, the cabinet list's expand-all and group buttons, the status select and its button, then the note field and its button, in the order they are drawn, after the frame's own controls", () => {
       const container = harness.container();
       const page = requireIn(container, PAGE);
       const everything = allIn(container, FOCUSABLE);
       const inPage = allIn(page, FOCUSABLE);
+      const listControls = allIn(
+        page,
+        '[data-testid="staff-kitchen-cabinets"] button',
+      );
 
+      expect(listControls.length).toBeGreaterThan(1);
       expect(inPage.map((element) => element.tagName)).toEqual([
         "A",
         "BUTTON",
         "BUTTON",
         "BUTTON",
+        "BUTTON",
+        "A",
+        ...listControls.map(() => "BUTTON"),
+        "A",
         "A",
         "SELECT",
         "BUTTON",
@@ -234,7 +243,18 @@ describe.each(LOCALES)("the structure of the page in %s", (locale) => {
         CATALOGUES[locale].staffShell.navKitchens,
       );
       expect(inPage[4]?.textContent).toBe(
+        CATALOGUES[locale].staffKitchen.linkCopy,
+      );
+      expect(inPage[5]?.textContent).toBe(
         CATALOGUES[locale].staffKitchen.open3d,
+      );
+      expect(inPage.slice(6, 6 + listControls.length)).toEqual(listControls);
+      const afterList = 6 + listControls.length;
+      expect(inPage[afterList]?.getAttribute("href")).toBe(
+        "mailto:ana.popescu@mail.md",
+      );
+      expect(inPage[afterList + 1]?.getAttribute("href")).toBe(
+        "tel:+37378900555",
       );
       const [firstControl] = inPage;
       if (firstControl === undefined) throw new Error("no control in the page");

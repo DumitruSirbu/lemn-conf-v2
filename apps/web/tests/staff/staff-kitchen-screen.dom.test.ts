@@ -198,7 +198,7 @@ const FEWER_BODIES_DESIGN: unknown = {
 function factOf(key: string): string {
   return requireIn(
     container(),
-    `[data-testid="staff-kitchen-summary"] [data-fact="${key}"] dd`,
+    `[data-testid="staff-kitchen-settings"] [data-fact="${key}"] dd`,
   ).textContent;
 }
 
@@ -276,17 +276,18 @@ describe.each(LOCALES)("the kitchen page in %s", (locale) => {
 
     it("heads the summary as the configuration that was sent and says nothing of a current variant", () => {
       expect(
-        requireIn(container(), "#staff-kitchen-summary-title").textContent,
+        requireIn(container(), '[data-testid="staff-kitchen-cabinets"] h2')
+          .textContent,
       ).toBe(words.summaryTitleSent);
       expect(has("staff-kitchen-current-variant")).toBe(false);
     });
 
-    it("tells the request by its reference and its day and minute on the shop's clock, and where its contact is", () => {
+    it("tells where the request's contact is, and prints no reference for it", () => {
       const request = textOf("staff-kitchen-request");
 
       expect(request).toContain(words.requestTitle);
-      expect(request).toContain("LEM-2026-0417, 17.10.2026, 14:08");
       expect(request).toContain(words.requestContactNote);
+      expect(request).not.toContain("LEM-2026-0417");
     });
 
     it("shows a status nobody changed as new, with no last change", () => {
@@ -313,6 +314,56 @@ describe.each(LOCALES)("the kitchen page in %s", (locale) => {
 
     it("says the access is logged", () => {
       expect(page().textContent).toContain(words.accessLogged);
+    });
+
+    it("stands in the DOM in the one order of every width: the picture, the cabinets, the client, the request, the price, the status, the access line, the notes (W6e-2)", () => {
+      const readingOrder = [
+        "staff-kitchen-view",
+        "staff-kitchen-cabinets",
+        "staff-kitchen-profile",
+        "staff-kitchen-request",
+        "staff-kitchen-estimates",
+        "staff-kitchen-status",
+        "staff-kitchen-access-log",
+        "staff-notes",
+      ];
+
+      const elements = readingOrder.map((testId) => ({
+        testId,
+        element: requireIn(container(), `[data-testid="${testId}"]`),
+      }));
+
+      elements.forEach(({ testId, element }, position) => {
+        const next = elements[position + 1];
+        if (next === undefined) return;
+        expect(
+          element.compareDocumentPosition(next.element) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          `${testId} comes before ${next.testId}`,
+        ).toBeTruthy();
+      });
+    });
+
+    it("says what the kitchen is made of in the cabinet list's header, and draws no summary card of its own (W6e-1)", () => {
+      for (const key of [
+        "shape",
+        "walls",
+        "material",
+        "hardware",
+        "finish",
+        "bodies",
+      ]) {
+        expect(
+          container().querySelector(
+            `[data-testid="staff-kitchen-cabinets"] [data-fact="${key}"] dd`,
+          )?.textContent,
+          key,
+        ).toBeTruthy();
+      }
+      expect(has("staff-kitchen-summary")).toBe(false);
+      expect(
+        container().querySelector("#staff-kitchen-summary-title"),
+      ).toBeNull();
     });
 
     it("leads the language links to this kitchen in the other language, not to the list", () => {
@@ -350,6 +401,8 @@ describe.each(LOCALES)("the kitchen page in %s", (locale) => {
       for (const button of allIn(page(), "button")) {
         const isKnown =
           button.closest('[role="group"]') !== null ||
+          button.closest('[data-testid="staff-kitchen-link"]') !== null ||
+          button.closest('[data-testid="staff-kitchen-cabinets"]') !== null ||
           button.closest('[data-testid="staff-status-control"]') !== null ||
           button.closest('[data-testid="staff-notes"]') !== null;
         expect(isKnown, button.outerHTML.slice(0, 80)).toBe(true);
@@ -438,7 +491,8 @@ describe.each(LOCALES)("the kitchen page in %s", (locale) => {
     it("shows the current document and says it is the current variant", () => {
       expect(textOf("staff-kitchen-current-variant")).toBe(words.viewCurrent);
       expect(
-        requireIn(container(), "#staff-kitchen-summary-title").textContent,
+        requireIn(container(), '[data-testid="staff-kitchen-cabinets"] h2')
+          .textContent,
       ).toBe(words.summaryTitleCurrent);
       expect(canvases.viewOnlyMounts).toBeGreaterThan(0);
     });
@@ -454,7 +508,9 @@ describe.each(LOCALES)("the kitchen page in %s", (locale) => {
 
       await mount(locale);
 
-      expect(textOf("staff-kitchen-summary")).toContain(words.summaryTitleSent);
+      expect(textOf("staff-kitchen-cabinets")).toContain(
+        words.summaryTitleSent,
+      );
       expect(factOf("bodies")).toBe(String(FEWER_BODIES));
       expect(has("staff-kitchen-current-variant")).toBe(false);
     });
@@ -469,7 +525,7 @@ describe.each(LOCALES)("the kitchen page in %s", (locale) => {
       await mount(locale);
 
       expect(factOf("bodies")).toBe(String(FEWER_BODIES));
-      expect(textOf("staff-kitchen-summary")).toContain(
+      expect(textOf("staff-kitchen-cabinets")).toContain(
         words.summaryTitleCurrent,
       );
     });
@@ -576,14 +632,14 @@ describe.each(LOCALES)("the kitchen page in %s", (locale) => {
       expect(notice).toContain(words.cannotShowTitle);
       expect(notice).toContain(words.cannotShowBody);
       expect(has("staff-kitchen-view")).toBe(false);
-      expect(has("staff-kitchen-summary")).toBe(false);
+      expect(has("staff-kitchen-settings")).toBe(false);
       expect(canvases.viewOnlyMounts).toBe(0);
     });
 
     it("keeps the client, the request and the status, and names the kitchen as it was named", () => {
       expect(requireIn(page(), "h1").textContent).toBe("Casa din Orhei");
       expect(textOf("staff-kitchen-profile")).toContain("ana.popescu@mail.md");
-      expect(textOf("staff-kitchen-request")).toContain("LEM-2026-0417");
+      expect(textOf("staff-kitchen-request")).toContain(words.requestTitle);
       expect(textOf("staff-kitchen-status")).toContain(lists.statusOfferSent);
     });
   });
@@ -818,6 +874,7 @@ describe("what a client or a colleague typed", () => {
       email: `${MARKUP}@mail.md`,
       name: `Ana ${MARKUP}`,
       phone: `tel:${MARKUP}`,
+      address: `Strada ${MARKUP}`,
     },
     request: { reference: `LEM-${MARKUP}`, sentAt: "2026-10-17T11:08:00.000Z" },
     status: wireChangedStatus("contacted", {
@@ -861,7 +918,7 @@ describe("a right-to-left override left open in a draft's sender", () => {
     const typed = "\u202Eevil@mail.md";
     kitchenAnswers(() => ({
       body: wireDraftKitchen({
-        client: { email: typed, name: null, phone: null },
+        client: { email: typed, name: null, phone: null, address: null },
       }),
     }));
 

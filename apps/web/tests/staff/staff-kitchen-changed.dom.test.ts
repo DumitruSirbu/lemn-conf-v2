@@ -304,9 +304,9 @@ describe.each(LOCALES)(
 
         const sent = textOf("staff-kitchen-estimate-sent");
         const current = textOf("staff-kitchen-estimate-current");
-        expect(sent).toContain(changes.estimateSent);
+        expect(sent).toContain(changes.estimateAtSendingLabel);
         expect(sent).toMatch(FIGURE_OF_SENT);
-        expect(current).toContain(changes.estimateCurrent);
+        expect(current).toContain(changes.estimateNowLabel);
         expect(current).toMatch(FIGURE_OF_CURRENT);
       });
 
@@ -366,7 +366,7 @@ describe.each(LOCALES)(
         expect(has("staff-kitchen-estimates")).toBe(false);
         expect(
           container().querySelector(
-            '[data-testid="staff-kitchen-summary"] [data-fact="price"]',
+            '[data-testid="staff-kitchen-settings"] [data-fact="price"]',
           ),
         ).not.toBeNull();
       });
@@ -379,10 +379,171 @@ describe.each(LOCALES)(
         expect(has("staff-kitchen-estimates")).toBe(true);
         expect(
           container().querySelector(
-            '[data-testid="staff-kitchen-summary"] [data-fact="price"]',
+            '[data-testid="staff-kitchen-settings"] [data-fact="price"]',
           ),
         ).toBeNull();
       });
+    });
+
+    describe("the price card says when the price now differs (ADR 0185 decision 5)", () => {
+      const OWNERS_SENT = 5_612_000;
+      const OWNERS_CURRENT = 5_683_000;
+
+      function priced(sentMinor: number, currentMinor: number) {
+        return {
+          sentEstimate: { totalMinor: sentMinor, currency: "MDL" },
+          currentEstimate: { totalMinor: currentMinor, currency: "MDL" },
+        };
+      }
+
+      function differenceSentence(signedAmount: string): string {
+        return sayOfChanges("estimateDifference", {
+          amount: `${signedAmount} MDL`,
+        });
+      }
+
+      it("reads the owner's case as different: both figures print 57 000, the card says it differs by +710", async () => {
+        answers(changedKitchen(priced(OWNERS_SENT, OWNERS_CURRENT)));
+
+        await mount(locale);
+
+        expect(textOf("staff-kitchen-estimate-sent")).toMatch(/57.000 MDL/u);
+        expect(textOf("staff-kitchen-estimate-current")).toMatch(/57.000 MDL/u);
+        const card = textOf("staff-kitchen-estimates");
+        expect(card).toContain(changes.estimateDiffers);
+        expect(textOf("staff-kitchen-estimate-difference")).toBe(
+          differenceSentence("+710"),
+        );
+        expect(card).not.toContain(changes.estimateNoteSame);
+        expect(has("staff-kitchen-estimate-same")).toBe(false);
+      });
+
+      it("keeps the figure and the difference in separate elements, so their text never runs together", async () => {
+        answers(changedKitchen(priced(OWNERS_SENT, OWNERS_CURRENT)));
+
+        await mount(locale);
+
+        const row = requireIn(
+          container(),
+          '[data-testid="staff-kitchen-estimate-current"] dd',
+        );
+        const figure = requireIn(row, "[data-figure]");
+        expect(figure.textContent).toMatch(/^[^\d]*57.000 MDL$/u);
+        expect(
+          figure.contains(
+            requireIn(row, '[data-testid="staff-kitchen-estimate-difference"]'),
+          ),
+        ).toBe(false);
+        expect(row.children).toHaveLength(2);
+      });
+
+      it("writes the sign of a price that fell as a minus in text", async () => {
+        answers(changedKitchen(priced(OWNERS_CURRENT, OWNERS_SENT)));
+
+        await mount(locale);
+
+        expect(textOf("staff-kitchen-estimate-difference")).toBe(
+          differenceSentence("\u2212710"),
+        );
+      });
+
+      it("shows the smallest difference, one bani, as ten lei and never as nothing", async () => {
+        answers(changedKitchen(priced(OWNERS_SENT, OWNERS_SENT + 1)));
+
+        await mount(locale);
+
+        expect(textOf("staff-kitchen-estimate-difference")).toBe(
+          differenceSentence("+10"),
+        );
+      });
+
+      it("collapses equal exact totals to one line that says the price did not change, with no marker", async () => {
+        answers(changedKitchen(priced(OWNERS_SENT, OWNERS_SENT)));
+
+        await mount(locale);
+
+        const card = textOf("staff-kitchen-estimates");
+        expect(textOf("staff-kitchen-estimate-same")).toContain(
+          changes.estimateSameLabel,
+        );
+        expect(textOf("staff-kitchen-estimate-same")).toMatch(/57.000 MDL/u);
+        expect(card).toContain(changes.estimateNoteSame);
+        expect(card).not.toContain(changes.estimateDiffers);
+        expect(has("staff-kitchen-estimate-sent")).toBe(false);
+        expect(has("staff-kitchen-estimate-difference")).toBe(false);
+      });
+
+      it.each([
+        [
+          "the client changed the kitchen",
+          {},
+          changes.estimateNoteClientChanged,
+        ],
+        [
+          "the copies are the same kitchen",
+          { kitchen: { asSent: WIRE_DESIGN } },
+          changes.estimateNoteUnchanged,
+        ],
+        [
+          "the sent copy cannot be read",
+          { kitchen: { asSent: null } },
+          changes.estimateNoteUnknown,
+        ],
+      ])(
+        "names only what is known when %s",
+        async (_situation, members, sentence) => {
+          answers(
+            changedKitchen({
+              ...priced(OWNERS_SENT, OWNERS_CURRENT),
+              ...members,
+            }),
+          );
+
+          await mount(locale);
+
+          const notes = [
+            changes.estimateNoteClientChanged,
+            changes.estimateNoteUnchanged,
+            changes.estimateNoteUnknown,
+          ];
+          const note = textOf("staff-kitchen-estimate-note");
+          expect(note).toBe(sentence);
+          expect(notes.filter((other) => other === note)).toHaveLength(1);
+        },
+      );
+
+      it.each([
+        ["the sent total is missing", { sentEstimate: null }],
+        [
+          "the current estimate is refused",
+          { currentEstimate: { refused: "UNKNOWN_BODY" } },
+        ],
+        ["the current estimate is empty", { currentEstimate: { empty: true } }],
+      ])(
+        "computes no difference and keeps its own sentences when %s",
+        async (_situation, members) => {
+          answers(
+            changedKitchen({
+              ...priced(OWNERS_SENT, OWNERS_CURRENT),
+              ...members,
+            }),
+          );
+
+          await mount(locale);
+
+          const card = textOf("staff-kitchen-estimates");
+          expect(card).not.toContain(changes.estimateDiffers);
+          expect(card).not.toContain(changes.estimateNoteSame);
+          expect(has("staff-kitchen-estimate-difference")).toBe(false);
+          expect(has("staff-kitchen-estimate-note")).toBe(false);
+          expect(textOf("staff-kitchen-estimate-sent")).toContain(
+            changes.estimateSent,
+          );
+          expect(textOf("staff-kitchen-estimate-current")).toContain(
+            changes.estimateCurrent,
+          );
+        },
+      );
     });
 
     describe("the version switch", () => {
@@ -398,7 +559,7 @@ describe.each(LOCALES)(
         expect(textOf("staff-kitchen-versions")).toContain(
           changes.versionLabel,
         );
-        expect(textOf("staff-kitchen-summary")).toContain(
+        expect(textOf("staff-kitchen-cabinets")).toContain(
           kitchen.summaryTitleCurrent,
         );
         expect(textOf("staff-kitchen-versions")).toContain(
@@ -413,7 +574,7 @@ describe.each(LOCALES)(
 
         const [sent] = versionChoices();
         expect(sent?.checked).toBe(true);
-        expect(textOf("staff-kitchen-summary")).toContain(
+        expect(textOf("staff-kitchen-cabinets")).toContain(
           kitchen.summaryTitleSent,
         );
       });
@@ -433,22 +594,32 @@ describe.each(LOCALES)(
         await settle();
 
         expect(sent?.checked).toBe(true);
-        expect(textOf("staff-kitchen-summary")).toContain(
+        expect(textOf("staff-kitchen-cabinets")).toContain(
           kitchen.summaryTitleSent,
         );
         expect(canvases.viewOnlyMounts).toBeGreaterThan(mountsBefore);
         expect(has("staff-kitchen-current-variant")).toBe(false);
       });
 
-      it("marks the bodies only the current copy holds as new, and the rest as the same, whichever copy is shown", async () => {
+      it("marks the bodies only the current copy holds as new after sending on the current copy, and lists only the bodies of the copy as sent on that one", async () => {
         answers(changedKitchen());
         await mount(locale);
-        const expected = [
-          ...Array.from({ length: FEWER_BODIES }, () => "same"),
-          ...Array.from({ length: BODIES_ADDED }, () => "added"),
-        ];
 
-        expect([...cabinetChanges()].sort()).toEqual([...expected].sort());
+        expect([...cabinetChanges()].sort()).toEqual(
+          [
+            ...Array.from({ length: FEWER_BODIES }, () => "same"),
+            ...Array.from({ length: BODIES_ADDED }, () => "added"),
+          ].sort(),
+        );
+        expect(textOf("staff-kitchen-cabinets")).toContain(
+          changes.highlightNote,
+        );
+        expect(textOf("staff-kitchen-cabinets")).toContain(
+          changes.rowNewAfterSending,
+        );
+        expect(
+          allIn(container(), '[data-testid="staff-kitchen-cabinet-amount"]'),
+        ).toHaveLength(FEWER_BODIES + BODIES_ADDED);
         click(
           requireIn(
             container(),
@@ -457,11 +628,15 @@ describe.each(LOCALES)(
         );
         await settle();
 
-        expect([...cabinetChanges()].sort()).toEqual([...expected].sort());
-        expect(textOf("staff-kitchen-cabinets")).toContain(
-          changes.highlightNote,
+        expect(cabinetChanges()).toEqual(
+          Array.from({ length: FEWER_BODIES }, () => "same"),
         );
-        expect(textOf("staff-kitchen-cabinets")).toContain(changes.rowAdded);
+        expect(textOf("staff-kitchen-cabinets")).not.toContain(
+          changes.rowNewAfterSending,
+        );
+        expect(
+          allIn(container(), '[data-testid="staff-kitchen-cabinet-amount"]'),
+        ).toHaveLength(0);
       });
 
       it("marks a body the client took out as removed", async () => {
@@ -479,13 +654,19 @@ describe.each(LOCALES)(
         expect(textOf("staff-kitchen-cabinets")).toContain(changes.rowRemoved);
       });
 
-      it("draws no switch when the two copies are the same kitchen", async () => {
+      it("draws no switch when the two copies are the same kitchen, and still lists every body of the one copy, unmarked", async () => {
         answers(changedKitchen({ kitchen: { asSent: WIRE_DESIGN } }));
 
         await mount(locale);
 
         expect(has("staff-kitchen-versions")).toBe(false);
-        expect(has("staff-kitchen-cabinets")).toBe(false);
+        expect(has("staff-kitchen-cabinets")).toBe(true);
+        expect(cabinetChanges()).toEqual(
+          Array.from({ length: FEWER_BODIES + BODIES_ADDED }, () => "same"),
+        );
+        expect(textOf("staff-kitchen-cabinets")).not.toContain(
+          changes.highlightNote,
+        );
       });
 
       it("marks a setting that differs between the copies, and says what the sent copy had only beside the current one", async () => {
@@ -503,7 +684,7 @@ describe.each(LOCALES)(
         const differing = () =>
           allIn(
             container(),
-            '[data-testid="staff-kitchen-summary"] [data-differs]',
+            '[data-testid="staff-kitchen-settings"] [data-differs]',
           );
 
         expect(differing().map((fact) => fact.dataset.fact)).toEqual(["walls"]);
@@ -538,12 +719,12 @@ describe.each(LOCALES)(
         expect(
           allIn(
             container(),
-            '[data-testid="staff-kitchen-summary"] [data-differs]',
+            '[data-testid="staff-kitchen-settings"] [data-differs]',
           ),
         ).toHaveLength(0);
       });
 
-      it("says the cabinet list cannot be shown, and keeps the rest, when a body of the current copy is one no catalogue holds", async () => {
+      describe("a body of the current copy that no catalogue holds, with the copy as sent on screen", () => {
         const unknownBody = {
           ...(WIRE_DESIGN as { placements: { body: object }[] }),
           placements: (
@@ -560,20 +741,24 @@ describe.each(LOCALES)(
               : placement,
           ),
         };
-        answers(
-          changedKitchen({
-            changedAfterSeen: false,
-            kitchen: { design: unknownBody },
-          }),
-        );
 
-        await mount(locale);
+        it("lists the copy as sent alone, with no mark, when that is the one on screen", async () => {
+          answers(
+            changedKitchen({
+              changedAfterSeen: false,
+              kitchen: { design: unknownBody },
+            }),
+          );
 
-        expect(textOf("staff-kitchen-cabinets")).toBe(
-          changes.cabinetsUnavailable,
-        );
-        expect(has("staff-kitchen-versions")).toBe(true);
-        expect(has("staff-kitchen-estimates")).toBe(true);
+          await mount(locale);
+
+          expect(cabinetChanges()).toEqual(
+            Array.from({ length: FEWER_BODIES + BODIES_ADDED }, () => "same"),
+          );
+          expect(textOf("staff-kitchen-cabinets")).not.toContain(
+            changes.cabinetsUnavailable,
+          );
+        });
       });
 
       it("draws no switch when the copy as sent cannot be read", async () => {

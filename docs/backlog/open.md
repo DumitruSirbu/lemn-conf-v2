@@ -3373,7 +3373,7 @@ Applies to a material, a hardware class and an accessory. **Ruled:** deleting st
 
 **Ruling** ([ADR 0062 fifth Amendment](../decisions/0062-a-manufacturer-price-dashboard-comes-after-m8-and-shapes-seams-now.md)); it reverses the fourth Amendment's lock, which is kept below, struck through. Owner: "the most important part of the tool, the creating of the lead, the connection with the manufacturer and the starting on the project, will be achieved… This is 100% the goal of the tool, not keeping it always up to date… At the moment when the client sends his details, it's already a win."
 
-1. **No lock, no "create a copy".** ADR 0165's done-page link that opens the design for editing stays as it is; ADR 0165 lines 41-52 and `docs/OWNER_FIXES.md` Q-F3-9 no longer conflict.
+1. **No lock, no "create a copy".** ADR 0165's done-page link that opens the design for editing stays as it is; ADR 0165 lines 41-52 and `docs/archive/OWNER_FIXES.md` Q-F3-9 no longer conflict.
 2. A sent kitchen shows the current price (ADR 0072 Amendment) and gets the mandatory-replacement sheet (ADR 0062 third Amendment).
 3. Soft, non-blocking note: „Ai trimis deja această bucătărie. Modificările se văd și la noi, dar spune-ne la telefon dacă e ceva important.”
 4. **Changed after sending** = `designs.revision` > the submission's `design_revision` (coordinator, source-verified: `0004_add_design_revision.sql` increments per save; `0008_create_contact_submissions.sql` stores snapshots and `design_revision`; no history of earlier versions). New per-submission **seen revision**, recorded when an operator or administrator opens the kitchen in "Bucătării clienți". Revision > seen revision: badge „Modificată după ce ai văzut-o" and a counter in the dashboard menu (always on). The kitchen page shows "Trimisă" and "Actuală" side by side.
@@ -3391,7 +3391,7 @@ Applies to a material, a hardware class and an accessory. **Ruled:** deleting st
 
 ~~**Open (inference, not ruled):** (1) the price a locked kitchen shows; recommended: no estimate, just "Prețul final îl primești de la producător". (2) The mandatory-replacement sheet on a locked kitchen; recommended: no sheet, the item shows as unavailable with "Creează o copie" to choose a replacement there. (3) Who can review: an operator or an administrator; roles are outside the dashboard's scope. (4) The review status (sent, reviewed, maybe "in production") does not exist; new work for the "Bucătării clienți" area.~~ (3) carried over; (4) ruled above.
 
-~~**Conflicting text, not edited:** ADR 0165 lines 41-42, 48-52 (done-page link opens for editing in the same browser); `docs/OWNER_FIXES.md` lines 373-377 (Q-F3-9).~~ No longer conflicts. Links 285, 277. **Owner:** architect.
+~~**Conflicting text, not edited:** ADR 0165 lines 41-42, 48-52 (done-page link opens for editing in the same browser); `docs/archive/OWNER_FIXES.md` lines 373-377 (Q-F3-9).~~ No longer conflicts. Links 285, 277. **Owner:** architect.
 
 ## 287. The staff path guard may compare undecoded path segments, so an encoded staff URL could miss its headers — RECORDED 2026-10-26 (COORDINATOR-RELAYED FROM THE M10 U1 REVIEW); LOW; UNCONFIRMED; PREDATES M10
 
@@ -3519,3 +3519,42 @@ consumer, if practical. **Owner:** unassigned.
 including client-deleted and hidden ones, or delete `design_thumbnails` rows explicitly. Migration `0030`'s foreign key is
 `on delete cascade` from `designs (id)`, so a hard delete removes the row. Its test must assert that **no thumbnail row
 remains** for the account. **Owner:** the account-erasure wave (not scheduled).
+
+
+## 312. Replacing a generated fridge with a tower or pantry is refused while a cabinet hangs over it — RECORDED 2026-11-15 (M12 W2; ADR 0183 Amendment A)
+
+**Observed (coordinator ruling, relayed; not re-run by the scribe).** Generation now hangs a wall cabinet over a freestanding fridge. While it hangs there, swapping that fridge for a tower or a pantry is refused. Accepted as known behaviour in M12, not built. **To do:** decide whether the swap should remove or re-plan the cabinet. **Owner:** unassigned.
+
+## 313. The e2e specs edited in M12 were not run — RECORDED 2026-11-15 (M12 close)
+
+**Observed (coordinator's relay).** Specs were edited during M12 and not run in this milestone. `pnpm ci:local` includes the e2e gate; its result is not known at writing. **To do:** read the `ci:local` result; if e2e did not run or failed, run the edited specs. **Owner:** the M12 close.
+
+## 314. The `qa-u3b` domain property flaked under parallel load — RECORDED 2026-11-15 (M12)
+
+**Observed (coordinator's relay).** The property failed once under parallel load and passed when run alone. Cause not diagnosed. **Cost of deciding:** re-run it under load with a recorded seed. **Owner:** unassigned.
+
+## 315. A test-only `Column` factory — RECORDED 2026-11-15 (M12 W3a clean-code review R1.4)
+
+**Observed (relayed from the review).** Tests build `Column` values by hand; a test-only factory would keep them in step with W3a's new field. **Owner:** unassigned; low.
+
+## 316. About 25 design rows sit on the shared PREVIEW database from M12's visual run — RECORDED 2026-11-15 (M12)
+
+**Observed (coordinator's relay).** A visual run created them through the normal save route. The scribe deleted nothing (add-only rule, `best-practices/environments-and-resources.md`). **Owner:** the owner may clean them up.
+
+## 317. `generateKitchen` throws for U rooms at a 2000 mm ceiling at `HEAD` — RECORDED 2026-11-15 (M12 plan §10)
+
+**Observed (architect's measurement, 2026-11-14, plan §10).** 25 of 25 U rooms on the architect's grid throw *"a U's hob has no hood over it"*. Pre-existing, outside M12. **Owner:** unassigned.
+
+## 318. The 390 px camera presets do not frame the fridge column in generated L and linear rooms — RECORDED 2026-11-15 (M12 visual run); OBSERVATION
+
+**Observed (coordinator's relay).** Related to entry 16 (no camera preset frames a wall run's end at the mobile viewport). Not investigated. **Owner:** unassigned.
+
+## 319. `UnknownBodyError` on a current copy with an unknown build id — RECORDED 2026-11-15 (M12); PRE-EXISTING
+
+**Observed (coordinator's relay; not re-read by the scribe).** Found during M12; not caused by it. **Owner:** unassigned.
+
+## 320. Two sessions share one test database: a parallel branch's migration and concurrent schema rebuilds break the other branch's gate — RECORDED 2026-11-15 (M12 `ci:local`)
+
+**Observed (coordinator's relay of the `pnpm ci:local` run on M12; the scribe ran nothing).** The shared test database (`.env.test.local`) had migration 0031 (`presets.sort_position`, from the parallel M13 branch `claude/presets-admin-panel-54e212`, commit `f022213f`) applied, so M12's migration guard refused (44 live persistence tests). The `designs` table also lacked `write_token_hash`, likely the M13 session's tests rebuilding the schema concurrently. Result: 52 persistence live tests and 621 of 1385 e2e tests failed; format, lint, typecheck and the domain suite passed. Not caused by M12 code. Related: entry 69 (two gate runs against one test database corrupt its migration ledger).
+
+**Wanted.** Give each active branch its own test database, or serialise the gates. **Owner:** owner.

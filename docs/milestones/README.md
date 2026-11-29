@@ -23,7 +23,8 @@ it open. Deviating is a decision to record in `../decisions/`.
 | [8U](8U-merge-adjacent-empty-spaces.md) | Merge adjacent empty spaces (an M8 sub-wave plan). | Built and reviewed; S5 not built; plan not archived |
 | [M8C](M8C-generation-fill-and-preset-authoring.md) | Generation fills every free wall-run end; the owner saves, lists and uses presets. Mobile-gated (P4, P8). | Waves F0 to P9 committed (2026-10-18); not closed: owner obligations open (plan banner) |
 | [M8B](M8B-customer-profiles.md) | Customer profiles: e-mail and password, a dashboard, claiming anonymous designs. Mobile-gated. | Planned; no wave dispatched |
-| [M11](M11-owner-feedback-2026-11-07.md) | Owner feedback of 2026-11-07: account icon on My kitchens, share-sheet row, card thumbnails, contact prefill, staff open-in-3D. | In progress (2026-11-13); W0 and W1 committed, W2-W5 not started |
+| [M11](M11-owner-feedback-2026-11-07.md) | Owner feedback of 2026-11-07: account icon on My kitchens, share-sheet row, card thumbnails, contact prefill, staff open-in-3D. | Merged as PR #17 (per the M12 plan header); not archived; W4a-W5 state not recorded in STATUS, confirm before archiving |
+| [M12](M12-owner-feedback-2026-11-14.md) | Owner feedback of 2026-11-14: corner handles, the cabinet over the fridge, the account menu, staff availability, the staff kitchen page. | In progress (2026-11-15); W0-W6f committed, audit and `ci:local` results not known, not pushed |
 | [M13](M13-staff-presets-screen.md) | Staff "Presete" screen (S5, v4 mockup): order, hide/show, preview, edit in 3D in place, delete; Step 1 follows the administrator's order; staff exempt from customer limits (ADR 0187). | Planned 2026-11-14, revised 2026-11-15; ADRs 0186–0187 Accepted (security re-check holds, F1–F10 applied); W0 checks done; W1a and W7a dispatchable; open: owner O-11 (blocks W6a only) |
 | [M9](M9-delivery-preparation.md) | Delivery preparation: hosting, providers, the launch gate. Inherits M8's waves 8R, 8S. | Proposed stub; no plan, no waves |
 | [8q-s0-measurements](8q-s0-measurements.md) | Measurement record for the 8Q wave. | No status in STATUS; 8Q2 is done |
@@ -59,7 +60,7 @@ that is a development fixture and must never be shown to a customer as a chosen 
 - **M7B before M8.** M8's review groups wall, band, order; a third wall (U-shaped rooms) reaches the stored
   document, so M8 first would rework it.
 - **M8C before M8B**, by owner ruling (fixes first, then the preset milestone, then login / register /
-  dashboard; `../OWNER_FIXES.md`). M8 is not done and M8C does not close M8's open items. Accounts, roles
+  dashboard; `../archive/OWNER_FIXES.md`). M8 is not done and M8C does not close M8's open items. Accounts, roles
   and the dashboard stay M8B's.
 - **M8B after M8, before launch.** Split from M8 so a pull request is a reviewable unit; nothing ships before
   every milestone is done, so the split costs no release.

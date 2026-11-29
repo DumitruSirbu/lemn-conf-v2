@@ -1694,6 +1694,14 @@ export function resolveStaffKitchenCopy(translate: ContentTranslator) {
   return {
     title: translate("staffKitchen.title"),
     open3d: translate("staffKitchen.open3d"),
+    link: {
+      title: translate("staffKitchen.linkTitle"),
+      badge: translate("staffKitchen.linkBadge"),
+      copy: translate("staffKitchen.linkCopy"),
+      copied: translate("staffKitchen.linkCopied"),
+      copyRefused: translate("staffKitchen.linkCopyRefused"),
+      note: translate("staffKitchen.linkNote"),
+    },
     loading: translate("staffKitchen.loading"),
     loadingSub: translate("staffKitchen.loadingSub"),
     view: {
@@ -1734,8 +1742,6 @@ export function resolveStaffKitchenCopy(translate: ContentTranslator) {
     draftNoStatus: translate("staffKitchen.draftNoStatus"),
     request: {
       title: translate("staffKitchen.requestTitle"),
-      line: (details: { reference: string; date: string }) =>
-        translate("staffKitchen.requestLine", details),
       contactNote: translate("staffKitchen.requestContactNote"),
     },
     profile: {
@@ -1744,6 +1750,13 @@ export function resolveStaffKitchenCopy(translate: ContentTranslator) {
       email: translate("staffKitchen.profileEmail"),
       name: translate("staffKitchen.profileName"),
       phone: translate("staffKitchen.profilePhone"),
+      address: translate("staffKitchen.profileAddress"),
+      call: translate("staffKitchen.profileCall"),
+      callLabel: (number: string) =>
+        translate("staffKitchen.profileCallTo", { number }),
+      write: translate("staffKitchen.profileWrite"),
+      writeLabel: (email: string) =>
+        translate("staffKitchen.profileWriteTo", { email }),
     },
     accessLogged: translate("staffKitchen.accessLogged"),
     notFound: {
@@ -1816,12 +1829,12 @@ export function resolveStaffChangesCopy(translate: ContentTranslator) {
         translate("staffChanges.versionCurrent", { when }),
     },
     cabinets: {
-      tableLabel: translate("staffChanges.tableLabel"),
-      columnBody: translate("staffChanges.columnBody"),
-      columnSize: translate("staffChanges.columnSize"),
-      size: (size: string) => translate("staffChanges.sizeValue", { size }),
       differs: translate("staffChanges.rowDiffers"),
-      added: translate("staffChanges.rowAdded"),
+      newAfterSending: translate("staffChanges.rowNewAfterSending"),
+      expandAll: translate("staffChanges.cabinetsExpandAll"),
+      collapseAll: translate("staffChanges.cabinetsCollapseAll"),
+      groupCount: (count: number) =>
+        translate("staffChanges.cabinetGroupCount", { count }),
       removed: translate("staffChanges.rowRemoved"),
       wasInSent: (value: string) =>
         translate("staffChanges.rowWasInSent", { value }),
@@ -1831,6 +1844,18 @@ export function resolveStaffChangesCopy(translate: ContentTranslator) {
     estimate: {
       sent: translate("staffChanges.estimateSent"),
       current: translate("staffChanges.estimateCurrent"),
+      sameLabel: translate("staffChanges.estimateSameLabel"),
+      atSendingLabel: translate("staffChanges.estimateAtSendingLabel"),
+      nowLabel: translate("staffChanges.estimateNowLabel"),
+      differs: translate("staffChanges.estimateDiffers"),
+      difference: (amount: string) =>
+        translate("staffChanges.estimateDifference", { amount }),
+      notes: {
+        same: translate("staffChanges.estimateNoteSame"),
+        changed: translate("staffChanges.estimateNoteClientChanged"),
+        unchanged: translate("staffChanges.estimateNoteUnchanged"),
+        unknown: translate("staffChanges.estimateNoteUnknown"),
+      },
       sentMissing: translate("staffChanges.estimateSentMissing"),
       empty: translate("staffChanges.estimateEmpty"),
       refusals: resolveEstimateRefusals(translate),

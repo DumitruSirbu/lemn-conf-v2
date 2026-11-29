@@ -112,6 +112,8 @@ export {
   columnBuildDepthM,
   columnBuildDepthMm,
   declaresALiftedColumnDepth,
+  declaresTheDeepestCabinetDepth,
+  deepestDeclaredCabinetDepthMm,
   depthFollowsSetting,
   FOLLOWS_CABINET_DEPTH,
   FOLLOWS_CABINET_DEPTH_ON_WALL_MAP,
@@ -124,6 +126,11 @@ export {
   type CabinetDepthRuleQuery,
   type ColumnBuildDepthQuery,
 } from "./cabinet-depth-rule.js";
+export {
+  A_WALL_BODY_IS_OWED_AND_BUILT_DEEP_OVER_IT,
+  isAWallBodyOwedOver,
+  type WallBodyOverIt,
+} from "./wall-body-over-it.js";
 export {
   bodyFinishRuleOf,
   choosesItsOwnColour,

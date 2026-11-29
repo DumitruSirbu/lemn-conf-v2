@@ -96,9 +96,16 @@ figure already read `60.000`, and the application's grouping is not decided by t
   of the A9 frames draws the account control: they set no `hdr` (`:180-191`), so they take the default `'std'` header
   (`:307`), which draws the back mark, the wordmark and the language chip (`:48`, `:52`); the "Contul meu" icon is drawn
   only for `hdr==='ed-in'`, the editor's header (`:51`, `:313`). The owner ruled that the kitchens page shows the same
-  account control as the configurator's header anyway (owner feedback item 1, `docs/OWNER_FEEDBACK.md`), so the A9
+  account control as the configurator's header anyway (owner feedback item 1, `docs/archive/OWNER_FEEDBACK-2026-11-07.md`), so the A9
   frames are **departed from on that point** and nothing else. Plan: [`M11-owner-feedback-2026-11-07.md`](../milestones/M11-owner-feedback-2026-11-07.md),
   wave W1a. An ADR 0104 amendment recording the departure is owed (the plan's §9). The mockup file is not edited.
+- **Dated note 2026-11-15 (M12; relayed by the coordinator and the M12 plan; the scribe rendered nothing and ran no checksum).**
+  The v3 mockups (`Bucatarii clienti.dc.html`, new; also the toolbar for item 6) were copied into `docs/design/mockups/`
+  in M12's W0 commit `348a157f`. The build **departs** from them in these places (record: ADR 0104 Amendment I): the staff
+  menu entry is last, not first (frame `STAFF` of Lot 2); availability is a status plus a button, not D4B's track switch;
+  the staff contact block comes from the account profile, not the request; one reading order at every width, not the
+  mockup's phone order (WCAG 2.4.3). The v3 staff-nav grouping and `Personal.dc.html`, `Traduceri.dc.html` are not built.
+  Mockup files are not edited.
 
 - **Dated note 2026-11-14, the staff presets screen (S5), owner's v4 export of 14.11.2026 [architect; run: `cp`, `cmp`
   exit 0, `shasum -a 256`].** `Presete administrare.dc.html` (86,368 B, sha256

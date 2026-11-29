@@ -158,8 +158,24 @@ function notesOf(load: NoteLoad): unknown[] {
 function clientOf(client: Clients): unknown {
   if (client === "none") return null;
   return client === "full"
-    ? { email: "ana.popescu@mail.md", name: "Ana Popescu", phone: "078900555" }
-    : { email: "bare@mail.md", name: null, phone: null };
+    ? {
+        email: "ana.popescu@mail.md",
+        name: "Ana Popescu",
+        phone: "078900555",
+        address: "Strada Florilor 4",
+      }
+    : { email: "bare@mail.md", name: null, phone: null, address: null };
+}
+
+const OTHER_THAN_OPEN_3D_AND_CONTACT_ACTIONS =
+  "a:not([data-testid='staff-kitchen-open-3d']):not([data-testid='staff-kitchen-profile-write']):not([data-testid='staff-kitchen-profile-call'])";
+
+/** A client with no phone is offered no call; one with no account is offered neither action. */
+function contactHrefsOf(client: Clients): readonly string[] {
+  if (client === "none") return [];
+  return client === "full"
+    ? ["mailto:ana.popescu@mail.md", "tel:+37378900555"]
+    : ["mailto:bare@mail.md"];
 }
 
 function statusOf(status: Statuses): unknown {
@@ -286,20 +302,22 @@ describe.each(LOCALES)(
       }
     }
 
-    it("draws without a failure, one title, one way back, the caption, no editor, no link to write or to call, and a field only where a staff member can act", async () => {
+    it("draws without a failure, one title, one way back, the caption, no editor, a link to write or to call only for the profile's own e-mail and phone, and a field only where a staff member can act", async () => {
       await drawEach(everyCombination(["none"]), (combination) => {
         const container = harness.container();
         const page = requireIn(container, PAGE);
 
         expect(allIn(container, "h1")).toHaveLength(1);
         expect(
-          allIn(page, "a:not([data-testid='staff-kitchen-open-3d'])"),
+          allIn(page, OTHER_THAN_OPEN_3D_AND_CONTACT_ACTIONS),
         ).toHaveLength(1);
         expect(page.textContent).toContain(words.accessLogged);
         expect(canvases.editorMounts).toBe(0);
         expect(
-          allIn(container, "a[href^='mailto:' i], a[href^='tel:' i]"),
-        ).toHaveLength(0);
+          allIn(container, "a[href^='mailto:' i], a[href^='tel:' i]").map(
+            (anchor) => anchor.getAttribute("href"),
+          ),
+        ).toEqual(contactHrefsOf(combination.client));
         expect(allIn(page, "input")).toHaveLength(
           combination.documents === "both" ? VERSION_CHOICES : 0,
         );
@@ -318,11 +336,13 @@ describe.each(LOCALES)(
         expect(has("staff-kitchen-current-variant")).toBe(isCurrentVariant);
         expect(has("staff-kitchen-view")).toBe(shown !== "none");
         expect(has("staff-kitchen-cannot-show")).toBe(shown === "none");
-        expect(has("staff-kitchen-summary")).toBe(shown !== "none");
+        expect(has("staff-kitchen-settings")).toBe(shown !== "none");
         if (shown === "none") return;
         expect(
-          requireIn(harness.container(), "#staff-kitchen-summary-title")
-            .textContent,
+          requireIn(
+            harness.container(),
+            '[data-testid="staff-kitchen-cabinets"] h2',
+          ).textContent,
         ).toBe(
           shown === "as-sent"
             ? words.summaryTitleSent
@@ -339,25 +359,10 @@ describe.each(LOCALES)(
     });
 
     it("describes, prices and draws the copy it says it shows and not the other one", async () => {
-      const priceOfSmall: string[] = [];
       const priceOfWhole: string[] = [];
       harness.answers(() => ({
         body: wireOf({
-          isSent: true,
-          isHidden: false,
-          client: "full",
-          hasRequest: false,
-          documents: "as-sent-only",
-          status: "none",
-          notes: "none",
-        }),
-      }));
-      await harness.mount({ locale });
-      priceOfSmall.push(summaryPrice(harness.container()));
-      harness.unmount();
-      harness.answers(() => ({
-        body: wireOf({
-          isSent: true,
+          isSent: false,
           isHidden: false,
           client: "full",
           hasRequest: false,
@@ -370,7 +375,6 @@ describe.each(LOCALES)(
       priceOfWhole.push(summaryPrice(harness.container()));
       harness.unmount();
       resetSharedStores();
-      expect(priceOfSmall[0]).not.toBe(priceOfWhole[0]);
 
       await drawEach(everyCombination(["none"]), (combination) => {
         const { shown, bodyCount } = expectationOf(combination);
@@ -380,19 +384,42 @@ describe.each(LOCALES)(
         expect(
           requireIn(container, '[data-fact="bodies"] dd').textContent,
         ).toBe(String(bodyCount));
-        // A request's kitchen states its two estimates in a card of their own, the page's one price surface.
-        if (combination.hasRequest) {
+        // A request's kitchen states its two estimates in a card of their own, the page's one price surface, and a
+        // sent copy is never priced with today's book (W6e-3): only the current copy of a draft is.
+        if (
+          combination.isSent ||
+          combination.hasRequest ||
+          shown === "as-sent"
+        ) {
           expect(allIn(container, '[data-fact="price"]')).toHaveLength(0);
         } else {
-          expect(summaryPrice(container)).toBe(
-            shown === "as-sent" ? priceOfSmall[0] : priceOfWhole[0],
-          );
+          expect(summaryPrice(container)).toBe(priceOfWhole[0]);
         }
         expect(useConfiguratorStore.getState().design.placements).toHaveLength(
           bodyCount ?? -1,
         );
         expect(useConfiguratorStore.getState().canWrite).toBe(false);
         expect(canvases.viewOnlyMounts).toBeGreaterThan(0);
+      });
+    });
+
+    it("states no today-priced figure beside the copy that was sent, outside the estimates' own 'now' (W6e-3)", async () => {
+      await drawEach(everyCombination(["none"]), (combination) => {
+        if (expectationOf(combination).shown !== "as-sent") return;
+        const page = requireIn(harness.container(), PAGE).cloneNode(true);
+        if (!(page instanceof HTMLElement)) throw new Error("no page");
+        for (const estimates of allIn(
+          page,
+          '[data-testid="staff-kitchen-estimates"]',
+        )) {
+          estimates.remove();
+        }
+
+        expect(allIn(page, '[data-fact="price"]')).toHaveLength(0);
+        // "from" is also the first letters of other words, so it is a starting price only when a figure follows it.
+        expect(page.textContent).not.toMatch(
+          new RegExp(`${CATALOGUES[locale].price.startingPrefix}\\s*\\d`, "u"),
+        );
       });
     });
 
@@ -434,19 +461,8 @@ describe.each(LOCALES)(
       await drawEach(everyCombination(["none"]), (combination) => {
         expect(has("staff-kitchen-request")).toBe(combination.hasRequest);
         if (combination.hasRequest) {
-          expect(textOf("staff-kitchen-request")).toContain(
-            say("requestLine", {
-              reference: "LEM-2026-0417",
-              date: new Intl.DateTimeFormat(locale, {
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-                hourCycle: "h23",
-                timeZone: "Europe/Chisinau",
-              }).format(new Date(SENT_AT)),
-            }),
+          expect(textOf("staff-kitchen-request")).not.toContain(
+            "LEM-2026-0417",
           );
           expect(textOf("staff-kitchen-request")).toContain(
             words.requestContactNote,
@@ -526,6 +542,9 @@ describe.each(LOCALES)(
           for (const button of allIn(page, "button")) {
             const isKnown =
               button.closest('[role="group"]') !== null ||
+              button.closest('[data-testid="staff-kitchen-link"]') !== null ||
+              button.closest('[data-testid="staff-kitchen-cabinets"]') !==
+                null ||
               button.closest('[data-testid="staff-status-control"]') !== null ||
               button.closest("form") !== null ||
               button.closest('[data-testid="staff-kitchen-hidden-banner"]') !==

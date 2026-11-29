@@ -213,7 +213,7 @@ its stray designs. Production grants for `0023`-`0029`: owner-run, unverified. P
 5. Owed code change: flip the copy-lock "Drafted, not approved" comments for the OQ-11g/h/i/j leaves (coordinator to hand to a developer).
 6. Backlog 302 (digest recipient) and 306 (hosting migration, crons re-homed) stay open in the backlog.
 
-**2026-11-13 (M11, owner feedback of 2026-11-07: W0 and W1 committed; branch `fix/owner-feedback-2026-11-07`, cut from `main` `12266a02`) [relayed from the coordinator, who ran the commands; the scribe ran nothing].** Plan: [`M11-owner-feedback-2026-11-07.md`](milestones/M11-owner-feedback-2026-11-07.md); owner rulings: the two *Owner rulings, 2026-11-13* sections of [`OWNER_FEEDBACK.md`](OWNER_FEEDBACK.md).
+**2026-11-13 (M11, owner feedback of 2026-11-07: W0 and W1 committed; branch `fix/owner-feedback-2026-11-07`, cut from `main` `12266a02`) [relayed from the coordinator, who ran the commands; the scribe ran nothing].** Plan: [`M11-owner-feedback-2026-11-07.md`](milestones/M11-owner-feedback-2026-11-07.md); owner rulings: the two *Owner rulings, 2026-11-13* sections of [`archive/OWNER_FEEDBACK-2026-11-07.md`](archive/OWNER_FEEDBACK-2026-11-07.md).
 - **W0 (docs) `dfc9db48`:** rulings, M11 plan, ADRs 0179-0181 (**Proposed**), the staff cabinet-list design brief, backlog 308.
 - **W1 `05d1dc74` (waves W1a and W1b):** the profile icon on the My-kitchens header; the share-sheet acts in one row.
 - **W1 QA:** the first run was red (Create and Retry were still bare buttons); fixed, now green.
@@ -222,7 +222,7 @@ its stray designs. Production grants for `0023`-`0029`: owner-run, unverified. P
 - **Next:** a security read of ADRs 0179-0181, then W2 (contact) and W3 (staff open-in-3D), then W4 (thumbnails). W1c (card line alignment) is optional. W5 is the Claude Design round trip, owner-held.
 
 **2026-11-13, later (M11: W2a and W3a committed, plus the ADR acceptance) [relayed from the coordinator, who ran the commands; the scribe ran nothing].**
-- **`c3f504c9` (docs):** ADRs 0179-0181 are **Accepted** after the security read and the owner's third-round rulings ([`OWNER_FEEDBACK.md`](OWNER_FEEDBACK.md)). It also adds ADR 0153 Amendment A. This supersedes "Proposed, owe a security read" in the entry above and in the phase table.
+- **`c3f504c9` (docs):** ADRs 0179-0181 are **Accepted** after the security read and the owner's third-round rulings ([`archive/OWNER_FEEDBACK-2026-11-07.md`](archive/OWNER_FEEDBACK-2026-11-07.md)). It also adds ADR 0153 Amendment A. This supersedes "Proposed, owe a security read" in the entry above and in the phase table.
 - **W2a `99f641e7`:** a confirmed client's stored contact request fills the empty fields of their profile.
   - QA found one low defect: the catch could throw on an exotic thrown value. Fixed.
   - Logic, clean-code and security reviews: no blockers; security found nothing exploitable. The coordinator fixed the privacy notice draft.
@@ -311,6 +311,40 @@ built].**
 - **Re-render:** recorded in `docs/design/README.md`.
 - **W1a and W7a are dispatchable.** O-11 ruled 2026-11-15 (hard delete).
 
+**2026-11-15 (M12, owner feedback of 2026-11-14: waves W0-W6f committed; branch `fix/owner-feedback-2026-11-14`, cut from
+`origin/main` `c48992e8`; HEAD `b48d4684`) [commit list and per-wave gate outcomes relayed by the coordinator ("each wave:
+QA, review, verify; hooks passed on each"); the scribe had no shell, ran nothing and re-read no gate output; the M12 plan
+carries the criteria].** Plan: [`M12-owner-feedback-2026-11-14.md`](milestones/M12-owner-feedback-2026-11-14.md); owner text:
+[`OWNER_FEEDBACK.md`](OWNER_FEEDBACK.md), *Round 2026-11-14*. M11 had merged as PR #17 (`c48992e8` is the base, per the plan header).
+- **Shipped, per item (commit hashes as relayed):**
+  - Items 1, 2 (corner cabinets take the kitchen's handle and have their own selector; ADR 0182): W1 `359812ba`.
+  - Item 3 (a cabinet over the freestanding fridge, 700 mm deep; ADR 0183 and Amendment A): W2 `1b13a4e1` (generation places it),
+    W3a `bd238d46` (700 mm depth at every setting), W3b `563e4351` (seeded `p24` and its 3D build at 700).
+  - Items 4, 6 (staff entry "Panoul de administrare" last in the account menu; status-filter hint): W4 `4e0e49e6`.
+  - Item 5 (availability as a stated status plus "Dezactivează"/"Activează"; ADR 0184): W5 `b0f6c63a`.
+  - Item 7 (staff kitchen page; ADR 0185): W6a `b77142ee` (read-only link card; `LM-` reference removed), W6b `7e7d85ae`
+    (price card shows the sent vs current difference), W6c `483f5356` (every cabinet in an accordion), W6d `c1083ef3` with fix
+    `390c3a6b` (stored sent amounts and the profile address on the detail wire; the fix repaired two price guards W6d left
+    red), W6e `5a4bf11f` (the kitchen's settings head the cabinet list), W6f `b48d4684` (profile contact with "Sună" and "Scrie").
+  - W0 (docs: plan, ADRs 0182-0185 Accepted, v3 mockups): `348a157f`.
+- **Rulings recorded:**
+  - Owner, 2026-11-14 (plan §9): every default stands except **Q7-3**, overturned: the contact block is built from the account
+    profile (no request personal column; ADR 0153 d1 kept) with "Sună"/"Scrie" (ADR 0185 d7; W6d, W6f). Q3-2: no surcharge for a
+    700 mm cabinet in a 600 mm kitchen. Q7-1: the `LM-` reference is removed.
+  - Coordinator, 2026-11-15 (owner told the same day): the cabinet over the fridge is placed wherever `insertBody` succeeds (from a
+    2501 mm ceiling, shortened at 2501-2599; refused 2151-2500; no opening at 2150 or below). This **supersedes the owner's Q3-1
+    default** on a corrected measurement (ADR 0183 Amendment A; plan §4 and §9 carry the correction).
+  - Coordinator, W6e: the cabinet list, request card and the rest follow **one DOM and reading order at every width**, a deliberate
+    departure from the mockup's phone order for WCAG 2.4.3; the starting price is drawn for a draft only.
+  - W6f's phone link: a `tel:` allowlist, after the security review (the plan's W6f-1 criterion).
+  - W5's departure from frame D4B (a status and a button, not a track switch) is ADR 0184 itself.
+- **Not done / result not yet known (do not read these as passed):**
+  - **The M12 test audit is in progress; its result is not known.** The report will be in `test-audits/`.
+  - **`pnpm ci:local` is running; its result is not known.**
+  - Not pushed. No PR yet. The milestone is **not closed** and the plan is **not archived**.
+  - The e2e specs edited in this milestone were **not run** (coordinator's relay).
+  - Owner items and backlog: section 3 below; backlog 312-319 (`backlog/open.md`).
+
 ## 2. Phase table
 
 Read column: **No** = do not open. A row marked **UNCLEAR** would be a contradiction inside the history, left
@@ -339,7 +373,8 @@ for the owner to rule, not guessed; none is open now.
 | M8C Generation fill and preset authoring | Waves F0-P9 committed, not closed | See the 2026-10-18 update in section 1; owner obligations open | Yes, [`M8C-...md`](milestones/M8C-generation-fill-and-preset-authoring.md) | git log (coordinator) + doc-quoted H:6-29 |
 | M8D Preset screens to the v2 mockup | W0 done; W1 in progress (2026-10-18, relayed) | Runs on this branch before its PR and before M8B (owner O-5) | Yes, [`M8D-...md`](milestones/M8D-preset-screens-to-mockup.md) | coordinator's brief (relayed) + doc-quoted plan banner |
 | M10 Manufacturer price dashboard | **Done 2026-11-11, archived** (section 1, *M10 CLOSED* entry; gate figures there). Everything after this sentence in the cell is the earlier history and is superseded. *Earlier:* **In progress** (2026-11-09, rewritten; the 2026-11-04 text was stale). Merged on `m10-price-dashboard`, pushed only up to `a6b23c18`, later commits local (corrected 2026-11-10; per the 2026-11-09 entries in section 1; the R4a/R4b merge state is not restated here): R5b, T4, T5, Q3a-Q3d, Q4, Q5a, Q5b, Q5c, Q5d, the e2e rewrite, R4c1. **Update 2026-11-10: R4c2 merged (`a9a35ce1`) and R4c3 merged and closed (`c9dd3536`); nothing in flight.** **Update 2026-11-10, latest: pushed, local and origin both `99857d26`; the final `ci:local` on this tree was in progress, result unknown.** **Update 2026-11-11: Z1 visual pass and Z2 audit done, `77fadd67` local, origin at `d3cb086b`; the final-tip `ci:local` re-run is pending; NOT archived (section 1, 2026-11-11 entry).** **Remaining:** see section 1, *Push state and Z gate, latest* (live S2/S4/S7 passed on staging; stray designs deleted; privilege test not run on staging; Z2 waits). K2a parked until K2b. **Push:** the ADR 0081 block is lifted by the owner's ruling of 2026-11-10; a green `pnpm ci:local` is still required. Open items: section 1, 2026-11-10 owner rulings | Branch `m10-price-dashboard`; runs in parallel with the open M8 work by owner instruction of 2026-10-26 (ADR 0176). Push state of the 2026-11-04 tip is not re-checked by the scribe | No (`milestones/done/M10-price-dashboard.md`; release notes: [`release-notes/m10-price-dashboard.md`](release-notes/m10-price-dashboard.md)) | coordinator's RUN results quoted in section 1 (relayed; the scribe ran nothing) |
-| M11 Owner feedback of 2026-11-07 | **In progress** (2026-11-13): W0 `dfc9db48`, W1 `05d1dc74`, ADR acceptance `c3f504c9`, W2a `99f641e7`, W3a `0a30f012` committed, not pushed; W2b `ea4b2a96` and W3b `ceacdaed` committed; W4a implemented, uncommitted, review fixes in progress (2026-11-14, push hold in section 1); W4b, W4c, W5 not started | Branch `fix/owner-feedback-2026-11-07`; ADRs 0179-0181 Accepted; `ci:local` not run (section 1, later 2026-11-13 entry) | Yes, [`M11-owner-feedback-2026-11-07.md`](milestones/M11-owner-feedback-2026-11-07.md) | coordinator's report (relayed; the scribe ran nothing) |
+| M11 Owner feedback of 2026-11-07 | **Merged as PR #17** (`c48992e8` is the base of M12's branch; source: the M12 plan header, coordinator-relayed). **Not archived** (the plan is still in `milestones/`). **Scope that shipped is not recorded here:** the last STATUS record (2026-11-14) shows W0-W3b committed and W4a implemented with review fixes landed; **this page holds no record of W4a's commit, or of W4b, W4c or W5 being built**, so none is claimed. *Earlier (2026-11-13/14):* W0 `dfc9db48`, W1 `05d1dc74`, ADR acceptance `c3f504c9`, W2a `99f641e7`, W3a `0a30f012`, W2b `ea4b2a96`, W3b `ceacdaed`; push hold discharged 2026-11-14 (section 1). Open question for the coordinator: confirm W4a-W5 state and whether to archive | Branch `fix/owner-feedback-2026-11-07`; ADRs 0179-0181 Accepted | Only to confirm what shipped, [`M11-owner-feedback-2026-11-07.md`](milestones/M11-owner-feedback-2026-11-07.md) | coordinator's relay (M12 plan header) + STATUS records; the scribe ran nothing |
+| M12 Owner feedback of 2026-11-14 | **Built and pushed; gate owed (test database)** (2026-11-15): W0-W6f plus close-out (`348a157f..09bf9089`) pushed to `origin/main` `09bf9089` directly by the owner (no PR). Test audit done (4 cannot-fail fixed). `pnpm ci:local` failed for the shared test database, not M12 code. e2e unverified. Plan not archived | Branch `fix/owner-feedback-2026-11-14` (work now on main); ADRs 0182-0185 Accepted (0183 with Amendment A); e2e specs edited but never run green | Yes, [`M12-owner-feedback-2026-11-14.md`](milestones/M12-owner-feedback-2026-11-14.md) | coordinator's relay of the commit list; section 1, 2026-11-15 entry (the scribe ran nothing) |
 | M13 Staff "Presete" screen (S5, v4) | **Built and pushed 2026-11-28** (waves W0–W9 merged; branch tip in git). Test audit `docs/test-audits/m13-close-audit.md`; its cannot-fail rows fixed. Migrations 0031–0033 and their grants applied on preview and production 2026-11-28 (owner approved; grants verified by `has_*_privilege`, the `app_designs` privilege test not run). `DELETE` on `presets` granted to `app_designs` on preview and production 2026-11-28. Owner rulings 2026-11-28: ro/ru copy approved; consent residual kept as ruled (T-5, accepted risk); the unaudited M11/M12 range `d3cb086b..c48992e8` is an accepted gap. Next.js upgraded to 16.4.6; the visual pass is done. | Branch `claude/presets-admin-panel-54e212` (from `main` `c48992e8`). ADRs 0186 (presets) and 0187 (limits) **Accepted** 2026-11-15 by the owner, conditional on the security fixes; security re-check 2026-11-15: acceptance holds, F1–F10 applied. Numbering checked (no collision). W1a and W7a dispatchable. O-11 ruled (hard delete) | Yes, [`M13-staff-presets-screen.md`](milestones/M13-staff-presets-screen.md) | architect's plan (doc); nothing run but `cmp`/`shasum`/`diff`/`grep`/`git` |
 | M9 Delivery preparation | Proposed stub | No plan, no waves; inherits 8R/8S and the launch gate | When started, [`M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) | doc-quoted H:616 |
 | Adversarial review remediation | Done (S1-S12 shipped, commits db9c4024..); only SEC-001 stays open, as a launch gate tracked in `docs/backlog/open.md` and M9 | Plan archived at `milestones/done/adversarial-review-remediation.md` | No | doc-quoted H:617, 625-642; shipped state verified in git/source by a read-only analyst (coordinator-relayed) |
@@ -356,16 +391,41 @@ None left. M5, M6, M6B, M7B and M7C were open or UNCLEAR in the history; the own
 
 ## 3. What is open right now
 
-**M11** (section 1, 2026-11-13 entry; plan [`M11-...md`](milestones/M11-owner-feedback-2026-11-07.md)). What to do next, in order:
+**M12** (section 1, 2026-11-15 entry; plan [`M12-...md`](milestones/M12-owner-feedback-2026-11-14.md)). **Update 2026-11-15
+(later) [coordinator-relayed from `git ls-remote`/`git log`; the scribe ran nothing]:** the owner pushed the work directly to
+`origin/main` `09bf9089` (commits `348a157f..09bf9089`; no PR). This departs from WORKFLOW's "merged on GitHub" rule; recorded,
+not judged. The test audit is done ([`test-audits/M12-2026-11-15.md`](test-audits/M12-2026-11-15.md)): 4 "cannot fail" findings,
+all fixed in `09bf9089` and re-proven by mutation; 3 deferrable near-duplicates. `pnpm ci:local` **failed, not on M12 code**: the
+shared test database had migration 0031 (`presets.sort_position`, parallel M13 branch, `f022213f`) applied, so the migration guard
+refused (44 live persistence tests), and `designs` lacked `write_token_hash` (likely M13's tests rebuilding the schema
+concurrently): 52 persistence live tests and 621 of 1385 e2e failed; format, lint, typecheck and the domain suite (482 files /
+14 098 tests) passed. The e2e specs edited in M12 were never run green. (The 2026-11-15 section 1 entry's "in progress / not
+pushed" lines are the earlier state.) What to do next, in order:
 
-1. ADRs 0179-0181 are Accepted (`c3f504c9`); the security read is done.
-2. W2b (`ea4b2a96`) and W3b (`ceacdaed`) are committed.
-3. W4a (table, `0030`, store, image check) is implemented, review fixes landed, applied on preview and production, and
-   about to be committed. Next: W4b (upload route and capture after save), then W4c (read route and the card's picture).
-   W1c (card line alignment) is optional.
-4. W5, the Claude Design round trip for the staff cabinet list: owner-held.
-5. Then the milestone close, with the test audit.
-6. Before any push: `pnpm ci:local`, quoted. At the milestone's close: the test audit, including the W1 developer/QA test overlap.
+1. The owner fixes the shared test database (M12 against M13's 0031), or gives each branch its own test database (backlog 320).
+2. Re-run `pnpm ci:local` on main and run the e2e specs M12 edited (backlog 313); quote the results.
+3. Then archive the M12 plan to `milestones/done/` per WORKFLOW step 7 and flip the phase row.
+4. Close the owed dated notes in plan §10 (the scribe's list in the *Close-out records* block there).
+
+**Owner-owed, M12 (already pushed; the first bullet is the gate):**
+
+- **Fix the shared test database and the failing tests** (see above; backlog 320).
+
+- **Approve the drafted copy:** W4 Russian ("Panoul de administrare" is the owner's own Romanian wording, approved); W6a-W6f Romanian
+  and Russian leaves; W5 notes: the accessory page reads "Activ · Activ" (status word and badge repeat), and the hardware
+  and material hint reads as active when the item is inactive.
+- **Privacy-notice wording** (launch item, sec S6): the written notice must say staff see a client's profile name, phone and
+  address with the kitchens the client saves or sends. The notice is still a placeholder.
+- **About 25 design rows on the shared PREVIEW database**, created by a visual run through the normal save route; the
+  owner may clean them up (add-only rule: the scribe does not).
+- **Observation:** the 390 px camera presets do not frame the fridge column in generated L and linear rooms (backlog 318).
+- **Question (ADR 0183 d4 reading):** does a 50 mm overhang make the cabinet 700 mm deep? Recorded as a reading, not a ruling.
+- **Pre-existing, found this milestone:** `UnknownBodyError` on a current copy with an unknown build id (backlog 319).
+- **Kept on purpose:** the dead-looking `.fact[data-differs]` rule stays, because the price card still uses it.
+
+**M11** (merged as PR #17; see its phase-table row). This page holds no record of W4b, W4c or W5 being built; the
+coordinator confirms what shipped before the plan is archived. Its deferred test overlap (W1 developer/QA tests) was
+for its own audit; whether that audit ran is not recorded here.
 
 **M8C** (branch in section 1; plan [`M8C-...md`](milestones/M8C-generation-fill-and-preset-authoring.md); ADRs
 [0167](decisions/0167-generation-fills-every-free-wall-run-end-that-the-narrowest-catalogue-cabinet-fits-at-every-level-its-column-carries-and-a-narrower-end-stays-bare.md)

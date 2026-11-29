@@ -46,6 +46,7 @@ import {
 } from "../front-population.js";
 import {
   cabinetDepthRuleOf,
+  deepestDeclaredCabinetDepthMm,
   FOLLOWS_CABINET_DEPTH,
   FOLLOWS_CABINET_DEPTH_ON_WALL_MAP,
   IS_A_MANUFACTURED_SIZE,
@@ -59,6 +60,7 @@ import {
   type BodyFinishRule,
 } from "../body-finish-rule.js";
 import { WALL_FRONT_ASSEMBLY_MM, WORKTOP_DEPTH_MM } from "../worktop-depth.js";
+import { A_WALL_BODY_IS_OWED_AND_BUILT_DEEP_OVER_IT } from "../wall-body-over-it.js";
 import {
   cornerAlongWallCentreMm,
   cornerAssemblyWidthsMm,
@@ -96,6 +98,13 @@ function liftedTopSeatDepthMm(cabinetDepthMm: number): number {
   return cabinetDepthMm - WALL_FRONT_ASSEMBLY_MM;
 }
 
+/** The seat of the cabinet hanging over the freestanding fridge: the deepest declared cabinet depth less the front
+ *  assembly, 661 at every setting. Not the cabinet-depth line (`liftedTopSeatDepthMm`): the fridge is a 742 mm machine
+ *  at every setting, so what hangs over it is built to the deepest depth. see ADR 0183 decision 4 */
+function overTheFridgeSeatDepthMm(): number {
+  return deepestDeclaredCabinetDepthMm() - WALL_FRONT_ASSEMBLY_MM;
+}
+
 /** A seeded base body's hinged leaves: one `BASE_DOOR_BAND_HEIGHT_MM` band holding `leavesPerBand` leaves. */
 function baseLeaves(leavesPerBand: number): FrontPopulationRule {
   return carriesFronts({
@@ -122,14 +131,14 @@ const oneBaseLeaf: FrontPopulationRule = baseLeaves(1);
 
 /** §13.1 / §11 row 16: a corner is structural: no replace, no delete, never a width donor. Shared by the
  *  two wall returns and the two base legs. `kind` is not part of it: the six bodies share four kinds.
- *  Structural is about shape, not colour: the corner is an ordinary cabinet for colour only. */
+ *  Structural is about shape, not colour or handle: the corner is an ordinary cabinet for both, so each corner
+ *  row declares its own `canHandle` (true where it carries a bar, false on the leaf-less return). see ADR 0182 */
 const STRUCTURAL_CORNER: Pick<
   BodyDefinition,
   | "canReplace"
   | "canDelete"
   | "canFinish"
   | "finishRule"
-  | "canHandle"
   | "fixedWidth"
   | "structuralReason"
 > = {
@@ -140,7 +149,6 @@ const STRUCTURAL_CORNER: Pick<
   // Must move with `canFinish`: `bodyFinishRuleOf` throws on load if the two disagree. With no `finish`
   // key the corner follows the kitchen's colour (`resolvedFinishOf`'s `??` chain).
   finishRule: CHOOSES_ITS_OWN_COLOUR,
-  canHandle: false,
   fixedWidth: true,
   // §11 row 16's refusal, rendered beside the Finisaj section in `panel-model.ts`, not instead of it.
   structuralReason: "corner",
@@ -267,6 +275,7 @@ export function buildSeededBodyDefinitions(
         cabinetHandles: carriesHandles(1),
         fronts: oneBaseLeaf,
         ...STRUCTURAL_CORNER,
+        canHandle: true,
         kind: "corner_base_x",
         // Seated by the joint: it has no plane of its own to measure, and measuring one re-seats the leg
         // 20 mm forward into its neighbour (ADR 0077 decision 1).
@@ -287,6 +296,7 @@ export function buildSeededBodyDefinitions(
         // The one seeded base body with no front: a carcass and a worktop.
         fronts: NO_OPENING_FRONTS,
         ...STRUCTURAL_CORNER,
+        canHandle: false,
         kind: "corner_base_return",
         // Built to the run's carcass front with its back on the wall, so the seat is its depth.
         frameDepthMm: baseCarcassFrontMm(cabinetDepthMm),
@@ -426,6 +436,8 @@ export function buildSeededBodyDefinitions(
         // A machine, not cabinetry, so `columnCarcass`'s `FOLLOWS_CABINET_DEPTH` is wrong: it is 742 deep at
         // every setting (ADR 0058 decision 2).
         depthRule: IS_A_MANUFACTURED_SIZE,
+        // The seeded twin of `fridge-free` declares what it does (ADR 0183 decisions 1 and 4).
+        wallBodyOverIt: A_WALL_BODY_IS_OWED_AND_BUILT_DEEP_OVER_IT,
         fixedWidth: true,
         ...namedAfterCatalogEquivalent("fridge-free"),
       },
@@ -451,6 +463,7 @@ export function buildSeededBodyDefinitions(
         cabinetHandles: carriesHandles(1),
         fronts: wallLeaves({ frameHeightMm: 700, leavesPerBand: 1 }),
         ...STRUCTURAL_CORNER,
+        canHandle: true,
         // Its own kind, so the priced document does not give it and its top-row twin one name at two
         // amounts; `normaliseBand` still groups it with the wall row. see ADR 0066
         kind: WALL_CORNER_RETURN_KIND,
@@ -562,6 +575,7 @@ export function buildSeededBodyDefinitions(
         cabinetHandles: carriesHandles(1),
         fronts: wallLeaves({ frameHeightMm: 400, leavesPerBand: 1 }),
         ...STRUCTURAL_CORNER,
+        canHandle: true,
         // A separate kind from `wall-corner-return-570`: they differ by row and the breakdown line renders
         // no band (ADR 0066).
         kind: WALL_CORNER_RETURN_TOP_KIND,
@@ -580,6 +594,7 @@ export function buildSeededBodyDefinitions(
         cabinetHandles: carriesHandles(1),
         fronts: wallLeaves({ frameHeightMm: 700, leavesPerBand: 1 }),
         ...STRUCTURAL_CORNER,
+        canHandle: true,
         kind: WALL_CORNER_RETURN_KIND,
         frameDepthMm: wallCarcassSeatDepthMm(cabinetDepthMm),
       },
@@ -592,6 +607,7 @@ export function buildSeededBodyDefinitions(
         cabinetHandles: carriesHandles(1),
         fronts: wallLeaves({ frameHeightMm: 400, leavesPerBand: 1 }),
         ...STRUCTURAL_CORNER,
+        canHandle: true,
         kind: WALL_CORNER_RETURN_TOP_KIND,
         frameDepthMm: wallCarcassSeatDepthMm(cabinetDepthMm),
         frameHeightMm: 400,
@@ -622,11 +638,13 @@ export function buildSeededBodyDefinitions(
         // The one seeded wall body that is neither 700 nor 400: a 750 mm box, so a 744 mm band.
         fronts: wallLeaves({ frameHeightMm: 750, leavesPerBand: 2 }),
         kind: "wall_cabinet",
-        // Follows the cabinet-depth line, not the freestanding fridge's 742 mm it hangs over, which is a
-        // machine's depth and follows no setting.
-        frameDepthMm: liftedTopSeatDepthMm(cabinetDepthMm),
-        // For `wall-2door-600-deep-top`'s reason.
+        // The fridge arm of `columnBuildDepthMm`: the deepest declared cabinet depth at every setting, not the
+        // cabinet-depth line and not the 742 mm of the machine it hangs over (ADR 0183 decision 4).
+        frameDepthMm: overTheFridgeSeatDepthMm(),
+        // For `wall-2door-600-deep-top`'s reason, and the arm is the fridge's. The gate holds this declaration to the
+        // column's own answer (`seeded-equivalent-depth-agreement.test.ts`), so it cannot drift from the fridge's.
         builtDepthFollowsALiftedColumn: true,
+        builtDepthFollowsTheDeepestCabinetDepth: true,
         frameHeightMm: 750,
         ...namedAfterCatalogEquivalent("wall-cabinet"),
       },

@@ -97,7 +97,8 @@ describe("no client module names a book", () => {
       "contact/use-contact-submission.ts",
       "price/use-price-notice.ts",
       "price/use-priced-design.ts",
-      "staff/staff-kitchen-view.tsx",
+      "staff/staff-cabinet-list.tsx",
+      "staff/staff-cabinet-settings.tsx",
     ]);
   });
 

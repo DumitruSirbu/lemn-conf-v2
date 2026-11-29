@@ -223,9 +223,11 @@ test("the version switch opens on the current copy, shows the other on press, ma
     ),
   });
   await expect(current).toBeChecked();
-  await expect(page.locator("#staff-kitchen-summary-title")).toHaveText(
-    romanian("staffKitchen.summaryTitleCurrent"),
-  );
+  await expect(
+    page
+      .getByTestId("staff-kitchen-cabinets")
+      .getByRole("heading", { level: 2 }),
+  ).toHaveText(romanian("staffKitchen.summaryTitleCurrent"));
   const cabinets = page.getByTestId("staff-kitchen-cabinet");
   await expect(cabinets).toHaveCount(BODIES_NOW);
   await expect(
@@ -234,8 +236,15 @@ test("the version switch opens on the current copy, shows the other on press, ma
   await expect(page.getByTestId("staff-kitchen-cabinets")).toContainText(
     romanian("staffChanges.highlightNote"),
   );
+  // The state first, so a failure names it: the card is "different" only when the exact totals differ.
+  await expect(page.getByTestId("staff-kitchen-estimates")).toContainText(
+    romanian("staffChanges.estimateDiffers"),
+  );
+  await expect(
+    page.getByTestId("staff-kitchen-estimate-difference"),
+  ).toBeVisible();
   await expect(estimate(page, "sent")).toContainText(
-    romanian("staffChanges.estimateSent"),
+    romanian("staffChanges.estimateAtSendingLabel"),
   );
   await expect(estimate(page, "sent")).toContainText(/De la 59\s000 MDL/u);
   await expect(estimate(page, "current")).toContainText(/De la \d[\d\s]* MDL/u);
@@ -243,10 +252,13 @@ test("the version switch opens on the current copy, shows the other on press, ma
 
   await page.getByRole("radio", { name: sentChoiceName }).check();
 
-  await expect(page.locator("#staff-kitchen-summary-title")).toHaveText(
-    romanian("staffKitchen.summaryTitleSent"),
-  );
-  await expect(cabinets).toHaveCount(BODIES_NOW);
+  await expect(
+    page
+      .getByTestId("staff-kitchen-cabinets")
+      .getByRole("heading", { level: 2 }),
+  ).toHaveText(romanian("staffKitchen.summaryTitleSent"));
+  // The list shows the copy on screen (ADR 0185 d3): the sent copy lists only its own bodies.
+  await expect(cabinets).toHaveCount(BODIES_SENT);
   await expect(page.getByTestId("staff-kitchen-view")).toBeVisible();
   await expect(page.getByTestId("staff-kitchen-seen-notice")).toHaveText(
     romanian("staffChanges.markedSeen"),
@@ -271,9 +283,11 @@ test("a kitchen the price list cannot price says why, draws no figure for it, an
   // The server reads the document as it stands as nothing, since it holds a body no catalogue knows: with one copy to read
   // there is nothing to switch between, and the copy as sent is the one drawn.
   await expect(page.getByTestId("staff-kitchen-versions")).toHaveCount(0);
-  await expect(page.locator("#staff-kitchen-summary-title")).toHaveText(
-    romanian("staffKitchen.summaryTitleSent"),
-  );
+  await expect(
+    page
+      .getByTestId("staff-kitchen-cabinets")
+      .getByRole("heading", { level: 2 }),
+  ).toHaveText(romanian("staffKitchen.summaryTitleSent"));
   await expect(page.getByTestId("staff-kitchen-seen-notice")).toHaveText("");
   await shootForReview(page, "mobile-changed-refused");
 });
