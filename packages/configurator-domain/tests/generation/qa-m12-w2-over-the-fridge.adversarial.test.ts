@@ -101,6 +101,9 @@ const ROOMS_BELOW_THE_LINE: readonly DesignRoom[] = [
   { shape: "U", widthMm: 5600, depthMm: 5000, wallCMm: 5000, heightMm: 0 },
 ];
 
+// The sweeps over every seeded room run about 30 s on a loaded CI runner, the default ceiling; sized, not skipped.
+vi.setConfig({ testTimeout: 120_000 });
+
 describe("the refusal code follows the ceiling band, and nothing throws that the earlier generator did not (ruling 2026-11-15)", () => {
   /** Every ceiling within 20 mm of a switch and every 7th one elsewhere, from the fridge's own top to the line. */
   function ceilingsToSweep(): number[] {
@@ -173,7 +176,7 @@ describe("the refusal code follows the ceiling band, and nothing throws that the
     expect(reach.of("OPENING_TOO_SHORT")).toBeGreaterThanOrEqual(200);
     expect(reach.of("placed")).toBeGreaterThanOrEqual(20);
     expect(reach.of("throws as before")).toBeGreaterThanOrEqual(10);
-  }, 120_000);
+  });
 
   it("switches from NO_OPENING with no command to OPENING_TOO_SHORT with one command exactly at the ruled ceiling, in L and straight rooms", () => {
     const rooms = ROOMS_BELOW_THE_LINE.filter(({ shape }) => shape !== "U");
