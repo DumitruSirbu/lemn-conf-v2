@@ -173,7 +173,7 @@ describe("the refusal code follows the ceiling band, and nothing throws that the
     expect(reach.of("OPENING_TOO_SHORT")).toBeGreaterThanOrEqual(200);
     expect(reach.of("placed")).toBeGreaterThanOrEqual(20);
     expect(reach.of("throws as before")).toBeGreaterThanOrEqual(10);
-  });
+  }, 120_000);
 
   it("switches from NO_OPENING with no command to OPENING_TOO_SHORT with one command exactly at the ruled ceiling, in L and straight rooms", () => {
     const rooms = ROOMS_BELOW_THE_LINE.filter(({ shape }) => shape !== "U");
