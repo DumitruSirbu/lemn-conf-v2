@@ -19,6 +19,7 @@ export interface PresetFields {
   readonly document: unknown;
   readonly typedName: string | null | undefined;
   readonly thumbnailType: PresetThumbnailType;
+  readonly contentRevision: number;
 }
 
 /**
@@ -41,6 +42,7 @@ export function readablePresetOf(
     heightMm: fields.heightMm,
     ...(typedName === undefined ? {} : { typedName }),
     thumbnailType: fields.thumbnailType,
+    contentRevision: fields.contentRevision,
     design,
   };
 }

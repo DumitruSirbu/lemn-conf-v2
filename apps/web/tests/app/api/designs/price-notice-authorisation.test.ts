@@ -319,7 +319,7 @@ describe("the 404 is the design route's own", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe("GET: the read limiter comes first and fails open", () => {
-  it("answers 429 before any cookie, session, port or store is read, to an owner and to a stranger alike", async () => {
+  it("answers 429 before any credential, port or store is read, to an owner and to a stranger alike; the only lookup is the exemption's", async () => {
     limiterLedger.refusing.set(READ_POLICY_NAME, 120);
     accountWorld.calls.length = 0;
 
@@ -328,7 +328,7 @@ describe("GET: the read limiter comes first and fails open", () => {
 
     expect(toOwner.status).toBe(429);
     expect(toStranger.status).toBe(429);
-    expect(accountWorld.calls).toEqual([]);
+    expect(accountWorld.calls).toEqual(["sessions.findLiveWithoutRetry"]);
     expect(editable.calls).toEqual([]);
     expect(priceStoreAsks.count).toBe(0);
   });

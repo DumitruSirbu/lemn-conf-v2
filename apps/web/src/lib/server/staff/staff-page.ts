@@ -26,6 +26,7 @@ import type {
 const CAPABILITY_OF_PAGE: Readonly<Record<StaffAreaPage, Capability>> = {
   kitchens: "design.read.any",
   audit: "audit.read",
+  presets: "preset.manage",
   cabinets: "price.edit",
   hardware: "price.edit",
   materials: "price.edit",
@@ -34,17 +35,23 @@ const CAPABILITY_OF_PAGE: Readonly<Record<StaffAreaPage, Capability>> = {
   publish: "price.edit",
 };
 
-/** The pages in the order the navigation lists them: the staff pages, then the price dashboard's. */
+/** The pages in the order the navigation lists them: the staff pages, then the price dashboard's. "presets" stands under
+ *  the same heading as the price dashboard's catalogue pages, after them, and holds `preset.manage`, not `price.edit`. */
 const NAVIGATION_ORDER: readonly StaffAreaPage[] = [
   "kitchens",
   "audit",
   ...CATALOG_PAGES,
+  "presets",
 ];
 
 /** The staff pages that have a screen. A page joins this list when its directory under
  *  `app/[locale]/staff` exists, never before: the navigation must not link to a page that answers 404. The price
  *  dashboard's pages have their own list, `BUILT_CATALOG_PAGES`. */
-export const BUILT_STAFF_PAGES: readonly StaffPage[] = ["kitchens", "audit"];
+export const BUILT_STAFF_PAGES: readonly StaffPage[] = [
+  "kitchens",
+  "audit",
+  "presets",
+];
 
 /** Every page the navigation may link to when it is not told otherwise. */
 const BUILT_NAVIGATION_PAGES: readonly StaffAreaPage[] = [
@@ -108,8 +115,8 @@ async function withPendingPriceCount(
 }
 
 /**
- * The navigation's pages: those built, in the navigation's order, that the holder's capabilities open. The staff pages
- * come first and the price dashboard's pages after them, which only a holder of `price.edit` is offered.
+ * The navigation's pages: those built, in `NAVIGATION_ORDER`, that the holder's capabilities open. Each page is offered
+ * only to the holder of its own capability, so the grouping of the order says where a page stands, not who sees it.
  */
 export function staffNavigationOf(
   holder: CapabilityHolder,

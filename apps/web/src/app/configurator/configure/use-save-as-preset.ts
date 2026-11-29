@@ -1,13 +1,29 @@
 "use client";
 
+import type { DesignId } from "@lemnaria/configurator-domain";
 import { useCallback, useEffect, useState } from "react";
 
+import type { PresetToUpdate } from "@/persistence/fetch-configuration-repository";
 import {
   savePreset,
+  updatePreset,
   type PresetRefusalReason,
+  type PresetSaveOutcome,
+  type PresetUpdateOutcome,
 } from "@/persistence/preset-save-client";
+import {
+  isUpdateOnlyRefusal,
+  type PresetFailureReason,
+  type PresetUpdateRefusalReason,
+} from "@/persistence/preset-update-refusal";
 import { matchesMedia } from "@/lib/matches-media";
-import { captureSceneImage } from "@/scene/capture-scene-image";
+import {
+  presetToUpdateNow,
+  usePresetAuthoring,
+  usePresetToUpdateFor,
+  usePresetUpdateBlockFor,
+} from "@/preset/preset-authoring-store";
+import { captureOrNothing } from "@/preset/capture-or-nothing";
 import {
   hasUnsavedEdit,
   useConfiguratorStore,
@@ -52,7 +68,19 @@ export type PresetSavePhase =
   | { readonly kind: "idle" }
   | { readonly kind: "sending" }
   | { readonly kind: "saved" }
-  | { readonly kind: "refused"; readonly reason: PresetRefusalReason };
+  | { readonly kind: "refused"; readonly reason: PresetFailureReason };
+
+function isPressable(phase: PresetSavePhase): boolean {
+  switch (phase.kind) {
+    case "sending":
+    case "saved":
+      return false;
+    case "refused":
+      return !isUpdateOnlyRefusal(phase.reason);
+    case "idle":
+      return true;
+  }
+}
 
 /** How long the saved notice stays readable before the dialog closes by itself. */
 export const SAVED_NOTICE_VISIBLE_MS = 1000;
@@ -74,19 +102,38 @@ export interface PresetSave {
  *  design is not the stored one, and the revision it names is read at the moment of sending. */
 export function usePresetSave(): PresetSave {
   const readiness = useConfiguratorStore(presetSaveReadinessOf);
-  const [phase, setPhase] = useState<PresetSavePhase>({ kind: "idle" });
+  const designId = useConfiguratorStore((state) => state.designId);
+  const pressedTarget = usePresetToUpdateFor(designId);
+  const block = usePresetUpdateBlockFor(designId);
+  const [phase, setPhase] = useState<PresetSavePhase>(() =>
+    phaseOnOpening(block),
+  );
 
-  const submit = useCallback((typedName: string) => {
-    setPhase({ kind: "sending" });
-    void saveWhatIsStored(typedName).then(setPhase);
-  }, []);
+  const submit = useCallback(
+    (typedName: string) => {
+      setPhase({ kind: "sending" });
+      void saveWhatIsStored(typedName, pressedTarget).then(setPhase);
+    },
+    [pressedTarget],
+  );
 
-  const canSubmit =
-    readiness === "ready" && phase.kind !== "sending" && phase.kind !== "saved";
+  const canSubmit = readiness === "ready" && isPressable(phase);
   return { phase, readiness, canSubmit, submit };
 }
 
-async function saveWhatIsStored(typedName: string): Promise<PresetSavePhase> {
+/** A dialog opens on the refusal an earlier press met, since the same press would be refused again. */
+function phaseOnOpening(
+  block: PresetUpdateRefusalReason | null,
+): PresetSavePhase {
+  return block === null ? { kind: "idle" } : refused(block);
+}
+
+/** A new preset, or `pressedTarget`'s content replaced, under the verb the press was made with. If the target has gone or
+ *  changed since, nothing is sent and the press fails: it never switches verb. */
+async function saveWhatIsStored(
+  typedName: string,
+  pressedTarget: PresetToUpdate | null,
+): Promise<PresetSavePhase> {
   const image = await captureOrNothing();
   if (image === undefined) return refused("failed");
   // Read after the capture: the editor is modal but a background save may have landed or failed meanwhile.
@@ -99,24 +146,58 @@ async function saveWhatIsStored(typedName: string): Promise<PresetSavePhase> {
     return { kind: "idle" };
   }
   const name = typedName.trim();
-  const outcome = await savePreset({
+  const request = {
     designId: state.designId,
     revision: state.revision,
     name: name === "" ? undefined : name,
     image,
+  };
+  if (!isSameTarget(pressedTarget, presetToUpdateNow(state.designId))) {
+    return refused("failed");
+  }
+  if (pressedTarget === null) return phaseOfSave(await savePreset(request));
+  const outcome = await updatePreset({
+    ...request,
+    expectedContentRevision: pressedTarget.contentRevision,
   });
+  return phaseOfUpdate(outcome, request);
+}
+
+function isSameTarget(
+  pressed: PresetToUpdate | null,
+  current: PresetToUpdate | null,
+): boolean {
+  if (pressed === null || current === null) return pressed === current;
+  return (
+    pressed.id === current.id &&
+    pressed.contentRevision === current.contentRevision
+  );
+}
+
+function phaseOfSave(outcome: PresetSaveOutcome): PresetSavePhase {
   return outcome.kind === "saved" ? { kind: "saved" } : refused(outcome.reason);
 }
 
-async function captureOrNothing() {
-  try {
-    return await captureSceneImage();
-  } catch {
-    return undefined;
+/** On success the new revision is recorded before the phase says so, so nothing can press again against the old one. */
+function phaseOfUpdate(
+  outcome: PresetUpdateOutcome,
+  sent: { readonly designId: DesignId; readonly name: string | undefined },
+): PresetSavePhase {
+  if (outcome.kind === "refused") {
+    if (isUpdateOnlyRefusal(outcome.reason)) {
+      usePresetAuthoring.getState().blockUpdate(sent.designId, outcome.reason);
+    }
+    return refused(outcome.reason);
   }
+  usePresetAuthoring.getState().recordUpdateSaved({
+    designId: sent.designId,
+    contentRevision: outcome.contentRevision,
+    ...(sent.name === undefined ? {} : { typedName: sent.name }),
+  });
+  return { kind: "saved" };
 }
 
-function refused(reason: PresetRefusalReason): PresetSavePhase {
+function refused(reason: PresetFailureReason): PresetSavePhase {
   return { kind: "refused", reason };
 }
 

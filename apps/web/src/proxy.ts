@@ -79,6 +79,11 @@ const PASSED_ON_STATUS = 200;
  *  that statically, so a limiter that cannot load can still say so. */
 const LIMITER_LOG_LABEL = "[designs]";
 const LIMITER_UNAVAILABLE_EVENT = "design-read-limiter-unavailable";
+const EXEMPTION_LOG_LABEL = "[page-limit-exemption]";
+const EXEMPTION_UNAVAILABLE_EVENT = "page-read-exemption-unavailable";
+
+/** A failure is announced once per event and error name for the life of the process. */
+const announcedFailures = new Set<string>();
 
 /**
  * Everything except the immutable build output and static files, which carry no scripts and already receive the static
@@ -176,7 +181,11 @@ interface CountedRead {
   readonly policy: string;
 }
 
-/** The page's own response unless the limiter refuses the read; whatever goes wrong is the page's own response. */
+/**
+ * The page's own response unless the limiter refuses the read; whatever goes wrong in the limiter is the page's own
+ * response. A refusal is the one moment the exemption is asked (ADR 0187 decision 4): an allowed page performs no
+ * session lookup. The hit was already counted; an exempt session only has its refusal lifted.
+ */
 async function answerCountedRead({
   request,
   response,
@@ -184,6 +193,7 @@ async function answerCountedRead({
 }: CountedRead): Promise<NextResponse> {
   const refusal = await refusalOfPageReadOrNothing(request);
   if (refusal === undefined) return response;
+  if (await isExemptFromThePageLimit(request)) return response;
   applyPageHeaders(refusal, { pathname: request.nextUrl.pathname, policy });
   return refusal;
 }
@@ -207,16 +217,42 @@ async function refusalOfPageReadOrNothing(
   }
 }
 
-const announcedLimiterFailures = new Set<string>();
+/**
+ * A failure here keeps the `429`, unlike `refusalOfPageReadOrNothing`, which serves the page (ADR 0187 decision 4).
+ */
+async function isExemptFromThePageLimit(
+  request: NextRequest,
+): Promise<boolean> {
+  try {
+    const { isExemptFromTheCustomerLimits } = await import(
+      "@/lib/server/rate-limit/limits-unless-exempt"
+    );
+    return await isExemptFromTheCustomerLimits(request);
+  } catch (failure) {
+    announceUnavailable(
+      { label: EXEMPTION_LOG_LABEL, event: EXEMPTION_UNAVAILABLE_EVENT },
+      failure,
+    );
+    return false;
+  }
+}
 
 function announceUnavailableLimiter(failure: unknown): void {
+  announceUnavailable(
+    { label: LIMITER_LOG_LABEL, event: LIMITER_UNAVAILABLE_EVENT },
+    failure,
+  );
+}
+
+function announceUnavailable(
+  { label, event }: { label: string; event: string },
+  failure: unknown,
+): void {
   const errorName = failure instanceof Error ? failure.name : "unknown";
-  if (announcedLimiterFailures.has(errorName)) return;
-  announcedLimiterFailures.add(errorName);
-  console.warn(LIMITER_LOG_LABEL, {
-    event: LIMITER_UNAVAILABLE_EVENT,
-    errorName,
-  });
+  const announcement = `${event}:${errorName}`;
+  if (announcedFailures.has(announcement)) return;
+  announcedFailures.add(announcement);
+  console.warn(label, { event, errorName });
 }
 
 /**
@@ -384,18 +420,28 @@ function isAccountPageIn(pathname: string, pages: readonly string[]): boolean {
   );
 }
 
-/** `/api/presets/{id}/image`, unprefixed: the one address the image route answers on. A locale in front of `/api` is an
- *  ordinary framework 404, which gets the page policy like any other. */
+/** `/api/presets/{id}/image` and the staff route's `/api/staff/presets/{id}/image`, unprefixed: the only two addresses a
+ *  preset image is answered on (M13 P-18). A locale in front of `/api` is an ordinary framework 404, which gets the page
+ *  policy like any other. */
 function isPresetImagePath(pathname: string): boolean {
-  const [api, presets, id, image, ...rest] = pathname
-    .split("/")
-    .filter(Boolean);
+  const segments = pathname.split("/").filter(Boolean);
+  const [api, ...route] = segments;
+  if (api !== "api") return false;
   return (
-    api === "api" &&
-    presets === "presets" &&
-    id !== undefined &&
-    image === "image" &&
-    rest.length === 0
+    isImageRouteBelow(route, "presets") ||
+    isImageRouteBelow(route, "staff", "presets")
+  );
+}
+
+/** `{...prefix}/{id}/image`, nothing before or after: the one shape each preset image route has. */
+function isImageRouteBelow(
+  segments: readonly string[],
+  ...prefix: readonly string[]
+): boolean {
+  const [id, image, ...rest] = segments.slice(prefix.length);
+  const isUnderPrefix = prefix.every((word, index) => segments[index] === word);
+  return (
+    isUnderPrefix && id !== undefined && image === "image" && rest.length === 0
   );
 }
 

@@ -217,8 +217,8 @@ describe("who may read the log (K-1)", () => {
 });
 
 describe("the order of the checks", () => {
-  it("counts the network's read limit before it reads the session, so a refusal is the same for every caller", async () => {
-    const { session } = await signedInAdministrator();
+  it("counts the network's read limit before it admits anyone who is not exempt, so a refusal is the same for a visitor and a client", async () => {
+    const { session } = await signedInAs({ role: "client" });
     limiterLedger.refusing.set(READ_POLICY_NAME, 120);
     world.calls.length = 0;
 
@@ -230,8 +230,19 @@ describe("the order of the checks", () => {
       expectAWaitWithinTheWindowOf(answer, READ_POLICY_NAME);
     }
     expect(await wireOf(signedIn)).toBe(await wireOf(anonymous));
-    expect(world.calls).toEqual([]);
+    expect(world.calls).not.toContain("sessions.findLive");
+    expect(world.calls).not.toContain("sessions.touch");
     expect(auditWorld.calls).toEqual([]);
+  });
+
+  it("skips the network's read limit for an exempt administrator, who is still counted by the audit page's own bucket", async () => {
+    const { session } = await signedInAdministrator();
+    limiterLedger.refusing.set(READ_POLICY_NAME, 120);
+
+    const answer = await route.GET(auditRequest({ cookie: session.cookie }));
+
+    expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).toEqual([AUDIT_POLICY_NAME]);
   });
 
   it("answers 401 to an anonymous caller and 403 to an operator with a bad query: the capability is checked before the query", async () => {
@@ -252,10 +263,7 @@ describe("the order of the checks", () => {
 
     await route.GET(auditRequest({ cookie: session.cookie }));
 
-    expect(limiterLedger.counted).toEqual([
-      READ_POLICY_NAME,
-      AUDIT_POLICY_NAME,
-    ]);
+    expect(limiterLedger.counted).toEqual([AUDIT_POLICY_NAME]);
     expect(auditWorld.calls).toEqual(["audit.page", "audit.record"]);
   });
 });

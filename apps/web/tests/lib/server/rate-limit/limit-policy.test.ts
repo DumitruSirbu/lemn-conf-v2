@@ -21,6 +21,7 @@ import {
   isE2eTwin,
   isOwnPolicy,
   MINT_POLICY_NAME,
+  NO_POLICY,
   READ_POLICY,
   READS_PER_BLOCK_FIGURE,
   SAVE_BY_BLOCK_POLICY,
@@ -29,6 +30,7 @@ import {
   SAVES_PER_CREDENTIAL_FIGURE,
   SHARE_WRITE_POLICY,
   SHARE_WRITES_PER_BLOCK_FIGURE,
+  STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
   type LimitPolicy,
   type PolicyPurpose,
 } from "@/lib/server/rate-limit/limit-policy";
@@ -79,13 +81,16 @@ const PURPOSE_RECORD: Record<PolicyPurpose, true> = {
   "staff-kitchens-list-by-account": true,
   "staff-kitchen-open-by-account": true,
   "staff-audit-page-by-account": true,
-  "staff-note-by-account": true,
-  "staff-status-by-account": true,
-  "staff-unhide-by-account": true,
-  "staff-seen-by-account": true,
-  "staff-prices-read-by-account": true,
-  "staff-price-draft-by-account": true,
   "staff-price-usage-by-account": true,
+  "staff-presets-list-by-account": true,
+  "staff-preset-image-by-account": true,
+  "staff-preset-visibility-by-account": true,
+  "staff-preset-move-by-account": true,
+  "staff-preset-update-by-account": true,
+  "staff-preset-working-copy-by-account": true,
+  "staff-preset-delete-by-account": true,
+  "staff-preset-delete-by-account-day": true,
+  "staff-preset-from-kitchen-by-account": true,
 };
 const EVERY_PURPOSE = Object.keys(PURPOSE_RECORD) as PolicyPurpose[];
 const FLAGGED: NetworkEnvironment = { [E2E_RATE_LIMIT_POLICY_FLAG]: "1" };
@@ -186,6 +191,15 @@ describe("the policies of saves, shares and reads as data", () => {
       } as LimitPolicy,
     ],
     [
+      "preset from a customer's kitchen by account, provisional (M13 P-16)",
+      STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
+      {
+        name: "staff-preset-from-kitchen-by-account-per-60-utc-minutes",
+        figure: 60,
+        window: HOUR,
+      } as LimitPolicy,
+    ],
+    [
       "policy reports by block, provisional until Q47",
       CSP_REPORT_POLICY,
       {
@@ -260,6 +274,24 @@ describe("the policies of saves, shares and reads as data", () => {
     // a floor, so that a derivation which found nothing cannot pass for a structure
     expect(EVERY_PURPOSE.length).toBeGreaterThanOrEqual(30);
     expect(twins.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it("has no bucket for the removed staff writes: a note, a status save, an unhide and a seen mark are never counted", () => {
+    const removed = ["note", "status", "unhide", "seen"].map(
+      (write) => `staff-${write}-by-account`,
+    );
+    const policyNames = ALL_LIMIT_POLICIES.map((policy) => policy.name);
+
+    for (const purpose of removed) {
+      expect(EVERY_PURPOSE, purpose).not.toContain(purpose);
+      expect(choosePolicy({}, purpose as PolicyPurpose), purpose).toEqual(
+        NO_POLICY,
+      );
+      expect(
+        policyNames.filter((name) => name.startsWith(`${purpose}-`)),
+        purpose,
+      ).toEqual([]);
+    }
   });
 
   it("lists every policy the module exports, and exports every policy it lists", () => {

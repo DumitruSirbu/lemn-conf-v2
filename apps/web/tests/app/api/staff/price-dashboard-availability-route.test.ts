@@ -8,16 +8,11 @@ import {
   type PriceBook,
 } from "@lemnaria/configurator-domain";
 
-import {
-  STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
-  STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE,
-} from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
   DRIVER_FAILURE_MARKER,
   captureConsole,
-  expectAWaitWithinTheWindowOf,
   freshAccountWorld,
   jsonOf,
   limiterLedger,
@@ -80,7 +75,6 @@ const NOT_IN_THE_BOOK = {
   kind: "material",
   tierId: "material.unheard-of",
 } as const;
-const THE_BUCKET = STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name;
 
 let world: AccountWorld;
 let prices: PriceDashboardWorld;
@@ -363,15 +357,13 @@ describe("a switch that changes nothing", () => {
     expect(activationRows()).toHaveLength(rowsBefore);
   });
 
-  it("spends a bucket token, like any request that is admitted and valid", async () => {
+  it("counts nothing, like every draft write: the draft has no bucket", async () => {
     const { cookie } = await administrator();
     limiterLedger.counted.length = 0;
 
     await switchItem(cookie, PAINTED, true);
 
-    expect(
-      limiterLedger.counted.filter((name) => name === THE_BUCKET),
-    ).toHaveLength(1);
+    expect(limiterLedger.counted).toEqual([]);
   });
 
   it("is not taken for one when the book does not state the item: a stale revision is then changed-meanwhile", async () => {
@@ -686,7 +678,7 @@ describe("the order of checks", () => {
 
     expect(anonymous.status).toBe(401);
     expect(operatorAnswer.status).toBe(403);
-    expect(limiterLedger.counted).not.toContain(THE_BUCKET);
+    expect(limiterLedger.counted).toEqual([]);
     expect(priceStoreAsks.count).toBe(0);
     expect(activationRows()).toEqual([]);
   });
@@ -703,93 +695,15 @@ describe("the order of checks", () => {
     expect(priceStoreAsks.count).toBe(0);
   });
 
-  it("reads the members before the bucket: a body it cannot read is 400 and spends nothing", async () => {
+  it("a body it cannot read is 400 and counts nothing", async () => {
     const { cookie } = await administrator();
     limiterLedger.counted.length = 0;
-    limiterLedger.refusing.set(THE_BUCKET, 5);
 
     const answer = await setAvailability({ cookie, json: "{nope" });
 
     expect(answer.status).toBe(400);
-    expect(limiterLedger.counted).not.toContain(THE_BUCKET);
+    expect(limiterLedger.counted).toEqual([]);
     expect(priceStoreAsks.count).toBe(0);
-  });
-
-  it("asks the bucket before any store: a refused bucket is 429 and no store is asked", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.refusing.set(THE_BUCKET, 5);
-
-    const answer = await setAvailability({ cookie, json: await VALID_BODY() });
-
-    expect(answer.status).toBe(429);
-    expect(await jsonOf(answer)).toEqual({ status: "rate-limited" });
-    expectAWaitWithinTheWindowOf(answer, THE_BUCKET);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(activationRows()).toEqual([]);
-  });
-
-  it("is still answered by its own guard when the bucket refuses", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.refusing.set(THE_BUCKET, 5);
-
-    const crossSite = await setAvailability({
-      cookie,
-      secFetchSite: "cross-site",
-      json: await VALID_BODY(),
-    });
-    const notJson = await setAvailability({
-      cookie,
-      contentType: "text/plain",
-      json: "x",
-    });
-    const malformed = await setAvailability({ cookie, json: "{nope" });
-    const anonymous = await setAvailability({ json: await VALID_BODY() });
-
-    expect([
-      crossSite.status,
-      notJson.status,
-      malformed.status,
-      anonymous.status,
-    ]).toEqual([403, 415, 400, 401]);
-    expect(priceStoreAsks.count).toBe(0);
-  });
-});
-
-describe("the bucket", () => {
-  it("is the draft's own, shared: 600 an hour, failing closed", async () => {
-    expect(STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE).toBe(600);
-    const { cookie } = await administrator();
-    limiterLedger.unavailable.add(THE_BUCKET);
-
-    const answer = await setAvailability({
-      cookie,
-      json: {
-        expectedRevision: await availabilityHead(),
-        item: PAINTED,
-        active: false,
-      },
-    });
-
-    expect(answer.status).toBe(503);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(activationRows()).toEqual([]);
-  });
-
-  it("counts a request that is admitted and valid, once, and no other", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.counted.length = 0;
-
-    await setAvailability({ cookie, json: "{nope" });
-    const afterRefused = limiterLedger.counted.filter(
-      (name) => name === THE_BUCKET,
-    ).length;
-    await switchItem(cookie, PAINTED, false);
-    const afterValid = limiterLedger.counted.filter(
-      (name) => name === THE_BUCKET,
-    ).length;
-
-    expect(afterRefused).toBe(0);
-    expect(afterValid).toBe(1);
   });
 });
 

@@ -7,9 +7,7 @@ import { NOTE_TEXT_MAX_LENGTH } from "@lemnaria/configurator-domain";
 import {
   FormNotice,
   InlineRefusal,
-  RateLimitNotice,
   SubmitButton,
-  fullWaitOfFeedback,
 } from "@/account/account-form-parts";
 import { formatRelativeAge } from "@/account/kitchens/relative-age";
 import type { AppLocale } from "@/i18n/routing";
@@ -101,9 +99,8 @@ function NotesSummary({
 }
 
 /**
- * Above the list, where the new note stands: the saved word and a limit being waited out, in a status region that is mounted
- * before either comes (a region that appears together with its words is not reliably announced), and the refusals that are
- * not about the text, as alerts.
+ * Above the list, where the new note stands: the saved word, in a status region that is mounted before it comes (a region
+ * that appears together with its words is not reliably announced), and the refusals that are not about the text, as alerts.
  */
 function NoteNotices({ feedback }: { readonly feedback: NoteFeedback }) {
   const copy = useStaffNotesCopy();
@@ -114,9 +111,6 @@ function NoteNotices({ feedback }: { readonly feedback: NoteFeedback }) {
           <FormNotice tone="success" isInLiveRegion>
             {copy.saved}
           </FormNotice>
-        ) : null}
-        {feedback.kind === "rate-limited" ? (
-          <RateLimitNotice notice={feedback.notice} isInLiveRegion />
         ) : null}
       </div>
       <NoteAlert feedback={feedback} />
@@ -209,7 +203,6 @@ function NoteField({ composer }: { readonly composer: NoteComposer }) {
   };
   const { feedback } = composer;
   const issue = feedback.kind === "text-refused" ? feedback.issue : undefined;
-  const wait = fullWaitOfFeedback(feedback);
   return (
     <form
       method="post"
@@ -238,7 +231,6 @@ function NoteField({ composer }: { readonly composer: NoteComposer }) {
         busyLabel={copy.submitting}
         isBusy={composer.isBusy}
         isOff={false}
-        {...(wait === undefined ? {} : { wait })}
       />
     </form>
   );

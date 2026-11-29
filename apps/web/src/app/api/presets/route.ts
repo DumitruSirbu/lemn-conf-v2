@@ -20,8 +20,8 @@ const OK_STATUS = 200;
 const BAD_REQUEST_STATUS = 400;
 
 /**
- * No cookie decides this answer, so it is public. The minute is how long a hidden preset may stay in a browser or a
- * cache (the owner hides one by hand, and nothing here can recall a copy); no `stale-while-revalidate`, which would
+ * No cookie decides this answer, so it is public. The minute is how long a change by an administrator may take to
+ * reach a browser or a cache, as nothing here can recall a copy (ADR 0186); no `stale-while-revalidate`, which would
  * double it.
  */
 const LISTING_CACHE_CONTROL = "public, max-age=60";
@@ -33,11 +33,12 @@ const INVALID_QUERY_CODE = "PRESET_QUERY_INVALID";
 const PRESETS_UNAVAILABLE_CODE = "PRESETS_UNAVAILABLE";
 
 /**
- * The published presets near one room, newest first, at most `PRESET_LIST_LIMIT` (ADR 0112 decision 5 as Amendment A
- * amends it). It reads and nothing else, and it answers every customer alike: the summaries of
- * `preset-summary.ts`, never a hidden row, a status or a design id. The reads limiter is asked first and fails open.
- * A store that gives no answer, a missing table included, is a `503` that carries an empty list, which Step 1 reads as
- * "no presets" and goes on to composition; it is logged by the error's name alone.
+ * The published presets near one room in the order of `PRESET_ORDER_SQL` (placed presets first, in their placed order,
+ * then the rest newest first; ADR 0186 decision 3), at most `PRESET_LIST_LIMIT` (ADR 0112 decision 5 as Amendment A
+ * amends it). It reads and nothing else, and it answers every customer alike: the summaries of `preset-summary.ts`,
+ * never a hidden row, a status or a design id. The reads limiter is asked first and fails open, and judges staff as it
+ * does a client (ADR 0187). A store that gives no answer, a missing table included, is a `503` that carries an empty
+ * list, which Step 1 reads as "no presets" and goes on to composition; it is logged by the error's name alone.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const limited = await refusalOfPresetReadLimit(request.headers);

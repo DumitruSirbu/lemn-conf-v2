@@ -6,11 +6,7 @@ import {
 } from "@playwright/test";
 
 import { ACCOUNT_KIND } from "../../../src/lib/server/rate-limit/bucket-subject";
-import {
-  STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
-  STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
-  STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-} from "../../../src/lib/server/rate-limit/limit-policy";
+import { STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY } from "../../../src/lib/server/rate-limit/limit-policy";
 import { bucketKeyOfBlock, secretOfThisRun } from "./e2e-rate-limit-run";
 import type { SignedInAdministrator } from "./staff-world";
 
@@ -47,7 +43,8 @@ export const test = base.extend<{ pageErrors: string[] }>({
   ],
 });
 
-/** The keys of the counters the administrator's reads and writes of the price routes leave in the database. */
+/** The keys of the counters the administrator's price routes leave in the database: the item-usage question's, the
+ *  one per-account bucket left on them. */
 export function priceRateLimitKeysOf(
   signedIn: SignedInAdministrator,
 ): readonly string[] {
@@ -56,10 +53,12 @@ export function priceRateLimitKeysOf(
     subject: signedIn.administrator.accountId,
   } as const;
   return [
-    STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-    STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
-    STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
-  ].map((policy) => bucketKeyOfBlock(secretOfThisRun(), policy.name, subject));
+    bucketKeyOfBlock(
+      secretOfThisRun(),
+      STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY.name,
+      subject,
+    ),
+  ];
 }
 
 /** Empties the in-memory draft through the routes the dashboard uses, so no test leaves a pending price behind. */

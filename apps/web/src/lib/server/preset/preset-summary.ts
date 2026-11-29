@@ -7,7 +7,7 @@ import {
 } from "@lemnaria/persistence";
 
 import {
-  presetImagePath,
+  versionedPresetImagePath,
   type PresetSummary,
 } from "@/preset/preset-summary-wire";
 
@@ -33,8 +33,9 @@ export function summariesOf(presets: readonly StoredPreset[]): PresetSummaries {
   return { summaries, oversizedCount };
 }
 
-/** A stored preset as the wire has it: the repository's status-free row, its design with no `presetId`, and the
- *  address of its image. Fields are named one by one, so a field added to the row is not served until it is added here. */
+/** A stored preset as the wire has it: the repository's status-free row, its design with no `presetId`, and the address
+ *  of its image at the revision of its content. Fields are named one by one, so a field added to the row is not served
+ *  until it is added here. */
 function presetSummaryOf(preset: StoredPreset): PresetSummary {
   return {
     id: preset.id,
@@ -43,7 +44,7 @@ function presetSummaryOf(preset: StoredPreset): PresetSummary {
     heightMm: preset.heightMm,
     ...(preset.typedName === undefined ? {} : { typedName: preset.typedName }),
     nameFacts: presetNameFactsOf(preset.design),
-    imageUrl: presetImagePath(preset.id),
+    imageUrl: versionedPresetImagePath(preset.id, preset.contentRevision),
     design: { ...preset.design, presetId: null },
   };
 }

@@ -51,9 +51,9 @@ export interface ResolvedVisitor {
  * The mint's rotation decision (ADR 0114 Amendment H1: "Rotate on mint"), made once and handed to both the
  * repository insert and the cookie. Every mint issues a fresh value and none is re-emitted: a well-formed carried
  * value is tagged by `mintVisitor` as the one the repository's transaction moves every existing row away from, so
- * the browser keeps its designs under the new identity. Either way the mint sets the cookie; `POST /api/designs`
- * never answers 201 without one. It only reads the cookie, so a caller can decide whether to proceed (the
- * cross-site refusal runs first) before any state changes.
+ * the browser keeps its designs under the new identity. Every answer after a committed mint carries the cookie, whatever
+ * else it says: `POST /api/designs` and the staff working-copy route (the second minting caller). It only reads the
+ * cookie, so a caller can decide whether to proceed (the cross-site refusal runs first) before any state changes.
  */
 export function resolveVisitorForMint(
   request: Pick<NextRequest, "cookies">,

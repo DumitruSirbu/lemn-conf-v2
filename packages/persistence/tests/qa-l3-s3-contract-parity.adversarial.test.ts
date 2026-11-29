@@ -106,6 +106,7 @@ function newFakeWorld(): AuditWorld {
   const directory: StaffAuditDirectory = {
     accountOf: (accountId) => accounts.get(accountId),
     designOf: (designId) => designs.get(designId),
+    presetOf: () => undefined,
   };
   const fake = new FakeStaffAuditStore({ now, sessions, directory });
 
@@ -860,6 +861,7 @@ function describeSecondSweep(
       "design",
       "id",
       "occurredAt",
+      "preset",
       "reading",
       "subject",
     ];

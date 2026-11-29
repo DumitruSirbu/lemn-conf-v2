@@ -4,6 +4,9 @@ import {
 } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { answerOfJudgement } from "@/lib/server/account/account-responses";
+import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
+import { refusalOfAccountBucketUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -23,6 +26,10 @@ import {
   type SeededSession,
   expectAWaitWithinTheWindowOf,
 } from "../../../support/account-world";
+import {
+  EXEMPTION_LOOKUP,
+  seedConfirmedSession,
+} from "../../../support/exemption-sessions";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -42,6 +49,8 @@ const { GET, PATCH } = await import("@/app/api/account/profile/route");
  * `account.manage.own`, which staff hold too.
  */
 
+const AN_INSTANT = new Date("2026-11-16T12:00:00.000Z");
+
 let world: AccountWorld;
 let client: SeededAccount;
 let session: SeededSession;
@@ -55,6 +64,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -96,7 +106,7 @@ describe("GET: the order of the checks", () => {
     expect(limiterLedger.counted).toEqual([]);
   });
 
-  it("counts the read limit before it reads the session, the same answer for every caller", async () => {
+  it("counts the read limit before it reads the session or the profile, the same answer for every caller", async () => {
     limiterLedger.refusing.set(READ_POLICY_NAME, 90);
     world.calls.length = 0;
 
@@ -106,7 +116,7 @@ describe("GET: the order of the checks", () => {
     expect(signedIn.status).toBe(429);
     expectAWaitWithinTheWindowOf(signedIn, READ_POLICY_NAME);
     expect(await wireOf(signedIn)).toBe(await wireOf(anonymous));
-    expect(world.calls).toEqual([]);
+    expect(world.calls).toEqual([EXEMPTION_LOOKUP]);
   });
 
   it("answers a limited read in the account routes' own words, {status: rate-limited}, as E1 does (plan 2.2: the built account-responses words)", async () => {
@@ -153,6 +163,28 @@ describe("GET: the order of the checks", () => {
 
     expect(answer.status).toBe(401);
   });
+});
+
+describe("GET: an exempt session is not judged by the read limit (ADR 0187)", () => {
+  it.each(["operator", "administrator"] as const)(
+    "serves a %s their details while the read limit refuses everyone else, and counts nothing",
+    async (role) => {
+      const cookie = (await seedConfirmedSession(role)).cookie;
+      limiterLedger.refusing.set(READ_POLICY_NAME, 90);
+      limiterLedger.counted.length = 0;
+      world.calls.length = 0;
+
+      const answer = await read({ cookie });
+
+      expect(answer.status).toBe(200);
+      expect(limiterLedger.counted).toEqual([]);
+      expect(world.calls).toEqual([
+        EXEMPTION_LOOKUP,
+        "sessions.findLive",
+        "accounts.findProfile",
+      ]);
+    },
+  );
 });
 
 describe("GET: what leaves", () => {
@@ -263,12 +295,13 @@ describe("PATCH: the order of the checks", () => {
     },
   );
 
-  it("judges the fields before it counts the limiter, and counts nothing for a refused field", async () => {
+  it("judges the fields before it asks the exemption or counts the limiter, and counts nothing for a refused field", async () => {
     const answer = await save({ name: 5 });
 
     expect(answer.status).toBe(400);
     expect(limiterLedger.counted).toEqual([]);
     expect(world.calls).not.toContain("accounts.updateProfile");
+    expect(world.calls).not.toContain(EXEMPTION_LOOKUP);
   });
 
   it("counts the account's profile bucket once before the write, and answers 429 with Retry-After when it refuses, writing nothing", async () => {
@@ -317,6 +350,69 @@ describe("PATCH: the order of the checks", () => {
 
     expect(answer.status).toBe(401);
   });
+});
+
+describe("PATCH: an exempt session is not counted by the profile bucket (ADR 0187)", () => {
+  it.each(["operator", "administrator"] as const)(
+    "saves a %s's details past the figure the bucket refuses everyone else at, counting nothing",
+    async (role) => {
+      const cookie = (await seedConfirmedSession(role)).cookie;
+      limiterLedger.refusing.set(PROFILE_POLICY_NAME, 77);
+      limiterLedger.counted.length = 0;
+
+      const answer = await save({ name: "Nou" }, { cookie });
+
+      expect(answer.status).toBe(200);
+      expect(await jsonOf(answer)).toEqual({ status: "saved" });
+      expect(limiterLedger.counted).toEqual([]);
+      limiterLedger.refusing.clear();
+      const saved = (await jsonOf(await read({ cookie }))) as Record<
+        string,
+        unknown
+      >;
+      expect(saved.name).toBe("Nou");
+    },
+  );
+
+  it("refuses a client past the figure byte for byte as the account's own limiter always has", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: AN_INSTANT });
+    limiterLedger.refusing.set(PROFILE_POLICY_NAME, 77);
+    const answerOfTheLimiterAlone = answerOfJudgement(
+      await judgeAccountSubject({
+        purpose: "profile",
+        headers: new Headers(),
+        accountId: client.id,
+      }),
+    );
+    limiterLedger.counted.length = 0;
+
+    const clientAnswer = await save({ name: "Nou" });
+
+    expect(clientAnswer.status).toBe(429);
+    expect(await jsonOf(clientAnswer)).toEqual({ status: "rate-limited" });
+    expect(await wireOf(clientAnswer)).toBe(
+      await wireOf(answerOfTheLimiterAlone as Response),
+    );
+    expect(limiterLedger.counted).toEqual([PROFILE_POLICY_NAME]);
+  });
+
+  it.each(["cross-site", "same-site", "none"])(
+    "the account-bucket helper counts a staff request that says Sec-Fetch-Site: %s, and reads no session for it",
+    async (secFetchSite) => {
+      const cookie = (await seedConfirmedSession("administrator")).cookie;
+      limiterLedger.refusing.set(PROFILE_POLICY_NAME, 77);
+      world.calls.length = 0;
+
+      const refusal = await refusalOfAccountBucketUnlessExempt(
+        accountRequest("/api/account/profile", { cookie, secFetchSite }),
+        { purpose: "profile", accountId: client.id },
+      );
+
+      expect(refusal?.status).toBe(429);
+      expect(limiterLedger.counted).toEqual([PROFILE_POLICY_NAME]);
+      expect(world.calls).toEqual([]);
+    },
+  );
 });
 
 describe("PATCH: the fields", () => {

@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 
@@ -17,16 +16,28 @@ import {
   useBackgroundInert,
   useEscapeToDismiss,
 } from "@/components/use-modal-focus";
-import { useContent } from "@/i18n/use-content";
+import { useContent, usePresetUpdateCopy } from "@/i18n/use-content";
 import { matchesMedia } from "@/lib/matches-media";
-import { useCanAuthorPresetsFor } from "@/preset/preset-authoring-store";
+import type { PresetToUpdate } from "@/persistence/fetch-configuration-repository";
+import {
+  useCanAuthorPresetsFor,
+  useIsAwaitingPresetUpdateAnswer,
+  usePresetToUpdateFor,
+} from "@/preset/preset-authoring-store";
+import { keepFocus } from "@/preset/keep-focus";
 import {
   PresetStatusNotice,
   type PresetStatus,
 } from "@/preset/preset-status-notice";
+import { useFocusInsideWhileLocked } from "@/preset/use-focus-inside-while-locked";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./configure.module.css";
+import {
+  savingWording,
+  updatingWording,
+  type DialogWording,
+} from "./preset-dialog-wording";
 import dialogStyles from "./save-as-preset.module.css";
 import {
   usePresetSave,
@@ -41,11 +52,18 @@ const TEST_ID_PREFIX = "save-as-preset";
 const FINE_POINTER_QUERY = "(pointer: fine)";
 const CLOSE_GLYPH = "×";
 
+/** The target's picture sits beside its name, so it adds nothing for a screen reader to say. */
+const DECORATIVE_IMAGE_ALT = "";
+
 /** The button's state, owned by the screen because the button and the dialog stand in two places: the button over the
  *  scene, the dialog as a direct child of `<main>` (the dialog marks every other band of the screen inert). */
 export interface SaveAsPresetControl {
   /** The server said this browser may author presets for this design, and this is the owner's editor. */
   readonly isOffered: boolean;
+  /** The server named the preset this design is the working copy of: the button updates it instead of making one. */
+  readonly isUpdate: boolean;
+  /** Before the server has answered an update candidate: drawn as an update, not pressable. */
+  readonly isPending: boolean;
   readonly isOpen: boolean;
   readonly open: () => void;
   readonly close: () => void;
@@ -58,6 +76,8 @@ export function useSaveAsPresetControl(isOwner: boolean): SaveAsPresetControl {
   const designId = useConfiguratorStore((state) => state.designId);
   const canWrite = useConfiguratorStore((state) => state.canWrite);
   const canAuthorPresets = useCanAuthorPresetsFor(designId);
+  const presetToUpdate = usePresetToUpdateFor(designId);
+  const isAwaitingAnswer = useIsAwaitingPresetUpdateAnswer(designId);
   const [isOpen, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -77,8 +97,11 @@ export function useSaveAsPresetControl(isOwner: boolean): SaveAsPresetControl {
     wasOpen.current = isOpen;
   }, [isOpen]);
 
+  const isUpdate = presetToUpdate !== null;
   return {
-    isOffered: isOwner && canWrite === true && canAuthorPresets,
+    isOffered: isOwner && canWrite === true && (canAuthorPresets || isUpdate),
+    isUpdate,
+    isPending: isOwner && isAwaitingAnswer,
     isOpen,
     open,
     close,
@@ -86,7 +109,7 @@ export function useSaveAsPresetControl(isOwner: boolean): SaveAsPresetControl {
   };
 }
 
-/** *Salvează ca preset*, over the scene's bottom-right. Hidden by the stylesheet while the phone's sheet is open. */
+/** *Salvează ca preset*, or *Actualizează presetul* for a working copy, over the scene's bottom-right. */
 export function SaveAsPresetButton({
   control,
   isPanelOpen,
@@ -95,7 +118,9 @@ export function SaveAsPresetButton({
   readonly isPanelOpen: boolean;
 }) {
   const content = useContent();
-  if (!control.isOffered) return null;
+  const update = usePresetUpdateCopy();
+  if (!control.isOffered && !control.isPending) return null;
+  const isUpdating = control.isUpdate || control.isPending;
 
   return (
     <button
@@ -105,9 +130,10 @@ export function SaveAsPresetButton({
       data-testid={TEST_ID_PREFIX}
       data-panel-open={isPanelOpen}
       aria-haspopup="dialog"
-      onClick={control.open}
+      aria-disabled={control.isPending ? true : undefined}
+      onClick={control.isPending ? ignore : control.open}
     >
-      {content.presetSave.open}
+      {isUpdating ? update.open : content.presetSave.open}
     </button>
   );
 }
@@ -128,9 +154,14 @@ export function SaveAsPresetDialog({
   readonly onClose: () => void;
 }) {
   const content = useContent();
+  const designId = useConfiguratorStore((state) => state.designId);
+  const target = usePresetToUpdateFor(designId);
+  const wording = useDialogWording(target !== null);
+  const generatedName = useGeneratedPresetName();
   const save = usePresetSave();
   const isFading = useCloseAfterSavedNotice(save.phase, onClose);
-  const [typedName, setTypedName] = useState("");
+  // An update opens on the name the preset has, so pressing it with the field untouched keeps that name.
+  const [typedName, setTypedName] = useState(target?.typedName ?? "");
   const targets = useDialogFocusTargets();
   const titleId = useId();
   const introId = useId();
@@ -163,29 +194,39 @@ export function SaveAsPresetDialog({
         aria-describedby={introId}
         tabIndex={-1}
         className={dialogStyles.dialog}
+        data-mode={target === null ? "save" : "update"}
         data-testid={`${TEST_ID_PREFIX}-dialog`}
         onKeyDown={trapTab}
       >
         <span className={dialogStyles.handle} aria-hidden="true" />
-        <DialogHead
-          copy={content.presetSave}
-          titleId={titleId}
-          introId={introId}
-        />
+        <DialogHead wording={wording} titleId={titleId} introId={introId} />
+        {target === null ? null : (
+          <UpdateTarget
+            target={target}
+            name={target.typedName ?? generatedName}
+          />
+        )}
         <NameField
           fieldRef={targets.field}
           value={typedName}
+          placeholder={generatedName}
           isLocked={isSending || save.phase.kind === "saved"}
           onChange={setTypedName}
         />
         <div className={dialogStyles.status}>
           <PresetStatusNotice
-            status={statusOf(save, content.presetSave)}
+            status={statusOf({
+              save,
+              copy: content.presetSave,
+              wording,
+              savedName: typedName.trim() || generatedName,
+            })}
             testId={`${TEST_ID_PREFIX}-status`}
           />
         </div>
         <DialogActions
           save={save}
+          wording={wording}
           typedName={typedName}
           targets={targets}
           dismiss={dismiss}
@@ -205,27 +246,87 @@ export function SaveAsPresetDialog({
   );
 }
 
+/** The save's words for a design that makes a preset, the update's for a working copy of one. */
+function useDialogWording(isUpdate: boolean): DialogWording {
+  const content = useContent();
+  const update = usePresetUpdateCopy();
+  return useMemo(
+    () =>
+      isUpdate
+        ? updatingWording(content.presetSave, update)
+        : savingWording(content.presetSave),
+    [isUpdate, content, update],
+  );
+}
+
+/** The name the preset gets if the field is left empty: the editor's design, in this locale. */
+function useGeneratedPresetName(): string {
+  const content = useContent();
+  const design = useConfiguratorStore((state) => state.design);
+  return useMemo(
+    () => content.presetName(presetNameFactsOf(design)),
+    [content, design],
+  );
+}
+
 function DialogHead({
-  copy,
+  wording,
   titleId,
   introId,
 }: {
-  readonly copy: PresetSaveCopy;
+  readonly wording: DialogWording;
   readonly titleId: string;
   readonly introId: string;
 }) {
   return (
     <div className={dialogStyles.head}>
       <h2 id={titleId} className={dialogStyles.title}>
-        {copy.open}
+        {wording.title}
       </h2>
       <p
         id={introId}
         className={dialogStyles.intro}
         data-testid={`${TEST_ID_PREFIX}-confirm-body`}
       >
-        {copy.intro}
+        {wording.intro}
       </p>
+    </div>
+  );
+}
+
+/** The preset an update replaces: its number, name and picture (decorative, as the name stands beside it). */
+function UpdateTarget({
+  target,
+  name,
+}: {
+  readonly target: PresetToUpdate;
+  readonly name: string;
+}) {
+  return (
+    <div
+      className={dialogStyles.target}
+      data-testid={`${TEST_ID_PREFIX}-target`}
+    >
+      <img
+        src={target.thumbnailUrl}
+        alt={DECORATIVE_IMAGE_ALT}
+        className={dialogStyles.targetImage}
+        data-testid={`${TEST_ID_PREFIX}-target-image`}
+      />
+      <div className={dialogStyles.targetText}>
+        <span
+          className={dialogStyles.targetPosition}
+          data-testid={`${TEST_ID_PREFIX}-target-position`}
+        >
+          {`#${String(target.position)}`}
+        </span>
+        <span
+          className={dialogStyles.targetName}
+          data-testid={`${TEST_ID_PREFIX}-target-name`}
+        >
+          {name}
+        </span>
+      </div>
     </div>
   );
 }
@@ -235,21 +336,18 @@ function DialogHead({
 function NameField({
   fieldRef,
   value,
+  placeholder,
   isLocked,
   onChange,
 }: {
   readonly fieldRef: RefObject<HTMLInputElement | null>;
   readonly value: string;
+  readonly placeholder: string;
   readonly isLocked: boolean;
   readonly onChange: (name: string) => void;
 }) {
   const content = useContent();
-  const design = useConfiguratorStore((state) => state.design);
   const fieldId = useId();
-  const generatedName = useMemo(
-    () => content.presetName(presetNameFactsOf(design)),
-    [content, design],
-  );
 
   return (
     <div className={dialogStyles.field}>
@@ -265,7 +363,7 @@ function NameField({
         autoComplete="off"
         disabled={isLocked}
         value={value}
-        placeholder={generatedName}
+        placeholder={placeholder}
         onChange={(event) => {
           onChange(event.target.value);
         }}
@@ -278,11 +376,13 @@ function NameField({
  *  a Tab stop, so the ring is never empty and focus has somewhere to be when *Salvează* greys out. */
 function DialogActions({
   save,
+  wording,
   typedName,
   targets,
   dismiss,
 }: {
   readonly save: PresetSave;
+  readonly wording: DialogWording;
   readonly typedName: string;
   readonly targets: DialogFocusTargets;
   readonly dismiss: () => void;
@@ -311,7 +411,7 @@ function DialogActions({
           save.submit(typedName);
         }}
       >
-        {copy.confirm}
+        {wording.confirm}
       </button>
     </div>
   );
@@ -346,54 +446,49 @@ function useDialogFocus(
   phaseKind: PresetSavePhase["kind"],
 ): void {
   const { surface, field, close, confirm } = targets;
-  const wasMovedToClose = useRef(false);
 
   useEffect(() => {
     const opening = matchesMedia(FINE_POINTER_QUERY) ? field : surface;
     opening.current?.focus();
   }, [field, surface]);
 
-  useEffect(() => {
-    const isLocked = phaseKind === "sending" || phaseKind === "saved";
-    if (isLocked && isFocusStranded(field.current, confirm.current)) {
-      close.current?.focus();
-      wasMovedToClose.current = true;
-    } else if (!isLocked && wasMovedToClose.current) {
-      wasMovedToClose.current = false;
-      if (document.activeElement === close.current) confirm.current?.focus();
-    }
-  }, [phaseKind, field, close, confirm]);
-}
-
-/** True when focus is on the page or on a control that is about to be disabled. */
-function isFocusStranded(
-  ...disabling: readonly (HTMLElement | null)[]
-): boolean {
-  const active = document.activeElement;
-  return active === document.body || disabling.includes(active as HTMLElement);
-}
-
-/** A press on the scrim must not take focus from the dialog: it is not focusable, so the page would get it. */
-function keepFocus(event: ReactMouseEvent<HTMLElement>): void {
-  event.preventDefault();
+  useFocusInsideWhileLocked({
+    isLocked: phaseKind === "sending" || phaseKind === "saved",
+    closeAction: close,
+    confirmAction: confirm,
+    nameField: field,
+  });
 }
 
 function ignore(): void {
-  // Intentionally nothing: see `dismiss`.
+  // Intentionally nothing: a press that cannot act (a request in flight, an answer the server has not given yet).
+}
+
+interface StatusFacts {
+  readonly save: PresetSave;
+  readonly copy: PresetSaveCopy;
+  readonly wording: DialogWording;
+  /** The name the preset is stored under: the typed one, or the generated one when the field is empty. */
+  readonly savedName: string;
 }
 
 /** The one notice under the field: the route's reason, else what the dialog is doing, else nothing. */
-function statusOf(
-  save: PresetSave,
-  copy: PresetSaveCopy,
-): PresetStatus | undefined {
+function statusOf({
+  save,
+  copy,
+  wording,
+  savedName,
+}: StatusFacts): PresetStatus | undefined {
   switch (save.phase.kind) {
     case "refused":
-      return { tone: "error", sentence: copy.refusal[save.phase.reason] };
+      return {
+        tone: "error",
+        sentence: wording.refusalLine(save.phase.reason),
+      };
     case "sending":
       return { tone: "progress", sentence: copy.saving };
     case "saved":
-      return { tone: "ok", sentence: copy.saved };
+      return { tone: "ok", sentence: wording.savedLine(savedName) };
     case "idle":
       return waitingStatusOf(save, copy);
   }

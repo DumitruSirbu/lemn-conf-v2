@@ -21,7 +21,9 @@ import {
 import {
   PRESET_LIST_PATH,
   presetImagePath,
+  presetImageRevisionOf,
   type PresetSummary,
+  versionedPresetImagePath,
 } from "@/preset/preset-summary-wire";
 
 /** How long the read may take before it is given up as "none". A few hundred milliseconds is typical; this is the tail. */
@@ -32,7 +34,7 @@ const OK_STATUS = 200;
 /** The only keys read off the wire, each as the `unknown` it is until it has been checked. */
 type WireListing = Readonly<Partial<Record<"presets", unknown>>>;
 type WireItem = Readonly<
-  Partial<Record<"id" | "design" | "typedName", unknown>>
+  Partial<Record<"id" | "design" | "typedName" | "imageUrl", unknown>>
 >;
 
 /** Why a read ended in "none", as a category for the log and never as a message or a value of the body. */
@@ -184,8 +186,9 @@ function validatedPresetSummaries(
 /**
  * One item rebuilt from its design. The design is parsed by the domain's schema, and everything that describes the
  * room (shape, walls, height) and the kitchen (the name's facts) is read off that parsed design, never off the wire's
- * own columns, so an item cannot say one room and carry another. The image address is made here from the id. Only the
- * typed name is taken from the item, as text.
+ * own columns, so an item cannot say one room and carry another. The image address is made here from the id, versioned
+ * only by the revision the item's own `imageUrl` names (`imageUrlOf`). Only the typed name is taken from the item, as
+ * text.
  */
 function summaryOfItem(item: unknown): PresetSummary | undefined {
   if (!isObject(item)) return undefined;
@@ -205,12 +208,21 @@ function summaryOfItem(item: unknown): PresetSummary | undefined {
       heightMm,
       ...(typedName === undefined ? {} : { typedName }),
       nameFacts: presetNameFactsOf(parsed.data),
-      imageUrl: presetImagePath(id),
+      imageUrl: imageUrlOf(id, wire.imageUrl),
       design: parsed.data,
     };
   } catch {
     return undefined;
   }
+}
+
+/** The address built from the id, so a received `imageUrl` is never followed: versioned only when it is exactly the
+ *  server's versioned address for this very id. */
+function imageUrlOf(id: string, receivedImageUrl: unknown): string {
+  const revision = presetImageRevisionOf(receivedImageUrl, id);
+  return revision === undefined
+    ? presetImagePath(id)
+    : versionedPresetImagePath(id, revision);
 }
 
 /** The typed name when it is plain showable text, and `undefined` (the generated name) otherwise. It is only ever

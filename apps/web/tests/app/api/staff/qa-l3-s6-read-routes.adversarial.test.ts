@@ -606,7 +606,8 @@ describe("every answer is private, no-store and sets no cookie", () => {
       appliesTo: "both",
       run: async (route, id) => {
         limiterLedger.refusing.set(READ_POLICY_NAME, 1);
-        return route.ask({ cookie: await operatorCookie() }, id);
+        const client = await signedInAs({ role: "client" });
+        return route.ask({ cookie: client.session.cookie }, id);
       },
     },
     {

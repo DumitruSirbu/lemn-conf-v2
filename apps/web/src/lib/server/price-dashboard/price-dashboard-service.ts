@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { NextResponse } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 import {
   countPendingPrices,
@@ -20,7 +20,6 @@ import {
 } from "@/lib/server/account/account-log";
 import {
   answerOfJudgement,
-  answerOfReadJudgement,
   invalidRequestResponse,
   unauthenticatedResponse,
 } from "@/lib/server/account/account-responses";
@@ -56,7 +55,10 @@ import {
   type DashboardStateReading,
 } from "@/lib/server/price-dashboard/dashboard-state";
 import { refusalOfDeletions } from "@/lib/server/price-dashboard/deletion-refusal";
-import { refusalOfDeletionWrite } from "@/lib/server/price-dashboard/draft-deletion-check";
+import {
+  refusalOfDeletionWrite,
+  type DeletionCheckBasis,
+} from "@/lib/server/price-dashboard/draft-deletion-check";
 import {
   planBulk,
   planChange,
@@ -90,6 +92,7 @@ import {
 import { planRestore } from "@/lib/server/price-dashboard/restore-plan";
 import { isVersionId } from "@/lib/server/price-dashboard/identifier-shape";
 import { readStoredDraft } from "@/lib/server/price-dashboard/stored-draft";
+import type { UsageCountCharge } from "@/lib/server/price-dashboard/usage-count-charge";
 import {
   versionListWireOf,
   versionWireOf,
@@ -99,31 +102,34 @@ import {
   judgeAccountSubject,
   type AccountKeyedPurpose,
 } from "@/lib/server/rate-limit/judge-account-request";
-import { judgeReadRequest } from "@/lib/server/rate-limit/judge-read-request";
+import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
 import { admitStaff } from "@/lib/server/staff/staff-admission";
 import { commitAuditRow } from "@/lib/server/staff/staff-audit-commit";
 import type { DashboardStateWire } from "@/price-dashboard/price-dashboard-wire-contract";
 
-// What an administrator reads and writes of the price dashboard's draft (see ADR 0173, ADR 0178). Every route
-// has checked the origin, and the writes the media type and the body's size. From there the order is the staff routes' own:
-// the session and `price.edit` (a client's, an operator's or an unconfirmed session reaches no store), the body's members,
-// the account's own bucket, which **fails closed**, and only then the stores. A draft write is committed with its audit row
-// in one transaction or not at all; the read is served after its `price-catalogue-viewed` row commits. Everything here runs
-// inside the route's `answerUnavailableOnFailure`, so anything thrown that this file does not map is a `503` that carries no
-// cause, no price and no stored value.
+// What an administrator reads and writes of the price dashboard's draft (see ADR 0173, ADR 0178, ADR 0187). Every route
+// has checked the origin, and the writes the media type and the body's size. A read then asks the network's block (an
+// exempt session skips it), the session and `price.edit` (a client's, an operator's or an unconfirmed session reaches no
+// store), and only then the stores. A draft write asks the session and `price.edit`, then the body's members, and counts
+// no bucket, except that a change or a publish which deletes a row the active book states charges the account's usage
+// bucket (which fails closed) just before it counts the saved designs, as the item-usage question in `staff-item-usage.ts`
+// does. A draft write is committed with its audit row in one transaction or not at all; the read is served after its
+// `price-catalogue-viewed` row commits. Everything here runs inside the route's `answerUnavailableOnFailure`, so anything
+// thrown that this file does not map is a `503` that carries no cause, no price and no stored value.
 
 export const PRICE_READ_EVENT = "staff-prices" as const satisfies AccountEvent;
 export const PRICE_DRAFT_EVENT =
   "staff-price-draft" as const satisfies AccountEvent;
 
 export interface DashboardReadRequest {
-  readonly cookies: SessionCookieReader;
-  readonly headers: HeaderReader;
+  readonly request: NextRequest;
 }
 
-export interface DashboardWriteRequest extends DashboardReadRequest {
+export interface DashboardWriteRequest {
+  readonly cookies: SessionCookieReader;
+  readonly headers: HeaderReader;
   /** The body's text, already read to its bound by the route. */
   readonly bodyText: string;
 }
@@ -138,7 +144,7 @@ export function readDashboardForStaff(
   return answerReadForStaff(request, readStateAnswer);
 }
 
-/** What a read comes to once its reader is admitted and within the bucket: an answer to audit and serve, or a refusal. */
+/** What a read comes to once its reader is admitted: an answer to audit and serve, or a refusal. */
 export type StaffReadAnswer =
   | {
       readonly kind: "served";
@@ -148,18 +154,16 @@ export type StaffReadAnswer =
   | { readonly kind: "refused"; readonly response: NextResponse };
 
 /**
- * The common order of a staff read: the network's read limit, the session and `price.edit`, the account's own bucket,
- * which fails closed, and only then `read`, where a store is first asked. An answer is served once its
+ * The common order of a staff read: the network's read limit (an exempt session skips it), the session and
+ * `price.edit`, and only then `read`, where a store is first asked. An answer is served once its
  * `price-catalogue-viewed` row for the section it names has committed; a refusal writes no row.
  */
 export async function answerReadForStaff(
-  request: DashboardReadRequest,
+  { request }: DashboardReadRequest,
   read: () => Promise<StaffReadAnswer>,
 ): Promise<NextResponse> {
   const admission = await admitReader(request);
   if (admission.kind === "refused") return admission.response;
-  const refusal = await refusalOfReadBucket(request, admission.accountId);
-  if (refusal !== undefined) return refusal;
   const answer = await read();
   if (answer.kind === "refused") {
     return refused(PRICE_READ_EVENT, answer.response);
@@ -223,20 +227,19 @@ export interface VersionReadRequest extends DashboardReadRequest {
 }
 
 /** One page of the history, newest first. A page the query cannot name is `400` and costs nothing. */
-export async function listVersionsForStaff(
-  request: VersionListRequest,
-): Promise<NextResponse> {
+export async function listVersionsForStaff({
+  request,
+  searchParams,
+}: VersionListRequest): Promise<NextResponse> {
   const admission = await admitReader(request);
   if (admission.kind === "refused") return admission.response;
-  const page = readVersionPage(request.searchParams);
+  const page = readVersionPage(searchParams);
   if (!page.ok) {
     return refused(
       PRICE_READ_EVENT,
       dashboardInvalidInputResponse([{ field: "page", code: page.code }]),
     );
   }
-  const refusal = await refusalOfReadBucket(request, admission.accountId);
-  if (refusal !== undefined) return refusal;
   const stores = await getPriceStores();
   const listed = await stores.priceBook.listVersions({ page: page.page });
   return serveAudited(request.cookies, {
@@ -249,18 +252,17 @@ export async function listVersionsForStaff(
  * One version, with its book and the changes it carried, for staff only (F10). An id no store could hold and an unknown
  * one get one answer, `404`, and write no row.
  */
-export async function readVersionForStaff(
-  request: VersionReadRequest,
-): Promise<NextResponse> {
+export async function readVersionForStaff({
+  request,
+  versionId,
+}: VersionReadRequest): Promise<NextResponse> {
   const admission = await admitReader(request);
   if (admission.kind === "refused") return admission.response;
-  if (!isVersionId(request.versionId)) {
+  if (!isVersionId(versionId)) {
     return refused(PRICE_READ_EVENT, versionNotFoundResponse());
   }
-  const refusal = await refusalOfReadBucket(request, admission.accountId);
-  if (refusal !== undefined) return refusal;
   const stores = await getPriceStores();
-  const found = await stores.priceBook.readVersion(request.versionId);
+  const found = await stores.priceBook.readVersion(versionId);
   if (found.kind !== "found") {
     return refused(PRICE_READ_EVENT, versionNotFoundResponse());
   }
@@ -271,38 +273,19 @@ export async function readVersionForStaff(
 }
 
 type ReaderAdmission =
-  | { readonly kind: "admitted"; readonly accountId: string }
+  | { readonly kind: "admitted" }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
-/** The network's read limit (which fails open), then the session and `price.edit`. */
-async function admitReader({
-  cookies,
-  headers,
-}: DashboardReadRequest): Promise<ReaderAdmission> {
-  const limited = answerOfReadJudgement(await judgeReadRequest(headers));
+/** The network's read limit (which fails open; an exempt session skips it), then the session and `price.edit`. */
+async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
   if (limited !== undefined) return { kind: "refused", response: limited };
   const admission = await admitStaff({
-    cookies,
+    cookies: request.cookies,
     event: PRICE_READ_EVENT,
     capability: "price.edit",
   });
-  return admission.kind === "refused"
-    ? admission
-    : { kind: "admitted", accountId: admission.session.accountId };
-}
-
-/** The account's own read bucket, which **fails closed**. */
-async function refusalOfReadBucket(
-  { headers }: DashboardReadRequest,
-  accountId: string,
-): Promise<NextResponse | undefined> {
-  return answerOfJudgement(
-    await judgeAccountSubject({
-      purpose: "staff-prices-read",
-      headers,
-      accountId,
-    }),
-  );
+  return admission.kind === "refused" ? admission : { kind: "admitted" };
 }
 
 /** The answer is served only once its `price-catalogue-viewed` row has committed. */
@@ -347,8 +330,14 @@ export interface StaffWrite<Input> {
   readonly perform: (
     input: Input,
     cookies: SessionCookieReader,
-    accountId: string,
+    account: StaffAccount,
   ) => Promise<NextResponse>;
+}
+
+/** The account behind an admitted request, and the charge to its usage bucket for a count of the saved designs. */
+export interface StaffAccount {
+  readonly accountId: string;
+  readonly chargeUsageCount: UsageCountCharge;
 }
 
 type DraftWrite<Input extends { readonly expectedDraftRevision: string }> =
@@ -362,8 +351,10 @@ type PlanOf<Input> = (
 
 const CHANGE_WRITE: DraftWrite<DraftChangeRequest> = {
   judge: readDraftChangeRequest,
-  perform: (input, cookies) =>
-    performPlanned(input, cookies, planCheckedChange),
+  perform: (input, cookies, { chargeUsageCount }) =>
+    performPlanned(input, cookies, (change, state, stores) =>
+      planCheckedChange(change, state, { stores, chargeUsageCount }),
+    ),
 };
 
 const REVERT_WRITE: DraftWrite<RevertOrDiscardRequest> = {
@@ -470,39 +461,91 @@ export function restoreAsStaff({
   );
 }
 
-/** What a staff request is counted and logged under: the bucket's purpose, and the event its refusals are written as. */
+/**
+ * What the usage question is counted and logged under: the account's bucket, and the event its refusals are written
+ * as.
+ */
 export interface StaffLane {
   readonly event: AccountEvent;
-  readonly purpose: Extract<
-    AccountKeyedPurpose,
-    "staff-price-draft" | "staff-price-usage"
-  >;
+  readonly purpose: Extract<AccountKeyedPurpose, "staff-price-usage">;
 }
 
-const DRAFT_LANE: StaffLane = {
-  event: PRICE_DRAFT_EVENT,
-  purpose: "staff-price-draft",
-};
-
-/** Every draft write's pipeline: `runStaffRequest` in the draft's own lane. */
+/**
+ * Every draft write's pipeline: the session and `price.edit`, the body's members, and the work. The pipeline counts
+ * nothing itself; the work may charge the usage bucket through its `StaffAccount` when it counts saved designs.
+ */
 export function runStaffWrite<Input>(
   write: StaffWrite<Input>,
   request: DashboardWriteRequest,
 ): Promise<NextResponse> {
-  return runStaffRequest(write, request, DRAFT_LANE);
+  return runAdmittedStaffRequest(write, request, {
+    event: PRICE_DRAFT_EVENT,
+    beforeWork: noLimit,
+  });
 }
 
 /**
- * Every staff request's pipeline, in the order the header gives: the session and `price.edit`, the body's members, the
- * account's bucket (which fails closed), and only then the work itself. A store that finds no live session behind the
- * request is `401`; any other failure is thrown on to the route's wrapper.
+ * The staff question that is counted per account: the pipeline of `runStaffWrite` with the account's bucket (which fails
+ * closed) between the body's members and the work.
  */
-export async function runStaffRequest<Input>(
+export function runStaffRequest<Input>(
   write: StaffWrite<Input>,
   request: DashboardWriteRequest,
   { event, purpose }: StaffLane,
 ): Promise<NextResponse> {
-  const { cookies, headers, bodyText } = request;
+  return runAdmittedStaffRequest(write, request, {
+    event,
+    beforeWork: (accountId) =>
+      refusalOfAccountBucket(purpose, request.headers, accountId),
+  });
+}
+
+interface StaffPipeline {
+  readonly event: AccountEvent;
+  /** What may stop the work once the body is read: a refusal, or `undefined` to go on. */
+  readonly beforeWork: (accountId: string) => Promise<NextResponse | undefined>;
+}
+
+function noLimit(): Promise<undefined> {
+  return Promise.resolve(undefined);
+}
+
+async function refusalOfAccountBucket(
+  purpose: StaffLane["purpose"],
+  headers: HeaderReader,
+  accountId: string,
+): Promise<NextResponse | undefined> {
+  return answerOfJudgement(
+    await judgeAccountSubject({ purpose, headers, accountId }),
+  );
+}
+
+/** Refusals the account's bucket has already reported under its own event, so `refused` writes no second line. */
+const REPORTED_BY_THE_BUCKET = new WeakSet<NextResponse>();
+
+async function refusalOfUsageCharge(
+  headers: HeaderReader,
+  accountId: string,
+): Promise<NextResponse | undefined> {
+  const refusal = await refusalOfAccountBucket(
+    "staff-price-usage",
+    headers,
+    accountId,
+  );
+  if (refusal !== undefined) REPORTED_BY_THE_BUCKET.add(refusal);
+  return refusal;
+}
+
+/**
+ * Every staff request's pipeline, in the order the header gives: the session and `price.edit`, the body's members, what
+ * may stop the work, and then the work itself. A store that finds no live session behind the request is `401`; any other
+ * failure is thrown on to the route's wrapper.
+ */
+async function runAdmittedStaffRequest<Input>(
+  write: StaffWrite<Input>,
+  { cookies, headers, bodyText }: DashboardWriteRequest,
+  { event, beforeWork }: StaffPipeline,
+): Promise<NextResponse> {
   const admission = await admitStaff({
     cookies,
     event,
@@ -511,20 +554,14 @@ export async function runStaffRequest<Input>(
   if (admission.kind === "refused") return admission.response;
   const reading = write.judge(bodyText);
   if (!reading.ok) return refused(event, answerOfRefusal(reading.refusal));
-  const limited = answerOfJudgement(
-    await judgeAccountSubject({
-      purpose,
-      headers,
-      accountId: admission.session.accountId,
-    }),
-  );
+  const { accountId } = admission.session;
+  const limited = await beforeWork(accountId);
   if (limited !== undefined) return limited;
   try {
-    return await write.perform(
-      reading.value,
-      cookies,
-      admission.session.accountId,
-    );
+    return await write.perform(reading.value, cookies, {
+      accountId,
+      chargeUsageCount: () => refusalOfUsageCharge(headers, accountId),
+    });
   } catch (failure) {
     return answerOfStoreFailure(failure, event);
   }
@@ -557,13 +594,17 @@ async function performPlanned<
 async function planCheckedChange(
   input: DraftChangeRequest,
   state: ActiveDashboardState,
-  stores: PriceStores,
+  {
+    stores,
+    chargeUsageCount,
+  }: Pick<DeletionCheckBasis, "stores" | "chargeUsageCount">,
 ): Promise<DraftPlan> {
   const plan = planChange(input, state);
   if (plan.kind === "refused") return plan;
   const refusal = await refusalOfDeletionWrite(input, {
     stores,
     book: state.book,
+    chargeUsageCount,
   });
   return refusal === undefined ? plan : { kind: "refused", response: refusal };
 }
@@ -658,13 +699,18 @@ async function performRestore(
 async function performPublish(
   input: PublishRequest,
   cookies: SessionCookieReader,
+  { chargeUsageCount }: StaffAccount,
 ): Promise<NextResponse> {
   const ready = await readStateForWrite();
   if (ready.kind === "refused") return ready.response;
   const { stores, state } = ready;
   const plan = planPublish(input, state);
   if (plan.kind === "refused") return refused(PRICE_DRAFT_EVENT, plan.response);
-  const refusal = await refusalOfDeletions(plan, { stores, book: state.book });
+  const refusal = await refusalOfDeletions(plan, {
+    stores,
+    book: state.book,
+    chargeUsageCount,
+  });
   if (refusal !== undefined) return refused(PRICE_DRAFT_EVENT, refusal);
   const result = await stores.priceBook.publish({
     expectedDraftRevision: input.expectedDraftRevision,
@@ -792,7 +838,9 @@ export function refused(
   event: AccountEvent,
   response: NextResponse,
 ): NextResponse {
-  reportAccountEvent({ event, outcome: "refused" });
+  if (!REPORTED_BY_THE_BUCKET.has(response)) {
+    reportAccountEvent({ event, outcome: "refused" });
+  }
   return response;
 }
 

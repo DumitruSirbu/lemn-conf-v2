@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { NextResponse } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 import type {
   ExportedKitchen,
@@ -10,15 +10,13 @@ import type {
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
   accountExportResponse,
-  answerOfJudgement,
   exportTooLargeResponse,
   unauthenticatedResponse,
 } from "@/lib/server/account/account-responses";
 import { getAccountKitchenStore } from "@/lib/server/account/account-kitchen-store-instance";
 import { getAccountStore } from "@/lib/server/account/account-store-instance";
 import type { SignedInSession } from "@/lib/server/account/current-session";
-import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
-import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { refusalOfAccountBucketUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 
 // E10 of the Lot 2 plan: a signed-in account downloads its own data. From step 5 of the common order on; the route has
 // checked the origin, media type, size, session and capability (steps 1 to 4). The account is the session's, and no
@@ -52,22 +50,19 @@ const NO_NOTES: ExportedKitchenNotes = { notes: [], isTruncated: false };
 
 export interface AccountExportRequest {
   readonly session: SignedInSession;
-  readonly headers: HeaderReader;
+  readonly request: NextRequest;
 }
 
 export async function exportOwnAccount({
   session,
-  headers,
+  request,
 }: AccountExportRequest): Promise<NextResponse> {
   const size = await getAccountKitchenStore().measureExport(session.accountId);
   if (size.kind === "too-many") return answerTooLarge();
-  const limited = answerOfJudgement(
-    await judgeAccountSubject({
-      purpose: "export",
-      headers,
-      accountId: session.accountId,
-    }),
-  );
+  const limited = await refusalOfAccountBucketUnlessExempt(request, {
+    purpose: "export",
+    accountId: session.accountId,
+  });
   if (limited !== undefined) return limited;
   const [account, profile, kitchens] = await Promise.all([
     getAccountStore().findById(session.accountId),

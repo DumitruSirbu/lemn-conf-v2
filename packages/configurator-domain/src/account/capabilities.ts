@@ -19,6 +19,7 @@ export const CAPABILITIES = [
   "user.manage",
   "audit.read",
   "account.manage.own",
+  "rate-limit.exempt",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
@@ -48,6 +49,7 @@ const OPERATOR_CAPABILITIES = [
   "contact.update-status",
   "note.write",
   "design.unhide",
+  "rate-limit.exempt",
   ...SELF_SERVICE_CAPABILITIES,
 ] as const satisfies readonly Capability[];
 

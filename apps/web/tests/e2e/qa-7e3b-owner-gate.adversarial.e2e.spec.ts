@@ -333,7 +333,7 @@ test.describe("criterion 2 — one refusal, byte for byte", () => {
       "private, no-store",
     );
     // Next's app router prepends its own RSC names to `Vary`; `Cookie` must be among them.
-    expect(apiReference.response.headers().vary).toMatch(/(^|,\s*)Cookie$/);
+    expect(apiReference.response.headers().vary).toMatch(/(^|,\s*)Cookie(,|$)/);
 
     // Coordinator ruling on QA Q1 (7E3c ruling (a), SEC-7E3b.4): the page is byte-identical within
     // the cookie-carrying group and within the no-cookie group; the two groups may differ in RSC

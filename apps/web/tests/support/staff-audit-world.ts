@@ -1,6 +1,7 @@
 import {
   FakeStaffAuditStore,
   type PlantedStaffAuditEvent,
+  type StaffAuditDirectory,
   type StaffAuditDirectoryAccount,
   type StaffAuditDirectoryDesign,
   type StaffAuditPage,
@@ -37,6 +38,8 @@ export interface AuditPageWorld {
   discardRecords: boolean;
   /** Rewrites the page the store answers, so a test can hand the route members the port does not declare. */
   decoratePage: ((page: StaffAuditPage) => StaffAuditPage) | undefined;
+  /** Names a preset by the columns it holds now; unset, every preset reads as gone, as a deleted one does. */
+  presetColumnsOf: StaffAuditDirectory["presetOf"] | undefined;
   readonly port: StaffAuditStore;
   nameAccount(accountId: string, account: StaffAuditDirectoryAccount): void;
   nameDesign(designId: string, design: StaffAuditDirectoryDesign): void;
@@ -61,6 +64,7 @@ export function freshAuditPageWorld(): AuditPageWorld {
     directory: {
       accountOf: (accountId) => accounts.get(accountId),
       designOf: (designId) => designs.get(designId),
+      presetOf: (presetId) => world.presetColumnsOf?.(presetId),
     },
   });
   const calls: string[] = [];
@@ -73,6 +77,7 @@ export function freshAuditPageWorld(): AuditPageWorld {
     failRecord: false,
     discardRecords: false,
     decoratePage: undefined,
+    presetColumnsOf: undefined,
     port: {
       page: async (request) => {
         calls.push("audit.page");

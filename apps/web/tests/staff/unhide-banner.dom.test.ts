@@ -30,7 +30,6 @@ import {
 import { wireKitchen } from "../support/staff-kitchen-wire";
 import {
   FORBIDDEN_ANSWER,
-  RATE_LIMITED_ANSWER,
   UNAUTHENTICATED_ANSWER,
   UNAVAILABLE_ANSWER,
   type RecordedRequest,
@@ -552,65 +551,6 @@ describe.each(LOCALES)("making a hidden kitchen visible in %s", (locale) => {
         copy.unhideForbiddenBody,
       );
       expect(getStaffSessionExpiry()).toBeUndefined();
-    });
-
-    it("holds a 429 as a warning in the dialog, sends nothing before the wait is over, and one request after it", async () => {
-      let attempt = 0;
-      serve(() => {
-        attempt += 1;
-        return attempt === 1 ? RATE_LIMITED_ANSWER(30) : NO_CONTENT;
-      });
-      await harness.mount({ locale });
-      await open();
-      await confirm();
-      expect(requireIn(theDialog(), '[data-tone="warning"]')).not.toBeNull();
-
-      await confirm();
-      await harness.pass(20_000);
-      await confirm();
-      expect(writesOf(harness.server)).toHaveLength(1);
-
-      await harness.pass(11_000);
-      await confirm();
-
-      expect(writesOf(harness.server)).toHaveLength(2);
-      expect(dialog()).toBeNull();
-    });
-
-    it("shows the warning again when the dialog is closed and opened within the wait, and wakes at its end without sending", async () => {
-      serve(() => RATE_LIMITED_ANSWER(30));
-      await harness.mount({ locale });
-      await open();
-      await confirm();
-      click(cancelButton());
-      await harness.settle();
-
-      await open();
-
-      expect(requireIn(theDialog(), '[data-tone="warning"]')).not.toBeNull();
-      expect(confirmButton().getAttribute("aria-disabled")).toBe("true");
-      expect(confirmButton().getAttribute("aria-busy")).toBeNull();
-      expect(confirmButton().textContent).toBe(copy.unhideConfirm);
-      await confirm();
-      expect(writesOf(harness.server)).toHaveLength(1);
-      await harness.pass(31_000);
-      expect(confirmButton().getAttribute("aria-disabled")).toBeNull();
-      await harness.pass(A_DAY_MS);
-      expect(writesOf(harness.server)).toHaveLength(1);
-    });
-
-    it("draws the confirmation off, not busy, while a limit is waited out, and the dialog can still be left", async () => {
-      serve(() => RATE_LIMITED_ANSWER(30));
-      await harness.mount({ locale });
-      await open();
-
-      await confirm();
-
-      expect(confirmButton().getAttribute("aria-disabled")).toBe("true");
-      expect(confirmButton().getAttribute("aria-busy")).toBeNull();
-      click(cancelButton());
-      await harness.settle();
-      expect(dialog()).toBeNull();
     });
 
     it("draws the session sheet for a 401, leaves the dialog open under it, and navigates nowhere", async () => {

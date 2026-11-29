@@ -28,7 +28,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (own.kind === "refused") return own.response;
     return exportOwnAccount({
       session: own.session,
-      headers: request.headers,
+      request,
     });
   });
 }

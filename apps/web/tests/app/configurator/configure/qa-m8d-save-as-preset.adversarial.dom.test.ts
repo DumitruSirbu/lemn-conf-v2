@@ -64,6 +64,7 @@ const EVERY_REFUSAL = {
   nameRefused: true,
   imageRefused: true,
   tooLarge: true,
+  libraryFull: true,
   presetLimit: true,
   saveLimit: true,
   unavailable: true,
@@ -255,9 +256,11 @@ beforeEach(() => {
     revision: "1",
     canWrite: true,
   });
-  usePresetAuthoring
-    .getState()
-    .record({ designId: DESIGN_ID, canAuthorPresets: true });
+  usePresetAuthoring.getState().record({
+    designId: DESIGN_ID,
+    canAuthorPresets: true,
+    presetToUpdate: null,
+  });
 });
 
 afterEach(() => {

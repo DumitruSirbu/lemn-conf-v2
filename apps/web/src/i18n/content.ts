@@ -1382,12 +1382,96 @@ export function resolveStaffShellCopy(translate: ContentTranslator) {
     pages: {
       kitchens: translate("staffShell.navKitchens"),
       audit: translate("staffShell.navAudit"),
+      presets: translate("staffShell.navPresets"),
     },
     backTo: (name: string) => translate("staffShell.backTo", { name }),
   };
 }
 
 export type StaffShellCopy = ReturnType<typeof resolveStaffShellCopy>;
+
+/** The staff presets page: its title, the line that says where a new preset comes from (the page's subtitle, and the
+ *  empty state's body), the loading line and the empty state's title, and the words of a grid card (frame S5B). A card
+ *  names a preset as Step 1 does, and its meta line is the product shape and every wall the shape has (M13 P-17). */
+export function resolveStaffPresetsCopy(translate: ContentTranslator) {
+  return {
+    title: translate("staffPresets.title"),
+    createHint: translate("staffPresets.createHint"),
+    loading: translate("staffPresets.loading"),
+    emptyTitle: translate("staffPresets.emptyTitle"),
+    card: {
+      name: (preset: {
+        readonly typedName?: string;
+        readonly nameFacts: PresetNameFacts;
+      }) => preset.typedName ?? resolvePresetName(translate, preset.nameFacts),
+      meta: (facts: PresetNameFacts) =>
+        translate("staffPresets.meta", {
+          shape: resolveShapeShortName(translate, facts.shape),
+          walls: facts.wallsMm.join(PRESET_WALL_JOINER),
+        }),
+      badgeVisible: translate("staffPresets.badgeVisible"),
+      badgeHidden: translate("staffPresets.badgeHidden"),
+      dragNamed: (name: string) =>
+        translate("staffPresets.dragNamed", { name }),
+      edit: translate("staffPresets.edit"),
+      editNamed: (name: string) =>
+        translate("staffPresets.editNamed", { name }),
+      moveUp: translate("staffPresets.moveUp"),
+      moveUpNamed: (name: string) =>
+        translate("staffPresets.moveUpNamed", { name }),
+      moveDown: translate("staffPresets.moveDown"),
+      moveDownNamed: (name: string) =>
+        translate("staffPresets.moveDownNamed", { name }),
+      hide: translate("staffPresets.hide"),
+      show: translate("staffPresets.show"),
+      hideNamed: (name: string) =>
+        translate("staffPresets.hideNamed", { name }),
+      showNamed: (name: string) =>
+        translate("staffPresets.showNamed", { name }),
+      preview: translate("staffPresets.preview"),
+      previewNamed: (name: string) =>
+        translate("staffPresets.previewNamed", { name }),
+      moving: translate("staffPresets.moving"),
+      delete: translate("staffPresets.delete"),
+      deleteNamed: (name: string) =>
+        translate("staffPresets.deleteNamed", { name }),
+    },
+    order: {
+      saving: translate("staffPresets.orderSaving"),
+      saved: translate("staffPresets.orderSaved"),
+      failedTitle: translate("staffPresets.orderFailedTitle"),
+      failedBody: translate("staffPresets.orderFailedBody"),
+      changed: translate("staffPresets.orderChanged"),
+    },
+    visibility: {
+      hiddenToast: (name: string) =>
+        translate("staffPresets.hiddenToast", { name }),
+      shownToast: (name: string) =>
+        translate("staffPresets.shownToast", { name }),
+      failedTitle: translate("staffPresets.visibilityFailedTitle"),
+      failedBody: translate("staffPresets.visibilityFailedBody"),
+      gone: translate("staffPresets.visibilityGone"),
+    },
+    preview: {
+      title: (name: string) => translate("staffPresets.previewTitle", { name }),
+      close: translate("staffPresets.previewClose"),
+    },
+    deletion: {
+      title: translate("staffPresets.deleteTitle"),
+      body: translate("staffPresets.deleteBody"),
+      confirm: translate("staffPresets.deleteConfirm"),
+      cancel: translate("staffPresets.deleteCancel"),
+      busy: translate("staffPresets.deleteBusy"),
+      deleted: (name: string) => translate("staffPresets.deleted", { name }),
+      changed: translate("staffPresets.deleteChanged"),
+      gone: translate("staffPresets.deleteGone"),
+      failedTitle: translate("staffPresets.deleteFailedTitle"),
+      failedBody: translate("staffPresets.deleteFailedBody"),
+    },
+  };
+}
+
+export type StaffPresetsCopy = ReturnType<typeof resolveStaffPresetsCopy>;
 
 /** The staff list of every client's kitchens. A kitchen nobody named is called by the name its facts generate, as the
  *  client's own list calls it. */
@@ -1527,6 +1611,14 @@ export function resolveStaffAuditCopy(translate: ContentTranslator) {
     "price-catalogue-viewed": translate(
       "staffAudit.actionPriceCatalogueViewed",
     ),
+    "preset-hidden": translate("staffAudit.actionPresetHidden"),
+    "preset-shown": translate("staffAudit.actionPresetShown"),
+    "preset-moved": translate("staffAudit.actionPresetMoved"),
+    "preset-edited": translate("staffAudit.actionPresetEdited"),
+    "preset-deleted": translate("staffAudit.actionPresetDeleted"),
+    "preset-made-from-kitchen": translate(
+      "staffAudit.actionPresetMadeFromKitchen",
+    ),
   };
   const rows = (count: number) => translate("staffAudit.detailRows", { count });
   return {
@@ -1553,6 +1645,11 @@ export function resolveStaffAuditCopy(translate: ContentTranslator) {
     },
     actionLabels: new Map<string, string>(Object.entries(actionLabels)),
     unknownAction: translate("staffAudit.actionUnknown"),
+    /** A preset no typed name or generated name can name: one that is gone (frame S8, O-11). */
+    presetUnnamed: translate("staffAudit.presetUnnamed"),
+    /** A preset's generated name, as Step 1 renders it. */
+    presetGeneratedName: (facts: PresetNameFacts) =>
+      resolvePresetName(translate, facts),
     dashboard: resolveDashboardAuditDetailCopy(translate),
     details: {
       statusChanged: (change: { from: string; to: string }) =>
@@ -2184,6 +2281,24 @@ export function resolvePriceNoticeCopy(translate: ContentTranslator) {
   };
 }
 
+/** The editor's words while it updates a preset (M13 P-13, P-15): the dialog's, the way back and the badge. */
+export function resolvePresetUpdateCopy(translate: ContentTranslator) {
+  return {
+    open: translate("presetUpdate.open"),
+    intro: translate("presetUpdate.intro"),
+    confirm: translate("presetUpdate.confirm"),
+    saved: (name: string) => translate("presetUpdate.saved", { name }),
+    failed: translate("presetUpdate.failed"),
+    changed: translate("presetUpdate.changed"),
+    roomDiffers: translate("presetUpdate.roomDiffers"),
+    gone: translate("presetUpdate.gone"),
+    presetsBack: translate("presetUpdate.presetsBack"),
+    badge: translate("presetUpdate.badge"),
+  };
+}
+
+export type PresetUpdateCopy = ReturnType<typeof resolvePresetUpdateCopy>;
+
 /** C5A, the closable note above the price of a kitchen already sent (ADR 0062 Amendment 5, point 3). */
 export function resolveSentKitchenNoteCopy(translate: ContentTranslator) {
   return {
@@ -2395,6 +2510,8 @@ export function resolveContent(translate: ContentTranslator) {
         nameRefused: translate("presetSave.refusal.nameRefused"),
         imageRefused: translate("presetSave.refusal.imageRefused"),
         tooLarge: translate("presetSave.refusal.tooLarge"),
+        libraryFull: translate("presetSave.refusal.libraryFull"),
+        materialNotOffered: translate("presetSave.refusal.materialNotOffered"),
         presetLimit: translate("presetSave.refusal.presetLimit"),
         saveLimit: translate("presetSave.refusal.saveLimit"),
         unavailable: translate("presetSave.refusal.unavailable"),

@@ -75,13 +75,15 @@ export type AccountKeyedPurpose =
   | "staff-kitchens-list"
   | "staff-kitchen-open"
   | "staff-audit-page"
-  | "staff-note"
-  | "staff-status"
-  | "staff-unhide"
-  | "staff-seen"
-  | "staff-prices-read"
-  | "staff-price-draft"
-  | "staff-price-usage";
+  | "staff-price-usage"
+  | "staff-presets-list"
+  | "staff-preset-image"
+  | "staff-preset-visibility"
+  | "staff-preset-move"
+  | "staff-preset-update"
+  | "staff-preset-working-copy"
+  | "staff-preset-delete"
+  | "staff-preset-from-kitchen";
 
 /**
  * What the subject stage is judged from, keyed by purpose so that the text a purpose counts cannot be left out: an
@@ -197,27 +199,44 @@ const SUBJECT_PLAN_OF_PURPOSE: Readonly<
     event: "staff-audit",
     buckets: ["staff-audit-page-by-account"],
   },
-  "staff-note": { event: "staff-note", buckets: ["staff-note-by-account"] },
-  "staff-status": {
-    event: "staff-status",
-    buckets: ["staff-status-by-account"],
-  },
-  "staff-unhide": {
-    event: "staff-unhide",
-    buckets: ["staff-unhide-by-account"],
-  },
-  "staff-seen": { event: "staff-seen", buckets: ["staff-seen-by-account"] },
-  "staff-prices-read": {
-    event: "staff-prices",
-    buckets: ["staff-prices-read-by-account"],
-  },
-  "staff-price-draft": {
-    event: "staff-price-draft",
-    buckets: ["staff-price-draft-by-account"],
-  },
   "staff-price-usage": {
     event: "staff-price-usage",
     buckets: ["staff-price-usage-by-account"],
+  },
+  "staff-presets-list": {
+    event: "staff-presets",
+    buckets: ["staff-presets-list-by-account"],
+  },
+  "staff-preset-image": {
+    event: "staff-preset-image",
+    buckets: ["staff-preset-image-by-account"],
+  },
+  "staff-preset-visibility": {
+    event: "staff-preset-visibility",
+    buckets: ["staff-preset-visibility-by-account"],
+  },
+  "staff-preset-move": {
+    event: "staff-preset-move",
+    buckets: ["staff-preset-move-by-account"],
+  },
+  "staff-preset-update": {
+    event: "staff-preset-update",
+    buckets: ["staff-preset-update-by-account"],
+  },
+  "staff-preset-working-copy": {
+    event: "staff-preset-working-copy",
+    buckets: ["staff-preset-working-copy-by-account"],
+  },
+  "staff-preset-delete": {
+    event: "staff-preset-delete",
+    buckets: [
+      "staff-preset-delete-by-account-day",
+      "staff-preset-delete-by-account",
+    ],
+  },
+  "staff-preset-from-kitchen": {
+    event: "staff-preset-from-kitchen",
+    buckets: ["staff-preset-from-kitchen-by-account"],
   },
 };
 

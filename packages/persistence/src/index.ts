@@ -84,7 +84,10 @@ export type {
   FakeSentKitchenViewRepositoryOptions,
   HeldSentKitchenView,
 } from "./fake-sent-kitchen-view-repository.js";
-export { PresetRepositoryError } from "./preset-repository.js";
+export {
+  PresetLibraryFullError,
+  PresetRepositoryError,
+} from "./preset-repository.js";
 export {
   MAX_PRESET_DESIGN_BYTES,
   MAX_PRESET_NAME_CHARACTERS,
@@ -307,6 +310,7 @@ export type {
   StaffAuditPage,
   StaffAuditPageRequest,
   StaffAuditPageRow,
+  StaffAuditPresetRef,
   StaffAuditReading,
   StaffAuditRecord,
   StaffAuditRecordRefusal,
@@ -389,6 +393,42 @@ export type {
   HeldDesignNote,
   HeldRequestState,
 } from "./fake-staff-kitchen-actions-store.js";
+export {
+  STAFF_PRESET_LIST_CEILING,
+  StaffPresetStoreError,
+} from "./staff-preset-store.js";
+export type {
+  BindWorkingCopyRequest,
+  BindWorkingCopyResult,
+  DeletePresetRequest,
+  DeletePresetResult,
+  LivePresetContent,
+  LivePresetContentLookup,
+  KitchenOfAPreset,
+  MovePresetRequest,
+  MovePresetResult,
+  RecordPresetFromKitchenRequest,
+  ReplacePresetContentRequest,
+  ReplacePresetContentResult,
+  SetPresetVisibilityRequest,
+  SetPresetVisibilityResult,
+  StaffPreset,
+  StaffPresetFailure,
+  StaffPresetListing,
+  StaffPresetOperation,
+  StaffPresetRefusal,
+  StaffPresetStore,
+  WorkingCopyBinding,
+} from "./staff-preset-store.js";
+export { NeonStaffPresetStore } from "./neon-staff-preset-store.js";
+export { FakeStaffPresetStore } from "./fake-staff-preset-store.js";
+export type {
+  FakeStaffPresetStoreOptions,
+  HeldPresetAuditEvent,
+  HeldStaffPreset,
+  HeldStaffPresetRow,
+  HeldWorkingCopy,
+} from "./fake-staff-preset-store.js";
 export { runMigrations } from "./migrate.js";
 export type { MigrationRunSummary } from "./migrate.js";
 export {

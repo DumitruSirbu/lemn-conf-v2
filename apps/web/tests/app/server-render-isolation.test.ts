@@ -5,8 +5,8 @@
 // each the other's guard:
 //   - the HTML of each hydrator carries its own design's camera chips (a U's four, a straight room's
 //     two), whichever order the requests arrive in; and
-//   - none of the three module stores (`useConfiguratorStore`, `useCameraPreset`,
-//     `useSceneMeasurement`) is written by either render: a subscriber to each fails the test on any
+//   - none of the four module stores (`useConfiguratorStore`, `useCameraPreset`,
+//     `useSceneMeasurement`, `usePresetAuthoring`) is written by either render: a subscriber to each fails the test on any
 //     change, and each `getState()` is still its `getInitialState()` afterwards. A process-wide store
 //     written per request is what would carry one visitor's design into another's render.
 import {
@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConfigureScreen } from "@/app/configurator/configure/configure-screen";
 import { HydrateAndConfigure } from "@/app/d/[id]/hydrate-and-configure";
 import { SharedDesignView } from "@/app/s/[token]/shared-design-view";
+import { usePresetAuthoring } from "@/preset/preset-authoring-store";
 import { useCameraPreset } from "@/scene/camera-preset-store";
 import { useSceneMeasurement } from "@/scene/scene-measurement-store";
 import { ConfiguratorSnapshotProvider } from "@/store/configurator-snapshot";
@@ -78,11 +79,17 @@ const STRAIGHT_DESIGN = composeKitchenFor({
   heightMm: HEIGHT_MM,
 });
 
-function ownersEditorOf(design: Design): ReactElement {
+function ownersEditorOf(
+  design: Design,
+  { presetUpdateCandidate }: { presetUpdateCandidate: boolean } = {
+    presetUpdateCandidate: false,
+  },
+): ReactElement {
   return createElement(HydrateAndConfigure, {
     design,
     designId: "an-owners-design-id",
     revision: "3",
+    presetUpdateCandidate,
   });
 }
 
@@ -121,6 +128,7 @@ beforeEach(() => {
     useConfiguratorStore.subscribe(() => writesSeen.push("configurator")),
     useCameraPreset.subscribe(() => writesSeen.push("camera-preset")),
     useSceneMeasurement.subscribe(() => writesSeen.push("scene-measurement")),
+    usePresetAuthoring.subscribe(() => writesSeen.push("preset-authoring")),
   ];
 });
 
@@ -136,6 +144,9 @@ function expectNoModuleStoreWasWritten(): void {
   expect(useCameraPreset.getState()).toBe(useCameraPreset.getInitialState());
   expect(useSceneMeasurement.getState()).toBe(
     useSceneMeasurement.getInitialState(),
+  );
+  expect(usePresetAuthoring.getState()).toBe(
+    usePresetAuthoring.getInitialState(),
   );
 }
 
@@ -164,6 +175,17 @@ describe("a server render of the two hydrators (ADR 0133)", () => {
 
     expect(cameraChipCount(shareHtml)).toBe(U_CAMERA_CHIPS);
     expect(cameraChipCount(editorHtml)).toBe(STRAIGHT_CAMERA_CHIPS);
+    expectNoModuleStoreWasWritten();
+  });
+});
+
+describe("a server render of a preset candidate's editor", () => {
+  it("shows the design and writes no module store, the candidate flag included", () => {
+    const html = serverRender(
+      ownersEditorOf(U_DESIGN, { presetUpdateCandidate: true }),
+    );
+
+    expect(cameraChipCount(html)).toBe(U_CAMERA_CHIPS);
     expectNoModuleStoreWasWritten();
   });
 });

@@ -64,13 +64,16 @@ async function freshJudges() {
     "staff-kitchens-list-by-account": () => Promise.resolve(undefined),
     "staff-kitchen-open-by-account": () => Promise.resolve(undefined),
     "staff-audit-page-by-account": () => Promise.resolve(undefined),
-    "staff-note-by-account": () => Promise.resolve(undefined),
-    "staff-status-by-account": () => Promise.resolve(undefined),
-    "staff-unhide-by-account": () => Promise.resolve(undefined),
-    "staff-seen-by-account": () => Promise.resolve(undefined),
-    "staff-prices-read-by-account": () => Promise.resolve(undefined),
-    "staff-price-draft-by-account": () => Promise.resolve(undefined),
     "staff-price-usage-by-account": () => Promise.resolve(undefined),
+    "staff-presets-list-by-account": () => Promise.resolve(undefined),
+    "staff-preset-image-by-account": () => Promise.resolve(undefined),
+    "staff-preset-visibility-by-account": () => Promise.resolve(undefined),
+    "staff-preset-move-by-account": () => Promise.resolve(undefined),
+    "staff-preset-update-by-account": () => Promise.resolve(undefined),
+    "staff-preset-working-copy-by-account": () => Promise.resolve(undefined),
+    "staff-preset-delete-by-account": () => Promise.resolve(undefined),
+    "staff-preset-delete-by-account-day": () => Promise.resolve(undefined),
+    "staff-preset-from-kitchen-by-account": () => Promise.resolve(undefined),
   };
   return askers;
 }

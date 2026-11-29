@@ -286,6 +286,48 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "writes kitchens and their thumbnails under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact; its one blocked-write test holds a row lock on a kitchen of its own (M11 wave W4a)",
   },
+  "neon-preset-order.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "writes preset rows in rooms and at positions only it uses, deletes them by the ids it made when each case finishes, asserts no whole-table figure and needs the schema intact (M13 wave W1a)",
+  },
+  "neon-preset-library-bound.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "the bound counts every live preset in the table, so no other file may write a preset while it runs; it fills the library to a count with presets under random ids it mints, writes up to 200 of them, and deletes them by those ids when each case ends",
+  },
+  "neon-preset-library-bound.adversarial.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "the bound counts every live preset in the table, so no other file may write a preset while it runs; it fills the library to a count, up to 225 rows, under random ids it mints, and deletes them by those ids when each case ends",
+  },
+  "neon-preset-order.adversarial.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M13 wave W1a: writes preset rows in a room and at positions only it uses, deletes them by the ids it made after every case, re-runs migration 0031 (additive, idempotent) and asserts no whole-table figure (M13 W1a QA)",
+  },
+  "neon-staff-preset-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "a move renumbers every live preset in the table and the list answers every one, so no other file may write a preset while it runs; writes presets, accounts, sessions, audit rows and working-copy bindings under random ids it mints and deletes them by those ids when each test ends, and holds a row lock on every live preset from a second connection in one test",
+  },
+  "qa-m13-w1b-neon-staff-preset-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "adversarial QA of M13 W1b: a move renumbers every live preset in the table and the list answers every one, so no other file may write a preset while it runs; writes presets (up to 251 in one case), accounts, sessions and audit rows under ids it mints and deletes them by those ids when each test ends, and holds a row lock on every live preset from a second connection in one test",
+  },
+  "neon-staff-preset-delete.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "a delete renumbers every live preset in the table as a move does, and its races assert that the whole table's positions end 1..m, so no other file may write a preset while it runs; writes presets, accounts, sessions, audit rows and a taken audit id under random ids it mints and deletes them by those ids when each test ends, holds a row lock on every live preset, or an uncommitted delete, from a second connection while concurrent deletes, moves, edits and hides queue behind it, and removes every other preset inside one transaction it rolls back (M13 wave W6a)",
+  },
   "neon-account-kitchen-store.thumbnail-delete.live.test.ts": {
     gate: "live test database",
     lock: "shared",

@@ -226,7 +226,7 @@ describe("the route modules", () => {
     }
   });
 
-  it("answer an owner through the stubbed port alone: no other repository getter is called, and no session is touched", async () => {
+  it("answer an owner through the stubbed port alone: no other repository getter is called, no session is touched, and each limiter is preceded by the exemption's own lookup", async () => {
     claimedByOwner();
     const pair = await displayedPair();
     accountWorld.calls.length = 0;
@@ -242,7 +242,12 @@ describe("the route modules", () => {
     expect(accountWorld.calls).not.toContain("sessions.touch");
     expect(
       accountWorld.calls.filter((call) => call.startsWith("sessions.")),
-    ).toEqual(["sessions.findLive", "sessions.findLive"]);
+    ).toEqual([
+      "sessions.findLiveWithoutRetry",
+      "sessions.findLive",
+      "sessions.findLive",
+      "sessions.findLiveWithoutRetry",
+    ]);
     expect(
       accountWorld.calls.filter((call) => !call.startsWith("sessions.")),
     ).toEqual([]);
@@ -252,13 +257,17 @@ describe("the route modules", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // The refusals are one answer
 
+/** `sessionReadsOnABadId`: the read limiter, and so the exemption's lookup, comes before the id's shape; the POST's
+ *  save limiter comes after the credential, so a bad id reads nothing. */
 const ENDPOINTS = [
   {
     label: "GET",
+    sessionReadsOnABadId: ["sessions.findLiveWithoutRetry"],
     send: (init: Parameters<typeof readNotice>[0]) => readNotice(init),
   },
   {
     label: "POST",
+    sessionReadsOnABadId: [],
     send: async (init: Parameters<typeof readNotice>[0]) =>
       acknowledge({ json: await displayedPair(), ...init }),
   },
@@ -266,7 +275,7 @@ const ENDPOINTS = [
 
 describe.each(ENDPOINTS)(
   "$label: every refusal is the missing design's 404",
-  ({ send }) => {
+  ({ sessionReadsOnABadId, send }) => {
     it("is byte for byte (status, headers, body) the same for all eight causes, and the design route's own for that id", async () => {
       const other = await seedVerifiedAccount({ email: "other@example.test" });
       const otherSession = await seedSession(other);
@@ -336,7 +345,7 @@ describe.each(ENDPOINTS)(
       ["five thousand characters", "A".repeat(5000)],
       ["nothing", ""],
     ])(
-      "answers %s as the design route answers that same id, and reads no session, store or port",
+      "answers %s as the design route answers that same id, and reads no store or port and no session but the exemption's",
       async (_label, id) => {
         const { GET: designGet } = await import("@/app/api/designs/[id]/route");
         const designAnswer = await designGet(
@@ -361,7 +370,7 @@ describe.each(ENDPOINTS)(
 
         expect(answer.status).toBe(404);
         expect(await wireOf(answer)).toBe(await wireOf(designAnswer));
-        expect(accountWorld.calls).toEqual([]);
+        expect(accountWorld.calls).toEqual(sessionReadsOnABadId);
         expect(editable.calls).toEqual([]);
         expect(priceStoreAsks.count).toBe(0);
       },

@@ -608,8 +608,8 @@ describe("every answer is private, no-store", () => {
     ).toEqual(answers.map(() => NO_STORE));
   });
 
-  it("counts the network's read limit first, so a refusal is the same for every caller", async () => {
-    const { session } = await signedInOperator();
+  it("counts the network's read limit first for anyone not exempt, so a refusal is the same for a visitor and a client", async () => {
+    const { session } = await signedInAs({ role: "client" });
     const kitchen = plantKitchenWithTwoCopies();
     limiterLedger.refusing.set(READ_POLICY_NAME, 120);
 
@@ -619,5 +619,16 @@ describe("every answer is private, no-store", () => {
     expect([signedIn.status, anonymous.status]).toEqual([429, 429]);
     expect(await wireOf(signedIn)).toBe(await wireOf(anonymous));
     expect(staffWorld.calls).toEqual([]);
+  });
+
+  it("skips the network's read limit for an exempt operator, who is still counted by the opening bucket", async () => {
+    const { session } = await signedInOperator();
+    const kitchen = plantKitchenWithTwoCopies();
+    limiterLedger.refusing.set(READ_POLICY_NAME, 120);
+
+    const answer = await view(kitchen.id, { cookie: session.cookie });
+
+    expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).toEqual([OPEN_POLICY_NAME]);
   });
 });

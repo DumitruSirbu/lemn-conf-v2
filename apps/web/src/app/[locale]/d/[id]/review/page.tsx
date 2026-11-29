@@ -1,6 +1,7 @@
 import { DesignLoadError } from "@/app/d/[id]/design-load-error";
 import { HydrateAndReview } from "@/app/d/[id]/review/hydrate-and-review";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
+import { redirectUpdateCandidateToEditor } from "@/lib/server/preset/redirect-update-candidate";
 import { withActivePriceBook } from "@/lib/server/with-active-price-book";
 
 /** The review of a stored design. Opens only in the browser that owns the design: every refusal is
@@ -10,9 +11,10 @@ export default async function ReviewPage({
 }: {
   params: Promise<{ locale: string; id: string }>;
 }) {
-  const { id } = await params;
+  const { locale, id } = await params;
   const load = await loadOwnedDesign(id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
+  await redirectUpdateCandidateToEditor({ locale, designId: id });
   return withActivePriceBook(
     <HydrateAndReview
       design={load.design}

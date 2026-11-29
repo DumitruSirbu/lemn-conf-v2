@@ -153,6 +153,14 @@ export async function signedInAs(
   return { account, session: await seedSession(account) };
 }
 
+/** The session cookie of a signed-in administrator whose address is confirmed. */
+export async function administratorCookie(
+  email = "administrator@example.test",
+): Promise<string> {
+  const { session } = await signedInAs({ role: "administrator" }, email);
+  return session.cookie;
+}
+
 export interface PlantedClient extends PlantedStaffAccount {
   readonly postalAddress: string;
 }

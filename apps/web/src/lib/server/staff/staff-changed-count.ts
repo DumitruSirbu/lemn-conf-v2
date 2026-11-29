@@ -1,15 +1,12 @@
 import "server-only";
 
-import type { NextResponse } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 import {
   reportAccountEvent,
   type AccountEvent,
 } from "@/lib/server/account/account-log";
-import { answerOfReadJudgement } from "@/lib/server/account/account-responses";
-import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
-import { judgeChangedCountRequest } from "@/lib/server/rate-limit/judge-read-request";
-import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { refusalOfChangedCountLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { readSharedChangedCount } from "@/lib/server/staff/changed-count-cache";
 import { admitStaffWithoutKeepAlive } from "@/lib/server/staff/staff-admission";
 import { getStaffKitchenReader } from "@/lib/server/staff/staff-kitchen-reader-instance";
@@ -23,22 +20,20 @@ export const STAFF_CHANGED_COUNT_EVENT =
   "staff-changed-count" as const satisfies AccountEvent;
 
 export interface StaffChangedCountRequest {
-  readonly cookies: SessionCookieReader;
-  readonly headers: HeaderReader;
+  readonly request: NextRequest;
 }
 
-/** The poll's own network bucket first (it fails open), then the session and `contact.read`. A poll is no person's
- *  action, so it does not keep the session alive. */
+/**
+ * The poll's own network bucket first (it fails open, and an exempt session skips it), then the session and
+ * `contact.read`. A poll is no person's action, so it does not keep the session alive.
+ */
 export async function readChangedCountForStaff({
-  cookies,
-  headers,
+  request,
 }: StaffChangedCountRequest): Promise<NextResponse> {
-  const limited = answerOfReadJudgement(
-    await judgeChangedCountRequest(headers),
-  );
+  const limited = await refusalOfChangedCountLimitUnlessExempt(request);
   if (limited !== undefined) return limited;
   const admission = await admitStaffWithoutKeepAlive({
-    cookies,
+    cookies: request.cookies,
     event: STAFF_CHANGED_COUNT_EVENT,
     capability: "contact.read",
   });

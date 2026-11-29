@@ -213,34 +213,65 @@ export const STAFF_KITCHEN_OPEN_PER_ACCOUNT_HOUR_FIGURE = 600;
  */
 export const STAFF_AUDIT_PAGE_PER_ACCOUNT_HOUR_FIGURE = 300;
 /**
- * PROVISIONAL: how many writes one staff account may make on the clients' kitchens. Notes and status saves are counted
- * by the clock hour, 120 each. Unhides are counted by the UTC day, 60, not the Chisinau day: a refusal can tell a wait
- * of up to about 24 hours, and the classifier's clock-time wording covers it. A request that cannot be counted is
- * refused, as every account write is (ADR 0156). The owner's answer changes these constants and no code; see ADR 0173.
- */
-export const STAFF_NOTE_PER_ACCOUNT_HOUR_FIGURE = 120;
-export const STAFF_STATUS_PER_ACCOUNT_HOUR_FIGURE = 120;
-export const STAFF_UNHIDE_PER_ACCOUNT_DAY_FIGURE = 60;
-/**
- * PROVISIONAL: how many seen marks one staff account may write in an hour. A page marks one kitchen seen each time it
- * opens, so the figure equals the opening bucket's (600), and like every account write it **fails closed**. The owner's
- * answer changes this constant and no code; see ADR 0178 A-12.
- */
-export const STAFF_SEEN_PER_ACCOUNT_HOUR_FIGURE = 600;
-/**
- * PROVISIONAL: how many times one administrator may read the price dashboard's state in an hour, and how many draft
- * writes (a change, a revert, a bulk action) the same account may make. Each read is audited and serves the whole active
- * book, so it **fails closed** like the audit page; 300 matches it. A person editing prices makes a write per field, so
- * 600 an hour is one every 6 seconds. The owner's answer changes these constants and no code; see ADR 0178 (the M10 record, ruling R2-Q5).
- */
-export const STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE = 300;
-export const STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE = 600;
-/**
- * PROVISIONAL: how many usage questions one administrator may ask in an hour. A question names up to 50 items and walks
- * every stored design once (`neon-kitchen-usage-reader.ts`), so the bucket **fails closed**; 120 is a fixed UTC hour's allowance, which a burst may spend at once.
- * The owner's answer changes this constant and no code; see ADR 0178.
+ * PROVISIONAL: how many counts of the saved designs one administrator may run in an hour: an item-usage question, a
+ * draft change that deletes a row the book states, and a publish that deletes one each spend one. A count of up to 50
+ * items walks every stored design once (`neon-kitchen-usage-reader.ts`), so the bucket **fails closed**; 120 is a fixed
+ * UTC hour's allowance, which a burst may spend at once. The owner's answer changes this constant and no code; see
+ * ADR 0178.
  */
 export const STAFF_PRICE_USAGE_PER_ACCOUNT_HOUR_FIGURE = 120;
+/**
+ * PROVISIONAL: how many times one administrator may load the staff presets list in an hour (T-2, M13 P-16): about one
+ * load every 12 seconds. The bucket guards a stolen session or a runaway script, **fails closed**, and is not lifted by
+ * `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESETS_LIST_PER_ACCOUNT_HOUR_FIGURE = 300;
+/**
+ * PROVISIONAL: how many preset images one administrator may load in an hour (T-2, M13 P-16): a grid of 200 presets 30
+ * times. It **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes
+ * this constant and no code.
+ */
+export const STAFF_PRESET_IMAGE_PER_ACCOUNT_HOUR_FIGURE = 6000;
+/**
+ * PROVISIONAL: how many hides and shows one administrator may make in an hour (T-2, M13 P-16). It **fails closed** and
+ * is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_VISIBILITY_PER_ACCOUNT_HOUR_FIGURE = 300;
+/**
+ * PROVISIONAL: how many moves one administrator may make in an hour (T-2, M13 P-16), room for a drag session. It
+ * **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this
+ * constant and no code.
+ */
+export const STAFF_PRESET_MOVE_PER_ACCOUNT_HOUR_FIGURE = 600;
+/**
+ * PROVISIONAL: how many preset updates one administrator may make in an hour (T-2, M13 P-16). It **fails closed** and is
+ * not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_UPDATE_PER_ACCOUNT_HOUR_FIGURE = 120;
+/**
+ * PROVISIONAL: how many working copies one administrator may start in an hour (T-2, M13 P-16): each is a design row
+ * and a binding that nothing deletes. It **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision
+ * 5). The route asks no customer mint limit. The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_WORKING_COPY_PER_ACCOUNT_HOUR_FIGURE = 120;
+/**
+ * PROVISIONAL: how many presets one administrator may delete in an hour (T-2, M13 P-16): a delete cannot be undone by
+ * the application. It **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's
+ * answer changes this constant and no code.
+ */
+export const STAFF_PRESET_DELETE_PER_ACCOUNT_HOUR_FIGURE = 10;
+/**
+ * PROVISIONAL: how many presets one administrator may delete in a UTC day (M13 S1): the hour's window is a fixed clock
+ * hour, so a stolen session could otherwise empty the library in two. It **fails closed** and is not lifted by
+ * `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_DELETE_PER_ACCOUNT_DAY_FIGURE = 30;
+/**
+ * PROVISIONAL: how many presets one administrator may make from customers' kitchens in an hour (T-2, M13 P-16), beside
+ * the kept creation cap that bounds every preset row. Each save reads a customer's kitchen. It **fails closed** and is
+ * not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
+ */
+export const STAFF_PRESET_FROM_KITCHEN_PER_ACCOUNT_HOUR_FIGURE = 60;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */
 export const DESIGN_DUPLICATE_PER_ACCOUNT_DAY_FIGURE = 20;
@@ -552,51 +583,82 @@ export const STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
-export const STAFF_NOTE_BY_ACCOUNT_POLICY = policyOf("staff-note-by-account", {
-  figure: STAFF_NOTE_PER_ACCOUNT_HOUR_FIGURE,
-  window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-});
-
-export const STAFF_STATUS_BY_ACCOUNT_POLICY = policyOf(
-  "staff-status-by-account",
-  {
-    figure: STAFF_STATUS_PER_ACCOUNT_HOUR_FIGURE,
-    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-  },
-);
-
-export const STAFF_UNHIDE_BY_ACCOUNT_POLICY = policyOf(
-  "staff-unhide-by-account",
-  {
-    figure: STAFF_UNHIDE_PER_ACCOUNT_DAY_FIGURE,
-    window: utcMinutes(ACCOUNT_DAY_MINUTES),
-  },
-);
-
-export const STAFF_SEEN_BY_ACCOUNT_POLICY = policyOf("staff-seen-by-account", {
-  figure: STAFF_SEEN_PER_ACCOUNT_HOUR_FIGURE,
-  window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-});
-export const STAFF_PRICES_READ_BY_ACCOUNT_POLICY = policyOf(
-  "staff-prices-read-by-account",
-  {
-    figure: STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE,
-    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-  },
-);
-
-export const STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY = policyOf(
-  "staff-price-draft-by-account",
-  {
-    figure: STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE,
-    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
-  },
-);
-
 export const STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY = policyOf(
   "staff-price-usage-by-account",
   {
     figure: STAFF_PRICE_USAGE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY = policyOf(
+  "staff-presets-list-by-account",
+  {
+    figure: STAFF_PRESETS_LIST_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-image-by-account",
+  {
+    figure: STAFF_PRESET_IMAGE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-visibility-by-account",
+  {
+    figure: STAFF_PRESET_VISIBILITY_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-move-by-account",
+  {
+    figure: STAFF_PRESET_MOVE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_UPDATE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-update-by-account",
+  {
+    figure: STAFF_PRESET_UPDATE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_WORKING_COPY_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-working-copy-by-account",
+  {
+    figure: STAFF_PRESET_WORKING_COPY_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-delete-by-account",
+  {
+    figure: STAFF_PRESET_DELETE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY = policyOf(
+  "staff-preset-delete-by-account-day",
+  {
+    figure: STAFF_PRESET_DELETE_PER_ACCOUNT_DAY_FIGURE,
+    window: utcMinutes(ACCOUNT_DAY_MINUTES),
+  },
+);
+
+export const STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY = policyOf(
+  "staff-preset-from-kitchen-by-account",
+  {
+    figure: STAFF_PRESET_FROM_KITCHEN_PER_ACCOUNT_HOUR_FIGURE,
     window: utcMinutes(ACCOUNT_HOUR_MINUTES),
   },
 );
@@ -673,13 +735,16 @@ export type PolicyPurpose =
   | "staff-kitchens-list-by-account"
   | "staff-kitchen-open-by-account"
   | "staff-audit-page-by-account"
-  | "staff-note-by-account"
-  | "staff-status-by-account"
-  | "staff-unhide-by-account"
-  | "staff-seen-by-account"
-  | "staff-prices-read-by-account"
-  | "staff-price-draft-by-account"
-  | "staff-price-usage-by-account";
+  | "staff-price-usage-by-account"
+  | "staff-presets-list-by-account"
+  | "staff-preset-image-by-account"
+  | "staff-preset-visibility-by-account"
+  | "staff-preset-move-by-account"
+  | "staff-preset-update-by-account"
+  | "staff-preset-working-copy-by-account"
+  | "staff-preset-delete-by-account"
+  | "staff-preset-delete-by-account-day"
+  | "staff-preset-from-kitchen-by-account";
 
 interface Twins {
   readonly production: LimitPolicy;
@@ -793,18 +858,35 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   "staff-audit-page-by-account": sameInProduction(
     STAFF_AUDIT_PAGE_BY_ACCOUNT_POLICY,
   ),
-  "staff-note-by-account": sameInProduction(STAFF_NOTE_BY_ACCOUNT_POLICY),
-  "staff-status-by-account": sameInProduction(STAFF_STATUS_BY_ACCOUNT_POLICY),
-  "staff-unhide-by-account": sameInProduction(STAFF_UNHIDE_BY_ACCOUNT_POLICY),
-  "staff-seen-by-account": sameInProduction(STAFF_SEEN_BY_ACCOUNT_POLICY),
-  "staff-prices-read-by-account": sameInProduction(
-    STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-  ),
-  "staff-price-draft-by-account": sameInProduction(
-    STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
-  ),
   "staff-price-usage-by-account": sameInProduction(
     STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-presets-list-by-account": sameInProduction(
+    STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-image-by-account": sameInProduction(
+    STAFF_PRESET_IMAGE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-visibility-by-account": sameInProduction(
+    STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-move-by-account": sameInProduction(
+    STAFF_PRESET_MOVE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-update-by-account": sameInProduction(
+    STAFF_PRESET_UPDATE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-working-copy-by-account": sameInProduction(
+    STAFF_PRESET_WORKING_COPY_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-delete-by-account": sameInProduction(
+    STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-preset-delete-by-account-day": sameInProduction(
+    STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY,
+  ),
+  "staff-preset-from-kitchen-by-account": sameInProduction(
+    STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
   ),
 };
 

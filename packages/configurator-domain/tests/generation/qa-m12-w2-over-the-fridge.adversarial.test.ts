@@ -101,6 +101,9 @@ const ROOMS_BELOW_THE_LINE: readonly DesignRoom[] = [
   { shape: "U", widthMm: 5600, depthMm: 5000, wallCMm: 5000, heightMm: 0 },
 ];
 
+// The sweeps over every seeded room run about 30 s on a loaded CI runner, the default ceiling; sized, not skipped.
+vi.setConfig({ testTimeout: 120_000 });
+
 describe("the refusal code follows the ceiling band, and nothing throws that the earlier generator did not (ruling 2026-11-15)", () => {
   /** Every ceiling within 20 mm of a switch and every 7th one elsewhere, from the fridge's own top to the line. */
   function ceilingsToSweep(): number[] {

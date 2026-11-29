@@ -7,8 +7,12 @@ import {
 } from "@lemnaria/configurator-domain";
 import {
   isWithinPresetDesignBound,
+  PresetLibraryFullError,
   PresetRepositoryError,
+  StaffPresetStoreError,
   type PresetToRecord,
+  type ReplacePresetContentRequest,
+  type ReplacePresetContentResult,
 } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -16,6 +20,7 @@ import {
   designErrorResponse,
   designNotFoundResponse,
 } from "@/lib/server/design-errors";
+import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
   reportDesignFailure,
   reportDesignRefusal,
@@ -24,24 +29,46 @@ import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { mayAuthorPresets } from "@/lib/server/preset/preset-authoring-policy";
 import {
   checkPresetSubmission,
+  expectedContentRevisionOf,
   readPresetSaveBody,
+  type PresetSaveBody,
   type PresetSubmission,
 } from "@/lib/server/preset/preset-save-body";
 import {
   PRESET_AUTHORING_REFUSED,
   PRESET_CROSS_SITE_REFUSED,
+  PRESET_UPDATE_DESIGN_STALE,
+  PRESET_UPDATE_NO_BINDING,
+  PRESET_UPDATE_NOT_PERMITTED,
+  PRESET_UPDATE_ROOM_REFUSED,
+  PRESET_UPDATE_TARGET_GONE,
   presetCandidateRefusedResponse,
+  presetChangedResponse,
+  presetLibraryFullResponse,
+  presetRequestInvalidResponse,
+  presetRoomDiffersResponse,
   presetSavedResponse,
   presetStaleResponse,
   presetTooLargeResponse,
+  presetUpdatedResponse,
+  presetUpdateRefusedAsNotFound,
 } from "@/lib/server/preset/preset-save-responses";
+import {
+  judgeUpdateTarget,
+  liveBindingOf,
+  presetManagerSessionOf,
+  type PresetUpdateTarget,
+} from "@/lib/server/preset/preset-update-target";
 import { refusalOfPresetCreationCap } from "@/lib/server/rate-limit/judge-preset-creation";
-import { refusalOfSaveLimit } from "@/lib/server/rate-limit/judge-save-request";
+import { refusalOfSaveLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { presetUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
 import {
   getAuthorizedDesignRepository,
   getPresetRepository,
 } from "@/lib/server/repository";
+import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
+import { refusalOfBucket } from "@/lib/server/staff/staff-preset-request";
+import { getStaffPresetStore } from "@/lib/server/staff/staff-preset-store-instance";
 import { readVisitorHash } from "@/lib/server/visitor";
 import { readWriteTokenHash } from "@/lib/server/write-token";
 
@@ -62,9 +89,10 @@ interface AuthorCredentials {
  * revision the editor shows, an optional name and the image, and never a document: what is kept is the stored design.
  *
  * The order is the share route's, then the rest, and every refusal before the insert leaves no row. A credential
- * refusal, a cross-site request and a policy refusal answer `designNotFoundResponse` byte for byte (ADR 0114 G5).
- * The day's cap over every caller is asked last, immediately before the insert, so only a save that would have stored
- * a row spends it.
+ * refusal, a cross-site request and a policy refusal answer `designNotFoundResponse` byte for byte (ADR 0114 G4).
+ * The day's cap over every caller is asked last, immediately before the insert, so a save that is refused before it
+ * spends nothing. A save that reaches the insert spends one token even when a full library then refuses it
+ * (`PRESET_LIBRARY_FULL`), because the cap is taken before the insert: an accepted cost, provisional.
  */
 export async function POST(
   request: NextRequest,
@@ -81,7 +109,7 @@ export async function POST(
     reportDesignRefusal("preset-save", PRESET_AUTHORING_REFUSED);
     return designNotFoundResponse(id);
   }
-  const limited = await refusalOfSaveLimit(request.headers, {
+  const limited = await refusalOfSaveLimitUnlessExempt(request, {
     kind: "write-token",
     hash: credentials.writeTokenHash,
   });
@@ -123,14 +151,8 @@ async function saveAsPreset(
   if (stored.kind === "none") return designNotFoundResponse(id);
   if (stored.revision !== read.body.revision) return presetStaleResponse();
 
-  const candidateRefusal = refusalOfPresetCandidate(
-    stored.design,
-    buildKitchenLBodyCatalog(cabinetDepthMmOf(stored.design)),
-  );
-  if (candidateRefusal) return presetCandidateRefusedResponse(candidateRefusal);
-
-  if (!isWithinPresetDesignBound(stored.design))
-    return presetTooLargeResponse();
+  const unkeepable = refusalOfUnkeepableDesign(stored.design);
+  if (unkeepable) return unkeepable;
 
   const checked = checkPresetSubmission(read.body);
   if (!checked.ok) return checked.response;
@@ -142,6 +164,20 @@ async function saveAsPreset(
     presetToRecord(stored.design, checked.submission),
   );
   return presetSavedResponse(recorded.id);
+}
+
+/**
+ * The refusals a stored design can earn as a preset, shared by the save and the update (ADR 0112 decision 4 and the size
+ * bound): the kitchen is not one the product would propose, or it is larger than a preset may be.
+ */
+function refusalOfUnkeepableDesign(design: Design): NextResponse | undefined {
+  const candidateRefusal = refusalOfPresetCandidate(
+    design,
+    buildKitchenLBodyCatalog(cabinetDepthMmOf(design)),
+  );
+  if (candidateRefusal) return presetCandidateRefusedResponse(candidateRefusal);
+  if (!isWithinPresetDesignBound(design)) return presetTooLargeResponse();
+  return undefined;
 }
 
 /** The stored design as read, never the body's: the room's columns are copied from it, and the repository refuses a
@@ -162,12 +198,210 @@ function presetToRecord(
   };
 }
 
-/** A preset store that gave no trustworthy answer is unavailable and nothing was stored; a stored design this build
- *  cannot read is the load's own answer; anything else is a defect, logged and rethrown. */
+/** A library already full is a `409` and nothing was stored; a preset store that gave no trustworthy answer is
+ *  unavailable and nothing was stored; a stored design this build cannot read is the load's own answer; anything else is
+ *  a defect, logged and rethrown. */
 function failureResponseFor(error: unknown): NextResponse {
+  if (error instanceof PresetLibraryFullError) {
+    return presetLibraryFullResponse();
+  }
   if (error instanceof PresetRepositoryError) {
     reportDesignFailure("preset-save", error);
     return presetUnavailableResponse();
   }
   return designErrorResponse("preset-save", error);
+}
+
+/**
+ * Replaces the preset's content with the stored design (ADR 0186 decision 7). In order: cross-site guard, credentials
+ * present, `preset.manage`, the account's bucket, the credentials proved in SQL, a live binding, the body (`400` for a bad
+ * `expectedContentRevision`), the design revision, the equal whole room, then a stale `expectedContentRevision` is a `409`.
+ * Gate refusals answer `designNotFoundResponse` byte for byte (ADR 0114 G4).
+ */
+export async function PUT(
+  request: NextRequest,
+  { params }: RouteParams,
+): Promise<NextResponse> {
+  const { id } = await params;
+  if (isCrossSiteRequest(request)) {
+    return presetUpdateRefusedAsNotFound(id, PRESET_CROSS_SITE_REFUSED);
+  }
+  const credentials = authorCredentialsFor(request, id);
+  if (!credentials) return designNotFoundResponse(id);
+  const session = await presetManagerSessionOf(request);
+  if (session === undefined) {
+    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NOT_PERMITTED);
+  }
+  const limited = await refusalOfBucket(
+    "staff-preset-update",
+    session,
+    request.headers,
+  );
+  if (limited) return limited;
+
+  try {
+    return await updatePreset({ request, id, credentials });
+  } catch (error) {
+    return updateFailureResponseFor(error, id);
+  }
+}
+
+interface PresetUpdate {
+  readonly request: NextRequest;
+  readonly id: string;
+  readonly credentials: AuthorCredentials;
+}
+
+async function updatePreset({
+  request,
+  id,
+  credentials,
+}: PresetUpdate): Promise<NextResponse> {
+  const stored = await getAuthorizedDesignRepository().loadAuthorized({
+    id,
+    ...credentials,
+  });
+  if (stored.kind === "none") return designNotFoundResponse(id);
+  const presetId = await liveBindingOf(id);
+  if (presetId === undefined) {
+    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NO_BINDING);
+  }
+
+  const read = await readPresetSaveBody(request);
+  if (!read.ok) return read.response;
+  const expectedContentRevision = expectedContentRevisionOf(read.body);
+  if (expectedContentRevision === undefined) {
+    return presetRequestInvalidResponse();
+  }
+  if (stored.revision !== read.body.revision) {
+    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_DESIGN_STALE);
+  }
+  const judgement = await judgeUpdateTarget(presetId, stored.design);
+  if (judgement.kind === "refused") {
+    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_ROOM_REFUSED);
+  }
+  // The caller is authorised here, so a stale edit is a conflict and not a gate refusal.
+  if (judgement.target.contentRevision !== expectedContentRevision) {
+    return presetChangedResponse();
+  }
+  return replaceContentFromStored({
+    request,
+    id,
+    design: stored.design,
+    target: judgement.target,
+    body: read.body,
+    expectedContentRevision,
+  });
+}
+
+interface StoredContentUpdate {
+  readonly request: NextRequest;
+  readonly id: string;
+  /** The stored design as read, never the body's. */
+  readonly design: Design;
+  readonly target: PresetUpdateTarget;
+  readonly body: PresetSaveBody;
+  /** The client's revision: the write's `WHERE` is held to it, so a race after the comparison still ends in a `409`. */
+  readonly expectedContentRevision: number;
+}
+
+async function replaceContentFromStored({
+  request,
+  id,
+  design,
+  target,
+  body,
+  expectedContentRevision,
+}: StoredContentUpdate): Promise<NextResponse> {
+  const unkeepable = refusalOfUnkeepableDesign(design);
+  if (unkeepable) return unkeepable;
+  const checked = checkPresetSubmission(body);
+  if (!checked.ok) return checked.response;
+
+  const result = await getStaffPresetStore().replaceContent(
+    replacementOf({
+      session: actingSessionOf(request.cookies),
+      target,
+      expectedContentRevision,
+      design,
+      submission: checked.submission,
+    }),
+  );
+  return answerOfReplacement(result, id, target);
+}
+
+interface ReplacementInput {
+  readonly session: ReplacePresetContentRequest["session"];
+  readonly target: PresetUpdateTarget;
+  readonly expectedContentRevision: number;
+  readonly design: Design;
+  readonly submission: PresetSubmission;
+}
+
+/** A cleared name is an absent key, never `null`: the store reads an absent name as "generate it again". */
+function replacementOf({
+  session,
+  target,
+  expectedContentRevision,
+  design,
+  submission,
+}: ReplacementInput): ReplacePresetContentRequest {
+  const { typedName, image, imageType } = submission;
+  return {
+    session,
+    presetId: target.presetId,
+    expectedRevision: expectedContentRevision,
+    design,
+    ...(typedName === undefined ? {} : { typedName }),
+    thumbnail: image,
+    thumbnailType: imageType,
+  };
+}
+
+/** The store's outcomes after the gate: a lost race is a `409`, and a preset removed in between answers as a design that
+ *  does not exist. */
+function answerOfReplacement(
+  result: ReplacePresetContentResult,
+  id: string,
+  target: PresetUpdateTarget,
+): NextResponse {
+  switch (result.kind) {
+    case "replaced":
+      reportAccountEvent({
+        event: "staff-preset-update",
+        outcome: "succeeded",
+      });
+      return presetUpdatedResponse(target.presetId, result.revision);
+    case "preset-not-found":
+      return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_TARGET_GONE);
+    case "revision-changed":
+      return presetChangedResponse();
+    case "room-differs":
+      return presetRoomDiffersResponse();
+    default:
+      return unavailableForUnknownReplacement(result);
+  }
+}
+
+/** A result this route does not know is never taken for a saved update. */
+function unavailableForUnknownReplacement(unknownResult: never): NextResponse {
+  void unknownResult;
+  return presetUnavailableResponse();
+}
+
+/**
+ * What a staff store that failed becomes: no live session behind the call is the third gate's refusal; a content the store
+ * will not keep is `400`; every other kind is `503` with no detail. Anything else is the save's own mapping.
+ */
+function updateFailureResponseFor(error: unknown, id: string): NextResponse {
+  if (!(error instanceof StaffPresetStoreError)) {
+    return failureResponseFor(error);
+  }
+  if (error.failure === "not-recorded") {
+    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NOT_PERMITTED);
+  }
+  reportDesignFailure("preset-save", error);
+  return error.failure === "invalid-request"
+    ? presetRequestInvalidResponse()
+    : presetUnavailableResponse();
 }

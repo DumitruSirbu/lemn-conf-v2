@@ -4,6 +4,7 @@ import { KITCHEN_L_DESIGN, type Design } from "@lemnaria/configurator-domain";
 import {
   FakePresetRepository,
   MAX_PRESET_THUMBNAIL_BYTES,
+  PresetLibraryFullError,
   type LoadOwnedOutcome,
 } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
@@ -12,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { PRESET_CREATIONS_PER_DAY_FIGURE } from "@/lib/server/rate-limit/limit-policy";
 
+import { base64Of, pngOf } from "../../../support/png-fixture";
 import {
   AUTHOR_CREDENTIALS_COOKIE,
   AUTHOR_DESIGN_ID as DESIGN_ID,
@@ -94,22 +96,7 @@ beforeEach(async () => {
   administrator = await world.signIn({ role: "administrator" });
 });
 
-// ---- Images: only their headers are real, which is all the route reads ----
-
-function pngOf(widthPx: number, heightPx: number, totalBytes = 64): Uint8Array {
-  const bytes = new Uint8Array(totalBytes);
-  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
-  const header = new DataView(bytes.buffer);
-  header.setUint32(8, 13);
-  bytes.set([0x49, 0x48, 0x44, 0x52], 12);
-  header.setUint32(16, widthPx);
-  header.setUint32(20, heightPx);
-  return bytes;
-}
-
-function base64Of(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64");
-}
+// ---- Images ----
 
 const VALID_PNG = pngOf(WIDTH_PX, HEIGHT_PX);
 
@@ -509,5 +496,205 @@ describe("POST /api/designs/{id}/preset: the limits fail closed", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("POST /api/designs/{id}/preset: a full library is refused after every gate", () => {
+  function makeLibraryFull(): void {
+    vi.spyOn(fakePresets, "record").mockRejectedValue(
+      new PresetLibraryFullError(),
+    );
+  }
+
+  it("a valid save into a full library: 409 PRESET_LIBRARY_FULL, and no row", async () => {
+    makeLibraryFull();
+
+    const response = await save();
+
+    expect(response.status).toBe(409);
+    expect(await codeOf(response)).toBe("PRESET_LIBRARY_FULL");
+    expect(fakePresets.heldPresets()).toHaveLength(0);
+  });
+
+  it("answers no detail beyond the code and a fixed sentence", async () => {
+    makeLibraryFull();
+
+    const body = (await (await save()).json()) as Record<string, unknown>;
+
+    expect(Object.keys(body).sort()).toEqual(["code", "error"]);
+  });
+
+  it("a gate that refuses first still answers as before: a stale revision is PRESET_STALE, not a full library", async () => {
+    makeLibraryFull();
+
+    const response = await save({ fields: { revision: "6" } });
+
+    expect(response.status).toBe(409);
+    expect(await codeOf(response)).toBe("PRESET_STALE");
+  });
+
+  it("a caller who may not author presets still reads the design-not-found response", async () => {
+    makeLibraryFull();
+    const client = await world.signIn({ role: "client" });
+
+    const response = await save({
+      headers: headersCarrying(AUTHOR_CREDENTIALS_COOKIE, client),
+    });
+
+    expect(response.status).toBe(404);
+  });
+});
+
+// ---- M13 W6c QA: a library that is really full, not a mocked `record` ----
+
+describe("POST /api/designs/{id}/preset: a really full library (M13 W6c QA)", () => {
+  const NAME_NOBODY_MAY_SEE_BACK = "A name nobody may see back";
+
+  /** One real save, then the same row recorded straight into the fake until it refuses: the bound is read off the
+   *  fake, and the direct calls spend none of the daily cap. */
+  async function fillLibrary(): Promise<{
+    readonly firstId: string;
+    readonly bound: number;
+  }> {
+    const record = vi.spyOn(fakePresets, "record");
+    const first = await save();
+    expect(first.status).toBe(201);
+    const recorded = record.mock.calls[0]?.[0];
+    record.mockRestore();
+    if (recorded === undefined)
+      throw new Error("the first save never recorded");
+    const firstId = fakePresets.heldPresets()[0]?.id ?? "";
+    for (;;) {
+      try {
+        await fakePresets.record(recorded);
+      } catch (error) {
+        expect(error).toBeInstanceOf(PresetLibraryFullError);
+        return { firstId, bound: fakePresets.heldPresets().length };
+      }
+    }
+  }
+
+  function storeWithoutHob(): void {
+    storedDesign.current = {
+      ...KITCHEN_L_DESIGN,
+      placements: KITCHEN_L_DESIGN.placements.filter(
+        (placement) => !placement.body.buildId.includes("hob"),
+      ),
+    };
+  }
+
+  it("answers 409 PRESET_LIBRARY_FULL and writes nothing: the held rows are exactly the bound", async () => {
+    const { bound } = await fillLibrary();
+
+    const response = await save({
+      fields: { name: NAME_NOBODY_MAY_SEE_BACK },
+    });
+
+    expect(response.status).toBe(409);
+    expect(await codeOf(response)).toBe("PRESET_LIBRARY_FULL");
+    expect(fakePresets.heldPresets()).toHaveLength(bound);
+    expect(
+      fakePresets
+        .heldPresets()
+        .some((held) => held.typedName === NAME_NOBODY_MAY_SEE_BACK),
+    ).toBe(false);
+  });
+
+  it("carries the family's body (code and a fixed sentence), no figure, no echo, no retry-after", async () => {
+    await fillLibrary();
+    const stale = await save({ fields: { revision: "6" } });
+    const staleKeys = Object.keys((await stale.json()) as object).sort();
+
+    const response = await save({ fields: { name: "Echoed?" } });
+    const text = await response.text();
+
+    expect(Object.keys(JSON.parse(text) as object).sort()).toEqual(staleKeys);
+    expect(text).not.toMatch(/\d/);
+    expect(text).not.toContain("Echoed?");
+    expect(response.headers.get("retry-after")).toBeNull();
+  });
+
+  it("is a refusal, not a defect: nothing is logged as a failure", async () => {
+    await fillLibrary();
+    const failures = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    try {
+      await save();
+
+      expect(failures).not.toHaveBeenCalled();
+    } finally {
+      failures.mockRestore();
+    }
+  });
+
+  it("a hidden preset still holds its slot: hiding does not make room", async () => {
+    const { firstId } = await fillLibrary();
+    fakePresets.hide(firstId);
+
+    expect((await save()).status).toBe(409);
+  });
+
+  it("a second save after the refusal succeeds once a preset is deleted, and the library is full again after it", async () => {
+    const { firstId, bound } = await fillLibrary();
+    expect((await save()).status).toBe(409);
+
+    fakePresets.remove(firstId);
+    const retried = await save();
+
+    expect(retried.status).toBe(201);
+    expect(fakePresets.heldPresets()).toHaveLength(bound);
+    expect((await save()).status).toBe(409);
+  });
+
+  it("every gate before the insert answers as it does with room, and a full library never shows through", async () => {
+    await fillLibrary();
+    const notFound = await designNotFoundResponse(DESIGN_ID).text();
+    storeWithoutHob();
+    const unkeepable = await save();
+    storedDesign.current = KITCHEN_L_DESIGN;
+    const crossSite = await save({
+      headers: {
+        ...validHeaders(administrator),
+        "sec-fetch-site": "cross-site",
+      },
+    });
+    const wrongToken = await save({
+      headers: headersCarrying(
+        `${WRITE_COOKIE_NAME}=not-the-token; ${VISITOR_COOKIE_NAME}=${VISITOR_VALUE}`,
+        administrator,
+      ),
+    });
+
+    expect(unkeepable.status).toBe(422);
+    expect(await codeOf(unkeepable)).toBe("PRESET_MINIMUM_NOT_MET");
+    expect(crossSite.status).toBe(404);
+    expect(await crossSite.text()).toBe(notFound);
+    expect(wrongToken.status).toBe(404);
+    expect(await wrongToken.text()).toBe(notFound);
+    expect((await save({ body: "{not json" })).status).toBe(400);
+    expect(await codeOf(await save({ fields: { image: "!!!!" } }))).toBe(
+      "PRESET_IMAGE_REFUSED",
+    );
+    expect(await codeOf(await save({ fields: { name: "a".repeat(81) } }))).toBe(
+      "PRESET_NAME_REFUSED",
+    );
+    expect(await codeOf(await save({ fields: { revision: "6" } }))).toBe(
+      "PRESET_STALE",
+    );
+  });
+
+  it("the creation cap's 429 comes before a full library's 409, and each refused save spends one token", async () => {
+    await fillLibrary();
+    // The fill's one real save spent a token; the rest of the figure is spent by saves the library refuses.
+    for (let spent = 1; spent < PRESET_CREATIONS_PER_DAY_FIGURE; spent += 1) {
+      expect((await save()).status).toBe(409);
+    }
+
+    const capped = await save();
+
+    expect(capped.status).toBe(429);
+    expect(await codeOf(capped)).toBe("PRESET_LIMIT_REACHED");
   });
 });

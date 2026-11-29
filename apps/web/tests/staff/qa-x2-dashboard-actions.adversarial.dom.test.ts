@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 //
-// Wave X2 (adversarial QA): the audit page over the nine price dashboard actions, in both languages. Every action of the
-// staff list must be offered in the filter by words, asked for by its code, and told on a row in the same words; no
-// action may fall through to "unknown", show a message key or a bare code, or share its words with another action.
+// Wave X2 (adversarial QA): the audit page over the nine price dashboard actions and the six preset actions, in both
+// languages. Every action of the staff list must be offered in the filter by words, asked for by its code, and told on a
+// row in the same words; no action may fall through to "unknown", show a message key or a bare code, or share its words
+// with another action.
 import {
   DASHBOARD_AUDIT_ACTIONS,
+  PRESET_AUDIT_ACTIONS,
   STAFF_AUDIT_ACTIONS,
+  isPresetAuditAction,
 } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -82,6 +85,12 @@ const LABEL_KEYS: Readonly<Record<string, string>> = {
   "kitchen-defaults-saved": "actionKitchenDefaultsSaved",
   "kitchen-seen": "actionKitchenSeen",
   "price-catalogue-viewed": "actionPriceCatalogueViewed",
+  "preset-hidden": "actionPresetHidden",
+  "preset-shown": "actionPresetShown",
+  "preset-moved": "actionPresetMoved",
+  "preset-edited": "actionPresetEdited",
+  "preset-deleted": "actionPresetDeleted",
+  "preset-made-from-kitchen": "actionPresetMadeFromKitchen",
 };
 
 function wordsOf(locale: TestLocale, action: string): string {
@@ -92,10 +101,12 @@ function wordsOf(locale: TestLocale, action: string): string {
   return words;
 }
 
+/** A preset row has no detail on the wire: it names its preset, here one that is gone. */
 function recognisedRow(serial: number, action: string) {
-  return wireAuditEvent(serial, {
-    entry: { kind: "recognised", action, detail: DETAILS[action] },
-  });
+  const entry = isPresetAuditAction(action)
+    ? { kind: "recognised", action, detail: null, preset: { kind: "gone" } }
+    : { kind: "recognised", action, detail: DETAILS[action] };
+  return wireAuditEvent(serial, { entry });
 }
 
 let harness: AuditHarness;
@@ -109,7 +120,7 @@ afterEach(() => {
 });
 
 describe("the catalogues hold words for every action of the list", () => {
-  it("names a label key for exactly the sixteen actions", () => {
+  it("names a label key for exactly the listed actions", () => {
     expect(Object.keys(LABEL_KEYS).sort()).toEqual(
       [...STAFF_AUDIT_ACTIONS].sort(),
     );
@@ -135,7 +146,10 @@ describe("the catalogues hold words for every action of the list", () => {
   );
 
   it("keeps the Russian words in Cyrillic and the Romanian words free of it", () => {
-    for (const action of DASHBOARD_AUDIT_ACTIONS) {
+    for (const action of [
+      ...DASHBOARD_AUDIT_ACTIONS,
+      ...PRESET_AUDIT_ACTIONS,
+    ]) {
       expect(wordsOf("ru", action), action).toMatch(/\p{Script=Cyrillic}/u);
       expect(wordsOf("ro", action), action).not.toMatch(/\p{Script=Cyrillic}/u);
     }
@@ -143,7 +157,7 @@ describe("the catalogues hold words for every action of the list", () => {
 });
 
 describe.each(LOCALES)(
-  "the audit page in %s over all sixteen actions",
+  "the audit page in %s over every listed action",
   (locale) => {
     beforeEach(async () => {
       harness.answers((request) => {
@@ -172,7 +186,7 @@ describe.each(LOCALES)(
       expect(cells).not.toContain(CATALOGUES[locale].staffAudit.actionUnknown);
     });
 
-    it("offers the sixteen in the menu in their words, each valued by its code", () => {
+    it("offers every listed action in the menu in their words, each valued by its code", () => {
       const options = allIn<HTMLOptionElement>(
         harness.actionSelect(),
         "option",

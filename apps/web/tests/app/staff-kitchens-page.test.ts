@@ -97,6 +97,7 @@ describe("a person who is signed in as staff", () => {
         "accessories",
         "defaults",
         "publish",
+        "presets",
       ],
     ],
   ] as const)(

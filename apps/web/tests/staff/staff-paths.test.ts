@@ -31,6 +31,7 @@ describe("staffPathOf for the price dashboard's pages", () => {
     expect(CATALOG_PAGES.every(isCatalogPage)).toBe(true);
     expect(isCatalogPage("kitchens")).toBe(false);
     expect(isCatalogPage("audit")).toBe(false);
+    expect(isCatalogPage("presets")).toBe(false);
   });
 });
 
@@ -65,6 +66,11 @@ describe("staffPathOf", () => {
 
   it("writes no kitchen under a page that has none", () => {
     expect(staffPathOf("ru", "audit", ID)).toBe("/ru/staff/audit");
+    expect(staffPathOf("ru", "presets", ID)).toBe("/ru/staff/presets");
+  });
+
+  it("writes the presets page directly under the staff area, not under the price dashboard's catalog family", () => {
+    expect(staffPathOf("ro", "presets")).toBe("/ro/staff/presets");
   });
 });
 

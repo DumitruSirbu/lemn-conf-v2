@@ -738,41 +738,23 @@ describe.each(LOCALES)("the status control in %s", (locale) => {
     });
   });
 
-  describe("a limit (429)", () => {
-    beforeEach(async () => {
+  describe("a stray 429, which the status route cannot give", () => {
+    it("reads as a failure in an alert, keeps the choice, holds nothing, and lets the next press go out at once", async () => {
       let attempt = 0;
       serve(() => {
         attempt += 1;
-        return attempt === 1 ? RATE_LIMITED_ANSWER(30) : statusSaved("closed");
+        return attempt === 1 ? RATE_LIMITED_ANSWER(900) : statusSaved("closed");
       });
       await harness.mount({ locale });
       await choose("closed");
-      await save();
-    });
-
-    it("holds the button off for the wait, keeps the choice, and sends nothing for a press before it is over", async () => {
-      expect(requireIn(control(), '[data-tone="warning"]')).not.toBeNull();
-      expect(saveButton().getAttribute("aria-disabled")).toBe("true");
 
       await save();
-      await harness.pass(20_000);
-      await save();
 
-      expect(writesOf(harness.server)).toHaveLength(1);
+      const alert = requireIn(control(), '[role="alert"]');
+      expect(alert.textContent).toContain(copy.statusErrorTitle);
+      expect(allIn(control(), '[data-tone="warning"]')).toHaveLength(0);
       expect(select().value).toBe("closed");
-    });
-
-    it("keeps the warning on screen while the person chooses another status during the wait", async () => {
-      await choose("contacted");
-
-      expect(requireIn(control(), '[data-tone="warning"]')).not.toBeNull();
-      expect(saveButton().getAttribute("aria-disabled")).toBe("true");
-    });
-
-    it("sends one request for the first press after the wait, and nothing by itself", async () => {
-      await harness.pass(A_DAY_MS);
-      expect(writesOf(harness.server)).toHaveLength(1);
-
+      expect(saveButton().getAttribute("aria-disabled")).toBeNull();
       await save();
 
       expect(writesOf(harness.server)).toHaveLength(2);

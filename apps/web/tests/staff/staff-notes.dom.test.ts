@@ -548,99 +548,29 @@ describe.each(LOCALES)("the notes in %s", (locale) => {
     });
   });
 
-  describe("a limit (429)", () => {
-    beforeEach(async () => {
+  describe("a stray 429, which the note route cannot give", () => {
+    it("reads as a failure in an alert, keeps the text, holds nothing, and lets the next press go out at once", async () => {
       let attempt = 0;
       serve(() => {
         attempt += 1;
         return attempt === 1
-          ? RATE_LIMITED_ANSWER(30)
+          ? RATE_LIMITED_ANSWER(900)
           : noteCreated({ text: TYPED });
       });
       await harness.mount({ locale });
+
       await typeAndSave(TYPED);
-    });
 
-    it("says it as a warning, keeps the text, and holds the button off for the wait", () => {
-      expect(requireIn(notes(), '[data-tone="warning"]')).not.toBeNull();
+      const alert = requireIn(notes(), '[role="alert"]');
+      expect(alert.textContent).toContain(copy.errorTitle);
+      expect(allIn(notes(), '[data-tone="warning"]')).toHaveLength(0);
       expect(field().value).toBe(TYPED);
-      expect(saveButton().getAttribute("aria-disabled")).toBe("true");
-      expect(saveButton().textContent).toBe(copy.submit);
-    });
-
-    it("sends nothing for a press before the wait is over, and one request for the first press after it", async () => {
-      click(saveButton());
-      await harness.settle();
-      await harness.pass(20_000);
-      click(saveButton());
-      await harness.settle();
-      expect(writesOf(harness.server)).toHaveLength(1);
-
-      await harness.pass(11_000);
       expect(saveButton().getAttribute("aria-disabled")).toBeNull();
       click(saveButton());
       await harness.settle();
 
       expect(writesOf(harness.server)).toHaveLength(2);
       expect(listedTexts()).toEqual([TYPED]);
-    });
-
-    it("sends nothing by itself when the wait is over", async () => {
-      await harness.pass(A_DAY_MS);
-
-      expect(writesOf(harness.server)).toHaveLength(1);
-    });
-
-    it("keeps the wait through a refused text and a valid one submitted during it, and sends nothing until it is over", async () => {
-      const submitTheForm = (): void => {
-        act(() => {
-          requireIn<HTMLFormElement>(notes(), "form").dispatchEvent(
-            new Event("submit", { bubbles: true, cancelable: true }),
-          );
-        });
-      };
-
-      typeIntoTextarea(field(), "");
-      submitTheForm();
-      await harness.settle();
-      typeIntoTextarea(field(), TYPED);
-      submitTheForm();
-      await harness.settle();
-
-      expect(field().getAttribute("aria-invalid")).toBeNull();
-      expect(requireIn(notes(), '[data-tone="warning"]')).not.toBeNull();
-      expect(saveButton().getAttribute("aria-disabled")).toBe("true");
-      expect(writesOf(harness.server)).toHaveLength(1);
-      await harness.pass(31_000);
-      expect(saveButton().getAttribute("aria-disabled")).toBeNull();
-      expect(writesOf(harness.server)).toHaveLength(1);
-      click(saveButton());
-      await harness.settle();
-      expect(writesOf(harness.server)).toHaveLength(2);
-    });
-
-    it("says the wait in the status region that stood in the page before it, and nowhere else", () => {
-      const region = theOnly(allIn(notes(), '[role="status"]'));
-
-      expect(requireIn(region, "[data-tone]")).not.toBeNull();
-      expect(
-        allIn(notes(), "[data-tone]").every((notice) =>
-          region.contains(notice),
-        ),
-      ).toBe(true);
-    });
-
-    it("keeps the warning on screen while the person types during the wait, and lets typing clear it once the wait is over", async () => {
-      typeIntoTextarea(field(), `${TYPED} Si apoi.`);
-
-      expect(requireIn(notes(), '[data-tone="warning"]')).not.toBeNull();
-      expect(saveButton().getAttribute("aria-disabled")).toBe("true");
-
-      await harness.pass(31_000);
-      typeIntoTextarea(field(), `${TYPED} Si apoi, iar.`);
-
-      expect(allIn(notes(), "[data-tone]")).toHaveLength(0);
-      expect(saveButton().getAttribute("aria-disabled")).toBeNull();
     });
   });
 

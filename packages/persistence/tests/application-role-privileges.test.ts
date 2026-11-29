@@ -53,7 +53,28 @@ import {
   insertUnlessHeldStatement,
   selectPublishedNearStatement,
 } from "../src/preset-statements.js";
-import { requireValidPresetToRecord } from "../src/preset-validation.js";
+import {
+  requireValidPresetToRecord,
+  storedFinishJsonOf,
+} from "../src/preset-validation.js";
+import {
+  bindWorkingCopyStatement,
+  bindingOfStatement,
+  deleteAndClearStatement,
+  listLiveStatement,
+  loadLiveContentStatement,
+  loadLiveImageStatement,
+  lockLivePresetsStatement,
+  moveSettleStatement,
+  moveShiftStatement,
+  recordFromKitchenStatement,
+  replaceContentStatement,
+  setVisibilityStatement,
+} from "../src/staff-preset-statements.js";
+import {
+  madeFromKitchenEntryOf,
+  planReplacement,
+} from "../src/staff-preset-store.js";
 import type { StatementTag } from "../src/preset-statements.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
@@ -85,6 +106,11 @@ import {
   LOAD_VIEW_STATEMENT_TEXT,
   RECORD_VIEW_STATEMENT_TEXT,
 } from "./support/sent-kitchen-view-statements.js";
+import {
+  DELETE_NOT_GRANTED_SKIP_REASON,
+  presetsDeleteGrantStateOf,
+} from "./support/presets-delete-grant.js";
+import type { PresetsDeleteGrantState } from "./support/presets-delete-grant.js";
 import {
   TABLE_PRIVILEGES_EVERY_SERVER_KNOWS,
   privilegesHeldOn,
@@ -276,9 +302,9 @@ async function skipUnlessTheViewsTableExists(
 }
 
 const PRESETS = "public.presets";
-/** The grant of ADR 0112 decision 1 as the security review narrowed it: `SELECT` on the table, and no table-level
- *  privilege besides. The owner alone hides a preset. */
-const PRESETS_TABLE_PRIVILEGES = ["SELECT"];
+/** The table-level grant is `SELECT` (ADR 0112 decision 1), plus `DELETE` once the owner's runbook-only grant is issued
+ *  (ADR 0186 decision 11); `presetsDeleteGrantStateOf` reads which. Column updates are asserted separately. */
+const PRESETS_DELETE_PROBE = `explain delete from ${PRESETS} where id = '${"0".repeat(21)}'`;
 /** The eleven columns the grant names for `INSERT`, written out here and not read from the repository, so a column
  *  added to the table or to the grant is unnoticed until someone names it. Sorted in the test, as `READABLE_COLUMNS`
  *  is, because the catalog's order depends on the collation. */
@@ -299,6 +325,59 @@ const PRESETS_INSERTABLE_COLUMNS = [
  *  far-future time and keep it first in every listing, and with it on `status` it could insert a row already hidden. */
 const PRESETS_COLUMNS_THE_ROLE_CANNOT_INSERT = ["created_at", "status"];
 
+/** The column migration `0031` adds. Written out here, not read from the repository, as the lists above are. A
+ *  preset is born unplaced, so `INSERT (sort_position)` is never granted: with it a leaked credential could insert a row
+ *  already first in every listing. */
+const PRESETS_SORT_POSITION = "sort_position";
+
+/** The exact column `UPDATE` grant once `0031` and its grant are in (ADR 0186 decision 2): hide and show, and the order.
+ *  `0032` widens it, and later waves widen it again in their own migrations; until `0032`'s columns exist, this is the
+ *  whole set. */
+const PRESETS_UPDATABLE_COLUMNS_AFTER_0031 = ["sort_position", "status"];
+
+/** The two columns migration `0032` adds. Written out here, not read from the repository. */
+const PRESETS_CONTENT_REVISION = "content_revision";
+const PRESETS_FINISH = "finish";
+
+/** What `0032`'s grant adds to the `UPDATE` set: the content a preset update replaces, and its revision. */
+const PRESETS_CONTENT_COLUMNS_UPDATABLE_AFTER_0032 = [
+  "design_document",
+  "schema_version",
+  "typed_name",
+  "thumbnail",
+  "thumbnail_type",
+  PRESETS_CONTENT_REVISION,
+  PRESETS_FINISH,
+];
+
+/** The exact column `UPDATE` grant once `0032` and its grant are in: nine columns, sorted. */
+const PRESETS_UPDATABLE_COLUMNS_AFTER_0032 = [
+  ...PRESETS_UPDATABLE_COLUMNS_AFTER_0031,
+  ...PRESETS_CONTENT_COLUMNS_UPDATABLE_AFTER_0032,
+].sort();
+
+/** Columns no grant of any migration of M13 ever reaches (ADR 0186 decision 2, "never granted"): a preset is defined by
+ *  its room, and by when it was made. */
+const PRESETS_COLUMNS_NEVER_UPDATABLE = [
+  "id",
+  "created_at",
+  "shape",
+  "wall_a_mm",
+  "wall_b_mm",
+  "wall_c_mm",
+  "height_mm",
+];
+
+/** The exact `UPDATE` set of the migrations applied to the database reached: none before `0031`, two after it, nine after
+ *  `0032`. Only the state that matches the schema is green, so a grant ahead of or behind a migration fails. */
+function updatableColumnsExpected(applied: {
+  readonly hasSortPosition: boolean;
+  readonly hasContentColumns: boolean;
+}): string[] {
+  if (applied.hasContentColumns) return PRESETS_UPDATABLE_COLUMNS_AFTER_0032;
+  return applied.hasSortPosition ? PRESETS_UPDATABLE_COLUMNS_AFTER_0031 : [];
+}
+
 /** Skips, with the reason the M8C plan (section 4) names, until the owner has applied `0011`: never a failure, never a
  *  pass. */
 async function skipUnlessThePresetsTableExists(
@@ -311,6 +390,106 @@ async function skipUnlessThePresetsTableExists(
     probe?.exists !== true,
     `${PRESETS} does not exist yet on this database`,
   );
+}
+
+/** Whether `0031` has been applied to the database reached: the column is the only thing that says so. */
+async function presetsHaveSortPosition(): Promise<boolean> {
+  const columns = await columnsOf(neon(readDatabaseUrl()), PRESETS);
+  return columns.includes(PRESETS_SORT_POSITION);
+}
+
+/** Skips only for the column's absence, so on a database that has `0031` its arms are red until
+ *  the owner's grant is issued and are never skipped for another reason. */
+async function skipUnlessPresetsHaveSortPosition(
+  context: TestContext,
+): Promise<void> {
+  await skipUnlessThePresetsTableExists(context);
+  context.skip(
+    !(await presetsHaveSortPosition()),
+    `${PRESETS}.${PRESETS_SORT_POSITION} does not exist yet on this database (migration 0031)`,
+  );
+}
+
+/** Whether `0032` has been applied to the database reached: both of its columns are there. */
+async function presetsHaveContentColumns(): Promise<boolean> {
+  const columns = await columnsOf(neon(readDatabaseUrl()), PRESETS);
+  return (
+    columns.includes(PRESETS_CONTENT_REVISION) &&
+    columns.includes(PRESETS_FINISH)
+  );
+}
+
+/** As for `0031`: skips only for the columns' absence, so on a database that has `0032` its arms are red until the
+ *  owner's grants are issued and are never skipped for another reason. */
+async function skipUnlessPresetsHaveContentColumns(
+  context: TestContext,
+): Promise<void> {
+  await skipUnlessThePresetsTableExists(context);
+  context.skip(
+    !(await presetsHaveContentColumns()),
+    `${PRESETS}.${PRESETS_CONTENT_REVISION} does not exist yet on this database (migration 0032)`,
+  );
+}
+
+/** Which of the two states the role's table privileges on `presets` are in. Throws, naming them, for any other set. */
+async function presetsDeleteGrantStateNow(): Promise<PresetsDeleteGrantState> {
+  const sql = neon(readDatabaseUrl());
+  const known = await tablePrivilegesTheServerKnows(sql);
+  expect(known).toEqual(
+    expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
+  );
+  return presetsDeleteGrantStateOf(await privilegesHeldOn(sql, PRESETS, known));
+}
+
+/**
+ * The catalog and the server must agree: `explain delete` plans where the catalog says the role may delete and is refused
+ * with 42501 where it says it may not. `explain` never runs, so no row is touched.
+ */
+async function expectTheServerToAgreeWithTheCatalogOnDeletingPresets(
+  state: PresetsDeleteGrantState,
+): Promise<void> {
+  const failure = await failureOf(PRESETS_DELETE_PROBE);
+  if (state === "granted") {
+    expect(
+      failure,
+      "the catalog says the role may delete from presets, and the server refused to plan a delete",
+    ).toBeUndefined();
+    return;
+  }
+  expect(
+    failure,
+    "the catalog says the role may not delete from presets, and the server planned a delete",
+  ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+}
+
+/** Skips, with the reason the runbook's section names, while `DELETE` on `presets` is not granted. Never a failure. */
+async function skipUnlessDeleteOnPresetsIsGranted(
+  context: TestContext,
+): Promise<void> {
+  await skipUnlessPresetsHaveSortPosition(context);
+  context.skip(
+    (await presetsDeleteGrantStateNow()) === "not-granted",
+    DELETE_NOT_GRANTED_SKIP_REASON,
+  );
+}
+
+/** The staff preset store's delete, built by the function the store sends it from, for two presets. */
+function deleteStatementUnderProbe(): RecordedStatement {
+  const presetId = "0".repeat(21);
+  const ids = [presetId, "1".repeat(21)];
+  return deleteAndClearStatement(recordedStatement, {
+    session: {
+      sessionTokenHash: "a".repeat(64),
+      idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+    },
+    presetId,
+    expectedOrder: ids,
+    remaining: ids.slice(1),
+    audit: {
+      eventId: "2".repeat(21),
+      entry: { action: "preset-deleted", detail: { presetId, from: 1 } },
+    },
+  });
 }
 
 /** One of the repository's statements, planned and never run, with values of the shape it sends. */
@@ -337,6 +516,22 @@ async function grantsToPublicOn(
     where c.oid = ${tableName}::regclass
   `) as { granted: number }[];
   return row?.granted ?? -1;
+}
+
+/** The columns of `tableName` on which `PUBLIC` holds a privilege of its own, as a column-level ACL entry. The table's
+ *  ACL, read by `grantsToPublicOn`, does not hold these. Sorted. */
+async function columnsGrantedToPublic(
+  sql: NeonQueryFunction<false, false>,
+  tableName: string,
+): Promise<string[]> {
+  const rows = (await sql`
+    select distinct a.attname::text as column_name
+    from pg_attribute a
+    cross join lateral aclexplode(a.attacl) as entry
+    where a.attrelid = ${tableName}::regclass and a.attnum > 0 and not a.attisdropped and entry.grantee = 0
+    order by column_name
+  `) as { column_name: string }[];
+  return rows.map((row) => row.column_name);
 }
 
 /** A statement and its values as a tagged template gives them, to be handed to `explain`. */
@@ -371,6 +566,96 @@ function aPresetToRecord(): PresetToRecord {
   };
 }
 
+/** The staff statements that name a `0032` column (`finish`, `content_revision`), so the ones planned only where that
+ *  column is. */
+const LIST_LIVE_PROBE_NAME = "list of live presets";
+const LOAD_CONTENT_PROBE_NAME = "content of a live preset";
+const PROBES_NEEDING_CONTENT_COLUMNS: readonly string[] = [
+  LIST_LIVE_PROBE_NAME,
+  LOAD_CONTENT_PROBE_NAME,
+];
+
+/** The staff preset store's statements, each built by the function the store sends it from, with values of the shape it
+ *  sends. Named by what each does, so a statement the store gains is a name added here. */
+function staffPresetStatementsUnderProbe(): Readonly<
+  Record<string, RecordedStatement>
+> {
+  const session = {
+    sessionTokenHash: "a".repeat(64),
+    idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+  };
+  const presetId = "0".repeat(21);
+  const ids = [presetId, "1".repeat(21)];
+  const eventId = "2".repeat(21);
+  return {
+    [LIST_LIVE_PROBE_NAME]: listLiveStatement(recordedStatement),
+    "image of a live preset": loadLiveImageStatement(
+      recordedStatement,
+      presetId,
+    ),
+    [LOAD_CONTENT_PROBE_NAME]: loadLiveContentStatement(
+      recordedStatement,
+      presetId,
+    ),
+    "lock on every live preset": lockLivePresetsStatement(recordedStatement),
+    "visibility change with its audit row": setVisibilityStatement(
+      recordedStatement,
+      {
+        session,
+        presetId,
+        status: "hidden",
+        audit: {
+          eventId,
+          entry: { action: "preset-hidden", detail: { presetId } },
+        },
+      },
+    ),
+    "first pass of a move with its audit row": moveShiftStatement(
+      recordedStatement,
+      {
+        session,
+        expectedOrder: ids,
+        nextOrder: [...ids].reverse(),
+        audit: {
+          eventId,
+          entry: {
+            action: "preset-moved",
+            detail: { presetId, from: 1, to: 2 },
+          },
+        },
+      },
+    ),
+    "second pass of a move": moveSettleStatement(recordedStatement, {
+      session,
+      nextOrder: [...ids].reverse(),
+      eventId,
+    }),
+  };
+}
+
+/** The staff preset store's content replacement, built by the function the store sends it from, for the reference
+ *  kitchen's own room and no typed name (so the cleared-name value is planned too). */
+function contentReplacementStatementUnderProbe(): RecordedStatement {
+  const presetId = "0".repeat(21);
+  return replaceContentStatement(recordedStatement, {
+    plan: planReplacement({
+      session: {
+        sessionTokenHash: "a".repeat(64),
+        idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+      },
+      presetId,
+      expectedRevision: 1,
+      design: KITCHEN_L_DESIGN,
+      thumbnail: Uint8Array.of(1, 2, 3),
+      thumbnailType: "image/png",
+    }),
+    audit: {
+      eventId: "2".repeat(21),
+      entry: { action: "preset-edited", detail: { presetId } },
+    },
+  });
+}
+
 /** A repository statement, planned and never run, with the values it sends. */
 function explainOfThePresetStatement(
   statement: RecordedStatement,
@@ -378,6 +663,22 @@ function explainOfThePresetStatement(
   return neon(readDatabaseUrl()).query(`explain ${statement.numberedText}`, [
     ...statement.values,
   ]);
+}
+
+/** What the server answered a repository statement's plan with: the failure it raised, or `undefined` when it planned. */
+function failureOfPlanning(statement: RecordedStatement): Promise<unknown> {
+  return explainOfThePresetStatement(statement).then(
+    () => undefined,
+    (failure: unknown) => failure,
+  );
+}
+
+/** Whether the database reached holds the table. A read of the catalog; it sends nothing to the table. */
+async function tableExists(tableName: string): Promise<boolean> {
+  const [probe] = (await neon(readDatabaseUrl())`
+    select to_regclass(${tableName}::text) is not null as exists
+  `) as { exists: boolean }[];
+  return probe?.exists === true;
 }
 
 /** What the server answered a statement with, as the failure it raised or `undefined` when it raised none. */
@@ -459,6 +760,14 @@ const DESIGN_THUMBNAILS_UPDATABLE_COLUMNS = [
   "image",
   "image_type",
   "revision",
+];
+
+const PRESET_WORKING_COPIES = "public.preset_working_copies";
+/** The `INSERT` grant of `0033`, sorted, written out here and not read from the migration or the statement. */
+const PRESET_WORKING_COPIES_INSERTABLE_COLUMNS = [
+  "created_by_account_id",
+  "design_id",
+  "preset_id",
 ];
 
 const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
@@ -674,6 +983,18 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       `(design_id, acknowledged_version_id, acknowledged_availability_revision) values ('${A_PROBE_ID}', '${A_PROBE_ID}', 0) ` +
       "on conflict (design_id) do update set acknowledged_version_id = excluded.acknowledged_version_id, " +
       "acknowledged_availability_revision = excluded.acknowledged_availability_revision, acknowledged_at = now()",
+  },
+  {
+    table: "public.preset_working_copies",
+    columns: ["design_id", "preset_id", "created_by_account_id", "created_at"],
+    insertable: ["design_id", "preset_id", "created_by_account_id"],
+    updatable: [],
+    refusedInsertTail: "(created_at) values (now())",
+    notUpdatable: "preset_id",
+    updateTail: null,
+    insertTail:
+      `(design_id, preset_id, created_by_account_id) values ('${A_PROBE_ID}', '${A_PROBE_ID}', '${A_PROBE_ID}') ` +
+      "on conflict (design_id) do nothing",
   },
 ];
 
@@ -1136,44 +1457,185 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // M8C wave P1, ADR 0168 exception 1: the runbook's grant proof for migration `0011`. The table comes from the
   // migration; the grant is the owner's, so these skip with the reason until both exist. Asked of the catalog,
   // `PUBLIC` and inherited roles included. Nothing is inserted: a row here would be a preset on every Step 1 screen of
-  // the database reached, and the role could not remove it. The last two probes are `explain`, which plans a statement
-  // and never runs it: a delete and an update the role may not make must be refused with 42501, or `explain` is not
-  // checking privileges. The update is the owner's hiding statement, so it is also the proof that the application
-  // cannot hide, show or rewrite a preset.
+  // the database reached, and the role could not remove it. The last probe is `explain`, which plans a statement and
+  // never runs it: a delete the role may not make must be refused with 42501, or `explain` is not checking privileges.
+  // The column `UPDATE` set is asserted exactly: none before `0031`, `status` and `sort_position` after (M13, ADR 0186
+  // decision 2), and the arm that probes each column is the next test.
   guardedTest(
-    "effectively holds select on public.presets, insert on exactly eleven named columns and not on created_at or status, nothing through PUBLIC, and has a delete and an update refused, once it exists",
+    "effectively holds select on public.presets, insert on exactly eleven named columns and not on created_at or status, update on exactly the columns the applied migrations grant, nothing through PUBLIC, and has a delete planned only where the owner has granted it, once it exists",
     async (context) => {
       await skipUnlessThePresetsTableExists(context);
       const sql = neon(readDatabaseUrl());
+      const hasSortPosition = await presetsHaveSortPosition();
+      const hasContentColumns = await presetsHaveContentColumns();
 
       const known = await tablePrivilegesTheServerKnows(sql);
       expect(known).toEqual(
         expect.arrayContaining([...TABLE_PRIVILEGES_EVERY_SERVER_KNOWS]),
       );
-      expect(await privilegesHeldOn(sql, PRESETS, known)).toEqual(
-        PRESETS_TABLE_PRIVILEGES,
+      const deleteGrantState = presetsDeleteGrantStateOf(
+        await privilegesHeldOn(sql, PRESETS, known),
       );
       const columns = await columnsOf(sql, PRESETS);
       expect([...columns].sort()).toEqual(
         [
           ...PRESETS_INSERTABLE_COLUMNS,
           ...PRESETS_COLUMNS_THE_ROLE_CANNOT_INSERT,
+          ...(hasSortPosition ? [PRESETS_SORT_POSITION] : []),
+          ...(hasContentColumns
+            ? [PRESETS_CONTENT_REVISION, PRESETS_FINISH]
+            : []),
         ].sort(),
       );
       expect(await columnsHolding(sql, PRESETS, "SELECT")).toEqual(columns);
       expect(
         [...(await columnsHolding(sql, PRESETS, "INSERT"))].sort(),
-      ).toEqual([...PRESETS_INSERTABLE_COLUMNS].sort());
-      expect(await columnsHolding(sql, PRESETS, "UPDATE")).toEqual([]);
+      ).toEqual(
+        [
+          ...PRESETS_INSERTABLE_COLUMNS,
+          ...(hasContentColumns ? [PRESETS_FINISH] : []),
+        ].sort(),
+      );
+      expect(sorted(await columnsHolding(sql, PRESETS, "UPDATE"))).toEqual(
+        updatableColumnsExpected({ hasSortPosition, hasContentColumns }),
+      );
       expect(await columnsHolding(sql, PRESETS, "REFERENCES")).toEqual([]);
       await expectNothingHeldWithGrantOption(sql, PRESETS, known);
       expect(await grantsToPublicOn(sql, PRESETS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PRESETS)).toEqual([]);
 
-      expect(await failureOf(`explain delete from ${PRESETS}`)).toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-      });
+      await expectTheServerToAgreeWithTheCatalogOnDeletingPresets(
+        deleteGrantState,
+      );
+    },
+  );
+
+  // `DELETE` on `presets` is the owner's runbook-only grant ("Granting DELETE on presets"), so the state is read from the
+  // catalog: exactly `SELECT` (not granted) or exactly `DELETE, SELECT` (granted). In both: no `TRUNCATE`, no grant
+  // option, nothing through `PUBLIC`, `DELETE` on `preset_working_copies` refused, and the server agreeing with the
+  // catalog. Without the grant the store's delete statement is refused with 42501, which is how the store fails closed.
+  guardedTest(
+    "holds exactly select on public.presets or exactly delete and select, never truncate, and has the server agree with the catalog about a delete, once it exists",
+    async (context) => {
+      await skipUnlessThePresetsTableExists(context);
+      const sql = neon(readDatabaseUrl());
+      const known = await tablePrivilegesTheServerKnows(sql);
+      const state = await presetsDeleteGrantStateNow();
+
+      expect(await privilegesHeldOn(sql, PRESETS, ["TRUNCATE"])).toEqual([]);
+      await expectNothingHeldWithGrantOption(sql, PRESETS, known);
+      expect(await grantsToPublicOn(sql, PRESETS)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PRESETS)).toEqual([]);
+      await expectTheServerToAgreeWithTheCatalogOnDeletingPresets(state);
+      if (state === "not-granted" && (await presetsHaveSortPosition())) {
+        expect(
+          await failureOfPlanning(deleteStatementUnderProbe()),
+          "without the grant the store's delete statement must be refused, so the store fails closed",
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
+      if (await tableExists(PRESET_WORKING_COPIES)) {
+        expect(
+          await privilegesHeldOn(sql, PRESET_WORKING_COPIES, ["DELETE"]),
+        ).toEqual([]);
+        expect(
+          await failureOf(
+            `explain delete from ${PRESET_WORKING_COPIES} where design_id = '${A_PROBE_ID}'`,
+          ),
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
+    },
+  );
+
+  // The batch arm: where the grant is issued, the delete statement is planned as the role, so a privilege it needs and
+  // the role lacks fails here and not at the first delete. The runbook quotes it as run, not skipped.
+  guardedTest(
+    "can have the staff preset store's delete of a preset with its audit row planned, once DELETE on presets is granted",
+    async (context) => {
+      await skipUnlessDeleteOnPresetsIsGranted(context);
+
+      await expect(
+        explainOfThePresetStatement(deleteStatementUnderProbe()),
+      ).resolves.toBeDefined();
+    },
+  );
+
+  // What the grant of `0031` lets the application do to a preset, and what it never does (ADR 0186 decision 2). The
+  // exact column set it holds is the test above's, and its negative arms are the columns no grant ever reaches, so it
+  // stays true after `0032` widens the set (the next test probes `0032`'s columns). This replaces the old negative control, `explain update presets set
+  // status = 'hidden'` refused, which stopped being true when hiding became the staff screen's. It skips only while the
+  // column is absent, so it is red on a database that has `0031` but not the grant. `explain` plans a statement and
+  // never runs it, and a refusal with 42501 shows it checks privileges at all. `TRUNCATE` is shown absent from the
+  // catalog: no statement that would empty the table is ever sent. `DELETE` is the two tests above's, in both states.
+  guardedTest(
+    "may update status and sort_position on public.presets and no other column, and may not insert either, once 0031 is applied",
+    async (context) => {
+      await skipUnlessPresetsHaveSortPosition(context);
+      const sql = neon(readDatabaseUrl());
+
+      expect(await privilegesHeldOn(sql, PRESETS, ["TRUNCATE"])).toEqual([]);
+      for (const column of PRESETS_UPDATABLE_COLUMNS_AFTER_0031) {
+        await expect(
+          sql.query(`explain update ${PRESETS} set ${column} = ${column}`),
+        ).resolves.toBeDefined();
+      }
+      for (const column of PRESETS_COLUMNS_NEVER_UPDATABLE) {
+        expect(
+          await failureOf(
+            `explain update ${PRESETS} set ${column} = ${column}`,
+          ),
+          `an update of ${column} must be refused`,
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
+      for (const { column, value } of [
+        { column: "status", value: "'hidden'" },
+        { column: PRESETS_SORT_POSITION, value: "1" },
+      ]) {
+        expect(
+          await failureOf(
+            `explain insert into ${PRESETS} (id, ${column}) values ('${"0".repeat(21)}', ${value})`,
+          ),
+          `an insert naming ${column} must be refused`,
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
+    },
+  );
+
+  // What the grants of `0032` let the application do to a preset, and what they never do (ADR 0186 decisions 2 and 7). The exact `UPDATE` and `INSERT` sets are the first test's; this probes each column. It skips only while a
+  // column of `0032` is absent (F8), so it is red on a database that has `0032` but not the grants. Positive: the seven
+  // content columns are updatable and `finish` is insertable. Negative, each refused with 42501: no room column, `id` or
+  // `created_at` is updatable, and a preset's revision is never inserted (it is born at 1). `explain` plans a statement
+  // and never runs it. `DELETE` is the two-state arm's, and is true here with the owner's grant issued and without it.
+  guardedTest(
+    "may update the content columns and the revision on public.presets and no other column, and may insert finish but not content_revision, once 0032 is applied",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
+      const sql = neon(readDatabaseUrl());
+
+      for (const column of PRESETS_CONTENT_COLUMNS_UPDATABLE_AFTER_0032) {
+        await expect(
+          sql.query(`explain update ${PRESETS} set ${column} = ${column}`),
+          `an update of ${column} must be planned`,
+        ).resolves.toBeDefined();
+      }
+      await expect(
+        sql.query(
+          `explain insert into ${PRESETS} (id, ${PRESETS_FINISH}) values ('${"0".repeat(21)}', null)`,
+        ),
+        "an insert naming finish must be planned",
+      ).resolves.toBeDefined();
+      for (const column of PRESETS_COLUMNS_NEVER_UPDATABLE) {
+        expect(
+          await failureOf(
+            `explain update ${PRESETS} set ${column} = ${column}`,
+          ),
+          `an update of ${column} must be refused`,
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
       expect(
-        await failureOf(`explain update ${PRESETS} set status = 'hidden'`),
+        await failureOf(
+          `explain insert into ${PRESETS} (id, ${PRESETS_CONTENT_REVISION}) values ('${"0".repeat(21)}', 2)`,
+        ),
+        "an insert naming content_revision must be refused",
       ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
     },
   );
@@ -1181,30 +1643,21 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // As for the csp tables and `contact_submission_views`: `explain` shows the server finds the column grant enough for
   // the two statements the repository sends that the role can plan. They are the repository's own statements, built by
   // the same functions, so they cannot drift from what is planned here. The negative controls show the column grant
-  // is what is checked: an insert that names `status`, or `created_at`, is refused with 42501.
+  // is what is checked: an insert that names `status`, or `created_at`, is refused with 42501. The record statement
+  // names `finish` (`0032`), so it is planned only where that column is.
   guardedTest(
-    "can have the repository's record and list statements planned, and cannot have an insert naming status or created_at planned, once the table exists",
+    "can have the repository's record statement planned, and cannot have an insert naming status or created_at planned, once 0032 is applied",
     async (context) => {
-      await skipUnlessThePresetsTableExists(context);
+      await skipUnlessPresetsHaveContentColumns(context);
       const preset = aPresetToRecord();
 
       await expect(
         explainOfThePresetStatement(
-          insertUnlessHeldStatement(
-            recordedStatement,
-            "0".repeat(21),
+          insertUnlessHeldStatement(recordedStatement, {
+            id: "0".repeat(21),
             preset,
-            requireValidPresetToRecord(preset),
-          ),
-        ),
-      ).resolves.toBeDefined();
-      await expect(
-        explainOfThePresetStatement(
-          selectPublishedNearStatement(recordedStatement, {
-            shape: "L",
-            walls: preset.walls,
-            windowMm: 600,
-            limit: 8,
+            documentJson: requireValidPresetToRecord(preset),
+            finishJson: storedFinishJsonOf(preset.design),
           }),
         ),
       ).resolves.toBeDefined();
@@ -1217,6 +1670,65 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           ),
         ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
       }
+    },
+  );
+
+  // The listing orders by `sort_position` (`0031`) and selects `content_revision` (`0032`), so it can be planned only
+  // where both columns are, and it skips, visibly, where they are not. The privilege it needs is the table-level
+  // `SELECT` the first test asserts.
+  guardedTest(
+    "can have the repository's list statement planned, once 0032 is applied",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
+
+      await expect(
+        explainOfThePresetStatement(
+          selectPublishedNearStatement(recordedStatement, {
+            shape: "L",
+            walls: aPresetToRecord().walls,
+            windowMm: 600,
+            limit: 8,
+          }),
+        ),
+      ).resolves.toBeDefined();
+    },
+  );
+
+  // The staff preset store sends only the statements of `staff-preset-statements.ts`. Each is planned here as the
+  // application role, by name, so a grant a statement needs and the role lacks (`UPDATE (status, sort_position)` for the
+  // two updates and for `select ... for update`; the six audit columns for the insert) fails its own arm. `explain`
+  // plans and never runs. Like the grant of `0031`, they skip only while the column is absent, and are red on a database
+  // that has it but not the grant.
+  for (const [name, statement] of Object.entries(
+    staffPresetStatementsUnderProbe(),
+  )) {
+    guardedTest(
+      `can have the staff preset store's ${name} planned, once ${PROBES_NEEDING_CONTENT_COLUMNS.includes(name) ? "0032" : "0031"} is applied`,
+      async (context) => {
+        if (PROBES_NEEDING_CONTENT_COLUMNS.includes(name)) {
+          await skipUnlessPresetsHaveContentColumns(context);
+        } else {
+          await skipUnlessPresetsHaveSortPosition(context);
+        }
+
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      },
+    );
+  }
+
+  // The staff preset store's content replacement names `content_revision` and `finish`, so it can be planned only
+  // where `0032` is, and it skips, visibly, where it is not. Planned as the application role: the update needs `UPDATE` of
+  // the seven content columns and the audit insert the six audit columns, and a role lacking either fails this arm.
+  guardedTest(
+    "can have the staff preset store's content replacement with its audit row planned, once 0032 is applied",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
+
+      await expect(
+        explainOfThePresetStatement(contentReplacementStatementUnderProbe()),
+      ).resolves.toBeDefined();
     },
   );
 
@@ -1721,6 +2233,113 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
       }
+    },
+  );
+
+  // Adds to the staff table loop what it does not read: a column privilege held by `PUBLIC` lives in the column's own ACL,
+  // which `grantsToPublicOn` does not see.
+  guardedTest(
+    "holds exactly select and insert of design_id, preset_id and created_by_account_id on public.preset_working_copies, and no update, delete, truncate, column privilege to PUBLIC or grant option, once 0033 is applied",
+    async (context) => {
+      await skipUnlessTheTableExists(context, PRESET_WORKING_COPIES);
+      const sql = neon(readDatabaseUrl());
+
+      const known = await tablePrivilegesTheServerKnows(sql);
+      expect(await privilegesHeldOn(sql, PRESET_WORKING_COPIES, known)).toEqual(
+        ["SELECT"],
+      );
+      expect(
+        sorted(await columnsHolding(sql, PRESET_WORKING_COPIES, "INSERT")),
+      ).toEqual(PRESET_WORKING_COPIES_INSERTABLE_COLUMNS);
+      for (const privilege of ["UPDATE", "REFERENCES"]) {
+        expect(
+          await columnsHolding(sql, PRESET_WORKING_COPIES, privilege),
+        ).toEqual([]);
+      }
+      await expectNothingHeldWithGrantOption(sql, PRESET_WORKING_COPIES, known);
+      expect(await grantsToPublicOn(sql, PRESET_WORKING_COPIES)).toBe(0);
+      expect(await columnsGrantedToPublic(sql, PRESET_WORKING_COPIES)).toEqual(
+        [],
+      );
+      for (const refused of [
+        `explain delete from ${PRESET_WORKING_COPIES} where design_id = '${A_PROBE_ID}'`,
+        `explain update ${PRESET_WORKING_COPIES} set preset_id = preset_id`,
+        `explain insert into ${PRESET_WORKING_COPIES} (created_at) values (now())`,
+      ]) {
+        expect(await failureOf(refused), refused).toMatchObject({
+          code: INSUFFICIENT_PRIVILEGE,
+        });
+      }
+    },
+  );
+
+  // The store's own binding and its read, planned and never run.
+  guardedTest(
+    "can have the staff preset store's working-copy binding and its read planned, once 0033 is applied",
+    async (context) => {
+      for (const table of [
+        PRESET_WORKING_COPIES,
+        "public.presets",
+        "public.account_sessions",
+        "public.accounts",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const session = {
+        sessionTokenHash: "a".repeat(64),
+        idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+      };
+
+      for (const statement of [
+        bindWorkingCopyStatement(recordedStatement, {
+          session,
+          designId: A_PROBE_ID,
+          presetId: A_PROBE_ID,
+        }),
+        bindingOfStatement(recordedStatement, A_PROBE_ID),
+      ]) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The one statement that inserts a preset and its audit row together (ADR 0186 decision 13): the role holds INSERT on
+  // the preset columns the public record names and on the audit table's, and the statement names no other. Planned,
+  // never run; it names `finish` (`0032`), so only where that column is.
+  guardedTest(
+    "can have the staff preset store's preset-from-a-kitchen insert planned, once 0032 is applied",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
+      for (const table of [
+        "public.account_sessions",
+        "public.accounts",
+        "public.staff_audit_events",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const preset = aPresetToRecord();
+
+      await expect(
+        explainOfThePresetStatement(
+          recordFromKitchenStatement(recordedStatement, {
+            session: {
+              sessionTokenHash: "a".repeat(64),
+              idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+            },
+            presetId: "0".repeat(21),
+            preset,
+            documentJson: requireValidPresetToRecord(preset),
+            finishJson: storedFinishJsonOf(preset.design),
+            kitchen: { designId: A_PROBE_ID, subjectAccountId: A_PROBE_ID },
+            audit: {
+              eventId: "2".repeat(21),
+              entry: madeFromKitchenEntryOf("0".repeat(21)),
+            },
+          }),
+        ),
+      ).resolves.toBeDefined();
     },
   );
 });

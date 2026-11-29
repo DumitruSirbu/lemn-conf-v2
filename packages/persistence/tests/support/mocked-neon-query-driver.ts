@@ -1,7 +1,9 @@
-/** One statement the store sent: its text with each interpolation as `?`, and the values in order. */
+/** One statement the store sent: its text with each interpolation as `?`, and the values in order. A statement sent
+ *  through `sql.query` keeps its own text (numbered `$n` parameters) and the options it was given. */
 export interface SentQuery {
   readonly text: string;
   readonly values: readonly unknown[];
+  readonly options?: unknown;
 }
 
 /** One `sql.transaction([...])` round trip: the statements it carried, in order, and the options it was given. */
@@ -78,6 +80,22 @@ function lazyQuery(
   };
 }
 
+/** `sql.query(text, params, options)`: the same lazy statement, whose text is kept as written. */
+function lazyTextQuery(
+  text: string,
+  values: readonly unknown[] = [],
+  options?: unknown,
+): LazyQuery {
+  const query: SentQuery = { text, values, options };
+  return {
+    ...query,
+    then(onFulfilled, onRejected) {
+      queryDriver.statements.push(query);
+      return Promise.resolve(nextReply()()).then(onFulfilled, onRejected);
+    },
+  };
+}
+
 function transaction(
   queries: readonly SentQuery[],
   options: unknown,
@@ -101,6 +119,6 @@ export function withMockedQueryDriver<Module extends object>(
     lazyQuery(strings, values);
   return {
     ...original,
-    neon: () => Object.assign(tagged, { transaction }),
+    neon: () => Object.assign(tagged, { transaction, query: lazyTextQuery }),
   };
 }

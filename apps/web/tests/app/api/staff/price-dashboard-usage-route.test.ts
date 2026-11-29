@@ -17,7 +17,6 @@ import {
 
 import { USAGE_READ_DEADLINE_MS } from "@/lib/server/price-dashboard/item-usage-read";
 import {
-  STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
   STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
   STAFF_PRICE_USAGE_PER_ACCOUNT_HOUR_FIGURE,
 } from "@/lib/server/rate-limit/limit-policy";
@@ -673,10 +672,9 @@ describe("the order of checks", () => {
 });
 
 describe("the bucket", () => {
-  it("is 120 an hour, a policy of its own, and not the draft's", () => {
+  it("is 120 an hour, provisional", () => {
     expect(STAFF_PRICE_USAGE_PER_ACCOUNT_HOUR_FIGURE).toBe(120);
     expect(STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY.figure).toBe(120);
-    expect(THE_BUCKET).not.toBe(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name);
   });
 
   it("fails closed: a limiter store that is down is 503 with no store asked and no count", async () => {
@@ -690,14 +688,13 @@ describe("the bucket", () => {
     expect(priceStoreAsks.count).toBe(0);
   });
 
-  it("counts a request that is admitted and valid once, in its own bucket and not the draft's", async () => {
+  it("counts a request that is admitted and valid once, in its own bucket and no other", async () => {
     const { cookie } = admin;
     limiterLedger.counted.length = 0;
 
     await readUsage({ cookie, json: { items: [VENEER, VENEER] } });
 
-    expect(budgetOf(THE_BUCKET)).toBe(1);
-    expect(budgetOf(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name)).toBe(0);
+    expect(limiterLedger.counted).toEqual([THE_BUCKET]);
   });
 
   it("is not spent by a draft write, and a drained usage bucket does not stop one", async () => {

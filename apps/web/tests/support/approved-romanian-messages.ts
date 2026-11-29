@@ -77,6 +77,14 @@ export const APPROVED_ROMANIAN_MESSAGES = {
       imageRefused: "Imaginea nu a fost acceptată. Încearcă din nou.",
       tooLarge:
         "Pentru preset, bucătăria este prea mare. Elimină câteva elemente și încearcă din nou.",
+      // Drafted, not approved, and owed owner approval at the M13 close (W6c, `409 PRESET_LIBRARY_FULL`): it gives no figure,
+      // because the library bound is provisional. The Russian is an agent's draft.
+      libraryFull:
+        "Biblioteca de presete este plină. Șterge un preset din ecranul „Presete”, apoi salvează din nou.",
+      // Drafted, not approved, and owed owner approval at the M13 close (W8b, `422 PRESET_MATERIAL_NOT_OFFERED` of a preset made from
+      // a customer's kitchen). The Russian is an agent's draft.
+      materialNotOffered:
+        "Materialul acestei bucătării nu mai este oferit. Presetul nu a fost salvat.",
       presetLimit: "Astăzi nu se mai pot salva alte presete. Încearcă mâine.",
       saveLimit:
         "Salvările sunt oprite pentru moment. Încearcă din nou puțin mai târziu.",
@@ -86,6 +94,29 @@ export const APPROVED_ROMANIAN_MESSAGES = {
         "Modificările tale nu au putut fi salvate, așa că presetul nu se poate salva acum.",
       failed: "Presetul nu a putut fi salvat. Încearcă din nou.",
     },
+  },
+  // The editor while it updates a preset (M13 W5g; frames S5H to S5K, `Presete administrare.dc.html:244-245, 325-329`).
+  // The frames' own words: `intro` (S5I's body), `confirm` (S5I's button), `saved` (S5J), `failed` (S5K's body; the frame's
+  // title "Presetul nu a fost salvat" is not drawn, the dialog's one status line carries the body alone), `presetsBack`
+  // and `badge` (S5H). The owner's own words: `open`, "Actualizează presetul" (ruling O-1). Drafted, not approved, and owed
+  // owner approval at the M13 close: `changed` (the answer of a `409 PRESET_CHANGED`), `roomDiffers` (a `409
+  // PRESET_ROOM_DIFFERS`) and `gone` (W6c: the answer of a `404` on an update), which no frame draws. The Russian is an agent's draft the owner has not read.
+  presetUpdate: {
+    open: "Actualizează presetul",
+    intro:
+      "Clienții noi îl văd așa în Pasul 1. Bucătăriile începute deja din acest preset nu se schimbă. Acțiunea apare în jurnal.",
+    confirm: "Salvează presetul",
+    saved:
+      "Presetul „{name}” a fost salvat. Bucătăriile noi îl folosesc de acum.",
+    failed:
+      "Nu am putut salva presetul. Modificările au rămas în editor. Încearcă din nou în câteva minute.",
+    changed:
+      "Presetul a fost schimbat între timp. Modificările tale au rămas în editor. Reîncarcă pagina, apoi salvează din nou.",
+    roomDiffers:
+      "Camera presetului nu mai este cea din această copie, așa că nu poate fi actualizat. Modificările au rămas în editor.",
+    gone: "Presetul nu mai poate fi actualizat din această copie: a fost șters sau schimbat. Modificările au rămas în editor. Reîncarcă pagina.",
+    presetsBack: "Presete",
+    badge: "Editezi un preset",
   },
   // Approved by the owner, 2026-10-18 (relayed), as drafted in M8C wave P8 (plan section 3.6, the owner's Q-6 ruling of
   // 2026-10-17; ADR 0113 decision 2), with the two pop-up failure sentences settled by O-1 (see them below): Step 1's
@@ -1422,6 +1453,9 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     roleAdministrator: "Administrator",
     navKitchens: "Bucătării clienți",
     navAudit: "Jurnal de audit",
+    // Not part of the O-L3-7 approval above: the label is the v4 frame's own word (`Presete administrare.dc.html:199`), added
+    // by M13 W3.
+    navPresets: "Presete",
     backTo: "Înapoi la {name}",
   },
   // Drafted, approved as drafted by the owner (O-L3-7, relayed 2026-10-20; ADR 0174 decision 5): the staff kitchens list
@@ -1684,7 +1718,22 @@ export const APPROVED_ROMANIAN_MESSAGES = {
     actionKitchenDefaultsSaved: "a salvat setările implicite",
     actionKitchenSeen: "a marcat bucătăria ca văzută",
     actionPriceCatalogueViewed: "a deschis panoul de prețuri",
+    // Frame wording: S8 draws "a ascuns presetul" (`Presete administrare.dc.html:257`).
+    actionPresetHidden: "a ascuns presetul",
+    // Drafted (M13 O-3, owner-approved as drafted; no frame draws it): the opposite of "a ascuns presetul".
+    actionPresetShown: "a arătat presetul",
+    // Drafted (M13 O-3, owner-approved as drafted; no frame draws it).
+    actionPresetMoved: "a mutat presetul",
+    // Frame wording: S8 draws "a modificat presetul" (`Presete administrare.dc.html:257`).
+    actionPresetEdited: "a modificat presetul",
+    // Drafted (coordinator draft 2026-11-15, owner approval owed at the M13 close; no frame draws it).
+    actionPresetDeleted: "a șters presetul",
+    // Drafted (M13 W2d item 2: listed now, its rows appear once W8 is built).
+    actionPresetMadeFromKitchen: "a făcut un preset din bucătărie",
     actionUnknown: "Acțiune necunoscută",
+    // Owner wording (M13 O-11): the audit log names a removed preset, and a preset no column can name, only "Preset".
+    // The word is the frame's too, where it is the sub-line under a live preset's name (`Presete administrare.dc.html:257`).
+    presetUnnamed: "Preset",
     detailStatusChanged: "{from} → {to}",
     detailVersionSent: "versiunea trimisă",
     detailVersionCurrent: "versiunea curentă",
@@ -2493,6 +2542,77 @@ export const APPROVED_ROMANIAN_MESSAGES = {
       savedBody: "Bucătăriile deja salvate nu se schimbă.",
       itemUnavailable: "O opțiune aleasă nu mai este disponibilă. Alege alta.",
     },
+  },
+  // The staff presets page (M13 frames S5A, S5C). `title`, `createHint`, `emptyTitle` and `navPresets` are the frames' own
+  // words (`Presete administrare.dc.html:199, 242, 320`). Drafted, not approved: `loading`, which the frames do not draw
+  // (they show skeleton cards and no words). Owner approval of it is owed at the M13 close.
+  // The words of a grid card are the frames' own, except `moveUpNamed` and `moveDownNamed`: the badge words, the toggle
+  // words and the "Mută" labels are the data and markup of the `psg` block (`Presete administrare.dc.html:386`,
+  // `ContBlocks2.dc.html:180-186`, glyphs "✓", "⊘", "▲", "▼", "⋮⋮" left to the markup), and `meta` is the sample's own
+  // sentence shape (`:238`, "În L · 3200 × 2400 mm"), with the shape named by the product's own short names (M13 P-17).
+  // Drafted, not approved: `moveUpNamed` and `moveDownNamed`, which are not from the frames. Owner approval of both
+  // is owed at the M13 close.
+  // The words of a move and of a hide or show. The frames' own (`Presete administrare.dc.html:321-324`, `:239`): `moving`,
+  // `orderSaving`, `orderSaved`, `orderFailedTitle`, `orderFailedBody` and `hiddenToast`. Drafted, approved as drafted by
+  // the owner (2026-11-15, ruling O-3): `orderChanged`, the line of a `409`, which no frame draws. Drafted, not approved,
+  // and owed owner approval at the M13 close: `shownToast` (the frames draw only the hide), `visibilityFailedTitle` and
+  // `visibilityFailedBody` (no frame draws a failed hide or show; they borrow the order's failure wording, M13 P-7), and
+  // `visibilityGone`, the line of a `404` on a hide or show, which no frame draws. The preview's (W4c): `previewTitle` and
+  // `previewClose` are frame S5G's own words ("Previzualizare: {name}", "Închide"; `Presete administrare.dc.html:330`).
+  // Drafted, not approved, and owed owner approval at the M13 close (W6e): every `delete*` leaf and `deleted`, the
+  // words of the card's "Șterge", its confirm dialog and the answers to it (M13 P-19, P-7). No frame draws them.
+  staffPresets: {
+    title: "Presete",
+    createHint: "Presetele noi se creează din editor, cu „Salvează ca preset”.",
+    loading: "Se încarcă presetele",
+    emptyTitle: "Niciun preset încă. Creează unul din editor.",
+    meta: "{shape} · {walls} mm",
+    badgeVisible: "Vizibil",
+    badgeHidden: "Ascuns",
+    dragNamed: "Trage presetul {name}",
+    edit: "Editează în 3D",
+    editNamed: "Editează în 3D presetul {name}",
+    moveUp: "Mută mai sus",
+    moveUpNamed: "Mută mai sus presetul {name}",
+    moveDown: "Mută mai jos",
+    moveDownNamed: "Mută mai jos presetul {name}",
+    hide: "Ascunde",
+    show: "Arată",
+    hideNamed: "Ascunde presetul {name}",
+    showNamed: "Arată presetul {name}",
+    preview: "Previzualizează",
+    previewNamed: "Previzualizează {name}",
+    moving: "Se mută…",
+    orderSaving: "Se salvează ordinea…",
+    orderSaved: "Ordinea a fost salvată",
+    orderFailedTitle: "Ordinea nu a fost schimbată",
+    orderFailedBody:
+      "Nu am putut salva ordinea. Ordinea a revenit la cea de dinainte. Încearcă din nou în câteva minute.",
+    orderChanged:
+      "Altcineva a schimbat ordinea între timp. Am încărcat ordinea actuală.",
+    hiddenToast: "„{name}” este ascuns. Nu mai apare în Pasul 1.",
+    shownToast: "„{name}” este vizibil. Apare din nou în Pasul 1.",
+    visibilityFailedTitle: "Vizibilitatea nu a fost schimbată",
+    visibilityFailedBody:
+      "Nu am putut salva schimbarea. Presetul a rămas cum era. Încearcă din nou în câteva minute.",
+    visibilityGone: "Presetul nu mai există. Am reîncărcat lista.",
+    previewTitle: "Previzualizare: {name}",
+    previewClose: "Închide",
+    delete: "Șterge",
+    deleteNamed: "Șterge presetul {name}",
+    deleteTitle: "Ștergi presetul?",
+    deleteBody:
+      "Presetul dispare din Pasul 1 și din această listă. Bucătăriile începute deja din el nu se schimbă. Ștergerea nu poate fi anulată; dacă vrei doar să nu mai apară în Pasul 1, folosește „Ascunde”. Acțiunea apare în jurnal.",
+    deleteConfirm: "Șterge presetul",
+    deleteCancel: "Anulează",
+    deleteBusy: "Se șterge…",
+    deleted: "Presetul „{name}” a fost șters.",
+    deleteChanged:
+      "Altcineva a schimbat lista între timp. Presetul nu a fost șters. Am încărcat lista actuală.",
+    deleteGone: "Presetul fusese deja șters. Am încărcat lista actuală.",
+    deleteFailedTitle: "Presetul nu a fost șters",
+    deleteFailedBody:
+      "Nu am putut șterge presetul. Nimic nu s-a schimbat. Încearcă din nou în câteva minute.",
   },
   // Drafted, not approved: the Romanian is the agent's draft of the M10 copy (plan M10, wave T1), pending the owner's
   // approval of the M10 Romanian copy as drafted (OQ-11). The Russian is an agent draft, unapproved under ADR 0095

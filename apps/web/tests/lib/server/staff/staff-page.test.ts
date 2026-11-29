@@ -58,6 +58,7 @@ const STAFF_ADDRESS = "staff@example.test";
 const CAPABILITY_ASKED_BY_PAGE = {
   kitchens: "design.read.any",
   audit: "audit.read",
+  presets: "preset.manage",
 } as const;
 const PAGES = Object.keys(CAPABILITY_ASKED_BY_PAGE) as StaffPage[];
 
@@ -275,10 +276,32 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
           "accessories",
           "defaults",
           "publish",
+          "presets",
         ],
         pendingPriceCount: SEEDED_WORLD_PENDING_PRICES,
       },
     });
+  });
+
+  it("answers an operator on the presets page with the 403 inside the frame, as S1D draws it (A3-2)", async () => {
+    become(callerNamed("a verified operator"));
+
+    expect(await readStaffPage({ locale: "ro", page: "presets" })).toEqual({
+      kind: "staff-forbidden",
+      shell: {
+        role: "operator",
+        email: STAFF_ADDRESS,
+        navigation: ["kitchens"],
+      },
+    });
+  });
+
+  it("opens the presets page to a verified administrator", async () => {
+    become(callerNamed("a verified administrator"));
+
+    const read = await readStaffPage({ locale: "ro", page: "presets" });
+
+    expect(read.kind).toBe("signed-in");
   });
 
   it("gives an operator no catalog page, on a page it may open and on one it may not", async () => {
@@ -348,6 +371,17 @@ describe("staffNavigationOf", () => {
         "publish",
       ]),
     ).toEqual(["kitchens"]);
+  });
+
+  it("lists the presets page to an administrator and never to an operator, which holds no preset.manage", () => {
+    const built = ["kitchens", "audit", "presets"] as const;
+
+    expect(staffNavigationOf(ADMINISTRATOR, built)).toEqual([
+      "kitchens",
+      "audit",
+      "presets",
+    ]);
+    expect(staffNavigationOf(OPERATOR, built)).toEqual(["kitchens"]);
   });
 
   it("leaves out a page that is not built, though the administrator holds its capability", () => {

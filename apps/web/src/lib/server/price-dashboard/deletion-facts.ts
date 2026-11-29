@@ -29,9 +29,10 @@ import { MAX_USAGE_ITEMS } from "@/price-dashboard/price-dashboard-wire-contract
 
 // What a draft's deletions are judged by: the deleted rows the active book holds, and the facts about them (how many saved
 // designs use each, and the saved defaults) read in the request that judges, never carried from an earlier one. Reading
-// them writes nothing and spends no bucket, so a page render can ask. Only the SQL probes are ever asked: the walk over
-// every design is never started from here. A publish and a draft write read them fresh; only a page's render may remember
-// them, for a short while (`readDeletionFactsOfPage`).
+// them writes nothing and spends no bucket here, so a page render can ask; a publish and a draft change charge the
+// account's usage bucket themselves before they ask (`refusalOfDeletions`, `refusalOfDeletionWrite`). Only the SQL probes
+// are ever asked: the walk over every design is never started from here. A publish and a draft write read them fresh;
+// only a page's render may remember them, for a short while (`readDeletionFactsOfPage`).
 
 /** Nothing to ask: no deleted row the book states, so no usage and no default can refuse a deletion. */
 const NO_DELETION_FACTS: DeletionFacts = Object.freeze({
@@ -89,6 +90,14 @@ function withTheRulesOwnRow(linkedBuildId: string): readonly string[] {
   return priced.includes(linkedBuildId) ? priced : [...priced, linkedBuildId];
 }
 
+/** The deleted rows a count is made for: those the active book states. */
+export function deletedRowsTheBookStates(
+  deleted: readonly DeletedItem[],
+  book: PriceBook,
+): readonly DeletedItem[] {
+  return deleted.filter(({ item }) => isItemStated(item, book));
+}
+
 /**
  * The usage of each deleted row the book states and the saved defaults, read now, under one deadline
  * (`UsageReadDeadlineError`). A defaults row that is not settings is thrown, never read as none saved.
@@ -98,7 +107,7 @@ export async function readDeletionFacts({
   book,
   deleted,
 }: DeletionBasis): Promise<DeletionFacts> {
-  const asked = deleted.filter(({ item }) => isItemStated(item, book));
+  const asked = deletedRowsTheBookStates(deleted, book);
   if (asked.length === 0) return NO_DELETION_FACTS;
   return withinUsageDeadline(async (signal) => {
     const { defaults } = await readSavedDefaults(stores);

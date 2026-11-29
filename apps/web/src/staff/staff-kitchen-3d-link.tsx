@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import type { KitchenViewed3dVersion } from "@lemnaria/configurator-domain";
 
@@ -31,10 +31,13 @@ export function OpenIn3dLink({
   locale,
   kitchenId,
   version,
+  children,
 }: {
   readonly locale: AppLocale;
   readonly kitchenId: string;
   readonly version: KitchenViewed3dVersion | undefined;
+  /** Further actions on the kitchen's 3D view, drawn beside the open link (the administrator's save-as-preset). */
+  readonly children?: ReactNode;
 }) {
   const copy = useStaffKitchenCopy();
   const origin = usePageOrigin();
@@ -84,6 +87,7 @@ export function OpenIn3dLink({
         >
           {copy.open3d}
         </a>
+        {children}
       </div>
       <div>
         <p className={styles.hint}>{copy.link.note}</p>

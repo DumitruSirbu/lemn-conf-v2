@@ -52,6 +52,7 @@ function pageOfDashboardRows(): StaffAuditPage {
         },
         subject: null,
         design: null,
+        preset: null,
         reading: { kind: "recognised", entry: reading.entry },
       };
     }),

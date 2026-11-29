@@ -688,6 +688,8 @@ async function expectServerAgreesWithOracle(
 // The tests
 // ---------------------------------------------------------------------------------------------------------------------
 
+const PRESET_ID = "p".repeat(21);
+
 interface AuditEntryCandidate {
   readonly action: StaffAuditAction;
   readonly detail: object | null;
@@ -764,6 +766,12 @@ const DETAILS_THE_DOMAIN_ACCEPTS: Readonly<
   "kitchen-defaults-saved": [{ changedFields: ["finish", "handle"] }],
   "kitchen-seen": [{}],
   "price-catalogue-viewed": [{ section: "history" }],
+  "preset-hidden": [{ presetId: PRESET_ID }],
+  "preset-shown": [{ presetId: PRESET_ID }],
+  "preset-moved": [{ presetId: PRESET_ID, from: 3, to: 1 }],
+  "preset-edited": [{ presetId: PRESET_ID }],
+  "preset-deleted": [{ presetId: PRESET_ID, from: 2 }],
+  "preset-made-from-kitchen": [{ presetId: PRESET_ID }],
 };
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {

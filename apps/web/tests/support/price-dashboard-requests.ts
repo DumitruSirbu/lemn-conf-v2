@@ -22,7 +22,7 @@ import { currentPriceDashboardWorld } from "./price-dashboard-world";
 // The four price dashboard requests as a browser sends them, and the table the capability tests walk. A test file that uses
 // it mocks the session store, the staff audit store, `@/lib/server/price-stores` and the bulk planner.
 
-const SOME_NETWORK = { "x-forwarded-for": "192.0.2.10" };
+export const SOME_NETWORK = { "x-forwarded-for": "192.0.2.10" };
 
 type Init = Omit<AccountRequestInit, "method">;
 

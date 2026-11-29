@@ -341,7 +341,7 @@ jobs:
   #
   # **Layout since 2026-09-30: four kinds of job, and only two names are contracts.**
   #
-  #   e2e-desktop-shard  `e2e shard (desktop) (1, 8)` .. `(8, 8)`      — eight parallel legs
+  #   e2e-desktop-shard  `e2e shard (desktop) (1, 10)` .. `(10, 10)`      — eight parallel legs
   #   e2e-mobile-shard   `e2e shard (mobile) (1, 10)` .. `(10, 10)`    — ten parallel legs
   #   e2e-desktop        `e2e (desktop)`  — the summary; needs the desktop shards
   #   e2e-mobile         `e2e (mobile)`   — the summary; needs the mobile shards
@@ -425,8 +425,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-        total: [8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        total: [10]
     # Longer than `test` (15): this one produces a production build and drives a
     # real browser through it. On CI `playwright.config.ts` serves `next build &&
     # next start` rather than `next dev`, because dev compiles each route on its

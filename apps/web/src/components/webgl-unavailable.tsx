@@ -13,7 +13,11 @@ import styles from "./webgl-unavailable.module.css";
 export function WebGLUnavailable() {
   const content = useContent();
   return (
-    <main className={styles.screen} data-testid="webgl-unavailable">
+    <main
+      className={styles.screen}
+      data-testid="webgl-unavailable"
+      data-scene-unavailable="true"
+    >
       <header className={styles.header}>
         <span className={styles.brand}>{content.brand}</span>
         <span className={styles.step}>{content.configure.step}</span>

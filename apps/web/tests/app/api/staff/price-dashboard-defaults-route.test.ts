@@ -19,7 +19,6 @@ import {
   readKitchenDefaultsForAdmittedPage,
   readNewKitchenDefaults,
 } from "@/lib/server/price-dashboard/new-kitchen-defaults";
-import { STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import {
   modifiedMembers,
@@ -30,7 +29,6 @@ import { inMemoryKitchenDefaultsClient } from "@/price-dashboard/kitchen-default
 import {
   DRIVER_FAILURE_MARKER,
   captureConsole,
-  expectAWaitWithinTheWindowOf,
   freshAccountWorld,
   jsonOf,
   limiterLedger,
@@ -86,7 +84,6 @@ vi.mock("@/lib/server/price-stores", () =>
 const VENEER = { kind: "material", tierId: "material.veneer" } as const;
 const PAINTED = { kind: "material", tierId: "material.painted-mdf" } as const;
 const BLACK_HANDLE = { kind: "handle", handle: "black" } as const;
-const THE_BUCKET = STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name;
 const SIX_MEMBERS = [
   "cabinetDepthMm",
   "finish",
@@ -274,15 +271,13 @@ describe("a save that changes nothing", () => {
     expect(savedRows()).toEqual([]);
   });
 
-  it("spends a bucket token first, like any request that is admitted and valid", async () => {
+  it("counts nothing, like every draft write: the draft has no bucket", async () => {
     const { cookie } = await administrator();
     limiterLedger.counted.length = 0;
 
     await saveWhole(cookie);
 
-    expect(
-      limiterLedger.counted.filter((name) => name === THE_BUCKET),
-    ).toHaveLength(1);
+    expect(limiterLedger.counted).toEqual([]);
   });
 
   it("is 409 availability-changed-meanwhile when the head moves while the route reads, and writes nothing", async () => {
@@ -659,7 +654,7 @@ describe("a body this route does not read", () => {
 
     expect(answer.status).toBe(400);
     expect(await jsonOf(answer)).toEqual(body);
-    expect(limiterLedger.counted).not.toContain(THE_BUCKET);
+    expect(limiterLedger.counted).toEqual([]);
     expect(priceStoreAsks.count).toBe(asks);
     expect(savedRows()).toEqual([]);
     expect(await storedDefaults()).toBeUndefined();
@@ -866,7 +861,7 @@ describe("the order of checks", () => {
 
     expect(anonymous.status).toBe(401);
     expect(operatorAnswer.status).toBe(403);
-    expect(limiterLedger.counted).not.toContain(THE_BUCKET);
+    expect(limiterLedger.counted).toEqual([]);
     expect(priceStoreAsks.count).toBe(0);
     expect(savedRows()).toEqual([]);
   });
@@ -883,43 +878,15 @@ describe("the order of checks", () => {
     expect(priceStoreAsks.count).toBe(0);
   });
 
-  it("reads the members before the bucket: a body it cannot read is 400 and spends nothing", async () => {
+  it("a body it cannot read is 400 and counts nothing", async () => {
     const { cookie } = await administrator();
     limiterLedger.counted.length = 0;
-    limiterLedger.refusing.set(THE_BUCKET, 5);
 
     const answer = await putDefaults({ cookie, json: "{nope" });
 
     expect(answer.status).toBe(400);
-    expect(limiterLedger.counted).not.toContain(THE_BUCKET);
+    expect(limiterLedger.counted).toEqual([]);
     expect(priceStoreAsks.count).toBe(0);
-  });
-
-  it("asks the bucket before any store: a refused bucket is 429 and no store is asked", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.refusing.set(THE_BUCKET, 5);
-
-    const answer = await putDefaults({ cookie, json: await saveBody() });
-
-    expect(answer.status).toBe(429);
-    expect(await jsonOf(answer)).toEqual({ status: "rate-limited" });
-    expectAWaitWithinTheWindowOf(answer, THE_BUCKET);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(savedRows()).toEqual([]);
-  });
-
-  it("is the draft's own bucket, failing closed: a limiter that cannot answer is 503 and no store is asked", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.unavailable.add(THE_BUCKET);
-
-    const answer = await putDefaults({
-      cookie,
-      json: await saveBody({ handle: "black" }),
-    });
-
-    expect(answer.status).toBe(503);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(savedRows()).toEqual([]);
   });
 
   it("reads the head, then the book, then the saved defaults", async () => {

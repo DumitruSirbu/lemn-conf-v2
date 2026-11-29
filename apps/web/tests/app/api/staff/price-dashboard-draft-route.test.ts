@@ -6,16 +6,11 @@ import {
 } from "@lemnaria/configurator-domain";
 
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
-import {
-  STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY,
-  STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE,
-} from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
   DRIVER_FAILURE_MARKER,
   captureConsole,
-  expectAWaitWithinTheWindowOf,
   freshAccountWorld,
   jsonOf,
   limiterLedger,
@@ -901,62 +896,19 @@ describe("the guards", () => {
   });
 });
 
-describe("the account's bucket", () => {
-  it("is 600 an hour, provisional", () => {
-    expect(STAFF_PRICE_DRAFT_PER_ACCOUNT_HOUR_FIGURE).toBe(600);
-    expect(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.figure).toBe(600);
-  });
-
-  it("refuses with 429 and a whole-second wait above the figure, without asking a store", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.refusing.set(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name, 5);
-
-    const answer = await putChange(
-      cookie,
-      { address: ANCHOR_ADDRESS, value: 125_000 },
-      "1",
-    );
-
-    expect(answer.status).toBe(429);
-    expect(await jsonOf(answer)).toEqual({ status: "rate-limited" });
-    expectAWaitWithinTheWindowOf(
-      answer,
-      STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name,
-    );
-    expect(priceStoreAsks.count).toBe(0);
-    expect(draftRows()).toEqual([]);
-  });
-
-  it("fails closed: a bucket that cannot be counted writes nothing", async () => {
-    const { cookie } = await administrator();
-    limiterLedger.unavailable.add(STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name);
-
-    const answer = await putChange(
-      cookie,
-      { address: ANCHOR_ADDRESS, value: 125_000 },
-      "1",
-    );
-
-    expect(answer.status).toBe(503);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(draftRows()).toEqual([]);
-  });
-
-  it("counts a request that is admitted and valid, and not one whose body is refused", async () => {
+describe("the draft has no bucket (owner ruling T-1)", () => {
+  it("counts nothing for a write that is admitted and valid, or for one whose body is refused", async () => {
     const { cookie } = await administrator();
     limiterLedger.counted.length = 0;
 
-    await changeDraft({ cookie, json: "{nope" });
-    const refusedCount = limiterLedger.counted.filter(
-      (name) => name === STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name,
-    ).length;
-    await putChange(cookie, { address: ANCHOR_ADDRESS, value: 125_000 });
-    const afterValid = limiterLedger.counted.filter(
-      (name) => name === STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name,
-    ).length;
+    const refused = await changeDraft({ cookie, json: "{nope" });
+    const written = await putChange(cookie, {
+      address: ANCHOR_ADDRESS,
+      value: 125_000,
+    });
 
-    expect(refusedCount).toBe(0);
-    expect(afterValid).toBe(1);
+    expect([refused.status, written.status]).toEqual([400, 200]);
+    expect(limiterLedger.counted).toEqual([]);
   });
 });
 

@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 
-import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
+import {
+  KITCHEN_L_DESIGN,
+  PRESET_THUMBNAIL_HEIGHT_PX,
+  PRESET_THUMBNAIL_WIDTH_PX,
+} from "@lemnaria/configurator-domain";
 import {
   FakePresetRepository,
   type LoadOwnedOutcome,
@@ -11,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 
+import { base64Of, pngOf } from "../../../support/png-fixture";
 import {
   ADMINISTRATOR_IDLE_LIFETIME_MS,
   AUTHOR_CREDENTIALS_COOKIE,
@@ -102,18 +107,13 @@ beforeEach(() => {
 // ---- The request ----
 
 function validFields(): Record<string, unknown> {
-  const png = new Uint8Array(64);
-  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
-  const header = new DataView(png.buffer);
-  header.setUint32(8, 13);
-  png.set([0x49, 0x48, 0x44, 0x52], 12);
-  header.setUint32(16, 1280);
-  header.setUint32(20, 960);
   return {
     revision: STORED_REVISION,
     name: "Kitchen in L",
     imageType: "image/png",
-    image: Buffer.from(png).toString("base64"),
+    image: base64Of(
+      pngOf(PRESET_THUMBNAIL_WIDTH_PX, PRESET_THUMBNAIL_HEIGHT_PX),
+    ),
   };
 }
 
@@ -314,6 +314,10 @@ describe("the gate is asked before anything a refused caller could learn from", 
   it("a refused caller who sends more requests than the credential's bucket holds leaves the administrator's save unaffected", async () => {
     const client = await world.signIn({ role: "client" });
     const administrator = await world.signIn({ role: "administrator" });
+    // An exempt administrator never reaches the bucket, so the lookup is failed to keep the save judged.
+    vi.spyOn(world.sessions, "findLiveWithoutRetry").mockRejectedValue(
+      new Error("session store is down"),
+    );
 
     for (let attempt = 0; attempt < 301; attempt += 1) {
       await save({ cookie: withSession(client) });
@@ -446,7 +450,7 @@ describe("the editor's answer and the save never disagree", () => {
 });
 
 describe("the route answers the one method it is written for", () => {
-  it("exports a handler for POST and for no other HTTP method", async () => {
+  it("exports a handler for POST and for PUT (the update) and for no other HTTP method", async () => {
     const route = await import(
       "../../../../src/app/api/designs/[id]/preset/route"
     );
@@ -454,7 +458,8 @@ describe("the route answers the one method it is written for", () => {
 
     const exported = methods.filter((method) => method in route);
 
-    expect(exported).toEqual([]);
+    expect(exported).toEqual(["PUT"]);
     expect(typeof route.POST).toBe("function");
+    expect(typeof route.PUT).toBe("function");
   });
 });

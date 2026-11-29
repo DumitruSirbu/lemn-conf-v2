@@ -3,19 +3,8 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import { useReloadOnPageRestore } from "@/account/use-claim";
-import {
-  AccountActions,
-  AccountHeading,
-  AccountPane,
-  AccountShell,
-  PrimaryAction,
-} from "@/account/account-shell";
 import type { AppLocale } from "@/i18n/routing";
-import {
-  useAccountKitCopy,
-  useStaffAuditCopy,
-  useStaffKitchensCopy,
-} from "@/i18n/use-content";
+import { useStaffAuditCopy, useStaffKitchensCopy } from "@/i18n/use-content";
 
 import { StaffAuditFilters } from "./staff-audit-filters";
 import {
@@ -36,8 +25,9 @@ import {
 import styles from "./staff-audit.module.css";
 import listStyles from "./staff-kitchens.module.css";
 import { useIsDesktop } from "./staff-kitchens-list";
-import { FailedList, ListFailureNotice } from "./staff-kitchens-states";
+import { FailedList } from "./staff-kitchens-states";
 import { LoadMore, PageNumbers } from "./staff-pagination";
+import { StaffUnavailableScreen } from "./staff-unavailable-screen";
 import {
   StaffForbiddenScreen,
   StaffShell,
@@ -270,30 +260,12 @@ function useFocusOnFirstAppendedRow(
   }, [focusRequest]);
 }
 
-/** The page when the server gate could not read the session store: nothing is known of the person, so no staff frame is
- *  drawn and no request is made, and the way on is the page itself asked for again. */
+/** The page when the server gate could not read the session store, under this area's own title. */
 export function StaffAuditUnavailableScreen({
   locale,
 }: {
   readonly locale: AppLocale;
 }) {
   const copy = useStaffAuditCopy();
-  const kit = useAccountKitCopy();
-  return (
-    <AccountShell locale={locale} isWide>
-      <AccountPane>
-        <AccountHeading title={copy.title} />
-        <ListFailureNotice failure={{ kind: "unavailable" }} />
-      </AccountPane>
-      <AccountActions>
-        <PrimaryAction
-          onClick={() => {
-            window.location.reload();
-          }}
-        >
-          {kit.retry}
-        </PrimaryAction>
-      </AccountActions>
-    </AccountShell>
-  );
+  return <StaffUnavailableScreen locale={locale} title={copy.title} />;
 }

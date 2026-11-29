@@ -10,7 +10,6 @@ import {
   captureConsole,
   freshAccountWorld,
   jsonOf,
-  limiterLedger,
   ORIGIN,
   wireOf,
   type AccountWorld,
@@ -63,9 +62,9 @@ const { GET: READ_ONE } = await import("@/app/api/staff/kitchens/[id]/route");
 /**
  * Adversarial QA of wave L3-S7 (the staff write routes), part one: the order of the common steps, the request body's
  * edges and the cross-site guard. The order the code keeps is: cross-site, media type, bounded body (the route's), then
- * session, capability, the id's shape, the body's members, the account's bucket and only then the store. The order is
- * pinned here from the Lot 2 common order (`readGuardedBody`: steps 1 to 3 before any session is read), so a request
- * that cannot be read costs neither a session lookup nor a bucket.
+ * session, capability, the id's shape, the body's members and only then the store. The order is pinned here from the
+ * Lot 2 common order (`readGuardedBody`: steps 1 to 3 before any session is read), so a request that cannot be read
+ * costs no session lookup.
  */
 
 const OPERATOR_EMAIL = "operator@example.test";
@@ -96,7 +95,6 @@ async function signedInOperator(email = OPERATOR_EMAIL) {
 function expectNothingReached(): void {
   expect(actions.calls).toEqual([]);
   expect(staffWorld.audit.heldEvents()).toEqual([]);
-  expect(limiterLedger.counted).toEqual([]);
 }
 
 function byteLengthOf(text: string): number {
@@ -166,7 +164,7 @@ describe.each(WRITE_ROUTES)(
     ];
 
     it.each(CALLERS)(
-      "$title: the answer, no bucket counted, no store asked, nothing written, the kitchen unchanged",
+      "$title: the answer, no store asked, nothing written, the kitchen unchanged",
       async ({ expected, cookie }) => {
         const id = route.plantReady();
         const before = actions.store.heldKitchen(id);
@@ -205,7 +203,7 @@ describe.each(BODY_ROUTES)(
   (route) => {
     const NOT_JSON = "{not json";
 
-    it("answers 415 to an anonymous caller who sends the wrong media type, before any session is read and any bucket is counted", async () => {
+    it("answers 415 to an anonymous caller who sends the wrong media type, before any session is read", async () => {
       const id = route.plantReady();
       world.calls.length = 0;
 
@@ -219,7 +217,7 @@ describe.each(BODY_ROUTES)(
       expectNothingReached();
     });
 
-    it("answers 413 to an anonymous caller whose body is past 8 KiB, before any session is read and any bucket is counted", async () => {
+    it("answers 413 to an anonymous caller whose body is past 8 KiB, before any session is read", async () => {
       const id = route.plantReady();
       world.calls.length = 0;
 
@@ -258,7 +256,7 @@ describe.each(BODY_ROUTES)(
       expectNothingReached();
     });
 
-    it("answers a body whose stream breaks with 400 invalid-request, before any session is read and any bucket is counted", async () => {
+    it("answers a body whose stream breaks with 400 invalid-request, before any session is read", async () => {
       const id = route.plantReady();
       const broken = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -304,7 +302,7 @@ describe.each(WRITE_ROUTES)(
     ];
 
     it.each(MALFORMED_IDS)(
-      "is refused with the read route's own 404, byte for byte, and costs no bucket and no store call: %s",
+      "is refused with the read route's own 404, byte for byte, and costs no store call: %s",
       async (_title, id) => {
         const { session } = await signedInOperator();
         const readAnswer = await READ_ONE(
@@ -314,7 +312,6 @@ describe.each(WRITE_ROUTES)(
           }),
           { params: Promise.resolve({ id }) },
         );
-        limiterLedger.counted.length = 0;
         staffWorld.calls.length = 0;
 
         const answer = await route.ask(id, { cookie: session.cookie });
@@ -323,7 +320,6 @@ describe.each(WRITE_ROUTES)(
         expect(await wireOf(answer)).toBe(await wireOf(readAnswer));
         expect(actions.calls).toEqual([]);
         expect(staffWorld.audit.heldEvents()).toEqual([]);
-        expect(limiterLedger.counted).toEqual([]);
       },
     );
 
@@ -916,7 +912,7 @@ describe("the query string and the method", () => {
     },
   );
 
-  it("exports one method for each route and no route file beside the eight the kitchen's paths hold", () => {
+  it("exports one method for each route and no route file beside the nine the kitchen's paths hold", () => {
     const appRoot = join(__dirname, "../../../../src/app/api/staff/kitchens");
     const routeFiles = filesUnder(appRoot, /^route\.ts$/)
       .map((path) => path.slice(appRoot.length))
@@ -925,6 +921,7 @@ describe("the query string and the method", () => {
     expect(routeFiles).toEqual([
       "/[id]/3d/route.ts",
       "/[id]/notes/route.ts",
+      "/[id]/preset/route.ts",
       "/[id]/route.ts",
       "/[id]/seen/route.ts",
       "/[id]/status/route.ts",

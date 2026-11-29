@@ -14,6 +14,7 @@ import {
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
 import { judgeMintRequest } from "@/lib/server/rate-limit/judge-mint-request";
+import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
 import { refusalOfWriteLimit } from "@/lib/server/rate-limit/refusal-of-write-limit";
 import {
   mintLimitReachedResponse,
@@ -54,10 +55,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
  * Asked after the cross-site guard and before the visitor is read or anything is minted, so a refused mint resolves
  * no visitor, sets no cookie and writes no row. The limiter is outside the mint's work, not inside it. Nothing thrown
  * here is kept: it answers as unavailable.
+ *
+ * An exempt session (ADR 0187) is neither judged nor counted: it asks for the exemption first, under its own deadline,
+ * and any failure of that ask leaves the request judged as it always was. The mint's own session read, which decides
+ * who owns the design, stays after this and is not affected by it.
  */
-function refusalOfTheLimiter(
+async function refusalOfTheLimiter(
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
+  if (await limitExemptionOf(request.cookies)) return undefined;
   return refusalOfWriteLimit(() => judgeMintRequest(request.headers), {
     refused: mintLimitReachedResponse,
     unavailable: mintUnavailableResponse,

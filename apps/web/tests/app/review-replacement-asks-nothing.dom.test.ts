@@ -61,6 +61,7 @@ function bothScreens(pageDesign: Design, pageRevision: string) {
         design: KITCHEN_L_DESIGN,
         designId: DESIGN_ID,
         revision: "4",
+        presetUpdateCandidate: false,
       }),
       createElement(HydrateAndReview, {
         design: pageDesign,
@@ -82,6 +83,7 @@ function mountTheEditorAlone(): void {
           design: KITCHEN_L_DESIGN,
           designId: DESIGN_ID,
           revision: "4",
+          presetUpdateCandidate: false,
         }),
       }),
     );

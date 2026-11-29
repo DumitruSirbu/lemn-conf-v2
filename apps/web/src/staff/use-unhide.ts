@@ -8,7 +8,6 @@ import { sendSignedInRequest } from "@/account/send-account-request";
 import { raiseStaffSessionExpired } from "./staff-session-expiry";
 import type { StaffKitchenWire } from "./staff-kitchens-wire-contract";
 import {
-  isWaitingOut,
   useOneWriteAtATime,
   writeFailureOf,
   type KitchenEditing,
@@ -59,9 +58,7 @@ export function useUnhide(
   });
 
   const openDialog = useCallback(() => {
-    setFailure((current) =>
-      current !== undefined && isWaitingOut(current) ? current : undefined,
-    );
+    setFailure(undefined);
     setIsDialogOpen(true);
   }, []);
   const closeDialog = useCallback(() => {

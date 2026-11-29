@@ -206,11 +206,12 @@ describe("the staff navigation, now that it lists the price dashboard's pages", 
     isEmailVerified,
   });
 
-  it("lists the administrator the staff pages and then the built catalog pages, and nothing unbuilt", () => {
+  it("lists the administrator the staff pages and then the built catalog pages, and nothing unbuilt, with the presets page after them", () => {
     expect(staffNavigationOf(holder("administrator"))).toEqual([
       "kitchens",
       "audit",
       ...BUILT_CATALOG_PAGES,
+      "presets",
     ]);
   });
 
@@ -308,8 +309,9 @@ describe("the catalog gate asked for each page", () => {
     }
     expect(entries.kitchens).toBe("design.read.any");
     expect(entries.audit).toBe("audit.read");
+    expect(entries.presets).toBe("preset.manage");
     expect(Object.keys(entries).sort()).toEqual(
-      ["kitchens", "audit", ...CATALOG_PAGES].sort(),
+      ["kitchens", "audit", "presets", ...CATALOG_PAGES].sort(),
     );
   });
 });

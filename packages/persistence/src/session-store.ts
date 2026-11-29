@@ -89,6 +89,13 @@ export interface SessionStore {
   create(session: NewSession): Promise<SessionCreation>;
   /** One read joining the account, so the role, address and verification are the account's current ones. */
   findLive(request: SessionLookupRequest): Promise<SessionLookup>;
+  /** `findLive`'s question and answer, asked **once** and under the caller's deadline (ADR 0187 decision 3): no
+   *  transient repeat, and an aborted `signal` rejects with its reason and never answers rows. For a read that runs
+   *  before a limiter and so may not wait out `findLive`'s repeats. */
+  findLiveWithoutRetry(
+    request: SessionLookupRequest,
+    signal: AbortSignal,
+  ): Promise<SessionLookup>;
   /** Marks the session seen now, only if it is live **by the same test as `findLive`** (so an idle-expired session is
    *  never revived) and was last seen more than `SESSION_TOUCH_INTERVAL_SECONDS` ago. It never extends the absolute
    *  expiry. */

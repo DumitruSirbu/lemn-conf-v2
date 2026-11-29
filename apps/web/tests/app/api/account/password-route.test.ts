@@ -286,6 +286,24 @@ describe("the order of the checks", () => {
     expect(limiterLedger.counted).toEqual([PASSWORD_CHECK_HOUR_POLICY_NAME]);
   });
 
+  it.each(["operator", "administrator"] as const)(
+    "counts exactly the password-check hour bucket, and nothing else, and refuses a %s by it, hashing nothing (ADR 0187, O-8)",
+    async (role) => {
+      const staff = await seedVerifiedAccount({
+        email: `${role}@example.test`,
+        role,
+      });
+      const staffSession = await seedSession(staff);
+      limiterLedger.refusing.set(PASSWORD_CHECK_HOUR_POLICY_NAME, 100);
+
+      const answer = await change(aChange(), { cookie: staffSession.cookie });
+
+      expect(answer.status).toBe(429);
+      expect(limiterLedger.counted).toEqual([PASSWORD_CHECK_HOUR_POLICY_NAME]);
+      expect(hashingLedger).toMatchObject({ checks: 0, hashes: 0 });
+    },
+  );
+
   it("fails closed, 503 and nothing hashed, when the limiter cannot judge", async () => {
     limiterLedger.unavailable.add(PASSWORD_CHECK_HOUR_POLICY_NAME);
 

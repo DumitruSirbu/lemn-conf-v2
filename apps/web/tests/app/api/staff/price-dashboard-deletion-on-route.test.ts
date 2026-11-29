@@ -9,7 +9,6 @@ import {
 import type { ItemUsageProbe } from "@lemnaria/persistence";
 
 import { readPublishPage } from "@/price-dashboard/publish-source";
-import { STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { USAGE_READ_DEADLINE_MS } from "@/lib/server/price-dashboard/item-usage-read";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
@@ -621,11 +620,7 @@ describe("who may delete", () => {
     expect(answer.status).toBe(403);
     expect(asked).toEqual([]);
     expect(priceStoreAsks.count).toBe(asksBefore);
-    expect(
-      limiterLedger.counted.filter(
-        (name) => name === STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name,
-      ),
-    ).toEqual([]);
+    expect(limiterLedger.counted).toEqual([]);
   });
 
   it("answers a request with no session 401 and asks no usage", async () => {

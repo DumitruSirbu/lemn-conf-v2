@@ -104,9 +104,11 @@ beforeEach(() => {
     revision: "1",
     canWrite: true,
   });
-  usePresetAuthoring
-    .getState()
-    .record({ designId: DESIGN_ID, canAuthorPresets: true });
+  usePresetAuthoring.getState().record({
+    designId: DESIGN_ID,
+    canAuthorPresets: true,
+    presetToUpdate: null,
+  });
   mount();
 });
 

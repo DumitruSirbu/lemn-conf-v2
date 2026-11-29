@@ -50,6 +50,7 @@ async function showTheKeptPage(): Promise<void> {
         design: KEPT_PAGE,
         designId: DESIGN_ID,
         revision: KEPT_PAGE_REVISION,
+        presetUpdateCandidate: false,
       }),
     );
     await new Promise((resolve) => setTimeout(resolve, 20));

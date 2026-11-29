@@ -1,6 +1,9 @@
+import { cookies } from "next/headers";
+
 import { DesignLoadError } from "@/app/d/[id]/design-load-error";
 import { HydrateAndConfigure } from "@/app/d/[id]/hydrate-and-configure";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
+import { presetUpdateCandidateOf } from "@/lib/server/preset/preset-update-candidate";
 import { withActivePriceBook } from "@/lib/server/with-active-price-book";
 
 /**
@@ -11,7 +14,10 @@ import { withActivePriceBook } from "@/lib/server/with-active-price-book";
  *  `Path=/api/designs/{id}` (`write-token.ts`), so a browser does not send it to
  *  `/[locale]/d/{id}` at all —
  *  a `cookies()` read on this request would answer "no credential" for every visitor including the
- *  design's own author. `HydrateAndConfigure` asks the one route the cookie does reach. */
+ *  design's own author. `HydrateAndConfigure` asks the one route the cookie does reach.
+ *
+ *  The session cookie does reach this page, so the first frame is told whether the design may be a preset's working
+ *  copy (`presetUpdateCandidate`); that is a hint, and `presetToUpdate` from the same route decides. */
 export default async function DesignPage({
   params,
 }: {
@@ -20,11 +26,16 @@ export default async function DesignPage({
   const { id } = await params;
   const load = await loadOwnedDesign(id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
+  const presetUpdateCandidate = await presetUpdateCandidateOf(
+    id,
+    await cookies(),
+  );
   return withActivePriceBook(
     <HydrateAndConfigure
       design={load.design}
       designId={id}
       revision={load.revision}
+      presetUpdateCandidate={presetUpdateCandidate}
     />,
   );
 }

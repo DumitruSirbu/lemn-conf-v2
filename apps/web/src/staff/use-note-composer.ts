@@ -11,7 +11,6 @@ import type { AccountFieldIssue } from "@/i18n/content";
 import { withNoteAdded } from "./staff-note-rules";
 import { raiseStaffSessionExpired } from "./staff-session-expiry";
 import {
-  afterChange,
   useFocusRequest,
   useOneWriteAtATime,
   writeFailureOf,
@@ -62,11 +61,11 @@ export function useNoteComposer(
 
   const typeText = useCallback((next: string) => {
     setText(next);
-    setFeedback((current) => afterChange(current, NO_FEEDBACK));
+    setFeedback(NO_FEEDBACK);
   }, []);
 
   const submit = useCallback(() => {
-    // The hold comes first: a refusal here must not replace the feedback a running wait is shown by.
+    // The hold comes first: a press while a request is out does nothing, not even to show a refusal. Nothing else holds a note.
     if (isHeld()) return;
     const judged = judgeNoteText(text);
     if (!judged.ok) {

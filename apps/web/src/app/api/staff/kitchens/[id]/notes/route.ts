@@ -32,7 +32,6 @@ export async function POST(
   return answerUnavailableOnFailure(STAFF_WRITE_EVENTS.note, () =>
     addNoteAsStaff({
       cookies: request.cookies,
-      headers: request.headers,
       designId: id,
       bodyText: body.text,
     }),

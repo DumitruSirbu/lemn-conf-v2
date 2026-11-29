@@ -17,7 +17,6 @@ import type {
   StaffStatusSavedWire,
 } from "./staff-kitchens-wire-contract";
 import {
-  afterChange,
   useFocusRequest,
   useOneWriteAtATime,
   writeFailureOf,
@@ -86,7 +85,7 @@ export function useStatusControl({
   const choose = useCallback((value: string) => {
     if (!isRequestStatus(value)) return;
     setSelected(value);
-    setFeedback((current) => afterChange(current, NO_FEEDBACK));
+    setFeedback(NO_FEEDBACK);
   }, []);
 
   const answer = useStatusAnswer({

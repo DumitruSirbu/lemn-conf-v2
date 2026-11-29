@@ -33,7 +33,6 @@ export async function POST(
   return answerUnavailableOnFailure(STAFF_WRITE_EVENTS.unhide, () =>
     unhideKitchenAsStaff({
       cookies: request.cookies,
-      headers: request.headers,
       designId: id,
     }),
   );

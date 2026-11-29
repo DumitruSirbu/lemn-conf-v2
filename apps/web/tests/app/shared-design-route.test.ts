@@ -85,10 +85,12 @@ describe("localized shared-design route identity", () => {
         design: KITCHEN_L_DESIGN,
         designId: id,
         revision: "shared-revision",
+        presetUpdateCandidate: false,
       });
       expect(Object.keys(page.props).sort()).toEqual([
         "design",
         "designId",
+        "presetUpdateCandidate",
         "revision",
       ]);
     }

@@ -18,6 +18,13 @@ import {
   readDashboardAuditEntry,
   type DashboardAuditEntry,
 } from "./dashboard-audit-action.js";
+import {
+  PRESET_AUDIT_ACTIONS,
+  PRESET_AUDIT_ACTION_NAMES_DESIGN,
+  isPresetAuditAction,
+  readPresetAuditEntry,
+  type PresetAuditEntry,
+} from "./preset-audit-action.js";
 import { isRequestStatus, type RequestStatus } from "./request-status.js";
 import {
   STAFF_KITCHEN_PAGE_SIZE,
@@ -40,10 +47,11 @@ const KITCHEN_AUDIT_ACTIONS = Object.freeze([
 ] as const);
 type KitchenAuditAction = (typeof KITCHEN_AUDIT_ACTIONS)[number];
 
-/** The kitchen actions, then the price dashboard's. */
+/** The kitchen actions, then the price dashboard's, then the presets'. */
 export const STAFF_AUDIT_ACTIONS = Object.freeze([
   ...KITCHEN_AUDIT_ACTIONS,
   ...DASHBOARD_AUDIT_ACTIONS,
+  ...PRESET_AUDIT_ACTIONS,
 ] as const);
 export type StaffAuditAction = (typeof STAFF_AUDIT_ACTIONS)[number];
 
@@ -110,7 +118,10 @@ type KitchenAuditEntry = {
   };
 }[KitchenAuditAction];
 
-export type StaffAuditEntry = KitchenAuditEntry | DashboardAuditEntry;
+export type StaffAuditEntry =
+  | KitchenAuditEntry
+  | DashboardAuditEntry
+  | PresetAuditEntry;
 
 export type { StaffAuditRefusalCode };
 
@@ -150,6 +161,7 @@ export const STAFF_AUDIT_ACTION_NAMES_DESIGN: Readonly<
   "audit-viewed": false,
   "kitchen-viewed-3d": true,
   ...DASHBOARD_AUDIT_ACTION_NAMES_DESIGN,
+  ...PRESET_AUDIT_ACTION_NAMES_DESIGN,
 });
 
 export function auditActionNamesDesign(action: StaffAuditAction): boolean {
@@ -180,6 +192,7 @@ export function readStaffAuditEntry(
   if (isDashboardAuditAction(action)) {
     return readDashboardAuditEntry(action, detail);
   }
+  if (isPresetAuditAction(action)) return readPresetAuditEntry(action, detail);
   if (!isKitchenAuditAction(action)) return refused("UNKNOWN_ACTION");
   switch (action) {
     case "status-changed":

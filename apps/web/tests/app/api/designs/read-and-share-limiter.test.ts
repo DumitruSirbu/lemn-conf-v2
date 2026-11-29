@@ -595,9 +595,9 @@ describe("the save route's source", () => {
       route.indexOf("function readExpectedRevision"),
     );
 
-    expect(aSave.indexOf("refusalOfSaveLimit")).toBeLessThan(
-      aSave.indexOf("readDesign(request)"),
-    );
+    const limiterAt = aSave.indexOf("refusalOfSaveLimitUnlessExempt");
+    expect(limiterAt).toBeGreaterThan(-1);
+    expect(limiterAt).toBeLessThan(aSave.indexOf("readDesign(request)"));
     expect(aSave.slice(aSave.indexOf("saveAuthorized("))).not.toMatch(
       /limit|judge|enforce/i,
     );

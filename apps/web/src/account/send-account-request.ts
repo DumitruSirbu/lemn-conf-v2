@@ -402,7 +402,8 @@ function initOf({ method, body }: PlannedRequest): RequestInit {
   };
 }
 
-async function readJsonOrNothing(response: Response): Promise<unknown> {
+/** The body of an answer as JSON, or `undefined` when it is not JSON: the caller sorts what is left. */
+export async function readJsonOrNothing(response: Response): Promise<unknown> {
   try {
     return await response.json();
   } catch {

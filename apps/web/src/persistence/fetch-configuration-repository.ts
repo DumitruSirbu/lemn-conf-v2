@@ -9,6 +9,8 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { DesignRevision } from "@lemnaria/persistence";
 
+import { staffPresetImageUrl } from "@/staff/staff-preset-wire";
+
 import { withCreateDesignLock } from "./create-design-lock";
 import {
   DesignRequestFailedError,
@@ -51,6 +53,16 @@ const EXPECTED_REVISION_HEADER = "x-expected-revision";
  */
 const LOAD_TIMEOUT_MS = 10_000;
 
+/** The preset the editor updates, as `GET /api/designs/{id}` answers it: the server's decision, never the client's. */
+export interface PresetToUpdate {
+  readonly id: string;
+  readonly typedName?: string;
+  readonly position: number;
+  /** The revision the target was read at, which the update must send back as `expectedContentRevision`. */
+  readonly contentRevision: number;
+  readonly thumbnailUrl: string;
+}
+
 /** What a load answers: the document, the revision it was read at, and whether this browser holds the write
  *  credential. A document separated from its revision cannot be written back safely. */
 export interface LoadedDesign {
@@ -60,6 +72,8 @@ export interface LoadedDesign {
   /** The server's answer, by its policy, to whether the editor may offer *Salvează ca preset* (ADR 0112 decision 2,
    *  bullet 3). Advisory like `canWrite`: the save route asks the policy again. */
   readonly canAuthorPresets: boolean;
+  /** `null` unless the server named a preset this design is the working copy of. Advisory like `canWrite`. */
+  readonly presetToUpdate: PresetToUpdate | null;
 }
 
 /** One save as one value: the opaque `id`, mint identity and revision could be swapped at a positional call site
@@ -197,6 +211,7 @@ export class FetchConfigurationRepository {
       revision: readRevision(payload, "Loading a design"),
       canWrite: readCanWrite(payload),
       canAuthorPresets: readCanAuthorPresets(payload),
+      presetToUpdate: readPresetToUpdate(payload),
     };
   }
 
@@ -406,6 +421,56 @@ function readCanAuthorPresets(payload: unknown): boolean {
     (payload as { canAuthorPresets?: unknown } | null)?.canAuthorPresets ===
     true
   );
+}
+
+/** Absent or malformed reads as `null`, so a server that does not name a target never puts the editor in update mode.
+ *  `position` and `contentRevision` must be positive safe integers, which is all the server issues and all it accepts
+ *  back as `expectedContentRevision`; a target outside that set could only be refused on every save. */
+function readPresetToUpdate(payload: unknown): PresetToUpdate | null {
+  const target = (payload as { presetToUpdate?: unknown } | null)
+    ?.presetToUpdate;
+  if (!isPresetToUpdateShape(target)) return null;
+  const { id, typedName, position, contentRevision, thumbnailUrl } = target;
+  return {
+    id,
+    ...(typedName === undefined ? {} : { typedName }),
+    position,
+    contentRevision,
+    thumbnailUrl,
+  };
+}
+
+/** The target after a stored update: the new revision and its picture address, and the stored name (absent if cleared). */
+export function presetToUpdateAfterSave(
+  target: PresetToUpdate,
+  contentRevision: number,
+  typedName: string | undefined,
+): PresetToUpdate {
+  return {
+    id: target.id,
+    ...(typedName === undefined ? {} : { typedName }),
+    position: target.position,
+    contentRevision,
+    thumbnailUrl: staffPresetImageUrl(target.id, contentRevision),
+  };
+}
+
+function isPresetToUpdateShape(target: unknown): target is PresetToUpdate {
+  if (typeof target !== "object" || target === null) return false;
+  const { id, typedName, position, contentRevision, thumbnailUrl } =
+    target as Record<string, unknown>;
+  return (
+    typeof id === "string" &&
+    id !== "" &&
+    (typedName === undefined || typeof typedName === "string") &&
+    isPositiveSafeInteger(position) &&
+    isPositiveSafeInteger(contentRevision) &&
+    thumbnailUrl === staffPresetImageUrl(id, contentRevision)
+  );
+}
+
+function isPositiveSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 /** The load route answers `{ id, design, canWrite }`. The payload is validated, not trusted: a design that fails

@@ -40,6 +40,7 @@ import {
   runStaffRequest,
   succeeded,
   type DashboardWriteRequest,
+  type StaffAccount,
   type StaffLane,
   type StaffWrite,
 } from "@/lib/server/price-dashboard/price-dashboard-service";
@@ -132,7 +133,7 @@ const BUSY_RETRY_AFTER_SECONDS = Math.ceil(USAGE_READ_DEADLINE_MS / 1000);
 async function performCount(
   items: readonly ItemRef[],
   _cookies: SessionCookieReader,
-  accountId: string,
+  { accountId }: StaffAccount,
 ): Promise<NextResponse> {
   if (ACCOUNTS_COUNTING.has(accountId)) {
     return refused(

@@ -62,6 +62,7 @@ const route = await import("@/app/api/staff/audit/route");
 const AUDIT_POLICY_NAME = "staff-audit-page-by-account-per-60-utc-minutes";
 const SESSION_TOUCH = "sessions.touch";
 const FIND_LIVE = "sessions.findLive";
+const EXEMPTION_LOOKUP = "sessions.findLiveWithoutRetry";
 const PAGE_SIZE = 25;
 const ACCOUNT_ID_SHAPE = /^[A-Za-z0-9_-]{21}$/;
 
@@ -121,23 +122,40 @@ async function pageOf(answer: Response): Promise<PageWire> {
 // (1) who may read
 
 describe("a refused caller is refused with nothing counted for the page and nothing read", () => {
-  type Refused = readonly [string, StaffCaller | "anonymous", 401 | 403];
+  type Refused = readonly [
+    string,
+    StaffCaller | "anonymous",
+    401 | 403,
+    readonly string[],
+  ];
+  const BY_THE_NETWORK = [READ_POLICY_NAME];
   const REFUSED: readonly Refused[] = [
-    ["anonymous", "anonymous", 401],
-    ["a client", { role: "client" }, 403],
-    ["an unconfirmed client", { role: "client", isVerified: false }, 403],
-    ["an operator", { role: "operator" }, 403],
-    ["an unconfirmed operator", { role: "operator", isVerified: false }, 403],
+    ["anonymous", "anonymous", 401, BY_THE_NETWORK],
+    ["a client", { role: "client" }, 403, BY_THE_NETWORK],
     [
-      "an unconfirmed administrator",
+      "an unconfirmed client",
+      { role: "client", isVerified: false },
+      403,
+      BY_THE_NETWORK,
+    ],
+    ["an operator, who is exempt", { role: "operator" }, 403, []],
+    [
+      "an unconfirmed operator, who is not exempt",
+      { role: "operator", isVerified: false },
+      403,
+      BY_THE_NETWORK,
+    ],
+    [
+      "an unconfirmed administrator, who is not exempt",
       { role: "administrator", isVerified: false },
       403,
+      BY_THE_NETWORK,
     ],
   ];
 
   it.each(REFUSED)(
-    "refuses %s: only the network's read is counted, the session is not marked, the store is not asked and the log names the refusal alone",
-    async (_title, caller, status) => {
+    "refuses %s: only the network's read is counted, and only for a caller who is not exempt; the session is not marked, the store is not asked and the log names the refusal alone",
+    async (_title, caller, status, counted) => {
       const console_ = captureConsole();
       const cookie =
         caller === "anonymous"
@@ -154,7 +172,7 @@ describe("a refused caller is refused with nothing counted for the page and noth
       );
 
       expect(answer.status).toBe(status);
-      expect(limiterLedger.counted).toEqual([READ_POLICY_NAME]);
+      expect(limiterLedger.counted).toEqual(counted);
       expect(world.calls).not.toContain(SESSION_TOUCH);
       expect(auditWorld.calls).toEqual([]);
       expect(console_.accountLines()).toEqual([
@@ -262,7 +280,7 @@ describe("a refused caller is refused with nothing counted for the page and noth
 });
 
 describe("a demotion", () => {
-  it("is read at once by the next request: an administrator made an operator is refused, with the page not counted", async () => {
+  it("is read at once by the next request: an administrator made an operator is refused, with the page not counted (an operator is exempt, so the network is not counted either)", async () => {
     const { session, account } = await signedInAdministrator();
     expect(
       (await route.GET(auditRequest({ cookie: session.cookie }))).status,
@@ -274,7 +292,7 @@ describe("a demotion", () => {
     const after = await route.GET(auditRequest({ cookie: session.cookie }));
 
     expect(after.status).toBe(403);
-    expect(limiterLedger.counted).toEqual([READ_POLICY_NAME]);
+    expect(limiterLedger.counted).toEqual([]);
     expect(auditWorld.calls).toEqual([]);
   });
 
@@ -311,7 +329,7 @@ describe("a demotion", () => {
 describe("the order of every call, in one timeline", () => {
   function watchTheTimeline(): string[] {
     const timeline: string[] = [];
-    for (const method of [FIND_LIVE, SESSION_TOUCH]) {
+    for (const method of [EXEMPTION_LOOKUP, FIND_LIVE, SESSION_TOUCH]) {
       world.intercept(method, (real) => {
         timeline.push(method);
         return real();
@@ -339,14 +357,14 @@ describe("the order of every call, in one timeline", () => {
     return timeline;
   }
 
-  it("serves a page as: the network's read, the session, the mark, the account's page, the store", async () => {
+  it("serves a page as: the exemption, the session, the mark, the account's page, the store, with no network read for an exempt administrator", async () => {
     const { session } = await signedInAdministrator();
     const timeline = watchTheTimeline();
 
     await route.GET(auditRequest({ cookie: session.cookie }));
 
     expect(timeline).toEqual([
-      `limiter:${READ_POLICY_NAME}`,
+      EXEMPTION_LOOKUP,
       FIND_LIVE,
       SESSION_TOUCH,
       `limiter:${AUDIT_POLICY_NAME}`,
@@ -362,11 +380,7 @@ describe("the order of every call, in one timeline", () => {
       auditRequest({ cookie: session.cookie, search: "?page=0" }),
     );
 
-    expect(timeline).toEqual([
-      `limiter:${READ_POLICY_NAME}`,
-      FIND_LIVE,
-      SESSION_TOUCH,
-    ]);
+    expect(timeline).toEqual([EXEMPTION_LOOKUP, FIND_LIVE, SESSION_TOUCH]);
   });
 
   it("stops a refused page after counting it and before the store", async () => {
@@ -377,7 +391,7 @@ describe("the order of every call, in one timeline", () => {
     await route.GET(auditRequest({ cookie: session.cookie }));
 
     expect(timeline).toEqual([
-      `limiter:${READ_POLICY_NAME}`,
+      EXEMPTION_LOOKUP,
       FIND_LIVE,
       SESSION_TOUCH,
       `limiter:${AUDIT_POLICY_NAME}`,
@@ -392,7 +406,7 @@ describe("the order of every call, in one timeline", () => {
       auditRequest({ cookie: session.cookie, search: "?page=0" }),
     );
 
-    expect(timeline).toEqual([`limiter:${READ_POLICY_NAME}`, FIND_LIVE]);
+    expect(timeline).toEqual([EXEMPTION_LOOKUP, FIND_LIVE]);
   });
 
   it("stops a cross-site request before any call at all, the network's read included", async () => {
@@ -406,17 +420,29 @@ describe("the order of every call, in one timeline", () => {
     expect(timeline).toEqual([]);
   });
 
-  it("lets the network's read limit refuse before the session is read, however the caller stands", async () => {
-    const operator = await signedInAs({ role: "operator" });
+  it("lets the network's read limit refuse before the session is admitted, however a caller who is not exempt stands", async () => {
+    const client = await signedInAs({ role: "client" });
     limiterLedger.refusing.set(READ_POLICY_NAME, 1);
     const timeline = watchTheTimeline();
 
     const answer = await route.GET(
-      auditRequest({ cookie: operator.session.cookie }),
+      auditRequest({ cookie: client.session.cookie }),
     );
 
     expect(answer.status).toBe(429);
-    expect(timeline).toEqual([`limiter:${READ_POLICY_NAME}`]);
+    expect(timeline).toEqual([EXEMPTION_LOOKUP, `limiter:${READ_POLICY_NAME}`]);
+  });
+
+  it("skips the network's read limit when it refuses an exempt administrator, and the page's own bucket still counts", async () => {
+    const { session } = await signedInAdministrator();
+    limiterLedger.refusing.set(READ_POLICY_NAME, 1);
+    const timeline = watchTheTimeline();
+
+    const answer = await route.GET(auditRequest({ cookie: session.cookie }));
+
+    expect(answer.status).toBe(200);
+    expect(timeline).not.toContain(`limiter:${READ_POLICY_NAME}`);
+    expect(timeline).toContain(`limiter:${AUDIT_POLICY_NAME}`);
   });
 });
 
@@ -1091,7 +1117,11 @@ describe("what the log holds for each way a request can end", () => {
       case "read limit":
         limiterLedger.refusing.set(READ_POLICY_NAME, 1);
         return route.GET(
-          auditRequest({ cookie: administrator.session.cookie }),
+          auditRequest({
+            cookie: (
+              await signedInAs({ role: "client" }, "log-client@example.test")
+            ).session.cookie,
+          }),
         );
       case "page limit down":
         limiterLedger.unavailable.add(AUDIT_POLICY_NAME);

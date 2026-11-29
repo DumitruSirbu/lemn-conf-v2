@@ -4,11 +4,20 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { STAFF_AUDIT_ACTIONS } from "@lemnaria/configurator-domain";
+import {
+  PRESET_AUDIT_ACTIONS,
+  STAFF_AUDIT_ACTIONS,
+  isPresetAuditAction,
+  readPresetAuditEntry,
+} from "@lemnaria/configurator-domain";
 
 import { staffAuditPageFrom } from "@/staff/staff-audit-wire-reading";
 
 import { required } from "./qa-l3-u6-required.adversarial";
+import {
+  AUDITED_PRESET_ID,
+  presetAuditDetailOf,
+} from "../support/preset-audit-details";
 import {
   auditAccountIdOf,
   wireAuditEvent,
@@ -345,7 +354,7 @@ describe("a row whose action this build does not know", () => {
     },
   );
 
-  it("keeps the sixteen listed actions with the details the domain accepts for each, and no detail for the three Lot 3 actions that carry none", () => {
+  it("keeps the listed actions other than the presets' with the details the domain accepts for each, and no detail for the three Lot 3 actions that carry none", () => {
     const details: Record<string, unknown> = {
       "kitchen-opened": null,
       "note-added": null,
@@ -392,7 +401,9 @@ describe("a row whose action this build does not know", () => {
       "price-catalogue-viewed": { section: "history" },
     };
 
-    for (const action of STAFF_AUDIT_ACTIONS) {
+    for (const action of STAFF_AUDIT_ACTIONS.filter(
+      (listed) => !isPresetAuditAction(listed),
+    )) {
       const page = staffAuditPageFrom(
         wireAuditPage([
           wireAuditEvent(1, {
@@ -408,6 +419,23 @@ describe("a row whose action this build does not know", () => {
       });
     }
   });
+
+  it.each(PRESET_AUDIT_ACTIONS)(
+    "tells %s as unrecognised when it carries a stored detail and no preset, with its code and no preset id",
+    (action) => {
+      const detail = presetAuditDetailOf(action);
+      expect(readPresetAuditEntry(action, detail).ok).toBe(true);
+
+      const page = staffAuditPageFrom(
+        wireAuditPage([
+          wireAuditEvent(1, { entry: { kind: "recognised", action, detail } }),
+        ]),
+      );
+
+      expect(page?.events[0]?.entry).toEqual({ kind: "unrecognised", action });
+      expect(JSON.stringify(page)).not.toContain(AUDITED_PRESET_ID);
+    },
+  );
 });
 
 describe("the numbers of the page", () => {

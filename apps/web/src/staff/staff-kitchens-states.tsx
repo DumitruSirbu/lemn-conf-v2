@@ -8,13 +8,6 @@ import {
   useSecondsUntil,
   fullWaitOfFeedback,
 } from "@/account/account-form-parts";
-import {
-  AccountActions,
-  AccountHeading,
-  AccountPane,
-  AccountShell,
-  PrimaryAction,
-} from "@/account/account-shell";
 import type { AppLocale } from "@/i18n/routing";
 import {
   useAccountKitCopy,
@@ -23,6 +16,7 @@ import {
 } from "@/i18n/use-content";
 
 import styles from "./staff-kitchens.module.css";
+import { StaffUnavailableScreen } from "./staff-unavailable-screen";
 import type { ListFailure, StaffKitchensListing } from "./use-staff-kitchens";
 
 // What the staff list shows in place of rows (frames S2A, S2C, S2C2, S2D, S2E): the skeleton while a page is out, the
@@ -238,30 +232,12 @@ function NoResultsNotice({
   );
 }
 
-/** The page when the server gate could not read the session store: nothing is known of the person, so no staff frame is
- *  drawn and no request is made, and the way on is the page itself asked for again. */
+/** The page when the server gate could not read the session store, under this area's own title. */
 export function StaffKitchensUnavailableScreen({
   locale,
 }: {
   readonly locale: AppLocale;
 }) {
   const copy = useStaffKitchensCopy();
-  const kit = useAccountKitCopy();
-  return (
-    <AccountShell locale={locale} isWide>
-      <AccountPane>
-        <AccountHeading title={copy.title} />
-        <ListFailureNotice failure={{ kind: "unavailable" }} />
-      </AccountPane>
-      <AccountActions>
-        <PrimaryAction
-          onClick={() => {
-            window.location.reload();
-          }}
-        >
-          {kit.retry}
-        </PrimaryAction>
-      </AccountActions>
-    </AccountShell>
-  );
+  return <StaffUnavailableScreen locale={locale} title={copy.title} />;
 }

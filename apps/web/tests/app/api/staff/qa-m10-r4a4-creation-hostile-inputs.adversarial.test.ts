@@ -13,8 +13,6 @@ import {
   type DraftChange,
 } from "@lemnaria/configurator-domain";
 
-import { STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
-
 import { jsonOf, limiterLedger } from "../../../support/account-world";
 import {
   ACCESSORY_VALUE,
@@ -65,7 +63,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const THE_DRAFT_BUCKET = STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name;
 const NAME_BOUND = 80;
 const DESCRIPTION_BOUND = 240;
 const ASTRAL = "\u{1F600}";
@@ -337,9 +334,7 @@ describe("created words that say nothing or are not words", () => {
 
         expect(answer.status).toBe(400);
       }
-      expect(
-        limiterLedger.counted.filter((name) => name === THE_DRAFT_BUCKET),
-      ).toHaveLength(0);
+      expect(limiterLedger.counted).toEqual([]);
     },
   );
 
@@ -528,9 +523,7 @@ describe("the rates of a created class", () => {
     const answer = await createWith(rates);
 
     expect(answer.status).toBe(400);
-    expect(
-      limiterLedger.counted.filter((name) => name === THE_DRAFT_BUCKET),
-    ).toHaveLength(0);
+    expect(limiterLedger.counted).toEqual([]);
     expect(await storedChangesOf(world.prices)).toEqual([]);
   });
 });
@@ -734,9 +727,7 @@ describe("members a creation request must not carry", () => {
       });
 
       expect(answer.status).toBe(400);
-      expect(
-        limiterLedger.counted.filter((name) => name === THE_DRAFT_BUCKET),
-      ).toHaveLength(0);
+      expect(limiterLedger.counted).toEqual([]);
       expect(auditCount()).toBe(rowsBefore);
       expect(await storedChangesOf(world.prices)).toEqual([]);
     },

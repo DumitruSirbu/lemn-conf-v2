@@ -435,7 +435,7 @@ was touched]. Treat the first real use as the drill, against a throwaway target 
 | Route | `/api/cron/backup-presets`, declared in `apps/web/vercel.json` at `15 3 * * *` (03:15 UTC daily, between the `designs` export at 03:00 and the rate-limit prune at 03:30) |
 | Blob prefix | `backups/presets/` (the trailing slash matters; it can never match `backups/designs/`). A pathname is `backups/presets/<ISO timestamp>-<8 hex>.ndjson` |
 | Rows | **Every** `presets` row, `hidden` ones included, one JSON object per line, in `id` order. A zero-row export is uploaded too, as a single newline |
-| Columns | `id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document, typed_name, thumbnail_hex, thumbnail_type, status, created_at`. The image is `thumbnail_hex`, the bytes as lowercase hex text, the way the repository reads and writes it; it is `decode(..., 'hex')` on the way back |
+| Columns | `id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document, typed_name, thumbnail_hex, thumbnail_type, status, created_at, sort_position, content_revision, finish`. The image is `thumbnail_hex`, the bytes as lowercase hex text, the way the repository reads and writes it; it is `decode(..., 'hex')` on the way back. `sort_position` (migration `0031`, M13) is the administrator's place in the order, or `null` for a preset never placed; **an export taken before `0031` has no such key, and the script reads that as `null`**. `content_revision` and `finish` (migration `0032`, M13) are the preset's content revision (a whole number from 1, one more each time its content is replaced; it is the `?v=` of the image address) and the finish its generated name carries (an object, or `null` for none); **an export taken before `0032` has neither key, and the script reads that as revision 1 and no finish** |
 | Retention | 14 days, and at most 30 files, the same rule as `designs`. Rotation lists and deletes only under `backups/presets/` |
 | Credentials | None new. It reads as the application role (`DATABASE_URL`, `app_designs`, whose table-level `SELECT` on `presets` covers every column) and writes with the project's one `BLOB_READ_WRITE_TOKEN`; the cron authenticates with `CRON_SECRET`, **set for Production only**. "Separately scoped" (ADR 0012) means the query and the prefix, not a second token |
 | Not covered | **Preview.** `CRON_SECRET` is deliberately not set there, so the route answers 401 and a preview database's presets are never backed up |
@@ -459,8 +459,10 @@ if it is the newest, restoring from it restores nothing, correctly.
 
 ### Restore into a throwaway target first, with the owner credential
 
-The application role **cannot** restore: it has no `UPDATE` and its `INSERT` is by column, without `status` and
-`created_at`, so it can neither put a hidden preset back hidden nor keep a preset's original time. The restore runs as
+The application role **cannot** restore: its `UPDATE` (from `0031` and `0032`) is only the content columns, the revision
+and the status and position, and its `INSERT` is by column, without `status`, `created_at`, `sort_position` and
+`content_revision`, so it can neither put a hidden preset back hidden, nor keep a preset's original time, its place in
+the order or its revision. The restore runs as
 the **owner** role. Follow Path 2 step 3 to make a throwaway database and migrate it (the migration creates `presets`;
 the grant is not needed for the owner). Only after that target checks out, and only if the live table really needs
 repair, run the same script with the owner connection string for the live database in `RESTORE_DATABASE_URL`, supplied
@@ -488,6 +490,11 @@ interface PresetBackupRow {
   thumbnail_type: string;
   status: string;
   created_at: string;
+  // Absent in an export taken before migration 0031, which is a preset never placed.
+  sort_position?: number | null;
+  // Absent in an export taken before migration 0032: revision 1 and no finish.
+  content_revision?: number;
+  finish?: object | null;
 }
 
 async function main(): Promise<void> {
@@ -501,8 +508,39 @@ async function main(): Promise<void> {
   const lines = readFileSync(filePath, "utf8").split("\n").filter((line) => line.length > 0);
 
   let restored = 0;
+  let restoredUnplaced = 0;
   let alreadyPresent = 0;
   let failed = 0;
+
+  // `true` when the row was inserted, `false` when its id was already there.
+  async function insertPreset(row: PresetBackupRow): Promise<boolean> {
+    // `do nothing`, never `do update`: an update would put back the `status` the export held and so
+    // re-publish a preset the owner hid after the export was taken.
+    const inserted = await sql`
+      insert into presets (
+        id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
+        typed_name, thumbnail, thumbnail_type, status, created_at, sort_position, content_revision, finish
+      )
+      values (
+        ${row.id}, ${row.shape}, ${row.wall_a_mm}::integer, ${row.wall_b_mm}::integer, ${row.wall_c_mm}::integer,
+        ${row.height_mm}::integer, ${row.schema_version}::integer, ${JSON.stringify(row.design_document)}::jsonb,
+        ${row.typed_name}::text, decode(${row.thumbnail_hex}::text, 'hex'), ${row.thumbnail_type},
+        ${row.status}, ${row.created_at}::timestamptz, ${row.sort_position ?? null}::integer,
+        ${row.content_revision ?? 1}::integer, ${row.finish == null ? null : JSON.stringify(row.finish)}::jsonb
+      )
+      on conflict (id) do nothing
+      returning id
+    `;
+    return inserted.length === 1;
+  }
+
+  // The unique index on `sort_position` refuses a position another preset holds, and `on conflict (id)` does not
+  // cover it. The export is read in pages by `id`, so it can straddle a reorder and hold the same position twice:
+  // even a restore into an empty table can reach this.
+  function isPositionTaken(error: unknown): boolean {
+    const failure = error as { code?: string; constraint?: string };
+    return failure.code === "23505" && failure.constraint === "presets_sort_position_unique";
+  }
 
   for (const line of lines) {
     // Each row fails on its own: a single corrupt line must not abort the whole restore.
@@ -512,31 +550,30 @@ async function main(): Promise<void> {
       // `schema_version` it was written in and is migrated when it is read, so nothing is rewritten here.
       migrateDesign(row.schema_version, row.design_document);
 
-      // `do nothing`, never `do update`: an update would put back the `status` the export held and so
-      // re-publish a preset the owner hid after the export was taken.
-      const inserted = await sql`
-        insert into presets (
-          id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
-          typed_name, thumbnail, thumbnail_type, status, created_at
-        )
-        values (
-          ${row.id}, ${row.shape}, ${row.wall_a_mm}::integer, ${row.wall_b_mm}::integer, ${row.wall_c_mm}::integer,
-          ${row.height_mm}::integer, ${row.schema_version}::integer, ${JSON.stringify(row.design_document)}::jsonb,
-          ${row.typed_name}::text, decode(${row.thumbnail_hex}::text, 'hex'), ${row.thumbnail_type},
-          ${row.status}, ${row.created_at}::timestamptz
-        )
-        on conflict (id) do nothing
-        returning id
-      `;
-      if (inserted.length === 1) restored += 1;
-      else alreadyPresent += 1;
+      try {
+        if (await insertPreset(row)) restored += 1;
+        else alreadyPresent += 1;
+      } catch (error) {
+        if (!isPositionTaken(error)) throw error;
+        // The preset matters more than its place: restore it unplaced, and say which one so it can be placed again.
+        // A preset id is not a secret; a driver message still is never printed, only its class name.
+        if (await insertPreset({ ...row, sort_position: null })) restoredUnplaced += 1;
+        else alreadyPresent += 1;
+        console.warn(`Restored unplaced, position taken: ${row.id}`);
+      }
     } catch (error) {
       failed += 1;
       console.error("Skipped one row that failed validation or insert:", error instanceof Error ? error.name : "error");
     }
   }
 
-  console.log(`Restored ${String(restored)}, already present ${String(alreadyPresent)}, skipped ${String(failed)}.`);
+  console.log(
+    `Restored ${String(restored)}, restored unplaced ${String(restoredUnplaced)}, ` +
+      `already present ${String(alreadyPresent)}, skipped ${String(failed)}.`,
+  );
+  if (restoredUnplaced > 0) {
+    console.warn("Restored-unplaced presets: place each one from the staff screen (the ids are logged above).");
+  }
   if (failed > 0) {
     console.warn("Rows were skipped. Investigate before treating the restore as complete.");
   }
@@ -557,32 +594,47 @@ a connection value.
 
 ### Verify
 
-The bar is the image, byte for byte, and the status, not a row count:
+The bar is the image, byte for byte, the status, the place in the order, the content revision and the finish, not a row
+count. The finish is compared member by member (`kind`, then `entryId` or `value`), never as `finish::text`: the database
+writes a `jsonb` back with its own key order and spacing, which is not the file's:
 
 ```bash
 diff \
-  <(psql "<restore-drill connection string>" -At -c "select id || '|' || status || '|' || md5(thumbnail) from presets" | sort) \
+  <(psql "<restore-drill connection string>" -At -c "select id || '|' || status || '|' || coalesce(sort_position::text, '') || '|' || content_revision::text || '|' || coalesce(finish->>'kind', '') || '|' || coalesce(finish->>'entryId', finish->>'value', '') || '|' || md5(thumbnail) from presets" | sort) \
   <(node -e '
     const fs = require("node:fs");
     const crypto = require("node:crypto");
     for (const line of fs.readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean)) {
       const r = JSON.parse(line);
       const md5 = crypto.createHash("md5").update(Buffer.from(r.thumbnail_hex, "hex")).digest("hex");
-      console.log(`${r.id}|${r.status}|${md5}`);
+      console.log(`${r.id}|${r.status}|${r.sort_position ?? ""}|${r.content_revision ?? 1}|${r.finish?.kind ?? ""}|${r.finish?.entryId ?? r.finish?.value ?? ""}|${md5}`);
     }
   ' ./restore-presets-2026-10-19.ndjson | sort)
 ```
 
-No output from `diff` and exit status 0 means every id, status and image checksum matches, for a restore into an empty
-table. Into a table that already held rows, expect `diff` to show the rows the live table kept as they were.
+No output from `diff` and exit status 0 means every id, status, position, revision, finish and image checksum matches, for
+a restore into an empty table. A preset the script reported as *restored unplaced* shows as a difference in the position
+field, which is expected. Into a table that already held rows, expect `diff` to show the rows the live table kept as they were.
 
 ### After a restore, check what the restore cannot know
 
-- **Deleted rows come back.** The table has no application `DELETE`, but the owner can delete by hand; anything deleted
-  since the export reappears. Delete it again if it should stay gone.
+- **Deleted presets come back.** The staff screen deletes a preset for good (M13, owner ruling O-11 (b)): the row is
+  removed, and the application cannot restore it. Every preset deleted since the export reappears, placed or unplaced,
+  and so does one the owner deleted by hand. A preset restored under its old id is joined again by its earlier working
+  copies (`preset_working_copies` is not in the export and is never deleted from), which return to update mode, still
+  gated by `preset.manage`, the revision and the room. Afterwards **the owner deletes again what should stay gone** (from
+  the staff screen, or in the console as the runbook for applying a table migration describes under *Granting DELETE on
+  presets*) **and checks the live count against the bound of 200**: a restore inserts without that bound, and past 250
+  the screen cannot list, so it cannot delete.
 - **A Path 1 (PITR) restore moves the whole database back**, so a preset hidden after the restore point is published
   again. Re-check the hidden presets afterwards (the hiding statement is in the runbook for applying a table migration,
   *For `0011`*, the owner's hand steps) and hide them again.
+- **A restored position can collide, even into an empty table.** `presets_sort_position_unique` (`0031`) allows one
+  preset per position, and `on conflict (id) do nothing` does not cover it. A row whose position a *different* preset
+  holds is refused with SQLSTATE 23505 on that constraint. The script catches exactly that, inserts the row again with a
+  null `sort_position`, counts it as *restored unplaced* and logs its id. The export is read in pages by `id`, so a
+  reorder between two pages can put the same position in two lines: this can happen with no live row involved. Place
+  each logged preset again from the staff screen.
 - **The row-level restore above keeps whatever is in the live table** (`on conflict do nothing`), so a preset the owner
   has since hidden stays hidden, and a preset edited by hand since the export is not overwritten.
 

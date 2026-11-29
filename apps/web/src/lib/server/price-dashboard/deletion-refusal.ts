@@ -13,10 +13,16 @@ import {
   itemIsDefaultResponse,
 } from "@/lib/server/price-dashboard/dashboard-responses";
 import {
+  deletedRowsTheBookStates,
   readDeletionFacts,
   type DeletionBasis,
 } from "@/lib/server/price-dashboard/deletion-facts";
 import type { PublishingPlan } from "@/lib/server/price-dashboard/publish-plan";
+import type { UsageCountCharge } from "@/lib/server/price-dashboard/usage-count-charge";
+
+export interface PublishDeletionBasis extends Omit<DeletionBasis, "deleted"> {
+  readonly chargeUsageCount: UsageCountCharge;
+}
 
 /** The judgement refused a deletion for a reason the wire has no word for. */
 export class UnansweredDeletionRefusalError extends Error {
@@ -30,12 +36,18 @@ export class UnansweredDeletionRefusalError extends Error {
 
 /**
  * The refusal of the plan's deletions, judged against the usage and the saved defaults read in this request, or
- * `undefined` when each may go. Nothing a page counted earlier reaches it.
+ * `undefined` when each may go. Nothing a page counted earlier reaches it. When a deleted row is one the book states, the
+ * count that follows is charged to the account's usage bucket first; a publish with no such row counts nothing and
+ * charges nothing.
  */
 export async function refusalOfDeletions(
   { changes, deletedItems }: PublishingPlan,
-  { stores, book }: Omit<DeletionBasis, "deleted">,
+  { stores, book, chargeUsageCount }: PublishDeletionBasis,
 ): Promise<NextResponse | undefined> {
+  if (deletedRowsTheBookStates(deletedItems, book).length > 0) {
+    const overTheFigure = await chargeUsageCount();
+    if (overTheFigure !== undefined) return overTheFigure;
+  }
   const facts = await readDeletionFacts({
     stores,
     book,

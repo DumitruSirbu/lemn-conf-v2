@@ -12,7 +12,10 @@ import {
   selectPublishedNearStatement,
   selectPublishedStatement,
 } from "./preset-statements.js";
-import { PresetRepositoryError } from "./preset-repository.js";
+import {
+  PresetLibraryFullError,
+  PresetRepositoryError,
+} from "./preset-repository.js";
 import type {
   PresetImageLookup,
   PresetListing,
@@ -27,9 +30,11 @@ import type {
   StoredPreset,
 } from "./preset-repository.js";
 import {
-  isPresetId,
+  isIdShape,
+  isPositiveColumnInteger,
   requireValidPresetNeighbourhood,
   requireValidPresetToRecord,
+  storedFinishJsonOf,
 } from "./preset-validation.js";
 import { readablePresetOf } from "./readable-preset.js";
 import type { PresetFields } from "./readable-preset.js";
@@ -37,7 +42,10 @@ import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 
 interface RecordedRow {
   readonly is_recorded: boolean;
+  readonly is_library_full: boolean;
 }
+
+type RecordOutcome = "recorded" | "library-full" | "no-answer";
 
 /** A listed row. Wall columns are `null` where the shape has no such wall. */
 interface PresetRow {
@@ -51,12 +59,15 @@ interface PresetRow {
   readonly design_document: object;
   readonly typed_name: string | null;
   readonly thumbnail_type: PresetThumbnailType;
+  readonly content_revision: number;
 }
 
 interface ImageRow {
   readonly thumbnail_hex: string;
   readonly thumbnail_type: PresetThumbnailType;
 }
+
+const RECORDED_ROW_KEYS = ["is_recorded", "is_library_full"];
 
 const PRESET_ROW_KEYS = [
   "id",
@@ -69,6 +80,7 @@ const PRESET_ROW_KEYS = [
   "design_document",
   "typed_name",
   "thumbnail_type",
+  "content_revision",
 ];
 
 const IMAGE_ROW_KEYS = ["thumbnail_hex", "thumbnail_type"];
@@ -91,22 +103,32 @@ export class NeonPresetRepository implements PresetRepository {
   /**
    * One statement. The id is made before the retried callback and stays there: a fresh id per retry would publish a
    * second row when only an acknowledgement was lost (ADR 0145). An id held by another preset reads as not recorded and
-   * is the repository error.
+   * is the repository error. A library at `PRESET_LIBRARY_BOUND` is `PresetLibraryFullError`, and only that: the
+   * statement says so itself, and nothing else is read as full.
    */
   async record(preset: PresetToRecord): Promise<{ readonly id: string }> {
     const documentJson = requireValidPresetToRecord(preset);
+    const finishJson = storedFinishJsonOf(preset.design);
     const id = generateDesignId();
     const rows = await this.queryRows("record a preset", () =>
-      insertUnlessHeldStatement(this.sql, id, preset, documentJson),
+      insertUnlessHeldStatement(this.sql, {
+        id,
+        preset,
+        documentJson,
+        finishJson,
+      }),
     );
-    if (!isRecorded(rows)) throw new PresetRepositoryError("record a preset");
+    const outcome = recordOutcomeOf(rows);
+    if (outcome === "library-full") throw new PresetLibraryFullError();
+    if (outcome === "no-answer")
+      throw new PresetRepositoryError("record a preset");
     return { id };
   }
 
   /**
-   * The rows the window matches, newest first, read as presets. A row whose document this build cannot migrate is
-   * counted and dropped, so one bad row never takes Step 1 away from every room near it. The limit applies before the
-   * drop, so a listing can hold fewer than `limit` presets while more matching ones exist.
+   * The rows the window matches, in `PRESET_ORDER_SQL`'s order, read as presets. A row whose document this build cannot
+   * migrate is counted and dropped, so one bad row never takes Step 1 away from every room near it. The limit applies
+   * before the drop, so a listing can hold fewer than `limit` presets while more matching ones exist.
    */
   async listPublishedNear(
     neighbourhood: PresetNeighbourhood,
@@ -125,7 +147,7 @@ export class NeonPresetRepository implements PresetRepository {
   }
 
   async loadPublished(id: string): Promise<PresetLookup> {
-    if (!isPresetId(id)) return { kind: "none" };
+    if (!isIdShape(id)) return { kind: "none" };
     const rows = await this.queryRows("load a published preset", () =>
       selectPublishedStatement(this.sql, id),
     );
@@ -139,7 +161,7 @@ export class NeonPresetRepository implements PresetRepository {
   }
 
   async loadPublishedImage(id: string): Promise<PresetImageLookup> {
-    if (!isPresetId(id)) return { kind: "none" };
+    if (!isIdShape(id)) return { kind: "none" };
     const operation = "load a published preset's image";
     const rows = await this.queryRows(operation, () =>
       selectPublishedImageStatement(this.sql, id),
@@ -183,14 +205,14 @@ function copiedRowsOf(reply: unknown, operation: PresetOperation): object[] {
   throw new PresetRepositoryError(operation);
 }
 
-function isRecorded(rows: readonly object[]): boolean {
+/** `is_recorded` wins: a retried save whose first attempt landed is recorded even when that row filled the library. */
+function recordOutcomeOf(rows: readonly object[]): RecordOutcome {
   const [row, ...others] = rows;
-  return (
-    row !== undefined &&
-    others.length === 0 &&
-    isRecordedRow(row) &&
-    row.is_recorded
-  );
+  if (row === undefined || others.length > 0 || !isRecordedRow(row)) {
+    return "no-answer";
+  }
+  if (row.is_recorded) return "recorded";
+  return row.is_library_full ? "library-full" : "no-answer";
 }
 
 /** A row that is not the shape the statement names is no trustworthy answer, and throws; a row of the right shape whose
@@ -206,6 +228,7 @@ function fieldsOf(row: object, operation: PresetOperation): PresetFields {
     document: row.design_document,
     typedName: row.typed_name,
     thumbnailType: row.thumbnail_type,
+    contentRevision: row.content_revision,
   };
 }
 
@@ -218,9 +241,11 @@ function wallsOf(row: PresetRow): PresetWalls {
 }
 
 function isRecordedRow(row: object): row is RecordedRow {
+  const candidate = row as RecordedRow;
   return (
-    hasExactlyKeys(row, ["is_recorded"]) &&
-    typeof (row as RecordedRow).is_recorded === "boolean"
+    hasExactlyKeys(row, RECORDED_ROW_KEYS) &&
+    typeof candidate.is_recorded === "boolean" &&
+    typeof candidate.is_library_full === "boolean"
   );
 }
 
@@ -228,7 +253,7 @@ function isPresetRow(row: object): row is PresetRow {
   const candidate = row as PresetRow;
   return (
     hasExactlyKeys(row, PRESET_ROW_KEYS) &&
-    isPresetId(candidate.id) &&
+    isIdShape(candidate.id) &&
     isPresetShape(candidate.shape) &&
     Number.isInteger(candidate.wall_a_mm) &&
     isIntegerOrNull(candidate.wall_b_mm) &&
@@ -238,7 +263,8 @@ function isPresetRow(row: object): row is PresetRow {
     isObject(candidate.design_document) &&
     (candidate.typed_name === null ||
       typeof candidate.typed_name === "string") &&
-    isPresetThumbnailType(candidate.thumbnail_type)
+    isPresetThumbnailType(candidate.thumbnail_type) &&
+    isPositiveColumnInteger(candidate.content_revision)
   );
 }
 

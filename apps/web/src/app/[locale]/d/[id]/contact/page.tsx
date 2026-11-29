@@ -6,6 +6,7 @@ import {
   readSentReference,
 } from "@/lib/server/contact/sent-reference";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
+import { redirectUpdateCandidateToEditor } from "@/lib/server/preset/redirect-update-candidate";
 import { withActivePriceBook } from "@/lib/server/with-active-price-book";
 
 /** The contact page of a stored design, opened only in the browser that owns it: every refusal is `loadOwnedDesign`'s
@@ -17,9 +18,10 @@ export default async function ContactPage({
 }: {
   params: Promise<{ locale: string; id: string }>;
 }) {
-  const { id } = await params;
+  const { locale, id } = await params;
   const load = await loadOwnedDesign(id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
+  await redirectUpdateCandidateToEditor({ locale, designId: id });
   const sentReference = await readSentReference(
     { designId: id, revision: load.revision },
     { deadlineMs: CONTACT_PAGE_READ_DEADLINE_MS },

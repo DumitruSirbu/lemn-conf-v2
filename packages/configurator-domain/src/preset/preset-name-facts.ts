@@ -6,7 +6,7 @@ import type { Design, DesignRoomShape } from "../design.js";
 import type { Finish } from "../materials.js";
 import { resolvedDefaultFinishOf } from "../resolved-finish.js";
 
-import { presetRoomOf } from "./preset-candidate.js";
+import { presetRoomOf, type PresetRoom } from "./preset-candidate.js";
 
 export interface PresetNameFacts {
   readonly shape: DesignRoomShape;
@@ -18,10 +18,30 @@ export interface PresetNameFacts {
   readonly finish: Finish | undefined;
 }
 
-export function presetNameFactsOf(design: Design): PresetNameFacts {
-  const { shape, walls } = presetRoomOf(design);
+/** What a preset's name is made of, as `presets` stores it: the room's shape and walls, and the finish. */
+export interface PresetNameColumns {
+  readonly shape: PresetRoom["shape"];
+  readonly walls: PresetRoom["walls"];
+  readonly finish: Finish | undefined;
+}
+
+/** The one place the facts are assembled, so a card, a listing and an audit row name a preset from the same rule. */
+export function presetNameFactsOfColumns({
+  shape,
+  walls,
+  finish,
+}: PresetNameColumns): PresetNameFacts {
   const wallsMm = [walls.aMm, walls.bMm, walls.cMm].filter(
     (wall): wall is number => wall !== undefined,
   );
-  return { shape, wallsMm, finish: resolvedDefaultFinishOf(design) };
+  return { shape, wallsMm, finish };
+}
+
+export function presetNameFactsOf(design: Design): PresetNameFacts {
+  const { shape, walls } = presetRoomOf(design);
+  return presetNameFactsOfColumns({
+    shape,
+    walls,
+    finish: resolvedDefaultFinishOf(design),
+  });
 }

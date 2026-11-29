@@ -443,7 +443,13 @@ describe("a stored row, read through the real load seam", () => {
     expect(priceBookRootOf(reviewPage)).toEqual(priceBookRootOf(editorPage));
     expect(editor.type).toBe(hydrateAndConfigure);
     expect(review.type).toBe(hydrateAndReview);
-    expect(review.props).toEqual(editor.props);
+    // Both doors ask whether the design may be a working copy; only the editor is handed the answer, and the review
+    // redirects on it instead. Every other prop is shared, so a prop added to one door and not the other fails here.
+    const { presetUpdateCandidate, ...editorSharedProps } = editor.props as {
+      presetUpdateCandidate: unknown;
+    };
+    expect(presetUpdateCandidate).toBe(false);
+    expect(review.props).toEqual(editorSharedProps);
     expect(review.props).toEqual({
       design: KITCHEN_L_DESIGN,
       designId: OWNED_ID,

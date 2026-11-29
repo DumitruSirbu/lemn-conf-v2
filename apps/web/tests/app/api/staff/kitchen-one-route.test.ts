@@ -5,6 +5,7 @@ import {
   FAKE_PRICE_BOOK_FLAG,
   FAKE_PRICE_BOOK_FLAG_ENABLED,
 } from "@/lib/server/fake-price-book-flag";
+import { STAFF_KITCHEN_OPEN_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -99,9 +100,11 @@ function heldRows() {
   return staffWorld.audit.heldEvents();
 }
 
+const STAFF_OPEN_POLICY_NAME = STAFF_KITCHEN_OPEN_BY_ACCOUNT_POLICY.name;
+
 describe("the order of the checks", () => {
-  it("counts the network's read limit before it reads the session, so a refusal is the same for every caller", async () => {
-    const { session } = await signedInOperator();
+  it("counts the network's read limit before it admits anyone who is not exempt, so a refusal is the same for a visitor and a client", async () => {
+    const { session } = await signedInAs({ role: "client" });
     const { id } = plantKitchen();
     limiterLedger.refusing.set(READ_POLICY_NAME, 120);
     world.calls.length = 0;
@@ -114,8 +117,20 @@ describe("the order of the checks", () => {
       expectAWaitWithinTheWindowOf(answer, READ_POLICY_NAME);
     }
     expect(await wireOf(signedIn)).toBe(await wireOf(anonymous));
-    expect(world.calls).toEqual([]);
+    expect(world.calls).not.toContain("sessions.findLive");
+    expect(world.calls).not.toContain("sessions.touch");
     expect(staffWorld.calls).toEqual([]);
+  });
+
+  it("skips the network's read limit for an exempt operator, who is still counted by the opening bucket", async () => {
+    const { session } = await signedInOperator();
+    const { id } = plantKitchen();
+    limiterLedger.refusing.set(READ_POLICY_NAME, 120);
+
+    const answer = await open(id, { cookie: session.cookie });
+
+    expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).toEqual([STAFF_OPEN_POLICY_NAME]);
   });
 
   it("answers 401 to an anonymous caller whatever the id: the session is judged before the id", async () => {

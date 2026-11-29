@@ -85,6 +85,28 @@ vi.mock("@/lib/server/csp/csp-report-store-instance", async () => {
   };
 });
 
+// The staff preset store's instance answers with the store a test's world registers (`staff-preset-store-registry.ts`;
+// the preset routes' world does), so a route test that reaches it through the preset routes' mocks needs no mock of its
+// own. A file that mocks the module itself replaces this. With nothing registered the module's own store is used, as
+// before, so a test of the real instance (`qa-m13-w2a-production`) is unchanged.
+vi.mock(
+  "@/lib/server/staff/staff-preset-store-instance",
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import("@/lib/server/staff/staff-preset-store-instance")
+      >();
+    const { registeredStaffPresetStore } = await import(
+      "./staff-preset-store-registry"
+    );
+    return {
+      ...original,
+      getStaffPresetStore: () =>
+        registeredStaffPresetStore() ?? original.getStaffPresetStore(),
+    };
+  },
+);
+
 beforeEach(() => {
   rateLimitStore.current = undefined;
   cspReportStore.current = undefined;

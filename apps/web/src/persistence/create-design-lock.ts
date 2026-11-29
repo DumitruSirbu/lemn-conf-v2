@@ -1,7 +1,8 @@
 // Closes the two-tab mint race in the browser (ADR 0114 Amendment H6). Two tabs of one browser share
 // a visitor cookie jar but not a JS heap, so nothing in-process can serialise them; the Web Locks API
 // is scoped to origin and storage partition, exactly the jar's own scope, so a private window or
-// another profile gets an independent lock and never races.
+// another profile gets an independent lock and never races. The staff working-copy route is a second
+// visitor-rotating mint: the preset card's call to it must run under this lock too.
 
 /** One well-known name for every `POST /api/designs`, not one per design: nothing exists yet when a
  *  mint starts, so there is no id to key a lock by. */

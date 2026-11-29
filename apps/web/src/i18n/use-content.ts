@@ -24,6 +24,7 @@ import {
   resolveClaimDialogCopy,
   resolveContent,
   resolveLogoutEverywhereCopy,
+  resolvePresetUpdateCopy,
   resolvePriceNoticeCopy,
   resolveSentKitchenNoteCopy,
   resolveSessionExpiredSheetCopy,
@@ -33,6 +34,7 @@ import {
   resolveStaffKitchenCopy,
   resolveStaffKitchensCopy,
   resolveStaffNotesCopy,
+  resolveStaffPresetsCopy,
   resolveStaffShellCopy,
   resolveVisitorAccountCardCopy,
   type ContentTranslator,
@@ -48,6 +50,10 @@ function useResolved<Copy>(
 
 export function useContent() {
   return useResolved(resolveContent);
+}
+
+export function usePresetUpdateCopy() {
+  return useResolved(resolvePresetUpdateCopy);
 }
 
 export function useAccountKitCopy() {
@@ -88,6 +94,10 @@ export function useStaffShellCopy() {
 
 export function useStaffKitchensCopy() {
   return useResolved(resolveStaffKitchensCopy);
+}
+
+export function useStaffPresetsCopy() {
+  return useResolved(resolveStaffPresetsCopy);
 }
 
 export function useStaffAuditCopy() {

@@ -9,6 +9,7 @@ import {
   readDashboardAuditEntry,
   type DashboardAuditAction,
 } from "../../src/staff/dashboard-audit-action.js";
+import { PRESET_AUDIT_ACTIONS } from "../../src/staff/preset-audit-action.js";
 import {
   STAFF_AUDIT_ACTIONS,
   STAFF_AUDIT_ACTION_NAMES_DESIGN,
@@ -60,10 +61,16 @@ function stringKeysOf(detail: object): string[] {
     .map(([key]) => key);
 }
 
-describe("the sixteen actions against the table's action check", () => {
-  it("lists the seven kitchen actions first, then the nine, each once", () => {
-    expect(STAFF_AUDIT_ACTIONS.slice(7)).toEqual([...DASHBOARD_AUDIT_ACTIONS]);
-    expect(new Set(STAFF_AUDIT_ACTIONS).size).toBe(16);
+describe("the listed actions against the table's action check", () => {
+  it("lists the kitchen actions first, then the dashboard's, then the presets', each once", () => {
+    const afterKitchen = 7 + DASHBOARD_AUDIT_ACTIONS.length;
+    expect(STAFF_AUDIT_ACTIONS.slice(7, afterKitchen)).toEqual([
+      ...DASHBOARD_AUDIT_ACTIONS,
+    ]);
+    expect(STAFF_AUDIT_ACTIONS.slice(afterKitchen)).toEqual([
+      ...PRESET_AUDIT_ACTIONS,
+    ]);
+    expect(new Set(STAFF_AUDIT_ACTIONS).size).toBe(STAFF_AUDIT_ACTIONS.length);
   });
 
   it.each(STAFF_AUDIT_ACTIONS)(
@@ -89,7 +96,7 @@ describe("the sixteen actions against the table's action check", () => {
     expect(Object.isFrozen(STAFF_AUDIT_ACTION_NAMES_DESIGN)).toBe(true);
   });
 
-  it("names a design for kitchen-seen and for the kitchen actions that open one, and for no other dashboard action", () => {
+  it("names a design for kitchen-seen, for the kitchen actions that open one and for a preset made from a kitchen, and for no other action", () => {
     const naming = STAFF_AUDIT_ACTIONS.filter(auditActionNamesDesign);
 
     expect(naming).toEqual([
@@ -99,6 +106,7 @@ describe("the sixteen actions against the table's action check", () => {
       "kitchen-unhidden",
       "kitchen-viewed-3d",
       "kitchen-seen",
+      "preset-made-from-kitchen",
     ]);
   });
 

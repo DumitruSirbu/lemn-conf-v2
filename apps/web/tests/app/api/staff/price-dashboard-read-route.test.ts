@@ -1,15 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  STAFF_PRICES_READ_BY_ACCOUNT_POLICY,
-  STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE,
-} from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
   DRIVER_FAILURE_MARKER,
   captureConsole,
-  expectAWaitWithinTheWindowOf,
   freshAccountWorld,
   jsonOf,
   limiterLedger,
@@ -286,37 +281,15 @@ describe("the guards", () => {
   });
 });
 
-describe("the account's bucket", () => {
-  it("is 300 an hour, provisional", () => {
-    expect(STAFF_PRICES_READ_PER_ACCOUNT_HOUR_FIGURE).toBe(300);
-    expect(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.figure).toBe(300);
-  });
-
-  it("refuses with 429 and a whole-second wait above the figure, without asking a store or writing a row", async () => {
+describe("the account's own bucket", () => {
+  it("is served to an administrator without a per-account count (an exempt session skips the network block too)", async () => {
     const { cookie } = await administratorCookie();
-    limiterLedger.refusing.set(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name, 5);
+    limiterLedger.counted.length = 0;
 
     const answer = await readState({ cookie });
 
-    expect(answer.status).toBe(429);
-    expect(await jsonOf(answer)).toEqual({ status: "rate-limited" });
-    expectAWaitWithinTheWindowOf(
-      answer,
-      STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name,
-    );
-    expect(priceStoreAsks.count).toBe(0);
-    expect(staffWorld.audit.heldEvents()).toEqual([]);
-  });
-
-  it("fails closed: a bucket that cannot be counted serves no state", async () => {
-    const { cookie } = await administratorCookie();
-    limiterLedger.unavailable.add(STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name);
-
-    const answer = await readState({ cookie });
-
-    expect(answer.status).toBe(503);
-    expect(priceStoreAsks.count).toBe(0);
-    expect(staffWorld.audit.heldEvents()).toEqual([]);
+    expect(answer.status).toBe(200);
+    expect(limiterLedger.counted).toEqual([]);
   });
 
   it("counts a refused caller in no bucket of the account", async () => {
@@ -326,9 +299,7 @@ describe("the account's bucket", () => {
     const answer = await readState({ cookie: operator.session.cookie });
 
     expect(answer.status).toBe(403);
-    expect(limiterLedger.counted).not.toContain(
-      STAFF_PRICES_READ_BY_ACCOUNT_POLICY.name,
-    );
+    expect(limiterLedger.counted).toEqual([]);
     expect(world.calls).not.toContain("sessions.touch");
   });
 });

@@ -35,6 +35,7 @@ const STAFF_CAPABILITIES: readonly Capability[] = [
   "translation.edit",
   "user.manage",
   "audit.read",
+  "rate-limit.exempt",
 ];
 
 const everyRoleCapabilityAndAddressState = ROLE_NAMES.flatMap((role) =>

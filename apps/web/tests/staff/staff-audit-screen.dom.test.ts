@@ -9,7 +9,10 @@ import { createTranslator } from "next-intl";
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { STAFF_AUDIT_ACTIONS } from "@lemnaria/configurator-domain";
+import {
+  PRESET_AUDIT_ACTIONS as PRESET_ACTIONS,
+  STAFF_AUDIT_ACTIONS,
+} from "@lemnaria/configurator-domain";
 
 import { resetAccountSessionForTests } from "@/account/session/use-account-session";
 import {
@@ -634,6 +637,7 @@ describe.each(LOCALES)("in %s", (locale) => {
         words.actionAuditViewed,
         words.actionKitchenViewed3d,
         ...dashboardActionWords(words),
+        ...presetActionWords(words),
       ]);
     });
   });
@@ -653,6 +657,20 @@ function dashboardActionWords(
     words.actionKitchenDefaultsSaved,
     words.actionKitchenSeen,
     words.actionPriceCatalogueViewed,
+  ];
+}
+
+/** The preset actions' words, in the order of `PRESET_AUDIT_ACTIONS`. */
+function presetActionWords(
+  words: ReturnType<typeof auditWords>,
+): readonly string[] {
+  return [
+    words.actionPresetHidden,
+    words.actionPresetShown,
+    words.actionPresetMoved,
+    words.actionPresetEdited,
+    words.actionPresetDeleted,
+    words.actionPresetMadeFromKitchen,
   ];
 }
 
@@ -754,6 +772,10 @@ describe("what each action says (frame S8B)", () => {
         detail: { section: "publish" },
       },
     ],
+    ...PRESET_ACTIONS.map(
+      (action) =>
+        [action, { action, detail: null, preset: { kind: "gone" } }] as const,
+    ),
   ] as const;
 
   it.each(LOCALES)(
@@ -784,8 +806,10 @@ describe("what each action says (frame S8B)", () => {
         words.actionAuditViewed,
         words.actionKitchenViewed3d,
         ...dashboardActionWords(words),
+        ...presetActionWords(words),
       ]);
       expect(new Set(labels).size).toBe(STAFF_AUDIT_ACTIONS.length);
+      expect(ENTRIES).toHaveLength(STAFF_AUDIT_ACTIONS.length);
     },
   );
 
@@ -1591,3 +1615,409 @@ describe.each(LOCALES)(
     });
   },
 );
+
+describe("what a preset row says (frames S8B, DS8B; A2d-1)", () => {
+  const PRESET_ENTRIES = [
+    ["preset-hidden", "actionPresetHidden"],
+    ["preset-shown", "actionPresetShown"],
+    ["preset-moved", "actionPresetMoved"],
+    ["preset-edited", "actionPresetEdited"],
+    ["preset-deleted", "actionPresetDeleted"],
+    ["preset-made-from-kitchen", "actionPresetMadeFromKitchen"],
+  ] as const;
+  const TYPED_NAME = "Compact studio kitchen";
+
+  function presetRow(
+    serial: number,
+    action: string,
+    preset: unknown,
+    overrides: { readonly kitchen?: unknown } = {},
+  ) {
+    return wireAuditEvent(serial, {
+      entry: { kind: "recognised", action, detail: null, preset },
+      subject: null,
+      kitchen: overrides.kitchen ?? null,
+    });
+  }
+
+  function generatedNameOf(locale: TestLocale): string {
+    const translate = createTranslator({
+      locale,
+      messages: CATALOGUES[locale] as typeof roMessages,
+      namespace: "presetSave",
+    });
+    return translate("generatedNameNoFinish", {
+      shape: CATALOGUES[locale].room.shapes.linear.name,
+      walls: "2800",
+    });
+  }
+
+  function cellsOf(column: 3 | 4): string[] {
+    return allIn(container(), `${ROWS} td:nth-child(${String(column)})`).map(
+      (cell) => cell.textContent,
+    );
+  }
+
+  it.each(LOCALES)(
+    "shows each of the six actions in its own words beside the preset's typed name in %s",
+    async (locale) => {
+      auditAnswers(() =>
+        pageOf(
+          PRESET_ENTRIES.map(([action], index) =>
+            presetRow(index + 1, action, { kind: "named", name: TYPED_NAME }),
+          ),
+        ),
+      );
+      await mount({ locale, width: "desktop" });
+      const words = auditWords(locale);
+
+      expect(cellsOf(3)).toEqual(PRESET_ENTRIES.map(([, key]) => words[key]));
+      expect(cellsOf(4)).toEqual(
+        PRESET_ENTRIES.map(
+          () =>
+            `${ISOLATE_OPEN}${TYPED_NAME}${ISOLATE_CLOSE}${words.presetUnnamed}`,
+        ),
+      );
+    },
+  );
+
+  it.each(LOCALES)(
+    "names a preset with no typed name by its generated name, as Step 1 does, in %s",
+    async (locale) => {
+      auditAnswers(() =>
+        pageOf([
+          presetRow(1, "preset-edited", {
+            kind: "generated",
+            nameFacts: { shape: "linear", wallsMm: [2800] },
+          }),
+        ]),
+      );
+      await mount({ locale, width: "desktop" });
+
+      expect(cellsOf(4)).toEqual([
+        `${generatedNameOf(locale)}${auditWords(locale).presetUnnamed}`,
+      ]);
+    },
+  );
+
+  it.each(LOCALES)(
+    'reads a preset that is gone as "Preset", never its id or a blank, in %s',
+    async (locale) => {
+      auditAnswers(() =>
+        pageOf([presetRow(1, "preset-deleted", { kind: "gone" })]),
+      );
+      await mount({ locale, width: "desktop" });
+
+      expect(cellsOf(4)).toEqual([auditWords(locale).presetUnnamed]);
+    },
+  );
+
+  it("draws a typed name that looks like markup as text, inside an isolate", async () => {
+    const markup = '<img src=x onerror="alert(1)">';
+    auditAnswers(() =>
+      pageOf([presetRow(1, "preset-hidden", { kind: "named", name: markup })]),
+    );
+    await mount({ width: "desktop" });
+
+    expect(container().querySelector(`${ROWS} img`)).toBeNull();
+    expect(cellsOf(4)).toEqual([
+      `${ISOLATE_OPEN}${markup}${ISOLATE_CLOSE}${roMessages.staffAudit.presetUnnamed}`,
+    ]);
+  });
+
+  it("says which kitchen a preset was made from after the preset's name", async () => {
+    auditAnswers(() =>
+      pageOf([
+        presetRow(
+          1,
+          "preset-made-from-kitchen",
+          { kind: "named", name: TYPED_NAME },
+          { kitchen: { id: "K".repeat(21), name: "Casa Ana" } },
+        ),
+      ]),
+    );
+    await mount({ width: "desktop" });
+
+    expect(cellsOf(4)).toEqual([
+      `${ISOLATE_OPEN}${TYPED_NAME}${ISOLATE_CLOSE}${roMessages.staffAudit.presetUnnamed}${ISOLATE_OPEN}Casa Ana${ISOLATE_CLOSE}`,
+    ]);
+  });
+
+  it("draws the same label and name on a phone's card", async () => {
+    auditAnswers(() =>
+      pageOf([
+        presetRow(1, "preset-moved", { kind: "named", name: TYPED_NAME }),
+      ]),
+    );
+    await mount({ width: "phone" });
+
+    const card = textWithoutIsolates(
+      requireIn(container(), `${CARDS} ${ROWS}`).textContent,
+    );
+
+    expect(card).toContain(roMessages.staffAudit.actionPresetMoved);
+    expect(card).toContain(TYPED_NAME);
+  });
+});
+
+describe("the action filter lists the six preset actions (A2d-2)", () => {
+  it.each(LOCALES)(
+    "offers each of them by its own words, and asks for it by its code, in %s",
+    async (locale) => {
+      auditAnswers(() => pageOf(auditEventsFrom(1, 1)));
+      await mount({ locale });
+      const words = auditWords(locale);
+
+      const options = allIn<HTMLOptionElement>(actionSelect(), "option");
+      const presetOptions = options.filter(({ value }) =>
+        value.startsWith("preset-"),
+      );
+
+      expect(
+        presetOptions.map(({ value, textContent }) => [value, textContent]),
+      ).toEqual([
+        ["preset-hidden", words.actionPresetHidden],
+        ["preset-shown", words.actionPresetShown],
+        ["preset-moved", words.actionPresetMoved],
+        ["preset-edited", words.actionPresetEdited],
+        ["preset-deleted", words.actionPresetDeleted],
+        ["preset-made-from-kitchen", words.actionPresetMadeFromKitchen],
+      ]);
+    },
+  );
+});
+
+describe("a preset row at the edges of what it may name or carry (M13 W2d QA)", () => {
+  const PRESET_ID = "P".repeat(21);
+  const POSITIONS = [31337, 31338] as const;
+
+  function presetRowOf(
+    serial: number,
+    action: string,
+    preset: unknown,
+    overrides: { readonly kitchen?: unknown; readonly detail?: unknown } = {},
+  ) {
+    return wireAuditEvent(serial, {
+      entry: {
+        kind: "recognised",
+        action,
+        detail: overrides.detail ?? null,
+        preset,
+      },
+      subject: null,
+      kitchen: overrides.kitchen ?? null,
+    });
+  }
+
+  function cellsInColumn(column: number): string[] {
+    return allIn(container(), `${ROWS} td:nth-child(${String(column)})`).map(
+      (cell) => cell.textContent,
+    );
+  }
+
+  function objectCells(): string[] {
+    return cellsInColumn(4);
+  }
+
+  it.each(LOCALES)(
+    'reads a gone preset made from a kitchen as "Preset" and then the kitchen, in %s',
+    async (locale) => {
+      auditAnswers(() =>
+        pageOf([
+          presetRowOf(
+            1,
+            "preset-made-from-kitchen",
+            { kind: "gone" },
+            { kitchen: { id: "K".repeat(21), name: "Casa Ana" } },
+          ),
+        ]),
+      );
+      await mount({ locale, width: "desktop" });
+
+      expect(objectCells()).toEqual([
+        `${auditWords(locale).presetUnnamed}${ISOLATE_OPEN}Casa Ana${ISOLATE_CLOSE}`,
+      ]);
+    },
+  );
+
+  it("adds no kitchen part, no separator and no empty isolate when the kitchen has no name or a blank one", async () => {
+    auditAnswers(() =>
+      pageOf(
+        [null, "", "   ", "\t\n"].map((name, index) =>
+          presetRowOf(
+            index + 1,
+            "preset-made-from-kitchen",
+            { kind: "named", name: "Compact" },
+            { kitchen: { id: "K".repeat(21), name } },
+          ),
+        ),
+      ),
+    );
+    await mount({ width: "desktop" });
+
+    expect(objectCells()).toEqual(
+      Array.from(
+        { length: 4 },
+        () =>
+          `${ISOLATE_OPEN}Compact${ISOLATE_CLOSE}${roMessages.staffAudit.presetUnnamed}`,
+      ),
+    );
+    // The name, the line under it, and the one part that line holds: no part for a kitchen that has no name.
+    expect(allIn(container(), `${ROWS} td:nth-child(4) span`)).toHaveLength(12);
+  });
+
+  it("isolates the kitchen's name without the space around it, and as text", async () => {
+    const markup = "<script>alert(1)</script>";
+    auditAnswers(() =>
+      pageOf([
+        presetRowOf(
+          1,
+          "preset-made-from-kitchen",
+          { kind: "gone" },
+          { kitchen: { id: "K".repeat(21), name: `  ${markup}  ` } },
+        ),
+      ]),
+    );
+    await mount({ width: "desktop" });
+
+    expect(container().querySelector("script")).toBeNull();
+    expect(objectCells()[0]).toContain(
+      `${ISOLATE_OPEN}${markup}${ISOLATE_CLOSE}`,
+    );
+  });
+
+  it("draws a typed name that is a property name of every object as itself", async () => {
+    const names = ["__proto__", "constructor", "toString"];
+    auditAnswers(() =>
+      pageOf(
+        names.map((name, index) =>
+          presetRowOf(index + 1, "preset-edited", { kind: "named", name }),
+        ),
+      ),
+    );
+    await mount({ width: "desktop" });
+
+    expect(objectCells()).toEqual(
+      names.map(
+        (name) =>
+          `${ISOLATE_OPEN}${name}${ISOLATE_CLOSE}${roMessages.staffAudit.presetUnnamed}`,
+      ),
+    );
+  });
+
+  it("draws a kitchen row carrying a preset member as a kitchen row, and not the preset's name", async () => {
+    auditAnswers(() =>
+      pageOf([
+        wireAuditEvent(1, {
+          entry: {
+            kind: "recognised",
+            action: "kitchen-opened",
+            detail: null,
+            preset: { kind: "named", name: "SMUGGLED-PRESET-NAME" },
+          },
+        }),
+      ]),
+    );
+    await mount({ locale: "ro", width: "desktop" });
+
+    expect(container().innerHTML).not.toContain("SMUGGLED-PRESET-NAME");
+    expect(cellsInColumn(3)).toEqual([
+      roMessages.staffAudit.actionKitchenOpened,
+    ]);
+    expect(objectCells()[0]).toContain("Bucatarie 1");
+  });
+
+  it("keeps the rows around a preset row as they were", async () => {
+    auditAnswers(() =>
+      pageOf([
+        wireAuditEvent(1),
+        presetRowOf(2, "preset-hidden", { kind: "named", name: "Compact" }),
+        wireAuditEvent(3),
+      ]),
+    );
+    await mount({ locale: "ro", width: "desktop" });
+
+    expect(cellsInColumn(3)).toEqual([
+      roMessages.staffAudit.actionKitchenOpened,
+      roMessages.staffAudit.actionPresetHidden,
+      roMessages.staffAudit.actionKitchenOpened,
+    ]);
+    expect(
+      objectCells().filter((cell) => cell.includes("Bucatarie")),
+    ).toHaveLength(2);
+  });
+
+  it.each(PRESET_ACTIONS)(
+    "leaves neither a preset's id nor a position in the page for a %s row whose body carries them",
+    async (action) => {
+      auditAnswers(() =>
+        pageOf([
+          presetRowOf(
+            1,
+            action,
+            { kind: "gone" },
+            {
+              detail: {
+                presetId: PRESET_ID,
+                from: POSITIONS[0],
+                to: POSITIONS[1],
+              },
+            },
+          ),
+          presetRowOf(2, action, {
+            kind: "named",
+            name: "Compact",
+            id: PRESET_ID,
+            from: POSITIONS[0],
+            to: POSITIONS[1],
+          }),
+          presetRowOf(3, action, {
+            kind: "generated",
+            nameFacts: { shape: "linear", wallsMm: [2800], id: PRESET_ID },
+            presetId: PRESET_ID,
+          }),
+        ]),
+      );
+      await mount({ width: "desktop" });
+
+      const html = container().innerHTML;
+      expect(html).not.toContain(PRESET_ID);
+      expect(html).not.toContain(String(POSITIONS[0]));
+      expect(html).not.toContain(String(POSITIONS[1]));
+      expect(allIn(container(), ROWS)).toHaveLength(3);
+    },
+  );
+
+  it.each(PRESET_ACTIONS)(
+    "asks the route for %s alone when it is chosen in the filter, and for every action again when cleared",
+    async (action) => {
+      auditAnswers(() => pageOf(auditEventsFrom(1, 2)));
+      await mount({ width: "desktop" });
+
+      await choose(actionSelect(), action);
+
+      expect(lastQuery()).toEqual({ action, page: "1" });
+      expect(actionSelect().value).toBe(action);
+
+      await choose(actionSelect(), "");
+
+      expect(lastQuery()).toEqual({ page: "1" });
+    },
+  );
+
+  it("draws what the route answers for a preset filter", async () => {
+    auditAnswers((request) =>
+      request.url.searchParams.get("action") === "preset-deleted"
+        ? pageOf([presetRowOf(1, "preset-deleted", { kind: "gone" })])
+        : pageOf(auditEventsFrom(1, 2)),
+    );
+    await mount({ locale: "ro", width: "desktop" });
+
+    await choose(actionSelect(), "preset-deleted");
+
+    expect(cellsInColumn(3)).toEqual([
+      roMessages.staffAudit.actionPresetDeleted,
+    ]);
+    expect(objectCells()).toEqual([roMessages.staffAudit.presetUnnamed]);
+  });
+});

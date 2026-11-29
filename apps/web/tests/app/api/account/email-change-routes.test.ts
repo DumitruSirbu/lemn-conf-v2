@@ -462,6 +462,26 @@ describe("E8 with the flag on: the order of the checks", () => {
     expect(pendingAfterTasks()).toBe(0);
   });
 
+  it.each(["operator", "administrator"] as const)(
+    "counts the e-mail-change by-account bucket last, by its exact name, and refuses a %s by it, queueing nothing (ADR 0187, O-8)",
+    async (role) => {
+      const staff = await seedVerifiedAccount({
+        email: `${role}@example.test`,
+        role,
+      });
+      const staffSession = await seedSession(staff);
+      limiterLedger.refusing.set(EMAIL_CHANGE_BY_ACCOUNT_POLICY_NAME, 800);
+
+      const answer = await ask(anAsk(), { cookie: staffSession.cookie });
+
+      expect(answer.status).toBe(429);
+      expect(limiterLedger.counted.at(-1)).toBe(
+        EMAIL_CHANGE_BY_ACCOUNT_POLICY_NAME,
+      );
+      expect(pendingAfterTasks()).toBe(0);
+    },
+  );
+
   it("answers 429 when the address's bucket refuses, queueing nothing", async () => {
     limiterLedger.refusing.set(EMAIL_CHANGE_MAIL_POLICY_NAME, 900);
 

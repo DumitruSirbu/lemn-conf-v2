@@ -219,6 +219,9 @@ export * from "./queries/vacated-void.js";
 // of (ADR 0112 decision 4, Amendment A).
 export * from "./preset/preset-candidate.js";
 export * from "./preset/preset-name-facts.js";
+// A customer's kitchen as the document of a preset: every identifier re-keyed, every other free string closed
+// (M13 P-20, ADR 0186 decision 13).
+export * from "./preset/preset-from-customer-design.js";
 // The figures, closed lists and typed-name rule a preset is held to by every layer that touches it (ADR 0112
 // Amendment A), and the text Postgres cannot hold.
 export * from "./preset/preset-limits.js";
@@ -495,6 +498,20 @@ export {
   type PricePublishedDetail,
   type PriceRestoredToDraftDetail,
 } from "./staff/dashboard-audit-action.js";
+// What an administrator did to a preset: its own list, spread into `STAFF_AUDIT_ACTIONS`.
+export {
+  isPresetAuditAction,
+  isPresetAuditEntry,
+  PRESET_AUDIT_ACTION_NAMES_DESIGN,
+  PRESET_AUDIT_ACTIONS,
+  readPresetAuditEntry,
+  type PresetAuditAction,
+  type PresetAuditEntry,
+  type PresetAuditEntryReading,
+  type PresetDeletedDetail,
+  type PresetMovedDetail,
+  type PresetNamedDetail,
+} from "./staff/preset-audit-action.js";
 export {
   judgeNoteText,
   NOTE_TEXT_MAX_LENGTH,

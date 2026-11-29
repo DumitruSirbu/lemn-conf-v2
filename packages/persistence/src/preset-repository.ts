@@ -12,7 +12,7 @@ export type PresetOperation =
   | "load a published preset"
   | "load a published preset's image";
 
-/** `published` is the default; `hidden` is set by the owner by hand and is never read back by the application. */
+/** `published` is the default; `hidden` is set from the staff presets screen (ADR 0186); no public read returns it. */
 export type PresetStatus = "published" | "hidden";
 
 /** The walls of the room a preset was saved in, or of the room Step 1 asks about. Wall B belongs to an `L` and a `U`,
@@ -44,6 +44,8 @@ export interface StoredPreset {
   readonly heightMm: number;
   readonly typedName?: string;
   readonly thumbnailType: PresetThumbnailType;
+  /** `content_revision`, from 1: one more each time the preset's content is replaced. It versions the image address. */
+  readonly contentRevision: number;
   readonly design: Design;
 }
 
@@ -75,16 +77,19 @@ export type PresetImageLookup =
   | { readonly kind: "none" };
 
 /**
- * The owner's saved kitchens, in the `presets` table (migration `0011`). Insert-only and read-only by construction:
- * the application role holds `SELECT` there and `INSERT` on the named columns only, so nothing here updates, hides or deletes, and the owner
- * hides a preset by hand (the runbook). Every read answers for a `published` row only.
+ * The owner's saved kitchens, in the `presets` table (migration `0011`). This public port only inserts and reads:
+ * nothing here updates, hides, orders or deletes. From `0031` and its owner-run grant the application role also
+ * holds `UPDATE (status, sort_position)`, for the staff presets store (M13, ADR 0186) alone; "the owner hides a preset
+ * by hand" is superseded. Every read answers for a `published` row only, in `PRESET_ORDER_SQL`'s order.
  */
 export interface PresetRepository {
-  /** Rejects with a refusal before any statement for a preset the table would refuse, and with
-   *  `PresetRepositoryError` when the database gives no trustworthy answer. Answers the new preset's id. */
+  /** Rejects with a refusal before any statement for a preset the table would refuse, with `PresetLibraryFullError`
+   *  (and nothing written) when the library already holds `PRESET_LIBRARY_BOUND` live presets, and with
+   *  `PresetRepositoryError` when the database gives no trustworthy answer. Answers the new preset's id. A retried save
+   *  whose first attempt landed answers its id even if that row filled the library. */
   record(preset: PresetToRecord): Promise<{ readonly id: string }>;
-  /** Newest first, at most `limit` rows before any unreadable one is dropped. Rejects with a refusal for a
-   *  neighbourhood whose walls do not fit its shape. */
+  /** In `PRESET_ORDER_SQL`'s order (placed presets by position, then newest first), at most `limit` rows before any
+   *  unreadable one is dropped. Rejects with a refusal for a neighbourhood whose walls do not fit its shape. */
   listPublishedNear(neighbourhood: PresetNeighbourhood): Promise<PresetListing>;
   /** A malformed id, and a row this build cannot read, match nothing. */
   loadPublished(id: string): Promise<PresetLookup>;
@@ -104,5 +109,17 @@ export class PresetRepositoryError extends Error {
     );
     this.name = "PresetRepositoryError";
     this.operation = operation;
+  }
+}
+
+/**
+ * The library holds as many live presets as it may (`PRESET_LIBRARY_BOUND`, ADR 0186 decision 10), so nothing was
+ * written. A class of its own, not a `PresetRepositoryError`: the database answered, truthfully, and a caller that
+ * treats every `PresetRepositoryError` as an unavailable store must never meet this one.
+ */
+export class PresetLibraryFullError extends Error {
+  constructor() {
+    super("The preset library is full: no preset was recorded.");
+    this.name = "PresetLibraryFullError";
   }
 }

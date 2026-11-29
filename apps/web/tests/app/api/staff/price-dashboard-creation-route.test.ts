@@ -11,7 +11,6 @@ import {
 
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
 import type * as CreatedIdsModule from "@/lib/server/price-dashboard/created-ids";
-import { STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -94,7 +93,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const THE_DRAFT_BUCKET = STAFF_PRICE_DRAFT_BY_ACCOUNT_POLICY.name;
 const CLASS_WORDS = { name: "GTV Economic", description: "Mecanisme simple" };
 const LINKED_BUILD_ID = "base-3drawer";
 const ACCESSORY_VALUE = {
@@ -141,9 +139,9 @@ function auditRows() {
   return prices.ledger.heldEvents();
 }
 
-function budgetOfDraft(): number {
-  return limiterLedger.counted.filter((name) => name === THE_DRAFT_BUCKET)
-    .length;
+/** How many counts the limiter was asked for: a draft write has no bucket (owner ruling T-1), so it asks none. */
+function countsAsked(): number {
+  return limiterLedger.counted.length;
 }
 
 async function plant(changes: readonly unknown[]): Promise<void> {
@@ -192,7 +190,7 @@ describe("the guards of a creation route", () => {
     const rowsBefore = auditRows().length;
     expect(priceStoreAsks.count).toBe(0);
     expect(created.mintCreatedId).not.toHaveBeenCalled();
-    expect(budgetOfDraft()).toBe(0);
+    expect(countsAsked()).toBe(0);
     expect(await storedChanges()).toEqual([]);
     expect(auditRows()).toHaveLength(rowsBefore);
     return answer;
@@ -295,40 +293,21 @@ describe("the check order of a creation", () => {
       const answer = await createHardwareClassInDraft({ cookie, json: text });
 
       expect(answer.status).toBe(400);
-      expect(budgetOfDraft()).toBe(0);
+      expect(countsAsked()).toBe(0);
       expect(priceStoreAsks.count).toBe(0);
       expect(created.mintCreatedId).not.toHaveBeenCalled();
       expect(auditRows()).toHaveLength(rowsBefore);
     },
   );
 
-  it("spends the draft's shared bucket, once, for a creation that is made", async () => {
+  it("counts nothing for a creation that is made: the draft has no bucket", async () => {
     limiterLedger.counted.length = 0;
 
     const answer = await createClass();
 
     expect(answer.status).toBe(200);
-    expect(budgetOfDraft()).toBe(1);
+    expect(countsAsked()).toBe(0);
   });
-
-  it.each([
-    ["class", createClass],
-    ["accessory", createAccessory],
-  ])(
-    "refuses a %s with 429 when the bucket is spent, before a store is read or an id is minted",
-    async (_, create) => {
-      limiterLedger.refusing.set(THE_DRAFT_BUCKET, 5);
-      const revision = await currentDraftRevision();
-      priceStoreAsks.count = 0;
-
-      const answer = await create({ expectedDraftRevision: revision });
-
-      expect(answer.status).toBe(429);
-      expect(priceStoreAsks.count).toBe(0);
-      expect(created.mintCreatedId).not.toHaveBeenCalled();
-      expect(await storedChanges()).toEqual([]);
-    },
-  );
 
   it("refuses a request for a draft that has moved with 409 changed-meanwhile before an id is minted", async () => {
     const answer = await createClass({ expectedDraftRevision: "9999" });
@@ -501,7 +480,7 @@ describe("a created hardware class", () => {
       });
 
       expect(answer.status).toBe(400);
-      expect(budgetOfDraft()).toBe(0);
+      expect(countsAsked()).toBe(0);
       expect(created.mintCreatedId).not.toHaveBeenCalled();
     },
   );
@@ -626,7 +605,7 @@ describe("a created accessory", () => {
     });
 
     expect(answer.status).toBe(400);
-    expect(budgetOfDraft()).toBe(0);
+    expect(countsAsked()).toBe(0);
     expect(created.mintCreatedId).not.toHaveBeenCalled();
   });
 });

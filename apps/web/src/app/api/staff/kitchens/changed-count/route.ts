@@ -21,10 +21,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
   return answerUnavailableOnFailure(STAFF_CHANGED_COUNT_EVENT, () =>
-    readChangedCountForStaff({
-      cookies: request.cookies,
-      headers: request.headers,
-    }),
+    readChangedCountForStaff({ request }),
   );
 }
 

@@ -139,6 +139,14 @@
  *
  * **One removed, none moved, by M10 wave T2** — `content.static.globalSettings.depthNote`, the sentence that said depth
  * does not change the price, retired once `globalSettings.depthNotePriced` replaced it on the settings sheet.
+ *
+ * **Grown by 1, none moved, by M13 wave W6c** — `presetSave.refusal.libraryFull`, the sentence for a full preset library. Its
+ * Romanian is an agent's draft owed owner approval at the M13 close. The hash was read off the failing manifest
+ * assertion's diff. **No existing hash moved.**
+ *
+ * **Grown by 1, none moved, by M13 wave W8b** — `presetSave.refusal.materialNotOffered`, the sentence for a customer's
+ * kitchen whose material is no longer offered. Its Romanian is an agent's draft owed owner approval at the M13 close. The
+ * hash was read off the failing manifest assertion's diff. **No existing hash moved.**
  */
 export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
   "catalog.base-3drawer.300":
@@ -931,6 +939,10 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "299a21b35f31cc9f6b412e049fdd2fafb8c2eed6708ea927a5ecedbe7ac1fca4",
   "content.static.presetSave.refusal.imageRefused":
     "d7d52816120e5f8e658215d9b7c7feceedeac09841f5cd750178d507ec362893",
+  "content.static.presetSave.refusal.libraryFull":
+    "7a99912e8715930018b1cb984ca6b90adceed73bce8188c0fe17826a85ccf3bf",
+  "content.static.presetSave.refusal.materialNotOffered":
+    "91b2a140294b76058390bbf07161393c86c612465c408c24cb467d32e89ee4c8",
   "content.static.presetSave.refusal.missingHob":
     "44237fcbdfb801f4a8c20dd07324170972260c702bded3b0aa90a8cf68a2a04a",
   "content.static.presetSave.refusal.missingSink":

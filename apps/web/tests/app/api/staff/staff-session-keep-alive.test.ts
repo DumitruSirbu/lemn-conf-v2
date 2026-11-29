@@ -187,23 +187,6 @@ describe.each(ROUTES)("$title", (route) => {
     expect(touches()).toBe(1);
   });
 
-  it("marks the session seen when its bucket refuses the request", async () => {
-    const { session } = await signedInOperator();
-    const id = route.plantKitchenId();
-    for (const name of [
-      "staff-kitchens-list-by-account-per-60-utc-minutes",
-      "staff-kitchen-open-by-account-per-60-utc-minutes",
-      "staff-note-by-account-per-60-utc-minutes",
-    ]) {
-      limiterLedger.refusing.set(name, 1);
-    }
-
-    const answer = await route.ask(id, { cookie: session.cookie });
-
-    expect(answer.status).toBe(429);
-    expect(touches()).toBe(1);
-  });
-
   it("marks no session seen for a request refused before admission", async () => {
     const client = await signedInAs({ role: "client" });
     const id = route.plantKitchenId();
@@ -240,9 +223,27 @@ describe.each(ROUTES)("$title", (route) => {
   });
 });
 
-describe("the reads", () => {
-  it("mark no session seen when the network's read limit refuses, which is asked before the session", async () => {
+describe.each([LIST_ROUTE, ONE_ROUTE])("$title", (route) => {
+  it("marks the session seen when its bucket refuses the request", async () => {
     const { session } = await signedInOperator();
+    const id = route.plantKitchenId();
+    for (const name of [
+      "staff-kitchens-list-by-account-per-60-utc-minutes",
+      "staff-kitchen-open-by-account-per-60-utc-minutes",
+    ]) {
+      limiterLedger.refusing.set(name, 1);
+    }
+
+    const answer = await route.ask(id, { cookie: session.cookie });
+
+    expect(answer.status).toBe(429);
+    expect(touches()).toBe(1);
+  });
+});
+
+describe("the reads", () => {
+  it("mark no session seen when the network's read limit refuses a caller who is not exempt, which is asked before the session", async () => {
+    const { session } = await signedInAs({ role: "client" });
     limiterLedger.refusing.set(READ_POLICY_NAME, 1);
 
     const answers = [

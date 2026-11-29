@@ -89,10 +89,10 @@ const DEFAULTS_WRITE: StaffWrite<KitchenDefaultsSaveRequestWire> = {
  * Saves the new-kitchen defaults for every customer's next new kitchen, against the defaults revision and the
  * availability head the page read (ADR 0178, A-9). It is outside the draft and needs no publish.
  *
- * The pipeline is the draft writes': the session and `price.edit`, the body's members, the draft's own account bucket
- * (shared, and failing closed), and only then the stores. The availability head is read first, then the book, then the
- * saved defaults. The save, the head's move and its audit row commit in one transaction or not at all. A save that
- * changes nothing writes nothing and is answered with both revisions as they are, whatever revisions it names.
+ * The pipeline is the draft writes': the session and `price.edit`, the body's members, and only then the stores; it
+ * counts nothing. The availability head is read first, then the book, then the saved defaults. The save, the head's
+ * move and its audit row commit in one transaction or not at all. A save that changes nothing writes nothing and is
+ * answered with both revisions as they are, whatever revisions it names.
  */
 export function saveKitchenDefaultsAsStaff(
   request: DashboardWriteRequest,

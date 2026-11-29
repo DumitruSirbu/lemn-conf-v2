@@ -345,6 +345,7 @@ describe("FetchConfigurationRepository", () => {
       canWrite: true,
       // M8C P4: the load now carries the preset control's server answer; this route body names none, so it reads false.
       canAuthorPresets: false,
+      presetToUpdate: null,
     });
     // One request, not two: the credential answer rides the read it was already going to make.
     expect(requests).toHaveLength(1);

@@ -59,6 +59,7 @@ describe("HydrateAndConfigure first frame", () => {
         design: loaded,
         designId: "created-design" as DesignId,
         revision: "2",
+        presetUpdateCandidate: false,
       }),
     );
 
