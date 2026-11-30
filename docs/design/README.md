@@ -142,3 +142,7 @@ It is not verbatim: `buildKitchen()`'s wall seating was corrected in step with t
 bodies were found sitting 10–20 mm proud of the wall plane. See
 `docs/decisions/0005-m2-row19-m1-wall-gap-finding.md`. Treat it as a fidelity anchor that moves
 only alongside a matching, documented change to the port.
+
+## Traduceri, revision 3 (2026-11-30)
+
+`mockups/Traduceri.dc.html` is the **lean revision 3** the owner approved: one list page (Texte) with both languages editable, a side panel for plural and e-mail texts, a publish dialog, a versions dialog and a 403 page. It **replaces** the Lot 3 sketch (S7A-S7F) and the revision-2 export; `mockups/ContBlocks2.dc.html` was replaced by the project export that carries its new blocks. Prompt: `claude-design-prompt-translations-v3-lean.md`. Plan: `docs/milestones/M14-translations-management.md`.
