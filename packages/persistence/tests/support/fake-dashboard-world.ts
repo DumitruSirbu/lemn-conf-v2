@@ -41,6 +41,8 @@ const WIDEST_BIGINT = 9223372036854775807n;
 export interface FakeDashboardWorld
   extends DashboardStaffWorld,
     SavedDesignsWorld {
+  /** The session table every fake's actor is read from, for a fake (M14's) that keeps its own audit log. */
+  readonly sessions: FakeSessionStore;
   readonly ledger: FakeDashboardAuditLedger;
   readonly priceBook: FakePriceBookStore;
   readonly availability: FakeCatalogueAvailabilityStore;
@@ -115,6 +117,7 @@ export function newFakeDashboardWorld(): FakeDashboardWorld {
   }
 
   return {
+    sessions,
     ledger,
     priceBook,
     availability,

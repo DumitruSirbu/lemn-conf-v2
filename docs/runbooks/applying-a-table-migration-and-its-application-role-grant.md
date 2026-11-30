@@ -1912,6 +1912,217 @@ id (after a hard delete, say) is joined again by its earlier working copies, whi
 migration. No grant is needed there. The privilege test needs the application role, which the test database does not hold, so
 its passing arms for this table run only where steps 5 to 7 are run.
 
+## For `0034_create_translation_versions.sql` and `0035_create_translation_draft.sql` (M14 wave W2, added 2026-11-30)
+
+The steps at the top stand; the tables are `translation_versions` (migration **34**) and `translation_draft` (migration
+**35**), applied in that order. They hold the translations the administrator publishes from the panel: every published
+version, append-only, with the newest live, and the one draft of pending changes. The decision and its reasons: [ADR 0188](../decisions/0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+(D2, R4, and the security read of 2026-11-30) and the plan, `docs/milestones/M14-translations-management.md`, section 8 wave
+W2. This section was written by the W2 developer **and has not been executed anywhere** [src: written from the two migrations
+and the privilege test; nothing was run against a database]. **Order of environments: the test database, then preview, then
+production**, every step on one database before the next. Applying any of it, to any database, is asked of the owner first.
+
+**The order against the code matters, and W2 itself is the first code that reads both tables.** The loader (W3) and the
+panel's server (W4) come later, but the nightly price-dashboard export (03:45, a Vercel cron, which runs on the production
+deployment) reads `translation_draft`, `translation_versions` and the audit log from W2 on. Against a database without the
+tables **or without their `SELECT` grants** that read throws, and the whole export answers `export-failed` (HTTP 503): the
+price-book versions, the availability log and the defaults then stop being backed up as well, not only these two tables.
+That is kept on purpose (a backup that skips a table without saying so is the failure to avoid), so the migrations and the
+grants are a **prerequisite of merging W2**, not of W3. The order is: the migrations, then the grants, then the privilege proof
+as `app_designs`, then the deploy of any code that contains W2. A push of a branch is a preview deploy and a merge to `main`
+is a production deploy [inference: the Vercel project settings were not checked], so the migrations and the grants are owed on
+**preview before any push** and on **production before the merge**. **Do not use `.github/workflows/deploy.yml` for this rollout**: it migrates and
+deploys in one run and has no grant step. **The grants are owner-run runbook statements and never executable lines of a
+migration file**: the unattended screen refuses a `GRANT`, and neither file carries one.
+
+- **The shared test database first.** The owner approves, then runs `migrate` for the test database, and issues the four grants
+  of step 4 there. The store's live contract suite (`neon-translation-store.live.test.ts`) **never migrates**: a database
+  without `0034` and `0035` fails its `beforeAll` and says so. It runs over the test database's owner credential, so it proves
+  what the statements do with rows and **nothing about grants**. (Other live suites apply every migration to the test database
+  on their next run, as the note under `0033` says; ask before anyone runs a live suite against it.)
+- **Step 1:** `pnpm --filter @lemnaria/persistence run migrate <environment>`, then
+  `pnpm --filter @lemnaria/persistence run migrate:status <environment>`. The ledger reads **34** after the first file and
+  **35** after the second (1 to 33 before). For preview, pass `PREVIEW_OWNER_DATABASE_URL` as `MIGRATION_DATABASE_URL` for that
+  one invocation, with the label `preview`
+  ([environments-and-resources.md](../best-practices/environments-and-resources.md)). A second `migrate` changes nothing: both
+  files are `create table if not exists`, and each seed is `insert … on conflict do nothing`.
+- **Step 2, for `0034` and `0035`:** `create table if not exists` passes over a table of the same name, so confirm they are the
+  ones the files describe. Read-only, in the database console, with the migration credential:
+
+  ```sql
+  -- Expect 7 rows: id text NO, sequence_number bigint NO, texts jsonb NO, reviews jsonb NO, change_count integer NO,
+  -- published_at timestamp with time zone NO (default now()), published_by_account_id text YES.
+  select column_name, data_type, is_nullable, column_default
+  from information_schema.columns
+  where table_schema = 'public' and table_name = 'translation_versions'
+  order by ordinal_position;
+
+  -- Expect 6 rows: singleton boolean NO (default true), revision bigint NO, changes jsonb NO, base_sequence_number bigint YES,
+  -- updated_at timestamp with time zone NO (default now()), updated_by_account_id text YES.
+  select column_name, data_type, is_nullable, column_default
+  from information_schema.columns
+  where table_schema = 'public' and table_name = 'translation_draft'
+  order by ordinal_position;
+
+  -- Expect translation_versions: c = 10, p = 1, u = 1; translation_draft: c = 6, p = 1. No row of type 'f': neither has a
+  -- foreign key. (PostgreSQL 18 also lists NOT NULL as 'n'; the filter leaves it out.)
+  select conrelid::regclass as table_name, contype, count(*) as constraints
+  from pg_constraint
+  where conrelid in ('public.translation_versions'::regclass, 'public.translation_draft'::regclass)
+    and contype in ('c', 'p', 'u', 'f')
+  group by conrelid, contype order by conrelid::text, contype;
+
+  -- Expect exactly the ten checks translation_versions_change_count_is_a_count, _id_shape, _published_by_account_id_shape,
+  -- _publisher_is_set_after_version_1, _reviews_is_an_object, _reviews_size, _sequence_number_is_positive,
+  -- _sequence_number_upper_bound, _texts_is_an_object and _texts_size, plus the unique constraint
+  -- translation_versions_sequence_number_is_unique (every name starts with translation_versions).
+  select conname, contype from pg_constraint
+  where conrelid = 'public.translation_versions'::regclass and contype in ('c', 'u') order by conname;
+
+  -- Expect exactly ONE row each, the seeds. translation_versions: translationVersion001, 1, {}, {}, 0, null.
+  -- translation_draft: true, 0, {}, null, and a null updated_by_account_id.
+  select id, sequence_number, texts, reviews, change_count, published_by_account_id
+  from public.translation_versions order by sequence_number;
+  select singleton, revision, changes, base_sequence_number, updated_by_account_id from public.translation_draft;
+  ```
+
+  That is **7 + 6 columns, 12 + 7 constraints (the primary keys and the one unique constraint included) and two seed rows**. A
+  missing seed row means the migration did not finish: stop and report. Any other answer means stop and report.
+  [inference: the counts are derived from the two files by adding; no database was read.]
+- **Before step 4, on each database, read `pg_default_acl`** with the query in the `0009` section. Any row that would reach
+  `translation_versions` or `translation_draft` for `app_designs` or `PUBLIC` means stop and report, as in step 3.
+- **Before step 4, on each database: the pre-grant probes.** Read-only, with the migration credential. **Expect `held = false`
+  on every row before step 4**; a `true` there came through `PUBLIC`, a default privilege or a role membership, and is a
+  stop-and-report.
+
+  ```sql
+  select 'versions select' as probe, has_table_privilege('app_designs', 'public.translation_versions', 'SELECT') as held
+  union all select 'versions insert id', has_column_privilege('app_designs', 'public.translation_versions', 'id', 'INSERT')
+  union all select 'versions insert sequence_number', has_column_privilege('app_designs', 'public.translation_versions', 'sequence_number', 'INSERT')
+  union all select 'versions insert texts', has_column_privilege('app_designs', 'public.translation_versions', 'texts', 'INSERT')
+  union all select 'versions insert reviews', has_column_privilege('app_designs', 'public.translation_versions', 'reviews', 'INSERT')
+  union all select 'versions insert change_count', has_column_privilege('app_designs', 'public.translation_versions', 'change_count', 'INSERT')
+  union all select 'versions insert published_by_account_id', has_column_privilege('app_designs', 'public.translation_versions', 'published_by_account_id', 'INSERT')
+  union all select 'versions insert published_at', has_column_privilege('app_designs', 'public.translation_versions', 'published_at', 'INSERT')
+  union all select 'versions update texts', has_column_privilege('app_designs', 'public.translation_versions', 'texts', 'UPDATE')
+  union all select 'versions delete', has_table_privilege('app_designs', 'public.translation_versions', 'DELETE')
+  union all select 'versions truncate', has_table_privilege('app_designs', 'public.translation_versions', 'TRUNCATE')
+  union all select 'draft select', has_table_privilege('app_designs', 'public.translation_draft', 'SELECT')
+  union all select 'draft update revision', has_column_privilege('app_designs', 'public.translation_draft', 'revision', 'UPDATE')
+  union all select 'draft update changes', has_column_privilege('app_designs', 'public.translation_draft', 'changes', 'UPDATE')
+  union all select 'draft update base_sequence_number', has_column_privilege('app_designs', 'public.translation_draft', 'base_sequence_number', 'UPDATE')
+  union all select 'draft update updated_at', has_column_privilege('app_designs', 'public.translation_draft', 'updated_at', 'UPDATE')
+  union all select 'draft update updated_by_account_id', has_column_privilege('app_designs', 'public.translation_draft', 'updated_by_account_id', 'UPDATE')
+  union all select 'draft update singleton', has_column_privilege('app_designs', 'public.translation_draft', 'singleton', 'UPDATE')
+  union all select 'draft insert revision', has_column_privilege('app_designs', 'public.translation_draft', 'revision', 'INSERT')
+  union all select 'draft delete', has_table_privilege('app_designs', 'public.translation_draft', 'DELETE')
+  union all select 'draft truncate', has_table_privilege('app_designs', 'public.translation_draft', 'TRUNCATE');
+  ```
+
+  Run the same query again after step 4. Exactly the rows `versions select`, the six `versions insert` rows other than
+  `published_at`, `draft select` and the five `draft update` rows other than `singleton` then read true, and every other row
+  must still read false; any other `true` (above all `versions insert published_at`, `versions update texts`, `versions
+  delete`, `draft update singleton`, `draft insert revision` and `draft delete`) is a stop-and-report. Then run `0031`'s
+  column-level `PUBLIC` check with each table in place of `public.presets`: **expect no rows**, before and after step 4.
+- **Step 3:** with the tables present and the grants not yet issued, the privilege test's `public.translation_versions` and
+  `public.translation_draft` arms, and the arm that plans the translation store's statements, are **red**, not skipped:
+  `SELECT` is not held, so the first of them fails on the table's privileges. A skip, *"public.translation_versions does not
+  exist yet on this database"*, means the migration is not on the database reached.
+- **Step 4: issue exactly these four statements, the test database first, then preview, as the owner (migration) role of that
+  environment** (its connection value supplied for that one invocation and never printed or written into a file):
+
+  ```sql
+  GRANT SELECT ON TABLE public.translation_versions TO app_designs;
+  GRANT INSERT (id, sequence_number, texts, reviews, change_count, published_by_account_id) ON TABLE public.translation_versions TO app_designs;
+  GRANT SELECT ON TABLE public.translation_draft TO app_designs;
+  GRANT UPDATE (revision, changes, base_sequence_number, updated_at, updated_by_account_id) ON TABLE public.translation_draft TO app_designs;
+  ```
+
+  Never grant `INSERT (published_at)` (the table stamps it, so a leaked credential cannot back-date a version), `UPDATE` on
+  `translation_versions` (a published version is never edited), `DELETE` or `TRUNCATE` on either table, `INSERT` on
+  `translation_draft` (the one row is seeded by `0035`), `UPDATE (singleton)`, `REFERENCES`, `TRIGGER` or `ALL`. Do not add
+  `WITH GRANT OPTION`. Grant nothing to `PUBLIC` and nothing on `ALL TABLES IN SCHEMA`.
+- **Steps 5 to 7, as `app_designs`, on preview, before any push** [security note S7]. Run the privilege test file with
+  `DATABASE_URL` set to the preview application-role URL, for that one invocation. Use the command in the `0009` section. Quote
+  the run's own line `reached database "…" as role "…"` with the outcome. Production follows, before the merge, in the same
+  way. The shared test database runs only the store's contract suite. These tests must have **run and passed, not skipped**:
+  - *The first arm of the staff table loop*, for each of the two tables, named *the staff table public.translation_versions
+    effectively holds select, insert and update on exactly its named columns, nothing through PUBLIC and no grant option, once
+    it exists* (and the same for `public.translation_draft`): table-level `SELECT` and nothing else; every column readable;
+    column `INSERT` on exactly the six columns of the grant for the versions and none for the draft; column `UPDATE` on none
+    for the versions and on exactly the five columns for the draft; no `REFERENCES`; nothing with grant option; nothing through
+    `PUBLIC`.
+  - *Its second arm*, named *the staff table public.translation_versions can have the store's write planned, and cannot have a
+    delete, an insert or an update the grant leaves out planned, once it exists* (and the same for the draft). **Positive:**
+    `explain insert` of the six columns (versions) and `explain update` of the five (draft) are planned. **Negative controls**,
+    each refused with SQLSTATE **`42501`**: `explain delete` on both; `explain insert` of `published_at` (versions) and of
+    `revision` (draft); `explain update` of `texts` (versions) and of `singleton` (draft).
+  - *The store arm*, named *can have the translation store's statements planned, and the export's translation reads run, once
+    the tables exist*: it plans the store's own nine statements as the application role, so a grant a statement needs (the
+    columns above, the session and account columns the actor is read from, the audit row's columns) and the role lacks fails it,
+    and it runs the export's three read-only reads.
+- **Step 8:** `designs`, `price_book_versions` and `presets` are unchanged. On production, read them with
+  `has_table_privilege`, not by attempting a delete.
+
+**What `0034` does not bound, and what detects it.**
+- **A forged version.** The application credential holds `INSERT` on `translation_versions`, so whoever holds it can insert a
+  newest version, and its texts go live with **no** `translation-published` audit row (the audit row is written by the
+  application's own publish and not by the table). **The cross-check:** every version **after the first** has a
+  `translation-published` row in `staff_audit_events` whose `sequenceNumber` is its own and whose `changeCount` equals the
+  version's `change_count`; version 1 (seeded, no publisher) is exempt. The nightly export (03:45, the price-dashboard job) runs
+  it and reports `TRANSLATION_AUDIT_MISMATCH` apart from the export (see `design-db-restore.md`). By hand, with the migration
+  credential; **expect no rows**:
+
+  ```sql
+  select v.sequence_number, v.id, v.change_count, v.published_by_account_id, v.published_at
+  from public.translation_versions v
+  where v.sequence_number > 1
+    and not exists (
+      select 1 from public.staff_audit_events e
+      where e.action = 'translation-published'
+        and e.detail ->> 'sequenceNumber' = v.sequence_number::text
+        and e.detail ->> 'changeCount' = v.change_count::text
+    )
+  order by v.sequence_number;
+  ```
+
+- **The owner's recovery path** [security note S4], when a row appears there that nobody published, or the live texts must be
+  taken back at once. With the owner credential, one step after the other, never skipping the first:
+  1. **End every staff session**, so no stolen session can publish again meanwhile: `update account_sessions s set revoked_at =
+     now() from accounts a where a.id = s.account_id and a.role in ('administrator', 'operator') and s.revoked_at is null;`,
+     then read it back with the same predicate on `select count(*)`. Do not delete rows: ending the session is the operation.
+  2. **Append a version that puts the right texts live**, with a stated publisher (the owner's own account id): an **empty**
+     version puts the files live (`'{}'` and `'{}'`), a **known-good** one copies `texts` and `reviews` from an earlier
+     version you have read. The new `sequence_number` is the newest plus one, and the version is the newest, so it is what
+     customers read from the next request on:
+
+     ```sql
+     insert into public.translation_versions (id, sequence_number, texts, reviews, change_count, published_by_account_id)
+     select '<21 characters of A-Za-z0-9_->', max(sequence_number) + 1, '{}'::jsonb, '{}'::jsonb, 0, '<the owner''s account id>'
+     from public.translation_versions;
+     ```
+
+  3. **Record the gap this leaves.** The version you appended has no audit row either, so the cross-check will name it, and
+     that is expected: write its sequence number, the date and the reason in the incident record, and treat a mismatch on
+     **that** number as known. A mismatch on any other number is a new finding.
+  4. **A forged row at the bound.** A row at sequence number 1000000 (the table's upper bound, security note N4) blocks every
+     later append, because the next number would be above it. The application role has no `DELETE`, so only the owner
+     credential can remove that one row, after the owner has read it and copied it into the incident record:
+     `delete from public.translation_versions where sequence_number = 1000000 and id = '<the id you read>';`. Never delete any
+     other row, and never version 1.
+- **The seeded version 1 has no publisher and no audit row**, by design (`0034`'s check allows a null publisher at sequence 1
+  alone). Restoring it puts every text and every reference back to the files.
+- **Rows accumulate.** Every publish and every restore-then-publish stores one complete version (at most 4 MiB of `texts` and
+  4 MiB of `reviews`); the publish bucket (10 an hour) bounds it, and the application role cannot delete. Retention is a later
+  owner call.
+
+**The nightly price-dashboard export carries both tables** (see `design-db-restore.md`), so a restore drill on a throwaway
+target can bring them back with the sequence numbers intact.
+
+**The test database.** The store's live contract suite runs there once the owner has applied both files and issued the grants.
+Each publish it makes leaves a version no test can remove; the suite ends by appending an **empty** version so the files are
+what a later reader renders, and by emptying the draft through the store's own write. Version 1 is never touched.
+
 ## Granting DELETE on presets (M13 W6a; no migration)
 
 The steps at the top stand, except that **there is no migration**: steps 1 and 2 do not apply. The table is `presets`

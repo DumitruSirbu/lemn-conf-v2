@@ -370,6 +370,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "the price book contract asserts over global singletons (the draft, the newest version and the availability head, which every publish moves), and each publish leaves a version no test can remove: versions are append-only, so no other run may read the newest one meanwhile (M10 wave S2, plan S2 recorded choice a)",
   },
+  "neon-translation-store.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "the translation contract asserts over global singletons (the draft and the newest version, which every publish moves), and each publish leaves a version no test can remove: versions are append-only and the application role has no DELETE, so no other run may read the newest one meanwhile (M14 wave W2)",
+  },
   "qa-m10-s2c-guard.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",

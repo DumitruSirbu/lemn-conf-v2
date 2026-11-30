@@ -20,6 +20,9 @@ export type {
   PriceBookVersionBackupRow,
   PriceBookVersionPageQuery,
   PriceDashboardRowSource,
+  TranslationDraftBackupRow,
+  TranslationVersionBackupRow,
+  TranslationVersionPageQuery,
 } from "./price-dashboard-row-source.js";
 export { FakeConfigurationRepository } from "./fake-configuration-repository.js";
 export { FakeDesignClaimRepository } from "./fake-design-claim-repository.js";
@@ -591,6 +594,45 @@ export { usageProbesFor } from "./item-usage-probes.js";
 export type { ItemUsageBasis } from "./item-usage-probes.js";
 export { appendPriceVersionForTests } from "./append-price-version-for-tests.js";
 export type { AppendedPriceVersion } from "./append-price-version-for-tests.js";
+// M14's translation store (migrations 0034 and 0035): the port, the fake, the Neon store and the test-only appender.
+export {
+  MAX_TRANSLATION_DOCUMENT_BYTES,
+  MAX_TRANSLATION_SEQUENCE_NUMBER,
+  TRANSLATION_AUDIT_ACTIONS,
+  TRANSLATION_VERSION_ONE_ID,
+  TRANSLATION_VERSION_PAGE_SIZE,
+  TranslationStoreError,
+} from "./translation-store.js";
+export type {
+  NewestTranslationVersion,
+  PublishTranslationsRequest,
+  PublishTranslationsResult,
+  ReadTranslationReviewsResult,
+  ReadTranslationTextsResult,
+  ReadTranslationVersionResult,
+  RestoreTranslationsRequest,
+  RestoreTranslationsResult,
+  StoredTranslationVersion,
+  TranslationAuditRecord,
+  TranslationDraft,
+  TranslationStore,
+  TranslationStoreFailure,
+  TranslationStoreOperation,
+  TranslationVersionPage,
+  TranslationVersionPageRequest,
+  TranslationVersionSummary,
+  WriteTranslationDraftRequest,
+  WriteTranslationDraftResult,
+} from "./translation-store.js";
+export { FakeTranslationStore } from "./fake-translation-store.js";
+export type {
+  FakeTranslationStoreOptions,
+  HeldTranslationAuditEvent,
+  RecordedTranslationRead,
+} from "./fake-translation-store.js";
+export { NeonTranslationStore } from "./neon-translation-store.js";
+export { appendTranslationVersionForTests } from "./append-translation-version-for-tests.js";
+export type { AppendedTranslationVersion } from "./append-translation-version-for-tests.js";
 export { loadEnvLocal } from "./load-env.js";
 export {
   assertSafeTestDatabaseUrl,
