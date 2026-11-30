@@ -261,3 +261,11 @@ decision 7: the staff kitchen **detail** page shows the account profile's `addre
 set, with "Sună" / "Scrie" on the profile phone and e-mail. The address travels on the detail read only; the list read,
 its statements and its search do not read it (ADR 0185, security read S1). No request personal column is read (ADR 0153
 d1 unchanged).
+
+## Dated pointer, 2026-11-30: P-L3-3's audit of reads is departed from for the translation panel (ADR 0188 D12, R7; Proposed)
+
+Appended; nothing above is changed. [ADR 0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+(Proposed; it takes effect on acceptance) keeps P-L3-3's rule for writes (edits, publishes and restores are audited and
+fail closed) and departs from it for **reads**: viewing the translation panel writes no audit row, because it shows
+public copy, not customer data. The owner ruled this as O-9 on 2026-11-29 (relayed; M14 §10.1). See ADR 0188's sweep
+table, row ADR 0173 P-L3-3.

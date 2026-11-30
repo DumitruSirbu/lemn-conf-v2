@@ -64,3 +64,10 @@ O-L3-1 (c) is changed in two ways, both in [ADR 0185](0185-the-staff-kitchen-pag
 **Q7-1** removes the request reference from the staff kitchen page (built W6a, `b77142ee`); **Q7-3** keeps the profile contact
 and extends it with "Sună" (`tel:`) and "Scrie" (`mailto:`) links and the profile's address on the detail page (d2, d7; built
 W6d `c1083ef3` and W6f `b48d4684`). No request personal column is read (ADR 0153 d1 is kept).
+
+## Dated pointer, 2026-11-30: O-L3-3 is discharged by ADR 0188 once it is Accepted (see its sweep table)
+
+Appended; nothing above is changed. O-L3-3 deferred S7 Traduceri until a record answers ADR 0095 decision 2 at run
+time. [ADR 0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+is that record. It is **Proposed** as of this note; the deferral stands until it is Accepted, after which the
+"Traduceri" nav item is shown to `translation.edit` holders.

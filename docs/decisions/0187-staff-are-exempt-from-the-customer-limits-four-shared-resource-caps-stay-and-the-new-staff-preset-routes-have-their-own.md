@@ -260,3 +260,10 @@ member's own work on rows that are already audited. None guards a quota that cus
 | ADR 0178 | Seen, price read and price draft deleted. Item usage kept. The changed-count's network-block read is skipped for exempt sessions, not deleted [rev N1] |
 | ADR 0019 decision 5 (Accepted) | Its surviving rows apply to non-exempt requests, except the contact form, which applies to everyone |
 | ADR 0157 | Unchanged (the contact form keeps its limits for everyone) |
+
+## Dated pointer, 2026-11-30: d5 is applied to the translation routes by ADR 0188 (D12, R7; Proposed)
+
+Appended; nothing above is changed. [ADR 0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+(Proposed; it takes effect on acceptance) applies d5's pattern, per-account buckets that fail closed against a stolen
+session, to the new translation routes. The figures the owner ruled as O-10 are: read 300/h, draft 300/h, publish
+10/h, restore 10/h, preview 120/h (ADR 0188 R7; M14 §10.1).

@@ -20,7 +20,9 @@ holds it.
 - **Design:** `docs/design/mockups/Traduceri.dc.html`, the lean revision 3 (committed `762b7aab`), and what it was
   asked for: `docs/design/claude-design-prompt-translations-v3-lean.md`. It supersedes
   `docs/design/claude-design-brief-translations.md` (T1–T6) and the revision-2 prompt.
-- **Source:** cited at `762b7aab`. Nothing under `apps/` or `packages/` changed since `65a27f58`, where revision 1
+- **Source:** cited at `762b7aab`.
+- **Security read (W0 item 4), 2026-11-30:** findings B1–B3 (blocking W1), S1–S9 and notes N1–N7, N9 are written into
+  the waves below, each tagged `[sec B1]` etc. ADR 0188, *Revision, 2026-11-30 (security read)*, records them. Nothing under `apps/` or `packages/` changed since `65a27f58`, where revision 1
   read it [run: `git diff --stat 65a27f58 762b7aab -- apps packages` is empty], so revision 1's `[src]` line numbers
   still hold.
 
@@ -222,8 +224,8 @@ All 3,476 leaf texts total 226,338 bytes as JSON strings [run, 2026-11-30]. Both
 | --- | --- | --- |
 | 1 | The files are the baseline. The database holds only what the panel changed: texts and review references. | D1, R2, R3 |
 | 2 | `0034` `translation_versions`: append-only; the newest `sequence_number` is live; each row holds the **complete** `texts` and `reviews`; **version 1 is seeded by the migration, empty**. `0035` `translation_draft`: a seeded singleton with compare-and-set and one server-side retry. | D2, R4 |
-| 3 | `loadEffectiveMessages(locale)`: per request, read the newest version id (250 ms deadline); on a per-process memo miss, read that version's `texts` only; merge; pseudo-locale after; fall back to the files on any failure; `connection()`; file-only mode for tests, ignored on Vercel deployments. | D3 |
-| 4 | Admission compares a text with the **same locale's deployed text** shape. Nothing is escaped silently. | D4 |
+| 3 | `loadEffectiveMessages(locale)`: per request, read the newest version id (250 ms deadline); on a per-process memo miss, read that version's `texts` only (an in-flight promise shared per version id, its own deadline, a back-off after failure); merge over the **deployed** keys; pseudo-locale after; fall back to the files on any failure with a closed cause code; `connection()`; file-only mode for tests, ignored on Vercel deployments. | D3; S3, B2 |
+| 4 | Admission compares a text's **whole ICU tree** with the same locale's deployed text, accepts only deployed keys and declared locales, and refuses control, line-separator and bidi characters, blank runs and new URL or e-mail tokens. Nothing is escaped silently. | D4; B1–B3, S5 |
 | 5 | Each text entry stores the text and the **base text it was written against** (the file text, or a Catalog row's authored Romanian). Against the running deploy it **applies** (base equals the file), is **inert** (its text equals the file), or is **stale** (anything else: renders the file, „De revizuit"). | R2 |
 | 6 | Status is derived, never stored: none, Nepublicat, De revizuit, Lipsă. | R1, R3 |
 | 7 | „Publică" inserts the next version, empties the draft and writes one audit row, in one transaction. Restore fills the draft; it never publishes. | R5 |
@@ -406,13 +408,13 @@ Order: **W0 → W1 → W2 → W3 → W4 → W5 → W6 → C**. Dependencies are 
 the runbook `0031`–`0033` sections; ADR 0187 d3–d5; `dashboard-audit-action.ts:20-60, 229`;
 `migration-safety.ts:32-39`.
 
-### W1 — The pure rules, and the copy lock retired (gates only; 6 production files + 2 manifests, stated)
+### W1 — The pure rules, and the copy lock retired (gates only; 7 production files, one import in `mail-sender.ts`, + 2 manifests, stated)
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
 | 1 | Move the signature reader to production; the parity and pseudo-locale tests import it from there; promote `@formatjs/icu-messageformat-parser` to `dependencies` (pinned 3.5.17) | `src/translations/icu-shape.ts` (from `tests/support/icu-signature.ts`), `apps/web/package.json`, `pnpm-lock.yaml` | ADR 0188 D4; ADR 0095 Amendment D; `catalogue-parity.test.ts` |
-| 2 | `admitText({locale, key, text, baseText})` → admitted, or refused with a code: `unparseable`, `shape-differs`, `syntax-typed`, `too-long` (2,000), `not-nfc`, `control-character`. A Catalog row's text is admitted **raw** (no ICU parse; length, NFC, control characters only). | `src/translations/text-admission.ts` | D4; R6 |
-| 3 | `mergeTexts(files, texts, locale)` → `{messages, stateByKey}`, per §4 rule 1 | `src/translations/text-overlay.ts` | R2; §4 |
+| 2 | `admitText({locale, key, text, baseText})` → admitted, or refused with a code: `unknown-key`, `unknown-locale`, `unparseable`, `shape-differs`, `syntax-typed`, `empty`, `too-long` (2,000), `not-nfc`, `control-character`, `new-link-or-address`. **[sec B1]** `shape-differs` compares the **whole same-locale tree** except literal words: every arm (Russian `many` included), the exact plural category list, `=n` branches, `pluralType` and `offset`, number/date/time style and skeleton **verbatim**, tag names and nesting, `#` count per arm. The parity gate's cross-locale projection stays a **separate named function** in `icu-shape.ts`. **[sec B2]** The key must be in the precomputed set of deployed leaf paths (or a created-row key of N3's grammar, W6) and the locale in `routing.locales`; lookups by `Object.hasOwn`. **[sec B3]** `control-character` covers `\p{Cc}`, `\p{Zl}`, `\p{Zp}` and the bidi set U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069: `LINE_BREAKING_CHARACTER` moves from the server-only `mail-sender.ts:66` to a client-safe module, which `mail-sender.ts` then imports and re-exports, so its other importers (`lead-notification.ts`, `staff-change-digest.ts`) do not change (one source); `empty` is a literal run blank after trimming where the deployed run is not. **[sec S5]** `new-link-or-address`: a URL-like or e-mail-like token absent from the deployed text. **[sec N2]** It parses with the runtime's parser options. A Catalog row's text is admitted **raw** (no ICU parse; length, NFC, characters, links). | `src/translations/text-admission.ts`, `src/translations/text-characters.ts` (new), `src/lib/server/mail/mail-sender.ts` (one import) | D4; R6; ADR 0188 B1–B3, S5, N2 |
+| 3 | `mergeTexts(files, texts, locale)` → `{messages, stateByKey}`, per §4 rule 1. **[sec B2]** It iterates the **deployed** keys, never the stored ones; stored documents are read into null-prototype objects or `Map`s; „applies" also requires `typeof F === "string"`. | `src/translations/text-overlay.ts` | R2; §4; ADR 0188 B2 |
 | 4 | `deriveRowStatus(...)` and `applyReviewRule(before, change)` per §4 rules 2–11 | `src/translations/text-status.ts` | R1, R3; §4 |
 | 5 | `editor-fields.ts` (ICU ⇄ editor fields: chips for arguments, `#` and tags; one field per plural category of the **target** locale; one per select branch) and `catalogue-groups.ts` (each of the 61 namespaces → one of the design's eight groups; the nine account-e-mail families of §2.7) | `src/translations/editor-fields.ts`, `catalogue-groups.ts` | D4; §2.6, §2.7; the mockup's „Grup" list |
 | 6 | Retire the copy lock: delete the lock and its test; drop the golden-output precondition; make `request.test.ts` unconditional; the 10 readers read `ro.json` by key (or assert the descriptor); repoint the 4 comments | §2.3's 17 files and the lock | ADR 0188 D9; ADR 0095 d2 layers 2–3 |
@@ -420,13 +422,21 @@ the runbook `0031`–`0033` sections; ADR 0187 d3–d5; `dashboard-audit-action.
 **Gates (the implementer runs and quotes; the coordinator re-runs):**
 - `pnpm --filter web typecheck`, `pnpm lint`;
 - the new unit and **`fast-check` property** tests of items 2–5;
+- **[sec N2]** a gate that the direct `@formatjs/icu-messageformat-parser` version equals the one the runtime's
+  `intl-messageformat` resolves, and a differential test: every admitted fixture formats through `createTranslator`
+  with `onError: throw`;
+- **[sec N7]** a static gate that every deployed key fits `AUDIT_DETAIL_ID_SHAPE` (W6 extends it to created-row keys);
 - `tests/i18n/**` (parity, golden output, declaration, request, pseudo-locale) and the 6 non-e2e rewritten tests. The
   e2e specs among the 10 run in C, after W3's file-only mode.
 
 **Acceptance (W1's focused tests must prove these):**
 - **A1-1 Identity.** All 3,476 leaves: `admitText` with `text = baseText` is admitted (swept, not sampled).
 - **A1-2 Chips locked.** For each structured leaf, removing, duplicating or renaming an argument, `#`, tag or branch
-  gives `shape-differs`.
+  gives `shape-differs`. **[sec B1]** So do, each as its own mutation family: any of those mutations **inside a Russian
+  `many` arm**; adding or removing a plural category; adding, removing or renumbering an `=n` branch; changing
+  `pluralType` or `offset`; changing a number, date or time style or skeleton by one character; swapping two tags'
+  nesting; moving a `#` from one arm to another. **Must not:** admission call the parity gate's cross-locale
+  function (a spy, or a static import check).
 - **A1-3 Words free.** Replacing a literal run with letters, digits, spaces, Romanian and Russian letters, „ ” « » and
   a lone `'` not next to a syntax character is admitted.
 - **A1-4 Typed syntax refused, never escaped.** `{`, `}`, `<`, `>`, `''`, `'{`, or `#` inside a plural arm gives
@@ -434,7 +444,11 @@ the runbook `0031`–`0033` sections; ADR 0187 d3–d5; `dashboard-audit-action.
 - **A1-5 Own categories.** A Russian plural with one/few/many/other is admitted; with Romanian's three, refused; and
   the reverse. Each of the 18 listed divergences admits its own text and is refused against the other locale's.
 - **A1-6 States.** A removed key and a changed base are stale (`messages` byte-equal to the files there); `text = F`
-  is inert; `base = F` applies. Merge is pure and idempotent.
+  is inert; `base = F` applies. Merge is pure and idempotent. **[sec B2] Property:** stored documents carrying the keys
+  `__proto__`, `constructor`, `prototype`, `toString`, `a..b` and `""` (at the top level, under a locale and nested)
+  give `messages` byte-equal to the files, change no prototype (`({}).polluted` stays `undefined`) and throw nothing;
+  `admitText` refuses each of them with `unknown-key`, and an undeclared locale with `unknown-locale`. A deployed
+  value that is not a string never „applies".
 - **A1-7 Status rules.** A table test per §4 rule; properties for rules 5(a)–(g), 9 and 10. **Property:** a change to
   key *K* changes no other key's badges.
 - **A1-8 Editor round-trip.** For all 3,476 leaves, the fields of a leaf, unchanged, serialise to exactly that leaf.
@@ -444,37 +458,58 @@ the runbook `0031`–`0033` sections; ADR 0187 d3–d5; `dashboard-audit-action.
 - **A1-11 Lock gone.** `rtk proxy git grep -n "approved-romanian-messages\|APPROVED_ROMANIAN_MESSAGES\|isRomanianCopyApproved" -- apps/web`
   is empty; golden output and declaration freshness go **red** on a one-leaf change in a scratch copy and **green**
   when restored; neither skips nor returns early.
+- **A1-12 Characters [sec B3].** Each of U+0000–U+001F, U+007F–U+009F, U+2028, U+2029 and each bidi control in the
+  set, inserted anywhere in a literal run, gives `control-character`; the same file text without it is admitted.
+  `mail-sender.ts` and admission use one constant (grep: one definition). Blanking a literal run whose deployed run is
+  non-blank gives `empty`; a run that is blank in the file may stay blank.
+- **A1-13 Links and addresses [sec S5].** Adding `https://x.example`, `www.x.example` or `a@b.md` to any text gives
+  `new-link-or-address`; the 4 file texts per locale that already hold an e-mail-like token (e.g.
+  `contact.emailPlaceholder`) are admitted unchanged.
+- **A1-14 Parser [sec N2].** The version gate goes red when the direct parser dependency is set to another version in a
+  scratch copy; every fixture admitted by A1-1 and A1-3 formats without throwing.
 
 ### W2 — Storage: migrations, version 1, grants, store, backup (gates + the owner's approval + the privilege test; 7 production files + 2 SQL + runbook, stated)
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
-| 1 | `0034_create_translation_versions.sql`, `0023`'s shape: `id` nanoid shape; `sequence_number` unique, > 0; `texts` and `reviews` `jsonb` objects ≤ 4 MiB each; `change_count` ≥ 0; `published_at` default `now()`; `published_by_account_id` with its shape, **nullable only when `sequence_number = 1`** (a check constraint); no foreign key. **Seeds version 1:** `insert into translation_versions (id, sequence_number, texts, reviews, change_count, published_by_account_id) values ('<fixed 21-character id>', 1, '{}', '{}', 0, null) on conflict do nothing` | new SQL | `0023:1-85`; ADR 0188 R4; `migration-safety.ts:32-39` |
+| 1 | `0034_create_translation_versions.sql`, `0023`'s shape: `id` nanoid shape; `sequence_number` unique, > 0 and **[sec N4]** below a stated upper bound; `texts` and `reviews` `jsonb` objects ≤ 4 MiB each; `change_count` ≥ 0; `published_at` default `now()`; `published_by_account_id` with its shape, **nullable only when `sequence_number = 1`** (a check constraint); no foreign key. **Seeds version 1:** `insert into translation_versions (id, sequence_number, texts, reviews, change_count, published_by_account_id) values ('<fixed 21-character id>', 1, '{}', '{}', 0, null) on conflict do nothing` | new SQL | `0023:1-85`; ADR 0188 R4; `migration-safety.ts:32-39` |
 | 2 | `0035_create_translation_draft.sql`, `0024`'s shape: singleton; `revision` ≥ 0; `changes` `jsonb` object ≤ 4 MiB; `base_sequence_number`, `updated_at`, `updated_by_account_id`; seeded `values (true, 0, '{}') on conflict do nothing` | new SQL | `0024:1-62` |
-| 3 | Runbook sections for `0034` and `0035` in the `0033` form: structure queries, `pg_default_acl`, pre-grant probes, exact grants (versions: `SELECT`, column `INSERT` without `published_at`; draft: `SELECT`, column `UPDATE` without `singleton`), privilege test, preview then production, „do not use `deploy.yml`"; the residual and its cross-check (every version **after the first** has a `translation-published` audit row with its sequence number and an equal `changeCount`) | runbook; `packages/persistence/tests/application-role-privileges.test.ts` | runbook `:1427-1914`; ADR 0188 *Consequences* |
-| 4 | The store: port and types (`readNewestVersionId`, `readTexts(id)`, `readReviews(id)`, `readVersions(page)`, `readVersion(id)`, `readDraft`, `writeDraft(expectedRevision, changes, actor, auditRow)`, `publish(expectedSequence, texts, reviews, count, actor, auditRow)`, `restoreToDraft(...)`); statements; Neon store (publish = insert + draft reset + audit row in **one** transaction); fake store with the same contract; exports. **Test helper:** `appendTranslationVersionForTests(texts, reviews, publishedBy)`, on `appendPriceVersionForTests`'s model (test database only, `requireTestRunner`, always the next sequence number). **Tests never delete a version**: the app role has no `DELETE` and none is added. A test that published restores the files by appending an **empty** version, and resets the draft through the store's own `writeDraft`; version 1 is never touched. | `packages/persistence/src/translation-store.ts`, `translation-statements.ts`, `neon-translation-store.ts`, `fake-translation-store.ts`, `append-translation-version-for-tests.ts`, `index.ts` | `price-book-statements.ts`; `neon-price-book-store.ts`; `fake-price-book-store.ts`; `append-price-version-for-tests.ts`; `require-test-runner.ts` |
-| 5 | The nightly price-dashboard export (03:45) also carries both tables; restore notes. No sixth cron. | `apps/web/src/lib/server/backup-price-dashboard.ts`, `docs/runbooks/design-db-restore.md` | `backup-price-dashboard.ts`; `vercel.json` |
+| 3 | Runbook sections for `0034` and `0035` in the `0033` form: structure queries, `pg_default_acl`, pre-grant probes, exact grants (versions: `SELECT`, column `INSERT` without `published_at`; draft: `SELECT`, column `UPDATE` without `singleton`), privilege test, preview then production, „do not use `deploy.yml`"; the residual and its cross-check (every version **after the first** has a `translation-published` audit row with its sequence number and an equal `changeCount`); **[sec S4]** the owner's recovery path: revoke the staff sessions, append an empty or a known-good version with a stated publisher, and record the expected gap in the cross-check; **[sec S7]** the privilege proof runs on **preview** as `app_designs` before any push, quoting the „reached database … as role …" line | runbook; `packages/persistence/tests/application-role-privileges.test.ts` | runbook `:1427-1914`; ADR 0188 *Consequences* |
+| 4 | The store: port and types (`readNewestVersionId`, `readTexts(id)`, `readReviews(id)`, `readVersions(page)`, `readVersion(id)`, `readDraft`, `writeDraft(expectedRevision, changes, actor, auditRow)`, `publish(expectedSequence, texts, reviews, count, actor, auditRow)`, `restoreToDraft(...)`); statements; Neon store (publish = insert + draft reset + audit row in **one** transaction); fake store with the same contract; exports. **[sec S1]** `publish` takes `expectedDraftRevision` and updates the draft `WHERE revision = $expected`, rolling the whole transaction back on 0 rows; `restoreToDraft` takes the draft revision **and** the newest sequence number its caller showed. **[sec S9]** `writeDraft`, `publish` and `restoreToDraft` each check **inside the statement** that the acting session is live, as `price-book-statements.ts:105-143` does. **Test helper:** `appendTranslationVersionForTests(texts, reviews, publishedBy)`, on `appendPriceVersionForTests`'s model (test database only, `requireTestRunner`, always the next sequence number). **Tests never delete a version**: the app role has no `DELETE` and none is added. A test that published restores the files by appending an **empty** version, and resets the draft through the store's own `writeDraft`; version 1 is never touched. | `packages/persistence/src/translation-store.ts`, `translation-statements.ts`, `neon-translation-store.ts`, `fake-translation-store.ts`, `append-translation-version-for-tests.ts`, `index.ts` | `price-book-statements.ts`; `neon-price-book-store.ts`; `fake-price-book-store.ts`; `append-price-version-for-tests.ts`; `require-test-runner.ts` |
+| 5 | The nightly price-dashboard export (03:45) also carries both tables; restore notes. No sixth cron. **[sec S5]** The same job runs the cross-check automatically (every version after the first has its `translation-published` row with an equal `changeCount`) and reports a mismatch as a closed code. | `apps/web/src/lib/server/backup-price-dashboard.ts`, `docs/runbooks/design-db-restore.md` | `backup-price-dashboard.ts`; `vercel.json` |
 
-**The owner's approval step (kept, per the ruling).** Before the privilege test and the live contract suite run, the
-owner approves and runs `migrate test` for `0034`–`0035` and issues the grants on the shared test database, by the new
-runbook sections. Preview and production follow before any push (§13).
+**The owner's approval step (kept, per the ruling).** Before the live contract suite runs, the owner approves and runs
+`migrate test` for `0034`–`0035` and issues the grants on the shared test database, by the new runbook sections.
+**[sec S7]** The privilege proof (A2-3) runs on **preview**, as `app_designs`, after the owner applies the migrations
+and grants there and **before any push**; the run quotes the „reached database … as role …" line. The test database
+runs only the contract suite. Production follows before the merge (§13).
 
 **Gates:**
 - typecheck, lint; persistence unit tests; the migration-safety screen over both files;
 - the store **contract suite against the fake and the live test database** (the live run alone on the test database,
   `agent-coordination.md`);
-- the **privilege test as `app_designs`** after the grant.
+- **[sec S7]** the **privilege proof as `app_designs` on preview**, before any push (it may complete after W2 merges;
+  the push hold of §13 waits for it).
 
 **Acceptance:**
 - **A2-1.** The unattended screen accepts both files; neither contains a `GRANT`. Headers state the grants, the
   forbidden statements, the 4 MiB reason, the frozen-bytes warning and the ledger (1–33 → 34 → 35).
 - **A2-2.** After `migrate`, version 1 exists with `{}` / `{}`, `change_count` 0, a null publisher; a second `migrate`
   changes nothing. **Must not:** a second row at sequence 1, or a null publisher at sequence > 1 (the check refuses it).
-- **A2-3.** As `app_designs`: may insert a version without `published_at`, update the draft's named columns; may not
+- **A2-3 (on preview, [sec S7]).** As `app_designs`: may insert a version without `published_at`, update the draft's named columns; may not
   update or delete a version, insert or delete a draft row, update `singleton`, insert `published_at`. Each arm is red
   before the grant and never skipped.
 - **A2-4.** Two concurrent publishes at one expected sequence give exactly one version and one `changed-meanwhile`;
-  the draft is reset once. If the audit insert fails, no version exists and the draft is unchanged.
+  the draft is reset once. If the audit insert fails, no version exists and the draft is unchanged. **[sec S1] Race
+  arm:** a draft write that lands between a publish's read and its statement makes the publish affect 0 draft rows; the
+  transaction rolls back, no version is inserted, and the answer is `changed-meanwhile`. A restore whose draft revision
+  or newest sequence no longer holds changes nothing.
+- **A2-8 [sec S9].** A draft write, a publish or a restore whose session was revoked between the request's check and
+  its statement changes nothing and writes no audit row (the in-statement check). Run on the fake and the test
+  database.
+- **A2-9 [sec N4, S5].** An insert above the sequence upper bound is refused by the table. The export job's cross-check
+  reports a version appended with no audit row (by `appendTranslationVersionForTests`) as a mismatch, and reports none
+  for version 1.
 - **A2-5.** `readNewestVersionId` selects `id` and `sequence_number` only; `readTexts` selects `texts` only. Neither
   reads `reviews` (statement text, and the fake's recorded columns).
 - **A2-6.** A document over 2 MiB of compact JSON is refused before any statement (`too-large`). A fixture with every
@@ -486,12 +521,12 @@ runbook sections. Preview and production follow before any push (§13).
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
-| 1 | `loadEffectiveMessages(locale)` and the store instance, per ADR 0188 D3 and R2 | `src/lib/server/translations/effective-messages.ts`, `translation-stores.ts` | D3; R2; `active-price-book.ts:29-63`; `retry-on-transient-failure.ts` |
+| 1 | `loadEffectiveMessages(locale)` and the store instance, per ADR 0188 D3 and R2. **[sec S3]** The `texts` fetch is memoised per version id as an **in-flight promise**, evicted on rejection; a file fallback is never memoised; the memo keeps the newest one or two versions; `readTexts` has its **own deadline**, and a request past it serves the files while the shared fetch completes; after a failure the process backs off briefly before reading again; the log line is one closed cause code (`timeout`, `unreachable`, `unparseable`, `missing-grant`), never driver text, throttled per process. **[sec B2]** The merge runs over the deployed keys only. **[sec N9]** `connection()` makes the few remaining static pages dynamic; the back-off bounds that cost when the database is slow. | `src/lib/server/translations/effective-messages.ts`, `translation-stores.ts` | D3; R2; `active-price-book.ts:29-63`; `retry-on-transient-failure.ts` |
 | 2 | `request.ts` uses it; pseudo-locale after the merge | `src/i18n/request.ts` | `request.ts:16-46`; `pseudo-locale.ts:58-63` |
 | 3 | Prerender guard: **verify** §2.8 rows 1–2 (cite the Next 16.4.6 source `file:line`), then call `connection()`; a test fails if a fresh build's prerender manifest lists a `[locale]` route; a test fails if `revalidateTag`, `unstable_cache` or `"use cache"` appears in `src` | `effective-messages.ts`; a test | §2.2, §2.8 |
-| 4 | File-only mode: `LEMNARIA_TRANSLATIONS_FILES_ONLY=1` set in the vitest and Playwright configs, **ignored when `VERCEL_ENV` is `preview` or `production`** (verify §2.8 row 3); added to `.env.example` by name | `vitest.config.ts`, `playwright.config.ts`, `.env.example` | `environments-and-resources.md` (add-only) |
+| 4 | File-only mode: `LEMNARIA_TRANSLATIONS_FILES_ONLY=1` set in the vitest and Playwright configs, **ignored when `VERCEL_ENV` is `preview` or `production`** (verify §2.8 row 3); added to `.env.example` by name; **[sec N6]** listed in `docs/best-practices/environments-and-resources.md` under *Variables not yet set* | `vitest.config.ts`, `playwright.config.ts`, `.env.example`, the environments guide | `environments-and-resources.md` (add-only) |
 | 5 | The server readers: `buildAccountMail(request, messages)` stays pure, its caller loads the mail locale's effective messages; the lead notice and the digest use effective Romanian; the two price-dashboard name sources build their translator per call; the 429 page pinned file-only with a comment (ADR 0188, ADR 0187 d4) | `account-mail-messages.ts`, `queue-account-mail.ts`, `contact-production-ports.ts`, `staff-change-digest.ts`, `accessory-source.ts`, `romanian-cabinet-names.ts`; a test on `page-limit-response.ts` | §2.1; ADR 0154 (mail port purity) |
-| 6 | `pnpm translations:pull <environment>`: the declared-environment check before connecting (no URL, host or credential printed); reads the newest version's `texts`; applies W1's merge against the working tree; writes `ro.json`/`ru.json` as `JSON.stringify(x, null, 2) + "\n"` in the existing key order; regenerates `ro.d.json.ts`; prints the changed keys; **never writes Catalog-row texts**; never reads `.env.prod.local`. Runbook `docs/runbooks/pulling-published-translations-into-the-files.md` (after a pull: run the web suite; report a wording-rule failure to the administrator, do not edit the words — O-13) | `apps/web/scripts/translations-pull.ts`, `apps/web/package.json` script entry, the runbook | D10; `migration-target.ts`; `environments-and-resources.md:55-110`; `ro-declaration.test.ts` |
+| 6 | `pnpm translations:pull <environment>`: the declared-environment check before connecting (no URL, host or credential printed); reads the newest version's `texts`; applies W1's merge against the working tree; writes `ro.json`/`ru.json` as `JSON.stringify(x, null, 2) + "\n"` in the existing key order; regenerates `ro.d.json.ts`; prints the changed keys; **never writes Catalog-row texts**; never reads `.env.prod.local`. **[sec B2]** It writes only keys already in the working tree's files and declared locales, never adds one. **[sec N5]** `ro.d.json.ts` is written by JSON serialisation or next-intl's own generator, never by string templating. **[sec S6]** It uses the application-role URL supplied per invocation, like the other runbook commands; the runbook names the residual (a credential that can write, on a developer machine) and a dedicated read-only role as the later hardening; the „Descarcă fișierele" fallback is described, not built. Runbook `docs/runbooks/pulling-published-translations-into-the-files.md` (after a pull: run the web suite; report a wording-rule failure to the administrator, do not edit the words — O-13) | `apps/web/scripts/translations-pull.ts`, `apps/web/package.json` script entry, the runbook | D10; `migration-target.ts`; `environments-and-resources.md:55-110`; `ro-declaration.test.ts` |
 
 **Gates:** typecheck, lint, the focused tests below, **`next build`** (the loader runs on every route) with the
 manifest check.
@@ -503,7 +538,9 @@ texts with the same status code; append an empty version so the files are live a
 
 **Acceptance:**
 - **A3-1.** With a store that throws, exceeds 250 ms or returns an unparseable row, pages render the file catalogue;
-  one log line names the cause; **the status code equals the file-only render's**; **must not:** an entry reach the
+  one log line carries the closed cause code **[sec S3]** (`timeout`, `unreachable`, `unparseable`, `missing-grant`)
+  and no driver text (a property over thrown error messages: no input substring appears in the log line); repeated
+  failures in one process log at most once per throttle window; **the status code equals the file-only render's**; **must not:** an entry reach the
   output.
 - **A3-2.** An applying entry renders on the next request; a stale one renders the file text.
 - **A3-3.** One request performs at most one store read (`readNewestVersionId`); `readTexts` runs once per process per
@@ -516,16 +553,26 @@ texts with the same status code; append an empty version so the files are live a
 - **A3-7.** The 429 page's words equal the files' with a published entry present; a spy on the store stays at zero.
 - **A3-8.** Pull: with no applying entry the three files are byte-identical (`cmp`); a second run changes nothing; a
   mismatched environment label exits non-zero having connected to nothing.
+- **A3-9 [sec S3].** Concurrency, with a counted fake store:
+  - 50 concurrent requests at one new version id cause **one** `readTexts`;
+  - a rejected fetch is evicted, so the next request after the back-off fetches again;
+  - a fetch slower than `readTexts`'s deadline lets the request serve the files, and a later request at the same
+    version gets the merged texts from the completed shared fetch;
+  - no request during the back-off reads the store;
+  - **must not:** a file fallback be served from the memo once the version's texts are available.
+- **A3-10 [sec N5, B2].** Pull with texts containing a backtick, `${`, `*/` and `"` writes a `ro.d.json.ts` that
+  type-checks and round-trips those texts. A stored entry under a key absent from the working tree's files is ignored,
+  and no key is added to any file.
 
 ### W4 — The panel's server: draft, publish, restore, versions, read model, preview, audit, limits, copy (gates + build; about 12 production files + copy, stated)
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
-| 1 | The draft service: `set {locale, key, text}` admitted against the running deploy's base and storing `base`; `reset {locale, key}`; `keep {locale, key}` („Păstrez editarea mea"); `confirm {locale, key}` (Q-A; `locale` is the flagged language); each applies W1's review rule; each change records `by` (account id) and `at`; a no-op `set` removes the change (§4 rule 2); a refused compare-and-set is retried **once** server-side | `src/lib/server/translations/translation-draft-service.ts` | R1–R3; §4 |
-| 2 | The publish service (complete `texts` and `reviews`, `change_count` = the draft's change count, one transaction; refused only on `changed-meanwhile`; a stale entry is published as is and renders the file, R5) and restore (version *n* → the draft, as the changes that turn the newest into *n*; a draft holding pending changes is replaced only with `confirmDropped: <count>`) | `translation-publish-service.ts` | R4, R5; ADR 0178 restore |
-| 3 | The read model: rows (key, group, where label, both effective texts, badges, the De revizuit block's before/now texts, the e-mail rows of §2.7), counts per status filter, source filter, search over key and both texts (case- and diacritic-insensitive), the pending-change list for the publish dialog (key, locale, published text → draft text, who as the account's e-mail, as the audit page shows it), the versions list (number, who, when, count; version 1's „who" is a copy leaf) | `translation-panel-read.ts` | R1; §4; §2.5 (who); the mockup frames 1, 3, 4 |
-| 4 | The preview service: an account e-mail through the real `buildAccountMail` with the draft texts merged in and sample values | `translation-mail-preview.ts` | §2.7; `account-mail-messages.ts` |
-| 5 | Routes (`translation.edit` on a confirmed address, cross-site guard, body limit, `force-dynamic`, the §5 bucket, audit fail-closed for writes): `GET /api/staff/translations`, `PUT …/draft`, `POST …/publish`, `GET …/versions`, `POST …/versions/[id]/restore`, `POST …/preview`; the three audit actions (`translation-draft-changed {locale, kind, key}`, `translation-published {sequenceNumber, changeCount}`, `translation-restored-to-draft {fromSequenceNumber}`); the five buckets; **all of the panel's copy** (the `staffTranslations` namespace from the mockup's texts, the 61 where-labels, the eight group names, the audit page's words for the three actions, version 1's label) in `ro.json`, `ru.json`, `ro.d.json.ts` | `src/app/api/staff/translations/**`; `dashboard-audit-action.ts`; `limit-policy.ts`; `staff-audit-dashboard-copy.ts`; the catalogue files | `api/staff/prices/**`; `cross-site-request.ts`; `read-body-with-limit.ts`; `require-capability.ts`; ADR 0187 d5; O-9, O-11 |
+| 1 | The draft service: `set {locale, key, text}` admitted against the running deploy's base and storing `base`; `reset {locale, key}`; `keep {locale, key}` („Păstrez editarea mea"); `confirm {locale, key}` (Q-A; `locale` is the flagged language); each applies W1's review rule; each change records `by` (account id) and `at`; a no-op `set` removes the change (§4 rule 2); a refused compare-and-set is retried **once** server-side. **[sec S9]** The unit of conflict is key *K* across `ro` and `ru` plus `reviews[K]`: each save carries the draft state of *K* it expected (both texts and the reference); the retry re-reads the draft, proceeds only if *K*'s state still equals the expectation, and **recomputes the review rule from the fresh draft**, else `changed-meanwhile`. | `src/lib/server/translations/translation-draft-service.ts` | R1–R3; §4 |
+| 2 | The publish service (complete `texts` and `reviews`, `change_count` = the draft's change count, one transaction; a stale entry is published as is and renders the file, R5). **[sec S1]** The request carries the `expectedDraftRevision` the dialog showed; refused with `changed-meanwhile` if it no longer holds. **[sec S2]** An empty draft is refused with `nothing-to-publish`. Restore (version *n* → the draft, as the changes that turn the newest into *n*; a draft holding pending changes is replaced only with `confirmDropped: <count>`, **[sec S1]** together with the draft revision and the newest sequence number the dialog showed) | `translation-publish-service.ts` | R4, R5; ADR 0178 restore |
+| 3 | **[sec B2]** The read model iterates the deployed keys (and W6's active created rows), never stored keys, and reads stored documents into null-prototype objects or `Map`s. The read model: rows (key, group, where label, both effective texts, badges, the De revizuit block's before/now texts, the e-mail rows of §2.7), counts per status filter, source filter, search over key and both texts (case- and diacritic-insensitive), the pending-change list for the publish dialog (key, locale, published text → draft text, who as the account's e-mail, as the audit page shows it), the versions list (number, who, when, count; version 1's „who" is a copy leaf) | `translation-panel-read.ts` | R1; §4; §2.5 (who); the mockup frames 1, 3, 4 |
+| 4 | The preview service: an account e-mail through the real `buildAccountMail` with the draft texts merged in and sample values. **[sec N1]** It admits the unsaved field values first (W1's `admitText`); it uses a fixed dummy token matching `URL_SAFE_TOKEN` (`account-mail-messages.ts:94`); it never mints a token, queues or sends; the HTML is shown in a sandboxed `iframe` with no scripts and no same-origin, or rendered as React text (W5). | `translation-mail-preview.ts` | §2.7; `account-mail-messages.ts` |
+| 5 | Routes (`translation.edit` on a confirmed address, cross-site guard, body limit, `force-dynamic`, the §5 bucket, audit fail-closed for writes, **[sec B2]** every key and locale in the body checked against the closed sets before any other work): `GET /api/staff/translations`, `PUT …/draft`, `POST …/publish`, `GET …/versions`, `POST …/versions/[id]/restore`, `POST …/preview`; the three audit actions (`translation-draft-changed {locale, kind, key}`, `translation-published {sequenceNumber, changeCount}`, `translation-restored-to-draft {fromSequenceNumber}`); the five buckets; **all of the panel's copy** (the `staffTranslations` namespace from the mockup's texts, the 61 where-labels, the eight group names, the audit page's words for the three actions, version 1's label) in `ro.json`, `ru.json`, `ro.d.json.ts` | `src/app/api/staff/translations/**`; `dashboard-audit-action.ts`; `limit-policy.ts`; `staff-audit-dashboard-copy.ts`; the catalogue files | `api/staff/prices/**`; `cross-site-request.ts`; `read-body-with-limit.ts`; `require-capability.ts`; ADR 0187 d5; O-9, O-11 |
 
 **Gates:** typecheck, lint, the focused route and service tests (fake store), `next build`.
 
@@ -533,8 +580,10 @@ texts with the same status code; append an empty version so the files are live a
 - **A4-1.** An operator, a client, an unconfirmed address and a cross-site request each get refused; none writes a
   row.
 - **A4-2.** A refused text leaves the draft revision unchanged and writes no audit row.
-- **A4-3.** Two saves of different keys at one revision both land (one retry each); two saves of the same key: the
-  second gets `changed-meanwhile`.
+- **A4-3 [sec S9].** Two saves of different keys at one revision both land (one retry each). Two saves of the same
+  key *K* at one revision, **including one Romanian and one Russian**, give the second `changed-meanwhile`. A retry
+  that lands after another session confirmed or edited the other language of *K* recomputes the reference from the
+  fresh draft (a test seeds that race with the fake store and checks *V(K)* against §4 rule 5's table).
 - **A4-4.** Every accepted write writes exactly one audit row in the same transaction; an audit failure fails the
   write. **Property:** no input text substring appears in any audit `detail`. Every audited `key` matches
   `AUDIT_DETAIL_ID_SHAPE`.
@@ -547,6 +596,15 @@ texts with the same status code; append an empty version so the files are live a
 - **A4-8.** The 301st draft write in an hour gets 429; a limiter store failure refuses.
 - **A4-9.** The page read writes **no** audit row and counts in the read bucket.
 - **A4-10.** The pending-change list's count equals „Publică (N)" and the stored `change_count` after the publish.
+- **A4-11 [sec S1, S2].** A publish whose `expectedDraftRevision` is older than the draft is refused with
+  `changed-meanwhile` and inserts nothing. A publish of an empty draft is refused with `nothing-to-publish`, inserts
+  nothing and writes no audit row. A restore whose shown draft revision or newest sequence no longer holds changes
+  nothing.
+- **A4-12 [sec B2].** Bodies whose key is `__proto__`, `constructor`, `prototype`, `toString`, `a..b` or `""`, or
+  whose locale is not in `routing.locales`, are refused with 400-class answers, write nothing, write no audit row,
+  and leave `Object.prototype` unchanged.
+- **A4-13 [sec N1].** The preview answer contains the fixed dummy token and no minted one; a counted spy on the mail
+  queue and the sender stays at zero; an unsaved text that fails admission is refused before rendering.
 
 ### W5 — The page, the side panel and the two dialogs (gates + build; UI files only, stated in the report)
 
@@ -574,14 +632,17 @@ patterns and copy drafted in W4 (O-11).
 - **A5-4.** A save error keeps the typed text in the field.
 - **A5-5.** Badges carry text, never colour alone; „Publică" is disabled at 0.
 - **A5-6.** An operator sees no „Traduceri" item and gets the 403 at the URL.
+- **A5-7 [sec N1].** The e-mail preview is a sandboxed `iframe` whose `sandbox` attribute grants neither
+  `allow-scripts` nor `allow-same-origin`, or plain React text; a preview text containing `<script>` or an `on…=`
+  attribute runs nothing (DOM test).
 
 ### W6 — Catalog-created rows (gates + build; production files stated in the report)
 
 | # | Item | Files | Reading |
 | --- | --- | --- | --- |
-| 1 | **Verify §2.8 row 5 first.** Preferred: created rows carry a synthetic key `<reserved namespace>.<row id>.<field>` attached where the book is read for rendering, never written into a stored or published book; `resolveBookText`'s default branch reads the reserved namespace **raw** and falls back to the authored word. Otherwise: thread the row's identity to the ~20 call sites. Report which. | `content.ts:129-175` and the read point(s) | ADR 0178 A-21; ADR 0106 d1–2; `price-book.ts:107-119, 164-210` |
+| 1 | **Verify §2.8 row 5 first.** Preferred: created rows carry a synthetic key `<reserved namespace>.<minted id>.<field>` — **[sec N3]** built only from the row's application-minted 21-character id (the shape `isMintedId` checks), never from `ruleId`; `<field>` is `name` or `description`; the namespace is reserved by a gate that fails if any file leaf uses it — attached where the book is read for rendering, never written into a stored or published book; `resolveBookText`'s default branch reads the reserved namespace **raw** and falls back to the authored word. Otherwise: thread the row's identity to the ~20 call sites. Report which. | `content.ts:129-175` and the read point(s) | ADR 0178 A-21; ADR 0106 d1–2; `price-book.ts:107-119, 164-210` |
 | 2 | The loader injects each locale's Catalog-row texts under the reserved namespace (absent from `ro.json`), from the newest version's `texts` | `effective-messages.ts` | R6 |
-| 3 | The read model lists created rows from the active book, source „Catalog", base = authored Romanian (ro) and none (ru); the draft service admits them raw, in **both** languages (O-4) | `translation-panel-read.ts`, `translation-draft-service.ts` | R6; O-4 |
+| 3 | The read model lists created rows from the active book, source „Catalog", base = authored Romanian (ro) and none (ru); the draft service admits them raw, in **both** languages (O-4). **[sec N3]** Only rows of the **active** book are injected, listed and writable; a draft write for a row the active book no longer holds is refused (`unknown-key`). | `translation-panel-read.ts`, `translation-draft-service.ts` | R6; O-4 |
 | 4 | Catalog: a created row's name and description become read-only with a link to its Traduceri row; creating a row still asks for the Romanian name (the base). The server keeps accepting a rename already in a stored price draft. | `accessory-edit.tsx`, `hardware-edit.tsx`, `material-edit.tsx`, `created-name-field.tsx`, `use-created-row-name-editing.ts` | O-4; §2.4 |
 
 **Gates:** typecheck, lint, focused tests, `next build`.
@@ -594,12 +655,16 @@ patterns and copy drafted in W4 (O-11).
 - **A6-3.** A Catalog text containing `{`, `'` or `<` renders verbatim.
 - **A6-4.** **Must not:** a synthetic key appear in any stored or published price book (property over a price publish).
 - **A6-5.** Created rows' texts never reach the files through the pull (extends A3-8).
+- **A6-6 [sec N3, N7].** A created-row key built from anything but a minted id, or with a field other than `name` or
+  `description`, is refused with `unknown-key`; a row deleted from the active book cannot be written; the static gate
+  of W1 (N7) also covers every created-row key of the active book against `AUDIT_DETAIL_ID_SHAPE`; adding a leaf under
+  the reserved namespace to `ro.json` in a scratch copy turns the reservation gate red.
 
 ### C — Closing phase (the batched QA, review, gates, audit and close-out of the ruling)
 
 | Step | What | Reading |
 | --- | --- | --- |
-| C1 Adversarial QA | One pass over the whole milestone that writes the missing tests: every criterion of W1–W6 not yet proved, the §4 properties, the overrides-on live e2e spec (publish a Russian and a Romanian text and see both; make the store unreachable and see the files with the same status; restore version 1 and publish; ends by appending an empty version and resetting the draft, never deleting a row), and the e2e specs of W1's 10 rewritten readers in file-only mode | this plan §4, §11; ADR 0188; every wave's acceptance list; `engineering-conventions.md`, *Coverage an adversarial pass owes*; the `javascript-testing-expert` skill |
+| C1 Adversarial QA | One pass over the whole milestone that writes the missing tests: every criterion of W1–W6 not yet proved, the §4 properties, the overrides-on live e2e spec, **[sec S8] run only against a server on the test database, never preview** (publish a Russian and a Romanian text and see both; make the store unreachable and see the files with the same status; restore version 1 and publish; ends by appending an empty version and resetting the draft, never deleting a row), and the e2e specs of W1's 10 rewritten readers in file-only mode | this plan §4, §11; ADR 0188; every wave's acceptance list; `engineering-conventions.md`, *Coverage an adversarial pass owes*; the `javascript-testing-expert` skill |
 | C2 Review | One combined round, three readers in parallel: **logic** (§4 rules, R1–R6, publish/restore), **security** (focused on the store, the migrations and grants, the loader and its fallback, save-time admission, publish, the dependency change, the file-only flag), **clean-code** (the diff) | logic: ADR 0188, §3–§5; security: W0's list plus the W2–W4 diffs; clean-code: the diff, `engineering-conventions.md` |
 | C3 Fix | Findings go back to one implementer as one batch; the touched waves' gates re-run | the findings |
 | C4 Full gates, once | `pnpm format:check`, `pnpm lint`, typecheck, the full web, domain and persistence suites, the live persistence suite on the test database (alone), the e2e specs for the page and publish/versions, the **visual pass at 1440 × 900** against frames 1–4 (captured, not computed), `pnpm check` before the closing commit, `pnpm ci:local` before the push | `ci-and-local-gates.md`; `browser-and-visual-qa.md` |
@@ -654,12 +719,15 @@ This table folds in revision 1's block *Owner rulings, 2026-11-29* (its original
 | **Q-A** | When the Romanian of a text changed and the Russian is still right (or the reverse), how do you clear „De revizuit" without retyping the text? | Under the row, the same side-by-side block as the file case shows the other language **before** and **now**, with one button, „Textul rămâne valabil", which clears it. Editing the flagged text clears it too. |
 | **Q-B** | A release changed the placeholders of a text you had edited, so your text no longer fits. What does „Păstrez editarea mea" do? | It opens the side panel with your text and the blocking placeholder error (what is missing or extra). Nothing is saved until it fits; the site keeps showing the file text meanwhile. |
 
+**Dated note, 2026-11-30 (W0 item 6).** Q-A and Q-B stand on their defaults: the owner's standing instruction of
+2026-11-29 (relayed) is *"if any questions just continue … defaults"*. Recorded in ADR 0188 the same day.
+
 ## 11. Risks
 
 | Risk | Mitigation |
 | --- | --- |
 | **Late defects (the delivery ruling)** cost rework across waves | Pure rules property-tested in W1; real-database checks in W2 and W3; ADR security read at W0; C1–C2 focused on the exposed parts |
-| A published entry breaks key-based e2e or DOM assertions on the shared database | File-only mode in every test config (W3); the overrides-on spec runs only in C1 and cleans up |
+| A published entry breaks key-based e2e or DOM assertions on the shared database | File-only mode in every test config (W3); the overrides-on spec runs only in C1, only against the **test** database (S8), and ends by appending an empty version |
 | `connection()` does not behave as inferred on Next 16.4.6 | W3 verifies in source and against a fresh build before relying on it |
 | Per-request read latency | One indexed single-row read, 250 ms deadline, file fallback, per-process memo by version id; `reviews` never read by customers |
 | Two administrators edit at once | Server-side retry; only same-key races reach the user |
@@ -669,6 +737,10 @@ This table folds in revision 1's block *Owner rulings, 2026-11-29* (its original
 | Rulings held only in the lock's comments are lost | W0 item 3 before W1 |
 | The ICU parser becomes a runtime dependency | Pinned 3.5.17; C2 security |
 | A leaked app credential publishes copy | `0023`'s residual, the runbook cross-check (W2 item 3) |
+| A restore-then-publish loop stores one complete version per pair (S2, residual) | The publish bucket, 10/h |
+| The pull runs with an application-role URL that can write, on a developer machine (S6, owner-accepted residual by default) | Supplied per invocation behind the declared-environment check; a read-only role is the later hardening |
+| A stolen staff session saves a phishing link into a text (S5) | Admission and the loader refuse URL-like and e-mail-like tokens absent from the file text |
+| A request floods the loader while the database is slow (S3, N9) | Shared in-flight fetch per version, its own deadline, per-process back-off, throttled closed-code logging |
 | Shared test database contention | W2's live suite and C4's live runs run alone |
 
 ## 12. Milestone acceptance criteria
@@ -695,5 +767,10 @@ This table folds in revision 1's block *Owner rulings, 2026-11-29* (its original
 2. **Approve `migrate test` and the grants on the shared test database** for W2.
 3. **Before any push that reaches a database:** on preview, and on production before the merge, apply `0034` and
    `0035` (this also writes version 1), run the structure queries and pre-grant probes, issue the grants exactly, and
-   run the privilege test as `app_designs`, by the runbook sections. **Order:** migration, grant, code. **Without
-   them:** the panel answers 503, and every page still renders the file text (D3).
+   run the privilege test as `app_designs`, by the runbook sections. **[sec S7]** On preview that test is the
+   milestone's privilege proof (A2-3) and its run quotes the „reached database … as role …" line. **Order:**
+   migration, grant, code. **Without them:** the panel answers 503, and every page still renders the file text (D3).
+4. **Defaults from the security read that stand unless you say otherwise:**
+   - S5: refuse links and e-mail addresses a text did not already contain;
+   - S6: the pull uses the application-role URL per invocation, accepted as a residual; a read-only role later.
+   You also own S4's recovery path in the W2 runbook, if a staff session is ever stolen.

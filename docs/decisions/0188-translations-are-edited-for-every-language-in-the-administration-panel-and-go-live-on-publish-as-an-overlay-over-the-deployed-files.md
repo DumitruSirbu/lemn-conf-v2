@@ -19,8 +19,8 @@ Number: 0188, checked free on `origin/main`, on every remote branch and on every
   run. No commit has touched `apps/web/src` or `apps/web/next.config.ts` since then [run: `git log --since`].
 - **[inf]** The architect's inference. Each one says what would falsify it.
 
-> **Read this first (2026-11-30).** The section *Revision, 2026-11-30: the lean design, no approval workflow* at the end
-> is the current decision wherever it differs from anything above it: the sweep table, D1–D12, *Alternatives* and
+> **Read this first (2026-11-30).** The sections *Revision, 2026-11-30: the lean design, no approval workflow* and
+> *Revision, 2026-11-30 (security read)* at the end (the second tightens the first) are the current decision wherever it differs from anything above it: the sweep table, D1–D12, *Alternatives* and
 > *Consequences*. Every section it changes carries a one-line **Superseded** marker; the text under a marker is kept as
 > history, not as instructions. **Anything above that mentions approvals, an approval status, hashes, `change_summary`
 > or wave names W1a–W9 is superseded** (the plan's waves are now W0–W6 and C). Unchanged: D1, D10 and D11.
@@ -101,6 +101,7 @@ The price book established the shape and its security read [src: `packages/persi
 ### D3. One loader merges the newest version over the deploy's files, on every request
 
 > **Superseded in part, 2026-11-30 (R3, R4).** The customer loader reads `texts` only and never `reviews`; there are no approvals. The verifications named "W4a" below belong to M14 W3.
+> **Tightened, 2026-11-30 (security read S3, S8, B2).** The loader's memo, deadline, back-off and log line are S3's; the overrides-on e2e spec runs only against a server on the **test** database, so the sentence below that the e2e server reads the preview database no longer covers that spec.
 
 `apps/web/src/i18n/request.ts:16-25, 35` is today's one loader of the request catalogue [src]. It becomes
 `loadEffectiveMessages(locale)`:
@@ -152,6 +153,7 @@ database cannot move a key-based assertion. The e2e server reads the preview dat
 ### D4. The panel edits words only. Structure is the deployed file's, for every language, Romanian included.
 
 > **Superseded in part, 2026-11-30 (R2).** No hashing: status compares stored texts and is pure and client-safe; the Romanian warning is the single other language's flag, not a count.
+> **Tightened, 2026-11-30 (security read B1–B3, S5).** Admission compares the whole same-locale tree, accepts only deployed keys, and refuses control, line-separator and bidi characters, blank runs, and new URL or e-mail tokens.
 
 A text is **admitted** on save only when all of these hold:
 - it parses as ICU;
@@ -570,9 +572,141 @@ behaviours the code needs and the design does not draw carry defaults until the 
 (clearing an other-language flag without an edit) and Q-B („Păstrez editarea mea" when the new file's placeholders
 no longer fit).
 
+### Dated note, 2026-11-30: Q-A and Q-B stand on their defaults (M14 W0 item 6)
+
+The owner's standing instruction of 2026-11-29, relayed by the coordinator: *"if any questions just continue … defaults"*.
+Q-A and Q-B (M14 §10.2) were not answered separately, so **both defaults stand**: Q-A, „Textul rămâne valabil" clears
+the other-language flag without a retype (R3 names it); Q-B, „Păstrez editarea mea" opens the side panel with the
+blocking placeholder error and saves nothing until the text fits. This is a default standing, not a ruling on the
+merits; the owner may still change either.
+
 ### Records amended by this revision (dated pointers owed at M14 W0)
+
+> **Written 2026-11-30 (W0 item 2):** the dated pointers for ADRs 0095, 0113, 0141, 0173, 0174, 0178 and 0187 are
+> appended to those records. ADR 0141 also carries the rulings recovered from the copy lock (W0 item 3).
 
 In addition to the list above:
 - ADR 0095 decision 4: its approval prohibition loses its object (R1).
 - ADR 0173 P-L3-3: departure for reads, now ruled (R7).
 - ADR 0178 A-21: completed differently. Catalog-created rows' Romanian is edited here too (R6).
+
+## Revision, 2026-11-30 (security read)
+
+**Source.** The W0 security read of this record and of the M14 plan at `913ddb31`, by a read-only reviewer, relayed by
+the coordinator on 2026-11-30. Its verdict: W1 may start once B1–B3 are in this record and in W1's acceptance list;
+S1–S9 are written into W2–W4 now. N1–N7 and N9 are notes taken into the waves; no N8 was relayed. Each item below
+**adds to or tightens** the R- and D-sections it names; nothing above is deleted. Facts the architect checked on
+2026-11-30 are tagged; the rest is the reviewer's finding, adopted.
+
+### Blocking for W1
+
+- **B1. Admission compares the whole same-locale tree** (tightens D4). A text is admitted only when its parsed ICU tree
+  equals the deployed same-locale text's tree in everything but literal words:
+  - every arm, Russian `many` included;
+  - the exact list of plural categories (none added, none removed);
+  - every `=n` branch;
+  - `pluralType` and `offset`;
+  - number, date and time styles and skeletons, compared verbatim;
+  - tag names and their nesting;
+  - the count of `#` in each arm.
+
+  The parity gate's cross-locale comparison, which allows the 18 listed divergences, stays a **separate, named
+  function**. Admission never calls it, and it never calls admission's comparison.
+- **B2. A closed set of keys** (tightens D3, D4 and R6).
+  - **What is accepted.** A key is accepted only if it is in the precomputed set of the deploy's leaf paths, or is a
+    created-row key matching the fixed grammar of N3. A locale is accepted only if it is in `routing.locales`.
+  - **Where it is checked.** At the route, in the merge, in the read model and in the pull.
+  - **How lookups are done.** Lookups use `Object.hasOwn`. The stored documents are read into null-prototype objects
+    or `Map`s. The merge iterates the **deployed** keys and never the stored ones.
+  - **When a text applies.** „Applies" also requires the deployed text to be a string.
+- **B3. Characters and emptiness** (tightens D4).
+  - **Refused characters.** Admission refuses `\p{Cc}`, `\p{Zl}`, `\p{Zp}` and the bidi controls. The class is one
+    source: `LINE_BREAKING_CHARACTER` (`apps/web/src/lib/server/mail/mail-sender.ts:66`) [src] moves to a client-safe
+    module, and `mail-sender.ts` imports it from there.
+  - **The bidi set** is the domain's widest: U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069
+    (`packages/configurator-domain/src/preset/preset-name-rule.ts:12`) [src].
+  - **New refusal, `empty`.** A text is refused when a literal run is blank after trimming where the deployed text's
+    run is not.
+  - **Measured [run, 2026-11-30]:** no leaf of either file contains a `\p{Cc}`, line-separator or bidi character, so
+    every file text still passes admission unchanged.
+
+### Written into W2–W4
+
+- **S1. Publish and restore name what they expect** (tightens R5).
+  - Publish carries `expectedDraftRevision`. The statement updates the draft `WHERE revision = $expected` and rolls the
+    whole transaction back on 0 rows. So a publish never publishes edits its dialog did not show.
+  - A restore that replaces pending changes carries both the draft revision and the newest sequence number it showed.
+- **S2. Nothing to publish.**
+  - The server refuses a publish of an empty draft with `nothing-to-publish`.
+  - **Residual, named:** a restore-then-publish loop stores one complete version per pair. The publish bucket (10/h)
+    bounds it, as with the price book.
+- **S3. The loader under load** (tightens D3).
+  - **Fetch sharing.** The fetch of a version's `texts` is memoised per version id **as an in-flight promise**. The
+    entry is evicted on rejection, and a fallback to the files is never memoised. The memo keeps the newest one or two
+    versions.
+  - **Deadline.** `readTexts` has its own deadline. A request that passes it serves the files while the shared fetch
+    completes for later requests.
+  - **Back-off.** After a failure, each process backs off briefly before reading again.
+  - **Logging.** The log line is a closed cause code (`timeout`, `unreachable`, `unparseable`, `missing-grant`), never
+    driver text, and it is throttled per process.
+- **S4. The owner's recovery path** is in the W2 runbook:
+  - revoke the staff sessions;
+  - the owner appends an empty or a known-good version with a stated publisher;
+  - record the gap this leaves in the audit cross-check, which is expected.
+- **S5. Addresses and links.**
+  - **Owner default: yes**, by a cheap pattern. Admission, and the loader's re-admission, refuse a URL-like or
+    e-mail-address-like token that is absent from the deployed text.
+  - **Measured [run]:** 4 leaves per locale carry an e-mail-like token, for example `contact.emailPlaceholder`. No leaf
+    carries a URL. Each file text's own token remains admissible.
+  - **The cross-check is automated.** The runbook's "every version after the first has a `translation-published` row
+    with its sequence number and an equal `changeCount`" runs inside the existing 03:45 export job, not only as a
+    manual query.
+- **S6. The pull's credential (owner-accepted residual, by default).**
+  - `pnpm translations:pull` uses the application-role URL supplied per invocation, like the other runbook commands.
+  - **Residual:** a developer machine handles a credential that can write. A dedicated read-only role is the later
+    hardening.
+  - The „Descarcă fișierele" fallback stays described and is not built.
+- **S7. Where the privilege proof runs.**
+  - The `app_designs` privilege proof (M14 A2-3) runs on **preview**, before any push. The run quotes the "reached
+    database … as role …" line.
+  - The shared test database runs only the store's contract suite.
+- **S8. The overrides-on e2e spec runs only against a server on the test database**, never preview.
+  - This corrects D3's sentence *"The e2e server reads the preview database"* for that spec.
+  - The ordinary e2e runs stay in file-only mode, wherever their server points.
+- **S9. The unit of conflict is a key** (tightens D2 and R3).
+  - The unit is key *K* across `ro` and `ru`, together with `reviews[K]`.
+  - **Save.** A per-key save carries the draft state of *K* it expected. The one server-side retry re-reads the draft,
+    re-checks that state, and recomputes the review rule from the fresh draft. Otherwise it answers `changed-meanwhile`.
+  - **Live-session check.** Publish, restore and every draft write check, **inside the SQL statement**, that the
+    acting session is live, as the price book's draft write does
+    (`packages/persistence/src/price-book-statements.ts:105-143`) [src].
+
+### Notes taken into the waves
+
+- **N1. The e-mail preview.**
+  - **Where the preview HTML goes.** It renders into a sandboxed `iframe` with no scripts and no same-origin, or as
+    React text.
+  - **The token.** The preview uses a fixed dummy token that matches `URL_SAFE_TOKEN`
+    (`account-mail-messages.ts:94`) [src].
+  - **No sending.** It never mints, queues or sends anything.
+  - **Unsaved values.** Unsaved field values are admitted before rendering.
+- **N2. The parser in production.**
+  - **One version.** A gate checks that the direct `@formatjs/icu-messageformat-parser` dependency (3.5.17 in
+    `devDependencies` today [src]) is the version that the runtime's `intl-messageformat` resolves. The runtime's
+    `intl-messageformat` comes through next-intl 4.14.2 and is not a direct dependency [src].
+  - **Same options.** Admission parses with the runtime's options.
+  - **Differential test.** Every admitted fixture formats through `createTranslator` with `onError: throw`.
+- **N3. Created-row keys.**
+  - **Grammar.** A key is built only from the row's application-minted 21-character id, never from `ruleId`.
+  - **Reserved namespace.** The namespace is reserved by a gate, so no file leaf may use it.
+  - **Active rows only.** Only active-book rows are injected, and only active rows accept draft writes.
+- **N4.** `0034` puts an upper bound on `sequence_number`.
+- **N5. The pull's declaration file.**
+  - It writes `ro.d.json.ts` by JSON serialisation or next-intl's own generator. It is tested with texts containing a
+    backtick, `${`, `*/` and `"`.
+  - It never adds a key absent from the file.
+- **N6.** The file-only variable is listed in `docs/best-practices/environments-and-resources.md` under *Variables not
+  yet set*.
+- **N7.** A static gate checks that every deployed key and every created-row key fits `AUDIT_DETAIL_ID_SHAPE`.
+- **N9.** `connection()` makes the few remaining static pages dynamic. S3's back-off bounds what that costs when the
+  database is slow.
