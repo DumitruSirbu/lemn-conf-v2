@@ -15,6 +15,7 @@
     "start": "next start",
     "test": "pnpm run build:deps && vitest run --config vitest.config.ts",
     "test:e2e": "pnpm run build:deps && playwright test",
+    "test:e2e:translations-overrides": "pnpm run build:deps && playwright test --config playwright.translations-overrides.config.ts",
     "translations:pull": "pnpm run build:deps && tsx scripts/translations-pull.ts",
     "typecheck": "pnpm run build:deps && next typegen && tsc --project tsconfig.json --noEmit"
   },
