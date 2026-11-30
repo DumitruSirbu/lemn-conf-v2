@@ -236,7 +236,35 @@ describe("a saved text", () => {
     await expectNothingWritten(before);
   });
 
-  it("stores a `reset` as a pending change only where a text is published", async () => {
+  it("stores a `reset` as a pending change, with its author, where a text is published", async () => {
+    const { account, session } = await signedInAdministrator();
+    await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ro",
+      key: KEY,
+      text: "Edited room",
+    });
+    expect((await publishShown(session.cookie)).status).toBe(200);
+    const before = await draftState();
+
+    const answer = await saveOf(session.cookie, {
+      kind: "reset",
+      locale: "ro",
+      key: KEY,
+    });
+
+    expect(answer.status).toBe(200);
+    const { draft, audit } = await draftState();
+    expect(BigInt(draft.draftRevision)).toBe(
+      BigInt(before.draft.draftRevision) + 1n,
+    );
+    expect(draft.changes).toMatchObject({
+      texts: { ro: { [KEY]: { kind: "reset", by: account.id } } },
+    });
+    expect(audit).toHaveLength(before.audit.length + 1);
+  });
+
+  it("stores nothing for a `reset` where no text is published", async () => {
     const { session } = await signedInAdministrator();
     const before = await draftState();
 
@@ -309,7 +337,7 @@ describe("A4-2 a refused text", () => {
     },
   );
 
-  it("refuses a keep where there is nothing stale, and a confirm where nothing is flagged", async () => {
+  it("refuses a keep where the key has no entry at all", async () => {
     const { session } = await signedInAdministrator();
     const before = await draftState();
 
@@ -318,16 +346,79 @@ describe("A4-2 a refused text", () => {
       locale: "ro",
       key: KEY,
     });
+
+    expect(keep.status).toBe(422);
+    expect(await jsonOf(keep)).toEqual({
+      status: "refused",
+      code: "nothing-to-keep",
+    });
+    await expectNothingWritten(before);
+  });
+
+  it("refuses a keep where the entry exists and still applies, so nothing is stale", async () => {
+    const { session } = await signedInAdministrator();
+    await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ro",
+      key: KEY,
+      text: "Edited room",
+    });
+    expect((await publishShown(session.cookie)).status).toBe(200);
+    const before = await draftState();
+
+    const keep = await saveOf(session.cookie, {
+      kind: "keep",
+      locale: "ro",
+      key: KEY,
+    });
+
+    expect(keep.status).toBe(422);
+    expect(await jsonOf(keep)).toEqual({
+      status: "refused",
+      code: "nothing-to-keep",
+    });
+    await expectNothingWritten(before);
+  });
+
+  it("refuses a confirm where the key has no reference at all", async () => {
+    const { session } = await signedInAdministrator();
+    const before = await draftState();
+
     const confirm = await saveOf(session.cookie, {
       kind: "confirm",
       locale: "ru",
       key: KEY,
     });
 
-    expect(await jsonOf(keep)).toEqual({
+    expect(confirm.status).toBe(422);
+    expect(await jsonOf(confirm)).toEqual({
       status: "refused",
-      code: "nothing-to-keep",
+      code: "nothing-to-confirm",
     });
+    await expectNothingWritten(before);
+  });
+
+  it("refuses a confirm of the language that made the change, where the key has a reference but only the other language is flagged", async () => {
+    const { session } = await signedInAdministrator();
+    await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ro",
+      key: KEY,
+      text: "Edited room",
+    });
+    const page = await panelOf(session.cookie, "?row=room.title");
+    const view = page.rows[0]?.keys[0];
+    expect(view?.badges.ru.reviewReasons).toEqual(["other-language"]);
+    expect(view?.badges.ro.reviewReasons).toEqual([]);
+    const before = await draftState();
+
+    const confirm = await saveOf(session.cookie, {
+      kind: "confirm",
+      locale: "ro",
+      key: KEY,
+    });
+
+    expect(confirm.status).toBe(422);
     expect(await jsonOf(confirm)).toEqual({
       status: "refused",
       code: "nothing-to-confirm",
@@ -423,6 +514,62 @@ describe("A4-3 [sec S9] the unit of conflict is a key", () => {
     const { draft } = await draftState();
     expect(JSON.stringify(draft.changes)).not.toContain("Edited room");
   });
+
+  it.each([
+    [
+      "Romanian",
+      "ro",
+      "Edited room",
+      "Edited room again",
+      "ru",
+      "Новая комната",
+    ],
+    [
+      "Russian",
+      "ru",
+      "Новая комната",
+      "Новая комната снова",
+      "ro",
+      "Edited room",
+    ],
+  ] as const)(
+    "answers `changed-meanwhile` when a second session edits the %s text of the key a second time, which leaves the reference as it was",
+    async (_name, rivalLocale, firstText, secondText, ownLocale, ownText) => {
+      const { session } = await signedInAdministrator();
+      const other = await signedInAdministrator("second@example.test");
+      await saveOf(other.session.cookie, {
+        kind: "set",
+        locale: rivalLocale,
+        key: KEY,
+        text: firstText,
+      });
+      const expected = await expectedOf(session.cookie, KEY);
+      currentTranslationWorld().beforeNext("writeDraft", async () => {
+        await saveOf(other.session.cookie, {
+          kind: "set",
+          locale: rivalLocale,
+          key: KEY,
+          text: secondText,
+        });
+      });
+
+      const answer = await saveDraft(session.cookie, {
+        kind: "set",
+        locale: ownLocale,
+        key: KEY,
+        text: ownText,
+        expected,
+      });
+
+      expect(answer.status).toBe(409);
+      expect(await jsonOf(answer)).toEqual({ status: "changed-meanwhile" });
+      const { draft } = await draftState();
+      expect(JSON.stringify(draft.changes)).not.toContain(ownText);
+      const after = await expectedOf(session.cookie, KEY);
+      expect(after.reference).toEqual(expected.reference);
+      expect(after[rivalLocale]).toBe(secondText);
+    },
+  );
 
   it("recomputes the reference from the fresh draft when a retry lands after another key moved the draft", async () => {
     const { session } = await signedInAdministrator();
