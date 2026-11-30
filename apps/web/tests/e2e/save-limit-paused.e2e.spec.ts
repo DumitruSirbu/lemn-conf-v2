@@ -8,7 +8,7 @@
 // fixture's teardown (ADR 0006).
 import { expect, type Page, type Route } from "@playwright/test";
 
-import { APPROVED_ROMANIAN_MESSAGES } from "../support/approved-romanian-messages";
+import { roMessages } from "../support/romanian-content.e2e";
 import {
   chooseAnotherHardwareTier,
   expectEditorReady,
@@ -16,7 +16,7 @@ import {
 import { test } from "./support/seeded-design";
 
 const SELECTED_BODY = "p8";
-const PAUSE_SENTENCE = APPROVED_ROMANIAN_MESSAGES.panel.savePausedNotice;
+const PAUSE_SENTENCE = roMessages.panel.savePausedNotice;
 const SAVE_LIMIT_BODY = JSON.stringify({
   error: "The limit on saving is reached for now.",
   code: "SAVE_LIMIT_REACHED",

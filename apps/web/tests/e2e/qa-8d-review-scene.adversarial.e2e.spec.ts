@@ -9,7 +9,7 @@
 import { NARROWED_ROOM_OVERFLOWING_DESIGN } from "@lemnaria/configurator-domain";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { APPROVED_ROMANIAN_MESSAGES } from "../support/approved-romanian-messages";
+import { roMessages } from "../support/romanian-content.e2e";
 import { deleteMintedDesigns } from "./support/minted-designs";
 import { readSelection } from "./support/panel";
 import {
@@ -48,7 +48,7 @@ import { seedDesign } from "./support/u-design";
 import { expectEditorTopBarShown } from "./support/editor-top-bar";
 
 /** The scene's link to the editor, by the wording the copy lock holds for it. */
-const VIEW_IN_3D = APPROVED_ROMANIAN_MESSAGES.reviewScreen.view3d;
+const VIEW_IN_3D = roMessages.reviewScreen.view3d;
 /** The camera's ease is 0.7 s; this outlasts it and the frame after. */
 const VIEW_SETTLE_MS = 1800;
 /** A still scene differs from itself by nothing; a moved camera by tens of thousands. Measured on this fixture. */

@@ -6,7 +6,7 @@
 import { NARROWED_ROOM_OVERFLOWING_DESIGN } from "@lemnaria/configurator-domain";
 import { expect, type Page, type Route } from "@playwright/test";
 
-import { APPROVED_ROMANIAN_MESSAGES } from "../support/approved-romanian-messages";
+import { roMessages } from "../support/romanian-content.e2e";
 import { deleteMintedDesigns } from "./support/minted-designs";
 import {
   captureEvidence,
@@ -145,10 +145,7 @@ test("an edit still being saved when the review opens: the review shows the edit
   await page.waitForURL(reviewPath("ro", seededDesign.id));
   await expectReviewDrawn(page);
 
-  await expectCallToActionOffBecauseOf(
-    page,
-    APPROVED_ROMANIAN_MESSAGES.reviewScreen.saving,
-  );
+  await expectCallToActionOffBecauseOf(page, roMessages.reviewScreen.saving);
   await expect(page.locator(FIGURE)).toContainText(priceAfterTheEdit ?? "");
 
   releaseTheSave();
@@ -179,15 +176,9 @@ test("a save the server keeps failing: the call to action stays off with the edi
 
   await editThenOpenTheReviewAtOnce(page, seededDesign.id);
 
-  await expectCallToActionOffBecauseOf(
-    page,
-    APPROVED_ROMANIAN_MESSAGES.panel.saveFailedNotice,
-  );
+  await expectCallToActionOffBecauseOf(page, roMessages.panel.saveFailedNotice);
   await page.waitForTimeout(SEVERAL_RETRIES_MS);
-  await expectCallToActionOffBecauseOf(
-    page,
-    APPROVED_ROMANIAN_MESSAGES.panel.saveFailedNotice,
-  );
+  await expectCallToActionOffBecauseOf(page, roMessages.panel.saveFailedNotice);
 
   await stopFailing();
 
@@ -201,12 +192,8 @@ test("a save the server keeps failing: the call to action stays off with the edi
 });
 
 const REFUSED_SAVES: readonly (readonly [string, number, string])[] = [
-  [
-    "a refused write",
-    403,
-    APPROVED_ROMANIAN_MESSAGES.panel.readOnlyRefusedNotice,
-  ],
-  ["a stopped save", 422, APPROVED_ROMANIAN_MESSAGES.panel.saveStoppedNotice],
+  ["a refused write", 403, roMessages.panel.readOnlyRefusedNotice],
+  ["a stopped save", 422, roMessages.panel.saveStoppedNotice],
 ];
 
 for (const [name, status, sentence] of REFUSED_SAVES) {
@@ -257,25 +244,17 @@ test("a conflicted save: the review says in its own words that the choice is mad
 
   await editThenOpenTheReviewAtOnce(page, seededDesign.id);
 
-  await expectCallToActionOffBecauseOf(
-    page,
-    APPROVED_ROMANIAN_MESSAGES.reviewScreen.conflict,
-  );
+  await expectCallToActionOffBecauseOf(page, roMessages.reviewScreen.conflict);
   const foot = page.getByTestId(REVIEW_BOTTOM);
-  await expect(foot).not.toContainText(
-    APPROVED_ROMANIAN_MESSAGES.panel.saveConflictNotice,
-  );
+  await expect(foot).not.toContainText(roMessages.panel.saveConflictNotice);
   const openEditor = foot.getByRole("link", {
-    name: APPROVED_ROMANIAN_MESSAGES.reviewScreen.openEditor,
+    name: roMessages.reviewScreen.openEditor,
     exact: true,
   });
   await expect(openEditor).toBeInViewport();
   expect((await openEditor.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await page.waitForTimeout(SEVERAL_RETRIES_MS);
-  await expectCallToActionOffBecauseOf(
-    page,
-    APPROVED_ROMANIAN_MESSAGES.reviewScreen.conflict,
-  );
+  await expectCallToActionOffBecauseOf(page, roMessages.reviewScreen.conflict);
 
   const firstBody = new URL(
     (await page
@@ -309,7 +288,7 @@ async function expectTheConflictOnScreen(page: Page): Promise<void> {
     });
   }
   await expect(page.getByTestId("panel-notice")).toContainText(
-    APPROVED_ROMANIAN_MESSAGES.panel.saveConflictNotice,
+    roMessages.panel.saveConflictNotice,
   );
   await expect(page.getByTestId("selection-debug")).toHaveAttribute(
     "data-save-status",

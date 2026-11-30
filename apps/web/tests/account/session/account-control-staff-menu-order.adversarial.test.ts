@@ -15,7 +15,6 @@ import { resetAccountSessionForTests } from "@/account/session/use-account-sessi
 
 import roMessages from "../../../src/messages/ro.json";
 import ruMessages from "../../../src/messages/ru.json";
-import { APPROVED_ROMANIAN_MESSAGES } from "../../support/approved-romanian-messages";
 import { flushPromises } from "../../support/render-hook";
 import {
   allIn,
@@ -327,16 +326,18 @@ describe("the words", () => {
         catalogue.staffShell.areaName,
       );
     }
-    // The approved Romanian wording is the copy lock's to hold: the catalogue must still say what it says.
-    const locked = APPROVED_ROMANIAN_MESSAGES.accountControl;
-    expect(roMessages.accountControl).toMatchObject({
-      staffArea: "Panoul de administrare",
-      profile: locked.profile,
-      myKitchens: locked.myKitchens,
-      signOutHere: locked.signOutHere,
-      signOutEverywhere: locked.signOutEverywhere,
-      close: locked.close,
-    });
+    // The Romanian wording of the entry itself is written out; the five leaves around it are asserted by their
+    // descriptor (a non-blank string), not by a second copy of their words.
+    expect(roMessages.accountControl.staffArea).toBe("Panoul de administrare");
+    for (const leafName of [
+      "profile",
+      "myKitchens",
+      "signOutHere",
+      "signOutEverywhere",
+      "close",
+    ] as const) {
+      expect(roMessages.accountControl[leafName].trim(), leafName).not.toBe("");
+    }
     expect(ruMessages.accountControl).toMatchObject({
       staffArea: "Панель администрирования",
       profile: "Профиль",

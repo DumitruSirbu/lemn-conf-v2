@@ -11,7 +11,7 @@
 // fixture's teardown (ADR 0006).
 import { expect, type Page, type Route } from "@playwright/test";
 
-import { APPROVED_ROMANIAN_MESSAGES } from "../support/approved-romanian-messages";
+import { roMessages } from "../support/romanian-content.e2e";
 
 import {
   chooseAnotherHardwareTier,
@@ -48,7 +48,7 @@ const WAIT_SECONDS = 75;
 const WAIT_MS = WAIT_SECONDS * 1000;
 /** Shorter than the way to a second design, so the write has gone before the first design is returned to. */
 const WAIT_THAT_ENDS_WHILE_AWAY_SECONDS = 5;
-const PAUSE_SENTENCE = APPROVED_ROMANIAN_MESSAGES.panel.savePausedNotice;
+const PAUSE_SENTENCE = roMessages.panel.savePausedNotice;
 /** The wait and the answer of the write that ends it. */
 const WAIT_END_TIMEOUT_MS = WAIT_MS + 30_000;
 /** The way away and back, the wait that is still running when it ends, and the edits after, each with a slow runner's

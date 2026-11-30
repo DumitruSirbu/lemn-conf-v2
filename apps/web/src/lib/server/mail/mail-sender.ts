@@ -1,5 +1,7 @@
 import "server-only";
 
+import { LINE_BREAKING_CHARACTER } from "@/translations/text-characters";
+
 /**
  * One fixed message. It names no recipient and no sender: the configured shop inbox is the only recipient there is,
  * and the adapter fills it, so a customer's address cannot become one by type. `key` is the idempotency key; `text`
@@ -61,9 +63,9 @@ export const HTML_MAX_LENGTH = 262_144;
 /** A value that can ride in a header: visible ASCII only, no space and no control character. */
 export const VISIBLE_ASCII_KEY = /^[\x21-\x7e]+$/;
 
-/** A character that ends or breaks a line, as the domain names the categories. The notice asks this same class of
- *  every line it writes, so what it writes passes the predicate. */
-export const LINE_BREAKING_CHARACTER = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+/** A character that ends or breaks a line. Defined once in `translations/text-characters.ts`, which translation
+ *  admission shares, and re-exported so the notice and the digest keep importing it from here. */
+export { LINE_BREAKING_CHARACTER };
 
 /**
  * The rule for what may be sent: a key that cannot be a header value, or a subject that could break one, never

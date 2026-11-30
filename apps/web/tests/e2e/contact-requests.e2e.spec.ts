@@ -13,7 +13,7 @@ import { isClientRequestId } from "@lemnaria/configurator-domain";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { NARROWED_ROOM_OVERFLOWING_DESIGN } from "@lemnaria/configurator-domain";
 
-import { APPROVED_ROMANIAN_MESSAGES } from "../support/approved-romanian-messages";
+import { roMessages } from "../support/romanian-content.e2e";
 import {
   ANSWERS,
   BACK,
@@ -551,7 +551,7 @@ test("criterion 5: an edit still being saved keeps the contact page's send off a
   const drawnAtMs = await expectFormDrawn(page);
 
   await expect(page.getByTestId(CONTACT_SAVE_WAIT)).toHaveText(
-    APPROVED_ROMANIAN_MESSAGES.reviewScreen.saving,
+    roMessages.reviewScreen.saving,
   );
   await expect(page.getByTestId(CTA)).toHaveAttribute("aria-disabled", "true");
   await fillTheWholeForm(page, validValues());

@@ -3,16 +3,33 @@ import { describe, expect, it } from "vitest";
 
 import ro from "@/messages/ro.json";
 import ru from "@/messages/ru.json";
-
-import { catalogueLeaves, CATALOGUES } from "../support/catalogues";
 import {
   cldrPluralCategories,
+  crossLocaleSignature,
   isExactValueSwitch,
   keywordBranchesOf,
   pluralNodesOf,
-  PLURAL_NODES_PER_CATALOGUE,
-  signature,
-} from "../support/icu-signature";
+} from "@/translations/icu-shape";
+
+import { catalogueLeaves, CATALOGUES } from "../support/catalogues";
+
+/** How many grammatical plural leaves each catalogue ships, so the category sweep below cannot pass
+ *  by walking nothing. Raise it deliberately when a plural is added — never lower it to make a run
+ *  green.
+ *
+ *  Seven before the account screens, plus the four they added: `accountForm.fieldSummary`, `claimDialog.question`,
+ *  `claimDialog.claimedTitle` and `accountKitchens.count`. Commit de0aa867 (Lot 1, wave L13b.1) raised it from 7 to 8 for
+ *  the first of them; it was not raised for the other three, and the walk itself counts 11 in both catalogues. The staff
+ *  list added three: `staffKitchens.countSent`, `countDrafts` and `countAll`; the staff notes added two:
+ *  `staffNotes.count` and `staffNotes.truncated`; the audit page added one: `staffAudit.detailRows`. The M10 copy (wave T1)
+ *  added twenty-seven: twenty-three in `priceDashboard`, three in `staffChanges` and one in `replacementSheet`. The
+ *  audit log's dashboard details (wave U5) added one: `staffAuditDetail.detailChanges`. The block on deleting a used accessory
+ *  added one: `priceDashboard.lifecycle.deleteBlockedAccessoryBody`. The dialogs' words for a switched-off accessory added
+ *  one: `priceDashboard.lifecycle.usedByAccessory`. The staff menu's counter of changed kitchens (wave K4b)
+ *  added one: `priceDashboard.nav.changedKitchens`. The digest's line about kitchens left for the next e-mail (wave K4)
+ *  added one: `staffChanges.digest.moreWaiting`. The staff cabinet list's group count (M12 W6c) added one:
+ *  `staffChanges.cabinetGroupCount`. */
+const PLURAL_NODES_PER_CATALOGUE = 50;
 
 /** A leaf whose Russian `one` arm writes the count as `#` while the Romanian `one` arm does not. */
 function russianPoundIn(argument: string) {
@@ -100,8 +117,12 @@ describe("translation catalogue structural parity", () => {
       }
       const [key, roMessage] = roEntry;
       const [, ruMessage] = ruEntry;
-      const romanianSignature = [...signature(parse(roMessage))].sort();
-      const russianSignature = [...signature(parse(ruMessage))].sort();
+      const romanianSignature = [
+        ...crossLocaleSignature(parse(roMessage)),
+      ].sort();
+      const russianSignature = [
+        ...crossLocaleSignature(parse(ruMessage)),
+      ].sort();
       expect(
         {
           romanianOnly: multisetDifference(romanianSignature, russianSignature),

@@ -4,8 +4,8 @@
 // a claim about what is on the page, and a value assertion cannot see a `0` rendered beside it.
 //
 // **Every string this wave added is read from its own catalogue leaf below, never spelled here.**
-// The wording is pinned once, in `tests/support/approved-romanian-messages.ts`; what these pin is
-// which leaf each field asks for, which is the half a copy lock cannot see.
+// The wording is `ro.json`'s (ADR 0188 D9 retired the copy lock); what these pin is
+// which leaf each field asks for, which is the half a wording check cannot see.
 import { SAMPLE_DEEP_CABINET_PERCENT } from "../support/sample-deep-cabinet-percent";
 import {
   countCabinetsWearingAChosenFinish,

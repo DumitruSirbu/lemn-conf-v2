@@ -22,13 +22,13 @@ import {
   pseudoLocalizeMessage,
   stressableLetterCountOf,
 } from "@/i18n/pseudo-locale";
+import { fullShapeOf } from "@/translations/icu-shape";
 
 import {
   catalogueLeaves,
   CATALOGUES,
   requireLeafAt,
 } from "../support/catalogues";
-import { signature } from "../support/icu-signature";
 
 /** The opening and closing marks, which are the transform's own and not part of any sentence. */
 const MARK_CHARACTERS = 2;
@@ -52,8 +52,8 @@ describe("the stressed catalogue is still a catalogue", () => {
           throw new Error(`Missing leaf at index ${String(index)}`);
         const [key, sourceMessage] = sourceEntry;
         const [, paddedMessage] = paddedEntry;
-        expect(signature(parse(paddedMessage)), key).toEqual(
-          signature(parse(sourceMessage)),
+        expect(fullShapeOf(parse(paddedMessage)), key).toEqual(
+          fullShapeOf(parse(sourceMessage)),
         );
       }
     },

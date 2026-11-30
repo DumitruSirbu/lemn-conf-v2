@@ -7,7 +7,6 @@ import { createI18nRequestConfig } from "../../src/i18n/request";
 import { routing } from "../../src/i18n/routing";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
-import { isRomanianCopyApproved } from "../support/approved-romanian-messages";
 
 const getRootLocale = vi.hoisted(() => vi.fn());
 
@@ -49,10 +48,6 @@ describe("i18n routing", () => {
 
 describe("generated message declaration", () => {
   it("is byte-for-byte structurally fresh against the Romanian source catalogue", () => {
-    // The copy lock is the sole first failure for an unapproved wording edit. Once its one literal
-    // corpus is consciously updated, this freshness gate resumes and requires regeneration.
-    if (!isRomanianCopyApproved(roMessages)) return;
-
     const declaration = readFileSync(
       new URL("../../src/messages/ro.d.json.ts", import.meta.url),
       "utf8",

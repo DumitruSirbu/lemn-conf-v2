@@ -3,7 +3,7 @@
 // twenty, Russian `one` for 21 and 101 as well as 1), that availability copy says "applies immediately" while price copy
 // keeps the publish line (plan M10 A-17/A-18, S-15), that parameters agree across the two locales, and that the customer
 // strings and the digest footer render the numbers they are given. Romanian letters are written as `.` in the patterns
-// below because the lint rule keeps Romanian literals out of tests; the exact RO text is held by the copy lock.
+// below because the lint rule keeps Romanian literals out of tests; the exact RO text is read from `ro.json` by key.
 import {
   parse,
   TYPE,
@@ -12,6 +12,8 @@ import {
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 
+import { isExactValueSwitch, pluralNodesOf } from "@/translations/icu-shape";
+
 import {
   CATALOGUES,
   catalogueLeaves,
@@ -19,7 +21,6 @@ import {
   type Catalogue,
   type CatalogueLocale,
 } from "../support/catalogues";
-import { isExactValueSwitch, pluralNodesOf } from "../support/icu-signature";
 
 const M10_NAMESPACES = [
   "priceDashboard",

@@ -9,7 +9,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { APPROVED_ROMANIAN_MESSAGES } from "../support/approved-romanian-messages";
+import { roMessages } from "../support/romanian-content.e2e";
 
 import { deleteMintedDesigns } from "./support/minted-designs";
 import { readSelection } from "./support/panel";
@@ -737,7 +737,7 @@ const BROWSERS_THAT_MAY_NOT_WRITE: readonly (readonly [
         .context()
         .clearCookies({ name: `lemnaria_write_token_${designId}` });
     },
-    APPROVED_ROMANIAN_MESSAGES.panel.readOnlyReason,
+    roMessages.panel.readOnlyReason,
   ],
   [
     "a browser whose write-access check fails",
@@ -746,7 +746,7 @@ const BROWSERS_THAT_MAY_NOT_WRITE: readonly (readonly [
         route.request().method() === "GET" ? route.abort() : route.continue(),
       );
     },
-    APPROVED_ROMANIAN_MESSAGES.panel.accessUncheckableReason,
+    roMessages.panel.accessUncheckableReason,
   ],
 ];
 

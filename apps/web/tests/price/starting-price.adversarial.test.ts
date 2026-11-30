@@ -317,7 +317,7 @@ describe("rounded lines and a rounded total, and what the copy says about them",
   });
 });
 
-// The wording is pinned by the copy lock (`tests/support/approved-romanian-messages.ts`); only properties are
+// The wording is `ro.json`'s, read by key (ADR 0188 D9 retired the copy lock); only properties are
 // asserted here: the codepoints, the closing period and the ruled noun.
 describe("the flagged-total sentence accepted at Gate O1", () => {
   it("carries comma-below diacritics, not the cedillas that render identically", () => {
