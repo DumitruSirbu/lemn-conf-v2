@@ -1,6 +1,9 @@
 # M14 — Translations management: edit both languages in the panel, live on „Publică"
 
-Status: **Planned**, revision 2 (2026-11-30, architect). Revision 1 (2026-11-29, commit `d10af67b`) is superseded
+Status: **Built and gated; in review, pending merge to main** (2026-11-30; tip `d5030531`; what ran and what did not:
+[`../STATUS.md`](../STATUS.md), M14 entry; what shipped and the deviations: ADR 0188, *Final state*). **Not archived:
+it moves to `done/` only once merged.** The next line is the plan's earlier state, kept as history. Status then:
+**Planned**, revision 2 (2026-11-30, architect). Revision 1 (2026-11-29, commit `d10af67b`) is superseded
 whole: its approval workflow, its six-screen design (T1–T6) and its paired, per-wave-reviewed schedule are gone. Git
 holds it.
 

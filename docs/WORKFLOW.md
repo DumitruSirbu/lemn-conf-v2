@@ -444,6 +444,10 @@ examining what was asked**. It is
 family reaching the tooling — that record was commissioned about the code by a coordinator making the
 same error with the tools.
 
+**Dated pointer, 2026-11-30 (M14).** M14 ran under the owner's speed ruling: linear waves W0–W6 and one closing batch
+(C1 QA, C3 fixes, C6 docs) instead of per-wave QA and review. A recorded choice for that milestone, not a change to
+the cycle above. Record: [`STATUS.md`](STATUS.md), the M14 entry.
+
 ### Guidance, not a rule: review tier is a real cost lever
 
 The owner has not ruled on this. Full tier — QA, then logic and clean-code review separately — is

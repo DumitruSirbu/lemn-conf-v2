@@ -58,6 +58,14 @@ It writes `ro.json`, `ru.json` and `ro.d.json.ts` and nothing else. It never wri
    rule that refuses it is the developer's to explain.
 3. Commit through the normal branch and pull request. **`main` is never committed to directly**, and no scheduled job does it (ADR 0188 D10).
 
+## Where the schema stands, as of 2026-11-30
+
+Migrations `0034` and `0035` and their four grants are applied on **test, preview and production** as of 2026-11-30
+[coordinator's relay; not re-read by the scribe]. The privilege proof as `app_designs` passed on preview and on
+production. Do not re-apply; the procedure for any later table is in
+[`applying-a-table-migration-and-its-application-role-grant.md`](applying-a-table-migration-and-its-application-role-grant.md).
+The A2-7 restore drill has **not** been run.
+
 ## What it costs, said before it is done
 
 - **A developer machine handles a credential that can write** (the application role holds `INSERT` and `UPDATE` where the application needs it;

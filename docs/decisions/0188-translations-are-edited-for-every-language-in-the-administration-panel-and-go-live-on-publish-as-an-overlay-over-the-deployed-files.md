@@ -1,8 +1,9 @@
 # ADR 0188 — Translations are edited for every language, Romanian included, in the administration panel, and go live on „Publică" as an overlay over the deployed files
 
-Status: **Proposed** (2026-11-29, architect; revised 2026-11-30). The owner's questions are all ruled (M14 §10.1);
-two behaviours the design does not draw carry defaults (M14 §10.2, Q-A and Q-B). Needs a security read (M14 W0 item 4)
-and the coordinator's acceptance before any wave is dispatched.
+Status: **Accepted** (2026-11-30; proposed 2026-11-29 by the architect, revised 2026-11-30). The owner's questions
+are all ruled (M14 §10.1); two behaviours the design does not draw carry defaults (M14 §10.2, Q-A and Q-B). The
+security read (M14 W0 item 4) is recorded below; what was built, and where it departs from this record, is in the
+final section, *Final state, 2026-11-30*.
 Date: 2026-11-29; revision 2026-11-30
 Type: Decision record (owner requirement; architect design)
 Milestone: M14 — [`docs/milestones/M14-translations-management.md`](../milestones/M14-translations-management.md)
@@ -710,3 +711,38 @@ S1–S9 are written into W2–W4 now. N1–N7 and N9 are notes taken into the wa
 - **N7.** A static gate checks that every deployed key and every created-row key fits `AUDIT_DETAIL_ID_SHAPE`.
 - **N9.** `connection()` makes the few remaining static pages dynamic. S3's back-off bounds what that costs when the
   database is slow.
+
+## Final state, 2026-11-30
+
+**Source.** The coordinator's close-out brief for M14 step C6, relayed to the scribe on 2026-11-30, for branch
+`claude/m14-translations` at `d5030531` (W1–W6, the C1 QA pass and the C3 fixes). Evidence tier: **doc-quoted
+(relayed)**. The scribe read no source and ran nothing; each item below is the coordinator's statement of what shipped,
+not something re-read at HEAD. This section **adds to** the revisions above; where it differs, it is the later word and
+the text above is kept as history.
+
+### What shipped, and where it differs from the record above
+
+1. **D1: the store is module-scope, not `globalThis`.** The loader's store lives in a module-level variable.
+2. **Publish requires `expectedNewestSequenceNumber`.** The publish body now carries it, beside S1's
+   `expectedDraftRevision`.
+3. **Review references carry a confirm marker, with replay on revert.** (Tightens S9's review rule.)
+4. **Admission refuses more characters and tokens than B3 and S5 named.**
+   - `\p{Cf}` and `\p{Co}` are refused.
+   - A bare-domain or IPv4 token is refused when it is **new** (absent from the deployed text).
+   - **Known false positive:** an abbreviation glued to a word (a full stop followed directly by letters) reads as a
+     bare domain.
+5. **Created-row keys.** The shape is `createdRow.<minted id>.<name|description>`. Such keys are for rendered copy
+   only and **never appear in a stored book**. Priced accessory lines carry the key.
+6. **No-op restores are not listed** in the versions list.
+7. **The e-mail preview is React text**, not a sandboxed `iframe` (N1 allowed either).
+
+### Residuals and open items
+
+- **F3 residual (security).** The nightly audit cross-check (S5) can be forged by a holder of the leaked application
+  credential. The real fix is a `SECURITY DEFINER` publish path or a separate role. **Deferred; no owner or wave yet.**
+- **Nit 4.** `/ru` shows the authored Romanian for a created row that has no Russian text.
+- **`price-stores.ts` uses the same `globalThis` pattern** that D1 now avoids. Whether it is a hazard there is
+  **unverified**.
+- **Deferred:** splitting the large React components of the panel.
+
+Verification and what was not run: `docs/STATUS.md`, the M14 entry.
