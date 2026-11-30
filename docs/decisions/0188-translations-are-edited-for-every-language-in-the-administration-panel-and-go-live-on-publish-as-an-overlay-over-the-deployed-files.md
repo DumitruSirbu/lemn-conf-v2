@@ -1,8 +1,9 @@
 # ADR 0188 — Translations are edited for every language, Romanian included, in the administration panel, and go live on „Publică" as an overlay over the deployed files
 
-Status: **Proposed** (2026-11-29, architect). Needs the owner's answers to the plan's open questions (M14 §9), a security
-read, and the coordinator's acceptance before any persistence or route wave is dispatched.
-Date: 2026-11-29
+Status: **Proposed** (2026-11-29, architect; revised 2026-11-30). The owner's questions are all ruled (M14 §10.1);
+two behaviours the design does not draw carry defaults (M14 §10.2, Q-A and Q-B). Needs a security read (M14 W0 item 4)
+and the coordinator's acceptance before any wave is dispatched.
+Date: 2026-11-29; revision 2026-11-30
 Type: Decision record (owner requirement; architect design)
 Milestone: M14 — [`docs/milestones/M14-translations-management.md`](../milestones/M14-translations-management.md)
 Number: 0188, checked free on `origin/main`, on every remote branch and on every local branch on 2026-11-29 [run:
@@ -18,6 +19,12 @@ Number: 0188, checked free on `origin/main`, on every remote branch and on every
   run. No commit has touched `apps/web/src` or `apps/web/next.config.ts` since then [run: `git log --since`].
 - **[inf]** The architect's inference. Each one says what would falsify it.
 
+> **Read this first (2026-11-30).** The section *Revision, 2026-11-30: the lean design, no approval workflow* at the end
+> is the current decision wherever it differs from anything above it: the sweep table, D1–D12, *Alternatives* and
+> *Consequences*. Every section it changes carries a one-line **Superseded** marker; the text under a marker is kept as
+> history, not as instructions. **Anything above that mentions approvals, an approval status, hashes, `change_summary`
+> or wave names W1a–W9 is superseded** (the plan's waves are now W0–W6 and C). Unchanged: D1, D10 and D11.
+
 ## What was asked [owner]
 
 1. The administrator edits the translations of **every** language in the administration panel, **Romanian included**.
@@ -31,6 +38,9 @@ Number: 0188, checked free on `origin/main`, on every remote branch and on every
    - each text has „reset to file value".
 
 ## Decision-record sweep (WORKFLOW, *Sweep the decision records before deciding*)
+
+> **Superseded in part, 2026-11-30.** The rows for ADR 0095 decision 2 (invariant), decision 4, ADR 0178 A-21 and ADR
+> 0173 P-L3-3 are restated by R1, R6 and R7 and by *Records amended by this revision*.
 
 | Record | What it says | How this record settles it |
 | --- | --- | --- |
@@ -61,6 +71,8 @@ Number: 0188, checked free on `origin/main`, on every remote branch and on every
 
 ### D2. Storage: append-only published versions and one draft, mirroring the price book
 
+> **Superseded in part, 2026-11-30 (R4).** No `approvals`, no `change_summary`; the documents are `texts` and `reviews`; version 1 is seeded by `0034`; the draft holds no approve kind.
+
 The price book established the shape and its security read [src: `packages/persistence/src/migrations/0023_create_price_book_versions.sql:1-63`,
 `0024_create_price_book_draft.sql:1-46`]. M14 copies it:
 
@@ -87,6 +99,8 @@ The price book established the shape and its security read [src: `packages/persi
   administrator as `changed-meanwhile`.
 
 ### D3. One loader merges the newest version over the deploy's files, on every request
+
+> **Superseded in part, 2026-11-30 (R3, R4).** The customer loader reads `texts` only and never `reviews`; there are no approvals. The verifications named "W4a" below belong to M14 W3.
 
 `apps/web/src/i18n/request.ts:16-25, 35` is today's one loader of the request catalogue [src]. It becomes
 `loadEffectiveMessages(locale)`:
@@ -137,6 +151,8 @@ database cannot move a key-based assertion. The e2e server reads the preview dat
 
 ### D4. The panel edits words only. Structure is the deployed file's, for every language, Romanian included.
 
+> **Superseded in part, 2026-11-30 (R2).** No hashing: status compares stored texts and is pure and client-safe; the Romanian warning is the single other language's flag, not a count.
+
 A text is **admitted** on save only when all of these hold:
 - it parses as ICU;
 - its *shape* equals the shape of the **same locale's deployed file value** for that key: argument names and formats,
@@ -169,6 +185,8 @@ arm, a typed tag and an ICU apostrophe escape are each refused.
 
 ### D5. An override applies only over the file value it was written against
 
+> **Superseded in part, 2026-11-30 (R2).** The entry stores the base **text**, not its hash; the three states stand. The O-2 default is ruled.
+
 Each override stores a hash of the deployed file value it was written over. Against the running deploy's file value
 *F*, every override is in exactly one of three states:
 
@@ -192,6 +210,8 @@ override keeps winning, masks every later deliberate file change, including one 
 
 ### D6. Status is derived, never stored
 
+> **Superseded, 2026-11-30 (R1, R3).** No Ciornă, no Aprobat, no baseline statuses, no hashes. The statuses are none, Nepublicat, De revizuit, Lipsă.
+
 Each override and approval carries hashes. „Lipsă / Ciornă / Aprobat / De revizuit" is computed from them, so no stored
 status can go stale. Let *E* be the effective text after the pending draft, and *R* the effective Romanian.
 
@@ -213,6 +233,8 @@ hashes. The other languages keep rendering their text; only their status changes
 
 ### D7. „Publică" is the only way a text reaches customers, and it needs nothing else
 
+> **Superseded in part, 2026-11-30 (R5).** Publish no longer re-admits and refuses stale texts; it carries no approvals. Restore and its confirm stand.
+
 The publish route works in one transaction:
 1. it reads the newest version and the draft;
 2. it re-admits every pending text against the running deploy's files;
@@ -232,6 +254,8 @@ dropped. This is the architect's ruling; it is reviewable.
 
 ### D8. Dashboard-created catalogue rows
 
+> **Superseded, 2026-11-30 (R6; owner ruling O-4).** Both languages, Romanian included, are edited here; Catalog's text fields link here.
+
 - Their Romanian is authored in Catalog and goes live by „Publicare prețuri" (ADR 0178 A-21, unchanged). **The panel
   shows that Romanian read-only, with a link to the item**, so one text never has two editors.
 - Their other languages are translations in this panel, keyed by the row's stable id (`ruleId`, `tierId` or
@@ -242,6 +266,8 @@ dropped. This is the architect's ruling; it is reviewable.
 - **Owner question O-4**, with this as the default.
 
 ### D9. The copy lock is retired. Tests read expected text from the files, by key.
+
+> **Superseded in part, 2026-11-30 (R1, R5).** At run time the lock is replaced by publish (only a `translation.edit` holder publishes) and the version history, not by an approval status. The retirement itself is M14 W1, after the rulings are recovered at W0.
 
 `apps/web/tests/support/approved-romanian-messages.ts` (2,764 lines) and `romanian-copy-lock.test.ts` are deleted.
 Without that, the first pull of an edited Romanian text turns the suite red. There are **17 test files** that reference
@@ -311,6 +337,8 @@ language states (În lucru / Publicată / Dezactivată) are outside M14**:
 
 ### D12. Who, how often, and what is audited
 
+> **Superseded in part, 2026-11-30 (R7).** No approve kind; restores audited; reads not audited (O-9 ruled); figures ruled (O-10).
+
 - **Who.** Every route and page asks for `translation.edit` on a live session with a confirmed address. Today only the
   administrator holds it. An operator who opens the URL gets the existing 403 page.
 - **Audit (writes; fails closed).** Three actions join `DASHBOARD_AUDIT_ACTIONS`
@@ -337,6 +365,8 @@ language states (În lucru / Publicată / Dezactivată) are outside M14**:
 
 ## Alternatives considered
 
+> **Superseded in part, 2026-11-30.** The backup lands in M14 W2, not "W8b". R4 adds the alternatives for version 1.
+
 | Alternative | Why not |
 | --- | --- |
 | **Files only.** „Publică" opens a pull request, or exports `ru.json`, and the change ships with the next deploy (the brief's option (a)). | The owner requires no pull request and no deploy [owner]. It also cannot hold created-row translations, which are database data (the brief says so itself). |
@@ -352,6 +382,8 @@ language states (În lucru / Publicată / Dezactivată) are outside M14**:
 | **Sync by a panel download, „Descarcă fișierele", that the developer copies in.** | No credential on the developer's machine. But it is a manual copy, and the declaration and golden steps still need the repository tooling. Kept as a fallback if the owner declines database access from the developer's machine. |
 
 ## Consequences
+
+> **Superseded in part, 2026-11-30 (R1, R9).** There is no approval record: a developer's change to a file text shows as „De revizuit" only where an edit or a review reference sits on that key. The backup lands in M14 W2; the lock's deletion is M14 W1.
 
 - **The product works with no translation row at all**, and keeps working if the database is unreachable: files, one
   log line, unchanged status codes (D3).
@@ -398,4 +430,149 @@ language states (În lucru / Publicată / Dezactivată) are outside M14**:
 
 ## Dated note, 2026-11-29: owner rulings on the milestone's open questions
 
-The owner answered O-1 to O-13 in chat; the rulings are in `docs/milestones/M14-translations-management.md`, *Owner rulings, 2026-11-29*. Those that touch this record: two languages only and no add-language screen (O-3); the text of dashboard-created catalogue rows, in every language including Romanian, is edited in Traduceri (O-4); edits and publishes are audited and viewing is not (O-9); limits reduced (O-10); no word checks beyond the structural ones (O-13). The record stays **Proposed** until the security read.
+The owner answered O-1 to O-13 in chat; the rulings are in `docs/milestones/M14-translations-management.md`, *Owner rulings, 2026-11-29* (since 2026-11-30 that block is folded into the plan's §10.1; its original wording is at commit `d10af67b`). Those that touch this record: two languages only and no add-language screen (O-3); the text of dashboard-created catalogue rows, in every language including Romanian, is edited in Traduceri (O-4); edits and publishes are audited and viewing is not (O-9); limits reduced (O-10); no word checks beyond the structural ones (O-13). The record stays **Proposed** until the security read.
+
+## Revision, 2026-11-30: the lean design, no approval workflow
+
+**What changed [owner, relayed by the coordinator, chat 2026-11-29/30].** The owner approved the lean design
+(`docs/design/mockups/Traduceri.dc.html`, revision 3, committed `762b7aab`; the request:
+`docs/design/claude-design-prompt-translations-v3-lean.md`) and ruled: no approval workflow; both languages editable;
+„De revizuit" shows the previous and the new file text side by side; two languages only, one page; publish from a
+dialog and restore from a versions dialog; today's texts are version 1; edits, publishes and restores audited; the
+limits of O-10; the manual pull; and a delivery that batches QA and review at the end. Each R-section below replaces
+the D-section it names. Source cited at `762b7aab`; nothing under `apps/` or `packages/` changed since `65a27f58`
+[run: `git diff --stat`].
+
+### R1. Four statuses, no approval (supersedes D6)
+
+A row is in none, one or two of: **Nepublicat** (the draft holds a change for it), **De revizuit** (R2's stale state,
+or R3's other-language rule), **Lipsă** (no text: only a Catalog-created row's Russian, since the parity gate keeps
+the files complete). No badge means the row equals the live site. Nothing is stored as a status. There is no Ciornă,
+no Aprobat, no „Aprobă", no bulk approval, no `approvals` document, and no starting status to migrate.
+
+- **ADR 0095 decision 4** (*"No agent marks a translation approved"*) loses its object: nothing is "approved" any more.
+  Its intent, that only a human puts a translation in front of customers, now rests on publish: only a
+  `translation.edit` holder publishes, and no agent uses the panel. Its second prohibition (no agent edits Romanian
+  to ease a translation) binds unchanged.
+
+### R2. Each edit stores the text it was written against (supersedes D5's hash)
+
+Each text entry is `{text, base}`, where `base` is the running deploy's text the edit was written over: the file leaf,
+or a Catalog row's authored Romanian, or `null` for a Catalog row's Russian written over nothing. The three states of
+D5 stand, now by text comparison: **applies** (`base` equals the deploy's text and the text passes admission again),
+**inert** (`text` equals the deploy's text), **stale** (anything else; renders the deploy's text, „De revizuit").
+
+- **Why text and not a hash.** The owner's „De revizuit" shows the previous file text beside the new one; a hash cannot
+  show it. With the text stored, status needs no hashing, so the status code is pure and client-safe, and
+  `sha256-hex.ts` is not needed.
+- **Cost.** About twice the bytes per entry. Every leaf overridden, with its base and a review reference, is under
+  1 MiB [inf from 226,338 bytes of leaf text across both files, run 2026-11-30]; the application refuses a document
+  over 2 MiB of compact JSON before any statement, under the 4 MiB column bound.
+
+### R3. The other language: a stored review reference
+
+The owner: editing one language of a key marks the other „De revizuit", in both directions. Per key, `reviews` holds
+`{ro, ru}`, the two texts last known to agree.
+- Language *X* of a key is „De revizuit" when a reference exists, *X*'s effective text equals the reference's *X*, the
+  other language's does not, and *X* has text. **When neither equals its reference, both are flagged.** That state
+  is reachable without an action on the key, through a release or a restore, and a flag must never vanish silently.
+- An edit of one language with no reference stores the two effective texts from **before** the edit, so the other
+  language is flagged. Acting on the key while the other language differs from its reference (editing the flagged
+  language, filling a Lipsă text, the confirm of M14 Q-A) stores the two texts after the change, which clears it.
+- **The reference is stored data, never re-read from the files.** Otherwise a pull that lands the Romanian edit in
+  `ro.json` would clear the Russian flag with no one having reviewed it. An inert text entry never removes a reference.
+- A reference changes only through a draft change to its key. The customer loader never reads `reviews`. A flag
+  changes a status, never what renders.
+- A `confirm` counts as one change in „Publică (N)"; a reference written as a side effect of a text edit does not.
+
+The full case tables and properties are M14 §4 rules 4, 5 and 9.
+
+### R4. Storage, and version 1 (supersedes D2 in part; answers O-1 as revised)
+
+- **`translation_versions` (`0034`):** `id`, `sequence_number`, `texts` and `reviews` (`jsonb` objects, ≤ 4 MiB each),
+  `change_count`, `published_at` (default `now()`, not granted), `published_by_account_id` (nullable **only** at
+  `sequence_number = 1`, by a check constraint). No `approvals`, no `change_summary`: the versions dialog needs the
+  number, who, when and the count only, and a version's full content is the history. Two consecutive complete versions
+  can be compared if a diff is ever wanted.
+- **`translation_draft` (`0035`):** the seeded singleton, its pending `changes` holding each change's author (`by`) and
+  time, because the publish dialog shows who made each change.
+- **Version 1 is seeded by `0034` itself**: `insert … values ('<fixed id>', 1, '{}', '{}', 0, null) on conflict do
+  nothing`. The unattended screen accepts that shape, with no parentheses inside the values
+  (`packages/persistence/src/migration-safety.ts:32-39`) [src].
+
+**Why an empty version 1, seeded by the migration.**
+
+| Alternative | Why not |
+| --- | --- |
+| **No version until the first publish**, the loader treating "none" as the files | Both the versions dialog and publish then need a synthetic "version 0", and restoring "today's texts" has no row to restore. |
+| **An owner-run seed command**, as the price book's (`seed-price-book.ts`) | That command exists because the first book must be authored content. Version 1 here has no content, and the command would be one more owner step on each database; until it runs, publish has no base. |
+| **A snapshot of today's file texts as version 1's entries** | It would pin today's wording over every later release: each entry's base is today's file, so the first developer change makes it stale, and every row the release touched would turn „De revizuit" with no edit behind it. |
+
+So "version 1 = today's texts" holds in the only sense that stays true across releases: version 1 is **the files of the
+running deploy**. Restoring it puts every text and every reference back to the files. Its publisher is null and it has
+no audit row, which the runbook cross-check exempts, as `0023`'s does for the price book's first version
+(`0023:33-38`).
+
+### R5. Publish and restore (supersedes D7 in part)
+
+- „Publică" inserts the next version with the complete `texts` and `reviews`, empties the draft and writes one
+  `translation-published` audit row, in one transaction; it is refused only on `changed-meanwhile`.
+- **It no longer re-admits and refuses stale texts.** A text whose base changed between the save and the publish is
+  published as written; it is stale against the new deploy, renders the file text and shows „De revizuit". The loader's
+  re-admission of applying texts remains the guard against a corrupt row. The design draws no publish-conflict screen.
+- „Restaurează în modificări" puts the changes that turn the newest version into version *n* into the draft; it never
+  publishes. D7's rule that a draft holding pending changes is replaced only after a confirm stating how many stands;
+  the design does not draw that confirm and the UI wave draws it from the Dashboard's dialog pattern.
+
+### R6. Catalog-created rows (supersedes D8; owner ruling O-4)
+
+- Their name and description, **in both languages, Romanian included**, are edited in Traduceri. Catalog keeps the
+  row's data; its text fields become read-only with a link here. Creating a row still asks for the Romanian name,
+  which becomes the row's base text.
+- Their texts travel inside the merged messages under a reserved namespace, read **raw** (not ICU), and are admitted
+  raw (length, NFC, control characters).
+- The preferred wiring is a synthetic key attached where the book is read for rendering, so only `resolveBookText`'s
+  default branch changes; it must never be written into a stored book. M14 W6 verifies this before relying on it
+  [inf].
+- The pull never writes them to a file.
+
+### R7. Access, audit, limits (supersedes D12 in part)
+
+- `translation.edit` on a confirmed address; operators get the 403.
+- Three audit actions: `translation-draft-changed {locale, kind, key}` with kinds `set`, `reset`, `keep`, `confirm`
+  (a `confirm`'s locale is the flagged language);
+  `translation-published {sequenceNumber, changeCount}`; `translation-restored-to-draft {fromSequenceNumber}`. Codes
+  and ids only, never text.
+- Viewing writes no audit row (O-9, ruled). This departs from ADR 0173 P-L3-3 for reads of public copy, by the owner's
+  ruling.
+- Per-account buckets, fail closed: read 300/h, draft 300/h, publish 10/h, restore 10/h, preview 120/h (O-10).
+- „Cine" shows the account's e-mail, as the audit page does (`apps/web/src/staff/staff-audit-rows.tsx:82-84`) [src].
+
+### R8. Delivery for M14 [owner, relayed by the coordinator, 2026-11-30, two messages]
+
+M14 runs as a few big implementation waves, **one at a time**, each with only the gates that prove its change. One
+closing phase holds the adversarial QA, a combined logic, security and clean-code review, the full gates, the test
+audit and the close-out. Two per-wave exceptions are kept: the migration wave's owner approval and privilege test,
+and a manual smoke check on the wave that makes the loader live.
+
+- **This departs, for M14 only, from `AGENTS.md` rule 4 and `docs/WORKFLOW.md`** (QA gates review per wave; review
+  tiered per wave).
+- **Accepted risk:** a defect found at the close costs rework across waves built on it.
+- **Mitigations** are listed in M14 §7: property tests on the pure rules as a W1 gate, real-database checks in W2 and
+  W3, this record's security read at W0, and a security focus in the closing review.
+- Whether `WORKFLOW.md` carries a dated pointer to this ruling is the coordinator's decision.
+
+### R9. Owner answers
+
+All of O-1 to O-13 are ruled; the final table is in M14 §10.1. O-1 is revised by R4. O-7 now reads: a developer's
+change to a file text is shown as „De revizuit" only where an edit or a review reference sits on that key. Two
+behaviours the code needs and the design does not draw carry defaults until the owner answers (M14 §10.2): Q-A
+(clearing an other-language flag without an edit) and Q-B („Păstrez editarea mea" when the new file's placeholders
+no longer fit).
+
+### Records amended by this revision (dated pointers owed at M14 W0)
+
+In addition to the list above:
+- ADR 0095 decision 4: its approval prohibition loses its object (R1).
+- ADR 0173 P-L3-3: departure for reads, now ruled (R7).
+- ADR 0178 A-21: completed differently. Catalog-created rows' Romanian is edited here too (R6).
