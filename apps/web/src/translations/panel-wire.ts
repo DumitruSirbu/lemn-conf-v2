@@ -1,4 +1,4 @@
-// **What the panel's routes say to the page** (M14 W4; ADR 0188 R1 to R7). Types and closed lists only: client-safe, no
+// **What the panel's routes say to the page** (ADR 0188 R1 to R7). Types and closed lists only: client-safe, no
 // import of a driver, a framework module or a server marker. The shapes are the read model's answer member by member; a
 // column a store later gains reaches no response until it is named here.
 import type { AppLocale } from "@/i18n/routing";
@@ -16,7 +16,7 @@ export const TRANSLATION_STATUS_FILTERS = [
 export type TranslationStatusFilter =
   (typeof TRANSLATION_STATUS_FILTERS)[number];
 
-/** The source filter: the interface's texts, or the Catalog-created rows' (which join in M14 W6). */
+/** The source filter: the interface's texts, or the Catalog-created rows' (which join the interface's). */
 export const TRANSLATION_SOURCE_FILTERS = [
   "all",
   "interface",

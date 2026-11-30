@@ -56,7 +56,7 @@ export interface HeldTranslationAuditEvent {
   readonly detail: Readonly<Record<string, unknown>>;
 }
 
-/** What a read touched, so a test can prove the customer path reads no `reviews` (A2-5), as the statements' text does. */
+/** What a read touched, so a test can prove the customer path reads no `reviews`, as the statements' text does. */
 export interface RecordedTranslationRead {
   readonly operation: TranslationStoreOperation;
   readonly columns: readonly string[];
@@ -73,10 +73,10 @@ export interface FakeTranslationStoreOptions {
  * In-memory `TranslationStore` (ADR 0188). It starts as the migrations leave the tables: version 1 (empty, no publisher) and
  * a draft at revision 0 holding nothing. The invariants a reader would not guess: a publish and a restore each name the
  * draft revision they were shown, and a publish or a restore also the newest sequence number, and write nothing when either
- * moved (S1); every write checks that its session is a live administrator's **after** its last await and writes in the same
+ * moved; every write checks that its session is a live administrator's **after** its last await and writes in the same
  * turn, so two concurrent publishes give one version; a write whose audit row cannot be committed (its id is taken) leaves
  * the version and the draft as they were. It keeps its own audit log, because the dashboard ledger reads actions through
- * the domain, which learns the translation actions in W4.
+ * the domain, which learns the translation actions separately.
  */
 export class FakeTranslationStore implements TranslationStore {
   private readonly versions: HeldVersion[];

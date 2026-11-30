@@ -681,6 +681,60 @@ describe("the created rows of the active book (M14 W6, A6-1, A6-2, security read
     expect(lines).toEqual([]);
   });
 
+  it("reads no book, however many pages are asked for, while the version holds no created row's words", async () => {
+    const createdRows = vi.fn(() =>
+      Promise.resolve({ bookVersionId: "book-1", rows: [ROW] }),
+    );
+    const { loader, requests } = loaderOver(countedStore({}), { createdRows });
+
+    const first = await loader.load("ro");
+    requests.startNextRequest();
+    const second = await loader.load("ro");
+
+    expect(first.brand).toBe(PUBLISHED_RO);
+    expect(second).toBe(first);
+    expect(createdRows).not.toHaveBeenCalled();
+  });
+
+  it("merges the files' share once per version and language while the book cannot be read", async () => {
+    const store = storeHolding({
+      ro: { ...APPLYING_TEXTS.ro, ...PUBLISHED.ro },
+    });
+    const createdRows = vi.fn(() =>
+      Promise.reject(new Error("the price store is down")),
+    );
+    const { loader, requests } = loaderOver(store, { createdRows });
+
+    const first = await loader.load("ro");
+    requests.startNextRequest();
+    const second = await loader.load("ro");
+
+    expect(second).toBe(first);
+    expect(first.brand).toBe(PUBLISHED_RO);
+  });
+
+  it("serves the rows' words, and not the files' merge, once the book can be read again", async () => {
+    let isDown = true;
+    const store = storeHolding(PUBLISHED);
+    const { loader, requests, clock } = loaderOver(store, {
+      createdRows: () =>
+        isDown
+          ? Promise.reject(new Error("the price store is down"))
+          : Promise.resolve({ bookVersionId: "book-1", rows: [ROW] }),
+    });
+
+    const whileDown = await loader.load("ru");
+    isDown = false;
+    clock.advance(DEFAULT_OVERLAY_TIMINGS.backoffMs);
+    requests.startNextRequest();
+    const afterwards = await loader.load("ru");
+
+    expect(namespaceOf(whileDown)).toBeUndefined();
+    expect(namespaceOf(afterwards)).toEqual({
+      [ROW.id]: { name: "Класс GTV" },
+    });
+  });
+
   it("is not read at all in file-only mode", async () => {
     const createdRows = vi.fn(() =>
       Promise.resolve({ bookVersionId: "book-1", rows: [ROW] }),

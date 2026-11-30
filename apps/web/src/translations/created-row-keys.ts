@@ -1,5 +1,4 @@
-// **The message keys of the rows the dashboard created, and the book as a customer's page reads it** (M14 W6; ADR 0188 R6,
-// security read N3).
+// **The message keys of the rows the dashboard created, and the book as a customer's page reads it** (ADR 0188 R6).
 //
 // A Catalog-created row (a hardware class or a linked accessory) carries authored Romanian and no key into the message
 // files (ADR 0178 A-21). Its words are edited in Traduceri and travel inside the merged messages under a **reserved

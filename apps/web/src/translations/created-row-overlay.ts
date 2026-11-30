@@ -1,4 +1,4 @@
-// **The published words of the created rows of the active book, laid into a merged catalogue** (M14 W6; ADR 0188 R6, N3).
+// **The published words of the created rows of the active book, laid into a merged catalogue** (ADR 0188 R6).
 //
 // The files' merge (`mergeTexts`) iterates the deploy's keys. This one iterates the **active book's created rows** and
 // never the stored keys, so a stored entry for a row the book no longer holds is read by nothing: it is inert, it throws

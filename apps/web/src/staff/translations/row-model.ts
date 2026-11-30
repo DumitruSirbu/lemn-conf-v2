@@ -9,7 +9,7 @@ import {
 import { fieldedTextOf, type FieldSegment } from "./field-model";
 import type { TextWrite } from "./use-text-save";
 
-// **What a row lets a person do, and what an edit of it would cause** (M14 W5), decided from the row the read model sent
+// **What a row lets a person do, and what an edit of it would cause**, decided from the row the read model sent
 // and from nothing else. Pure: no DOM, no React.
 
 /** A text longer than this, or with a line break, is edited in the side panel (the plan's „peste 140 de caractere”). */
@@ -94,7 +94,7 @@ export function readableSegmentsOf(
 
 /**
  * Whether saving `typedText` for `locale` would leave the other language „De revizuit”, by the reference rule itself
- * (`applyReviewRule`, §4 rule 5) and the flag rule on its result, so the warning before a save is never a second reading of
+ * (`applyReviewRule`) and the flag rule on its result, so the warning before a save is never a second reading of
  * the rule.
  */
 export function wouldFlagOtherLanguage(

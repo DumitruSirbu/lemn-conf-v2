@@ -1,6 +1,9 @@
 import "server-only";
 
-import { isRevisionShape } from "@lemnaria/configurator-domain";
+import {
+  AUDIT_DETAIL_ID_SHAPE,
+  isRevisionShape,
+} from "@lemnaria/configurator-domain";
 
 import { routing, type AppLocale } from "@/i18n/routing";
 import {
@@ -10,6 +13,7 @@ import {
 } from "@/lib/server/staff/staff-body-judgement";
 import { GROUP_IDS, type GroupId } from "@/translations/catalogue-groups";
 import { isInCreatedRowNamespace } from "@/translations/created-row-keys";
+import { isRecord } from "@/translations/is-record";
 import {
   TRANSLATION_SOURCE_FILTERS,
   TRANSLATION_STATUS_FILTERS,
@@ -31,7 +35,7 @@ import {
 } from "./translation-mail-preview";
 import { foldedForSearch, type PanelQuery } from "./translation-panel-read";
 
-// **What a request to the panel's routes may say, judged before anything else is done** (M14 W4 item 5; security read B2).
+// **What a request to the panel's routes may say, judged before anything else is done**.
 // Every key and every language in a body is checked against the closed sets (the deploy's keys, `routing.locales`) before
 // the limiter, the store or any rule is touched: a refused body writes nothing and writes no audit row. A body is read
 // member by member through `Object.hasOwn`, and no stored or typed name is ever used as a property name.
@@ -101,26 +105,37 @@ export function judgedDraftSave(bodyText: string): Judged<DraftSaveBody> {
 /**
  * A key a save may name: a deployed one, or one in the reserved namespace of the created rows (bounded, so nothing
  * long is carried further). Whether a created-row key is well formed and names a row of the **active** book is the draft
- * plan's to judge, and it answers `unknown-key`: only the active book can say (M14 W6, security read N3).
+ * plan's to judge, and it answers `unknown-key`: only the active book can say.
  */
 function isKeyOfADraftSave(key: unknown): key is string {
   return (
     isEditableKey(key) ||
-    (isInCreatedRowNamespace(key) && key.length <= MAX_CREATED_ROW_KEY_LENGTH)
+    (isInCreatedRowNamespace(key) && AUDIT_DETAIL_ID_SHAPE.test(key))
   );
 }
 
-/** `AUDIT_DETAIL_ID_SHAPE`'s bound, which every key an audit row carries fits. */
-const MAX_CREATED_ROW_KEY_LENGTH = 64;
+export interface PublishBody {
+  readonly expectedDraftRevision: string;
+  readonly expectedNewestSequenceNumber: number;
+}
 
-export function judgedPublish(
-  bodyText: string,
-): Judged<{ readonly expectedDraftRevision: string }> {
-  const members = onlyMembersOf(bodyText, ["expectedDraftRevision"]);
+export function judgedPublish(bodyText: string): Judged<PublishBody> {
+  const members = onlyMembersOf(bodyText, [
+    "expectedDraftRevision",
+    "expectedNewestSequenceNumber",
+  ]);
   if (members.kind === "refused") return members;
-  const { expectedDraftRevision } = members.value;
-  if (!isRevisionText(expectedDraftRevision)) return refusedRequest();
-  return { kind: "judged", value: { expectedDraftRevision } };
+  const { expectedDraftRevision, expectedNewestSequenceNumber } = members.value;
+  if (
+    !isRevisionText(expectedDraftRevision) ||
+    !isPositiveWholeNumber(expectedNewestSequenceNumber)
+  ) {
+    return refusedRequest();
+  }
+  return {
+    kind: "judged",
+    value: { expectedDraftRevision, expectedNewestSequenceNumber },
+  };
 }
 
 export interface RestoreBody {
@@ -273,7 +288,7 @@ export function isVersionIdShape(value: string): boolean {
 // ---------------------------------------------------------------------------------------------------------------------
 
 function expectedSnapshotOf(value: unknown): KeySnapshot | undefined {
-  if (!isPlainObject(value)) return undefined;
+  if (!isRecord(value)) return undefined;
   const members = Object.keys(value);
   const allowed = ["ro", "ru", "reference"];
   if (members.some((name) => !allowed.includes(name))) return undefined;
@@ -288,7 +303,7 @@ function expectedSnapshotOf(value: unknown): KeySnapshot | undefined {
 
 function referenceOf(value: unknown): ReviewReference | null | undefined {
   if (value === null) return null;
-  if (!isPlainObject(value)) return undefined;
+  if (!isRecord(value)) return undefined;
   if (Object.keys(value).some((name) => name !== "ro" && name !== "ru")) {
     return undefined;
   }
@@ -353,12 +368,6 @@ function isSourceFilter(value: string): value is TranslationSourceFilter {
 /** A row id is a deployed key or an e-mail family's name; anything else asks for a row that does not exist. */
 function isEditableRowId(value: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
-}
-
-function isPlainObject(
-  value: unknown,
-): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function ownValueOf(

@@ -7,7 +7,7 @@ import {
 import type { AppLocale } from "@/i18n/routing";
 import type { TextReading } from "@/translations/text-overlay";
 
-// **What the page edits** (M14 W5; ADR 0188 D4). A text is shown as fields of words and locked chips. This module is the
+// **What the page edits** (ADR 0188 D4). A text is shown as fields of words and locked chips. This module is the
 // pure half of that: it reads a deployed-shape text into fields, puts edited fields back into the one text the server
 // admits, and says which chips an edit lost or doubled. It owns no DOM and no React, so each rule is a plain test.
 //
@@ -47,8 +47,8 @@ export interface FieldedText {
 }
 
 /**
- * Reads a text into fields. Throws the parser's `SyntaxError` for a text it refuses. A **raw** text (a Catalog row's word,
- * M14 W6) is never parsed: it is one field of words, so a `{` or a `<` in it is a character and not a chip.
+ * Reads a text into fields. Throws the parser's `SyntaxError` for a text it refuses. A **raw** text (a Catalog row's word)
+ * is never parsed: it is one field of words, so a `{` or a `<` in it is a character and not a chip.
  */
 export function fieldedTextOf(
   text: string,

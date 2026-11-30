@@ -86,6 +86,9 @@ describe("FakeTranslationStore reads only the columns each read is for (A2-5)", 
   });
 });
 
+/** The catalogue held 1957 leaves per language before the translations panel added its own words. */
+const LEAVES_BEFORE_THE_PANEL_WORDS = 1957;
+
 describe("a fixture with every leaf overridden, with bases and references (A2-6)", () => {
   const MESSAGES = new URL("../../../apps/web/src/messages/", import.meta.url);
 
@@ -140,8 +143,11 @@ describe("a fixture with every leaf overridden, with bases and references (A2-6)
       }),
     });
 
-    expect(Object.keys(ro)).toHaveLength(1957);
-    expect(Object.keys(ru)).toHaveLength(1957);
+    // Every leaf of both files, however many the catalogue holds now: the fixture is the whole of it, not a pinned count.
+    expect(Object.keys(ro).length).toBeGreaterThan(
+      LEAVES_BEFORE_THE_PANEL_WORDS,
+    );
+    expect(Object.keys(ru)).toHaveLength(Object.keys(ro).length);
     expect(textsBytes).toBeLessThan(MAX_TRANSLATION_DOCUMENT_BYTES);
     expect(reviewsBytes).toBeLessThan(MAX_TRANSLATION_DOCUMENT_BYTES);
     expect(result.kind).toBe("ok");

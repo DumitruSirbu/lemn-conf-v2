@@ -65,7 +65,7 @@ import {
 } from "./translation-publish-service";
 import { getTranslationStore } from "./translation-stores";
 
-// **The panel's routes' work** (M14 W4 item 5): `translation.edit` on a live session with a confirmed address; the body
+// **The panel's routes' work**: `translation.edit` on a live session with a confirmed address; the body
 // judged against the closed sets; the account's own bucket, which fails closed and is not lifted by `rate-limit.exempt`
 // (ADR 0187 decision 5); then the service, whose store writes the change and its audit row in one statement or neither.
 // The route handlers hold none of this: they read the body to its bound and call one function here.
@@ -165,6 +165,7 @@ export async function readTranslationVersionsAsStaff({
       accountDirectory(),
       labels,
       page,
+      keyCatalogueOf((await readActiveCreatedRows()).rows),
     );
     return succeeded(event, versions);
   });
@@ -236,6 +237,7 @@ export function publishTranslationsAsStaff(
     work: async ({ session, request: { cookies }, value }) => {
       const published = await publishDraft(getTranslationStore(), {
         expectedDraftRevision: value.expectedDraftRevision,
+        expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
         accountId: session.accountId,
         session: actingSessionOf(cookies),
       });
@@ -276,6 +278,7 @@ export function restoreTranslationVersionAsStaff(
         expectedDraftRevision: value.expectedDraftRevision,
         expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
         confirmDropped: value.confirmDropped,
+        catalogue: keyCatalogueOf((await readActiveCreatedRows()).rows),
         accountId: session.accountId,
         session: actingSessionOf(cookies),
         at: new Date(),

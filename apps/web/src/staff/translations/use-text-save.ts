@@ -16,7 +16,7 @@ import type {
   TranslationsListing,
 } from "./use-translations-list";
 
-// **Saving a text** (M14 W5; ADR 0188 R1 to R3, security read S9). Every change to a draft is one `PUT` that names the
+// **Saving a text** (ADR 0188 R1 to R3). Every change to a draft is one `PUT` that names the
 // state of the key it was made from; the server refuses it as `changed-meanwhile` when the key moved. So the page makes
 // its writes one at a time, and after each one reads the row again, so that the next write names what the row is now and
 // not what it was when the person looked. A failed write keeps what was typed: the field is the person's until it is saved.

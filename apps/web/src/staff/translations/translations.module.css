@@ -1,4 +1,4 @@
-/* „Traduceri” (M14 W5; frames 1 to 4 of `Traduceri.dc.html`): the list of texts, the side panel and the two dialogs' tables.
+/* „Traduceri” (frames 1 to 4 of `Traduceri.dc.html`): the list of texts, the side panel and the two dialogs' tables.
  * Desktop first, 1440 px: the list is a table of the key, the two languages, the badges and „⋯”. Below 900 px the same
  * parts stack in one column and nothing is cut; the side panel then covers the page. The page's frame, heading and
  * states are the staff kitchens list's (`staff-kitchens.module.css`), whose class the page composes with its own. */

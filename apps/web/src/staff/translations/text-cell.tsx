@@ -14,7 +14,7 @@ import { otherLocaleThan, wouldFlagOtherLanguage } from "./row-model";
 import styles from "./translations.module.css";
 import type { CellSave, TextSaving } from "./use-text-save";
 
-// **One language of one short text, edited where it stands** (frame 1; A5-1, A5-3, A5-4). The cell is always the field: it
+// **One language of one short text, edited where it stands**. The cell is always the field: it
 // reads as text until a person puts the caret in it. A save happens when the person leaves the field or presses ⌘/Ctrl+Enter,
 // and only when the text changed and nothing blocks it; Escape puts the text back. What was typed is the field's until a
 // save is stored: a failed save, a conflict and a refusal all leave it where it is.
@@ -44,7 +44,7 @@ export interface TextCellProps {
 export function TextCell(props: TextCellProps) {
   const { keyWire, locale, copy } = props;
   const text = keyWire.texts[locale];
-  // A Catalog row's Russian has no text yet and is written here: the field opens empty (M14 W6). A catalogue message
+  // A Catalog row's Russian has no text yet and is written here: the field opens empty. A catalogue message
   // is never missing in a language, so its missing cell stays the prompt.
   if (text === null && keyWire.reading === "raw") {
     return <EditableCell {...props} text="" />;

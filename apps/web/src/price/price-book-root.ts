@@ -89,7 +89,7 @@ export function priceAgainstBook(
     deepeningRows: shippedDeepeningRows(),
     availability: root.availability,
   });
-  // A created accessory's words are Traduceri's (M14 W6): its line names the messages they are in. The lines are derived
+  // A created accessory's words are Traduceri's: its line names the messages they are in. The lines are derived
   // here on every read and stored nowhere, and the book is not touched.
   return result.ok
     ? { ok: true, priced: withCreatedRowLineKeys(result.priced, root.book) }

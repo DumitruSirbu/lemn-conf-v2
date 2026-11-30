@@ -1,8 +1,7 @@
 // **Admission: whether a typed translation may be stored, and why not.**
 //
 // The panel edits words. A text is admitted when it is the same locale's deployed text with different literal words and
-// nothing else changed: its whole parsed ICU tree equals the deployed tree (ADR 0188 D4, tightened by the security read's
-// B1–B3 and S5). Anything else is refused with one closed code, and **nothing is escaped silently**: the string that is
+// nothing else changed: its whole parsed ICU tree equals the deployed tree (ADR 0188 D4). Anything else is refused with one closed code, and **nothing is escaped silently**: the string that is
 // admitted is the string that was typed.
 //
 // Client-safe: the browser runs these checks live, the server runs them again on save. It imports no driver, no
@@ -11,6 +10,7 @@ import ro from "@/messages/ro.json";
 
 import { routing } from "@/i18n/routing";
 
+import { isRecord } from "./is-record";
 import { fullShapeOf, literalGapsOf, parseAsRuntime } from "./icu-shape";
 import { containsRefusedCharacter } from "./text-characters";
 
@@ -57,14 +57,27 @@ const SYNTAX_CHARACTERS = ["{", "}", "<", ">"] as const;
 /** A quote that opens an ICU escape: `''`, or `'` before a syntax character (`|` is the runtime's own fast-path guard). */
 const ESCAPE_SEQUENCE = /'['{}<>#|]/gu;
 
-/** The two kinds of token a stolen session could plant to phish: an address that opens a page, and an e-mail address.
- *  A text may keep the ones its deployed text already has. */
+/** One label of a host name: letters and digits, inner hyphens. */
+const HOST_LABEL = String.raw`[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?`;
+
+/** A dotted name ending in a label that starts with a letter and has at least two characters: `evil.example`, `bit.ly`,
+ *  `пример.рф`; never `1.5`, `Nr.5` or `s.r.l`. */
+const BARE_DOMAIN = String.raw`(?:${HOST_LABEL}\.)+\p{L}[\p{L}\p{N}-]*[\p{L}\p{N}]`;
+
+/**
+ * The tokens a stolen session could plant to phish, and a mail client or a browser turns into a link: an address with a
+ * scheme, a `www.` host, an e-mail address, a bare domain (a dotted name whose last label has two or more letters, so a
+ * decimal, a version number or an abbreviation is not one) and an IPv4 address. A text may keep the ones its deployed text
+ * already has.
+ */
 const LINK_OR_ADDRESS_TOKEN = new RegExp(
   [
     String.raw`[a-z][a-z0-9+.-]*://[^\s<>{}]+`,
     String.raw`www\.[^\s<>{}]+`,
     String.raw`mail${"to"}:[^\s<>{}]+`, // spelled in two parts: the shop launch gate bans the literal scheme in source
     String.raw`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`,
+    String.raw`(?<![\p{L}\p{N}@._-])${BARE_DOMAIN}(?:[:/][^\s<>{}]*)?`,
+    String.raw`(?<![\p{L}\p{N}.])\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:/[^\s<>{}]*)?`,
   ].join("|"),
   "giu",
 );
@@ -78,11 +91,8 @@ export function flattenMessages(
   const leaves = new Map<string, unknown>();
   for (const [name, value] of Object.entries(messages)) {
     const path = prefix === "" ? name : `${prefix}.${name}`;
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-      for (const [nested, leaf] of flattenMessages(
-        value as Readonly<Record<string, unknown>>,
-        path,
-      )) {
+    if (isRecord(value)) {
+      for (const [nested, leaf] of flattenMessages(value, path)) {
         leaves.set(nested, leaf);
       }
     } else {

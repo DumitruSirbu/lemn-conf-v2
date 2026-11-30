@@ -12,7 +12,7 @@ import {
 
 // The audit row of each translation write (ADR 0188 R7). Codes, numbers and a catalogue key only: no text has a field to
 // be written into, and the domain reads the entry again and refuses a detail outside the closed shape. The actor is not
-// named here: the store takes it from the live session in the same statement (security read S9).
+// named here: the store takes it from the live session in the same statement.
 
 export function draftChangedAudit(
   session: StaffActingSession,

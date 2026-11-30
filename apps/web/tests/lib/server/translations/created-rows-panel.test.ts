@@ -176,10 +176,11 @@ describe("a created row's texts are written in both languages, raw", () => {
       key: ACCESSORY_NAME,
       text: "Цоколь",
     });
-    const { draftRevision } = await readSnapshot(store);
+    const { draftRevision, newest } = await readSnapshot(store);
 
     const published = await publishDraft(store, {
       expectedDraftRevision: draftRevision,
+      expectedNewestSequenceNumber: newest.sequenceNumber,
       ...actor,
     });
 
@@ -277,9 +278,10 @@ describe("A6-6 which created-row keys may be written", () => {
       key: CLASS_NAME,
       text: "Класс",
     });
-    const { draftRevision } = await readSnapshot(store);
+    const { draftRevision, newest } = await readSnapshot(store);
     await publishDraft(store, {
       expectedDraftRevision: draftRevision,
+      expectedNewestSequenceNumber: newest.sequenceNumber,
       ...actor,
     });
 
@@ -312,6 +314,9 @@ describe("A6-6 which created-row keys may be written", () => {
     );
     expect(judgedDraftSave(body("createdRow.")).kind).toBe("judged");
     expect(judgedDraftSave(body(`createdRow.${"x".repeat(80)}`)).kind).toBe(
+      "refused",
+    );
+    expect(judgedDraftSave(body("createdRow.has space.name")).kind).toBe(
       "refused",
     );
     expect(judgedDraftSave(body("no.such.key")).kind).toBe("refused");
@@ -414,6 +419,28 @@ describe("the read model lists the active book's created rows", () => {
         after: "Класс",
       },
     ]);
+  });
+
+  it("leaves the draft's change to a row the active book no longer holds out of the publish list and the count", async () => {
+    const store = newStore();
+    await save(store, {
+      kind: "set",
+      locale: "ru",
+      key: CLASS_NAME,
+      text: "Класс",
+    });
+    const withoutTheRow = keyCatalogueOf([ACCESSORY_ROW]);
+
+    const pending = await readPendingChanges(
+      store,
+      { emailsOf: () => Promise.resolve(new Map()) },
+      withoutTheRow,
+    );
+    const page = await pageOf(store, withoutTheRow, {});
+
+    expect(pending.changes).toEqual([]);
+    expect(pending.count).toBe(0);
+    expect(page.pendingCount).toBe(0);
   });
 
   it("flags nothing for a filled missing text, and flags the other language for a later edit of one (the reference rule)", async () => {

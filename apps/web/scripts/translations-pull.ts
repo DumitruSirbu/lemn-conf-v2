@@ -1,13 +1,13 @@
 // `pnpm translations:pull <environment>`: brings the message files up to date with the newest published version, when a
-// developer chooses (ADR 0188 D10, M14 section 6). Nothing live waits for it: after the deploy that carries the commit,
+// developer chooses (ADR 0188 D10). Nothing live waits for it: after the deploy that carries the commit,
 // each pulled text equals its file text and is inert, so no row's badge and no rendered word changes.
 //
 // It only reads. The credential is the application role's `DATABASE_URL`, supplied for the one invocation like the other
-// runbook commands (security read S6); the declared environment is compared with the database that URL reaches before
+// runbook commands; the declared environment is compared with the database that URL reaches before
 // anything is opened, and no URL, host or credential is ever printed. It never reads `.env.prod.local`.
 //
 // It writes `ro.json`, `ru.json` and `ro.d.json.ts` and nothing else, and only keys the working tree's files already
-// have, in the files' own order (security read B2): the merge iterates the files' keys, so a stored key can select one and
+// have, in the files' own order: the merge iterates the files' keys, so a stored key can select one and
 // can never add one. A Catalog row's texts are price-book data and are never written to a file.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -65,7 +65,7 @@ export interface TranslationsPullReport {
 /**
  * The declaration next-intl would write for a Romanian catalogue. By JSON serialisation, never by assembling text around
  * a value, so a backtick, a dollar-brace, a comment terminator or a quote in a text is escaped by the one serialiser that
- * knows how (security read N5).
+ * knows how.
  */
 export function declarationOf(romanianCatalogue: unknown): string {
   return `${DECLARATION_HEAD}${JSON.stringify(romanianCatalogue, null, 2)}${DECLARATION_TAIL}`;

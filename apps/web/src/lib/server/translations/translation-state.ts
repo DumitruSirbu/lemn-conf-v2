@@ -1,13 +1,15 @@
-import type { AppLocale } from "@/i18n/routing";
+import { routing, type AppLocale } from "@/i18n/routing";
+import { isRecord } from "@/translations/is-record";
 import { storedEntriesOf, type StoredText } from "@/translations/text-overlay";
 import type {
+  ConfirmMarker,
   DraftChanges,
   DraftReviewChange,
   DraftTextChange,
   ReviewReference,
 } from "@/translations/text-status";
 
-// **The two documents the store keeps, read into `Map`s and written back out** (M14 section 3, security read B2).
+// **The two documents the store keeps, read into `Map`s and written back out**.
 //
 // A stored document is untrusted JSON: it is read through `Object.hasOwn` into a `Map` of validated entries (a malformed
 // entry is skipped, never thrown on) and never assigned to under a stored name; a document is written with
@@ -66,6 +68,19 @@ export function draftDocumentOf(draft: DraftState): Record<string, unknown> {
       ru: Object.fromEntries(draft.texts.ru),
     },
     reviews: Object.fromEntries(draft.reviews),
+  };
+}
+
+/** The draft without its changes to keys `isKept` refuses (a key a deploy removed, a created row no longer active). */
+export function draftOfKeys(
+  draft: DraftState,
+  isKept: (key: string) => boolean,
+): DraftState {
+  const kept = <Change>(changes: ReadonlyMap<string, Change>) =>
+    new Map([...changes].filter(([key]) => isKept(key)));
+  return {
+    texts: { ro: kept(draft.texts.ro), ru: kept(draft.texts.ru) },
+    reviews: kept(draft.reviews),
   };
 }
 
@@ -202,7 +217,20 @@ function draftReviewChangeOf(value: unknown): DraftReviewChange | undefined {
   if (typeof by !== "string" || typeof at !== "string") return undefined;
   if (ownValueOf(value, "kind") === "clear") return { kind: "clear", by, at };
   const reference = referenceOf(value);
-  return reference === undefined ? undefined : { ...reference, by, at };
+  if (reference === undefined) return undefined;
+  if (!Object.hasOwn(value as object, "confirm")) {
+    return { ...reference, by, at };
+  }
+  const confirm = confirmMarkerOf(ownValueOf(value, "confirm"));
+  return confirm === undefined ? undefined : { ...reference, by, at, confirm };
+}
+
+function confirmMarkerOf(value: unknown): ConfirmMarker | undefined {
+  const locale = ownValueOf(value, "locale");
+  const at = ownValueOf(value, "at");
+  if (typeof at !== "string") return undefined;
+  const isDeclared = routing.locales.some((declared) => declared === locale);
+  return isDeclared ? { locale: locale as AppLocale, at } : undefined;
 }
 
 function textOrNullOf(
@@ -216,8 +244,4 @@ function textOrNullOf(
 function ownValueOf(container: unknown, name: string): unknown {
   if (!isRecord(container) || !Object.hasOwn(container, name)) return undefined;
   return container[name];
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

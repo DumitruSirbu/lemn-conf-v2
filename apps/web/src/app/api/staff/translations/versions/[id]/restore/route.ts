@@ -20,7 +20,7 @@ interface RouteParams {
 }
 
 /**
- * „Restaurează în modificări" (M14 W4, ADR 0188 R5): the changes that turn the newest version into this one are put in
+ * „Restaurează în modificări" (ADR 0188 R5): the changes that turn the newest version into this one are put in
  * the draft. It never publishes. The body names the draft revision and the newest number the dialog showed, and, when the
  * draft holds pending changes, how many will be dropped.
  */

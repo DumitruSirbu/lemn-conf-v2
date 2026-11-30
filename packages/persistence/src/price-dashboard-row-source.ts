@@ -48,7 +48,7 @@ export interface KitchenDefaultsBackupRow {
 }
 
 /**
- * Raw `translation_versions` rows, every column of `migrations/0034_create_translation_versions.sql` (M14). As above,
+ * Raw `translation_versions` rows, every column of `migrations/0034_create_translation_versions.sql`. As above,
  * `sequence_number` is text and `published_at` and the publisher are history a restore must not re-default; the publisher
  * is `null` for the seeded version 1 alone.
  */
@@ -111,7 +111,7 @@ export interface PriceDashboardRowSource {
   ): Promise<TranslationVersionBackupRow[]>;
   fetchTranslationDraft(): Promise<TranslationDraftBackupRow>;
   /**
-   * The cross-check of the translation versions (M14 security note S5), **the one statement of this source that is not a
+   * The cross-check of the translation versions (a cross-check), **the one statement of this source that is not a
    * plain one-table read**: it joins the versions to the staff audit log, because what it finds is a version that no
    * `translation-published` row accounts for, and the export file never carries it. It answers the sequence numbers (text,
    * newest first, at most `UNAUDITED_TRANSLATION_VERSIONS_LIMIT`, so the version that went live last is always named) of
@@ -131,7 +131,7 @@ export const UNAUDITED_TRANSLATION_VERSIONS_LIMIT = 100;
  * their own scoped exports (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). `price_book_draft` is not
  * here: it is working state, and a lost draft costs a re-edit, not history.
  *
- * **M14 adds two tables to the same export**, `translation_versions` and `translation_draft`, each one table with no
+ * **The translations add two tables to the same export**, `translation_versions` and `translation_draft`, each one table with no
  * predicate and no join. The draft is exported (unlike `price_book_draft`), and one method, `findUnauditedTranslationVersions`,
  * is the named exception to "one table, no join": it is the cross-check of security note S5 and its answer never enters the file.
  *

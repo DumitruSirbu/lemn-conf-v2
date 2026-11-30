@@ -1,4 +1,4 @@
-// **Status is derived, never stored** (ADR 0188 R1, R3; M14 §4 rules 2–11).
+// **Status is derived, never stored** (ADR 0188 R1, R3).
 //
 // A row is in none, one or two of four states: Nepublicat (the draft holds a change for it), De revizuit (a developer
 // changed the file text under an edit, or the other language of the key changed and this one did not), Lipsă (no text)
@@ -22,7 +22,7 @@ const LOCALES: readonly AppLocale[] = routing.locales;
 /** A text per language; `null` is "no text" (Lipsă). */
 export type TextsByLocale = Readonly<Record<AppLocale, string | null>>;
 
-/** The two texts last known to agree, per key (§3's `reviews`). */
+/** The two texts last known to agree, per key (a `reviews` document). */
 export type ReviewReference = TextsByLocale;
 
 /** What a draft change did to a key's effective text, or that the administrator marked the other language's text valid. */
@@ -44,7 +44,7 @@ export interface ReviewState {
 }
 
 /**
- * The reference rule (§4 rule 5): the new *V(K)* after a change to key *K*. The reference changes only through a draft
+ * The reference rule: the new *V(K)* after a change to key *K*. The reference changes only through a draft
  * change to *K*, which is why a flag never appears or clears without one.
  */
 export function applyReviewRule(
@@ -74,7 +74,7 @@ function otherLocaleOf(locale: AppLocale): AppLocale {
 }
 
 /**
- * Whether the other language's change has left this one unreviewed (§4 rule 4): a pure function of the two effective
+ * Whether the other language's change has left this one unreviewed: a pure function of the two effective
  * texts and the stored reference. When neither text equals its reference both are flagged, and the state is reachable
  * with no action on the key (a release changed a file; a restore), so a flag never vanishes silently.
  */
@@ -86,7 +86,7 @@ export function isFlaggedByOtherLanguage(input: {
   const { locale, effective, reference } = input;
   if (reference === null || effective[locale] === null) return false;
   const other = otherLocaleOf(locale);
-  // The four rows of §4 rule 4 collapse to one question about the *other* language: this one is flagged exactly when the
+  // The four rows of the other-language table collapse to one question about the *other* language: this one is flagged exactly when the
   // other no longer shows what the reference recorded. (This one changing too flags both; this one changing alone flags
   // the other, whose own row asks the same question about this one.)
   return effective[other] !== reference[other];
@@ -145,7 +145,7 @@ export function effectiveTextsOf(input: RowStatusInput): TextsByLocale {
   return { ro: effectiveOf("ro"), ru: effectiveOf("ru") };
 }
 
-/** The badges of one language of one key (§4 rules 2, 3, 4, 6, 7). */
+/** The badges of one language of one key. */
 export function deriveRowStatus(
   input: RowStatusInput,
   locale: AppLocale,
@@ -175,7 +175,7 @@ function reviewReasonsOf(
   return reasons;
 }
 
-/** An e-mail row is several keys: its badges are the union of theirs (§4 rule 7). */
+/** An e-mail row is several keys: its badges are the union of theirs. */
 export function unionOfBadges(badges: readonly RowBadges[]): RowBadges {
   const reasons = new Set(badges.flatMap((badge) => badge.reviewReasons));
   return {
@@ -185,7 +185,7 @@ export function unionOfBadges(badges: readonly RowBadges[]): RowBadges {
   };
 }
 
-/** The status filter's counts: rows carrying each badge; „Toate" counts every row (§4 rule 7). */
+/** The status filter's counts: rows carrying each badge; „Toate" counts every row. */
 export function badgeCountsOf(rows: readonly RowBadges[]): {
   readonly all: number;
   readonly unpublished: number;
@@ -201,7 +201,7 @@ export function badgeCountsOf(rows: readonly RowBadges[]): {
 }
 
 /** Whether a `set` repeats the published entry exactly: such a change is removed from the draft, so „Publică (N)" never
- *  counts a no-op (§4 rule 2). */
+ *  counts a no-op. */
 export function isNoOpSet(
   published: StoredText | null,
   change: StoredText,
@@ -224,12 +224,26 @@ export type DraftTextChange =
     }
   | { readonly kind: "reset"; readonly by: string; readonly at: string };
 
+/**
+ * What marks a reference as an administrator's „Textul rămâne valabil": the language whose row was flagged, and when it
+ * was confirmed. The marker is what the count and the list read, never a guess from the texts beside it, and it is what
+ * lets a revert replay the confirm in its place.
+ */
+export interface ConfirmMarker {
+  readonly locale: AppLocale;
+  readonly at: string;
+}
+
 /** A draft change to a key's review reference: the two texts to keep, or its removal. */
 export type DraftReviewChange =
-  | (ReviewReference & { readonly by: string; readonly at: string })
+  | (ReviewReference & {
+      readonly by: string;
+      readonly at: string;
+      readonly confirm?: ConfirmMarker;
+    })
   | { readonly kind: "clear"; readonly by: string; readonly at: string };
 
-/** The draft's pending changes (§3). */
+/** The draft's pending changes. */
 export interface DraftChanges {
   readonly texts: Readonly<
     Partial<Record<AppLocale, Readonly<Record<string, DraftTextChange>>>>
@@ -238,9 +252,21 @@ export interface DraftChanges {
 }
 
 /**
- * „Publică (N)": one per (language, key) text change, plus one per `confirm`. A reference written as a side effect of a
- * text change is not counted, and neither is a `clear`. A reference written for a key with no text change in either
- * language is a confirm (a reference changes only through a draft change to its key).
+ * Whether a draft reference change is a change of its own, counted and listed: a confirm (by its marker, whatever else the
+ * key holds), or a reference or a `clear` standing alone on a key with no text change in either language (a restore's).
+ * Beside a text change, an unmarked reference is that change's side effect and counts for nothing.
+ */
+export function isStandaloneReviewChange(
+  change: DraftReviewChange,
+  keyHasTextChange: boolean,
+): boolean {
+  if (!keyHasTextChange) return true;
+  return !("kind" in change) && change.confirm !== undefined;
+}
+
+/**
+ * „Publică (N)": one per (language, key) text change, plus one per standalone reference change
+ * (`isStandaloneReviewChange`). The draft is empty exactly when this is 0.
  */
 export function countPublishableChanges(changes: DraftChanges): number {
   const keysWithTextChange = new Set<string>();
@@ -252,7 +278,9 @@ export function countPublishableChanges(changes: DraftChanges): number {
     }
   }
   for (const [key, change] of Object.entries(changes.reviews)) {
-    if (!("kind" in change) && !keysWithTextChange.has(key)) count += 1;
+    if (isStandaloneReviewChange(change, keysWithTextChange.has(key))) {
+      count += 1;
+    }
   }
   return count;
 }
@@ -261,45 +289,4 @@ export function countPublishableChanges(changes: DraftChanges): number {
 export interface Authorship {
   readonly by: string;
   readonly at: string;
-}
-
-/**
- * Rule 11: the draft that puts every text back to the files. Restoring version 1 (the empty document) turns the
- * published `texts` and `reviews` into a `reset` for every published entry and a `clear` for every reference.
- */
-export function changesRestoringTheFiles(
-  published: { readonly texts: unknown; readonly reviews: unknown },
-  authorship: Authorship,
-): DraftChanges {
-  const texts: Partial<Record<AppLocale, Record<string, DraftTextChange>>> = {};
-  for (const locale of LOCALES) {
-    const ofLocale = ownRecordOf(published.texts, locale);
-    texts[locale] = Object.fromEntries(
-      Object.keys(ofLocale).map((key) => [
-        key,
-        { kind: "reset", ...authorship } as const,
-      ]),
-    );
-  }
-  const reviews = Object.fromEntries(
-    Object.keys(asRecord(published.reviews)).map((key) => [
-      key,
-      { kind: "clear", ...authorship } as const,
-    ]),
-  );
-  return { texts, reviews };
-}
-
-function ownRecordOf(
-  container: unknown,
-  name: string,
-): Readonly<Record<string, unknown>> {
-  const record = asRecord(container);
-  return Object.hasOwn(record, name) ? asRecord(record[name]) : {};
-}
-
-function asRecord(value: unknown): Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)
-    : {};
 }

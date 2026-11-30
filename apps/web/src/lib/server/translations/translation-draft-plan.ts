@@ -10,6 +10,7 @@ import {
   entryStatesOf,
   isFlaggedByOtherLanguage,
   type Authorship,
+  type ConfirmMarker,
   type DraftReviewChange,
   type DraftTextChange,
   type ReviewReference,
@@ -18,13 +19,17 @@ import {
 import type { KeyCatalogue } from "./translation-deployed";
 import { effectiveOf, rowStatusInputOf } from "./translation-key-state";
 import {
+  replayedReview,
+  type ReplayedReview,
+} from "./translation-review-replay";
+import {
   cloneDraft,
   referencesEqual,
   type DraftState,
   type PublishedState,
 } from "./translation-state";
 
-// **What one draft change does to the draft** (M14 section 4 rules 2, 3 and 5; ADR 0188 R1 to R3). Pure: the draft and the
+// **What one draft change does to the draft** (ADR 0188 R1 to R3). Pure: the draft and the
 // published state in, the next draft or a closed refusal out. Four commands, each acting on one language of one key:
 //
 //  - `set`: a typed text, admitted against the file text of that language and stored with that file text as its base;
@@ -61,7 +66,7 @@ interface PlanInput {
   readonly published: PublishedState;
   readonly draft: DraftState;
   readonly authorship: Authorship;
-  /** The keys this request may write: the deploy's and the active book's created rows (M14 W6). */
+  /** The keys this request may write: the deploy's and the active book's created rows. */
   readonly catalogue: KeyCatalogue;
 }
 
@@ -149,6 +154,8 @@ function planConfirm(input: PlanInput, target: TextTarget): DraftPlan {
     key: target.key,
     reference: applyReviewRule(before, { kind: "confirm" }),
     beforeReference: before.reference,
+    confirm: { locale: target.locale, at: input.authorship.at },
+    authorship: input.authorship,
   });
   return planned(next);
 }
@@ -172,9 +179,8 @@ function planTextChange(
   else next.texts[locale].set(key, change);
 
   const isRevert = existing !== undefined && change === undefined;
-  if (isRevert && !hasTextChange(next, key)) {
-    // The reference the reverted change wrote goes with it (§4 rule 2).
-    next.reviews.delete(key);
+  if (isRevert) {
+    replayReference({ next, input, key });
     return next;
   }
   const after = rowStatusInputOf(key, published, next, catalogue);
@@ -188,6 +194,7 @@ function planTextChange(
       { kind: "edit", locale, textAfter: effectiveOf(after)[locale] },
     ),
     beforeReference: before.reference,
+    ...keptConfirm(next.reviews.get(key), input.authorship),
   });
   return next;
 }
@@ -224,13 +231,28 @@ function nextTextChange(parts: {
     : { kind: "set", text, base: fileText, ...authorship };
 }
 
-function hasTextChange(draft: DraftState, key: string): boolean {
-  return draft.texts.ro.has(key) || draft.texts.ru.has(key);
+function confirmMarkerOf(
+  change: DraftReviewChange | undefined,
+): ConfirmMarker | undefined {
+  return change === undefined || "kind" in change ? undefined : change.confirm;
+}
+
+/** What a text change keeps of an earlier confirm: its marker and its confirmer, or nothing. */
+function keptConfirm(
+  prior: DraftReviewChange | undefined,
+  fallback: Authorship,
+): { confirm: ConfirmMarker | undefined; authorship: Authorship } {
+  const confirm = confirmMarkerOf(prior);
+  return {
+    confirm,
+    authorship: confirm === undefined || prior === undefined ? fallback : prior,
+  };
 }
 
 /**
  * Lays the key's new reference into the draft: left alone when the rule did not change it, removed when it is the
- * published one again, a `clear` when it is gone and one is published, the new texts otherwise.
+ * published one again, a `clear` when it is gone and one is published, the new texts otherwise. A confirm's marker, and
+ * with it the confirmer, is kept while the reference stays.
  */
 function writeReference(parts: {
   readonly next: ReturnType<typeof cloneDraft>;
@@ -238,9 +260,48 @@ function writeReference(parts: {
   readonly key: string;
   readonly reference: ReviewReference | null;
   readonly beforeReference: ReviewReference | null;
+  readonly confirm: ConfirmMarker | undefined;
+  readonly authorship: Authorship;
 }): void {
-  const { next, input, key, reference, beforeReference } = parts;
+  const { reference, beforeReference, confirm, authorship, ...place } = parts;
   if (referencesEqual(reference, beforeReference)) return;
+  settleReference({ ...place, review: { reference, confirm }, authorship });
+}
+
+/** After a text change was taken back: the key's reference from the changes that remain, not from what the rule left. */
+function replayReference(parts: {
+  readonly next: ReturnType<typeof cloneDraft>;
+  readonly input: PlanInput;
+  readonly key: string;
+}): void {
+  const { next, input, key } = parts;
+  const prior = next.reviews.get(key);
+  const replayed = replayedReview({
+    key,
+    published: input.published,
+    catalogue: input.catalogue,
+    textChanges: { ro: next.texts.ro.get(key), ru: next.texts.ru.get(key) },
+    confirm: confirmMarkerOf(prior),
+  });
+  settleReference({
+    next,
+    input,
+    key,
+    review: replayed,
+    authorship: prior ?? input.authorship,
+  });
+}
+
+function settleReference(parts: {
+  readonly next: ReturnType<typeof cloneDraft>;
+  readonly input: PlanInput;
+  readonly key: string;
+  readonly review: ReplayedReview;
+  readonly authorship: Authorship;
+}): void {
+  const { next, input, key, review, authorship } = parts;
+  const { reference, confirm } = review;
+  const { by, at } = authorship;
   const publishedReference = input.published.reviews.get(key) ?? null;
   if (referencesEqual(reference, publishedReference)) {
     next.reviews.delete(key);
@@ -248,8 +309,14 @@ function writeReference(parts: {
   }
   const change: DraftReviewChange =
     reference === null
-      ? { kind: "clear", ...input.authorship }
-      : { ro: reference.ro, ru: reference.ru, ...input.authorship };
+      ? { kind: "clear", by, at }
+      : {
+          ro: reference.ro,
+          ru: reference.ru,
+          by,
+          at,
+          ...(confirm === undefined ? {} : { confirm }),
+        };
   next.reviews.set(key, change);
 }
 

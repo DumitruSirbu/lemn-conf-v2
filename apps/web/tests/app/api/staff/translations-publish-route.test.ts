@@ -126,6 +126,7 @@ describe("A4-1 who may publish", () => {
 
     const answer = await publish(session.cookie, {
       expectedDraftRevision: "0",
+      expectedNewestSequenceNumber: 1,
     });
 
     expect(answer.status).toBe(403);
@@ -431,6 +432,41 @@ describe("A4-10 one number", () => {
     expect(audit?.detail).toEqual({ sequenceNumber: 3, changeCount: 2 });
   });
 
+  it("counts a confirm beside a text change of its own key in the button, the list, the stored count and the audit row", async () => {
+    const { session } = await signedInAdministrator();
+    await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ro",
+      key: KEY,
+      text: "Live room",
+    });
+    await publishShown(session.cookie);
+    await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ro",
+      key: KEY,
+      text: "Live room again",
+    });
+    await saveOf(session.cookie, { kind: "confirm", locale: "ru", key: KEY });
+
+    const page = await panelOf(session.cookie);
+    const pending = await pendingOf(session.cookie);
+
+    expect(page.pendingCount).toBe(2);
+    expect(pending.count).toBe(2);
+    expect(pending.changes.map((change) => change.kind).sort()).toEqual([
+      "confirm",
+      "text",
+    ]);
+    expect(
+      pending.changes.find((change) => change.kind === "confirm"),
+    ).toMatchObject({ key: KEY, locale: "ru" });
+    const answer = await publishShown(session.cookie);
+    expect(await jsonOf(answer)).toMatchObject({ changeCount: 2 });
+    const audit = currentTranslationWorld().fake.heldAuditEvents().at(-1);
+    expect(audit?.detail).toEqual({ sequenceNumber: 3, changeCount: 2 });
+  });
+
   it("does not count the reference a text change wrote as a change of its own", async () => {
     const { session } = await signedInAdministrator();
 
@@ -490,6 +526,7 @@ describe("A4-11 [sec S1, S2] what a publish and a restore expect", () => {
 
     const answer = await publish(session.cookie, {
       expectedDraftRevision: shown,
+      expectedNewestSequenceNumber: 1,
     });
 
     expect(answer.status).toBe(409);
@@ -499,6 +536,45 @@ describe("A4-11 [sec S1, S2] what a publish and a restore expect", () => {
       auditBefore,
     );
   });
+
+  it("refuses a publish that names an older newest version than the one live, inserting nothing", async () => {
+    const { session } = await signedInAdministrator();
+    await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ro",
+      key: KEY,
+      text: "Live room",
+    });
+    const shown = await pendingOf(session.cookie);
+    const auditBefore = currentTranslationWorld().fake.heldAuditEvents().length;
+
+    const answer = await publish(session.cookie, {
+      expectedDraftRevision: shown.draftRevision,
+      expectedNewestSequenceNumber: shown.newestSequenceNumber + 1,
+    });
+
+    expect(answer.status).toBe(409);
+    expect(await jsonOf(answer)).toEqual({ status: "changed-meanwhile" });
+    expect((await newestOf()).sequenceNumber).toBe(shown.newestSequenceNumber);
+    expect(currentTranslationWorld().fake.heldAuditEvents()).toHaveLength(
+      auditBefore,
+    );
+  });
+
+  it.each([[0], [-1], [1.5], ["1"], [undefined]])(
+    "refuses a publish naming %j as the newest number with a 400-class answer",
+    async (newest) => {
+      const { session } = await signedInAdministrator();
+      const shown = await pendingOf(session.cookie);
+
+      const answer = await publish(session.cookie, {
+        expectedDraftRevision: shown.draftRevision,
+        expectedNewestSequenceNumber: newest,
+      });
+
+      expect(answer.status).toBe(400);
+    },
+  );
 
   it("refuses a publish of an empty draft, inserting nothing and writing no audit row", async () => {
     const { session } = await signedInAdministrator();
@@ -523,9 +599,11 @@ describe("A4-11 [sec S1, S2] what a publish and a restore expect", () => {
 
     const first = await publish(session.cookie, {
       expectedDraftRevision: shown,
+      expectedNewestSequenceNumber: 1,
     });
     const second = await publish(session.cookie, {
       expectedDraftRevision: shown,
+      expectedNewestSequenceNumber: 1,
     });
 
     expect(first.status).toBe(200);
@@ -652,6 +730,7 @@ describe("the publish and restore buckets", () => {
 
     const answer = await publish(session.cookie, {
       expectedDraftRevision: shown,
+      expectedNewestSequenceNumber: 1,
     });
 
     expect(answer.status).toBe(503);

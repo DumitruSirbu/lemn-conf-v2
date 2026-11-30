@@ -12,7 +12,7 @@ import type { FieldChip, FieldSegment } from "./field-model";
 import { createChipElement, type ChipWords } from "./placeholder-chip";
 import styles from "./translations.module.css";
 
-// **One editable field: words a person types, chips a person can only move** (A5-1). The field is a `contenteditable`
+// **One editable field: words a person types, chips a person can only move**. The field is a `contenteditable`
 // whose children are text nodes and chip atoms, built here and never by React, so React never reconciles what a person
 // has typed. What the field says is read back from the nodes, and a node is a chip only if this field placed it: a pasted
 // or dragged-in element that merely looks like one is read as the words it holds, so it cannot stand in for a chip.

@@ -22,8 +22,8 @@ import {
 import {
   applyReviewRule,
   badgeCountsOf,
-  changesRestoringTheFiles,
   countPublishableChanges,
+  isStandaloneReviewChange,
   deriveRowStatus,
   effectiveTextsOf,
   isFlaggedByOtherLanguage,
@@ -333,7 +333,7 @@ describe("rule 2: Nepublicat, and what „Publica (N)” counts", () => {
     expect(isNoOpSet(null, entryOver("F", "edited"))).toBe(false);
   });
 
-  it("counts one per (language, key) text change plus one per confirm, and not a side-effect reference or a clear", () => {
+  it("counts one per (language, key) text change, and none for a reference written beside one", () => {
     const stamp = { by: "a", at: "t" };
     const changes: DraftChanges = {
       texts: {
@@ -345,12 +345,37 @@ describe("rule 2: Nepublicat, and what „Publica (N)” counts", () => {
       },
       reviews: {
         "k.one": { ro: "a", ru: "b", ...stamp },
+        "k.two": { kind: "clear", ...stamp },
+      },
+    };
+    expect(countPublishableChanges(changes)).toBe(3);
+    expect(countPublishableChanges({ texts: {}, reviews: {} })).toBe(0);
+  });
+
+  it("counts a confirm by its marker even with a text change on its key, and a reference or a clear alone on a key", () => {
+    const stamp = { by: "a", at: "t" };
+    const marker = { locale: "ru", at: "t" } as const;
+    const changes: DraftChanges = {
+      texts: { ro: { "k.one": { kind: "reset", ...stamp } }, ru: {} },
+      reviews: {
+        "k.one": { ro: "a", ru: "b", confirm: marker, ...stamp },
         "k.three": { ro: "a", ru: "b", ...stamp },
         "k.four": { kind: "clear", ...stamp },
       },
     };
-    expect(countPublishableChanges(changes)).toBe(3 + 1);
-    expect(countPublishableChanges({ texts: {}, reviews: {} })).toBe(0);
+    expect(countPublishableChanges(changes)).toBe(1 + 1 + 1 + 1);
+    expect(
+      isStandaloneReviewChange(
+        { ro: "a", ru: "b", confirm: marker, ...stamp },
+        true,
+      ),
+    ).toBe(true);
+    expect(isStandaloneReviewChange({ ro: "a", ru: "b", ...stamp }, true)).toBe(
+      false,
+    );
+    expect(isStandaloneReviewChange({ kind: "clear", ...stamp }, false)).toBe(
+      true,
+    );
   });
 });
 
@@ -438,35 +463,6 @@ describe("rules 6 and 7: Lipsa, and the union and the counts", () => {
       );
       expect(source, file).not.toMatch(/\bstatus\s*[:?]/);
     }
-  });
-});
-
-describe("rule 11: restoring version 1", () => {
-  it("puts a reset for every published entry and a clear for every reference into the draft", () => {
-    const published = {
-      texts: JSON.parse(
-        '{"ro":{"a.b":{"text":"x","base":"y"},"__proto__":{"text":"x","base":"y"}},"ru":{"a.c":{"text":"x","base":null}}}',
-      ) as unknown,
-      reviews: JSON.parse(
-        '{"a.b":{"ro":"x","ru":"y"},"a.c":{"ro":"x","ru":null}}',
-      ) as unknown,
-    };
-    const stamp = { by: "account", at: "now" };
-    const restored = changesRestoringTheFiles(published, stamp);
-    expect(Object.keys(restored.texts.ro ?? {}).sort()).toEqual([
-      "__proto__",
-      "a.b",
-    ]);
-    expect(Object.keys(restored.texts.ru ?? {})).toEqual(["a.c"]);
-    expect(restored.texts.ro?.["a.b"]).toEqual({ kind: "reset", ...stamp });
-    expect(restored.reviews["a.c"]).toEqual({ kind: "clear", ...stamp });
-    expect(Object.keys(restored.reviews).sort()).toEqual(["a.b", "a.c"]);
-    expect(changesRestoringTheFiles({ texts: {}, reviews: {} }, stamp)).toEqual(
-      {
-        texts: { ro: {}, ru: {} },
-        reviews: {},
-      },
-    );
   });
 });
 

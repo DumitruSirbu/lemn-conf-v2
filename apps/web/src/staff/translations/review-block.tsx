@@ -9,7 +9,7 @@ import { readableSegmentsOf } from "./row-model";
 import styles from "./translations.module.css";
 import type { TextSaving, TextWrite } from "./use-text-save";
 
-// **„De revizuit”, under the row** (frame 1; §4 rules 3 and 4). Two kinds, which may stand together: a developer changed the
+// **„De revizuit”, under the row** (frame 1). Two kinds, which may stand together: a developer changed the
 // file text under the person's edit (before and now side by side, the edit below, „Păstrez editarea mea” and „Folosesc
 // textul din fișiere”), or the other language of the text changed (what it said when this one was last looked at, and what
 // it says now, with „Textul rămâne valabil”). Each button is one draft change; the server derives what the row becomes.

@@ -101,8 +101,11 @@ export function publish(cookie: string, json: unknown) {
 
 /** A publish of the draft as the page shows it now. */
 export async function publishShown(cookie: string) {
-  const { draftRevision } = await pendingOf(cookie);
-  return publish(cookie, { expectedDraftRevision: draftRevision });
+  const { draftRevision, newestSequenceNumber } = await pendingOf(cookie);
+  return publish(cookie, {
+    expectedDraftRevision: draftRevision,
+    expectedNewestSequenceNumber: newestSequenceNumber,
+  });
 }
 
 export function restore(cookie: string, versionId: string, json: unknown) {

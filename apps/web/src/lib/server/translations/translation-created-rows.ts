@@ -9,7 +9,7 @@ import {
   type CreatedRow,
 } from "@/translations/created-row-keys";
 
-// **Which rows the dashboard created, in the book a customer is priced from** (M14 W6, security read N3). Only the active
+// **Which rows the dashboard created, in the book a customer is priced from**. Only the active
 // version's rows are injected into the catalogue, listed in the panel and writable, so a row a price publish deleted
 // stops being any of them the moment the new version is active; its stored entry stays in the version it was written in.
 
@@ -28,6 +28,15 @@ const NO_ROWS: ActiveCreatedRows = Object.freeze({
   rows: [],
 });
 
+/** The active book and the one a request that read its id just before a price publish still needs. */
+const MEMOISED_BOOK_COUNT = 2;
+
+/**
+ * The rows parsed out of a book, per price version id, oldest first. A version's book is immutable, so a memoised parse
+ * never goes stale, and the whole book is parsed once per version and not once per page.
+ */
+const rowsByBookVersionId = new Map<string, ActiveCreatedRows>();
+
 /**
  * The created rows of the active price version. Before any version is published there are none. A store that fails, and a
  * stored book that is not one, **throw**: a caller that writes must not read "the store was down" as "no such row", and the
@@ -39,12 +48,31 @@ export async function readActiveCreatedRows(
   const priceBook = store ?? (await getPriceStores()).priceBook;
   const active = await priceBook.readActive();
   if (active.kind !== "found") return NO_ROWS;
-  const book = parseStoredBook(active.version.book);
-  if (book?.version !== active.version.versionId) {
+  const memoised = rowsByBookVersionId.get(active.version.versionId);
+  return memoised ?? parsedRowsOf(active.version);
+}
+
+function parsedRowsOf(version: {
+  readonly versionId: string;
+  readonly book: unknown;
+}): ActiveCreatedRows {
+  const book = parseStoredBook(version.book);
+  if (book?.version !== version.versionId) {
     throw new Error("The active price book is not readable.");
   }
-  return {
-    bookVersionId: active.version.versionId,
+  const parsed: ActiveCreatedRows = {
+    bookVersionId: version.versionId,
     rows: createdRowsOf(book),
   };
+  rowsByBookVersionId.set(version.versionId, parsed);
+  evictOldestBooks();
+  return parsed;
+}
+
+function evictOldestBooks(): void {
+  while (rowsByBookVersionId.size > MEMOISED_BOOK_COUNT) {
+    const [oldest] = rowsByBookVersionId.keys();
+    if (oldest === undefined) return;
+    rowsByBookVersionId.delete(oldest);
+  }
 }

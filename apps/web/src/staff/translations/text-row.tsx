@@ -205,7 +205,7 @@ function focusRowOf(rowId: string): void {
     ?.focus();
 }
 
-/** Every badge that holds, with its words: the status is never colour alone (A5-5). */
+/** Every badge that holds, with its words: the status is never colour alone. */
 function Badges({
   badges,
   copy,

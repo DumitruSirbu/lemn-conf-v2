@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * The versions dialog's list (M14 W4): number, who, when and how many changes, newest first, with the draft revision and
+ * The versions dialog's list: number, who, when and how many changes, newest first, with the draft revision and
  * the newest number a restore must name. It counts in the read bucket and writes no audit row.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {

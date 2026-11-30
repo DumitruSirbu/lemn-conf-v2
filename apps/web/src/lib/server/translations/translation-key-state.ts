@@ -3,6 +3,7 @@ import type { StoredText } from "@/translations/text-overlay";
 import {
   effectiveTextsOf,
   isFlaggedByOtherLanguage,
+  isStandaloneReviewChange,
   type ReviewReference,
   type RowStatusInput,
   type TextsByLocale,
@@ -16,7 +17,7 @@ import {
   type PublishedState,
 } from "./translation-state";
 
-// **One key, as the panel sees it after the draft** (M14 section 4): the entry of each language with the draft laid over
+// **One key, as the panel sees it after the draft** : the entry of each language with the draft laid over
 // the published one (*T*), the texts it renders (*E*), and the review reference (*V*). Everything that judges a key, the
 // draft service and the read model alike, starts from this one reading.
 
@@ -46,7 +47,7 @@ export function rowStatusInputOf(
   };
 }
 
-/** *E(L)* per language and *V(K)*, after the draft: what a save's expectation names (ADR 0188 S9). */
+/** *E(L)* per language and *V(K)*, after the draft: what a save's expectation names. */
 export interface KeySnapshot {
   readonly ro: string | null;
   readonly ru: string | null;
@@ -97,8 +98,9 @@ function referenceOf(
 }
 
 /**
- * The language on whose row a draft `confirm` of this key shows: the language the published state flags. A reference in
- * the draft with a text change beside it is a side effect of that change and shows no confirm.
+ * The language on whose row a standalone reference change of this key shows (`isStandaloneReviewChange`): the language its
+ * confirm marker names, or, for a restore's unmarked reference, the language the published state flags. A reference
+ * beside a text change is that change's side effect and shows no confirm.
  */
 function confirmedLocaleOf(
   key: string,
@@ -107,12 +109,20 @@ function confirmedLocaleOf(
   catalogue: KeyCatalogue,
 ): AppLocale | null {
   const change = draft.reviews.get(key);
-  const isConfirm =
-    change !== undefined &&
-    !("kind" in change) &&
-    !draft.texts.ro.has(key) &&
-    !draft.texts.ru.has(key);
-  if (!isConfirm) return null;
+  if (change === undefined) return null;
+  const hasTextChange = draft.texts.ro.has(key) || draft.texts.ru.has(key);
+  if (!isStandaloneReviewChange(change, hasTextChange)) return null;
+  if (!("kind" in change) && change.confirm !== undefined) {
+    return change.confirm.locale;
+  }
+  return flaggedLocaleInPublished(key, published, catalogue);
+}
+
+function flaggedLocaleInPublished(
+  key: string,
+  published: PublishedState,
+  catalogue: KeyCatalogue,
+): AppLocale | null {
   const before = rowStatusInputOf(key, published, emptyDraftState(), catalogue);
   const effective = effectiveTextsOf(before);
   const flagged = LOCALES.find((locale) =>

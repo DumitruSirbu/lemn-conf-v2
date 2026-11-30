@@ -273,18 +273,18 @@ export const STAFF_PRESET_DELETE_PER_ACCOUNT_DAY_FIGURE = 30;
  */
 export const STAFF_PRESET_FROM_KITCHEN_PER_ACCOUNT_HOUR_FIGURE = 60;
 /**
- * The translations panel's reads in an hour (M14 section 5, owner ruling O-10): the page's data, a side-panel read and the
+ * The translations panel's reads in an hour: the page's data, a side-panel read and the
  * versions list. It **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer
  * changes this constant and no code.
  */
 export const STAFF_TRANSLATIONS_READ_PER_ACCOUNT_HOUR_FIGURE = 300;
-/** Every save, reset, keep and confirm to the translations draft in an hour; an inline blur save counts (O-10). */
+/** Every save, reset, keep and confirm to the translations draft in an hour; an inline blur save counts. */
 export const STAFF_TRANSLATION_DRAFT_PER_ACCOUNT_HOUR_FIGURE = 300;
-/** „Publică", per administrator per hour (O-10): each one stores a complete version, so the figure is small. */
+/** „Publică", per administrator per hour: each one stores a complete version, so the figure is small. */
 export const STAFF_TRANSLATION_PUBLISH_PER_ACCOUNT_HOUR_FIGURE = 10;
-/** „Restaurează în modificări", per administrator per hour (O-10). */
+/** „Restaurează în modificări", per administrator per hour. */
 export const STAFF_TRANSLATION_RESTORE_PER_ACCOUNT_HOUR_FIGURE = 10;
-/** The account e-mail preview, per administrator per hour (O-10). */
+/** The account e-mail preview, per administrator per hour. */
 export const STAFF_TRANSLATION_PREVIEW_PER_ACCOUNT_HOUR_FIGURE = 120;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */

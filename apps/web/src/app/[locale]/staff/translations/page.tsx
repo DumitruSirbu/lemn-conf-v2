@@ -44,7 +44,7 @@ export async function generateMetadata({
 }
 
 /**
- * „Traduceri", for an administrator (M14 W5, ADR 0188): a shell and one client screen. The server gate decides who sees it
+ * „Traduceri", for an administrator (ADR 0188): a shell and one client screen. The server gate decides who sees it
  * (`readStaffPage`): a person who is not signed in leaves for the login page, a staff account without `translation.edit`
  * (an operator) sees the forbidden screen inside the staff frame, any other account sees the account area's forbidden
  * screen, and a session store that could not be read draws a notice. Each of those answers HTTP 200 with the screen, never

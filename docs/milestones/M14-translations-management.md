@@ -283,7 +283,11 @@ Notation, per locale *L* ∈ {ro, ru}, other locale *L'*, key *K*:
    row). A `set` whose text and base equal the published entry is **removed** from the draft, with any reference it
    wrote, so „Publică (N)" never counts a no-op.
    - **The unit of „Publică (N)"**, the dialog's list and the stored `change_count`: one per (locale, key) text change,
-     plus one per `confirm`. A reference written as a side effect of a text change is **not** counted.
+     plus one per `confirm` (it carries a marker naming the flagged language, so it counts beside a text change of its
+     key too), plus one per reference or `clear` that stands alone on a key with no text change (a restore's). A
+     reference written as a side effect of a text change is **not** counted. The draft is empty exactly when the count
+     is 0. Taking a text change back replays the key's remaining changes onto the published state, so the reference
+     is what they would have written (a confirm whose flag went with the change is dropped).
    - A `confirm` appears in the publish dialog as the flagged language's row with „Marcat ca revizuit" in place of
      old → new; its audit detail is `{locale: <the flagged language>, kind: "confirm", key}`.
 3. **De revizuit (file)** — *T* is stale. The block under the row shows *T.base* (before) and *F* (now).
@@ -325,11 +329,13 @@ Notation, per locale *L* ∈ {ro, ru}, other locale *L'*, key *K*:
    revizuit). An e-mail row's badges are the union of its keys'. The status filter's counts count rows carrying that
    badge; „Toate" counts all rows.
 8. **Never stored.** No `status` field exists in any document (grep criterion).
-9. **A pull followed by its deploy changes no row's badge and no rendered text** — file and other-language rules both
+9. **A pull followed by its deploy leaves the published state's badges and rendered text unchanged** — file and other-language rules both
    (property over random overlays: write each applying text into the files, merge again, compare).
 10. **Editing Romanian never changes what Russian renders**, and the other way round: only the status changes.
 11. **Version 1** is the empty document; restoring it puts a `reset` for every published entry and a `clear` for every
-    reference into the draft, i.e. „every text back to the files".
+    reference into the draft, i.e. „every text back to the files". A change that no one could see (an entry that says
+    what the file says, in either direction) and a key the catalogue no longer holds are left out, so the draft is
+    never counted or listed for them.
 
 ## 5. Limits (per account, fail closed; owner ruling O-10)
 

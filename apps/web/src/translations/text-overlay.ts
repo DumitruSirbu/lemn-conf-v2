@@ -1,18 +1,19 @@
 // **The merge: published texts over the deploy's own files, and which of them are allowed to show.**
 //
 // Pure and client-safe. The files are the baseline and the database holds only what the panel changed, so every stored
-// entry is judged against the running deploy's text for its key (M14 §4 rule 1, ADR 0188 R2):
+// entry is judged against the running deploy's text for its key (ADR 0188 R2):
 //
 //  - **inert**: the entry's text *is* the file text (a pull landed it). It renders the file text, which is the same words.
 //  - **applies**: the entry was written over this very file text and passes admission again (a defence against a corrupt
 //    row). It renders the entry.
 //  - **stale**: anything else, a changed base or a removed key included. It renders the file text.
 //
-// **The merge iterates the deploy's keys and never the stored ones** (security read B2): a stored key can only ever
+// **The merge iterates the deploy's keys and never the stored ones**: a stored key can only ever
 // *select* a deployed key, so a hostile document can neither add a key nor reach a prototype. The stored document is
 // read through `Object.hasOwn` and nothing is ever assigned under a stored name.
 import type { AppLocale } from "@/i18n/routing";
 
+import { isRecord } from "./is-record";
 import {
   admitRawText,
   admitTextAgainstBase,
@@ -131,10 +132,6 @@ function storedTextOf(value: unknown): StoredText | undefined {
 function ownValueOf(container: unknown, name: string): unknown {
   if (!isRecord(container) || !Object.hasOwn(container, name)) return undefined;
   return container[name];
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** A copy of the catalogue with some leaves replaced; every other leaf and every name is the file's own. */

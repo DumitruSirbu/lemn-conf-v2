@@ -10,9 +10,9 @@ import type { MailPreviewWire } from "@/translations/panel-wire";
 import { sendPreview } from "./translations-requests";
 import styles from "./translations.module.css";
 
-// **The e-mail as the customer will read it** (frame 2b; security read N1). The server renders the real message with the
+// **The e-mail as the customer will read it** (frame 2b). The server renders the real message with the
 // values typed and not yet saved, after admitting them; here its subject and its plain text are shown as React text, which
-// is a text node and never markup, so nothing the typed words hold can run or load anything (A5-7). The HTML the route also
+// is a text node and never markup, so nothing the typed words hold can run or load anything. The HTML the route also
 // returns is not drawn at all: a frame would inherit the page's policy and could show more than the text says.
 
 /** How long the preview waits after the last key before it asks the server. */

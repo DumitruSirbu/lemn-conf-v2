@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * The translations panel's data for an administrator (M14 W4, ADR 0188): one page of rows with their texts, badges and
+ * The translations panel's data for an administrator (ADR 0188): one page of rows with their texts, badges and
  * review blocks, the counts of the status filter, and „Publică (N)"; or, with `view=pending`, the publish dialog's list.
  * Viewing writes no audit row, and every read counts in the account's read bucket. The route's part is the origin check;
  * `readTranslationsAsStaff` owns the rest.

@@ -16,7 +16,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * „Publică" (M14 W4, ADR 0188 R5): the draft becomes the next version and goes live on the next request. A `POST`: each
+ * „Publică" (ADR 0188 R5): the draft becomes the next version and goes live on the next request. A `POST`: each
  * request creates a version. The body names the draft revision the dialog showed and nothing else; the server computes the
  * version from the stored draft. An empty draft, and a draft that moved since the dialog, are refused.
  */

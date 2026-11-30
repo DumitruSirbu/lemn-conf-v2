@@ -186,7 +186,7 @@ export class NeonTranslationStore implements TranslationStore {
 
   /**
    * Of two publishes at one draft revision the second finds the draft locked by the first and then moved, and is
-   * `changed-meanwhile`; so is a publish whose draft revision or newest sequence number is no longer the one it names (S1),
+   * `changed-meanwhile`; so is a publish whose draft revision or newest sequence number is no longer the one it names,
    * with no version inserted and no audit row written. The answers are the ones the port documents.
    */
   async publish(

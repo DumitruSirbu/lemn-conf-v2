@@ -14,7 +14,7 @@ export interface AppendedTranslationVersion {
  * Appends one published translation version to the **test database** and answers it, so a live suite, an e2e run or a
  * manual smoke check that needs texts live seeds its own: versions are append-only, so a test must not assume the texts an
  * earlier run left. It always appends, at the next sequence number. It writes **no audit row**, so the cross-check of the
- * nightly export reports it as a mismatch (M14 A2-9), which is what the check is for.
+ * nightly export reports it as a mismatch, which is what the check is for.
  *
  * **Tests never delete a version**: the application role has no `DELETE` and none is added. A test that published restores
  * the files by appending an **empty** version (`{}`, `{}`) and resets the draft through the store's own `writeDraft`;

@@ -385,7 +385,7 @@ describe("the publish button and its dialog (frame 3)", () => {
     return page;
   }
 
-  it("lists every pending change, as many as the button counts, and publishes the revision it read", async () => {
+  it("lists every pending change, as many as the button counts, and publishes the revision and the newest version it read", async () => {
     const container = await mountPage(publishWorld());
     world.pending = {
       draftRevision: "P1P1P1P1P1P1P1P1",
@@ -435,7 +435,10 @@ describe("the publish button and its dialog (frame 3)", () => {
 
     const [sent] = world.writes();
     expect(sent?.path).toBe("/api/staff/translations/publish");
-    expect(sent?.body).toEqual({ expectedDraftRevision: "P1P1P1P1P1P1P1P1" });
+    expect(sent?.body).toEqual({
+      expectedDraftRevision: "P1P1P1P1P1P1P1P1",
+      expectedNewestSequenceNumber: 13,
+    });
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(
       requireIn(container, '[data-testid="translations-note"]').textContent,

@@ -28,7 +28,7 @@ import type {
  *
  * One file holds six tables, one tagged record per line (`{"table":…,"row":{…}}`), in this order:
  * `price_book_versions`, `catalogue_availability_changes`, `catalogue_availability_head`, `kitchen_defaults`,
- * `translation_draft`, `translation_versions` (M14: the translations' draft and every published version; no sixth cron).
+ * `translation_draft`, `translation_versions` (the translations' draft and every published version; no sixth cron).
  *
  * **The head is read after the log walk, never before.** A publish moves the head and appends log rows between two reads
  * of this export. Read first, the head could sit below the largest revision the log then carries, and a restore would
@@ -41,7 +41,7 @@ import type {
  * and the version that took them (a restore then shows the changes pending again, which a publish makes a no-op); read the
  * other way it could hold the emptied draft without the version, and the changes would be lost.
  *
- * **The translation cross-check (M14 security note S5)** runs in the same job and reports apart from the export: the
+ * **The translation cross-check** runs in the same job and reports apart from the export: the
  * result carries `translationAuditCode` when a version after the first has no `translation-published` audit row with its
  * own sequence number and an equal change count, or when the check itself could not run. It never changes `status`, so the
  * route's HTTP answer is the export's.

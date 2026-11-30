@@ -194,7 +194,7 @@ export interface PriceCatalogueViewedDetail {
 export const TRANSLATION_AUDIT_LOCALES = Object.freeze(["ro", "ru"] as const);
 export type TranslationAuditLocale = (typeof TRANSLATION_AUDIT_LOCALES)[number];
 
-/** What one saved change to the translations draft did (M14 R7); a `confirm`'s locale is the flagged language. */
+/** What one saved change to the translations draft did; a `confirm`'s locale is the flagged language. */
 export const TRANSLATION_DRAFT_CHANGE_KINDS = Object.freeze([
   "set",
   "reset",
@@ -267,7 +267,7 @@ export const DASHBOARD_AUDIT_ACTION_NAMES_DESIGN: Readonly<
 });
 
 /** An id as an audit detail may hold one: short, no space, no free text. */
-const AUDIT_DETAIL_ID_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+export const AUDIT_DETAIL_ID_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 /** The keys each action's detail may hold, checked by the compiler against the action's detail type. */
 export type DashboardDetailKeys = {

@@ -24,7 +24,7 @@ import {
 import styles from "./translations.module.css";
 import type { CellSave, TextSaving, TextWrite } from "./use-text-save";
 
-// **„Editare text”, the side panel** (frames 2a and 2b; A5-1 to A5-3, A5-7): a long text, a plural, a select and an account
+// **„Editare text”, the side panel**: a long text, a plural, a select and an account
 // e-mail, both languages at once. Nothing is stored until „Salvează”, and nothing is sent while a value is missing or doubled
 // or the text would be refused: the field says why, in the words of the panel. „Următorul text →” saves what is changed
 // first, so moving on never drops what was typed.
@@ -411,7 +411,7 @@ function tokenOf(unit: Unit, epoch: number): string {
 function unitsOf(row: PanelRowWire): readonly Unit[] {
   return row.keys.flatMap((keyWire) =>
     LOCALES.flatMap((locale): readonly Unit[] => {
-      // A Catalog row's Russian has no text and no deployed text, and is written here from empty (M14 W6).
+      // A Catalog row's Russian has no text and no deployed text, and is written here from empty.
       const isRaw = keyWire.reading === "raw";
       const text = keyWire.texts[locale] ?? (isRaw ? "" : null);
       const deployedText = keyWire.deployed[locale] ?? (isRaw ? "" : null);

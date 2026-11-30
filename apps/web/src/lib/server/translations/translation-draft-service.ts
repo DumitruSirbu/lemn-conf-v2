@@ -25,7 +25,7 @@ import {
 } from "./translation-snapshot";
 import { draftDocumentOf } from "./translation-state";
 
-// **The draft service** (M14 W4 item 1; ADR 0188 D2, R1 to R3, security read S9): one change to one language of one key,
+// **The draft service** (ADR 0188 D2, R1 to R3): one change to one language of one key,
 // written into the singleton draft by compare-and-set.
 //
 // The unit of conflict is the key, across both languages and its reference. A save carries the state of the key it
@@ -40,7 +40,7 @@ export type DraftServiceStore = SnapshotStore &
 export interface DraftServiceDependencies {
   readonly store: DraftServiceStore;
   readonly now: () => Date;
-  /** The created rows of the active price book: the only Catalog rows a text may be written for (M14 W6). Throws when
+  /** The created rows of the active price book: the only Catalog rows a text may be written for. Throws when
    *  the book cannot be read, so a store that is down is never mistaken for a row that is gone. */
   readonly createdRows: () => Promise<readonly CreatedRow[]>;
 }

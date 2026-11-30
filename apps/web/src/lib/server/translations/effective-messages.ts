@@ -10,6 +10,8 @@ import { cache } from "react";
 
 import type { AppLocale } from "@/i18n/routing";
 import type roMessages from "@/messages/ro.json";
+import { isRecord } from "@/translations/is-record";
+import { isInCreatedRowNamespace } from "@/translations/created-row-keys";
 import { mergeCreatedRowTexts } from "@/translations/created-row-overlay";
 import { mergeTexts } from "@/translations/text-overlay";
 
@@ -21,12 +23,12 @@ import {
 import { getTranslationStore } from "./translation-stores";
 
 // **The one loader of the catalogue a customer reads: the newest published version's texts over the deploy's files**
-// (ADR 0188 D3, R2; M14 W3). The files are the baseline and the fallback: a translation failure never changes a page's
+// (ADR 0188 D3, R2). The files are the baseline and the fallback: a translation failure never changes a page's
 // status code and never breaks a page, it serves the files and writes one line of its cause.
 //
 // What a request costs. Each request reads only the newest version's id (250 ms deadline, once per request). On a miss of
 // the per-process memo it also fetches that version's `texts` and nothing else of the row, **as one in-flight promise
-// shared by every request at that version id** (security read S3): fifty requests that arrive at a new version cause one
+// shared by every request at that version id**: fifty requests that arrive at a new version cause one
 // read. The memo keeps the newest two versions, each with its merged catalogue per locale (versions are immutable, so a
 // memoised merge never goes stale).
 //
@@ -35,7 +37,7 @@ import { getTranslationStore } from "./translation-stores";
 // after it, and that lapse **does not** start the back-off: only a failure does. A fallback to the files is never
 // memoised, so a version whose texts are available is served from them on the next request.
 //
-// Catalog-created rows (M14 W6, ADR 0188 R6). Their published words are injected under a reserved namespace, for the rows
+// Catalog-created rows (ADR 0188 R6). Their published words are injected under a reserved namespace, for the rows
 // of the **active price book** only, so a request also reads which rows those are (once, within the newest-version
 // deadline). That read is not a translation failure: when it cannot be had, no created row's words are injected, the
 // rows show their authored Romanian, and the files' overlay is unaffected. The memoised merge is keyed by the price
@@ -125,18 +127,27 @@ class OverlayUnparseable extends Error {
 
 type NewestOutcome =
   | { readonly kind: "files" }
-  | {
-      readonly kind: "version";
-      readonly version: NewestTranslationVersion;
-      readonly store: ReadableStore;
-    };
+  | ({ readonly kind: "version" } & NewestVersionRead);
+
+interface NewestVersionRead {
+  readonly version: NewestTranslationVersion;
+  readonly store: ReadableStore;
+}
 
 const SERVE_FILES: NewestOutcome = { kind: "files" };
+
+/** A version's `texts` document, and whether any entry of it is a created row's: only then is the price book read. */
+interface VersionTexts {
+  readonly documents: MessageCatalogue;
+  readonly holdsCreatedRowTexts: boolean;
+}
 
 interface MemoisedVersion {
   readonly sequenceNumber: number;
   /** The validated `texts` document; rejects on the failures `causeOf` names. */
-  readonly texts: Promise<MessageCatalogue>;
+  readonly texts: Promise<VersionTexts>;
+  /** The files with this version's texts over them, and nothing of a created row: complete when the version holds none. */
+  readonly filesMergedByLocale: Map<AppLocale, MessageCatalogue>;
   readonly mergedByLocale: Map<AppLocale, MemoisedMerge>;
 }
 
@@ -146,15 +157,139 @@ interface MemoisedMerge {
   readonly messages: MessageCatalogue;
 }
 
+/** A window after a failure during which the process asks its source nothing. */
+interface BackOff {
+  isActive(): boolean;
+  start(): void;
+}
+
+function createBackOff(now: () => number, windowMs: number): BackOff {
+  let until = Number.NEGATIVE_INFINITY;
+  return {
+    isActive: () => now() < until,
+    start: () => {
+      until = now() + windowMs;
+    },
+  };
+}
+
+/** Every failure of the overlay, reported by cause and at most once per throttle window; the store's back-off starts. */
+function createFailureReporter(
+  dependencies: EffectiveMessagesDependencies,
+  storeBackOff: BackOff,
+) {
+  const lastLineAtByCause = new Map<OverlayFailureCause, number>();
+
+  function report(cause: OverlayFailureCause): void {
+    const now = dependencies.now();
+    const last = lastLineAtByCause.get(cause);
+    if (last !== undefined && now - last < dependencies.timings.logThrottleMs) {
+      return;
+    }
+    lastLineAtByCause.set(cause, now);
+    dependencies.writeLine({ event: "translations-fell-back-to-files", cause });
+  }
+
+  function fail(failure: unknown): void {
+    storeBackOff.start();
+    report(causeOf(failure));
+  }
+
+  return { report, fail };
+}
+
+/** The newest versions' texts, one fetch per version id however many requests ask while it runs. */
+function createVersionMemo(onFetchFailure: (failure: unknown) => void) {
+  const memo = new Map<string, MemoisedVersion>();
+
+  function versionOf({ version, store }: NewestVersionRead): MemoisedVersion {
+    const existing = memo.get(version.versionId);
+    if (existing !== undefined) return existing;
+    const created: MemoisedVersion = {
+      sequenceNumber: version.sequenceNumber,
+      texts: fetchTexts(store, version.versionId),
+      filesMergedByLocale: new Map(),
+      mergedByLocale: new Map(),
+    };
+    memo.set(version.versionId, created);
+    evictOldVersions();
+    // Attached when the promise is made, so a fetch that fails after the request that started it gave up and served the
+    // files is still evicted and still reported, and is never an unhandled rejection.
+    created.texts.catch((failure: unknown) => {
+      if (memo.get(version.versionId) === created) {
+        memo.delete(version.versionId);
+      }
+      onFetchFailure(failure);
+    });
+    return created;
+  }
+
+  function evictOldVersions(): void {
+    while (memo.size > MEMOISED_VERSION_COUNT) {
+      const [oldestId] = [...memo.entries()].reduce((oldest, entry) =>
+        entry[1].sequenceNumber < oldest[1].sequenceNumber ? entry : oldest,
+      );
+      memo.delete(oldestId);
+    }
+  }
+
+  return { versionOf };
+}
+
+interface MergeParts {
+  readonly version: MemoisedVersion;
+  readonly texts: VersionTexts;
+  readonly locale: AppLocale;
+  readonly deployed: DeployedMessages;
+  readonly created: ActiveCreatedRows | undefined;
+}
+
+/**
+ * The files with the version's texts over them, and the active book's created rows' words when the version holds any and
+ * the book was read. A merge is memoised per version and language (and per book version for the rows' share), because a
+ * version is immutable. Throws what the merge throws.
+ */
+function mergedCatalogueOf(parts: MergeParts): DeployedMessages {
+  const { version, texts, created } = parts;
+  if (!texts.holdsCreatedRowTexts || created === undefined) {
+    return filesMergeOf(parts) as DeployedMessages;
+  }
+  const memoised = version.mergedByLocale.get(parts.locale);
+  if (memoised?.bookVersionId === created.bookVersionId) {
+    return memoised.messages as DeployedMessages;
+  }
+  const { messages } = mergeCreatedRowTexts({
+    messages: filesMergeOf(parts),
+    storedTexts: texts.documents,
+    locale: parts.locale,
+    rows: created.rows,
+  });
+  version.mergedByLocale.set(parts.locale, {
+    bookVersionId: created.bookVersionId,
+    messages,
+  });
+  return messages as DeployedMessages;
+}
+
+function filesMergeOf(parts: MergeParts): MessageCatalogue {
+  const { version, texts, locale, deployed } = parts;
+  const memoised = version.filesMergedByLocale.get(locale);
+  if (memoised !== undefined) return memoised;
+  const { messages } = mergeTexts(deployed, texts.documents, locale);
+  version.filesMergedByLocale.set(locale, messages);
+  return messages;
+}
+
 export function createEffectiveMessagesLoader(
   dependencies: EffectiveMessagesDependencies,
 ): EffectiveMessagesLoader {
   const { timings } = dependencies;
-  const memo = new Map<string, MemoisedVersion>();
-  const lastLineAtByCause = new Map<OverlayFailureCause, number>();
-  let backoffUntil = Number.NEGATIVE_INFINITY;
-  let createdRowsBackoffUntil = Number.NEGATIVE_INFINITY;
-
+  const storeBackOff = createBackOff(dependencies.now, timings.backoffMs);
+  // The price store's own window, apart from the files': a slow price store costs one deadline per window and not one per
+  // request, and it never stops the overlay of the files.
+  const createdRowsBackOff = createBackOff(dependencies.now, timings.backoffMs);
+  const { report, fail } = createFailureReporter(dependencies, storeBackOff);
+  const versions = createVersionMemo(fail);
   const newestOfRequest = dependencies.requestScoped(readNewestOutcome);
   const createdRowsOfRequest = dependencies.requestScoped(readCreatedRows);
 
@@ -170,36 +305,37 @@ export function createEffectiveMessagesLoader(
   ): Promise<DeployedMessages | undefined> {
     const newest = await newestOfRequest();
     if (newest.kind === "files") return undefined;
-    const version = memoisedVersionOf(newest);
+    const version = versions.versionOf(newest);
     const texts = await textsWithinDeadline(version);
     if (texts === undefined) return undefined;
-    return mergedCatalogueOf({
-      version,
-      texts,
-      locale,
-      deployed,
-      created: await createdRowsOfRequest(),
-    });
+    // The book is read only for a version that has a created row's words to inject.
+    const created = texts.holdsCreatedRowTexts
+      ? await createdRowsOfRequest()
+      : undefined;
+    try {
+      return mergedCatalogueOf({ version, texts, locale, deployed, created });
+    } catch {
+      fail(new OverlayUnparseable());
+      return undefined;
+    }
   }
 
   /** The rows of the active book, or `undefined` when they cannot be had in time: never a failure of the overlay. */
   async function readCreatedRows(): Promise<ActiveCreatedRows | undefined> {
-    // Its own back-off, apart from the files': a price store that is slow costs one deadline per window and not one per
-    // request (security read S3), and it never stops the files' overlay.
-    if (dependencies.now() < createdRowsBackoffUntil) return undefined;
+    if (createdRowsBackOff.isActive()) return undefined;
     try {
       return await withDeadline(
         dependencies.createdRows(),
         timings.newestVersionDeadlineMs,
       );
     } catch {
-      createdRowsBackoffUntil = dependencies.now() + timings.backoffMs;
+      createdRowsBackOff.start();
       return undefined;
     }
   }
 
   async function readNewestOutcome(): Promise<NewestOutcome> {
-    if (dependencies.now() < backoffUntil) return SERVE_FILES;
+    if (storeBackOff.isActive()) return SERVE_FILES;
     try {
       const store = dependencies.store();
       const version = await withDeadline(
@@ -213,44 +349,9 @@ export function createEffectiveMessagesLoader(
     }
   }
 
-  function memoisedVersionOf({
-    version,
-    store,
-  }: {
-    readonly version: NewestTranslationVersion;
-    readonly store: ReadableStore;
-  }): MemoisedVersion {
-    const existing = memo.get(version.versionId);
-    if (existing !== undefined) return existing;
-    const created: MemoisedVersion = {
-      sequenceNumber: version.sequenceNumber,
-      texts: fetchTexts(store, version.versionId),
-      mergedByLocale: new Map(),
-    };
-    memo.set(version.versionId, created);
-    evictOldVersions();
-    // Attached when the promise is made, so a fetch that fails after the request that started it gave up and served the
-    // files is still evicted and still reported, and is never an unhandled rejection.
-    created.texts.catch((failure: unknown) => {
-      if (memo.get(version.versionId) === created)
-        memo.delete(version.versionId);
-      fail(failure);
-    });
-    return created;
-  }
-
-  function evictOldVersions(): void {
-    while (memo.size > MEMOISED_VERSION_COUNT) {
-      const [oldestId] = [...memo.entries()].reduce((oldest, entry) =>
-        entry[1].sequenceNumber < oldest[1].sequenceNumber ? entry : oldest,
-      );
-      memo.delete(oldestId);
-    }
-  }
-
   async function textsWithinDeadline(
     version: MemoisedVersion,
-  ): Promise<MessageCatalogue | undefined> {
+  ): Promise<VersionTexts | undefined> {
     try {
       return await withDeadline(version.texts, timings.textsDeadlineMs);
     } catch (failure) {
@@ -260,71 +361,31 @@ export function createEffectiveMessagesLoader(
     }
   }
 
-  function mergedCatalogueOf(parts: {
-    readonly version: MemoisedVersion;
-    readonly texts: MessageCatalogue;
-    readonly locale: AppLocale;
-    readonly deployed: DeployedMessages;
-    readonly created: ActiveCreatedRows | undefined;
-  }): DeployedMessages | undefined {
-    const { version, texts, locale, deployed, created } = parts;
-    const memoised = version.mergedByLocale.get(locale);
-    if (
-      created !== undefined &&
-      memoised?.bookVersionId === created.bookVersionId
-    ) {
-      return memoised.messages as DeployedMessages;
-    }
-    try {
-      const { messages: ofFiles } = mergeTexts(deployed, texts, locale);
-      // Without the book's rows nothing of a created row is injected, and that merge is never memoised.
-      if (created === undefined) return ofFiles as DeployedMessages;
-      const { messages } = mergeCreatedRowTexts({
-        messages: ofFiles,
-        storedTexts: texts,
-        locale,
-        rows: created.rows,
-      });
-      version.mergedByLocale.set(locale, {
-        bookVersionId: created.bookVersionId,
-        messages,
-      });
-      return messages as DeployedMessages;
-    } catch {
-      fail(new OverlayUnparseable());
-      return undefined;
-    }
-  }
-
-  function fail(failure: unknown): void {
-    backoffUntil = dependencies.now() + timings.backoffMs;
-    report(causeOf(failure));
-  }
-
-  function report(cause: OverlayFailureCause): void {
-    const now = dependencies.now();
-    const last = lastLineAtByCause.get(cause);
-    if (last !== undefined && now - last < timings.logThrottleMs) return;
-    lastLineAtByCause.set(cause, now);
-    dependencies.writeLine({ event: "translations-fell-back-to-files", cause });
-  }
-
   return { load };
 }
 
 async function fetchTexts(
   store: ReadableStore,
   versionId: string,
-): Promise<MessageCatalogue> {
+): Promise<VersionTexts> {
   const result = await store.readTexts(versionId);
-  if (result.kind !== "found" || !isTextsDocument(result.texts)) {
+  if (result.kind !== "found" || !isRecord(result.texts)) {
     throw new OverlayUnparseable();
   }
-  return result.texts;
+  return {
+    documents: result.texts,
+    holdsCreatedRowTexts: holdsCreatedRowTexts(result.texts),
+  };
 }
 
-function isTextsDocument(value: unknown): value is MessageCatalogue {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** Whether any language of the document has an entry under a created row's reserved namespace. */
+function holdsCreatedRowTexts(documents: MessageCatalogue): boolean {
+  return Object.values(documents).some(
+    (entries) =>
+      typeof entries === "object" &&
+      entries !== null &&
+      Object.keys(entries).some(isInCreatedRowNamespace),
+  );
 }
 
 /** The closed code of a failure. Nothing of the failure's message or cause is kept. */

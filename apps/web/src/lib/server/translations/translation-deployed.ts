@@ -17,7 +17,7 @@ import type { TextsByLocale } from "@/translations/text-status";
 import type { DeployedMessages } from "./effective-messages";
 
 // What the running deploy says for each key: the files' own leaves, flattened once. Every panel rule is judged against
-// these (M14 section 4, *F*), so this is the one place that reads the two catalogues for the panel.
+// these (*F*), so this is the one place that reads the two catalogues for the panel.
 
 const LEAVES_BY_LOCALE: Readonly<
   Record<AppLocale, ReadonlyMap<string, unknown>>
@@ -65,11 +65,11 @@ export function isEditableKey(key: unknown): key is string {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The keys of the active book's created rows join the deploy's (M14 W6)
+// The keys of the active book's created rows join the deploy's
 
 /**
  * Every key the panel may list and write for one request: the deploy's, and the created rows of the **active** book
- * (ADR 0188 R6, security read N3). A created row's text is read raw; its Romanian is based on the row's authored word and
+ * (ADR 0188 R6). A created row's text is read raw; its Romanian is based on the row's authored word and
  * its Russian on none.
  */
 export interface KeyCatalogue {

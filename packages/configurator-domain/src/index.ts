@@ -462,6 +462,7 @@ export {
 } from "./staff/staff-audit-action.js";
 // The price dashboard's audit actions, a list of their own beside `STAFF_AUDIT_ACTIONS` (M10 X0).
 export {
+  AUDIT_DETAIL_ID_SHAPE,
   BULK_CHANGE_SCOPES,
   BULK_GROUP_CHANGE_KIND,
   CATALOGUE_ACTIVATION_AUDIT_ACTION,

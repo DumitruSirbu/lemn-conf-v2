@@ -16,7 +16,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Saves one change to one language of one text into the translations draft (M14 W4, ADR 0188): a `set`, a `reset`, a
+ * Saves one change to one language of one text into the translations draft (ADR 0188): a `set`, a `reset`, a
  * `keep` or a `confirm`, with the state of the key the person expected. A `PUT`: the draft is one document and a repeat
  * of the same change leaves it as it is. The route's part is the origin, the JSON media type and the bounded body;
  * `saveTranslationDraftAsStaff` owns the rest, and a saved change is committed with its audit row or not at all.

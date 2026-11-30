@@ -16,7 +16,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * The preview of an account e-mail (M14 W4, security read N1): the real mail builder over the texts after the draft and the
+ * The preview of an account e-mail: the real mail builder over the texts after the draft and the
  * values typed and not yet saved, with sample values and a dummy link token. It saves nothing, mints no token, and queues
  * and sends nothing. A `POST` because the request carries the unsaved texts.
  */

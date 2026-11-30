@@ -1,0 +1,69 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { parseStoredBook } = vi.hoisted(() => ({
+  parseStoredBook: vi.fn((stored: { version: string }) => ({
+    version: stored.version,
+  })),
+}));
+
+vi.mock("@/lib/server/active-price-book", () => ({ parseStoredBook }));
+vi.mock("@/lib/server/price-stores", () => ({ getPriceStores: vi.fn() }));
+vi.mock("@/translations/created-row-keys", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/translations/created-row-keys")>()),
+  createdRowsOf: () => [],
+}));
+
+import { readActiveCreatedRows } from "@/lib/server/translations/translation-created-rows";
+
+// A price version's book is immutable, so the rows parsed out of it are kept per version id (the active one and the one a
+// request that read its id just before a price publish still needs) and the whole book is not parsed on every page.
+
+function storeActive(versionId: string) {
+  return {
+    readActive: () =>
+      Promise.resolve({
+        kind: "found" as const,
+        version: { versionId, book: { version: versionId } },
+      }),
+  } as never;
+}
+
+describe("the created rows of the active book", () => {
+  beforeEach(() => {
+    parseStoredBook.mockClear();
+  });
+
+  it("parses a book once per version, however many requests read it", async () => {
+    const store = storeActive("book-memo-a");
+
+    const first = await readActiveCreatedRows(store);
+    const second = await readActiveCreatedRows(store);
+
+    expect(second).toBe(first);
+    expect(parseStoredBook).toHaveBeenCalledTimes(1);
+  });
+
+  it("parses a new version when a price publish makes one active, and keeps at most two versions", async () => {
+    await readActiveCreatedRows(storeActive("book-memo-b"));
+    await readActiveCreatedRows(storeActive("book-memo-c"));
+    await readActiveCreatedRows(storeActive("book-memo-d"));
+    parseStoredBook.mockClear();
+
+    await readActiveCreatedRows(storeActive("book-memo-d"));
+    await readActiveCreatedRows(storeActive("book-memo-c"));
+    expect(parseStoredBook).not.toHaveBeenCalled();
+
+    await readActiveCreatedRows(storeActive("book-memo-b"));
+    expect(parseStoredBook).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not keep a book that is not readable: it throws again on the next read", async () => {
+    parseStoredBook.mockReturnValueOnce({ version: "another-version" });
+    const store = storeActive("book-memo-e");
+
+    await expect(readActiveCreatedRows(store)).rejects.toThrow("not readable");
+    await expect(readActiveCreatedRows(store)).resolves.toMatchObject({
+      bookVersionId: "book-memo-e",
+    });
+  });
+});

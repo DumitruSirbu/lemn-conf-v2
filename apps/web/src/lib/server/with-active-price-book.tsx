@@ -12,7 +12,7 @@ import { withCreatedRowKeys } from "@/translations/created-row-keys";
  * (ADR 0062 seam 1). The one place a page asks for the book, so no page can read it twice or hand the browser another.
  *
  * This is the book **as it is read for rendering**: a created row names the messages its published words are in
- * (`withCreatedRowKeys`, M14 W6). That copy goes to the browser and nowhere else; the book a price publish stores and the
+ * (`withCreatedRowKeys`). That copy goes to the browser and nowhere else; the book a price publish stores and the
  * one a contact request is priced under are read without it.
  */
 export async function withActivePriceBook(

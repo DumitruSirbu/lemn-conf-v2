@@ -892,6 +892,102 @@ describe("A1-13 links and addresses", () => {
   });
 });
 
+describe("security F2: invisible characters, bare domains and IP addresses", () => {
+  const PLAIN = requireLeafOf("ro", "accountLogin.forgot");
+
+  function requireLeafOf(locale: CatalogueLocale, key: string): Leaf {
+    const leaf = LEAVES.find((one) => one.locale === locale && one.key === key);
+    if (leaf === undefined) throw new Error(`no leaf ${key}`);
+    return leaf;
+  }
+
+  it.each([
+    ["a zero-width space", 0x200b],
+    ["a zero-width joiner", 0x200d],
+    ["a word joiner", 0x2060],
+    ["a soft hyphen", 0x00ad],
+    ["a byte-order mark", 0xfeff],
+    ["a private-use character", 0xe000],
+  ])(
+    "refuses %s typed into a text, and the same text without it is admitted",
+    (_name, codePoint) => {
+      const hidden = `${PLAIN.text}${String.fromCodePoint(codePoint)}`;
+
+      expect(refusalCodeOf(admitLeaf(PLAIN, hidden))).toBe("control-character");
+      expect(admitLeaf(PLAIN, PLAIN.text).ok).toBe(true);
+      expect(refusalCodeOf(admitRawText({ text: hidden, baseText: "" }))).toBe(
+        "control-character",
+      );
+    },
+  );
+
+  it("holds no format or private-use character in either file, so refusing them cannot refuse a deployed text", () => {
+    for (const leaf of LEAVES) {
+      expect(leaf.text, `${leaf.locale} ${leaf.key}`).not.toMatch(
+        /[\p{Cf}\p{Co}]/u,
+      );
+    }
+  });
+
+  it.each([
+    "evil.example",
+    "evil.example/login",
+    "bit.ly/3xYz",
+    "EVIL.Example",
+    "sub.evil.example:8080/x",
+    "xn--p1ai.xn--p1ai",
+    "192.168.0.1/admin",
+    "10.0.0.1:8080",
+  ])("refuses %s added to a plain text", (token) => {
+    expect(refusalCodeOf(admitLeaf(PLAIN, `${PLAIN.text} ${token}`))).toBe(
+      "new-link-or-address",
+    );
+  });
+
+  it("admits a token the deployed text already holds, and refuses it moved into another text", () => {
+    const token = "ana.popescu";
+    const held = LEAVES.find(
+      (leaf) => leaf.locale === "ro" && leaf.text.includes(token),
+    );
+    if (held === undefined) throw new Error("no leaf holds the sample token");
+
+    expect(admitLeaf(held, held.text).ok).toBe(true);
+    expect(refusalCodeOf(admitLeaf(PLAIN, `${PLAIN.text} ${token}`))).toBe(
+      "new-link-or-address",
+    );
+  });
+
+  it.each([
+    "3.5 cm",
+    "1.5",
+    "Nr.5",
+    "2026.11.30",
+    "s.r.l.",
+    "ex.",
+    "etc.",
+    "v2.1",
+    "tel. 0.5",
+  ])("does not take %s for a domain", (words) => {
+    expect(admitLeaf(PLAIN, `${PLAIN.text} ${words}`).ok, words).toBe(true);
+  });
+
+  it("looks at a longest text in linear enough time that the live check never stalls", () => {
+    const hostile = [
+      "a-".repeat(MAX_TEXT_CODE_POINTS / 2),
+      "a.".repeat(MAX_TEXT_CODE_POINTS / 2),
+      "1.".repeat(MAX_TEXT_CODE_POINTS / 2),
+      `${"a".repeat(MAX_TEXT_CODE_POINTS - 1)}.`,
+    ];
+    const startedAt = performance.now();
+
+    for (const text of hostile) {
+      admitRawText({ text, baseText: "" });
+    }
+
+    expect(performance.now() - startedAt).toBeLessThan(2000);
+  });
+});
+
 describe("A1-14 the parser admission uses is the one that formats", () => {
   it(
     "formats every admitted leaf and every admitted rewording without throwing",

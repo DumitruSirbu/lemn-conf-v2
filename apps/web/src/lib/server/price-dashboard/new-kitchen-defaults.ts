@@ -139,7 +139,7 @@ export async function readKitchenDefaultsForAdmittedPage(): Promise<
   const book = await readActiveBook(stores);
   if (book === undefined) return undefined;
   const saved = await readSavedDefaults(stores);
-  // The offers are drawn by the browser, so a created row names the messages its published words are in (M14 W6).
+  // The offers are drawn by the browser, so a created row names the messages its published words are in.
   const rendered = withCreatedRowKeys(book);
   return {
     state: {

@@ -22,7 +22,7 @@ import {
 import { readSnapshot, type SnapshotStore } from "./translation-snapshot";
 import { documentsAfterPublish } from "./translation-state";
 
-// **The account e-mail preview** (M14 W4 item 4; security read N1): an e-mail through the real `buildAccountMail`, with the
+// **The account e-mail preview**: an e-mail through the real `buildAccountMail`, with the
 // texts after the draft laid over the published ones and the person's unsaved field values over those, and sample values
 // for what the mail would fill in.
 //

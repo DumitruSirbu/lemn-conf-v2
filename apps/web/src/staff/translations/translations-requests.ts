@@ -26,7 +26,7 @@ import {
   isPanelVersions,
 } from "./translations-wire-reading";
 
-// **What the page asks the panel's routes** (M14 W5). Reads are `GET`s under `no-referrer`; writes are JSON bodies under
+// **What the page asks the panel's routes**. Reads are `GET`s under `no-referrer`; writes are JSON bodies under
 // `same-origin`, because the cross-site guard refuses a write whose origin the browser withheld. Nothing here keeps state:
 // every request answers with an outcome the screen's hooks sort, and a request that got no answer is a failure, never a
 // throw.
@@ -194,10 +194,13 @@ export function sendDraftSave(
   return write("PUT", DRAFT_PATH, request);
 }
 
-export function sendPublish(
-  expectedDraftRevision: string,
-): Promise<WriteOutcome> {
-  return write("POST", PUBLISH_PATH, { expectedDraftRevision });
+export interface PublishRequest {
+  readonly expectedDraftRevision: string;
+  readonly expectedNewestSequenceNumber: number;
+}
+
+export function sendPublish(request: PublishRequest): Promise<WriteOutcome> {
+  return write("POST", PUBLISH_PATH, request);
 }
 
 export interface RestoreRequest {

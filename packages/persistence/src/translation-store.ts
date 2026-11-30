@@ -10,14 +10,13 @@ import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 export { CHANGED_MEANWHILE, VERSION_NOT_FOUND };
 export type { ChangedMeanwhile, VersionNotFound };
 
-// The port of M14's translation store (plan `docs/milestones/M14-translations-management.md` section 8, W2; ADR 0188 D2, R4,
-// R5 and the security read: S1, S9, N4). The store keeps and returns `jsonb` documents and knows no ICU and no status: the
+// The port of the translation store (ADR 0188 D2, R4, R5). The store keeps and returns `jsonb` documents and knows no ICU and no status: the
 // pure rules are the web app's.
 //
 // A revision is an opaque string, compared only for equality. Every write names what its caller was shown (the draft
-// revision, and for a publish or a restore the newest sequence number) and changes nothing when either has moved (S1). Every
+// revision, and for a publish or a restore the newest sequence number) and changes nothing when either has moved. Every
 // write takes the audit row of a live administrator session and commits it in the same statement as the change, taking the
-// actor from the session in SQL (S9): a refused write leaves no audit row.
+// actor from the session in SQL: a refused write leaves no audit row.
 
 /**
  * The seeded first version (`0034`): the empty overlay, "the files of the running deploy". The migration's literal is this
@@ -26,7 +25,7 @@ export type { ChangedMeanwhile, VersionNotFound };
 export const TRANSLATION_VERSION_ONE_ID = "translationVersion001";
 
 /**
- * The largest `sequence_number` the table holds (`0034`, security note N4). It is also what a `number` reads back exactly,
+ * The largest `sequence_number` the table holds (`0034`). It is also what a `number` reads back exactly,
  * so no stored version can be a sequence the store cannot name.
  */
 export const MAX_TRANSLATION_SEQUENCE_NUMBER = 1_000_000;
@@ -35,7 +34,7 @@ export const MAX_TRANSLATION_SEQUENCE_NUMBER = 1_000_000;
 export const TRANSLATION_VERSION_PAGE_SIZE = 20;
 
 /**
- * The most compact JSON the application sends for `texts`, `reviews` or a draft's `changes`: 2 MiB (the plan's section 3).
+ * The most compact JSON the application sends for `texts`, `reviews` or a draft's `changes`: 2 MiB.
  * The tables check 4 MiB of `jsonb` text (`0034`, `0035`), `0023`'s ceiling and reason.
  */
 export const MAX_TRANSLATION_DOCUMENT_BYTES = 2_097_152;
@@ -43,7 +42,7 @@ export const MAX_TRANSLATION_DOCUMENT_BYTES = 2_097_152;
 /** The most a version's `change_count` holds: the widest `integer`. */
 const MAX_CHANGE_COUNT = 2_147_483_647;
 
-/** The three audit actions the store accepts; the domain learns them in W4, so the store keeps its own closed list. */
+/** The three audit actions the store accepts; the domain names them separately, so the store keeps its own closed list. */
 export const TRANSLATION_AUDIT_ACTIONS = Object.freeze({
   draftChanged: "translation-draft-changed",
   published: "translation-published",
@@ -176,7 +175,7 @@ export type WriteTranslationDraftResult =
   | ChangedMeanwhile;
 
 export interface PublishTranslationsRequest {
-  /** The draft revision the dialog showed (S1): a publish never publishes edits it did not show. */
+  /** The draft revision the dialog showed: a publish never publishes edits it did not show. */
   readonly expectedDraftRevision: string;
   /** The newest sequence number the caller read; the new version is the next one. */
   readonly expectedSequenceNumber: number;
@@ -198,7 +197,7 @@ export type PublishTranslationsResult =
 
 export interface RestoreTranslationsRequest {
   readonly expectedDraftRevision: string;
-  /** The newest sequence number the caller showed (S1): a restore never lands over a version it did not show. */
+  /** The newest sequence number the caller showed: a restore never lands over a version it did not show. */
   readonly expectedNewestSequenceNumber: number;
   /** The draft's new changes: the ones that turn the newest version into the restored one. */
   readonly changes: unknown;
@@ -210,9 +209,9 @@ export type RestoreTranslationsResult =
   | ChangedMeanwhile;
 
 export interface TranslationStore {
-  /** Selects `id` and `sequence_number` alone (A2-5). */
+  /** Selects `id` and `sequence_number` alone. */
   readNewestVersionId(): Promise<NewestTranslationVersion>;
-  /** Selects `texts` alone: the customer path never reads `reviews` (A2-5). */
+  /** Selects `texts` alone: the customer path never reads `reviews`. */
   readTexts(versionId: string): Promise<ReadTranslationTextsResult>;
   readReviews(versionId: string): Promise<ReadTranslationReviewsResult>;
   listVersions(
@@ -372,7 +371,7 @@ function requireRevision(
   }
 }
 
-/** A publish takes the next number, so the number it expects must leave room below the table's bound (`0034`, N4). */
+/** A publish takes the next number, so the number it expects must leave room below the table's bound. */
 function requireSequenceBelowTheBound(
   sequenceNumber: number,
   operation: TranslationStoreOperation,

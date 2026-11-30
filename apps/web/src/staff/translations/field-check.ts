@@ -13,7 +13,7 @@ import {
 } from "./field-model";
 import { chipLabelOf } from "./placeholder-chip";
 
-// **What is wrong with a field, before anything is sent** (A5-1). The chips are checked first, because they are what a
+// **What is wrong with a field, before anything is sent**. The chips are checked first, because they are what a
 // person can lose by accident and what the server's own refusals would only call „structura s-a schimbat”: a missing or a
 // doubled value is named, and offered back. Whatever passes is then asked of the same admission the server runs again on
 // save, so the words a person is told in the field are the words the server would have refused it with.
@@ -49,7 +49,7 @@ export interface FieldCheckInput {
   readonly shownText: string;
   /** The same language's deployed text, which admission compares against; `""` for a Catalog row's Russian. */
   readonly deployedText: string;
-  /** `raw` for a Catalog row's word, which is admitted as plain text and has no chips (M14 W6). */
+  /** `raw` for a Catalog row's word, which is admitted as plain text and has no chips. */
   readonly reading?: TextReading;
 }
 

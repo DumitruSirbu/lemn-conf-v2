@@ -373,7 +373,10 @@ describe("a publish whose complete documents pass 2 MiB (A2-6, as the route meet
       accountRequest("/api/staff/translations/publish", {
         method: "POST",
         cookie: planted.session.cookie,
-        json: { expectedDraftRevision: shown.draftRevision },
+        json: {
+          expectedDraftRevision: shown.draftRevision,
+          expectedNewestSequenceNumber: newestBefore.sequenceNumber,
+        },
       }),
     );
 

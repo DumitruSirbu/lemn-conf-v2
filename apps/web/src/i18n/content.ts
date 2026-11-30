@@ -182,7 +182,7 @@ function resolveBookLeaf(
 
 /**
  * A created row's published words, **read raw**: `raw` returns the stored message without parsing it as ICU, so a name
- * holding `{`, `'` or `<` renders as typed (M14 A6-3). A key that is not exactly a created-row key, a message the
+ * holding `{`, `'` or `<` renders as typed. A key that is not exactly a created-row key, a message the
  * catalogue does not hold (nothing was published, or the row left the book) and a blank one all give `undefined`, so the
  * row's authored word renders. `has` is asked first: a missing key must not reach next-intl's error handler.
  */

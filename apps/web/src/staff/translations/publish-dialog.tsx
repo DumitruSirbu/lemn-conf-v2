@@ -23,7 +23,7 @@ import {
 import styles from "./translations.module.css";
 
 // **„Publicare”** (frame 3): every change the draft holds, as the server lists it, and one button. The list's length is
-// „Publică (N)” and the stored count of the version it makes (A4-10). The button publishes the draft revision this list was
+// „Publică (N)” and the stored count of the version it makes. The button publishes the draft revision this list was
 // read at, so a change made by someone else in between is refused, not published unseen. Nothing is published twice by a
 // press made while the request is out.
 
@@ -107,7 +107,10 @@ function PublishQuestion({
     if (listing.kind !== "listed" || listing.pending.count === 0) return;
     setIsBusy(true);
     setRefusal(undefined);
-    void sendPublish(listing.pending.draftRevision).then(answer);
+    void sendPublish({
+      expectedDraftRevision: listing.pending.draftRevision,
+      expectedNewestSequenceNumber: listing.pending.newestSequenceNumber,
+    }).then(answer);
   };
 
   const count = listing.kind === "listed" ? listing.pending.count : 0;

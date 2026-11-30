@@ -1,7 +1,7 @@
 import type { ContentTranslator } from "./content";
 import type { AppLocale } from "./routing";
 
-// **The words of „Traduceri"** (M14 W5, the `staffTranslations` namespace): the page, its rows, the side panel and the two
+// **The words of „Traduceri"** (the `staffTranslations` namespace): the page, its rows, the side panel and the two
 // dialogs. Literal keys throughout, never a key built from a template, so a missing leaf is a compile error (ADR 0095
 // decision 1). The panel's own read model composes the group names and each row's place from the same namespace.
 

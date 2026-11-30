@@ -26,6 +26,7 @@ import {
   countPublishableChanges,
   deriveRowStatus,
   effectiveTextsOf,
+  isStandaloneReviewChange,
   unionOfBadges,
   type RowBadges,
   type RowStatusInput,
@@ -40,11 +41,15 @@ import {
 
 import { DEPLOYED_KEY_LIST, type KeyCatalogue } from "./translation-deployed";
 import { rowStatusInputOf } from "./translation-key-state";
-import { readSnapshot, type TranslationSnapshot } from "./translation-snapshot";
+import {
+  readSnapshot,
+  snapshotWithin,
+  type TranslationSnapshot,
+} from "./translation-snapshot";
 import { draftChangesOf, emptyDraftState } from "./translation-state";
 
-// **The panel's read model** (M14 W4 item 3; §4 rules 1 to 7, §2.5). It iterates the deployed keys, never the stored ones
-// (security read B2), and is the one place that computes a row's texts, badges, review blocks and counts, so the page owns
+// **The panel's read model** It iterates the deployed keys, never the stored ones
+//, and is the one place that computes a row's texts, badges, review blocks and counts, so the page owns
 // no rule. What it adds to the pure status code is the layout (a key's row, a row's group), the filters and the words
 // of the labels, which it is given.
 
@@ -108,7 +113,7 @@ const DEPLOYED_ROW_LAYOUT: ReadonlyMap<string, readonly string[]> = (() => {
 
 /**
  * The rows of one request: the deploy's, then one row per editable field of each created row of the **active** book
- * (§2.4, security read N3), each a row of its own whose id is its key. Iterates the book's rows and never the stored keys.
+ *, each a row of its own whose id is its key. Iterates the book's rows and never the stored keys.
  */
 function rowLayoutOf(
   catalogue: KeyCatalogue,
@@ -128,7 +133,7 @@ export async function readTranslationPage(
   query: PanelQuery,
   catalogue: KeyCatalogue,
 ): Promise<PanelPageWire> {
-  const snapshot = await readSnapshot(store);
+  const snapshot = snapshotWithin(await readSnapshot(store), catalogue);
   const rows = [...rowLayoutOf(catalogue)]
     .filter(([id]) => query.row === undefined || id === query.row)
     .map(([id, keys]) => rowOf({ id, keys, snapshot, labels, catalogue }));
@@ -152,15 +157,16 @@ export async function readTranslationPage(
 }
 
 /**
- * The publish dialog's list (§4 rule 2): one line per (language, key) text change and one per `confirm`, so its length is
- * „Publică (N)" and the stored `change_count`. Who is the account's e-mail.
+ * The publish dialog's list: one line per (language, key) text change and one per standalone reference change
+ * (a confirm, or a restore's reference with no text beside it), so its length is „Publică (N)". Who is the account's
+ * e-mail.
  */
 export async function readPendingChanges(
   store: PanelReadStore,
   directory: AccountDirectory,
   catalogue: KeyCatalogue,
 ): Promise<PanelPendingWire> {
-  const snapshot = await readSnapshot(store);
+  const snapshot = snapshotWithin(await readSnapshot(store), catalogue);
   const changes = pendingChangesOf(snapshot, catalogue);
   const emails = await directory.emailsOf([
     ...new Set(changes.map((change) => change.by)),
@@ -181,11 +187,13 @@ export async function readVersionsPage(
   directory: AccountDirectory,
   labels: PanelLabels,
   page: number,
+  catalogue: KeyCatalogue,
 ): Promise<PanelVersionsWire> {
-  const [listed, snapshot] = await Promise.all([
+  const [listed, read] = await Promise.all([
     store.listVersions({ page }),
     readSnapshot(store),
   ]);
+  const snapshot = snapshotWithin(read, catalogue);
   const publisherIds = listed.versions.flatMap((version) =>
     version.publishedByAccountId === undefined
       ? []
@@ -423,9 +431,9 @@ function pendingChangesOf(
     ),
   );
   const confirms = [...draft.reviews].flatMap(([key, change]) =>
-    "kind" in change || hasTextChange(snapshot, key)
-      ? []
-      : [confirmOf(key, change.by, snapshot, catalogue)],
+    isStandaloneReviewChange(change, hasTextChange(snapshot, key))
+      ? [confirmOf(key, change.by, snapshot, catalogue)]
+      : [],
   );
   return [...texts, ...confirms];
 }

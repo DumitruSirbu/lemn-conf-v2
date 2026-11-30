@@ -10,7 +10,7 @@ import styles from "./item-screen.module.css";
 import editStyles from "./price-edit.module.css";
 
 // The name of a row the dashboard created, shown on the row's own page **as it was written** and not editable here: its
-// words, in both languages, are edited in Traduceri (M14 W6, ADR 0188 R6, owner ruling O-4). The authored Romanian stays
+// words, in both languages, are edited in Traduceri (ADR 0188 R6). The authored Romanian stays
 // the row's base text. A rename already in the stored draft is still accepted by the server and still published.
 
 export interface CreatedNameFieldProps {

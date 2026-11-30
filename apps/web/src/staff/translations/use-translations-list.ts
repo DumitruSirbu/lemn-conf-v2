@@ -22,7 +22,7 @@ import {
   type ReadOutcome,
 } from "./translations-requests";
 
-// **The page's list** (M14 W5): one page of rows for the filters the person set, read from `GET /api/staff/translations`.
+// **The page's list**: one page of rows for the filters the person set, read from `GET /api/staff/translations`.
 // A filter, a search or a page number reads again; the search waits for the person to stop typing. A write is followed by
 // a read of the one row it changed (`refreshRow`), so the next save names the state the row is in now, and by a read of
 // the list behind the page after a publish or a restore, which never draws the loading frame over the list shown.
@@ -64,7 +64,7 @@ export const SEARCH_SETTLE_MS = 300;
 const LOADING: TranslationsListState = { phase: "loading" };
 const FIRST_PAGE = 1;
 
-/** `initialSearch` is the search a link to a row arrives with (Catalog's link to a created row's texts, M14 W6). */
+/** `initialSearch` is the search a link to a row arrives with (Catalog's link to a created row's texts). */
 export function useTranslationsList(
   locale: AppLocale,
   initialSearch = "",
@@ -92,46 +92,59 @@ export function useTranslationsList(
   const queryRef = useRef(query);
   queryRef.current = query;
 
-  const applyOutcome = useCallback(
-    (outcome: ReadOutcome<PanelPageWire>, askAgain: () => void): boolean => {
-      if (outcome.kind === "aborted") return false;
+  const showAnswer = useCallback(
+    (outcome: ReadOutcome<PanelPageWire>, askAgain: () => void): void => {
       if (outcome.kind === "unauthenticated") {
         raiseStaffSessionExpired({ askAgain });
-        return false;
-      }
-      if (outcome.kind === "forbidden") {
+      } else if (outcome.kind === "forbidden") {
         setState({ phase: "forbidden" });
-        return false;
+      } else if (outcome.kind === "read") {
+        setState({ phase: "ready", page: outcome.body });
       }
-      if (outcome.kind === "failed") return false;
-      setState({ phase: "ready", page: outcome.body });
-      return true;
     },
     [],
   );
 
-  const read = useCallback(
-    async function read(isInPlace: boolean): Promise<boolean> {
-      controllerRef.current?.abort();
-      const controller = new AbortController();
-      controllerRef.current = controller;
-      const outcome = await readPanelPage(queryRef.current, controller.signal);
-      if (outcome.kind === "failed" && !isInPlace) {
+  const fetchList = useCallback(async () => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const outcome = await readPanelPage(queryRef.current, controller.signal);
+    return { outcome, signal: controller.signal };
+  }, []);
+
+  /** Reads the list behind the loading frame: a failure is the page's state. */
+  const showList = useCallback(
+    async function showList(): Promise<void> {
+      const { outcome, signal } = await fetchList();
+      if (outcome.kind === "failed") {
         setState({ phase: "failed", failure: outcome.failure });
-        return false;
+        return;
       }
-      return applyOutcome(outcome, () => {
-        if (!controller.signal.aborted) void read(isInPlace);
+      showAnswer(outcome, () => {
+        if (!signal.aborted) void showList();
       });
     },
-    [applyOutcome],
+    [fetchList, showAnswer],
+  );
+
+  /** Reads the list over the one shown: a failure leaves what is shown, and the answer says whether it is now the server's. */
+  const reloadInPlace = useCallback(
+    async function reloadInPlace(): Promise<boolean> {
+      const { outcome, signal } = await fetchList();
+      showAnswer(outcome, () => {
+        if (!signal.aborted) void reloadInPlace();
+      });
+      return outcome.kind === "read";
+    },
+    [fetchList, showAnswer],
   );
 
   useEffect(() => {
     hasScreenGoneRef.current = false;
-    void read(false);
+    void showList();
   }, [
-    read,
+    showList,
     filters.group,
     filters.status,
     filters.source,
@@ -186,11 +199,10 @@ export function useTranslationsList(
     [locale],
   );
 
-  const reloadInPlace = useCallback(() => read(true), [read]);
   const retry = useCallback(() => {
     setState(LOADING);
-    void read(false);
-  }, [read]);
+    void showList();
+  }, [showList]);
 
   const changeFilter = (change: Partial<TranslationsFilters>) => {
     setFilters((current) => ({ ...current, page: FIRST_PAGE, ...change }));

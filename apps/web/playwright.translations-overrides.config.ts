@@ -21,7 +21,7 @@ import {
   UNREACHABLE_PORT,
 } from "./tests/e2e-overrides/servers";
 
-// **The overrides-on run** (M14 C1; security read S8): the one place a server reads published translations from a database
+// **The overrides-on run** : the one place a server reads published translations from a database
 // in a test. The suite's own config (`playwright.config.ts`) sets `LEMNARIA_TRANSLATIONS_FILES_ONLY` so no published text
 // can move a key-based assertion; this config does the opposite, for one spec directory, and is therefore **not** part of
 // `pnpm test:e2e`. Run it on purpose, with `pnpm test:e2e:translations-overrides`.

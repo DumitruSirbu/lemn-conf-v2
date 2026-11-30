@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
 import type { DraftCommand } from "@/lib/server/translations/translation-draft-plan";
-import { DEPLOYED_ONLY_CATALOGUE } from "@/lib/server/translations/translation-deployed";
+import {
+  DEPLOYED_ONLY_CATALOGUE,
+  deployedTextOf,
+} from "@/lib/server/translations/translation-deployed";
 import { saveDraftChange } from "@/lib/server/translations/translation-draft-service";
 import {
   rowStatusInputOf,
@@ -106,6 +109,7 @@ async function perform(store: FakeTranslationStore, operation: Operation) {
     const snapshot = await readSnapshot(store);
     const published = await publishDraft(store, {
       expectedDraftRevision: snapshot.draftRevision,
+      expectedNewestSequenceNumber: snapshot.newest.sequenceNumber,
       ...actor,
     });
     return published.kind === "published" ? published.versionId : undefined;
@@ -161,6 +165,7 @@ async function restoreThenPublish(
     expectedDraftRevision: snapshot.draftRevision,
     expectedNewestSequenceNumber: snapshot.newest.sequenceNumber,
     confirmDropped: countPublishableChanges(draftChangesOf(snapshot.draft)),
+    catalogue: DEPLOYED_ONLY_CATALOGUE,
     at: new Date(),
     ...actor,
   });
@@ -168,6 +173,7 @@ async function restoreThenPublish(
   const afterRestore = await readSnapshot(store);
   const published = await publishDraft(store, {
     expectedDraftRevision: afterRestore.draftRevision,
+    expectedNewestSequenceNumber: afterRestore.newest.sequenceNumber,
     ...actor,
   });
   expect(["published", "nothing-to-publish"]).toContain(published.kind);
@@ -241,5 +247,49 @@ describe("A4-6 the version holds the complete documents", () => {
       ),
     ).toEqual([]);
     expect((await store.readNewestVersionId()).sequenceNumber).toBe(4);
+  });
+
+  it("leaves a draft of one reference to clear that can be published, and whose number the next restore asks for", async () => {
+    const store = newStore();
+    const fileText = deployedTextOf("ro", "room.title") ?? "";
+    const [versionOne] = await runSequence(store, [
+      { kind: "set", locale: "ro", key: "room.title", text: "Alpha" },
+      { kind: "publish" },
+      { kind: "set", locale: "ro", key: "room.title", text: fileText },
+      { kind: "publish" },
+    ]);
+    const shown = await readSnapshot(store);
+
+    const restored = await restoreVersionToDraft(store, {
+      versionId: versionHeld(versionOne),
+      expectedDraftRevision: shown.draftRevision,
+      expectedNewestSequenceNumber: shown.newest.sequenceNumber,
+      confirmDropped: undefined,
+      catalogue: DEPLOYED_ONLY_CATALOGUE,
+      at: new Date(),
+      ...actor,
+    });
+
+    expect(restored.kind).toBe("restored");
+    const afterRestore = await readSnapshot(store);
+    expect(afterRestore.draft.texts.ro.size).toBe(0);
+    expect([...afterRestore.draft.reviews.values()]).toHaveLength(1);
+    expect(countPublishableChanges(draftChangesOf(afterRestore.draft))).toBe(1);
+    const again = await restoreVersionToDraft(store, {
+      versionId: versionHeld(versionOne),
+      expectedDraftRevision: afterRestore.draftRevision,
+      expectedNewestSequenceNumber: afterRestore.newest.sequenceNumber,
+      confirmDropped: undefined,
+      catalogue: DEPLOYED_ONLY_CATALOGUE,
+      at: new Date(),
+      ...actor,
+    });
+    expect(again).toEqual({ kind: "confirm-required", pendingCount: 1 });
+    const published = await publishDraft(store, {
+      expectedDraftRevision: afterRestore.draftRevision,
+      expectedNewestSequenceNumber: afterRestore.newest.sequenceNumber,
+      ...actor,
+    });
+    expect(published).toMatchObject({ kind: "published", changeCount: 1 });
   });
 });

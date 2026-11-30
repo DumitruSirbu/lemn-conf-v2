@@ -2,11 +2,11 @@ import type { StatementTag } from "./preset-statements.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 /**
- * `NeonTranslationStore`'s statements (ADR 0188, plan M14 W2). Every write is one `with` statement, which Postgres runs as
+ * `NeonTranslationStore`'s statements (ADR 0188). Every write is one `with` statement, which Postgres runs as
  * one transaction, because a Neon HTTP batch cannot read an earlier statement's result: the audit insert reads the change
  * it records, so a refused write leaves no audit row. A tagged template cannot be interpolated into another, so the actor
  * test (`NeonSessionStore.findLive`'s, administrators only) is repeated in each write, **verbatim from
- * `price-book-statements.ts`**; a statements test compares the copies (security note S9: the session is checked inside the
+ * `price-book-statements.ts`**; a statements test compares the copies (the session is checked inside the
  * statement, not only at the request).
  *
  * **Every `order by` here names its column through a table alias**: a bare name binds to an output column of that name
@@ -24,7 +24,7 @@ export const TRANSLATION_PUBLISH_RACED = "2201F";
 export const TRANSLATION_SEQUENCE_NUMBER_IS_UNIQUE =
   "translation_versions_sequence_number_is_unique";
 
-/** The newest version's id and number: `id` and `sequence_number` only (A2-5). */
+/** The newest version's id and number: `id` and `sequence_number` only. */
 export function readNewestVersionIdStatement<Statement>(
   sql: StatementTag<Statement>,
 ): Statement {
@@ -36,7 +36,7 @@ export function readNewestVersionIdStatement<Statement>(
   `;
 }
 
-/** One version's `texts` alone: the customer path's read, which never touches `reviews` (A2-5). */
+/** One version's `texts` alone: the customer path's read, which never touches `reviews`. */
 export function readTextsStatement<Statement>(
   sql: StatementTag<Statement>,
   versionId: string,
@@ -173,7 +173,7 @@ export interface PublishStatementInput {
 
 /**
  * The publish, in one statement whose branches depend on one another in this order: `reset_draft` empties the draft **only
- * while** its revision is the one the dialog showed (`expectedDraftRevision`, security note S1) and the newest version is
+ * while** its revision is the one the dialog showed (`expectedDraftRevision`) and the newest version is
  * still `expectedSequenceNumber`, for a live administrator session; two publishes meet at the draft row's lock, and the
  * second re-reads the moved revision and writes nothing. `inserted_version` takes the next number from `reset_draft`, so a
  * draft that did not move inserts no version, and `audited` takes its `sequenceNumber` and `changeCount` from that row.
@@ -251,7 +251,7 @@ export interface RestoreStatementInput {
 
 /**
  * The restore: the draft takes the restored version's changes **only while** its revision is the one the dialog showed and
- * the newest version is still the one it showed (S1), with the audit row of the live session's account, as branches of one
+ * the newest version is still the one it showed, with the audit row of the live session's account, as branches of one
  * statement. The draft's `base_sequence_number` becomes that newest number. A restore that no longer holds finds `revision`
  * null and writes nothing, the audit row included.
  */

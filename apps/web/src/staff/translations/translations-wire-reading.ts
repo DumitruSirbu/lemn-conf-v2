@@ -1,3 +1,4 @@
+import { isRecord } from "@/translations/is-record";
 import type {
   PanelPageWire,
   PanelPendingWire,
@@ -6,13 +7,9 @@ import type {
 
 import { ownValueOf } from "../staff-kitchens-wire-reading";
 
-// **Reading what the panel's routes answered** (M14 W5). The answers are the server's own and typed by `panel-wire.ts`, but
+// **Reading what the panel's routes answered**. The answers are the server's own and typed by `panel-wire.ts`, but
 // a body is data from the network until something has looked at it: a page built from a body that is not the shape would
 // fail far from the cause. These guards check the members the screen reads, one level at a time, and stop there.
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isWholeNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value);

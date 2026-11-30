@@ -30,29 +30,18 @@ export const UNREACHABLE_TRANSLATION_STORE: TranslationStore = Object.freeze({
     unreachable("restore a translation version to the draft"),
 });
 
-/**
- * The key the process-wide store is held under, on `globalThis` and not in module scope: a development server can load
- * this module more than once, and one connection object per process is enough. Exported for the tests that need a fresh
- * world.
- */
-export const TRANSLATION_STORE_GLOBAL_KEY: unique symbol = Symbol.for(
-  "lemnaria.translationStore",
-);
-
-interface HoldsTranslationStore {
-  [TRANSLATION_STORE_GLOBAL_KEY]: TranslationStore | undefined;
-}
+let madeStore: TranslationStore | undefined;
 
 /**
- * The translation store of this process. A value the driver refuses throws to the request that met it and is tried
- * again by the next; only a store that was made is kept.
+ * The translation store of this module graph, made on first use. It is held in module scope and deliberately NOT on
+ * `globalThis`: Next builds the page and the route handlers as separate module graphs, each with its own copy of
+ * `@lemnaria/persistence`, and a store made by one copy answers `instanceof TranslationStoreError` and the audit
+ * record's brand only for that copy's callers. A store shared across graphs refused every panel write as `unavailable`
+ * (the store holds no state and its driver is a stateless HTTP client, so there is nothing to share).
+ * A value the driver refuses throws to the request that met it and is tried again by the next.
  */
 export function getTranslationStore(): TranslationStore {
   if (!process.env.DATABASE_URL) return UNREACHABLE_TRANSLATION_STORE;
-  const held = globalThis as unknown as HoldsTranslationStore;
-  const existing = held[TRANSLATION_STORE_GLOBAL_KEY];
-  if (existing !== undefined) return existing;
-  const made = new NeonTranslationStore();
-  held[TRANSLATION_STORE_GLOBAL_KEY] = made;
-  return made;
+  madeStore ??= new NeonTranslationStore();
+  return madeStore;
 }

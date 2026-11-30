@@ -6,15 +6,14 @@
  *  definition. */
 export const LINE_BREAKING_CHARACTER = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
-/** The characters that reorder or isolate the text around them: the Arabic letter mark, the left-to-right and
- *  right-to-left marks, the embeddings and overrides, the isolates. The domain's widest set
- *  (`preset-name-rule.ts`'s `BIDI_CHARACTER`); a translation holding one can show one word and mean another. */
-export const BIDI_CONTROL_CHARACTER =
-  /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+/** Format and private-use characters: the bidi marks, embeddings and isolates that reorder the text around them (a
+ *  translation holding one can show one word and mean another), and the zero-width, joiner, word-joiner, soft-hyphen and
+ *  byte-order characters that render nothing, so a link or a blank could hide behind them. The deployed files hold none. */
+export const NON_RENDERING_CHARACTER = /[\p{Cf}\p{Co}]/u;
 
-/** Whether a text holds a control, line-separator, paragraph-separator or bidi-control character. */
+/** Whether a text holds a control, line-separator, paragraph-separator, format or private-use character. */
 export function containsRefusedCharacter(text: string): boolean {
   return (
-    LINE_BREAKING_CHARACTER.test(text) || BIDI_CONTROL_CHARACTER.test(text)
+    LINE_BREAKING_CHARACTER.test(text) || NON_RENDERING_CHARACTER.test(text)
   );
 }

@@ -442,7 +442,7 @@ export {
   MigrationSequenceError,
   MigrationTargetMismatchError,
 } from "./migration-errors.js";
-// The declared-environment check the owner-run commands share, for the web app's `translations:pull` (M14 W3): it names
+// The declared-environment check the owner-run commands share, for the web app's `translations:pull`: it names
 // the environment first and compares it with the database the URL reaches, before anything is opened.
 export {
   assertDeclaredEnvironmentReaches,
@@ -603,7 +603,7 @@ export { usageProbesFor } from "./item-usage-probes.js";
 export type { ItemUsageBasis } from "./item-usage-probes.js";
 export { appendPriceVersionForTests } from "./append-price-version-for-tests.js";
 export type { AppendedPriceVersion } from "./append-price-version-for-tests.js";
-// M14's translation store (migrations 0034 and 0035): the port, the fake, the Neon store and the test-only appender.
+// The translation store (migrations 0034 and 0035): the port, the fake, the Neon store and the test-only appender.
 export {
   MAX_TRANSLATION_DOCUMENT_BYTES,
   MAX_TRANSLATION_SEQUENCE_NUMBER,
