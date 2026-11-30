@@ -109,6 +109,7 @@ describe("an administrator", () => {
     expect(shell.pendingPriceCount).toBeUndefined();
     expect(shell.navigation).toEqual([
       "kitchens",
+      "translations",
       "audit",
       "cabinets",
       "hardware",

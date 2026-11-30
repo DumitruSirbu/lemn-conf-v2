@@ -23,6 +23,7 @@ const GROUP_OF_PAGE: Readonly<Record<StaffAreaPage, GroupKey>> = {
   accessories: "catalog",
   defaults: "catalog",
   presets: "catalog",
+  translations: "administration",
   publish: "prices",
   audit: "administration",
 };
@@ -198,6 +199,7 @@ export function useStaffPageLabels(): Readonly<Record<StaffAreaPage, string>> {
       kitchens: shell.pages.kitchens,
       audit: shell.pages.audit,
       presets: shell.pages.presets,
+      translations: translate("staffTranslations.title"),
       cabinets: translate("priceDashboard.nav.cabinets"),
       hardware: translate("priceDashboard.nav.hardware"),
       materials: translate("priceDashboard.nav.materials"),

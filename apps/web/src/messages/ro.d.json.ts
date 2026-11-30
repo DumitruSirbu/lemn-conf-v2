@@ -2133,7 +2133,9 @@ declare const messages: {
       "mine": "Editarea ta:",
       "keepMine": "Păstrez editarea mea",
       "useFiles": "Folosesc textul din fișiere",
-      "stillValid": "Textul rămâne valabil"
+      "stillValid": "Textul rămâne valabil",
+      "otherHeading": "Textul {languageOn}",
+      "nowOther": "Acum"
     },
     "states": {
       "loading": "Se încarcă textele",
@@ -2175,7 +2177,10 @@ declare const messages: {
       },
       "mailPreviewTitle": "Previzualizare · {language}",
       "mailPreviewFrom": "De la: {sender}",
-      "mailPreviewHint": "Valorile punctate sunt exemple."
+      "mailPreviewHint": "Valorile punctate sunt exemple.",
+      "branchLabel": "Varianta {branch}",
+      "mailPreviewPending": "Se pregătește previzualizarea…",
+      "mailPreviewFailed": "Previzualizarea nu a putut fi pregătită."
     },
     "publish": {
       "title": "Vei publica {count, plural, one {# modificare} few {# modificări} other {# de modificări}}",
@@ -2191,7 +2196,8 @@ declare const messages: {
       "confirm": "Publică",
       "cancel": "Anulează",
       "nothingTitle": "Nimic de publicat",
-      "nothingBody": "Nu există modificări nepublicate."
+      "nothingBody": "Nu există modificări nepublicate.",
+      "busy": "Se publică…"
     },
     "versions": {
       "title": "Versiuni publicate",
@@ -2208,8 +2214,15 @@ declare const messages: {
       "restoreConfirm": "Înlocuiește și restaurează",
       "restored": "Versiunea {sequenceNumber, number, ::group-off} a fost pusă în modificări. Public-o ca să apară pe site.",
       "close": "Închide",
-      "initialWho": "Textele din fișiere"
+      "initialWho": "Textele din fișiere",
+      "restoreBusy": "Se restaurează…",
+      "loading": "Se încarcă versiunile"
     },
+    "extraValue": "Valoarea {name} apare mai des decât în original. Textul nu se poate salva așa.",
+    "branchesChip": "{name}: forme",
+    "branchesTip": "Formele acestui text sunt în câmpurile de mai jos",
+    "keyCopied": "Cheia a fost copiată",
+    "whoUnknown": "Cont necunoscut",
     "groups": {
       "configurator": "Configurator",
       "price": "Prețuri",

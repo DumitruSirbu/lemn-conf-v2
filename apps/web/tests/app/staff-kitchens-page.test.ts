@@ -90,6 +90,7 @@ describe("a person who is signed in as staff", () => {
       "administrator",
       [
         "kitchens",
+        "translations",
         "audit",
         "cabinets",
         "hardware",

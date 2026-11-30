@@ -101,6 +101,7 @@ describe("an administrator", () => {
         email: "administrator@example.test",
         navigation: [
           "kitchens",
+          "translations",
           "audit",
           "cabinets",
           "hardware",

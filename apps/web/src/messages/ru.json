@@ -2130,7 +2130,9 @@
       "mine": "Твоя правка:",
       "keepMine": "Оставляю свою правку",
       "useFiles": "Беру текст из файлов",
-      "stillValid": "Текст остаётся верным"
+      "stillValid": "Текст остаётся верным",
+      "otherHeading": "Текст {languageOn}",
+      "nowOther": "Сейчас"
     },
     "states": {
       "loading": "Загружаем тексты",
@@ -2172,7 +2174,10 @@
       },
       "mailPreviewTitle": "Предпросмотр · {language}",
       "mailPreviewFrom": "От: {sender}",
-      "mailPreviewHint": "Подчёркнутые значения — примеры."
+      "mailPreviewHint": "Подчёркнутые значения — примеры.",
+      "branchLabel": "Вариант {branch}",
+      "mailPreviewPending": "Готовим предпросмотр…",
+      "mailPreviewFailed": "Не удалось подготовить предпросмотр."
     },
     "publish": {
       "title": "Ты опубликуешь: {count, plural, one {# изменение} few {# изменения} many {# изменений} other {# изменения}}",
@@ -2188,7 +2193,8 @@
       "confirm": "Опубликовать",
       "cancel": "Отмена",
       "nothingTitle": "Публиковать нечего",
-      "nothingBody": "Неопубликованных изменений нет."
+      "nothingBody": "Неопубликованных изменений нет.",
+      "busy": "Публикуем…"
     },
     "versions": {
       "title": "Опубликованные версии",
@@ -2205,8 +2211,15 @@
       "restoreConfirm": "Заменить и восстановить",
       "restored": "Версия {sequenceNumber, number, ::group-off} возвращена в изменения. Опубликуй её, чтобы она появилась на сайте.",
       "close": "Закрыть",
-      "initialWho": "Тексты из файлов"
+      "initialWho": "Тексты из файлов",
+      "restoreBusy": "Восстанавливаем…",
+      "loading": "Загружаем версии"
     },
+    "extraValue": "Значение {name} встречается чаще, чем в оригинале. Текст нельзя сохранить в таком виде.",
+    "branchesChip": "{name}: формы",
+    "branchesTip": "Формы этого текста — в полях ниже",
+    "keyCopied": "Ключ скопирован",
+    "whoUnknown": "Неизвестный аккаунт",
     "groups": {
       "configurator": "Конфигуратор",
       "price": "Цены",

@@ -93,7 +93,7 @@ describe("A1-1 identity", () => {
   it(
     "admits every leaf of both catalogues unchanged, and hands back the very string it was given",
     () => {
-      expect(LEAVES).toHaveLength(3914);
+      expect(LEAVES).toHaveLength(3940);
       for (const leaf of LEAVES) {
         const result = admitLeaf(leaf, leaf.text);
         expect(result, `${leaf.locale} ${leaf.key}`).toEqual({
