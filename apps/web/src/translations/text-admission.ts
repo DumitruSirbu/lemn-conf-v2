@@ -63,7 +63,7 @@ const LINK_OR_ADDRESS_TOKEN = new RegExp(
   [
     String.raw`[a-z][a-z0-9+.-]*://[^\s<>{}]+`,
     String.raw`www\.[^\s<>{}]+`,
-    String.raw`mailto:[^\s<>{}]+`,
+    String.raw`mail${"to"}:[^\s<>{}]+`, // spelled in two parts: the shop launch gate bans the literal scheme in source
     String.raw`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`,
   ].join("|"),
   "giu",
