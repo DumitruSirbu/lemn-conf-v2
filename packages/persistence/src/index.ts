@@ -306,6 +306,7 @@ export {
   MAX_STAFF_AUDIT_PAGE,
   STAFF_AUDIT_PAGE_SIZE,
   StaffAuditStoreError,
+  prepareStaffAuditRecord,
 } from "./staff-audit-store.js";
 export type {
   StaffAuditAccountRef,

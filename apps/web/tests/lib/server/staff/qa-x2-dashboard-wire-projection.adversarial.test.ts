@@ -48,6 +48,13 @@ const FULL_DETAILS: Readonly<
   "kitchen-defaults-saved": { changedFields: ["material", "depth"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "history" },
+  "translation-draft-changed": {
+    locale: "ro",
+    kind: "set",
+    key: "room.title",
+  },
+  "translation-published": { sequenceNumber: 3, changeCount: 2 },
+  "translation-restored-to-draft": { fromSequenceNumber: 2 },
 };
 
 const MINIMAL_DETAILS: Readonly<

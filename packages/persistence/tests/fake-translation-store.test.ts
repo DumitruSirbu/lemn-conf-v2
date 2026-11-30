@@ -140,8 +140,8 @@ describe("a fixture with every leaf overridden, with bases and references (A2-6)
       }),
     });
 
-    expect(Object.keys(ro)).toHaveLength(1738);
-    expect(Object.keys(ru)).toHaveLength(1738);
+    expect(Object.keys(ro)).toHaveLength(1957);
+    expect(Object.keys(ru)).toHaveLength(1957);
     expect(textsBytes).toBeLessThan(MAX_TRANSLATION_DOCUMENT_BYTES);
     expect(reviewsBytes).toBeLessThan(MAX_TRANSLATION_DOCUMENT_BYTES);
     expect(result.kind).toBe("ok");

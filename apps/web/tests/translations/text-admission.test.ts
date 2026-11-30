@@ -93,7 +93,7 @@ describe("A1-1 identity", () => {
   it(
     "admits every leaf of both catalogues unchanged, and hands back the very string it was given",
     () => {
-      expect(LEAVES).toHaveLength(3476);
+      expect(LEAVES).toHaveLength(3914);
       for (const leaf of LEAVES) {
         const result = admitLeaf(leaf, leaf.text);
         expect(result, `${leaf.locale} ${leaf.key}`).toEqual({
@@ -805,7 +805,7 @@ describe("A1-12 characters and emptiness", () => {
           ).toBe("empty");
         });
       }
-      expect(blankings).toBeGreaterThan(3476);
+      expect(blankings).toBeGreaterThan(3914);
     },
     SWEEP_TIMEOUT_MS,
   );

@@ -89,6 +89,7 @@ const GROUP_OF_NAMESPACE = {
   priceDashboard: "staff",
   staffPresets: "staff",
   staffChanges: "staff",
+  staffTranslations: "staff",
 } as const satisfies Record<Namespace, GroupId>;
 
 /** The group of a namespace. Throws, naming it, for one the table does not know. */

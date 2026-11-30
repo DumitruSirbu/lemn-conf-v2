@@ -1611,6 +1611,13 @@ export function resolveStaffAuditCopy(translate: ContentTranslator) {
     "price-catalogue-viewed": translate(
       "staffAudit.actionPriceCatalogueViewed",
     ),
+    "translation-draft-changed": translate(
+      "staffAudit.actionTranslationDraftChanged",
+    ),
+    "translation-published": translate("staffAudit.actionTranslationPublished"),
+    "translation-restored-to-draft": translate(
+      "staffAudit.actionTranslationRestoredToDraft",
+    ),
     "preset-hidden": translate("staffAudit.actionPresetHidden"),
     "preset-shown": translate("staffAudit.actionPresetShown"),
     "preset-moved": translate("staffAudit.actionPresetMoved"),

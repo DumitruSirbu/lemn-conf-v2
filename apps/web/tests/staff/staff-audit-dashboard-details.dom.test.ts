@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// The audit page's detail for the nine price dashboard actions: which kind of price changed, which item was switched, which
+// The audit page's detail for the twelve dashboard actions (the price dashboard's nine and the translations panel's three): which kind of price changed, which item was switched, which
 // version went live and how many changes it held, told in the catalogue's words in both languages. The rows are read through
 // the page's own wire reading, which asks the domain again, so every detail below is one the domain accepts.
 import { createTranslator } from "next-intl";
@@ -280,6 +280,43 @@ const CASES: readonly Case[] = [
     detail: { section: "version" },
     parts: (t) => [t("staffAuditDetail.sectionVersion")],
   },
+  {
+    name: "a text of the translations panel that was saved",
+    action: "translation-draft-changed",
+    detail: { locale: "ru", kind: "set", key: "room.title" },
+    parts: (t) => [
+      t("staffAuditDetail.translationKinds.set"),
+      t("staffAuditDetail.translationLocales.ru"),
+      isolated("room.title"),
+    ],
+  },
+  {
+    name: "a text of the translations panel that was brought back to the file's",
+    action: "translation-draft-changed",
+    detail: { locale: "ro", kind: "reset", key: "reviewScreen.callToAction" },
+    parts: (t) => [
+      t("staffAuditDetail.translationKinds.reset"),
+      t("staffAuditDetail.translationLocales.ro"),
+      isolated("reviewScreen.callToAction"),
+    ],
+  },
+  {
+    name: "the translations that went live",
+    action: "translation-published",
+    detail: { sequenceNumber: 4, changeCount: 3 },
+    parts: (t) => [
+      t("staffAuditDetail.detailVersion", { sequenceNumber: 4 }),
+      t("staffAuditDetail.detailChanges", { count: 3 }),
+    ],
+  },
+  {
+    name: "the translations version that was brought back into the draft",
+    action: "translation-restored-to-draft",
+    detail: { fromSequenceNumber: 2 },
+    parts: (t) => [
+      t("staffAuditDetail.detailFromVersion", { sequenceNumber: 2 }),
+    ],
+  },
 ];
 
 function caseNamed(name: string): Case {
@@ -308,13 +345,13 @@ describe.each(["ro", "ru"] as const)("the audit page in %s", (locale) => {
     expect(parts).toHaveLength(CASES.length);
     for (const row of parts) {
       expect(row[0]).not.toBe("");
-      expect(row[0]).not.toMatch(/^(price|catalogue|kitchen)-/);
+      expect(row[0]).not.toMatch(/^(price|catalogue|kitchen|translation)-/);
       expect(row.join(" ")).not.toMatch(/staffAudit|priceDashboard|undefined/);
     }
   });
 
-  it("covers all nine dashboard actions", () => {
-    expect(new Set(CASES.map((row) => row.action)).size).toBe(9);
+  it("covers all twelve dashboard actions", () => {
+    expect(new Set(CASES.map((row) => row.action)).size).toBe(12);
   });
 
   it("leaves an item's id a text child inside an isolate, so an id cannot reorder the words around it", () => {

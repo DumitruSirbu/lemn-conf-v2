@@ -173,6 +173,18 @@ const DASHBOARD_ENTRIES: readonly DashboardAuditEntry[] = [
   },
   { action: "kitchen-seen", detail: {} },
   { action: "price-catalogue-viewed", detail: { section: "history" } },
+  {
+    action: "translation-draft-changed",
+    detail: { locale: "ro", kind: "set", key: "room.title" },
+  },
+  {
+    action: "translation-published",
+    detail: { sequenceNumber: 2, changeCount: 3 },
+  },
+  {
+    action: "translation-restored-to-draft",
+    detail: { fromSequenceNumber: 1 },
+  },
 ];
 
 const A_PRESET_ID = "P".repeat(21);

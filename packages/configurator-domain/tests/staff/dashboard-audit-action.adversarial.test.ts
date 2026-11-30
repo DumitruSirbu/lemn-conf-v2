@@ -46,6 +46,13 @@ const VALID_DETAILS: Readonly<Record<DashboardAuditAction, object>> = {
   "kitchen-defaults-saved": { changedFields: ["material", "topRowHandle"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "hardware" },
+  "translation-draft-changed": {
+    locale: "ru",
+    kind: "keep",
+    key: "room.title",
+  },
+  "translation-published": { sequenceNumber: 14, changeCount: 7 },
+  "translation-restored-to-draft": { fromSequenceNumber: 3 },
 };
 
 /** The keys plan §8.4 (e) lists for each action, written out here and not read from the reader. */
@@ -83,6 +90,9 @@ const PLAN_KEYS: Readonly<Record<DashboardAuditAction, readonly string[]>> = {
   "kitchen-defaults-saved": ["changedFields"],
   "kitchen-seen": [],
   "price-catalogue-viewed": ["section"],
+  "translation-draft-changed": ["locale", "kind", "key"],
+  "translation-published": ["sequenceNumber", "changeCount"],
+  "translation-restored-to-draft": ["fromSequenceNumber"],
 };
 
 const ALL_ACTIONS = [...DASHBOARD_AUDIT_ACTIONS];

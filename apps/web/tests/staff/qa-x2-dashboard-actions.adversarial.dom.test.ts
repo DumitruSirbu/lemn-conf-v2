@@ -66,6 +66,9 @@ const DETAILS: Readonly<Record<string, unknown>> = {
   "kitchen-defaults-saved": { changedFields: ["finish"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "history" },
+  "translation-draft-changed": { locale: "ro", kind: "set", key: "room.title" },
+  "translation-published": { sequenceNumber: 2, changeCount: 1 },
+  "translation-restored-to-draft": { fromSequenceNumber: 1 },
 };
 
 const LABEL_KEYS: Readonly<Record<string, string>> = {
@@ -85,6 +88,9 @@ const LABEL_KEYS: Readonly<Record<string, string>> = {
   "kitchen-defaults-saved": "actionKitchenDefaultsSaved",
   "kitchen-seen": "actionKitchenSeen",
   "price-catalogue-viewed": "actionPriceCatalogueViewed",
+  "translation-draft-changed": "actionTranslationDraftChanged",
+  "translation-published": "actionTranslationPublished",
+  "translation-restored-to-draft": "actionTranslationRestoredToDraft",
   "preset-hidden": "actionPresetHidden",
   "preset-shown": "actionPresetShown",
   "preset-moved": "actionPresetMoved",
@@ -124,7 +130,7 @@ describe("the catalogues hold words for every action of the list", () => {
     expect(Object.keys(LABEL_KEYS).sort()).toEqual(
       [...STAFF_AUDIT_ACTIONS].sort(),
     );
-    expect(DASHBOARD_AUDIT_ACTIONS).toHaveLength(9);
+    expect(DASHBOARD_AUDIT_ACTIONS).toHaveLength(12);
   });
 
   it.each(LOCALES)(

@@ -428,6 +428,9 @@ function auditEntryWireOf({
     case "kitchen-defaults-saved":
     case "kitchen-seen":
     case "price-catalogue-viewed":
+    case "translation-draft-changed":
+    case "translation-published":
+    case "translation-restored-to-draft":
       return { kind: "recognised", ...dashboardEntryWireOf(entry) };
     default:
       return degradedEntryOf(entry);

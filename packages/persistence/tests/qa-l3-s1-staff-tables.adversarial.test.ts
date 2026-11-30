@@ -766,6 +766,12 @@ const DETAILS_THE_DOMAIN_ACCEPTS: Readonly<
   "kitchen-defaults-saved": [{ changedFields: ["finish", "handle"] }],
   "kitchen-seen": [{}],
   "price-catalogue-viewed": [{ section: "history" }],
+  "translation-draft-changed": [
+    { locale: "ro", kind: "set", key: "room.title" },
+    { locale: "ru", kind: "confirm", key: "room.title" },
+  ],
+  "translation-published": [{ sequenceNumber: 2, changeCount: 1 }],
+  "translation-restored-to-draft": [{ fromSequenceNumber: 1 }],
   "preset-hidden": [{ presetId: PRESET_ID }],
   "preset-shown": [{ presetId: PRESET_ID }],
   "preset-moved": [{ presetId: PRESET_ID, from: 3, to: 1 }],

@@ -32,6 +32,13 @@ const VALID_DETAILS: Readonly<Record<DashboardAuditAction, object>> = {
   "kitchen-defaults-saved": { changedFields: ["material", "handle"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "history" },
+  "translation-draft-changed": {
+    locale: "ro",
+    kind: "set",
+    key: "room.title",
+  },
+  "translation-published": { sequenceNumber: 3, changeCount: 2 },
+  "translation-restored-to-draft": { fromSequenceNumber: 2 },
 };
 
 function pageOfDashboardRows(): StaffAuditPage {

@@ -56,7 +56,8 @@ const FORMAL_SUFFIXES: Readonly<Record<CatalogueLocale, readonly string[]>> = {
 /** Words that end like a formal verb and are not one. */
 const NOT_FORMAL_VERBS: Readonly<Record<CatalogueLocale, readonly string[]>> = {
   ro: ["pereți"],
-  ru: [],
+  // "сайте" is the noun "site" in the locative: the panel's copy says what appears on the site.
+  ru: ["сайте"],
 };
 /* eslint-enable no-restricted-syntax */
 

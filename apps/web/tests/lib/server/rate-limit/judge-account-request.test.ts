@@ -38,6 +38,11 @@ import {
   STAFF_PRESET_DELETE_BY_ACCOUNT_POLICY,
   STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
   STAFF_PRESET_WORKING_COPY_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATION_DRAFT_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATION_PREVIEW_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATION_PUBLISH_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATION_RESTORE_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATIONS_READ_BY_ACCOUNT_POLICY,
   STAFF_PRESET_VISIBILITY_BY_ACCOUNT_POLICY,
   STAFF_PRESETS_LIST_BY_ACCOUNT_POLICY,
   STAFF_PRICE_USAGE_BY_ACCOUNT_POLICY,
@@ -572,6 +577,11 @@ describe("what a judgement writes down", () => {
     ["staff-preset-working-copy", "staff-preset-working-copy"],
     ["staff-preset-delete", "staff-preset-delete"],
     ["staff-preset-from-kitchen", "staff-preset-from-kitchen"],
+    ["staff-translations-read", "staff-translations"],
+    ["staff-translation-draft", "staff-translation-draft"],
+    ["staff-translation-publish", "staff-translation-publish"],
+    ["staff-translation-restore", "staff-translation-restore"],
+    ["staff-translation-preview", "staff-translation-preview"],
   ] as const)("names the flow of %s as %s", async (purpose, event) => {
     const console_ = captureConsole();
     limiterLedger.refusing.set(
@@ -598,6 +608,14 @@ describe("what a judgement writes down", () => {
         "staff-preset-delete": STAFF_PRESET_DELETE_BY_ACCOUNT_DAY_POLICY,
         "staff-preset-from-kitchen":
           STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
+        "staff-translations-read": STAFF_TRANSLATIONS_READ_BY_ACCOUNT_POLICY,
+        "staff-translation-draft": STAFF_TRANSLATION_DRAFT_BY_ACCOUNT_POLICY,
+        "staff-translation-publish":
+          STAFF_TRANSLATION_PUBLISH_BY_ACCOUNT_POLICY,
+        "staff-translation-restore":
+          STAFF_TRANSLATION_RESTORE_BY_ACCOUNT_POLICY,
+        "staff-translation-preview":
+          STAFF_TRANSLATION_PREVIEW_BY_ACCOUNT_POLICY,
       }[purpose].name,
       5,
     );

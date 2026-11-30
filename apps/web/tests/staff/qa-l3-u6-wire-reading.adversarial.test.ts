@@ -399,6 +399,13 @@ describe("a row whose action this build does not know", () => {
       "kitchen-defaults-saved": { changedFields: ["finish", "handle"] },
       "kitchen-seen": {},
       "price-catalogue-viewed": { section: "history" },
+      "translation-draft-changed": {
+        locale: "ro",
+        kind: "set",
+        key: "room.title",
+      },
+      "translation-published": { sequenceNumber: 2, changeCount: 3 },
+      "translation-restored-to-draft": { fromSequenceNumber: 1 },
     };
 
     for (const action of STAFF_AUDIT_ACTIONS.filter(

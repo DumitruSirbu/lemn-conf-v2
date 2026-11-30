@@ -61,6 +61,13 @@ const VALID_DETAILS: Readonly<Record<DashboardAuditAction, object>> = {
   "kitchen-defaults-saved": { changedFields: ["material", "topRowHandle"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "hardware" },
+  "translation-draft-changed": {
+    locale: "ru",
+    kind: "keep",
+    key: "room.title",
+  },
+  "translation-published": { sequenceNumber: 14, changeCount: 7 },
+  "translation-restored-to-draft": { fromSequenceNumber: 3 },
 };
 
 /** The keys a valid detail may omit on its own. The item keys go together, and `widthMm` needs `cabinet-size`. */
@@ -85,7 +92,7 @@ function withoutKeys(detail: object, ...missing: readonly string[]): object {
 }
 
 describe("the dashboard audit actions", () => {
-  it("are the nine that §8.4 e names, each a code and not a sentence", () => {
+  it("are the nine that §8.4 e names and the three of the translations panel, each a code and not a sentence", () => {
     expect(DASHBOARD_AUDIT_ACTIONS).toEqual([
       "price-draft-changed",
       "price-draft-reverted",
@@ -96,6 +103,9 @@ describe("the dashboard audit actions", () => {
       "kitchen-defaults-saved",
       "kitchen-seen",
       "price-catalogue-viewed",
+      "translation-draft-changed",
+      "translation-published",
+      "translation-restored-to-draft",
     ]);
     expect(Object.isFrozen(DASHBOARD_AUDIT_ACTIONS)).toBe(true);
   });

@@ -106,6 +106,9 @@ const VALID_DETAIL_OF_NON_PRESET: Readonly<Record<string, unknown>> = {
   "kitchen-defaults-saved": { changedFields: ["finish"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "history" },
+  "translation-draft-changed": { locale: "ro", kind: "set", key: "room.title" },
+  "translation-published": { sequenceNumber: 2, changeCount: 1 },
+  "translation-restored-to-draft": { fromSequenceNumber: 1 },
 };
 
 const WALL_COUNT_OF: Readonly<Record<PresetShape, number>> = {

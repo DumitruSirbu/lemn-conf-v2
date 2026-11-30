@@ -643,7 +643,7 @@ describe.each(LOCALES)("in %s", (locale) => {
   });
 });
 
-/** The nine price dashboard actions' words, in the order of `DASHBOARD_AUDIT_ACTIONS`. */
+/** The dashboard actions' words (the price dashboard's nine, the translations panel's three), in the order of `DASHBOARD_AUDIT_ACTIONS`. */
 function dashboardActionWords(
   words: ReturnType<typeof auditWords>,
 ): readonly string[] {
@@ -657,6 +657,9 @@ function dashboardActionWords(
     words.actionKitchenDefaultsSaved,
     words.actionKitchenSeen,
     words.actionPriceCatalogueViewed,
+    words.actionTranslationDraftChanged,
+    words.actionTranslationPublished,
+    words.actionTranslationRestoredToDraft,
   ];
 }
 
@@ -770,6 +773,27 @@ describe("what each action says (frame S8B)", () => {
       {
         action: "price-catalogue-viewed",
         detail: { section: "publish" },
+      },
+    ],
+    [
+      "translation-draft-changed",
+      {
+        action: "translation-draft-changed",
+        detail: { locale: "ro", kind: "set", key: "room.title" },
+      },
+    ],
+    [
+      "translation-published",
+      {
+        action: "translation-published",
+        detail: { sequenceNumber: 2, changeCount: 1 },
+      },
+    ],
+    [
+      "translation-restored-to-draft",
+      {
+        action: "translation-restored-to-draft",
+        detail: { fromSequenceNumber: 1 },
       },
     ],
     ...PRESET_ACTIONS.map(

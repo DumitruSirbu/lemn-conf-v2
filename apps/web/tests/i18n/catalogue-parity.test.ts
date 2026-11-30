@@ -29,7 +29,7 @@ import { catalogueLeaves, CATALOGUES } from "../support/catalogues";
  *  added one: `priceDashboard.nav.changedKitchens`. The digest's line about kitchens left for the next e-mail (wave K4)
  *  added one: `staffChanges.digest.moreWaiting`. The staff cabinet list's group count (M12 W6c) added one:
  *  `staffChanges.cabinetGroupCount`. */
-const PLURAL_NODES_PER_CATALOGUE = 50;
+const PLURAL_NODES_PER_CATALOGUE = 54;
 
 /** A leaf whose Russian `one` arm writes the count as `#` while the Romanian `one` arm does not. */
 function russianPoundIn(argument: string) {

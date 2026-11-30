@@ -52,6 +52,13 @@ const FULL_DETAILS: Readonly<Record<DashboardAuditAction, object>> = {
   "kitchen-defaults-saved": { changedFields: ["material", "depth"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "history" },
+  "translation-draft-changed": {
+    locale: "ru",
+    kind: "keep",
+    key: "room.title",
+  },
+  "translation-published": { sequenceNumber: 14, changeCount: 7 },
+  "translation-restored-to-draft": { fromSequenceNumber: 3 },
 };
 
 function withHoleAt(list: string[], index: number): string[] {
@@ -150,6 +157,15 @@ describe("the closed key lists are complete", () => {
     // have no key.
     expectTypeOf<ListedKeys<"price-catalogue-viewed">>().toEqualTypeOf<
       DetailKeys<"price-catalogue-viewed">
+    >();
+    expectTypeOf<ListedKeys<"translation-draft-changed">>().toEqualTypeOf<
+      DetailKeys<"translation-draft-changed">
+    >();
+    expectTypeOf<ListedKeys<"translation-published">>().toEqualTypeOf<
+      DetailKeys<"translation-published">
+    >();
+    expectTypeOf<ListedKeys<"translation-restored-to-draft">>().toEqualTypeOf<
+      DetailKeys<"translation-restored-to-draft">
     >();
   });
 });

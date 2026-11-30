@@ -318,8 +318,27 @@ describe.each(LOCALES)("the audit detail in %s", (locale) => {
   });
 
   it("covers every dashboard action the domain lists", () => {
-    expect(DASHBOARD_AUDIT_ACTIONS).toHaveLength(9);
+    expect(DASHBOARD_AUDIT_ACTIONS).toHaveLength(12);
   });
+
+  it.each([
+    [
+      "translation-draft-changed",
+      { locale: "ru", kind: "keep", key: "room.title" },
+    ],
+    ["translation-published", { sequenceNumber: 4, changeCount: 2 }],
+    ["translation-restored-to-draft", { fromSequenceNumber: 3 }],
+  ])(
+    "tells %s in words, with no code, key of the catalogue or bare number",
+    (action, detail) => {
+      const parts = partsOf(locale, action, detail);
+
+      expectTold(parts);
+      for (const code of ["keep", "set", "reset", "confirm", "ru", "ro"]) {
+        expect(parts, code).not.toContain(code);
+      }
+    },
+  );
 });
 
 describe("the two languages' words for the same detail", () => {

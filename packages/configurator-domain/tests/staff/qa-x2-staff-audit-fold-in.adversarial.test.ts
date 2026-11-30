@@ -53,6 +53,13 @@ const FULL_DETAILS: Readonly<Record<DashboardAuditAction, object>> = {
   "kitchen-defaults-saved": { changedFields: ["material", "depth", "finish"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "version" },
+  "translation-draft-changed": {
+    locale: "ru",
+    kind: "keep",
+    key: "room.title",
+  },
+  "translation-published": { sequenceNumber: 14, changeCount: 7 },
+  "translation-restored-to-draft": { fromSequenceNumber: 3 },
 };
 
 function stringKeysOf(detail: object): string[] {

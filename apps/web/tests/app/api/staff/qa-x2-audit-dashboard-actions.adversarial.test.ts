@@ -58,6 +58,13 @@ const VALID_DETAILS: Readonly<
   "kitchen-defaults-saved": { changedFields: ["topRowHandle"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "accessories" },
+  "translation-draft-changed": {
+    locale: "ro",
+    kind: "set",
+    key: "room.title",
+  },
+  "translation-published": { sequenceNumber: 3, changeCount: 2 },
+  "translation-restored-to-draft": { fromSequenceNumber: 2 },
 };
 
 interface EntryWire {
@@ -118,7 +125,7 @@ function plantOneRowPerDashboardAction(actorAccountId: string): void {
   });
 }
 
-describe("the action filter over the nine dashboard actions", () => {
+describe("the action filter over the twelve dashboard actions", () => {
   it.each(DASHBOARD_AUDIT_ACTIONS)(
     "?action=%s answers that action's row alone, recognised and holding its detail",
     async (action) => {
@@ -138,7 +145,7 @@ describe("the action filter over the nine dashboard actions", () => {
     },
   );
 
-  it("lists all nine as recognised when no action is asked for", async () => {
+  it("lists all twelve as recognised when no action is asked for", async () => {
     const { session, account } = await signedInAdministrator();
     plantOneRowPerDashboardAction(account.id);
 
@@ -147,7 +154,7 @@ describe("the action filter over the nine dashboard actions", () => {
     const planted = entries.filter(({ action }) =>
       DASHBOARD_AUDIT_ACTIONS.some((known) => known === action),
     );
-    expect(planted).toHaveLength(9);
+    expect(planted).toHaveLength(12);
     expect(planted.every(({ kind }) => kind === "recognised")).toBe(true);
   });
 

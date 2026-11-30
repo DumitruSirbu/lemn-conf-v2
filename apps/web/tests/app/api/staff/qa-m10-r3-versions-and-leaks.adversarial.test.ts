@@ -567,6 +567,10 @@ describe("a draft or an archive reaches no customer (R-d)", () => {
       // `designs/qa-m10-r5b-seen-side-canary.adversarial.test.ts`.
       /^lib\/server\/price-notice\.ts$/,
       /^lib\/server\/price-notice-request\.ts$/,
+      // The translations panel's four services (M14 W4) read the translation store's own draft and versions, which hold
+      // texts and never a price: the store is another port with another table. Each runs behind `translation.edit`, and
+      // no module a customer reaches imports them (the customer path reads `readTexts` of the newest version alone).
+      /^lib\/server\/translations\/translation-(?:draft-service|panel-read|publish-service|snapshot)\.ts$/,
     ];
 
     const readers = sourceFilesMatching(READS_DRAFT_OR_ARCHIVE).filter(

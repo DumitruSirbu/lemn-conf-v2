@@ -6,6 +6,8 @@ import type {
   PriceDraftChangedDetail,
   PriceDraftRevertedDetail,
   PriceGroupCode,
+  TranslationAuditLocale,
+  TranslationDraftChangeKind,
 } from "@lemnaria/configurator-domain";
 
 import type { ContentTranslator } from "./content";
@@ -63,6 +65,10 @@ export function resolveDashboardAuditDetailCopy(translate: ContentTranslator) {
       isOn
         ? translate("staffAuditDetail.detailProvisionalOn")
         : translate("staffAuditDetail.detailProvisionalOff"),
+    translationKind: (kind: TranslationDraftChangeKind): string =>
+      translationKindWords(translate, kind),
+    translationLocale: (locale: TranslationAuditLocale): string =>
+      translationLocaleWords(translate, locale),
     width: (widthMm: number): string =>
       translate("staffAuditDetail.detailWidth", { widthMm }),
     activation: (isActive: boolean): string =>
@@ -109,6 +115,38 @@ function changeKindWords(
       return translate("staffAuditDetail.changeKinds.discardAll");
     default:
       return assertNever(kind);
+  }
+}
+
+function translationKindWords(
+  translate: ContentTranslator,
+  kind: TranslationDraftChangeKind,
+): string {
+  switch (kind) {
+    case "set":
+      return translate("staffAuditDetail.translationKinds.set");
+    case "reset":
+      return translate("staffAuditDetail.translationKinds.reset");
+    case "keep":
+      return translate("staffAuditDetail.translationKinds.keep");
+    case "confirm":
+      return translate("staffAuditDetail.translationKinds.confirm");
+    default:
+      return assertNever(kind);
+  }
+}
+
+function translationLocaleWords(
+  translate: ContentTranslator,
+  locale: TranslationAuditLocale,
+): string {
+  switch (locale) {
+    case "ro":
+      return translate("staffAuditDetail.translationLocales.ro");
+    case "ru":
+      return translate("staffAuditDetail.translationLocales.ru");
+    default:
+      return assertNever(locale);
   }
 }
 
