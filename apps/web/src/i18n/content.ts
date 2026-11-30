@@ -28,6 +28,8 @@ import type {
   StaffAuditAction,
 } from "@lemnaria/configurator-domain";
 
+import { parseCreatedRowKey } from "@/translations/created-row-keys";
+
 import { resolveDashboardAuditDetailCopy } from "./staff-audit-dashboard-copy";
 
 export type ContentTranslator = _Translator<Messages>;
@@ -136,7 +138,10 @@ export function resolveBookText(
   return resolveBookLeaf(translate, key) ?? authored;
 }
 
-/** The leaf a book row's key names, or `undefined` where this build knows no such leaf. */
+/**
+ * The leaf a book row's key names, or `undefined` where this build knows no such leaf. A key in the reserved namespace
+ * names a Catalog-created row's published words (`created-row-keys.ts`).
+ */
 function resolveBookLeaf(
   translate: ContentTranslator,
   key: string,
@@ -171,8 +176,28 @@ function resolveBookLeaf(
     case "priceBook.accessory.dish-drying-rack.description":
       return translate("priceBook.accessory.dish-drying-rack.description");
     default:
-      return undefined;
+      return resolveCreatedRowLeaf(translate, key);
   }
+}
+
+/**
+ * A created row's published words, **read raw**: `raw` returns the stored message without parsing it as ICU, so a name
+ * holding `{`, `'` or `<` renders as typed (M14 A6-3). A key that is not exactly a created-row key, a message the
+ * catalogue does not hold (nothing was published, or the row left the book) and a blank one all give `undefined`, so the
+ * row's authored word renders. `has` is asked first: a missing key must not reach next-intl's error handler.
+ */
+function resolveCreatedRowLeaf(
+  translate: ContentTranslator,
+  key: string,
+): string | undefined {
+  if (parseCreatedRowKey(key) === undefined) return undefined;
+  // The key is not a literal of the generated declaration: the reserved namespace is absent from the files by design.
+  const untyped = key as never;
+  if (!translate.has(untyped)) return undefined;
+  const published: unknown = translate.raw(untyped);
+  return typeof published === "string" && published.trim() !== ""
+    ? published
+    : undefined;
 }
 
 function resolveEntryLabel(

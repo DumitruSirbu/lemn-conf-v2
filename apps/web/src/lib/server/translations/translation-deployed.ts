@@ -2,7 +2,16 @@ import ro from "@/messages/ro.json";
 import ru from "@/messages/ru.json";
 
 import type { AppLocale } from "@/i18n/routing";
+import {
+  createdRowKeyOf,
+  editableFieldsOf,
+  parseCreatedRowKey,
+  type CreatedRow,
+  type CreatedRowField,
+} from "@/translations/created-row-keys";
+import { createdRowBaseOf } from "@/translations/created-row-overlay";
 import { DEPLOYED_KEYS, flattenMessages } from "@/translations/text-admission";
+import type { TextReading } from "@/translations/text-overlay";
 import type { TextsByLocale } from "@/translations/text-status";
 
 import type { DeployedMessages } from "./effective-messages";
@@ -43,8 +52,8 @@ export function deployedTextsOf(key: string): TextsByLocale {
 }
 
 /**
- * Whether a key may be written: a deployed key with a text in both files (the parity gate keeps the files complete, so
- * this is the deployed set). A Catalog row's key joins here when those rows do (M14 W6).
+ * Whether a key is a deployed key with a text in both files (the parity gate keeps the files complete, so this is the
+ * deployed set). A Catalog row's key is judged by `KeyCatalogue.isEditableKey`, which needs the active book.
  */
 export function isEditableKey(key: unknown): key is string {
   return (
@@ -52,5 +61,60 @@ export function isEditableKey(key: unknown): key is string {
     DEPLOYED_KEYS.has(key) &&
     deployedTextOf("ro", key) !== null &&
     deployedTextOf("ru", key) !== null
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The keys of the active book's created rows join the deploy's (M14 W6)
+
+/**
+ * Every key the panel may list and write for one request: the deploy's, and the created rows of the **active** book
+ * (ADR 0188 R6, security read N3). A created row's text is read raw; its Romanian is based on the row's authored word and
+ * its Russian on none.
+ */
+export interface KeyCatalogue {
+  readonly createdRows: readonly CreatedRow[];
+  isEditableKey(key: unknown): key is string;
+  /** *F* of a key in a language: the file's text, a created row's authored word, or `null` for none. */
+  baseTextOf(locale: AppLocale, key: string): string | null;
+  baseTextsOf(key: string): TextsByLocale;
+  readingOf(key: string): TextReading;
+}
+
+export function keyCatalogueOf(
+  createdRows: readonly CreatedRow[],
+): KeyCatalogue {
+  const fields = createdFieldsOf(createdRows);
+  const baseTextOf = (locale: AppLocale, key: string): string | null => {
+    const created = fields.get(key);
+    if (created === undefined) return deployedTextOf(locale, key);
+    return createdRowBaseOf(created.row, created.field, locale);
+  };
+  return {
+    createdRows,
+    isEditableKey: (key): key is string =>
+      isEditableKey(key) || (typeof key === "string" && fields.has(key)),
+    baseTextOf,
+    baseTextsOf: (key) => ({
+      ro: baseTextOf("ro", key),
+      ru: baseTextOf("ru", key),
+    }),
+    // Raw for every key of the namespace, a deleted row's included: its entry is never read as ICU.
+    readingOf: (key) => (parseCreatedRowKey(key) === undefined ? "icu" : "raw"),
+  };
+}
+
+/** The catalogue of a deploy with no created row. */
+export const DEPLOYED_ONLY_CATALOGUE: KeyCatalogue = keyCatalogueOf([]);
+
+function createdFieldsOf(
+  rows: readonly CreatedRow[],
+): ReadonlyMap<string, { row: CreatedRow; field: CreatedRowField }> {
+  return new Map(
+    rows.flatMap((row) =>
+      editableFieldsOf(row).map(
+        (field) => [createdRowKeyOf(row.id, field), { row, field }] as const,
+      ),
+    ),
   );
 }

@@ -15,6 +15,21 @@ import {
 
 interface StaffTranslationsPageProps {
   readonly params: Promise<{ locale: string }>;
+  readonly searchParams: Promise<
+    Readonly<Record<string, string | string[] | undefined>>
+  >;
+}
+
+/** The search a link to a row carries (`?search=<key>`): one string, as long as the box takes. Anything else is none. */
+const MAX_LINKED_SEARCH_LENGTH = 200;
+
+function linkedSearchOf(
+  searchParams: Readonly<Record<string, string | string[] | undefined>>,
+): string | undefined {
+  const { search } = searchParams;
+  return typeof search === "string" && search.length <= MAX_LINKED_SEARCH_LENGTH
+    ? search
+    : undefined;
 }
 
 /** The brand and nothing else: the title is built before the gate runs, so it must not name the translations page to
@@ -38,14 +53,22 @@ export async function generateMetadata({
  */
 export default async function StaffTranslationsPage({
   params,
+  searchParams,
 }: StaffTranslationsPageProps) {
   await connection();
   const { locale } = await params;
+  const initialSearch = linkedSearchOf(await searchParams);
   if (!hasLocale(routing.locales, locale)) notFound();
   const read = await readStaffPage({ locale, page: "translations" });
   switch (read.kind) {
     case "signed-in":
-      return <TranslationsScreen locale={locale} context={read.shell} />;
+      return (
+        <TranslationsScreen
+          locale={locale}
+          context={read.shell}
+          {...(initialSearch === undefined ? {} : { initialSearch })}
+        />
+      );
     case "staff-forbidden":
       return (
         <TranslationsForbiddenScreen locale={locale} context={read.shell} />

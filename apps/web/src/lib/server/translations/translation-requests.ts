@@ -9,6 +9,7 @@ import {
   type Judged,
 } from "@/lib/server/staff/staff-body-judgement";
 import { GROUP_IDS, type GroupId } from "@/translations/catalogue-groups";
+import { isInCreatedRowNamespace } from "@/translations/created-row-keys";
 import {
   TRANSLATION_SOURCE_FILTERS,
   TRANSLATION_STATUS_FILTERS,
@@ -75,7 +76,7 @@ export function judgedDraftSave(bodyText: string): Judged<DraftSaveBody> {
   if (
     !isKnownKind ||
     !isDeclaredLocale(locale) ||
-    !isEditableKey(key) ||
+    !isKeyOfADraftSave(key) ||
     snapshot === undefined
   ) {
     return refusedRequest();
@@ -96,6 +97,21 @@ export function judgedDraftSave(bodyText: string): Judged<DraftSaveBody> {
     },
   };
 }
+
+/**
+ * A key a save may name: a deployed one, or one in the reserved namespace of the created rows (bounded, so nothing
+ * long is carried further). Whether a created-row key is well formed and names a row of the **active** book is the draft
+ * plan's to judge, and it answers `unknown-key`: only the active book can say (M14 W6, security read N3).
+ */
+function isKeyOfADraftSave(key: unknown): key is string {
+  return (
+    isEditableKey(key) ||
+    (isInCreatedRowNamespace(key) && key.length <= MAX_CREATED_ROW_KEY_LENGTH)
+  );
+}
+
+/** `AUDIT_DETAIL_ID_SHAPE`'s bound, which every key an audit row carries fits. */
+const MAX_CREATED_ROW_KEY_LENGTH = 64;
 
 export function judgedPublish(
   bodyText: string,

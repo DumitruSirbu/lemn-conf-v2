@@ -93,7 +93,6 @@ describe("the keys the accessory screens name", () => {
       "priceDashboard.accessories.linkPlaceholder",
       "priceDashboard.accessories.linkRefused",
       "priceDashboard.accessories.createRefused",
-      "priceDashboard.accessories.renameAction",
       "priceDashboard.accessories.deleteHeading",
       "priceDashboard.accessories.deleteHint",
       "priceDashboard.accessories.deleteAction",

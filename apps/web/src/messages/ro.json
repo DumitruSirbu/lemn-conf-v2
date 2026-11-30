@@ -1400,7 +1400,9 @@
       "priceSavedNotice": "Salvat. Prețul nou intră în vigoare când publici.",
       "textSavedNotice": "Salvat. Textul nou intră în vigoare când publici.",
       "createdTextNote": "Textul se scrie doar în română. Rusa se adaugă mai târziu, din funcția de traduceri; până atunci, clienții care folosesc rusa văd româna.",
-      "keyedTextNote": "Textul acestui rând vine din fișierele de traduceri și nu se editează aici."
+      "keyedTextNote": "Textul acestui rând vine din fișierele de traduceri și nu se editează aici.",
+      "translateAction": "Editează în Traduceri",
+      "createdTextEditNote": "Numele și descrierea se editează în Traduceri, în română și în rusă. Textul scris la creare rămâne baza."
     },
     "chips": {
       "active": "Activ",
@@ -1641,7 +1643,6 @@
       "pricePushRunnerHint": "Un sertar al unui corp push-to-open primește acest preț în locul prețului pe glisieră.",
       "newPricesNote": "Completează prețurile; un mecanism pe care clasa nu-l are se lasă la zero, în afară de prețul pe glisieră push-to-open.",
       "createAction": "Creează clasa",
-      "renameAction": "Redenumește",
       "createdNotice": "Clasa a fost creată în „De publicat”. O activezi după ce publici.",
       "createdRemoved": "Clasa a fost scoasă din „De publicat”.",
       "createRefused": "Clasa nu poate fi adăugată așa. Nu am schimbat nimic; verifică numele și prețurile."
@@ -1714,7 +1715,6 @@
       "linkPlaceholder": "Alege tipul de dulap",
       "linkRefused": "Accesoriul nu poate fi legat de acest tip de dulap. Alege altul din listă.",
       "createRefused": "Accesoriul nu poate fi adăugat așa. Nu am schimbat nimic; verifică numele, tipul de dulap și prețul.",
-      "renameAction": "Redenumește",
       "deleteHeading": "Șterge accesoriul",
       "deleteHint": "Poți șterge doar un accesoriu creat aici și nefolosit în bucătării salvate. Altfel, dezactivează-l.",
       "deleteAction": "Șterge accesoriul",

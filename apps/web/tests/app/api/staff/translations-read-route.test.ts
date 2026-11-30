@@ -63,6 +63,11 @@ vi.mock("@/lib/server/translations/translation-stores", () =>
     world.translationStoresModule(),
   ),
 );
+vi.mock("@/lib/server/translations/translation-created-rows", () =>
+  import("../../../support/translation-world").then((world) =>
+    world.createdRowsModule(),
+  ),
+);
 
 // `GET /api/staff/translations`, `GET …/versions` and `POST …/preview` through the real routes, limiter, read model and
 // the real mail builder, over the fake translation store (M14 W4 items 3 to 5; A4-9, A4-13). Viewing writes no audit row.

@@ -10,9 +10,14 @@ import { cache } from "react";
 
 import type { AppLocale } from "@/i18n/routing";
 import type roMessages from "@/messages/ro.json";
+import { mergeCreatedRowTexts } from "@/translations/created-row-overlay";
 import { mergeTexts } from "@/translations/text-overlay";
 
 import { isFilesOnlyMode, type FilesOnlyEnvironment } from "./files-only-flag";
+import {
+  readActiveCreatedRows,
+  type ActiveCreatedRows,
+} from "./translation-created-rows";
 import { getTranslationStore } from "./translation-stores";
 
 // **The one loader of the catalogue a customer reads: the newest published version's texts over the deploy's files**
@@ -29,6 +34,13 @@ import { getTranslationStore } from "./translation-stores";
 // the store. A request that passes the fetch's own deadline serves the files while the fetch completes for the requests
 // after it, and that lapse **does not** start the back-off: only a failure does. A fallback to the files is never
 // memoised, so a version whose texts are available is served from them on the next request.
+//
+// Catalog-created rows (M14 W6, ADR 0188 R6). Their published words are injected under a reserved namespace, for the rows
+// of the **active price book** only, so a request also reads which rows those are (once, within the newest-version
+// deadline). That read is not a translation failure: when it cannot be had, no created row's words are injected, the
+// rows show their authored Romanian, and the files' overlay is unaffected. The memoised merge is keyed by the price
+// book's version as well as the translation version, so a price publish that renames or deletes a row is never served a
+// stale injection.
 
 /** The deploy's own catalogue, which is also the type every reader of the merged one is given. Merging only replaces
  *  string leaves with strings, so the Romanian file's shape is the shape of every merge. */
@@ -84,6 +96,8 @@ export interface EffectiveMessagesDependencies {
   readonly environment: () => FilesOnlyEnvironment;
   readonly deployedMessages: (locale: AppLocale) => Promise<DeployedMessages>;
   readonly now: () => number;
+  /** The created rows of the active price book. May throw: the rows then show their authored words. */
+  readonly createdRows: () => Promise<ActiveCreatedRows>;
   readonly writeLine: (line: OverlayFallbackLine) => void;
   /** Makes `compute` run once per request: React's `cache` in the application. */
   readonly requestScoped: <T>(compute: () => Promise<T>) => () => Promise<T>;
@@ -123,7 +137,13 @@ interface MemoisedVersion {
   readonly sequenceNumber: number;
   /** The validated `texts` document; rejects on the failures `causeOf` names. */
   readonly texts: Promise<MessageCatalogue>;
-  readonly mergedByLocale: Map<AppLocale, MessageCatalogue>;
+  readonly mergedByLocale: Map<AppLocale, MemoisedMerge>;
+}
+
+/** A merged catalogue and the price book version whose created rows are in it. */
+interface MemoisedMerge {
+  readonly bookVersionId: string;
+  readonly messages: MessageCatalogue;
 }
 
 export function createEffectiveMessagesLoader(
@@ -133,8 +153,10 @@ export function createEffectiveMessagesLoader(
   const memo = new Map<string, MemoisedVersion>();
   const lastLineAtByCause = new Map<OverlayFailureCause, number>();
   let backoffUntil = Number.NEGATIVE_INFINITY;
+  let createdRowsBackoffUntil = Number.NEGATIVE_INFINITY;
 
   const newestOfRequest = dependencies.requestScoped(readNewestOutcome);
+  const createdRowsOfRequest = dependencies.requestScoped(readCreatedRows);
 
   async function load(locale: AppLocale): Promise<DeployedMessages> {
     const deployed = await dependencies.deployedMessages(locale);
@@ -151,7 +173,29 @@ export function createEffectiveMessagesLoader(
     const version = memoisedVersionOf(newest);
     const texts = await textsWithinDeadline(version);
     if (texts === undefined) return undefined;
-    return mergedCatalogueOf(version, texts, locale, deployed);
+    return mergedCatalogueOf({
+      version,
+      texts,
+      locale,
+      deployed,
+      created: await createdRowsOfRequest(),
+    });
+  }
+
+  /** The rows of the active book, or `undefined` when they cannot be had in time: never a failure of the overlay. */
+  async function readCreatedRows(): Promise<ActiveCreatedRows | undefined> {
+    // Its own back-off, apart from the files': a price store that is slow costs one deadline per window and not one per
+    // request (security read S3), and it never stops the files' overlay.
+    if (dependencies.now() < createdRowsBackoffUntil) return undefined;
+    try {
+      return await withDeadline(
+        dependencies.createdRows(),
+        timings.newestVersionDeadlineMs,
+      );
+    } catch {
+      createdRowsBackoffUntil = dependencies.now() + timings.backoffMs;
+      return undefined;
+    }
   }
 
   async function readNewestOutcome(): Promise<NewestOutcome> {
@@ -216,17 +260,35 @@ export function createEffectiveMessagesLoader(
     }
   }
 
-  function mergedCatalogueOf(
-    version: MemoisedVersion,
-    texts: MessageCatalogue,
-    locale: AppLocale,
-    deployed: DeployedMessages,
-  ): DeployedMessages | undefined {
+  function mergedCatalogueOf(parts: {
+    readonly version: MemoisedVersion;
+    readonly texts: MessageCatalogue;
+    readonly locale: AppLocale;
+    readonly deployed: DeployedMessages;
+    readonly created: ActiveCreatedRows | undefined;
+  }): DeployedMessages | undefined {
+    const { version, texts, locale, deployed, created } = parts;
     const memoised = version.mergedByLocale.get(locale);
-    if (memoised !== undefined) return memoised as DeployedMessages;
+    if (
+      created !== undefined &&
+      memoised?.bookVersionId === created.bookVersionId
+    ) {
+      return memoised.messages as DeployedMessages;
+    }
     try {
-      const { messages } = mergeTexts(deployed, texts, locale);
-      version.mergedByLocale.set(locale, messages);
+      const { messages: ofFiles } = mergeTexts(deployed, texts, locale);
+      // Without the book's rows nothing of a created row is injected, and that merge is never memoised.
+      if (created === undefined) return ofFiles as DeployedMessages;
+      const { messages } = mergeCreatedRowTexts({
+        messages: ofFiles,
+        storedTexts: texts,
+        locale,
+        rows: created.rows,
+      });
+      version.mergedByLocale.set(locale, {
+        bookVersionId: created.bookVersionId,
+        messages,
+      });
       return messages as DeployedMessages;
     } catch {
       fail(new OverlayUnparseable());
@@ -326,6 +388,7 @@ const processLoader = createEffectiveMessagesLoader({
   environment: () => process.env,
   deployedMessages: (locale) => DEPLOYED_MESSAGES[locale](),
   now: () => Date.now(),
+  createdRows: readActiveCreatedRows,
   writeLine: writeLineToConsole,
   requestScoped: (compute) => cache(compute),
   timings: DEFAULT_OVERLAY_TIMINGS,

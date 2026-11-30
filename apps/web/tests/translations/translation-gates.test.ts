@@ -26,6 +26,8 @@ const TRANSLATION_MODULES = [
   "text-status",
   "editor-fields",
   "catalogue-groups",
+  "created-row-keys",
+  "created-row-overlay",
 ] as const;
 
 /** What a client-safe module may not reach: a driver, `next/*`, React, `node:*` and `server-only`. */

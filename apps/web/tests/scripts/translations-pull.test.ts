@@ -337,3 +337,48 @@ describe("a stored text that is hostile to a generated file (A3-10; security rea
     expect(report.writtenFiles).toEqual([]);
   });
 });
+
+describe("a created row's texts never reach the files (A6-5, extends A3-8)", () => {
+  const ROW_ID = "ClassTier000000000001";
+  const CREATED_ENTRIES = {
+    ro: {
+      [`createdRow.${ROW_ID}.name`]: {
+        text: "Clasa GTV Premium",
+        base: "Clasa GTV",
+      },
+    },
+    ru: { [`createdRow.${ROW_ID}.name`]: { text: "Класс GTV", base: null } },
+  };
+
+  it("leaves the three files byte-identical, and a second run too, for entries of created rows alone", async () => {
+    const before = filesOfTheWorkingDirectory();
+
+    const first = await pull(CREATED_ENTRIES).run;
+    const second = await pull(CREATED_ENTRIES).run;
+
+    expect(filesOfTheWorkingDirectory()).toEqual(before);
+    expect(first.writtenFiles).toEqual([]);
+    expect(second.writtenFiles).toEqual([]);
+    expect(first.changedKeysByLocale).toEqual({ ro: [], ru: [] });
+  });
+
+  it("writes an applying deployed text beside them and still no created-row key or word, in any of the files", async () => {
+    const texts = {
+      ro: {
+        ...CREATED_ENTRIES.ro,
+        brand: { text: `${roMessages.brand} (pulled)`, base: roMessages.brand },
+      },
+      ru: CREATED_ENTRIES.ru,
+    };
+
+    const report = await pull(texts).run;
+
+    expect(report.changedKeysByLocale).toEqual({ ro: ["brand"], ru: [] });
+    for (const name of FILE_NAMES) {
+      const written = fileBytes(workingDirectory, name).toString("utf8");
+      expect(written, name).not.toContain(ROW_ID);
+      expect(written, name).not.toContain("Clasa GTV");
+      expect(written, name).not.toContain("Класс GTV");
+    }
+  });
+});

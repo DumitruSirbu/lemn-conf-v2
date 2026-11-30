@@ -89,6 +89,7 @@ export function TextEditorPanel(props: TextEditorPanelProps) {
             key: unit.key,
             shownText: unit.text,
             deployedText: unit.deployedText,
+            reading: unit.keyWire.reading,
           }),
         ]),
       ),
@@ -410,8 +411,10 @@ function tokenOf(unit: Unit, epoch: number): string {
 function unitsOf(row: PanelRowWire): readonly Unit[] {
   return row.keys.flatMap((keyWire) =>
     LOCALES.flatMap((locale): readonly Unit[] => {
-      const text = keyWire.texts[locale];
-      const deployedText = keyWire.deployed[locale];
+      // A Catalog row's Russian has no text and no deployed text, and is written here from empty (M14 W6).
+      const isRaw = keyWire.reading === "raw";
+      const text = keyWire.texts[locale] ?? (isRaw ? "" : null);
+      const deployedText = keyWire.deployed[locale] ?? (isRaw ? "" : null);
       if (text === null || deployedText === null) return [];
       try {
         return [
@@ -422,7 +425,7 @@ function unitsOf(row: PanelRowWire): readonly Unit[] {
             locale,
             text,
             deployedText,
-            fielded: fieldedTextOf(text, locale),
+            fielded: fieldedTextOf(text, locale, keyWire.reading),
             mailField:
               row.kind === "mail" ? (keyWire.key.split(".").at(-1) ?? "") : "",
           },

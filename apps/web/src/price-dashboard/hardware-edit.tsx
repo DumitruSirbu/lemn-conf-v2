@@ -30,10 +30,6 @@ import type { PriceDraftClient } from "./price-draft-client";
 import { leiRefusalWords, saveFailureWords } from "./price-input-words";
 import { PriceSaveBar } from "./price-save-bar";
 import { PriceUnitField } from "./price-unit-field";
-import {
-  useCreatedRowNameEditing,
-  type CreatedRowNameEditing,
-} from "./use-created-row-name-editing";
 import { useFocusAfterCancel } from "./use-focus-after-cancel";
 import { useHardwareDesk, type HardwareDesk } from "./use-hardware-desk";
 import {
@@ -127,12 +123,6 @@ function HardwareEdit({
     rates: facts.rates,
     draft: desk.draft,
   });
-  const renaming = useCreatedRowNameEditing({
-    item: hardwareItemOf(facts),
-    currentName: facts.name.authored,
-    publishedName: facts.activeName,
-    draft: desk.draft,
-  });
   return (
     <section className={styles.page} data-testid="hardware-edit">
       <div className={styles.heading}>
@@ -147,7 +137,7 @@ function HardwareEdit({
       <ItemDeskNotice desk={availability} />
       <div className={styles.editColumns}>
         <div className={styles.editColumn}>
-          <ClassWords facts={facts} name={name} renaming={renaming} />
+          <ClassWords locale={locale} facts={facts} name={name} />
           {facts.isDeletionPending ? (
             <p className={styles.notice} role="status">
               {translate("priceDashboard.hardware.deleteNotice")}
@@ -171,16 +161,16 @@ function HardwareEdit({
   );
 }
 
-/** The class's name and description. A catalogue row's are the catalogue's and read-only; a created row's name is
- *  authored Romanian and can be reworded here, its description is shown only. */
+/** The class's name and description. A catalogue row's are the catalogue's and read-only; a created row's are authored
+ *  Romanian, shown as written with a link to where both languages are edited. */
 function ClassWords({
+  locale,
   facts,
   name,
-  renaming,
 }: {
+  readonly locale: AppLocale;
   readonly facts: HardwareClassFacts;
   readonly name: string;
-  readonly renaming: CreatedRowNameEditing;
 }) {
   const translate = useTranslations();
   const content = useContent();
@@ -188,14 +178,15 @@ function ClassWords({
     facts.description.authored,
     facts.description.key,
   );
-  const canRename = !facts.isKeyed && !facts.isDeletionPending;
+  const isEditedInTranslations = !facts.isKeyed && !facts.isDeletionPending;
   return (
     <>
-      {canRename ? (
+      {isEditedInTranslations ? (
         <CreatedNameField
-          renaming={renaming}
+          locale={locale}
+          rowId={facts.tierId}
           nameLabel={translate("priceDashboard.hardware.nameLabel")}
-          renameLabel={translate("priceDashboard.hardware.renameAction")}
+          name={facts.name.authored}
         />
       ) : (
         <div className={styles.words}>
@@ -215,7 +206,7 @@ function ClassWords({
         {translate(
           facts.isKeyed
             ? "priceDashboard.common.keyedTextNote"
-            : "priceDashboard.common.createdTextNote",
+            : "priceDashboard.common.createdTextEditNote",
         )}
       </p>
     </>

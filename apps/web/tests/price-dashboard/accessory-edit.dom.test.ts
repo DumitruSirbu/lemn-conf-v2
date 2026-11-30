@@ -12,7 +12,6 @@ import {
 } from "@lemnaria/configurator-domain";
 
 import { formatLei } from "@/price-dashboard/format-lei";
-import type { PriceDraftClient } from "@/price-dashboard/price-draft-client";
 import { plainLeiOf } from "@/price-dashboard/price-field-input";
 import { resetStaffSessionExpiryForTests } from "@/staff/staff-session-expiry";
 
@@ -37,7 +36,6 @@ import {
   pendingChipText,
   press,
 } from "./hardware-harness";
-import { inMemoryPriceDraftClient } from "./in-memory-price-draft-client";
 import {
   availabilityActionIn,
   availabilityActionOrNullIn,
@@ -48,7 +46,6 @@ import { leaveTheStaffServer, stubTheStaffServer } from "./staff-frame-harness";
 
 const PRICE = roCopy("priceDashboard.accessories.pricePerPiece");
 const NAME = roCopy("priceDashboard.accessories.nameLabel");
-const RENAME = roCopy("priceDashboard.accessories.renameAction");
 const SAVE = roCopy("priceDashboard.common.save");
 const CANCEL = roCopy("priceDashboard.common.cancel");
 const CREATED_NAME = "Suport pentru farfurii";
@@ -360,40 +357,20 @@ describe("a linked accessory's page", () => {
   });
 });
 
-describe("the name of a created accessory", () => {
-  it("is a field holding the draft's name, with the rename button off until the name changes", async () => {
+describe("the name of a created accessory (M14 W6: its words are edited in Traduceri)", () => {
+  it("is shown as written, with no field and no rename button, and the note says where it is edited", async () => {
     const container = await mountEdit(CREATED, { changes: CREATED_ACCESSORY });
 
-    expect(fieldNamed(container, NAME).value).toBe(CREATED_NAME);
-    expect(buttonNamed(container, RENAME).disabled).toBe(true);
+    expect(nameFieldsIn(container)).toEqual([]);
+    expect(allIn(container, "input")).toHaveLength(1);
+    expect(container.textContent).toContain(CREATED_NAME);
+    expect(container.textContent).toContain(
+      roCopy("priceDashboard.common.createdTextEditNote"),
+    );
+    expect(mounted?.draftServer.calls).toEqual([]);
   });
 
-  it("sends one change of the accessory's name, trimmed, and then shows the draft's name", async () => {
-    const container = await mountEdit(CREATED, { changes: CREATED_ACCESSORY });
-
-    typeInField(container, NAME, "  Alt suport  ");
-    await press(buttonNamed(container, RENAME));
-
-    expect(mounted?.draftServer.calls).toEqual([
-      {
-        kind: "change",
-        request: {
-          expectedDraftRevision: "1",
-          change: {
-            address: {
-              kind: "created-row-text",
-              item: accessoryItem(CREATED),
-              field: "name",
-            },
-            value: "Alt suport",
-          },
-        },
-      },
-    ]);
-    expect(headingOf(container)).toBe("Alt suport");
-  });
-
-  it("is taken back out of the draft when typed back to the published name, instead of leaving a no-op change", async () => {
+  it("shows the name a stored draft already renamed it to, and sends nothing", async () => {
     const rename: DraftChange = {
       address: {
         kind: "created-row-text",
@@ -407,44 +384,38 @@ describe("the name of a created accessory", () => {
       changes: [rename],
     });
 
-    typeInField(container, NAME, PUBLISHED_RULE.name);
-    await press(buttonNamed(container, RENAME));
-
-    expect(mounted?.draftServer.calls.map((call) => call.kind)).toEqual([
-      "revert",
-    ]);
-    expect(mounted?.draftServer.state().draft.changes).toEqual([]);
-  });
-
-  it("refuses a name that states a price, and sends nothing", async () => {
-    const container = await mountEdit(CREATED, { changes: CREATED_ACCESSORY });
-
-    typeInField(container, NAME, "Suport 450 lei");
-
-    expect(alertsIn(container)).toEqual([
-      roCopy("priceDashboard.errors.textStatesAnAmount"),
-    ]);
-    expect(buttonNamed(container, RENAME).disabled).toBe(true);
+    expect(headingOf(container)).toBe("Alt nume");
+    expect(nameFieldsIn(container)).toEqual([]);
     expect(mounted?.draftServer.calls).toEqual([]);
   });
 
-  it("is text with the reason, and no field, where the client takes no change of a created row's words", async () => {
-    const page = accessoryPageOf({ changes: CREATED_ACCESSORY });
-    const server = inMemoryPriceDraftClient(page.state);
-    const withoutRename: PriceDraftClient = {
-      ...server.client,
-      acceptsCreatedRowText: undefined,
-    };
-    mounted = await mountAccessoryEdit(CREATED, page, {
-      draftClient: withoutRename,
+  it("links to its row in Traduceri only when its id is a minted one: the page takes the key built from the id as its search", async () => {
+    const minted = "Accessory000000000001";
+    const [creation] = CREATED_ACCESSORY;
+    const container = await mountEdit(minted, {
+      changes: [
+        {
+          ...creation,
+          address: { kind: "accessory-created", accessoryId: minted },
+        } as DraftChange,
+      ],
     });
-    const { container } = mounted;
 
-    expect(nameFieldsIn(container)).toEqual([]);
-    expect(container.textContent).toContain(CREATED_NAME);
-    expect(container.textContent).toContain(
-      roCopy("priceDashboard.lifecycle.cannotJudge"),
+    const link = allIn<HTMLAnchorElement>(container, "a").find(
+      (anchor) =>
+        anchor.textContent.trim() ===
+        roCopy("priceDashboard.common.translateAction"),
     );
-    expect(server.calls).toEqual([]);
+    expect(link?.getAttribute("href")).toBe(
+      `/ro/staff/translations?search=${encodeURIComponent(`createdRow.${minted}.name`)}`,
+    );
+    const unminted = await mountEdit(CREATED, { changes: CREATED_ACCESSORY });
+    expect(
+      allIn<HTMLAnchorElement>(unminted, "a").filter(
+        (anchor) =>
+          anchor.textContent.trim() ===
+          roCopy("priceDashboard.common.translateAction"),
+      ),
+    ).toEqual([]);
   });
 });

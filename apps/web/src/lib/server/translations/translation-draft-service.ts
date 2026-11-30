@@ -3,7 +3,10 @@ import type {
   TranslationStore,
 } from "@lemnaria/persistence";
 
+import type { CreatedRow } from "@/translations/created-row-keys";
+
 import { draftChangedAudit } from "./translation-audit";
+import { keyCatalogueOf, type KeyCatalogue } from "./translation-deployed";
 import {
   planDraftChange,
   type DraftCommand,
@@ -37,6 +40,9 @@ export type DraftServiceStore = SnapshotStore &
 export interface DraftServiceDependencies {
   readonly store: DraftServiceStore;
   readonly now: () => Date;
+  /** The created rows of the active price book: the only Catalog rows a text may be written for (M14 W6). Throws when
+   *  the book cannot be read, so a store that is down is never mistaken for a row that is gone. */
+  readonly createdRows: () => Promise<readonly CreatedRow[]>;
 }
 
 export interface DraftSaveRequest {
@@ -60,8 +66,13 @@ export async function saveDraftChange(
   dependencies: DraftServiceDependencies,
   request: DraftSaveRequest,
 ): Promise<DraftSaveResult> {
+  const catalogue = keyCatalogueOf(await dependencies.createdRows());
+  // Before the key's state is compared: a row the active book no longer holds is not a row whose state moved.
+  if (!catalogue.isEditableKey(request.command.key)) {
+    return { kind: "refused", code: "unknown-key" };
+  }
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    const outcome = await attemptSave(dependencies, request);
+    const outcome = await attemptSave(dependencies, catalogue, request);
     if (outcome !== "retry") return outcome;
   }
   return { kind: "changed-meanwhile" };
@@ -69,10 +80,11 @@ export async function saveDraftChange(
 
 async function attemptSave(
   { store, now }: DraftServiceDependencies,
+  catalogue: KeyCatalogue,
   request: DraftSaveRequest,
 ): Promise<DraftSaveResult | "retry"> {
   const snapshot = await readSnapshot(store);
-  if (!isKeyAsExpected(snapshot, request)) {
+  if (!isKeyAsExpected(snapshot, catalogue, request)) {
     return { kind: "changed-meanwhile" };
   }
   const plan = planDraftChange(
@@ -80,6 +92,7 @@ async function attemptSave(
       published: snapshot.published,
       draft: snapshot.draft,
       authorship: { by: request.accountId, at: now().toISOString() },
+      catalogue,
     },
     request.command,
   );
@@ -104,10 +117,16 @@ async function attemptSave(
 
 function isKeyAsExpected(
   snapshot: TranslationSnapshot,
+  catalogue: KeyCatalogue,
   { command, expected }: DraftSaveRequest,
 ): boolean {
   const current = snapshotOf(
-    rowStatusInputOf(command.key, snapshot.published, snapshot.draft),
+    rowStatusInputOf(
+      command.key,
+      snapshot.published,
+      snapshot.draft,
+      catalogue,
+    ),
   );
   return isSameSnapshot(current, expected);
 }

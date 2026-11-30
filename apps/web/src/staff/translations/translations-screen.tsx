@@ -16,14 +16,20 @@ import { TranslationsPage } from "./translations-page";
 export function TranslationsScreen({
   locale,
   context,
+  initialSearch,
 }: {
   readonly locale: AppLocale;
   readonly context: StaffShellContext;
+  readonly initialSearch?: string;
 }) {
   useReloadOnPageRestore();
   return (
     <StaffShell locale={locale} page="translations" context={context}>
-      <TranslationsPage locale={locale} navigation={context.navigation} />
+      <TranslationsPage
+        locale={locale}
+        navigation={context.navigation}
+        {...(initialSearch === undefined ? {} : { initialSearch })}
+      />
     </StaffShell>
   );
 }

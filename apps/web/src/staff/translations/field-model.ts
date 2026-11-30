@@ -5,6 +5,7 @@ import {
   type EditorNode,
 } from "@/translations/editor-fields";
 import type { AppLocale } from "@/i18n/routing";
+import type { TextReading } from "@/translations/text-overlay";
 
 // **What the page edits** (M14 W5; ADR 0188 D4). A text is shown as fields of words and locked chips. This module is the
 // pure half of that: it reads a deployed-shape text into fields, puts edited fields back into the one text the server
@@ -45,9 +46,19 @@ export interface FieldedText {
   readonly fields: readonly FieldView[];
 }
 
-/** Reads a text into fields. Throws the parser's `SyntaxError` for a text it refuses. */
-export function fieldedTextOf(text: string, locale: AppLocale): FieldedText {
-  const model = editorModelOf(text, locale);
+/**
+ * Reads a text into fields. Throws the parser's `SyntaxError` for a text it refuses. A **raw** text (a Catalog row's word,
+ * M14 W6) is never parsed: it is one field of words, so a `{` or a `<` in it is a character and not a chip.
+ */
+export function fieldedTextOf(
+  text: string,
+  locale: AppLocale,
+  reading: TextReading = "icu",
+): FieldedText {
+  const model: EditorModel =
+    reading === "raw"
+      ? { nodes: [{ kind: "words", text }] }
+      : editorModelOf(text, locale);
   return { model, fields: fieldsOf(model.nodes, "root", null, null) };
 }
 

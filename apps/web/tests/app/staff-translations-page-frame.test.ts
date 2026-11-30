@@ -54,7 +54,10 @@ beforeEach(() => {
 
 async function pageFor(answer: StaffPageRead) {
   gate.answer = answer;
-  return StaffTranslationsPage({ params: Promise.resolve({ locale: "ro" }) });
+  return StaffTranslationsPage({
+    params: Promise.resolve({ locale: "ro" }),
+    searchParams: Promise.resolve({}),
+  });
 }
 
 describe("the translations page for each answer of the staff gate", () => {
@@ -62,7 +65,10 @@ describe("the translations page for each answer of the staff gate", () => {
     gate.answer = { kind: "unavailable" };
 
     await expect(
-      StaffTranslationsPage({ params: Promise.resolve({ locale: "xx" }) }),
+      StaffTranslationsPage({
+        params: Promise.resolve({ locale: "xx" }),
+        searchParams: Promise.resolve({}),
+      }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
     expect(gate.asked).toEqual([]);
   });

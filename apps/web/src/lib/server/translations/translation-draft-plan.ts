@@ -1,7 +1,9 @@
 import type { AppLocale } from "@/i18n/routing";
 import {
+  admitRawText,
   admitText,
   type AdmissionRefusal,
+  type AdmissionResult,
 } from "@/translations/text-admission";
 import {
   applyReviewRule,
@@ -13,7 +15,7 @@ import {
   type ReviewReference,
 } from "@/translations/text-status";
 
-import { deployedTextOf } from "./translation-deployed";
+import type { KeyCatalogue } from "./translation-deployed";
 import { effectiveOf, rowStatusInputOf } from "./translation-key-state";
 import {
   cloneDraft,
@@ -59,6 +61,8 @@ interface PlanInput {
   readonly published: PublishedState;
   readonly draft: DraftState;
   readonly authorship: Authorship;
+  /** The keys this request may write: the deploy's and the active book's created rows (M14 W6). */
+  readonly catalogue: KeyCatalogue;
 }
 
 interface TextTarget {
@@ -70,6 +74,10 @@ export function planDraftChange(
   input: PlanInput,
   command: DraftCommand,
 ): DraftPlan {
+  // A key of the deploy or of a row the active book holds; anything else, a deleted row's included, is unknown.
+  if (!input.catalogue.isEditableKey(command.key)) {
+    return refused("unknown-key");
+  }
   switch (command.kind) {
     case "set":
       return planSet(input, command, command.text);
@@ -87,18 +95,30 @@ function planSet(
   target: TextTarget,
   text: string,
 ): DraftPlan {
-  const admission = admitText({
-    locale: target.locale,
-    key: target.key,
-    text,
-    baseText: deployedTextOf(target.locale, target.key) ?? "",
-  });
+  const admission = admissionOf(input.catalogue, target, text);
   if (!admission.ok) return refused(admission.code);
   return planned(planTextChange(input, target, { kind: "set", text }));
 }
 
+/** A deployed text is admitted as ICU against its file's text; a created row's word raw, against its authored word. */
+function admissionOf(
+  catalogue: KeyCatalogue,
+  target: TextTarget,
+  text: string,
+): AdmissionResult {
+  const baseText = catalogue.baseTextOf(target.locale, target.key) ?? "";
+  return catalogue.readingOf(target.key) === "raw"
+    ? admitRawText({ text, baseText })
+    : admitText({ locale: target.locale, key: target.key, text, baseText });
+}
+
 function planKeep(input: PlanInput, target: TextTarget): DraftPlan {
-  const status = rowStatusInputOf(target.key, input.published, input.draft);
+  const status = rowStatusInputOf(
+    target.key,
+    input.published,
+    input.draft,
+    input.catalogue,
+  );
   const entry = status.entries[target.locale];
   const isStale = entryStatesOf(status)[target.locale] === "stale";
   if (entry === null || !isStale) return refused("nothing-to-keep");
@@ -106,7 +126,12 @@ function planKeep(input: PlanInput, target: TextTarget): DraftPlan {
 }
 
 function planConfirm(input: PlanInput, target: TextTarget): DraftPlan {
-  const status = rowStatusInputOf(target.key, input.published, input.draft);
+  const status = rowStatusInputOf(
+    target.key,
+    input.published,
+    input.draft,
+    input.catalogue,
+  );
   const before = {
     effective: effectiveOf(status),
     reference: status.reference,
@@ -137,9 +162,9 @@ function planTextChange(
   target: TextTarget,
   command: TextCommand,
 ): DraftState {
-  const { published, draft, authorship } = input;
+  const { published, draft, catalogue } = input;
   const { locale, key } = target;
-  const before = rowStatusInputOf(key, published, draft);
+  const before = rowStatusInputOf(key, published, draft, catalogue);
   const existing = draft.texts[locale].get(key);
   const change = nextTextChange({ input, target, command, existing });
   const next = cloneDraft(draft);
@@ -152,11 +177,11 @@ function planTextChange(
     next.reviews.delete(key);
     return next;
   }
-  const after = rowStatusInputOf(key, published, next);
+  const after = rowStatusInputOf(key, published, next, catalogue);
   const beforeEffective = effectiveOf(before);
   writeReference({
     next,
-    input: { published, draft, authorship },
+    input,
     key,
     reference: applyReviewRule(
       { effective: beforeEffective, reference: before.reference },
@@ -183,7 +208,7 @@ function nextTextChange(parts: {
       ? existing
       : { kind: "reset", ...authorship };
   }
-  const fileText = deployedTextOf(target.locale, target.key);
+  const fileText = input.catalogue.baseTextOf(target.locale, target.key);
   const { text } = command;
   const repeatsPublished =
     publishedEntry !== undefined

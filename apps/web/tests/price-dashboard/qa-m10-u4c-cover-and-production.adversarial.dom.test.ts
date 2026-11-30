@@ -74,9 +74,7 @@ const DEACTIVATE = roCopy("priceDashboard.common.deactivate");
 const ACTIVATE = roCopy("priceDashboard.common.activate");
 const DELETE = roCopy("priceDashboard.common.delete");
 const DELETE_ON_PAGE = roCopy("priceDashboard.accessories.deleteAction");
-const RENAME = roCopy("priceDashboard.accessories.renameAction");
 const SAVE = roCopy("priceDashboard.common.save");
-const NAME = roCopy("priceDashboard.accessories.nameLabel");
 const PRICE = roCopy("priceDashboard.accessories.pricePerPiece");
 const ALWAYS_PRESENT = roCopy(
   "priceDashboard.lifecycle.alwaysPresentCannotChange",
@@ -502,7 +500,7 @@ describe("a production build of the accessory screens", () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
-  it("holds a created accessory's rename off on its page, with the reason, and sends nothing", async () => {
+  it("shows a created accessory's name as text on its page in a production build, with no field to type in (its words are edited in Traduceri)", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const page = productionPageOf({ changes: CREATED_ACCESSORY });
     const productionClient: PriceDraftClient = {
@@ -526,7 +524,6 @@ describe("a production build of the accessory screens", () => {
       allIn<HTMLInputElement>(container, "input").map((input) => input.value),
     ).not.toContain(CREATED_NAME);
     expect(container.textContent).toContain(CREATED_NAME);
-    expect(container.textContent).toContain(CANNOT_JUDGE);
   });
 });
 
@@ -573,17 +570,15 @@ describe("the pending count while an accessory is created and taken back out", (
     expect(mounted.draftServer.state().draft.changes).toEqual([]);
   });
 
-  it("takes a price and a new name with it, leaving nothing of the accessory in the draft or in the shell", async () => {
+  it("takes a price with it, leaving nothing of the accessory in the draft or in the shell", async () => {
     mounted = await mountAccessoryEdit(
       CREATED,
       accessoryPageOf({ changes: CREATED_ACCESSORY }),
     );
     const { container } = mounted;
-    typeInField(container, NAME, "Alt nume");
-    await press(buttonNamed(container, RENAME));
     typeInField(container, PRICE, "90");
     await press(buttonNamed(container, SAVE));
-    expect(mounted.draftServer.state().draft.changes).toHaveLength(3);
+    expect(mounted.draftServer.state().draft.changes).toHaveLength(2);
     expect(pendingChipText(container)).toMatch(/1/u);
 
     await press(buttonNamed(container, DELETE_ON_PAGE));
@@ -594,7 +589,6 @@ describe("the pending count while an accessory is created and taken back out", (
     expect(mounted.draftServer.state().draft.changes).toEqual([]);
     expect(pendingChipText(container)).toBeUndefined();
     expect(openDialog()).toBeNull();
-    expect(container.textContent).not.toContain("Alt nume");
   });
 });
 

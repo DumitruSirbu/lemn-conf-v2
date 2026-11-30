@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
 import type { DraftCommand } from "@/lib/server/translations/translation-draft-plan";
+import { DEPLOYED_ONLY_CATALOGUE } from "@/lib/server/translations/translation-deployed";
 import { saveDraftChange } from "@/lib/server/translations/translation-draft-service";
 import {
   rowStatusInputOf,
@@ -116,11 +117,20 @@ async function perform(store: FakeTranslationStore, operation: Operation) {
       ? { kind: "set", locale, key, text: operation.text }
       : { kind: operation.kind, locale, key };
   await saveDraftChange(
-    { store, now: () => new Date() },
+    {
+      store,
+      now: () => new Date(),
+      createdRows: () => Promise.resolve([]),
+    },
     {
       command,
       expected: snapshotOf(
-        rowStatusInputOf(key, snapshot.published, snapshot.draft),
+        rowStatusInputOf(
+          key,
+          snapshot.published,
+          snapshot.draft,
+          DEPLOYED_ONLY_CATALOGUE,
+        ),
       ),
       ...actor,
     },

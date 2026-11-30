@@ -60,6 +60,8 @@ export type ByLanguage<Value> = Readonly<Record<AppLocale, Value>>;
 /** One catalogue key, both languages, after the draft. */
 export interface PanelKeyWire {
   readonly key: string;
+  /** How the key's texts are read: a catalogue message is ICU (fields and locked chips); a Catalog row's word is raw. */
+  readonly reading: "icu" | "raw";
   /** *E(L)*: what each language shows after the draft; `null` for none (Lipsă). */
   readonly texts: ByLanguage<string | null>;
   /** *F*: the running deploy's text, for the editor's live checks. */

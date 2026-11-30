@@ -134,16 +134,23 @@ export function admitTextAgainstBase(input: {
 
 /**
  * A Catalog row's text: read raw, never as ICU, so only what could be unsafe or unstorable is asked of it: length,
- * NFC, characters, and links or addresses the row's base text did not hold. `baseText` is the row's authored Romanian,
- * or `""` where there is none.
+ * NFC, characters, and links or addresses the row's base text did not hold. A blank text is refused as `empty`: a name
+ * that renders nothing is not a translation. `baseText` is the row's authored Romanian, or `""` where there is none.
  */
 export function admitRawText(input: {
   readonly text: string;
   readonly baseText: string;
 }): AdmissionResult {
   const { text, baseText } = input;
-  const refusal = refusalOfWholeText(text) ?? refusalOfNewLink(text, baseText);
+  const refusal =
+    refusalOfBlank(text) ??
+    refusalOfWholeText(text) ??
+    refusalOfNewLink(text, baseText);
   return refusal === undefined ? { ok: true, text } : refuse(refusal);
+}
+
+function refusalOfBlank(text: string): AdmissionRefusal | undefined {
+  return text.trim() === "" ? "empty" : undefined;
 }
 
 function refuse(code: AdmissionRefusal): AdmissionResult {

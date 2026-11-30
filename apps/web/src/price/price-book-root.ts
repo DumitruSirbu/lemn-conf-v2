@@ -20,6 +20,8 @@ import {
   type PricingResult,
 } from "@lemnaria/configurator-domain";
 
+import { withCreatedRowLineKeys } from "@/translations/created-row-keys";
+
 import { shippedDeepeningRows } from "./deepening-rows";
 import {
   offerWholeKitchenTiers,
@@ -78,7 +80,7 @@ export function priceAgainstBook(
       failure: { code: "INVALID_PRICE_BOOK", detail: NO_PRICE_BOOK_DETAIL },
     };
   }
-  return priceDesign({
+  const result = priceDesign({
     design,
     catalog,
     book: root.book,
@@ -87,6 +89,11 @@ export function priceAgainstBook(
     deepeningRows: shippedDeepeningRows(),
     availability: root.availability,
   });
+  // A created accessory's words are Traduceri's (M14 W6): its line names the messages they are in. The lines are derived
+  // here on every read and stored nowhere, and the book is not touched.
+  return result.ok
+    ? { ok: true, priced: withCreatedRowLineKeys(result.priced, root.book) }
+    : result;
 }
 
 /** The depth percentage the root's book publishes, or nothing with no book. Nothing, never 0 %: that says it is free. */

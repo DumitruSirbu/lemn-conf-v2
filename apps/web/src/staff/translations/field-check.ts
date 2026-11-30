@@ -1,6 +1,7 @@
 import type { AppLocale } from "@/i18n/routing";
 import type { StaffTranslationsCopy } from "@/i18n/staff-translations-copy";
-import { admitText } from "@/translations/text-admission";
+import { admitRawText, admitText } from "@/translations/text-admission";
+import type { TextReading } from "@/translations/text-overlay";
 
 import {
   chipDifferenceOf,
@@ -46,8 +47,10 @@ export interface FieldCheckInput {
   readonly key: string;
   /** The text shown before the edit. */
   readonly shownText: string;
-  /** The same language's deployed text, which admission compares against. */
+  /** The same language's deployed text, which admission compares against; `""` for a Catalog row's Russian. */
   readonly deployedText: string;
+  /** `raw` for a Catalog row's word, which is admitted as plain text and has no chips (M14 W6). */
+  readonly reading?: TextReading;
 }
 
 export function checkFields(input: FieldCheckInput): FieldCheck {
@@ -58,7 +61,10 @@ export function checkFields(input: FieldCheckInput): FieldCheck {
   if (chipProblem !== undefined)
     return { text, isChanged, problem: chipProblem };
   if (!isChanged) return { text, isChanged, problem: undefined };
-  const admitted = admitText({ locale, key, text, baseText: deployedText });
+  const admitted =
+    input.reading === "raw"
+      ? admitRawText({ text, baseText: deployedText })
+      : admitText({ locale, key, text, baseText: deployedText });
   return {
     text,
     isChanged,

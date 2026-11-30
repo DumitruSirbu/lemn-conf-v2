@@ -38,6 +38,7 @@ export function keyWire(
   const deployed = { ro: leafOf(roMessages, key), ru: leafOf(ruMessages, key) };
   return {
     key,
+    reading: "icu",
     texts: { ...deployed },
     deployed,
     reference: null,

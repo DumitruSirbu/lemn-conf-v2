@@ -22,6 +22,10 @@ function isTextOrNull(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
+function isReading(value: unknown): boolean {
+  return value === "icu" || value === "raw";
+}
+
 function isTextsByLanguage(value: unknown): boolean {
   return (
     isRecord(value) &&
@@ -35,6 +39,7 @@ function isKey(value: unknown): boolean {
   const reference = ownValueOf(value, "reference");
   return (
     typeof ownValueOf(value, "key") === "string" &&
+    isReading(ownValueOf(value, "reading")) &&
     isTextsByLanguage(ownValueOf(value, "texts")) &&
     isTextsByLanguage(ownValueOf(value, "deployed")) &&
     (reference === null || isTextsByLanguage(reference)) &&

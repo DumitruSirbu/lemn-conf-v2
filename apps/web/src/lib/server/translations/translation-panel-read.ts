@@ -32,7 +32,13 @@ import {
 } from "@/translations/text-status";
 import type { DeployedMessages } from "@/lib/server/translations/effective-messages";
 
-import { DEPLOYED_KEY_LIST } from "./translation-deployed";
+import {
+  createdRowKeyOf,
+  editableFieldsOf,
+  parseCreatedRowKey,
+} from "@/translations/created-row-keys";
+
+import { DEPLOYED_KEY_LIST, type KeyCatalogue } from "./translation-deployed";
 import { rowStatusInputOf } from "./translation-key-state";
 import { readSnapshot, type TranslationSnapshot } from "./translation-snapshot";
 import { draftChangesOf, emptyDraftState } from "./translation-state";
@@ -90,8 +96,8 @@ export type PanelReadStore = Pick<
   | "listVersions"
 >;
 
-/** The rows, in the Romanian file's key order, with an e-mail's keys gathered into one. */
-const ROW_LAYOUT: ReadonlyMap<string, readonly string[]> = (() => {
+/** The deploy's rows, in the Romanian file's key order, with an e-mail's keys gathered into one. */
+const DEPLOYED_ROW_LAYOUT: ReadonlyMap<string, readonly string[]> = (() => {
   const layout = new Map<string, string[]>();
   for (const key of DEPLOYED_KEY_LIST) {
     const id = rowIdOfKey(key);
@@ -100,15 +106,32 @@ const ROW_LAYOUT: ReadonlyMap<string, readonly string[]> = (() => {
   return layout;
 })();
 
+/**
+ * The rows of one request: the deploy's, then one row per editable field of each created row of the **active** book
+ * (§2.4, security read N3), each a row of its own whose id is its key. Iterates the book's rows and never the stored keys.
+ */
+function rowLayoutOf(
+  catalogue: KeyCatalogue,
+): ReadonlyMap<string, readonly string[]> {
+  const created = catalogue.createdRows.flatMap((row) =>
+    editableFieldsOf(row).map((field) => createdRowKeyOf(row.id, field)),
+  );
+  return new Map([
+    ...DEPLOYED_ROW_LAYOUT,
+    ...created.map((key): [string, readonly string[]] => [key, [key]]),
+  ]);
+}
+
 export async function readTranslationPage(
   store: PanelReadStore,
   labels: PanelLabels,
   query: PanelQuery,
+  catalogue: KeyCatalogue,
 ): Promise<PanelPageWire> {
   const snapshot = await readSnapshot(store);
-  const rows = [...ROW_LAYOUT]
+  const rows = [...rowLayoutOf(catalogue)]
     .filter(([id]) => query.row === undefined || id === query.row)
-    .map(([id, keys]) => rowOf({ id, keys, snapshot, labels }));
+    .map(([id, keys]) => rowOf({ id, keys, snapshot, labels, catalogue }));
   const searched = rows.filter(
     (row) => isInGroupAndSource(row, query) && matchesSearch(row, query.search),
   );
@@ -135,9 +158,10 @@ export async function readTranslationPage(
 export async function readPendingChanges(
   store: PanelReadStore,
   directory: AccountDirectory,
+  catalogue: KeyCatalogue,
 ): Promise<PanelPendingWire> {
   const snapshot = await readSnapshot(store);
-  const changes = pendingChangesOf(snapshot);
+  const changes = pendingChangesOf(snapshot, catalogue);
   const emails = await directory.emailsOf([
     ...new Set(changes.map((change) => change.by)),
   ]);
@@ -197,12 +221,12 @@ function rowOf(parts: {
   readonly keys: readonly string[];
   readonly snapshot: TranslationSnapshot;
   readonly labels: PanelLabels;
+  readonly catalogue: KeyCatalogue;
 }): PanelRowWire {
-  const { id, keys, snapshot, labels } = parts;
-  const views = keys.map((key) => keyViewOf(key, snapshot));
-  const group = groupOfKey(keys[0] ?? id);
+  const { id, keys, snapshot, labels, catalogue } = parts;
+  const views = keys.map((key) => keyViewOf(key, snapshot, catalogue));
+  const { group, place } = placeOf(keys[0] ?? id, labels, catalogue);
   const groupLabel = labels.groups[group];
-  const place = labels.places[(keys[0] ?? id).split(".")[0] ?? ""] ?? "";
   return {
     id,
     kind: isAccountMailRow(id) ? "mail" : "text",
@@ -216,19 +240,49 @@ function rowOf(parts: {
   };
 }
 
+/**
+ * The group and the place a row is shown under. A created row is a „Catalog" row placed by its own authored name: the
+ * reserved namespace is in no group table, so `groupOfKey` is never asked about it.
+ */
+function placeOf(
+  key: string,
+  labels: PanelLabels,
+  catalogue: KeyCatalogue,
+): { readonly group: GroupId; readonly place: string } {
+  const created = parseCreatedRowKey(key);
+  if (created === undefined) {
+    return {
+      group: groupOfKey(key),
+      place: labels.places[key.split(".")[0] ?? ""] ?? "",
+    };
+  }
+  const row = catalogue.createdRows.find(({ id }) => id === created.id);
+  return { group: "catalog", place: row?.name ?? "" };
+}
+
 interface KeyView {
   readonly wire: PanelKeyWire;
   readonly rowBadges: readonly RowBadges[];
 }
 
-function keyViewOf(key: string, snapshot: TranslationSnapshot): KeyView {
-  const input = rowStatusInputOf(key, snapshot.published, snapshot.draft);
+function keyViewOf(
+  key: string,
+  snapshot: TranslationSnapshot,
+  catalogue: KeyCatalogue,
+): KeyView {
+  const input = rowStatusInputOf(
+    key,
+    snapshot.published,
+    snapshot.draft,
+    catalogue,
+  );
   const effective = effectiveTextsOf(input);
   const badges = byLanguage((locale) => deriveRowStatus(input, locale));
   return {
     rowBadges: LOCALES.map((locale) => badges[locale]),
     wire: {
       key,
+      reading: input.reading,
       texts: effective,
       deployed: input.deployed,
       reference: input.reference,
@@ -285,9 +339,17 @@ function byLanguage<Value>(
 
 function isInGroupAndSource(row: PanelRowWire, query: PanelQuery): boolean {
   const isGroup = query.group === "all" || row.group === query.group;
-  // Every row is an interface row until Catalog-created rows join (M14 W6).
-  const isSource = query.source !== "catalog";
-  return isGroup && isSource;
+  return isGroup && isOfSource(row, query.source);
+}
+
+/** A created row's id is its key in the reserved namespace; every other row is an interface row. */
+function isOfSource(
+  row: PanelRowWire,
+  source: TranslationSourceFilter,
+): boolean {
+  if (source === "all") return true;
+  const isCatalogRow = parseCreatedRowKey(row.id) !== undefined;
+  return source === "catalog" ? isCatalogRow : !isCatalogRow;
 }
 
 function isOfStatus(
@@ -339,12 +401,15 @@ type PendingChange = Omit<PanelPendingChangeWire, "who"> & {
 
 function pendingChangesOf(
   snapshot: TranslationSnapshot,
+  catalogue: KeyCatalogue,
 ): readonly PendingChange[] {
   const { published, draft } = snapshot;
   const publishedEffective = (key: string) =>
-    effectiveTextsOf(rowStatusInputOf(key, published, emptyDraftState()));
+    effectiveTextsOf(
+      rowStatusInputOf(key, published, emptyDraftState(), catalogue),
+    );
   const afterEffective = (key: string) =>
-    effectiveTextsOf(rowStatusInputOf(key, published, draft));
+    effectiveTextsOf(rowStatusInputOf(key, published, draft, catalogue));
   const texts = LOCALES.flatMap((locale) =>
     [...draft.texts[locale]].map(
       ([key, change]): PendingChange => ({
@@ -360,7 +425,7 @@ function pendingChangesOf(
   const confirms = [...draft.reviews].flatMap(([key, change]) =>
     "kind" in change || hasTextChange(snapshot, key)
       ? []
-      : [confirmOf(key, change.by, snapshot)],
+      : [confirmOf(key, change.by, snapshot, catalogue)],
   );
   return [...texts, ...confirms];
 }
@@ -369,8 +434,14 @@ function confirmOf(
   key: string,
   by: string,
   snapshot: TranslationSnapshot,
+  catalogue: KeyCatalogue,
 ): PendingChange {
-  const input = rowStatusInputOf(key, snapshot.published, snapshot.draft);
+  const input = rowStatusInputOf(
+    key,
+    snapshot.published,
+    snapshot.draft,
+    catalogue,
+  );
   return {
     kind: "confirm",
     key,

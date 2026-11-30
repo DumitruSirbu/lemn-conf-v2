@@ -44,6 +44,11 @@ export interface TextCellProps {
 export function TextCell(props: TextCellProps) {
   const { keyWire, locale, copy } = props;
   const text = keyWire.texts[locale];
+  // A Catalog row's Russian has no text yet and is written here: the field opens empty (M14 W6). A catalogue message
+  // is never missing in a language, so its missing cell stays the prompt.
+  if (text === null && keyWire.reading === "raw") {
+    return <EditableCell {...props} text="" />;
+  }
   if (text === null) {
     return <MissingCell copy={copy} locale={locale} />;
   }
@@ -71,7 +76,11 @@ function MissingCell({
 function EditableCell(props: TextCellProps & { readonly text: string }) {
   const { rowId, keyWire, locale, isWide, copy, saving, text, onEscape } =
     props;
-  const fielded = useMemo(() => fieldedTextOf(text, locale), [text, locale]);
+  const { reading } = keyWire;
+  const fielded = useMemo(
+    () => fieldedTextOf(text, locale, reading),
+    [text, locale, reading],
+  );
   const root = fielded.fields[0];
   const [edit, setEdit] = useState<Edit | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
@@ -90,9 +99,11 @@ function EditableCell(props: TextCellProps & { readonly text: string }) {
             locale,
             key: keyWire.key,
             shownText: text,
-            deployedText: keyWire.deployed[locale] ?? text,
+            deployedText:
+              keyWire.deployed[locale] ?? (reading === "raw" ? "" : text),
+            reading,
           }),
-    [edit, fielded, root, locale, keyWire, text],
+    [edit, fielded, root, locale, keyWire, text, reading],
   );
 
   const send = (typed: string) => {

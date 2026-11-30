@@ -8,7 +8,7 @@ import {
   type TextsByLocale,
 } from "@/translations/text-status";
 
-import { deployedTextsOf } from "./translation-deployed";
+import type { KeyCatalogue } from "./translation-deployed";
 import {
   emptyDraftState,
   referencesEqual,
@@ -22,26 +22,27 @@ import {
 
 const LOCALES: readonly AppLocale[] = routing.locales;
 
-/** The status inputs of a key: the published state with `draft` laid over it. */
+/** The status inputs of a key: the published state with `draft` laid over it, judged against the catalogue's base texts. */
 export function rowStatusInputOf(
   key: string,
   published: PublishedState,
   draft: DraftState,
+  catalogue: KeyCatalogue,
 ): RowStatusInput {
   const hasDraftTextChange = {
     ro: draft.texts.ro.has(key),
     ru: draft.texts.ru.has(key),
   };
   return {
-    deployed: deployedTextsOf(key),
+    deployed: catalogue.baseTextsOf(key),
     entries: {
       ro: entryOf(key, "ro", published, draft),
       ru: entryOf(key, "ru", published, draft),
     },
-    reading: "icu",
+    reading: catalogue.readingOf(key),
     reference: referenceOf(key, published, draft),
     hasDraftTextChange,
-    confirmedLocale: confirmedLocaleOf(key, published, draft),
+    confirmedLocale: confirmedLocaleOf(key, published, draft, catalogue),
   };
 }
 
@@ -103,6 +104,7 @@ function confirmedLocaleOf(
   key: string,
   published: PublishedState,
   draft: DraftState,
+  catalogue: KeyCatalogue,
 ): AppLocale | null {
   const change = draft.reviews.get(key);
   const isConfirm =
@@ -111,7 +113,7 @@ function confirmedLocaleOf(
     !draft.texts.ro.has(key) &&
     !draft.texts.ru.has(key);
   if (!isConfirm) return null;
-  const before = rowStatusInputOf(key, published, emptyDraftState());
+  const before = rowStatusInputOf(key, published, emptyDraftState(), catalogue);
   const effective = effectiveTextsOf(before);
   const flagged = LOCALES.find((locale) =>
     isFlaggedByOtherLanguage({

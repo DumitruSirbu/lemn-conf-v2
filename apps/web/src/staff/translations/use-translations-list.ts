@@ -64,16 +64,20 @@ export const SEARCH_SETTLE_MS = 300;
 const LOADING: TranslationsListState = { phase: "loading" };
 const FIRST_PAGE = 1;
 
-export function useTranslationsList(locale: AppLocale): TranslationsListing {
+/** `initialSearch` is the search a link to a row arrives with (Catalog's link to a created row's texts, M14 W6). */
+export function useTranslationsList(
+  locale: AppLocale,
+  initialSearch = "",
+): TranslationsListing {
   const [state, setState] = useState<TranslationsListState>(LOADING);
   const [filters, setFilters] = useState<TranslationsFilters>({
     group: "all",
     status: "all",
     source: "all",
-    searchInput: "",
+    searchInput: initialSearch,
     page: FIRST_PAGE,
   });
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch.trim());
   const controllerRef = useRef<AbortController | undefined>(undefined);
   const hasScreenGoneRef = useRef(false);
 

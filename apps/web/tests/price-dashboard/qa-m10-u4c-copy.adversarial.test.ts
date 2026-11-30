@@ -30,7 +30,6 @@ const LEAVES_OF_THE_ACCESSORY_SCREENS = [
   "accessories.linkPlaceholder",
   "accessories.linkRefused",
   "accessories.createRefused",
-  "accessories.renameAction",
   "accessories.deleteHeading",
   "accessories.deleteHint",
   "accessories.deleteAction",

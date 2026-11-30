@@ -65,6 +65,11 @@ vi.mock("@/lib/server/translations/translation-stores", () =>
     world.translationStoresModule(),
   ),
 );
+vi.mock("@/lib/server/translations/translation-created-rows", () =>
+  import("../../../support/translation-world").then((world) =>
+    world.createdRowsModule(),
+  ),
+);
 
 const { createI18nRequestConfig } = await import("@/i18n/request");
 

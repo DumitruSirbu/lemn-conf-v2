@@ -39,6 +39,8 @@ import type {
 } from "@/translations/panel-wire";
 
 import { loadEffectiveMessages } from "./effective-messages";
+import { readActiveCreatedRows } from "./translation-created-rows";
+import { keyCatalogueOf } from "./translation-deployed";
 import { saveDraftChange } from "./translation-draft-service";
 import {
   judgedDraftSave,
@@ -130,12 +132,20 @@ export async function readTranslationsAsStaff({
     if (limited !== undefined) return limited;
     const store = getTranslationStore();
     const query = judged.value;
+    const catalogue = keyCatalogueOf((await readActiveCreatedRows()).rows);
     if (query.view === "pending") {
-      const pending = await readPendingChanges(store, accountDirectory());
+      const pending = await readPendingChanges(
+        store,
+        accountDirectory(),
+        catalogue,
+      );
       return succeeded(event, pending);
     }
     const labels = panelLabelsOf(await loadEffectiveMessages(query.uiLocale));
-    return succeeded(event, await readTranslationPage(store, labels, query));
+    return succeeded(
+      event,
+      await readTranslationPage(store, labels, query, catalogue),
+    );
   });
 }
 
@@ -187,7 +197,11 @@ export function saveTranslationDraftAsStaff(
     judge: judgedDraftSave,
     work: async ({ session, request: { cookies }, value }) => {
       const saved = await saveDraftChange(
-        { store: getTranslationStore(), now: () => new Date() },
+        {
+          store: getTranslationStore(),
+          now: () => new Date(),
+          createdRows: async () => (await readActiveCreatedRows()).rows,
+        },
         {
           command: value.command,
           expected: value.expected,

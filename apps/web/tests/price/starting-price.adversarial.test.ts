@@ -505,6 +505,9 @@ describe("only these modules may go near a price, and only one of them may round
       // Reads the stored cabinet lines' `amountMinor` off the answer entry by entry, keeping safe integers as they came; it
       // rounds nothing.
       "staff/staff-kitchens-wire-reading.ts",
+      // A created accessory's priced line names the messages its published words are in (M14 W6): it copies the lines of
+      // the design the one pricing query priced and adds a key to some of them; it derives and rounds nothing.
+      "translations/created-row-keys.ts",
     ]);
   });
 

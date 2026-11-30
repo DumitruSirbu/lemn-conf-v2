@@ -45,13 +45,16 @@ type PageNote =
 export function TranslationsPage({
   locale,
   navigation,
+  initialSearch,
 }: {
   readonly locale: AppLocale;
   /** The pages the account's navigation holds, for the way back from a refusal. */
   readonly navigation: readonly StaffAreaPage[];
+  /** What the search box starts with: a link to a row names its key. */
+  readonly initialSearch?: string;
 }) {
   const copy = useStaffTranslationsCopy();
-  const listing = useTranslationsList(locale);
+  const listing = useTranslationsList(locale, initialSearch);
   const saving = useTextSaving(listing);
   const [wideLocale, setWideLocale] = useState<AppLocale>(DEFAULT_WIDE_LOCALE);
   const [openRowId, setOpenRowId] = useState<string | undefined>(undefined);

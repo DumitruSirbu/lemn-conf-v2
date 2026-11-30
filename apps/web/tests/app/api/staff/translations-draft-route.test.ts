@@ -26,6 +26,7 @@ import { PUT } from "@/app/api/staff/translations/draft/route";
 import {
   expectedOf,
   panelOf,
+  publishShown,
   saveDraft,
   saveOf,
   signedInAdministrator,
@@ -44,6 +45,11 @@ vi.mock("@/lib/server/account/account-store-instance", () =>
 vi.mock("@/lib/server/translations/translation-stores", () =>
   import("../../../support/translation-world").then((world) =>
     world.translationStoresModule(),
+  ),
+);
+vi.mock("@/lib/server/translations/translation-created-rows", () =>
+  import("../../../support/translation-world").then((world) =>
+    world.createdRowsModule(),
   ),
 );
 
@@ -702,5 +708,123 @@ describe("A4-12 [sec B2] the closed sets", () => {
       bodies.map(() => 400),
     );
     await expectNothingWritten(before);
+  });
+});
+
+describe("a created row's text, through the route (M14 W6, A6-6)", () => {
+  const ROW = {
+    id: "ClassTier000000000001",
+    kind: "hardware" as const,
+    name: "Clasa GTV",
+    description: "",
+  };
+  const CREATED_KEY = `createdRow.${ROW.id}.name`;
+
+  function holdTheRow() {
+    currentTranslationWorld().createdRows = [ROW];
+  }
+
+  it("saves both languages of a row the active book holds, raw, and writes one audit row of codes naming its key", async () => {
+    holdTheRow();
+    const { session } = await signedInAdministrator();
+
+    const romanian = await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ro",
+      key: CREATED_KEY,
+      text: "Clasa {GTV}",
+    });
+    const russian = await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ru",
+      key: CREATED_KEY,
+      text: "Класс <b>",
+    });
+
+    expect(romanian.status).toBe(200);
+    expect(russian.status).toBe(200);
+    const { draft, audit } = await draftState();
+    expect(draft.changes).toMatchObject({
+      texts: {
+        ro: {
+          [CREATED_KEY]: { kind: "set", text: "Clasa {GTV}", base: ROW.name },
+        },
+        ru: { [CREATED_KEY]: { kind: "set", text: "Класс <b>", base: null } },
+      },
+    });
+    expect(JSON.stringify(audit)).toContain(CREATED_KEY);
+    expect(JSON.stringify(audit)).not.toContain("Класс");
+  });
+
+  it.each([
+    [
+      "a row the active book does not hold",
+      `createdRow.Deleted00000000000001.name`,
+    ],
+    ["a key built from a rule id", "createdRow.accessory.plinth-light.name"],
+    ["a field that is not name or description", `createdRow.${ROW.id}.price`],
+    ["a description the row has none of", `createdRow.${ROW.id}.description`],
+  ])(
+    "refuses %s as unknown-key with 422 and writes nothing",
+    async (_what, key) => {
+      holdTheRow();
+      const { session } = await signedInAdministrator();
+      const before = await draftState();
+
+      const answer = await saveOf(session.cookie, {
+        kind: "set",
+        locale: "ru",
+        key,
+        text: "Текст",
+        expected: { ro: null, ru: null, reference: null },
+      });
+
+      expect(answer.status).toBe(422);
+      expect(await jsonOf(answer)).toEqual({
+        status: "refused",
+        code: "unknown-key",
+      });
+      await expectNothingWritten(before);
+    },
+  );
+
+  it("refuses a row that a price publish took out of the active book after its text was published", async () => {
+    holdTheRow();
+    const { session } = await signedInAdministrator();
+    await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ru",
+      key: CREATED_KEY,
+      text: "Класс",
+    });
+    await publishShown(session.cookie);
+    currentTranslationWorld().createdRows = [];
+    const before = await draftState();
+
+    const answer = await saveOf(session.cookie, {
+      kind: "set",
+      locale: "ru",
+      key: CREATED_KEY,
+      text: "Другой класс",
+      expected: { ro: null, ru: "Класс", reference: null },
+    });
+
+    expect(answer.status).toBe(422);
+    await expectNothingWritten(before);
+  });
+
+  it("still answers the generic 400 for a key that is neither deployed nor in the reserved namespace", async () => {
+    holdTheRow();
+    const { session } = await signedInAdministrator();
+
+    const answer = await saveDraft(session.cookie, {
+      kind: "set",
+      locale: "ru",
+      key: "no.such.key",
+      text: "Текст",
+      expected: { ro: null, ru: null, reference: null },
+    });
+
+    expect(answer.status).toBe(400);
   });
 });

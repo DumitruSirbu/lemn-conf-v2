@@ -40,6 +40,7 @@ import {
   type TierOffer,
 } from "@/price-dashboard/kitchen-defaults-model";
 import type { KitchenDefaultsWire } from "@/price-dashboard/price-dashboard-wire-contract";
+import { withCreatedRowKeys } from "@/translations/created-row-keys";
 
 /** How long a creation waits on the stores before it takes the fixed fallbacks. */
 const READ_DEADLINE_MS = 1500;
@@ -138,6 +139,8 @@ export async function readKitchenDefaultsForAdmittedPage(): Promise<
   const book = await readActiveBook(stores);
   if (book === undefined) return undefined;
   const saved = await readSavedDefaults(stores);
+  // The offers are drawn by the browser, so a created row names the messages its published words are in (M14 W6).
+  const rendered = withCreatedRowKeys(book);
   return {
     state: {
       revision: saved.revision,
@@ -145,8 +148,8 @@ export async function readKitchenDefaultsForAdmittedPage(): Promise<
       saved: saved.revision !== INITIAL_REVISION,
       defaults: completedDefaultsOf(saved.defaults, book),
     },
-    materials: tierOffersOf(book.material),
-    hardware: tierOffersOf(book.hardware),
+    materials: tierOffersOf(rendered.material),
+    hardware: tierOffersOf(rendered.hardware),
     disabled: [...availability.disabled],
   };
 }

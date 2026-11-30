@@ -89,14 +89,17 @@ function aClock() {
 
 /** One `requestScoped` whose request boundary a test draws by hand: React's `cache` does nothing outside a render. */
 function manualRequests() {
-  let held: Promise<unknown> | undefined;
+  const resets: (() => void)[] = [];
   return {
-    requestScoped:
-      <T>(compute: () => Promise<T>) =>
-      () =>
-        (held ??= compute()) as Promise<T>,
+    requestScoped: <T>(compute: () => Promise<T>) => {
+      let held: Promise<unknown> | undefined;
+      resets.push(() => {
+        held = undefined;
+      });
+      return () => (held ??= compute()) as Promise<T>;
+    },
     startNextRequest: () => {
-      held = undefined;
+      for (const reset of resets) reset();
     },
   };
 }
@@ -113,6 +116,7 @@ function loaderOver(
     environment: () => ({}),
     deployedMessages: (locale) => Promise.resolve(FILES[locale]),
     now: clock.now,
+    createdRows: () => Promise.resolve({ bookVersionId: "book-1", rows: [] }),
     writeLine: (line) => lines.push(line),
     requestScoped: requests.requestScoped,
     timings: FAST_TIMINGS,
@@ -571,5 +575,124 @@ describe("a store that cannot even be made", () => {
 
     expect(make).toHaveBeenCalledTimes(2);
     expect(lines.map(({ cause }) => cause)).toEqual(["unreachable"]);
+  });
+});
+
+describe("the created rows of the active book (M14 W6, A6-1, A6-2, security read N3)", () => {
+  const ROW = {
+    id: "ClassTier000000000001",
+    kind: "hardware" as const,
+    name: "Clasa GTV",
+    description: "",
+  };
+  const KEY = `createdRow.${ROW.id}.name`;
+  const PUBLISHED = {
+    ro: { [KEY]: { text: "Clasa GTV Premium", base: ROW.name } },
+    ru: { [KEY]: { text: "Класс GTV", base: null } },
+  };
+  const storeHolding = (texts: unknown) =>
+    countedStore({
+      texts: () => Promise.resolve({ kind: "found" as const, texts }),
+    });
+  const namespaceOf = (messages: unknown) =>
+    (messages as Record<string, unknown>).createdRow;
+
+  it("injects each language's published words for the rows the active book holds, and no other key of the files changes", async () => {
+    const { loader } = loaderOver(storeHolding(PUBLISHED), {
+      createdRows: () =>
+        Promise.resolve({ bookVersionId: "book-1", rows: [ROW] }),
+    });
+
+    const [ro, ru] = await Promise.all([loader.load("ro"), loader.load("ru")]);
+
+    expect(namespaceOf(ro)).toEqual({
+      [ROW.id]: { name: "Clasa GTV Premium" },
+    });
+    expect(namespaceOf(ru)).toEqual({ [ROW.id]: { name: "Класс GTV" } });
+    expect(
+      Object.keys(ro).filter((name) => !Object.hasOwn(roMessages, name)),
+    ).toEqual(["createdRow"]);
+    expect({ ...ro, createdRow: undefined }).toEqual({
+      ...roMessages,
+      createdRow: undefined,
+    });
+  });
+
+  it("injects nothing for a row the active book no longer holds: its entry is inert", async () => {
+    const { loader } = loaderOver(storeHolding(PUBLISHED), {
+      createdRows: () => Promise.resolve({ bookVersionId: "book-2", rows: [] }),
+    });
+
+    const ru = await loader.load("ru");
+
+    expect(namespaceOf(ru)).toBeUndefined();
+    expect(Object.keys(ru)).toEqual(Object.keys(ruMessages));
+  });
+
+  it("is keyed by the price book as well as the translation version: a price publish that removes the row is not served the old injection", async () => {
+    let active: {
+      bookVersionId: string;
+      rows: readonly (typeof ROW)[];
+    } = { bookVersionId: "book-1", rows: [ROW] };
+    const store = storeHolding(PUBLISHED);
+    const { loader, requests } = loaderOver(store, {
+      createdRows: () => Promise.resolve(active),
+    });
+
+    const before = await loader.load("ru");
+    requests.startNextRequest();
+    const sameBook = await loader.load("ru");
+    active = { bookVersionId: "book-2", rows: [] };
+    requests.startNextRequest();
+    const afterPricePublish = await loader.load("ru");
+
+    expect(namespaceOf(before)).toBeDefined();
+    expect(sameBook).toBe(before);
+    expect(namespaceOf(afterPricePublish)).toBeUndefined();
+    expect(store.readTexts).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves the files' overlay with no created row's words when the book cannot be read, backs off its own reads, and never backs off the files'", async () => {
+    const store = storeHolding({
+      ro: { ...APPLYING_TEXTS.ro, ...PUBLISHED.ro },
+    });
+    const createdRows = vi.fn(() =>
+      Promise.reject(new Error("the price store is down")),
+    );
+    const { loader, lines, requests, clock } = loaderOver(store, {
+      createdRows,
+    });
+
+    const ro = await loader.load("ro");
+    requests.startNextRequest();
+    const again = await loader.load("ro");
+    clock.advance(DEFAULT_OVERLAY_TIMINGS.backoffMs);
+    requests.startNextRequest();
+    await loader.load("ro");
+
+    expect(ro.brand).toBe(PUBLISHED_RO);
+    expect(namespaceOf(ro)).toBeUndefined();
+    expect(again.brand).toBe(PUBLISHED_RO);
+    expect(store.readNewestVersionId).toHaveBeenCalledTimes(3);
+    expect(
+      createdRows,
+      "once, then not until the window has passed",
+    ).toHaveBeenCalledTimes(2);
+    expect(lines).toEqual([]);
+  });
+
+  it("is not read at all in file-only mode", async () => {
+    const createdRows = vi.fn(() =>
+      Promise.resolve({ bookVersionId: "book-1", rows: [ROW] }),
+    );
+    const { loader } = loaderOver(storeHolding(PUBLISHED), {
+      createdRows,
+      environment: () => ({ LEMNARIA_TRANSLATIONS_FILES_ONLY: "1" }),
+    });
+
+    const ro = await loader.load("ro");
+
+    expect(createdRows).not.toHaveBeenCalled();
+    expect(ro).toBe(roMessages);
   });
 });

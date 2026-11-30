@@ -3,6 +3,8 @@ import {
   type TranslationStore,
 } from "@lemnaria/persistence";
 
+import type { CreatedRow } from "@/translations/created-row-keys";
+
 import { currentAccountWorld } from "./account-world";
 
 // The fake translation store joined to the account world's sessions: mock `translation-stores` with
@@ -21,6 +23,8 @@ export interface TranslationWorld {
   beforeNext(method: PortMethod, step: () => Promise<void>): void;
   /** Makes every port method reject with this error. */
   failWith: Error | undefined;
+  /** The created rows of the active price book (M14 W6); none until a test names some. */
+  createdRows: readonly CreatedRow[];
 }
 
 let current: TranslationWorld | undefined;
@@ -62,6 +66,7 @@ export function freshTranslationWorld(): TranslationWorld {
     fake,
     calls,
     failWith: undefined,
+    createdRows: [],
     beforeNext: (method, step) => {
       steps.set(method, step);
     },
@@ -83,4 +88,15 @@ export function freshTranslationWorld(): TranslationWorld {
 
 export function translationStoresModule() {
   return { getTranslationStore: () => currentTranslationWorld().port };
+}
+
+/** The reader of the active book's created rows, over the world's own list: mock `translation-created-rows` with it. */
+export function createdRowsModule() {
+  return {
+    readActiveCreatedRows: () =>
+      Promise.resolve({
+        bookVersionId: "test-book",
+        rows: currentTranslationWorld().createdRows,
+      }),
+  };
 }
