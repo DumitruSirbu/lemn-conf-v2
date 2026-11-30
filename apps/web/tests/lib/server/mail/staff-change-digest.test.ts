@@ -21,6 +21,7 @@ import { isSendableMailMessage } from "@/lib/server/mail/mail-sender";
 import type { PublicOrigin } from "@/lib/server/public-origin";
 
 const ORIGIN = "https://lemnaria.example" as PublicOrigin;
+const DIGEST_COPY = await staffChangeDigestCopy();
 const NOW_MS = Date.parse("2026-10-20T05:00:00.000Z");
 const SENT_MS = Date.parse("2026-10-18T09:00:00.000Z");
 const UPDATED_MS = Date.parse("2026-10-19T12:00:00.000Z");
@@ -39,7 +40,7 @@ function composeFor(kitchens: readonly DigestKitchenInput[]) {
     origin: ORIGIN,
     dayKey: "2026-10-20",
     nowMs: NOW_MS,
-    copy: staffChangeDigestCopy(),
+    copy: DIGEST_COPY,
   });
 }
 
@@ -61,7 +62,7 @@ describe("the staff change digest message", () => {
     ]);
 
     expect(message.key).toBe(`${STAFF_CHANGE_DIGEST_KEY_PREFIX}2026-10-20`);
-    expect(message.subject).toBe(staffChangeDigestCopy().title(2));
+    expect(message.subject).toBe(DIGEST_COPY.title(2));
     expect(message.subject).not.toMatch(/Secret/);
   });
 
@@ -163,7 +164,7 @@ describe("the staff change digest message", () => {
   });
 
   it("shows the fallback, not an empty fence, for a name of only bidi controls", () => {
-    const copy = staffChangeDigestCopy();
+    const copy = DIGEST_COPY;
     const message = composeFor([
       kitchen({ kitchenName: BIDI_OVERRIDE, customerName: BIDI_OVERRIDE }),
     ]);
@@ -181,7 +182,7 @@ describe("the staff change digest message", () => {
 
     it("lists the first rows that fit the budget, counts only them in the subject, and says how many wait", () => {
       const model = modelOf(worstKitchens(1000));
-      const copy = staffChangeDigestCopy();
+      const copy = DIGEST_COPY;
 
       const { message, includedRowCount } = composeBoundedStaffChangeDigest({
         model,
@@ -209,7 +210,7 @@ describe("the staff change digest message", () => {
     });
 
     it("says nothing about waiting kitchens when every row fits", () => {
-      const copy = staffChangeDigestCopy();
+      const copy = DIGEST_COPY;
       const { message, includedRowCount } = composeBoundedStaffChangeDigest({
         model: modelOf(worstKitchens(3)),
         origin: ORIGIN,

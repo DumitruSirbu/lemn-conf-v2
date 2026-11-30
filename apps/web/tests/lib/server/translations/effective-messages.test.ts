@@ -1,0 +1,575 @@
+import {
+  TranslationStoreError,
+  VERSION_NOT_FOUND,
+} from "@lemnaria/persistence";
+import fc from "fast-check";
+import { describe, expect, it, vi } from "vitest";
+
+import type { AppLocale } from "@/i18n/routing";
+import {
+  createEffectiveMessagesLoader,
+  DEFAULT_OVERLAY_TIMINGS,
+  type DeployedMessages,
+  type EffectiveMessagesDependencies,
+  type OverlayFallbackLine,
+  type OverlayTimings,
+} from "@/lib/server/translations/effective-messages";
+import roMessages from "@/messages/ro.json";
+import ruMessages from "@/messages/ru.json";
+
+// The loader of the catalogue a customer reads (M14 W3; ADR 0188 D3, R2, S3): the newest published version's texts over the
+// files, and the files whenever the overlay cannot be had. Every test builds its own loader over a counted store, so a
+// memo, a back-off or a throttle never reaches the next test.
+
+const FILES: Readonly<Record<AppLocale, DeployedMessages>> = {
+  ro: roMessages,
+  ru: ruMessages as DeployedMessages,
+};
+
+const VERSION = { versionId: "translationVersion002", sequenceNumber: 2 };
+const NEXT_VERSION = { versionId: "translationVersion003", sequenceNumber: 3 };
+const PUBLISHED_RO = `${roMessages.brand} (published)`;
+const PUBLISHED_RU = `${ruMessages.brand} (published)`;
+
+/** Both languages published over the files they were written against. */
+const APPLYING_TEXTS = {
+  ro: { brand: { text: PUBLISHED_RO, base: roMessages.brand } },
+  ru: { brand: { text: PUBLISHED_RU, base: ruMessages.brand } },
+};
+
+/** An entry whose base is not the file's text: stale, so it must never reach the output. */
+const STALE_TEXTS = {
+  ro: { brand: { text: PUBLISHED_RO, base: `${roMessages.brand} (older)` } },
+};
+
+const FAST_TIMINGS: OverlayTimings = {
+  ...DEFAULT_OVERLAY_TIMINGS,
+  newestVersionDeadlineMs: 40,
+  textsDeadlineMs: 40,
+};
+
+type Texts = Promise<
+  { kind: "found"; texts: unknown } | typeof VERSION_NOT_FOUND
+>;
+
+interface CountedStore {
+  readonly readNewestVersionId: ReturnType<typeof vi.fn>;
+  readonly readTexts: ReturnType<typeof vi.fn>;
+  readonly readReviews: ReturnType<typeof vi.fn>;
+}
+
+function countedStore(options: {
+  readonly newest?: () => Promise<typeof VERSION>;
+  readonly texts?: (versionId: string) => Texts;
+}): CountedStore {
+  return {
+    readNewestVersionId: vi.fn(
+      options.newest ?? (() => Promise.resolve(VERSION)),
+    ),
+    readTexts: vi.fn(
+      options.texts ??
+        (() =>
+          Promise.resolve({ kind: "found" as const, texts: APPLYING_TEXTS })),
+    ),
+    readReviews: vi.fn(() => {
+      throw new Error("the customer path must never read the reviews");
+    }),
+  };
+}
+
+function aClock() {
+  let nowMs = 1_000_000;
+  return {
+    now: () => nowMs,
+    advance: (milliseconds: number) => {
+      nowMs += milliseconds;
+    },
+  };
+}
+
+/** One `requestScoped` whose request boundary a test draws by hand: React's `cache` does nothing outside a render. */
+function manualRequests() {
+  let held: Promise<unknown> | undefined;
+  return {
+    requestScoped:
+      <T>(compute: () => Promise<T>) =>
+      () =>
+        (held ??= compute()) as Promise<T>,
+    startNextRequest: () => {
+      held = undefined;
+    },
+  };
+}
+
+function loaderOver(
+  store: CountedStore,
+  overrides: Partial<EffectiveMessagesDependencies> = {},
+) {
+  const lines: OverlayFallbackLine[] = [];
+  const clock = aClock();
+  const requests = manualRequests();
+  const loader = createEffectiveMessagesLoader({
+    store: () => store,
+    environment: () => ({}),
+    deployedMessages: (locale) => Promise.resolve(FILES[locale]),
+    now: clock.now,
+    writeLine: (line) => lines.push(line),
+    requestScoped: requests.requestScoped,
+    timings: FAST_TIMINGS,
+    ...overrides,
+  });
+  return { loader, lines, clock, requests };
+}
+
+function deferred<T>() {
+  let settle: (value: T) => void = () => undefined;
+  let fail: (failure: unknown) => void = () => undefined;
+  const promise = new Promise<T>((resolve, reject) => {
+    settle = resolve;
+    fail = reject;
+  });
+  return { promise, settle, fail };
+}
+
+const neverAnswers = (): Promise<never> => new Promise<never>(() => undefined);
+
+describe("an applying entry and a stale one (A3-2)", () => {
+  it("renders the published text of each language on the next request", async () => {
+    const { loader, requests } = loaderOver(countedStore({}));
+
+    const ro = await loader.load("ro");
+    requests.startNextRequest();
+    const ru = await loader.load("ru");
+
+    expect(ro.brand).toBe(PUBLISHED_RO);
+    expect(ru.brand).toBe(PUBLISHED_RU);
+    expect(ro.meta).toEqual(roMessages.meta);
+  });
+
+  it("renders the file text for an entry written over another file text", async () => {
+    const { loader } = loaderOver(
+      countedStore({
+        texts: () =>
+          Promise.resolve({ kind: "found" as const, texts: STALE_TEXTS }),
+      }),
+    );
+
+    const ro = await loader.load("ro");
+
+    expect(ro.brand).toBe(roMessages.brand);
+  });
+
+  it("never adds a key the files do not have, and never reaches a prototype", async () => {
+    const hostile = JSON.parse(
+      '{"ro":{"__proto__":{"text":"x","base":"y"},"constructor":{"text":"x","base":"y"},"not.a.key":{"text":"x","base":null}}}',
+    ) as unknown;
+    const { loader } = loaderOver(
+      countedStore({
+        texts: () =>
+          Promise.resolve({ kind: "found" as const, texts: hostile }),
+      }),
+    );
+
+    const ro = await loader.load("ro");
+
+    expect(Object.keys(ro)).toEqual(Object.keys(roMessages));
+    expect(Object.hasOwn(ro, "not.a.key")).toBe(false);
+    expect(({} as Record<string, unknown>).text).toBeUndefined();
+  });
+});
+
+describe("what a request costs the store (A3-3)", () => {
+  it("reads the newest version's id once per request, however many catalogues the request asks for", async () => {
+    const store = countedStore({});
+    const { loader, requests } = loaderOver(store);
+
+    await Promise.all([
+      loader.load("ro"),
+      loader.load("ru"),
+      loader.load("ro"),
+    ]);
+    expect(store.readNewestVersionId).toHaveBeenCalledTimes(1);
+
+    requests.startNextRequest();
+    await loader.load("ro");
+    expect(store.readNewestVersionId).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a version's texts once per process, and never reads the reviews", async () => {
+    const store = countedStore({});
+    const { loader, requests } = loaderOver(store);
+
+    for (let request = 0; request < 4; request += 1) {
+      requests.startNextRequest();
+      await loader.load(request % 2 === 0 ? "ro" : "ru");
+    }
+
+    expect(store.readTexts).toHaveBeenCalledTimes(1);
+    expect(store.readTexts).toHaveBeenCalledWith(VERSION.versionId);
+    expect(store.readReviews).not.toHaveBeenCalled();
+  });
+
+  it("keeps the newest two versions: a third evicts the oldest, which is read again if it is ever the newest", async () => {
+    let newest = VERSION;
+    const store = countedStore({ newest: () => Promise.resolve(newest) });
+    const { loader, requests } = loaderOver(store);
+    const versions = [
+      VERSION,
+      NEXT_VERSION,
+      { versionId: "translationVersion004", sequenceNumber: 4 },
+    ];
+
+    for (const version of versions) {
+      newest = version;
+      requests.startNextRequest();
+      await loader.load("ro");
+    }
+    expect(store.readTexts).toHaveBeenCalledTimes(3);
+    newest = NEXT_VERSION;
+    requests.startNextRequest();
+    await loader.load("ro");
+    newest = VERSION;
+    requests.startNextRequest();
+    await loader.load("ro");
+
+    expect(store.readTexts).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("a store that cannot answer (A3-1)", () => {
+  async function fallbackOf(
+    failure: () => Promise<never>,
+    locale: AppLocale = "ro",
+  ) {
+    const { loader, lines } = loaderOver(countedStore({ newest: failure }));
+    const messages = await loader.load(locale);
+    return { messages, lines };
+  }
+
+  it("serves the file catalogue itself when the store throws, with one line of the closed code unreachable", async () => {
+    const { messages, lines } = await fallbackOf(() =>
+      Promise.reject(new Error("connect ECONNREFUSED 10.0.0.1:5432")),
+    );
+
+    expect(messages).toBe(roMessages);
+    expect(lines).toEqual([
+      { event: "translations-fell-back-to-files", cause: "unreachable" },
+    ]);
+  });
+
+  it("serves the files, with the code timeout, when the newest version's id passes its deadline", async () => {
+    const { messages, lines } = await fallbackOf(neverAnswers);
+
+    expect(messages).toBe(roMessages);
+    expect(lines.map(({ cause }) => cause)).toEqual(["timeout"]);
+  });
+
+  it("serves the files, with the code missing-grant, when a table or a grant is missing", async () => {
+    const { lines } = await fallbackOf(() =>
+      Promise.reject(
+        new TranslationStoreError(
+          "read the newest translation version",
+          "unavailable",
+        ),
+      ),
+    );
+
+    expect(lines.map(({ cause }) => cause)).toEqual(["missing-grant"]);
+  });
+
+  it.each([
+    ["an answer that is not an object", "not a document"],
+    ["an array", [1, 2, 3]],
+    ["null", null],
+  ])(
+    "serves the files, with the code unparseable, for %s",
+    async (_name, texts) => {
+      const { loader, lines } = loaderOver(
+        countedStore({
+          texts: () => Promise.resolve({ kind: "found" as const, texts }),
+        }),
+      );
+
+      const messages = await loader.load("ro");
+
+      expect(messages).toBe(roMessages);
+      expect(lines.map(({ cause }) => cause)).toEqual(["unparseable"]);
+    },
+  );
+
+  it("serves the files, with the code unparseable, for a version that is not there, and does not memoise the answer", async () => {
+    const store = countedStore({
+      texts: () => Promise.resolve(VERSION_NOT_FOUND),
+    });
+    const { loader, clock, requests } = loaderOver(store);
+
+    expect(await loader.load("ro")).toBe(roMessages);
+    clock.advance(DEFAULT_OVERLAY_TIMINGS.backoffMs + 1);
+    requests.startNextRequest();
+    await loader.load("ro");
+
+    expect(store.readTexts).toHaveBeenCalledTimes(2);
+  });
+
+  it("never lets an entry of a failed read reach the output", async () => {
+    const { loader } = loaderOver(
+      countedStore({
+        texts: () => Promise.reject(new Error("the second query failed")),
+      }),
+    );
+
+    const ro = await loader.load("ro");
+
+    expect(ro.brand).toBe(roMessages.brand);
+  });
+
+  it("writes no driver text, whatever a thrown message holds (a property over the messages)", async () => {
+    const baseline = JSON.stringify({
+      event: "translations-fell-back-to-files",
+      cause: "unreachable",
+    });
+    await fc.assert(
+      fc.asyncProperty(
+        fc
+          .string({ minLength: 8, maxLength: 80 })
+          .filter((message) => !baseline.includes(message)),
+        async (message) => {
+          const { lines } = await fallbackOf(() =>
+            Promise.reject(new Error(message)),
+          );
+          const written = JSON.stringify(lines);
+
+          expect(written).not.toContain(message);
+          expect(lines).toHaveLength(1);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  it("writes one line per cause in a throttle window, and another once the window has passed", async () => {
+    const store = countedStore({
+      newest: () => Promise.reject(new Error("down")),
+    });
+    const { loader, lines, clock, requests } = loaderOver(store);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      clock.advance(DEFAULT_OVERLAY_TIMINGS.backoffMs + 1);
+      requests.startNextRequest();
+      await loader.load("ro");
+    }
+    expect(store.readNewestVersionId).toHaveBeenCalledTimes(5);
+    expect(lines).toHaveLength(1);
+
+    clock.advance(DEFAULT_OVERLAY_TIMINGS.logThrottleMs);
+    requests.startNextRequest();
+    await loader.load("ro");
+
+    expect(lines).toHaveLength(2);
+  });
+
+  it("resolves for every failure and never rejects: the page's status is the file-only render's", async () => {
+    const failures = [
+      () => Promise.reject(new Error("x")),
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a store may reject with anything at all
+      () => Promise.reject("a string, not an Error"),
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a store may reject with anything at all
+      () => Promise.reject(undefined),
+      neverAnswers,
+    ];
+    for (const failure of failures) {
+      const { loader } = loaderOver(countedStore({ newest: failure }));
+
+      await expect(loader.load("ru")).resolves.toBe(ruMessages);
+    }
+  });
+});
+
+describe("one fetch, shared, with its own deadline and a back-off (A3-9)", () => {
+  it("causes one readTexts for fifty concurrent requests at one new version id", async () => {
+    const answer = deferred<Awaited<Texts>>();
+    const store = countedStore({ texts: () => answer.promise });
+    const { loader } = loaderOver(store, {
+      requestScoped: (compute) => compute,
+      timings: { ...FAST_TIMINGS, textsDeadlineMs: 2_000 },
+    });
+
+    const loads = Array.from({ length: 50 }, () => loader.load("ro"));
+    await vi.waitFor(() => {
+      expect(store.readTexts).toHaveBeenCalled();
+    });
+    answer.settle({ kind: "found", texts: APPLYING_TEXTS });
+    const all = await Promise.all(loads);
+
+    expect(store.readTexts).toHaveBeenCalledTimes(1);
+    expect(all.every((messages) => messages.brand === PUBLISHED_RO)).toBe(true);
+  });
+
+  it("evicts a rejected fetch, reads nothing during the back-off, and fetches again after it", async () => {
+    let attempt = 0;
+    const store = countedStore({
+      texts: () =>
+        ++attempt === 1
+          ? Promise.reject(new Error("the first query failed"))
+          : Promise.resolve({ kind: "found" as const, texts: APPLYING_TEXTS }),
+    });
+    const { loader, clock, requests } = loaderOver(store);
+
+    const failed = await loader.load("ro");
+    expect(failed.brand).toBe(roMessages.brand);
+
+    const readsBefore = store.readNewestVersionId.mock.calls.length;
+    clock.advance(DEFAULT_OVERLAY_TIMINGS.backoffMs - 1);
+    requests.startNextRequest();
+    const during = await loader.load("ro");
+    expect(during.brand).toBe(roMessages.brand);
+    expect(store.readNewestVersionId).toHaveBeenCalledTimes(readsBefore);
+    expect(store.readTexts).toHaveBeenCalledTimes(1);
+
+    clock.advance(2);
+    requests.startNextRequest();
+    const after = await loader.load("ro");
+    expect(after.brand).toBe(PUBLISHED_RO);
+    expect(store.readTexts).toHaveBeenCalledTimes(2);
+  });
+
+  it("serves the files to a request past the fetch's deadline, and the merged texts to the next one at that version", async () => {
+    const answer = deferred<Awaited<Texts>>();
+    const store = countedStore({ texts: () => answer.promise });
+    const { loader, lines, requests } = loaderOver(store);
+
+    const late = await loader.load("ro");
+    expect(late).toBe(roMessages);
+    expect(lines.map(({ cause }) => cause)).toEqual(["timeout"]);
+
+    answer.settle({ kind: "found", texts: APPLYING_TEXTS });
+    requests.startNextRequest();
+    const later = await loader.load("ro");
+
+    expect(later.brand).toBe(PUBLISHED_RO);
+    expect(store.readTexts).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no back-off for a request that passed the deadline: only a failure does", async () => {
+    const answer = deferred<Awaited<Texts>>();
+    const store = countedStore({ texts: () => answer.promise });
+    const { loader, requests } = loaderOver(store);
+
+    await loader.load("ro");
+    requests.startNextRequest();
+    await loader.load("ru");
+
+    expect(store.readNewestVersionId).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports, evicts and backs off a fetch that rejects after its request gave up, without an unhandled rejection", async () => {
+    const answer = deferred<Awaited<Texts>>();
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    const store = countedStore({ texts: () => answer.promise });
+    const { loader, lines, requests } = loaderOver(store);
+
+    await loader.load("ro");
+    answer.fail(new Error("the shared query failed late"));
+    await vi.waitFor(() => {
+      expect(lines.map(({ cause }) => cause)).toContain("unreachable");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    process.off("unhandledRejection", unhandled);
+    requests.startNextRequest();
+    await loader.load("ro");
+
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(store.readNewestVersionId).toHaveBeenCalledTimes(1);
+  });
+
+  it("never serves the files from the memo once the version's texts are available", async () => {
+    const answer = deferred<Awaited<Texts>>();
+    const store = countedStore({ texts: () => answer.promise });
+    const { loader, requests } = loaderOver(store);
+    expect(await loader.load("ro")).toBe(roMessages);
+
+    answer.settle({ kind: "found", texts: APPLYING_TEXTS });
+    for (let request = 0; request < 3; request += 1) {
+      requests.startNextRequest();
+      expect((await loader.load("ro")).brand).toBe(PUBLISHED_RO);
+    }
+  });
+});
+
+describe("file-only mode (A3-4)", () => {
+  async function storeCallsWith(environment: Record<string, string>) {
+    const store = countedStore({});
+    const { loader } = loaderOver(store, { environment: () => environment });
+    const messages = await loader.load("ro");
+    return { store, messages };
+  }
+
+  it("never calls the store when the flag is set", async () => {
+    const { store, messages } = await storeCallsWith({
+      LEMNARIA_TRANSLATIONS_FILES_ONLY: "1",
+    });
+
+    expect(messages).toBe(roMessages);
+    expect(store.readNewestVersionId).not.toHaveBeenCalled();
+    expect(store.readTexts).not.toHaveBeenCalled();
+  });
+
+  it.each(["preview", "production"])(
+    "calls the store on a %s deployment even with the flag set",
+    async (vercelEnvironment) => {
+      const { store, messages } = await storeCallsWith({
+        LEMNARIA_TRANSLATIONS_FILES_ONLY: "1",
+        VERCEL_ENV: vercelEnvironment,
+      });
+
+      expect(store.readNewestVersionId).toHaveBeenCalledTimes(1);
+      expect(messages.brand).toBe(PUBLISHED_RO);
+    },
+  );
+
+  it("does not call the store with VERCEL_ENV=development and the flag set", async () => {
+    const { store } = await storeCallsWith({
+      LEMNARIA_TRANSLATIONS_FILES_ONLY: "1",
+      VERCEL_ENV: "development",
+    });
+
+    expect(store.readNewestVersionId).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "0", "true", " 1", "01"])(
+    "is not file-only for the flag value %j: only exactly 1 opts in",
+    async (value) => {
+      const { store } = await storeCallsWith({
+        LEMNARIA_TRANSLATIONS_FILES_ONLY: value,
+      });
+
+      expect(store.readNewestVersionId).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("calls the store when the flag is absent", async () => {
+    const { store } = await storeCallsWith({});
+
+    expect(store.readNewestVersionId).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a store that cannot even be made", () => {
+  it("serves the files with the code unreachable, and tries to make it again after the back-off", async () => {
+    const make = vi.fn(() => {
+      throw new Error("DATABASE_URL is not set");
+    });
+    const { loader, lines, clock, requests } = loaderOver(countedStore({}), {
+      store: make,
+    });
+
+    expect(await loader.load("ro")).toBe(roMessages);
+    clock.advance(DEFAULT_OVERLAY_TIMINGS.backoffMs + 1);
+    requests.startNextRequest();
+    await loader.load("ro");
+
+    expect(make).toHaveBeenCalledTimes(2);
+    expect(lines.map(({ cause }) => cause)).toEqual(["unreachable"]);
+  });
+});

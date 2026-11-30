@@ -158,6 +158,20 @@ prints it. This guide previously carried no such list; the plan's *Proposed vari
   ending in a line break reads *unavailable*, with only the variable's name to go on and every mint answering `503`. **After setting it,
   create one design there** to check.
 
+### `LEMNARIA_TRANSLATIONS_FILES_ONLY` (M14 W3, 2026-11-30; test instrumentation; names only)
+
+No agent sets it in an environment, and no value is ever read or printed. [ADR 0188](../decisions/0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+D3 has the rule; the repo-root `.env.example` names it, commented, with no value.
+
+- **What it does.** Exactly `1` makes the server read the message files and never ask the database for a published
+  translation. `apps/web/vitest.config.ts` and `apps/web/playwright.config.ts` set it, so the unit, DOM and e2e runs
+  need nothing from any env file, and a text published on a shared database cannot move a key-based assertion.
+- **It is ignored on a deployment.** Whenever `VERCEL_ENV` is `preview` or `production` the flag changes nothing, so no
+  deployment can be switched to the files by it. The veto names those two values and does not test that the variable is
+  present, because `vercel env pull` can write `VERCEL_ENV=development` into a developer's file.
+- **Where it is set.** Never on Vercel (any target). A developer may put it in `apps/web/.env.local` to silence the one
+  `[translations]` line a minute that a server with no `DATABASE_URL` writes.
+
 ### `CLIENT_NETWORK_SOURCE` and `LEMNARIA_E2E_RATE_LIMIT_POLICY` (wave 8F, 2026-10-09; names only; the owner's)
 
 No agent sets, reads or prints either. [ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md)

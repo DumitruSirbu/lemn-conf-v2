@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildAccountMail } from "@/lib/server/mail/account-mail-messages";
+import { buildAccountMailFromFiles } from "../../../support/account-mail-from-files";
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
 
 import {
@@ -270,10 +270,10 @@ describe("a revert", () => {
     expect(leftNotice?.key.startsWith(REVERTED_KEY_PREFIX)).toBe(true);
     const inTheirLanguage = (
       kind: "password-changed" | "email-change-reverted",
-    ) => buildAccountMail({ kind, locale: "ru" }).subject;
+    ) => buildAccountMailFromFiles({ kind, locale: "ru" }).subject;
     const inTheOtherOne = (
       kind: "password-changed" | "email-change-reverted",
-    ) => buildAccountMail({ kind, locale: "ro" }).subject;
+    ) => buildAccountMailFromFiles({ kind, locale: "ro" }).subject;
     for (const [mail, kind] of [
       [restoredNotice, "password-changed"],
       [leftNotice, "email-change-reverted"],

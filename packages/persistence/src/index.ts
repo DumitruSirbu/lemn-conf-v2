@@ -439,7 +439,15 @@ export {
   MigrationError,
   MigrationExecutionError,
   MigrationSequenceError,
+  MigrationTargetMismatchError,
 } from "./migration-errors.js";
+// The declared-environment check the owner-run commands share, for the web app's `translations:pull` (M14 W3): it names
+// the environment first and compares it with the database the URL reaches, before anything is opened.
+export {
+  assertDeclaredEnvironmentReaches,
+  printReachedDatabaseName,
+} from "./migration-target.js";
+export { databaseNameOf } from "./open-database.js";
 export {
   deleteDesignsForTests,
   findDesignIdsForTests,

@@ -23,7 +23,7 @@ import {
   type MailMessage,
 } from "@/lib/server/mail/mail-sender";
 import type { PublicOrigin } from "@/lib/server/public-origin";
-import roMessages from "@/messages/ro.json";
+import { loadEffectiveMessages } from "@/lib/server/translations/effective-messages";
 import { isolated } from "@/staff/bidi-isolate";
 import { dayOf, recentDayAndTimeOf } from "@/staff/staff-kitchen-dates";
 import { staffPathOf } from "@/staff/staff-paths";
@@ -46,12 +46,15 @@ export interface StaffChangeDigestInput {
   readonly copy: StaffChangeDigestCopy;
 }
 
-/** The digest's words in the shop's language, with a leaf that cannot be resolved thrown and never written to a log. */
-export function staffChangeDigestCopy(): StaffChangeDigestCopy {
+/**
+ * The digest's words in the shop's language: the effective Romanian, the published texts over the files, and the files
+ * alone when the translation store cannot answer. A leaf that cannot be resolved is thrown and never written to a log.
+ */
+export async function staffChangeDigestCopy(): Promise<StaffChangeDigestCopy> {
   return resolveStaffChangeDigestCopy(
     createTranslator({
       locale: NOTICE_LOCALE,
-      messages: roMessages,
+      messages: await loadEffectiveMessages(NOTICE_LOCALE),
       onError: throwTheFailedLeaf,
     }),
   );

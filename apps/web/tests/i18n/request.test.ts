@@ -1,16 +1,31 @@
 import { readFileSync } from "node:fs";
 
 import { createTranslator, useTranslations } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createI18nRequestConfig } from "../../src/i18n/request";
+import { pseudoLocalizeMessage } from "../../src/i18n/pseudo-locale";
 import { routing } from "../../src/i18n/routing";
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
 
 const getRootLocale = vi.hoisted(() => vi.fn());
+const connection = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const translationStore = vi.hoisted(() => ({
+  readNewestVersionId: vi.fn(),
+  readTexts: vi.fn(),
+  readReviews: vi.fn(),
+}));
 
 vi.mock("next/root-params", () => ({ locale: getRootLocale }));
+// `connection()` throws outside a request (`next/dist/server/request/connection.js:101`), which is what a unit test is.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  connection,
+}));
+vi.mock("@/lib/server/translations/translation-stores", () => ({
+  getTranslationStore: () => translationStore,
+}));
 
 const translator = createTranslator({ locale: "ro", messages: roMessages });
 
@@ -108,5 +123,87 @@ describe("request-scoped messages", () => {
     await expect(createI18nRequestConfig(undefined)).rejects.toMatchObject({
       digest: "NEXT_HTTP_ERROR_FALLBACK;404",
     });
+  });
+});
+
+describe("the request config over the published texts (M14 W3)", () => {
+  const PUBLISHED = `${roMessages.brand} (published)`;
+  let versionNumber = 100;
+
+  function publishOverRomanianBrand(): void {
+    versionNumber += 1;
+    translationStore.readNewestVersionId.mockResolvedValue({
+      versionId: `translationVersion${String(versionNumber)}`,
+      sequenceNumber: versionNumber,
+    });
+    translationStore.readTexts.mockResolvedValue({
+      kind: "found",
+      texts: { ro: { brand: { text: PUBLISHED, base: roMessages.brand } } },
+    });
+  }
+
+  beforeEach(() => {
+    getRootLocale.mockReset();
+    getRootLocale.mockResolvedValue("ro");
+    connection.mockClear();
+    translationStore.readNewestVersionId.mockReset();
+    translationStore.readTexts.mockReset();
+    translationStore.readReviews.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("opts the request out of prerendering before it reads anything, in file-only mode too", async () => {
+    await createI18nRequestConfig("ro");
+
+    expect(connection).toHaveBeenCalledOnce();
+    expect(translationStore.readNewestVersionId).not.toHaveBeenCalled();
+  });
+
+  it("calls connection() before the store is asked for the newest version", async () => {
+    vi.stubEnv("LEMNARIA_TRANSLATIONS_FILES_ONLY", undefined);
+    publishOverRomanianBrand();
+
+    await createI18nRequestConfig("ro");
+
+    const [connectionOrder] = connection.mock.invocationCallOrder;
+    const [storeOrder = Number.NEGATIVE_INFINITY] =
+      translationStore.readNewestVersionId.mock.invocationCallOrder;
+    expect(connectionOrder).toBeLessThan(storeOrder);
+  });
+
+  it("serves an applying published text, and the file text of every other leaf", async () => {
+    vi.stubEnv("LEMNARIA_TRANSLATIONS_FILES_ONLY", undefined);
+    publishOverRomanianBrand();
+
+    const config = await createI18nRequestConfig("ro");
+    const messages = config.messages as typeof roMessages;
+
+    expect(messages.brand).toBe(PUBLISHED);
+    expect(messages.meta).toEqual(roMessages.meta);
+  });
+
+  it("makes the length-stress catalogue from the merged text, not from the file's", async () => {
+    vi.stubEnv("LEMNARIA_TRANSLATIONS_FILES_ONLY", undefined);
+    vi.stubEnv("LEMNARIA_ENABLE_PSEUDO_LOCALE", "1");
+    publishOverRomanianBrand();
+
+    const config = await createI18nRequestConfig("ro");
+    const messages = config.messages as typeof roMessages;
+
+    expect(messages.brand).toBe(pseudoLocalizeMessage(PUBLISHED));
+    expect(messages.brand).not.toBe(pseudoLocalizeMessage(roMessages.brand));
+  });
+
+  it("never asks the store in file-only mode, and serves the files themselves", async () => {
+    vi.stubEnv("LEMNARIA_TRANSLATIONS_FILES_ONLY", "1");
+    publishOverRomanianBrand();
+
+    const config = await createI18nRequestConfig("ro");
+
+    expect(config.messages).toBe(roMessages);
+    expect(translationStore.readNewestVersionId).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,7 @@
     "start": "next start",
     "test": "pnpm run build:deps && vitest run --config vitest.config.ts",
     "test:e2e": "pnpm run build:deps && playwright test",
+    "translations:pull": "pnpm run build:deps && tsx scripts/translations-pull.ts",
     "typecheck": "pnpm run build:deps && next typegen && tsc --project tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -41,6 +42,7 @@
     "@types/react-dom": "19.2.2",
     "@types/three": "0.184.0",
     "happy-dom": "^20.14.0",
-    "playwright": "1.62.1"
+    "playwright": "1.62.1",
+    "tsx": "4.23.12"
   }
 }

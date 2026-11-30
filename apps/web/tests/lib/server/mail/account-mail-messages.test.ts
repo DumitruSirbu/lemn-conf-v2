@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   AccountMailLinkError,
   accountMailKey,
-  buildAccountMail,
   type AccountMailRequest,
 } from "@/lib/server/mail/account-mail-messages";
 import { readPublicOrigin } from "@/lib/server/public-origin";
+import { buildAccountMailFromFiles } from "../../../support/account-mail-from-files";
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
 
@@ -23,7 +23,7 @@ const TOKEN = "Zx9_-".repeat(8) + "abc";
 const TYPED_ADDRESS = "Typed.Address+tag@Example.test";
 
 function requestedNotice(locale: string, requestedAddress = TYPED_ADDRESS) {
-  return buildAccountMail({
+  return buildAccountMailFromFiles({
     kind: "email-change-requested",
     locale,
     link: { origin: ORIGIN },
@@ -32,7 +32,7 @@ function requestedNotice(locale: string, requestedAddress = TYPED_ADDRESS) {
 }
 
 function undoNotice(locale: string, token = TOKEN) {
-  return buildAccountMail({
+  return buildAccountMailFromFiles({
     kind: "email-changed",
     locale,
     link: { origin: ORIGIN, token },
@@ -115,7 +115,7 @@ describe("email-changed", () => {
       locale: "ro",
     } as unknown as AccountMailRequest;
 
-    expect(() => buildAccountMail(withoutLink)).toThrow();
+    expect(() => buildAccountMailFromFiles(withoutLink)).toThrow();
   });
 });
 
@@ -137,7 +137,7 @@ describe("accountMailKey", () => {
 
 describe("email-change-reverted", () => {
   const notice = (locale: string) =>
-    buildAccountMail({ kind: "email-change-reverted", locale });
+    buildAccountMailFromFiles({ kind: "email-change-reverted", locale });
 
   it.each(["ro", "ru"])(
     "carries no link, no button and no remedy: a reset at the address left would reach no account (%s)",
@@ -169,7 +169,7 @@ describe("email-change-reverted", () => {
   it("is told apart from the password-changed notice in both languages and in its idempotency key", () => {
     for (const locale of ["ro", "ru"]) {
       expect(notice(locale).subject).not.toBe(
-        buildAccountMail({ kind: "password-changed", locale }).subject,
+        buildAccountMailFromFiles({ kind: "password-changed", locale }).subject,
       );
     }
     expect(accountMailKey("email-change-reverted")).toMatch(

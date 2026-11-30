@@ -52,7 +52,7 @@ export async function readPublishPage(): Promise<PublishPageRead> {
     input: {
       state,
       versions: versions.value,
-      cabinetNames: romanianCabinetNamesOf(state.active.book),
+      cabinetNames: await romanianCabinetNamesOf(state.active.book),
       deletionFacts: await readDeletionFactsOrNothing(state),
     },
   };
@@ -95,7 +95,7 @@ export async function readVersionDetail(
   if (predecessor.kind === "unavailable") return predecessor;
   return {
     kind: "ready",
-    input: versionDetailInputOf({
+    input: await versionDetailInputOf({
       version,
       predecessor: predecessor.value,
       state: read.state,
@@ -103,7 +103,7 @@ export async function readVersionDetail(
   };
 }
 
-function versionDetailInputOf({
+async function versionDetailInputOf({
   version,
   predecessor,
   state,
@@ -111,7 +111,12 @@ function versionDetailInputOf({
   readonly version: PriceVersionWire;
   readonly predecessor: PriceVersionWire | undefined;
   readonly state: DashboardStateWire;
-}): VersionDetailInput {
+}): Promise<VersionDetailInput> {
+  const [predecessorNames, versionNames, activeNames] = await Promise.all([
+    predecessor === undefined ? {} : romanianCabinetNamesOf(predecessor.book),
+    romanianCabinetNamesOf(version.book),
+    romanianCabinetNamesOf(state.active.book),
+  ]);
   return {
     version,
     predecessor:
@@ -126,13 +131,7 @@ function versionDetailInputOf({
       book: state.active.book,
     },
     draft: state.draft,
-    cabinetNames: {
-      ...(predecessor === undefined
-        ? {}
-        : romanianCabinetNamesOf(predecessor.book)),
-      ...romanianCabinetNamesOf(version.book),
-      ...romanianCabinetNamesOf(state.active.book),
-    },
+    cabinetNames: { ...predecessorNames, ...versionNames, ...activeNames },
   };
 }
 

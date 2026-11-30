@@ -10,6 +10,10 @@ import {
   E2E_RATE_LIMIT_POLICY_FLAG_ENABLED,
 } from "./src/lib/server/rate-limit/limit-policy";
 import {
+  TRANSLATIONS_FILES_ONLY_ENABLED,
+  TRANSLATIONS_FILES_ONLY_FLAG,
+} from "./src/lib/server/translations/files-only-flag";
+import {
   SELECTION_DEBUG_FLAG,
   SELECTION_DEBUG_FLAG_ENABLED,
 } from "./src/app/configurator/configure/selection-debug-availability";
@@ -127,6 +131,10 @@ export default defineConfig({
       // server is a production build, which selects the real stores unless asked. Set here and in no env file, so no
       // deployed environment has it.
       [FAKE_PRICE_BOOK_FLAG]: FAKE_PRICE_BOOK_FLAG_ENABLED,
+      // The server serves the files' text and never asks the database for a published translation, so a text published
+      // on the test database cannot move a key-based assertion (ADR 0188 D3). Ignored on a Vercel deployment; set here
+      // and in no env file.
+      [TRANSLATIONS_FILES_ONLY_FLAG]: TRANSLATIONS_FILES_ONLY_ENABLED,
       // A contact request is passed on by the fake sender, which only this flag selects and only with no mail variable
       // present (ADR 0154). Set here and in no env file, so no deployed environment inherits it.
       ...FAKE_MAIL_SERVER_ENVIRONMENT,

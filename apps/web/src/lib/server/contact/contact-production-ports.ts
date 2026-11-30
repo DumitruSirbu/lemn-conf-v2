@@ -14,7 +14,6 @@ import type {
 
 import { resolveContent, type Content } from "@/i18n/content";
 import { routing } from "@/i18n/routing";
-import roMessages from "@/messages/ro.json";
 import { readActivePriceBook } from "@/lib/server/active-price-book";
 import { getAccountStore } from "@/lib/server/account/account-store-instance";
 import { ContactFailure } from "@/lib/server/contact/contact-failure";
@@ -34,6 +33,7 @@ import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
 import { readPublicOrigin } from "@/lib/server/public-origin";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { getSentKitchenViewRepository } from "@/lib/server/repository";
+import { loadEffectiveMessages } from "@/lib/server/translations/effective-messages";
 
 /**
  * The contact request's production ports, made for one request and held nowhere: nothing here is kept at module level, so
@@ -45,11 +45,17 @@ import { getSentKitchenViewRepository } from "@/lib/server/repository";
 export async function makeContactProductionPorts(
   headers: HeaderReader,
 ): Promise<PricedContactPorts> {
-  const ports = makeContactPortsWithoutBook(headers);
+  const ports = await withNoticeContent(makeContactPortsWithoutBook(headers));
+  return { ...ports, ...(await readTheRequestsBook()) };
+}
+
+/** The one book of the request, read once: no active version is the one unavailable answer (A-10), never a sample. */
+async function readTheRequestsBook(): Promise<
+  Pick<PricedContactPorts, "book" | "bookVersionId" | "availability">
+> {
   const priceBook = await readActivePriceBook();
   if (priceBook.kind === "none") throw new ContactFailure("no-price-book");
   return {
-    ...ports,
     book: priceBook.book,
     bookVersionId: priceBook.versionId,
     availability: priceBook.availability,
@@ -63,10 +69,14 @@ export type PricedContactPorts = SubmitContactPorts & {
   readonly availability: CatalogueAvailability;
 };
 
-/** Everything but the book: for a request that prices nothing, and for the judgement that comes before any price is read. */
+/**
+ * Everything but the book and the notice's words: for a request that prices nothing, and for the judgement that comes
+ * before any price is read. The words are the published texts, which take a read of the translation store, so they are
+ * added only to a request the limiter has admitted (`withNoticeContent`).
+ */
 function makeContactPortsWithoutBook(
   headers: HeaderReader,
-): SubmitContactPorts {
+): Omit<SubmitContactPorts, "noticeContent"> {
   return {
     store: getContactSubmissionStore(),
     sentMarks: sentMarksOnFirstUse(),
@@ -76,7 +86,6 @@ function makeContactPortsWithoutBook(
     bookVersionId: undefined,
     availability: undefined,
     digester: readDigester(process.env),
-    noticeContent: noticeContent(),
     servedLocales: routing.locales,
     loadOwned: loadOwnedDesign,
     makeJudge: (instant) =>
@@ -113,13 +122,15 @@ export async function admitContactRequest(
     ...judge,
     everyRequest: () => Promise.resolve(undefined),
   };
-  const admittedPorts = { ...ports, makeJudge: () => admitted };
+  const admittedPorts = {
+    ...(await withNoticeContent(ports)),
+    makeJudge: () => admitted,
+  };
   if (!namesADesign(text)) return { kind: "ports", ports: admittedPorts };
-  const { book, bookVersionId, availability } =
-    await makeContactProductionPorts(headers);
+  // The book alone: the ports are already made, with the notice's words loaded once (A3-3).
   return {
     kind: "ports",
-    ports: { ...admittedPorts, book, bookVersionId, availability },
+    ports: { ...admittedPorts, ...(await readTheRequestsBook()) },
   };
 }
 
@@ -168,17 +179,24 @@ function profilesOnFirstUse(): ProfileFillStore {
   };
 }
 
+async function withNoticeContent(
+  ports: Omit<SubmitContactPorts, "noticeContent">,
+): Promise<SubmitContactPorts> {
+  return { ...ports, noticeContent: await noticeContent() };
+}
+
 /**
- * The shop's notice is written in its own language, whatever the customer's, never through the request's locale. The
- * translator's own handler writes a failed leaf to the console, outside the closed lists of lines, and answers the
- * leaf's path as text; this one throws instead, so a leaf that fails is the notice that cannot be built and the one
- * unavailable answer, and nothing is written of it.
+ * The shop's notice is written in its own language, whatever the customer's, never through the request's locale; its
+ * words are the effective Romanian, the published texts over the files, and the files alone when the translation store
+ * cannot answer. The translator's own handler writes a failed leaf to the console, outside the closed lists of lines, and
+ * answers the leaf's path as text; this one throws instead, so a leaf that fails is the notice that cannot be built and
+ * the one unavailable answer, and nothing is written of it.
  */
-function noticeContent(): Content {
+async function noticeContent(): Promise<Content> {
   return resolveContent(
     createTranslator({
       locale: NOTICE_LOCALE,
-      messages: roMessages,
+      messages: await loadEffectiveMessages(NOTICE_LOCALE),
       onError: throwTheFailedLeaf,
     }),
   );

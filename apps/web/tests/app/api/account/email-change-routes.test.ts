@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as catchAllPost } from "@/app/api/[...unmatched]/route";
-import { buildAccountMail } from "@/lib/server/mail/account-mail-messages";
+import { buildAccountMailFromFiles } from "../../../support/account-mail-from-files";
 import { readPublicOrigin } from "@/lib/server/public-origin";
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
 
@@ -1102,8 +1102,8 @@ describe("E9 with the flag on: a link that works", () => {
     expect(world.mail.sent[0]).toMatchObject({ recipient: client.email });
     expect(world.mail.sent[0]?.key).toMatch(/^account-mail\/email-changed\//);
     expect(world.mail.sent[0]?.text).not.toContain(NEW_ADDRESS);
-    const inTheirLanguage = buildAccountMail(anUndoNotice("ru"));
-    const inTheOtherOne = buildAccountMail(anUndoNotice("ro"));
+    const inTheirLanguage = buildAccountMailFromFiles(anUndoNotice("ru"));
+    const inTheOtherOne = buildAccountMailFromFiles(anUndoNotice("ro"));
     expect(inTheirLanguage.subject).not.toBe(inTheOtherOne.subject);
     expect(world.mail.sent[0]?.subject).toBe(inTheirLanguage.subject);
   });

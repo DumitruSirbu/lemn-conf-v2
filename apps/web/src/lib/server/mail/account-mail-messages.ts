@@ -8,8 +8,7 @@ import { resolveAccountMailCopy, type AccountMailCopy } from "@/i18n/content";
 import { routing, type AppLocale } from "@/i18n/routing";
 import { escapeHtml } from "@/lib/server/mail/lead-notification-html";
 import type { PublicOrigin } from "@/lib/server/public-origin";
-import roMessages from "@/messages/ro.json";
-import ruMessages from "@/messages/ru.json";
+import type { DeployedMessages } from "@/lib/server/translations/effective-messages";
 
 export type AccountMailKind =
   | "confirm-email"
@@ -96,11 +95,6 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 const KEY_HASH_PREFIX_LENGTH = 16;
 const RANDOM_KEY_BYTES = 16;
 
-const MESSAGES_BY_LOCALE: Readonly<Record<AppLocale, typeof roMessages>> = {
-  ro: roMessages,
-  ru: ruMessages as typeof roMessages,
-};
-
 const PAGE_BY_KIND = {
   "confirm-email": "verify-email",
   "reset-password": "reset-password",
@@ -112,16 +106,21 @@ const PAGE_BY_KIND = {
 } as const;
 
 /**
- * Pure. The message in the account's language (the default one when that is not served), as text and as an HTML
+ * Pure: no I/O, so the caller loads the words. `messages` is the catalogue of `accountMailLocaleOf(request.locale)` (the
+ * published texts over the files, as `loadEffectiveMessages` gives them): the port stays what ADR 0154 made it, and a
+ * store that cannot answer is the caller's fallback to the files, never this function's.
+ *
+ * The message is in the account's language (the default one when that is not served), as text and as an HTML
  * alternative made from the same parts. The only secret it can carry is the token, once, after `#` in the link: never
  * in the subject, and never in a place a server or a `Referer` would see.
  * @throws AccountMailLinkError for a link that is not a bare origin with a URL-safe token.
  */
 export function buildAccountMail(
   request: AccountMailRequest,
+  messages: DeployedMessages,
 ): AccountMailContent {
-  const locale = servedLocaleOf(request.locale);
-  const copy = copyIn(locale);
+  const locale = accountMailLocaleOf(request.locale);
+  const copy = copyIn(locale, messages);
   const parts = partsOf(request, copy, locale);
   return {
     subject: parts.subject,
@@ -268,17 +267,17 @@ function paragraph(text: string): string {
   return `<p>${escapeHtml(text)}</p>`;
 }
 
-function servedLocaleOf(locale: string): AppLocale {
+/** The language a mail to `locale` is written in: the account's when it is served, the default one otherwise. */
+export function accountMailLocaleOf(locale: string): AppLocale {
   return hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
 }
 
-function copyIn(locale: AppLocale): AccountMailCopy {
+function copyIn(
+  locale: AppLocale,
+  messages: DeployedMessages,
+): AccountMailCopy {
   return resolveAccountMailCopy(
-    createTranslator({
-      locale,
-      messages: MESSAGES_BY_LOCALE[locale],
-      onError: throwTheFailedLeaf,
-    }),
+    createTranslator({ locale, messages, onError: throwTheFailedLeaf }),
   );
 }
 
