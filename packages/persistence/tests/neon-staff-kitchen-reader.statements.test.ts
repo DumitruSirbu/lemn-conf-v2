@@ -109,6 +109,17 @@ async function sentByFoundReadOne(): Promise<{
   return { kitchen, notes };
 }
 
+function aNoteRow() {
+  return {
+    id: "note-0",
+    body: "a note",
+    created_ms: "1790000000000",
+    author_id: "S".repeat(21),
+    author_email: null,
+    author_name: null,
+  };
+}
+
 function aKitchenRow(overrides: Record<string, unknown> = {}) {
   return {
     id: DESIGN_ID,
@@ -493,13 +504,32 @@ describe("the statements for one kitchen", () => {
     expect(queryDriver.statements).toHaveLength(0);
   });
 
-  it("reads no note of a kitchen it does not find", async () => {
+  it("answers none, and returns no note it was sent, for a kitchen it does not find", async () => {
     answerQueryWith([]);
+    answerQueryWith([aNoteRow()]);
 
     const reading = await newReader().readOne(DESIGN_ID);
 
     expect(reading).toStrictEqual({ kind: "none" });
-    expect(queryDriver.statements).toHaveLength(1);
+  });
+
+  it("sends the notes statement before the kitchen's answer arrives, so the two share one round trip", async () => {
+    let answerKitchen: (rows: unknown) => void = () => undefined;
+    queryDriver.replies.push(
+      () =>
+        new Promise((resolve) => {
+          answerKitchen = resolve;
+        }),
+    );
+    answerQueryWith([]);
+
+    const reading = newReader().readOne(DESIGN_ID);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const sentWhileKitchenPending = queryDriver.statements.length;
+    answerKitchen([aKitchenRow()]);
+    await reading;
+
+    expect(sentWhileKitchenPending).toBe(2);
   });
 
   it("refuses a kitchen its client deleted and a visitor's unsent draft, and reads one its client hid", async () => {
@@ -852,6 +882,7 @@ describe("a failure of the database", () => {
       failQueryWith(
         Object.assign(new Error("driver text with a secret"), { code }),
       );
+      answerQueryWith([]);
 
       const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
 

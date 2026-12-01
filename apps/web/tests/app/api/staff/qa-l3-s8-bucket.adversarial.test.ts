@@ -19,6 +19,7 @@ import {
   freshAccountWorld,
   jsonOf,
   limiterLedger,
+  passTouchInterval,
   seedSession,
 } from "../../../support/account-world";
 import {
@@ -452,6 +453,7 @@ describe("what the bucket counts", () => {
 
   it("marks the session seen for a page the bucket refuses, as the plan has every admitted staff request keep the session alive", async () => {
     const { session } = await signedInAdministrator();
+    passTouchInterval();
     limiterLedger.refusing.set(AUDIT_POLICY_NAME, 1);
     const touches = vi.fn();
     currentAccountWorld().intercept(SESSION_TOUCH, (real) => {

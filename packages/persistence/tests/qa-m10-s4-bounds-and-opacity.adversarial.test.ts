@@ -257,6 +257,7 @@ describe("the effective seen revision is one text in the four statements that ju
       page: 1,
     });
     answerQueryWith([]);
+    answerQueryWith([]);
     await reader.readOne(DESIGN_ID);
     answerQueryWith([
       {
@@ -280,7 +281,7 @@ describe("the effective seen revision is one text in the four statements that ju
     await newStore().listDigestEligible(new Date("2026-11-10T08:00:00.000Z"));
     answerQueryWith([{ changed_count: 0 }]);
     await reader.countChanged();
-    const [list, kitchen, mark, digest, count] = queryDriver.statements.map(
+    const [list, kitchen, , mark, digest, count] = queryDriver.statements.map(
       (s) => squashed(s.text),
     );
     if (

@@ -18,6 +18,7 @@ import {
   freshAccountWorld,
   jsonOf,
   limiterLedger,
+  passTouchInterval,
   wireOf,
   type AccountWorld,
 } from "../../../support/account-world";
@@ -78,7 +79,9 @@ function auditRequest(init: Parameters<typeof accountRequest>[1] = {}) {
 }
 
 async function signedInAdministrator(email = "administrator@example.test") {
-  return signedInAs({ role: "administrator" }, email);
+  const signedIn = await signedInAs({ role: "administrator" }, email);
+  passTouchInterval();
+  return signedIn;
 }
 
 function touches(): number {
@@ -1371,6 +1374,7 @@ describe("the session is kept alive", () => {
     await route.GET(
       auditRequest({ cookie: session.cookie, search: "?page=0" }),
     );
+    passTouchInterval();
     limiterLedger.refusing.set(AUDIT_POLICY_NAME, 1);
     await route.GET(auditRequest({ cookie: session.cookie }));
 
@@ -1380,6 +1384,7 @@ describe("the session is kept alive", () => {
   it("marks nothing seen for a request that is refused before admission", async () => {
     const operator = await signedInAs({ role: "operator" });
     const client = await signedInAs({ role: "client" });
+    passTouchInterval();
 
     await route.GET(auditRequest());
     await route.GET(auditRequest({ cookie: operator.session.cookie }));

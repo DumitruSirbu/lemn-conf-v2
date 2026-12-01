@@ -237,6 +237,25 @@ describe("the count of waiting prices", () => {
     );
   });
 
+  it("asks the store for the draft alone: no active version and no availability", async () => {
+    await putChange(cookie, ANCHOR_ADDRESS, OTHER_ANCHOR_MINOR);
+    const draftReads = vi.spyOn(prices.stores.priceBook, "readDraft");
+    const activeReads = vi.spyOn(prices.stores.priceBook, "readActive");
+    const availabilityReads = vi.spyOn(
+      prices.stores.availability,
+      "readCurrent",
+    );
+
+    const count = await readPendingPriceCount();
+
+    expect(count).toBe(1);
+    expect([
+      draftReads.mock.calls.length,
+      activeReads.mock.calls.length,
+      availabilityReads.mock.calls.length,
+    ]).toEqual([1, 0, 0]);
+  });
+
   it("is a known zero for an empty draft, and nothing for a draft or a store that cannot be read", async () => {
     expect(await readPendingPriceCount()).toBe(0);
     holdUnreadableDraft("9");

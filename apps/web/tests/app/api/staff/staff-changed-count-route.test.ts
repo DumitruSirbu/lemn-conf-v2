@@ -14,6 +14,7 @@ import {
   freshAccountWorld,
   jsonOf,
   limiterLedger,
+  passTouchInterval,
   type AccountWorld,
 } from "../../../support/account-world";
 import {
@@ -236,6 +237,7 @@ describe("what a poll leaves behind", () => {
 
   it("does not extend the session's idle lifetime, which a person's request does", async () => {
     const { session } = await signedInOperator();
+    passTouchInterval();
 
     await countFor(session.cookie);
 

@@ -35,6 +35,10 @@ export type DashboardStateReading =
   /** The stored changes are not what a draft holds. Its revision is all that is known of it, and a discard-all needs it. */
   | { readonly kind: "draft-unreadable"; readonly draftRevision: string };
 
+export type DashboardDraftReading =
+  | { readonly kind: "ready"; readonly draft: DashboardDraft }
+  | Extract<DashboardStateReading, { readonly kind: "draft-unreadable" }>;
+
 export class DashboardStateUnreadableError extends Error {
   constructor(what: "book" | "draft" | "availability" | "defaults") {
     super(`The stored ${what} is not what the store declares it to be.`);
@@ -52,15 +56,30 @@ export async function readDashboardState(
   if (active.kind !== "found") return { kind: "no-active-version" };
   const book = readBookOf(active.version);
   if (book === undefined) throw new DashboardStateUnreadableError("book");
+  const draft = readDraftOf(stored);
+  if (draft.kind !== "ready") return draft;
+  return {
+    kind: "ready",
+    state: { version: active.version, book, draft: draft.draft },
+  };
+}
+
+/** The draft alone: one read, for a caller that needs no book. */
+export async function readDashboardDraft(
+  stores: PriceStores,
+): Promise<DashboardDraftReading> {
+  return readDraftOf(await readRawDraft(stores));
+}
+
+function readDraftOf(stored: PriceDraft): DashboardDraftReading {
   const reading = readStoredDraft(stored.changes);
   if (!reading.ok) {
     return { kind: "draft-unreadable", draftRevision: stored.draftRevision };
   }
-  const draft = {
-    draftRevision: stored.draftRevision,
-    changes: reading.changes,
+  return {
+    kind: "ready",
+    draft: { draftRevision: stored.draftRevision, changes: reading.changes },
   };
-  return { kind: "ready", state: { version: active.version, book, draft } };
 }
 
 /**

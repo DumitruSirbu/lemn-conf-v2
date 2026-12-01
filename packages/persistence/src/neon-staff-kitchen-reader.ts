@@ -98,21 +98,25 @@ export class NeonStaffKitchenReader implements StaffKitchenReader {
   }
 
   /**
-   * The kitchen first; its notes only once the kitchen is found, so a refused id costs one statement and reads no note.
-   * A malformed id sends no statement.
+   * The kitchen and its notes are asked together, so a read is one round trip long; the notes of an id that finds no kitchen
+   * are dropped unread. A malformed id sends no statement.
    */
   async readOne(designId: string): Promise<StaffKitchenReading> {
     if (!isWellFormedDesignId(designId)) return { kind: "none" };
-    const kitchenRows = await queryRows(READ_OPERATION, () =>
-      retryOnTransientFailure(() => staffKitchenStatement(this.sql, designId)),
-    );
+    const [kitchenRows, noteRows] = await Promise.all([
+      queryRows(READ_OPERATION, () =>
+        retryOnTransientFailure(() =>
+          staffKitchenStatement(this.sql, designId),
+        ),
+      ),
+      queryRows(READ_OPERATION, () =>
+        retryOnTransientFailure(() =>
+          staffKitchenNotesStatement(this.sql, designId),
+        ),
+      ),
+    ]);
     const row = oneRowOrNone(kitchenRows);
     if (row === undefined) return { kind: "none" };
-    const noteRows = await queryRows(READ_OPERATION, () =>
-      retryOnTransientFailure(() =>
-        staffKitchenNotesStatement(this.sql, designId),
-      ),
-    );
     return { kind: "found", kitchen: detailFrom(row, noteRows) };
   }
 }

@@ -8,6 +8,7 @@ import {
 
 import {
   currentAccountWorld,
+  freezeAppClock,
   jsonOf,
   limiterLedger,
 } from "../../../support/account-world";
@@ -188,6 +189,7 @@ describe("a poll keeps no session alive, an exempt administrator's included", ()
 
   it("asks the exemption for each poll, touches nothing, and once the session has lapsed the block that was skipped judges it", async () => {
     const cookie = await exemptAdministratorCookie();
+    freezeAppClock();
     const poll = routeNamed(eachRoute(), POLL);
     spendBothNetworkBlocks();
 
@@ -203,6 +205,7 @@ describe("a poll keeps no session alive, an exempt administrator's included", ()
 
   it("is exempt while live, then 401 once idle past its lifetime, with the block unspent", async () => {
     const cookie = await exemptAdministratorCookie();
+    freezeAppClock();
     const poll = routeNamed(eachRoute(), POLL);
 
     currentAccountWorld().advance(IDLE_MS - 60_000);
@@ -217,6 +220,7 @@ describe("a poll keeps no session alive, an exempt administrator's included", ()
 
   it("contrasts with a person's own read by the same exempt administrator, which does touch the session", async () => {
     const cookie = await exemptAdministratorCookie();
+    freezeAppClock();
     const list = routeNamed(eachRoute(), LIST);
 
     currentAccountWorld().advance(IDLE_MS - 60_000);

@@ -1,7 +1,10 @@
 import "server-only";
 
 import type { Capability, Role } from "@lemnaria/configurator-domain";
-import type { SessionAccount } from "@lemnaria/persistence";
+import {
+  SESSION_TOUCH_INTERVAL_SECONDS,
+  type SessionAccount,
+} from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { capabilitiesHeldBy } from "@/lib/server/account/require-capability";
@@ -29,6 +32,14 @@ export type CurrentSession = { readonly kind: "anonymous" } | SignedInSession;
 
 const ANONYMOUS_SESSION: CurrentSession = { kind: "anonymous" };
 
+const MILLISECONDS_PER_SECOND = 1000;
+
+/** The session a request names and when the store last saw it; `lastSeenAt` is absent for an anonymous reading. */
+export interface SeenSession {
+  readonly session: CurrentSession;
+  readonly lastSeenAt: Date | undefined;
+}
+
 /**
  * Reads the session the request's cookie names. **It never writes**: a page render may call it, and a render can
  * neither set a cookie nor be allowed to move `last_seen_at`. A cookie that is absent, malformed, unknown, revoked or
@@ -54,15 +65,28 @@ export async function readCurrentSession(
 export async function readCurrentSessionOrThrow(
   cookies: SessionCookieReader,
 ): Promise<CurrentSession> {
+  return (await readSeenSessionOrThrow(cookies)).session;
+}
+
+/** `readCurrentSessionOrThrow` with the lookup's own last-seen time, which a caller that touches the session uses. */
+export async function readSeenSessionOrThrow(
+  cookies: SessionCookieReader,
+): Promise<SeenSession> {
   const sessionValue = readSessionCookie(cookies);
-  if (sessionValue === undefined) return ANONYMOUS_SESSION;
+  if (sessionValue === undefined) {
+    return { session: ANONYMOUS_SESSION, lastSeenAt: undefined };
+  }
   const lookup = await getSessionStore().findLive({
     tokenHash: sha256Hex(sessionValue),
     idleLifetimeSeconds: IDLE_LIFETIME_SECONDS_BY_ROLE,
   });
-  return lookup.kind === "live"
-    ? signedInSessionOf(lookup.account)
-    : ANONYMOUS_SESSION;
+  if (lookup.kind !== "live") {
+    return { session: ANONYMOUS_SESSION, lastSeenAt: undefined };
+  }
+  return {
+    session: signedInSessionOf(lookup.account),
+    lastSeenAt: lookup.lastSeenAt,
+  };
 }
 
 /**
@@ -70,12 +94,17 @@ export async function readCurrentSessionOrThrow(
  * applies `findLive`'s whole test (idle lifetime included) inside the write, so an idle-expired session is not revived
  * by being touched and no read precedes it. A failed touch is bookkeeping that failed, so it is logged and never fails
  * the request.
+ *
+ * A caller that has just read the session passes its `lastSeenAt`: the store writes only a session last seen more than
+ * `SESSION_TOUCH_INTERVAL_SECONDS` ago, so one seen within it is not sent.
  */
 export async function touchCurrentSession(
   cookies: SessionCookieReader,
+  lastSeenAt?: Date,
 ): Promise<void> {
   const sessionValue = readSessionCookie(cookies);
   if (sessionValue === undefined) return;
+  if (lastSeenAt !== undefined && isSeenWithinTouchInterval(lastSeenAt)) return;
   try {
     await getSessionStore().touch({
       tokenHash: sha256Hex(sessionValue),
@@ -84,6 +113,13 @@ export async function touchCurrentSession(
   } catch {
     reportAccountEvent({ event: "session-read", outcome: "unavailable" });
   }
+}
+
+/** False for an instant that is not a number, so that the store, which decides, is asked. */
+function isSeenWithinTouchInterval(lastSeenAt: Date): boolean {
+  const cutoffMs =
+    Date.now() - SESSION_TOUCH_INTERVAL_SECONDS * MILLISECONDS_PER_SECOND;
+  return lastSeenAt.getTime() >= cutoffMs;
 }
 
 function signedInSessionOf(account: SessionAccount): SignedInSession {

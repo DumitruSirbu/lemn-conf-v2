@@ -13,7 +13,7 @@ import {
   unauthenticatedResponse,
 } from "@/lib/server/account/account-responses";
 import {
-  readCurrentSessionOrThrow,
+  readSeenSessionOrThrow,
   touchCurrentSession,
   type SignedInSession,
 } from "@/lib/server/account/current-session";
@@ -41,8 +41,10 @@ interface StaffAdmissionRequest {
 export async function admitStaff(
   request: StaffAdmissionRequest,
 ): Promise<StaffAdmission> {
-  const admission = await admitStaffWithoutKeepAlive(request);
-  if (admission.kind === "admitted") await touchCurrentSession(request.cookies);
+  const { admission, lastSeenAt } = await admitSeenStaff(request);
+  if (admission.kind === "admitted") {
+    await touchCurrentSession(request.cookies, lastSeenAt);
+  }
   return admission;
 }
 
@@ -50,20 +52,29 @@ export async function admitStaff(
  * The same admission for a request no person made, such as the menu counter's timer: it does not extend the session's
  * idle lifetime, so a tab left open does not keep a signed-in account alive.
  */
-export async function admitStaffWithoutKeepAlive({
+export async function admitStaffWithoutKeepAlive(
+  request: StaffAdmissionRequest,
+): Promise<StaffAdmission> {
+  return (await admitSeenStaff(request)).admission;
+}
+
+async function admitSeenStaff({
   cookies,
   event,
   capability,
-}: StaffAdmissionRequest): Promise<StaffAdmission> {
-  const session = await readCurrentSessionOrThrow(cookies);
+}: StaffAdmissionRequest): Promise<{
+  readonly admission: StaffAdmission;
+  readonly lastSeenAt: Date | undefined;
+}> {
+  const { session, lastSeenAt } = await readSeenSessionOrThrow(cookies);
   const check = requireCapability(session, capability);
   if (check.kind === "allowed" && session.kind === "signed-in") {
-    return { kind: "admitted", session };
+    return { admission: { kind: "admitted", session }, lastSeenAt };
   }
   reportAccountEvent({ event, outcome: "refused" });
   const isForbidden = check.kind === "refused" && check.refusal === "forbidden";
-  return {
-    kind: "refused",
-    response: isForbidden ? forbiddenResponse() : unauthenticatedResponse(),
-  };
+  const response = isForbidden
+    ? forbiddenResponse()
+    : unauthenticatedResponse();
+  return { admission: { kind: "refused", response }, lastSeenAt };
 }
