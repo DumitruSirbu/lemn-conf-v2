@@ -299,6 +299,7 @@ describe("runMigrations against the live test database", () => {
         await dropSynthesisedMigrationArtefacts(testDatabaseUrl, PROBE_TABLES);
       }
     },
+    REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );
 
   it.skipIf(!hasLiveDatabase)(
@@ -342,6 +343,7 @@ describe("runMigrations against the live test database", () => {
         await dropSynthesisedMigrationArtefacts(testDatabaseUrl, PROBE_TABLES);
       }
     },
+    REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );
 
   it.skipIf(!hasLiveDatabase)(
@@ -355,6 +357,7 @@ describe("runMigrations against the live test database", () => {
         await dropSynthesisedMigrationArtefacts(testDatabaseUrl, PROBE_TABLES);
       }
     },
+    REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS,
   );
 });
 
