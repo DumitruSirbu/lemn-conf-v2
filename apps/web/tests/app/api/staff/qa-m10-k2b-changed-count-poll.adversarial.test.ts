@@ -8,6 +8,7 @@ import {
   DRIVER_FAILURE_MARKER,
   accountRequest,
   captureConsole,
+  freezeAppClock,
   freshAccountWorld,
   hashOf,
   jsonOf,
@@ -111,6 +112,7 @@ async function warmTheSharedCount(cookie: string): Promise<void> {
 describe("a poll does not keep a session alive", () => {
   it("lets a session lapse by its idle lifetime from sign-in however often a tab polled in between", async () => {
     const { session } = await operator();
+    freezeAppClock();
 
     world.advance(OPERATOR_IDLE_MS - 60_000);
     const justInside = await poll(session.cookie);
@@ -123,6 +125,7 @@ describe("a poll does not keep a session alive", () => {
 
   it("is the contrast to a person's own request, which does keep the session alive past that deadline", async () => {
     const { session } = await operator();
+    freezeAppClock();
     const { GET: LIST } = await import("@/app/api/staff/kitchens/route");
 
     world.advance(OPERATOR_IDLE_MS - 60_000);

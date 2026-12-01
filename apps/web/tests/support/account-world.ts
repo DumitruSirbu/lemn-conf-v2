@@ -4,6 +4,7 @@ import { KITCHEN_L_DESIGN, type Design } from "@lemnaria/configurator-domain";
 import {
   FakeAccountKitchenStore,
   FakeSentMarkStore,
+  SESSION_TOUCH_INTERVAL_SECONDS,
   createFakeAccountAndSessionStores,
   generateDesignId,
   type FakeAccountStore,
@@ -99,6 +100,30 @@ let current: AccountWorld | undefined;
 
 export const DRIVER_FAILURE_MARKER = "DRIVER-FAILURE-MARKER-5531";
 
+let isAppClockFrozen = false;
+
+/**
+ * Puts the app's clock under the world's control, so `advance` moves it with the database's as one clock, as in
+ * production. Without it the app's `Date.now()` keeps real time while only the database's clock jumps.
+ */
+export function freezeAppClock(): void {
+  if (isAppClockFrozen) return;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  isAppClockFrozen = true;
+}
+
+/** Ages every session signed in so far past the touch interval, so the next admitted request is due to mark it seen. */
+export function passTouchInterval(): void {
+  freezeAppClock();
+  currentAccountWorld().advance(SESSION_TOUCH_INTERVAL_SECONDS * 1000 + 1000);
+}
+
+afterEach(() => {
+  if (!isAppClockFrozen) return;
+  vi.useRealTimers();
+  isAppClockFrozen = false;
+});
+
 export function currentAccountWorld(): AccountWorld {
   if (current === undefined) {
     throw new Error("No account world: call freshAccountWorld() in beforeEach");
@@ -137,7 +162,8 @@ export function freshAccountWorld(): AccountWorld {
     tracedSessions: trace("sessions", sessions),
     tracedKitchens: trace("kitchens", kitchens),
     advance: (milliseconds) => {
-      offsetMs += milliseconds;
+      if (isAppClockFrozen) vi.setSystemTime(Date.now() + milliseconds);
+      else offsetMs += milliseconds;
     },
     now,
     intercept: (method, interceptor) => {

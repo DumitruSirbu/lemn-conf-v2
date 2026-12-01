@@ -49,9 +49,11 @@ import {
 } from "@/lib/server/price-dashboard/dashboard-responses";
 import {
   readDashboardAvailability,
+  readDashboardDraft,
   readDashboardState,
   readRawDraft,
   type ActiveDashboardState,
+  type DashboardDraftReading,
   type DashboardStateReading,
 } from "@/lib/server/price-dashboard/dashboard-state";
 import { refusalOfDeletions } from "@/lib/server/price-dashboard/deletion-refusal";
@@ -200,6 +202,11 @@ export async function readDashboardStateForAdmittedPage(): Promise<
  */
 export function readDashboardReadingForAdmittedPage(): Promise<StateWireReading> {
   return readStateWire();
+}
+
+/** The draft alone, for a page whose own staff gate has admitted the reader: one read, no book, no availability. */
+export async function readDraftForAdmittedPage(): Promise<DashboardDraftReading> {
+  return readDashboardDraft(await getPriceStores());
 }
 
 export type StateWireReading =

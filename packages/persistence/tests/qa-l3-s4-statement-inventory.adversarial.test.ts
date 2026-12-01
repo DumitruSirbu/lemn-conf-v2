@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
 import {
+  NOTES_READ_LIMIT,
   StaffKitchenReaderError,
   foldRomanianSearchText,
   likePatternContaining,
@@ -420,6 +421,7 @@ describe("the tables and columns the three statements name", () => {
     resetQueryDriver();
     answerQueryWith(NOTHING_FOUND);
     answerQueryWith([]);
+    answerQueryWith([]);
     const probe = "zq9x7";
 
     await newReader().listPage(
@@ -800,15 +802,17 @@ describe("what is refused before any statement", () => {
     expect(queryDriver.statements).toHaveLength(0);
   });
 
-  it("sends an id of 64 characters, and of one, as the one value of the kitchen statement", async () => {
+  it("sends an id of 64 characters, and of one, as the one value of the kitchen statement and of the notes statement", async () => {
     for (const id of ["x".repeat(64), "-", "_"]) {
       resetQueryDriver();
+      answerQueryWith([]);
       answerQueryWith([]);
 
       await newReader().readOne(id);
 
       expect(queryDriver.statements.map(({ values }) => values)).toEqual([
         [MAX_IDENTIFIER_LENGTH, MAX_PLACEMENTS, id],
+        [id, NOTES_READ_LIMIT + 1],
       ]);
     }
   });
@@ -1024,6 +1028,7 @@ describe("a driver or a reply that cannot be trusted", () => {
       ]) {
         resetQueryDriver();
         failQueryWith(thrown);
+        answerQueryWith([]);
 
         const failure = await failureOf(call);
 

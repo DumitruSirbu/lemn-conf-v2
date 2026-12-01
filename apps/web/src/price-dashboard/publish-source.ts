@@ -3,6 +3,7 @@ import "server-only";
 import {
   readAdmitted,
   readDeletionFactsOfPage,
+  readDraftReading,
   readFirstVersionPage,
   readPredecessorOf,
   readStateReading,
@@ -137,14 +138,16 @@ async function versionDetailInputOf({
 
 /**
  * How many prices the draft holds, or nothing when that cannot be known. The staff frame draws a number, or the
- * "all published" line for a known zero, and draws nothing at all for an unknown count: an unreadable store, an
- * unreadable draft and a dashboard with no version are never reported as an empty draft.
+ * "all published" line for a known zero, and draws nothing at all for an unknown count: an unreadable store and an
+ * unreadable draft are never reported as an empty draft. Only the draft is read: the count needs neither the book nor
+ * the availability.
  */
 export async function readPendingPriceCount(): Promise<number | undefined> {
-  const read = await readStateOfPage();
-  return read.kind === "ready"
-    ? pendingPriceCountOf(read.state.draft)
-    : undefined;
+  const read = await readDraftReading();
+  if (read.kind === "unavailable" || read.value.kind !== "ready") {
+    return undefined;
+  }
+  return pendingPriceCountOf(read.value.draft);
 }
 
 async function readStateOfPage(): Promise<StateOfPage> {

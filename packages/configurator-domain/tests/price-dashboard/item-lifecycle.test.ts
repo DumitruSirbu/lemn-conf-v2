@@ -679,6 +679,9 @@ describe("the options that remain, for the dialogs", () => {
         expect(isLast).toBe(isOn && isGrouped && isEmpty);
         arms[isLast ? "last" : "notLast"] += 1;
       }),
+      // At the default 100 runs the "last" arm fell to 9 in CI (run 46659082937), under the floor of 10, by chance alone;
+      // 500 runs puts the expected count far above the floor while it still proves both arms are reached.
+      { numRuns: 500 },
     );
 
     expect(arms.last).toBeGreaterThanOrEqual(ARM_FLOOR);

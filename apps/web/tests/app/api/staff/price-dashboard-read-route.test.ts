@@ -8,6 +8,7 @@ import {
   freshAccountWorld,
   jsonOf,
   limiterLedger,
+  passTouchInterval,
   type AccountWorld,
 } from "../../../support/account-world";
 import {
@@ -294,6 +295,7 @@ describe("the account's own bucket", () => {
 
   it("counts a refused caller in no bucket of the account", async () => {
     const operator = await signedInAs({ role: "operator" });
+    passTouchInterval();
     limiterLedger.counted.length = 0;
 
     const answer = await readState({ cookie: operator.session.cookie });

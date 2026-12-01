@@ -14,6 +14,7 @@ import {
   DRIVER_FAILURE_MARKER,
   accountRequest,
   captureConsole,
+  freezeAppClock,
   freshAccountWorld,
   hashOf,
   jsonOf,
@@ -160,6 +161,7 @@ describe.each(ASKS)(
 
     it("holds a kept-alive session until its absolute expiry to the millisecond, and not one millisecond longer", async () => {
       const { session } = await signedInAs({ role: "administrator" });
+      freezeAppClock();
       const [held] = world.sessions.heldSessions();
       const expiresAtMs = held?.absoluteExpiresAt.getTime() ?? 0;
       const keepAliveStepMs = 10 * MILLISECONDS_PER_HOUR;

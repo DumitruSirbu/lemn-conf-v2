@@ -11,6 +11,7 @@ import {
   freshAccountWorld,
   jsonOf,
   limiterLedger,
+  passTouchInterval,
   type AccountWorld,
 } from "../../../support/account-world";
 import {
@@ -145,7 +146,9 @@ function withNetwork(init: AskInit): AskInit {
 }
 
 async function signedInOperator(email = "operator@example.test") {
-  return signedInStaffNamed({ role: "operator" }, email);
+  const signedIn = await signedInStaffNamed({ role: "operator" }, email);
+  passTouchInterval();
+  return signedIn;
 }
 
 describe.each(ROUTES)("$title", (route) => {
@@ -194,6 +197,7 @@ describe.each(ROUTES)("$title", (route) => {
       { role: "operator", isVerified: false },
       "unconfirmed@example.test",
     );
+    passTouchInterval();
 
     const answers = [
       await route.ask(id),

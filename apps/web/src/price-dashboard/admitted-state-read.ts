@@ -1,9 +1,13 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { absorbStoreFailure } from "@/lib/server/price-dashboard/admitted-failure";
+import type { DashboardDraftReading } from "@/lib/server/price-dashboard/dashboard-state";
 import {
   readDashboardReadingForAdmittedPage,
   readDashboardStateForAdmittedPage,
+  readDraftForAdmittedPage,
   type StateWireReading,
 } from "@/lib/server/price-dashboard/price-dashboard-service";
 
@@ -36,14 +40,20 @@ export async function readAdmitted<Value>(
   }
 }
 
-export async function readStateOrNothing(): Promise<
-  DashboardStateWire | undefined
-> {
-  const read = await readAdmitted(readDashboardStateForAdmittedPage);
-  return read.kind === "read" ? read.value : undefined;
-}
+// Each read below is memoised for one server render by React's `cache`, so a render asks the store once. Pages only: a
+// route handler that writes reads the state itself, and nothing here outlives its request.
+
+export const readStateOrNothing: () => Promise<DashboardStateWire | undefined> =
+  cache(async () => {
+    const read = await readAdmitted(readDashboardStateForAdmittedPage);
+    return read.kind === "read" ? read.value : undefined;
+  });
 
 /** The state with the answer a draft that cannot be read gives, which `readStateOrNothing` does not tell apart. */
-export function readStateReading(): Promise<AdmittedRead<StateWireReading>> {
-  return readAdmitted(readDashboardReadingForAdmittedPage);
-}
+export const readStateReading: () => Promise<AdmittedRead<StateWireReading>> =
+  cache(() => readAdmitted(readDashboardReadingForAdmittedPage));
+
+/** The draft alone, read by the staff frame's count of waiting prices on every page. */
+export const readDraftReading: () => Promise<
+  AdmittedRead<DashboardDraftReading>
+> = cache(() => readAdmitted(readDraftForAdmittedPage));

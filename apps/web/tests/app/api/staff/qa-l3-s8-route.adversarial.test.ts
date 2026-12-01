@@ -20,6 +20,7 @@ import {
   freshAccountWorld,
   jsonOf,
   limiterLedger,
+  passTouchInterval,
   wireOf,
   type AccountWorld,
 } from "../../../support/account-world";
@@ -92,7 +93,9 @@ function auditRequest(init: NonNullable<AuditRequestInit> = {}) {
 }
 
 async function signedInAdministrator(email = "administrator@example.test") {
-  return signedInAs({ role: "administrator" }, email);
+  const signedIn = await signedInAs({ role: "administrator" }, email);
+  passTouchInterval();
+  return signedIn;
 }
 
 interface EventWire {
@@ -161,6 +164,7 @@ describe("a refused caller is refused with nothing counted for the page and noth
         caller === "anonymous"
           ? undefined
           : (await signedInAs(caller, "someone@example.test")).session.cookie;
+      passTouchInterval();
       limiterLedger.counted.length = 0;
       world.calls.length = 0;
 

@@ -806,10 +806,13 @@ describe("the reader's visibility test, repeated", () => {
   it("ends the reader's readOne where clause, and is the other form in its list, so a one-sided change to the reader fails", async () => {
     resetQueryDriver();
     answerQueryWith([]);
+    answerQueryWith([]);
     await new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE).readOne(
       DESIGN_ID,
     );
-    const readOne = normalised(loneStatement());
+    const [kitchenStatement] = queryDriver.statements;
+    if (kitchenStatement === undefined) throw new Error("no statement sent");
+    const readOne = normalised(kitchenStatement);
     resetQueryDriver();
     answerQueryWith([{ total: 0, changed_count: 0, id: null }]);
     await new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE).listPage({
