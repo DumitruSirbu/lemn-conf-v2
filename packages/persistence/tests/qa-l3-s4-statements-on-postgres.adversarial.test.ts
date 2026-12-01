@@ -752,7 +752,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(secondKitchen).toStrictEqual(firstKitchen);
     }, 60_000);
 
-    it("sends one statement, the same text, for an unknown id, a client-deleted kitchen and a visitor's draft, and none for a malformed id", async () => {
+    it("sends the same two statements, kitchen and notes together, for an unknown id, a client-deleted kitchen and a visitor's draft, and none for a malformed id", async () => {
       const reader = readerOverTransaction();
       const deleted = cells.find((cell) => cell.isDeleted && cell.isSent);
       const deletedWithNotes = cells.find(
@@ -784,8 +784,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const malformed = await reader.readOne("a b");
 
       expect(refused.every((id) => id !== undefined)).toBe(true);
-      expect(texts.map((sent) => sent.length)).toEqual([1, 1, 1, 1]);
-      expect(new Set(texts.map((sent) => sent[0])).size).toBe(1);
+      expect(texts.map((sent) => sent.length)).toEqual([2, 2, 2, 2]);
+      expect(new Set(texts.map((sent) => sent.join("\n;\n"))).size).toBe(1);
       expect(malformed).toStrictEqual(NONE);
       expect(sentStatements).toEqual([]);
     }, 60_000);
