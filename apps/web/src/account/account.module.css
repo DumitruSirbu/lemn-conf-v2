@@ -1260,6 +1260,10 @@
     transform: translate(-50%, -50%);
   }
 
+  .dialogSurface[data-wide="true"] {
+    width: 860px;
+  }
+
   .dialogGrabber {
     display: none;
   }

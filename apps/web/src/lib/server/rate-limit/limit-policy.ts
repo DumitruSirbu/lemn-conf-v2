@@ -272,6 +272,20 @@ export const STAFF_PRESET_DELETE_PER_ACCOUNT_DAY_FIGURE = 30;
  * not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer changes this constant and no code.
  */
 export const STAFF_PRESET_FROM_KITCHEN_PER_ACCOUNT_HOUR_FIGURE = 60;
+/**
+ * The translations panel's reads in an hour: the page's data, a side-panel read and the
+ * versions list. It **fails closed** and is not lifted by `rate-limit.exempt` (ADR 0187 decision 5). The owner's answer
+ * changes this constant and no code.
+ */
+export const STAFF_TRANSLATIONS_READ_PER_ACCOUNT_HOUR_FIGURE = 300;
+/** Every save, reset, keep and confirm to the translations draft in an hour; an inline blur save counts. */
+export const STAFF_TRANSLATION_DRAFT_PER_ACCOUNT_HOUR_FIGURE = 300;
+/** „Publică", per administrator per hour: each one stores a complete version, so the figure is small. */
+export const STAFF_TRANSLATION_PUBLISH_PER_ACCOUNT_HOUR_FIGURE = 10;
+/** „Restaurează în modificări", per administrator per hour. */
+export const STAFF_TRANSLATION_RESTORE_PER_ACCOUNT_HOUR_FIGURE = 10;
+/** The account e-mail preview, per administrator per hour. */
+export const STAFF_TRANSLATION_PREVIEW_PER_ACCOUNT_HOUR_FIGURE = 120;
 /** How many kitchens an account may copy in a UTC day, on top of the mint's own per-network bucket (a copy is a mint,
  *  ADR 0147's intent). */
 export const DESIGN_DUPLICATE_PER_ACCOUNT_DAY_FIGURE = 20;
@@ -663,6 +677,46 @@ export const STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY = policyOf(
   },
 );
 
+export const STAFF_TRANSLATIONS_READ_BY_ACCOUNT_POLICY = policyOf(
+  "staff-translations-read-by-account",
+  {
+    figure: STAFF_TRANSLATIONS_READ_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_TRANSLATION_DRAFT_BY_ACCOUNT_POLICY = policyOf(
+  "staff-translation-draft-by-account",
+  {
+    figure: STAFF_TRANSLATION_DRAFT_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_TRANSLATION_PUBLISH_BY_ACCOUNT_POLICY = policyOf(
+  "staff-translation-publish-by-account",
+  {
+    figure: STAFF_TRANSLATION_PUBLISH_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_TRANSLATION_RESTORE_BY_ACCOUNT_POLICY = policyOf(
+  "staff-translation-restore-by-account",
+  {
+    figure: STAFF_TRANSLATION_RESTORE_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
+export const STAFF_TRANSLATION_PREVIEW_BY_ACCOUNT_POLICY = policyOf(
+  "staff-translation-preview-by-account",
+  {
+    figure: STAFF_TRANSLATION_PREVIEW_PER_ACCOUNT_HOUR_FIGURE,
+    window: utcMinutes(ACCOUNT_HOUR_MINUTES),
+  },
+);
+
 export const ACCOUNT_EXPORT_BY_ACCOUNT_POLICY = policyOf(
   "account-export-by-account",
   {
@@ -744,7 +798,12 @@ export type PolicyPurpose =
   | "staff-preset-working-copy-by-account"
   | "staff-preset-delete-by-account"
   | "staff-preset-delete-by-account-day"
-  | "staff-preset-from-kitchen-by-account";
+  | "staff-preset-from-kitchen-by-account"
+  | "staff-translations-read-by-account"
+  | "staff-translation-draft-by-account"
+  | "staff-translation-publish-by-account"
+  | "staff-translation-restore-by-account"
+  | "staff-translation-preview-by-account";
 
 interface Twins {
   readonly production: LimitPolicy;
@@ -887,6 +946,21 @@ const TWINS_OF_PURPOSE: Readonly<Record<PolicyPurpose, Twins>> = {
   ),
   "staff-preset-from-kitchen-by-account": sameInProduction(
     STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
+  ),
+  "staff-translations-read-by-account": sameInProduction(
+    STAFF_TRANSLATIONS_READ_BY_ACCOUNT_POLICY,
+  ),
+  "staff-translation-draft-by-account": sameInProduction(
+    STAFF_TRANSLATION_DRAFT_BY_ACCOUNT_POLICY,
+  ),
+  "staff-translation-publish-by-account": sameInProduction(
+    STAFF_TRANSLATION_PUBLISH_BY_ACCOUNT_POLICY,
+  ),
+  "staff-translation-restore-by-account": sameInProduction(
+    STAFF_TRANSLATION_RESTORE_BY_ACCOUNT_POLICY,
+  ),
+  "staff-translation-preview-by-account": sameInProduction(
+    STAFF_TRANSLATION_PREVIEW_BY_ACCOUNT_POLICY,
   ),
 };
 

@@ -15,9 +15,12 @@
     "start": "next start",
     "test": "pnpm run build:deps && vitest run --config vitest.config.ts",
     "test:e2e": "pnpm run build:deps && playwright test",
+    "test:e2e:translations-overrides": "pnpm run build:deps && playwright test --config playwright.translations-overrides.config.ts",
+    "translations:pull": "pnpm run build:deps && tsx scripts/translations-pull.ts",
     "typecheck": "pnpm run build:deps && next typegen && tsc --project tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@formatjs/icu-messageformat-parser": "3.5.17",
     "@lemnaria/configurator-domain": "workspace:*",
     "@lemnaria/persistence": "workspace:*",
     "@lemnaria/three-adapter": "workspace:*",
@@ -34,13 +37,13 @@
     "zustand": "5.0.15"
   },
   "devDependencies": {
-    "@formatjs/icu-messageformat-parser": "3.5.17",
     "@playwright/test": "1.62.1",
     "@types/node": "24.13.3",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
     "@types/three": "0.184.0",
     "happy-dom": "^20.14.0",
-    "playwright": "1.62.1"
+    "playwright": "1.62.1",
+    "tsx": "4.23.12"
   }
 }

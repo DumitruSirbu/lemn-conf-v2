@@ -345,6 +345,33 @@ carries the criteria].** Plan: [`M12-owner-feedback-2026-11-14.md`](milestones/M
   - The e2e specs edited in this milestone were **not run** (coordinator's relay).
   - Owner items and backlog: section 3 below; backlog 312-319 (`backlog/open.md`).
 
+**2026-11-30 (M14, translations management: built and gated; IN REVIEW, pending merge to main; branch
+`claude/m14-translations`, tip `d5030531`) [relayed from the coordinator's C6 brief; the scribe ran nothing, read no
+source and quotes no test count].** Plan: [`M14-translations-management.md`](milestones/M14-translations-management.md);
+ADR [0188](decisions/0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+is **Accepted**, with a *Final state* section. Waves W1–W6, the C1 adversarial QA pass and the C3 fixes are committed.
+- **What was run (as relayed):**
+  - the full web, domain and persistence suites;
+  - the overrides-on e2e on the test database;
+  - the e2e W1 reader specs, in the "W1-reader" run, by QA (not by the coordinator);
+  - on **preview and production**: migrations `0034` and `0035` and 4 grants applied, and a passing privilege proof as
+    `app_designs` on both. The test database holds them too (runbook note:
+    [`pulling-published-translations-into-the-files.md`](runbooks/pulling-published-translations-into-the-files.md)).
+- **What was NOT done:**
+  - the **A2-7 restore drill**;
+  - the **visual pass at 1440x900**;
+  - the e-mail preview as a sandboxed `iframe` (it is React text instead);
+  - splitting the large React components (deferred, no owner or wave yet).
+- **Test audit:** `docs/test-audits/` holds no M14 report as of this entry (it lists `m13-close-audit.md`, `M12-2026-11-15.md`
+  and older). **Audit done** ([report](test-audits/2026-11-30-m14-translations.md)): two "cannot fail" tests and one coverage gap in the draft route were found by mutation and fixed in tests (`28206ddf`, each mutant re-proved red). Deferred: the prerender-guard test skips without a build; the unaudited M11/M12 range stays accepted.
+- **Deviations and residuals** (F3: the audit cross-check can be forged by a holder of the leaked application credential;
+  nit 4: `/ru` shows authored Romanian for a created row without Russian text; `price-stores.ts` shares the `globalThis`
+  pattern D1 avoids, an unverified hazard): ADR 0188, *Final state*.
+- **Process:** M14 ran under the owner's speed ruling (linear waves, one closing batch); pointer in `WORKFLOW.md`.
+- **Convention changed:** the copy lock is gone from `engineering-conventions.md`; tests read expected text by key from the
+  catalogue (rule 5 there rewritten).
+- **Not archived:** the plan stays in `milestones/` until merged. `pnpm ci:local` and a push are not recorded here.
+
 ## 2. Phase table
 
 Read column: **No** = do not open. A row marked **UNCLEAR** would be a contradiction inside the history, left
@@ -376,6 +403,7 @@ for the owner to rule, not guessed; none is open now.
 | M11 Owner feedback of 2026-11-07 | **Merged as PR #17** (`c48992e8` is the base of M12's branch; source: the M12 plan header, coordinator-relayed). **Not archived** (the plan is still in `milestones/`). **Scope that shipped is not recorded here:** the last STATUS record (2026-11-14) shows W0-W3b committed and W4a implemented with review fixes landed; **this page holds no record of W4a's commit, or of W4b, W4c or W5 being built**, so none is claimed. *Earlier (2026-11-13/14):* W0 `dfc9db48`, W1 `05d1dc74`, ADR acceptance `c3f504c9`, W2a `99f641e7`, W3a `0a30f012`, W2b `ea4b2a96`, W3b `ceacdaed`; push hold discharged 2026-11-14 (section 1). Open question for the coordinator: confirm W4a-W5 state and whether to archive | Branch `fix/owner-feedback-2026-11-07`; ADRs 0179-0181 Accepted | Only to confirm what shipped, [`M11-owner-feedback-2026-11-07.md`](milestones/M11-owner-feedback-2026-11-07.md) | coordinator's relay (M12 plan header) + STATUS records; the scribe ran nothing |
 | M12 Owner feedback of 2026-11-14 | **Built and pushed; gate owed (test database)** (2026-11-15): W0-W6f plus close-out (`348a157f..09bf9089`) pushed to `origin/main` `09bf9089` directly by the owner (no PR). Test audit done (4 cannot-fail fixed). `pnpm ci:local` failed for the shared test database, not M12 code. e2e unverified. Plan not archived | Branch `fix/owner-feedback-2026-11-14` (work now on main); ADRs 0182-0185 Accepted (0183 with Amendment A); e2e specs edited but never run green | Yes, [`M12-owner-feedback-2026-11-14.md`](milestones/M12-owner-feedback-2026-11-14.md) | coordinator's relay of the commit list; section 1, 2026-11-15 entry (the scribe ran nothing) |
 | M13 Staff "Presete" screen (S5, v4) | **Built and pushed 2026-11-28** (waves W0–W9 merged; branch tip in git). Test audit `docs/test-audits/m13-close-audit.md`; its cannot-fail rows fixed. Migrations 0031–0033 and their grants applied on preview and production 2026-11-28 (owner approved; grants verified by `has_*_privilege`, the `app_designs` privilege test not run). `DELETE` on `presets` granted to `app_designs` on preview and production 2026-11-28. Owner rulings 2026-11-28: ro/ru copy approved; consent residual kept as ruled (T-5, accepted risk); the unaudited M11/M12 range `d3cb086b..c48992e8` is an accepted gap. Next.js upgraded to 16.4.6; the visual pass is done. | Branch `claude/presets-admin-panel-54e212` (from `main` `c48992e8`). ADRs 0186 (presets) and 0187 (limits) **Accepted** 2026-11-15 by the owner, conditional on the security fixes; security re-check 2026-11-15: acceptance holds, F1–F10 applied. Numbering checked (no collision). W1a and W7a dispatchable. O-11 ruled (hard delete) | Yes, [`M13-staff-presets-screen.md`](milestones/M13-staff-presets-screen.md) | architect's plan (doc); nothing run but `cmp`/`shasum`/`diff`/`grep`/`git` |
+| M14 Translations management (Traduceri) | **In review, pending merge to main** (2026-11-30): W1–W6, C1 QA and C3 fixes committed; suites and overrides-on e2e ran (relayed); migrations `0034`/`0035` and grants on test, preview and production. Not done: A2-7 restore drill, 1440x900 visual pass. Test audit: done, findings fixed. Not archived | Branch `claude/m14-translations`, tip `d5030531`; ADR 0188 **Accepted** (*Final state* section) | Yes until merged, [`M14-translations-management.md`](milestones/M14-translations-management.md) | coordinator's C6 brief (relayed); the scribe ran nothing |
 | M9 Delivery preparation | Proposed stub | No plan, no waves; inherits 8R/8S and the launch gate | When started, [`M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) | doc-quoted H:616 |
 | Adversarial review remediation | Done (S1-S12 shipped, commits db9c4024..); only SEC-001 stays open, as a launch gate tracked in `docs/backlog/open.md` and M9 | Plan archived at `milestones/done/adversarial-review-remediation.md` | No | doc-quoted H:617, 625-642; shipped state verified in git/source by a read-only analyst (coordinator-relayed) |
 | dom-003 set-width split | Done (shipped in 30283571) | Nine-module `set-width.ts` split; plan archived at `milestones/done/dom-003-set-width-split.md` | No | doc-quoted H:617, 630; commit verified in git by a read-only analyst (coordinator-relayed) |
@@ -390,6 +418,11 @@ None left. M5, M6, M6B, M7B and M7C were open or UNCLEAR in the history; the own
 `archive/STATUS-history.md`.
 
 ## 3. What is open right now
+
+**M14** (section 1, 2026-11-30 entry). Next, in order: (1) the M14 test audit finishes and its report lands in
+`test-audits/` (a "cannot fail" finding keeps the milestone open); (2) the A2-7 restore drill and the 1440x900 visual
+pass, both not done; (3) merge to main, then archive the plan to `milestones/done/` and flip the phase row; (4) later,
+the F3 fix (a `SECURITY DEFINER` publish path or a separate role) and splitting the large React components.
 
 **M12** (section 1, 2026-11-15 entry; plan [`M12-...md`](milestones/M12-owner-feedback-2026-11-14.md)). **Update 2026-11-15
 (later) [coordinator-relayed from `git ls-remote`/`git log`; the scribe ran nothing]:** the owner pushed the work directly to

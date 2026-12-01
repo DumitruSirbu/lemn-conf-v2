@@ -28,7 +28,6 @@ import {
   STATIC_RENDER_ARGUMENT_PATHS,
 } from "./golden-output-fixtures";
 import { GOLDEN_OUTPUT_SHA256 } from "./golden-output-hashes";
-import { isRomanianCopyApproved } from "../support/approved-romanian-messages";
 import { catalogueLeaves } from "../support/catalogues";
 
 const GATE_O1_SEMANTIC_CORRECTION_KEYS = [
@@ -329,23 +328,8 @@ describe("golden-output fixture coverage", () => {
   });
 });
 
-/** The precondition both golden gates stand on: these fixtures render `ro.json`, so an unapproved
- *  wording edit moves hashes for a reason the manifest cannot distinguish from a resolution defect.
- *
- *  **Asserted rather than skipped on.** It used to be an early `return`, which made a red copy lock
- *  render both gates below green in the same run — one failure hiding whatever the other would have
- *  said. Fix the copy lock first, then rebaseline the hashes explicitly. */
-function expectApprovedRomanianCopy(): void {
-  expect(
-    isRomanianCopyApproved(correctedRomanian),
-    "Romanian copy is unapproved: settle it against the copy lock before reading these hashes",
-  ).toBe(true);
-}
-
 describe("corrected-source golden output", () => {
   it("matches the checked-in fixture-id to SHA-256 manifest", () => {
-    expectApprovedRomanianCopy();
-
     const actual = Object.fromEntries(
       GOLDEN_FIXTURES.map((fixture) => [
         fixture.id,
@@ -363,8 +347,6 @@ describe("corrected-source golden output", () => {
     // compared against itself, which would pass unconditionally. The count below is what stops that
     // skip from quietly emptying the check: if the last second renderer is ever deleted, this fails
     // instead of passing over nothing.
-    expectApprovedRomanianCopy();
-
     const divergentFixtures = GOLDEN_FIXTURES.flatMap((fixture) => {
       const renderLegacy = fixture.renderLegacy;
       if (renderLegacy === undefined) return [];

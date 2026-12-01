@@ -45,9 +45,7 @@ interface ReadChange {
 const MINTED_ID = /^[A-Za-z0-9]{21}$/;
 const CLASS_NAME = "Clasa de proba";
 const CLASS_DESCRIPTION = "Mecanisme simple";
-const RENAMED_CLASS = "Clasa redenumita";
 const ACCESSORY_NAME = "Suport de proba";
-const RENAMED_ACCESSORY = "Suport redenumit";
 const LEI_PER_RATE = ["10", "20", "30", "40", "50"] as const;
 const BANI_PER_LEU = 100;
 const ACCESSORY_LEI = "80";
@@ -130,8 +128,9 @@ export async function createAClass(run: CreationRun): Promise<string> {
   return tierId;
 }
 
-export async function createAndRenameAClass(run: CreationRun): Promise<void> {
-  const { page, context, press, shoot } = run;
+/** The class's own page shows its name as written and links to Traduceri, where its words are edited (M14 W6). */
+export async function createAndOpenAClass(run: CreationRun): Promise<void> {
+  const { page, press, shoot } = run;
   const words = wordsOf("ro");
   const tierId = await createAClass(run);
   const form = page.getByTestId("hardware-create");
@@ -141,32 +140,23 @@ export async function createAndRenameAClass(run: CreationRun): Promise<void> {
   );
   await expectHydrated(page, "hardware-edit");
   const edit = page.getByTestId("hardware-edit");
-  const nameField = edit.getByLabel(
-    words("priceDashboard.hardware.nameLabel"),
-    { exact: true },
-  );
-  await expect(nameField).toHaveValue(CLASS_NAME);
-  await shoot("hardware-created-page");
-  await nameField.fill(RENAMED_CLASS);
-  await press(
-    edit.getByRole("button", {
-      name: romanian("priceDashboard.hardware.renameAction"),
+  await expect(
+    edit.getByLabel(words("priceDashboard.hardware.nameLabel"), {
       exact: true,
     }),
-  );
-  await expect
-    .poll(async () => renamedTo(await draftChangesOf(context)), {
-      message: "the rename reached the draft",
-    })
-    .toBe(RENAMED_CLASS);
-  await page.reload();
-  await expectHydrated(page, "hardware-edit");
+    "the name is not a field: its words are edited in Traduceri",
+  ).toHaveCount(0);
+  await expect(edit).toContainText(CLASS_NAME);
   await expect(
-    page
-      .getByTestId("hardware-edit")
-      .getByLabel(words("priceDashboard.hardware.nameLabel"), { exact: true }),
-    "the new name survives a reload",
-  ).toHaveValue(RENAMED_CLASS);
+    edit.getByRole("link", {
+      name: romanian("priceDashboard.common.translateAction"),
+      exact: true,
+    }),
+  ).toHaveAttribute(
+    "href",
+    `/ro/staff/translations?search=${encodeURIComponent(`createdRow.${tierId}.name`)}`,
+  );
+  await shoot("hardware-created-page");
 
   await takeTheRowBackFromThePublishPage(run, "hardware-created", tierId);
 }
@@ -213,10 +203,10 @@ export async function createAnAccessory(run: CreationRun): Promise<string> {
   return accessoryId;
 }
 
-export async function createAndRenameAnAccessory(
+export async function createAndOpenAnAccessory(
   run: CreationRun,
 ): Promise<void> {
-  const { page, context, press, shoot } = run;
+  const { page, press, shoot } = run;
   const words = wordsOf("ro");
   const accessoryId = await createAnAccessory(run);
   const form = createPageOf(page);
@@ -226,33 +216,22 @@ export async function createAndRenameAnAccessory(
   );
   await expectHydrated(page, "accessory-edit");
   const edit = page.getByTestId("accessory-edit");
-  const nameField = edit.getByLabel(
-    words("priceDashboard.accessories.nameLabel"),
-    { exact: true },
-  );
-  await expect(nameField).toHaveValue(ACCESSORY_NAME);
-  await nameField.fill(RENAMED_ACCESSORY);
-  await press(
-    edit.getByRole("button", {
-      name: romanian("priceDashboard.accessories.renameAction"),
+  await expect(
+    edit.getByLabel(words("priceDashboard.accessories.nameLabel"), {
       exact: true,
     }),
-  );
-  await expect
-    .poll(async () => renamedTo(await draftChangesOf(context)), {
-      message: "the rename reached the draft",
-    })
-    .toBe(RENAMED_ACCESSORY);
-  await page.reload();
-  await expectHydrated(page, "accessory-edit");
+    "the name is not a field: its words are edited in Traduceri",
+  ).toHaveCount(0);
+  await expect(edit).toContainText(ACCESSORY_NAME);
   await expect(
-    page
-      .getByTestId("accessory-edit")
-      .getByLabel(words("priceDashboard.accessories.nameLabel"), {
-        exact: true,
-      }),
-    "the new name survives a reload",
-  ).toHaveValue(RENAMED_ACCESSORY);
+    edit.getByRole("link", {
+      name: romanian("priceDashboard.common.translateAction"),
+      exact: true,
+    }),
+  ).toHaveAttribute(
+    "href",
+    `/ro/staff/translations?search=${encodeURIComponent(`createdRow.${accessoryId}.name`)}`,
+  );
   await shoot("accessory-created-page");
 
   await takeTheRowBackFromThePublishPage(run, "accessory-created", accessoryId);
@@ -287,13 +266,6 @@ async function takeTheRowBackFromThePublishPage(
     })
     .toBe(0);
   await expect(revertButtons(page)).toHaveCount(0);
-}
-
-function renamedTo(changes: readonly ReadChange[]): unknown {
-  return changes.find(
-    ({ address }) =>
-      address.kind === "created-row-text" && address.field === "name",
-  )?.value;
 }
 
 const RATE_LEAF = {

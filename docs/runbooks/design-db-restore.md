@@ -422,6 +422,29 @@ relying on it. **The restore must run as the owner role, not `app_designs`** [se
 are UPDATE-only, and nothing has DELETE (`0029`). `price_book_draft` is deliberately not in the export. The export holds
 staff account ids (`published_by`, `changed_by`, `saved_by`), no names or e-mails.
 
+**M14 wave W2 (written 2026-11-30; nothing here was executed): the same export now carries two more tables**, so a database
+without `0034`, `0035` and their `SELECT` grants makes the **whole** export fail (`export-failed`, HTTP 503), the price-book
+tables included: apply the migrations and the grants (see `applying-a-table-migration-and-its-application-role-grant.md`)
+**before the code that contains W2 is deployed**, production included. It holds six tables, in this order: price-book versions, availability log, availability head, kitchen defaults, **`translation_draft`,
+`translation_versions`** (no sixth cron). The translation draft **is** exported, unlike `price_book_draft`: it holds the
+administrators' unpublished wording and who wrote it. Restore notes for the two tables, to be drilled with the rest:
+- **Run as the owner role**, as above: `published_at` is not in the application role's `INSERT` grant (`0034`) and the draft
+  is `UPDATE`-only (`0035`).
+- **Versions keep their sequence numbers.** Restore every `translation_versions` row with its own `id`, `sequence_number`,
+  `published_at` and `published_by_account_id`; the newest sequence number is the live version, so a restore that skips or
+  renumbers one changes what customers read. The seeded version 1 (`translationVersion001`) is already there: restore with
+  `on conflict do nothing`.
+- **The draft is updated, never inserted**: `update translation_draft set revision = …, changes = …, base_sequence_number =
+  …, updated_at = …, updated_by_account_id = …` on the seeded singleton row.
+- **The draft is read before the versions** in the file (a publish moves both in one transaction), so an export taken across
+  a publish holds the draft with the changes **and** the version that took them: after a restore those changes show as
+  pending again, and publishing them is a no-op. It never holds the emptied draft without the version.
+- **The same job runs the audit cross-check** (security note S5) and reports it apart from the export, as
+  `translationAuditCode` in the cron's answer: `TRANSLATION_AUDIT_MISMATCH` (a version after the first has no
+  `translation-published` audit row with its own sequence number and an equal change count; version 1 is exempt) or
+  `TRANSLATION_AUDIT_CHECK_FAILED` (the check could not run). It never changes the export's status or HTTP answer. Its
+  answer never enters the file, and the audit rows are not part of this export.
+
 ## Restoring the `presets` table
 
 **Wave M8C P2, written 2026-10-18. Nothing here has been executed**: the export has not been deployed or run, and the

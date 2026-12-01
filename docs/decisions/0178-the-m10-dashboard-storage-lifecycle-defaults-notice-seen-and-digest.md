@@ -638,3 +638,12 @@ lines, in SQL, to `{placementId, amountMinor}` for lines of kind `cabinet` only,
 copy's cabinet list shows the amounts stored at sending, never priced again (ADR 0154;
 [ADR 0185](0185-the-staff-kitchen-page-leads-with-a-read-only-link-lists-every-cabinet-in-an-accordion-and-says-when-the-price-now-differs-from-the-price-sent.md)
 decision 4 and its security read S5). `priced` stays classed non-personal (`0008`'s header); ADR 0153 d1 holds.
+
+## Dated pointer — 2026-11-30: A-21 is completed differently by ADR 0188 (R6; Proposed); see its sweep table
+
+Appended; nothing above is changed. A-21 says the dashboard authors Romanian only and a created row renders its
+Romanian in both locales until the deferred translation feature supplies Russian. [ADR 0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+(Proposed; it takes effect on acceptance) completes it, and by the owner's ruling O-4 (2026-11-29, relayed) differently
+from its first draft: the name and description of a Catalog-created row, **in both languages, Romanian included**, are
+edited in Traduceri; Catalog keeps the row's data and its text fields become read-only with a link there. Creating a
+row still asks for the Romanian name, which becomes the row's base text.

@@ -74,6 +74,11 @@ async function freshJudges() {
     "staff-preset-delete-by-account": () => Promise.resolve(undefined),
     "staff-preset-delete-by-account-day": () => Promise.resolve(undefined),
     "staff-preset-from-kitchen-by-account": () => Promise.resolve(undefined),
+    "staff-translations-read-by-account": () => Promise.resolve(undefined),
+    "staff-translation-draft-by-account": () => Promise.resolve(undefined),
+    "staff-translation-publish-by-account": () => Promise.resolve(undefined),
+    "staff-translation-restore-by-account": () => Promise.resolve(undefined),
+    "staff-translation-preview-by-account": () => Promise.resolve(undefined),
   };
   return askers;
 }

@@ -317,7 +317,7 @@ describe("rounded lines and a rounded total, and what the copy says about them",
   });
 });
 
-// The wording is pinned by the copy lock (`tests/support/approved-romanian-messages.ts`); only properties are
+// The wording is `ro.json`'s, read by key (ADR 0188 D9 retired the copy lock); only properties are
 // asserted here: the codepoints, the closing period and the ruled noun.
 describe("the flagged-total sentence accepted at Gate O1", () => {
   it("carries comma-below diacritics, not the cedillas that render identically", () => {
@@ -505,6 +505,9 @@ describe("only these modules may go near a price, and only one of them may round
       // Reads the stored cabinet lines' `amountMinor` off the answer entry by entry, keeping safe integers as they came; it
       // rounds nothing.
       "staff/staff-kitchens-wire-reading.ts",
+      // A created accessory's priced line names the messages its published words are in (M14 W6): it copies the lines of
+      // the design the one pricing query priced and adds a key to some of them; it derives and rounds nothing.
+      "translations/created-row-keys.ts",
     ]);
   });
 

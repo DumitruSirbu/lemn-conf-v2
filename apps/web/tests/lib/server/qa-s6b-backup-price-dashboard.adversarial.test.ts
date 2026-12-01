@@ -5,6 +5,8 @@ import type {
   KitchenDefaultsBackupRow,
   PriceBookVersionBackupRow,
   PriceBookVersionPageQuery,
+  TranslationDraftBackupRow,
+  TranslationVersionBackupRow,
 } from "@lemnaria/persistence";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +69,15 @@ const DEFAULTS: KitchenDefaultsBackupRow = {
   saved_by_account_id: null,
 };
 
+/** The translation tables are empty here but for their one singleton row: M10's walk is what these tests attack. */
+const TRANSLATION_DRAFT: TranslationDraftBackupRow = {
+  revision: "0",
+  changes: {},
+  base_sequence_number: null,
+  updated_at: "2026-11-02T00:00:00.000Z",
+  updated_by_account_id: null,
+};
+
 interface ScriptedSource {
   versions?: PriceBookVersionBackupRow[];
   changes?: AvailabilityChangeBackupRow[];
@@ -125,6 +136,18 @@ class RecordingRowSource implements PriceDashboardRowSource {
   fetchKitchenDefaults(): Promise<KitchenDefaultsBackupRow> {
     this.enter("defaults");
     return Promise.resolve(DEFAULTS);
+  }
+
+  fetchTranslationDraft(): Promise<TranslationDraftBackupRow> {
+    return Promise.resolve(TRANSLATION_DRAFT);
+  }
+
+  fetchTranslationVersionPage(): Promise<TranslationVersionBackupRow[]> {
+    return Promise.resolve([]);
+  }
+
+  findUnauditedTranslationVersions(): Promise<string[]> {
+    return Promise.resolve([]);
   }
 
   private page<Row>(
@@ -387,8 +410,9 @@ describe("page-size boundaries", () => {
             ),
             "catalogue_availability_head",
             "kitchen_defaults",
+            "translation_draft",
           ]);
-          expect(result.rowCount).toBe(versionCount + changeCount + 2);
+          expect(result.rowCount).toBe(versionCount + changeCount + 3);
           expect(result.rowCount).toBe(records.length);
         },
       ),
@@ -453,7 +477,7 @@ describe("page-size boundaries", () => {
     });
 
     expect(rowSource.versionQueries).toHaveLength(1);
-    expect(result).toMatchObject({ status: "ok", rowCount: 1 + 2 });
+    expect(result).toMatchObject({ status: "ok", rowCount: 1 + 3 });
   });
 });
 
@@ -855,9 +879,9 @@ describe("one record per line", () => {
     const body = lastUploadBody(blobClient);
     const lines = body.split("\n");
     expect(lines.at(-1)).toBe("");
-    expect(lines.slice(0, -1)).toHaveLength(3 + 1 + 2);
+    expect(lines.slice(0, -1)).toHaveLength(3 + 1 + 3);
     expect(body).not.toContain("\r");
-    expect(result.rowCount).toBe(6);
+    expect(result.rowCount).toBe(7);
     const records = parseNdjson(body);
     for (const [index, record] of records.slice(0, 3).entries()) {
       expect(record.row).toEqual(versions[index]);
@@ -886,7 +910,7 @@ describe("one record per line", () => {
         .slice(0, 2)
         .map((line) => (JSON.parse(line) as ParsedRecord).row.book),
     ).toEqual([{ bigText }, { bigText }]);
-    expect(result.rowCount).toBe(4);
+    expect(result.rowCount).toBe(5);
   }, 60_000);
 });
 

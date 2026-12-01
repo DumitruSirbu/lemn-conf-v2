@@ -7,6 +7,7 @@ import type {
   AvailabilityChangeBackupRow,
   PriceBookVersionBackupRow,
   PriceDashboardRowSource,
+  TranslationVersionBackupRow,
 } from "@lemnaria/persistence";
 import { del, list, put } from "@vercel/blob";
 
@@ -25,14 +26,25 @@ import type {
  * not touched. `backup-presets.ts` says the exports are to be consolidated into one engine when a third is added; this
  * is that third, and the consolidation is owed to a wave that may edit both.
  *
- * One file holds four tables, one tagged record per line (`{"table":…,"row":{…}}`), in this order:
- * `price_book_versions`, `catalogue_availability_changes`, `catalogue_availability_head`, `kitchen_defaults`.
+ * One file holds six tables, one tagged record per line (`{"table":…,"row":{…}}`), in this order:
+ * `price_book_versions`, `catalogue_availability_changes`, `catalogue_availability_head`, `kitchen_defaults`,
+ * `translation_draft`, `translation_versions` (the translations' draft and every published version; no sixth cron).
  *
  * **The head is read after the log walk, never before.** A publish moves the head and appends log rows between two reads
  * of this export. Read first, the head could sit below the largest revision the log then carries, and a restore would
  * bring back a head the next write collides with on the log's primary key. Read after, the head is at or above every
  * logged revision, and a head ahead of the log is a state the database already allows (a publish that creates nothing
  * moves the head with no log row). `kitchen_defaults` follows for the same reason: nothing it holds depends on the log.
+ *
+ * **The translation draft is read before the translation versions.** A translation publish inserts a version and empties
+ * the draft in one transaction. Read in that order, an export taken across a publish holds the draft **with** the changes
+ * and the version that took them (a restore then shows the changes pending again, which a publish makes a no-op); read the
+ * other way it could hold the emptied draft without the version, and the changes would be lost.
+ *
+ * **The translation cross-check** runs in the same job and reports apart from the export: the
+ * result carries `translationAuditCode` when a version after the first has no `translation-published` audit row with its
+ * own sequence number and an equal change count, or when the check itself could not run. It never changes `status`, so the
+ * route's HTTP answer is the export's.
  *
  * The trailing slash on the prefix is load-bearing: `list({ prefix })` is a string-prefix match, and
  * `backups/price-dashboard/` can never match a `backups/designs/` or `backups/presets/` object, so this rotation can
@@ -80,6 +92,20 @@ export type {
   PriceDashboardRowSource,
 };
 
+/** A version after the first has no audit row that accounts for it: the stored texts did not go live by a publish. */
+export const TRANSLATION_AUDIT_MISMATCH = "TRANSLATION_AUDIT_MISMATCH";
+/** The cross-check could not run. Not a clean bill: the next run may. */
+export const TRANSLATION_AUDIT_CHECK_FAILED = "TRANSLATION_AUDIT_CHECK_FAILED";
+
+export type TranslationAuditCode =
+  | typeof TRANSLATION_AUDIT_MISMATCH
+  | typeof TRANSLATION_AUDIT_CHECK_FAILED;
+
+/** The export's answer, and the cross-check's beside it, present only when the check found something. */
+export interface PriceDashboardBackupResult extends BackupResult {
+  translationAuditCode?: TranslationAuditCode;
+}
+
 export interface BackupPriceDashboardDeps {
   rowSource: PriceDashboardRowSource;
   blobClient: BackupBlobClient;
@@ -91,7 +117,7 @@ interface TaggedRecord {
   readonly row: unknown;
 }
 
-/** The upload resolved while the walk had not read all four tables: a short file named as a whole one would lose
+/** The upload resolved while the walk had not read all six tables: a short file named as a whole one would lose
  *  history silently on restore. */
 class IncompletePriceDashboardBackupWalkError extends Error {
   constructor(recordsWritten: number) {
@@ -102,20 +128,23 @@ class IncompletePriceDashboardBackupWalkError extends Error {
   }
 }
 
-/** Exports the four tables to a timestamped ndjson file in Blob, then rotates out old exports. Rotation runs only after
+/** Exports the six tables to a timestamped ndjson file in Blob, then rotates out old exports. Rotation runs only after
  *  a successful export, so a failed backup never leaves fewer recovery points. Never throws: problems are returned and
- *  logged. `rowCount` is the number of records in the file, across the four tables. */
+ *  logged. `rowCount` is the number of records in the file, across the six tables. The translation cross-check runs
+ *  either way and is reported apart (`translationAuditCode`). */
 export async function backupPriceDashboard(
   deps: BackupPriceDashboardDeps,
-): Promise<BackupResult> {
+): Promise<PriceDashboardBackupResult> {
   const now = deps.now ?? new Date();
 
+  const auditCode = await tryCrossCheckTranslations(deps.rowSource);
   const exportOutcome = await tryExport(deps.rowSource, deps.blobClient, now);
   if (!exportOutcome.ok) {
     return {
       status: "export-failed",
       deletedPathnames: [],
       errorCode: exportOutcome.errorCode,
+      ...translationAuditPart(auditCode),
     };
   }
 
@@ -128,7 +157,32 @@ export async function backupPriceDashboard(
     ...(rotationOutcome.errorCode
       ? { errorCode: rotationOutcome.errorCode }
       : {}),
+    ...translationAuditPart(auditCode),
   };
+}
+
+function translationAuditPart(code: TranslationAuditCode | undefined): {
+  translationAuditCode?: TranslationAuditCode;
+} {
+  return code === undefined ? {} : { translationAuditCode: code };
+}
+
+/**
+ * Whether every translation version after the first has the audit row a publish writes (version 1, seeded by the
+ * migration, is exempt in the query). A mismatch is logged as its code and a count, never a text.
+ */
+async function tryCrossCheckTranslations(
+  rowSource: PriceDashboardRowSource,
+): Promise<TranslationAuditCode | undefined> {
+  try {
+    const unaudited = await rowSource.findUnauditedTranslationVersions();
+    if (unaudited.length === 0) return undefined;
+    logTranslationMismatch(unaudited.length);
+    return TRANSLATION_AUDIT_MISMATCH;
+  } catch (error) {
+    logFailure("translation-audit", error);
+    return TRANSLATION_AUDIT_CHECK_FAILED;
+  }
 }
 
 type ExportOutcome =
@@ -225,7 +279,7 @@ function streamRecordsAsNdjson(
   };
 }
 
-/** Every record of the four tables, one bounded chunk at a time, in the order the module comment fixes. */
+/** Every record of the six tables, one bounded chunk at a time, in the order the module comment fixes. */
 async function* walkTables(
   rowSource: PriceDashboardRowSource,
 ): AsyncGenerator<TaggedRecord[], void, undefined> {
@@ -258,6 +312,23 @@ async function* walkTables(
   yield [
     { table: "kitchen_defaults", row: await rowSource.fetchKitchenDefaults() },
   ];
+  yield [
+    {
+      table: "translation_draft",
+      row: await rowSource.fetchTranslationDraft(),
+    },
+  ];
+  yield* walkKeyset<TranslationVersionBackupRow>(
+    "translation_versions",
+    VERSION_BACKUP_PAGE_SIZE,
+    (rows) => rows.at(-1)?.sequence_number,
+    (after, pageSize) =>
+      rowSource.fetchTranslationVersionPage(
+        after === undefined
+          ? { pageSize }
+          : { afterSequenceNumber: after, pageSize },
+      ),
+  );
 }
 
 /** A keyset walk resuming from the last key of the previous page; a page shorter than `pageSize` is the end. */
@@ -339,8 +410,19 @@ function clampErrorName(cause: unknown): string {
   return ERROR_NAME_PATTERN.test(name) ? name : UNKNOWN_ERROR_NAME;
 }
 
+function logTranslationMismatch(mismatchedVersions: number): void {
+  console.error(
+    JSON.stringify({
+      operation: LOG_OPERATION,
+      stage: "translation-audit",
+      code: TRANSLATION_AUDIT_MISMATCH,
+      mismatchedVersions,
+    }),
+  );
+}
+
 function logFailure(
-  stage: "export" | "rotation" | "cleanup",
+  stage: "export" | "rotation" | "cleanup" | "translation-audit",
   cause: unknown,
 ): void {
   console.error(
@@ -355,7 +437,7 @@ function logFailure(
 /** Wires the production dependencies and runs a backup. The route handler calls only this. */
 export async function runPriceDashboardBackup(
   now?: Date,
-): Promise<BackupResult> {
+): Promise<PriceDashboardBackupResult> {
   return backupPriceDashboard({
     rowSource: createNeonPriceDashboardRowSource(),
     blobClient: createVercelBlobClient(),

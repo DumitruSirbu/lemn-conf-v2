@@ -7,6 +7,7 @@ import { createCustomerMailSender } from "@/lib/server/mail/create-customer-mail
 import type { CustomerMailSender } from "@/lib/server/mail/customer-mail";
 import {
   accountMailKey,
+  accountMailLocaleOf,
   buildAccountMail,
   type AccountMailRequest,
 } from "@/lib/server/mail/account-mail-messages";
@@ -15,6 +16,7 @@ import {
   type PublicOrigin,
 } from "@/lib/server/public-origin";
 import { sha256Hex } from "@/lib/server/sha256-hex";
+import { loadEffectiveMessages } from "@/lib/server/translations/effective-messages";
 
 // Account mail leaves after the response (ADR 0172 decision 5), so whether a mail was sent is not visible in the
 // response time. The sender comes from `createCustomerMailSender` alone and the link's origin from `readPublicOrigin`
@@ -98,7 +100,12 @@ async function sendAccountMail(
 ): Promise<void> {
   try {
     const request = requestOf(order, origin);
-    const content = buildAccountMail(request);
+    // The words are loaded here, where I/O belongs: a store that cannot answer gives the files' words (never a failed
+    // mail), and `buildAccountMail` stays pure.
+    const messages = await loadEffectiveMessages(
+      accountMailLocaleOf(order.locale),
+    );
+    const content = buildAccountMail(request, messages);
     const key = accountMailKey(order.kind, tokenHashOf(order));
     const outcome = await sender.send({
       key,

@@ -462,6 +462,7 @@ export {
 } from "./staff/staff-audit-action.js";
 // The price dashboard's audit actions, a list of their own beside `STAFF_AUDIT_ACTIONS` (M10 X0).
 export {
+  AUDIT_DETAIL_ID_SHAPE,
   BULK_CHANGE_SCOPES,
   BULK_GROUP_CHANGE_KIND,
   CATALOGUE_ACTIVATION_AUDIT_ACTION,
@@ -476,6 +477,8 @@ export {
   PRICE_CATALOGUE_SECTIONS,
   PRICE_GROUP_CODES,
   readDashboardAuditEntry,
+  TRANSLATION_AUDIT_LOCALES,
+  TRANSLATION_DRAFT_CHANGE_KINDS,
   type BulkChangeScope,
   type CatalogueActivationAuditInput,
   type CatalogueItemActivationChangedDetail,
@@ -497,6 +500,11 @@ export {
   type PriceGroupCode,
   type PricePublishedDetail,
   type PriceRestoredToDraftDetail,
+  type TranslationAuditLocale,
+  type TranslationDraftChangedDetail,
+  type TranslationDraftChangeKind,
+  type TranslationPublishedDetail,
+  type TranslationRestoredToDraftDetail,
 } from "./staff/dashboard-audit-action.js";
 // What an administrator did to a preset: its own list, spread into `STAFF_AUDIT_ACTIONS`.
 export {

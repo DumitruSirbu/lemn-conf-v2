@@ -23,6 +23,7 @@ import { parseNotice, tagSequenceOf } from "./notice-html-dom-support";
 // subject, its plain-text lines, its markup and its links (ADR 0178 A-13 F6; plan K4-c).
 
 const ORIGIN = "https://lemnaria.example" as PublicOrigin;
+const DIGEST_COPY = await staffChangeDigestCopy();
 const NOW_MS = Date.parse("2026-10-20T05:00:00.000Z");
 const SENT_MS = Date.parse("2026-10-18T09:00:00.000Z");
 const UPDATED_MS = Date.parse("2026-10-19T12:00:00.000Z");
@@ -45,7 +46,7 @@ function compose(
     origin,
     dayKey: "2026-10-20",
     nowMs: NOW_MS,
-    copy: staffChangeDigestCopy(),
+    copy: DIGEST_COPY,
   });
 }
 
@@ -246,7 +247,7 @@ describe("a value with nothing left to show", () => {
       withAccount({ kitchenName: "\n\t\r\u2028", customerName: "Ana" }),
     ]);
 
-    expect(message.text).toContain(staffChangeDigestCopy().unnamedKitchen);
+    expect(message.text).toContain(DIGEST_COPY.unnamedKitchen);
   });
 
   // Defect: `typedValue` (staff-change-digest.ts) tests for emptiness BEFORE `isolated` strips the bidi controls, so a
@@ -259,7 +260,7 @@ describe("a value with nothing left to show", () => {
     expect(message.text).not.toContain(
       `${FIRST_STRONG_ISOLATE}${POP_DIRECTIONAL_ISOLATE}`,
     );
-    expect(message.text).toContain(staffChangeDigestCopy().unnamedKitchen);
+    expect(message.text).toContain(DIGEST_COPY.unnamedKitchen);
   });
 
   it("does not show an account name made only of bidi controls as an empty fence", () => {
@@ -282,7 +283,7 @@ describe("a value with nothing left to show", () => {
     expect(message.text).toContain(
       `${FIRST_STRONG_ISOLATE}\u200B\u200B${POP_DIRECTIONAL_ISOLATE}`,
     );
-    expect(message.text).not.toContain(staffChangeDigestCopy().unnamedKitchen);
+    expect(message.text).not.toContain(DIGEST_COPY.unnamedKitchen);
   });
 });
 

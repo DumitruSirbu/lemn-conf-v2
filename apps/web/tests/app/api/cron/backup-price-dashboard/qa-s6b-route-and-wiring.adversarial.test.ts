@@ -65,6 +65,15 @@ function workingRowSource() {
       saved_at: "2026-11-01T00:00:00.000Z",
       saved_by_account_id: null,
     }),
+    fetchTranslationVersionPage: vi.fn().mockResolvedValue([]),
+    fetchTranslationDraft: vi.fn().mockResolvedValue({
+      revision: "0",
+      changes: {},
+      base_sequence_number: null,
+      updated_at: "2026-11-01T00:00:00.000Z",
+      updated_by_account_id: null,
+    }),
+    findUnauditedTranslationVersions: vi.fn().mockResolvedValue([]),
   };
 }
 
@@ -261,7 +270,7 @@ describe("authorized run through the production wiring", () => {
     expect(JSON.parse(text)).toMatchObject({
       status: "rotation-failed",
       errorCode: "BACKUP_ROTATION_FAILED",
-      rowCount: 2,
+      rowCount: 3,
     });
     for (const sentinel of SENTINELS) {
       expect(`${text}${JSON.stringify(consoleError.mock.calls)}`).not.toContain(
@@ -270,10 +279,10 @@ describe("authorized run through the production wiring", () => {
     }
   });
 
-  it("counts the two singleton records as the rowCount of an empty database", async () => {
+  it("counts the three singleton records as the rowCount of an empty database", async () => {
     const response = await routeModule.GET(authorized());
 
-    expect(await response.json()).toMatchObject({ status: "ok", rowCount: 2 });
+    expect(await response.json()).toMatchObject({ status: "ok", rowCount: 3 });
   });
 });
 

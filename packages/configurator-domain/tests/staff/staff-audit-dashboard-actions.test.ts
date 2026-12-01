@@ -34,6 +34,13 @@ const VALID_DETAILS: Readonly<Record<DashboardAuditAction, object>> = {
   "kitchen-defaults-saved": { changedFields: ["finish"] },
   "kitchen-seen": {},
   "price-catalogue-viewed": { section: "publish" },
+  "translation-draft-changed": {
+    locale: "ru",
+    kind: "keep",
+    key: "room.title",
+  },
+  "translation-published": { sequenceNumber: 14, changeCount: 7 },
+  "translation-restored-to-draft": { fromSequenceNumber: 3 },
 };
 
 describe("the dashboard actions in the staff audit list", () => {

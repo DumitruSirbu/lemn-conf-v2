@@ -42,7 +42,6 @@ import {
 
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
-import { APPROVED_ROMANIAN_MESSAGES } from "../support/approved-romanian-messages";
 import { createFakeProbeFactory } from "../support/fake-body-probe";
 
 const OCCURRED_AT = "2026-09-14T09:00:00.000Z";
@@ -60,8 +59,8 @@ const RUN_END_FILL_BODY = "base-cabinet";
  *  unless stated"*). */
 const PLAN_CEILINGS_MM = [2200, 2600, 3900] as const;
 
-/** The owner's Russian wording, 2026-09-21 (7D5b SW ruling). The Romanian is the copy lock's to
- *  spell (`approved-romanian-messages.ts`); the Russian has no lock, so it is spelled here. */
+/** The owner's Russian wording, 2026-09-21 (7D5b SW ruling). The Romanian is read from `ro.json` by key; the
+ *  Russian is spelled here. */
 const OWNER_RUSSIAN_LABEL = "Ниша для посудомоечной машины";
 
 function roomOf(
@@ -375,7 +374,7 @@ describe("the dropped-roles sentence never names the dishwasher (task 3, W4)", (
 
 describe("the dishwasher's copy (task 4)", () => {
   /** Romanian's comma-below s and t, and the cedilla look-alikes a keyboard or a converter produces
-   *  instead — as codepoints, because the wording itself is the lock's to spell. */
+   *  instead — as codepoints, because the wording itself is the catalogue's to spell. */
   const COMMA_BELOW_S = 0x0219;
   const CEDILLA_LOOKALIKES = [0x015e, 0x015f, 0x0162, 0x0163];
 
@@ -383,10 +382,9 @@ describe("the dishwasher's copy (task 4)", () => {
     return Array.from(text, (character) => character.codePointAt(0) ?? 0);
   }
 
-  it("is the locked Romanian, with the comma-below s and never the cedilla", () => {
+  it("is Romanian with the comma-below s and never the cedilla", () => {
     const leaf = roMessages.room.compose.dishwasher;
 
-    expect(leaf).toBe(APPROVED_ROMANIAN_MESSAGES.room.compose.dishwasher);
     expect(codepointsOf(leaf)).toContain(COMMA_BELOW_S);
     expect(
       codepointsOf(leaf).filter((codepoint) =>

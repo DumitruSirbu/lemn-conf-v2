@@ -62,6 +62,19 @@ export function dashboardDetailParts(
       );
     case "price-catalogue-viewed":
       return [copy.section(entry.detail.section)];
+    case "translation-draft-changed":
+      return [
+        copy.translationKind(entry.detail.kind),
+        copy.translationLocale(entry.detail.locale),
+        isolated(entry.detail.key),
+      ];
+    case "translation-published":
+      return [
+        copy.version(entry.detail.sequenceNumber),
+        copy.changes(entry.detail.changeCount),
+      ];
+    case "translation-restored-to-draft":
+      return [copy.fromVersion(entry.detail.fromSequenceNumber)];
     case "kitchen-seen":
       return [];
   }

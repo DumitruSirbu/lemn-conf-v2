@@ -70,6 +70,7 @@ const SEEDED_WORLD_PENDING_PRICES = 0;
 /** The administrator's whole menu in the order the plan gives it (A3-1: Presete after Setări implicite). */
 const WHOLE_MENU: readonly StaffAreaPage[] = [
   "kitchens",
+  "translations",
   "audit",
   "cabinets",
   "hardware",

@@ -13,6 +13,9 @@ import { readLimitReachedPageResponse } from "@/lib/server/rate-limit/rate-limit
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
 
+// **These two leaves stay the files' text, on purpose: a published translation never reaches them** (ADR 0188; the owner's ruling: the 429 page shows file text until the next `translations:pull`). The page is the
+// request interceptor's answer to a request the limiter refused, so it takes no read of the translation store and does
+// not wait on one. This module therefore never imports the loader, and a test holds it to that.
 const WORDS_OF_LOCALE: Readonly<
   Record<AppLocale, { sentence: string; retryLabel: string }>
 > = {

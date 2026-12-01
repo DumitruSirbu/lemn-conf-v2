@@ -1,8 +1,6 @@
 // M7C wave C1 slice S3 adversarial QA (docs/WORKFLOW.md step 3): what both viewports' specs share.
-// The Romanian is the copy lock's (`tests/support/approved-romanian-messages.ts`), the corpus the
-// lint rule allows it in, and the Russian is written out here: neither is read from the message file
-// the page renders, so the page and the expectation are not fed by one source
-// (`engineering-conventions.md`, *Both sides fed by the same source*).
+// The Romanian is read from `ro.json` by key (ADR 0188 D9: tests read the files, and the copy lock is retired), and the
+// Russian is written out here, since the Russian has no keyed reader in this support module.
 import {
   expect,
   type Locator,
@@ -10,20 +8,20 @@ import {
   type Request,
 } from "@playwright/test";
 
-import { APPROVED_ROMANIAN_MESSAGES } from "../../support/approved-romanian-messages";
+import { roMessages } from "../../support/romanian-content.e2e";
 
 import type { Locale } from "./seeded-design";
 
-/** The confirmation's wording as the owner approved it on 2026-10-20 (plan M8B Lot 2 section 14, U15c), byte for byte.
+/** The confirmation's wording the owner approved on 2026-10-20 (plan M8B Lot 2 section 14, U15c): Romanian read from `ro.json` by key, Russian written out.
  *  These specs run signed out, so `body` is the visitor's. */
 export const APPROVED_COPY: Readonly<
   Record<Locale, { title: string; body: string; confirm: string; stay: string }>
 > = {
   ro: {
-    title: APPROVED_ROMANIAN_MESSAGES.configure.backConfirm.title,
-    body: APPROVED_ROMANIAN_MESSAGES.configure.backConfirm.bodyVisitor,
-    confirm: APPROVED_ROMANIAN_MESSAGES.configure.backConfirm.confirm,
-    stay: APPROVED_ROMANIAN_MESSAGES.configure.backConfirm.stay,
+    title: roMessages.configure.backConfirm.title,
+    body: roMessages.configure.backConfirm.bodyVisitor,
+    confirm: roMessages.configure.backConfirm.confirm,
+    stay: roMessages.configure.backConfirm.stay,
   },
   ru: {
     title: "Вернуться к предыдущему шагу?",

@@ -1,11 +1,6 @@
 import "server-only";
 
-import { createTranslator } from "next-intl";
-
 import { listAccessoryIds } from "@lemnaria/configurator-domain";
-
-import type { ContentTranslator } from "@/i18n/content";
-import roMessages from "@/messages/ro.json";
 
 import { deriveAccessories, type AccessoryPageInput } from "./accessory-model";
 import { cabinetNamesOf } from "./cabinet-names";
@@ -16,6 +11,7 @@ import {
   type ItemPageSource,
   type ItemRead,
 } from "./item-page-read";
+import { readRomanianTranslator } from "./romanian-cabinet-names";
 
 // The accessory screens' facts: the read itself is `item-page-read.ts`, shared with the hardware and the materials. The
 // cabinet types are named in Romanian, as the cabinet list names them in both languages until the official translation.
@@ -31,11 +27,6 @@ const ACCESSORY_PAGE: ItemPageSource = {
     (await import("./accessory-sample")).SAMPLE_ACCESSORY_USAGE,
 };
 
-const romanian = createTranslator({
-  locale: "ro",
-  messages: roMessages,
-}) as ContentTranslator;
-
 export async function readAccessories(): Promise<AccessoryRead> {
   const read = await readItemPage(ACCESSORY_PAGE);
   if (read.kind === "unavailable") return read;
@@ -44,7 +35,10 @@ export async function readAccessories(): Promise<AccessoryRead> {
     kind: "ready",
     page: {
       ...page,
-      cabinetNames: cabinetNamesOf(page.state.active.book, romanian),
+      cabinetNames: cabinetNamesOf(
+        page.state.active.book,
+        await readRomanianTranslator(),
+      ),
     },
   };
 }

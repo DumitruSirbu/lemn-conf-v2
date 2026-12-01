@@ -59,6 +59,7 @@ const CAPABILITY_ASKED_BY_PAGE = {
   kitchens: "design.read.any",
   audit: "audit.read",
   presets: "preset.manage",
+  translations: "translation.edit",
 } as const;
 const PAGES = Object.keys(CAPABILITY_ASKED_BY_PAGE) as StaffPage[];
 
@@ -269,6 +270,7 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
         email: STAFF_ADDRESS,
         navigation: [
           "kitchens",
+          "translations",
           "audit",
           "cabinets",
           "hardware",
@@ -294,6 +296,29 @@ describe("readStaffPage shows the staff frame to staff and to no one else", () =
         navigation: ["kitchens"],
       },
     });
+  });
+
+  it("answers an operator on the translations page with the 403 inside the frame, and opens it to an administrator (A5-6)", async () => {
+    become(callerNamed("a verified operator"));
+    const operator = await readStaffPage({
+      locale: "ro",
+      page: "translations",
+    });
+    become(callerNamed("a verified administrator"));
+    const administrator = await readStaffPage({
+      locale: "ro",
+      page: "translations",
+    });
+
+    expect(operator).toEqual({
+      kind: "staff-forbidden",
+      shell: {
+        role: "operator",
+        email: STAFF_ADDRESS,
+        navigation: ["kitchens"],
+      },
+    });
+    expect(administrator.kind).toBe("signed-in");
   });
 
   it("opens the presets page to a verified administrator", async () => {

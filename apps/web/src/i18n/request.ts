@@ -3,26 +3,13 @@ import { getRequestConfig, type RequestConfig } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { locale as getRootLocale } from "next/root-params";
 
-import type roMessages from "../messages/ro.json";
+import { loadEffectiveMessagesForRequest } from "@/lib/server/translations/effective-messages";
 
 import {
   isPseudoLocaleEnabled,
   pseudoLocalizeCatalogue,
 } from "./pseudo-locale";
-import { routing, type AppLocale } from "./routing";
-
-type AppMessages = typeof roMessages;
-
-const messageLoaders = {
-  ro: () =>
-    import("../messages/ro.json").then(({ default: messages }) => messages),
-  // AppConfig intentionally derives ICU argument types from the Romanian source literals. Other
-  // locales have different literal values, while the structural parity gate protects their shape.
-  ru: () =>
-    import("../messages/ru.json").then(
-      ({ default: messages }) => messages as AppMessages,
-    ),
-} satisfies Record<AppLocale, () => Promise<AppMessages>>;
+import { routing } from "./routing";
 
 export async function createI18nRequestConfig(
   explicitLocale: string | undefined,
@@ -32,13 +19,15 @@ export async function createI18nRequestConfig(
   const locale = explicitLocale ?? (await getRootLocale());
   if (!hasLocale(routing.locales, locale)) notFound();
 
-  const messages = await messageLoaders[locale]();
+  // The published texts over the deploy's files, or the files alone when the overlay cannot be had: a translation
+  // failure never changes what a page's status is (`effective-messages.ts`).
+  const messages = await loadEffectiveMessagesForRequest(locale);
   return {
     locale,
     // The length-stress catalogue is a transform over a real locale rather than a locale of its own,
     // so it changes what `/ro` and `/ru` say and nothing about where they are (`pseudo-locale.ts`).
-    // `isPseudoLocaleEnabled` is `false` in production with no opt-in, so this branch cannot be
-    // reached by a customer.
+    // It runs after the merge, so it stresses what a customer would read. `isPseudoLocaleEnabled` is
+    // `false` in production with no opt-in, so this branch cannot be reached by a customer.
     messages: isPseudoLocaleEnabled(process.env)
       ? pseudoLocalizeCatalogue(messages)
       : messages,

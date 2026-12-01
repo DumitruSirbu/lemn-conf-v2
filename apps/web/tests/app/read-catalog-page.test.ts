@@ -262,6 +262,7 @@ describe("what each kind of account is shown", () => {
         email: STAFF_ADDRESS,
         navigation: [
           "kitchens",
+          "translations",
           "audit",
           "cabinets",
           "hardware",

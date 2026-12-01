@@ -1,0 +1,495 @@
+import "server-only";
+
+import { NextResponse, type NextRequest } from "next/server";
+
+import { TranslationStoreError } from "@lemnaria/persistence";
+
+import {
+  reportAccountEvent,
+  type AccountEvent,
+} from "@/lib/server/account/account-log";
+import {
+  ACCOUNT_RESPONSE_HEADERS,
+  answerOfJudgement,
+  invalidRequestResponse,
+  unauthenticatedResponse,
+} from "@/lib/server/account/account-responses";
+import type { SignedInSession } from "@/lib/server/account/current-session";
+import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
+import { getAccountStore } from "@/lib/server/account/account-store-instance";
+import {
+  judgeAccountSubject,
+  type AccountKeyedPurpose,
+} from "@/lib/server/rate-limit/judge-account-request";
+import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
+import {
+  readPublicOrigin,
+  type PublicOrigin,
+} from "@/lib/server/public-origin";
+import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
+import { admitStaff } from "@/lib/server/staff/staff-admission";
+import type { Judged } from "@/lib/server/staff/staff-body-judgement";
+import type {
+  DraftSavedWire,
+  MailPreviewWire,
+  PublishedWire,
+  RestoredWire,
+  TranslationRefusalStatus,
+} from "@/translations/panel-wire";
+
+import { loadEffectiveMessages } from "./effective-messages";
+import { readActiveCreatedRows } from "./translation-created-rows";
+import { keyCatalogueOf } from "./translation-deployed";
+import { saveDraftChange } from "./translation-draft-service";
+import {
+  judgedDraftSave,
+  judgedPanelQuery,
+  judgedPreview,
+  judgedPublish,
+  judgedRestore,
+  judgedVersionsQuery,
+  isVersionIdShape,
+} from "./translation-requests";
+import { previewAccountMail } from "./translation-mail-preview";
+import {
+  panelLabelsOf,
+  readPendingChanges,
+  readTranslationPage,
+  readVersionsPage,
+  type AccountDirectory,
+} from "./translation-panel-read";
+import {
+  publishDraft,
+  restoreVersionToDraft,
+} from "./translation-publish-service";
+import { getTranslationStore } from "./translation-stores";
+
+// **The panel's routes' work**: `translation.edit` on a live session with a confirmed address; the body
+// judged against the closed sets; the account's own bucket, which fails closed and is not lifted by `rate-limit.exempt`
+// (ADR 0187 decision 5); then the service, whose store writes the change and its audit row in one statement or neither.
+// The route handlers hold none of this: they read the body to its bound and call one function here.
+//
+// The order of every request: session and capability (`401`, `403`), the body (`400`: a key or a language outside the
+// closed sets writes nothing and spends nothing), the bucket (`429`, or `503` where it cannot be counted), the store.
+// Viewing writes no audit row (ADR 0188 R7).
+
+const CAPABILITY = "translation.edit";
+
+/** The log event of each route, defined once: the routes name their failure wrapper by it too. */
+export const TRANSLATION_EVENTS = {
+  read: "staff-translations",
+  draft: "staff-translation-draft",
+  publish: "staff-translation-publish",
+  restore: "staff-translation-restore",
+  preview: "staff-translation-preview",
+} as const satisfies Record<string, AccountEvent>;
+
+type TranslationEvent =
+  (typeof TRANSLATION_EVENTS)[keyof typeof TRANSLATION_EVENTS];
+
+type TranslationBucket = Extract<
+  AccountKeyedPurpose,
+  `staff-translation${string}`
+>;
+
+const BUCKET_OF_EVENT = {
+  "staff-translations": "staff-translations-read",
+  "staff-translation-draft": "staff-translation-draft",
+  "staff-translation-publish": "staff-translation-publish",
+  "staff-translation-restore": "staff-translation-restore",
+  "staff-translation-preview": "staff-translation-preview",
+} as const satisfies Record<TranslationEvent, TranslationBucket>;
+
+export interface TranslationReadRequest {
+  readonly request: NextRequest;
+}
+
+export interface TranslationWriteRequest {
+  readonly cookies: SessionCookieReader;
+  readonly headers: HeaderReader;
+  /** The body's text, already read to its bound by the route. */
+  readonly bodyText: string;
+}
+
+export interface TranslationRestoreRequest extends TranslationWriteRequest {
+  /** The URL segment as it arrived: its shape is judged here. */
+  readonly versionId: string;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Reads
+
+/** The page's data (`view=rows`, the default), or the publish dialog's list (`view=pending`). */
+export async function readTranslationsAsStaff({
+  request,
+}: TranslationReadRequest): Promise<NextResponse> {
+  const event = TRANSLATION_EVENTS.read;
+  return servedAsStaff(event, request, async (session) => {
+    const judged = judgedPanelQuery(request.nextUrl.searchParams);
+    if (judged.kind === "refused") return refusal(event, judged.response);
+    const limited = await refusalOfBucket(event, session, request.headers);
+    if (limited !== undefined) return limited;
+    const store = getTranslationStore();
+    const query = judged.value;
+    const catalogue = keyCatalogueOf((await readActiveCreatedRows()).rows);
+    if (query.view === "pending") {
+      const pending = await readPendingChanges(
+        store,
+        accountDirectory(),
+        catalogue,
+      );
+      return succeeded(event, pending);
+    }
+    const labels = panelLabelsOf(await loadEffectiveMessages(query.uiLocale));
+    return succeeded(
+      event,
+      await readTranslationPage(store, labels, query, catalogue),
+    );
+  });
+}
+
+export async function readTranslationVersionsAsStaff({
+  request,
+}: TranslationReadRequest): Promise<NextResponse> {
+  const event = TRANSLATION_EVENTS.read;
+  return servedAsStaff(event, request, async (session) => {
+    const judged = judgedVersionsQuery(request.nextUrl.searchParams);
+    if (judged.kind === "refused") return refusal(event, judged.response);
+    const limited = await refusalOfBucket(event, session, request.headers);
+    if (limited !== undefined) return limited;
+    const { page, uiLocale } = judged.value;
+    const labels = panelLabelsOf(await loadEffectiveMessages(uiLocale));
+    const versions = await readVersionsPage(
+      getTranslationStore(),
+      accountDirectory(),
+      labels,
+      page,
+      keyCatalogueOf((await readActiveCreatedRows()).rows),
+    );
+    return succeeded(event, versions);
+  });
+}
+
+async function servedAsStaff(
+  event: TranslationEvent,
+  request: NextRequest,
+  serve: (session: SignedInSession) => Promise<NextResponse>,
+): Promise<NextResponse> {
+  const admission = await admitStaff({
+    cookies: request.cookies,
+    event,
+    capability: CAPABILITY,
+  });
+  if (admission.kind === "refused") return admission.response;
+  return answeringStoreErrors(event, () => serve(admission.session));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Writes
+
+export function saveTranslationDraftAsStaff(
+  request: TranslationWriteRequest,
+): Promise<NextResponse> {
+  const event = TRANSLATION_EVENTS.draft;
+  return writtenAsStaff({
+    event,
+    request,
+    judge: judgedDraftSave,
+    work: async ({ session, request: { cookies }, value }) => {
+      const saved = await saveDraftChange(
+        {
+          store: getTranslationStore(),
+          now: () => new Date(),
+          createdRows: async () => (await readActiveCreatedRows()).rows,
+        },
+        {
+          command: value.command,
+          expected: value.expected,
+          accountId: session.accountId,
+          session: actingSessionOf(cookies),
+        },
+      );
+      switch (saved.kind) {
+        case "saved":
+        case "unchanged":
+          return succeeded(event, savedBody(saved.draftRevision));
+        case "refused":
+          return refusedWith(event, 422, {
+            status: "refused",
+            code: saved.code,
+          });
+        case "changed-meanwhile":
+          return statusAnswer(event, 409, "changed-meanwhile");
+      }
+    },
+  });
+}
+
+export function publishTranslationsAsStaff(
+  request: TranslationWriteRequest,
+): Promise<NextResponse> {
+  const event = TRANSLATION_EVENTS.publish;
+  return writtenAsStaff({
+    event,
+    request,
+    judge: judgedPublish,
+    work: async ({ session, request: { cookies }, value }) => {
+      const published = await publishDraft(getTranslationStore(), {
+        expectedDraftRevision: value.expectedDraftRevision,
+        expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
+        accountId: session.accountId,
+        session: actingSessionOf(cookies),
+      });
+      switch (published.kind) {
+        case "published": {
+          const body: PublishedWire = {
+            status: "published",
+            sequenceNumber: published.sequenceNumber,
+            changeCount: published.changeCount,
+          };
+          return succeeded(event, body);
+        }
+        case "changed-meanwhile":
+          return statusAnswer(event, 409, "changed-meanwhile");
+        case "nothing-to-publish":
+          return statusAnswer(event, 409, "nothing-to-publish");
+        case "too-large":
+          return statusAnswer(event, 413, "too-large");
+      }
+    },
+  });
+}
+
+export function restoreTranslationVersionAsStaff(
+  request: TranslationRestoreRequest,
+): Promise<NextResponse> {
+  const event = TRANSLATION_EVENTS.restore;
+  return writtenAsStaff({
+    event,
+    request,
+    judge: (bodyText) =>
+      isVersionIdShape(request.versionId)
+        ? judgedRestore(bodyText)
+        : notFoundJudgement(),
+    work: async ({ session, request: { cookies }, value }) => {
+      const restored = await restoreVersionToDraft(getTranslationStore(), {
+        versionId: request.versionId,
+        expectedDraftRevision: value.expectedDraftRevision,
+        expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
+        confirmDropped: value.confirmDropped,
+        catalogue: keyCatalogueOf((await readActiveCreatedRows()).rows),
+        accountId: session.accountId,
+        session: actingSessionOf(cookies),
+        at: new Date(),
+      });
+      switch (restored.kind) {
+        case "restored": {
+          const body: RestoredWire = {
+            status: "restored",
+            draftRevision: restored.draftRevision,
+            fromSequenceNumber: restored.fromSequenceNumber,
+          };
+          return succeeded(event, body);
+        }
+        case "changed-meanwhile":
+          return statusAnswer(event, 409, "changed-meanwhile");
+        case "version-not-found":
+          return statusAnswer(event, 404, "version-not-found");
+        case "confirm-required":
+          return refusedWith(event, 409, {
+            status: "confirm-required",
+            pendingCount: restored.pendingCount,
+          });
+        case "too-large":
+          return statusAnswer(event, 413, "too-large");
+      }
+    },
+  });
+}
+
+export function previewTranslationMailAsStaff(
+  request: TranslationWriteRequest,
+): Promise<NextResponse> {
+  const event = TRANSLATION_EVENTS.preview;
+  return writtenAsStaff({
+    event,
+    request,
+    judge: judgedPreview,
+    work: async ({ value }) => {
+      const previewed = await previewAccountMail(getTranslationStore(), {
+        mail: value.mail,
+        locale: value.locale,
+        fields: value.fields,
+        origin: previewOriginOf(process.env),
+      });
+      if (previewed.kind === "refused") {
+        return refusedWith(event, 422, {
+          status: "refused",
+          code: previewed.code,
+        });
+      }
+      const body: MailPreviewWire = {
+        status: "previewed",
+        subject: previewed.content.subject,
+        text: previewed.content.text,
+        html: previewed.content.html,
+      };
+      return succeeded(event, body);
+    },
+  });
+}
+
+interface WriteWork<Input> {
+  readonly session: SignedInSession;
+  readonly request: TranslationWriteRequest;
+  readonly value: Input;
+}
+
+async function writtenAsStaff<Input>(parts: {
+  readonly event: TranslationEvent;
+  readonly request: TranslationWriteRequest;
+  readonly judge: (bodyText: string) => Judged<Input>;
+  readonly work: (work: WriteWork<Input>) => Promise<NextResponse>;
+}): Promise<NextResponse> {
+  const { event, request, judge, work } = parts;
+  const admission = await admitStaff({
+    cookies: request.cookies,
+    event,
+    capability: CAPABILITY,
+  });
+  if (admission.kind === "refused") return admission.response;
+  const judged = judge(request.bodyText);
+  if (judged.kind === "refused") return refusal(event, judged.response);
+  const limited = await refusalOfBucket(
+    event,
+    admission.session,
+    request.headers,
+  );
+  if (limited !== undefined) return limited;
+  return answeringStoreErrors(event, () =>
+    work({ session: admission.session, request, value: judged.value }),
+  );
+}
+
+function notFoundJudgement(): Judged<never> {
+  return {
+    kind: "refused",
+    response: jsonOf({ status: "version-not-found" }, 404),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The limiter, the store's failures, and the answers
+
+/** One request counted in the account's own bucket before the store is asked; a bucket that cannot be counted is `503`. */
+async function refusalOfBucket(
+  event: TranslationEvent,
+  session: SignedInSession,
+  headers: HeaderReader,
+): Promise<NextResponse | undefined> {
+  return answerOfJudgement(
+    await judgeAccountSubject({
+      purpose: BUCKET_OF_EVENT[event],
+      headers,
+      accountId: session.accountId,
+    }),
+  );
+}
+
+/**
+ * What a `TranslationStoreError` becomes, by its `failure`: no live session behind a write is `401`, a request the store
+ * refused is `400`, every other kind is rethrown to the route's `503`, with no detail.
+ */
+async function answeringStoreErrors(
+  event: TranslationEvent,
+  work: () => Promise<NextResponse>,
+): Promise<NextResponse> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof TranslationStoreError)) throw error;
+    if (error.failure === "not-recorded") {
+      return refusal(event, unauthenticatedResponse());
+    }
+    if (error.failure === "invalid-request") {
+      return refusal(event, invalidRequestResponse());
+    }
+    throw error;
+  }
+}
+
+function accountDirectory(): AccountDirectory {
+  const accounts = getAccountStore();
+  return {
+    async emailsOf(accountIds) {
+      const found = await Promise.all(
+        accountIds.slice(0, MOST_ACCOUNTS_LOOKED_UP).map(async (id) => {
+          const lookup = await accounts.findById(id);
+          return [
+            id,
+            lookup.kind === "found" ? lookup.account.email : null,
+          ] as const;
+        }),
+      );
+      return new Map(found);
+    },
+  };
+}
+
+/** A publish dialog or a versions page names a handful of people; a corrupt draft cannot make it look up thousands. */
+const MOST_ACCOUNTS_LOOKED_UP = 50;
+
+/** The origin a preview's link is built on: the site's own where it is configured, a fixed example one otherwise. */
+const FALLBACK_PREVIEW_ORIGIN = "https://example.com";
+
+function previewOriginOf(
+  environment: Readonly<Record<string, string | undefined>>,
+): PublicOrigin {
+  const own = readPublicOrigin(environment);
+  if (own.status === "configured") return own.origin;
+  const fallback = readPublicOrigin({
+    [PUBLIC_ORIGIN_VARIABLE]: FALLBACK_PREVIEW_ORIGIN,
+  });
+  if (fallback.status !== "configured") {
+    throw new Error("The fixed preview origin is not a public origin.");
+  }
+  return fallback.origin;
+}
+
+function savedBody(draftRevision: string): DraftSavedWire {
+  return { status: "saved", draftRevision };
+}
+
+function refusal(
+  event: TranslationEvent,
+  response: NextResponse,
+): NextResponse {
+  reportAccountEvent({ event, outcome: "refused" });
+  return response;
+}
+
+function succeeded(event: TranslationEvent, body: object): NextResponse {
+  reportAccountEvent({ event, outcome: "succeeded" });
+  return jsonOf(body, 200);
+}
+
+function statusAnswer(
+  event: TranslationEvent,
+  status: number,
+  word: TranslationRefusalStatus,
+): NextResponse {
+  return refusal(event, jsonOf({ status: word }, status));
+}
+
+function refusedWith(
+  event: TranslationEvent,
+  status: number,
+  body: object,
+): NextResponse {
+  return refusal(event, jsonOf(body, status));
+}
+
+function jsonOf(body: object, status: number): NextResponse {
+  return NextResponse.json(body, { status, headers: ACCOUNT_RESPONSE_HEADERS });
+}

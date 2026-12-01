@@ -38,7 +38,6 @@ import {
   useAccessoryPriceEditing,
   type AccessoryPriceEditing,
 } from "./use-accessory-price-editing";
-import { useCreatedRowNameEditing } from "./use-created-row-name-editing";
 import { useFocusAfterCancel } from "./use-focus-after-cancel";
 
 // One accessory: its words, the rule that adds it, whether it is on, its price per unit and its deletion. The price is
@@ -150,7 +149,7 @@ function AccessoryEdit({
             facts={facts}
             name={name}
             cabinetNames={cabinetNames}
-            desk={desk}
+            locale={locale}
           />
           {facts.isDeletionPending ? (
             <p className={styles.notice} role="status">
@@ -177,39 +176,34 @@ function AccessoryEdit({
 
 /**
  * The accessory's name and description, and the rule that adds it. A built-in's words are the catalogue's and read-
- * only; a created one's name is authored Romanian that can be reworded here, its description is shown only.
+ * only; a created one's are authored Romanian, shown as written with a link to where both languages are edited.
  */
 function AccessoryWords({
   facts,
   name,
   cabinetNames,
-  desk,
+  locale,
 }: {
   readonly facts: AccessoryFacts;
   readonly name: string;
   readonly cabinetNames: Readonly<Record<string, string>>;
-  readonly desk: AccessoryDesk;
+  readonly locale: AppLocale;
 }) {
   const translate = useTranslations();
   const content = useContent();
-  const renaming = useCreatedRowNameEditing({
-    item: accessoryItemOf(facts),
-    currentName: facts.name.authored,
-    publishedName: facts.activeName,
-    draft: desk.draft,
-  });
   const description = content.bookText(
     facts.description.authored,
     facts.description.key,
   );
-  const canRename = !facts.isBuiltIn && !facts.isDeletionPending;
+  const isEditedInTranslations = !facts.isBuiltIn && !facts.isDeletionPending;
   return (
     <>
-      {canRename ? (
+      {isEditedInTranslations ? (
         <CreatedNameField
-          renaming={renaming}
+          locale={locale}
+          rowId={facts.accessoryId}
           nameLabel={translate("priceDashboard.accessories.nameLabel")}
-          renameLabel={translate("priceDashboard.accessories.renameAction")}
+          name={facts.name.authored}
         />
       ) : (
         <div className={styles.words}>
@@ -244,7 +238,7 @@ function AccessoryWords({
       </p>
       {facts.isBuiltIn ? null : (
         <p className={styles.hint}>
-          {translate("priceDashboard.common.createdTextNote")}
+          {translate("priceDashboard.common.createdTextEditNote")}
         </p>
       )}
     </>

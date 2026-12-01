@@ -39,13 +39,11 @@ export type GuardedBody =
  */
 export async function readGuardedBody(
   request: NextRequest,
+  maxBytes: number = ACCOUNT_BODY_MAX_BYTES,
 ): Promise<GuardedBody> {
   if (isCrossSiteRequest(request)) return refused(crossSiteResponse());
   if (!isJsonRequest(request)) return refused(notJsonResponse());
-  const body = await readUtf8BodyWithLimit(
-    request.body,
-    ACCOUNT_BODY_MAX_BYTES,
-  );
+  const body = await readUtf8BodyWithLimit(request.body, maxBytes);
   if (body.ok) return { kind: "body", text: body.value };
   return refused(
     body.failure === "too-large"

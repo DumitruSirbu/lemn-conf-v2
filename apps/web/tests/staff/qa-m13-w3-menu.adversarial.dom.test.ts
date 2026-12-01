@@ -3,13 +3,12 @@
 // The menu a person is really given (A3-1). The menu tests of the dashboard hand the frame a list
 // they wrote by hand, so a regression in the server's order cannot reach them, and they compare words with catalogue keys,
 // so a wrong word under the right key passes them. Here the list is the one `staffNavigationOf` gives each role, and the
-// words are written out: Romanian as the plan prints them, Russian as the shipped catalogue has them.
+// words are written out where the plan prints them (the catalogue pages, Russian throughout), and the two Romanian entries the plan does not spell are read from `ro.json` by key.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { staffNavigationOf } from "@/lib/server/staff/staff-page";
+import roMessages from "@/messages/ro.json";
 import { staffPathOf } from "@/staff/staff-paths";
-
-import { APPROVED_ROMANIAN_MESSAGES } from "../support/approved-romanian-messages";
 
 import {
   click,
@@ -37,10 +36,10 @@ const WORDS = {
       "Feronerie",
       "Materiale",
       "Accesorii",
-      APPROVED_ROMANIAN_MESSAGES.priceDashboard.nav.defaults,
+      roMessages.priceDashboard.nav.defaults,
       "Presete",
     ],
-    kitchens: APPROVED_ROMANIAN_MESSAGES.staffShell.navKitchens,
+    kitchens: roMessages.staffShell.navKitchens,
   },
   ru: {
     catalog: "Каталог",

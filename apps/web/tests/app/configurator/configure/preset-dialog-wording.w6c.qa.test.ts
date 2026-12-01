@@ -1,5 +1,5 @@
 // M13 W6c QA: which words each refusal gets in each dialog, and that the two new lines are sentences of their own, in both
-// languages, with no ellipsis or figure. (The drafted Romanian text itself is pinned by `approved-romanian-messages.ts`.)
+// languages, with no ellipsis or figure. (The Romanian text itself is `ro.json`'s, read by key; ADR 0188 D9 retired the copy lock.)
 // The 390 and 1440 reading of the same lines is a rendered check (the sibling DOM test reads the text only), which
 // `configurator-verify-visual` owes at the close.
 import { describe, expect, it } from "vitest";

@@ -5,6 +5,9 @@ import type {
   KitchenDefaultsBackupRow,
   PriceBookVersionBackupRow,
   PriceBookVersionPageQuery,
+  TranslationDraftBackupRow,
+  TranslationVersionBackupRow,
+  TranslationVersionPageQuery,
 } from "@lemnaria/persistence";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -55,12 +58,38 @@ const DEFAULTS: KitchenDefaultsBackupRow = {
   saved_by_account_id: null,
 };
 
+function buildTranslationVersion(
+  sequenceNumber: number,
+): TranslationVersionBackupRow {
+  return {
+    id: `translation-${String(sequenceNumber).padStart(3, "0")}`,
+    sequence_number: String(sequenceNumber),
+    texts: { ro: { "a.b": { text: "Text", base: "Baza" } } },
+    reviews: {},
+    change_count: sequenceNumber === 1 ? 0 : 1,
+    published_at: "2026-11-03T00:00:00.000Z",
+    published_by_account_id: sequenceNumber === 1 ? null : "account-1",
+  };
+}
+
+const TRANSLATION_DRAFT: TranslationDraftBackupRow = {
+  revision: "4",
+  changes: { texts: { ru: { "a.b": { kind: "set", text: "Текст" } } } },
+  base_sequence_number: "2",
+  updated_at: "2026-11-04T00:00:00.000Z",
+  updated_by_account_id: "account-1",
+};
+
 /** Serves fixed tables as keyset pages (numeric order, as the database's `bigint` order is), logs every call in order,
  *  and throws from a named call when scripted to. */
 class StubRowSource implements PriceDashboardRowSource {
   readonly calls: string[] = [];
   readonly pageSizes: number[] = [];
   headRevision = "9";
+  translationVersions: TranslationVersionBackupRow[] = [];
+  /** What the cross-check answers: the sequence numbers no audit row accounts for. */
+  unauditedTranslationVersions: string[] = [];
+  auditChecks = 0;
 
   constructor(
     private readonly versions: PriceBookVersionBackupRow[] = [],
@@ -102,6 +131,29 @@ class StubRowSource implements PriceDashboardRowSource {
   fetchKitchenDefaults(): Promise<KitchenDefaultsBackupRow> {
     this.record("defaults");
     return Promise.resolve(DEFAULTS);
+  }
+
+  fetchTranslationDraft(): Promise<TranslationDraftBackupRow> {
+    this.record("translation-draft");
+    return Promise.resolve(TRANSLATION_DRAFT);
+  }
+
+  fetchTranslationVersionPage({
+    afterSequenceNumber,
+    pageSize,
+  }: TranslationVersionPageQuery): Promise<TranslationVersionBackupRow[]> {
+    this.record("translation-versions", pageSize);
+    const after = Number(afterSequenceNumber ?? 0);
+    return Promise.resolve(
+      this.translationVersions
+        .filter((row) => Number(row.sequence_number) > after)
+        .slice(0, pageSize),
+    );
+  }
+
+  findUnauditedTranslationVersions(): Promise<string[]> {
+    this.auditChecks += 1;
+    return Promise.resolve([...this.unauditedTranslationVersions]);
   }
 
   private record(call: string, pageSize?: number): void {
@@ -216,12 +268,16 @@ afterEach(() => {
 });
 
 describe("backupPriceDashboard export", () => {
-  it("writes the four tables as tagged ndjson records, versions then log then head then defaults", async () => {
+  it("writes the six tables as tagged ndjson records, versions then log then head then defaults then the translation draft and versions", async () => {
     const blobClient = new StubBlobClient();
     const rowSource = new StubRowSource(
       [buildVersion(1), buildVersion(2)],
       [buildChange(1), buildChange(2)],
     );
+    rowSource.translationVersions = [
+      buildTranslationVersion(1),
+      buildTranslationVersion(2),
+    ];
 
     const result = await backupPriceDashboard({
       rowSource,
@@ -237,11 +293,40 @@ describe("backupPriceDashboard export", () => {
       "catalogue_availability_changes",
       "catalogue_availability_head",
       "kitchen_defaults",
+      "translation_draft",
+      "translation_versions",
+      "translation_versions",
     ]);
     expect(records[0]?.row).toEqual(buildVersion(1));
     expect(records[4]?.row).toEqual({ revision: "9" });
     expect(records[5]?.row).toEqual(DEFAULTS);
-    expect(result).toMatchObject({ status: "ok", rowCount: 6 });
+    expect(records[6]?.row).toEqual(TRANSLATION_DRAFT);
+    expect(records[7]?.row).toEqual(buildTranslationVersion(1));
+    expect(records[8]?.row).toEqual(buildTranslationVersion(2));
+    expect(result).toMatchObject({ status: "ok", rowCount: 9 });
+  });
+
+  it("exports every translation version past the first page, with sequence numbers intact and the draft before them (M14 A2-7)", async () => {
+    const versionCount = VERSION_BACKUP_PAGE_SIZE * 2 + 1;
+    const blobClient = new StubBlobClient();
+    const rowSource = new StubRowSource();
+    rowSource.translationVersions = Array.from(
+      { length: versionCount },
+      (_, index) => buildTranslationVersion(index + 1),
+    );
+
+    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+
+    const records = parseNdjson(blobClient.uploads[0]?.body ?? "");
+    expect(
+      recordsOf("translation_versions", records).map(
+        (record) => record.row.sequence_number,
+      ),
+    ).toEqual(Array.from({ length: versionCount }, (_, i) => String(i + 1)));
+    const tables = records.map((record) => record.table);
+    expect(tables.indexOf("translation_draft")).toBeLessThan(
+      tables.indexOf("translation_versions"),
+    );
   });
 
   it("names the blob under the price-dashboard prefix with an ISO timestamp", async () => {
@@ -259,7 +344,7 @@ describe("backupPriceDashboard export", () => {
     expect(blobClient.uploads[0]?.pathname).toBe(result.backupPathname);
   });
 
-  it("uploads the two singletons even when both logs are empty, so the body is never empty", async () => {
+  it("uploads the three singletons even when every log is empty, so the body is never empty", async () => {
     const blobClient = new StubBlobClient();
 
     const result = await backupPriceDashboard({
@@ -270,7 +355,11 @@ describe("backupPriceDashboard export", () => {
 
     expect(
       parseNdjson(blobClient.uploads[0]?.body ?? "").map((r) => r.table),
-    ).toEqual(["catalogue_availability_head", "kitchen_defaults"]);
+    ).toEqual([
+      "catalogue_availability_head",
+      "kitchen_defaults",
+      "translation_draft",
+    ]);
     expect(result.status).toBe("ok");
   });
 
@@ -326,6 +415,7 @@ describe("backupPriceDashboard export", () => {
     expect(rowSource.pageSizes).toEqual([
       VERSION_BACKUP_PAGE_SIZE,
       AVAILABILITY_CHANGE_BACKUP_PAGE_SIZE,
+      VERSION_BACKUP_PAGE_SIZE,
     ]);
   });
 
@@ -348,6 +438,8 @@ describe("backupPriceDashboard export", () => {
       "changes",
       "head",
       "defaults",
+      "translation-draft",
+      "translation-versions",
     ]);
   });
 
@@ -600,5 +692,76 @@ describe("backupPriceDashboard rotation", () => {
     });
     expect(result.backupPathname).toBe(blobClient.uploads[0]?.pathname);
     expect(JSON.stringify(result)).not.toContain("pA55w0rd-not-real");
+  });
+});
+
+describe("backupPriceDashboard translation cross-check (M14 A2-9)", () => {
+  it("adds no field when every version after the first has its audit row", async () => {
+    const result = await backupPriceDashboard({
+      rowSource: new StubRowSource(),
+      blobClient: new StubBlobClient(),
+      now: NOW,
+    });
+
+    expect(result).not.toHaveProperty("translationAuditCode");
+  });
+
+  it("reports a version with no audit row as a closed code, logs a count and no sequence, and leaves the export's status alone", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const rowSource = new StubRowSource();
+    rowSource.unauditedTranslationVersions = ["2", "5"];
+
+    const result = await backupPriceDashboard({
+      rowSource,
+      blobClient: new StubBlobClient(),
+      now: NOW,
+    });
+
+    expect(result).toMatchObject({
+      status: "ok",
+      translationAuditCode: "TRANSLATION_AUDIT_MISMATCH",
+    });
+    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    const logged = String(consoleErrorSpy.mock.calls[0]?.[0]);
+    expect(JSON.parse(logged)).toEqual({
+      operation: "backup-price-dashboard",
+      stage: "translation-audit",
+      code: "TRANSLATION_AUDIT_MISMATCH",
+      mismatchedVersions: 2,
+    });
+  });
+
+  it("reports a cross-check that could not run as its own code, never as a clean bill, and still exports", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const rowSource = new StubRowSource();
+    rowSource.findUnauditedTranslationVersions = () =>
+      Promise.reject(new Error("boom"));
+    const blobClient = new StubBlobClient();
+
+    const result = await backupPriceDashboard({
+      rowSource,
+      blobClient,
+      now: NOW,
+    });
+
+    expect(result).toMatchObject({
+      status: "ok",
+      translationAuditCode: "TRANSLATION_AUDIT_CHECK_FAILED",
+    });
+    expect(blobClient.uploads).toHaveLength(1);
+  });
+
+  it("runs the cross-check once per job, and its answer never enters the file", async () => {
+    const rowSource = new StubRowSource();
+    rowSource.unauditedTranslationVersions = ["3"];
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const blobClient = new StubBlobClient();
+
+    await backupPriceDashboard({ rowSource, blobClient, now: NOW });
+
+    expect(rowSource.auditChecks).toBe(1);
+    expect(blobClient.uploads[0]?.body).not.toContain("TRANSLATION_AUDIT");
   });
 });

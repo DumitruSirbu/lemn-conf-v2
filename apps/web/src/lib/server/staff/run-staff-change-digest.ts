@@ -64,7 +64,8 @@ export interface StaffChangeDigestPorts {
   readonly now: () => Date;
   readonly createSender: () => MailSenderCreation;
   readonly readPublicOrigin: () => ReadPublicOriginOutcome;
-  readonly copy: () => StaffChangeDigestCopy;
+  /** The words read the translation store, so the port may answer later; a failure of it is `DIGEST_COMPOSE_FAILED`. */
+  readonly copy: () => StaffChangeDigestCopy | Promise<StaffChangeDigestCopy>;
 }
 
 /**

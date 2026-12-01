@@ -55,6 +55,7 @@ const STAFF_SIGNED_IN_PAGES: readonly string[] = [
   STAFF_KITCHENS_PAGE,
   "team",
   "presets",
+  "translations",
   "audit",
 ];
 

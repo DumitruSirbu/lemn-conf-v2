@@ -45,6 +45,9 @@ export const DASHBOARD_AUDIT_ACTIONS = Object.freeze([
   "kitchen-defaults-saved",
   "kitchen-seen",
   "price-catalogue-viewed",
+  "translation-draft-changed",
+  "translation-published",
+  "translation-restored-to-draft",
 ] as const);
 export type DashboardAuditAction = (typeof DASHBOARD_AUDIT_ACTIONS)[number];
 
@@ -187,6 +190,38 @@ export interface PriceCatalogueViewedDetail {
   readonly section: PriceCatalogueSection;
 }
 
+/** The two languages of the translations panel (ADR 0188 D11), as an audit detail names one. */
+export const TRANSLATION_AUDIT_LOCALES = Object.freeze(["ro", "ru"] as const);
+export type TranslationAuditLocale = (typeof TRANSLATION_AUDIT_LOCALES)[number];
+
+/** What one saved change to the translations draft did; a `confirm`'s locale is the flagged language. */
+export const TRANSLATION_DRAFT_CHANGE_KINDS = Object.freeze([
+  "set",
+  "reset",
+  "keep",
+  "confirm",
+] as const);
+export type TranslationDraftChangeKind =
+  (typeof TRANSLATION_DRAFT_CHANGE_KINDS)[number];
+
+/** One saved change to one language of one text: the catalogue key by id, never the words. */
+export interface TranslationDraftChangedDetail {
+  readonly locale: TranslationAuditLocale;
+  readonly kind: TranslationDraftChangeKind;
+  readonly key: string;
+}
+
+/** The version that went live and how many changes it held. No text. */
+export interface TranslationPublishedDetail {
+  readonly sequenceNumber: number;
+  readonly changeCount: number;
+}
+
+/** The archived version whose texts were put back in the draft. */
+export interface TranslationRestoredToDraftDetail {
+  readonly fromSequenceNumber: number;
+}
+
 export interface DashboardAuditDetailByAction {
   readonly "price-draft-changed": PriceDraftChangedDetail;
   readonly "price-draft-reverted": PriceDraftRevertedDetail;
@@ -197,6 +232,9 @@ export interface DashboardAuditDetailByAction {
   readonly "kitchen-defaults-saved": KitchenDefaultsSavedDetail;
   readonly "kitchen-seen": KitchenSeenDetail;
   readonly "price-catalogue-viewed": PriceCatalogueViewedDetail;
+  readonly "translation-draft-changed": TranslationDraftChangedDetail;
+  readonly "translation-published": TranslationPublishedDetail;
+  readonly "translation-restored-to-draft": TranslationRestoredToDraftDetail;
 }
 
 export type DashboardAuditEntry = {
@@ -223,10 +261,13 @@ export const DASHBOARD_AUDIT_ACTION_NAMES_DESIGN: Readonly<
   "kitchen-defaults-saved": false,
   "kitchen-seen": true,
   "price-catalogue-viewed": false,
+  "translation-draft-changed": false,
+  "translation-published": false,
+  "translation-restored-to-draft": false,
 });
 
 /** An id as an audit detail may hold one: short, no space, no free text. */
-const AUDIT_DETAIL_ID_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+export const AUDIT_DETAIL_ID_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 /** The keys each action's detail may hold, checked by the compiler against the action's detail type. */
 export type DashboardDetailKeys = {
@@ -268,6 +309,9 @@ export const DASHBOARD_DETAIL_KEYS = Object.freeze({
   "kitchen-defaults-saved": ["changedFields"],
   "kitchen-seen": [],
   "price-catalogue-viewed": ["section"],
+  "translation-draft-changed": ["locale", "kind", "key"],
+  "translation-published": ["sequenceNumber", "changeCount"],
+  "translation-restored-to-draft": ["fromSequenceNumber"],
 } satisfies DashboardDetailKeys);
 
 /** Kinds whose address names no item: a rule or a switch of the book, or a whole bulk group. */
@@ -330,6 +374,12 @@ function readDashboardDetail(
       return { ok: true, entry: { action, detail: Object.freeze({}) } };
     case "price-catalogue-viewed":
       return readCatalogueViewed(detail);
+    case "translation-draft-changed":
+      return readTranslationDraftChanged(detail);
+    case "translation-published":
+      return readTranslationPublished(detail);
+    case "translation-restored-to-draft":
+      return readTranslationRestoredToDraft(detail);
   }
 }
 
@@ -543,6 +593,61 @@ function readCatalogueViewed(detail: PlainObject): DashboardAuditEntryReading {
     entry: {
       action: "price-catalogue-viewed",
       detail: Object.freeze({ section }),
+    },
+  };
+}
+
+function readTranslationDraftChanged(
+  detail: PlainObject,
+): DashboardAuditEntryReading {
+  const locale = ownValueOf(detail, "locale");
+  const kind = ownValueOf(detail, "kind");
+  const key = ownValueOf(detail, "key");
+  if (
+    !isOneOf(TRANSLATION_AUDIT_LOCALES, locale) ||
+    !isOneOf(TRANSLATION_DRAFT_CHANGE_KINDS, kind) ||
+    !isAuditDetailId(key)
+  ) {
+    return refused("INVALID_DETAIL");
+  }
+  return {
+    ok: true,
+    entry: {
+      action: "translation-draft-changed",
+      detail: Object.freeze({ locale, kind, key }),
+    },
+  };
+}
+
+function readTranslationPublished(
+  detail: PlainObject,
+): DashboardAuditEntryReading {
+  const sequenceNumber = ownValueOf(detail, "sequenceNumber");
+  const changeCount = ownValueOf(detail, "changeCount");
+  if (!isPositiveSafeInteger(sequenceNumber) || !isCount(changeCount)) {
+    return refused("INVALID_DETAIL");
+  }
+  return {
+    ok: true,
+    entry: {
+      action: "translation-published",
+      detail: Object.freeze({ sequenceNumber, changeCount }),
+    },
+  };
+}
+
+function readTranslationRestoredToDraft(
+  detail: PlainObject,
+): DashboardAuditEntryReading {
+  const fromSequenceNumber = ownValueOf(detail, "fromSequenceNumber");
+  if (!isPositiveSafeInteger(fromSequenceNumber)) {
+    return refused("INVALID_DETAIL");
+  }
+  return {
+    ok: true,
+    entry: {
+      action: "translation-restored-to-draft",
+      detail: Object.freeze({ fromSequenceNumber }),
     },
   };
 }

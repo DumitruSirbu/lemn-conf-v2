@@ -48,7 +48,12 @@ import {
   recordAcknowledgedStatement,
   recordIfAbsentStatement,
 } from "../src/price-notice-statements.js";
-import { prepareStaffAuditRecord } from "../src/staff-audit-store.js";
+import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
+import {
+  PREPARED_RECORD,
+  prepareStaffAuditRecord,
+} from "../src/staff-audit-store.js";
+import * as translationStatements from "../src/translation-statements.js";
 import {
   insertUnlessHeldStatement,
   selectPublishedNearStatement,
@@ -870,6 +875,58 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
     notUpdatable: "singleton",
     updateTail:
       "set revision = revision + 1, changes = '[]'::jsonb, updated_at = now(), updated_by_account_id = null where revision = 0",
+    insertTail: null,
+  },
+  {
+    // M14 `0034`: the translations' published versions, append-only (the version is never edited and `published_at` is
+    // the table's own).
+    table: "public.translation_versions",
+    columns: [
+      "id",
+      "sequence_number",
+      "texts",
+      "reviews",
+      "change_count",
+      "published_at",
+      "published_by_account_id",
+    ],
+    insertable: [
+      "id",
+      "sequence_number",
+      "texts",
+      "reviews",
+      "change_count",
+      "published_by_account_id",
+    ],
+    updatable: [],
+    refusedInsertTail: "(published_at) values (now())",
+    notUpdatable: "texts",
+    updateTail: null,
+    insertTail: `(id, sequence_number, texts, reviews, change_count, published_by_account_id) values ('${A_PROBE_ID}', 1, '{}'::jsonb, '{}'::jsonb, 0, '${A_PROBE_ID}')`,
+  },
+  {
+    // M14 `0035`: the translation draft, a seeded singleton the application updates and never inserts into.
+    table: "public.translation_draft",
+    columns: [
+      "singleton",
+      "revision",
+      "changes",
+      "base_sequence_number",
+      "updated_at",
+      "updated_by_account_id",
+    ],
+    insertable: [],
+    updatable: [
+      "revision",
+      "changes",
+      "base_sequence_number",
+      "updated_at",
+      "updated_by_account_id",
+    ],
+    refusedInsertTail: "(revision) values (1)",
+    notUpdatable: "singleton",
+    updateTail:
+      "set revision = revision + 1, changes = '{}'::jsonb, base_sequence_number = 1, updated_at = now(), updated_by_account_id = null where revision = 0",
     insertTail: null,
   },
   {
@@ -1902,6 +1959,107 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
       }
+    },
+  );
+
+  // M14 wave W2: the translation store's statements, the store's own text built by the same functions, planned and never
+  // run, and the export's three read-only translation reads, run (they change nothing). The statements read and write
+  // `translation_versions` and `translation_draft` through column grants and the audit row and the actor through the
+  // `0020` and `0012`/`0013` ones, so a column a statement names that the role was not granted is a 42501 here and not
+  // at the first publish. Red until the owner has issued the `0034` and `0035` grants (the runbook's step 4); skipped,
+  // with the reason, while the tables do not exist. This is the privilege proof of security note S7: run it on preview,
+  // as `app_designs`, before any push.
+  guardedTest(
+    "can have the translation store's statements planned, and the export's translation reads run, once the tables exist",
+    async (context) => {
+      for (const table of [
+        "public.translation_versions",
+        "public.translation_draft",
+        "public.staff_audit_events",
+        "public.account_sessions",
+        "public.accounts",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const prepared = (action: string, detail: Record<string, unknown>) =>
+        Object.freeze({
+          [PREPARED_RECORD]: true as const,
+          id: A_PROBE_ID,
+          sessionTokenHash: "a".repeat(64),
+          idleLifetimeSeconds: {
+            client: 2_592_000,
+            operator: 43_200,
+            administrator: 43_200,
+          },
+          entry: { action, detail } as never,
+          designId: null,
+          subjectAccountId: null,
+        });
+
+      for (const statement of [
+        translationStatements.readNewestVersionIdStatement(recordedStatement),
+        translationStatements.readTextsStatement(recordedStatement, A_PROBE_ID),
+        translationStatements.readReviewsStatement(
+          recordedStatement,
+          A_PROBE_ID,
+        ),
+        translationStatements.readVersionStatement(
+          recordedStatement,
+          A_PROBE_ID,
+        ),
+        translationStatements.listVersionsStatement(recordedStatement, {
+          offset: 0,
+          limit: 20,
+        }),
+        translationStatements.readDraftStatement(recordedStatement),
+        translationStatements.writeDraftStatement(recordedStatement, {
+          expectedRevision: "0",
+          changesJson: "{}",
+          detailJson: JSON.stringify({ locale: "ro", kind: "set", key: "a.b" }),
+          audit: prepared("translation-draft-changed", {
+            locale: "ro",
+            kind: "set",
+            key: "a.b",
+          }),
+        }),
+        translationStatements.publishStatement(recordedStatement, {
+          expectedDraftRevision: "0",
+          expectedSequenceNumber: "1",
+          versionId: A_PROBE_ID,
+          textsJson: "{}",
+          reviewsJson: "{}",
+          changeCount: 0,
+          detailJson: "{}",
+          audit: prepared("translation-published", {
+            sequenceNumber: 2,
+            changeCount: 0,
+          }),
+        }),
+        translationStatements.restoreToDraftStatement(recordedStatement, {
+          expectedDraftRevision: "0",
+          expectedNewestSequenceNumber: "1",
+          changesJson: "{}",
+          detailJson: JSON.stringify({ fromSequenceNumber: 1 }),
+          audit: prepared("translation-restored-to-draft", {
+            fromSequenceNumber: 1,
+          }),
+        }),
+      ]) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+
+      const exportSource = createNeonPriceDashboardRowSource();
+      await expect(exportSource.fetchTranslationDraft()).resolves.toMatchObject(
+        { revision: expect.any(String) as string },
+      );
+      await expect(
+        exportSource.fetchTranslationVersionPage({ pageSize: 1 }),
+      ).resolves.toHaveLength(1);
+      await expect(
+        exportSource.findUnauditedTranslationVersions(),
+      ).resolves.toBeInstanceOf(Array);
     },
   );
 

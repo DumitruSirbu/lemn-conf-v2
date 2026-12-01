@@ -96,3 +96,10 @@ tests too.
 | [0095](0095-romanian-is-the-source-and-lives-in-message-files-and-the-domain-publishes-codes-not-sentences.md) decisions 2, 4 | One whole-file Romanian lock; no agent marks a translation approved; Gate O1/O2. | **Followed**: the owner marks, the lock pins, the gates' role is taken by this ruling for Step 1. |
 | [0104](0104-the-mockups-are-the-chrome-specification-and-the-strips-own-row-is-withdrawn.md) | The frames are the chrome specification. | **Unchanged**: frame wording is used as written. |
 | [0107](0107-appliances-are-drawn-and-not-sold-and-a-language-is-named-in-its-own-language.md) *Context* | Owner-edited leaves are recorded as approved in the lock. | **The precedent** for recording owner approval in the lock. |
+
+## Dated pointer, 2026-11-30: superseded in part by ADR 0188 (Proposed), as to the lock; see its sweep table
+
+Appended; nothing above is changed. [ADR 0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+(Proposed; it takes effect on acceptance) retires the copy lock (M14 W1), so decision 2's *"a new Romanian leaf enters
+the copy lock in the same commit that adds it"* has no lock to enter. The rulings stand as rulings: "approved as
+drafted" is still the owner's word on each leaf; only the lock that pinned it goes.

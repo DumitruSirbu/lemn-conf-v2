@@ -14,8 +14,8 @@ import { expect } from "@playwright/test";
 
 import { warmAccessoryRoutes } from "./support/accessory-page";
 import {
-  createAndRenameAClass,
-  createAndRenameAnAccessory,
+  createAndOpenAClass,
+  createAndOpenAnAccessory,
   type CreationRun,
 } from "./support/creation-flow";
 import { warmHardwareRoutes } from "./support/hardware-page";
@@ -76,20 +76,20 @@ test.describe("creating a row on a phone, 390 x 844", () => {
     );
   });
 
-  test("a class is created with its five rates, renamed from its page, and taken away whole by the arrow of its row", async ({
+  test("a class is created with its five rates, shown on its page with its words edited in Traduceri, and taken away whole by the arrow of its row", async ({
     page,
     context,
   }) => {
-    await createAndRenameAClass(runOf(page, context, "390-r4a4"));
+    await createAndOpenAClass(runOf(page, context, "390-r4a4"));
 
     await expectNoSidewaysScroll(page, "the publish page after the arrow");
   });
 
-  test("an accessory is created with its price inside the creation, renamed from its page, and taken away whole by the arrow of its row", async ({
+  test("an accessory is created with its price inside the creation, shown on its page with its words edited in Traduceri, and taken away whole by the arrow of its row", async ({
     page,
     context,
   }) => {
-    await createAndRenameAnAccessory(runOf(page, context, "390-r4a4"));
+    await createAndOpenAnAccessory(runOf(page, context, "390-r4a4"));
 
     await expectTargetsLargeEnough(
       page,

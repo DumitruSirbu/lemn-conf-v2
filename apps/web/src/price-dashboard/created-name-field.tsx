@@ -2,84 +2,59 @@
 
 import { useTranslations } from "next-intl";
 
-import { TextField } from "@/account/account-form-parts";
-import type { ContentTranslator } from "@/i18n/content";
+import type { AppLocale } from "@/i18n/routing";
+import { staffPathOf } from "@/staff/staff-paths";
+import { createdRowKeyOfMintedId } from "@/translations/created-row-keys";
 
 import styles from "./item-screen.module.css";
 import editStyles from "./price-edit.module.css";
-import {
-  createdTextRefusalWords,
-  priceWriteFailureWords,
-} from "./price-input-words";
-import type { CreatedRowNameEditing } from "./use-created-row-name-editing";
 
-// The name of a row the dashboard created, as a field with its button, on the row's own page. Where the client cannot
-// take a change of the words, the name is text with the reason.
+// The name of a row the dashboard created, shown on the row's own page **as it was written** and not editable here: its
+// words, in both languages, are edited in Traduceri (ADR 0188 R6). The authored Romanian stays
+// the row's base text. A rename already in the stored draft is still accepted by the server and still published.
 
 export interface CreatedNameFieldProps {
-  readonly renaming: CreatedRowNameEditing;
+  readonly locale: AppLocale;
+  /** The row's minted id: the Traduceri row is found by the key built from it. */
+  readonly rowId: string;
   /** The label of the field, already in the reader's language. */
   readonly nameLabel: string;
-  /** The label of the button that saves the name. */
-  readonly renameLabel: string;
+  /** The row's authored name. */
+  readonly name: string;
 }
 
 export function CreatedNameField({
-  renaming,
+  locale,
+  rowId,
   nameLabel,
-  renameLabel,
+  name,
 }: CreatedNameFieldProps) {
   const translate = useTranslations();
-  if (!renaming.canWrite) {
-    return (
-      <div className={styles.words}>
-        <span className={styles.wordsLabel}>{nameLabel}</span>
-        <span className={styles.wordsValue}>{renaming.text}</span>
-        <p className={styles.hint}>
-          {translate("priceDashboard.lifecycle.cannotJudge")}
-        </p>
-      </div>
-    );
-  }
+  const link = translationsLinkOf(locale, rowId);
   return (
     <>
-      <TextField
-        label={nameLabel}
-        name="name"
-        type="text"
-        autoComplete="off"
-        autoCapitalize="words"
-        spellCheck
-        value={renaming.text}
-        onChange={renaming.type}
-        {...nameErrorProps(translate, renaming)}
-      />
-      <div className={styles.actions}>
-        <button
-          type="button"
-          className={editStyles.action}
-          data-tone="primary"
-          disabled={!renaming.canSave}
-          onClick={() => {
-            void renaming.save();
-          }}
-        >
-          {renameLabel}
-        </button>
+      <div className={styles.words}>
+        <span className={styles.wordsLabel}>{nameLabel}</span>
+        <span className={styles.wordsValue}>{name}</span>
       </div>
+      {link === undefined ? null : (
+        <div className={styles.actions}>
+          <a className={editStyles.action} data-tone="primary" href={link}>
+            {translate("priceDashboard.common.translateAction")}
+          </a>
+        </div>
+      )}
     </>
   );
 }
 
-/** What the typed name reads as, then what the server's answer to its Save says. */
-function nameErrorProps(
-  translate: ContentTranslator,
-  { judgement, isTouched, failure }: CreatedRowNameEditing,
-): { readonly error?: string } {
-  if (isTouched && !judgement.ok) {
-    return { error: createdTextRefusalWords(translate, judgement.code) };
-  }
-  return failure === undefined
-    ? {}
-    : { error: priceWriteFailureWords(translate, failure) };
+/** Traduceri, opened on the row's name (the page takes the key as its search); none for a row with no minted id. */
+function translationsLinkOf(
+  locale: AppLocale,
+  rowId: string,
+): string | undefined {
+  const search = createdRowKeyOfMintedId(rowId, "name");
+  return search === undefined
+    ? undefined
+    : `${staffPathOf(locale, "translations")}?search=${encodeURIComponent(search)}`;
 }

@@ -27,6 +27,7 @@ const CAPABILITY_OF_PAGE: Readonly<Record<StaffAreaPage, Capability>> = {
   kitchens: "design.read.any",
   audit: "audit.read",
   presets: "preset.manage",
+  translations: "translation.edit",
   cabinets: "price.edit",
   hardware: "price.edit",
   materials: "price.edit",
@@ -39,6 +40,7 @@ const CAPABILITY_OF_PAGE: Readonly<Record<StaffAreaPage, Capability>> = {
  *  the same heading as the price dashboard's catalogue pages, after them, and holds `preset.manage`, not `price.edit`. */
 const NAVIGATION_ORDER: readonly StaffAreaPage[] = [
   "kitchens",
+  "translations",
   "audit",
   ...CATALOG_PAGES,
   "presets",
@@ -51,6 +53,7 @@ export const BUILT_STAFF_PAGES: readonly StaffPage[] = [
   "kitchens",
   "audit",
   "presets",
+  "translations",
 ];
 
 /** Every page the navigation may link to when it is not told otherwise. */

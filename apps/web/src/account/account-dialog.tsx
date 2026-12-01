@@ -61,6 +61,9 @@ interface AccountDialogBaseProps {
   readonly initialFocusRef?: RefObject<HTMLElement | null>;
   /** Where focus goes on close if what opened the dialog has gone by then (a menu item the act removed). */
   readonly returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  /** The question holds a table the narrow dialog would crush (the translations' publish and versions lists): from a
+   *  desktop's width the surface is the table's, not the form's. A phone's sheet is as wide as the phone either way. */
+  readonly isWide?: boolean;
   /** What the question needs beside its sentence: a field, a notice. */
   readonly children?: ReactNode;
 }
@@ -93,6 +96,7 @@ export function AccountDialog(props: AccountDialogProps) {
     announcesTitleChange,
     initialFocusRef,
     returnFocusFallbackRef,
+    isWide,
     children,
   } = props;
   const hostRef = useRef<HTMLDivElement>(null);
@@ -134,6 +138,7 @@ export function AccountDialog(props: AccountDialogProps) {
         tabIndex={-1}
         className={styles.dialogSurface}
         data-kind={kind}
+        data-wide={isWide === true ? "true" : undefined}
         onKeyDown={trapTab}
       >
         <DialogHeader

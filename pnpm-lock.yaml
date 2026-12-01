@@ -41,6 +41,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@formatjs/icu-messageformat-parser':
+        specifier: 3.5.17
+        version: 3.5.17
       '@lemnaria/configurator-domain':
         specifier: workspace:*
         version: link:../../packages/configurator-domain
@@ -84,9 +87,6 @@ importers:
         specifier: 5.0.15
         version: 5.0.15(@types/react@19.2.2)(react@19.2.0)(use-sync-external-store@1.6.0(react@19.2.0))
     devDependencies:
-      '@formatjs/icu-messageformat-parser':
-        specifier: 3.5.17
-        version: 3.5.17
       '@playwright/test':
         specifier: 1.62.1
         version: 1.62.1
@@ -108,6 +108,9 @@ importers:
       playwright:
         specifier: 1.62.1
         version: 1.62.1
+      tsx:
+        specifier: 4.23.12
+        version: 4.23.12
 
   packages/configurator-domain:
     dependencies:

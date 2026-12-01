@@ -209,6 +209,7 @@ describe("the staff navigation, now that it lists the price dashboard's pages", 
   it("lists the administrator the staff pages and then the built catalog pages, and nothing unbuilt, with the presets page after them", () => {
     expect(staffNavigationOf(holder("administrator"))).toEqual([
       "kitchens",
+      "translations",
       "audit",
       ...BUILT_CATALOG_PAGES,
       "presets",
@@ -310,8 +311,9 @@ describe("the catalog gate asked for each page", () => {
     expect(entries.kitchens).toBe("design.read.any");
     expect(entries.audit).toBe("audit.read");
     expect(entries.presets).toBe("preset.manage");
+    expect(entries.translations).toBe("translation.edit");
     expect(Object.keys(entries).sort()).toEqual(
-      ["kitchens", "audit", "presets", ...CATALOG_PAGES].sort(),
+      ["kitchens", "audit", "presets", "translations", ...CATALOG_PAGES].sort(),
     );
   });
 });

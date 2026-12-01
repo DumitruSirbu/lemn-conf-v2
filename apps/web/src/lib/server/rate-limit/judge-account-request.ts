@@ -83,7 +83,12 @@ export type AccountKeyedPurpose =
   | "staff-preset-update"
   | "staff-preset-working-copy"
   | "staff-preset-delete"
-  | "staff-preset-from-kitchen";
+  | "staff-preset-from-kitchen"
+  | "staff-translations-read"
+  | "staff-translation-draft"
+  | "staff-translation-publish"
+  | "staff-translation-restore"
+  | "staff-translation-preview";
 
 /**
  * What the subject stage is judged from, keyed by purpose so that the text a purpose counts cannot be left out: an
@@ -237,6 +242,26 @@ const SUBJECT_PLAN_OF_PURPOSE: Readonly<
   "staff-preset-from-kitchen": {
     event: "staff-preset-from-kitchen",
     buckets: ["staff-preset-from-kitchen-by-account"],
+  },
+  "staff-translations-read": {
+    event: "staff-translations",
+    buckets: ["staff-translations-read-by-account"],
+  },
+  "staff-translation-draft": {
+    event: "staff-translation-draft",
+    buckets: ["staff-translation-draft-by-account"],
+  },
+  "staff-translation-publish": {
+    event: "staff-translation-publish",
+    buckets: ["staff-translation-publish-by-account"],
+  },
+  "staff-translation-restore": {
+    event: "staff-translation-restore",
+    buckets: ["staff-translation-restore-by-account"],
+  },
+  "staff-translation-preview": {
+    event: "staff-translation-preview",
+    buckets: ["staff-translation-preview-by-account"],
   },
 };
 

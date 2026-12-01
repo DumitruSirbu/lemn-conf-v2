@@ -463,3 +463,17 @@ leaf alone.
 a property of its language, not of the file it was translated from. A gate that compares them
 across locales is asserting that all languages count alike, and it will be wrong for Polish, Arabic
 and Welsh in the same way it was wrong for Russian.
+
+## Dated pointer, 2026-11-30: superseded in part by ADR 0188 (Proposed); see its sweep table and R1
+
+Appended; nothing above is changed. [ADR 0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+(Proposed; it takes effect on acceptance) changes four points of this record:
+- **Decision 2, layer 1 (the copy lock) and the invariant** that approved Romanian cannot change without a failing test
+  (`:137-152`): superseded in part. The lock is retired (M14 W1); at run time a published, attributed, versioned edit by
+  a `translation.edit` holder replaces it, and only the golden-output manifest still catches a reworded file value, for
+  the keys it covers (ADR 0188 D9, R1, *Consequences*).
+- **Decision 4** (*"No agent marks a translation approved"*): its first prohibition loses its object, because ADR 0188
+  R1 has no approval status. Its intent now rests on publish. Its second prohibition (no agent edits Romanian to ease a
+  translation) binds unchanged.
+- **The brief's "Romanian is read-only"**: superseded; every language, Romanian included, is edited in the panel.
+- Kept by ADR 0188: decision 1, decision 2 layers 2 to 4 (on the files, at build time) and Amendment D.

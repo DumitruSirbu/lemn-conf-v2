@@ -31,6 +31,11 @@ import {
   SHARE_WRITE_POLICY,
   SHARE_WRITES_PER_BLOCK_FIGURE,
   STAFF_PRESET_FROM_KITCHEN_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATION_DRAFT_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATION_PREVIEW_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATION_PUBLISH_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATION_RESTORE_BY_ACCOUNT_POLICY,
+  STAFF_TRANSLATIONS_READ_BY_ACCOUNT_POLICY,
   type LimitPolicy,
   type PolicyPurpose,
 } from "@/lib/server/rate-limit/limit-policy";
@@ -91,6 +96,11 @@ const PURPOSE_RECORD: Record<PolicyPurpose, true> = {
   "staff-preset-delete-by-account": true,
   "staff-preset-delete-by-account-day": true,
   "staff-preset-from-kitchen-by-account": true,
+  "staff-translations-read-by-account": true,
+  "staff-translation-draft-by-account": true,
+  "staff-translation-publish-by-account": true,
+  "staff-translation-restore-by-account": true,
+  "staff-translation-preview-by-account": true,
 };
 const EVERY_PURPOSE = Object.keys(PURPOSE_RECORD) as PolicyPurpose[];
 const FLAGGED: NetworkEnvironment = { [E2E_RATE_LIMIT_POLICY_FLAG]: "1" };
@@ -196,6 +206,51 @@ describe("the policies of saves, shares and reads as data", () => {
       {
         name: "staff-preset-from-kitchen-by-account-per-60-utc-minutes",
         figure: 60,
+        window: HOUR,
+      } as LimitPolicy,
+    ],
+    [
+      "translations reads by account (M14 O-10)",
+      STAFF_TRANSLATIONS_READ_BY_ACCOUNT_POLICY,
+      {
+        name: "staff-translations-read-by-account-per-60-utc-minutes",
+        figure: 300,
+        window: HOUR,
+      } as LimitPolicy,
+    ],
+    [
+      "translations draft writes by account (M14 O-10)",
+      STAFF_TRANSLATION_DRAFT_BY_ACCOUNT_POLICY,
+      {
+        name: "staff-translation-draft-by-account-per-60-utc-minutes",
+        figure: 300,
+        window: HOUR,
+      } as LimitPolicy,
+    ],
+    [
+      "translations publishes by account (M14 O-10)",
+      STAFF_TRANSLATION_PUBLISH_BY_ACCOUNT_POLICY,
+      {
+        name: "staff-translation-publish-by-account-per-60-utc-minutes",
+        figure: 10,
+        window: HOUR,
+      } as LimitPolicy,
+    ],
+    [
+      "translations restores by account (M14 O-10)",
+      STAFF_TRANSLATION_RESTORE_BY_ACCOUNT_POLICY,
+      {
+        name: "staff-translation-restore-by-account-per-60-utc-minutes",
+        figure: 10,
+        window: HOUR,
+      } as LimitPolicy,
+    ],
+    [
+      "translations e-mail previews by account (M14 O-10)",
+      STAFF_TRANSLATION_PREVIEW_BY_ACCOUNT_POLICY,
+      {
+        name: "staff-translation-preview-by-account-per-60-utc-minutes",
+        figure: 120,
         window: HOUR,
       } as LimitPolicy,
     ],

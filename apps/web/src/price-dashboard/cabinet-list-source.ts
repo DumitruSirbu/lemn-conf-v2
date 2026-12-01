@@ -46,7 +46,7 @@ async function readPage(): Promise<CabinetListPageInput | undefined> {
   if (state === undefined) return undefined;
   const page = {
     state,
-    cabinetNames: romanianCabinetNamesOf(state.active.book),
+    cabinetNames: await romanianCabinetNamesOf(state.active.book),
   };
   // The seam's own check: a list that cannot be worked out here would not be worked out in the browser either.
   return deriveCabinetList(page).kind === "ready" ? page : undefined;

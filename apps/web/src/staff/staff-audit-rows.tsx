@@ -145,6 +145,9 @@ function detailPartsOf(
     case "kitchen-defaults-saved":
     case "kitchen-seen":
     case "price-catalogue-viewed":
+    case "translation-draft-changed":
+    case "translation-published":
+    case "translation-restored-to-draft":
       return dashboardDetailParts(entry, copy.dashboard);
     default:
       return [];

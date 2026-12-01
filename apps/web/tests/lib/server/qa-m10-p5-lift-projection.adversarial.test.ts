@@ -17,12 +17,12 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { projectPriceBook } from "@/lib/server/project-price-book";
+import { cldrPluralCategories } from "@/translations/icu-shape";
 
 import roMessages from "../../../src/messages/ro.json";
 import ruMessages from "../../../src/messages/ru.json";
 import { MEASURED_DEEPENING_ROWS } from "../../support/deepening-rows";
 import { NOTHING_DISABLED } from "../../support/availability";
-import { cldrPluralCategories } from "../../support/icu-signature";
 import { leafAt, type Catalogue } from "../../support/catalogues";
 
 const HARDWARE_RATES = [

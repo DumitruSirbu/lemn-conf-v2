@@ -70,8 +70,8 @@ beforeEach(() => {
   store.isBodyProbeAttached = true;
 });
 
-// The sentence's own wording is pinned byte for byte by the copy lock
-// (`tests/support/approved-romanian-messages.ts`) and is deliberately not spelled again here. What
+// The sentence's own wording is `ro.json`'s, read by key (ADR 0188 D9 retired the copy lock), and is deliberately
+// not spelled again here. What
 // is left is the claim a byte comparison cannot make: it is a *different* sentence from the
 // total's flag.
 describe("the ruled sentence", () => {

@@ -5,20 +5,25 @@ import { createTranslator } from "next-intl";
 import type { PriceBook } from "@lemnaria/configurator-domain";
 
 import type { ContentTranslator } from "@/i18n/content";
-import roMessages from "@/messages/ro.json";
+import { loadEffectiveMessages } from "@/lib/server/translations/effective-messages";
 
 import { cabinetNamesOf } from "./cabinet-names";
 
 // The cabinets' names are the catalogue's Romanian ones, as the screens show them in both languages until the official
-// translation.
+// translation. "The catalogue's" is the effective one, the published texts over the files, so a name an administrator
+// changed reads the same on the dashboard as on the customer's page. The translator is built for each read, never held:
+// a module-level one would freeze the words of the process's first request.
 
-const romanian = createTranslator({
-  locale: "ro",
-  messages: roMessages,
-}) as ContentTranslator;
+/** A translator over the effective Romanian catalogue, as the name sources of the price dashboard read it. */
+export async function readRomanianTranslator(): Promise<ContentTranslator> {
+  return createTranslator({
+    locale: "ro",
+    messages: await loadEffectiveMessages("ro"),
+  }) as ContentTranslator;
+}
 
-export function romanianCabinetNamesOf(
+export async function romanianCabinetNamesOf(
   book: PriceBook,
-): Readonly<Record<string, string>> {
-  return cabinetNamesOf(book, romanian);
+): Promise<Readonly<Record<string, string>>> {
+  return cabinetNamesOf(book, await readRomanianTranslator());
 }

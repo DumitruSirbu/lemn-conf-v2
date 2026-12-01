@@ -202,12 +202,6 @@ const ROOM_HISTORY_WRITE_SELECTORS = [
  *  the entry sits here excusing nothing, and nothing notices. Read this table on review. */
 const ROMANIAN_LITERAL_FILE_ALLOWANCES = [
   {
-    files: ["apps/web/tests/support/approved-romanian-messages.ts"],
-    reason:
-      "Gate O1's copy lock: the sole approved Romanian wording corpus, and the one place in the tree " +
-      "that is *supposed* to be an inline literal table. Sweeping it would sweep the pin itself.",
-  },
-  {
     files: ["apps/web/tests/price/price-breakdown-copy.test.ts"],
     reason:
       "Traces each price string to the mockup frame that ruled it — a claim the copy lock cannot " +

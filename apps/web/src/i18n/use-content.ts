@@ -39,6 +39,7 @@ import {
   resolveVisitorAccountCardCopy,
   type ContentTranslator,
 } from "./content";
+import { resolveStaffTranslationsCopy } from "./staff-translations-copy";
 
 /** A resolver's copy for the current locale, resolved once per locale rather than once per render. */
 function useResolved<Copy>(
@@ -98,6 +99,10 @@ export function useStaffKitchensCopy() {
 
 export function useStaffPresetsCopy() {
   return useResolved(resolveStaffPresetsCopy);
+}
+
+export function useStaffTranslationsCopy() {
+  return useResolved(resolveStaffTranslationsCopy);
 }
 
 export function useStaffAuditCopy() {

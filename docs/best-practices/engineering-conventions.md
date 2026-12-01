@@ -122,20 +122,18 @@ to the `(namespace, key)` overload, wearing the costume of an ICU-arguments prob
 the message naming the catalogue. Measured on 2026-09-15 during M7 wave 7F4b. **Mirror the JSON into
 the declaration by hand** — a `next build` afterwards rewrote the file byte-identically.
 
-So the full set a new message leaf touches is: `ro.json`, `ru.json`, **`ro.d.json.ts`**, the copy lock
-(`apps/web/tests/support/approved-romanian-messages.ts`, a deep equality — a missing leaf fails it),
+So the full set a new message leaf touches is: `ro.json`, `ru.json`, **`ro.d.json.ts`**,
 and `apps/web/tests/i18n/golden-output-hashes.ts` with the fixture counts in
-`apps/web/tests/i18n/golden-output.test.ts`.
+`apps/web/tests/i18n/golden-output.test.ts`. There is no copy lock to edit by hand (rule 5).
 
-**5. The copy lock is an inline literal table, and never a snapshot.**
-`apps/web/tests/support/approved-romanian-messages.ts` holds the approved Romanian wording as a
-literal object; `tests/i18n/romanian-copy-lock.test.ts` compares the catalogue against it. A new
-approved sentence is added there by hand, in the same commit as the key. **Do not reach for a
-snapshot file**: a snapshot updates itself under `-u` and records what the code does, whereas the
-point of the lock is to record what a person agreed to, so that changing a sentence is a deliberate
-two-file edit somebody has to look at. Separately, `tests/i18n/golden-output-hashes.ts` pins a
-key-to-SHA-256 manifest of rendered output; a wave that moves a hash has changed a rendered value and
-owes the changed-key list in its commit message.
+**5. Tests read the expected text by key from the catalogue; no Romanian is hardcoded in a test.**
+*(Rewritten 2026-11-30, M14 close-out; per the coordinator's brief. Before M14 this rule described an inline
+literal copy lock, `apps/web/tests/support/approved-romanian-messages.ts`, edited by hand in the same commit as the
+key. That rule no longer applies; the record of it is in git and in ADR 0188.)* A test that needs a sentence reads it
+from the catalogue by its key. It never types the Romanian into the test, and it never reaches for a snapshot file.
+A changed sentence is therefore a catalogue edit, which the administrator can now publish without a commit.
+Separately, `tests/i18n/golden-output-hashes.ts` pins a key-to-SHA-256 manifest of rendered output; a wave that
+moves a hash has changed a rendered value and owes the changed-key list in its commit message.
 
 **6. What the lint gate rejects**, so this page and the gate cannot disagree. `eslint.config.mjs`
 fails the build on:

@@ -2,6 +2,11 @@ import { resolve } from "node:path";
 
 import { defineConfig } from "vitest/config";
 
+import {
+  TRANSLATIONS_FILES_ONLY_ENABLED,
+  TRANSLATIONS_FILES_ONLY_FLAG,
+} from "./src/lib/server/translations/files-only-flag";
+
 export default defineConfig({
   // `tsconfig.json` sets `jsx: "preserve"` because Next does its own JSX transform. Vitest has no
   // such downstream step, so a `.tsx` module imported by a test would arrive at the runtime as raw
@@ -20,6 +25,9 @@ export default defineConfig({
     env: {
       LEMNARIA_PUBLIC_ORIGIN: "inherited-from-the-shell",
       DATABASE_URL: "postgres://shell:shell@database.shell.invalid/shell",
+      // Unit and DOM tests read the files by key: no published translation may move one (ADR 0188 D3). A test about the
+      // loader names its own environment.
+      [TRANSLATIONS_FILES_ONLY_FLAG]: TRANSLATIONS_FILES_ONLY_ENABLED,
     },
     passWithNoTests: false,
     // Guards against a hang, not against a slow test, as in the domain package: the 2-core CI runner
