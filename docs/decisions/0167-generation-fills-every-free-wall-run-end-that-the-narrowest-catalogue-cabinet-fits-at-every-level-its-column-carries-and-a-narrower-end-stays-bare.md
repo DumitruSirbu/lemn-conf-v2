@@ -261,3 +261,83 @@ at 2600: 8 816 slots above fridges"* no longer holds for the freestanding fridge
 `insertBody` succeeds — from a 2501 mm ceiling. The line still holds above towers and pantries (ADR 0110 E7, unchanged)
 and for the top row (O9). D4's order is unchanged: the cabinet is inserted after the absorbs, the resizes and the fills,
 so it hangs over the fridge's final position.
+
+## Amendment C — 2026-12-04: a run-end remainder under the floor is absorbed by the neighbouring body (appended; nothing above is changed)
+
+**Status of this amendment.** The **ruling is the owner's** (2026-12-04, relayed by the coordinator). The
+**mechanism is the architect's and is Proposed**: it is planned as M15 wave W2b
+([`milestones/M15-cabinet-move-and-extend.md`](../milestones/M15-cabinet-move-and-extend.md), §6, AC-G1 to AC-G9),
+with sub-questions G-Q1 to G-Q4 open. Nothing is built.
+
+**The question, as the coordinator put it** [relayed]: *"At generation, the leftover under 200 mm at a run end could be
+absorbed into the neighbouring cabinet instead of staying bare (e.g. a 600 next to a 150 mm leftover becomes 750), so the
+kitchen ends flush with no gap. That would change your earlier 'stays bare' ruling (ADR 0167 D2 / Q-F1-1)."*
+
+**The owner's answer, verbatim as relayed:** *"so I am for changing algo to fill the gap automatically, but also keep
+this extend feature developed here"*.
+
+**What it supersedes.**
+
+- **D2's last sentence**, *"Where `r < F` the end stays bare, with no filler and no end panel"*, is superseded **for
+  the absorbable case**: a bare end under `F` is taken by widening the neighbouring body.
+- **Alternatives considered**, *"Growing the neighbour (O10's mechanism beyond 300 mm): against Q-F1-1's 'a cabinet'"*,
+  is overtaken for remainders under `F` by this later ruling.
+- **Q-F1-1's "no filler and no end panel" still holds.** Nothing new is added; an existing cabinet grows.
+- Where no neighbour can take the remainder, the end stays bare, as D2 says, pending G-Q2.
+- "Keep this extend feature" means M15's customer-facing *Extinde* (ADR 0191 decision 5) is built as well. The two are
+  independent: the absorb works in the generation **plan** and passes no new input to any command (ADR 0110
+  alternative D).
+
+**The mechanism proposed (architect, Proposed).**
+
+1. **Order** (D4 extended): E6 and O10 first, then the absorb for `0 < r < F`, then the fill for `r ≥ F` (D1).
+2. **Who absorbs:** the run-end body, if it is extendable by ADR 0191 decision 5's discriminator.
+   - Extendable means: stepped width (ADR 0035 d3), resizable, and every member the column carries accepts the new
+     width within the 800 ceiling.
+   - If the run ends in D5's end group, the nearest extendable base inboard of the group absorbs, and the group moves
+     outward by `r` (D5's and O10's mechanism).
+3. **Width:** `original + r`. Whole millimetres or 50 mm steps is G-Q1; whole millimetres is recommended, as D3 fills.
+4. **Upper rows:** the wall and top bodies over it follow at the new width by the existing rules (G-Q3). The hood keeps
+   its width (ADR 0035 d6), and a large U's wall A stays base-only (D7).
+5. **Presets:** they inherit it only where the run-end body is itself extendable, with no end-group move
+   (Amendment B item 2). This is G-Q4.
+
+**Not covered: the U gaps of 200 mm or more that M15's census reported.** By source reading [inf, falsifier in M15
+§13], those are wall-row-only strips on a large U's wall A, which D7 keeps empty. They are not floor at a run end. A
+real floor gap ≥ `F` surviving generation would be a defect against D1, not a case for this amendment.
+
+**Consequences.**
+
+- Generated output changes in every room with a bare remainder `0 < r < F` and an extendable neighbour.
+- Prices rise by the widened bodies (ADR 0175 rounds the width up to 50 mm).
+- Tests that pinned bare ends are updated with their reason, never deleted (ADR 0168).
+- Off-grid generated widths (R14 in M15) are measured in W2b.
+
+### Amendment C, continued — the owner's answers to G-Q1 to G-Q4, 2026-12-04 (appended)
+
+The owner's rulings, relayed by the coordinator. A quoted label is the owner's selection or words as relayed. Where
+they differ from the mechanism proposed above, the rulings govern: items 2 and 5 of that list are replaced by items 2
+and 4 here.
+
+1. **G-Q1: *"Exact mm, flush"*.** The absorbed width is `r` in whole millimetres, as D3's fill is.
+2. **G-Q2: the owner rejected "stays bare".** The owner's words: *"extend the corner in this case, but in majorty of
+   the cases there will be a reseizable cabinet so gap should be taken by that cabinet"*.
+   - **Reading built** (the coordinator's, adopted by the architect; an inference): the **nearest cabinet on that run
+     that can widen** takes `r`. Every non-widenable body between it and the free end moves outward by `r`, which
+     generalises D5's end-group move. A body counted from the corner (ADR 0110 *N3 revised* 3, 10) never moves.
+   - **The corner half is not expressible without a model change** [src]:
+     - `corner-assembly-size.ts:123-139` caps each corner piece at its reference width: *"the room can only take
+       width away"*.
+     - Corner widths are even millimetres.
+     - Corners are structural (ADR 0021, ADR 0110), and the base return has a fixed front (ADR 0135).
+   - So extending a corner is **recorded as a follow-up with its trigger** (ADR 0118's form) and not built:
+     - **Trigger:** M15 W2b's count of run ends left bare because no cabinet on the run can widen is non-zero.
+     - **Then:** an architect plans it, recommended as widening the blind portion of the base X-leg on that wall.
+       That needs amendments to ADR 0120 Amendment A and ADR 0125.
+     - **Until then,** such an end stays bare. This is the one place D2's sentence still applies.
+3. **G-Q3: *"Yes, widen above too"*.** The whole column widens. The hood keeps its width (ADR 0035 d6), and a large
+   U's wall A stays base-only (D7).
+4. **G-Q4: *"Yes, where simple"*.** Presets absorb only where their run-end body can widen, and no body moves
+   (Amendment B item 2).
+
+The mechanism remains the architect's and stays **Proposed** until M15 W2b closes.

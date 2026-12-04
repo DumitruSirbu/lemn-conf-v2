@@ -155,3 +155,16 @@ none of them is an owner ruling. The coordinator adopted the architect's recomme
   which §13.2 allows.
 - A move into a gap can bring two gaps together, and the merge joins them (ADR 0166). The opposite move afterwards then
   swaps with the merged gap, so it is not an inverse. This is why *Anulează* is not adopted as an undo (Q5, coordinator decision).
+
+## Dated correction — 2026-12-04: "empty at every level" is band coverage, not "no record under its key"
+
+Decision 5 cites `findAdjacentEmptyColumn` (`plan-width-funding.ts:168`) as reading "a column empty at every level".
+**It does not, on a growth.** It accepts any member-less column whose edge meets the run's edge. Bands are checked only
+on a shrink (`recordsTheStripAShrinkHandsOver`, `plan-width-funding.ts:219-226` [src]).
+
+So *Extinde* is offered only where the gap column's `regions` cover every band the extended column occupies (`coversBand`,
+`:230` [src]), and only where no two frames would overlap. This is checked in the query, so `setWidth` and ADR 0122
+decision 2 are unchanged.
+
+The census's U-only offers of 200 mm or more are probably wall-row-only strips on a large U's wall A [inf]. See M15
+§13 and G-Q5 for the command itself.
