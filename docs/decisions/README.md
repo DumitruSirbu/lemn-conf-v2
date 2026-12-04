@@ -208,6 +208,8 @@ when a record you rely on is marked superseded below, or when planning (architec
 | [0185](0185-the-staff-kitchen-page-leads-with-a-read-only-link-lists-every-cabinet-in-an-accordion-and-says-when-the-price-now-differs-from-the-price-sent.md) | The staff kitchen page leads with a read-only link, lists every cabinet in an accordion, and says when the price now differs from the price sent | **Accepted** (2026-11-14, M12; owner answers and the security read); dated note 2026-11-15 on decision 4 as built |
 | [0189](0189-step-one-is-one-screen-shape-and-lengths-together-opening-on-an-l-and-continue-says-what-is-missing.md) | Step 1 is one screen: the shape and the lengths together, opening on an L, and *Continuă* says what is missing | **Accepted** (2026-12-03, owner ruling; frames C1/M0) |
 | [0190](0190-the-editor-shows-the-room-card-and-a-confirmed-start-from-scratch.md) | The editor shows the room card, and *De la zero* starts an empty Step 1 after a question | **Accepted** (2026-12-04, owner ruling; frames C3/C4) |
+| [0191](0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md) | A selected cabinet moves by swapping its column with the neighbour, and extends into an adjacent empty space | **Accepted** (2026-12-04, owner ruling; M15; band-coverage clause superseded → 0192 d6) |
+| [0192](0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md) | A width growth may not spend an empty column whose strip puts a cabinet into another, and ADR 0122's growths stay | **Accepted** (2026-12-04, coordinator classification of a defect; owner informed; M15 W1b) |
 
 ## Adding the next one
 

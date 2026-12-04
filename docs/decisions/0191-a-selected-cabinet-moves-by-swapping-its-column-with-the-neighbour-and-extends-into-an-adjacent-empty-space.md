@@ -168,6 +168,11 @@ none of them is an owner ruling. The coordinator adopted the architect's recomme
 
 ## Dated correction — 2026-12-04: "empty at every level" is band coverage, not "no record under its key"
 
+> **Superseded in part, 2026-12-04 (later):** the band-coverage check in the query below is withdrawn by
+> [ADR 0192](0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md)
+> decision 6. `setWidth` itself now refuses a growth whose funded strip makes two frames overlap, so an *Extinde* offer
+> exists exactly when `setWidth` accepts it. Do not implement band coverage in the query.
+
 Decision 5 cites `findAdjacentEmptyColumn` (`plan-width-funding.ts:168`) as reading "a column empty at every level".
 **It does not, on a growth.** It accepts any member-less column whose edge meets the run's edge. Bands are checked only
 on a shrink (`recordsTheStripAShrinkHandsOver`, `plan-width-funding.ts:219-226` [src]).
