@@ -63,7 +63,7 @@ describe("ConfigureScreen room navigation", () => {
     ["ro", roMessages],
     ["ru", ruMessages],
   ] as const)(
-    "links both back controls to the canonical room URL in %s",
+    "links the back controls and the room card to the canonical room URL in %s",
     (locale, messages) => {
       store.design = KITCHEN_L_DESIGN;
 
@@ -77,7 +77,8 @@ describe("ConfigureScreen room navigation", () => {
       );
       const expectedHref = `/${locale}/configurator/room?shape=L&amp;wallA=3.56&amp;wallB=2.92&amp;height=2.6&amp;direction=left`;
 
-      expect(markup.split(`href="${expectedHref}"`)).toHaveLength(3);
+      // Three links to the one room URL: the top bar's ‹, the room card's *Modifică camera*, the bottom bar's *Înapoi*.
+      expect(markup.split(`href="${expectedHref}"`)).toHaveLength(4);
       expect(markup).toContain(`aria-label="${messages.configure.back}"`);
       expect(markup).toContain(`>${messages.configure.backAction}</a>`);
       expect(markup).toContain('data-testid="review-cta"');

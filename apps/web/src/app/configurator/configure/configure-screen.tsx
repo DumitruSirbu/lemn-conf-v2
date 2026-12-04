@@ -41,12 +41,16 @@ import { useConfiguratorStore } from "@/store/configurator-store";
 import styles from "./configure.module.css";
 import { BackConfirmation, BackConfirmationDialog } from "./back-confirmation";
 import { LocaleMenu, type LocaleMenuQuery } from "./locale-menu";
+import { RoomCard } from "./room-card";
+import roomCardStyles from "./room-card.module.css";
+import { RoomSheet } from "./room-sheet";
 import {
   SaveAsPresetButton,
   SaveAsPresetDialog,
   useSaveAsPresetControl,
 } from "./save-as-preset";
 import { SelectionDebug } from "./selection-debug";
+import { StartOverDialog } from "./start-over";
 import { useBackConfirmation } from "./use-back-confirmation";
 import { useBackGuard } from "./use-back-guard";
 import { useHonourArrival } from "./use-honour-arrival";
@@ -98,6 +102,10 @@ export function ConfigureScreen({
   // names, and what the row gives up to leave room for them. See `use-top-bar-fit.ts`.
   const topBar = useTopBarFit();
   const backConfirmation = useBackConfirmation();
+  // The phone's *Înapoi* asks where to (`RoomSheet`); the desktop card's *De la zero* asks before it leaves. Both keep
+  // `useBackConfirmation`'s focus return, so a *Rămân aici* lands where the question was opened.
+  const roomSheet = useBackConfirmation();
+  const startOverQuestion = useBackConfirmation();
   const sessionExpiry = useSessionExpiry();
   const savePreset = useSaveAsPresetControl(variant === "owner");
   // The one reader of the price notice's `GET`; the share view never asks (it mounts this screen with `variant="shared"`).
@@ -109,7 +117,10 @@ export function ConfigureScreen({
   const reviewCtaRef = useRef<HTMLAnchorElement>(null);
   const backGuard = useBackGuard({
     isOwner: showQuoteChrome,
-    isLinkQuestionOpen: backConfirmation.isAsking,
+    isLinkQuestionOpen:
+      backConfirmation.isAsking ||
+      roomSheet.isAsking ||
+      startOverQuestion.isAsking,
   });
 
   const arrival = useHonourArrival({
@@ -260,6 +271,21 @@ export function ConfigureScreen({
               </button>
             ))}
           </div>
+          {/* Frame C3: the room card, bottom-left over the scene, on the desktop shell only (the stylesheet hides it below
+              900 px, where *Înapoi* opens the same card in a sheet). Owner chrome only, as the back links are. */}
+          {showQuoteChrome && (
+            <div className={roomCardStyles.overScene}>
+              <RoomCard
+                room={room}
+                testId="room-card"
+                actions={{
+                  changeHref: roomHref,
+                  onChange: backConfirmation.ask,
+                  onStartOver: startOverQuestion.ask,
+                }}
+              />
+            </div>
+          )}
           {/* The scene's bottom stack. Every child is an overlay and none takes flow height, so the
               canvas's box does not depend on what is on screen — which is the whole of wave 6M's
               revised placement (`scene/overflow-warning-layout.ts`). The warning is last so it keeps
@@ -343,7 +369,7 @@ export function ConfigureScreen({
             className={styles.backAction}
             data-testid="bottom-bar-back"
             href={roomHref}
-            onClick={backConfirmation.ask}
+            onClick={roomSheet.ask}
           >
             {content.configure.backAction}
           </Link>
@@ -382,6 +408,12 @@ export function ConfigureScreen({
       />
       {backConfirmation.isAsking && (
         <BackConfirmation roomHref={roomHref} onStay={backConfirmation.stay} />
+      )}
+      {roomSheet.isAsking && (
+        <RoomSheet room={room} roomHref={roomHref} onStay={roomSheet.stay} />
+      )}
+      {startOverQuestion.isAsking && (
+        <StartOverDialog onStay={startOverQuestion.stay} />
       )}
       {/* The same question, asked of the browser's Back (`use-back-guard.ts`): the guard hook never
           opens it while the links' own is open, so the two are never on screen together. */}

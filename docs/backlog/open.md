@@ -26,6 +26,24 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 321. A selected cabinet moves left / right and extends into the gap beside it — OWNER REQUEST 2026-12-04, NEXT
+
+**Observed / asked.** The owner, 2026-12-04: on selecting a cabinet, add two actions — move it left / right, and
+fill the space next to it. Design: `docs/design/mockups/Configurare actiuni dulap.dc.html` (Claude Design page
+*Configurare · acțiuni pe dulap*), frame **B2** on desktop (*Mânere pe margini · previzualizare „Extinde”*: ‹ / ›
+handles on the body's edges, and a *+200* button standing in the gap that, hovered, previews the body extended to
+its new width) and frame **M3** on the phone (*După atingere pe „Înlocuiește”*; M1/M2 show the sheet's actions and
+the in-scene preview of *Extinde*). The frames' notes: a move swaps order and keeps the wall's total; *Extinde* is
+offered only when a gap touches the body, grows it up to the catalogue's largest width (its label says how much),
+and is absent for a fixed-width body (sink, column).
+
+**Not started — plan first.** The owner's words: this "can break something", so read the decisions before acting
+and plan it as the workflow does (`docs/WORKFLOW.md`, architect first). Prior art to read before planning: backlog
+**4** (*Moving and resizing a cabinet*, resolved — shipped M5 wave 5C) and **2** (re-split), the move / resize /
+swap / derived-void rules in `docs/design/DEVELOPMENT-SPEC.md` and its §11 regression table, and the ADRs those
+cite. What is new is the UI on the selection (edge handles, the gap button, the preview); whether the domain
+already has the commands it needs is the first question for the plan.
+
 ## 66. The catalogue has three full-height rows and no broom / utility unit — DEFERRED TO AFTER BETA, 2026-09-14
 
 > **Ruled by the owner, 2026-09-14**, while settling wave 7D3's tall-unit composition: *"add pantry and

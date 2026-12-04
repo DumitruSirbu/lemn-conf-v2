@@ -29,7 +29,28 @@
       "confirm": "Înapoi la cameră",
       "stay": "Rămân aici"
     },
-    "reviewCta": "Verifică designul"
+    "reviewCta": "Verifică designul",
+    "roomCard": {
+      "label": "Camera ta",
+      "title": {
+        "linear": "Liniară",
+        "LLeft": "În L · colț la stânga",
+        "LRight": "În L · colț la dreapta",
+        "U": "În U"
+      },
+      "lengthsLinear": "A {wallA, number, ::group-off} · H {height, number, ::group-off} mm",
+      "lengths": "A {wallA, number, ::group-off} · B {wallB, number, ::group-off} · H {height, number, ::group-off} mm",
+      "lengthsU": "A {wallA, number, ::group-off} · B {wallB, number, ::group-off} · C {wallC, number, ::group-off} · H {height, number, ::group-off} mm",
+      "change": "Modifică camera",
+      "startOver": "De la zero",
+      "stay": "Rămân aici"
+    },
+    "startOver": {
+      "title": "Începi o bucătărie nouă?",
+      "body": "Bucătăria de acum rămâne salvată la linkul ei. Începi de la primul pas, cu o cameră nouă.",
+      "confirm": "Da, începe de la zero",
+      "stay": "Nu, înapoi"
+    }
   },
   "presetSave": {
     "open": "Salvează ca preset",

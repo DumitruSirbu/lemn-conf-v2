@@ -276,7 +276,8 @@ describe("a vanished tier id that is markup, through the whole editor", () => {
           expect(everythingSaidIn(editor.container)).not.toContain(
             "ZZVANISHED",
           );
-          expect(editor.container.querySelector("img")).toBeNull();
+          // The room card's thumbnail is the editor's one image; the payload's would carry `src=x`.
+          expect(editor.container.querySelector('img[src="x"]')).toBeNull();
           expect(
             sheet.querySelectorAll('[data-testid="replacement-row"]'),
           ).toHaveLength(2);

@@ -124,7 +124,8 @@ test("criterion 2 with the back link's own dialog open: Back never stacks a seco
 }) => {
   const { designId } = await openTheEditorFromStepOne(page);
   await makeAnEdit(page, designId);
-  await page.getByTestId("bottom-bar-back").tap();
+  // The top bar's ‹: the bottom bar's *Înapoi* opens the room sheet instead of this question (ADR 0190).
+  await page.getByTestId("top-bar-back").tap();
   await expect(page.getByTestId(DIALOG)).toBeVisible();
 
   await page.goBack();

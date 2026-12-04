@@ -244,7 +244,9 @@ describe("the wiring no harness can stand in for", () => {
     const source = read("app/configurator/configure/configure-screen.tsx");
 
     expect(source).toContain('isOwner: variant === "owner"');
-    expect(source).toContain("isLinkQuestionOpen: backConfirmation.isAsking");
+    expect(source).toMatch(
+      /isLinkQuestionOpen:\s*backConfirmation\.isAsking \|\|\s*roomSheet\.isAsking \|\|\s*startOverQuestion\.isAsking/,
+    );
     expect(source).toContain("backGuard.isAsking && (");
   });
 

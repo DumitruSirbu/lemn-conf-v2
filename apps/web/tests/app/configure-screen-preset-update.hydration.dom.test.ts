@@ -128,6 +128,12 @@ function withoutLoadingLine(markup: string): string {
   return markup.replace(/<div class="_loading_[^"]*">[^<]*<\/div>/g, "");
 }
 
+/** The server writes a void element as `<img />`, the DOM serialises it as `<img>`: the room card's thumbnail is the
+ *  first void element on this screen, so the server's markup is read back through the DOM before it is compared. */
+function asTheDomSerialisesIt(markup: string): string {
+  return frameFrom(markup).innerHTML;
+}
+
 function isDrawn(testId: string, within: ParentNode = container): boolean {
   return within.querySelector(`[data-testid="${testId}"]`) !== null;
 }
@@ -185,7 +191,7 @@ describe("a bound working copy's first frame, on the server and as hydrated", ()
     await hydrate(true);
 
     expect(withoutLoadingLine(container.innerHTML)).toBe(
-      withoutLoadingLine(serverMarkup),
+      withoutLoadingLine(asTheDomSerialisesIt(serverMarkup)),
     );
     expect(recoverableErrors).toEqual([]);
     expect(consoleError).not.toHaveBeenCalled();
@@ -238,7 +244,7 @@ describe("a design nobody hinted about, on the server and as hydrated", () => {
     await hydrate(false);
 
     expect(withoutLoadingLine(container.innerHTML)).toBe(
-      withoutLoadingLine(serverMarkup),
+      withoutLoadingLine(asTheDomSerialisesIt(serverMarkup)),
     );
     expect(recoverableErrors).toEqual([]);
     expect(consoleError).not.toHaveBeenCalled();

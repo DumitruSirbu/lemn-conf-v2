@@ -29,7 +29,28 @@
       "confirm": "Назад к комнате",
       "stay": "Остаться здесь"
     },
-    "reviewCta": "Проверить дизайн"
+    "reviewCta": "Проверить дизайн",
+    "roomCard": {
+      "label": "Твоя комната",
+      "title": {
+        "linear": "Прямая",
+        "LLeft": "Г-образная · угол слева",
+        "LRight": "Г-образная · угол справа",
+        "U": "П-образная"
+      },
+      "lengthsLinear": "A {wallA, number, ::group-off} · H {height, number, ::group-off} мм",
+      "lengths": "A {wallA, number, ::group-off} · B {wallB, number, ::group-off} · H {height, number, ::group-off} мм",
+      "lengthsU": "A {wallA, number, ::group-off} · B {wallB, number, ::group-off} · C {wallC, number, ::group-off} · H {height, number, ::group-off} мм",
+      "change": "Изменить комнату",
+      "startOver": "С нуля",
+      "stay": "Остаться здесь"
+    },
+    "startOver": {
+      "title": "Начать новую кухню?",
+      "body": "Текущая кухня останется сохранённой по своей ссылке. Ты начнёшь с первого шага, с новой комнатой.",
+      "confirm": "Да, начать с нуля",
+      "stay": "Нет, назад"
+    }
   },
   "presetSave": {
     "open": "Сохранить как пресет",

@@ -49,7 +49,8 @@ export async function openEditorFromStepOneIn(
 
 /** Step 1 by the editor's back link and the question it asks, in whichever locale the page is. */
 export async function toStepOne(page: Page): Promise<void> {
-  await press(page, page.getByTestId("bottom-bar-back"));
+  // The top bar's ‹: the bottom bar's *Înapoi* opens the room sheet instead of this question (ADR 0190).
+  await press(page, page.getByTestId("top-bar-back"));
   await expect(page.getByTestId(DIALOG)).toBeVisible();
   await press(page, page.getByTestId(CONFIRM));
   await page.waitForURL(ANY_ROOM_URL);
