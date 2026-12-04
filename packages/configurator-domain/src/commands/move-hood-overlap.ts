@@ -129,9 +129,9 @@ interface DesignPair {
 }
 
 /** Whether the move leaves a hood before its wall's start or past its end where it was not: a hood overhangs its
- *  column, so one at the end of a run can be carried over the edge, and `validateDesignForCatalog` would then
- *  refuse the result (`PLACEMENT_BEFORE_WALL_START`, `PLACEMENT_PAST_WALL_END`). A breach already there is not the
- *  move's (ADR 0191 decision 3). The end is the validator's own predicate; the start restates its bound
+ *  column, so one at the end of a run can be carried over the edge, and the result would then carry a validator
+ *  issue its start did not (`PLACEMENT_BEFORE_WALL_START`, `PLACEMENT_PAST_WALL_END`), which no accepted move may
+ *  add. A breach already there is not the move's (ADR 0191 decision 3). The end is the validator's own predicate; the start restates its bound
  *  (centre minus half the width below zero), because the validator keeps that one private. */
 export function carriesAHoodOffTheWall(
   designs: DesignPair,

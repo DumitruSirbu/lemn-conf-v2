@@ -156,6 +156,7 @@ describe("over random editor sessions from those rooms", () => {
 
     for (const arm of [
       "gap-neighbour",
+      "gap-facts-checked",
       "occupied-neighbour",
       "equal-widths",
       "unequal-widths",

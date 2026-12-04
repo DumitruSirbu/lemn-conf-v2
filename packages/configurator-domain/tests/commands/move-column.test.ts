@@ -1074,7 +1074,7 @@ describe("a column whose bodies sit a few millimetres apart", () => {
   }
 
   it.each([600, 606])(
-    "is moved past a %i mm neighbour with both bodies still under one key the map holds",
+    "keeps a 4 mm-offset column (base at 1000, wall at 1004) under one key after a %i mm shift, and accepts it",
     (neighbourWidthMm) => {
       const world = offsetMemberRun(neighbourWidthMm);
       expect(recordOf(world, "X-base").col).toBe(recordOf(world, "X-wall").col);
@@ -1088,7 +1088,7 @@ describe("a column whose bodies sit a few millimetres apart", () => {
   );
 
   it.each([602, 604])(
-    "is refused as not aligned past a %i mm neighbour, which would split its bodies across two keys",
+    "refuses as not aligned a %i mm shift of the same offset column, whose members' derived keys would then differ",
     (neighbourWidthMm) => {
       const world = offsetMemberRun(neighbourWidthMm);
 
