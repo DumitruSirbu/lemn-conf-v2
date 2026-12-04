@@ -1,11 +1,11 @@
 // Support for M7B wave U6 S1 (AC2's dated line): the U's real flow, end to end, now that the approved
 // policy states the U. Shared by the mobile and desktop specs so the two viewports run one journey —
 // the straight kitchen's own pattern (`linear-flow.ts`). Wave U7 adds the wall-C edits, the captures and
-// the share view on top of this; this journey is the one U6 owes: 1A -> 1B -> 1D -> 1F -> the editor.
+// the share view on top of this; this journey is the one U6 owes: the room's one screen -> 1B -> 1D -> 1F -> the editor.
 import { expect, type Page } from "@playwright/test";
 
 import { lengthField, roomScreen, type LengthField } from "./step-one-by-touch";
-import { chooseUAndContinue, composeAndReload, ROOM } from "./u-steps";
+import { chooseU, composeAndReload, ROOM } from "./u-steps";
 
 /** Comfortably inside the approved U (A 2700-6000, B and C 1000-6000, the minimum kitchen met by
  *  A >= 3000), so composition places a sink and a hob and the journey is the subject rather than the
@@ -37,13 +37,13 @@ async function expectFields(page: Page): Promise<void> {
 }
 
 /**
- * *În formă de U* -> *Continuă* -> 1B -> 1D -> 1F -> the editor at `/d/{id}`, with a reload proved at
+ * *În formă de U* chosen on the form -> 1B -> 1D -> 1F -> the editor at `/d/{id}`, with a reload proved at
  * both the room query and the editor's own URL and the back link returning Step 1 filled in. `mintedIds`
  * is the caller's own array — the caller's `afterAll` deletes it (ADR 0006), so this function mints a
  * row but never owns its cleanup.
  */
 export async function runUFlow(page: Page, mintedIds: string[]): Promise<void> {
-  await chooseUAndContinue(page);
+  await chooseU(page);
 
   for (const field of Object.keys(AS_TYPED) as LengthField[]) {
     await typeLength(page, field, AS_TYPED[field]);

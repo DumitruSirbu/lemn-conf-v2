@@ -1,6 +1,6 @@
 // **The journey, once, end to end** — M7 wave 7F4b, criterion 44.
 //
-// `/ro/configurator/room` → choose **L** → type a room → *Continuă* → 1F → the editor at
+// `/ro/configurator/room` (replaced with the default **L** room) → type a room → *Continuă* → 1F → the editor at
 // `/ro/d/{id}` showing that kitchen; then *‹ Cameră* returns to Step 1 with the room filled in
 // (wave 7E2's criterion 5, now with fields to fill).
 //
@@ -20,12 +20,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { deleteMintedDesigns } from "./support/minted-designs";
 import { expectEditorTopBarShown } from "./support/editor-top-bar";
+import { openStepOne } from "./support/open-step-one";
 
 const ROOM = "/ro/configurator/room";
-
-/** What the first debounced sync writes over the bare `?shape=L` the shape step pushes — ruling R6's
- *  third layer, performed by a `router.replace` that rewrites the entry rather than minting one. */
-const THE_EMPTY_L_ROOM = `${ROOM}?shape=L&direction=left`;
 
 /** The room this spec types, as the URL holds it once typing has settled. It is comfortably inside
  *  the approved bounds, so the composition places every core role and the journey is the subject
@@ -48,14 +45,9 @@ test.afterAll(async () => {
 test("a composed kitchen opens in the editor, and the editor leads back to the room it was composed for", async ({
   page,
 }) => {
-  await page.goto(ROOM);
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
-
-  await page.getByTestId("room-shape-card-L").click();
-  await page.getByTestId("room-continue").click();
-  // Waited on rather than typed straight through: the first debounced sync rewrites this entry with
-  // the corner direction, and a keystroke landing mid-settle on a slow runner races that write.
-  await expect(page).toHaveURL(THE_EMPTY_L_ROOM);
+  // Waited on rather than typed straight through: the arrival replaces the bare route with the default room, and a
+  // keystroke landing mid-replace on a slow runner races that write.
+  await openStepOne(page, ROOM);
 
   await typeLength(page, "wallA", AS_TYPED.wallA);
   await typeLength(page, "wallB", AS_TYPED.wallB);

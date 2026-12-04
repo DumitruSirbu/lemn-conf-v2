@@ -17,7 +17,7 @@ test.describe("a too-small U, fixed, composed, reloaded and shared (U6 QA, deskt
     await deleteMintedDesigns(mintedIds);
   });
 
-  test("1A -> U -> 1B -> 1C for its kitchen -> 1D -> the editor -> reload -> a stranger's share view", async ({
+  test("the U row -> 1B -> 1C for its kitchen -> 1D -> the editor -> reload -> a stranger's share view", async ({
     page,
     browser,
   }) => {

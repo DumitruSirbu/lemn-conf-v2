@@ -167,6 +167,13 @@ function continueButton(): HTMLButtonElement {
   return cta;
 }
 
+/** *Continuă* is never `disabled`; `data-ready` says whether pressing it leads on. */
+function isContinueReady(): boolean {
+  const cta = continueButton();
+  expect(cta.disabled).toBe(false);
+  return cta.dataset.ready === "true";
+}
+
 function cornerControl(direction: "left" | "right"): HTMLInputElement {
   const control = elementAt(`room-corner-control-${direction}`);
   if (!(control instanceof HTMLInputElement)) {
@@ -370,17 +377,36 @@ describe("a hostile query reaches neither a field nor the query it writes (crite
     expect(new URLSearchParams(addressBar()).get("direction")).toBe("left");
   });
 
-  it("asks the router for nothing at all while no shape is chosen", () => {
-    // 1A has no sync: rewriting the URL before *Continuă* would erase the link the customer arrived on. Asserted
-    // against the router, since `window.location` would pass over a navigation requested but not yet applied.
+  it("asks the router for the default room once while no shape is chosen, and for nothing else", () => {
+    // The sync never rewrites a URL that names no room: that would erase the link the customer arrived on before
+    // the screen has said what room it stands for. The one write is the screen's own replace with the default L.
+    // Asserted against the router, since `window.location` would pass over a navigation requested but not yet applied.
+    browser.replace.mockImplementation(() => undefined);
     render("?shape=bogus");
 
     settle();
+    settle();
 
-    expect(elementAt("room-shapes")).toBeInstanceOf(HTMLElement);
-    expect(browser.replace).not.toHaveBeenCalled();
+    expect(browser.replace.mock.calls).toEqual([
+      ["/ro/configurator/room?shape=L&direction=left", { scroll: false }],
+    ]);
     expect(browser.push).not.toHaveBeenCalled();
     expect(addressBar()).toBe("?shape=bogus");
+    expect(elementAt("room-shape-L")).toHaveProperty("checked", true);
+  });
+
+  it("writes nothing for a field typed into the default room before the default replace has landed", () => {
+    // The draft is the default L and the live query still names no room: the sync stays silent, or a settle racing the
+    // screen's replace would write a second entry for one arrival.
+    browser.replace.mockImplementation(() => undefined);
+    render("?shape=bogus");
+
+    type("wallA", "3600");
+    settle();
+    settle();
+
+    expect(browser.replace).toHaveBeenCalledTimes(1);
+    expect(browser.push).not.toHaveBeenCalled();
   });
 });
 
@@ -413,7 +439,7 @@ describe("the fields a shape asks for, at 1B and in the DOM (criterion 4)", () =
       "height",
     ]);
     // This U is a room the approved policy accepts (3560 on A, 2920 and 2180 on the sides), so Continue leads on.
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 });
 
@@ -456,13 +482,20 @@ describe("buildability is the policy's answer and never a shape's letter (criter
       wallB: 2920,
       height: 2600,
     });
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
+
+    act(() => {
+      continueButton().click();
+    });
+
+    expect(browser.push).not.toHaveBeenCalled();
+    expect(browser.replace).not.toHaveBeenCalled();
   });
 
-  it("continues from the same room under the approved policy", () => {
+  it("is ready to continue from the same room under the approved policy", () => {
     render("?shape=L&wallA=3.56&wallB=2.92&height=2.6&direction=left");
 
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 
   // The claim as behaviour, for every shape and not only the L above: a filled room continues exactly when the policy
@@ -472,22 +505,32 @@ describe("buildability is the policy's answer and never a shape's letter (criter
     "lets a filled %s continue under the approved policy and not once the policy withdraws that shape",
     (shape) => {
       render(FILLED_ROOM_QUERY[shape], policyWithdrawing(shape));
-      const continuesWithdrawn = !continueButton().disabled;
+      const continuesWithdrawn = isContinueReady();
+      act(() => {
+        continueButton().click();
+      });
+      const pushesWithdrawn = browser.push.mock.calls.length;
 
       render(FILLED_ROOM_QUERY[shape]);
-      const continuesApproved = !continueButton().disabled;
+      const continuesApproved = isContinueReady();
 
-      expect([continuesWithdrawn, continuesApproved]).toEqual([false, true]);
+      expect([continuesWithdrawn, pushesWithdrawn, continuesApproved]).toEqual([
+        false,
+        0,
+        true,
+      ]);
     },
   );
 
   it("asks no module under src/room to name a shape to decide it", () => {
-    // `isShapeBuildable` is the only buildability question in the directory; nothing beside it compares a shape to a
-    // letter. A text search, so it is the lesser half: the sweep above is what holds the behaviour.
+    // `isShapeBuildable` is the only buildability question in the directory, and it is asked in `one-c-surfaces.ts`
+    // (`canContinueFrom`), not in the screen; nothing beside it reads a buildable shape out of a bound. A text search,
+    // so it is the lesser half: the sweep above is what holds the behaviour.
+    const codeOf = (source: string): string =>
+      source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
     for (const [name, source] of ROOM_MODULE_SOURCES) {
-      const code = source
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/^\s*\/\/.*$/gm, "");
+      const code = codeOf(source);
 
       expect(
         code,
@@ -495,10 +538,11 @@ describe("buildability is the policy's answer and never a shape's letter (criter
       ).not.toMatch(/buildableShapes\s*[.[]/);
     }
 
-    const screen =
-      ROOM_MODULE_SOURCES.find(([name]) => name === "room-screen.tsx")?.[1] ??
-      "";
-    expect(screen).toContain("isShapeBuildable(");
+    const codeOfModule = (module: string): string =>
+      codeOf(ROOM_MODULE_SOURCES.find(([name]) => name === module)?.[1] ?? "");
+    expect(codeOfModule("one-c-surfaces.ts")).toContain("isShapeBuildable(");
+    expect(codeOfModule("room-screen.tsx")).toContain("canContinueFrom(");
+    expect(codeOfModule("room-screen.tsx")).not.toContain("isShapeBuildable(");
   });
 });
 

@@ -215,9 +215,9 @@ function tapComposeBack(): void {
   });
 }
 
-function tapFormBack(): void {
+function tapPresetWaitBack(): void {
   act(() => {
-    elementAt("room-back").click();
+    elementAt("room-presets-back").click();
   });
 }
 
@@ -304,12 +304,13 @@ function holdEveryRequestOpen(): void {
 // The sequences reachable only at a composable draft; those in `qa-7f1-d45-convergence.adversarial.test.ts` lead
 // with *Continuă*, which opens 1F here.
 describe("a departure in flight, with a composition beside it", () => {
-  it("lets the primary tap override an armed back tap and compose the room it flushed", async () => {
+  it("lets a second tap re-arm the departure the first armed, and compose the room it flushed once", async () => {
     render();
     // The draft moves ahead of the URL, so `departTo` arms and waits rather than pushing at once.
     typeIntoLengthField("wallA", "4300");
 
-    tapFormBack();
+    tapContinue();
+    tapPresetWaitBack();
     tapContinue();
 
     expect(browser.push).not.toHaveBeenCalled();

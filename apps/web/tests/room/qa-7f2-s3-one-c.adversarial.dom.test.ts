@@ -135,6 +135,11 @@ function continueButton(): HTMLButtonElement {
   return cta;
 }
 
+/** *Continuă* is never `disabled`; whether it leads on is `data-ready`. */
+function isContinueReady(): boolean {
+  return continueButton().getAttribute("data-ready") === "true";
+}
+
 function type(field: RoomLengthField, text: string): void {
   act(() => {
     const input = fieldFor(field);
@@ -197,10 +202,25 @@ function fieldsMarkedInvalid(): readonly RoomLengthField[] {
   );
 }
 
+/** The pins the picture paints red, which for a room nobody pressed *Continuă* over are the walls the domain refuses. */
 function markedPlanWalls(): readonly string[] {
-  return [...container.querySelectorAll("[data-testid^='room-plan-label-']")]
-    .filter((label) => label.getAttribute("data-marked") === "true")
-    .map((label) => label.getAttribute("data-testid") ?? "");
+  return [...container.querySelectorAll("[data-testid^='room-picture-pin-']")]
+    .filter((pin) => pin.getAttribute("data-flagged") === "true")
+    .map((pin) => pin.getAttribute("data-testid") ?? "");
+}
+
+function describedByIds(element: HTMLElement): readonly string[] {
+  return (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "");
+}
+
+/** The screen leaves the tree, with a fresh root left for the harness to unmount once more. */
+function unmountTheScreen(): void {
+  act(() => {
+    root.unmount();
+  });
+  root = createRoot(container);
 }
 
 function roomReasonCount(): number {
@@ -258,6 +278,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   act(() => {
     root.unmount();
   });
@@ -289,7 +310,7 @@ describe("the pause fires in a tick of its own, before the settle writes (criter
     expect(fieldsWithAReason()).toEqual(["height"]);
     expect(fieldsMarkedInvalid()).toEqual(["height"]);
     expect(isNoteShown()).toBe(true);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
 
     fire(armed[1]);
 
@@ -325,7 +346,7 @@ describe("a tap on a Continue held active mid-burst over a room the domain refus
     // A valid room; wall A retyped to *"8"* (too short) and the button tapped inside the pause, while held active.
     render(A_VALID_ROOM);
     type("wallA", "8");
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
 
     click("room-continue");
     advance(URL_SETTLE_MS);
@@ -334,7 +355,7 @@ describe("a tap on a Continue held active mid-burst over a room the domain refus
     expect(maybeAt("room-fields")).not.toBe(null);
     expect(pushedStates().map((state) => state.substate)).not.toContain("1D");
     expect(fieldsWithAReason()).toEqual(["wallA"]);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
   });
 
   it("makes no router call and ends the pause, so every 1C surface shows at once (coordinator ruling 2026-09-22)", () => {
@@ -346,9 +367,9 @@ describe("a tap on a Continue held active mid-burst over a room the domain refus
     expect(routerCalls()).toBe(0);
     expect(fieldsWithAReason()).toEqual(["wallA"]);
     expect(fieldsMarkedInvalid()).toEqual(["wallA"]);
-    expect(markedPlanWalls()).toEqual(["room-plan-label-A"]);
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-A"]);
     expect(isNoteShown()).toBe(true);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
   });
 
   it("leaves only the settle's own write, 400 ms after the keystroke, as any keystroke does", () => {
@@ -394,7 +415,7 @@ describe("a history traversal mid-burst is an arrival, not typing", () => {
     arriveAt(THE_FRAMES_ROOM);
 
     expect(fieldFor("wallB").value).toBe("450");
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
     expect(fieldsWithAReason()).toEqual(["wallB"]);
   });
 });
@@ -409,7 +430,7 @@ describe("after an arrival, the next keystroke starts a burst of its own (F1's s
     type("wallA", "3");
 
     expect(fieldsWithAReason()).toEqual(["wallB"]);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
 
     advance(URL_SETTLE_MS);
 
@@ -421,29 +442,29 @@ describe("after an arrival, the next keystroke starts a burst of its own (F1's s
     withholdTheEchoes();
     type("wallB", "2");
     arriveAt(A_VALID_ROOM);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
     expect(isAnyOneCSurfaceShown()).toBe(false);
 
     type("wallA", "8");
 
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
     expect(isAnyOneCSurfaceShown()).toBe(false);
   });
 });
 
 describe("our own echo is not an arrival", () => {
-  it("keeps a burst running when the flush of Back echoes mid-burst", () => {
-    // *Înapoi* flushes at once, so its echo lands inside the pause with the draft's own text; `reconcileRoomDraft`
-    // keeps the draft's identity on an echo and the burst must survive it.
+  it("keeps a burst running when an echo of the draft's own text lands mid-burst", () => {
+    // An echo carries the draft's own canonical text; `reconcileRoomDraft` keeps the draft's identity on it and the
+    // burst must survive it.
     render(A_VALID_ROOM);
+    withholdTheEchoes();
     type("wallA", "8");
 
-    click("room-back");
+    arriveAt(canonicalRoomQuery(draftOnScreen("L")).toString());
 
-    expect(browser.replace).toHaveBeenCalledTimes(1);
     expect(fieldFor("wallA").value).toBe("8");
     expect(isAnyOneCSurfaceShown()).toBe(false);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 });
 
@@ -467,21 +488,20 @@ describe("a changed sentence mid-burst waits for the pause (review finding R1.1)
       expect(markedPlanWalls(), text).toEqual([]);
       // The note was showing when the burst began and holds while the draft is 1C: off only while the field is empty.
       expect(isNoteShown(), text).toBe(text !== "");
-      expect(continueButton().disabled, text).toBe(true);
+      expect(isContinueReady(), text).toBe(false);
     }
 
     type("wallA", "4500");
 
     expect(isAnyOneCSurfaceShown()).toBe(false);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
     advance(URL_SETTLE_MS);
     expect(isAnyOneCSurfaceShown()).toBe(false);
   });
 
-  it("shows the too-short sentence and its label once the burst stops on 450", () => {
+  it("shows the too-short sentence and flags its pin once the burst stops on 450", () => {
     render(TOO_LONG_A);
     withholdTheEchoes();
-    const labelWhenTooLong = elementAt("room-plan-label-A").textContent;
     for (const text of ["650", "65", "", "4", "45", "450"]) type("wallA", text);
 
     advance(URL_SETTLE_MS);
@@ -489,23 +509,22 @@ describe("a changed sentence mid-burst waits for the pause (review finding R1.1)
     expect(elementAt("room-length-reason-wallA").textContent).toBe(
       requireLeafAt(roMessages, "room.issue.wallTooShort"),
     );
-    expect(markedPlanWalls()).toEqual(["room-plan-label-A"]);
-    expect(elementAt("room-plan-label-A").textContent).not.toBe(
-      labelWhenTooLong,
-    );
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-A"]);
   });
 });
 
 describe("the parse of the draft is never older than the draft (parse-once refactor)", () => {
   it("departs with the arrived room when Continue is tapped straight after an arrival mid-burst", () => {
-    // The tap must judge, and flush, the room on screen and not the typed one.
+    // The tap must judge, and flush, the room on screen and not the typed one. Held open: the tap starts the preset
+    // read, and an unstubbed `fetch` would open a real socket.
+    vi.stubGlobal("fetch", () => new Promise<Response>(() => undefined));
     const ARRIVED = "shape=L&wallA=4.2&wallB=3.1&height=2.5&direction=left";
     expect(parsed(new URLSearchParams(ARRIVED).toString()).substate).toBe("1D");
     render(A_VALID_ROOM);
     withholdTheEchoes();
     type("wallA", "8");
     arriveAt(ARRIVED);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
 
     click("room-continue");
 
@@ -522,7 +541,7 @@ describe("the parse of the draft is never older than the draft (parse-once refac
     arriveAt(A_VALID_ROOM);
     // The URL never learned of the keystroke, so this arrival is the query already held: the burst runs on.
     expect(fieldFor("wallA").value).toBe("3");
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
 
     click("room-continue");
 
@@ -531,40 +550,40 @@ describe("the parse of the draft is never older than the draft (parse-once refac
   });
 });
 
-describe("a chip or the corner never starts a burst", () => {
-  it("shows the refused shape's note at once when a chip is chosen outside any burst", () => {
+describe("a shape or the corner never starts a burst", () => {
+  it("shows the refused shape's note at once when a shape is chosen outside any burst", () => {
     // A policy that states no U refuses a filled U for its shape alone. With no keystroke anywhere nothing is being
-    // typed, so 1C shows as soon as the chip is chosen.
+    // typed, so 1C shows as soon as the shape is chosen.
     render(
       "shape=U&wallA=3.6&wallB=2.4&wallC=2.4&height=2.6&direction=left",
       policyWithoutU(),
     );
     expect(isNoteShown()).toBe(true);
-    click("room-shape-chip-control-L");
+    click("room-shape-L");
     expect(isNoteShown()).toBe(false);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
 
-    click("room-shape-chip-control-U");
+    click("room-shape-U");
 
     expect(isNoteShown()).toBe(true);
   });
 
-  it("carries a running burst through the U chip adding wall C, and the mirror", () => {
+  it("carries a running burst through the U shape adding wall C, and the mirror", () => {
     render(A_VALID_ROOM);
     withholdTheEchoes();
     type("wallA", "8");
 
     click("room-corner-control-right");
-    click("room-shape-chip-control-U");
-    click("room-shape-chip-control-L");
+    click("room-shape-U");
+    click("room-shape-L");
 
     expect(isAnyOneCSurfaceShown()).toBe(false);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
 
     advance(URL_SETTLE_MS);
 
     expect(fieldsWithAReason()).toEqual(["wallA"]);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
   });
 });
 
@@ -636,15 +655,19 @@ describe("1C is announced into two status regions that were already there (F3, 7
     );
   });
 
-  it("describes an inactive Continue by the note, and an active one by nothing", () => {
+  it("describes Continue by the status line and the note while the note shows, and by the status line alone otherwise", () => {
     render(THE_FRAMES_ROOM);
-    expect(continueButton().getAttribute("aria-describedby")).toBe(
+    const statusLineId = elementAt("room-status-line").id;
+    expect(describedByIds(continueButton())).toEqual([
+      statusLineId,
       elementAt("room-presets-after-valid").id,
-    );
+    ]);
 
     arriveAt(A_VALID_ROOM);
 
-    expect(continueButton().hasAttribute("aria-describedby")).toBe(false);
+    expect(describedByIds(continueButton())).toEqual([
+      elementAt("room-status-line").id,
+    ]);
   });
 
   // A room-level reason (ROOM_TOO_SMALL_FOR_KITCHEN) names no field, so the suggestion must be reachable from it via
@@ -663,13 +686,13 @@ describe("1C is announced into two status regions that were already there (F3, 7
 });
 
 describe("the pause's timer does not outlive the form", () => {
-  it("leaves no timer armed once the dimensions step unmounts mid-pause", () => {
+  it("leaves no timer armed once the screen unmounts mid-pause", () => {
     render(A_ROOM_AWAITING_ITS_CEILING);
     withholdTheEchoes();
     type("height", "2");
     expect(vi.getTimerCount()).toBe(2);
 
-    arriveAt("");
+    unmountTheScreen();
 
     expect(maybeAt("room-fields")).toBe(null);
     expect(vi.getTimerCount()).toBe(0);
@@ -679,13 +702,13 @@ describe("the pause's timer does not outlive the form", () => {
     render(A_ROOM_AWAITING_ITS_CEILING);
     withholdTheEchoes();
     type("height", "2");
-    arriveAt("");
+    unmountTheScreen();
     const callsAtUnmount = routerCalls();
 
     advance(URL_SETTLE_MS * 2);
 
     expect(routerCalls()).toBe(callsAtUnmount);
-    expect(maybeAt("room-shapes")).not.toBe(null);
+    expect(container.childNodes).toHaveLength(0);
   });
 });
 
@@ -698,13 +721,13 @@ describe("edits that are not a digit keep to the one clock", () => {
     advance(URL_SETTLE_MS - 1);
 
     expect(isAnyOneCSurfaceShown()).toBe(false);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
 
     advance(1);
 
     expect(fieldsWithAReason()).toEqual(["wallA"]);
-    expect(markedPlanWalls()).toEqual(["room-plan-label-A"]);
-    expect(continueButton().disabled).toBe(true);
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-A"]);
+    expect(isContinueReady()).toBe(false);
   });
 
   it("clears every surface at once when the refused field is emptied, and none returns on the pause", () => {
@@ -715,28 +738,28 @@ describe("edits that are not a digit keep to the one clock", () => {
     type("wallB", "");
 
     expect(isAnyOneCSurfaceShown()).toBe(false);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
 
     advance(URL_SETTLE_MS);
 
     expect(isAnyOneCSurfaceShown()).toBe(false);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
   });
 
-  it("turns Continue off at once when a shape chip is chosen mid-burst", () => {
+  it("turns Continue off at once when a shape is chosen mid-burst", () => {
     render(A_VALID_ROOM);
     withholdTheEchoes();
     type("wallA", "8");
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
 
-    click("room-shape-chip-control-U");
+    click("room-shape-U");
 
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
     expect(isAnyOneCSurfaceShown()).toBe(false);
 
     advance(URL_SETTLE_MS);
 
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
     expect(isAnyOneCSurfaceShown()).toBe(false);
   });
 
@@ -752,8 +775,8 @@ describe("edits that are not a digit keep to the one clock", () => {
     advance(URL_SETTLE_MS);
 
     expect(fieldsWithAReason()).toEqual(["wallA"]);
-    expect(markedPlanWalls()).toEqual(["room-plan-label-A"]);
-    expect(continueButton().disabled).toBe(true);
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-A"]);
+    expect(isContinueReady()).toBe(false);
   });
 
   it("does not end the pause on blur", () => {
@@ -805,7 +828,7 @@ type Step =
       readonly text: string;
     }
   | { readonly kind: "wait"; readonly milliseconds: number }
-  | { readonly kind: "chip"; readonly shape: RoomShape }
+  | { readonly kind: "shape"; readonly shape: RoomShape }
   | { readonly kind: "arrive"; readonly search: string }
   | { readonly kind: "tap" };
 
@@ -844,7 +867,7 @@ const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
   {
     weight: 1,
     arbitrary: fc.record({
-      kind: fc.constant("chip" as const),
+      kind: fc.constant("shape" as const),
       shape: fc.constantFrom<RoomShape>("linear", "L", "U"),
     }),
   },
@@ -890,8 +913,6 @@ interface ExpectedOneC {
   readonly roomReasons: readonly string[];
   readonly isOneC: boolean;
   readonly isOneD: boolean;
-  /** The marked labels' text as drawn when this was taken — only meaningful when it was settled. */
-  readonly labelTexts: Readonly<Record<string, string>>;
 }
 
 function stateOnScreen(shape: RoomShape): RoomUrlState {
@@ -918,17 +939,6 @@ function expectedOneCOf(state: RoomUrlState): ExpectedOneC {
       .map((issue) => FIELD_SENTENCE_KEY[issue.code] ?? issue.code),
     isOneC: state.substate === "1C",
     isOneD: state.substate === "1D",
-    labelTexts: Object.fromEntries(
-      [...container.querySelectorAll("[data-testid^='room-plan-label-']")]
-        .filter((label) => label.getAttribute("data-marked") === "true")
-        .map((label) => [
-          (label.getAttribute("data-testid") ?? "").replace(
-            "room-plan-label-",
-            "",
-          ),
-          label.textContent,
-        ]),
-    ),
   };
 }
 
@@ -947,7 +957,6 @@ function heldThroughTheBurst(
       atStart.roomReasons.includes(key),
     ),
     isOneC: now.isOneC && atStart.isOneC,
-    labelTexts: atStart.labelTexts,
   };
 }
 
@@ -973,7 +982,7 @@ function keyOfSentence(text: string): string {
 
 function marksOnScreen(): readonly string[] {
   return markedPlanWalls().map((testId) =>
-    testId.replace("room-plan-label-", ""),
+    testId.replace("room-picture-pin-", ""),
   );
 }
 
@@ -993,7 +1002,7 @@ function expectScreenToShow(
   );
   expect(roomReasonsOnScreen(), detail).toEqual(expected.roomReasons);
   expect(isNoteShown(), detail).toBe(expected.isOneC);
-  expect(continueButton().disabled, detail).toBe(!isContinueExpected);
+  expect(isContinueReady(), detail).toBe(isContinueExpected);
 }
 
 interface SequenceModel {
@@ -1017,8 +1026,8 @@ function runStep(step: Step, model: SequenceModel): void {
   } else if (step.kind === "wait") {
     advance(step.milliseconds);
     model.sinceKeystrokeMs += step.milliseconds;
-  } else if (step.kind === "chip") {
-    click(`room-shape-chip-control-${step.shape}`);
+  } else if (step.kind === "shape") {
+    click(`room-shape-${step.shape}`);
     model.shape = step.shape;
   } else if (step.kind === "arrive") {
     arriveReseeding(step.search, model);
@@ -1045,10 +1054,10 @@ function arriveReseeding(search: string, model: SequenceModel): void {
   model.sinceKeystrokeMs = Infinity;
 }
 
-/** Only an enabled button over a draft the domain refuses (a 1D tap composes and takes the form away): no router
+/** Only a ready button over a draft the domain refuses (a 1D tap composes and takes the form away): no router
  *  call at the tap, and the pause ends there. */
 function tapContinueOverARefusedDraft(model: SequenceModel): void {
-  if (continueButton().disabled) return;
+  if (!isContinueReady()) return;
   const state = parsed(
     canonicalRoomQuery(draftOnScreen(model.shape)).toString(),
   );
@@ -1061,7 +1070,7 @@ function tapContinueOverARefusedDraft(model: SequenceModel): void {
 
 describe("over any sequence of keystrokes, pauses, shape changes, arrivals and taps (C-7F2-1 extended)", () => {
   it.each(POLICIES)(
-    "shows mid-burst exactly what showed at the burst's start and still holds, sentence and label alike, and settles on the parser's reading — policy %s",
+    "shows mid-burst exactly what showed at the burst's start and still holds, sentence for sentence, and settles on the parser's reading — policy %s",
     (_, policy) => {
       fc.assert(
         fc.property(
@@ -1091,7 +1100,7 @@ describe("over any sequence of keystrokes, pauses, shape changes, arrivals and t
               const detail = JSON.stringify({ steps, step, now });
 
               if (isAnyOneCSurfaceShown()) {
-                expect(continueButton().disabled, detail).toBe(true);
+                expect(isContinueReady(), detail).toBe(false);
               }
               if (model.sinceKeystrokeMs >= URL_SETTLE_MS) {
                 expectScreenToShow(
@@ -1110,12 +1119,6 @@ describe("over any sequence of keystrokes, pauses, shape changes, arrivals and t
                 isContinueAllowed && (now.isOneD || atStart.isOneD),
                 detail,
               );
-              for (const wall of marksOnScreen()) {
-                expect(
-                  elementAt(`room-plan-label-${wall}`).textContent,
-                  detail,
-                ).toBe(held.labelTexts[wall]);
-              }
             }
           },
         ),

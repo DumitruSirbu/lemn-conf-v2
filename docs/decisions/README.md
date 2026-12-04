@@ -206,6 +206,7 @@ when a record you rely on is marked superseded below, or when planning (architec
 | [0183](0183-generation-hangs-a-cabinet-over-the-freestanding-fridge-and-a-cabinet-over-that-fridge-is-built-700-mm-deep-at-every-cabinet-depth.md) | Generation hangs a cabinet over the freestanding fridge, and a cabinet over that fridge is built 700 mm deep at every cabinet depth | **Accepted** (2026-11-14, M12); Amendment A 2026-11-15 (placed wherever it fits, from a 2501 mm ceiling) |
 | [0184](0184-an-items-availability-on-its-staff-page-is-a-stated-status-and-a-separate-named-action-not-a-switch.md) | An item's availability on its staff page is a stated status and a separate, named action, not a switch | **Accepted** (2026-11-14, M12; owner answers) |
 | [0185](0185-the-staff-kitchen-page-leads-with-a-read-only-link-lists-every-cabinet-in-an-accordion-and-says-when-the-price-now-differs-from-the-price-sent.md) | The staff kitchen page leads with a read-only link, lists every cabinet in an accordion, and says when the price now differs from the price sent | **Accepted** (2026-11-14, M12; owner answers and the security read); dated note 2026-11-15 on decision 4 as built |
+| [0189](0189-step-one-is-one-screen-shape-and-lengths-together-opening-on-an-l-and-continue-says-what-is-missing.md) | Step 1 is one screen: the shape and the lengths together, opening on an L, and *Continuă* says what is missing | **Accepted** (2026-12-03, owner ruling; frames C1/M0) |
 
 ## Adding the next one
 

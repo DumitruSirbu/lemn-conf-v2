@@ -28,7 +28,13 @@ import { roomDraftFromQuery } from "@/room/room-query-sync";
 
 import roMessages from "../../src/messages/ro.json";
 import ruMessages from "../../src/messages/ru.json";
-import { catalogueLeaves, type Catalogue } from "../support/catalogues";
+import {
+  catalogueLeaves,
+  CATALOGUES,
+  leafAt,
+  translatorFor,
+  type Catalogue,
+} from "../support/catalogues";
 
 const SWEEP_RUNS = 2000;
 
@@ -73,7 +79,11 @@ describe("every leaf the wave added is a leaf the screen reads (ADR 0113)", () =
     // suggestion the milestone's own criterion asks for. Wave U5 S1's 1 is
     // `room.compose.roomSummaryU`: a U's own 1F summary, drafted, the third length of `roomSummary`.
     // One more is `room.compose.limitReached`: the day's limit on new designs, drafted.
-    expect(ROOM_KEYS.length).toBe(73);
+    // The owner's ruling of 2026-12-03 (frames C1 and M0, Step 1 on one screen) nets 15: it adds 16 —
+    // `room.heightLetter`, `room.measureNote`, the eight `room.picture.*`, and `room.status.remaining`,
+    // `room.status.required` and the four `room.status.field.*` — and removes `room.dimensionsLater`.
+    // Retiring the plan removes `room.planCaption` and `room.planWallLabel`.
+    expect(ROOM_KEYS.length).toBe(86);
   });
 
   it.each(ROOM_KEYS)("reads %s somewhere under src/room", (key) => {
@@ -89,6 +99,135 @@ describe("every leaf the wave added is a leaf the screen reads (ADR 0113)", () =
       .filter((key) => key.startsWith("room."));
 
     expect(russianRoomKeys).toEqual(ROOM_KEYS);
+  });
+});
+
+/** The leaves Step 1's one-screen layout added (ruling of 2026-12-03). */
+const STEP_ONE_LEAVES = [
+  "room.heightLetter",
+  "room.measureNote",
+  "room.picture.chosen",
+  "room.picture.preview",
+  "room.picture.alt",
+  "room.picture.footnote",
+  "room.picture.pinEmpty",
+  "room.picture.pinValue",
+  "room.picture.pinLabelFilled",
+  "room.picture.pinLabelEmpty",
+  "room.status.remaining",
+  "room.status.required",
+  "room.status.field.wallA",
+  "room.status.field.wallB",
+  "room.status.field.wallC",
+  "room.status.field.height",
+] as const;
+
+/** The ICU argument names a leaf is written with, sorted: a translation may reorder them. */
+function argumentNamesOf(leaf: string): readonly string[] {
+  const names = [...leaf.matchAll(/\{(\w+)/gu)].map((match) => match[1] ?? "");
+  return [...new Set(names)].sort();
+}
+
+describe("Step 1's one-screen copy exists in both locales with the same arguments (ruling of 2026-12-03)", () => {
+  it.each(CATALOGUES)(
+    "carries every new leaf as a non-empty sentence in %s",
+    (_locale, messages) => {
+      for (const key of STEP_ONE_LEAVES) {
+        expect(leafAt(messages, key)?.trim(), key).toBeTruthy();
+      }
+    },
+  );
+
+  it.each(STEP_ONE_LEAVES)(
+    "takes the same ICU arguments in ro and ru for %s",
+    (key) => {
+      const [ro, ru] = CATALOGUES.map(
+        ([, messages]) => leafAt(messages, key) ?? "",
+      );
+
+      expect(argumentNamesOf(ru ?? ""), key).toEqual(argumentNamesOf(ro ?? ""));
+    },
+  );
+
+  it("asks for the arguments the screen passes, and no other", () => {
+    const [, ro] = CATALOGUES[0];
+
+    expect(argumentNamesOf(leafAt(ro, "room.picture.chosen") ?? "")).toEqual([
+      "shape",
+    ]);
+    expect(argumentNamesOf(leafAt(ro, "room.picture.preview") ?? "")).toEqual([
+      "shape",
+    ]);
+    expect(argumentNamesOf(leafAt(ro, "room.picture.alt") ?? "")).toEqual([
+      "shape",
+    ]);
+    expect(argumentNamesOf(leafAt(ro, "room.picture.pinValue") ?? "")).toEqual([
+      "millimetres",
+    ]);
+    expect(
+      argumentNamesOf(leafAt(ro, "room.picture.pinLabelFilled") ?? ""),
+    ).toEqual(["millimetres", "wall"]);
+    expect(
+      argumentNamesOf(leafAt(ro, "room.picture.pinLabelEmpty") ?? ""),
+    ).toEqual(["wall"]);
+    expect(argumentNamesOf(leafAt(ro, "room.status.remaining") ?? "")).toEqual([
+      "fields",
+    ]);
+    expect(argumentNamesOf(leafAt(ro, "room.status.required") ?? "")).toEqual([
+      "fields",
+    ]);
+  });
+
+  it.each(CATALOGUES)(
+    "shows a pin's length as bare millimetres, with no thousands separator, in %s",
+    (locale, messages) => {
+      // `::group-off` is what keeps 3600 from reading "3 600" or "3.600" on a wall's pin, which is
+      // not how the field beside it, or the customer's tape, writes it.
+      const translate = translatorFor(locale, messages);
+
+      for (const key of [
+        "room.picture.pinValue",
+        "room.picture.pinLabelFilled",
+      ] as const) {
+        const sentence = translate(key, { millimetres: 3600, wall: "A" });
+        expect(sentence, key).toContain("3600");
+        expect(sentence, key).not.toMatch(/3\D{1,2}600/u);
+      }
+    },
+  );
+
+  it.each(CATALOGUES)(
+    "names the missing fields where the status line puts them in %s",
+    (locale, messages) => {
+      const translate = translatorFor(locale, messages);
+
+      expect(translate("room.status.required", { fields: "FIELDS" })).toContain(
+        "FIELDS",
+      );
+      expect(
+        translate("room.status.remaining", { fields: "FIELDS" }),
+      ).toContain("FIELDS");
+      expect(translate("room.status.required", { fields: "FIELDS" })).not.toBe(
+        translate("room.status.remaining", { fields: "FIELDS" }),
+      );
+    },
+  );
+
+  it("gives the four status names the four fields the form asks for, each its own words", () => {
+    for (const [, messages] of CATALOGUES) {
+      const names = (["wallA", "wallB", "wallC", "height"] as const).map(
+        (field) => leafAt(messages, `room.status.field.${field}`),
+      );
+
+      expect(new Set(names).size).toBe(4);
+    }
+  });
+
+  it("no longer carries the sentence that said the dimensions came later", () => {
+    for (const [, messages] of CATALOGUES) {
+      expect(leafAt(messages, "room.dimensionsLater")).toBeUndefined();
+    }
+    expect(ALL_ROOM_SOURCE).not.toContain("room.dimensionsLater");
   });
 });
 

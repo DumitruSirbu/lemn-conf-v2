@@ -2,7 +2,7 @@
 //
 // The implementer's `room-late-echo.e2e.spec.ts` samples twelve gaps on a localhost round trip. This
 // spec widens both axes the defect lives on:
-// - **the gap**, swept every 20 ms over 300–600 ms, and the first keystroke after 1B every 10 ms over
+// - **the gap**, swept every 20 ms over 300–600 ms, and the first keystroke after the bare route's replace every 10 ms over
 //   300–500 ms;
 // - **the round trip**, stretched to a phone network's with Chrome's own network emulation (300 ms
 //   of latency on every request), where a write's round trip is longer than the settle and two
@@ -47,13 +47,11 @@ for (const gapMs of GAP_SWEEP_MS) {
 }
 
 for (const delayMs of FIRST_KEYSTROKE_SWEEP_MS) {
-  test(`keeps the first digit typed ${String(delayMs)} ms after 1B is asked for`, async ({
+  test(`keeps the first digit typed ${String(delayMs)} ms after the bare route is replaced with the default room`, async ({
     page,
   }) => {
     await page.goto(ROOM, { waitUntil: "networkidle" });
-    await page.getByTestId("room-shape-card-L").click();
-
-    await page.getByTestId("room-continue").click();
+    await expect(page).toHaveURL(THE_EMPTY_L_ROOM);
     await page.waitForTimeout(delayMs);
     await lengthField(page, "wallA").press("3");
 
@@ -95,8 +93,10 @@ for (const gapMs of [420, 600] as const) {
     await lengthField(page, "wallB").fill("2");
     await page.waitForTimeout(gapMs);
     await lengthField(page, "height").fill("2");
-    // Focus moves back to wall A with the caret at the start, so the caret is sent to the end first.
-    await lengthField(page, "wallA").press("End");
+    // Focus moves back to wall A with the caret at the start, so the caret is sent to the end first. Placed directly,
+    // not by `End`: on macOS that key scrolls a page that can scroll (the picture above the fields makes it so on a
+    // phone) and leaves the caret where it was.
+    await placeCaretAtTheEnd(lengthField(page, "wallA"));
     await page.waitForTimeout(gapMs);
     await lengthField(page, "wallA").press("6");
 
@@ -118,6 +118,13 @@ function rangeOf(range: {
   const count = Math.floor((range.toMs - range.fromMs) / range.stepMs) + 1;
   return Array.from({ length: count }, (_, index) => {
     return range.fromMs + index * range.stepMs;
+  });
+}
+
+async function placeCaretAtTheEnd(field: Locator): Promise<void> {
+  await field.focus();
+  await field.evaluate((input: HTMLInputElement) => {
+    input.setSelectionRange(input.value.length, input.value.length);
   });
 }
 

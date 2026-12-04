@@ -1,6 +1,6 @@
 // **Step 1's desktop line** — M7 wave 7L, slice S5 (`docs/decisions/0104`, decision 1 and
-// Amendment B): the **layout contract** of frames D1A, D1B, D1C and D1F, asserted at the `desktop`
-// project's 1440 x 900 unless a test names another viewport.
+// Amendment B), restated for frame C1 (owner ruling 2026-12-03): the **layout contract** of the form and of 1F,
+// asserted at the `desktop` project's 1440 x 900 unless a test names another viewport.
 //
 // **This file carries criteria 12 and 14 to 17.** The contract is one spec split in three by criterion, so that no
 // file outgrows an e2e shard; the other two are
@@ -12,8 +12,7 @@
 // **Not a desktop replay of the 7K journey** (D12). The rules are one implementation (§10.1), 7K
 // proves the journey by touch, and `linear-flow.desktop` and `mirror-real-flow.desktop` already walk
 // Step 1 at this viewport. What is asserted here is geometry, boundaries, reach and the suggestion
-// card — each measured against the page's own boxes, and any figure taken from a frame cited to its
-// mockup line (`docs/design/mockups/Lemnaria Configurator Desktop.dc.html`).
+// card — each measured against the page's own boxes.
 //
 // **A width lives in CSS only** (D2, criterion 2): nothing under `src/room` reads `matchMedia` or
 // `innerWidth`. That is a grep over the source, not a claim this spec makes — every viewport below is
@@ -47,51 +46,50 @@ import {
   expectNothingSidewaysAtEveryWidth,
   COMPOSE_TIMEOUT_MS,
   openRoom,
-  expectMeasuredPlan,
   holdDesignWrites,
   composeAndHold,
   settleFromFrameRoom,
   canonicalQuery,
   tabStops,
+  nth,
   width,
   height,
   overlaps,
-  readPlanDrawing,
-  planLabelTexts,
+  composedPinTexts,
   readComposeLayout,
   SCAN_STEP_PX,
   helpTargetsAndInputs,
 } from "./support/room-desktop-line";
 
 // ===========================================================================================
-// Criterion 12 — the card is the chip.
+// Criterion 12 — the card is the linear row.
 // ===========================================================================================
 
-test.describe("criterion 12: the suggestion card is the linear chip", () => {
-  test("activating the card settles the same query and the same fields as the chip, lands on 1D, focuses the chip, and writes and composes nothing", async ({
+test.describe("criterion 12: the suggestion card is the linear row", () => {
+  test("activating the card settles the same query and the same fields as the linear row, lands on 1D, focuses the row's radio, and writes and composes nothing", async ({
     browser,
   }) => {
     const byCard = await settleFromFrameRoom(browser, (page) =>
       page.getByTestId("room-suggestion-action").click(),
     );
-    const byChip = await settleFromFrameRoom(browser, (page) =>
-      page.getByTestId("room-shape-chip-control-linear").click(),
+    const byRow = await settleFromFrameRoom(browser, (page) =>
+      page.getByTestId("room-shape-card-linear").click(),
     );
-    const detail = JSON.stringify({ byCard, byChip });
+    const detail = JSON.stringify({ byCard, byRow });
 
-    expect(byCard.query, detail).toEqual(byChip.query);
+    expect(byCard.query, detail).toEqual(byRow.query);
     expect(byCard.query, detail).toEqual(
       canonicalQuery(FRAME_ONE_C_ROOM.asLinearQuery),
     );
     expect(byCard.substate, detail).toBe("1D");
     expect(byCard.fields, detail).toEqual(FRAME_ONE_C_ROOM.typed);
-    expect(byCard.fields, detail).toEqual(byChip.fields);
-    expect(byCard.focusedTestId, detail).toBe("room-shape-chip-control-linear");
+    expect(byCard.fields, detail).toEqual(byRow.fields);
+    expect(byCard.focusedTestId, detail).toBe("room-shape-linear");
     expect(byCard.designWrites, detail).toEqual([]);
     expect(byCard.everComposed, detail).toBe(false);
   });
 
-  test("activated from the keyboard, the card moves focus to the linear chip, never to the body", async ({
+  test("activated from the keyboard, the card moves focus to the linear row's radio, never to the body", async ({
     browser,
   }) => {
     const byKeyboard = await settleFromFrameRoom(browser, async (page) => {
@@ -100,9 +98,7 @@ test.describe("criterion 12: the suggestion card is the linear chip", () => {
     });
     const detail = JSON.stringify(byKeyboard);
 
-    expect(byKeyboard.focusedTestId, detail).toBe(
-      "room-shape-chip-control-linear",
-    );
+    expect(byKeyboard.focusedTestId, detail).toBe("room-shape-linear");
     expect(byKeyboard.substate, detail).toBe("1D");
     expect(byKeyboard.designWrites, detail).toEqual([]);
   });
@@ -130,7 +126,7 @@ test.describe("criterion 14: desktop-only is layout-only", () => {
     );
     // The walk is not vacuous: it reaches the controls on either side of the card.
     expect(phoneStops).toContain("room-length-height");
-    expect(phoneStops).toContain("room-back");
+    expect(phoneStops).toContain("room-continue");
 
     await page.setViewportSize(DESKTOP);
     await page.reload();
@@ -167,18 +163,18 @@ test.describe("criterion 14: desktop-only is layout-only", () => {
 
 test.describe("criterion 15: D1F", () => {
   for (const locale of LOCALES) {
-    test(`in ${locale}: the steps column beside the room's own plan, the labels 1D showed and nothing marked, no drawn body, the form unmounted rather than hidden, and the composition title`, async ({
+    test(`in ${locale}: the steps column beside the room's own picture, the room's own lengths on its read-only pins, no drawn body, the form unmounted rather than hidden, and the composition title`, async ({
       page,
     }) => {
       test.setTimeout(COMPOSE_TIMEOUT_MS);
       const heldWrites = await holdDesignWrites(page);
       try {
         await openRoom(page, locale, TYPED_L_ROOM.query);
-        await expectMeasuredPlan(page);
-        const labelsAtOneD = await planLabelTexts(page);
+        // The form carries a picture, not a plan: the plan is 1F's, drawn from the room it is composing.
+        await expect(page.getByTestId("room-plan")).toHaveCount(0);
 
         await composeAndHold(page);
-        await expectMeasuredPlan(page);
+        await expect(page.getByTestId("room-picture-image")).toBeVisible();
 
         const layout = await readComposeLayout(page);
         const detail = JSON.stringify(layout);
@@ -193,16 +189,14 @@ test.describe("criterion 15: D1F", () => {
           detail,
         ).toBeLessThanOrEqual(LAYOUT_TOLERANCE_PX);
 
-        expect(await planLabelTexts(page), detail).toEqual(labelsAtOneD);
-        const drawing = await readPlanDrawing(page);
-        expect(drawing.walls.map((wall) => wall.marked)).toEqual([
-          "false",
-          "false",
-        ]);
-        expect(drawing.labels.map((label) => label.marked)).toEqual([
-          "false",
-          "false",
-        ]);
+        const pins = await composedPinTexts(page);
+        expect(pins, detail).toHaveLength(2);
+        expect(nth(pins, 0), detail).toContain(String(TYPED_L_ROOM.wallA));
+        expect(nth(pins, 1), detail).toContain(String(TYPED_L_ROOM.wallB));
+        // Read-only: no pin on 1F is a control, since there is no field there to move to.
+        await expect(
+          page.getByTestId("room-compose-plan").getByRole("button"),
+        ).toHaveCount(0);
         expect(layout.canvasCount, detail).toBe(0);
         await expect(page.getByTestId("room-fields")).toHaveCount(0);
 
@@ -263,7 +257,7 @@ test.describe("criterion 16: help targets", () => {
 
 test.describe("criterion 17: nothing scrolls sideways", () => {
   const STATES = [
-    { name: "1A", query: "" },
+    { name: "the default room", query: "" },
     { name: "1B, an L room", query: "shape=L&direction=left" },
     { name: "1B, a straight room", query: "shape=linear" },
     { name: "1B, a U room", query: "shape=U&direction=left" },

@@ -11,7 +11,7 @@ import {
 
 import {
   deriveRoomIssueView,
-  type MarkedPlanWall,
+  type MarkedWall,
   type RoomFieldReason,
   type RoomIssueView,
 } from "./room-issue-model";
@@ -173,6 +173,6 @@ function fieldReasonKey({ field, messageKey }: RoomFieldReason): string {
   return `${field} ${messageKey}`;
 }
 
-function markKey({ wall, labelKey }: MarkedPlanWall): string {
+function markKey({ wall, labelKey }: MarkedWall): string {
   return `${wall} ${labelKey}`;
 }

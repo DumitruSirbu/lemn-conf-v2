@@ -9,7 +9,7 @@
 //   that is not blank shows the one sentence after a blur, on every field, and no readable text ever
 //   does. Swept over arbitrary strings, not only the S1b list.
 // - **One message** (owner, 2026-09-22): `"0"`, 17 digits and letters all read the same sentence.
-// - **Shape switches**, U → L → U with wall C's text kept, and chips tapped while a field is dirty.
+// - **Shape switches**, U → L → U with wall C's text kept, and shapes chosen while a field is dirty.
 // - **The clocks it must not ride**: the typing pause, the URL echo, and an arrival that re-seeds a
 //   field the customer left explained.
 // - **The wiring on every path**: `aria-invalid` exactly while the sentence shows, and the description
@@ -326,7 +326,7 @@ describe("the sentence follows the entry parser's refusal exactly", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// 2. Shape switches and chips
+// 2. Shape switches
 // ---------------------------------------------------------------------------------------------
 
 describe("a shape switch keeps what the customer typed and what they were told", () => {
@@ -337,11 +337,11 @@ describe("a shape switch keeps what the customer typed and what they were told",
     typeAndLeave("wallC", "abc");
     expect(explainedFields()).toEqual(["wallC"]);
 
-    click("room-shape-chip-control-L");
+    click("room-shape-L");
     expect(maybeAt("room-length-wallC")).toBe(null);
     expect(explainedFields()).toEqual([]);
 
-    click("room-shape-chip-control-U");
+    click("room-shape-U");
     expect(fieldFor("wallC").value).toBe("abc");
     expect(explainedFields()).toEqual(["wallC"]);
     expectWiringToMatch("wallC", "after U → L → U");
@@ -351,8 +351,8 @@ describe("a shape switch keeps what the customer typed and what they were told",
     render(A_VALID_U);
     type("wallC", "abc");
 
-    click("room-shape-chip-control-L");
-    click("room-shape-chip-control-U");
+    click("room-shape-L");
+    click("room-shape-U");
 
     expect(explainedFields()).toEqual([]);
     expect(isMarkedInvalid("wallC")).toBe(false);
@@ -363,19 +363,19 @@ describe("a shape switch keeps what the customer typed and what they were told",
     typeAndLeave("wallC", "abc");
     type("wallC", "1200");
 
-    click("room-shape-chip-control-L");
-    click("room-shape-chip-control-U");
+    click("room-shape-L");
+    click("room-shape-U");
     type("wallC", "12,");
 
     expect(explainedFields()).toEqual([]);
   });
 
-  it("keeps wall A's sentence through every chip, since wall A is asked for by every shape", () => {
+  it("keeps wall A's sentence through every shape choice, since wall A is asked for by every shape", () => {
     render(A_VALID_U);
     typeAndLeave("wallA", "3,6");
 
     for (const shape of ["linear", "L", "U", "linear"] as const) {
-      click(`room-shape-chip-control-${shape}`);
+      click(`room-shape-${shape}`);
       expect(explainedFields(), shape).toEqual(["wallA"]);
       expectWiringToMatch("wallA", shape);
     }
@@ -483,7 +483,7 @@ describe("the blur is the sentence's only clock", () => {
     );
   });
 
-  it("keeps sentence and wiring in step over any sequence of keystrokes, blurs, chips and pauses", () => {
+  it("keeps sentence and wiring in step over any sequence of keystrokes, blurs, shape choices and pauses", () => {
     const step = fc.oneof(
       {
         weight: 4,
@@ -503,7 +503,7 @@ describe("the blur is the sentence's only clock", () => {
       {
         weight: 2,
         arbitrary: fc.record({
-          kind: fc.constant("chip" as const),
+          kind: fc.constant("shape" as const),
           shape: fc.constantFrom("linear" as const, "L" as const, "U" as const),
         }),
       },
@@ -519,8 +519,8 @@ describe("the blur is the sentence's only clock", () => {
       fc.property(fc.array(step, { maxLength: 16 }), (steps) => {
         remount(A_VALID_U);
         for (const next of steps) {
-          if (next.kind === "chip") {
-            click(`room-shape-chip-control-${next.shape}`);
+          if (next.kind === "shape") {
+            click(`room-shape-${next.shape}`);
           } else if (next.kind === "wait") {
             advance(next.milliseconds);
           } else if (maybeAt(`room-length-${next.field}`) === null) {
@@ -728,16 +728,16 @@ describe("a press that never ends, and presses that end strangely", () => {
     expect(explainedFields()).toEqual([]);
   });
 
-  it("carries a deferral across the chip its press switches to, and shows it on return", () => {
+  it("carries a deferral across the shape radio its press switches to, and shows it on return", () => {
     render(A_VALID_U);
     type("wallC", "abc");
-    const chipL = elementAt("room-shape-chip-control-L");
+    const radioL = elementAt("room-shape-L");
 
-    pressDownLeaving(chipL, ["wallC"]);
-    releaseAndClick(chipL);
+    pressDownLeaving(radioL, ["wallC"]);
+    releaseAndClick(radioL);
     expect(maybeAt("room-length-wallC")).toBe(null);
 
-    click("room-shape-chip-control-U");
+    click("room-shape-U");
     expect(explainedFields()).toEqual(["wallC"]);
   });
 });
@@ -810,5 +810,48 @@ describe("nothing is left behind on unmount", () => {
       removeSpy.mockRestore();
       consoleError.mockRestore();
     }
+  });
+});
+
+describe("Continue pressed over a field already explained as unreadable", () => {
+  const U_WITHOUT_WALL_C =
+    "shape=U&wallA=3.6&wallB=2.4&height=2.6&direction=left";
+
+  it("keeps the one sentence on the field and adds the status line after it, in the description", () => {
+    render(U_WITHOUT_WALL_C);
+    typeAndLeave("wallA", "abc");
+
+    click("room-continue");
+
+    expect(reasonTextsOn("wallA")).toEqual([unreadableSentence()]);
+    expect(isMarkedInvalid("wallA")).toBe(true);
+    expect(describedTexts("wallA").slice(-2)).toEqual([
+      unreadableSentence(),
+      elementAt("room-status-line").textContent,
+    ]);
+  });
+
+  it("marks the empty wall beside it invalid without telling it off as unreadable", () => {
+    render(U_WITHOUT_WALL_C);
+    typeAndLeave("wallA", "abc");
+
+    click("room-continue");
+
+    expect(reasonTextsOn("wallC")).toEqual([]);
+    expect(isMarkedInvalid("wallC")).toBe(true);
+    expect(isMarkedInvalid("wallB")).toBe(false);
+    expect(explainedFields()).toEqual(["wallA"]);
+  });
+
+  it("takes the red off a field the moment it is fixed, with Continue's request still standing", () => {
+    render(U_WITHOUT_WALL_C);
+    typeAndLeave("wallA", "abc");
+    click("room-continue");
+
+    type("wallA", "3600");
+
+    expect(isMarkedInvalid("wallA")).toBe(false);
+    expect(reasonTextsOn("wallA")).toEqual([]);
+    expect(isMarkedInvalid("wallC")).toBe(true);
   });
 });

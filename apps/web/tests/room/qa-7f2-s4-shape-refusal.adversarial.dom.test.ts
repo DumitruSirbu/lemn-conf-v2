@@ -7,9 +7,11 @@
 //   and under four policies (approved, ADR 0116's two fabricated ones, and one that stops building
 //   L), the refusal is on screen exactly when the policy does not build the shape on screen.
 // - **One sentence, one region.** The refusal is said once in the document, from a region that is
-//   never replaced, and every chip that describes itself by it points at a node that exists.
+//   never replaced, and the shape group that describes itself by it points at a node that exists.
 // - **Criterion 10.** The linear suggestion is absent on every step of every sequence.
-// - **What a chip tap announces**, counted region by region.
+// - **What a tap on a shape row announces**, counted region by region.
+// - **Continuă is never disabled** (frame C1): over a refused shape it is pressed, departs nowhere
+//   and marks no field. There is no shape screen: the settle writes a URL naming no room once, as the default L.
 import { fc } from "@fast-check/vitest";
 import {
   APPROVED_ROOM_POLICY,
@@ -135,6 +137,13 @@ function continueButton(): HTMLButtonElement {
   return cta;
 }
 
+/** *Continuă* is never `disabled`; `data-ready` says whether pressing it leads on. */
+function isContinueReady(): boolean {
+  const cta = continueButton();
+  expect(cta.disabled).toBe(false);
+  return cta.dataset.ready === "true";
+}
+
 function type(field: RoomLengthField, text: string): void {
   act(() => {
     const input = inputAt(`room-length-${field}`);
@@ -172,43 +181,59 @@ function timesTheRefusalIsSaid(): number {
 }
 
 function shapeOnScreen(): RoomShape {
-  const chosen = SHAPES.find(
-    (shape) => inputAt(`room-shape-chip-control-${shape}`).checked,
-  );
-  if (chosen === undefined) throw new Error("no chip is chosen");
+  const chosen = SHAPES.find((shape) => inputAt(`room-shape-${shape}`).checked);
+  if (chosen === undefined) throw new Error("no shape row is chosen");
   return chosen;
 }
 
-/** The chips' descriptions (coordinator ruling R1.2, 2026-09-22): while the chosen shape is refused,
- *  **exactly the chosen chip** is described by the refusal — an id that resolves, never a dangling
- *  one — because the sentence says *"this shape"*; no other chip, and no chip at all otherwise. */
-function expectTheChipsDescribedByTheRefusal(
+/** The shape group's description (coordinator ruling R1.2, 2026-09-22, as the rows now draw it): while the chosen
+ *  shape is refused, **the group** is described by the refusal — an id that resolves, never a dangling one — and
+ *  by nothing otherwise. No single radio carries the description: the sentence says *"this shape"*, and the group
+ *  is what the question names. */
+function expectTheShapeGroupDescribedByTheRefusal(
   isRefused: boolean,
   detail: string,
 ): void {
-  const chosen = shapeOnScreen();
-  for (const shape of SHAPES) {
-    const describedBy = inputAt(
-      `room-shape-chip-control-${shape}`,
-    ).getAttribute("aria-describedby");
-    if (!isRefused || shape !== chosen) {
-      expect(describedBy, `${shape} ${detail}`).toBe(null);
-      continue;
-    }
-    expect(describedBy, `${shape} ${detail}`).toBe(elementAt(REFUSAL).id);
+  const describedBy = elementAt("room-shapes").getAttribute("aria-describedby");
+  if (isRefused) {
+    expect(describedBy, detail).toBe(elementAt(REFUSAL).id);
     expect(document.getElementById(describedBy ?? ""), detail).toBe(
       elementAt(REFUSAL),
     );
+  } else {
+    expect(describedBy, detail).toBe(null);
   }
+  for (const shape of SHAPES) {
+    expect(
+      inputAt(`room-shape-${shape}`).getAttribute("aria-describedby"),
+      `${shape} ${detail}`,
+    ).toBe(null);
+  }
+}
+
+/** A write lands at once: Next's round trip, collapsed. Only for writes made from a timer. */
+function landWritesAtOnce(): void {
+  browser.replace.mockImplementation((href: string) => {
+    arriveAt(searchOf(href));
+  });
+}
+
+/** Renders a URL that names no room and lets the settle write it, landing at once as a router's write would when it
+ *  is made from a timer. The one write is the draft's query, so what follows runs on the URL the screen itself wrote. */
+function renderNamingNoRoom(
+  search: string,
+  policy: RoomPolicy = APPROVED_ROOM_POLICY,
+): void {
+  render(search, policy);
+  advance(URL_SETTLE_MS);
+  expect(browser.replace).toHaveBeenCalledTimes(1);
 }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   browser.push.mockClear();
   browser.replace.mockClear();
-  browser.replace.mockImplementation((href: string) => {
-    arriveAt(searchOf(href));
-  });
+  landWritesAtOnce();
   browser.search = "";
   screenPolicy = APPROVED_ROOM_POLICY;
   screenMessages = roMessages;
@@ -272,7 +297,7 @@ type Step =
       readonly text: string;
     }
   | { readonly kind: "wait"; readonly milliseconds: number }
-  | { readonly kind: "chip"; readonly shape: RoomShape }
+  | { readonly kind: "shape"; readonly shape: RoomShape }
   | { readonly kind: "corner"; readonly direction: "left" | "right" }
   | { readonly kind: "arrive"; readonly search: string };
 
@@ -300,7 +325,7 @@ const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
   {
     weight: 3,
     arbitrary: fc.record({
-      kind: fc.constant("chip" as const),
+      kind: fc.constant("shape" as const),
       shape: fc.constantFrom(...SHAPES),
     }),
   },
@@ -326,8 +351,8 @@ function runStep(step: Step): void {
     type(step.field, step.text);
   } else if (step.kind === "wait") {
     advance(step.milliseconds);
-  } else if (step.kind === "chip") {
-    click(`room-shape-chip-control-${step.shape}`);
+  } else if (step.kind === "shape") {
+    click(`room-shape-${step.shape}`);
   } else if (step.kind === "corner") {
     if (maybeAt(`room-corner-control-${step.direction}`) === null) return;
     click(`room-corner-control-${step.direction}`);
@@ -369,7 +394,7 @@ describe("the refusal follows the shape on screen and nothing else (criterion 9)
               expect(timesTheRefusalIsSaid(), detail).toBe(isRefused ? 1 : 0);
               expect(elementAt(REFUSAL_STATUS), detail).toBe(region);
               expect(region.getAttribute("role"), detail).toBe("status");
-              expectTheChipsDescribedByTheRefusal(isRefused, detail);
+              expectTheShapeGroupDescribedByTheRefusal(isRefused, detail);
             }
           },
         ),
@@ -409,7 +434,14 @@ describe("a deep link is refused on its first frame, whatever its fields hold", 
       container.querySelector("[data-testid^='room-length-reason-']"),
     ).toBe(null);
     expect(maybeAt(SUGGESTION)).toBe(null);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
+
+    click("room-continue");
+
+    expect(browser.push).not.toHaveBeenCalled();
+    expect(browser.replace).not.toHaveBeenCalled();
+    expect(container.querySelector("[aria-invalid='true']")).toBe(null);
+    expect(isRefusalShown()).toBe(true);
   });
 });
 
@@ -429,35 +461,97 @@ describe("a traversal mid-burst is refused or cleared on the frame it lands", ()
 });
 
 // ---------------------------------------------------------------------------------------------
-// Criterion 9's fabricated arm, and its mirror, at 1A
+// Criterion 9's fabricated arm, and its mirror, from a URL that names no room
 // ---------------------------------------------------------------------------------------------
 
-describe("at 1A the refusal is the policy's, with no component edit (criterion 9, fabricated arm)", () => {
+describe("from a URL naming no room the refusal is the policy's, with no component edit (criterion 9, fabricated arm)", () => {
   it.each(POLICIES)(
-    "follows every card chosen in turn — policy %s",
+    "follows every row chosen in turn, and Continue over a refused one departs nowhere — policy %s",
     (_, policy) => {
-      render("", policy);
+      renderNamingNoRoom("", policy);
       const region = elementAt(REFUSAL_STATUS);
-      expect(region.childNodes).toHaveLength(0);
+      expect(isRefusalShown(), "the default L").toBe(
+        !isShapeBuildable("L", policy),
+      );
 
       for (const shape of ["U", "L", "linear", "U", "U", "L"] as const) {
         click(`room-shape-${shape}`);
 
         const isRefused = !isShapeBuildable(shape, policy);
+        expect(shapeOnScreen(), shape).toBe(shape);
         expect(isRefusalShown(), shape).toBe(isRefused);
         expect(elementAt(REFUSAL_STATUS), shape).toBe(region);
         expect(
           elementAt("room-shapes").getAttribute("aria-describedby"),
           shape,
         ).toBe(isRefused ? elementAt(REFUSAL).id : null);
-        expect(continueButton().disabled, shape).toBe(isRefused);
+        expect(isContinueReady(), shape).toBe(false);
+
+        click("room-continue");
+
+        expect(browser.push, shape).not.toHaveBeenCalled();
+        expect(
+          container.querySelector("[aria-invalid='true']") === null,
+          `${shape}: a refused shape marks no field, a buildable one marks its empty fields`,
+        ).toBe(isRefused);
       }
     },
   );
 });
 
+describe("a URL naming no room is written once by the settle, as the default L plus what the link answered", () => {
+  it.each([
+    ["", "shape=L&direction=left"],
+    ["shape=", "shape=L&direction=left"],
+    ["shape=Z", "shape=L&direction=left"],
+    ["shape=L&shape=U", "shape=L&direction=left"],
+    ["direction=right", "shape=L&direction=right"],
+    ["shape=Z&wallA=3.6", "shape=L&wallA=3.6&direction=left"],
+  ])(
+    "writes exactly the draft's query for %j, then nothing across the settle interval",
+    (search, written) => {
+      browser.replace.mockImplementation(() => undefined);
+
+      render(search);
+      expect(browser.replace).not.toHaveBeenCalled();
+      advance(URL_SETTLE_MS * 3);
+
+      expect(browser.replace.mock.calls).toEqual([
+        [`${browser.pathname}?${written}`, { scroll: false }],
+      ]);
+      expect(browser.push).not.toHaveBeenCalled();
+    },
+  );
+
+  it("writes the shape tapped before the settle, in the one write, and not the default L", () => {
+    browser.replace.mockImplementation(() => undefined);
+
+    render("");
+    click("room-shape-U");
+    advance(URL_SETTLE_MS * 3);
+
+    expect(browser.replace.mock.calls).toEqual([
+      [`${browser.pathname}?shape=U`, { scroll: false }],
+    ]);
+    expect(browser.push).not.toHaveBeenCalled();
+  });
+
+  it("draws the default L on its first frame, before the write has landed", () => {
+    browser.replace.mockImplementation(() => undefined);
+
+    render("");
+
+    expect(shapeOnScreen()).toBe("L");
+    expect(maybeAt("room-corner")).not.toBe(null);
+    expect(
+      container.querySelector("main")?.getAttribute("data-room-substate"),
+      "<main> still reflects the live query, which names no room yet",
+    ).toBe("1A");
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
-// Announcements — which regions a chip tap changes
+// Announcements — which regions a tap on a shape row changes
 // ---------------------------------------------------------------------------------------------
 
 /** The live regions whose content a gesture changed, by test id. */
@@ -477,15 +571,15 @@ function regionsChangedBy(gesture: () => void): readonly string[] {
   );
 }
 
-describe("what a chip tap announces", () => {
-  it("replaces the sentence node — so it is announced again — when one refused chip is swapped for the other", () => {
+describe("what a tap on a shape row announces", () => {
+  it("replaces the sentence node — so it is announced again — when one refused row is swapped for the other", () => {
     // 7J S5: linear is buildable under the real approved policy, so it is no longer a second
     // refused shape to swap into — `POLICY_BUILDING_NOTHING` keeps both refused, which is this
     // test's own subject (the re-announcement), not which shapes the real policy happens to build.
     render("shape=U&direction=left", POLICY_BUILDING_NOTHING);
     const sentence = elementAt(REFUSAL);
 
-    click("room-shape-chip-control-linear");
+    click("room-shape-linear");
 
     expect(elementAt(REFUSAL)).not.toBe(sentence);
     expect(elementAt(REFUSAL).textContent).toBe(sentence.textContent);
@@ -495,9 +589,9 @@ describe("what a chip tap announces", () => {
     render("shape=U&direction=left", POLICY_WITHOUT_U);
     const region = elementAt(REFUSAL_STATUS);
 
-    click("room-shape-chip-control-L");
+    click("room-shape-L");
     expect(region.childNodes).toHaveLength(0);
-    click("room-shape-chip-control-U");
+    click("room-shape-U");
 
     expect(elementAt(REFUSAL_STATUS)).toBe(region);
     expect(isRefusalShown()).toBe(true);
@@ -511,12 +605,12 @@ describe("what a chip tap announces", () => {
     // reasons stay silent (`room-one-c-reasons` does not change), which is what "the refusal and the
     // note" always meant here.
     render(A_FILLED_U, POLICY_WITHOUT_U);
-    click("room-shape-chip-control-L");
+    click("room-shape-L");
     expect(isRefusalShown()).toBe(false);
     expect(maybeAt("room-presets-after-valid")).toBe(null);
 
     const changed = regionsChangedBy(() => {
-      click("room-shape-chip-control-U");
+      click("room-shape-U");
     });
 
     expect([...changed].sort()).toEqual(
@@ -529,7 +623,7 @@ describe("what a chip tap announces", () => {
     render(A_VALID_ROOM, POLICY_WITHOUT_U);
 
     const changed = regionsChangedBy(() => {
-      click("room-shape-chip-control-U");
+      click("room-shape-U");
     });
 
     expect(changed).toEqual([REFUSAL_STATUS]);
@@ -550,7 +644,7 @@ describe("the refusal in Russian", () => {
   // 7J S5: a filled straight room is accepted under the real approved policy now, so it carries no
   // shape refusal to draw in either language — a filled U is this test's fixture instead, still
   // refused (a U is M7B's).
-  it("draws the Russian sentence once, under the chips, for a filled U", () => {
+  it("draws the Russian sentence once, under the shape rows, for a filled U", () => {
     const [locale, messages] = russianCatalogue();
     screenMessages = messages;
     screenLocale = locale;

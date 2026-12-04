@@ -562,10 +562,10 @@ describe("the room summary reads whole millimetres, in both locales (7F2 S1b)", 
 
 /** `roomDraftFor` and `roomHrefFromDesignRoom` must keep mapping a DesignRoom the one way `parsedRoomLengthsOf`
  *  does: wall A from `widthMm`, wall B from `depthMm` only for a room that turns a corner. */
-describe("the composed plan aside maps a DesignRoom the one way parsedRoomLengthsOf does (7L F5)", () => {
+describe("the composed picture maps a DesignRoom the one way parsedRoomLengthsOf does (7L F5)", () => {
   function planLabelText(wall: "A" | "B"): string | null {
     return (
-      container.querySelector(`[data-testid="room-plan-label-${wall}"]`)
+      container.querySelector(`[data-testid="room-composed-pin-${wall}"]`)
         ?.textContent ?? null
     );
   }
@@ -640,7 +640,7 @@ describe("a U's summary names its three walls (M7B U5 S1, criterion 2)", () => {
     },
   );
 
-  it("draws all three walls in the composed plan aside, wall C from wallCMm", () => {
+  it("pins all three walls on the composed picture, wall C from wallCMm", () => {
     renderRun({
       phase: "failed",
       room: {
@@ -653,7 +653,7 @@ describe("a U's summary names its three walls (M7B U5 S1, criterion 2)", () => {
     });
 
     const label = (wall: "A" | "B" | "C") =>
-      container.querySelector(`[data-testid="room-plan-label-${wall}"]`)
+      container.querySelector(`[data-testid="room-composed-pin-${wall}"]`)
         ?.textContent ?? null;
     expect(label("A")).toContain("4500");
     expect(label("B")).toContain("3010");

@@ -1,6 +1,7 @@
 // **Step 1's desktop line** — M7 wave 7L, slice S5 (`docs/decisions/0104`, decision 1 and
-// Amendment B): the **layout contract** of frames D1A, D1B, D1C and D1F, asserted at the `desktop`
-// project's 1440 x 900 unless a test names another viewport.
+// Amendment B), restated for frame C1 of `docs/design/mockups/Camera - forme 3D.dc.html` (owner ruling 2026-12-03):
+// the **layout contract** of the form, asserted at the `desktop` project's 1440 x 900 unless a test names another
+// viewport.
 //
 // **This file carries criterion 3.** The contract is one spec split in three by criterion, so that no
 // file outgrows an e2e shard; the other two are
@@ -12,16 +13,11 @@
 // **Not a desktop replay of the 7K journey** (D12). The rules are one implementation (§10.1), 7K
 // proves the journey by touch, and `linear-flow.desktop` and `mirror-real-flow.desktop` already walk
 // Step 1 at this viewport. What is asserted here is geometry, boundaries, reach and the suggestion
-// card — each measured against the page's own boxes, and any figure taken from a frame cited to its
-// mockup line (`docs/design/mockups/Lemnaria Configurator Desktop.dc.html`).
+// card — each measured against the page's own boxes.
 //
 // **A width lives in CSS only** (D2, criterion 2): nothing under `src/room` reads `matchMedia` or
 // `innerWidth`. That is a grep over the source, not a claim this spec makes — every viewport below is
 // set with `setViewportSize` and read back off the layout, never off a breakpoint the test knows.
-//
-// **1F is held on screen, never raced.** The design write that ends composition (`POST
-// /api/designs`) is held by `page.route` for as long as a test measures 1F and then aborted, so no
-// row is minted and nothing here owes ADR 0006 a cleanup.
 //
 // A defect this spec finds stays red: the product is fixed in its own dispatch, never by weakening
 // an assertion here.
@@ -32,13 +28,13 @@ import {
   FIRST_DESKTOP_WIDTH,
   LAYOUT_TOLERANCE_PX,
   FRAME_ONE_C_ROOM,
+  FORM_COLUMN_PX,
   openRoom,
+  openDefaultRoom,
   nth,
-  present,
   width,
-  rowSpread,
-  readShapeStep,
-  readDimensionsLayout,
+  readShapeCards,
+  readFormLayout,
 } from "./support/room-desktop-line";
 
 // ===========================================================================================
@@ -46,65 +42,80 @@ import {
 // ===========================================================================================
 
 test.describe("criterion 3: 899 px is the phone and 900 px is the desktop", () => {
-  test("1A: at 899 px the cards stack in one column above a full-width Continue; at 900 px they stand in one row", async ({
+  test("the shapes: at 899 px three tiles stand in one row under the picture, above a full-width Continue; at 900 px three rows stack in one column beside the picture", async ({
     page,
   }) => {
     await page.setViewportSize(LAST_PHONE_WIDTH);
-    await openRoom(page, "ro");
-    const phone = await readShapeStep(page);
-    expect(nth(phone.cards, 1).top, JSON.stringify(phone)).toBeGreaterThan(
-      nth(phone.cards, 0).bottom - LAYOUT_TOLERANCE_PX,
+    await openDefaultRoom(page, "ro");
+    const phoneCards = await readShapeCards(page);
+    const phone = await readFormLayout(page);
+    const phoneDetail = JSON.stringify({ phoneCards, phone });
+    const tops = phoneCards.cards.map((card) => card.top);
+    expect(
+      Math.max(...tops) - Math.min(...tops),
+      phoneDetail,
+    ).toBeLessThanOrEqual(LAYOUT_TOLERANCE_PX);
+    for (const [index, card] of phoneCards.cards.entries()) {
+      if (index === 0) continue;
+      expect(card.left, phoneDetail).toBeGreaterThan(
+        nth(phoneCards.cards, index - 1).right - LAYOUT_TOLERANCE_PX,
+      );
+    }
+    expect(phone.picture.bottom, phoneDetail).toBeLessThanOrEqual(
+      nth(phoneCards.cards, 0).top + LAYOUT_TOLERANCE_PX,
     );
-    expect(nth(phone.cards, 1).left).toBeCloseTo(nth(phone.cards, 0).left, 0);
-    expect(width(phone.continueBox)).toBeCloseTo(phone.footerContentWidth, 0);
-
-    await page.setViewportSize(FIRST_DESKTOP_WIDTH);
-    await expect
-      .poll(async () => rowSpread(await readShapeStep(page)))
-      .toBeLessThanOrEqual(LAYOUT_TOLERANCE_PX);
-    const desktop = await readShapeStep(page);
-    expect(width(desktop.continueBox), JSON.stringify(desktop)).toBeLessThan(
-      desktop.footerContentWidth / 2,
-    );
-  });
-
-  test("1C: at 899 px the plan is above the fields in one column with no Sugestii card and an unmeasured plan; at 900 px the plan is beside them, measured, and the card shows", async ({
-    page,
-  }) => {
-    await page.setViewportSize(LAST_PHONE_WIDTH);
-    await openRoom(page, "ro", FRAME_ONE_C_ROOM.query);
-    await expect(page.getByTestId("room-linear-suggestion")).toBeVisible();
-
-    const phone = await readDimensionsLayout(page);
-    const phoneDetail = JSON.stringify(phone);
-    expect(phone.plan.bottom, phoneDetail).toBeLessThanOrEqual(
-      present(phone.corner, "the corner toggle").top + LAYOUT_TOLERANCE_PX,
-    );
-    expect(phone.plan.left, phoneDetail).toBeCloseTo(phone.fields.left, 0);
+    expect(phone.cta.left, phoneDetail).toBeCloseTo(phone.footerContentLeft, 0);
     expect(phone.cta.right, phoneDetail).toBeCloseTo(
       phone.footerContentRight,
       0,
     );
-    expect(width(phone.cta), phoneDetail).toBeGreaterThan(
-      phone.footerContentWidth / 2,
+
+    await page.setViewportSize(FIRST_DESKTOP_WIDTH);
+    const desktopCards = await readShapeCards(page);
+    const desktop = await readFormLayout(page);
+    const desktopDetail = JSON.stringify({ desktopCards, desktop });
+    for (const [index, card] of desktopCards.cards.entries()) {
+      expect(card.left, desktopDetail).toBeCloseTo(
+        nth(desktopCards.cards, 0).left,
+        0,
+      );
+      expect(width(card), desktopDetail).toBeLessThanOrEqual(
+        FORM_COLUMN_PX + LAYOUT_TOLERANCE_PX,
+      );
+      if (index === 0) continue;
+      expect(card.top, desktopDetail).toBeGreaterThanOrEqual(
+        nth(desktopCards.cards, index - 1).bottom - LAYOUT_TOLERANCE_PX,
+      );
+    }
+    expect(desktop.picture.left, desktopDetail).toBeGreaterThanOrEqual(
+      desktop.fields.right,
     );
+    expect(width(desktop.cta), desktopDetail).toBeLessThan(
+      desktop.footerContentWidth / 2,
+    );
+  });
+
+  test("1C: at 899 px the picture is above the fields in one column with no Sugestii card; at 900 px the picture is beside them and the card shows", async ({
+    page,
+  }) => {
+    await page.setViewportSize(LAST_PHONE_WIDTH);
+    await openRoom(page, "ro", FRAME_ONE_C_ROOM.query);
+    await expect(page.getByTestId("room-length-reason-wallB")).toBeVisible();
+    const phone = await readFormLayout(page);
+    const phoneDetail = JSON.stringify(phone);
+    expect(phone.picture.bottom, phoneDetail).toBeLessThanOrEqual(
+      phone.fields.top + LAYOUT_TOLERANCE_PX,
+    );
+    expect(phone.picture.left, phoneDetail).toBeCloseTo(phone.fields.left, 0);
     expect(
       await page.getByTestId("room-suggestion-card").boundingBox(),
     ).toBeNull();
-    await expect(page.getByTestId("room-plan-box")).toHaveAttribute(
-      "data-plan-measured",
-      "false",
-    );
 
     await page.setViewportSize(FIRST_DESKTOP_WIDTH);
     await expect(page.getByTestId("room-suggestion-card")).toBeVisible();
-    await expect(page.getByTestId("room-plan-box")).toHaveAttribute(
-      "data-plan-measured",
-      "true",
-    );
-    const desktop = await readDimensionsLayout(page);
+    const desktop = await readFormLayout(page);
     const desktopDetail = JSON.stringify(desktop);
-    expect(desktop.plan.left, desktopDetail).toBeGreaterThan(
+    expect(desktop.picture.left, desktopDetail).toBeGreaterThanOrEqual(
       desktop.fields.right,
     );
     expect(width(desktop.cta), desktopDetail).toBeLessThan(

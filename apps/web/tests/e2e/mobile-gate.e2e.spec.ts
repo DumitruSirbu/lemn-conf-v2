@@ -21,6 +21,8 @@
 import { expect, type Page } from "@playwright/test";
 
 import { waitForSettleAfter } from "./support/mirror-flow";
+import { expectDefaultRoomOpen } from "./support/open-step-one";
+import { requiredSentence } from "./support/room-copy";
 import {
   cameraGroupLabel,
   continueButton,
@@ -112,7 +114,7 @@ const WRITE_IN_FLIGHT_TIMEOUT_MS = 60_000;
 // ===========================================================================================
 
 for (const { locale, direction } of L_JOURNEYS) {
-  test(`L kitchen by touch, ${locale}, ${direction}-hand corner: 1A to 1D with reloads, the hand-off, the round trip, the editor touched, and back to the room`, async ({
+  test(`L kitchen by touch, ${locale}, ${direction}-hand corner: the form to 1D with reloads, the hand-off, the round trip, the editor touched, and back to the room`, async ({
     page,
     designWrites,
     committedPathnames,
@@ -120,31 +122,51 @@ for (const { locale, direction } of L_JOURNEYS) {
   }) => {
     test.setTimeout(JOURNEY_TIMEOUT_MS);
 
-    await test.step("1A — U taken with no refusal, L taken, and a reload forgets the card (criterion 2)", async () => {
+    await test.step("the form — the default L room, U taken with no refusal, L taken, a reload keeps the URL's shape, and Continue over empty fields asks for them (criterion 2)", async () => {
       await openStepOne(page, locale);
-      // Restated at M7B U6 S1 (census E2): the approved policy builds the U, so its card draws no
-      // refusal and Continue leads on.
+      await expect(continueButton(page)).toHaveAttribute("data-ready", "false");
+      // Restated at M7B U6 S1 (census E2): the approved policy builds the U, so its tile draws no refusal.
       await page.getByTestId("room-shape-card-U").tap();
       await expect(page.getByTestId("room-shape-refusal")).toHaveCount(0);
-      await expect(continueButton(page)).toBeEnabled();
+      await expect(page.getByTestId("room-shape-U")).toBeChecked();
+      await expect(page).toHaveURL(`${roomPath(locale)}?shape=U`);
 
       await page.getByTestId("room-shape-card-L").tap();
       await expect(page.getByTestId("room-shape-refusal")).toHaveCount(0);
-      await expect(continueButton(page)).toBeEnabled();
+      await expect(page.getByTestId("room-shape-L")).toBeChecked();
+      await expect(page).toHaveURL(
+        `${roomPath(locale)}?shape=L&direction=left`,
+      );
 
-      // The choice is not in the URL (ADR 0111 decision 3), so a reload cannot know it.
+      // The shape is in the URL (frame C1: no shape screen holds it back), so a reload keeps it.
       await page.reload({ waitUntil: "networkidle" });
       await expect(roomScreen(page)).toHaveAttribute(
         "data-room-substate",
-        "1A",
+        "1B",
       );
       await expect(
         page.getByTestId("room-shapes").getByRole("radio", { checked: true }),
-      ).toHaveCount(0);
-      await expect(continueButton(page)).toBeDisabled();
+      ).toHaveCount(1);
+      await expect(page.getByTestId("room-shape-L")).toBeChecked();
 
-      await page.getByTestId("room-shape-card-L").tap();
+      // *Continuă* is never disabled: pressed over empty fields it marks them, names them, and stays.
       await continueButton(page).tap();
+      await expect(page.getByTestId("room-status-line")).toHaveText(
+        requiredSentence(locale, ["wallA", "wallB", "height"]),
+      );
+      for (const field of ["wallA", "wallB", "height"] as const) {
+        await expect(lengthField(page, field)).toHaveAttribute(
+          "aria-invalid",
+          "true",
+        );
+      }
+      await expect(roomScreen(page)).toHaveAttribute(
+        "data-room-substate",
+        "1B",
+      );
+      await expect(page).toHaveURL(
+        `${roomPath(locale)}?shape=L&direction=left`,
+      );
     });
 
     await test.step("1B — the pill, the corner toggle both ways, and a reload keeps the first field (criterion 3)", async () => {
@@ -207,11 +229,11 @@ for (const { locale, direction } of L_JOURNEYS) {
         "1D",
       );
       await expect(page.getByTestId("room-length-reason-wallA")).toHaveCount(0);
-      await expect(page.getByTestId("room-plan-label-A")).toHaveAttribute(
-        "data-marked",
+      await expect(page.getByTestId("room-picture-pin-A")).toHaveAttribute(
+        "data-flagged",
         "false",
       );
-      await expect(continueButton(page)).toBeEnabled();
+      await expect(continueButton(page)).toHaveAttribute("data-ready", "true");
     });
 
     await test.step("1D — a reload keeps every field, and nothing was written before leaving it (criterion 5)", async () => {
@@ -464,11 +486,9 @@ test("straight kitchen by touch, ro: one wall and no corner at 1B, its own 1C co
   const locale = "ro";
   const typedRoomUrl = `${roomPath(locale)}?shape=linear&${STRAIGHT_ROOM_IN_THE_URL}`;
 
-  await test.step("the straight card → 1B with one wall, the height, and no corner toggle", async () => {
+  await test.step("the straight tile → 1B with one wall, the height, and no corner toggle", async () => {
     await openStepOne(page, locale);
     await page.getByTestId("room-shape-card-linear").tap();
-    await expect(continueButton(page)).toBeEnabled();
-    await continueButton(page).tap();
 
     await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1B");
     await expect(page).toHaveURL(`${roomPath(locale)}?shape=linear`);
@@ -486,13 +506,13 @@ test("straight kitchen by touch, ro: one wall and no corner at 1B, its own 1C co
     );
     await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1C");
     await expect(page.getByTestId("room-length-reason-wallA")).toBeVisible();
-    await expect(continueButton(page)).toBeDisabled();
+    await expect(continueButton(page)).toHaveAttribute("data-ready", "false");
 
     await eraseDigits(page, "wallA", STRAIGHT_WALL_A_TOO_SHORT.length);
     await typeDigits(page, "wallA", STRAIGHT_ROOM_AS_TYPED.wallA);
     await expect(page).toHaveURL(typedRoomUrl);
     await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1D");
-    await expect(continueButton(page)).toBeEnabled();
+    await expect(continueButton(page)).toHaveAttribute("data-ready", "true");
     expect(designWrites.postCount()).toBe(0);
     expect(designWrites.saves()).toHaveLength(0);
   });
@@ -547,11 +567,11 @@ test("straight kitchen by touch, ro: one wall and no corner at 1B, its own 1C co
 // ===========================================================================================
 
 /** Step 1 reached the way a new visitor reaches it: `/{locale}` resumes nothing for a browser with no
- *  visitor cookie and answers with the room (D5 — an entry route, never a room query). */
+ *  visitor cookie and answers with the room (D5 — an entry route, never a room query), which is replaced once with
+ *  the default L room, drawn at 1B with no shape screen before it (frame C1). */
 async function openStepOne(page: Page, locale: Locale): Promise<void> {
   await page.goto(`/${locale}`, { waitUntil: "networkidle" });
-  await expect(page).toHaveURL(roomPath(locale));
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
+  await expectDefaultRoomOpen(page, roomPath(locale));
 }
 
 /** Each case toggles to both sides at least once and leaves 1B on its own direction (criterion 3).
@@ -581,12 +601,12 @@ function typedLRoom(direction: CornerDirection): Record<string, unknown> {
 async function expectWallAAtOneC(page: Page): Promise<void> {
   await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1C");
   await expect(page.getByTestId("room-length-reason-wallA")).toBeVisible();
-  await expect(page.getByTestId("room-plan-label-A")).toHaveAttribute(
-    "data-marked",
+  await expect(page.getByTestId("room-picture-pin-A")).toHaveAttribute(
+    "data-flagged",
     "true",
   );
   await expect(page.getByTestId("room-presets-after-valid")).toBeVisible();
-  await expect(continueButton(page)).toBeDisabled();
+  await expect(continueButton(page)).toHaveAttribute("data-ready", "false");
 }
 
 async function expectLRoomFields(
@@ -661,15 +681,12 @@ async function expectRoundTrip(
   expect(storedDesign.presetId).toBeNull();
 }
 
-/** 1A → 1D for the L room, by touch, with none of S1's detours — the setup S2's claims start from. */
+/** The default room → 1D for the L room, by touch, with none of S1's detours — the setup S2's claims start from. */
 async function walkToTheTypedLRoom(
   page: Page,
   { locale, direction }: { locale: Locale; direction: CornerDirection },
 ): Promise<void> {
   await openStepOne(page, locale);
-  await page.getByTestId("room-shape-card-L").tap();
-  await continueButton(page).tap();
-  await expect(page).toHaveURL(`${roomPath(locale)}?shape=L&direction=left`);
   if (direction === "right") {
     await page.getByTestId("room-corner-right").tap();
   }

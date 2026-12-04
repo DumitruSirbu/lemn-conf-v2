@@ -20,9 +20,6 @@ import { requiredFieldsFor } from "@/room/room-url-state";
 /** The probe's stand-in for *Continuă*: `departTo("presets")` and nothing else. */
 export const DEPART_TO_PRESETS = "probe-depart-presets";
 
-/** The probe's stand-in for *Înapoi*: `departTo("shapes")` and nothing else. */
-export const DEPART_TO_SHAPES = "probe-depart-shapes";
-
 export interface DepartureProbeProps {
   /** The first draft's shape, as the screen hands it to the sync. */
   readonly seedShape: RoomShape;
@@ -52,14 +49,6 @@ export function DepartureProbe({
       "data-testid": DEPART_TO_PRESETS,
       onClick: () => {
         departTo("presets");
-      },
-    }),
-    createElement("button", {
-      key: DEPART_TO_SHAPES,
-      type: "button",
-      "data-testid": DEPART_TO_SHAPES,
-      onClick: () => {
-        departTo("shapes");
       },
     }),
   );

@@ -1,26 +1,12 @@
-// **1B's column fits at 390 x 844 with the length hint in it** — M7 wave 7A3, defect D1 — **and no
-// wall's help takes a tap meant for a field** — defect D2, owner ruling 2026-09-17.
+// **The form's fields can all be reached at 390 x 844, two to a row, with the length hint in it** — M7 wave 7A3,
+// defect D1 — **and no wall's help takes a tap meant for a field** — defect D2, owner ruling 2026-09-17.
 //
-// The hint added above the wall fields pushed a U room's height box 27 px under the footer, and
-// nothing failed: the column is `overflow: hidden` by ADR 0082 decision 2, so a clipped field is not
-// a scrollbar, a console error or a wider document — it is a box the customer cannot reach. Only a
-// browser lays the column out, so only a browser can see it.
-//
-// **Measured on the column itself**, which is the first ancestor of the fields that clips or scrolls
-// vertically: that is the box ADR 0082 decision 2 makes its refusal on, and walking to it keeps the
-// stylesheet's hashed class name out of this file.
-//
-// **Since wave 7F2 (Q-7F2-2 (a)) that column scrolls vertically**, because sub-state 1C adds a reason
-// under each refused field and a note, and no 390 x 844 column holds three reasons. So 1B keeps its
-// stricter claim — nothing to scroll at all — and **1C's worst case** (800 x 800 x 2000 mm: both walls
-// too short and the ceiling too low) claims what the customer needs: every field and *Continuă* can be
-// reached by scrolling, and nothing scrolls sideways.
-//
-// **The U at 1B fits.** The approved policy builds the U, so the shape refusal that once made its 1B
-// column outgrow the 2.6 px of slack it had (7F2 S0) cannot draw in the shipped app. QA measured the
-// U's 1B column at 709 px of content in a 709 px column, with 82 px to spare, so the U carries the
-// strict 1B claim like the L and the straight room. The 1A column under a refused card has nothing
-// left to measure.
+// Restated for frame C1 (owner ruling 2026-12-03). The hint added above the wall fields once pushed a U room's height
+// box 27 px under the footer while the column was `overflow: hidden`, so a clipped field was a box the customer could
+// not reach. On the phone the body now scrolls (the picture stands on top of the tiles, the corner and the fields),
+// so "nothing to scroll at 1B" is no longer a claim the screen makes. What is claimed instead, at every shape and in
+// 1C's worst case: the column is one a finger can scroll, nothing scrolls sideways, and every tile, field, reason,
+// note and *Continuă* can be scrolled to and tapped at its centre. The fields stand two to a row.
 //
 // **Since slice S5b a field left holding text it refuses carries a sentence under it** (Q-7F2-4). A U
 // room is where that stacks highest: three walls, each explained. Those sentences follow a blur, which
@@ -29,14 +15,11 @@
 // **A help target is measured by what it answers, not by the box it paints.** The area is found by
 // asking `elementFromPoint` over a grid around the button — the question ADR 0104 decision 5's gate
 // asks — so a pseudo-element that widens the target is counted, and a target that stole the top of a
-// field (D2, measured 10–13 px of it beside the label) is seen for what it did.
+// field (D2, measured 10–13 px of it beside the label) is seen for what it did. Each button is scrolled to first:
+// the body scrolls, and `elementFromPoint` cannot see past the viewport.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const SHAPES = ["linear", "L", "U"] as const;
-
-/** The shapes whose 1B column has nothing to scroll. Measured by QA at M7B U6: the U's is 709 px of
- *  content in a 709 px column with 82 px to spare (the U drew a shape refusal here before U6). */
-const SHAPES_FITTING_AT_ONE_B = ["linear", "L", "U"] as const;
 
 /** Romanian is the longer hint and Russian the shorter, so the pair brackets the line the hint takes. */
 const LOCALES = ["ro", "ru"] as const;
@@ -54,19 +37,25 @@ const SCAN_MARGIN_PX = 24;
 const SUB_PIXEL_PX = 1;
 
 for (const locale of LOCALES) {
-  for (const shape of SHAPES_FITTING_AT_ONE_B) {
-    test(`a ${shape} room's length fields are not clipped by 1B's column in ${locale}`, async ({
+  for (const shape of SHAPES) {
+    test(`a ${shape} room's length fields stand two to a row and every one can be reached at 1B in ${locale}`, async ({
       page,
     }) => {
       await page.goto(`/${locale}/configurator/room?shape=${shape}`);
       await expect(page.getByTestId("room-lengths-hint")).toBeVisible();
 
-      const column = await clippingColumnOverflow(page);
-
-      expect(column.overflowPx, JSON.stringify(column)).toBe(0);
-      expect(column.lastFieldBottomPx).toBeLessThanOrEqual(
-        column.contentBottomPx,
+      const boxes = await fieldBoxes(page);
+      const detail = JSON.stringify(boxes);
+      const [first, second] = boxes;
+      if (first === undefined) throw new Error(`no field is drawn: ${detail}`);
+      // The straight room asks for a wall and the height, which also share the first row.
+      if (second === undefined) throw new Error(`one field only: ${detail}`);
+      expect(Math.abs(first.top - second.top), detail).toBeLessThan(
+        SUB_PIXEL_PX,
       );
+      expect(second.left, detail).toBeGreaterThan(first.right - SUB_PIXEL_PX);
+
+      await expectEveryTargetReachable(page, false);
     });
   }
 
@@ -77,12 +66,19 @@ for (const locale of LOCALES) {
       await page.goto(`/${locale}/configurator/room?shape=${shape}`);
       await expect(page.getByTestId("room-lengths-hint")).toBeVisible();
 
-      const layout = await helpTargetsAndInputs(page);
-      const detail = JSON.stringify(layout);
+      const helpButtons = await page
+        .locator("[data-testid^='room-length-help-wall']")
+        .all();
+      expect(helpButtons.length).toBeGreaterThan(0);
+      for (const button of helpButtons) {
+        await button.scrollIntoViewIfNeeded();
+        const id = await button.getAttribute("data-testid");
+        const layout = await helpTargetsAndInputs(page);
+        const detail = JSON.stringify({ id, layout });
+        const target = layout.targets.find((candidate) => candidate.id === id);
+        if (target === undefined) throw new Error(`no help target: ${detail}`);
 
-      expect(layout.targets.length, detail).toBeGreaterThan(0);
-      expect(layout.inputs.length, detail).toBeGreaterThan(0);
-      for (const target of layout.targets) {
+        expect(layout.inputs.length, detail).toBeGreaterThan(0);
         expect(width(target.hit), detail).toBeGreaterThanOrEqual(
           TOUCH_TARGET_PX - SCAN_STEP_PX,
         );
@@ -120,7 +116,6 @@ const REACH_WITNESSES: readonly ReachWitness[] = [
     name: "an L room at 1C's worst case",
     query: "shape=L&wallA=0.8&wallB=0.8&height=2&direction=left",
     shown: ["room-length-reason-height", NOTE],
-    // Three reasons and the note outgrow the column (7F2 S0: ~164 px).
     mustScroll: true,
   },
   {
@@ -196,14 +191,14 @@ for (const locale of LOCALES) {
       );
     }
 
-    // Three explained walls outgrow the 709 px column, so the reach below is a claim about scrolling.
+    // Three explained walls outgrow the column, so the reach below is a claim about scrolling.
     await expectEveryTargetReachable(page, true);
   });
 }
 
 /**
- * Nothing in the column scrolls sideways, the column is one a finger can scroll, and every chip,
- * field, reason, note and *Continuă* can be scrolled to and tapped at its centre.
+ * Nothing in the column scrolls sideways, the column is one a finger can scroll, and every shape tile, field,
+ * reason, note and *Continuă* can be scrolled to and tapped at its centre.
  */
 async function expectEveryTargetReachable(
   page: Page,
@@ -231,7 +226,7 @@ async function expectEveryTargetReachable(
     ...(await page
       .locator(
         [
-          "input[data-testid^='room-shape-chip-control-']",
+          "input[data-testid^='room-shape-']",
           "input[data-testid^='room-length-']",
           "[data-testid^='room-length-reason-']",
           `[data-testid='${NOTE}']`,
@@ -335,39 +330,26 @@ async function reachOf(target: Locator): Promise<Reach> {
   });
 }
 
-interface ColumnOverflow {
-  readonly overflowPx: number;
-  readonly lastFieldBottomPx: number;
-  readonly contentBottomPx: number;
+interface FieldBox {
+  readonly id: string;
+  readonly top: number;
+  readonly left: number;
+  readonly right: number;
 }
 
-/** The column's vertical overflow, and the height box's bottom against the column's content edge — the
- *  second because `scrollHeight` is rounded to whole pixels and a box cut by less than one would pass
- *  the first alone. */
-async function clippingColumnOverflow(page: Page): Promise<ColumnOverflow> {
-  return page.getByTestId("room-fields").evaluate((fields) => {
-    let column: HTMLElement | null = fields.parentElement;
-    while (
-      column !== null &&
-      getComputedStyle(column).overflowY === "visible"
-    ) {
-      column = column.parentElement;
-    }
-    if (column === null)
-      throw new Error("no column clips or scrolls the fields");
-    const columnBox = column.getBoundingClientRect();
-    const paddingBottom = Number.parseFloat(
-      getComputedStyle(column).paddingBottom,
-    );
-    const boxes = [...fields.querySelectorAll("input")].map((input) =>
-      (input.parentElement ?? input).getBoundingClientRect(),
-    );
-    return {
-      overflowPx: column.scrollHeight - column.clientHeight,
-      lastFieldBottomPx: Math.max(...boxes.map((box) => box.bottom)),
-      contentBottomPx: columnBox.bottom - paddingBottom,
-    };
-  });
+/** The length fields' boxes in the order the shape asks for them, in the body's own scrolled coordinates. */
+async function fieldBoxes(page: Page): Promise<readonly FieldBox[]> {
+  return page.getByTestId("room-fields").evaluate((fields) =>
+    [...fields.querySelectorAll("input")].map((input) => {
+      const box = (input.parentElement ?? input).getBoundingClientRect();
+      return {
+        id: input.dataset.testid ?? "",
+        top: box.top,
+        left: box.left,
+        right: box.right,
+      };
+    }),
+  );
 }
 
 interface Rect {
@@ -389,7 +371,7 @@ interface HelpLayout {
 }
 
 /**
- * Every visible input on the page — the shape chips and the corner choices as well as the fields — and
+ * Every visible input on the page — the shape tiles and the corner choices as well as the fields — and
  * each help button's hit area.
  *
  * **`elementFromPoint` cannot see past the viewport**, so "inside the viewport" is asserted on the

@@ -18,7 +18,7 @@ test.describe("the straight kitchen, through the real flow (7J-A16, desktop)", (
     await deleteMintedDesigns(mintedIds);
   });
 
-  test("1A -> Liniara -> 1B -> 1D -> 1F -> the editor, with both reloads and the share view", async ({
+  test("the Liniara row -> 1B -> 1D -> 1F -> the editor, with both reloads and the share view", async ({
     page,
   }) => {
     await runLinearFlow(page, mintedIds);

@@ -1,6 +1,6 @@
 "use client";
 
-// The corner toggle and the length fields below the plan. Lengths are whole millimetres (ADR 0126).
+// The corner toggle and the length fields of Step 1's form. Lengths are whole millimetres (ADR 0126).
 //
 // The fields are `type="text"` with `inputmode="numeric"`, and nothing else: `parse-millimetres.ts`
 // alone says what a length may look like (ADR 0108 decision 4). `type="number"` draws spinners and
@@ -8,7 +8,8 @@
 // paste, and a placeholder would put an example figure in the box.
 //
 // At 1B nothing is painted as an error while the customer is in a field: no `aria-invalid`, message
-// or red. Text the field refuses is explained once the customer leaves it (ADR 0126). At 1C a field
+// or red — until *Continuă* is pressed with fields still empty: those are then `requestedFields`, red and described
+// by the footer's status line, which names them (frame C1). Text the field refuses is explained once the customer leaves it (ADR 0126). At 1C a field
 // the room refuses carries its reason, linked by `aria-describedby` after the hint and help, and the
 // red is painted from `aria-invalid` (`room.module.css`), so nothing is red that a screen reader is
 // not told is invalid.
@@ -32,6 +33,12 @@ import {
   type RoomFieldReason,
   type RoomIssueMessageKey,
 } from "./room-issue-model";
+import {
+  DECORATIVE_IMAGE_ALT,
+  roomShapePicture,
+  PICTURE_ASPECT_HEIGHT,
+  PICTURE_ASPECT_WIDTH,
+} from "./room-shape-pictures";
 import { requiredFieldsFor, turnsACorner } from "./room-url-state";
 import styles from "./room.module.css";
 import { WallLengthHelp } from "./wall-length-help";
@@ -46,6 +53,12 @@ export interface DimensionsFormProps {
   /** The linear suggestion's id while it shows, appended after each offending field's own
    *  reason in `aria-describedby`. */
   readonly suggestionId?: string | undefined;
+  /** The id each field's input carries, shared with the picture's pins, which move focus to it. */
+  readonly fieldIdOf: (field: RoomLengthField) => string;
+  /** Empty fields *Continuă* was pressed over, red until they are filled. */
+  readonly requestedFields?: readonly RoomLengthField[];
+  /** The footer's status line, which names the requested fields. */
+  readonly statusId: string;
   readonly onEnterLength: (field: RoomLengthField, text: string) => void;
   readonly onChooseCorner: (direction: CornerDirection) => void;
 }
@@ -57,6 +70,13 @@ const FIELD_LABEL = {
   wallC: "room.wallLabel.wallC",
   height: "room.heightLabel",
 } as const satisfies Readonly<Record<RoomLengthField, string>>;
+
+/** The letter a wall is called by on the picture's pins and beside its label. */
+const WALL_LETTER = {
+  wallA: "A",
+  wallB: "B",
+  wallC: "C",
+} as const satisfies Readonly<Record<WallLengthField, string>>;
 
 /** Named rather than derived as "not the height", so a new URL field is not taken for a wall. */
 const WALL_LENGTH_FIELDS = [
@@ -109,11 +129,8 @@ const CORNER_DIRECTIONS = [
 
 const CORNER_GROUP_NAME = "room-corner-direction";
 
-const CORNER_GLYPH_VIEWBOX = { width: 60, height: 44 } as const;
-const CORNER_GLYPH_SIZE = { widthPx: 36, heightPx: 26 } as const;
-
 const NO_FIELD_REASONS: readonly RoomFieldReason[] = [];
-const NO_UNREADABLE_FIELDS: readonly RoomLengthField[] = [];
+const NO_LENGTH_FIELDS: readonly RoomLengthField[] = [];
 
 /** A field whose unreadable text is explained says that and nothing else; unreadable text keeps the
  *  room at 1B, so no 1C reason can stand beside it. */
@@ -124,8 +141,11 @@ const UNREADABLE_REASON_KEYS: readonly ReasonMessageKey[] = [
 export function DimensionsForm({
   draft,
   fieldReasons = NO_FIELD_REASONS,
-  unreadableFields = NO_UNREADABLE_FIELDS,
+  unreadableFields = NO_LENGTH_FIELDS,
   suggestionId,
+  fieldIdOf,
+  requestedFields = NO_LENGTH_FIELDS,
+  statusId,
   onEnterLength,
   onChooseCorner,
 }: DimensionsFormProps) {
@@ -144,6 +164,9 @@ export function DimensionsForm({
         fieldReasons={fieldReasons}
         unreadableFields={unreadableFields}
         suggestionId={suggestionId}
+        fieldIdOf={fieldIdOf}
+        requestedFields={requestedFields}
+        statusId={statusId}
         onEnterLength={onEnterLength}
       />
     </>
@@ -192,7 +215,15 @@ function CornerToggle({ chosen, onChoose }: CornerToggleProps) {
                 onChoose(direction);
               }}
             />
-            <CornerGlyph direction={direction} />
+            {/* Decorative: the choice's name says which way the corner turns. */}
+            <img
+              className={styles.cornerThumbnail}
+              src={roomShapePicture("L", direction).thumbnailUrl}
+              alt={DECORATIVE_IMAGE_ALT}
+              width={PICTURE_ASPECT_WIDTH}
+              height={PICTURE_ASPECT_HEIGHT}
+              decoding="async"
+            />
             <span className={styles.cornerName}>{translate(name)}</span>
           </label>
         ))}
@@ -206,6 +237,9 @@ interface LengthFieldsProps {
   readonly fieldReasons: readonly RoomFieldReason[];
   readonly unreadableFields: readonly RoomLengthField[];
   readonly suggestionId: string | undefined;
+  readonly fieldIdOf: (field: RoomLengthField) => string;
+  readonly requestedFields: readonly RoomLengthField[];
+  readonly statusId: string;
   readonly onEnterLength: (field: RoomLengthField, text: string) => void;
 }
 
@@ -215,10 +249,12 @@ function LengthFields({
   fieldReasons,
   unreadableFields,
   suggestionId,
+  fieldIdOf,
+  requestedFields,
+  statusId,
   onEnterLength,
 }: LengthFieldsProps) {
   const translate = useTranslations();
-  const fieldIdPrefix = useId();
   const hintId = useId();
   const unreadableExplained = useUnreadableOnLeave(unreadableFields);
 
@@ -234,7 +270,7 @@ function LengthFields({
       {requiredFieldsFor(draft.shape).map((field) => (
         <LengthField
           key={field}
-          id={`${fieldIdPrefix}${field}`}
+          id={fieldIdOf(field)}
           field={field}
           text={draft.lengths[field].text}
           shape={draft.shape}
@@ -245,6 +281,7 @@ function LengthFields({
               : reasonKeysFor(field, fieldReasons)
           }
           suggestionId={suggestionId}
+          requestedBy={requestedFields.includes(field) ? statusId : undefined}
           onEnter={(entered, text) => {
             unreadableExplained.forgetUnlessShown(entered);
             onEnterLength(entered, text);
@@ -266,6 +303,8 @@ interface LengthFieldProps {
   readonly reasonKeys: readonly ReasonMessageKey[];
   /** The linear suggestion's id while shown, appended after this field's own reason. */
   readonly suggestionId: string | undefined;
+  /** The status line's id while this field is empty and *Continuă* asked for it. */
+  readonly requestedBy: string | undefined;
   readonly onEnter: (field: RoomLengthField, text: string) => void;
   readonly onLeave: (field: RoomLengthField) => void;
 }
@@ -285,6 +324,7 @@ function LengthField({
   hintId,
   reasonKeys,
   suggestionId,
+  requestedBy,
   onEnter,
   onLeave,
 }: LengthFieldProps) {
@@ -301,12 +341,21 @@ function LengthField({
     ...(isWall ? [hintId, helpId] : []),
     ...reasonIds,
     ...suggestionIds,
+    ...(requestedBy === undefined ? [] : [requestedBy]),
   ];
+  const isInvalid = reasonKeys.length > 0 || requestedBy !== undefined;
 
   return (
     <div className={styles.field}>
       <div className={styles.fieldHeading}>
         <label className={styles.fieldLabel} htmlFor={id}>
+          <span
+            className={styles.fieldLetter}
+            data-wall={isWall}
+            aria-hidden="true"
+          >
+            {isWall ? WALL_LETTER[field] : translate("room.heightLetter")}
+          </span>
           {translate(FIELD_LABEL[field])}
         </label>
         {isWall ? (
@@ -328,7 +377,7 @@ function LengthField({
           aria-describedby={
             describedBy.length > 0 ? describedBy.join(" ") : undefined
           }
-          aria-invalid={reasonKeys.length > 0 ? true : undefined}
+          aria-invalid={isInvalid ? true : undefined}
           data-testid={`room-length-${field}`}
           onChange={(event) => {
             onEnter(field, event.target.value);
@@ -442,28 +491,5 @@ function explanationKeyFor(wall: WallLengthField, shape: RoomShape) {
   if ("straightRoom" in explanation) return explanation.straightRoom;
   throw new Error(
     `No explanation for ${wall} in a ${shape} room: that shape has no such wall.`,
-  );
-}
-
-/** The corner, drawn pointing the way its chip chooses. `aria-hidden`: the chip's name says which way. */
-function CornerGlyph({ direction }: { readonly direction: CornerDirection }) {
-  return (
-    <svg
-      className={styles.cornerGlyph}
-      width={CORNER_GLYPH_SIZE.widthPx}
-      height={CORNER_GLYPH_SIZE.heightPx}
-      viewBox={`0 0 ${String(CORNER_GLYPH_VIEWBOX.width)} ${String(CORNER_GLYPH_VIEWBOX.height)}`}
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect x="6" y="7" width="48" height="7" fill="var(--accent)" />
-      <rect
-        x={direction === "left" ? 6 : 47}
-        y="14"
-        width="7"
-        height="22"
-        fill="var(--accent)"
-      />
-    </svg>
   );
 }

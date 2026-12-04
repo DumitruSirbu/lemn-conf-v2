@@ -688,9 +688,9 @@ export const CONTENT_FIXTURES: readonly GoldenFixture[] = [
 
 /** **Step 1's leaves, and the arguments each ICU one is rendered with.**
  *
- *  `room.planWallLabel` was wave 7F1's only ICU leaf here. Since wave 7F2 S1b (ADR 0126) it reads
- *  *"A · 3600 mm"*: the wall letter and the whole millimetres arrive as arguments and ICU writes the
- *  number with `::group-off`, so the fixture passes a number, as the screen does.
+ *  The ruling of 2026-12-03 (Step 1 on one screen) adds eight ICU leaves: the picture's three
+ *  captions and alt text take a shape name, its pins take a wall letter and, once filled, whole
+ *  millimetres formatted by ICU itself, and the status line takes the list of missing fields.
  *
  *  Wave 7F4a's four are sub-state 1F's. `room.compose.roomSummary` takes its three lengths the same
  *  way since S1b, and `room.compose.rowWidth`'s millimetres are a body's declared width, also
@@ -702,7 +702,6 @@ export const CONTENT_FIXTURES: readonly GoldenFixture[] = [
 const ROOM_RENDER_ARGUMENTS: Readonly<
   Record<string, Readonly<Record<string, string | number>>>
 > = {
-  "room.planWallLabel": { wall: "A", millimetres: 3600 },
   "room.compose.roomSummary": {
     shape: "L",
     wallA: 3600,
@@ -726,6 +725,14 @@ const ROOM_RENDER_ARGUMENTS: Readonly<
   "room.compose.dropped": { roles: "Fridge" },
   "room.planWallIssue.tooShort": { wall: "B" },
   "room.planWallIssue.tooLong": { wall: "B" },
+  "room.picture.chosen": { shape: "Shape" },
+  "room.picture.preview": { shape: "Shape" },
+  "room.picture.alt": { shape: "Shape" },
+  "room.picture.pinValue": { millimetres: 3600 },
+  "room.picture.pinLabelFilled": { wall: "A", millimetres: 3600 },
+  "room.picture.pinLabelEmpty": { wall: "A" },
+  "room.status.remaining": { fields: "Fields" },
+  "room.status.required": { fields: "Fields" },
 };
 
 /**

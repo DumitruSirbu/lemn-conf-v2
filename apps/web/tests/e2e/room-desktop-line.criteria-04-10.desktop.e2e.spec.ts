@@ -1,79 +1,68 @@
 // **Step 1's desktop line** — M7 wave 7L, slice S5 (`docs/decisions/0104`, decision 1 and
-// Amendment B): the **layout contract** of frames D1A, D1B, D1C and D1F, asserted at the `desktop`
-// project's 1440 x 900 unless a test names another viewport.
+// Amendment B), restated for frame C1 of `docs/design/mockups/Camera - forme 3D.dc.html` (owner ruling 2026-12-03):
+// the **layout contract** of the form, asserted at the `desktop` project's 1440 x 900 unless a test names another
+// viewport.
 //
-// **This file carries criteria 4 to 10.** The contract is one spec split in three by criterion, so that no
+// **This file carries criteria 4 to 6, 9 and 10.** The contract is one spec split in three by criterion, so that no
 // file outgrows an e2e shard; the other two are
 // `room-desktop-line.criteria-03.desktop.e2e.spec.ts` and
 // `room-desktop-line.criteria-12-17.desktop.e2e.spec.ts`, and what all three share is
 // `support/room-desktop-line.ts`. Desktop project only: the `.desktop.` in the name is what
 // `playwright.config.ts` routes by.
 //
-// **Not a desktop replay of the 7K journey** (D12). The rules are one implementation (§10.1), 7K
-// proves the journey by touch, and `linear-flow.desktop` and `mirror-real-flow.desktop` already walk
-// Step 1 at this viewport. What is asserted here is geometry, boundaries, reach and the suggestion
-// card — each measured against the page's own boxes, and any figure taken from a frame cited to its
-// mockup line (`docs/design/mockups/Lemnaria Configurator Desktop.dc.html`).
+// **Criteria 7 and 8 are gone with their subject.** They measured the large live plan on the form (its fit to a
+// measured box, the scale of every wall, the paints before hydration); the form carries a picture with pins now, whose
+// size is the stylesheet's and not a computation, and the plan lives on 1F only (`criteria-12-17`, criterion 15).
+// Criterion 5 is the shape rows and *Continuă* that replace the shape screen's cards.
 //
-// **A width lives in CSS only** (D2, criterion 2): nothing under `src/room` reads `matchMedia` or
-// `innerWidth`. That is a grep over the source, not a claim this spec makes — every viewport below is
-// set with `setViewportSize` and read back off the layout, never off a breakpoint the test knows.
-//
-// **1F is held on screen, never raced.** The design write that ends composition (`POST
-// /api/designs`) is held by `page.route` for as long as a test measures 1F and then aborted, so no
-// row is minted and nothing here owes ADR 0006 a cleanup.
+// **Not a desktop replay of the 7K journey** (D12). What is asserted here is geometry, boundaries, reach and the
+// suggestion card — each measured against the page's own boxes.
 //
 // A defect this spec finds stays red: the product is fixed in its own dispatch, never by weakening
 // an assertion here.
 import { expect, test } from "@playwright/test";
 
 import {
+  expectContinueNotReady,
+  expectContinueReady,
+} from "./support/open-step-one";
+import { requiredSentence } from "./support/room-copy";
+import {
   LOCALES,
   DESKTOP,
   SHORT_DESKTOP,
-  PHONE,
-  SHAPE_COLUMN_MAX_PX,
   CTA_HEIGHT_PX,
-  FORM_COLUMN_MAX_PX,
-  COLUMN_GAP_PX,
-  PLAN_PANEL_MAX_PX,
-  DESKTOP_MINIMUM_BOX_HEIGHT_PX,
+  FORM_COLUMN_PX,
+  PICTURE_GAP_PX,
   LAYOUT_TOLERANCE_PX,
-  MAX_PRE_HYDRATION_PLAN_PAINTS,
   FRAME_ONE_C_ROOM,
   WORST_CASE_ROOM,
   TYPED_L_ROOM,
   ONE_B_STATES,
   DRAWS_THE_CORNER_TOGGLE,
   FIELD_ORDER,
-  FITTED_ROOMS,
   titlesFor,
   expectTheTopBarOfD1A,
-  expectTheDesktopDrawingFitted,
   expectEveryTargetReachable,
   roomScreen,
   continueButton,
   openRoom,
-  expectMeasuredPlan,
+  openDefaultRoom,
   nth,
   present,
   width,
   height,
-  centreX,
-  unionOf,
-  rowSpread,
-  readShapeStep,
-  readDimensionsLayout,
+  readShapeCards,
+  readFormLayout,
   readOneCColumn,
-  readWallBRefusalPaint,
-  readPlanDrawing,
-  recordPlanPaints,
-  isMeasuredAndBoxSized,
-  readPlanPaints,
+  readPinPaint,
   documentScrollsSideways,
   footerBox,
   recordPageErrors,
 } from "./support/room-desktop-line";
+
+/** A shape card's border at its widest (the chosen row's 2 px), the only margin the stretched radio leaves. */
+const CARD_BORDER_MAX_PX = 2;
 
 // ===========================================================================================
 // Criterion 4 — the top bar is D1A's.
@@ -82,10 +71,10 @@ import {
 test.describe("criterion 4: the top bar is D1A's", () => {
   for (const locale of LOCALES) {
     for (const witness of [
-      { name: "1A", query: "" },
-      { name: "1B", query: "shape=L&direction=left" },
-      { name: "1C", query: FRAME_ONE_C_ROOM.query },
-      { name: "1D", query: TYPED_L_ROOM.query },
+      { name: "the default room", query: "", substate: "1B" },
+      { name: "1B", query: "shape=L&direction=left", substate: "1B" },
+      { name: "1C", query: FRAME_ONE_C_ROOM.query, substate: "1C" },
+      { name: "1D", query: TYPED_L_ROOM.query, substate: "1D" },
     ]) {
       test(`${witness.name} in ${locale}: a 76 px band, the step pill, the room title, the locale chip 40 px from the edge and nothing painted before it`, async ({
         page,
@@ -93,7 +82,7 @@ test.describe("criterion 4: the top bar is D1A's", () => {
         await openRoom(page, locale, witness.query);
         await expect(roomScreen(page)).toHaveAttribute(
           "data-room-substate",
-          witness.name,
+          witness.substate,
         );
 
         await expectTheTopBarOfD1A(page, {
@@ -106,16 +95,16 @@ test.describe("criterion 4: the top bar is D1A's", () => {
 });
 
 // ===========================================================================================
-// Criterion 5 — D1A.
+// Criterion 5 — the shape rows and *Continuă*.
 // ===========================================================================================
 
-test.describe("criterion 5: D1A", () => {
+test.describe("criterion 5: the shape rows and Continue", () => {
   for (const locale of LOCALES) {
-    test(`three cards in one row, in frame order, in a column of at most 1120 px centred in the body, glyph above name, in ${locale}`, async ({
+    test(`three rows in one column, in frame order, inside the form column, each radio stretched over its row, in ${locale}`, async ({
       page,
     }) => {
-      await openRoom(page, locale);
-      const layout = await readShapeStep(page);
+      await openDefaultRoom(page, locale);
+      const layout = await readShapeCards(page);
       const detail = JSON.stringify(layout);
 
       expect(layout.cardIds, detail).toEqual([
@@ -123,108 +112,130 @@ test.describe("criterion 5: D1A", () => {
         "room-shape-card-L",
         "room-shape-card-U",
       ]);
-      expect(rowSpread(layout), detail).toBeLessThanOrEqual(
-        LAYOUT_TOLERANCE_PX,
-      );
       for (const [index, card] of layout.cards.entries()) {
-        if (index === 0) continue;
-        expect(card.left, detail).toBeGreaterThan(
-          nth(layout.cards, index - 1).right,
+        expect(card.left, detail).toBeCloseTo(nth(layout.cards, 0).left, 0);
+        expect(width(card), detail).toBeLessThanOrEqual(
+          FORM_COLUMN_PX + LAYOUT_TOLERANCE_PX,
         );
-      }
-      const column = unionOf(layout.cards);
-      expect(width(column), detail).toBeLessThanOrEqual(
-        SHAPE_COLUMN_MAX_PX + LAYOUT_TOLERANCE_PX,
-      );
-      expect(
-        Math.abs(centreX(column) - layout.bodyContentCentreX),
-        detail,
-      ).toBeLessThanOrEqual(LAYOUT_TOLERANCE_PX);
-      for (const card of layout.glyphsAndNames) {
-        expect(card.glyphBottom, detail).toBeLessThanOrEqual(
-          card.nameTop + LAYOUT_TOLERANCE_PX,
+        if (index > 0) {
+          expect(card.top, detail).toBeGreaterThanOrEqual(
+            nth(layout.cards, index - 1).bottom - LAYOUT_TOLERANCE_PX,
+          );
+        }
+        // The radio fills the card's padding box: the card's border (1 px, 2 px on the chosen row) is the only
+        // margin it leaves, so a tap anywhere on the row lands on the control.
+        const radio = nth(layout.radios, index);
+        expect(radio.left - card.left, detail).toBeGreaterThanOrEqual(0);
+        expect(radio.left - card.left, detail).toBeLessThanOrEqual(
+          CARD_BORDER_MAX_PX + LAYOUT_TOLERANCE_PX,
+        );
+        expect(radio.top - card.top, detail).toBeGreaterThanOrEqual(0);
+        expect(radio.top - card.top, detail).toBeLessThanOrEqual(
+          CARD_BORDER_MAX_PX + LAYOUT_TOLERANCE_PX,
+        );
+        expect(card.right - radio.right, detail).toBeGreaterThanOrEqual(0);
+        expect(card.right - radio.right, detail).toBeLessThanOrEqual(
+          CARD_BORDER_MAX_PX + LAYOUT_TOLERANCE_PX,
+        );
+        expect(card.bottom - radio.bottom, detail).toBeGreaterThanOrEqual(0);
+        expect(card.bottom - radio.bottom, detail).toBeLessThanOrEqual(
+          CARD_BORDER_MAX_PX + LAYOUT_TOLERANCE_PX,
         );
       }
     });
 
-    test(`Continue is right-aligned in the footer, 52 px tall and narrower than it; the U card draws no refusal and enables Continue, in ${locale}`, async ({
+    test(`Continue is right-aligned in the footer beside the status line, 52 px tall and narrower than it; it is never disabled and is ready only for a complete room, in ${locale}`, async ({
       page,
     }) => {
-      await openRoom(page, locale);
-      const layout = await readShapeStep(page);
+      await openDefaultRoom(page, locale);
+      const layout = await readFormLayout(page);
       const detail = JSON.stringify(layout);
 
-      expect(layout.continueBox.right, detail).toBeCloseTo(
+      expect(layout.cta.right, detail).toBeCloseTo(
         layout.footerContentRight,
         0,
       );
-      expect(height(layout.continueBox), detail).toBeCloseTo(CTA_HEIGHT_PX, 0);
-      expect(width(layout.continueBox), detail).toBeLessThan(
-        layout.footerContentWidth,
-      );
+      expect(height(layout.cta), detail).toBeCloseTo(CTA_HEIGHT_PX, 0);
+      expect(width(layout.cta), detail).toBeLessThan(layout.footerContentWidth);
+      expect(layout.status.right, detail).toBeLessThanOrEqual(layout.cta.left);
+      await expect(continueButton(page)).not.toBeDisabled();
+      await expectContinueNotReady(page);
 
-      // Restated at M7B U6 S1 (census E1): the approved policy builds the U, so its card draws no
-      // refusal and Continue leads on.
+      // The approved policy builds the U, so its row draws no refusal and still asks for its walls.
       await page.getByTestId("room-shape-card-U").click();
       await expect(page.getByTestId("room-shape-refusal")).toHaveCount(0);
-      await expect(continueButton(page)).toBeEnabled();
+      await expectContinueNotReady(page);
+
+      await openRoom(page, locale, TYPED_L_ROOM.query);
+      await expect(roomScreen(page)).toHaveAttribute(
+        "data-room-substate",
+        "1D",
+      );
+      await expectContinueReady(page);
+    });
+
+    test(`Continue pressed over empty fields marks them, names them in the status line, focuses the first and stays on the form, in ${locale}`, async ({
+      page,
+    }) => {
+      await openDefaultRoom(page, locale);
+      const urlBefore = page.url();
+
+      await continueButton(page).click();
+
+      await expect(page.getByTestId("room-status-line")).toHaveText(
+        requiredSentence(locale, ["wallA", "wallB", "height"]),
+      );
+      for (const field of ["wallA", "wallB", "height"] as const) {
+        await expect(page.getByTestId(`room-length-${field}`)).toHaveAttribute(
+          "aria-invalid",
+          "true",
+        );
+      }
+      await expect(page.getByTestId("room-length-wallA")).toBeFocused();
+      await expect(roomScreen(page)).toHaveAttribute(
+        "data-room-substate",
+        "1B",
+      );
+      await expect(page.getByTestId("room-compose")).toHaveCount(0);
+      expect(page.url()).toBe(urlBefore);
     });
   }
 });
 
 // ===========================================================================================
-// Criterion 6 — D1B.
+// Criterion 6 — the form beside its picture.
 // ===========================================================================================
 
-test.describe("criterion 6: D1B", () => {
+test.describe("criterion 6: the form column beside the picture", () => {
   for (const locale of LOCALES) {
     for (const state of ONE_B_STATES) {
-      test(`${state.name} in ${locale}: a form column of at most 520 px, 56 px from a plan panel that fills the body's height, fields in one row in field order, the toggle above them`, async ({
+      test(`${state.name} in ${locale}: a 480 px form column, 36 px from a picture that fills the body's height, fields in field order, the toggle above them`, async ({
         page,
       }) => {
         await openRoom(page, locale, state.query);
         await expect(page.getByTestId("room-lengths-hint")).toBeVisible();
-        // 1B has no lengths, so there is no drawing yet — only the measured box.
-        await expect(page.getByTestId("room-plan-box")).toHaveAttribute(
-          "data-plan-measured",
-          "true",
-        );
 
-        const layout = await readDimensionsLayout(page);
+        const layout = await readFormLayout(page);
         const detail = JSON.stringify(layout);
 
-        expect(width(layout.fields), detail).toBeLessThanOrEqual(
-          FORM_COLUMN_MAX_PX + LAYOUT_TOLERANCE_PX,
-        );
-        expect(width(layout.chips), detail).toBeLessThanOrEqual(
-          FORM_COLUMN_MAX_PX + LAYOUT_TOLERANCE_PX,
-        );
+        expect(width(layout.fields), detail).toBeCloseTo(FORM_COLUMN_PX, 0);
+        expect(width(layout.shapes), detail).toBeCloseTo(FORM_COLUMN_PX, 0);
         expect(
-          Math.abs(layout.plan.left - layout.fields.right - COLUMN_GAP_PX),
+          Math.abs(layout.picture.left - layout.fields.right - PICTURE_GAP_PX),
           detail,
         ).toBeLessThanOrEqual(LAYOUT_TOLERANCE_PX);
         expect(
-          Math.abs(layout.plan.bottom - layout.bodyContentBottom),
+          Math.abs(layout.picture.bottom - layout.bodyContentBottom),
           detail,
         ).toBeLessThanOrEqual(LAYOUT_TOLERANCE_PX);
-        expect(width(layout.plan), detail).toBeLessThanOrEqual(
-          PLAN_PANEL_MAX_PX + LAYOUT_TOLERANCE_PX,
+        expect(layout.bodyScrollWidth, detail).toBeLessThanOrEqual(
+          layout.bodyClientWidth,
         );
 
         expect(layout.fieldOrder, detail).toEqual([
           ...FIELD_ORDER[state.shape],
         ]);
-        const labelTops = layout.labels.map((label) => label.top);
-        expect(
-          Math.max(...labelTops) - Math.min(...labelTops),
-          detail,
-        ).toBeLessThanOrEqual(LAYOUT_TOLERANCE_PX);
-        for (const [index, label] of layout.labels.entries()) {
-          if (index === 0) continue;
-          expect(label.left, detail).toBeGreaterThan(
-            nth(layout.labels, index - 1).left,
-          );
-        }
+        expectLabelsInRows(state.shape, layout.labels, detail);
 
         if (!DRAWS_THE_CORNER_TOGGLE[state.shape]) {
           expect(layout.corner, detail).toBeNull();
@@ -233,203 +244,49 @@ test.describe("criterion 6: D1B", () => {
           expect(
             present(layout.corner, "the corner toggle").bottom,
             detail,
-          ).toBeLessThanOrEqual(Math.min(...labelTops) + LAYOUT_TOLERANCE_PX);
+          ).toBeLessThanOrEqual(layout.fields.top + LAYOUT_TOLERANCE_PX);
         }
       });
     }
   }
 });
 
-// ===========================================================================================
-// Criterion 7 — the large live plan is fitted to the box it measures.
-// ===========================================================================================
-
-test.describe("criterion 7: the large live plan", () => {
-  for (const room of FITTED_ROOMS) {
-    test(`${room.name}: fitted to the measured box on its binding axis, one scale for every wall, 26 px walls and 14 px labels inside the box and off every bar`, async ({
-      page,
-    }) => {
-      await openRoom(page, "ro", room.query);
-      await expectMeasuredPlan(page);
-
-      const drawing = await readPlanDrawing(page);
-      expectTheDesktopDrawingFitted(drawing, room.wallsMm);
-    });
-  }
-
-  test("a typed length redraws at the same box, and the fit holds", async ({
-    page,
-  }) => {
-    await openRoom(page, "ro", TYPED_L_ROOM.query);
-    await expectMeasuredPlan(page);
-    const before = await readPlanDrawing(page);
-
-    const wallA = page.getByTestId("room-length-wallA");
-    await wallA.fill("");
-    await wallA.pressSequentially("5200");
-    await expect(page.getByTestId("room-plan-label-A")).toContainText("5200");
-
-    const after = await readPlanDrawing(page);
-    expect(after.boxWidth, JSON.stringify({ before, after })).toBeCloseTo(
-      before.boxWidth,
-      1,
+/** An L or a straight room asks for its walls and the height in one row; a U's four stand two by two. */
+function expectLabelsInRows(
+  shape: (typeof ONE_B_STATES)[number]["shape"],
+  labels: readonly { readonly left: number; readonly top: number }[],
+  detail: string,
+): void {
+  const rowSize = shape === "U" ? 2 : labels.length;
+  for (const [index, label] of labels.entries()) {
+    const rowStart = nth(labels, index - (index % rowSize));
+    expect(Math.abs(label.top - rowStart.top), detail).toBeLessThanOrEqual(
+      LAYOUT_TOLERANCE_PX,
     );
-    expect(after.boxHeight).toBeCloseTo(before.boxHeight, 1);
-    expectTheDesktopDrawingFitted(after, { A: 5200, B: TYPED_L_ROOM.wallB });
-  });
-
-  test("a resize from 1440 to 1100 wide redraws at the new box, and the fit holds", async ({
-    page,
-  }) => {
-    await openRoom(page, "ro", TYPED_L_ROOM.query);
-    await expectMeasuredPlan(page);
-    const wide = await readPlanDrawing(page);
-
-    await page.setViewportSize({ width: 1100, height: DESKTOP.height });
-    await expect
-      .poll(async () => (await readPlanDrawing(page)).boxWidth)
-      .toBeLessThan(wide.boxWidth - 100);
-    await expect
-      .poll(async () => {
-        const drawing = await readPlanDrawing(page);
-        return Math.abs(drawing.svgWidth - drawing.boxWidth);
-      })
-      .toBeLessThanOrEqual(LAYOUT_TOLERANCE_PX);
-
-    expectTheDesktopDrawingFitted(await readPlanDrawing(page), {
-      A: TYPED_L_ROOM.wallA,
-      B: TYPED_L_ROOM.wallB,
-    });
-  });
-});
-
-// ===========================================================================================
-// Criterion 8 — nothing sized for another box is ever shown.
-// ===========================================================================================
-
-test.describe("criterion 8: nothing sized for another box is shown", () => {
-  test("at 1440 px, at first load and after a reload, the drawing is measured and box-sized within a bounded pre-hydration window and on every paint after it", async ({
-    page,
-  }) => {
-    await recordPlanPaints(page);
-    await openRoom(page, "ro", TYPED_L_ROOM.query);
-    await expectMeasuredPlan(page);
-    const firstLoad = await readPlanPaints(page);
-
-    await page.reload();
-    await expectMeasuredPlan(page);
-    const afterReload = await readPlanPaints(page);
-
-    for (const [load, paints] of [
-      ["first load", firstLoad],
-      ["after reload", afterReload],
-    ] as const) {
-      const detail = JSON.stringify(paints);
-      const windowLength = paints.findIndex(isMeasuredAndBoxSized);
-      test.info().annotations.push({
-        type: "pre-hydration paints",
-        description: `${load}: ${String(windowLength)} of ${String(paints.length)}`,
-      });
-
-      // The server cannot know the viewport and the phone's server render must stay byte-identical, so a
-      // desktop load always paints the phone-sized drawing first; see ADR 0139 d11.
-      expect(
-        windowLength,
-        `${load} never converged: ${detail}`,
-      ).toBeGreaterThanOrEqual(0);
-      expect(windowLength, `${load}: ${detail}`).toBeLessThanOrEqual(
-        MAX_PRE_HYDRATION_PLAN_PAINTS,
-      );
-      expect(
-        paints
-          .slice(0, windowLength)
-          .filter((paint) => paint.measured !== "false"),
-        `${load}: a pre-hydration paint that is not the phone render: ${detail}`,
-      ).toEqual([]);
-      expect(
-        paints
-          .slice(windowLength)
-          .filter((paint) => !isMeasuredAndBoxSized(paint)),
-        `${load}: a paint after convergence is unmeasured or not box-sized: ${detail}`,
-      ).toEqual([]);
+    if (index % rowSize !== 0) {
+      expect(label.left, detail).toBeGreaterThan(nth(labels, index - 1).left);
     }
-  });
-
-  test("at 390 px the plan never enters fill mode, at first load or after a reload", async ({
-    page,
-  }) => {
-    await page.setViewportSize(PHONE);
-    await recordPlanPaints(page);
-    await openRoom(page, "ro", TYPED_L_ROOM.query);
-    await expect(page.getByTestId("room-plan-label-A")).toBeVisible();
-    const firstLoad = await readPlanPaints(page);
-
-    await page.reload();
-    await expect(page.getByTestId("room-plan-label-A")).toBeVisible();
-    const afterReload = await readPlanPaints(page);
-
-    for (const paints of [firstLoad, afterReload]) {
-      const detail = JSON.stringify(paints);
-      expect(paints.length, detail).toBeGreaterThan(0);
-      expect(
-        paints.filter((paint) => paint.measured !== "false"),
-        detail,
-      ).toEqual([]);
-      expect(
-        paints.filter((paint) => paint.inlineHeight === ""),
-        detail,
-      ).toEqual([]);
-    }
-  });
-});
+  }
+  if (shape === "U") {
+    expect(nth(labels, 2).top, detail).toBeGreaterThan(nth(labels, 0).top);
+  }
+}
 
 // ===========================================================================================
 // Criterion 9 — never a throw, and never a wider document.
 // ===========================================================================================
 
 test.describe("criterion 9: never a throw", () => {
-  test("at 900 x 400 the page raises no error, the drawing stays inside its clipping box and the document is no wider than the viewport", async ({
+  test("at 900 x 400 the page raises no error, the body scrolls to every control, and the document is no wider than the viewport", async ({
     page,
   }) => {
     const pageErrors = recordPageErrors(page);
     await page.setViewportSize({ width: 900, height: 400 });
-    await openRoom(page, "ro", TYPED_L_ROOM.query);
-    await expectMeasuredPlan(page);
+    await openRoom(page, "ro", WORST_CASE_ROOM.query);
+    await expect(page.getByTestId("room-picture")).toBeVisible();
 
-    const drawing = await readPlanDrawing(page);
-    expect(drawing.overflow, JSON.stringify(drawing)).toBe("hidden");
     expect(await documentScrollsSideways(page)).toBe(false);
-    expect(pageErrors).toEqual([]);
-  });
-
-  test("a box held below the desktop minimum is drawn at the minimum and clipped, with no error and no wider document", async ({
-    page,
-  }) => {
-    const pageErrors = recordPageErrors(page);
-    await openRoom(page, "ro", TYPED_L_ROOM.query);
-    await expectMeasuredPlan(page);
-
-    // **The floor cannot be reached by a viewport alone**: `.planCard` spans every row of the form
-    // column's grid, so the box is never shorter than the column it stands beside — measured
-    // 188 x 259 px at 900 x 400, against the desktop set's 26 x 74 minimum. The box is
-    // therefore held under the minimum here, in the page, to exercise the floor D6 e promises.
-    const shortBoxPx = DESKTOP_MINIMUM_BOX_HEIGHT_PX - 30;
-    await page.addStyleTag({
-      content: `[data-testid="room-plan-box"] { flex: 0 0 auto !important; height: ${String(shortBoxPx)}px !important; }`,
-    });
-    await expect
-      .poll(async () => (await readPlanDrawing(page)).boxHeight)
-      .toBeLessThan(DESKTOP_MINIMUM_BOX_HEIGHT_PX);
-    await expect
-      .poll(async () => (await readPlanDrawing(page)).svgHeight)
-      .toBeGreaterThanOrEqual(DESKTOP_MINIMUM_BOX_HEIGHT_PX);
-
-    const drawing = await readPlanDrawing(page);
-    expect(drawing.svgHeight, JSON.stringify(drawing)).toBeGreaterThan(
-      drawing.boxHeight,
-    );
-    expect(drawing.overflow).toBe("hidden");
-    expect(await documentScrollsSideways(page)).toBe(false);
+    await expectEveryTargetReachable(page);
     expect(pageErrors).toEqual([]);
   });
 });
@@ -440,7 +297,7 @@ test.describe("criterion 9: never a throw", () => {
 
 test.describe("criterion 10: D1C", () => {
   for (const locale of LOCALES) {
-    test(`${FRAME_ONE_C_ROOM.name} in ${locale}: wall B red in its box, label and plan; the reason below the row, spanning it; then the clause, the card and the note; Continue disabled`, async ({
+    test(`${FRAME_ONE_C_ROOM.name} in ${locale}: wall B red in its box and on the picture; the reason below the row, spanning it; then the clause, the card and the note; Continue not ready`, async ({
       page,
     }) => {
       await openRoom(page, locale, FRAME_ONE_C_ROOM.query);
@@ -448,16 +305,25 @@ test.describe("criterion 10: D1C", () => {
         "data-room-substate",
         "1C",
       );
-      await expectMeasuredPlan(page);
 
-      const red = await readWallBRefusalPaint(page);
-      const redDetail = JSON.stringify(red);
-      expect(red.inputInvalid, redDetail).toBe("true");
-      expect(red.labelColour, redDetail).toBe(red.refusal);
-      expect(red.boxBorderColour, redDetail).toBe(red.refusal);
-      expect(red.planWallFill, redDetail).toBe(red.refusal);
-      expect(red.planLabelColour, redDetail).toBe(red.refusal);
-      expect(red.otherPlanWallsMarked, redDetail).toEqual([]);
+      await expect(page.getByTestId("room-length-wallB")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+      const flaggedPin = await readPinPaint(page, "B");
+      const calmPin = await readPinPaint(page, "A");
+      const pinDetail = JSON.stringify({ flaggedPin, calmPin });
+      expect(flaggedPin.flagged, pinDetail).toBe("true");
+      expect(calmPin.flagged, pinDetail).toBe("false");
+      // The flag is painted, not only an attribute: some colour of the pin differs from a calm one's.
+      expect(
+        [
+          flaggedPin.ink !== calmPin.ink,
+          flaggedPin.background !== calmPin.background,
+          flaggedPin.border !== calmPin.border,
+        ],
+        pinDetail,
+      ).toContain(true);
 
       const column = await readOneCColumn(page);
       const detail = JSON.stringify(column);
@@ -489,7 +355,7 @@ test.describe("criterion 10: D1C", () => {
         present(column.note, "the note").top,
         detail,
       ).toBeGreaterThanOrEqual(present(column.card, "the card").bottom);
-      await expect(continueButton(page)).toBeDisabled();
+      await expectContinueNotReady(page);
     });
 
     for (const viewport of [DESKTOP, SHORT_DESKTOP]) {

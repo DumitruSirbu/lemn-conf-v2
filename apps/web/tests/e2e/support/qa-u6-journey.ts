@@ -2,18 +2,19 @@
 // meets the switch — including the room the implementer's `u-flow.ts` steps around on purpose. Shared
 // by the mobile and desktop specs so the two viewports run one journey:
 //
-// *În formă de U* -> *Continuă* -> 1B -> a room too small for its kitchen (ADR 0108 H3, RQ8) -> 1C with
-// the room-level reason, no number, the straight-kitchen suggestion (W23, owner 2026-09-30) and no way
-// on -> wall A fixed -> 1D -> 1F -> the editor -> reload -> a share link opened by a stranger.
+// *În formă de U* chosen on the form -> 1B -> a room too small for its kitchen (ADR 0108 H3, RQ8) -> 1C with
+// the room-level reason, no number, the straight-kitchen suggestion (W23, owner 2026-09-30) and a *Continuă*
+// that is not ready -> wall A fixed -> 1D -> 1F -> the editor -> reload -> a share link opened by a stranger.
 import { readFileSync } from "node:fs";
 
 import { expect, type Browser, type Page } from "@playwright/test";
 
 import { issueShareLink, openSharedDesign } from "./seeded-design";
+import { expectContinueNotReady, expectContinueReady } from "./open-step-one";
 import { lengthField, roomScreen, type LengthField } from "./step-one-by-touch";
 import {
   cameraPresetButtons,
-  chooseUAndContinue,
+  chooseU,
   composeAndReload,
   ROOM,
   U_CAMERA_PRESETS,
@@ -71,7 +72,7 @@ async function expectTooSmallAtOneC(page: Page): Promise<void> {
   ).toHaveCount(0);
   await expect(page.getByTestId("room-shape-refusal")).toHaveCount(0);
   await expect(page.getByTestId("room-one-c-status")).not.toHaveText(/\d/);
-  await expect(page.getByTestId("room-continue")).toBeDisabled();
+  await expectContinueNotReady(page);
 }
 
 async function fixWallA(page: Page): Promise<void> {
@@ -81,7 +82,7 @@ async function fixWallA(page: Page): Promise<void> {
   await expect(page).toHaveURL(FIXED_U_ROOM);
   await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1D");
   await expect(page.getByTestId("room-room-reason")).toHaveCount(0);
-  await expect(page.getByTestId("room-continue")).toBeEnabled();
+  await expectContinueReady(page);
 }
 
 async function expectStrangerSeesTheU(
@@ -110,7 +111,7 @@ export async function runTooSmallUJourney(
   browser: Browser,
   mintedIds: string[],
 ): Promise<void> {
-  await chooseUAndContinue(page);
+  await chooseU(page);
   await typeTooSmallRoom(page);
   await expectTooSmallAtOneC(page);
 

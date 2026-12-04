@@ -18,7 +18,7 @@ test.describe("the U, through the real flow (U6 S1, mobile)", () => {
     await deleteMintedDesigns(mintedIds);
   });
 
-  test("1A -> the U card -> 1B -> 1D -> 1F -> the editor, with both reloads and the back link", async ({
+  test("the U tile -> 1B -> 1D -> 1F -> the editor, with both reloads and the back link", async ({
     page,
   }) => {
     await runUFlow(page, mintedIds);

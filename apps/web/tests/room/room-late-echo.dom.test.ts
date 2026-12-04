@@ -79,7 +79,7 @@ interface EchoingRouter {
   replacedAtMs: number[];
   /** A push dispatched and not yet landed: where it leads, as the query it will arrive with. */
   pendingPush: string | undefined;
-  /** Pushes a later `replace` discarded before they landed: a dead *Înapoi*, or a lost 1F entry. */
+  /** Pushes a later `replace` discarded before they landed: a dead departure, or a lost 1F entry. */
   discardedPushes: number;
 }
 
@@ -180,7 +180,7 @@ function arriveAt(search: string): void {
 }
 
 /** Whether the render is the departure state machine's harness rather than the screen: on an accepted room the
- *  screen's *Continuă* starts a composition that takes the form away. */
+ *  screen's *Continuă* starts the preset read that takes the form away. */
 let rendersTheDepartureProbe = false;
 
 function theScreen(): ReactElement {
@@ -239,9 +239,10 @@ function type(field: RoomLengthField, text: string): void {
   });
 }
 
-function tapBack(): void {
+/** The probe's stand-in for *Continuă*: the real `departTo("presets")`, with the fields left on screen to type into. */
+function tapDeparture(): void {
   act(() => {
-    elementAt("room-back").click();
+    elementAt(DEPART_TO_PRESETS).click();
   });
 }
 
@@ -265,12 +266,12 @@ function oneCOnScreen() {
     fieldReasons: testIdsOf("[data-testid^='room-length-reason-']"),
     invalidFields: testIdsOf("[aria-invalid='true']"),
     markedWalls: testIdsOf(
-      "[data-testid^='room-plan-label-'][data-marked='true']",
+      "[data-testid^='room-picture-pin-'][data-flagged='true']",
     ),
     roomReasons: testIdsOf("[data-testid='room-room-reason']"),
     notes: testIdsOf("[data-testid='room-presets-after-valid']"),
-    isContinueDisabled: (elementAt("room-continue") as HTMLButtonElement)
-      .disabled,
+    isContinueReady:
+      elementAt("room-continue").getAttribute("data-ready") === "true",
   };
 }
 
@@ -531,13 +532,14 @@ describe("a late echo mid-burst leaves 1C as the burst found it (S3b-5)", () => 
 });
 
 describe("a departure is exactly D45's, with a write in flight (S3b-6)", () => {
-  it("pushes once and writes nothing after, when a stray digit follows the tap on the screen's Back", () => {
+  it("pushes once and writes nothing after, when a stray digit follows the departure's tap", () => {
+    rendersTheDepartureProbe = true;
     arriveAt(THE_EMPTY_L_ROOM);
     type("wallA", "3");
     advance(URL_SETTLE_MS);
     const inFlight = lastReplacedSearch();
 
-    tapBack();
+    tapDeparture();
     expect(lastReplacedSearch()).toBe(inFlight);
     type("wallA", "36");
     arriveAt(inFlight);
@@ -550,15 +552,16 @@ describe("a departure is exactly D45's, with a write in flight (S3b-6)", () => {
     expect(fieldFor("wallA").value).toBe("3");
   });
 
-  it("lands a direct Back's push when a write still in flight echoes after the tap", () => {
+  it("lands a direct departure's push when a write still in flight echoes after the tap", () => {
     // Typed back to the live text, the tap takes the direct path, with a write in flight.
+    rendersTheDepartureProbe = true;
     arriveAt(THE_EMPTY_L_ROOM);
     type("wallA", "3");
     advance(URL_SETTLE_MS);
     const inFlight = lastReplacedSearch();
     type("wallA", "");
 
-    tapBack();
+    tapDeparture();
     const writesAtTheTap = replacedSearches().length;
     arriveAt(inFlight);
     advance(1_500);
@@ -567,7 +570,8 @@ describe("a departure is exactly D45's, with a write in flight (S3b-6)", () => {
     expect(replacedSearches().slice(writesAtTheTap)).toEqual([]);
     expect(router.discardedPushes).toBe(0);
     landThePush();
-    expect(elementAt("room-shape-card-L")).toBeDefined();
+    expect(browser.search).toBe(THE_EMPTY_L_ROOM);
+    expect(fieldFor("wallA").value).toBe("");
   });
 
   it("keeps the 1F entry: a direct presets push lands when a write still in flight echoes after the tap", () => {
@@ -580,9 +584,7 @@ describe("a departure is exactly D45's, with a write in flight (S3b-6)", () => {
     const inFlight = lastReplacedSearch();
     type("wallA", "3600");
 
-    act(() => {
-      elementAt(DEPART_TO_PRESETS).click();
-    });
+    tapDeparture();
     const writesAtTheTap = replacedSearches().length;
     arriveAt(inFlight);
     advance(1_500);

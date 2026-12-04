@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cameră · forme în 3D</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<style>
+  body { margin:0; background:#e7e3da; -webkit-font-smoothing:antialiased; }
+  a { color:#7c5c3d; } a:hover { color:#5a3e25; }
+  .num { font-variant-numeric:tabular-nums; }
+  .btn-reset { appearance:none; border:0; background:none; padding:0; margin:0; font:inherit; color:inherit; text-align:inherit; cursor:pointer; }
+  .opt { transition:border-color .18s, background .18s, box-shadow .18s, transform .18s; }
+  .opt:hover { border-color:#7c5c3d !important; }
+  .opt:focus-visible, .pin-btn:focus-visible, .seg:focus-visible { outline:3px solid #7c5c3d; outline-offset:3px; }
+  .dim-input { width:100%; min-width:0; border:0; background:transparent; outline:none; font:700 20px/1 Helvetica,Arial,sans-serif; color:#1c1814; padding:0; }
+  .dim-input::placeholder { color:#b9b0a1; font-weight:400; font-size:17px; }
+  .field:focus-within { border-color:#7c5c3d !important; box-shadow:0 0 0 3px rgba(124,92,61,.18); }
+  .pic { transition:opacity .25s; }
+  .pin-btn { transition:transform .15s, box-shadow .15s; }
+  .pin-btn:hover { transform:translate(-50%,-50%) scale(1.06) !important; }
+  .tag:focus-within { border-color:#7c5c3d !important; box-shadow:0 0 0 4px rgba(124,92,61,.2), 0 14px 30px -12px rgba(60,40,20,.5) !important; }
+  .tag:hover { border-color:#7c5c3d !important; }
+  @keyframes nudge { 0%,100% { box-shadow:0 0 0 0 rgba(124,92,61,.45), 0 12px 26px -12px rgba(60,40,20,.45); } 50% { box-shadow:0 0 0 8px rgba(124,92,61,0), 0 12px 26px -12px rgba(60,40,20,.45); } }
+  .tag-next { animation:nudge 1.8s ease-in-out infinite; }
+  .tag-next:focus-within { animation:none; }
+</style>
+</helmet>
+
+<div style="padding:64px 64px 120px;font-family:Helvetica,'Helvetica Neue',Arial,sans-serif;color:#1c1d1f;display:flex;flex-direction:column;gap:72px">
+
+  <header style="max-width:960px;display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <span style="font:700 15px/1 Helvetica,Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase">Lemnaria</span>
+      <span style="width:1px;height:16px;background:#dcd8ce"></span>
+      <span style="font:400 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#6b5e52">Pasul 1 · Cameră · cadre 1440 × 900</span>
+    </div>
+    <h1 style="margin:0;font:700 38px/1.12 Helvetica,Arial,sans-serif;letter-spacing:-.02em;max-width:26ch">Forma și dimensiunile camerei, pe un singur ecran</h1>
+    <p style="margin:0;font:400 15px/1.6 Helvetica,Arial,sans-serif;color:#6b5e52;max-width:72ch;text-wrap:pretty">Ecranul de alegere a formei dispare: pagina se deschide direct cu „În formă de L” preselectat, întrebarea „Ce formă are camera?” stă sus ca îndrumare, iar imaginea 3D din dreapta se schimbă la fiecare alegere. Ambele cadre funcționează — alege, scrie, apasă „Continuă”.</p>
+  </header>
+
+  <!-- ===================== PASUL 1 · recomandat stânga, alternativă dreapta ===================== -->
+  <div style="display:flex;gap:64px;align-items:flex-start">
+  <!-- ===================== C1 · RECOMANDAT ===================== -->
+  <section id="c1" style="display:flex;flex-direction:column;gap:16px;scroll-margin-top:40px">
+    <div style="display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #d5d0c5;padding-bottom:12px">
+      <span style="font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#7c5c3d">Recomandat</span>
+      <span style="font:700 22px/1 Helvetica,Arial,sans-serif;letter-spacing:-.01em">Pasul 1 · C1 · Formular în stânga, bucătăria în dreapta</span>
+      <span style="font:400 13px/1 Helvetica,Arial,sans-serif;color:#6b5e52">/configurator/room</span>
+    </div>
+
+    <div style="width:1440px;height:900px;display:flex;flex-direction:column;background:#faf8f4;border:1px solid #dcd8ce;border-radius:14px;overflow:hidden;box-shadow:0 18px 44px rgba(28,24,20,.10)">
+      <div style="height:72px;flex:0 0 72px;padding:0 36px;display:flex;align-items:center;gap:18px;border-bottom:1px solid #e4dfd5">
+        <span style="font:700 14px/1 Helvetica,Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase">Lemnaria</span>
+        <span class="num" style="font:700 12px/1 Helvetica,Arial,sans-serif;color:#faf8f4;background:#7c5c3d;padding:7px 8px;border-radius:5px">1/4</span>
+        <span style="font:700 18px/1 Helvetica,Arial,sans-serif;letter-spacing:-.01em">Cameră</span>
+        <span style="margin-left:auto;height:40px;padding:0 18px;display:flex;align-items:center;border:1.5px solid #7c5c3d;border-radius:20px;font:700 13px/1 Helvetica,Arial,sans-serif;color:#5a3e25">Intră în cont</span>
+        <span style="display:flex;align-items:center;gap:5px;height:40px;padding:0 12px;background:#ece7dd;border:1px solid #dcd8ce;border-radius:20px">
+          <span style="font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.08em;color:#5a3e25">RO</span>
+          <span style="font:400 11px/1 Helvetica,Arial,sans-serif;color:#6b5e52">▾</span>
+        </span>
+      </div>
+
+      <div style="flex:1;min-height:0;display:flex;gap:36px;padding:30px 36px 24px">
+        <div style="width:480px;flex:0 0 480px;display:flex;flex-direction:column;gap:20px;min-height:0">
+          <div style="display:flex;flex-direction:column;gap:7px">
+            <h2 style="margin:0;font:700 28px/1.15 Helvetica,Arial,sans-serif;letter-spacing:-.02em">Ce formă are camera?</h2>
+            <span style="font:400 14.5px/1.45 Helvetica,Arial,sans-serif;color:#6b5e52">Alege varianta cea mai apropiată de bucătăria ta. Poți reveni oricând.</span>
+          </div>
+
+          <div role="radiogroup" aria-label="Forma bucătăriei" onMouseLeave="{{ c.clearPeek }}" style="display:flex;flex-direction:column;gap:8px">
+            <sc-for list="{{ c.rows }}" as="r" hint-placeholder-count="3">
+              <button type="button" role="radio" class="btn-reset opt" aria-checked="{{ r.checked }}" onClick="{{ r.pick }}" onMouseEnter="{{ r.peek }}" onFocus="{{ r.peek }}" style="{{ r.style }}">
+                <img src="{{ r.thumb }}" alt="" style="width:92px;flex:0 0 92px;aspect-ratio:400/275;object-fit:cover;border-radius:8px;background:#f1eee8;display:block">
+                <span style="flex:1;display:flex;flex-direction:column;gap:4px">
+                  <span style="{{ r.titleStyle }}">{{ r.title }}</span>
+                  <span style="font:400 13px/1.3 Helvetica,Arial,sans-serif;color:#6b5e52">{{ r.sub }}</span>
+                </span>
+                <span style="{{ r.radioStyle }}" aria-hidden="true"><span style="{{ r.radioDot }}"></span></span>
+              </button>
+            </sc-for>
+          </div>
+
+          <sc-if value="{{ c.isL }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-direction:column;gap:9px">
+              <span style="font:700 14px/1.2 Helvetica,Arial,sans-serif">În care parte se află colțul?</span>
+              <div role="radiogroup" aria-label="Partea colțului" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+                <sc-for list="{{ c.dirs }}" as="d" hint-placeholder-count="2">
+                  <button type="button" role="radio" class="btn-reset opt" aria-checked="{{ d.checked }}" onClick="{{ d.pick }}" style="{{ d.style }}">
+                    <img src="{{ d.thumb }}" alt="" style="width:64px;flex:0 0 64px;aspect-ratio:400/275;object-fit:cover;border-radius:6px;background:#f1eee8;display:block">
+                    <span style="{{ d.labelStyle }}">{{ d.label }}</span>
+                  </button>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <span style="font:400 13px/1.45 Helvetica,Arial,sans-serif;color:#6b5e52">Introdu lungimea dulapurilor dorite, nu lungimea peretelui.</span>
+            <div style="{{ c.fieldsGrid }}">
+              <sc-for list="{{ c.fields }}" as="f" hint-placeholder-count="3">
+                <label style="display:flex;flex-direction:column;gap:7px;min-width:0">
+                  <span style="display:flex;align-items:center;gap:7px;font:700 13px/1 Helvetica,Arial,sans-serif;white-space:nowrap">
+                    <span style="{{ f.dotStyle }}" aria-hidden="true">{{ f.letter }}</span>{{ f.label }}
+                  </span>
+                  <span class="field" style="{{ f.boxStyle }}">
+                    <input id="{{ f.id }}" class="dim-input num" inputmode="numeric" value="{{ f.value }}" onChange="{{ f.onChange }}" placeholder="{{ f.placeholder }}" aria-label="{{ f.aria }}">
+                    <span style="font:400 13px/1 Helvetica,Arial,sans-serif;color:#6b5e52">mm</span>
+                  </span>
+                </label>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+          <div style="flex:1;min-height:0;position:relative;background:linear-gradient(180deg,#f5f2ec 0%,#e8e2d6 100%);border:1px solid #e4dfd5;border-radius:18px;overflow:hidden;display:flex;align-items:center;justify-content:center">
+            <div style="position:relative;height:96%;aspect-ratio:1200/825;max-width:98%">
+              <img class="pic" src="{{ c.img }}" alt="{{ c.alt }}" style="display:block;width:100%;height:100%;object-fit:contain">
+              <sc-if value="{{ c.showPins }}" hint-placeholder-val="{{ true }}">
+                <sc-for list="{{ c.pins }}" as="p" hint-placeholder-count="2">
+                  <button type="button" class="btn-reset pin-btn" onClick="{{ p.focus }}" aria-label="{{ p.aria }}" style="{{ p.style }}">
+                    <span style="{{ p.dotStyle }}">{{ p.letter }}</span>
+                    <span class="num" style="{{ p.valueStyle }}">{{ p.value }}</span>
+                  </button>
+                </sc-for>
+              </sc-if>
+            </div>
+            <span style="position:absolute;left:20px;top:18px;display:flex;align-items:center;gap:8px;padding:8px 12px;background:rgba(250,248,244,.9);border:1px solid #e4dfd5;border-radius:20px;font:700 12px/1 Helvetica,Arial,sans-serif;color:#5a3e25">{{ c.caption }}</span>
+            <span style="position:absolute;right:20px;bottom:16px;font:400 12px/1.4 Helvetica,Arial,sans-serif;color:#6b5e52">Imagine orientativă · scena la scară se face la pasul următor</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="height:80px;flex:0 0 80px;padding:0 36px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-top:1px solid #e4dfd5">
+        <span style="{{ c.statusStyle }}">{{ c.status }}</span>
+        <button type="button" class="btn-reset" onClick="{{ c.tryContinue }}" style="{{ c.continueStyle }}">Continuă</button>
+      </div>
+    </div>
+    <span style="font:400 12px/1.5 Helvetica,Arial,sans-serif;color:#6b5e52;max-width:980px">Trecerea cu mouse-ul peste o formă arată bucătăria în dreapta fără s-o aleagă (ca în fostul 1C); clicul o alege. Literele A/B/C din etichetele de pe imagine sunt aceleași ca la câmpuri — un clic pe etichetă duce cursorul în câmpul ei. „Continuă” arată ce lipsește în loc să fie doar gri.</span>
+  </section>
+
+
+  <!-- ===================== C2 · ALTERNATIVĂ (fostul 2B) ===================== -->
+  <section style="display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #d5d0c5;padding-bottom:12px">
+      <span style="font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#7c5c3d">Alternativă</span>
+      <span style="font:700 22px/1 Helvetica,Arial,sans-serif;letter-spacing:-.01em">Pasul 1 · C2 · Scrii direct pe pereți</span>
+    </div>
+
+    <div style="width:1440px;height:900px;display:flex;flex-direction:column;background:#faf8f4;border:1px solid #dcd8ce;border-radius:14px;overflow:hidden;box-shadow:0 18px 44px rgba(28,24,20,.10)">
+      <div style="height:72px;flex:0 0 72px;padding:0 36px;display:flex;align-items:center;gap:18px;border-bottom:1px solid #e4dfd5">
+        <span style="font:700 14px/1 Helvetica,Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase">Lemnaria</span>
+        <span class="num" style="font:700 12px/1 Helvetica,Arial,sans-serif;color:#faf8f4;background:#7c5c3d;padding:7px 8px;border-radius:5px">1/4</span>
+        <span style="font:700 18px/1 Helvetica,Arial,sans-serif;letter-spacing:-.01em">Cameră</span>
+        <span style="margin-left:auto;height:40px;padding:0 18px;display:flex;align-items:center;border:1.5px solid #7c5c3d;border-radius:20px;font:700 13px/1 Helvetica,Arial,sans-serif;color:#5a3e25">Intră în cont</span>
+      </div>
+
+      <div style="flex:0 0 auto;padding:22px 36px 18px;display:flex;align-items:center;gap:22px;flex-wrap:wrap">
+        <h2 style="margin:0;font:700 26px/1.15 Helvetica,Arial,sans-serif;letter-spacing:-.02em">Ce formă are camera?</h2>
+        <div role="radiogroup" aria-label="Forma bucătăriei" style="display:flex;gap:4px;padding:4px;background:#ece7dd;border:1px solid #dcd8ce;border-radius:12px">
+          <sc-for list="{{ b.segs }}" as="s" hint-placeholder-count="3">
+            <button type="button" role="radio" class="btn-reset seg" aria-checked="{{ s.checked }}" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.short }}</button>
+          </sc-for>
+        </div>
+        <sc-if value="{{ b.isL }}" hint-placeholder-val="{{ true }}">
+          <div role="radiogroup" aria-label="Partea colțului" style="display:flex;gap:4px;padding:4px;background:#ece7dd;border:1px solid #dcd8ce;border-radius:12px">
+            <sc-for list="{{ b.dirSegs }}" as="s" hint-placeholder-count="2">
+              <button type="button" role="radio" class="btn-reset seg" aria-checked="{{ s.checked }}" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="flex:1;min-height:0;margin:0 36px;position:relative;background:linear-gradient(180deg,#f5f2ec 0%,#e8e2d6 100%);border:1px solid #e4dfd5;border-radius:18px;overflow:hidden">
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:100%;aspect-ratio:1200/825">
+          <img class="pic" src="{{ b.img }}" alt="{{ b.alt }}" style="width:100%;height:100%;object-fit:contain;display:block">
+          <sc-for list="{{ b.tags }}" as="t" hint-placeholder-count="2">
+            <label class="{{ t.cls }}" style="{{ t.style }}">
+              <span style="display:flex;align-items:center;gap:7px">
+                <span style="{{ t.dotStyle }}" aria-hidden="true">{{ t.letter }}</span>
+                <span style="font:700 11px/1 Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5a3e25">{{ t.label }}</span>
+              </span>
+              <span style="display:flex;align-items:center;gap:6px;border-bottom:1.5px dashed #c9c2b6;padding-bottom:4px">
+                <input id="{{ t.id }}" class="dim-input num" inputmode="numeric" value="{{ t.value }}" onChange="{{ t.onChange }}" placeholder="scrie aici" aria-label="{{ t.aria }}" style="font-size:22px">
+                <span style="font:400 13px/1 Helvetica,Arial,sans-serif;color:#6b5e52">mm</span>
+                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex:0 0 14px"><path d="M11.3 1.7a1.5 1.5 0 0 1 2.1 0l.9.9a1.5 1.5 0 0 1 0 2.1L5.6 13.4 2 14l.6-3.6 8.7-8.7z" fill="none" stroke="#7c5c3d" stroke-width="1.4" stroke-linejoin="round"></path></svg>
+              </span>
+            </label>
+          </sc-for>
+        </div>
+        <label class="{{ b.hTag.cls }}" style="position:absolute;right:20px;top:20px;width:190px;display:flex;flex-direction:column;gap:8px;padding:11px 13px;background:#fff;border:1.5px solid #dcd8ce;border-radius:14px;box-shadow:0 12px 26px -12px rgba(60,40,20,.45);cursor:text">
+          <span style="display:flex;align-items:center;gap:7px">
+            <span style="{{ b.hTag.dotStyle }}" aria-hidden="true">H</span>
+            <span style="font:700 11px/1 Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5a3e25">Înălțimea camerei</span>
+          </span>
+          <span style="display:flex;align-items:center;gap:6px;border-bottom:1.5px dashed #c9c2b6;padding-bottom:4px">
+            <input id="b2-H" class="dim-input num" inputmode="numeric" value="{{ b.hTag.value }}" onChange="{{ b.hTag.onChange }}" placeholder="scrie aici" aria-label="Înălțimea camerei în milimetri" style="font-size:22px">
+            <span style="font:400 13px/1 Helvetica,Arial,sans-serif;color:#6b5e52">mm</span>
+          </span>
+        </label>
+        <div style="position:absolute;left:20px;bottom:18px;max-width:380px;display:flex;gap:10px;align-items:flex-start;padding:11px 13px;background:rgba(250,248,244,.93);border:1px solid #e4dfd5;border-radius:12px">
+          <span style="width:17px;height:17px;flex:0 0 17px;border-radius:50%;background:#7c5c3d;color:#fff;font:700 11px/17px Helvetica,Arial,sans-serif;text-align:center" aria-hidden="true">i</span>
+          <span style="font:400 13px/1.45 Helvetica,Arial,sans-serif;color:#5a3e25">Apasă pe o etichetă albă și scrie lungimea <b>dulapurilor</b> de pe acel perete, în mm. Eticheta care pulsează e următoarea de completat.</span>
+        </div>
+      </div>
+
+      <div style="height:80px;flex:0 0 80px;padding:0 36px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-top:1px solid #e4dfd5;margin-top:18px">
+        <span style="{{ b.statusStyle }}">{{ b.status }}</span>
+        <button type="button" class="btn-reset" onClick="{{ b.tryContinue }}" style="{{ b.continueStyle }}">Continuă</button>
+      </div>
+    </div>
+    <span style="font:400 12px/1.5 Helvetica,Arial,sans-serif;color:#6b5e52;max-width:980px">Etichetele albe de pe pereți SUNT câmpurile: au linie punctată, creion și textul „scrie aici”, iar următoarea de completat pulsează. Înălțimea are eticheta ei în colțul din dreapta-sus. Pe mobil etichetele nu încap pe imagine — acolo C2 ar deveni C1 cu imaginea deasupra.</span>
+  </section>
+  </div>
+
+  <!-- ===================== PASUL 1 · MOBIL ===================== -->
+  <section style="display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #d5d0c5;padding-bottom:12px">
+      <span style="font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#7c5c3d">Pasul 1 · mobil</span>
+      <span style="font:700 22px/1 Helvetica,Arial,sans-serif;letter-spacing:-.01em">C1 pe 390 px · imaginea deasupra, formularul dedesubt</span>
+    </div>
+    <div style="display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:8px">
+          <span style="font:700 10px/1 Helvetica,Arial,sans-serif;letter-spacing:.14em;color:#fff;background:#7c5c3d;padding:5px 7px;border-radius:4px">M0</span>
+          <span style="font:700 13px/1.3 Helvetica,Arial,sans-serif">Formă + dimensiuni pe un ecran (interactiv)</span>
+        </div>
+        <div style="width:390px;height:844px;position:relative;display:flex;flex-direction:column;background:#faf8f4;border:1px solid #dcd8ce;border-radius:26px;overflow:hidden;box-shadow:0 14px 34px rgba(28,24,20,.09)">
+          <div style="padding:11px 16px;display:flex;align-items:center;gap:9px;border-bottom:1px solid #e4dfd5;background:#faf8f4;flex:0 0 auto">
+            <span style="font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.2em;text-transform:uppercase">Lemnaria</span>
+            <span class="num" style="font:700 11px/1 Helvetica,Arial,sans-serif;color:#faf8f4;background:#7c5c3d;padding:5px 6px;border-radius:5px">1/4</span>
+            <span style="font:700 15px/1 Helvetica,Arial,sans-serif;flex:1">Cameră</span>
+            <span style="padding:6px 8px;background:#ece7dd;border:1px solid #dcd8ce;border-radius:8px;font:700 11px/1 Helvetica,Arial,sans-serif;color:#5a3e25">RO ▾</span>
+          </div>
+
+          <div style="flex:1;min-height:0;overflow-y:auto;padding:16px 18px 20px;display:flex;flex-direction:column;gap:16px">
+            <div style="display:flex;flex-direction:column;gap:5px">
+              <h2 style="margin:0;font:700 23px/1.15 Helvetica,Arial,sans-serif;letter-spacing:-.02em">Ce formă are camera?</h2>
+              <span style="font:400 13px/1.45 Helvetica,Arial,sans-serif;color:#6b5e52">Alege varianta cea mai apropiată, apoi pune lungimile.</span>
+            </div>
+
+            <div style="position:relative;width:100%;aspect-ratio:1200/825;flex:0 0 auto;background:linear-gradient(180deg,#f5f2ec 0%,#e8e2d6 100%);border:1px solid #e4dfd5;border-radius:16px;overflow:hidden">
+              <img class="pic" src="{{ p.img }}" alt="{{ p.alt }}" style="display:block;width:100%;height:100%;object-fit:contain">
+              <sc-for list="{{ p.pins }}" as="q" hint-placeholder-count="2">
+                <button type="button" class="btn-reset pin-btn" onClick="{{ q.focus }}" aria-label="{{ q.aria }}" style="{{ q.style }}">
+                  <span style="{{ q.dotStyle }}">{{ q.letter }}</span>
+                  <span class="num" style="{{ q.valueStyle }}">{{ q.value }}</span>
+                </button>
+              </sc-for>
+            </div>
+
+            <div role="radiogroup" aria-label="Forma bucătăriei" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+              <sc-for list="{{ p.tiles }}" as="t" hint-placeholder-count="3">
+                <button type="button" role="radio" class="btn-reset opt" aria-checked="{{ t.checked }}" onClick="{{ t.pick }}" style="{{ t.style }}">
+                  <img src="{{ t.thumb }}" alt="" style="display:block;width:100%;aspect-ratio:400/275;object-fit:cover;border-radius:7px;background:#f1eee8">
+                  <span style="{{ t.labelStyle }}">{{ t.short }}</span>
+                </button>
+              </sc-for>
+            </div>
+
+            <sc-if value="{{ p.isL }}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <span style="font:700 13.5px/1.2 Helvetica,Arial,sans-serif">În care parte se află colțul?</span>
+                <div role="radiogroup" aria-label="Partea colțului" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+                  <sc-for list="{{ p.dirs }}" as="d" hint-placeholder-count="2">
+                    <button type="button" role="radio" class="btn-reset opt" aria-checked="{{ d.checked }}" onClick="{{ d.pick }}" style="{{ d.style }}">
+                      <img src="{{ d.thumb }}" alt="" style="width:52px;flex:0 0 52px;aspect-ratio:400/275;object-fit:cover;border-radius:5px;background:#f1eee8;display:block">
+                      <span style="{{ d.labelStyle }}">{{ d.label }}</span>
+                    </button>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-if>
+
+            <div style="display:flex;flex-direction:column;gap:9px">
+              <span style="font:400 12.5px/1.45 Helvetica,Arial,sans-serif;color:#6b5e52">Introdu lungimea dulapurilor dorite, nu lungimea peretelui.</span>
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+                <sc-for list="{{ p.fields }}" as="f" hint-placeholder-count="3">
+                  <label style="display:flex;flex-direction:column;gap:6px;min-width:0">
+                    <span style="display:flex;align-items:center;gap:7px;font:700 12.5px/1 Helvetica,Arial,sans-serif;white-space:nowrap">
+                      <span style="{{ f.dotStyle }}" aria-hidden="true">{{ f.letter }}</span>{{ f.label }}
+                    </span>
+                    <span class="field" style="{{ f.boxStyle }}">
+                      <input id="{{ f.id }}" class="dim-input num" inputmode="numeric" value="{{ f.value }}" onChange="{{ f.onChange }}" placeholder="{{ f.placeholder }}" aria-label="{{ f.aria }}" style="font-size:18px">
+                      <span style="font:400 12.5px/1 Helvetica,Arial,sans-serif;color:#6b5e52">mm</span>
+                    </span>
+                  </label>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:9px;align-items:flex-start;padding:11px 12px;background:#f5f3f0;border:1px solid #dcd8ce;border-radius:11px">
+              <span style="display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;flex:0 0 17px;border-radius:50%;background:#7c5c3d;color:#fff;font:700 11px/1 Helvetica,Arial,sans-serif" aria-hidden="true">i</span>
+              <span style="font:400 12px/1.5 Helvetica,Arial,sans-serif;color:#6b5e52">Măsurile aproximative sunt în regulă acum — înainte de producție venim la măsurare.</span>
+            </div>
+          </div>
+
+          <div style="flex:0 0 auto;border-top:1px solid #dcd8ce;background:#faf8f4;padding:10px 18px 20px;display:flex;flex-direction:column;gap:9px">
+            <span style="{{ p.statusStyle }}">{{ p.status }}</span>
+            <button type="button" class="btn-reset" onClick="{{ p.tryContinue }}" style="{{ p.continueStyle }}">Continuă</button>
+          </div>
+        </div>
+        <span style="font:400 11.5px/1.45 Helvetica,Arial,sans-serif;color:#6b5e52;max-width:390px">Aceeași logică ca C1 pe desktop, pe o coloană: imaginea sus (cu etichetele A/B/C pe pereți — atinge una ca să sari la câmpul ei), apoi formele, colțul, câmpurile. „Continuă” e fixat jos și spune ce mai lipsește. Pe telefon nu există hover, deci imaginea se schimbă la atingere.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== C3 · PASUL 2 → ÎNAPOI LA CAMERĂ ===================== -->
+  <section style="display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #d5d0c5;padding-bottom:12px">
+      <span style="font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#7c5c3d">Pasul 2</span>
+      <span style="font:700 22px/1 Helvetica,Arial,sans-serif;letter-spacing:-.01em">C3 · Înapoi la cameră din configurator</span>
+      <span style="font:400 13px/1 Helvetica,Arial,sans-serif;color:#6b5e52">/d/…</span>
+    </div>
+
+    <div style="width:1440px;height:900px;position:relative;display:flex;flex-direction:column;background:#faf8f4;border:1px solid #dcd8ce;border-radius:14px;overflow:hidden;box-shadow:0 18px 44px rgba(28,24,20,.10)">
+      <div style="height:72px;flex:0 0 72px;padding:0 28px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #e4dfd5">
+        <span style="font:400 16px/1 Helvetica,Arial,sans-serif;color:#6b5e52" aria-hidden="true">‹</span>
+        <span style="font:700 14px/1 Helvetica,Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase">Lemnaria</span>
+        <span class="num" style="font:700 12px/1 Helvetica,Arial,sans-serif;color:#faf8f4;background:#7c5c3d;padding:7px 8px;border-radius:5px">2/4</span>
+        <span style="font:700 18px/1 Helvetica,Arial,sans-serif;letter-spacing:-.01em">Configurare</span>
+        <span style="margin-left:auto;display:flex;align-items:center;gap:12px;height:42px;padding:0 16px;border:1px solid #dcd8ce;border-radius:21px;font:400 13px/1 Helvetica,Arial,sans-serif;color:#1c1814">
+          <span style="width:14px;height:14px;border-radius:4px;background:#22344b"></span>MDF vopsit mat<span style="width:1px;height:18px;background:#e4dfd5"></span>Feronerie Hettich<span style="width:1px;height:18px;background:#e4dfd5"></span>Adâncime 700 ▾
+        </span>
+        <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px"><span style="font:400 18px/1 Helvetica,Arial,sans-serif">de la <b class="num">191 000 MDL</b></span><span style="font:400 11px/1 Helvetica,Arial,sans-serif;color:#6b5e52;text-decoration:underline">De ce acest preț?</span></span>
+        <span style="height:46px;padding:0 20px;display:flex;align-items:center;border-radius:10px;background:#7c5c3d;color:#faf8f4;font:700 14px/1 Helvetica,Arial,sans-serif">Verifică designul</span>
+      </div>
+
+      <div style="flex:1;min-height:0;position:relative;background:radial-gradient(ellipse at 60% 40%,#f6f4f0 0%,#ebe7df 70%)">
+        <img src="room-shapes/step2-scene.webp" alt="Scena 3D a bucătăriei (ilustrativ)" style="position:absolute;left:52%;top:50%;transform:translate(-50%,-50%);height:104%;display:block">
+        <div style="position:absolute;left:24px;top:20px;display:flex;gap:8px">
+          <span style="padding:11px 16px;border-radius:20px;background:#faf8f4;border:1px solid #dcd8ce;font:700 13px/1 Helvetica,Arial,sans-serif">Vedere generală</span>
+          <span style="padding:11px 16px;border-radius:20px;background:rgba(250,248,244,.7);border:1px solid #dcd8ce;font:400 13px/1 Helvetica,Arial,sans-serif;color:#6b5e52">Perete A</span>
+          <span style="padding:11px 16px;border-radius:20px;background:rgba(250,248,244,.7);border:1px solid #dcd8ce;font:400 13px/1 Helvetica,Arial,sans-serif;color:#6b5e52">Perete B</span>
+        </div>
+
+        <!-- room card -->
+        <div style="position:absolute;left:24px;bottom:24px;width:300px;display:flex;flex-direction:column;gap:14px;padding:14px;background:rgba(250,248,244,.96);border:1px solid #dcd8ce;border-radius:16px;box-shadow:0 16px 34px -18px rgba(40,25,10,.45)">
+          <div style="display:flex;gap:12px;align-items:center">
+            <img src="room-shapes/l-left-thumb.webp" alt="" style="width:76px;flex:0 0 76px;aspect-ratio:400/275;object-fit:cover;border-radius:9px;background:#efebe4;display:block">
+            <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+              <span style="font:700 10.5px/1 Helvetica,Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#6b5e52">Camera ta</span>
+              <span style="font:700 15px/1.2 Helvetica,Arial,sans-serif">În L · colț la stânga</span>
+              <span class="num" style="font:400 12.5px/1.3 Helvetica,Arial,sans-serif;color:#6b5e52">A 3 600 · B 2 400 · H 2 600 mm</span>
+            </div>
+          </div>
+          <a href="#c1" style="height:42px;display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid #7c5c3d;border-radius:11px;background:#fff;font:700 14px/1 Helvetica,Arial,sans-serif;color:#5a3e25;text-decoration:none">
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 1.7a1.5 1.5 0 0 1 2.1 0l.9.9a1.5 1.5 0 0 1 0 2.1L5.6 13.4 2 14l.6-3.6 8.7-8.7z" fill="none" stroke="#5a3e25" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+            Modifică camera
+          </a>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid #e4dfd5">
+            <span style="font:400 12.5px/1.35 Helvetica,Arial,sans-serif;color:#6b5e52">Vrei altă bucătărie?</span>
+            <button type="button" class="btn-reset" onClick="{{ r.open }}" style="display:flex;align-items:center;gap:6px;font:700 13px/1 Helvetica,Arial,sans-serif;color:#5a3e25;text-decoration:underline;text-underline-offset:3px">
+              <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4" fill="none" stroke="#5a3e25" stroke-width="1.6" stroke-linecap="round"></path><path d="M4.5 1v3.3H1.2" fill="none" stroke="#5a3e25" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              Începe de la zero
+            </button>
+          </div>
+        </div>
+
+        <span style="position:absolute;left:50%;bottom:24px;transform:translateX(-50%);padding:12px 18px;border-radius:22px;background:rgba(250,248,244,.92);border:1px solid #dcd8ce;font:400 13px/1 Helvetica,Arial,sans-serif;color:#5a3e25">Atinge un dulap pentru a-l edita · trage pentru a roti</span>
+
+        <sc-if value="{{ r.toast }}" hint-placeholder-val="{{ false }}">
+          <div role="status" style="position:absolute;left:50%;top:24px;transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:12px 14px 12px 18px;border-radius:12px;background:#1c1814;color:#faf8f4;font:400 13.5px/1.3 Helvetica,Arial,sans-serif;box-shadow:0 12px 30px -10px rgba(0,0,0,.5)">
+            Pe site, aici s-ar deschide ecranul Cameră (C1), gol.
+            <a href="#c1" onClick="{{ r.dismiss }}" style="font:700 13.5px/1 Helvetica,Arial,sans-serif;color:#e8c99a">Vezi C1 ↑</a>
+          </div>
+        </sc-if>
+      </div>
+
+      <sc-if value="{{ r.dialog }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;background:rgba(28,24,20,.38);display:flex;align-items:center;justify-content:center">
+          <div role="dialog" aria-modal="true" aria-labelledby="reset-title" style="width:460px;display:flex;flex-direction:column;gap:18px;padding:26px;background:#faf8f4;border-radius:18px;box-shadow:0 30px 60px -20px rgba(0,0,0,.45)">
+            <div style="display:flex;gap:14px;align-items:flex-start">
+              <span style="width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:#f3e9dc;display:flex;align-items:center;justify-content:center" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4" fill="none" stroke="#7c5c3d" stroke-width="1.6" stroke-linecap="round"></path><path d="M4.5 1v3.3H1.2" fill="none" stroke="#7c5c3d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </span>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <h3 id="reset-title" style="margin:0;font:700 20px/1.25 Helvetica,Arial,sans-serif">Începi o bucătărie nouă?</h3>
+                <p style="margin:0;font:400 14px/1.55 Helvetica,Arial,sans-serif;color:#5a4f45">Se șterg dulapurile, materialele și dimensiunile de acum. Te întorci la primul pas, unde alegi forma camerei.</p>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;background:#f1ede6;border-radius:11px">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex:0 0 16px;margin-top:1px"><circle cx="8" cy="8" r="7" fill="none" stroke="#7c5c3d" stroke-width="1.4"></circle><path d="M8 7v4M8 4.6v.1" stroke="#7c5c3d" stroke-width="1.6" stroke-linecap="round"></path></svg>
+              <span style="font:400 13px/1.5 Helvetica,Arial,sans-serif;color:#5a4f45">Vrei doar altă formă sau alte dimensiuni? Folosește <b>Modifică camera</b> — dulapurile care încap rămân la locul lor.</span>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px">
+              <button type="button" class="btn-reset" onClick="{{ r.close }}" style="height:46px;padding:0 20px;border:1px solid #dcd8ce;border-radius:11px;background:#fff;font:700 14px/1 Helvetica,Arial,sans-serif;color:#1c1814">Anulează</button>
+              <button type="button" class="btn-reset" onClick="{{ r.confirm }}" style="height:46px;padding:0 20px;border-radius:11px;background:#7c5c3d;font:700 14px/1 Helvetica,Arial,sans-serif;color:#faf8f4">Da, începe de la zero</button>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+    <span style="font:400 12px/1.5 Helvetica,Arial,sans-serif;color:#6b5e52;max-width:980px">Cardul „Camera ta” stă jos în stânga, peste scenă, deci e mereu la vedere fără să ocupe o coloană. Acțiunea principală e „Modifică camera” (păstrează ce încape); „Începe de la zero” e secundară și cere confirmare, ca o atingere greșită să nu șteargă tot. Apasă ambele butoane — „Modifică camera” sare la C1.</span>
+  </section>
+
+  <!-- ===================== C4 · MOBIL ===================== -->
+  <section style="display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #d5d0c5;padding-bottom:12px">
+      <span style="font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#7c5c3d">Pasul 2 · mobil</span>
+      <span style="font:700 22px/1 Helvetica,Arial,sans-serif;letter-spacing:-.01em">C4 · Înapoi la cameră pe 390 px</span>
+      <span style="font:400 13px/1 Helvetica,Arial,sans-serif;color:#6b5e52">pornește de la 2A din <a href="./Lemnaria Configurator Mobil.dc.html">Lemnaria Configurator Mobil</a></span>
+    </div>
+    <div style="display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start">
+
+      <!-- M1 -->
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:8px">
+          <span style="font:700 10px/1 Helvetica,Arial,sans-serif;letter-spacing:.14em;color:#fff;background:#7c5c3d;padding:5px 7px;border-radius:4px">M1</span>
+          <span style="font:700 13px/1.3 Helvetica,Arial,sans-serif">Recomandat · „Înapoi” deschide alegerea (interactiv)</span>
+        </div>
+        <div style="width:390px;height:844px;position:relative;display:flex;flex-direction:column;background:#faf8f4;border:1px solid #dcd8ce;border-radius:26px;overflow:hidden;box-shadow:0 14px 34px rgba(28,24,20,.09)">
+          <div style="padding:11px 14px;display:flex;align-items:center;gap:9px;border-bottom:1px solid #e4dfd5;background:#faf8f4">
+              <span style="font:700 17px/1 Helvetica,Arial,sans-serif;color:#7c5c3d;width:22px;text-align:center">‹</span>
+              <span class="num" style="font:700 11px/1 Helvetica,Arial,sans-serif;color:#faf8f4;background:#7c5c3d;padding:5px 6px;border-radius:5px">2/4</span>
+              <span style="font:700 15px/1 Helvetica,Arial,sans-serif;flex:1">Configurare</span>
+              <span style="display:flex;align-items:center;gap:6px;padding:7px 9px;background:#f5f3f0;border:1px solid #dcd8ce;border-radius:9px"><span style="width:14px;height:14px;border-radius:3px;background:#22344b"></span><span style="font:700 11px/1 Helvetica,Arial,sans-serif;color:#6b5e52">MDF vopsit</span><span style="font:700 10px/1 Helvetica,Arial,sans-serif;color:#7c5c3d">+2</span></span>
+              <span style="padding:6px 8px;background:#ece7dd;border:1px solid #dcd8ce;border-radius:8px;font:700 11px/1 Helvetica,Arial,sans-serif;color:#5a3e25">RO ▾</span>
+            </div>
+          <div style="flex:1;position:relative;background:radial-gradient(ellipse at 55% 40%,#f6f4f0 0%,#ebe7df 75%);overflow:hidden">
+              <img src="room-shapes/step2-scene.webp" alt="Scena 3D (ilustrativ)" style="position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:150%;display:block">
+              <div style="position:absolute;left:14px;top:14px;display:flex;gap:7px">
+                <span style="font:700 11px/1 Helvetica,Arial,sans-serif;color:#5a3e25;background:rgba(250,248,244,.92);border:1px solid #dcd8ce;padding:8px 10px;border-radius:20px">Vedere generală</span>
+                <span style="font:400 11px/1 Helvetica,Arial,sans-serif;color:#6b5e52;background:rgba(250,248,244,.72);border:1px solid #dcd8ce;padding:8px 10px;border-radius:20px">Perete A</span>
+                <span style="font:400 11px/1 Helvetica,Arial,sans-serif;color:#6b5e52;background:rgba(250,248,244,.72);border:1px solid #dcd8ce;padding:8px 10px;border-radius:20px">Perete B</span>
+              </div>
+            </div>
+          <div style="border-top:1px solid #dcd8ce;background:#faf8f4;padding:12px 18px 20px;display:flex;flex-direction:column;gap:11px">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <div style="display:flex;flex-direction:column;gap:3px"><span style="font:400 10.5px/1 Helvetica,Arial,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#6b5e52">De la</span><span class="num" style="font:700 21px/1 Helvetica,Arial,sans-serif">191 000 MDL</span></div>
+              <span style="font:700 12px/1 Helvetica,Arial,sans-serif;color:#7c5c3d">De ce acest preț ⌃</span>
+            </div>
+            <div style="display:flex;gap:10px">
+              <button type="button" class="btn-reset" onClick="{{ m.open }}" style="width:96px;height:52px;border-radius:12px;border:1px solid #dcd8ce;display:flex;align-items:center;justify-content:center;font:700 14px/1 Helvetica,Arial,sans-serif;color:#5a3e25;background:#fff">Înapoi</button>
+              <span style="flex:1;height:52px;border-radius:12px;background:#7c5c3d;display:flex;align-items:center;justify-content:center;font:700 15px/1 Helvetica,Arial,sans-serif;color:#faf8f4">Verifică designul</span>
+            </div>
+          </div>
+
+          <sc-if value="{{ m.sheet }}" hint-placeholder-val="{{ true }}">
+            <button type="button" class="btn-reset" onClick="{{ m.close }}" aria-label="Închide" style="position:absolute;inset:0;background:rgba(28,24,20,.34)"></button>
+            <div role="dialog" aria-modal="true" aria-label="Înapoi la cameră" style="position:absolute;left:0;right:0;bottom:0;background:#faf8f4;border-radius:22px 22px 0 0;box-shadow:0 -16px 36px rgba(28,24,20,.2);padding:10px 18px 24px;display:flex;flex-direction:column;gap:16px">
+              <span style="width:40px;height:4px;border-radius:2px;background:#dcd8ce;align-self:center"></span>
+              <sc-if value="{{ m.choose }}" hint-placeholder-val="{{ true }}">
+                <div style="display:flex;flex-direction:column;gap:16px">
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    <span style="font:700 10.5px/1 Helvetica,Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#6b5e52">Camera ta</span>
+                    <div style="display:flex;gap:12px;align-items:center">
+                    <img src="room-shapes/l-left-thumb.webp" alt="" style="width:72px;flex:0 0 72px;aspect-ratio:400/275;object-fit:cover;border-radius:9px;background:#efebe4;display:block">
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <span style="font:700 14.5px/1.2 Helvetica,Arial,sans-serif">În L · colț la stânga</span>
+                      <span class="num" style="font:400 12px/1.3 Helvetica,Arial,sans-serif;color:#6b5e52">A 3 600 · B 2 400 · H 2 600 mm</span>
+                    </div>
+                  </div>
+                  </div>
+                  <a href="#c1" onClick="{{ m.close }}" style="height:52px;border-radius:12px;background:#7c5c3d;display:flex;align-items:center;justify-content:center;gap:8px;font:700 15px/1 Helvetica,Arial,sans-serif;color:#faf8f4;text-decoration:none"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 1.7a1.5 1.5 0 0 1 2.1 0l.9.9a1.5 1.5 0 0 1 0 2.1L5.6 13.4 2 14l.6-3.6 8.7-8.7z" fill="none" stroke="#faf8f4" stroke-width="1.5" stroke-linejoin="round"></path></svg> Modifică camera</a>
+                  <span style="font:400 12px/1.45 Helvetica,Arial,sans-serif;color:#6b5e52;text-align:center;margin-top:-6px">Dulapurile care încap rămân la locul lor.</span>
+                  <div style="height:1px;background:#e4dfd5"></div>
+                  <button type="button" class="btn-reset" onClick="{{ m.ask }}" style="height:48px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #dcd8ce;border-radius:12px;background:#fff;font:700 14px/1 Helvetica,Arial,sans-serif;color:#5a3e25"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4" fill="none" stroke="#5a3e25" stroke-width="1.6" stroke-linecap="round"></path><path d="M4.5 1v3.3H1.2" fill="none" stroke="#5a3e25" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg> Începe de la zero</button>
+                  <button type="button" class="btn-reset" onClick="{{ m.close }}" style="height:40px;font:700 14px/1 Helvetica,Arial,sans-serif;color:#6b5e52;text-align:center">Rămân aici</button>
+                </div>
+              </sc-if>
+              <sc-if value="{{ m.confirming }}" hint-placeholder-val="{{ false }}">
+                <div style="display:flex;flex-direction:column;gap:14px">
+                  <span style="width:44px;height:44px;border-radius:50%;background:#f3e9dc;display:flex;align-items:center;justify-content:center;align-self:center" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4" fill="none" stroke="#7c5c3d" stroke-width="1.6" stroke-linecap="round"></path><path d="M4.5 1v3.3H1.2" fill="none" stroke="#7c5c3d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+                  <div style="display:flex;flex-direction:column;gap:7px;text-align:center">
+                    <span style="font:700 19px/1.25 Helvetica,Arial,sans-serif">Începi o bucătărie nouă?</span>
+                    <span style="font:400 13.5px/1.5 Helvetica,Arial,sans-serif;color:#5a4f45">Se șterg dulapurile, materialele și dimensiunile de acum.</span>
+                  </div>
+                  <a href="#c1" onClick="{{ m.confirm }}" style="height:52px;border-radius:12px;background:#7c5c3d;display:flex;align-items:center;justify-content:center;font:700 15px/1 Helvetica,Arial,sans-serif;color:#faf8f4;text-decoration:none">Da, începe de la zero</a>
+                  <button type="button" class="btn-reset" onClick="{{ m.back }}" style="height:48px;border:1px solid #dcd8ce;border-radius:12px;background:#fff;font:700 14px/1 Helvetica,Arial,sans-serif;color:#1c1814;text-align:center">Nu, înapoi</button>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+        <span style="font:400 11.5px/1.45 Helvetica,Arial,sans-serif;color:#6b5e52;max-width:390px">Zero pixeli în plus pe scenă: butonul „Înapoi” există deja și oricum duce spre cameră. Doar că acum întreabă unde — iar ștergerea totală e un al doilea pas în același sheet, nu o fereastră peste fereastră. Apasă „Înapoi”.</span>
+      </div>
+
+      <!-- M2 -->
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:8px">
+          <span style="font:700 10px/1 Helvetica,Arial,sans-serif;letter-spacing:.14em;color:#fff;background:#7c5c3d;padding:5px 7px;border-radius:4px">M2</span>
+          <span style="font:700 13px/1.3 Helvetica,Arial,sans-serif">Complement · camera în „Setări pentru toată bucătăria” (2E)</span>
+        </div>
+        <div style="width:390px;height:844px;position:relative;display:flex;flex-direction:column;background:#faf8f4;border:1px solid #dcd8ce;border-radius:26px;overflow:hidden;box-shadow:0 14px 34px rgba(28,24,20,.09)">
+          <div style="padding:11px 14px;display:flex;align-items:center;gap:9px;border-bottom:1px solid #e4dfd5;background:#faf8f4">
+              <span style="font:700 17px/1 Helvetica,Arial,sans-serif;color:#7c5c3d;width:22px;text-align:center">‹</span>
+              <span class="num" style="font:700 11px/1 Helvetica,Arial,sans-serif;color:#faf8f4;background:#7c5c3d;padding:5px 6px;border-radius:5px">2/4</span>
+              <span style="font:700 15px/1 Helvetica,Arial,sans-serif;flex:1">Configurare</span>
+              <span style="display:flex;align-items:center;gap:6px;padding:7px 9px;background:#f5f3f0;border:1px solid #dcd8ce;border-radius:9px"><span style="width:14px;height:14px;border-radius:3px;background:#22344b"></span><span style="font:700 11px/1 Helvetica,Arial,sans-serif;color:#6b5e52">MDF vopsit</span><span style="font:700 10px/1 Helvetica,Arial,sans-serif;color:#7c5c3d">+2</span></span>
+              <span style="padding:6px 8px;background:#ece7dd;border:1px solid #dcd8ce;border-radius:8px;font:700 11px/1 Helvetica,Arial,sans-serif;color:#5a3e25">RO ▾</span>
+            </div>
+          <div style="flex:1;background:repeating-linear-gradient(135deg,#e9e4da 0 9px,#f1ede5 9px 18px)"></div>
+          <div style="position:absolute;inset:0;background:rgba(28,24,20,.30)"></div>
+          <div style="position:absolute;left:0;right:0;bottom:0;height:648px;background:#faf8f4;border-radius:22px 22px 0 0;box-shadow:0 -16px 36px rgba(28,24,20,.18);display:flex;flex-direction:column">
+            <div style="padding:11px 18px 13px;display:flex;flex-direction:column;gap:11px;border-bottom:1px solid #e4dfd5">
+              <span style="width:40px;height:4px;border-radius:2px;background:#dcd8ce;align-self:center"></span>
+              <span style="font:700 18px/1.2 Helvetica,Arial,sans-serif">Setări pentru toată bucătăria</span>
+            </div>
+            <div style="flex:1;overflow:hidden;padding:15px 18px;display:flex;flex-direction:column;gap:19px">
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <span style="font:700 10.5px/1 Helvetica,Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6b5e52">Camera</span>
+                <div style="display:flex;flex-direction:column;gap:12px;padding:13px;border:1px solid #dcd8ce;border-radius:14px;background:#fff">
+                  <div style="display:flex;gap:12px;align-items:center">
+                    <img src="room-shapes/l-left-thumb.webp" alt="" style="width:72px;flex:0 0 72px;aspect-ratio:400/275;object-fit:cover;border-radius:9px;background:#efebe4;display:block">
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <span style="font:700 14.5px/1.2 Helvetica,Arial,sans-serif">În L · colț la stânga</span>
+                      <span class="num" style="font:400 12px/1.3 Helvetica,Arial,sans-serif;color:#6b5e52">A 3 600 · B 2 400 · H 2 600 mm</span>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:8px">
+                    <span style="flex:1;height:42px;border-radius:10px;border:1.5px solid #7c5c3d;display:flex;align-items:center;justify-content:center;font:700 13px/1 Helvetica,Arial,sans-serif;color:#5a3e25">Modifică camera</span>
+                    <span style="height:42px;padding:0 12px;border-radius:10px;display:flex;align-items:center;gap:6px;font:700 13px/1 Helvetica,Arial,sans-serif;color:#5a3e25;text-decoration:underline;text-underline-offset:3px"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4" fill="none" stroke="#5a3e25" stroke-width="1.6" stroke-linecap="round"></path><path d="M4.5 1v3.3H1.2" fill="none" stroke="#5a3e25" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg> De la zero</span>
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <span style="font:700 10.5px/1 Helvetica,Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6b5e52">Material corp și fronturi</span>
+                <div style="display:flex;align-items:center;gap:12px;padding:13px;border:2px solid #7c5c3d;border-radius:12px"><span style="width:40px;height:40px;border-radius:8px;background:#22344b"></span><div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font:700 14px/1.2 Helvetica,Arial,sans-serif">MDF vopsit mat</span><span style="font:400 11.5px/1.35 Helvetica,Arial,sans-serif;color:#6b5e52">Fronturi netede, orice culoare.</span></div></div>
+                <div style="display:flex;align-items:center;gap:12px;padding:13px;border:1px solid #dcd8ce;border-radius:12px"><span style="width:40px;height:40px;border-radius:8px;background:repeating-linear-gradient(0deg,#d9d2c6 0 5px,#cfc7b9 5px 10px)"></span><div style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font:700 14px/1.2 Helvetica,Arial,sans-serif">PAL melaminat</span><span style="font:400 11.5px/1.35 Helvetica,Arial,sans-serif;color:#6b5e52">Standard, cel mai bun raport preț-durată.</span></div></div>
+              </div>
+              <span style="font:400 11.5px/1.4 Helvetica,Arial,sans-serif;color:#6b5e52">… restul setărilor din 2E continuă dedesubt</span>
+            </div>
+          </div>
+        </div>
+        <span style="font:400 11.5px/1.45 Helvetica,Arial,sans-serif;color:#6b5e52;max-width:390px">Al doilea drum, pentru cine caută „setări”. Camera e tot o setare pentru toată bucătăria, deci stă natural primul rând în sheet-ul deschis din pastila de material. Singur nu ajunge — puțini îl deschid — de aceea e complement la M1, nu înlocuitor.</span>
+      </div>
+    </div>
+  </section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      c: { shape: 'L', dir: 'left', peek: null, A: '', B: '', C: '', H: '', tried: false },
+      b: { shape: 'L', dir: 'left', A: '', B: '', C: '', H: '', tried: false },
+      r: { dialog: false, toast: false },
+      m: { sheet: false, step: 'choose' },
+      p: { shape: 'L', dir: 'left', A: '', B: '', C: '', H: '', tried: false },
+    };
+  }
+  renderVals() {
+    const IMG = { linear: 'room-shapes/linear', L: 'room-shapes/l-left', 'L-right': 'room-shapes/l-right', U: 'room-shapes/u' };
+    const PINS = {
+      linear: { A: [57.7, 47.5] },
+      L: { A: [61.6, 42.6], B: [35.2, 44] },
+      'L-right': { A: [38.4, 42.6], B: [64.8, 44] },
+      U: { A: [52, 40.4], B: [33.5, 50.9], C: [68.6, 54] },
+    };
+    const SHAPES = [
+      { id: 'linear', title: 'Liniară', sub: 'Un singur perete', short: 'Liniară', walls: ['A'] },
+      { id: 'L', title: 'În formă de L', sub: 'Doi pereți, un colț', short: 'În L', walls: ['A', 'B'] },
+      { id: 'U', title: 'În formă de U', sub: 'Trei pereți', short: 'În U', walls: ['A', 'B', 'C'] },
+    ];
+    const DIRS = [{ id: 'left', label: 'La stânga' }, { id: 'right', label: 'La dreapta' }];
+    const fmt = (v) => v ? String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : '';
+    const clean = (e) => e.target.value.replace(/\D/g, '').slice(0, 5);
+    const keyOf = (shape, dir) => shape === 'L' && dir === 'right' ? 'L-right' : shape;
+    const focus = (id) => () => { const el = document.getElementById(id); if (el) el.focus(); };
+    const dot = (bg, fg) => 'display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;flex:0 0 20px;border-radius:50%;background:' + bg + ';color:' + fg + ';font:700 11px/1 Helvetica,Arial,sans-serif;padding-top:1px';
+
+    const common = (name, idp) => {
+      const s = this.state[name];
+      const set = (patch) => this.setState({ [name]: { ...this.state[name], ...patch } });
+      const cur = SHAPES.find((x) => x.id === s.shape);
+      const need = cur.walls.concat(['H']);
+      const missing = need.filter((w) => !s[w]);
+      const complete = missing.length === 0;
+      const bad = (w) => s.tried && !s[w];
+      const nextEmpty = missing[0];
+      const names = { A: 'peretele A', B: 'peretele B', C: 'peretele C', H: 'înălțimea' };
+      const status = complete
+        ? cur.short + (s.shape === 'L' ? ' · colț ' + (s.dir === 'left' ? 'la stânga' : 'la dreapta') : '') + ' · ' + cur.walls.map((w) => w + ' ' + fmt(s[w])).join(' · ') + ' · H ' + fmt(s.H) + ' mm'
+        : (s.tried ? 'Completează ' : 'Mai rămâne: ') + missing.map((w) => names[w]).join(', ');
+      return {
+        s, set, cur, complete, bad, nextEmpty,
+        status,
+        statusStyle: 'font:' + (s.tried && !complete ? '700' : '400') + ' 13.5px/1.4 Helvetica,Arial,sans-serif;color:' + (s.tried && !complete ? '#b42318' : '#6b5e52'),
+        tryContinue: () => set({ tried: true }),
+        continueStyle: 'height:50px;padding:0 30px;display:flex;align-items:center;justify-content:center;text-align:center;border-radius:12px;font:700 15px/1 Helvetica,Arial,sans-serif;flex:0 0 auto;'
+          + (complete ? 'background:#7c5c3d;color:#faf8f4;border:1px solid #7c5c3d' : 'background:#ece7dd;color:#6b5e52;border:1px solid #dcd8ce'),
+        isL: s.shape === 'L',
+      };
+    };
+
+    // ---------- C1 ----------
+    const C = common('c', 'c1');
+    const cs = C.s;
+    const shown = cs.peek || cs.shape;
+    const shownKey = keyOf(shown, cs.dir);
+    const shownShape = SHAPES.find((x) => x.id === shown);
+    const rows = SHAPES.map((x) => {
+      const on = x.id === cs.shape;
+      return {
+        ...x,
+        thumb: IMG[keyOf(x.id, cs.dir)] + '-thumb.webp',
+        checked: on ? 'true' : 'false',
+        pick: () => C.set({ shape: x.id, peek: null, tried: false }),
+        peek: () => C.set({ peek: x.id }),
+        style: 'display:flex;align-items:center;gap:14px;padding:9px 14px 9px 9px;border-radius:14px;'
+          + (on ? 'background:#ece7dd;border:2px solid #7c5c3d;' : 'background:#faf8f4;border:1px solid #dcd8ce;margin:1px;'),
+        titleStyle: 'font:700 16px/1.2 Helvetica,Arial,sans-serif;color:' + (on ? '#5a3e25' : '#1c1814'),
+        radioStyle: 'width:20px;height:20px;flex:0 0 20px;border-radius:50%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px solid ' + (on ? '#7c5c3d' : '#c4bcae'),
+        radioDot: 'width:10px;height:10px;border-radius:50%;background:' + (on ? '#7c5c3d' : 'transparent'),
+      };
+    });
+    const cdirs = DIRS.map((d) => {
+      const on = d.id === cs.dir;
+      return {
+        ...d,
+        thumb: IMG[keyOf('L', d.id)] + '-thumb.webp',
+        checked: on ? 'true' : 'false',
+        pick: () => C.set({ dir: d.id }),
+        style: 'display:flex;align-items:center;gap:12px;padding:7px 12px 7px 7px;border-radius:12px;'
+          + (on ? 'background:#ece7dd;border:2px solid #7c5c3d;' : 'background:#faf8f4;border:1px solid #dcd8ce;margin:1px;'),
+        labelStyle: 'font:700 14px/1.2 Helvetica,Arial,sans-serif;color:' + (on ? '#5a3e25' : '#1c1814'),
+      };
+    });
+    const cfields = C.cur.walls.concat(['H']).map((w) => ({
+      letter: w, id: 'c1-' + w,
+      label: w === 'H' ? 'Înălțime' : 'Perete ' + w,
+      value: cs[w], placeholder: w === 'H' ? '2600' : '3600',
+      aria: w === 'H' ? 'Înălțimea camerei în milimetri' : 'Perete ' + w + ', lungimea dulapurilor în milimetri',
+      dotStyle: C.bad(w) ? dot('#b42318', '#fff') : (w === 'H' ? dot('#ece7dd', '#5a3e25') + ';border:1px solid #c9c2b6' : dot('#7c5c3d', '#faf8f4')),
+      boxStyle: 'display:flex;align-items:center;gap:8px;height:52px;padding:0 13px;background:' + (C.bad(w) ? '#fdf3f3' : '#fff') + ';border:' + (C.bad(w) ? '2px solid #b42318' : '1px solid #dcd8ce') + ';border-radius:12px',
+      onChange: (e) => C.set({ [w]: clean(e) }),
+    }));
+    const cn = cfields.length;
+    const cpins = shown === cs.shape ? C.cur.walls.map((w) => {
+      const [x, y] = PINS[shownKey][w];
+      const v = cs[w];
+      return {
+        letter: w,
+        value: v ? fmt(v) + ' mm' : 'adaugă',
+        aria: 'Peretele ' + w + (v ? ', ' + fmt(v) + ' mm' : ', necompletat') + '. Mergi la câmp',
+        focus: focus('c1-' + w),
+        style: 'position:absolute;left:' + x + '%;top:' + y + '%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:22px;background:rgba(255,255,255,.96);border:' + (C.bad(w) ? '2px solid #b42318' : '1px solid #dcd8ce') + ';box-shadow:0 8px 20px -8px rgba(40,25,10,.5)',
+        dotStyle: dot(C.bad(w) ? '#b42318' : '#7c5c3d', '#faf8f4') + ';width:24px;height:24px;flex-basis:24px;font-size:12px',
+        valueStyle: 'font:' + (v ? '700' : '400') + ' 13px/1 Helvetica,Arial,sans-serif;color:' + (v ? '#1c1814' : '#6b5e52'),
+      };
+    }) : [];
+
+    // ---------- C2 ----------
+    const B = common('b', 'b2');
+    const bs = B.s;
+    const bKey = keyOf(bs.shape, bs.dir);
+    const segStyle = (on) => 'padding:10px 16px;border-radius:9px;font:' + (on ? '700' : '400') + ' 14px/1 Helvetica,Arial,sans-serif;color:' + (on ? '#5a3e25' : '#6b5e52') + ';' + (on ? 'background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)' : 'background:transparent');
+    const segs = SHAPES.map((x) => ({ ...x, checked: x.id === bs.shape ? 'true' : 'false', style: segStyle(x.id === bs.shape), pick: () => B.set({ shape: x.id, tried: false }) }));
+    const dirSegs = DIRS.map((d) => ({ label: 'Colț ' + d.label.toLowerCase(), checked: d.id === bs.dir ? 'true' : 'false', style: segStyle(d.id === bs.dir), pick: () => B.set({ dir: d.id }) }));
+    const tags = B.cur.walls.map((w) => {
+      const [x, y] = PINS[bKey][w];
+      const bad = B.bad(w);
+      return {
+        letter: w, id: 'b2-' + w, value: bs[w],
+        label: 'Perete ' + w,
+        aria: 'Perete ' + w + ', lungimea dulapurilor în milimetri',
+        cls: 'tag' + (B.nextEmpty === w ? ' tag-next' : ''),
+        dotStyle: dot(bad ? '#b42318' : '#7c5c3d', '#faf8f4'),
+        onChange: (e) => B.set({ [w]: clean(e) }),
+        style: 'position:absolute;left:' + x + '%;top:' + y + '%;transform:translate(-50%,-50%);width:176px;display:flex;flex-direction:column;gap:8px;padding:11px 13px;background:' + (bad ? '#fdf3f3' : '#fff') + ';border:' + (bad ? '2px solid #b42318' : '1.5px solid #dcd8ce') + ';border-radius:14px;box-shadow:0 12px 26px -12px rgba(60,40,20,.45);cursor:text',
+      };
+    });
+    const hBad = B.bad('H');
+
+
+    // ---------- M0 (C1 mobil) ----------
+    const Pm = common('p', 'p1');
+    const ps = Pm.s;
+    const pKey = keyOf(ps.shape, ps.dir);
+    const ptiles = SHAPES.map((x) => {
+      const on = x.id === ps.shape;
+      return {
+        ...x,
+        thumb: IMG[keyOf(x.id, ps.dir)] + '-thumb.webp',
+        checked: on ? 'true' : 'false',
+        pick: () => Pm.set({ shape: x.id, tried: false }),
+        style: 'display:flex;flex-direction:column;align-items:center;gap:7px;padding:6px 6px 9px;border-radius:12px;' + (on ? 'background:#ece7dd;border:2px solid #7c5c3d;' : 'background:#fff;border:1px solid #dcd8ce;margin:1px;'),
+        labelStyle: 'font:' + (on ? '700' : '400') + ' 12.5px/1 Helvetica,Arial,sans-serif;color:' + (on ? '#5a3e25' : '#6b5e52'),
+      };
+    });
+    const pdirs = DIRS.map((d) => {
+      const on = d.id === ps.dir;
+      return {
+        ...d,
+        thumb: IMG[keyOf('L', d.id)] + '-thumb.webp',
+        checked: on ? 'true' : 'false',
+        pick: () => Pm.set({ dir: d.id }),
+        style: 'display:flex;align-items:center;gap:9px;padding:6px 10px 6px 6px;border-radius:11px;' + (on ? 'background:#ece7dd;border:2px solid #7c5c3d;' : 'background:#fff;border:1px solid #dcd8ce;margin:1px;'),
+        labelStyle: 'font:700 13px/1.2 Helvetica,Arial,sans-serif;color:' + (on ? '#5a3e25' : '#1c1814'),
+      };
+    });
+    const pfields = Pm.cur.walls.concat(['H']).map((w) => ({
+      letter: w, id: 'p1-' + w,
+      label: w === 'H' ? 'Înălțime' : 'Perete ' + w,
+      value: ps[w], placeholder: w === 'H' ? '2600' : '3600',
+      aria: w === 'H' ? 'Înălțimea camerei în milimetri' : 'Perete ' + w + ', lungimea dulapurilor în milimetri',
+      dotStyle: Pm.bad(w) ? dot('#b42318', '#fff') : (w === 'H' ? dot('#ece7dd', '#5a3e25') + ';border:1px solid #c9c2b6' : dot('#7c5c3d', '#faf8f4')),
+      boxStyle: 'display:flex;align-items:center;gap:8px;height:50px;padding:0 12px;background:' + (Pm.bad(w) ? '#fdf3f3' : '#fff') + ';border:' + (Pm.bad(w) ? '2px solid #b42318' : '1px solid #dcd8ce') + ';border-radius:12px',
+      onChange: (e) => Pm.set({ [w]: clean(e) }),
+    }));
+    const ppins = Pm.cur.walls.map((w) => {
+      const [x, y] = PINS[pKey][w];
+      const v = ps[w];
+      return {
+        letter: w,
+        value: v ? fmt(v) : '—',
+        aria: 'Peretele ' + w + (v ? ', ' + fmt(v) + ' mm' : ', necompletat') + '. Mergi la câmp',
+        focus: focus('p1-' + w),
+        style: 'position:absolute;left:' + x + '%;top:' + y + '%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;padding:3px 8px 3px 3px;border-radius:16px;background:rgba(255,255,255,.96);border:' + (Pm.bad(w) ? '2px solid #b42318' : '1px solid #dcd8ce') + ';box-shadow:0 6px 14px -6px rgba(40,25,10,.5)',
+        dotStyle: dot(Pm.bad(w) ? '#b42318' : '#7c5c3d', '#faf8f4'),
+        valueStyle: 'font:' + (v ? '700' : '400') + ' 11.5px/1 Helvetica,Arial,sans-serif;color:' + (v ? '#1c1814' : '#6b5e52'),
+      };
+    });
+    const p = {
+      tiles: ptiles, dirs: pdirs, fields: pfields, pins: ppins, isL: Pm.isL,
+      img: IMG[pKey] + '.webp', alt: 'Bucătărie ' + Pm.cur.title.toLowerCase(),
+      status: Pm.status,
+      statusStyle: Pm.statusStyle.replace('13.5px', '12px'),
+      tryContinue: Pm.tryContinue,
+      continueStyle: Pm.continueStyle.replace('height:50px;padding:0 30px', 'height:52px;width:100%;padding:0'),
+    };
+
+    const setR = (patch) => this.setState({ r: { ...this.state.r, ...patch } });
+    const r = {
+      dialog: this.state.r.dialog,
+      toast: this.state.r.toast,
+      open: () => setR({ dialog: true }),
+      close: () => setR({ dialog: false }),
+      confirm: () => this.setState({
+        r: { dialog: false, toast: true },
+        c: { shape: 'L', dir: 'left', peek: null, A: '', B: '', C: '', H: '', tried: false },
+      }),
+      dismiss: () => setR({ toast: false }),
+    };
+
+    const setM = (patch) => this.setState({ m: { ...this.state.m, ...patch } });
+    const m = {
+      sheet: this.state.m.sheet,
+      choose: this.state.m.step === 'choose',
+      confirming: this.state.m.step === 'confirm',
+      open: () => setM({ sheet: true, step: 'choose' }),
+      close: () => setM({ sheet: false, step: 'choose' }),
+      ask: () => setM({ step: 'confirm' }),
+      back: () => setM({ step: 'choose' }),
+      confirm: () => this.setState({ m: { sheet: false, step: 'choose' }, c: { shape: 'L', dir: 'left', peek: null, A: '', B: '', C: '', H: '', tried: false } }),
+    };
+
+    return {
+      p,
+      m,
+      r,
+      c: {
+        rows, dirs: cdirs, fields: cfields,
+        fieldsGrid: 'display:grid;gap:10px;grid-template-columns:repeat(' + (cn > 3 ? 2 : cn) + ',minmax(0,1fr))',
+        isL: C.isL,
+        clearPeek: () => C.set({ peek: null }),
+        img: IMG[shownKey] + '.webp',
+        alt: 'Bucătărie ' + shownShape.title.toLowerCase(),
+        caption: shown === cs.shape ? 'Aleasă: ' + shownShape.title : 'Previzualizare: ' + shownShape.title,
+        showPins: shown === cs.shape,
+        pins: cpins,
+        status: C.status, statusStyle: C.statusStyle, tryContinue: C.tryContinue, continueStyle: C.continueStyle,
+      },
+      b: {
+        segs, dirSegs, tags, isL: B.isL,
+        img: IMG[bKey] + '.webp',
+        alt: 'Bucătărie ' + B.cur.title.toLowerCase(),
+        hTag: {
+          value: bs.H, onChange: (e) => B.set({ H: clean(e) }),
+          cls: 'tag' + (B.nextEmpty === 'H' ? ' tag-next' : ''),
+          dotStyle: hBad ? dot('#b42318', '#fff') : dot('#ece7dd', '#5a3e25') + ';border:1px solid #c9c2b6',
+        },
+        status: B.status, statusStyle: B.statusStyle, tryContinue: B.tryContinue, continueStyle: B.continueStyle,
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

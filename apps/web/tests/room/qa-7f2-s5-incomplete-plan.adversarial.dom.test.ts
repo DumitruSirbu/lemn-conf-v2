@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 //
-// **Adversarial QA — wave 7F2 slice S5, the incomplete plan on the screen.**
+// **Adversarial QA — wave 7F2 slice S5, 1C beside a field that does not read.**
 //
 // The model file proves the plan and the parser agree about a missing wall. This file drives the
-// real `RoomScreen` — chips, keystrokes, pauses, deep links and the URL echo — and after every step
+// real `RoomScreen` — shape rows, keystrokes, pauses, deep links and the URL echo — and after every step
 // reads what is painted:
 //
-// - the card draws bars exactly when every wall the chosen chip asks for reads as a length in its
-//   input, and then exactly that shape's walls;
-// - no field reason, `aria-invalid`, red bar, room reason or 1C note is on screen while the plan is
-//   empty;
-// - the plan box never changes size.
+// - the picture draws a pin for exactly the walls the chosen shape asks for, each filled exactly when its
+//   input reads as a length, and the picture is the chosen shape's;
+// - no field reason, `aria-invalid`, red pin, room reason or 1C note is on screen while a field the shape
+//   asks for does not read;
+// - the picture never changes size.
 import { fc } from "@fast-check/vitest";
 import {
   APPROVED_ROOM_POLICY,
@@ -59,7 +59,6 @@ const LETTER_OF_FIELD: Readonly<Record<string, string>> = {
   wallB: "B",
   wallC: "C",
 };
-const MARKED_FILL = "var(--plan-wall-issue)";
 
 const A_FILLED_L = "shape=L&wallA=3.6&wallB=2.4&height=2.6&direction=left";
 const A_FILLED_U =
@@ -134,36 +133,65 @@ function advance(milliseconds: number): void {
 }
 
 function shapeOnScreen(): RoomShape {
-  const chosen = SHAPES.find(
-    (shape) => inputAt(`room-shape-chip-control-${shape}`).checked,
-  );
-  if (chosen === undefined) throw new Error("no chip is chosen");
+  const chosen = SHAPES.find((shape) => inputAt(`room-shape-${shape}`).checked);
+  if (chosen === undefined) throw new Error("no shape is chosen");
   return chosen;
 }
 
-function paintedBars(): readonly Element[] {
-  return [...elementAt("room-plan").querySelectorAll("rect")];
+function pinElements(): readonly HTMLElement[] {
+  return [
+    ...container.querySelectorAll<HTMLElement>(
+      "[data-testid^='room-picture-pin-']",
+    ),
+  ];
 }
 
-function paintedLabelLetters(): readonly string[] {
-  return [
-    ...elementAt("room-plan").querySelectorAll<HTMLElement>(
-      '[data-testid^="room-plan-label-"]',
-    ),
-  ].map((label) =>
-    (label.dataset.testid ?? "").replace("room-plan-label-", ""),
+function pinLetters(): readonly string[] {
+  return pinElements().map((pin) =>
+    (pin.dataset.testid ?? "").replace("room-picture-pin-", ""),
   );
 }
 
-/** The walls the chip on screen asks for, read off the inputs as the customer sees them. */
+/** Whether a pin shows its wall's length rather than the invitation to add one. */
+function isPinFilled(letter: string): boolean {
+  const value = elementAt(`room-picture-pin-${letter}`).querySelector(
+    "[data-filled]",
+  );
+  return value?.getAttribute("data-filled") === "true";
+}
+
+function flaggedPinLetters(): readonly string[] {
+  return pinElements()
+    .filter((pin) => pin.dataset.flagged === "true")
+    .map((pin) => (pin.dataset.testid ?? "").replace("room-picture-pin-", ""));
+}
+
+/** The picture the chosen shape is drawn with, which an L takes from the corner's side. */
+function expectedPictureName(): string {
+  const shape = shapeOnScreen();
+  if (shape !== "L") return shape === "U" ? "u" : "linear";
+  return inputAt("room-corner-control-right").checked ? "l-right" : "l-left";
+}
+
+function pictureName(): string {
+  const source = elementAt("room-picture-image").getAttribute("src") ?? "";
+  return source.replace(/^.*\//, "").replace(/\.webp$/, "");
+}
+
+function pictureSize(): string {
+  const image = elementAt("room-picture-image");
+  return `${image.getAttribute("width") ?? ""}x${image.getAttribute("height") ?? ""}`;
+}
+
+/** The walls the shape on screen asks for, read off the inputs as the customer sees them. */
 function wallsAskedFor(): readonly RoomLengthField[] {
   return requiredFieldsFor(shapeOnScreen()).filter((field) =>
     WALL_FIELDS.includes(field),
   );
 }
 
-function everyAskedWallReads(): boolean {
-  return wallsAskedFor().every(
+function doesEveryAskedFieldRead(): boolean {
+  return requiredFieldsFor(shapeOnScreen()).every(
     (field) => parseMillimetres(inputAt(`room-length-${field}`).value).ok,
   );
 }
@@ -174,27 +202,25 @@ function oneCSurfacesOnScreen(): readonly string[] {
     shown.push("a field reason");
   if (container.querySelector("[aria-invalid='true']"))
     shown.push("aria-invalid");
-  if (paintedBars().some((bar) => bar.getAttribute("fill") === MARKED_FILL))
-    shown.push("a red bar");
+  if (flaggedPinLetters().length > 0) shown.push("a red pin");
   if (maybeAt("room-room-reason")) shown.push("a room reason");
   if (maybeAt("room-presets-after-valid")) shown.push("the 1C note");
   return shown;
 }
 
-function planBoxStyle(): string | null {
-  return elementAt("room-plan-box").getAttribute("style");
-}
-
-function expectThePlanToMatchTheInputs(detail: string): void {
-  if (!everyAskedWallReads()) {
-    expect(paintedBars(), detail).toHaveLength(0);
-    expect(paintedLabelLetters(), detail).toEqual([]);
-    expect(oneCSurfacesOnScreen(), detail).toEqual([]);
-    return;
-  }
+function expectThePictureToMatchTheInputs(detail: string): void {
   const letters = wallsAskedFor().map((field) => LETTER_OF_FIELD[field]);
-  expect(paintedBars(), detail).toHaveLength(letters.length);
-  expect(paintedLabelLetters(), detail).toEqual(letters);
+  expect(pinLetters(), detail).toEqual(letters);
+  for (const field of wallsAskedFor()) {
+    expect(
+      isPinFilled(LETTER_OF_FIELD[field] ?? ""),
+      `${detail} ${field}`,
+    ).toBe(parseMillimetres(inputAt(`room-length-${field}`).value).ok);
+  }
+  expect(pictureName(), detail).toBe(expectedPictureName());
+  if (!doesEveryAskedFieldRead()) {
+    expect(oneCSurfacesOnScreen(), detail).toEqual([]);
+  }
 }
 
 beforeEach(() => {
@@ -254,7 +280,7 @@ type Step =
       readonly text: string;
     }
   | { readonly kind: "wait"; readonly milliseconds: number }
-  | { readonly kind: "chip"; readonly shape: RoomShape }
+  | { readonly kind: "shape"; readonly shape: RoomShape }
   | { readonly kind: "arrive"; readonly search: string };
 
 const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
@@ -281,7 +307,7 @@ const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
   {
     weight: 3,
     arbitrary: fc.record({
-      kind: fc.constant("chip" as const),
+      kind: fc.constant("shape" as const),
       shape: fc.constantFrom(...SHAPES),
     }),
   },
@@ -300,15 +326,15 @@ function runStep(step: Step): void {
     type(step.field, step.text);
   } else if (step.kind === "wait") {
     advance(step.milliseconds);
-  } else if (step.kind === "chip") {
-    click(`room-shape-chip-control-${step.shape}`);
+  } else if (step.kind === "shape") {
+    click(`room-shape-${step.shape}`);
   } else {
     arriveAt(step.search);
   }
 }
 
-describe("the painted plan follows the inputs on screen at every step", () => {
-  it("draws the chip's whole shape or nothing, shows no 1C beside nothing, and keeps its box", () => {
+describe("the picture follows the inputs on screen at every step", () => {
+  it("draws the shape's whole set of pins, each filled as its input reads, shows no 1C beside an unread field, and keeps its size", () => {
     fc.assert(
       fc.property(
         fc.constantFrom(A_FILLED_L, A_FILLED_U, A_ONE_C_L, "shape=L"),
@@ -319,14 +345,15 @@ describe("the painted plan follows the inputs on screen at every step", () => {
           });
           root = createRoot(container);
           arriveAt(start);
-          const box = planBoxStyle();
+          const size = pictureSize();
+          expectThePictureToMatchTheInputs(JSON.stringify({ start, steps }));
 
           for (const step of steps) {
             runStep(step);
             const detail = JSON.stringify({ start, steps, step });
 
-            expectThePlanToMatchTheInputs(detail);
-            expect(planBoxStyle(), detail).toBe(box);
+            expectThePictureToMatchTheInputs(detail);
+            expect(pictureSize(), detail).toBe(size);
           }
         },
       ),
@@ -335,63 +362,71 @@ describe("the painted plan follows the inputs on screen at every step", () => {
   });
 });
 
-describe("a chip switched with values present", () => {
-  it("empties the plan when a filled L is switched to U with wall C empty, at once and after the pause", () => {
+describe("a shape switched with values present", () => {
+  it("keeps the typed lengths and shows wall C's pin empty when a filled L is switched to U, at once and after the pause", () => {
     arriveAt(A_FILLED_L);
-    expect(paintedBars()).toHaveLength(2);
+    expect(pinLetters()).toEqual(["A", "B"]);
+    expect(isPinFilled("A") && isPinFilled("B")).toBe(true);
 
-    click("room-shape-chip-control-U");
-    expect(paintedBars()).toHaveLength(0);
+    click("room-shape-U");
+    expect(pinLetters()).toEqual(["A", "B", "C"]);
+    expect(isPinFilled("C")).toBe(false);
+    expect(oneCSurfacesOnScreen()).toEqual([]);
     advance(1000);
-    expect(paintedBars()).toHaveLength(0);
+    expect(isPinFilled("C")).toBe(false);
+    expect(oneCSurfacesOnScreen()).toEqual([]);
     expect(inputAt("room-length-wallA").value).toBe("3600");
   });
 
   it("draws a filled U switched to L as A and B only", () => {
     arriveAt(A_FILLED_U);
-    expect(paintedLabelLetters()).toEqual(["A", "B", "C"]);
+    expect(pinLetters()).toEqual(["A", "B", "C"]);
 
-    click("room-shape-chip-control-L");
+    click("room-shape-L");
     advance(1000);
 
-    expect(paintedLabelLetters()).toEqual(["A", "B"]);
-    expect(paintedBars()).toHaveLength(2);
+    expect(pinLetters()).toEqual(["A", "B"]);
+    expect(maybeAt("room-length-wallC")).toBeNull();
+    expect(isPinFilled("A") && isPinFilled("B")).toBe(true);
   });
 
-  it("empties a linear room switched to L while wall B is empty", () => {
+  it("shows wall B's pin empty when a linear room is switched to L while wall B is empty", () => {
     arriveAt("shape=linear&wallA=3.6&height=2.6");
-    expect(paintedLabelLetters()).toEqual(["A"]);
+    expect(pinLetters()).toEqual(["A"]);
 
-    click("room-shape-chip-control-L");
+    click("room-shape-L");
 
-    expect(paintedBars()).toHaveLength(0);
+    expect(pinLetters()).toEqual(["A", "B"]);
+    expect(isPinFilled("B")).toBe(false);
+    expect(oneCSurfacesOnScreen()).toEqual([]);
   });
 
-  it("empties mid-burst: a keystroke into wall B, then the U chip before the pause ends", () => {
+  it("shows nothing of 1C mid-burst: a keystroke into wall B, then the U shape before the pause ends", () => {
     arriveAt(A_FILLED_L);
     type("wallB", "240");
-    click("room-shape-chip-control-U");
+    click("room-shape-U");
 
-    expect(paintedBars()).toHaveLength(0);
+    expect(isPinFilled("C")).toBe(false);
     expect(oneCSurfacesOnScreen()).toEqual([]);
     advance(50);
-    expect(paintedBars()).toHaveLength(0);
+    expect(isPinFilled("C")).toBe(false);
 
     type("wallC", "1200");
-    expect(paintedLabelLetters()).toEqual(["A", "B", "C"]);
+    expect(pinLetters()).toEqual(["A", "B", "C"]);
+    expect(isPinFilled("C")).toBe(true);
   });
 });
 
-describe("1C never stands beside an empty plan", () => {
+describe("1C never stands beside an unread field", () => {
   it.each(["wallA", "wallB"] as const)(
-    "clears the red wall and the reasons once %s of a 1C room is emptied, mid-burst and after",
+    "clears the red pin and the reasons once %s of a 1C room is emptied, mid-burst and after",
     (field) => {
       arriveAt(A_ONE_C_L);
       advance(1000);
-      expect(oneCSurfacesOnScreen()).toContain("a red bar");
+      expect(oneCSurfacesOnScreen()).toContain("a red pin");
 
       type(field, "");
-      expect(paintedBars()).toHaveLength(0);
+      expect(isPinFilled(LETTER_OF_FIELD[field] ?? "")).toBe(false);
       expect(oneCSurfacesOnScreen()).toEqual([]);
 
       advance(1000);
@@ -401,10 +436,11 @@ describe("1C never stands beside an empty plan", () => {
 
   // Census W19: the approved policy states the U (M7B U6), so this room is field-judged there — see
   // the next test — and the shape refusal is read under a policy that states no U.
-  it("shows a filled U's refusal with the plan drawn, and with the plan empty once C is cleared, marking nothing", () => {
+  it("shows a filled U's refusal with every pin filled, and the pin empty once C is cleared, marking nothing", () => {
     screenPolicy = policyWithoutU();
     arriveAt("shape=U&wallA=0.8&wallB=7&wallC=0.05&height=1.5&direction=left");
-    expect(paintedBars()).toHaveLength(3);
+    expect(pinLetters()).toEqual(["A", "B", "C"]);
+    expect(isPinFilled("C")).toBe(true);
     expect(maybeAt("room-shape-refusal")).not.toBeNull();
     // A filled U is 1C on its shape, so frame 1C's note is correctly shown (criterion 11); its fields
     // are not judged, so nothing else of 1C is.
@@ -412,25 +448,26 @@ describe("1C never stands beside an empty plan", () => {
 
     type("wallC", "");
 
-    expect(paintedBars()).toHaveLength(0);
+    expect(isPinFilled("C")).toBe(false);
     expect(maybeAt("room-shape-refusal")).not.toBeNull();
     expect(oneCSurfacesOnScreen()).toEqual([]);
   });
 
   it("judges the same U field by field under the approved policy, and shows none of 1C once C is cleared", () => {
     arriveAt("shape=U&wallA=0.8&wallB=7&wallC=0.05&height=1.5&direction=left");
-    expect(paintedBars()).toHaveLength(3);
+    expect(pinLetters()).toEqual(["A", "B", "C"]);
     expect(maybeAt("room-shape-refusal")).toBeNull();
     expect(oneCSurfacesOnScreen()).toEqual([
       "a field reason",
       "aria-invalid",
-      "a red bar",
+      "a red pin",
       "the 1C note",
     ]);
+    expect(flaggedPinLetters()).toEqual(["A", "B", "C"]);
 
     type("wallC", "");
 
-    expect(paintedBars()).toHaveLength(0);
+    expect(isPinFilled("C")).toBe(false);
     expect(oneCSurfacesOnScreen()).toEqual([]);
   });
 });

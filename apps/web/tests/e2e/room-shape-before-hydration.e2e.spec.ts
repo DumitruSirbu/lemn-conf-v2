@@ -1,17 +1,26 @@
-// A shape card tapped on the server-rendered 1A, **before React has hydrated it**, is still the
-// customer's choice — *Continuă* enables once the page hydrates.
+// A shape card tapped on the server-rendered form, **before React has hydrated it**, is still the
+// customer's choice: once the page hydrates the shape stays chosen, the form asks for that shape's fields, and the
+// URL settles to it rather than to the default L the bare route is replaced with on mount.
 //
 // The card's radio is a controlled input. A tap that lands before hydration checks the DOM radio
 // natively; React then hydrates with no choice in state and records the radio's *already checked*
 // value as its baseline, so the tap is never reported as a change, and every further tap on that
 // radio is a no-op too. Measured under a load average of 25 (2026-09-30): the card drew as chosen,
-// *Continuă* stayed disabled for 30 s of repeated taps, and two unrelated specs failed the same way.
+// *Continuă* stayed disabled for 30 s of repeated taps, and two unrelated specs failed the same way. The race now
+// has a second party: the mount replaces the bare URL with the default room, and that must not undo the tap.
 //
 // The JavaScript is **held back deliberately** rather than raced, so the ordering is the stimulus and
 // this test does not depend on the machine being slow.
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const ROOM = "/ro/configurator/room";
+
+/** The fields each shape's form is drawn with: the way to tell that hydration kept the tapped shape's form. */
+const FIELDS_OF = {
+  linear: ["wallA", "height"],
+  L: ["wallA", "wallB", "height"],
+  U: ["wallA", "wallB", "wallC", "height"],
+} as const;
 
 const SCRIPT_REQUESTS = "**/_next/static/**/*.js";
 
@@ -39,7 +48,7 @@ async function holdScripts(page: Page): Promise<() => Promise<void>> {
 }
 
 for (const shape of ["linear", "L", "U"] as const) {
-  test(`a ${shape} card tapped before hydration still enables Continue`, async ({
+  test(`a ${shape} card tapped before hydration is still the chosen shape once the page hydrates`, async ({
     page,
   }) => {
     const releaseScripts = await holdScripts(page);
@@ -53,6 +62,14 @@ for (const shape of ["linear", "L", "U"] as const) {
     await expect.poll(() => isHydrated(page, `room-shape-${shape}`)).toBe(true);
 
     await expect(page.getByTestId(`room-shape-${shape}`)).toBeChecked();
-    await expect(page.getByTestId("room-continue")).toBeEnabled();
+    await expect(page).toHaveURL(new RegExp(`[?&]shape=${shape}(&|$)`));
+    await expect(page.getByTestId(`room-shape-${shape}`)).toBeChecked();
+    await expect(
+      page.locator("input[data-testid^='room-length-']"),
+    ).toHaveCount(FIELDS_OF[shape].length);
+    for (const field of FIELDS_OF[shape]) {
+      await expect(page.getByTestId(`room-length-${field}`)).toBeVisible();
+    }
+    await expect(page.getByTestId("room-continue")).toBeVisible();
   });
 }

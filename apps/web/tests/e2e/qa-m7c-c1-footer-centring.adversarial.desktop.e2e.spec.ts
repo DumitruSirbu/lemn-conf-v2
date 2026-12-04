@@ -1,7 +1,12 @@
 // M7C wave C1 slice S1 adversarial QA (docs/WORKFLOW.md step 3), FB-009 (docs/decisions/0171, M7C C1 S1):
-// at 1280, 1440 and 1920 px wide, in 1A, 1B, 1C and 1F, each footer control's vertical centre is within
+// at 1280, 1440 and 1920 px wide, in 1B, 1C, 1D and 1F, each footer control's vertical centre is within
 // 1 px of the footer's (the test's own tolerance). *Must not:* any phone footer rule changes; a control
 // moves horizontally.
+//
+// Restated for frame C1 (owner ruling 2026-12-03): the form's footer is the status line and *Continuă* (there is no
+// shape screen, so no 1A footer, and no Step 1 *Înapoi*). On the desktop the line stands left and the button right in
+// the 88 px band; on the phone the line sits above a full-width button, so the phone's top inset depends on the line
+// and only the button's side and bottom insets are fixed there.
 //
 // **Computed layout, not the declaration.** `tests/room/step-one-desktop-footer-centring.test.ts`
 // pins `align-items: center` in two rule bodies and stays green under a later rule that overrides it
@@ -27,11 +32,11 @@ const DESKTOP_VIEWPORTS: readonly Viewport[] = [
 const PHONE: Viewport = { width: 390, height: 844 };
 
 const CENTRE_TOLERANCE_PX = 1;
-/** D1A `:92`, D1B `:190`: the desktop footer band, border included (`box-sizing: border-box`). */
+/** Frame C1's desktop footer band, border included (`box-sizing: border-box`). */
 const DESKTOP_FOOTER_HEIGHT_PX = 88;
-/** D1A `:92`: the footer's horizontal padding at desktop width. */
+/** The footer's horizontal padding at desktop width. */
 const DESKTOP_FOOTER_INSET_PX = 40;
-/** `.cta` and `.back`: the control height both frames draw. */
+/** `.cta` and `.back`: the button height both frames draw. */
 const CONTROL_HEIGHT_PX = 52;
 /** The phone footers' `padding: 14px 18px 20px` under a 1 px top border. */
 const PHONE_FOOTER_TOP_INSET_PX = 15;
@@ -69,12 +74,9 @@ interface FooterWitness {
   readonly controlTestIds: readonly string[];
 }
 
-const ONE_A: FooterWitness = {
-  screen: "1A",
-  anchorTestId: "room-continue",
-  controlTestIds: ["room-continue"],
-};
-const FORM_CONTROLS = ["room-back", "room-continue"];
+const STATUS_LINE = "room-status-line";
+/** The form's footer: what is still to fill in, or the room in one line, and *Continuă*. */
+const FORM_CONTROLS = [STATUS_LINE, "room-continue"];
 const ONE_F: FooterWitness = {
   screen: "1F",
   anchorTestId: "room-compose-back",
@@ -103,7 +105,9 @@ for (const viewport of DESKTOP_VIEWPORTS) {
         expect(centreOffset(footer, control), detail).toBeLessThanOrEqual(
           CENTRE_TOLERANCE_PX,
         );
-        expect(control.bottom - control.top, detail).toBe(CONTROL_HEIGHT_PX);
+        if (!isLine(control)) {
+          expect(control.bottom - control.top, detail).toBe(CONTROL_HEIGHT_PX);
+        }
         expect(control.left, detail).toBeGreaterThanOrEqual(
           footer.left + DESKTOP_FOOTER_INSET_PX,
         );
@@ -129,18 +133,37 @@ test("at 390 x 844 no Step 1 footer centres on the cross axis: each control keep
   for (const [screen, footer] of measured) {
     const detail = `${screen}: ${JSON.stringify(footer)}`;
     expect(footer.alignItems, detail).toBe("normal");
-    for (const control of footer.controls) {
-      expect(control.top - footer.top, detail).toBe(PHONE_FOOTER_TOP_INSET_PX);
-      expect(footer.bottom - control.bottom, detail).toBe(
+    // An empty status line (1C, where the room's own reasons say what is wrong) is not drawn on the phone.
+    const shown = footer.controls.filter(
+      (control) => control.right > control.left,
+    );
+    const buttons = shown.filter((control) => !isLine(control));
+    for (const button of buttons) {
+      expect(footer.bottom - button.bottom, detail).toBe(
         PHONE_FOOTER_BOTTOM_INSET_PX,
       );
+      // The form's footer pads 10 px above its line or button (frame C1) and 1F's pads 14: only 1F's top inset is
+      // the phone's old one, and 1F is the footer with no status line among its children.
+      if (!footer.controls.some(isLine)) {
+        expect(button.top - footer.top, detail).toBe(PHONE_FOOTER_TOP_INSET_PX);
+      }
     }
-    expect(footer.controls[0]?.left, detail).toBe(PHONE_FOOTER_SIDE_INSET_PX);
-    expect(footer.controls.at(-1)?.right, detail).toBe(
+    expect(shown[0]?.left, detail).toBe(PHONE_FOOTER_SIDE_INSET_PX);
+    expect(shown.at(-1)?.right, detail).toBe(
       PHONE.width - PHONE_FOOTER_SIDE_INSET_PX,
     );
+    const line = shown.find(isLine);
+    const lastButton = buttons.at(-1);
+    if (line !== undefined && lastButton !== undefined) {
+      // The phone's line sits above the full-width button, not beside it.
+      expect(line.bottom, detail).toBeLessThanOrEqual(lastButton.top);
+    }
   }
 });
+
+function isLine(control: ControlBox): boolean {
+  return control.testId === STATUS_LINE;
+}
 
 function centreOffset(footer: FooterGeometry, control: ControlBox): number {
   const footerCentre = (footer.top + footer.bottom) / 2;
@@ -157,7 +180,7 @@ function printGeometry(
   );
 }
 
-/** 1A, 1B, 1C, 1D, 1F and 1F's failed hand-off, each footer read while its screen is up. */
+/** 1B, 1C, 1D, 1F and 1F's failed hand-off, each footer read while its screen is up. */
 async function walkStepOneFooters(
   page: Page,
 ): Promise<ReadonlyMap<string, FooterGeometry>> {
@@ -168,18 +191,12 @@ async function walkStepOneFooters(
     { screen: "1D", query: ONE_D_QUERY },
   ];
 
-  await openRoom(page, "1A", "");
-  measured.set("1A", await readFooter(page, ONE_A));
-  await page.getByTestId("room-shape-card-L").click();
-  await expect(page.getByTestId("room-continue")).toBeEnabled();
-  measured.set("1A with a shape chosen", await readFooter(page, ONE_A));
-
   const releaseWrites = await holdDesignWrites(page);
   for (const { screen, query } of formScreens) {
     await openRoom(page, screen, query);
     const witness = {
       screen,
-      anchorTestId: "room-back",
+      anchorTestId: "room-continue",
       controlTestIds: FORM_CONTROLS,
     };
     measured.set(screen, await readFooter(page, witness));

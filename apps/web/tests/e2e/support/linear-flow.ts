@@ -6,6 +6,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { ro } from "../../support/romanian-content.e2e";
 import { issueShareLink, openSharedDesign } from "./seeded-design";
 import { expectEditorTopBarShown } from "./editor-top-bar";
+import { openStepOne } from "./open-step-one";
 
 const ROOM = "/ro/configurator/room";
 
@@ -69,7 +70,7 @@ async function expectCameraPresetButtons(
 }
 
 /**
- * *Liniară* → 1B → 1D → 1F → the editor at `/d/{id}`, with a reload proved at both the room query
+ * The default room, *Liniară* chosen on the same screen → 1B → 1D → 1F → the editor at `/d/{id}`, with a reload proved at both the room query
  * and the editor's own URL, and the share view checked for the same straight kitchen (criterion
  * A16). `mintedIds` is the caller's own array — the caller's `afterAll` deletes it (ADR 0006), so
  * this function mints a row but never owns its cleanup.
@@ -78,11 +79,9 @@ export async function runLinearFlow(
   page: Page,
   mintedIds: string[],
 ): Promise<void> {
-  await page.goto(ROOM);
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
+  await openStepOne(page, ROOM);
 
   await page.getByTestId("room-shape-card-linear").click();
-  await page.getByTestId("room-continue").click();
   await expect(page).toHaveURL(EMPTY_LINEAR_ROOM);
   await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1B");
 

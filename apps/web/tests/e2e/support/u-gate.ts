@@ -32,6 +32,7 @@ import {
   type SceneBodyBounds,
 } from "./mirror-flow";
 import { storedRevision, waitForFirstSave } from "./panel";
+import { openStepOne } from "./open-step-one";
 import { expectWriteAccessApplied } from "./seeded-design";
 import {
   continueButton,
@@ -169,13 +170,11 @@ export async function eraseFromField(
   }
 }
 
-/** 1A -> the U card -> *Continuă* -> 1B, with no shape refusal drawn on the way. */
+/** The default room -> the U's card on the same screen -> 1B for a U, with no shape refusal drawn on the way. */
 export async function chooseU(page: Page): Promise<void> {
-  await page.goto(ROOM);
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
+  await openStepOne(page, ROOM);
   await press(page, page.getByTestId("room-shape-card-U"));
   await expect(page.getByTestId("room-shape-refusal")).toHaveCount(0);
-  await press(page, continueButton(page));
   // No `direction` key: a U has one hand and the URL it writes names none (ADR 0132 decision 8).
   await expect(page).toHaveURL(`${ROOM}?shape=U`);
   await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1B");
@@ -241,7 +240,7 @@ export async function expectEditorReady(
   await waitForSettleAfter(page, 0);
 }
 
-/** 1A -> 1D -> 1F -> the editor for `room`; returns the minted design's id. The caller's fixture deletes the row
+/** The room's one screen -> 1D -> 1F -> the editor for `room`; returns the minted design's id. The caller's fixture deletes the row
  *  (ADR 0006). */
 export async function composeUThroughStepOne(
   page: Page,

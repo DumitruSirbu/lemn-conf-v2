@@ -20,10 +20,10 @@ import {
   idInEditorUrl,
   lengthField,
   roomPath,
-  roomScreen,
   type LengthField,
 } from "./step-one-by-touch";
 import { expectEditorTopBarShown } from "./editor-top-bar";
+import { openStepOne } from "./open-step-one";
 
 export const REVIEW_BOTTOM = "review-bottom";
 export const REVIEW_CTA = "review-cta";
@@ -351,10 +351,7 @@ export interface EditorVisit {
 /** The editor reached the way a customer reaches it, from Step 1, so the back guard is armed for the visit. The
  *  caller's fixture deletes the row the hand-over mints. */
 export async function openEditorFromStepOne(page: Page): Promise<EditorVisit> {
-  await page.goto(roomPath("ro"));
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
-  await press(page, page.getByTestId("room-shape-card-L"));
-  await press(page, continueButton(page));
+  await openStepOne(page, roomPath("ro"));
   await typeLength(page, "wallA", "3560");
   await typeLength(page, "wallB", "4250");
   await typeLength(page, "height", "2700");
