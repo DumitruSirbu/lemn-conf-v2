@@ -1,9 +1,10 @@
 // The census driver, run by `run.sh` under vitest. SLICE = L-left | L-right | linear | U<fromA>-<toA>;
-// DEPTH = 600 | 700; CENSUS_MODE = census (default) | digest | verdicts.
+// DEPTH = 600 | 700; CENSUS_MODE = census (default) | digest | verdicts | moves.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "vitest";
 import { runSlice } from "./census-lib.mjs";
+import { runMovesSlice } from "./moves-census.mjs";
 import { digestSlice } from "./digest.mjs";
 import { roomsOfSlice } from "./grid.mjs";
 import { outputDirectory } from "./paths.mjs";
@@ -26,9 +27,20 @@ it(`${mode} ${slice} @ ${String(depthMm)}`, async () => {
     );
     return;
   }
+  if (mode === "moves") {
+    const moves = await runMovesSlice(rooms, depthMm, {
+      checkEvery: checkEveryFromEnvironment(),
+    });
+    moves.seconds = (Date.now() - started) / 1000;
+    writeFileSync(
+      join(outDirectory, `${slice}-${String(depthMm)}.moves.json`),
+      JSON.stringify(moves, null, 1),
+    );
+    return;
+  }
   if (mode !== "census" && mode !== "verdicts")
     throw new Error(
-      `m15-census: unknown CENSUS_MODE "${mode}"; expected census, digest or verdicts`,
+      `m15-census: unknown CENSUS_MODE "${mode}"; expected census, digest, verdicts or moves`,
     );
   if (mode === "verdicts") {
     openVerdictSink(
@@ -45,3 +57,21 @@ it(`${mode} ${slice} @ ${String(depthMm)}`, async () => {
     JSON.stringify(acc, null, 1),
   );
 });
+
+const DEFAULT_CHECK_EVERY = 20;
+
+/**
+ * How often `CENSUS_MODE=moves` samples an accepted move. A value that is not a positive whole number would sample
+ * nothing, or everything, without saying so, so it stops the run.
+ * @returns {number}
+ */
+function checkEveryFromEnvironment() {
+  const text = process.env["MOVES_CHECK_EVERY"] ?? String(DEFAULT_CHECK_EVERY);
+  const every = Number(text);
+  if (!Number.isInteger(every) || every < 1) {
+    throw new Error(
+      `m15-census: MOVES_CHECK_EVERY must be a positive whole number, got "${text}"`,
+    );
+  }
+  return every;
+}

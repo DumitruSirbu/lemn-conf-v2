@@ -103,6 +103,20 @@ function savedDesignOf(view, result) {
 }
 
 /**
+ * How many refusal-severity validator issues a command's result carries that its start did not, on the design the
+ * editor would save.
+ * @param {DesignView} view
+ * @param {import("../../src/commands/command-result.js").CommandSuccess} result
+ * @returns {number}
+ */
+export function newFatalIssueCount(view, result) {
+  const atStart = fatalIssuesIn(view);
+  return fatalIssueKeys(view, savedDesignOf(view, result)).filter(
+    (issue) => !atStart.has(issue),
+  ).length;
+}
+
+/**
  * The placements a growth moved or resized, by their result widths and centres.
  * @param {readonly PlacementRecord[]} before
  * @param {readonly PlacementRecord[]} after
@@ -208,7 +222,6 @@ export function verdictOf(input) {
 function acceptedParts(input, result) {
   const { view, record, pairsBefore } = input;
   const after = derivePlacementRecords(result.design, view.catalog);
-  const fatalAtStart = fatalIssuesIn(view);
   return {
     verdict: "accepted",
     fundedKey: fundingKeyOf(result),
@@ -220,9 +233,7 @@ function acceptedParts(input, result) {
     pairsAdded: [...overlappingFramePairs(after)].filter(
       (pair) => !pairsBefore.has(pair),
     ).length,
-    fatalAdded: fatalIssueKeys(view, savedDesignOf(view, result)).filter(
-      (issue) => !fatalAtStart.has(issue),
-    ).length,
+    fatalAdded: newFatalIssueCount(view, result),
     designSha: shortSha(JSON.stringify(result.design)),
   };
 }

@@ -121,6 +121,23 @@ examples of each, the G-Q5 count (accepted +50 growths adding a pair) for the ba
 and **exits 1 if any of the four partitions the plan requires to be empty is not**. Comparing a run with itself
 exits 1 when that run holds colliding growths, because they are "still accepted": the U grid does at the base.
 
+## Moves over the whole grid (plan §9, "Move")
+
+`run-all.sh moves` hands every placement-direction the census classes as _occupied and aligned_ or _empty column_
+(`spans.mjs`) to the real `moveColumn`, with the room's recorded column map, and tallies accepted moves and refusals by
+code, per class. Only `MOVE_HOOD_OVERLAPS` and `NON_INTEGER_MILLIMETRES` may refuse one (`move-allow-list.mjs`).
+Every `MOVES_CHECK_EVERY`th accepted move of a slice (a positive whole number, default 20; anything else stops the run)
+is sampled: its result must hold no frame-overlap pair the start did not hold, and no refusal-severity
+`validateDesignForCatalog` issue the start did not carry, on the design after `reconcileSuccessfulCommandResult` (as the
+verdict sweep does).
+
+Each slice writes `<slice>-<depth>.moves.json`; `aggregate-moves.mjs` prints the table, up to ten examples per refusal
+code (room, depth, placement, direction), and **exits 1** when a code outside the allow-list appears, when a sampled
+move shows a new overlap or validator issue, or when moves were accepted but none was sampled. `run-all.sh moves`
+returns that exit code. The total leaves out L-right, which mirrors L-left room for room. **This mode imports
+`moveColumn`, which exists only from the commit that added it, so unlike every other mode it cannot run against older
+trees** (such as the baseline digest's commit).
+
 ## The §13 additions
 
 **1. Per _Extinde_ offer.** For each accepted offer, the gap column `setWidth` would spend (the widest empty column

@@ -13,9 +13,12 @@ import {
 import type { Design, DesignPlacement } from "../design.js";
 import type { BodyCatalog, PlacementRecord } from "../void-engine.js";
 import type { RejectionDetail } from "./rejection.js";
+import { resolveColumnExtent } from "./resolve-column-width.js";
 import type {
   ColumnContext,
   ColumnMember,
+  ColumnPlan,
+  ColumnPlanInput,
   ColumnUnit,
   Resolved,
 } from "./width-resize-model.js";
@@ -204,4 +207,52 @@ export function findPlacement(
   placementId: string,
 ): DesignPlacement | undefined {
   return design.placements.find((placement) => placement.id === placementId);
+}
+
+/** The part of a resize that does not depend on the width asked for: the selected body's column, its
+ *  members and the extent they occupy. `setWidth` and the *Extinde* query both read the column here, so
+ *  an *Extinde* target is computed from the column's extent and never from the selected member's width
+ *  (backlog 322). */
+export function resolveColumnPlan(
+  input: ColumnPlanInput,
+  records: readonly PlacementRecord[],
+  record: PlacementRecord,
+): Resolved<ColumnPlan> {
+  const selected = resolveResizableBody(input.catalog, record);
+  if (!selected.ok) return selected;
+  const label = selected.value.label;
+
+  const column = input.columns.get(record.col);
+  if (!column) {
+    return {
+      ok: false,
+      detail: { code: "COLUMN_MISMATCH", params: { label } },
+    };
+  }
+
+  const member = toColumnMember(input.design, record, selected.value);
+  if (!member) {
+    return {
+      ok: false,
+      detail: { code: "COLUMN_MISMATCH", params: { label } },
+    };
+  }
+
+  const split = splitColumnMembers(
+    { design: input.design, catalog: input.catalog, records, label },
+    member,
+  );
+  if (!split.ok) return split;
+  const { members, hoods } = split.value;
+
+  return {
+    ok: true,
+    value: {
+      label,
+      column,
+      members,
+      hoods,
+      extent: resolveColumnExtent(members),
+    },
+  };
 }

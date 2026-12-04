@@ -530,9 +530,10 @@ Two definitions, used in every criterion below:
     `resolveBuildableSizes`) [src]. That the sizes are the 50 mm ladder points is [inf]: falsified if
     `resolveBuildableSizes` returns 730 for a ladder row. W2 pins the real value. The owner ruled this grid behaviour (Q8,
     *"Largest step that fits"*), so no exact fill is built;
-  - **from an absorbed off-grid width** (R14, W2b): a 730 mm body beside a 100 mm gap → 800 ("+70"), if `setWidth`
-    accepts 800 from 730. Beside a 40 mm gap → no offer, since no grid width lies in (730, 770]. Both pinned by W2's
-    test against the real gate [inf until pinned];
+  - **from an absorbed off-grid width** (R14, W2b): a 730 mm body beside a 100 mm gap → 800 ("+70"). Beside a 40 mm gap
+    → **750 (+20)**, the widest ladder width in (730, 770] (corrected 2026-12-04 by W2's pinned test; the earlier "no
+    offer" missed 750). Beside 10 mm → no offer: the no-offer boundary is a gap under 20 mm. Pinned against the real gate
+    in `position-actions.extend.test.ts`
   - gap 0 → no offer;
   - current = ceiling → no offer;
   - a gap smaller than the first accepted step (e.g. 30 mm at 600) → no offer. Never a fractional centre.
@@ -540,6 +541,10 @@ Two definitions, used in every criterion below:
   second mutation exists.
 - **AC-E4 (column scope).** Every width member of the column takes the target width, and a hood keeps its width and
   re-centres (ADR 0035 d6). The preview shows each of them.
+  - **Ruled 2026-12-04 (coordinator, W2 QA):** a selected **hood** is offered no *Extinde*. ADR 0035 d6 (amended
+    2026-08-28) takes the hood out of its column's width membership, and `setWidth` gives a selected hood a full column
+    resize, so an offer from the hood would widen it (QA measured 600 → 800). Selected from the base under it, the same
+    column extends and the hood keeps its width and re-centres.
 - **AC-E5 (side).** With gaps on both sides, each offer spends its own gap and never the other.
   - *Must not:* with `fundFrom` absent, any change in behaviour. All existing `setWidth`, width-chip and stepper tests
     stay green with no edit, and the right-then-left order holds.
@@ -794,6 +799,17 @@ The fall-through rests on AC-C2's hand-built redirect and QA's random-fixture an
 
 **Outside the guard's claim.** The + of the narrow member of a mixed-width column is below the extent, so a "shrink" by
 §9's definition; it can still widen that member into a neighbour. No reachable state shows it. Backlog 322.
+
+### W2 results (coordinator run, 2026-12-05, W2's tree)
+
+**AC-M14, whole grid (the R1.6 evidence split closes here).** The committed harness's `moves` mode ran the real
+`moveColumn` on every placement-direction the census classes *occupied and aligned* (7 871 294) or *empty column*
+(131 430): **all 8 002 724 accepted, no refusal of any code**. A sample of every 20th accepted move (400 128) shows no
+new frame-overlap pair and no new refusal-severity validator issue (AC-M8, AC-M15).
+
+**AC-P3.** The generation digest at W2's tree equals the baseline on all 18 slices, so `baseline-digest.json` is also
+the baseline AC-G5 compares W2b against; no recompute is needed. The W1b verdict compare is unchanged at W2
+(1 066 190 colliding growths refused, 0 non-colliding changed).
 
 ## 12. Owner questions: answered 2026-12-04
 

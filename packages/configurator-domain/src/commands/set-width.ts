@@ -32,12 +32,17 @@ import {
   type BodyResizedEffect,
   type CommandTarget,
 } from "./command-result.js";
-import { fundingScan, refuseNoSideFunds } from "./plan-width-funding.js";
+import {
+  fundingScan,
+  isGrowthOf,
+  refuseNoSideFunds,
+} from "./plan-width-funding.js";
 import { moveHood, rebuild } from "./rebuild-resized-bodies.js";
 import type { EmptySpaceSide, RejectionDetail } from "./rejection.js";
 import {
   describeRecordLabel,
   isHood,
+  resolveColumnPlan,
   resolveResizableBody,
   splitColumnMembers,
   toColumnMember,
@@ -46,7 +51,6 @@ import {
   intersectColumnRanges,
   intersectColumnWidths,
   refuseIllegalWidth,
-  resolveColumnExtent,
 } from "./resolve-column-width.js";
 import {
   bodiesUnderOpenings,
@@ -218,38 +222,16 @@ function planColumnResize(
   records: readonly PlacementRecord[],
   record: PlacementRecord,
 ): Resolved<ColumnPlan> {
-  const selected = resolveResizableBody(input.catalog, record);
-  if (!selected.ok) return selected;
-  const label = selected.value.label;
-
-  const column = input.columns.get(record.col);
-  if (!column) {
-    return {
-      ok: false,
-      detail: { code: "COLUMN_MISMATCH", params: { label } },
-    };
-  }
-
-  const member = toColumnMember(input.design, record, selected.value);
-  if (!member) {
-    return {
-      ok: false,
-      detail: { code: "COLUMN_MISMATCH", params: { label } },
-    };
-  }
-
-  const split = splitColumnMembers(
-    { design: input.design, catalog: input.catalog, records, label },
-    member,
+  const plan = resolveColumnPlan(input, records, record);
+  if (!plan.ok) return plan;
+  const illegal = refuseIllegalWidth(
+    input,
+    plan.value.label,
+    plan.value,
+    plan.value.extent,
   );
-  if (!split.ok) return split;
-  const { members, hoods } = split.value;
-
-  const extent = resolveColumnExtent(members);
-  const illegal = refuseIllegalWidth(input, label, split.value, extent);
   if (illegal) return { ok: false, detail: illegal };
-
-  return { ok: true, value: { label, column, members, hoods, extent } };
+  return plan;
 }
 
 /** ADR 0031 rule 2, including the phantom test: each side is carried all the way through the rebuild,
@@ -268,7 +250,7 @@ function fundColumnResize(
   // This column's own hoods overhang by design and only they are exempt (ADR 0035 decision 6).
   const exemptHoodIds = new Set(plan.hoods.map((hood) => hood.record.id));
   const covered = bodiesUnderOpenings(records, input.columns, exemptHoodIds);
-  const isGrowth = input.widthMm > plan.extent.widthMm;
+  const isGrowth = isGrowthOf(input, plan);
   const refusedSides: EmptySpaceSide[] = [];
   for (const { side, space } of fundingScan(input, records, plan)) {
     if (!space.ok) {

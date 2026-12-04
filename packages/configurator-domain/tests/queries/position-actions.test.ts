@@ -162,7 +162,7 @@ describe("what the row has nothing to say about", () => {
     expect(actionsOf(world, "no-such-placement")).toBeUndefined();
   });
 
-  it("publishes the move half only, leaving *Extinde* to the width half that is not built yet", () => {
+  it("without a probe, publishes the move half only: *Extinde* needs the probe a resize is judged with", () => {
     if (!world) throw new Error("no sample kitchen");
     const first = world.records[0];
     if (!first) throw new Error("no record");

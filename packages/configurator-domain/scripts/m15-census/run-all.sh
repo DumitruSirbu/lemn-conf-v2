@@ -3,6 +3,8 @@
 #   run-all.sh census                  the census; prints the aggregate tables
 #   run-all.sh verdicts                the census, plus a per-attempt verdict file per slice (verdicts-<slice>-<depth>.jsonl,
 #                                      not committed); compare two of them with compare-verdicts.mjs
+#   run-all.sh moves                   every ordinary placement-direction through `moveColumn`; exits 1 if any refusal
+#                                      code outside the allow-list appears (MOVES_CHECK_EVERY, default 20, sets the sample checked for new overlaps)
 #   run-all.sh digest                  the digests; writes $M15_CENSUS_OUT/baseline-digest.json (the summary to commit)
 #                                      and $M15_CENSUS_OUT/per-room-digest.json (not committed)
 #   run-all.sh compare <digest-file>   the digests; compares them with <digest-file>, exit 1 naming the differing slices
@@ -15,9 +17,9 @@ BASELINE="${2:-}"
 export M15_CENSUS_OUT HERE
 SLICES=(L-left L-right linear U2700-3200 U3300-3800 U3900-4400 U4500-5000 U5100-5600 U5700-6000)
 case "$MODE" in
-  census|verdicts) RUN_MODE="$MODE" ;;
+  census|verdicts|moves) RUN_MODE="$MODE" ;;
   digest|compare) RUN_MODE="digest" ;;
-  *) echo "run-all.sh: unknown mode \"$MODE\"; expected census, verdicts, digest or compare" >&2; exit 2 ;;
+  *) echo "run-all.sh: unknown mode \"$MODE\"; expected census, verdicts, moves, digest or compare" >&2; exit 2 ;;
 esac
 if [ "$MODE" = "compare" ] && [ -z "$BASELINE" ]; then echo "usage: run-all.sh compare <digest-file>" >&2; exit 2; fi
 mkdir -p "$M15_CENSUS_OUT"
@@ -29,6 +31,7 @@ done | xargs -P "${JOBS:-6}" -L 1 bash -c '"$HERE/run.sh" "$0" "$1" "$RUN_MODE" 
 
 case "$MODE" in
   census|verdicts) node "$HERE/aggregate.mjs" "$M15_CENSUS_OUT" ;;
+  moves) node "$HERE/aggregate-moves.mjs" "$M15_CENSUS_OUT" ;;
   digest) node "$HERE/digest-tool.mjs" merge "$M15_CENSUS_OUT" "$M15_CENSUS_OUT/baseline-digest.json" ;;
   compare) node "$HERE/digest-tool.mjs" compare "$M15_CENSUS_OUT" "$BASELINE" ;;
 esac
