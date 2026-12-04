@@ -1,4 +1,4 @@
-// Aggregates <outDir>/<slice>-<depth>.json into the M15 W0 tables. Usage: node aggregate.mjs <outDir>
+// Aggregates <outDir>/<slice>-<depth>.json into the M15 census tables. Usage: node aggregate.mjs <outDir>
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv } from "node:process";

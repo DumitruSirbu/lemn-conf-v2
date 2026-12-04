@@ -93,8 +93,9 @@ interface CurrentWidthParams extends LabelParams {
 /** Why one side of ADR 0031's scan could not fund the resize; each is a distinct fact so the customer
  *  knows whether to delete something, and on which side. */
 export type EmptySpaceRefusal =
-  /** No empty column is edge-adjacent on that side: a body stands there, the wall ends, or a shrink's
-   *  only abutting column could not record the strip (`recordsTheStripAShrinkHandsOver`). Space at
+  /** No empty column is edge-adjacent on that side: a body stands there, the wall ends, a shrink's
+   *  only abutting column could not record the strip (`recordsTheStripAShrinkHandsOver`), or a growth
+   *  into it would put one cabinet into another (`createsAFrameOverlap`, ADR 0192). Space at
    *  another level is not space this run can spend (ADR 0031 rule 2). */
   | "absent"
   /** There is an empty column, and it is narrower than the growth being asked for. */

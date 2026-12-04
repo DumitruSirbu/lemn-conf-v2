@@ -18,7 +18,8 @@ import {
   tally,
   worldAlongMm,
 } from "./spans.mjs";
-import { measureWidthGrowth, overlappingFramePairs } from "./width-growth.mjs";
+import { overlappingFramePairs } from "./frame-overlap.mjs";
+import { measureWidthGrowth, recordExtindeTargets } from "./width-growth.mjs";
 
 /** @typedef {import("../../src/design.js").Design} Design */
 /** @typedef {import("../../src/void-engine.js").PlacementRecord} PlacementRecord */
@@ -77,14 +78,16 @@ export function censusRoom(view, acc, context) {
     acc.placements += 1;
     tally(acc.placementsByWall, record.wall);
     tallyMoves(record, self, wallSpans, acc, context);
-    tallyExtinde(view, record, self, wallSpans, acc, context);
-    measureWidthGrowth(
+    const extinde = extindeFor(view, record, self, wallSpans);
+    tallyExtinde(extinde, record, acc, context);
+    recordExtindeTargets(
       view,
       record,
+      extinde.candidates,
       pairsBefore,
-      acc,
-      `${context.roomKey} @${String(context.depthMm)}`,
+      context,
     );
+    measureWidthGrowth(view, record, pairsBefore, acc, context);
   }
   return spans;
 }
@@ -193,15 +196,12 @@ function tallyMoves(record, self, wallSpans, acc, context) {
 
 /**
  * Item 3: *Extinde*, as ADR 0191 d5 gates it.
- * @param {DesignView} view
+ * @param {ReturnType<typeof extindeFor>} extinde
  * @param {PlacementRecord} record
- * @param {Span} self
- * @param {readonly Span[]} wallSpans
  * @param {CensusAccumulator} acc
  * @param {RoomContext} context
  */
-function tallyExtinde(view, record, self, wallSpans, acc, context) {
-  const extinde = extindeFor(view, record, self, wallSpans);
+function tallyExtinde(extinde, record, acc, context) {
   tally(acc.extindeGate, extinde.gated);
   tally(acc.extindeGateByKind, `${record.kind} | ${extinde.gated}`);
   tally(acc.extindeGateByBuildId, `${record.buildId} | ${extinde.gated}`);

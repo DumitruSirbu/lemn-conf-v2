@@ -50,6 +50,7 @@ import {
 } from "./resolve-column-width.js";
 import {
   bodiesUnderOpenings,
+  createsAFrameOverlap,
   opensAnOpeningOverABody,
   refuseColumnDrift,
   type OverlapSet,
@@ -267,6 +268,7 @@ function fundColumnResize(
   // This column's own hoods overhang by design and only they are exempt (ADR 0035 decision 6).
   const exemptHoodIds = new Set(plan.hoods.map((hood) => hood.record.id));
   const covered = bodiesUnderOpenings(records, input.columns, exemptHoodIds);
+  const isGrowth = input.widthMm > plan.extent.widthMm;
   const refusedSides: EmptySpaceSide[] = [];
   for (const { side, space } of fundingScan(input, records, plan)) {
     if (!space.ok) {
@@ -286,14 +288,24 @@ function fundColumnResize(
     }
 
     const attempt = applyColumnResize(
-      { input, records, record, covered, exemptHoodIds },
+      {
+        input,
+        records,
+        record,
+        covered,
+        exemptHoodIds,
+        isGrowth,
+      },
       move.value,
     );
     if (attempt.outcome === "ok") return attempt.result;
     if (attempt.outcome === "refused") {
       return refuse(input.design, attempt.detail);
     }
-    refusedSides.push({ side, reason: "opens_a_gap" });
+    refusedSides.push({
+      side,
+      reason: attempt.outcome === "opens_a_gap" ? "opens_a_gap" : "absent",
+    });
   }
   return refuse(input.design, refuseNoSideFunds(input, plan, refusedSides));
 }
@@ -307,13 +319,17 @@ interface AttemptContext {
   /** This column's own hoods, exempt from the phantom-opening comparison (ADR 0035 decision 6); carried
    *  so the before and after sets exempt the same bodies. */
   readonly exemptHoodIds: ReadonlySet<string>;
+  /** A width above the column's current extent; only a growth is checked for colliding frames. */
+  readonly isGrowth: boolean;
 }
 
-/** One side's move carried through the rebuild. `opens_a_gap` sends the scan to the other side;
- *  `refused` is a fact the other side would answer identically. */
+/** One side's move carried through the rebuild. `opens_a_gap` and `collides` send the scan to the other side
+ *  (the second is reported as `absent`, ADR 0192 decision 2); `refused` is a fact the other side would answer
+ *  identically. */
 type ColumnResizeAttempt =
   | { readonly outcome: "ok"; readonly result: SetWidthResult }
   | { readonly outcome: "opens_a_gap" }
+  | { readonly outcome: "collides" }
   | { readonly outcome: "refused"; readonly detail: RejectionDetail };
 
 /** Rebuild every member of the column, write them into the design, then update the two column keys the
@@ -360,6 +376,10 @@ function applyColumnResize(
     )
   ) {
     return { outcome: "opens_a_gap" };
+  }
+  // ADR 0192: the last check, so a side that failed for another reason keeps that reason. Growths only.
+  if (attempt.isGrowth && createsAFrameOverlap(records, moved)) {
+    return { outcome: "collides" };
   }
 
   return {

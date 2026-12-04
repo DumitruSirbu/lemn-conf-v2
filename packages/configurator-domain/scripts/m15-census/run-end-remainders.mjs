@@ -1,4 +1,4 @@
-// M15 plan §13, addition 3: the bare run-end remainders `0 < r < 200`, by cause. W2b's baseline for AC-G1.
+// M15 plan §13, addition 3: the bare run-end remainders `0 < r < 200`, by cause: the baseline plan §9's AC-G1 is measured against.
 //
 // The remainder is read from the generation log's plan, which `generateKitchen` stores after its last plan step
 // (`planComposition`, `generate-kitchen.ts`: composer, then `withTheFreeEndsFilled`). A remainder the fill took is

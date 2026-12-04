@@ -26,6 +26,28 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 322. The stepper's +50 on the narrow member of a mixed-width column can widen it into a neighbour — RECORDED 2026-12-04 (M15 W1b QA, F1)
+
+**What.** The customer presses + on the narrow member of a column whose members differ in width (a 300 base under a
+500 wall cabinet). The request is still below the column's extent, so `setWidth` treats it as a shrink (`set-width.ts`,
+`isGrowth`) and ADR 0192's collision guard is not asked. In a column whose members differ in width, the request still sets every member to the
+new width, so a narrow member is widened and can run into the neighbouring body.
+
+**Reproduction (hand-built).** `C0` a 300 base at 0–300; `C1` a 300 base at 350–650 sharing a key with `C2`, a 500 wall
+cabinet at 250–750. `setWidth(C1-base, 350)` is accepted; `C1` then spans 250–600 and overlaps `C0`. Pinned as `it.fails`
+in `packages/configurator-domain/tests/commands/qa-m15-w1b-hand-built-edges.test.ts` (last describe), beside a passing
+test that the resize is accepted.
+
+**Reach.** Not reached by any generated room or editor session measured: 0 mixed-width columns in about 1 990 session
+states (QA), and the W0 census found 0 columns whose members do not share one extent. 11 of 1 873 accepted shrinks on
+random hand-built fixtures added a pair, all by this mechanism. Whether the save validator flags a stored design of
+this shape is unmeasured (the fixture has no frozen extents).
+
+**Trigger to act.** A reachable mixed-width column, or a stored design hitting it. Also W2: if *Extinde* computes its target from the
+selected member's width rather than the column extent, it is a second way into the same unguarded path, so W2 uses the
+extent or names this entry. The likely fix is to judge the guard on any member that grows, not on the column extent;
+that redefines "growth" in M15 §9 and ADR 0192 d3, and needs a recorded decision.
+
 ## 321. A selected cabinet moves left / right and extends into the gap beside it — OWNER REQUEST 2026-12-04, NEXT
 
 **Observed / asked.** The owner, 2026-12-04: on selecting a cabinet, add two actions — move it left / right, and

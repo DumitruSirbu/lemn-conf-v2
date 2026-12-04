@@ -1,6 +1,9 @@
 // Where the width comes from: the empty column on either side that funds the move, or — on a shrink
 // with no empty column anywhere — the strip the run vacates (ADR 0031 rules 2, 3 and 6; ADR 0035
 // decision 7).
+// A growth's side is judged here only on what the funding column records. Whether spending it puts one
+// cabinet into another is asked later, of the rebuilt result, by `applyColumnResize` (ADR 0192); this file
+// does not widen its filter for it.
 import {
   MILLIMETRES_PER_METRE,
   toExactMillimetres,
@@ -138,7 +141,8 @@ export function refuseNoSideFunds(
  *
  *  `absent` covers a side with no abutting empty column and one that cannot record the strip a shrink
  *  would hand it (`recordsTheStripAShrinkHandsOver`); the customer's answer is the same either way. On a
- *  shrink it is never terminal: `fundingScan` falls to ADR 0035 decision 7. */
+ *  shrink it is never terminal: `fundingScan` falls to ADR 0035 decision 7. A growth side this function
+ *  accepts can still be reported `absent` afterwards, when its rebuilt result collides (ADR 0192). */
 function evaluateEmptySpace(
   input: SetWidthInput,
   records: readonly PlacementRecord[],

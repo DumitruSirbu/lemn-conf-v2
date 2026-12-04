@@ -14,10 +14,11 @@ Run from anywhere; the scripts find the repository themselves. Output goes to `$
 
 ```sh
 packages/configurator-domain/scripts/m15-census/run-all.sh census            # all slices, then the tables
+packages/configurator-domain/scripts/m15-census/run-all.sh verdicts          # the census plus per-attempt verdict files (see below)
 packages/configurator-domain/scripts/m15-census/run-all.sh digest           # writes the summary baseline-digest.json and per-room-digest.json
 packages/configurator-domain/scripts/m15-census/run-all.sh compare <file>   # exit 1, naming the slices that differ from <file>
 
-packages/configurator-domain/scripts/m15-census/run.sh L-left 600          # one slice: <slice> <depth> [census|digest]
+packages/configurator-domain/scripts/m15-census/run.sh L-left 600          # one slice: <slice> <depth> [census|digest|verdicts]
 node packages/configurator-domain/scripts/m15-census/aggregate.mjs <outDir> # tables from the slice files in <outDir>
 ```
 
@@ -93,6 +94,32 @@ from `<summary>` (or is missing or new). Two runs of one tree give identical fil
 
 **To localise a mismatch to rooms**, run `run-all.sh digest` at both commits (with a different `M15_CENSUS_OUT` each)
 and diff the two `per-room-digest.json` files.
+
+## Per-attempt verdicts (M15 W1b, AC-C4, AC-C6, AC-C7)
+
+`run-all.sh verdicts` is the census plus one file per slice and depth, `verdicts-<slice>-<depth>.jsonl` in
+`$M15_CENSUS_OUT` (not committed; roughly a gigabyte over the grid). Each line is one `setWidth` growth attempt:
+
+- **Which attempts.** Every +50 mm growth the column offers (`src: "+50"`), and every width _Extinde_ weighs for a
+  body: all the column's chips above its current width that fit the gap beside it (`src: "extinde"`), not only the
+  widest one accepted. Because the set does not depend on what `setWidth` accepts, a run before and a run after a fix
+  hold the same attempts in the same order. A width both sweeps ask for is two lines.
+- **Fields.** `room`, `depth`, `id` and `label` of the target, `src`, `from` and `to` (mm), `verdict` (`accepted` or
+  `refused:<code>`). A refusal adds `sides` (`right=absent,left=absent`) and `detail`, a hash of its reason with
+  params. An acceptance adds `fundedKey` and `fundedSide` (the empty column spent, and which side it is on), `moved`
+  (`[id, width mm, along-wall centre mm]` of every placement the growth moved or resized, so a redirect differs from an
+  identical accept), `pairsAdded` (same-wall frame pairs overlapping in the result that did not at the start: the
+  collision of G-Q5 and AC-C4), `fatalAdded` (refusal-severity `validateDesignForCatalog` issues absent from the start,
+  taken on the design after `reconcileSuccessfulCommandResult`, which the editor saves: AC-C6), and `designSha`.
+
+`node compare-verdicts.mjs <base> <after>` takes two such files, or two output directories holding the same set, reads
+them in lockstep (an attempt that does not line up is an error) and puts every attempt in one AC-C4 partition: unchanged;
+colliding, now refused; colliding, now redirected (accepted, another funding column, no pair added); colliding, still
+accepted; not colliding and accepted, now refused or with a different result (a different `designSha` or funding
+column); refused, now accepted; refused, now refused with a different detail. It prints the counts and up to ten
+examples of each, the G-Q5 count (accepted +50 growths adding a pair) for the base and the after run, and AC-C6's count,
+and **exits 1 if any of the four partitions the plan requires to be empty is not**. Comparing a run with itself
+exits 1 when that run holds colliding growths, because they are "still accepted": the U grid does at the base.
 
 ## The §13 additions
 

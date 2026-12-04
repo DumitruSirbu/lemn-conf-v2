@@ -431,6 +431,12 @@ Two definitions, used in every criterion below:
   - An existing test that turns red is a **finding**. Either it asserts a colliding growth, or the guard over-reaches.
     It is reported, the coordinator classifies it, and it is never edited inside the wave.
   - `recordsTheStripAShrinkHandsOver` is byte-identical: its body, its `deltaMm >= 0` early return and its comment.
+  - **Classified, 2026-12-04 (coordinator):** the implementer reported two red existing tests, the *known defect* pair
+    in `merge-empty-columns.editor-sequences.property.test.ts` (an offered 300 mm chip grows a base beside the U's right
+    corner into the corner base). With the guard bypassed both turn green again, so the growth they pin is a colliding
+    one: **they assert this defect, not an over-reach**. Their own comment asked to flip them once the overlap is gone.
+    The coordinator, not the implementer, rewrote the pair as one test that the chip is now refused, and deleted the two
+    helpers only the `it.fails` used.
 - **AC-C4 (the discriminating measure: sets, not counts).**
   - The coordinator runs W1b item 5's per-attempt sweep over the whole census grid twice: at W1b's base commit and
     after the fix. Each row records room, depth, target, width, verdict, refusal code and side reasons, funding column
@@ -772,6 +778,22 @@ as W1b (ADR 0192).
 one 100 mm; F is 200 in every room, and no remainder at or above F is left bare. By cause: no absorb rule reaches the
 end 54 744; a tall column ends the run 21 726 (U only, `tall-oven-tower`); no planned base on the wall 6 494; beside
 the fridge with a non-door inboard body 1 390. This is W2b's AC-G1 baseline.
+
+### W1b results (coordinator run, 2026-12-04; base `63f859b4`, after = W1b's tree)
+
+**AC-C4, C6, C7, C8.** The verdict sweep compares 5 340 398 growth attempts (+50 and every *Extinde* candidate width):
+1 066 190 formerly colliding accepted growths are **now refused**; 0 redirected, 0 still accepted, 0 non-colliding
+changed, 0 refused-now-accepted, 0 refusals with a different detail. G-Q5: 197 624 → **0**. Accepted growths adding a
+refusal-severity validator issue: 1 066 190 → **0** (in the base run the two sets were identical). *Extinde* offers:
+257 000 → 59 376, every one into a gap reaching the floor. The generation digest is unchanged on all 18 slices.
+
+**What the census does not show (W1b review R1.1).** "0 redirected" does not prove that a refused side falls through
+to the other: the grid has no second funder across a wall-A strip, so a guard that ended the scan would also read 0.
+The fall-through rests on AC-C2's hand-built redirect and QA's random-fixture and cleared-column sweeps
+(`set-width.growth-never-collides.test.ts`, QA's growth-guard files).
+
+**Outside the guard's claim.** The + of the narrow member of a mixed-width column is below the extent, so a "shrink" by
+§9's definition; it can still widen that member into a neighbour. No reachable state shows it. Backlog 322.
 
 ## 12. Owner questions: answered 2026-12-04
 

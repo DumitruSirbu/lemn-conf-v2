@@ -6,7 +6,11 @@ import { placementExtendsPastOwnWall } from "../queries/overflowing-placements.j
 import type { Column, PlacementRecord } from "../void-engine.js";
 import { alongWallM } from "./along-wall.js";
 import { isHood } from "./resolve-column-members.js";
-import { centredSpansOverlap } from "./validate-width-result.js";
+import {
+  centredSpansOverlap,
+  framesOverlap,
+  verticalExtentOverlaps,
+} from "./frame-overlap.js";
 
 /** Whether the move leaves a hood's frame over another column's frame in a shared height. Columns are the
  *  ones the bodies stood in before the move: a hood always overlaps its own column's bodies' span, and the
@@ -36,35 +40,6 @@ function hoodOverlapPairs(
     }
   }
   return pairs;
-}
-
-function framesOverlap(left: PlacementRecord, right: PlacementRecord): boolean {
-  return (
-    centredSpansOverlap(
-      alongWallM(left.wall, left.frame),
-      left.frame.w,
-      alongWallM(right.wall, right.frame),
-      right.frame.w,
-    ) && verticalExtentOverlaps(left.frame, right.frame)
-  );
-}
-
-/** A height band: `y0` is its underside and `h` its height, as a frame and a frozen region both read. */
-interface VerticalExtent {
-  readonly y0: number;
-  readonly h: number;
-}
-
-function verticalExtentOverlaps(
-  left: VerticalExtent,
-  right: VerticalExtent,
-): boolean {
-  return centredSpansOverlap(
-    left.y0 + left.h / 2,
-    left.h,
-    right.y0 + right.h / 2,
-    right.h,
-  );
 }
 
 /** Order-free, so two hoods overlapping each other are one pair. */

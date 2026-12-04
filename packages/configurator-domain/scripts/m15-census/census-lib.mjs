@@ -1,4 +1,4 @@
-// M15 W0 census: runs a slice of the grid through `generateKitchen` and measures every composed room.
+// The M15 census: runs a slice of the grid through `generateKitchen` and measures every composed room.
 // Read-only: it imports the package's `src` and writes nothing.
 import { createHash } from "node:crypto";
 import { generateKitchen } from "../../src/index.ts";

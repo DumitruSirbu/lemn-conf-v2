@@ -1,4 +1,4 @@
-// The M15 W0 census grid: 8U S0's L and U sweeps, with the linear and right-hand L derived from them.
+// The M15 census grid: 8U S0's L and U sweeps, with the linear and right-hand L derived from them.
 import { ENGINE_ROOM_LIMITS } from "../../src/room/room-policy.ts";
 
 /** @typedef {import("../../src/generation/generate-kitchen.js").GenerateKitchenInput["room"]} RoomInput */

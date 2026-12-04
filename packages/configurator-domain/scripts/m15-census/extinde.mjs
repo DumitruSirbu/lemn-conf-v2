@@ -11,6 +11,7 @@ import { DIRECTIONS, TOL_MM, tally, worldAlongMm } from "./spans.mjs";
 /** @typedef {import("./spans.mjs").Span} Span */
 /** @typedef {import("./spans.mjs").Direction} Direction */
 /** @typedef {import("./spans.mjs").Tally} Tally */
+/** @typedef {{ fromMm: number, widthsMm: readonly number[] }} Candidates every width the offer rule weighs for a body */
 
 /**
  * What a measurement reads about one design.
@@ -52,19 +53,19 @@ const byFundingCapacity = (
  * @param {PlacementRecord} record
  * @param {Span} self
  * @param {readonly Span[]} wallSpans
- * @returns {{ gated: string, offers: Offer[] }}
+ * @returns {{ gated: string, offers: Offer[], candidates: Candidates }}
  */
 export function extindeFor(view, record, self, wallSpans) {
-  if (self.structural) return { gated: "corner", offers: [] };
+  if (self.structural) return withoutOffers("corner");
   const choices = columnWidthChoices({
     design: view.design,
     catalog: view.catalog,
     target: { kind: "placement", id: record.id },
   });
-  if (!choices) return { gated: "no width section", offers: [] };
-  if (choices.notResizable) return { gated: "not resizable", offers: [] };
+  if (!choices) return withoutOffers("no width section");
+  if (choices.notResizable) return withoutOffers("not resizable");
   if (choices.widthRangesMm.every((range) => range.minMm === range.maxMm))
-    return { gated: "discrete", offers: [] };
+    return withoutOffers("discrete");
 
   const currentMm = Math.round(self.right - self.left);
   const ceilingMm = Math.max(
@@ -73,6 +74,8 @@ export function extindeFor(view, record, self, wallSpans) {
   const gapColumns = abuttingEmptyColumns(self, wallSpans);
   /** @type {Offer[]} */
   const offers = [];
+  /** @type {Set<number>} */
+  const candidateWidths = new Set();
   for (const dir of DIRECTIONS) {
     const gapColumn = gapColumns[dir];
     if (gapColumn === undefined) continue;
@@ -83,6 +86,7 @@ export function extindeFor(view, record, self, wallSpans) {
     const fits = choices.sizesMm
       .filter((size) => size > currentMm && size <= limitMm)
       .sort((a, b) => b - a);
+    for (const width of fits) candidateWidths.add(width);
     const widest = fits[0];
     if (widest === undefined) {
       offers.push({
@@ -115,7 +119,22 @@ export function extindeFor(view, record, self, wallSpans) {
       ...underTheStrip(view, record, self, gapColumn, dir, addedMm),
     });
   }
-  return { gated: "may extend", offers };
+  return {
+    gated: "may extend",
+    offers,
+    candidates: {
+      fromMm: currentMm,
+      widthsMm: [...candidateWidths].sort((a, b) => a - b),
+    },
+  };
+}
+
+/**
+ * @param {string} gated
+ * @returns {{ gated: string, offers: Offer[], candidates: Candidates }}
+ */
+function withoutOffers(gated) {
+  return { gated, offers: [], candidates: { fromMm: 0, widthsMm: [] } };
 }
 
 /**
