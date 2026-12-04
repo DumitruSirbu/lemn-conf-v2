@@ -607,6 +607,30 @@ export function resolveRejection(
       return translate("rejection.UNKNOWN_HANDLE");
     case "UNKNOWN_CABINET_DEPTH":
       return translate("rejection.UNKNOWN_CABINET_DEPTH");
+    case "MOVE_NO_NEIGHBOUR":
+      return translate("rejection.MOVE_NO_NEIGHBOUR", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_TOWARD_CORNER":
+      return translate("rejection.MOVE_TOWARD_CORNER", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_CORNER_IS_STRUCTURAL":
+      return translate("rejection.MOVE_CORNER_IS_STRUCTURAL", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_COLUMNS_NOT_ALIGNED":
+      return translate("rejection.MOVE_COLUMNS_NOT_ALIGNED", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_HOOD_OVERLAPS":
+      return translate("rejection.MOVE_HOOD_OVERLAPS", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_KEY_COLLISION":
+      return translate("rejection.MOVE_KEY_COLLISION", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
     default:
       return assertNever(detail);
   }

@@ -306,6 +306,9 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
   aligned* or *empty column* (§11, item 1) is **accepted**, over the whole grid.
   - The only refusals allowed there are `MOVE_HOOD_OVERLAPS` (AC-M15) and `NON_INTEGER_MILLIMETRES` (AC-M11). They
     are counted by code and reported, and any other refusal fails the criterion.
+  - **Evidence split (W1 review R1.6, 2026-12-04):** W1's tests check this over 24 fixed sample worlds and 40 random
+    rooms, judged by an independent document-based oracle. The whole-grid check runs on the committed census harness
+    once W0b lands, and is part of W2's verification.
   - **Witnesses** (hand-built, named):
     - **Equal widths:** 600 ↔ 600 base columns. Accepted. The two frozen columns exchange keys: the set of keys on
       the wall is unchanged, and each column's members now sit under the other's former key.
@@ -313,23 +316,37 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
       conserved, and both columns keep their frozen facts.
   - *Must not:* a command that refuses every occupied-with-occupied swap. It fails this criterion and nothing else in
     W1 may mask that.
-- **AC-M15 (no frame overlap; the hood).** *Property:* after every accepted move, no two placement frames on the wall
-  overlap along it in a shared band, the hood included.
-  - A hood may overhang its run (`resolve-column-width.ts:25-26` [src]). A move that would leave a hood's frame
-    overlapping a neighbour's frame is **refused with `MOVE_HOOD_OVERLAPS`** (coordinator decision, 2026-12-04, ADR 0191
-    d3), and the design is unchanged.
-  - **Witness:** an 800 mm hood over a column whose bodies were brought to 600. That is reachable by delete and insert,
-    since the hood floor lives only in `setWidth` (ADR 0035 d6, correction of 2026-08-30). Moving that column beside a
-    wall cabinet must refuse, and moving it beside an empty column wide enough to hold the overhang must be accepted.
+- **AC-M15 (no frame overlap; the hood).** *Property:* no accepted move **creates** an overlap of two placement frames
+  along the wall in a shared band, the hood included, and no accepted move's result carries a
+  `validateDesignForCatalog` issue its start did not (a start that already fails keeps its own issues; W1 QA, 2026-12-04).
+  - A hood may overhang its run (`resolve-column-width.ts:25-26` [src]). A move is **refused with `MOVE_HOOD_OVERLAPS`**,
+    with the design unchanged, when its result would leave a hood's frame (coordinator decisions, 2026-12-04, ADR 0191
+    d3):
+    - overlapping a neighbour's frame that it did not already overlap;
+    - over an empty column it did not already stand over, because the store's `clipEmptyColumnsToFreeGround` would drop
+      that space and break AC-M10 (W1 follow-up, 2026-12-04);
+    - before the wall's start or past its end (`PLACEMENT_BEFORE_WALL_START` / `PLACEMENT_PAST_WALL_END`; W1 QA
+      defect 1, 2026-12-04).
+  - **An overlap that already existed is not this command's doing and does not refuse the move** (coordinator ruling on
+    W1 QA defect 2, 2026-12-04): refusing would not remove it, and the customer may be moving the cabinet to cure it.
+  - A hood overhanging an occupied column with no wall-row member (nothing to clash with) is accepted.
+  - **Witnesses:**
+    - an 800 mm hood over a column whose bodies were brought to 600, which is reachable by delete and insert, since the
+      hood floor lives only in `setWidth` (ADR 0035 d6, correction of 2026-08-30). Moved beside a wall cabinet: refused.
+      Moved beside an empty column: refused. Moved between bare bases: accepted;
+    - a hood column at either wall end, moved so the hood would cross the wall's end: refused;
+    - a start that already overlaps by 100 mm, moved: accepted, the overlap neither created nor cured.
 
 **The property domain for AC-M1, M2, M8, M9, M13, M15** (P1.2). Generated rooms never contain overlap, offset members
 or a gap on both sides (§11 items 1–3), so they alone cannot falsify these properties. Each property is swept over:
 
 - the generated grid, plus **random editor command sequences** from those rooms (`fast-check`: delete, insert, setWidth,
   move, in any order, fixed seeds), each step applied only if the command accepts it;
-- a hand-built **offset-member fixture**: a column whose base and wall members' `alongMm` differ by 30 mm (ADR 0089's
-  wall-B shape at depth 700), crafted as a document `validateDesign` accepts. This is the only state in which the
-  "re-centre" sabotage (§10) can turn AC-M2 red.
+- a hand-built **offset-member fixture**: a column whose base and wall members' `alongMm` differ by a few mm (W1 uses
+  4 mm), crafted as a document `validateDesign` accepts. This is the only state in which the "re-centre" sabotage (§10)
+  can turn AC-M2 red. **Correction, W1 review R1.5 (2026-12-04):** the 30 mm offset first planned cannot be one column:
+  column keys round to 10 mm buckets (`module-grid.ts:51`), so members 30 mm apart derive two keys and the move is
+  refused as not aligned.
 
 ### Extend (domain, W2)
 

@@ -165,15 +165,15 @@ describe("golden-output fixture coverage", () => {
     }
   });
 
-  it("covers every rejection code and all 39 top-level rejection messages", () => {
+  it("covers every rejection code and all 45 top-level rejection messages", () => {
     expect(
       sortedUnique(REJECTION_FIXTURES.map((fixture) => fixture.code)),
     ).toEqual([...REJECTION_CODES].sort());
     expect(
       sortedUnique(REJECTION_FIXTURES.map((fixture) => fixture.messageKey)),
     ).toEqual([...REJECTION_CATALOGUE_MESSAGE_KEYS].sort());
-    expect(REJECTION_CODES).toHaveLength(36);
-    expect(REJECTION_CATALOGUE_MESSAGE_KEYS).toHaveLength(39);
+    expect(REJECTION_CODES).toHaveLength(42);
+    expect(REJECTION_CATALOGUE_MESSAGE_KEYS).toHaveLength(45);
   });
 
   it("covers both band branches, all width-clause forms, and every side/reason branch", () => {
@@ -286,7 +286,7 @@ describe("golden-output fixture coverage", () => {
     // M8 8M S4: -2 for the retired `contact.outcomes.sent` and `.failed`.
     expect(CONTACT_FIXTURES).toHaveLength(17);
     // M10 H1: +1 for `UNKNOWN_HANDLE`.
-    expect(REJECTION_FIXTURES).toHaveLength(42);
+    expect(REJECTION_FIXTURES).toHaveLength(48);
     expect(INSERTABLE_BODY_DEFINITIONS).toHaveLength(16);
     expect(CATALOGUE_FIXTURES).toHaveLength(98);
     // 7L S3: +2 for `room.suggestion.title` and `room.suggestion.switchToLinear`.
@@ -316,6 +316,7 @@ describe("golden-output fixture coverage", () => {
     // Lot 2 tests round: +1 static fixture for `designLoadError.bodyClient`.
     // Lot 2 U15c: +1 net static fixture for `configure.backConfirm.bodyClient` and `.bodyVisitor` replacing `.body`.
     // M10 H1: +1 rejection fixture for `UNKNOWN_HANDLE`.
+    // M15 W1: +6 rejection fixtures for the move refusals.
     // M10 T3b: +1 static and +3 function fixtures for the depth line and the priced depth sentence.
     // +2 static fixtures for the whole-kitchen handle row's heading and hint.
     // M10 T2: -1 static fixture for the retired `globalSettings.depthNote`.
@@ -325,7 +326,7 @@ describe("golden-output fixture coverage", () => {
     // M13 W6c: +1 static fixture for `presetSave.refusal.libraryFull`.
     // M13 W8b: +1 static fixture for `presetSave.refusal.materialNotOffered`.
     // 2026-12-03: +15 net room fixtures for Step 1's one-screen copy, then -2 with the retired plan.
-    expect(GOLDEN_FIXTURES).toHaveLength(601);
+    expect(GOLDEN_FIXTURES).toHaveLength(607);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

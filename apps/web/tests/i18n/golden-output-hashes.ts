@@ -1112,6 +1112,18 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "df6586642a67d1a4e1a163e3230d0c57f28449b1fc7d326af7ad97ffc7b29463",
   "rejection.measurement-unusable":
     "8fef33c34773c37650a92197e2c02e8f930e2907bf86b5a5fca966c10c41bb5d",
+  "rejection.move-columns-not-aligned":
+    "54b380ff0c4fd267b6d80084b2c1479bb4d4f6b94a81d454da3e1828445c584a",
+  "rejection.move-corner-is-structural":
+    "8d41026f1d7a884b6bc98b097d7a41989c1cd883ec70bb6b8613073b4a627033",
+  "rejection.move-hood-overlaps":
+    "2449616b7106c5b2593cdeb024b38013ed64c616bd3d45009e2aa45e465e950e",
+  "rejection.move-key-collision":
+    "0cc5657c54fd8445785db33ef2a6b0ac245e0074c9bf3f409327cc5d5d08ceba",
+  "rejection.move-no-neighbour":
+    "5a6733e4c2c502437e5eda695b63b1014aa43ca6208423267c7c2062625c63b6",
+  "rejection.move-toward-corner":
+    "7c4b9e615eb53cf98ac409b63532d92fb9dfea2988c04273c9226a88740432a5",
   "rejection.no-empty-space":
     "05cf0c6efd4421d91965fb01cd494f79f1623f646ae1ab80a8b3800a86bc8a6e",
   "rejection.no-snap-position":

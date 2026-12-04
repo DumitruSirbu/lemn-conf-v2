@@ -380,12 +380,12 @@ describe("the localized content resolver", () => {
   );
 
   it.each(CATALOGUES)(
-    "resolves all 36 rejection codes and 42 branch fixtures in %s",
+    "resolves all 42 rejection codes and 48 branch fixtures in %s",
     (locale, messages) => {
       const { content } = contentAndOracleFor(locale, messages);
       const codes = new Set<string>();
 
-      expect(REJECTION_FIXTURES).toHaveLength(42);
+      expect(REJECTION_FIXTURES).toHaveLength(48);
       for (const fixture of REJECTION_FIXTURES) {
         codes.add(fixture.code);
         const rendered = content.rejection(fixture.detail);
@@ -394,7 +394,7 @@ describe("the localized content resolver", () => {
         expect(rendered, fixture.id).not.toContain("NaN");
         expect(rendered, fixture.id).not.toContain(fixture.sourceKey);
       }
-      expect(codes.size).toBe(36);
+      expect(codes.size).toBe(42);
     },
   );
 

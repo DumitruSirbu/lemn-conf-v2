@@ -12,7 +12,11 @@ import type {
 import type { Finish } from "../materials.js";
 import { ConfigurationTimestampSchema } from "../schemas.js";
 import type { Column } from "../void-engine.js";
-import type { RejectionDetail, RejectionReason } from "./rejection.js";
+import type {
+  MoveSide,
+  RejectionDetail,
+  RejectionReason,
+} from "./rejection.js";
 
 /** What a command was pointed at. Named for commands rather than for picking, so the domain and
  *  the adapter's `Selection` never collide in a file that imports both. */
@@ -80,6 +84,18 @@ export interface BodyResizedEffect {
    *  beyond it are in `columns` only, since a field naming one the next tap cannot spend would be read
    *  as spendable. */
   readonly emptyColumnWidthMm: number;
+  readonly columns: ReadonlyMap<string, Column>;
+}
+
+/** ADR 0191: two adjacent columns swapped places; only `alongMm` changed, on the placements named here.
+ *  `columns` is the frozen map under the new keys, empty ones re-merged (ADR 0166). */
+export interface ColumnsMovedEffect {
+  readonly type: "columns_moved";
+  /** The body the customer selected. Its whole column moved with it. */
+  readonly placementId: string;
+  readonly towards: MoveSide;
+  /** Every placement of both columns, `placementId` included. */
+  readonly movedPlacementIds: readonly string[];
   readonly columns: ReadonlyMap<string, Column>;
 }
 
@@ -175,6 +191,7 @@ export type CommandEffect =
   | PlacementRemovedEffect
   | BodyInsertedEffect
   | BodyResizedEffect
+  | ColumnsMovedEffect
   | FinishSetEffect
   | FinishClearedEffect
   | HandleSetEffect

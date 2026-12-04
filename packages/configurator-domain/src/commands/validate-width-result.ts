@@ -14,7 +14,7 @@ import type { RejectionDetail } from "./rejection.js";
 
 /** Float noise from the millimetre↔metre round trip, for the one comparison that must distinguish
  *  "these two runs touch" from "this opening lies over that body". Touching is not overlapping. */
-const OVERLAP_EPSILON_M = 1e-6;
+export const OVERLAP_EPSILON_M = 1e-6;
 
 export type OverlapSet = ReadonlySet<string>;
 
@@ -77,8 +77,13 @@ function standsInOpening(
   const recordAlongM = alongWallM(record.wall, record.frame);
   const openingAlongM = alongWallM(opening.wall, opening);
   return (
-    overlaps(recordAlongM, record.frame.w, openingAlongM, opening.w) &&
-    overlaps(
+    centredSpansOverlap(
+      recordAlongM,
+      record.frame.w,
+      openingAlongM,
+      opening.w,
+    ) &&
+    centredSpansOverlap(
       record.frame.y0 + record.frame.h / 2,
       record.frame.h,
       opening.y0 + opening.h / 2,
@@ -88,7 +93,7 @@ function standsInOpening(
 }
 
 /** Two centred spans overlap when the gap between their edges is positive by more than float noise. */
-function overlaps(
+export function centredSpansOverlap(
   leftCentre: number,
   leftSize: number,
   rightCentre: number,

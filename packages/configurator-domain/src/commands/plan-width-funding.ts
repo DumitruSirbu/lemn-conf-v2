@@ -1,7 +1,11 @@
 // Where the width comes from: the empty column on either side that funds the move, or — on a shrink
 // with no empty column anywhere — the strip the run vacates (ADR 0031 rules 2, 3 and 6; ADR 0035
 // decision 7).
-import { toExactMillimetres, toMetres } from "../millimetres.js";
+import {
+  MILLIMETRES_PER_METRE,
+  toExactMillimetres,
+  toMetres,
+} from "../millimetres.js";
 import type { Column, PlacementRecord } from "../void-engine.js";
 import { alongWallM } from "./along-wall.js";
 import type {
@@ -241,9 +245,16 @@ function coversBand(
 
 /** An empty column has no member to read integers off, so its extent comes from the frozen map —
  *  the one place its geometry survives at all once the last body in it was deleted. */
-function emptyColumnExtent(column: Column): ExtentMm | undefined {
+export function emptyColumnExtent(column: Column): ExtentMm | undefined {
   const centreMm = toExactMillimetres(alongWallM(column.wall, column));
   const widthMm = toExactMillimetres(column.w);
   if (centreMm === undefined || widthMm === undefined) return undefined;
   return { centreMm, widthMm };
+}
+
+/** A frozen centre in millimetres: exact where it is on the grid, loose where it is not, so a caller that
+ *  must tell the two apart (the move's whole-millimetre guard) still has a number to name. */
+export function looseCentreMm(column: Column): number {
+  const centreM = alongWallM(column.wall, column);
+  return toExactMillimetres(centreM) ?? centreM * MILLIMETRES_PER_METRE;
 }

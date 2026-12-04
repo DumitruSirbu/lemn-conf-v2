@@ -1186,6 +1186,30 @@ export const REJECTION_FIXTURES: readonly RejectionFixture[] = [
     code: "UNKNOWN_CABINET_DEPTH",
     params: noParams,
   }),
+  rejectionFixture("move-no-neighbour", "MOVE_NO_NEIGHBOUR", {
+    code: "MOVE_NO_NEIGHBOUR",
+    params: { label },
+  }),
+  rejectionFixture("move-toward-corner", "MOVE_TOWARD_CORNER", {
+    code: "MOVE_TOWARD_CORNER",
+    params: { label },
+  }),
+  rejectionFixture("move-corner-is-structural", "MOVE_CORNER_IS_STRUCTURAL", {
+    code: "MOVE_CORNER_IS_STRUCTURAL",
+    params: { label },
+  }),
+  rejectionFixture("move-columns-not-aligned", "MOVE_COLUMNS_NOT_ALIGNED", {
+    code: "MOVE_COLUMNS_NOT_ALIGNED",
+    params: { label },
+  }),
+  rejectionFixture("move-hood-overlaps", "MOVE_HOOD_OVERLAPS", {
+    code: "MOVE_HOOD_OVERLAPS",
+    params: { label },
+  }),
+  rejectionFixture("move-key-collision", "MOVE_KEY_COLLISION", {
+    code: "MOVE_KEY_COLLISION",
+    params: { label },
+  }),
 ];
 
 const catalogueEntryMessages: Readonly<Record<string, string>> =
@@ -1314,6 +1338,12 @@ export const REJECTION_CODES = [
   "UNKNOWN_HARDWARE_TIER",
   "UNKNOWN_HANDLE",
   "UNKNOWN_CABINET_DEPTH",
+  "MOVE_NO_NEIGHBOUR",
+  "MOVE_TOWARD_CORNER",
+  "MOVE_CORNER_IS_STRUCTURAL",
+  "MOVE_COLUMNS_NOT_ALIGNED",
+  "MOVE_HOOD_OVERLAPS",
+  "MOVE_KEY_COLLISION",
 ] as const satisfies readonly RejectionCode[];
 
 // The `satisfies` above rejects invented codes; this reverse check rejects a new union member that
