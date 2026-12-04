@@ -41,7 +41,7 @@ pagină reia decizia"* [doc].
 | ADR 0122 decision 4; ADR 0166 decision 5; backlog 12; ADR 0031 *per-level* alternative | There is one along-wall extent per column. Per-level independence is a model change the size of M2. | **Not built.** The mockup's *"wall cabinets stay in place"* at unequal widths needs exactly that model change. The owner chose whole-column moves instead (Q2), so this stays ADR 0122 decision 4's trigger. |
 | ADR 0166 decisions 1 and 6 | Adjacent agreeing member-less columns merge whatever their total. The merge declines a span standing over another column (F2). | **Followed.** After a move the map is re-merged by the existing rule. Decision 3 borrows F2's geometry for its own precondition. |
 | ADR 0049; ADR 0035 decision 3 | A fixed-width cabinet shows its width section disabled. A width is discrete when every range is degenerate. | **Unchanged.** *Extinde* is absent (not disabled) on such a column, as the mockup's B2 note states (line 68). The *Lățime* section still shows its disabled chip. |
-| ADR 0110 *alternative D*, U3b AC5, ADR 0166 decision 4 | Generation writes only through the editor's commands, and no generation-only parameter exists. | **Respected.** Decision 6's optional side is an editor parameter that generation never passes. Generated output must stay byte-identical (M15 AC-P3). |
+| ADR 0110 *alternative D*, U3b AC5, ADR 0166 decision 4 | Generation writes only through the editor's commands, and no generation-only parameter exists. | **Respected.** Decision 6's optional side is an editor parameter that generation never passes. Generated output stays byte-identical **through W1 and W2** (M15 AC-P3, against W0b's digest). **M15 W2b changes generated output by a separate owner ruling** (ADR 0167 Amendment C), and AC-G5 governs from there. |
 
 ## Decisions
 
@@ -72,9 +72,19 @@ pagină reia decizia"* [doc].
      - backlog 4's 800 mm base under two 400 mm uppers (three columns [doc]);
      - a wall-only column over the corner leg (§11 row 18);
      - the U corner's upper row (ADR 0166 decision 6).
+   - **A hood would overlap a neighbour** (coordinator decision, 2026-12-04, `MOVE_HOOD_OVERLAPS`).
+     - A hood may overhang its run (`resolve-column-width.ts:25-26` [src]). An 800 mm hood can stand over 600 mm
+       bodies after a delete and an insert, because the hood floor lives only in `setWidth` (ADR 0035 d6, correction
+       of 2026-08-30).
+     - If the translated hood's frame would overlap a neighbour's frame in a shared band, the move is refused rather
+       than accepted with an overlap.
+   - **The new keys collide** with a column the move does not touch: `MOVE_KEY_COLLISION`, with move-shaped params.
+     `COLUMN_KEY_COLLISION` is not reused, because its params are a resize's `EmptySpaceParams` (`rejection.ts:204`
+     [src]).
 
    A partial move never happens. Afterwards, no opening may lie over a body: the existing assertion
-   `opensAnOpeningOverABody`, `validate-width-result.ts:36` [src].
+   `opensAnOpeningOverABody`, `validate-width-result.ts:36` [src]. No two frames may overlap along the wall in a shared
+   band (M15 AC-M15).
 4. **Which way is "left" is a screen fact, mapped once.** The command takes a domain side ("lower along" or "higher
    along"). The screen-to-domain mapping is the one that already exists, `crossesOnScreen(wall, cornerDirection)` in
    `apps/web/src/i18n/content.ts:304` [src]. Its table: on a left-hand L, +along reads right on wall A and left on wall
@@ -168,3 +178,17 @@ decision 2 are unchanged.
 
 The census's U-only offers of 200 mm or more are probably wall-row-only strips on a large U's wall A [inf]. See M15
 §13 and G-Q5 for the command itself.
+
+## Dated note — 2026-12-04: decision 2's offset inference is not supported in generated rooms (appended)
+
+Decision 2 justified translation over re-centring partly by ADR 0089's 30 mm chain offset on walls B and C at depth 700
+[inf]. M15's W0 census (§11 item 2, re-run by the coordinator) found **0 occupied columns whose non-hood members do not
+share one along-wall extent**, on every wall, shape and depth. So that inference is **not supported within a column in
+generated rooms**; any offset sits between columns, which was not checked.
+
+**Decision 2 stands on its other ground:** rebuilding migrates seeded frames and changes the price. Translation also
+stays the safe choice for any state the editor can reach. An offset-member column remains constructible as a crafted
+document, which is why M15 keeps a hand-built offset-member fixture for AC-M2.
+
+**Coordinator decisions recorded the same day:** the `MOVE_HOOD_OVERLAPS` and `MOVE_KEY_COLLISION` refusals in
+decision 3.

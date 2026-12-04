@@ -267,7 +267,8 @@ so it hangs over the fridge's final position.
 **Status of this amendment.** The **ruling is the owner's** (2026-12-04, relayed by the coordinator). The
 **mechanism is the architect's and is Proposed**: it is planned as M15 wave W2b
 ([`milestones/M15-cabinet-move-and-extend.md`](../milestones/M15-cabinet-move-and-extend.md), §6, AC-G1 to AC-G9),
-with sub-questions G-Q1 to G-Q4 open. Nothing is built.
+with sub-questions G-Q1 to G-Q4 **answered by the owner the same day** (see *Amendment C, continued* below; that section
+governs where it differs from the proposed mechanism). Nothing is built.
 
 **The question, as the coordinator put it** [relayed]: *"At generation, the leftover under 200 mm at a run end could be
 absorbed into the neighbouring cabinet instead of staying bare (e.g. a 600 next to a 150 mm leftover becomes 750), so the
@@ -300,7 +301,13 @@ this extend feature developed here"*.
 4. **Upper rows:** the wall and top bodies over it follow at the new width by the existing rules (G-Q3). The hood keeps
    its width (ADR 0035 d6), and a large U's wall A stays base-only (D7).
 5. **Presets:** they inherit it only where the run-end body is itself extendable, with no end-group move
-   (Amendment B item 2). This is G-Q4.
+   (Amendment B item 2). This is G-Q4. The preset path is `src/preset/free-end-refill.ts`, reached from
+   `adaptPresetToRoom`. `withTheFreeEndsFilled` is called only from `generate-kitchen.ts` [src], so presets need their
+   own change (M15 W2c).
+6. **Where it is wired:** `planComposition` (`generate-kitchen.ts:319-340`, called at `:301` [src]).
+7. **On a U's wall A**, which runs between two corners, the free end is the high end against the right corner
+   (`u-composition.ts:4-7`, N11.8). The search runs toward the low end and stops at the left corner. The right corner
+   never moves.
 
 **Not covered: the U gaps of 200 mm or more that M15's census reported.** By source reading [inf, falsifier in M15
 §13], those are wall-row-only strips on a large U's wall A, which D7 keeps empty. They are not floor at a run end. A
@@ -341,3 +348,6 @@ and 4 here.
    (Amendment B item 2).
 
 The mechanism remains the architect's and stays **Proposed** until M15 W2b closes.
+
+**Dated pointers written 2026-12-04 for this amendment:** ADR 0067 (decision 2 and its 2026-10-17 note) and ADR 0117
+(decision 1 and its 2026-10-17 note) now point here.

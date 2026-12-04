@@ -1,13 +1,14 @@
 # M15 — Move a selected cabinet left or right, and extend it into the gap beside it
 
 Status: **Planned, 2026-12-04 (architect). Questions answered 2026-12-04** (§12): ADR 0191 is Accepted. The only
-remaining gate is the W0 census: **W1 can start once the census figures are recorded in §11.** W2 follows W1.
+remaining gate before W1 was the W0 census, now recorded in §11, so **W1 can start**. **W0b** (the committed census
+harness, the baseline digest and G-Q5's measurement) must land before W2 and W2b. W2 follows W1.
 W5 is in scope. **Added 2026-12-04 (owner ruling): W2b**, a generation change that absorbs a run-end remainder under the
 fill floor into the neighbouring body (§6, §9 AC-G, ADR 0167 Amendment C). W2b's sub-questions G-Q1 to G-Q4 were **answered
 by the owner on 2026-12-04** (§12). The corner case is a recorded follow-up. G-Q5 is a measurement, W0b, which comes
 before W2's offer rule (§13).
-Branch: `claude/plan-321-cabinet-move-extend` (plan only). The milestone branch is created when W1 is dispatched
-(WORKFLOW, *A milestone's branch is kept…*).
+Branch: `m15-cabinet-move-and-extend` (the milestone branch; the plan was drafted on
+`claude/plan-321-cabinet-move-extend`, which it moved from on 2026-12-04).
 Backlog: **321**. Decision: [ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)
 (**Accepted**, owner ruling 2026-12-04).
 Design: `docs/design/mockups/Configurare actiuni dulap.dc.html` (Claude Design, *Configurare · acțiuni pe dulap*).
@@ -126,7 +127,7 @@ so it is not built: an action applies at once on both viewports (Q4, coordinator
 - Drag to reorder (ADR 0003, unchanged).
 - Moving across a corner or between walls.
 - Re-split (backlog 2).
-- Any change to generation.
+- Any change to generation in W1, W2 and W3a–W6. **W2b changes generation by owner ruling** (ADR 0167 Amendment C).
 
 ## 5. Constraints
 
@@ -139,8 +140,9 @@ so it is not built: an action applies at once on both viewports (Q4, coordinator
   flagged for approval (Q7). New keys enter `messages/ro.json` and `messages/ru.json`, and so reach M14's overlay
   (ADR 0188) without extra work [inf: falsified if the overlay lists only an allow-list of keys].
 - **Whole millimetres** (product-invariants; `refuseFractionalCentres`, `apply-column-moves.ts:148`).
-- **Generation is untouched.** It never calls `moveColumn`, never passes the new side, and its output is
-  byte-identical (ADR 0110 *alt. D*, ADR 0166 d4).
+- **W1 and W2 leave generation untouched.** It never calls `moveColumn`, never passes the new side, and its output
+  is byte-identical to W0b's baseline digest (ADR 0110 *alt. D*, ADR 0166 d4; AC-P3). **W2b changes generated output by
+  owner ruling** (ADR 0167 Amendment C); from W2b on, AC-G5 replaces AC-P3.
 - **No schema bump.** A move writes only `alongMm` plus the existing `columnExtents` and `emptyColumns`
   (ADR 0044, ADR 0053).
 
@@ -152,10 +154,12 @@ state, which is W3a's.
 
 | Wave | Items (≤5) | Production files | Blocked on | Review tier | Reading |
 | --- | --- | --- | --- | --- | --- |
-| **W0** Census | (1) A read-only census over generated rooms (L left and right, linear, U; the grid 8U S0 used). Per placement and direction, the neighbour class: wall end / corner / empty column / occupied and aligned / blocked by overlap. Also the *Extinde* availability, and the number of columns whose members do not share one `alongMm`, per wall, at cabinet depths 600 and 700. Script in the session scratchpad, not committed. Figures recorded in §11 of this plan. | none | — (questions answered 2026-12-04) | Coordinator-only (a measurement; R4 binds the figures) | This plan §3, §8; ADR 0191; ADR 0122; ADR 0166 d6 and criterion 7; backlog 4 (resolved) and 12; ADR 0089 *measurement* table; `void-engine.ts` (`deriveColumns`, `derivePlacementRecords`); `generation/generate-kitchen.ts:296`; `plan-width-funding.ts:168-204` |
-| **W1** Move command and move verdicts | (1) `moveColumn({design, catalog, columns, target, towards: "lower" \| "higher", occurredAt})`: whole-column swap by translation (ADR 0191 d1 and d2). (2) Refusals: `MOVE_NO_NEIGHBOUR`, `MOVE_TOWARD_CORNER`, `MOVE_CORNER_IS_STRUCTURAL`, `MOVE_COLUMNS_NOT_ALIGNED` (proposed names), plus the existing `NON_INTEGER_MILLIMETRES` and `COLUMN_KEY_COLLISION`. (3) Effect `columns_moved` with the re-merged column map. (4) Query `positionActionsFor`, move half: the verdict per domain side, by running the command. (5) Exports. | `commands/move-column.ts` (new), `commands/rejection.ts`, `commands/command-result.ts`, `queries/position-actions.ts` (new), `index.ts` | W0 census recorded in §11 | **Full** | ADR 0191 (all); ADR 0031 rules 1 and 6; ADR 0035 d6 (hood); ADR 0011 Gap D; ADR 0044; ADR 0053; ADR 0166 d1, d6 and criteria 1, 2, 4, 7; ADR 0089; ADR 0045; ADR 0103; DEVELOPMENT-SPEC §3.2, §4, §11 rows 16 and 18, §13.1, §13.2; `apply-column-moves.ts`, `validate-width-result.ts`, `merge-empty-columns.ts`, `plan-width-funding.ts:168-204`, `void-engine.ts:73` |
-| **W2** Extend | (1) `SetWidthInput.fundFrom?: Side`, restricting `fundingScan` to that side; absent = today's order. (2) `positionActionsFor`, extend half: per abutting empty column, the target `min(ceiling, current + gap)` stepped down to the widest width `setWidth` accepts; absent on discrete or not-resizable columns. (3) Exports. | `commands/width-resize-model.ts`, `commands/plan-width-funding.ts`, `queries/position-actions.ts`, `index.ts` (`set-width.ts` only if the input needs threading) | W1 merged (shared query file) | **Full** | ADR 0191 d5, d6; ADR 0031 (all); ADR 0035 d1, d3, d6, d7; ADR 0043; ADR 0049; ADR 0122 (the asymmetry stays); ADR 0034; ADR 0110 alt. D; ADR 0166 d4; ADR 0175 (price at width); `set-width.ts`, `plan-width-funding.ts`, `width-steps.ts`, `width-options.ts`, `resolve-column-width.ts` |
-| **W2b** Generation: absorb a run-end remainder under F | (1) A plan transform `withTheRunEndsAbsorbed` (one leaf, like `free-end-fill.ts`), run in ADR 0167 D4's order: E6 and O10 first, then this, then the fill for `r ≥ F`. Where `0 < r < F`, the **nearest extendable body on that run, counted from the free end**, widens by exactly `r` in whole millimetres (G-Q1 ruled). Every non-extendable body between it and the free end (the full-height group, a dishwasher niche, a fixed appliance column) moves outward by `r`, which generalises D5's end-group move. A counted body (ADR 0110 *N3 revised* 3 and 10) never moves, so the search stops at it. (2) "Extendable" uses ADR 0191 d5's discriminator, read from the catalogue (ADR 0102): stepped width, resizable, every member the column will carry accepts the new width, and the result stays at or under the ceiling (`headroomBelowTheCeilingMm`). (3) The whole column widens: the wall and top bodies follow by the existing upper rules at the base's planned width (G-Q3 ruled), and a hood keeps its width. (4) Where no body on the run qualifies, the owner's answer is to extend the corner. That is **not expressible without a model change** (§12, G-Q2), so in W2b the end stays bare and is counted by cause, and the corner case is a recorded follow-up. (5) Wire into `planGeneration` (`generate-kitchen.ts:336`) and record the step in the generation log. | `generation/run-end-absorb.ts` (new), `generation/generate-kitchen.ts`, `generation/free-end-fill.ts` (export `endGroupOf` for reuse, no behaviour change), `generation/leftover-rule.ts` (only if the floor or headroom readers are shared) | W2 merged (baseline only: AC-P3 is measured before generation changes; no code dependency, since the absorb enters the **plan** and needs no `setWidth` side). G-Q1 to G-Q4 answered | **Full** (a domain rule; generated output changes) | ADR 0167 (all, with Amendments A, B and C); ADR 0110 A4, E6, O10 (`leftover-rule.ts`), D4, alternative D; ADR 0109 Amendment E and ADR 0167 Amendment B item 2 (presets); ADR 0166 d4 and ADR 0167 D6 (planned tiles never merge); ADR 0035 d1, d3, d6; ADR 0175; ADR 0168 (test churn is updated, never deleted); ADR 0152; `generation/free-end-fill.ts`, `leftover-rule.ts`, `fridge-end-leftover.ts`, `tall-end-rule.ts`, `generate-kitchen.ts:296-580`, `shell-design.ts:574-578` (slide reserve) |
+| **W0** Census | (1) A read-only census over generated rooms (L left and right, linear, U; the grid 8U S0 used). Per placement and direction, the neighbour class: wall end / corner / empty column / occupied and aligned / blocked by overlap. Also the *Extinde* availability, and the number of columns whose members do not share one `alongMm`, per wall, at cabinet depths 600 and 700. Figures recorded in §11 of this plan (done, 2026-12-04). | none | — (questions answered 2026-12-04) | Coordinator-only (a measurement; R4 binds the figures) | This plan §3, §8; ADR 0191; ADR 0122; ADR 0166 d6 and criterion 7; backlog 4 (resolved) and 12; ADR 0089 *measurement* table; `void-engine.ts` (`deriveColumns`, `derivePlacementRecords`); `generation/generate-kitchen.ts:296`; `plan-width-funding.ts:168-204` |
+| **W0b** Census harness, baseline digest, G-Q5 | (1) **The coordinator commits** the census harness from the session scratchpad to the tracked path `packages/configurator-domain/scripts/m15-census/` (`census-lib.ts`, `run-all.sh`, `aggregate.mjs`, a `README.md` giving the command and the grid). `testing-reports/` is git-ignored and is not used. (2) It commits the **baseline digest**, `packages/configurator-domain/scripts/m15-census/baseline-digest.json`: one SHA-256 per grid room and depth over the generated design's placements, steps and commands, at the commit before W1. AC-P3 reads it. (3) It runs and records in §11 the three additions in §13: each *Extinde* gap's `regions`; G-Q5's count of accepted `setWidth` growths that leave two frames overlapping in a shared band; and the bare run-end remainders `0 < r < 200` by cause. (4) The new files pass `pnpm lint` and `pnpm typecheck` as they stand (the package lints `.`), with no lint or tsconfig change; if they cannot, the coordinator says so before committing. | none (harness and data only) | W0 | Coordinator-only (a measurement; R4 binds the figures) | §11, §13 of this plan; ADR 0122 d2; `plan-width-funding.ts:168-230`; `best-practices/ci-and-local-gates.md` |
+| **W1** Move command and move verdicts | (1) `moveColumn({design, catalog, columns, target, towards: "lower" \| "higher", occurredAt})`: whole-column swap by translation (ADR 0191 d1 and d2). (2) Refusals: `MOVE_NO_NEIGHBOUR`, `MOVE_TOWARD_CORNER`, `MOVE_CORNER_IS_STRUCTURAL`, `MOVE_COLUMNS_NOT_ALIGNED` (proposed names), `MOVE_HOOD_OVERLAPS` (coordinator decision, AC-M15), and a move-shaped key-collision refusal `MOVE_KEY_COLLISION` with params `{label, side, collidingKey}`, because `COLUMN_KEY_COLLISION` carries resize-shaped `EmptySpaceParams` (`rejection.ts:204` [src]). Plus the existing `NON_INTEGER_MILLIMETRES`. (3) Effect `columns_moved` with the re-merged column map. (4) Query `positionActionsFor`, move half: the verdict per domain side, by running the command. (5) Exports. | `commands/move-column.ts` (new), `commands/rejection.ts`, `commands/command-result.ts`, `queries/position-actions.ts` (new), `index.ts` | W0 census recorded in §11 | **Full** | ADR 0191 (all); ADR 0031 rules 1 and 6; ADR 0035 d6 (hood); ADR 0011 Gap D; ADR 0044; ADR 0053; ADR 0166 d1, d6 and criteria 1, 2, 4, 7; ADR 0089; ADR 0045; ADR 0103; DEVELOPMENT-SPEC §3.2, §4, §11 rows 16 and 18, §13.1, §13.2; `apply-column-moves.ts`, `validate-width-result.ts`, `merge-empty-columns.ts`, `plan-width-funding.ts:168-204`, `void-engine.ts:73` |
+| **W2** Extend | (1) `SetWidthInput.fundFrom?: Side`, restricting `fundingScan` to that side; absent = today's order. (2) `positionActionsFor`, extend half: per abutting empty column, the target `min(ceiling, current + gap)` stepped down to the widest width `setWidth` accepts; absent on discrete or not-resizable columns. (3) Exports. | `commands/width-resize-model.ts`, `commands/plan-width-funding.ts`, `queries/position-actions.ts`, `index.ts` (`set-width.ts` only if the input needs threading) | W1 merged (shared query file); W0b committed | **Full** | ADR 0191 d5, d6; ADR 0031 (all); ADR 0035 d1, d3, d6, d7; ADR 0043; ADR 0049; ADR 0122 (the asymmetry stays); ADR 0034; ADR 0110 alt. D; ADR 0166 d4; ADR 0175 (price at width); `set-width.ts`, `plan-width-funding.ts`, `width-steps.ts`, `width-options.ts`, `resolve-column-width.ts` |
+| **W2b** Generation: absorb a run-end remainder under F | (1) A plan transform `withTheRunEndsAbsorbed` (one leaf, like `free-end-fill.ts`), run in ADR 0167 D4's order: E6 and O10 first, then this, then the fill for `r ≥ F`. Where `0 < r < F`, the **nearest extendable body on that run, counted from the free end**, widens by exactly `r` in whole millimetres (G-Q1 ruled). Every non-extendable body between it and the free end (the full-height group, a dishwasher niche, a fixed appliance column) moves outward by `r`, which generalises D5's end-group move. A counted body (ADR 0110 *N3 revised* 3 and 10) never moves, so the search stops at it. **On a U's wall A**, which runs between two corners, the free end is the **high end, against the right corner assembly**: wall A's bodies are justified to the low end and its remainder stands at the high end (`u-composition.ts:4-7`, N11.8 [src]). The search runs from the high end toward the low end and stops at the left corner. Bodies move toward the high end, and the right corner never moves. On a large U (`isBackWallBaseOnly`) only the base row widens (ADR 0167 D7). (2) "Extendable" uses ADR 0191 d5's discriminator, read from the catalogue (ADR 0102): stepped width, resizable, every member the column will carry accepts the new width, and the result stays at or under the ceiling (`headroomBelowTheCeilingMm`). (3) The whole column widens: the wall and top bodies follow by the existing upper rules at the base's planned width (G-Q3 ruled), and a hood keeps its width. (4) Where no body on the run qualifies, the owner's answer is to extend the corner. That is **not expressible without a model change** (§12, G-Q2), so in W2b the end stays bare and is counted by cause, and the corner case is a recorded follow-up. (5) Wire into `planComposition` (`generate-kitchen.ts:319-340`, called at `:301`) and record the step in the generation log. | `generation/run-end-absorb.ts` (new), `generation/generate-kitchen.ts`, `generation/free-end-fill.ts` (export `endGroupOf` for reuse, no behaviour change), `generation/leftover-rule.ts` (only if the floor or headroom readers are shared) | W2 merged (baseline only: AC-P3 is measured before generation changes; no code dependency, since the absorb enters the **plan** and needs no `setWidth` side); W0b committed. G-Q1 to G-Q4 answered | **Full** (a domain rule; generated output changes) | ADR 0167 (all, with Amendments A, B and C); ADR 0110 A4, E6, O10 (`leftover-rule.ts`), D4, alternative D; ADR 0109 Amendment E and ADR 0167 Amendment B item 2 (presets); ADR 0166 d4 and ADR 0167 D6 (planned tiles never merge); ADR 0035 d1, d3, d6; ADR 0175; ADR 0168 (test churn is updated, never deleted); ADR 0152; `generation/free-end-fill.ts`, `leftover-rule.ts`, `fridge-end-leftover.ts`, `tall-end-rule.ts`, `generate-kitchen.ts:296-580`, `shell-design.ts:574-578` (slide reserve) |
+| **W2c** Presets inherit the absorb (G-Q4) | (1) In the preset refill (`src/preset/free-end-refill.ts`: `tilesOfFreeEnd`, `withTheFreeEndsTiled`, `afterTheTilesAreFilled`; reached from `adaptPresetToRoom`, `adapt-preset.ts:88` [src]), a remainder `0 < r < F` is absorbed by the run-end body **only if that body is itself extendable**. No body moves (ADR 0167 Amendment B item 2). Otherwise it stays recorded empty space, as today. `withTheFreeEndsFilled` is called only from `generate-kitchen.ts`, so W2b does not reach presets by itself. | `src/preset/free-end-refill.ts`, `generation/run-end-absorb.ts` (shared predicate only) | W2b | **Full** | ADR 0109 Amendment E; ADR 0167 Amendment B item 2 and Amendment C; `free-end-refill.ts` header (lines 1-12); `adapt-preset.ts` |
 | **W3a** Store | (1) `moveSelected(side)` and `extendSelected(side)`, taking **domain** sides: call the command, apply in one `set()`, schedule the save. (2) `applyCommandResult` handles `columns_moved` (selection kept on the same id, columns map replaced). (3) `positionPreview(action \| null)`: the would-be frames, by running the command and discarding; never saved and never applied. (4) `use-panel-view.ts` computes `positionActionsFor` with the probe. No probe means nothing offered as available, as for widths. | `store/configurator-store.ts`, `store/apply-command-result.ts`, `panel/use-panel-view.ts` | W1, W2 | **Light** | ADR 0191 d4; ADR 0129 D8; WORKFLOW *Scope discipline*; `i18n/content.ts:290-322`; `store/configurator-store.ts:551-600` (the `setWidth` action as the pattern); `width-options.ts` header (probe rule); DEVELOPMENT-SPEC §10.1 |
 | **W3b** Panel *Poziție* row | (1) `PositionSection` in `panel-model.ts`: two move buttons, screen-left and screen-right, mapped to domain sides through `crossesOnScreen` (the only mapping, ADR 0191 d4) (disabled with the engine's reason in the accessible label, mockup line 107) and the *Extinde* buttons (`+N mm`, or `+N din G` when the gap exceeds N, line 68); absent when none. (2) Render it above *Înlocuiește* (line 85); both shells. (3) ←/→ while focus is inside the row. Never while focus is in a text field, a listbox, the RAL picker or a dialog. (4) Confirmation line in the existing `role="status"` notice. (5) RO copy verbatim, RU drafted; targets ≥ 44 px on the phone token (§10.1). | `panel/panel-model.ts`, `panel/editor-panel.tsx`, `panel/editor-panel.module.css`, `messages/ro.json`, `messages/ru.json` (copy data; see the note under this table) | W3a | **Light** + visual | Mockup lines 31, 43, 56, 68, 85, 101, 107, 117, 120–121; DEVELOPMENT-SPEC §9, §10.1, §13.1 *Disable, don't warn*; ADR 0032; ADR 0049; ADR 0095; ADR 0188; `best-practices/engineering-conventions.md` (rule 5, copy by key); `panel-model.ts:845-980` (the width section as the pattern) |
 | **W4** Desktop handles and preview | (1) `preview-outline.ts`: a dotted box for a predicted frame (§3.1 frame, never a mesh bbox), with `raycast` disabled, like void edges (§6.1). (2) `selection-handles.tsx`: DOM handles anchored as in §7, shown on the desktop shell only, ≥ 44 px at any zoom (line 56). (3) Mount the preview from `positionPreview` in `kitchen-stage.tsx`; after an applied action, both shells show the new outline briefly (one behaviour for both, per Q4's recommendation). (4) A pointer down on a handle never starts an orbit, and a drag elsewhere still orbits. | `three-adapter/src/preview-outline.ts` (new), `three-adapter/src/index.ts`, `scene/kitchen-stage.tsx`, `scene/selection-handles.tsx` (new), `scene/selection-handles.module.css` (new) | W3a | **Light** + visual | §7 of this plan (anchors); DEVELOPMENT-SPEC §3.1, §6.1, §6.4; `best-practices/product-invariants.md`; `docs/skills/lemnaria-3d-reference/SKILL.md`; `scene/kitchen-stage.tsx:420-520`; `three-adapter/src/selection-outline.ts`; `void-mesh.ts`; `best-practices/browser-and-visual-qa.md` |
@@ -173,8 +177,9 @@ as copy. This exceeds the five-file proxy only if they are counted, so it is sai
 - **W2 QA:** ADR 0191 d5 and d6; AC-E1 to AC-E7, AC-P3; ADR 0031; ADR 0035 d3 and d6; ADR 0122; `set-width.ts`,
   `plan-width-funding.ts`, `position-actions.ts`; the existing `set-width*.test.ts` and `width-steps` tests (all
   unchanged and green).
-- **W2b QA:** AC-G1 to AC-G9; ADR 0167 D1 to D9 and Amendment C; ADR 0110 E6, O10; `free-end-fill.ts`,
+- **W2b QA:** AC-G1 to AC-G7 and AC-G9 to AC-G11; ADR 0167 D1 to D9 and Amendment C; ADR 0110 E6, O10; `free-end-fill.ts`,
   `run-end-absorb.ts`, `generate-kitchen.ts`; the W0 census script re-run on the post-W2b tree.
+- **W2c QA:** AC-G8; `free-end-refill.ts`, `adapt-preset.ts`; ADR 0109 Amendment E.
 - **W3a and W3b QA:** AC-U1 to AC-U8; mockup lines named in W3b; `crossesOnScreen`; `configurator-store.ts`,
   `apply-command-result.ts`, `panel-model.ts`, `editor-panel.tsx`; `browser-and-visual-qa.md`.
 - **W4 QA:** AC-S1 to AC-S6; §7 of this plan; DEVELOPMENT-SPEC §6.1; `kitchen-stage.tsx`, `selection-handles.tsx`,
@@ -230,7 +235,7 @@ Per `best-practices/product-invariants.md`. Metres in the scene, integer millime
 | R5 | **Merge after a move** (ADR 0166) | The opposite move is not an inverse; a "move back" jumps further | AC-M9; Q5 |
 | R6 | **Price** | A move that rebuilds migrates a seeded 820 frame to 860 (ADR 0031 note) | Translate only; AC-M4 compares every price line |
 | R7 | **Persistence round trip**: keys of `columnExtents` and `emptyColumns` move; `validate-design.ts`'s overlap sweep (ADR 0053) | A moved design refused at save, or reloaded with different voids | AC-P1, AC-P2 at both seams |
-| R8 | **Generation** | An optional `setWidth` input changing a default | AC-P3, byte-identical census |
+| R8 | **Generation** | In W1 and W2: an optional `setWidth` input changing a default. In W2b: changing rooms the absorb should not touch | W1 and W2: AC-P3 against W0b's digest. W2b: AC-G5 against the digest at W2's merge commit |
 | R9 | **Picking and orbit** (§6.1, the worst bug) | Handles or outlines stealing clicks or drags | DOM handles, outline `raycast` disabled; AC-S3, AC-S4 |
 | R10 | **Mobile parity** | Desktop-only rules creeping in | AC-U1: one query, no viewport input |
 | R11 | **Run-end panel (ADR 0045), overflow marks (ADR 0065), dependent re-plans (ADR 0103), sink accessories** | A derived fact that does not follow the move | AC-M12; an e2e moves the run's last column |
@@ -296,7 +301,35 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
   - `hasFullHeightUnder` and `hasDeepWallBodyUnder` are re-answered (store header) and equal to a fresh derivation;
   - overflow marks (ADR 0065) equal a fresh derivation.
 - **AC-M13 (offered if and only if accepted).** *Property:* `positionActionsFor`'s verdict for each side equals
-  `moveColumn`'s result for the same input, over generated rooms × every placement × both sides.
+  `moveColumn`'s result for the same input, over the property domain below × every placement × both sides.
+- **AC-M14 (ordinary moves are accepted).** Every placement-direction that the W0 census classes as *occupied and
+  aligned* or *empty column* (§11, item 1) is **accepted**, over the whole grid.
+  - The only refusals allowed there are `MOVE_HOOD_OVERLAPS` (AC-M15) and `NON_INTEGER_MILLIMETRES` (AC-M11). They
+    are counted by code and reported, and any other refusal fails the criterion.
+  - **Witnesses** (hand-built, named):
+    - **Equal widths:** 600 ↔ 600 base columns. Accepted. The two frozen columns exchange keys: the set of keys on
+      the wall is unchanged, and each column's members now sit under the other's former key.
+    - **Unequal widths:** a 450 dishwasher column ↔ a 600 base column. Accepted. The keys change, the union is
+      conserved, and both columns keep their frozen facts.
+  - *Must not:* a command that refuses every occupied-with-occupied swap. It fails this criterion and nothing else in
+    W1 may mask that.
+- **AC-M15 (no frame overlap; the hood).** *Property:* after every accepted move, no two placement frames on the wall
+  overlap along it in a shared band, the hood included.
+  - A hood may overhang its run (`resolve-column-width.ts:25-26` [src]). A move that would leave a hood's frame
+    overlapping a neighbour's frame is **refused with `MOVE_HOOD_OVERLAPS`** (coordinator decision, 2026-12-04, ADR 0191
+    d3), and the design is unchanged.
+  - **Witness:** an 800 mm hood over a column whose bodies were brought to 600. That is reachable by delete and insert,
+    since the hood floor lives only in `setWidth` (ADR 0035 d6, correction of 2026-08-30). Moving that column beside a
+    wall cabinet must refuse, and moving it beside an empty column wide enough to hold the overhang must be accepted.
+
+**The property domain for AC-M1, M2, M8, M9, M13, M15** (P1.2). Generated rooms never contain overlap, offset members
+or a gap on both sides (§11 items 1–3), so they alone cannot falsify these properties. Each property is swept over:
+
+- the generated grid, plus **random editor command sequences** from those rooms (`fast-check`: delete, insert, setWidth,
+  move, in any order, fixed seeds), each step applied only if the command accepts it;
+- a hand-built **offset-member fixture**: a column whose base and wall members' `alongMm` differ by 30 mm (ADR 0089's
+  wall-B shape at depth 700), crafted as a document `validateDesign` accepts. This is the only state in which the
+  "re-centre" sabotage (§10) can turn AC-M2 red.
 
 ### Extend (domain, W2)
 
@@ -311,7 +344,8 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
   - `setWidth(target, fundFrom: side)` is accepted.
 
   *Must not:*
-  - an offer on the dishwasher, the bottle cargo or a fixed column;
+  - an offer on the dishwasher, the bottle cargo, the oven tower, the fridge housing, the freestanding fridge, or a
+    corner piece (Q9). Each is a named witness;
   - an offer into a base-only void under standing uppers (§11 row 27);
   - an offer into a wall-row-only member-less column over a standing base (§13);
   - an offer whose application leaves two placement frames overlapping along the wall in a shared band;
@@ -324,6 +358,9 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
     `resolveBuildableSizes`) [src]. That the sizes are the 50 mm ladder points is [inf]: falsified if
     `resolveBuildableSizes` returns 730 for a ladder row. W2 pins the real value. The owner ruled this grid behaviour (Q8,
     *"Largest step that fits"*), so no exact fill is built;
+  - **from an absorbed off-grid width** (R14, W2b): a 730 mm body beside a 100 mm gap → 800 ("+70"), if `setWidth`
+    accepts 800 from 730. Beside a 40 mm gap → no offer, since no grid width lies in (730, 770]. Both pinned by W2's
+    test against the real gate [inf until pinned];
   - gap 0 → no offer;
   - current = ceiling → no offer;
   - a gap smaller than the first accepted step (e.g. 30 mm at 600) → no offer. Never a fractional centre.
@@ -336,12 +373,18 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
     stay green with no edit, and the right-then-left order holds.
 - **AC-E6 (ADR 0122 unchanged).** The growth case ADR 0122 ruled stays accepted, and `plan-width-funding.ts`'s guard
   stays asymmetric.
+- **AC-E8 (what extends, positive witnesses; Q9).** With an empty column abutting:
+  - a **sink base** at 600 is offered *Extinde* and extends;
+  - a **pantry column** at 600 is offered *Extinde* and extends.
+
+  Both are hand-built, since the census found the pantry never touching a gap (§11 item 3).
 - **AC-E7 (price).** The price after *Extinde* equals the price `setWidth` to the same width gives (ADR 0175). No
   separate rule.
 
 ### Generation run-end absorb (W2b)
 
-"The grid" is the W0 grid (L left and right, linear, U; depths 600 and 700), and the baseline is the HEAD W2 merges into.
+"The grid" is the W0 grid (L left and right, linear, U; depths 600 and 700). The baseline is the digest recomputed at
+**W2's merge commit** with W0b's harness (AC-P3 hands over here).
 
 - **AC-G1 (absorbed).** Over the grid, no wall-run end keeps a bare remainder `0 < r < F` where an extendable body
   with headroom ≥ `r` stands on that run between the free end and the nearest counted body (or the corner). The one
@@ -368,8 +411,8 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
   (ADR 0175: widths round up to 50 mm). Save, reload and re-price give the same lines. No new price rule exists.
 - **AC-G7 (command path).** Generation still writes only through `insertBody` and `setWidth` (ADR 0110 alternative D,
   ADR 0166 d4). The absorbed width is a planned width; no command gains a generation-only input.
-- **AC-G8 (presets).** G-Q4 ruled *"Yes, where simple"*: an adapted preset absorbs only where its run-end body is
-  itself extendable. No end group moves (ADR 0167 Amendment B item 2), and the preset's other bodies are
+- **AC-G8 (presets, W2c).** G-Q4 ruled *"Yes, where simple"*. Through `adaptPresetToRoom` (`adapt-preset.ts:88`)
+  and `free-end-refill.ts`, an adapted preset absorbs only where its run-end body is itself extendable. No end group moves (ADR 0167 Amendment B item 2), and the preset's other bodies are
   byte-identical.
 - **AC-G9 (sabotage, R6).** Each of these must turn its criterion red:
   - delete the absorb → AC-G1 red;
@@ -379,15 +422,26 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
   - widen a body further from the free end than the nearest extendable one → AC-G1 red;
   - move a counted body → AC-G1 red.
 
-  Moving the transform after the fill must turn AC-G5 red.
+  Running the absorb **before E6 and O10** must turn AC-G5 red: rooms where E6 or O10 took the remainder must stay
+  byte-identical. Absorb and fill never act on one wall together (`free-end-fill.ts:103` returns when `r < F`, and
+  `:131` zeroes the remainder after a fill), so their order is not a falsifiable sabotage.
+- **AC-G10 (no pending resize).** No absorbed body is the target of a free-end `setWidth` (a pending resize). Its width
+  enters the plan, and `insertBody` builds it at its tile.
+  - Why it matters: a refused pending resize throws (`generate-kitchen.ts:540-545`), and `setWidth` refuses off-grid
+    widths (`resolve-column-width.ts:54-60`). An absorbed 730 routed through it would break generation.
+- **AC-G11 (any room size).** *Property, over arbitrary whole-millimetre room sizes within the room bounds* (not only
+  the 100 mm grid; odd spans included, which the shell trims by 1 mm, `shell-design.ts:12`, `:978-983` [src]):
+  AC-G2, G3, G4 and G10 hold, and `generateKitchen` never throws where it did not at the baseline.
 
 ### Persistence and generation (W1 and W2)
 
 - **AC-P1 (round trip).** After any accepted move or extend, serialise → `validateDesign` → load gives deep-equal
   records, voids and column map (ADR 0044, ADR 0053). The validator accepts every such document.
 - **AC-P2 (no schema bump).** The design version is unchanged, and documents stored before M15 load byte-identical.
-- **AC-P3 (generation).** Generated placements, steps and commands are byte-identical to HEAD over the W0 grid
-  (ADR 0166 criterion 15 form).
+- **AC-P3 (generation, W1 and W2 only).** Generated placements, steps and commands are byte-identical over the W0
+  grid to **W0b's committed baseline digest** (ADR 0166 criterion 15 form). The digest is recomputed at **W2's merge
+  commit**, and that commit's digest is the baseline **AC-G5** compares W2b against. From W2b on, AC-P3 no longer
+  applies; AC-G5 does.
 
 ### UI (W3a, W3b, W5)
 
@@ -399,10 +453,15 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
 - **AC-U2 (disabled with reason).**
   - A refused move renders disabled (`aria-disabled`), with the engine's sentence in its accessible name (line 107).
   - *Extinde* with no offer is **absent**, not disabled (line 68), while *Lățime* keeps its ADR 0049 disabled state.
-- **AC-U3 (direction).** *Property, at the store over walls A, B, C and corner directions left and right:*
-  *Mută la stânga* moves the body to the screen-left, i.e. the domain side that `crossesOnScreen` maps "left" to. E2e:
-  on wall A and wall B of a left-hand L and on wall A of a right-hand L, the selected body's projected screen x
-  decreases.
+- **AC-U3 (direction).** **The e2e is the falsifier.** A store test that compares `crossesOnScreen` with itself
+  cannot fail.
+  - In the browser, after *Mută la stânga* the selected body's **projected screen x decreases**, measured from the
+    scene's own projection at 1440×900. It is checked on:
+    - wall A and wall B of a left-hand L;
+    - wall A and wall B of a right-hand L;
+    - wall C of a U.
+  - *Mută la dreapta* is checked likewise.
+  - A unit test may pin the store's call to `crossesOnScreen`, but it is not evidence for this criterion.
 - **AC-U4 (selection).** After a move or an extend, the same placement id stays selected and the panel stays open.
 - **AC-U5 (keyboard).**
   - ←/→ move only while focus is within the *Poziție* row.
@@ -444,10 +503,13 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
 
 - **Domain.**
   - Unit tests per AC.
-  - `fast-check` properties over generated rooms with fixed seeds for AC-M1, M2, M8, M9, M13, U3.
+  - `fast-check` properties with fixed seeds over the property domain in §9 (generated rooms, random editor command
+    sequences, the offset-member fixture) for AC-M1, M2, M8, M9, M13, M15; over arbitrary whole-mm rooms for AC-G11.
   - The census figures quoted with their command (R4).
   - **Sabotage both ways (R6):**
-    - make the move re-centre members → AC-M2 red on walls B and C at 700;
+    - make the move re-centre members → AC-M2 red on the offset-member fixture;
+    - make the move refuse every occupied neighbour → AC-M14 red;
+    - drop the hood check → AC-M15 red on the hood witness;
     - make it rebuild → AC-M4 red;
     - drop the overlap precondition → AC-M7 and M8 red;
     - make `fundFrom` default to `left` → AC-E5 and the untouched `setWidth` suite red;
