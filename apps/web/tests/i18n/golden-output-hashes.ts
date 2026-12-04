@@ -147,6 +147,13 @@
  * **Grown by 1, none moved, by M13 wave W8b** — `presetSave.refusal.materialNotOffered`, the sentence for a customer's
  * kitchen whose material is no longer offered. Its Romanian is an agent's draft owed owner approval at the M13 close. The
  * hash was read off the failing manifest assertion's diff. **No existing hash moved.**
+ *
+ * **Grown by 16, shrunk by 1 and rebaselined over exactly one by the owner's ruling of 2026-12-03** (ADR 0113 decision 2;
+ * Step 1 on one screen, frames C1 and M0) — the picture's `room.picture.*` (eight), the status line's `room.status.*`
+ * (six), `room.heightLetter` and `room.measureNote` added; `room.dimensionsLater`, the sentence of the retired
+ * sub-state 1A, removed; `room.shapeLead` reworded, so its hash is the one that moved. **One moved and no others.**
+ * The same ruling then retired the top-down plan, so `room.planCaption` and `room.planWallLabel` are removed with it.
+ * **Shrunk by two more; no hash moved.**
  */
 export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
   "catalog.base-3drawer.300":
@@ -1246,8 +1253,6 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "7371593167fc420150b133fc608ee4cffe16b6352ad95ce26b433af76096aab3",
   "room.cornerRight":
     "22ac05eb611df45e116bcbec6a8d48544680d714dd7b7f5343a2ea2794d141d1",
-  "room.dimensionsLater":
-    "1b00450091831491e1b4128640374d6a2a3ac0ad3e84ebc083e6b5a5310803f1",
   "room.heightLabel":
     "ff63771df164dbfdaf4e10f822bac40675197de9117bce6a26d7ae15afd8312c",
   "room.issue.heightTooHigh":
@@ -1282,10 +1287,6 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "a093a2ab04649d6501876be0a26beb21ea122d85b8e53e5ab45bc2991eeef77a",
   "room.lengthsHint":
     "a70ffb130edcd7653af7ccac3fbb8553e9874223c33717155d6f9c6798406655",
-  "room.planCaption":
-    "8dc37f456be3e5385df4820512a22970029bfccee43021d3e4d6d190c5dba4f5",
-  "room.planWallLabel":
-    "614b5f112027663ae7071d5fe3e99dfd69d482a66fe3d093f6f6123c8928eb73",
   "room.planWallIssue.tooLong":
     "c0ac4ab811bd5c78132f7921697c90b638fc25e9cf7c221054f5e209262e493c",
   "room.planWallIssue.tooShort":
@@ -1293,7 +1294,7 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
   "room.presetsAfterValid":
     "771f54d4059e4683596180f6853994a4bd86e12620e0dee2abcbc64c58e62a5d",
   "room.shapeLead":
-    "4f30d5a158a82f441223af41a0a888c31f0ab0b47164b083f04fb7a16b8a87ee",
+    "76bf263e622dfbeb65a4161c950fbeec4c7e3a78929b25551a90903c2a555f02",
   "room.shapeQuestion":
     "88c85dac054b1bfef5587343154d205bd6a2400cce0635469e58c153039cd06a",
   "room.shapes.L.detail":
@@ -1328,4 +1329,39 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "0fe4c619c2a80b68bc95fd2d2c66e91880ebbf887c4213cceaff0a2209277f97",
   "room.wallLabel.wallC":
     "3c9eb93e9ab7686ae3bb2a8b146948e745a027877479fdca591dc25c758047d3",
+  // Owner's ruling of 2026-12-03 (Step 1 on one screen; frames C1 and M0): sixteen leaves added, the
+  // sub-state 1A sentence `room.dimensionsLater` removed, and `room.shapeLead` reworded, so one hash
+  // moved. The new hashes were read off the failing manifest assertion's diff, not computed by hand.
+  "room.heightLetter":
+    "44bd7ae60f478fae1061e11a7739f4b94d1daf917982d33b6fc8a01a63f89c21",
+  "room.picture.chosen":
+    "54706c25913cf4258a411965724028f5b0249d17b57eb3df39eb8c53e2085284",
+  "room.picture.preview":
+    "bd6b8f415eb324d3933d9faf88b8819e62c2ec1d3b15204911fff3164ec24061",
+  "room.picture.alt":
+    "923857b4c1b7e0704c0121e32087e1f8ae163074d610802e89b23f019c62657c",
+  "room.picture.footnote":
+    "aca342e07241c1f0b9f762964cf9d7e1a705958ed6fd99894d40251aad596bc2",
+  "room.picture.pinEmpty":
+    "0e8d0753eeada317928f9132b69b482b3ba8e7a4d33e1230f0805fa7f3de8bd1",
+  "room.picture.pinValue":
+    "d3188f737ac128c8f9e90b32ce56bb4c53b47b44c63d23b68a8eb9362d11bb79",
+  "room.picture.pinLabelFilled":
+    "54a06c9201611c09ef25aa66320da106d26315fc36c74c40788a994669e1c52d",
+  "room.picture.pinLabelEmpty":
+    "67c00ba9fd462585d4311b09010e4e353ea1b2bc81d201d446687c7b243fccc7",
+  "room.status.remaining":
+    "79f88c854e72bfb0108f9fbe13067b608aa4793448f31256b18009d278f66afe",
+  "room.status.required":
+    "3ddf92856b9b4cdc1c4f779dce010e8f28e361078a7e4a494d29818627cb67c0",
+  "room.status.field.wallA":
+    "18de14f7414d84875c2d893f3833ed7d3ce85039b60dd4e6046cf95fa1eda634",
+  "room.status.field.wallB":
+    "6bbaf5f1eab65c939de9a625f545d923664ff2fa9e2a9505c150b97467c4a9b5",
+  "room.status.field.wallC":
+    "bdc656eb516b5b0337b4f483084dcf5cc418edcd2fd987e568d5418483ef2d15",
+  "room.status.field.height":
+    "3617f062c76c080b19195eaf2d7add1fa485fa6c116a84098599506679bbf8ef",
+  "room.measureNote":
+    "3b83c3478fd7f7c31a05a8889dde0e54d62913b2294f860683b12d395c5340c7",
 };

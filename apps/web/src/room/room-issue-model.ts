@@ -14,11 +14,7 @@ import {
 } from "@lemnaria/configurator-domain";
 
 import { parseMillimetres } from "./parse-millimetres";
-import type {
-  MarkedPlanWall,
-  PlanWallId,
-  PlanWallIssueLabelKey,
-} from "./plan-preview-model";
+import type { MarkedWall, RoomWallId, WallIssueLabelKey } from "./wall-marks";
 import type { RoomDraft, RoomLengthField } from "./room-draft";
 import { requiredFieldsFor, type RoomUrlState } from "./room-url-state";
 
@@ -54,7 +50,7 @@ export type RoomIssueMessageKey =
 
 /** Re-exported so a caller reads this model's whole output from here; the plan defines them, so the
  *  dependency runs one way, issue model to plan. */
-export type { MarkedPlanWall, PlanWallIssueLabelKey };
+export type { MarkedWall, WallIssueLabelKey };
 
 /** The codes that mark a wall: a wall's own length, and nothing else. */
 type WallLengthIssueCode = Extract<
@@ -66,7 +62,7 @@ type WallLengthIssueCode = Extract<
 const PLAN_WALL_ISSUE_LABEL_KEYS = {
   WALL_TOO_SHORT: "room.planWallIssue.tooShort",
   WALL_TOO_LONG: "room.planWallIssue.tooLong",
-} as const satisfies Record<WallLengthIssueCode, PlanWallIssueLabelKey>;
+} as const satisfies Record<WallLengthIssueCode, WallIssueLabelKey>;
 
 /** The refusal beside the shape choice at 1A, 1B and 1C: the leaf the domain's code names. */
 export const SHAPE_REFUSAL_MESSAGE_KEY =
@@ -82,7 +78,7 @@ export const UNREADABLE_LENGTH_MESSAGE_KEY = "room.issue.unreadable";
 
 /** The plan's wall for each wall field: the dependency the red wall follows. */
 const PLAN_WALL_OF_FIELD: Readonly<
-  Record<Exclude<RoomLengthField, "height">, PlanWallId>
+  Record<Exclude<RoomLengthField, "height">, RoomWallId>
 > = { wallA: "A", wallB: "B", wallC: "C" };
 
 export interface RoomIssueInput {
@@ -105,7 +101,7 @@ export interface RoomIssueView {
   readonly roomReasons: readonly RoomIssueMessageKey[];
   /** The chosen shape is one the policy does not build — independent of every field. */
   readonly isShapeRefused: boolean;
-  readonly markedWalls: readonly MarkedPlanWall[];
+  readonly markedWalls: readonly MarkedWall[];
   /** Required fields holding text that is not a length; an empty field is not among them. */
   readonly unreadableFields: readonly RoomLengthField[];
   readonly isNoteShown: boolean;
@@ -147,7 +143,7 @@ function roomReasonOf(issue: RoomIssue): readonly RoomIssueMessageKey[] {
   return [messageKeyOf(issue)];
 }
 
-function markedWallOf(issue: RoomIssue): readonly MarkedPlanWall[] {
+function markedWallOf(issue: RoomIssue): readonly MarkedWall[] {
   if (!isWallField(issue.field)) return [];
   return [
     {
@@ -166,7 +162,7 @@ function messageKeyOf(issue: RoomIssue): RoomIssueMessageKey {
   return ROOM_ISSUE_MESSAGE_KEYS[issue.code];
 }
 
-function planWallLabelKeyOf(issue: RoomIssue): PlanWallIssueLabelKey {
+function planWallLabelKeyOf(issue: RoomIssue): WallIssueLabelKey {
   if (!isWallLengthCode(issue.code)) {
     throw new Error(
       `Room issue ${issue.code} on ${issue.field} marks a wall with no plan label for it`,

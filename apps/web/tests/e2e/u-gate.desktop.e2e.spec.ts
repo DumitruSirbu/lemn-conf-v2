@@ -25,13 +25,13 @@ describeUGate({
   expectPlanAside: async (page) => {
     const aside = page.getByTestId("room-compose-plan");
     await expect(aside).toBeVisible();
-    const labels = aside.locator("[data-testid^='room-plan-label-']");
+    const labels = aside.locator("[data-testid^='room-composed-pin-']");
     await expect(labels).toHaveCount(3);
     for (const wall of ["A", "B", "C"] as const) {
       const lengthMm = NARROWEST_WALKWAY_U[`wall${wall}`];
-      await expect(aside.getByTestId(`room-plan-label-${wall}`)).toContainText(
-        lengthMm,
-      );
+      await expect(
+        aside.getByTestId(`room-composed-pin-${wall}`),
+      ).toContainText(lengthMm);
     }
   },
 });

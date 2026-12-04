@@ -6,7 +6,8 @@
 //   against the same control at 1B so a shrink is caught even where 1B already sat under 44.
 // - **Criterion 4 on real timers:** the reason is on screen while the address bar still lacks the
 //   keystroke, so it cannot be the URL's.
-// - **The held Continue's tap** (the implementer's named residue), observed end to end.
+// - **The held Continue's tap** (the implementer's named residue), observed end to end. *Continuă* is never
+//   disabled (frame C1): "held active" is `data-ready="true"`, and a refused room leaves it `"false"`.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const LOCALES = ["ro", "ru"] as const;
@@ -116,24 +117,22 @@ for (const locale of LOCALES) {
     }) => {
       await page.goto(`/${locale}/configurator/room?${rooms.oneB}`);
       await expect(page.getByTestId("room-lengths-hint")).toBeVisible();
-      const atOneB = await statusBelowFields(page);
+      const atOneB = await statusBelowNote(page);
       expect(atOneB.statusHeightPx, JSON.stringify(atOneB)).toBe(0);
+      // The region takes back the gap in front of it: it stands where the measure note ends, and no gap is kept
+      // for it after the note.
       expect(
-        Math.abs(atOneB.statusTopPx - atOneB.fieldsBottomPx),
+        Math.abs(atOneB.statusTopPx - atOneB.noteBottomPx),
         JSON.stringify(atOneB),
       ).toBeLessThan(SUB_PIXEL_PX);
-      expect(
-        atOneB.columnContentBottomPx - atOneB.fieldsBottomPx,
-        JSON.stringify(atOneB),
-      ).toBeGreaterThanOrEqual(-SUB_PIXEL_PX);
 
       // 7J S5: every shape now has a reachable 1C (`ONE_B_AND_ONE_C`'s own `oneC`, no longer
       // `null` for linear), so there is no early-return arm left to guard.
       await page.goto(`/${locale}/configurator/room?${rooms.oneC}`);
       await expect(page.getByTestId("room-presets-after-valid")).toBeVisible();
-      const atOneC = await statusBelowFields(page);
+      const atOneC = await statusBelowNote(page);
       expect(
-        Math.abs(atOneC.statusTopPx - atOneC.fieldsBottomPx - COLUMN_GAP_PX),
+        Math.abs(atOneC.statusTopPx - atOneC.noteBottomPx - COLUMN_GAP_PX),
         JSON.stringify(atOneC),
       ).toBeLessThan(SUB_PIXEL_PX);
     });
@@ -143,29 +142,23 @@ for (const locale of LOCALES) {
 interface StatusPlacement {
   readonly statusTopPx: number;
   readonly statusHeightPx: number;
-  readonly fieldsBottomPx: number;
-  /** The column's content edge, in document terms (scroll offset undone). */
-  readonly columnContentBottomPx: number;
+  /** The measure note, which ends the form's fields on the phone and stands just before the status region. */
+  readonly noteBottomPx: number;
 }
 
-async function statusBelowFields(page: Page): Promise<StatusPlacement> {
+async function statusBelowNote(page: Page): Promise<StatusPlacement> {
   return page.getByTestId("room-one-c-status").evaluate((status) => {
-    const fields = document.querySelector("[data-testid='room-fields']");
+    const note = document.querySelector("[data-testid='room-measure-note']");
     const column = status.parentElement;
-    if (fields === null || column === null) {
-      throw new Error("no fields or no column around the status region");
+    if (note === null || column === null) {
+      throw new Error("no measure note or no column around the status region");
     }
     const box = status.getBoundingClientRect();
-    const columnBox = column.getBoundingClientRect();
-    const paddingBottom = Number.parseFloat(
-      getComputedStyle(column).paddingBottom,
-    );
+    const scrolled = column.scrollTop;
     return {
-      statusTopPx: box.top,
+      statusTopPx: box.top + scrolled,
       statusHeightPx: box.height,
-      fieldsBottomPx: fields.getBoundingClientRect().bottom,
-      columnContentBottomPx:
-        columnBox.top + column.clientHeight - paddingBottom,
+      noteBottomPx: note.getBoundingClientRect().bottom + scrolled,
     };
   });
 }
@@ -229,12 +222,12 @@ test("a tap on Continue held active mid-burst over a refused room composes nothi
 }) => {
   await page.goto(`/ro/configurator/room?${A_VALID_ROOM}`);
   const cta = page.getByTestId("room-continue");
-  await expect(cta).toBeEnabled();
+  await expect(cta).toHaveAttribute("data-ready", "true");
   const historyBefore = await page.evaluate(() => history.length);
 
   const wallA = page.getByTestId("room-length-wallA");
   await wallA.fill("8");
-  const tappedWhileEnabled = await cta.isEnabled();
+  const tappedWhileEnabled = (await cta.getAttribute("data-ready")) === "true";
   await cta.tap();
 
   await page.waitForTimeout(URL_SETTLE_MS * 3);
@@ -260,7 +253,7 @@ test("a tap on Continue held active mid-burst over a refused room composes nothi
   expect(outcome.isComposing).toBe(false);
   expect(outcome.substate).toBe("1C");
   await expect(page.getByTestId("room-length-reason-wallA")).toBeVisible();
-  await expect(cta).toBeDisabled();
+  await expect(cta).toHaveAttribute("data-ready", "false");
 });
 
 interface Reach {
@@ -308,14 +301,13 @@ type Sides = Readonly<
 >;
 
 /** Every tappable control of step 1B/1C, each scrolled to and measured by what `elementFromPoint`
- *  answers with it — the chips, the corner choices, the help buttons, and the footer's two. */
+ *  answers with it — the three shape tiles, the corner choices, the help buttons, and *Continuă*. */
 async function targetSides(page: Page): Promise<Sides> {
   const targets = page.locator(
     [
-      "[data-testid^='room-shape-chip-control-']",
+      "input[data-testid^='room-shape-']",
       "[data-testid^='room-corner-control-']",
       "[data-testid^='room-length-help-wall']",
-      "[data-testid='room-back']",
       "[data-testid='room-continue']",
     ].join(", "),
   );

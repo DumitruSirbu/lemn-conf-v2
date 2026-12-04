@@ -22,6 +22,7 @@ import {
 } from "./support/step-one-by-touch";
 import { expectWriteAccessApplied } from "./support/seeded-design";
 import { expectEditorTopBarShown } from "./support/editor-top-bar";
+import { openStepOne } from "./support/open-step-one";
 
 // Fixtures are lazy: asking for this one in every test is what deletes the rows a hand-over minted.
 test.beforeEach(async ({ designWrites }) => {
@@ -42,10 +43,7 @@ interface EditorVisit {
 }
 
 async function openTheEditorFromStepOne(page: Page): Promise<EditorVisit> {
-  await page.goto(roomPath("ro"));
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
-  await page.getByTestId("room-shape-card-L").tap();
-  await continueButton(page).tap();
+  await openStepOne(page, roomPath("ro"));
   await typeDigits(page, "wallA", "3560");
   await typeDigits(page, "wallB", "4250");
   await typeDigits(page, "height", "2700");

@@ -17,28 +17,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The address bar, the live query and the router, which a test render cannot supply; `search` is what
  *  `useSearchParams` reads. */
-const browser = vi.hoisted(() => ({
-  pathname: "/ro/configurator/room",
-  search: "",
-  push: vi.fn(),
-}));
+const browser = vi.hoisted(() => {
+  const push = vi.fn();
+  const replace = vi.fn();
+  return {
+    pathname: "/ro/configurator/room",
+    search: "",
+    push,
+    replace,
+    // One object for every render, as Next's router is: a router that changed identity would re-run the screen's
+    // effects and make "replaced once" a statement about the mock.
+    router: {
+      push,
+      replace,
+      prefetch: vi.fn(),
+      back: vi.fn(),
+      forward: vi.fn(),
+      refresh: vi.fn(),
+    },
+  };
+});
 
 // Mocked one layer below the component's own import, so next-intl's href construction is exercised, not stubbed.
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => browser.pathname,
   useSearchParams: () => new URLSearchParams(browser.search),
-  useRouter: () => ({
-    push: browser.push,
-    replace: vi.fn(),
-    prefetch: vi.fn(),
-    back: vi.fn(),
-    forward: vi.fn(),
-    refresh: vi.fn(),
-  }),
+  useRouter: () => browser.router,
 }));
 
 import { ROOM_ISSUE_MESSAGE_KEYS } from "@/room/room-issue-model";
+import { URL_SETTLE_MS } from "@/room/room-query-sync";
 import { RoomScreen, type RoomScreenProps } from "@/room/room-screen";
 import {
   parseRoomUrlState,
@@ -207,6 +216,7 @@ function textAt(testId: string): string {
 
 beforeEach(() => {
   browser.push.mockClear();
+  browser.replace.mockReset();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -319,14 +329,37 @@ describe("three cards, never a dropdown (criterion 2)", () => {
     },
   );
 
-  it("gives every card a 2D plan glyph the screen reader steps over", () => {
+  it("gives every card a thumbnail the screen reader steps over, which is not the radio", () => {
     render(QUERY_FOR["1A"]);
 
     for (const shape of EVERY_SHAPE) {
-      const glyph = elementAt(`room-shape-card-${shape}`).querySelector("svg");
-      expect(glyph?.getAttribute("aria-hidden")).toBe("true");
-      expect(glyph?.querySelectorAll("rect").length).toBeGreaterThan(1);
+      const card = elementAt(`room-shape-card-${shape}`);
+      const thumbnail = card.querySelector("img");
+      expect(thumbnail?.getAttribute("alt")).toBe("");
+      expect(thumbnail?.getAttribute("src")).toMatch(
+        /^\/room-shapes\/.+-thumb\.webp$/,
+      );
+      expect(card.querySelector("input[type='radio']")).toBe(
+        shapeControl(shape),
+      );
     }
+  });
+
+  it("draws each card's own thumbnail, the L's following the corner's side", () => {
+    render({ shape: "L", direction: "right" });
+
+    const sources = EVERY_SHAPE.map((shape) =>
+      elementAt(`room-shape-card-${shape}`)
+        .querySelector("img")
+        ?.getAttribute("src"),
+    );
+
+    expect(new Set(sources).size).toBe(EVERY_SHAPE.length);
+    render({ shape: "L", direction: "left" });
+    const leftL = elementAt("room-shape-card-L")
+      .querySelector("img")
+      ?.getAttribute("src");
+    expect(leftL).not.toBe(sources[1]);
   });
 
   it("names the group with the visible question rather than an invented label", () => {
@@ -341,66 +374,73 @@ describe("three cards, never a dropdown (criterion 2)", () => {
   });
 });
 
-describe("the footer CTA, disabled until a buildable shape is chosen (criterion 3)", () => {
-  it("is disabled while nothing is chosen", () => {
+describe("the footer CTA, ready only once a buildable shape has its lengths (criterion 3)", () => {
+  function isReady(): boolean {
+    return continueButton().getAttribute("data-ready") === "true";
+  }
+
+  function typeInto(field: string, text: string): void {
+    act(() => {
+      const input = lengthField(field);
+      Reflect.set(HTMLInputElement.prototype, "value", text, input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  it("is never disabled and not ready while nothing is typed", () => {
     render(QUERY_FOR["1A"]);
 
-    expect(continueButton().disabled).toBe(true);
+    expect(continueButton().disabled).toBe(false);
+    expect(isReady()).toBe(false);
   });
 
-  it("records the choice of U and continues, under the approved policy", () => {
+  it("records the choice of U and asks for wall C at once, not ready until the lengths are typed", () => {
     render(QUERY_FOR["1A"]);
 
     choose("U");
 
     expect(shapeControl("U").checked).toBe(true);
-    expect(continueButton().disabled).toBe(false);
+    expect(lengthField("wallC").value).toBe("");
+    expect(isReady()).toBe(false);
   });
 
-  // The card is chosen (all three are selectable); the dead end is the CTA's.
-  it("records the choice of U and still refuses to continue, under a policy that states none", () => {
+  it.each([
+    ["the approved policy", {}, true],
+    ["a policy stating no U", { policy: POLICY_WITHOUT_U }, false],
+  ] as const)(
+    "is ready for a typed U exactly when the policy builds it, under %s",
+    (_, props, isUBuilt) => {
+      render(QUERY_FOR["1A"], props);
+      choose("U");
+      for (const field of ["wallA", "wallB", "wallC"]) typeInto(field, "3000");
+      typeInto("height", "2600");
+
+      expect(shapeControl("U").checked).toBe(true);
+      expect(isReady()).toBe(isUBuilt);
+    },
+  );
+
+  it("records the choice of U under a policy that states none, with the refusal and no way forward", () => {
     render(QUERY_FOR["1A"], { policy: POLICY_WITHOUT_U });
 
     choose("U");
 
     expect(shapeControl("U").checked).toBe(true);
-    expect(continueButton().disabled).toBe(true);
+    expect(isRefusalShown()).toBe(true);
+    expect(isReady()).toBe(false);
   });
 
-  it("continues once linear is chosen, with no fields typed yet", () => {
+  it("is ready once linear is chosen and its one wall and the ceiling are typed", () => {
     render(QUERY_FOR["1A"]);
-
     choose("linear");
+    expect(isReady()).toBe(false);
+
+    typeInto("wallA", "3600");
+    typeInto("height", "2600");
 
     expect(shapeControl("linear").checked).toBe(true);
-    expect(continueButton().disabled).toBe(false);
-  });
-
-  it("takes the U card through Continue to the U's 1B, with no component edit", () => {
-    render(QUERY_FOR["1A"]);
-    choose("U");
-
-    act(() => {
-      continueButton().click();
-    });
-
-    expect(browser.push).toHaveBeenCalledWith("/ro/configurator/room?shape=U");
-    render({ shape: "U" });
-    expect(screenElement().getAttribute("data-room-substate")).toBe("1B");
-    for (const field of ["wallA", "wallB", "wallC", "height"]) {
-      expect(lengthField(field).value).toBe("");
-    }
-  });
-
-  it("pushes the chosen shape as the canonical query", () => {
-    render(QUERY_FOR["1A"]);
-    choose("L");
-
-    act(() => {
-      continueButton().click();
-    });
-
-    expect(browser.push).toHaveBeenCalledWith("/ro/configurator/room?shape=L");
+    expect(maybeAt("room-length-wallB")).toBe(null);
+    expect(isReady()).toBe(true);
   });
 
   it("is a button rather than a div, because it is wired", () => {
@@ -408,6 +448,259 @@ describe("the footer CTA, disabled until a buildable shape is chosen (criterion 
 
     expect(continueButton().type).toBe("button");
     expect(continueButton().textContent).toBe(roMessages.room.continue);
+  });
+
+  it("departs nowhere when pressed over empty fields, and draws no Back control", () => {
+    render(QUERY_FOR["1A"]);
+
+    act(() => {
+      continueButton().click();
+    });
+
+    expect(browser.push).not.toHaveBeenCalled();
+    expect(maybeAt("room-fields")).not.toBe(null);
+    expect(maybeAt("room-back")).toBe(null);
+  });
+});
+
+describe("a URL naming no shape is written as the default room by the settle", () => {
+  const DEFAULT_ROOM_HREF = "/ro/configurator/room?shape=L&direction=left";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function settle(): void {
+    act(() => {
+      vi.advanceTimersByTime(URL_SETTLE_MS);
+    });
+  }
+
+  it("writes nothing before the settle, then replaces the bare URL with the L room, corner on the left, and never pushes", () => {
+    render({});
+    expect(browser.replace).not.toHaveBeenCalled();
+
+    settle();
+
+    expect(browser.replace).toHaveBeenCalledTimes(1);
+    expect(browser.replace).toHaveBeenCalledWith(DEFAULT_ROOM_HREF, {
+      scroll: false,
+    });
+    expect(browser.push).not.toHaveBeenCalled();
+  });
+
+  it("writes only once when the write is echoed back, and the form reads the room the URL then names", () => {
+    render({});
+    settle();
+
+    render({ shape: "L", direction: "left" });
+    settle();
+
+    expect(browser.replace).toHaveBeenCalledTimes(1);
+    expect(screenElement().getAttribute("data-room-substate")).toBe("1B");
+    expect(shapeControl("L").checked).toBe(true);
+    expect(elementAt("room-corner-control-left")).toHaveProperty(
+      "checked",
+      true,
+    );
+  });
+
+  it("draws the form on the bare URL itself, before the write has come back", () => {
+    render({});
+
+    expect(maybeAt("room-fields")).not.toBe(null);
+    expect(shapeControl("L").checked).toBe(true);
+    expect(lengthField("wallA").value).toBe("");
+    expect(lengthField("wallB").value).toBe("");
+    expect(maybeAt("room-length-wallC")).toBe(null);
+  });
+
+  it.each(EVERY_SHAPE)("leaves a URL that names %s alone", (shape) => {
+    // Only an L carries its corner side in the canonical query; the settle would tidy it off any other shape.
+    render(shape === "L" ? { shape, direction: "left" } : { shape });
+    settle();
+
+    expect(browser.replace).not.toHaveBeenCalled();
+    expect(shapeControl(shape).checked).toBe(true);
+  });
+
+  it("writes the shape chosen on the bare URL, not the default, when the choice comes before the settle", () => {
+    render({});
+
+    choose("U");
+    settle();
+
+    expect(browser.replace).toHaveBeenCalledTimes(1);
+    expect(
+      new URLSearchParams(
+        String(browser.replace.mock.calls[0]?.[0]).split("?")[1],
+      ).get("shape"),
+    ).toBe("U");
+  });
+});
+
+describe("pointing at a shape previews it in the picture and chooses nothing", () => {
+  const ENTER = "pointerover";
+  const LEAVE = "pointerout";
+
+  function point(type: typeof ENTER | typeof LEAVE, shape: RoomShape): void {
+    act(() => {
+      elementAt(`room-shape-card-${shape}`).dispatchEvent(
+        new MouseEvent(type, { bubbles: true, relatedTarget: document.body }),
+      );
+    });
+  }
+
+  function captionOf(
+    key: "room.picture.chosen" | "room.picture.preview",
+    shape: RoomShape,
+  ): string {
+    return requireLeafAt(roMessages, key).replace(
+      "{shape}",
+      roMessages.room.shapes[shape].name,
+    );
+  }
+
+  function pinIds(): readonly string[] {
+    return [
+      ...container.querySelectorAll("[data-testid^='room-picture-pin-']"),
+    ].map((pin) => pin.getAttribute("data-testid") ?? "");
+  }
+
+  function pictureSource(): string {
+    return elementAt("room-picture-image").getAttribute("src") ?? "";
+  }
+
+  it("names the chosen shape and draws its pins before anything is pointed at", () => {
+    render({ shape: "L", direction: "left" });
+
+    expect(textAt("room-picture-caption")).toBe(
+      captionOf("room.picture.chosen", "L"),
+    );
+    expect(pinIds()).toEqual(["room-picture-pin-A", "room-picture-pin-B"]);
+  });
+
+  it("shows the pointed-at shape in the picture, captioned as a preview, with no pins", () => {
+    render({ shape: "L", direction: "left" });
+    const chosenPicture = pictureSource();
+
+    point(ENTER, "U");
+
+    expect(textAt("room-picture-caption")).toBe(
+      captionOf("room.picture.preview", "U"),
+    );
+    expect(pinIds()).toEqual([]);
+    expect(pictureSource()).not.toBe(chosenPicture);
+  });
+
+  it("chooses nothing and changes nothing on the form while it previews", () => {
+    render({ shape: "L", direction: "left" });
+
+    point(ENTER, "U");
+
+    expect(shapeControl("L").checked).toBe(true);
+    expect(shapeControl("U").checked).toBe(false);
+    expect(maybeAt("room-length-wallC")).toBe(null);
+    expect(browser.replace).not.toHaveBeenCalled();
+    expect(browser.push).not.toHaveBeenCalled();
+  });
+
+  it("restores the chosen shape's picture, caption and pins when the pointer leaves the rows", () => {
+    render({ shape: "L", direction: "left" });
+    const chosenPicture = pictureSource();
+    point(ENTER, "linear");
+
+    point(LEAVE, "linear");
+
+    expect(textAt("room-picture-caption")).toBe(
+      captionOf("room.picture.chosen", "L"),
+    );
+    expect(pictureSource()).toBe(chosenPicture);
+    expect(pinIds()).toEqual(["room-picture-pin-A", "room-picture-pin-B"]);
+  });
+
+  it("follows the pointer from one row to the next", () => {
+    render({ shape: "L", direction: "left" });
+
+    point(ENTER, "linear");
+    point(ENTER, "U");
+
+    expect(textAt("room-picture-caption")).toBe(
+      captionOf("room.picture.preview", "U"),
+    );
+  });
+
+  it("keeps the chosen caption and its pins while the pointer rests on the chosen row", () => {
+    render({ shape: "L", direction: "left" });
+
+    point(ENTER, "L");
+
+    expect(textAt("room-picture-caption")).toBe(
+      captionOf("room.picture.chosen", "L"),
+    );
+    expect(pinIds()).toEqual(["room-picture-pin-A", "room-picture-pin-B"]);
+  });
+
+  it("ends the preview when the pointed-at row is chosen, and shows that shape's pins", () => {
+    render({ shape: "L", direction: "left" });
+    point(ENTER, "U");
+
+    choose("U");
+
+    expect(textAt("room-picture-caption")).toBe(
+      captionOf("room.picture.chosen", "U"),
+    );
+    expect(pinIds()).toEqual([
+      "room-picture-pin-A",
+      "room-picture-pin-B",
+      "room-picture-pin-C",
+    ]);
+  });
+});
+
+describe("choosing the shape already chosen changes nothing", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("writes nothing, keeps what was typed and keeps the button ready", () => {
+    render(QUERY_FOR["1D"]);
+
+    choose("L");
+    act(() => {
+      vi.advanceTimersByTime(URL_SETTLE_MS * 2);
+    });
+
+    expect(browser.replace).not.toHaveBeenCalled();
+    expect(browser.push).not.toHaveBeenCalled();
+    expect(lengthField("wallA").value).toBe("3600");
+    expect(continueButton().getAttribute("data-ready")).toBe("true");
+  });
+
+  it("writes the new shape by the settle's replace, never by a push, when another shape is chosen", () => {
+    render(QUERY_FOR["1B"]);
+
+    choose("U");
+    expect(browser.replace).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(URL_SETTLE_MS);
+    });
+
+    expect(browser.push).not.toHaveBeenCalled();
+    expect(browser.replace).toHaveBeenCalledTimes(1);
+    expect(
+      new URLSearchParams(
+        String(browser.replace.mock.calls[0]?.[0]).split("?")[1],
+      ).get("shape"),
+    ).toBe("U");
   });
 });
 
@@ -511,22 +804,8 @@ function isRefusalShown(): boolean {
   return maybeAt(REFUSAL) !== null;
 }
 
-function chipControl(shape: RoomShape): HTMLInputElement {
-  const control = elementAt(`room-shape-chip-control-${shape}`);
-  if (!(control instanceof HTMLInputElement)) {
-    throw new Error(`the ${shape} chip holds no control`);
-  }
-  return control;
-}
-
-function chooseChip(shape: RoomShape): void {
-  act(() => {
-    chipControl(shape).click();
-  });
-}
-
-function everyChipControl(): readonly HTMLInputElement[] {
-  return EVERY_SHAPE.map(chipControl);
+function everyShapeControl(): readonly HTMLInputElement[] {
+  return EVERY_SHAPE.map(shapeControl);
 }
 
 /** A filled room of each shape. Under `POLICY_WITHOUT_U` the U's is 1C for its shape alone (fields are
@@ -544,8 +823,8 @@ const FILLED: Readonly<Record<RoomShape, RoomSearchParams>> = {
   },
 };
 
-describe("the shape refusal is the policy's, at 1A (7F2 criterion 9)", () => {
-  it("draws its status region empty before any card is chosen", () => {
+describe("the shape refusal is the policy's, for a URL naming no shape (7F2 criterion 9)", () => {
+  it("draws its status region empty while the default room is the one chosen", () => {
     render(QUERY_FOR["1A"]);
 
     expect(elementAt(REFUSAL_STATUS).getAttribute("role")).toBe("status");
@@ -553,7 +832,7 @@ describe("the shape refusal is the policy's, at 1A (7F2 criterion 9)", () => {
   });
 
   it.each(POLICIES)(
-    "shows under the cards exactly when the chosen shape is not buildable, under %s",
+    "shows under the rows exactly when the chosen shape is not buildable, under %s",
     (_, policy) => {
       render(QUERY_FOR["1A"], { policy });
 
@@ -565,7 +844,7 @@ describe("the shape refusal is the policy's, at 1A (7F2 criterion 9)", () => {
     },
   );
 
-  it("describes the cards' group by the refusal while U is chosen, and by nothing once L is", () => {
+  it("describes the rows' group by the refusal while U is chosen, and by nothing once L is", () => {
     render(QUERY_FOR["1A"], { policy: POLICY_WITHOUT_U });
     const group = elementAt("room-shapes");
 
@@ -577,7 +856,7 @@ describe("the shape refusal is the policy's, at 1A (7F2 criterion 9)", () => {
   });
 
   // `POLICY_BUILDING_NOTHING` keeps both cards refused: the subject is re-announcement, not which shapes refuse.
-  it("announces the refusal again when one refused card is swapped for the other", () => {
+  it("announces the refusal again when one refused row is swapped for the other", () => {
     render(QUERY_FOR["1A"], { policy: POLICY_BUILDING_NOTHING });
     const region = elementAt(REFUSAL_STATUS);
     choose("linear");
@@ -592,7 +871,7 @@ describe("the shape refusal is the policy's, at 1A (7F2 criterion 9)", () => {
 
 describe("the shape refusal is the policy's, at 1B and 1C, whatever is typed (7F2 criterion 9)", () => {
   it.each(POLICIES)(
-    "shows under the chips exactly when the chosen shape is not buildable, under %s",
+    "shows under the rows exactly when the chosen shape is not buildable, under %s",
     (_, policy) => {
       fc.assert(
         fc.property(
@@ -617,53 +896,53 @@ describe("the shape refusal is the policy's, at 1B and 1C, whatever is typed (7F
     },
   );
 
-  it("follows a chip to U and back at once, in the region that was already there", () => {
+  it("follows a row to U and back at once, in the region that was already there", () => {
     render(QUERY_FOR["1B"], { policy: POLICY_WITHOUT_U });
     const region = elementAt(REFUSAL_STATUS);
     expect(region.childNodes).toHaveLength(0);
 
-    chooseChip("U");
+    choose("U");
     expect(elementAt(REFUSAL_STATUS)).toBe(region);
     expect(isRefusalShown()).toBe(true);
 
-    chooseChip("L");
+    choose("L");
     expect(isRefusalShown()).toBe(false);
   });
 
-  it("follows a chip to linear without ever showing a refusal", () => {
+  it("follows a row to linear without ever showing a refusal", () => {
     render(QUERY_FOR["1B"]);
     const region = elementAt(REFUSAL_STATUS);
 
-    chooseChip("linear");
+    choose("linear");
 
     expect(elementAt(REFUSAL_STATUS)).toBe(region);
     expect(isRefusalShown()).toBe(false);
   });
 
-  it("describes only the chosen chip by the refusal while it is refused, and no chip once L is", () => {
-    // An unchosen chip is never described by a sentence about another shape, which browse mode would read on it.
+  it("describes the group by the refusal while a refused shape is chosen, and no row on its own", () => {
+    // A row is never described by a sentence about another shape, which browse mode would read on it.
     render(QUERY_FOR["1B"], { policy: POLICY_WITHOUT_U });
 
-    chooseChip("U");
-    const refusalId = elementAt(REFUSAL).id;
+    choose("U");
+    expect(elementAt("room-shapes").getAttribute("aria-describedby")).toBe(
+      elementAt(REFUSAL).id,
+    );
     expect(
-      everyChipControl().map((chip) => chip.getAttribute("aria-describedby")),
-    ).toEqual([null, null, refusalId]);
-
-    chooseChip("L");
-    expect(
-      everyChipControl().filter((chip) =>
-        chip.hasAttribute("aria-describedby"),
-      ),
+      everyShapeControl().filter((row) => row.hasAttribute("aria-describedby")),
     ).toEqual([]);
+
+    choose("L");
+    expect(elementAt("room-shapes").hasAttribute("aria-describedby")).toBe(
+      false,
+    );
   });
 
-  it("announces the refusal again when one refused chip is swapped for the other", () => {
+  it("announces the refusal again when one refused row is swapped for the other", () => {
     render(QUERY_FOR["1B"], { policy: POLICY_BUILDING_NOTHING });
-    chooseChip("linear");
+    choose("linear");
     const first = elementAt(REFUSAL);
 
-    chooseChip("U");
+    choose("U");
 
     expect(elementAt(REFUSAL)).not.toBe(first);
   });
@@ -823,19 +1102,19 @@ describe("the straight kitchen's suggestion is the domain's own answer, at 1C (7
 });
 
 describe("1C with the refusal removes nothing (7F2 criterion 12)", () => {
-  it("keeps the three chips and the corner toggle beside the refusal, and both still work", () => {
+  it("keeps the three shape rows and the corner toggle beside the refusal, and both still work", () => {
     render(FILLED.U, { policy: POLICY_WITHOUT_U });
     expect(isRefusalShown()).toBe(true);
-    expect(everyChipControl()).toHaveLength(3);
-    // The U draws no corner toggle, so the toggle is reached after the chip moves to L.
+    expect(everyShapeControl()).toHaveLength(3);
+    // The U draws no corner toggle, so the toggle is reached after the shape moves to L.
     expect(maybeAt("room-corner")).toBe(null);
 
-    chooseChip("L");
+    choose("L");
     act(() => {
       elementAt("room-corner-control-right").click();
     });
 
-    expect(chipControl("L").checked).toBe(true);
+    expect(shapeControl("L").checked).toBe(true);
     expect(isRefusalShown()).toBe(false);
     const right = elementAt("room-corner-control-right");
     expect(right instanceof HTMLInputElement && right.checked).toBe(true);

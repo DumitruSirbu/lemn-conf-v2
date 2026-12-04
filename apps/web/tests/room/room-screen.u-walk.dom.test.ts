@@ -178,7 +178,7 @@ describe("a U through the real screen under the approved policy, 1A to 1D to 1F"
     for (const millimetres of ["4500", "3010", "3620", "2600"]) {
       expect(summary).toContain(millimetres);
     }
-    expect(elementAt("room-plan-label-C").textContent).toContain("3620");
+    expect(elementAt("room-composed-pin-C").textContent).toContain("3620");
     expect(maybeAt("room-corner")).toBeNull();
   });
 

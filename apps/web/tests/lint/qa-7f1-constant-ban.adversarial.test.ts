@@ -110,8 +110,8 @@ describe("every figure criterion 16 names is banned, not only the probed one", (
 describe("the two inherited gates fire at a .ts path as well as a .tsx one", () => {
   // The room block's pattern is `**/*.{ts,tsx}`. Narrowed to `.tsx` it would still satisfy the
   // existing probe — which uses a `.tsx` path — while going dark over `metres-text.ts`,
-  // `room-draft.ts`, `plan-preview-model.ts` and `room-url-state.ts`, four of the directory's
-  // eleven modules.
+  // `room-draft.ts`, `room-shape-pictures.ts` and `room-url-state.ts`, among the directory's
+  // other modules.
   it("still refuses a Romanian string literal in a .ts module", async () => {
     const messages = await lintRoomSource(
       // The probe *is* the literal: reaching it through the catalogue would prove the opposite of

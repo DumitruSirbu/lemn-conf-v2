@@ -56,11 +56,7 @@ import {
 } from "@/room/room-url-state";
 
 import roMessages from "../../src/messages/ro.json";
-import {
-  DEPART_TO_PRESETS,
-  DEPART_TO_SHAPES,
-  DepartureProbe,
-} from "../support/departure-probe";
+import { DEPART_TO_PRESETS, DepartureProbe } from "../support/departure-probe";
 import { policyWithoutU } from "../support/policy-without-u";
 
 /** Wide enough that a transition between two readings of a length cannot hide between examples. */
@@ -318,6 +314,23 @@ let screenProps: RoomScreenProps;
 let echoesEveryWrite = true;
 let theWithheldEcho: string | undefined;
 
+/** The default room's canonical query: the L with its corner on the left, and no length the link answered. */
+const THE_DEFAULT_ROOM_QUERY = "shape=L&direction=left";
+
+/** One settle write of this query text, as the `replace` double records it: the pathname and the query, never a push. */
+function replaceCallFor(queryText: string): [string, { scroll: false }] {
+  return [`${browser.pathname}?${queryText}`, { scroll: false }];
+}
+
+/** The one write a URL naming no room is owed: the draft's own query, which is the default room plus whatever
+ *  the link already answered and the customer has typed since. */
+const THE_DEFAULT_ROOM_REPLACE = replaceCallFor(THE_DEFAULT_ROOM_QUERY);
+
+/** True while an arrival is being rendered. A write made then comes from an effect of that very render, and a
+ *  router lands it afterwards, not nested inside the render that asked for it. */
+let isArrivalRendering = false;
+let writeMadeWhileRendering: string | undefined;
+
 /** Whether `arriveAt` re-renders the departure probe rather than the screen. */
 let mountsTheDepartureProbe = false;
 
@@ -342,9 +355,18 @@ function arriveAt(search: string): void {
       ? browser.pathname
       : `${browser.pathname}?${browser.search}`,
   );
+  isArrivalRendering = true;
   act(() => {
     root.render(theScreen());
   });
+  isArrivalRendering = false;
+  landTheWriteMadeWhileRendering();
+}
+
+function landTheWriteMadeWhileRendering(): void {
+  const search = writeMadeWhileRendering;
+  writeMadeWhileRendering = undefined;
+  if (search !== undefined) arriveAt(search);
 }
 
 function theScreen(): ReactElement {
@@ -389,6 +411,15 @@ function deliverTheEcho(): void {
 
 function dropTheWithheldWrite(): void {
   theWithheldEcho = undefined;
+}
+
+/** A screen of its own: the draft outlives an arrival that names no room (`reconcileRoomDraft` keeps its shape), so a
+ *  sweep that reused one screen would hand each case the room the last one left behind. */
+function mountAFreshScreen(): void {
+  act(() => {
+    root.unmount();
+  });
+  root = createRoot(container);
 }
 
 function elementAt(testId: string): HTMLElement {
@@ -445,13 +476,17 @@ beforeEach(() => {
   echoesEveryWrite = true;
   theWithheldEcho = undefined;
   mountsTheDepartureProbe = false;
+  isArrivalRendering = false;
+  writeMadeWhileRendering = undefined;
   browser.replace.mockImplementation((href: string) => {
-    if (echoesEveryWrite) {
+    if (!echoesEveryWrite) {
+      // The newer write supersedes the one still pending, which is what Next does to it.
+      theWithheldEcho = searchOf(href);
+    } else if (isArrivalRendering) {
+      writeMadeWhileRendering = searchOf(href);
+    } else {
       arriveAt(searchOf(href));
-      return;
     }
-    // The newer write supersedes the one still pending, which is what Next does to it.
-    theWithheldEcho = searchOf(href);
   });
   browser.search = "";
   window.history.replaceState(null, "", browser.pathname);
@@ -467,6 +502,18 @@ afterEach(() => {
   container.remove();
   vi.useRealTimers();
 });
+
+function theScreenMarkers(): DOMStringMap {
+  const main = container.querySelector("main");
+  if (!(main instanceof HTMLElement)) {
+    throw new Error("the screen draws no main element to mark");
+  }
+  return main.dataset;
+}
+
+function theScreenSubstate(): string | undefined {
+  return theScreenMarkers().roomSubstate;
+}
 
 /** The canonical keys a shape's query may hold, and the only ones a write may leave behind. */
 function canonicalKeysFor(shape: RoomShape): readonly string[] {
@@ -534,17 +581,27 @@ describe("criterion 21 over queries nobody would write on purpose", () => {
     // A query with no fixed point under the canonical write would cost one request per settle interval, per customer.
     fc.assert(
       fc.property(A_HOSTILE_QUERY, (search) => {
+        mountAFreshScreen();
         browser.replace.mockClear();
+        browser.push.mockClear();
 
         render(search);
         settle();
         const afterTheFirstSettle = browser.replace.mock.calls.length;
         settle();
 
-        // A query naming no room gets no write at all: `at most one` is the 1B bound, not 1A's.
+        // A query naming a room is written at most once, canonically. One naming none is owed exactly one write: the
+        // draft's query, which the first settle makes and the settle after it has nothing left to add to.
         const namesARoom = roomShapeInQuery(queryOf(search)) !== undefined;
-        expect(afterTheFirstSettle).toBeLessThanOrEqual(namesARoom ? 1 : 0);
+        if (namesARoom) {
+          expect(afterTheFirstSettle).toBeLessThanOrEqual(1);
+        } else {
+          expect(browser.replace.mock.calls).toEqual([
+            replaceCallFor(canonicalTextOf(draftFrom(search))),
+          ]);
+        }
         expect(browser.replace.mock.calls.length).toBe(afterTheFirstSettle);
+        expect(browser.push).not.toHaveBeenCalled();
       }),
       { numRuns: SCREEN_SWEEP_RUNS },
     );
@@ -555,6 +612,7 @@ describe("criterion 21 over queries nobody would write on purpose", () => {
     // converged on.
     fc.assert(
       fc.property(A_HOSTILE_QUERY, (search) => {
+        mountAFreshScreen();
         render(search);
         settle();
         settle();
@@ -562,8 +620,12 @@ describe("criterion 21 over queries nobody would write on purpose", () => {
         const resting = restingQuery();
         const shape = roomShapeInQuery(queryOf(resting));
         if (shape === undefined) {
-          expect(resting).toBe(new URLSearchParams(search).toString());
-          return;
+          throw new Error(`${search} came to rest on a query naming no room`);
+        }
+        if (roomShapeInQuery(queryOf(search)) === undefined) {
+          // The default L, carrying only what the link itself answered: never a shape read off a repeated key.
+          expect(shape).toBe("L");
+          expect(resting).toBe(canonicalTextOf(draftFrom(search)));
         }
         expect(canonicalTextOf(draftFrom(resting))).toBe(resting);
         expect([...new URLSearchParams(resting).keys()]).toEqual(
@@ -614,33 +676,114 @@ describe("a repeated key is not a value, on every field the contract covers", ()
     expect(new URLSearchParams(addressBar()).get("direction")).toBe("left");
   });
 
-  it("shows the shape step when the shape itself is answered twice", () => {
-    // Two shapes name no room, so nothing is written and the arriving link must survive untouched (I6).
-    render(`${A_FULL_U_ROOM}&shape=L`);
+  it("names no room when the shape itself is answered twice, and the settle writes the default L, not either answer", () => {
+    // Two shapes name no room, so the form is the default L's and the one write is the L's query over what the link
+    // answered once. `linear` is the second answer so that "not read as a shape" cannot pass by the default being it.
+    withholdTheEchoes();
+    render(`${A_FULL_U_ROOM}&shape=linear`);
     settle();
 
-    expect(elementAt("room-shapes")).toBeInstanceOf(HTMLElement);
-    expect(browser.replace).not.toHaveBeenCalled();
+    expect(theScreenSubstate()).toBe("1A");
+    expect(elementAt("room-shape-L")).toHaveProperty("checked", true);
+    expect(browser.replace.mock.calls).toEqual([
+      replaceCallFor("shape=L&wallA=3.56&wallB=2.92&height=2.6&direction=left"),
+    ]);
     expect(browser.push).not.toHaveBeenCalled();
+
+    deliverTheEcho();
+
+    expect(fieldFor("wallA").value).toBe("3560");
+    expect(restingQuery()).toBe(
+      "shape=L&wallA=3.56&wallB=2.92&height=2.6&direction=left",
+    );
+    expect(browser.replace).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("a query that names no room is a query the screen must not touch (I6)", () => {
+describe("a query that names no room is written once, as the default room the draft reads from it", () => {
   it.each([
-    ["an empty query", ""],
-    ["a shape key with no value", "shape="],
-    ["a direction and nothing else", "direction=left"],
-    ["a shape the product does not have", "shape=hexagonal&wallA=3.56"],
-    ["a shape answered twice", "shape=L&shape=U&wallA=3.56&height=2.6"],
-  ])("asks the router for nothing at all for %s", (_case, search) => {
-    // Zero, not `at most one`: at 1A a screen that rewrote the arriving link would erase it.
-    render(search);
+    ["an empty query", "", THE_DEFAULT_ROOM_QUERY],
+    ["a shape key with no value", "shape=", THE_DEFAULT_ROOM_QUERY],
+    ["a direction and nothing else", "direction=left", THE_DEFAULT_ROOM_QUERY],
+    [
+      "a corner on the right and nothing else",
+      "direction=right",
+      "shape=L&direction=right",
+    ],
+    [
+      "a shape the product does not have",
+      "shape=hexagonal&wallA=3.56",
+      "shape=L&wallA=3.56&direction=left",
+    ],
+    [
+      "a shape answered twice",
+      "shape=L&shape=U&wallA=3.56&height=2.6",
+      "shape=L&wallA=3.56&height=2.6&direction=left",
+    ],
+  ])(
+    "asks the router for the draft's query once and for nothing else for %s",
+    (_case, search, written) => {
+      // Exactly one, not `at most one`: the settle writes a URL naming no room like any other, and the write it
+      // makes is the echo's own, so the settles after it owe nothing and nothing is ever pushed.
+      render(search);
+      settle();
+      settle();
+
+      expect(browser.replace.mock.calls).toEqual([replaceCallFor(written)]);
+      expect(browser.push).not.toHaveBeenCalled();
+      expect(restingQuery()).toBe(written);
+    },
+  );
+
+  it.each([
+    [
+      "an empty query",
+      "",
+      "wallA",
+      "3560",
+      "shape=L&wallA=3.56&direction=left",
+    ],
+    [
+      "a shape the product does not have",
+      "shape=hexagonal&wallA=3.56",
+      "wallB",
+      "2920",
+      "shape=L&wallA=3.56&wallB=2.92&direction=left",
+    ],
+  ])(
+    "writes a field typed before the settle for %s in the one write, and does not lose it",
+    (_case, search, field, text, written) => {
+      // The typed field moves the draft under the pending timer, so the one write the settle makes carries it:
+      // nothing is written for the arrival and then again for the keystroke.
+      withholdTheEchoes();
+      render(search);
+
+      type(field, text);
+      settle();
+      settle();
+
+      expect(browser.replace.mock.calls).toEqual([replaceCallFor(written)]);
+      expect(browser.push).not.toHaveBeenCalled();
+
+      deliverTheEcho();
+
+      expect(fieldFor(field).value).toBe(text);
+      expect(restingQuery()).toBe(written);
+      expect(browser.replace).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("writes a shape tapped before the settle, not the default it replaced", () => {
+    render("");
+
+    click("room-shape-U");
     settle();
     settle();
 
-    expect(browser.replace).not.toHaveBeenCalled();
+    // A U turns no corner, so its query carries no `direction`.
+    expect(browser.replace.mock.calls).toEqual([replaceCallFor("shape=U")]);
     expect(browser.push).not.toHaveBeenCalled();
-    expect(restingQuery()).toBe(new URLSearchParams(search).toString());
+    expect(elementAt("room-shape-U")).toHaveProperty("checked", true);
   });
 });
 
@@ -717,8 +860,8 @@ describe("hostile arrivals the screen must survive without writing twice", () =>
 
 /**
  * Driven on the departure probe, not on the screen: a second tap needs the form to survive the first,
- * and a room the domain refuses has no active *Continuă* to tap.
- * A sequence led by *Înapoi* is covered in `tests/room/room-composition.dom.test.ts`.
+ * and a room the domain refuses departs nowhere from *Continuă*.
+ * Step 1 has one destination, the presets: there is no *Înapoi* to disagree with it about where to go.
  */
 const A_ROOM_MISSING_WALL_A = "shape=L&wallB=2.92&height=2.1&direction=left";
 const THE_FLUSHED_ROOM =
@@ -737,19 +880,6 @@ describe("the departure state machine, over sequences rather than single taps", 
 
     expect(browser.push).toHaveBeenCalledTimes(1);
     expect(browser.push).toHaveBeenCalledWith(THE_FLUSHED_ROOM);
-  });
-
-  it("leaves by the second button when the two taps disagree about where to go", () => {
-    renderTheDepartureProbe(A_ROOM_MISSING_WALL_A);
-    withholdTheEchoes();
-    type("wallA", "3560");
-
-    click(DEPART_TO_PRESETS);
-    click(DEPART_TO_SHAPES);
-    deliverTheEcho();
-
-    expect(browser.push).toHaveBeenCalledTimes(1);
-    expect(browser.push).toHaveBeenCalledWith("/ro/configurator/room");
   });
 
   it("waits on the newest flush when a keystroke lands between two taps", () => {
@@ -803,12 +933,15 @@ describe("the departure state machine, over sequences rather than single taps", 
   });
 
   it("flushes a field the customer has just emptied, rather than the value it held", () => {
-    // *Înapoi* is enabled at every sub-state, so a departure can carry a draft the CTA would refuse.
-    render("shape=L&wallA=3.56&wallB=2.92&height=2.6&direction=left");
+    // The probe departs over any draft, including one the screen's *Continuă* would refuse to leave from: the flush
+    // itself must carry what the fields hold.
+    renderTheDepartureProbe(
+      "shape=L&wallA=3.56&wallB=2.92&height=2.6&direction=left",
+    );
     withholdTheEchoes();
     type("wallA", "3,");
 
-    click("room-back");
+    click(DEPART_TO_PRESETS);
 
     expect(browser.replace).toHaveBeenCalledTimes(1);
     expect(browser.replace).toHaveBeenCalledWith(
@@ -871,28 +1004,37 @@ describe("a traversal beats a pending write (I2)", () => {
     expect(fieldFor("wallA").value).toBe("1200");
   });
 
-  it("draws the dimensions step exactly when the live query names a room", () => {
-    // The sync's own `liveQueryNamesARoom` guard cannot fire, since the screen mounts the step on the same function,
-    // so this branch alone holds I6 and must follow the live query, not the draft's shape.
+  it("draws the form on every arrival, with the default L's when the live query names no room", () => {
+    // There is no shape screen to branch to: the form and the shape rows are always drawn, on the live query's shape
+    // when it names one and on the default L's until the settle's write has landed (held back here).
+    withholdTheEchoes();
     fc.assert(
       fc.property(A_HOSTILE_QUERY, (search) => {
+        mountAFreshScreen();
         render(search);
 
-        const namesARoom = roomShapeInQuery(queryOf(search)) !== undefined;
+        const namedShape = roomShapeInQuery(queryOf(search));
 
         expect(
           container.querySelector('[data-testid="room-length-wallA"]') !== null,
-        ).toBe(namesARoom);
+        ).toBe(true);
         expect(
           container.querySelector('[data-testid="room-shapes"]') !== null,
-        ).toBe(!namesARoom);
+        ).toBe(true);
+        expect(elementAt(`room-shape-${namedShape ?? "L"}`)).toHaveProperty(
+          "checked",
+          true,
+        );
+        expect(theScreenSubstate() === "1A").toBe(namedShape === undefined);
       }),
       { numRuns: SCREEN_SWEEP_RUNS },
     );
   });
 
-  it("asks the router for nothing once the live query stops naming a room", () => {
-    // The back button's entry is the bare pathname; a settle that rewrote it would undo the navigation.
+  it("writes only the default room once the live query stops naming a room, never the one left behind", () => {
+    // The back button's entry is the bare pathname: the settle writes the draft the bare query reads as, once, and the
+    // draft lost the typed field when the arrival re-seeded it. A settle that wrote the room the customer typed into
+    // would put the room they left back into the entry they just navigated to.
     render("shape=L&wallA=3.56&wallB=2.92&height=2.6&direction=left");
     type("wallA", "4560");
 
@@ -900,20 +1042,12 @@ describe("a traversal beats a pending write (I2)", () => {
     settle();
     settle();
 
-    expect(browser.replace).not.toHaveBeenCalled();
-    expect(addressBar()).toBe("");
+    expect(browser.replace.mock.calls).toEqual([THE_DEFAULT_ROOM_REPLACE]);
+    expect(addressBar()).toBe("?shape=L&direction=left");
   });
 });
 
 describe("the sub-state markers read the live query and lag the field by the settle", () => {
-  function theScreenMarkers(): DOMStringMap {
-    const main = container.querySelector("main");
-    if (!(main instanceof HTMLElement)) {
-      throw new Error("the screen draws no main element to mark");
-    }
-    return main.dataset;
-  }
-
   it("still marks a field the customer has already filled, until the URL catches up", () => {
     // The markers derive from `useSearchParams()`, so for `URL_SETTLE_MS` after a keystroke they describe the URL,
     // not the field; an e2e asserting a marker must wait on the URL first.
@@ -930,14 +1064,14 @@ describe("the sub-state markers read the live query and lag the field by the set
   });
 
   it("keeps the step on screen while the draft's shape runs ahead of the query's", () => {
-    // The 1A/1B branch follows the live query's shape, not the draft's; a draft-following branch would unmount
-    // the form.
+    // The markers follow the live query's shape, not the draft's; a draft-following marker would say 1A, or another
+    // sub-state, while the URL still names the U.
     render(
       "shape=U&wallA=3.56&wallB=2.92&wallC=2.18&height=2.6&direction=left",
     );
 
     act(() => {
-      elementAt("room-shape-chip-control-linear").click();
+      elementAt("room-shape-linear").click();
     });
 
     expect(theScreenMarkers().roomSubstate).not.toBe("1A");
@@ -968,6 +1102,11 @@ describe("the policy stays the only buildability answer under a hostile query", 
 
     const cta = elementAt("room-continue");
     expect(cta).toBeInstanceOf(HTMLButtonElement);
-    expect((cta as HTMLButtonElement).disabled).toBe(true);
+    expect((cta as HTMLButtonElement).disabled).toBe(false);
+    expect(cta.dataset.ready).toBe("false");
+
+    click("room-continue");
+
+    expect(browser.push).not.toHaveBeenCalled();
   });
 });

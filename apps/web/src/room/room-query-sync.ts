@@ -53,8 +53,8 @@ import {
 export const URL_SETTLE_MS = 400;
 
 /** Where a deliberate navigation leads. A value, not a closure over the draft: a departure is armed at the
- *  tap and dispatched a round trip later. */
-export type RoomDestination = "shapes" | "presets";
+ *  tap and dispatched a round trip later. The presets are the only one: Step 1 has no shape screen to go back to. */
+export type RoomDestination = "presets";
 
 export interface RoomQuerySync {
   readonly draft: RoomDraft;
@@ -213,10 +213,9 @@ function useRoomDeparture({
     undefined,
   );
   const armedDeparture = useRef<ArmedDeparture | undefined>(undefined);
-  // The shape step writes nothing: no shape in the live query means the customer is at 1A, and a screen
-  // that rewrote the address bar would undo *Înapoi*'s bare-pathname push. Keep this guard even though the
-  // screen's branch also derives from the live query: an invariant resting on a tree shape returns when the
-  // tree changes.
+  // A URL naming no shape (a first arrival at the bare route) is written like any other: the settle replaces it with
+  // the draft's own query, which is the default room unless a shape tapped before hydration was adopted meanwhile.
+  // Writing the draft rather than a fixed default is what keeps that early tap (ADR 0189 decision 1).
   const liveQueryNamesARoom = roomShapeInQuery(liveQuery) !== undefined;
 
   useEffect(() => {
@@ -245,7 +244,7 @@ function useRoomDeparture({
     // pushing. The typed character is lost instead (see `URL_SETTLE_MS`). Not re-run when the ref changes: a
     // departure is armed from an event handler and the next render is the one this guard must catch.
     if (armedDeparture.current !== undefined) return;
-    if (!liveQueryNamesARoom || liveText === draftText) return;
+    if (liveText === draftText) return;
     const timer = setTimeout(() => {
       settleTimer.current = undefined;
       // Recorded as it is dispatched, so its echo is ours however late it comes back (ADR 0127 decision 4).
@@ -259,7 +258,7 @@ function useRoomDeparture({
       clearTimeout(timer);
       settleTimer.current = undefined;
     };
-  }, [liveQueryNamesARoom, liveText, draftText, recordWrite]);
+  }, [liveText, draftText, recordWrite]);
 
   return function departTo(destination: RoomDestination): void {
     // Every departure forgets every write and never records the flush (ADR 0127 decision 8): a write still
@@ -285,8 +284,7 @@ interface RoomNavigation {
   readonly pushTo: (destination: RoomDestination, queryText: string) => void;
 }
 
-/** The two navigations this screen makes, each over the query text it carries as an argument. The
- *  shape step is reached at the bare pathname, which is why it has no query of its own. */
+/** The two navigations this screen makes, each over the query text it carries as an argument. */
 function useRoomNavigation(): RoomNavigation {
   const router = useRouter();
   const pathname = usePathname();
@@ -300,12 +298,8 @@ function useRoomNavigation(): RoomNavigation {
         { scroll: false },
       );
     },
-    pushTo(destination, queryText) {
-      router.push(
-        destination === "presets"
-          ? { pathname, query: queryEntriesOf(queryText) }
-          : { pathname },
-      );
+    pushTo(_destination, queryText) {
+      router.push({ pathname, query: queryEntriesOf(queryText) });
     },
   };
 }

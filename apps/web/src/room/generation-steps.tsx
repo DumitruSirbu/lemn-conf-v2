@@ -23,13 +23,13 @@ import {
   type GenerationRow,
   type GenerationRowStatus,
 } from "./generation-model";
-import { PlanPreview } from "./plan-preview";
 import {
   createRoomDraft,
   withCornerDirection,
   withStoredLength,
   type RoomDraft,
 } from "./room-draft";
+import { ComposedRoomPicture } from "./room-picture";
 import { parsedRoomLengthsOf } from "./room-url-state";
 import styles from "./room.module.css";
 import type { ActiveGenerationRun } from "./use-generation";
@@ -114,20 +114,21 @@ export function GenerationSteps({
 }
 
 /**
- * D1F's desktop-only aside: the room's own plan, static because there is no progress to draw (`generateKitchen` is
- * one synchronous call). It is the same unmarked `PlanPreview` 1B draws, never a second layout function.
+ * D1F's desktop-only aside: the room's own picture, the one Step 1 drew for its shape and corner, with each wall's
+ * length on its pin (owner request, 2026-12-03, ADR 0189). Static: there is no progress to draw (`generateKitchen`
+ * is one synchronous call).
  * `.composeAside` is `display: none` outside the desktop block (`room.module.css`), so a phone's screen reader
  * never reaches it.
  */
 function CompositionPlanAside({ room }: { readonly room: DesignRoom }) {
   return (
     <div className={styles.composeAside} data-testid="room-compose-plan">
-      <PlanPreview draft={roomDraftFor(room)} />
+      <ComposedRoomPicture draft={roomDraftFor(room)} />
     </div>
   );
 }
 
-/** The stored draft a composed room's own numbers make, for `PlanPreview`. `parsedRoomLengthsOf` is the one
+/** The stored draft a composed room's own numbers make, for `ComposedRoomPicture`. `parsedRoomLengthsOf` is the one
  *  place a `DesignRoom`'s numbers become wall/height fields, shared with `roomHrefFromDesignRoom`'s URL, so
  *  this draft and that URL cannot map them two different ways. */
 function roomDraftFor(room: DesignRoom): RoomDraft {
@@ -185,34 +186,43 @@ function ComposeCta({
  *  three `roomSummaryU`. A straight room's entered fields are wall A and height; `room.depthMm` is the drawn
  *  floor's depth, not a length the customer typed (ADR 0130 decision 2), so it must not be printed as one. */
 export function RoomSummary({ room }: { readonly room: DesignRoom }) {
+  const summary = useRoomSummaryText(room);
+
+  return (
+    <span className={styles.composeSummary} data-testid="room-compose-summary">
+      {summary}
+    </span>
+  );
+}
+
+/** The summary's sentence alone, which Step 1's footer also reads once the room is one the domain accepts. */
+export function useRoomSummaryText(room: DesignRoom): string {
   const translate = useTranslations();
   const wallCount = wallsOf(room.shape).length;
   const shape = translate(SHAPE_SHORT_MESSAGE_KEY[room.shape]);
 
-  return (
-    <span className={styles.composeSummary} data-testid="room-compose-summary">
-      {wallCount === 1
-        ? translate("room.compose.roomSummaryLinear", {
-            shape,
-            wallA: room.widthMm,
-            height: room.heightMm,
-          })
-        : wallCount === 2
-          ? translate("room.compose.roomSummary", {
-              shape,
-              wallA: room.widthMm,
-              wallB: room.depthMm,
-              height: room.heightMm,
-            })
-          : translate("room.compose.roomSummaryU", {
-              shape,
-              wallA: room.widthMm,
-              wallB: room.depthMm,
-              wallC: wallCOf(room),
-              height: room.heightMm,
-            })}
-    </span>
-  );
+  if (wallCount === 1) {
+    return translate("room.compose.roomSummaryLinear", {
+      shape,
+      wallA: room.widthMm,
+      height: room.heightMm,
+    });
+  }
+  if (wallCount === 2) {
+    return translate("room.compose.roomSummary", {
+      shape,
+      wallA: room.widthMm,
+      wallB: room.depthMm,
+      height: room.heightMm,
+    });
+  }
+  return translate("room.compose.roomSummaryU", {
+    shape,
+    wallA: room.widthMm,
+    wallB: room.depthMm,
+    wallC: wallCOf(room),
+    height: room.heightMm,
+  });
 }
 
 /** Wall C's length through the one `DesignRoom` mapping (`parsedRoomLengthsOf`), which refuses a U

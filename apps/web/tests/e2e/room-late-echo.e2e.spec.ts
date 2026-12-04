@@ -24,7 +24,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const ROOM = "/ro/configurator/room";
 
-/** What the first debounced sync writes over the bare `?shape=L` *Continuă* pushes. */
+/** What the bare route is replaced with on arrival, and what the first debounced sync writes over it. */
 const THE_EMPTY_L_ROOM = `${ROOM}?shape=L&direction=left`;
 
 /** Gaps from the first keystroke to the second, inside the settle's round trip on local `next dev`.
@@ -40,9 +40,11 @@ const SLOW_NETWORK_LATENCY_MS = 300;
  *  runner in 3 of 3 trials (300 and 800 ms were green and were dropped). */
 const SLOW_NETWORK_GAPS_MS = [400, 450, 500, 550, 600, 700] as const;
 
-/** Waits after *Continuă* on the slow network, inside the canonicalising write's round trip. Each
- *  was measured red against HEAD's rule on this runner in 3 of 3 trials (700, 1 100 and 1 300 ms
- *  were green and were dropped). The fixed-cadence version of this arm was dropped entirely: on
+/** Waits after a shape is chosen on the slow network, inside the settle's write and its round trip. Measured
+ *  against *Continuă*'s old canonicalising write (each red against HEAD's rule on that runner in 3 of 3 trials; 700,
+ *  1 100 and 1 300 ms were green and were dropped); that write is gone with the shape screen (frame C1), and the
+ *  settle of a shape change has the same window, so these are the same stimulus on the write that is left and
+ *  regression checks until they are measured again. The fixed-cadence version of this arm was dropped entirely: on
  *  local `next dev` its window sits outside any cadence it sampled (S3b.10, F2). */
 const SLOW_NETWORK_FIRST_KEYSTROKE_DELAYS_MS = [
   800, 850, 900, 950, 1_000,
@@ -89,18 +91,16 @@ for (const gapMs of SLOW_NETWORK_GAPS_MS) {
 }
 
 for (const delayMs of SLOW_NETWORK_FIRST_KEYSTROKE_DELAYS_MS) {
-  test(`keeps the first digit typed ${String(delayMs)} ms after 1B is asked for over a ${String(SLOW_NETWORK_LATENCY_MS)} ms network`, async ({
+  test(`keeps the first digit typed ${String(delayMs)} ms after a shape is chosen over a ${String(SLOW_NETWORK_LATENCY_MS)} ms network`, async ({
     page,
   }) => {
-    await openHydrated(page, ROOM);
+    await openHydrated(page, THE_EMPTY_L_ROOM);
     await slowTheNetwork(page);
-    await page.getByTestId("room-shape-card-L").click();
-
-    await page.getByTestId("room-continue").click();
+    await page.getByTestId("room-shape-card-linear").click();
     await page.waitForTimeout(delayMs);
     await wallAField(page).press("3");
 
-    await expect(page).toHaveURL(`${ROOM}?shape=L&wallA=0.003&direction=left`, {
+    await expect(page).toHaveURL(`${ROOM}?shape=linear&wallA=0.003`, {
       timeout: SLOW_NETWORK_SETTLE_TIMEOUT_MS,
     });
     await expect(wallAField(page)).toHaveValue("3");

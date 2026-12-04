@@ -168,6 +168,11 @@ function continueButton(): HTMLButtonElement {
   return cta;
 }
 
+/** *Continuă* is never `disabled`; whether it leads on is `data-ready`. */
+function isContinueReady(): boolean {
+  return continueButton().getAttribute("data-ready") === "true";
+}
+
 function type(field: RoomLengthField, text: string): void {
   act(() => {
     const input = fieldFor(field);
@@ -205,10 +210,11 @@ function fieldsMarkedInvalid(): readonly RoomLengthField[] {
   );
 }
 
+/** The pins the picture paints red: the walls the domain refuses and those *Continuă* asked to be filled. */
 function markedPlanWalls(): readonly string[] {
-  return [...container.querySelectorAll("[data-testid^='room-plan-label-']")]
-    .filter((label) => label.getAttribute("data-marked") === "true")
-    .map((label) => label.getAttribute("data-testid") ?? "");
+  return [...container.querySelectorAll("[data-testid^='room-picture-pin-']")]
+    .filter((pin) => pin.getAttribute("data-flagged") === "true")
+    .map((pin) => pin.getAttribute("data-testid") ?? "");
 }
 
 function roomReasonTexts(): readonly string[] {
@@ -538,13 +544,13 @@ describe("1C appears as the customer types, on the pause, and never from the URL
 
       expect(parsed(searchFor(draftWithCeiling(prefix))).substate).toBe("1C");
       expect(oneCOnScreen()).toEqual(NOTHING_OF_ONE_C);
-      expect(continueButton().disabled).toBe(true);
+      expect(isContinueReady()).toBe(false);
     }
 
     type("height", "2600");
 
     expect(oneCOnScreen()).toEqual(NOTHING_OF_ONE_C);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 
   it("shows the reason once typing has paused, from a URL that never learned of the keystroke", () => {
@@ -575,7 +581,7 @@ describe("1C appears as the customer types, on the pause, and never from the URL
     expect(elementAt("room-length-reason-height").textContent).toBe(
       messageOf("room.issue.heightTooLow"),
     );
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
   });
 
   it("clears every surface on the keystroke that fixes the room, with no router call", () => {
@@ -590,7 +596,7 @@ describe("1C appears as the customer types, on the pause, and never from the URL
 
     expect(routerCalls()).toBe(0);
     expect(oneCOnScreen()).toEqual(NOTHING_OF_ONE_C);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 
   it("keeps a showing reason, red wall and note through keystrokes that do not fix it", () => {
@@ -602,7 +608,7 @@ describe("1C appears as the customer types, on the pause, and never from the URL
       ...NOTHING_OF_ONE_C,
       fieldReasons: ["wallB"],
       invalidFields: ["wallB"],
-      markedWalls: ["room-plan-label-B"],
+      markedWalls: ["room-picture-pin-B"],
       isNoteShown: true,
     };
     expect(oneCOnScreen()).toEqual(settledOnWallB);
@@ -611,13 +617,13 @@ describe("1C appears as the customer types, on the pause, and never from the URL
       type("wallB", stillShort);
 
       expect(oneCOnScreen()).toEqual(settledOnWallB);
-      expect(continueButton().disabled).toBe(true);
+      expect(isContinueReady()).toBe(false);
     }
 
     type("wallB", "2400");
 
     expect(oneCOnScreen()).toEqual(NOTHING_OF_ONE_C);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 
   it("waits for the pause before adding a problem the customer has just typed", () => {
@@ -633,7 +639,7 @@ describe("1C appears as the customer types, on the pause, and never from the URL
     advance(URL_SETTLE_MS);
 
     expect(fieldsWithAReason()).toEqual(["wallA", "height"]);
-    expect(markedPlanWalls()).toEqual(["room-plan-label-A"]);
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-A"]);
   });
 
   it("holds the Continue button active through a retyped wall of a valid room until the pause", () => {
@@ -644,12 +650,12 @@ describe("1C appears as the customer types, on the pause, and never from the URL
 
     for (const prefix of ["3", "36", "360"]) {
       type("wallA", prefix);
-      expect(continueButton().disabled).toBe(false);
+      expect(isContinueReady()).toBe(true);
     }
 
     advance(URL_SETTLE_MS);
 
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
     expect(fieldsWithAReason()).toEqual(["wallA"]);
   });
 });
@@ -688,9 +694,7 @@ describe("the Continue button leads on exactly when the room is one the domain a
 
         render(search);
 
-        expect(continueButton().disabled).toBe(
-          parsed(search).substate !== "1D",
-        );
+        expect(isContinueReady()).toBe(parsed(search).substate === "1D");
       }),
       { numRuns: SAMPLES_PER_ARM },
     );
@@ -701,7 +705,7 @@ describe("the Continue button leads on exactly when the room is one the domain a
       fc.property(tooSmallRoom, (mm) => {
         render(searchFor(lDraft(mm)));
 
-        expect(continueButton().disabled).toBe(true);
+        expect(isContinueReady()).toBe(false);
       }),
       { numRuns: SAMPLES_PER_ARM },
     );
@@ -715,7 +719,7 @@ describe("the Continue button leads on exactly when the room is one the domain a
 
     render(search);
 
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 
   it("is inactive for a filled U room, under a policy that does not build the U", () => {
@@ -725,7 +729,7 @@ describe("the Continue button leads on exactly when the room is one the domain a
 
     render(search, undefined, policy);
 
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
   });
 
   // 7J S5: this same fixture — wall A 3000, height 2600 — is now a straight room the approved
@@ -736,10 +740,17 @@ describe("the Continue button leads on exactly when the room is one the domain a
 
     render(search);
 
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 
-  it("does nothing at all when tapped inactive: no navigation and no composition", () => {
+  it("is never disabled, even over a room the domain refuses", () => {
+    render("shape=L&wallA=3.6&wallB=0.45&height=2.6&direction=left");
+
+    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(false);
+  });
+
+  it("does nothing at all when tapped over a refused room: no navigation and no composition", () => {
     render("shape=L&wallA=3.6&wallB=0.45&height=2.6&direction=left");
     browser.replace.mockClear();
 
@@ -750,16 +761,31 @@ describe("the Continue button leads on exactly when the room is one the domain a
     expect(maybeAt("room-compose")).toBe(null);
     expect(maybeAt("room-fields")).not.toBe(null);
   });
+
+  it("does not request a field when tapped over a refused room whose fields are all filled", () => {
+    render("shape=L&wallA=3.6&wallB=0.45&height=2.6&direction=left");
+
+    click("room-continue");
+
+    expect(elementAt("room-status-line").getAttribute("data-requested")).toBe(
+      "false",
+    );
+    expect(fieldsMarkedInvalid()).toEqual(["wallB"]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
 // Criterion 6 — accessibility is attached, not painted
 // ---------------------------------------------------------------------------------------------
 
-function describedBy(input: HTMLInputElement): readonly string[] {
-  return (input.getAttribute("aria-describedby") ?? "")
+function describedByIds(element: HTMLElement): readonly string[] {
+  return (element.getAttribute("aria-describedby") ?? "")
     .split(" ")
     .filter((id) => id !== "");
+}
+
+function describedBy(input: HTMLInputElement): readonly string[] {
+  return describedByIds(input);
 }
 
 describe("a refused field says so to a screen reader (criterion 6)", () => {
@@ -811,7 +837,7 @@ describe("a refused field says so to a screen reader (criterion 6)", () => {
 
 describe("the note shows at 1C and nowhere else (criterion 11)", () => {
   it.each([
-    ["1A", ""],
+    ["a URL naming no shape", ""],
     ["1B", "shape=L"],
     ["1B, all but the ceiling", A_ROOM_AWAITING_ITS_CEILING],
     ["1D", "shape=L&wallA=3.6&wallB=2.4&height=2.6&direction=left"],
@@ -863,15 +889,15 @@ describe("the note shows at 1C and nowhere else (criterion 11)", () => {
 // Criterion 12 — 1C removes nothing
 // ---------------------------------------------------------------------------------------------
 
-describe("1C keeps the chips and the corner toggle, and both still work (criterion 12)", () => {
+describe("1C keeps the shape rows and the corner toggle, and both still work (criterion 12)", () => {
   const THREE_REASONS = "shape=L&wallA=0.8&wallB=0.8&height=2&direction=left";
 
-  it("draws the three chips and the toggle beside three reasons", () => {
+  it("draws the three shape rows and the toggle beside three reasons", () => {
     render(THREE_REASONS);
     expect(fieldsWithAReason()).toEqual(["wallA", "wallB", "height"]);
 
     expect(
-      container.querySelectorAll("[data-testid^='room-shape-chip-control-']"),
+      container.querySelectorAll("[data-testid^='room-shape-card-']"),
     ).toHaveLength(3);
     expect(maybeAt("room-corner")).not.toBe(null);
   });
@@ -889,7 +915,7 @@ describe("1C keeps the chips and the corner toggle, and both still work (criteri
   it("changes the shape from 1C", () => {
     render(THREE_REASONS);
 
-    click("room-shape-chip-control-U");
+    click("room-shape-U");
 
     expect(maybeAt("room-length-wallC")).not.toBe(null);
   });
@@ -920,7 +946,7 @@ describe("a changed sentence mid-burst is a new problem and waits for the pause 
     expect(elementAt("room-length-reason-wallA").textContent).toBe(
       messageOf("room.issue.wallTooShort"),
     );
-    expect(markedPlanWalls()).toEqual(["room-plan-label-A"]);
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-A"]);
   });
 
   it("shows nothing on the way from an emptied 6500 to 4500, and leads on at 4500", () => {
@@ -933,17 +959,17 @@ describe("a changed sentence mid-burst is a new problem and waits for the pause 
       type("wallA", text);
       expect(fieldsWithAReason()).toEqual([]);
       expect(markedPlanWalls()).toEqual([]);
-      expect(continueButton().disabled).toBe(true);
+      expect(isContinueReady()).toBe(false);
     }
 
     type("wallA", "4500");
 
     expect(oneCOnScreen()).toEqual(NOTHING_OF_ONE_C);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 });
 
-describe("a chip chosen outside a burst shows its 1C at once (R1.4)", () => {
+describe("a shape chosen outside a burst shows its 1C at once (R1.4)", () => {
   // 7J S5: `A_VALID_ROOM`'s wall A (3600) and height (2600) carry over to the linear chip and
   // validate as a straight room on their own (ADR 0108 Amendment G), so that fixture no longer
   // reaches 1C on the chip swap. A valid L whose wall A sits below the straight kitchen's own
@@ -953,27 +979,27 @@ describe("a chip chosen outside a burst shows its 1C at once (R1.4)", () => {
   const A_VALID_L_BELOW_LINEAR_MIN =
     "shape=L&wallA=0.9&wallB=3&height=2.5&direction=left";
 
-  it("shows the note as soon as the linear chip is chosen from a valid L", () => {
-    // A chip is not typing: `noteEdit` carries a burst already running and never starts one. The
+  it("shows the note as soon as the linear shape is chosen from a valid L", () => {
+    // A shape choice is not typing: `noteEdit` carries a burst already running and never starts one. The
     // corner arm is equivalent and not repeated — a mirror never changes whether a room is valid.
     render(A_VALID_L_BELOW_LINEAR_MIN);
     expect(parsed(A_VALID_L_BELOW_LINEAR_MIN).substate).toBe("1D");
     expect(isNoteShown()).toBe(false);
 
-    click("room-shape-chip-control-linear");
+    click("room-shape-linear");
 
     expect(isNoteShown()).toBe(true);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
   });
 
-  it("shows no note when the linear chip is chosen from a valid L whose fields carry over as valid", () => {
+  it("shows no note when the linear shape is chosen from a valid L whose fields carry over as valid", () => {
     render(A_VALID_ROOM);
     expect(isNoteShown()).toBe(false);
 
-    click("room-shape-chip-control-linear");
+    click("room-shape-linear");
 
     expect(isNoteShown()).toBe(false);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 });
 
@@ -996,18 +1022,261 @@ describe("the tap over an accepted room still leaves (F2's other arm)", () => {
   });
 });
 
-describe("Continue is described by nothing while the note is not shown (F3)", () => {
-  it("points at nothing at 1B, where it is inactive for want of a field", () => {
+describe("Continue is described by the status line alone while the note is not shown (F3)", () => {
+  it("points at the status line at 1B, where it is not ready for want of a field", () => {
     render("shape=L");
 
-    expect(continueButton().disabled).toBe(true);
-    expect(continueButton().hasAttribute("aria-describedby")).toBe(false);
+    expect(isContinueReady()).toBe(false);
+    expect(describedByIds(continueButton())).toEqual([
+      elementAt("room-status-line").id,
+    ]);
   });
 
-  it("points at nothing mid-burst, while the note is not yet shown", () => {
+  it("points at the status line alone mid-burst, while the note is not yet shown", () => {
     render("shape=L&wallA=3.6&wallB=2.4&direction=left");
     type("height", "2");
 
-    expect(continueButton().hasAttribute("aria-describedby")).toBe(false);
+    expect(describedByIds(continueButton())).toEqual([
+      elementAt("room-status-line").id,
+    ]);
+  });
+
+  it("points at the status line and then the note once the note shows", () => {
+    render("shape=L&wallA=3.6&wallB=0.45&height=2.6&direction=left");
+
+    expect(describedByIds(continueButton())).toEqual([
+      elementAt("room-status-line").id,
+      elementAt("room-presets-after-valid").id,
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// *Continuă* pressed early asks for the empty fields instead of refusing silently (frame C1)
+// ---------------------------------------------------------------------------------------------
+
+function statusLine(): HTMLElement {
+  return elementAt("room-status-line");
+}
+
+function isRequested(): boolean {
+  return statusLine().getAttribute("data-requested") === "true";
+}
+
+function requestSentence(fields: readonly RoomLengthField[]): string {
+  const names = fields.map((field) => messageOf(`room.status.field.${field}`));
+  return messageOf("room.status.required").replace(
+    "{fields}",
+    names.join(", "),
+  );
+}
+
+function remainingSentence(fields: readonly RoomLengthField[]): string {
+  const names = fields.map((field) => messageOf(`room.status.field.${field}`));
+  return messageOf("room.status.remaining").replace(
+    "{fields}",
+    names.join(", "),
+  );
+}
+
+describe("Continue pressed over empty fields requests them and departs nowhere", () => {
+  it("names what remains in the status line before anything is pressed, and marks nothing", () => {
+    render("shape=L&wallA=3.6&direction=left");
+
+    expect(statusLine().textContent).toBe(
+      remainingSentence(["wallB", "height"]),
+    );
+    expect(isRequested()).toBe(false);
+    expect(fieldsMarkedInvalid()).toEqual([]);
+    expect(markedPlanWalls()).toEqual([]);
+  });
+
+  it("marks every empty field invalid, described by the status line, and rewrites the line as a request", () => {
+    render("shape=L&direction=left");
+
+    click("room-continue");
+
+    expect(fieldsMarkedInvalid()).toEqual(["wallA", "wallB", "height"]);
+    for (const field of ["wallA", "wallB", "height"] as const) {
+      expect(describedBy(fieldFor(field))).toContain(statusLine().id);
+    }
+    expect(isRequested()).toBe(true);
+    expect(statusLine().textContent).toBe(
+      requestSentence(["wallA", "wallB", "height"]),
+    );
+  });
+
+  it("moves focus to the first empty field and leaves a filled one alone", () => {
+    render("shape=L&wallA=3.6&direction=left");
+
+    click("room-continue");
+
+    expect(document.activeElement).toBe(fieldFor("wallB"));
+    expect(fieldsMarkedInvalid()).toEqual(["wallB", "height"]);
+    expect(fieldFor("wallA").hasAttribute("aria-describedby")).toBe(true);
+    expect(describedBy(fieldFor("wallA"))).not.toContain(statusLine().id);
+  });
+
+  it("departs nowhere, writes no entry and keeps the form", () => {
+    render("shape=L&direction=left");
+    browser.replace.mockClear();
+
+    click("room-continue");
+    advance(URL_SETTLE_MS);
+
+    expect(browser.push).not.toHaveBeenCalled();
+    expect(maybeAt("room-fields")).not.toBe(null);
+    expect(maybeAt("room-presets-wait")).toBe(null);
+    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(false);
+  });
+
+  it("paints the pin of each empty wall red, and has no pin for the ceiling", () => {
+    render("shape=L&wallA=3.6&direction=left");
+
+    click("room-continue");
+
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-B"]);
+    expect(maybeAt("room-picture-pin-height")).toBe(null);
+  });
+
+  it("asks for wall C as well in a U room", () => {
+    render("shape=U&direction=left");
+
+    click("room-continue");
+
+    expect(fieldsMarkedInvalid()).toEqual([
+      "wallA",
+      "wallB",
+      "wallC",
+      "height",
+    ]);
+    expect(markedPlanWalls()).toEqual([
+      "room-picture-pin-A",
+      "room-picture-pin-B",
+      "room-picture-pin-C",
+    ]);
+  });
+
+  it("asks for the one wall and the ceiling in a linear room", () => {
+    render("shape=linear&direction=left");
+
+    click("room-continue");
+
+    expect(fieldsMarkedInvalid()).toEqual(["wallA", "height"]);
+    expect(document.activeElement).toBe(fieldFor("wallA"));
+  });
+
+  it("stops asking for a field once it is typed into, and keeps asking for the others", () => {
+    render("shape=L&direction=left");
+    click("room-continue");
+
+    type("wallA", "3600");
+
+    expect(fieldsMarkedInvalid()).toEqual(["wallB", "height"]);
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-B"]);
+    expect(statusLine().textContent).toBe(requestSentence(["wallB", "height"]));
+  });
+
+  it("clears the request when the shape changes, for the new shape asks for other fields", () => {
+    render("shape=L&direction=left");
+    click("room-continue");
+    expect(isRequested()).toBe(true);
+
+    click("room-shape-linear");
+
+    expect(isRequested()).toBe(false);
+    expect(fieldsMarkedInvalid()).toEqual([]);
+    expect(markedPlanWalls()).toEqual([]);
+    expect(statusLine().textContent).toBe(
+      remainingSentence(["wallA", "height"]),
+    );
+  });
+
+  it("does not clear the request when the already chosen shape is chosen again", () => {
+    render("shape=L&direction=left");
+    click("room-continue");
+
+    click("room-shape-L");
+
+    expect(isRequested()).toBe(true);
+    expect(fieldsMarkedInvalid()).toEqual(["wallA", "wallB", "height"]);
+  });
+
+  it("requests nothing over a shape the policy refuses, and leaves the reasons to the shape's own refusal", () => {
+    render("shape=U&direction=left", undefined, policyWithoutU());
+
+    click("room-continue");
+
+    expect(isRequested()).toBe(false);
+    expect(fieldsMarkedInvalid()).toEqual([]);
+    expect(maybeAt("room-shape-refusal")).not.toBe(null);
+  });
+
+  it("states the room in one line once the domain accepts it, and no longer names a field", () => {
+    render("shape=L&wallA=3.6&wallB=2.4&height=2.6&direction=left");
+
+    expect(isContinueReady()).toBe(true);
+    expect(statusLine().textContent).not.toBe("");
+    expect(statusLine().textContent).not.toContain(
+      messageOf("room.status.field.wallA"),
+    );
+    expect(isRequested()).toBe(false);
+  });
+});
+
+describe("a wall's pin on the picture is a shortcut to its field", () => {
+  it.each([
+    ["L", ["A", "B"]],
+    ["linear", ["A"]],
+    ["U", ["A", "B", "C"]],
+  ] as const)(
+    "draws a pin per wall of the %s room and no more",
+    (shape, walls) => {
+      render(`shape=${shape}&direction=left`);
+
+      const pins = [
+        ...container.querySelectorAll("[data-testid^='room-picture-pin-']"),
+      ].map((pin) => pin.getAttribute("data-testid"));
+
+      expect(pins).toEqual(walls.map((wall) => `room-picture-pin-${wall}`));
+    },
+  );
+
+  it.each([
+    ["A", "wallA"],
+    ["B", "wallB"],
+    ["C", "wallC"],
+  ] as const)(
+    "moves focus to wall %s's input when its pin is pressed",
+    (wall, field) => {
+      render("shape=U&direction=left");
+
+      click(`room-picture-pin-${wall}`);
+
+      expect(document.activeElement).toBe(fieldFor(field));
+    },
+  );
+
+  it("writes nothing when a pin is pressed: focus moves and the room is the same", () => {
+    render("shape=L&wallA=3.6&wallB=2.4&height=2.6&direction=left");
+    browser.replace.mockClear();
+
+    click("room-picture-pin-B");
+    advance(URL_SETTLE_MS);
+
+    expect(routerCalls()).toBe(0);
+    expect(fieldFor("wallB").value).toBe("2400");
+  });
+
+  it("is red while its field is refused, and stops being red when the field is fixed", () => {
+    render("shape=L&wallA=3.6&wallB=0.45&height=2.6&direction=left");
+    expect(markedPlanWalls()).toEqual(["room-picture-pin-B"]);
+    expect(fieldsMarkedInvalid()).toEqual(["wallB"]);
+
+    type("wallB", "2400");
+
+    expect(markedPlanWalls()).toEqual([]);
+    expect(fieldsMarkedInvalid()).toEqual([]);
   });
 });

@@ -111,6 +111,11 @@ function queryOf(search: string): RoomSearchParams {
   );
 }
 
+/** True while an arrival is being rendered: a write made then comes from an effect of that render, and a router lands
+ *  it afterwards, never nested inside the render that asked for it. */
+let isArrivalRendering = false;
+let writeMadeWhileRendering: string | undefined;
+
 /** Whether `arriveAt` re-renders the departure probe rather than the screen (7F2 criterion 13). */
 let mountsTheDepartureProbe = false;
 
@@ -132,9 +137,14 @@ function renderTheDepartureProbe(search: string): void {
 function arriveAt(search: string): void {
   browser.search = new URLSearchParams(search).toString();
   window.history.replaceState(null, "", locationOf(browser.search));
+  isArrivalRendering = true;
   act(() => {
     root.render(theScreen());
   });
+  isArrivalRendering = false;
+  const landing = writeMadeWhileRendering;
+  writeMadeWhileRendering = undefined;
+  if (landing !== undefined) arriveAt(landing);
 }
 
 /** A new element every time: rendering the element the root already holds is a bailout, and the screen would never
@@ -226,10 +236,10 @@ function roomModuleSources(): readonly string[] {
     .map((entry) => readFileSync(resolve(directory, entry), "utf8"));
 }
 
-/** The plan's wall-A bar, as the drawing the customer is looking at. */
-function drawnWallAWidthPx(): string {
-  const wallA = elementAt("room-plan").querySelector("rect");
-  return wallA?.getAttribute("width") ?? "";
+/** The picture's wall-A pin, as the drawing the customer is looking at: the length it says for the wall. */
+function drawnWallAPin(): string {
+  const pin = elementAt("room-picture-pin-A");
+  return `${pin.textContent}|${pin.getAttribute("aria-label") ?? ""}`;
 }
 
 beforeEach(() => {
@@ -240,12 +250,16 @@ beforeEach(() => {
   browser.replace.mockClear();
   echoesEveryWrite = true;
   withheldEcho = undefined;
+  isArrivalRendering = false;
+  writeMadeWhileRendering = undefined;
   browser.replace.mockImplementation((href: string) => {
-    if (echoesEveryWrite) {
+    if (!echoesEveryWrite) {
+      withheldEcho = searchOf(href);
+    } else if (isArrivalRendering) {
+      writeMadeWhileRendering = searchOf(href);
+    } else {
       arriveAt(searchOf(href));
-      return;
     }
-    withheldEcho = searchOf(href);
   });
   browser.search = "";
   window.history.replaceState(null, "", browser.pathname);
@@ -401,7 +415,7 @@ describe("the URL is the room's only store (criterion 9)", () => {
   it("drops the keys a shape does not ask for when the shape changes", () => {
     render(THE_BACK_LINK);
 
-    click("room-shape-chip-control-linear");
+    click("room-shape-linear");
     settle();
 
     expect([...new URLSearchParams(addressBar()).keys()]).toEqual([
@@ -441,18 +455,19 @@ describe("the URL is the room's only store (criterion 9)", () => {
   });
 });
 
-describe("the plan redraws on every keystroke, locally (criterion 11)", () => {
-  it("changes wall A's geometry in the same tick as the digit, and asks the router for nothing", () => {
+describe("the picture redraws on every keystroke, locally (criterion 11)", () => {
+  it("changes wall A's pin in the same tick as the digit, and asks the router for nothing", () => {
     // Both arms in one test so they cannot drift apart. The write is a `router.replace` debounced on
     // `URL_SETTLE_MS`; a navigation per keystroke would re-run the page for every digit.
     render("?shape=L&wallA=3.56&wallB=2.92&height=2.6&direction=left");
-    const before = drawnWallAWidthPx();
+    const before = drawnWallAPin();
 
     type("wallA", "4560");
 
     expect(browser.push).not.toHaveBeenCalled();
     expect(browser.replace).not.toHaveBeenCalled();
-    expect(drawnWallAWidthPx()).not.toBe(before);
+    expect(drawnWallAPin()).not.toBe(before);
+    expect(drawnWallAPin()).toContain("4560");
   });
 
   it("writes once, after the typing stops", () => {
@@ -578,21 +593,12 @@ describe("a deliberate navigation flushes first and leaves second (criterion 22)
     );
   });
 
-  it("flushes before the back button leaves, and pushes the bare path once it lands", () => {
-    // The back button pushes the shape step as a new entry (the bare pathname), so 1B stays behind as a back-target and
-    // must be flushed first, as after the CTA.
-    render("?shape=L&wallB=2.92&height=2.6&direction=left");
-    withholdTheEcho();
-    type("wallA", "3560");
+  it("draws no way back on Step 1: the shape is chosen on the same screen", () => {
+    // *Înapoi* led to the shape screen, which is gone. A button that pushed the bare pathname would also leave a
+    // room unflushed in the entry it left, which is the criterion this describe holds.
+    render(THE_BACK_LINK);
 
-    click("room-back");
-
-    expect(browser.replace).toHaveBeenCalledTimes(1);
-    expect(browser.push).not.toHaveBeenCalled();
-
-    deliverTheEcho();
-
-    expect(browser.push).toHaveBeenCalledWith("/ro/configurator/room");
+    expect(container.querySelector("[data-testid='room-back']")).toBeNull();
   });
 
   it("keeps the departure alive when a keystroke lands after the tap", () => {
@@ -654,17 +660,34 @@ describe("a deliberate navigation flushes first and leaves second (criterion 22)
     expect(browser.push).not.toHaveBeenCalled();
   });
 
-  it("writes nothing once the back button's own entry has arrived", () => {
-    // The back button pushes the bare pathname, so the live query stops naming a room while the step is still on
-    // screen; a settle that rewrote the address bar would restore `?shape=L&direction=left` onto the entry just left.
+  it("writes only the default room once a bare entry has arrived, never the room left behind", () => {
+    // A Back onto an entry that names no room: the screen replaces it, once, with the default room. A settle that
+    // wrote the room the customer was in would restore `?shape=L&wallA=3.56…` onto the entry just navigated to.
     render(THE_BACK_LINK);
-    click("room-back");
 
     arriveAt("");
     settle();
+    settle();
 
+    expect(browser.replace.mock.calls).toEqual([
+      ["/ro/configurator/room?shape=L&direction=left", { scroll: false }],
+    ]);
+    expect(browser.push).not.toHaveBeenCalled();
+    expect(addressBar()).toBe("?shape=L&direction=left");
+  });
+
+  it("departs nowhere when pressed over empty fields, which it marks instead", () => {
+    // *Continuă* is never disabled: pressed early it names what is missing. A push here would carry a room the form
+    // has not got, and a flush would stamp the empty one onto the entry.
+    render("?shape=L");
+    const continueButton = elementAt("room-continue");
+    expect(continueButton.dataset.ready).toBe("false");
+
+    click("room-continue");
+
+    expect(browser.push).not.toHaveBeenCalled();
     expect(browser.replace).not.toHaveBeenCalled();
-    expect(addressBar()).toBe("");
+    expect(fieldFor("wallA").getAttribute("aria-invalid")).toBe("true");
   });
 
   it("leaves immediately, and writes nothing, when the entry is already correct", () => {

@@ -10,6 +10,7 @@ import {
   FIRST_FRAME_FREEZE_TIMEOUT_MS,
 } from "./seeded-design";
 import { expectEditorTopBarShown } from "./editor-top-bar";
+import { openStepOne } from "./open-step-one";
 
 const ROOM = "/ro/configurator/room";
 
@@ -62,12 +63,7 @@ export async function composeRoomThroughStepOne(
   page: Page,
   direction: "left" | "right",
 ): Promise<ComposedRoom> {
-  await page.goto(ROOM);
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
-
-  await page.getByTestId("room-shape-card-L").click();
-  await page.getByTestId("room-continue").click();
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1B");
+  await openStepOne(page, ROOM);
 
   if (direction === "right") {
     await page.getByTestId("room-corner-control-right").check();

@@ -93,7 +93,7 @@ declare const messages: {
   "room": {
     "title": "Cameră",
     "shapeQuestion": "Ce formă are camera?",
-    "shapeLead": "Alege conturul pereților pe care va sta bucătăria.",
+    "shapeLead": "Alege varianta cea mai apropiată de bucătăria ta. Poți reveni oricând.",
     "shapes": {
       "linear": {
         "name": "Liniară",
@@ -111,9 +111,6 @@ declare const messages: {
         "short": "În U"
       }
     },
-    "dimensionsLater": "Dimensiunile se cer după ce alegi forma.",
-    "planCaption": "Plan de sus · previzualizare",
-    "planWallLabel": "{wall} · {millimetres, number, ::group-off} mm",
     "cornerQuestion": "În care parte se află colțul bucătăriei?",
     "cornerHint": "nu se deduce din lățimi",
     "cornerLeft": "La stânga",
@@ -193,7 +190,29 @@ declare const messages: {
       "saveFailed": "Bucătăria e gata, dar nu am putut-o deschide. Încearcă din nou.",
       "limitReached": "Astăzi nu se mai pot crea alte bucătării. Limita revine mâine, iar camera ta rămâne aici.",
       "retry": "Încearcă din nou"
-    }
+    },
+    "heightLetter": "H",
+    "picture": {
+      "chosen": "Aleasă: {shape}",
+      "preview": "Previzualizare: {shape}",
+      "alt": "Imagine orientativă a unei bucătării: {shape}",
+      "footnote": "Imagine orientativă · scena la scară se face la pasul următor",
+      "pinEmpty": "adaugă",
+      "pinValue": "{millimetres, number, ::group-off} mm",
+      "pinLabelFilled": "Peretele {wall}, {millimetres, number, ::group-off} mm. Mergi la câmp",
+      "pinLabelEmpty": "Peretele {wall}, necompletat. Mergi la câmp"
+    },
+    "status": {
+      "remaining": "Mai rămâne: {fields}",
+      "required": "Completează {fields}",
+      "field": {
+        "wallA": "peretele A",
+        "wallB": "peretele B",
+        "wallC": "peretele C",
+        "height": "înălțimea"
+      }
+    },
+    "measureNote": "Măsurile aproximative sunt în regulă acum — înainte de producție venim la măsurare."
   },
   "panel": {
     "close": "Închide panoul",

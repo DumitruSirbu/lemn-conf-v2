@@ -29,6 +29,7 @@ import {
 } from "./first-frame";
 import { findMintedDesignIds } from "./minted-designs";
 import { waitForSettleAfter } from "./mirror-flow";
+import { expectContinueNotReady, expectContinueReady } from "./open-step-one";
 import { issueShareLink, openSharedDesign } from "./seeded-design";
 import {
   cameraChipCount,
@@ -212,7 +213,7 @@ export function describeUGate(line: UGateLine): void {
           page.getByTestId(`room-length-reason-${field}`),
         ).toHaveCount(0);
       }
-      await expect(continueButton(page)).toBeDisabled();
+      await expectContinueNotReady(page);
       expect(
         await page.getByTestId("room-one-c-status").innerText(),
       ).not.toMatch(/\d/);
@@ -235,7 +236,7 @@ export function describeUGate(line: UGateLine): void {
         "1D",
       );
       await expect(page.getByTestId("room-room-reason")).toHaveCount(0);
-      await expect(continueButton(page)).toBeEnabled();
+      await expectContinueReady(page);
       await expectStepPill(page, 1);
       expect(designWrites.postCount()).toBe(0);
 

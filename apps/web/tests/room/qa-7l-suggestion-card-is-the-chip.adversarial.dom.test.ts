@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// **Adversarial QA for M7 wave 7L, criterion A12 — the card is the chip, as a [dom] property.** The
+// **Adversarial QA for M7 wave 7L, criterion A12 — the card is the Liniară row, as a [dom] property.** The
 // e2e (`room-desktop-line.criteria-12-17.desktop.e2e.spec.ts`, criterion 12) proves it for the frame's one
 // room. Here it is swept over a population of drafts where the suggestion shows, in both classes that turn
 // `isLinearSuggested` on (`room-issue-model.ts`):
@@ -11,8 +11,8 @@
 //   fields each pass (the 1800 × 1200 × 2600 class, F1's fix).
 //
 // Each sample renders the same starting URL twice — once activating *Sugestii*'s action, once the
-// *Liniară* chip — and asserts the two resulting drafts and settled queries are deep-equal. The
-// draft is read off the screen, and then **read again after returning to the L by its chip**, so the
+// *Liniară* row — and asserts the two resulting drafts and settled queries are deep-equal. The
+// draft is read off the screen, and then **read again after returning to the L by its row**, so the
 // fields a straight room hides (wall B, the corner) are compared too: a handler that dropped the
 // hidden wall B or the direction would pass a comparison of the straight form alone.
 import { fc } from "@fast-check/vitest";
@@ -55,8 +55,8 @@ import roMessages from "../../src/messages/ro.json";
 
 const SUGGESTION = "room-linear-suggestion";
 const CARD_ACTION = "room-suggestion-action";
-const LINEAR_CHIP = "room-shape-chip-control-linear";
-const L_CHIP = "room-shape-chip-control-L";
+const LINEAR_ROW = "room-shape-linear";
+const L_ROW = "room-shape-L";
 const SHAPES: readonly RoomShape[] = ["linear", "L", "U"];
 const LENGTH_FIELDS = ["wallA", "wallB", "wallC", "height"] as const;
 const DIRECTIONS = ["left", "right"] as const;
@@ -122,7 +122,7 @@ function settle(): void {
   });
 }
 
-/** Everything the screen shows of the draft: the chosen chip, each drawn field's text, the corner. */
+/** Everything the screen shows of the draft: the chosen shape row, each drawn field's text, the corner. */
 interface ScreenDraft {
   readonly substate: string | null;
   readonly shape: RoomShape | undefined;
@@ -140,9 +140,7 @@ function draftOnScreen(): ScreenDraft {
     substate:
       container.querySelector("main")?.getAttribute("data-room-substate") ??
       null,
-    shape: SHAPES.find(
-      (shape) => inputAt(`room-shape-chip-control-${shape}`).checked,
-    ),
+    shape: SHAPES.find((shape) => inputAt(`room-shape-${shape}`).checked),
     fields,
     direction: DIRECTIONS.find((direction) => {
       const control = maybeAt(`room-corner-control-${direction}`);
@@ -167,7 +165,7 @@ interface Outcome {
   readonly replacesAfterActivation: number;
   readonly pushes: number;
   readonly fetches: number;
-  /** The same draft after the L chip is chosen again — the hidden wall B and corner made visible. */
+  /** The same draft after the L row is chosen again — the hidden wall B and corner made visible. */
   readonly backToL: ScreenDraft;
   readonly backToLQuery: readonly (readonly [string, string])[];
 }
@@ -189,7 +187,7 @@ function outcomeOf(search: string, testId: string): Outcome {
   const straightQuery = settledQuery();
   const replacesAfterActivation = browser.replace.mock.calls.length;
 
-  activate(L_CHIP);
+  activate(L_ROW);
   settle();
   return {
     straight,
@@ -348,10 +346,10 @@ function expectTypedRoomKept(
   expect(outcome.backToL.direction, detail).toBe(room.direction);
 }
 
-function expectCardIsTheChip(room: LRoom): void {
+function expectCardIsTheRow(room: LRoom): void {
   const search = searchOfRoom(room);
   const byCard = outcomeOf(search, CARD_ACTION);
-  const byChip = outcomeOf(search, LINEAR_CHIP);
+  const byChip = outcomeOf(search, LINEAR_ROW);
   const detail = JSON.stringify({ search, byCard, byChip });
 
   expect(byCard.straight, detail).toEqual(byChip.straight);
@@ -362,13 +360,13 @@ function expectCardIsTheChip(room: LRoom): void {
   expect(byCard.straight.shape, detail).toBe("linear");
   expect(byCard.straight.substate, detail).toBe("1D");
   expect(byCard.replacesAfterActivation, detail).toBeGreaterThan(0);
-  expect(byCard.focusedTestId, detail).toBe(LINEAR_CHIP);
+  expect(byCard.focusedTestId, detail).toBe(LINEAR_ROW);
   expect(byCard.pushes, detail).toBe(0);
   expect(byCard.fetches, detail).toBe(0);
   expectTypedRoomKept(byCard, room, detail);
 }
 
-describe("7L-A12 — activating the suggestion card yields the linear chip's draft and settled query", () => {
+describe("7L-A12 — activating the suggestion card yields the linear row's draft and settled query", () => {
   it("for an L with wall B too short or too long (a field reason)", () => {
     fc.assert(
       fc.property(FIELD_REASON_ROOM, (room) => {
@@ -378,7 +376,7 @@ describe("7L-A12 — activating the suggestion card yields the linear chip's dra
         expect(codes, search).not.toContain("ROOM_TOO_SMALL_FOR_KITCHEN");
         expect(validatesAsStraight(room), search).toBe(true);
 
-        expectCardIsTheChip(room);
+        expectCardIsTheRow(room);
       }),
       { numRuns: RUNS_PER_ARM },
     );
@@ -394,7 +392,7 @@ describe("7L-A12 — activating the suggestion card yields the linear chip's dra
         ]);
         expect(validatesAsStraight(room), search).toBe(true);
 
-        expectCardIsTheChip(room);
+        expectCardIsTheRow(room);
       }),
       { numRuns: RUNS_PER_ARM },
     );
@@ -422,6 +420,6 @@ describe("7L-A12 — activating the suggestion card yields the linear chip's dra
       { wallAMm: 6000, wallBMm: 6001, heightMm: 2200, direction: "right" },
     ],
   ])("by name: %s", (_, room) => {
-    expectCardIsTheChip(room);
+    expectCardIsTheRow(room);
   });
 });

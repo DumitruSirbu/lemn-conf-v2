@@ -50,7 +50,22 @@ const ROOM_STYLESHEET = readFileSync(
 let container: HTMLDivElement;
 let root: Root;
 
-function render(draft: RoomDraft, locale: "ro" | "ru" = "ro"): void {
+/** The id the screen derives for a field's input; the picture's pins move focus to it. */
+function fieldIdOf(field: RoomLengthField): string {
+  return `test-field-${field}`;
+}
+
+const STATUS_ID = "test-room-status";
+
+interface RenderOptions {
+  readonly locale?: "ro" | "ru";
+  readonly requestedFields?: readonly RoomLengthField[];
+}
+
+function render(
+  draft: RoomDraft,
+  { locale = "ro", requestedFields }: RenderOptions = {},
+): void {
   const [, messages] =
     CATALOGUES.find(([candidate]) => candidate === locale) ?? CATALOGUES[0];
   act(() => {
@@ -58,6 +73,9 @@ function render(draft: RoomDraft, locale: "ro" | "ru" = "ro"): void {
       createElement(NextIntlClientProvider, {
         children: createElement(DimensionsForm, {
           draft,
+          fieldIdOf,
+          statusId: STATUS_ID,
+          ...(requestedFields === undefined ? {} : { requestedFields }),
           onEnterLength: vi.fn(),
           onChooseCorner: vi.fn(),
         }),
@@ -99,6 +117,12 @@ function labelBoundTo(input: HTMLInputElement): HTMLLabelElement {
   return label;
 }
 
+/** The label's words without the letter dot in front of them, which is decorative (`aria-hidden`). */
+function labelWordsOf(label: HTMLLabelElement): string {
+  const letter = label.querySelector("[aria-hidden='true']")?.textContent ?? "";
+  return label.textContent.slice(letter.length);
+}
+
 function labelTextFor(field: RoomLengthField): string {
   const key = LABEL_KEY[field];
   return key === "height"
@@ -136,7 +160,7 @@ describe("one field per wall of the chosen shape, plus the height (criterion 4)"
     render(createRoomDraft("U"));
 
     expect(fieldNamesInTheTree()).toContain("wallC");
-    expect(labelBoundTo(fieldFor("wallC")).textContent).toBe(
+    expect(labelWordsOf(labelBoundTo(fieldFor("wallC")))).toBe(
       roMessages.room.wallLabel.wallC,
     );
   });
@@ -145,7 +169,7 @@ describe("one field per wall of the chosen shape, plus the height (criterion 4)"
     render(createRoomDraft(shape));
 
     for (const field of requiredFieldsFor(shape)) {
-      expect(labelBoundTo(fieldFor(field)).textContent).toBe(
+      expect(labelWordsOf(labelBoundTo(fieldFor(field)))).toBe(
         labelTextFor(field),
       );
     }
@@ -160,7 +184,7 @@ describe("every length field is a text field with a numeric keypad (criterion 5,
       const input = fieldFor(field);
       expect(input.getAttribute("type")).toBe("text");
       expect(input.getAttribute("inputmode")).toBe("numeric");
-      expect(input.id).not.toBe("");
+      expect(input.id).toBe(fieldIdOf(field));
     }
   });
 
@@ -183,7 +207,7 @@ describe("every length field is a text field with a numeric keypad (criterion 5,
   it.each(CATALOGUES)(
     "draws the unit inside every field box in %s",
     (locale, messages) => {
-      render(createRoomDraft("L"), locale);
+      render(createRoomDraft("L"), { locale });
 
       for (const field of requiredFieldsFor("L")) {
         expect(fieldFor(field).parentElement?.textContent).toBe(
@@ -468,7 +492,7 @@ describe("a customer who taps nothing is told what number to type (7A3 criterion
   });
 
   it.each(CATALOGUES)("says it in %s", (locale, messages) => {
-    render(createRoomDraft("L"), locale);
+    render(createRoomDraft("L"), { locale });
 
     expect(lengthsHint().textContent).toBe(messages.room.lengthsHint);
   });
@@ -529,7 +553,7 @@ describe("each wall carries its own help, and the height carries none (7A3 crite
   it.each(CATALOGUES)(
     "names and explains every wall from the %s catalogue",
     (locale, messages) => {
-      render(createRoomDraft("U"), locale);
+      render(createRoomDraft("U"), { locale });
 
       for (const wall of wallsOf("U")) {
         const button = helpButtonFor(wall);
@@ -677,4 +701,109 @@ describe("the copy that says what to type states no bound (7A3 criterion 19, ADR
       expect(sample).toMatch(pattern);
     },
   );
+});
+
+describe("each label starts with the letter the picture's pins call its wall by", () => {
+  it.each([
+    ["wallA", "A"],
+    ["wallB", "B"],
+    ["wallC", "C"],
+  ] as const)(
+    "puts %s's letter %s in front of its label, hidden from a screen reader",
+    (wall, letter) => {
+      render(createRoomDraft("U"));
+      const dot = labelBoundTo(fieldFor(wall)).querySelector(
+        "[aria-hidden='true']",
+      );
+
+      expect(dot?.textContent).toBe(letter);
+      expect(labelBoundTo(fieldFor(wall)).textContent).toBe(
+        `${letter}${roMessages.room.wallLabel[wall]}`,
+      );
+    },
+  );
+
+  it.each(CATALOGUES)(
+    "puts the height's own letter in front of its label in %s",
+    (locale, messages) => {
+      render(createRoomDraft("linear"), { locale });
+      const label = labelBoundTo(fieldFor("height"));
+
+      expect(label.querySelector("[aria-hidden='true']")?.textContent).toBe(
+        messages.room.heightLetter,
+      );
+      expect(label.textContent).toBe(
+        `${messages.room.heightLetter}${messages.room.heightLabel}`,
+      );
+    },
+  );
+
+  it("marks a wall's dot as a wall's and the height's as not", () => {
+    render(createRoomDraft("L"));
+    const dotOf = (field: RoomLengthField) =>
+      labelBoundTo(fieldFor(field)).querySelector<HTMLElement>("[data-wall]");
+
+    expect(dotOf("wallA")?.dataset.wall).toBe("true");
+    expect(dotOf("height")?.dataset.wall).toBe("false");
+  });
+});
+
+describe("a field Continue was pressed over is red and described by the status line", () => {
+  it("marks exactly the requested fields invalid and names the status line in each", () => {
+    render(createRoomDraft("L"), { requestedFields: ["wallB", "height"] });
+
+    for (const field of requiredFieldsFor("L")) {
+      const isRequested = field === "wallB" || field === "height";
+      const input = fieldFor(field);
+
+      expect(input.getAttribute("aria-invalid") === "true", field).toBe(
+        isRequested,
+      );
+      expect(describedByIds(input).includes(STATUS_ID), field).toBe(
+        isRequested,
+      );
+    }
+  });
+
+  it("keeps the hint and the help ahead of the status line on a requested wall", () => {
+    render(createRoomDraft("L"), { requestedFields: ["wallA"] });
+    const input = fieldFor("wallA");
+
+    expect(describedByIds(input)).toEqual([
+      lengthsHint().id,
+      `${input.id}-help`,
+      STATUS_ID,
+    ]);
+  });
+
+  it("describes a requested height by the status line alone", () => {
+    render(createRoomDraft("linear"), { requestedFields: ["height"] });
+
+    expect(describedByIds(fieldFor("height"))).toEqual([STATUS_ID]);
+  });
+
+  it("draws no reason sentence for a requested field: the status line says it", () => {
+    render(createRoomDraft("L"), { requestedFields: ["wallA", "wallB"] });
+
+    expect(
+      container.querySelectorAll("[data-testid^='room-length-reason-']").length,
+    ).toBe(0);
+  });
+
+  it("marks nothing when no field was requested", () => {
+    render(createRoomDraft("L"), { requestedFields: [] });
+
+    expect(container.querySelectorAll("[aria-invalid]").length).toBe(0);
+    expect(
+      container.querySelectorAll(`[aria-describedby~="${STATUS_ID}"]`).length,
+    ).toBe(0);
+  });
+
+  it("gives the id each field carries from the screen's own function, for every field", () => {
+    render(createRoomDraft("U"));
+
+    for (const field of requiredFieldsFor("U")) {
+      expect(fieldFor(field).id).toBe(fieldIdOf(field));
+    }
+  });
 });

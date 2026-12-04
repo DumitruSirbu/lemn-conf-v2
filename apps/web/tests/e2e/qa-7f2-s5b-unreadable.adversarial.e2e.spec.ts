@@ -38,20 +38,30 @@ const LEAVING: readonly (readonly [string, (page: Page) => Promise<void>])[] = [
   ["Tab", (page) => page.keyboard.press("Tab")],
   ["a tap on wall A", (page) => page.getByTestId("room-length-wallA").click()],
   [
-    "a tap on the chosen chip",
-    (page) => page.getByTestId("room-shape-chip-U").click(),
+    "a tap on the chosen U tile",
+    (page) => page.getByTestId("room-shape-card-U").click(),
   ],
   [
-    "a tap on the L chip",
-    (page) => page.getByTestId("room-shape-chip-L").click(),
+    "a tap on the L tile",
+    (page) => page.getByTestId("room-shape-card-L").click(),
   ],
   // "A tap on the corner" is not in this list for a U, and was until M7B U5 S1: a U has one hand, so
   // it draws no corner toggle to tap (Q-U4 (b), ADR 0132 decision 8). The test below holds that.
+  // *Continuă* is never disabled (frame C1): over a field that does not read as a length it asks for that field and
+  // moves focus to it, and the sentence for text the field refuses stays explained.
+  ["a tap on Continue", (page) => page.getByTestId("room-continue").click()],
+  // Away from the pins, which would move focus to a field of their own.
   [
-    "a tap on the inactive Continue",
-    (page) => page.getByTestId("room-continue").click({ force: true }),
+    "a tap on the picture",
+    (page) =>
+      page
+        .getByTestId("room-picture-image")
+        .click({ position: { x: 20, y: 20 } }),
   ],
-  ["a tap on the plan", (page) => page.getByTestId("room-plan-box").click()],
+  [
+    "a tap on wall A's pin",
+    (page) => page.getByTestId("room-picture-pin-A").click(),
+  ],
 ];
 
 for (const locale of LOCALES) {
@@ -148,14 +158,44 @@ for (const locale of LOCALES) {
     expect(column.scrollHeight).toBeGreaterThan(column.clientHeight);
 
     const sides = await targetSides(page, [
-      "[data-testid^='room-shape-chip-control-']",
+      "input[data-testid^='room-shape-']",
       "[data-testid^='room-corner-control-']",
       "[data-testid^='room-length-help-wall']",
       "input[data-testid^='room-length-']",
-      "[data-testid='room-back']",
       "[data-testid='room-continue']",
     ]);
     expect(Object.keys(sides).length).toBeGreaterThan(0);
+    for (const [testId, side] of Object.entries(sides)) {
+      const detail = `${testId} ${JSON.stringify(side)}`;
+      expect(side.width, detail).toBeGreaterThanOrEqual(
+        TOUCH_TARGET_PX - SCAN_STEP_PX,
+      );
+      expect(side.height, detail).toBeGreaterThanOrEqual(
+        TOUCH_TARGET_PX - SCAN_STEP_PX,
+      );
+    }
+  });
+}
+
+for (const locale of LOCALES) {
+  // The pins are pressable (a press moves focus to their field), so they owe the same 44 px as every control (ADR 0104
+  // decision 5). Measured apart from the rest so that a pin under the size does not hide what the fields and tiles
+  // measure. **Red on purpose, and a design conflict rather than an implementation slip:** frame M0 of `Camera - forme
+  // 3D.dc.html` draws the phone's pin 3 + 20 + 3 px tall and ADR 0189 grants it no exception to the 44 px rule, so the
+  // pin is built as drawn (about 28 px tall). The owner decides: widen the hit area, or record the exception and drop
+  // this test.
+  test(`every pin of the picture is ${String(TOUCH_TARGET_PX)} px, in ${locale}`, async ({
+    page,
+  }) => {
+    await page.goto(`/${locale}/configurator/room?${A_VALID_U}`);
+
+    const sides = await targetSides(page, [
+      "[data-testid='room-picture-pin-A']",
+      "[data-testid='room-picture-pin-B']",
+      "[data-testid='room-picture-pin-C']",
+    ]);
+
+    expect(Object.keys(sides)).toHaveLength(3);
     for (const [testId, side] of Object.entries(sides)) {
       const detail = `${testId} ${JSON.stringify(side)}`;
       expect(side.width, detail).toBeGreaterThanOrEqual(
@@ -202,7 +242,9 @@ async function dirtyWallAAndFindHelpB(
   const wallA = page.getByTestId("room-length-wallA");
   await wallA.click();
   await wallA.fill("3,6");
-  const box = await page.getByTestId("room-length-help-wallB").boundingBox();
+  const help = page.getByTestId("room-length-help-wallB");
+  await help.scrollIntoViewIfNeeded();
+  const box = await help.boundingBox();
   if (box === null) throw new Error("wall B's help is not drawn");
   await recordPressOrder(page);
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -274,9 +316,9 @@ for (const locale of LOCALES) {
     page,
   }) => {
     await page.goto(`/${locale}/configurator/room?${A_VALID_U}`);
-    const plan = await page.getByTestId("room-plan-box").boundingBox();
-    if (plan === null) throw new Error("the plan is not drawn");
-    await page.mouse.move(plan.x + 10, plan.y + 10);
+    const picture = await page.getByTestId("room-picture-image").boundingBox();
+    if (picture === null) throw new Error("the picture is not drawn");
+    await page.mouse.move(picture.x + 20, picture.y + 20);
     await page.mouse.down();
     await page.mouse.move(5, 5);
     await page.mouse.up();

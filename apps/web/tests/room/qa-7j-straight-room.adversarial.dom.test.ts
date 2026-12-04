@@ -8,7 +8,7 @@
 // - **7F2's positive arm, by name, against the real domain**, with literal expectations at wall A's
 //   1199 / 1200 / 6000 / 6001 transitions and a ceiling outside the range;
 // - **the invariant S5 dropped from the random-walk sweep**, restated narrowly: while the shape is
-//   refused, or while the straight chip itself is chosen, the suggestion is never drawn;
+//   refused, or while the straight row itself is chosen, the suggestion is never drawn;
 // - **the deep link S5 deleted** (`shape=linear&wallA=99&height=0.5`) at what it now is — a field
 //   refusal, not a shape refusal;
 // - **a hostile straight deep link** carrying `wallB` and `direction=right`.
@@ -114,6 +114,13 @@ function continueButton(): HTMLButtonElement {
   return cta;
 }
 
+/** *Continuă* is never `disabled`; `data-ready` says whether pressing it leads on. */
+function isContinueReady(): boolean {
+  const cta = continueButton();
+  expect(cta.disabled).toBe(false);
+  return cta.dataset.ready === "true";
+}
+
 function substate(): string | null {
   return (
     container
@@ -129,10 +136,8 @@ function markedFields(): readonly string[] {
 }
 
 function shapeOnScreen(): RoomShape {
-  const chosen = SHAPES.find(
-    (shape) => inputAt(`room-shape-chip-control-${shape}`).checked,
-  );
-  if (chosen === undefined) throw new Error("no chip is chosen");
+  const chosen = SHAPES.find((shape) => inputAt(`room-shape-${shape}`).checked);
+  if (chosen === undefined) throw new Error("no shape row is chosen");
   return chosen;
 }
 
@@ -228,7 +233,7 @@ type Step =
       readonly text: string;
     }
   | { readonly kind: "wait"; readonly milliseconds: number }
-  | { readonly kind: "chip"; readonly shape: RoomShape };
+  | { readonly kind: "shape"; readonly shape: RoomShape };
 
 const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
   {
@@ -249,7 +254,7 @@ const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
   {
     weight: 2,
     arbitrary: fc.record({
-      kind: fc.constant("chip" as const),
+      kind: fc.constant("shape" as const),
       shape: fc.constantFrom(...SHAPES),
     }),
   },
@@ -269,12 +274,12 @@ function runStep(step: Step): void {
     });
   } else {
     act(() => {
-      elementAt(`room-shape-chip-control-${step.shape}`).click();
+      elementAt(`room-shape-${step.shape}`).click();
     });
   }
 }
 
-describe("7J-A13 — the suggestion is never drawn beside a shape refusal, nor on the straight chip itself", () => {
+describe("7J-A13 — the suggestion is never drawn beside a shape refusal, nor on the straight row itself", () => {
   it("holds at every step of every sequence, from an L refused on wall B", () => {
     fc.assert(
       fc.property(
@@ -320,7 +325,7 @@ describe("7J-A13 — a straight deep link is judged on its fields, never refused
       "room-length-wallA",
     ]);
     expect(maybeAt(SUGGESTION)).toBe(null);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
   });
 
   it("opens an empty straight room at 1B with Continue unrefused and no wall B field", () => {
@@ -338,7 +343,7 @@ describe("7J-A13 — a straight deep link is judged on its fields, never refused
     expect(maybeAt(REFUSAL)).toBe(null);
     expect(maybeAt("room-length-wallB")).toBe(null);
     expect(maybeAt("room-corner")).toBe(null);
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
   });
 
   it.each([

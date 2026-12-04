@@ -3,11 +3,11 @@
 // M7B U6 adversarial QA (docs/WORKFLOW.md step 3): the U at Step 1 under the policy the product ships,
 // through the real `RoomScreen`, in both locales. What the implementer's restatements leave open:
 // - a U too small for its kitchen (ADR 0108 H3, RQ8) at 1C: the room-level reason alone, no number,
-//   no shape refusal, Continue refused — and H3's pairs at 1 mm landing on the same side of 1C/1D as
+//   no shape refusal, Continue not ready and departing nowhere — and H3's pairs at 1 mm landing on the same side of 1C/1D as
 //   the domain says, B and C mirrored;
 // - W23's owner answer (2026-09-30, relayed): a too-short U gets the straight-kitchen suggestion, a
 //   U whose wall A is no straight room gets none, and the suggestion's action lands on a straight room;
-// - fixing the room clears 1C and enables Continue.
+// - fixing the room clears 1C and makes Continue ready.
 // Every sentence is read out of the catalogue under test.
 import { NextIntlClientProvider } from "next-intl";
 import { act, createElement } from "react";
@@ -93,6 +93,13 @@ function continueButton(): HTMLButtonElement {
   return elementAt("room-continue") as HTMLButtonElement;
 }
 
+/** *Continuă* is never `disabled`; `data-ready` says whether pressing it leads on. */
+function isContinueReady(): boolean {
+  const cta = continueButton();
+  expect(cta.disabled).toBe(false);
+  return cta.dataset.ready === "true";
+}
+
 function fieldReasonsShown(): readonly string[] {
   return [
     ...container.querySelectorAll("[data-testid^='room-length-reason-']"),
@@ -161,7 +168,12 @@ describe.each(CATALOGUES)(
       expect(fieldReasonsShown()).toEqual([]);
       expect(maybeAt("room-shape-refusal")?.textContent ?? "").toBe("");
       expect(elementAt("room-one-c-status").textContent).not.toMatch(/\d/);
-      expect(continueButton().disabled).toBe(true);
+      expect(isContinueReady()).toBe(false);
+
+      act(() => {
+        continueButton().click();
+      });
+      expect(browser.push).not.toHaveBeenCalled();
     });
 
     it("offers the straight kitchen, whose wall A of 2700 mm is one (W23)", () => {
@@ -188,7 +200,7 @@ describe("H3's pairs at 1 mm land on the domain's side of 1C and 1D, B and C mir
     render(query, CATALOGUES[0]);
 
     expect(substate()).toBe(expected);
-    expect(continueButton().disabled).toBe(expected === "1C");
+    expect(isContinueReady()).toBe(expected === "1D");
   });
 });
 
@@ -220,13 +232,13 @@ describe("the straight-kitchen suggestion on a U (W23, owner 2026-09-30)", () =>
       vi.advanceTimersByTime(URL_SETTLE_MS * 3);
     });
 
-    expect(
-      (elementAt("room-shape-chip-control-linear") as HTMLInputElement).checked,
-    ).toBe(true);
+    expect((elementAt("room-shape-linear") as HTMLInputElement).checked).toBe(
+      true,
+    );
     expect((elementAt("room-length-wallA") as HTMLInputElement).value).toBe(
       "2700",
     );
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
     expect(parseRoomUrlState(lastWrittenQuery())).toMatchObject({
       substate: "1D",
       input: { shape: "linear", wallAMm: 2700, heightMm: 2600 },
@@ -235,9 +247,9 @@ describe("the straight-kitchen suggestion on a U (W23, owner 2026-09-30)", () =>
 });
 
 describe("fixing a too-small U leads on", () => {
-  it("clears 1C and enables Continue once wall A reaches 3000 mm", () => {
+  it("clears 1C and makes Continue ready once wall A reaches 3000 mm", () => {
     render(uQuery("2.7", "1", "1"), CATALOGUES[0]);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
 
     act(() => {
       const control = elementAt("room-length-wallA");
@@ -245,7 +257,7 @@ describe("fixing a too-small U leads on", () => {
       control.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
-    expect(continueButton().disabled).toBe(false);
+    expect(isContinueReady()).toBe(true);
     expect(roomReasonTexts()).toEqual([]);
     expect(maybeAt("room-linear-suggestion")).toBeNull();
   });

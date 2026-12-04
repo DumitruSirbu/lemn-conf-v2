@@ -1,5 +1,5 @@
-// The steps every U journey shares (`u-flow.ts`, `qa-u6-journey.ts`), so the two say "choose the U and
-// continue" and "compose and reload" once. Wave U7 builds on them too.
+// The steps every U journey shares (`u-flow.ts`, `qa-u6-journey.ts`), so the two say "choose the U" and
+// "compose and reload" once. Wave U7 builds on them too.
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { ro } from "../../support/romanian-content.e2e";
@@ -10,6 +10,7 @@ import {
   roomScreen,
 } from "./step-one-by-touch";
 import { expectEditorTopBarShown } from "./editor-top-bar";
+import { openStepOne } from "./open-step-one";
 
 export const ROOM = roomPath("ro");
 
@@ -25,13 +26,11 @@ export function cameraPresetButtons(page: Page): Locator {
     .getByRole("button");
 }
 
-/** 1A -> the U card -> *Continuă* -> 1B, with no shape refusal drawn on the way. */
-export async function chooseUAndContinue(page: Page): Promise<void> {
-  await page.goto(ROOM);
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
+/** The default room -> the U's card on the same screen -> 1B for a U, with no shape refusal drawn on the way. */
+export async function chooseU(page: Page): Promise<void> {
+  await openStepOne(page, ROOM);
   await page.getByTestId("room-shape-card-U").click();
   await expect(page.getByTestId("room-shape-refusal")).toHaveCount(0);
-  await page.getByTestId("room-continue").click();
   // No `direction` key: a U has one hand and the URL it writes names none (ADR 0132 decision 8).
   await expect(page).toHaveURL(`${ROOM}?shape=U`);
   await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1B");

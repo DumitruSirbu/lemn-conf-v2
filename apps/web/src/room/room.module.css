@@ -1,10 +1,7 @@
 /**
- * **Step 1's screen, drawn as frames 1A and 1B draw it**
- * (`docs/design/mockups/Lemnaria Configurator Mobil.dc.html:48-99` and `:101-187`). Every figure
- * below is the frame's own. Where wave 7F1 departs from the frames it says so by name — see
- * docs/decisions/0171, *7F1 departures* — and the one departure it declares is the plan preview's
- * **scale**, which is arithmetic this file never does.
- * Nothing here departs silently.
+ * **Step 1's screen, drawn as frames C1 (desktop) and M0 (phone) draw it**
+ * (`docs/design/mockups/Camera - forme 3D.dc.html`, ADR 0189), and 1F after it. Every figure below is the frame's
+ * own; where this file departs from a frame it says so by name. Nothing here departs silently.
  */
 
 /* **1C's surface colours** (frame 1C `:226`, `:228-229`): the pale fill of a refused field and of a
@@ -104,129 +101,14 @@
   white-space: nowrap;
 }
 
-.body {
-  --column-gap: 18px;
-
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--column-gap);
-  padding: 22px 18px;
-  overflow: hidden;
-}
-
-.intro {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.question {
-  margin: 0;
-  font: 700 24px/1.2 var(--font-ui);
-  letter-spacing: -0.015em;
-}
-
-.lead {
-  margin: 0;
-  font: 400 13.5px/1.55 var(--font-ui);
-  color: var(--ink-muted);
-}
-
-.shapes {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* Frame 1A `:70`: the card is `min-height: 88px`, which is the 44 px target twice over — no
- * expansion is needed and none is declared (ADR 0104 decision 5). `position: relative` is the
- * control's positioning context; see `.shapeControl`. */
-.shapeCard {
-  position: relative;
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  min-height: 88px;
-  padding: 18px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-
-/**
- * **The radio fills its card rather than hiding in a corner of it.** A clipped one-pixel input is
- * the usual way to hide a native control, and it would fail criterion 14: `elementFromPoint` at the
- * corners of the input's 44 px box would answer with the label *around* it, which is an ancestor and
- * not "that element or its own descendant". Stretched over the card the control **is** the target it
- * looks like, and the card's own box is what the customer's thumb lands on.
- *
- * It keeps its focus ring through `.shapeCard:focus-within` below, so nothing opts out of the
- * browser's focus indicator.
- */
-.shapeControl {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  appearance: none;
-  cursor: pointer;
-  opacity: 0;
-}
-
-.shapeCard:focus-within {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
-}
-
-/* The chosen card, in the frame's own language for a chosen thing: frame 1B's selected shape chip
- * (`:123`) is `#ece7dd` behind a 2 px accent border with its label at 700 on `--accent-strong`. The
- * border replaces the 1 px one rather than adding to it, so the row does not move when a card is
- * chosen. */
-.shapeCard:has(.shapeControl:checked) {
-  background: #ece7dd;
-  border: 2px solid var(--accent);
-  padding: 17px;
-}
-
-.shapeCard:has(.shapeControl:checked) .shapeName {
-  color: var(--accent-strong);
-}
-
-.shapeGlyph {
-  flex: 0 0 auto;
-}
-
-.shapeText {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.shapeName {
-  font: 700 16px/1.2 var(--font-ui);
-}
-
-.shapeDetail {
-  font: 400 12.5px/1.4 var(--font-ui);
-  color: var(--ink-muted);
-}
-
 .note {
   margin: 0;
   font: 400 12px/1.5 var(--font-ui);
   color: var(--ink-faint);
 }
 
-.footer {
-  padding: 14px 18px 20px;
-  border-top: 1px solid var(--line);
-}
-
 /**
- * Frame 1A draws the inactive CTA (`:94`) and frame 1B the active one (`:183`), and this is both.
+ * The CTA, the presets' and the composition's as well as the form's.
  * It is a real `<button>` where the frames draw a `<div>`: ADR 0104 decision 6 asks for a `div` on a
  * control **wired to nothing**, and this one is wired — it pushes the canonical query. A `div` here
  * would be the opposite error, a thing that acts as a control while announcing itself as text.
@@ -254,20 +136,20 @@
   cursor: default;
 }
 
-/* ── Sub-state 1B (frame `:114-186`) ──────────────────────────────────────────────────────────── */
+/* The form's *Continuă* before the room leads on: it looks inactive but stays pressable, because pressing it names
+ * what is missing (frame C1). */
+.cta[data-ready="false"] {
+  color: var(--ink-muted);
+  background: #ece7dd;
+  border: 1px solid var(--line);
+}
+
+/* ── The form, frame C1 (`docs/design/mockups/Camera - forme 3D.dc.html`) ────────────────────────── */
 
 /**
- * The frame's own column (`:114`), **scrolling vertically when 1C outgrows it** — owner ruling
- * Q-7F2-2 (a), the remedy `.composeBody` already carries (7D5b W7). A reason adds 64 px to its field
- * and the note 18 px, against 2.6 px of slack in a U and 63 px in an L at 1B (7F2 S0), so under the
- * frame's `overflow: hidden` a refused field or *Continuă*'s explanation would be cut off with no way
- * to reach it. The column scrolls, the footer stays put, and nothing is removed or compressed.
- *
- * Both axes are declared because a lone `overflow-y: auto` computes `overflow-x` to `auto` as well,
- * and ADR 0082 decision 2 refuses a horizontal scroller.
- *
- * The column's gap is named — as 1A's `.body` names its own — so an empty status region can give
- * exactly that much back. 1C's surface colours are the screen's (`.screen`).
+ * On the phone one scrolling column: the question, the picture, then the choices and the fields. On a desktop the
+ * picture moves to a column of its own (the block at the end of this file). Both axes are declared because a lone
+ * `overflow-y: auto` computes `overflow-x` to `auto` as well, and ADR 0082 decision 2 refuses a horizontal scroller.
  */
 .dimensionsBody {
   --column-gap: 16px;
@@ -276,9 +158,448 @@
   flex: 1;
   flex-direction: column;
   gap: var(--column-gap);
-  padding: 20px 18px;
+  padding: 16px 18px 20px;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.dimensionsBody > * {
+  flex-shrink: 0;
+  order: 2;
+}
+
+.dimensionsBody > .intro {
+  order: 0;
+}
+
+.dimensionsBody > .picturePanel {
+  order: 1;
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.question {
+  margin: 0;
+  font: 700 23px/1.15 var(--font-ui);
+  letter-spacing: -0.02em;
+}
+
+.lead {
+  margin: 0;
+  font: 400 13px/1.45 var(--font-ui);
+  color: var(--ink-muted);
+}
+
+/* On the phone the three shapes are tiles in one row (frame M0): a thumbnail over the short name. */
+.shapes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* The chosen tile's 2 px border replaces the 1 px one, with the padding giving back the difference, so nothing moves
+ * when it is chosen. */
+.shapeCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  padding: 6px 6px 9px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+/**
+ * **The radio fills its row rather than hiding in a corner of it**, so the row's whole box is the control's target
+ * and `elementFromPoint` anywhere in it answers with the control itself. Its focus ring is the row's, below.
+ */
+.shapeControl {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.shapeCard:hover {
+  border-color: var(--accent);
+}
+
+.shapeCard:focus-within {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.shapeCard:has(.shapeControl:checked) {
+  padding: 5px 5px 8px;
+  background: #ece7dd;
+  border: 2px solid var(--accent);
+}
+
+.shapeThumbnail {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 400 / 275;
+  object-fit: cover;
+  background: var(--surface);
+  border-radius: 7px;
+}
+
+/* The tile's short name; the desktop row's full name, detail and radio are not drawn on the phone. */
+.shapeShortName {
+  max-width: 100%;
+  overflow: hidden;
+  font: 400 12.5px/1.1 var(--font-ui);
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shapeCard:has(.shapeControl:checked) .shapeShortName {
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.shapeText,
+.shapeRadio {
+  display: none;
+}
+
+.shapeText {
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.shapeName {
+  font: 700 15px/1.2 var(--font-ui);
+}
+
+.shapeCard:has(.shapeControl:checked) .shapeName {
+  color: var(--accent-strong);
+}
+
+.shapeDetail {
+  font: 400 12.5px/1.3 var(--font-ui);
+  color: var(--ink-muted);
+}
+
+/* The painted radio: the native one is the transparent layer over the row. */
+.shapeRadio {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #c4bcae;
+  border-radius: 50%;
+}
+
+.shapeCard:has(.shapeControl:checked) .shapeRadio {
+  border-color: var(--accent);
+}
+
+.shapeCard:has(.shapeControl:checked) .shapeRadio::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.corner {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cornerHeading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+}
+
+.cornerQuestion {
+  font: 700 13.5px/1.2 var(--font-ui);
+}
+
+.cornerHint {
+  font: 400 11.5px/1.2 var(--font-ui);
+  color: var(--ink-faint);
+}
+
+.cornerChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cornerChoice {
+  position: relative;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: 6px 10px 6px 6px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.cornerControl {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.cornerChoice:hover {
+  border-color: var(--accent);
+}
+
+.cornerChoice:focus-within {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.cornerChoice:has(.cornerControl:checked) {
+  padding: 5px 9px 5px 5px;
+  background: #ece7dd;
+  border: 2px solid var(--accent);
+}
+
+.cornerThumbnail {
+  flex: 0 0 auto;
+  width: 52px;
+  height: auto;
+  aspect-ratio: 400 / 275;
+  object-fit: cover;
+  background: var(--surface);
+  border-radius: 6px;
+}
+
+.cornerName {
+  min-width: 0;
+  font: 700 13px/1.2 var(--font-ui);
+}
+
+.cornerChoice:has(.cornerControl:checked) .cornerName {
+  color: var(--accent-strong);
+}
+
+/**
+ * **The picture** (frame C1's right column): an illustrative kitchen on the stage's gradient, its caption top left
+ * and its disclaimer bottom right. On the phone it keeps the pictures' own aspect ratio at the column's width.
+ */
+.picturePanel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #f5f2ec 0%, #e8e2d6 100%);
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.pictureFrame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1200 / 825;
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* The caption and the disclaimer are the desktop panel's (frame M0 draws neither). */
+.pictureCaption,
+.pictureFootnote {
+  display: none;
+}
+
+.pictureCaption {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 7px 11px;
+  font: 700 12px/1 var(--font-ui);
+  color: var(--accent-strong);
+  background: rgb(250 248 244 / 90%);
+  border: 1px solid var(--line-soft);
+  border-radius: 20px;
+}
+
+.pictureFootnote {
+  position: absolute;
+  right: 12px;
+  bottom: 9px;
+  left: 12px;
+  font: 400 11px/1.3 var(--font-ui);
+  color: var(--ink-muted);
+  text-align: right;
+}
+
+/**
+ * A wall's pin: its letter and its length, at the wall it names. Pressing it moves focus to that wall's field. The
+ * button is a transparent 44 px-tall target (ADR 0104 decision 5) centred on the wall; the chip it holds is the frame's
+ * pin, smaller than the target on the phone.
+ */
+.wallPin {
+  position: absolute;
+  display: flex;
+  min-height: var(--touch-target);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+
+.wallPinChip {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 3px 8px 3px 3px;
+  white-space: nowrap;
+  background: rgb(255 255 255 / 96%);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 6px 14px -6px rgb(40 25 10 / 50%);
+  transition: transform 0.15s;
+}
+
+.wallPin:hover .wallPinChip {
+  transform: scale(1.06);
+}
+
+.wallPin:focus-visible {
+  outline: none;
+}
+
+.wallPin:focus-visible .wallPinChip {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.wallPin[data-flagged="true"] .wallPinChip {
+  border: 2px solid var(--refusal);
+}
+
+.wallPinLetter {
+  display: inline-flex;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  font: 700 11px/1 var(--font-ui);
+  color: var(--paper);
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.wallPin[data-flagged="true"] .wallPinLetter {
+  background: var(--refusal);
+}
+
+.wallPinValue {
+  font: 400 11.5px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.wallPinValue[data-filled="true"] {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wallPinChip,
+  .wallPin:hover .wallPinChip {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* Frame M0's reassurance under the fields; the desktop frame draws none. */
+.measureNote {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 11px 12px;
+  font: 400 12px/1.5 var(--font-ui);
+  color: var(--ink-muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.measureNote::before {
+  content: "i";
+  content: "i" / "";
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  font: 700 11px/17px var(--font-ui);
+  color: #fff;
+  text-align: center;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+/* Frame C1's footer: the status line, then *Continuă*. On the phone the line sits above a full-width button. */
+.dimensionsFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 18px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.statusLine {
+  margin: 0;
+  font: 400 12px/1.4 var(--font-ui);
+  color: var(--ink-muted);
+}
+
+.statusLine:empty {
+  display: none;
+}
+
+.statusLine[data-requested="true"] {
+  font-weight: 700;
+  color: var(--refusal-ink);
 }
 
 /**
@@ -291,245 +612,66 @@
   flex-direction: column;
 }
 
-/* The three shapes again, compressed (`:116-131`). The chip is 71 px tall, so the 44 px target is
- * the painted box and no expansion is declared (ADR 0104 decision 5). */
-.shapeChips {
-  display: flex;
-  gap: 10px;
-}
-
-.shapeChip {
-  position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 7px;
-  align-items: center;
-  min-width: 0;
-  padding: 11px 8px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 11px;
-}
-
-/* Stretched over the chip for `.shapeControl`'s reason: a clipped one-pixel input would make
- * `elementFromPoint` answer with the label around it, which is an ancestor and not the control. */
-.shapeChipControl {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  appearance: none;
-  cursor: pointer;
-  opacity: 0;
-}
-
-.shapeChip:focus-within {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
-}
-
-/* The chosen chip, `:123`. The 2 px border replaces the 1 px one out of the padding, so choosing a
- * chip does not move the row. */
-.shapeChip:has(.shapeChipControl:checked) {
-  padding: 10px 7px;
-  background: #ece7dd;
-  border: 2px solid var(--accent);
-}
-
-.shapeChipName {
-  font: 400 12px/1 var(--font-ui);
-  color: var(--ink-muted);
-}
-
-.shapeChip:has(.shapeChipControl:checked) .shapeChipName {
-  font-weight: 700;
-  color: var(--accent-strong);
-}
-
-.planCard {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-
-.planCaption {
-  font: 700 10.5px/1 var(--font-ui);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-/**
- * The frame's box (`:134`), and the coordinate space the plan is drawn in: `plan-preview.tsx` hands
- * the model the pixels *inside* this border, so a wall's rectangle and the label beside it are placed
- * in the units they are painted in. Its height comes from that one constant rather than from a
- * figure repeated here.
- *
- * **The border's width is published by `plan-preview.tsx`, not written here.** Every element is
- * `border-box` (`globals.css:53-55`), so this line is spent out of the box's own width and height:
- * stated here it would be a second figure, and a drawing laid out against the first one runs under
- * it. One number, declared where the box the model is handed is worked out.
- *
- * `overflow: hidden` is the frame's own, and it is what makes a narrower viewport clip the drawing
- * instead of widening the document — the refusal ADR 0082 decision 2 states.
- */
-.planBox {
-  /* Frame 1C's red wall and its label (`Mobil.dc.html:210-211`), the global `--refusal` — the red a
-   * refused field and its reason are set in too. Published here under the plan's own name:
-   * `plan-preview.tsx` fills a marked bar from it and the label below is set in it. */
-  --plan-wall-issue: var(--refusal);
-
-  position: relative;
-  background: var(--paper);
-  border: var(--plan-box-border) solid var(--line-soft);
-  border-radius: 9px;
-  overflow: hidden;
-}
-
-.planDrawing {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: block;
-}
-
-/* The frame's label type (`:137-138`), at the frame's own size. `--plan-label-line` is published by
- * `plan-preview.tsx` from the line height the model keeps a lane clear for: set here as a figure of
- * its own, a change to it would shrink or overflow that lane silently. */
-.planWallLabel {
-  position: absolute;
-  font: 700 var(--plan-label-line) / 1 var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
-  white-space: nowrap;
-}
-
-.planWallLabel[data-marked="true"] {
-  color: var(--plan-wall-issue);
-}
-
-.corner {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.cornerHeading {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-}
-
-.cornerQuestion {
-  font: 700 12.5px/1 var(--font-ui);
-}
-
-.cornerHint {
-  font: 400 11px/1 var(--font-ui);
-  color: var(--ink-faint);
-}
-
-.cornerChoices {
-  display: flex;
-  gap: 10px;
-}
-
-.cornerChoice {
-  position: relative;
-  display: flex;
-  flex: 1;
-  gap: 9px;
-  align-items: center;
-  min-width: 0;
-  padding: 8px 11px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-
-/**
- * **The control is the 44 px target, and the chip stays the 42 px the frame draws** (criterion 14,
- * ADR 0104 decision 5). The surplus is taken by the absolutely positioned input growing one pixel
- * past its chip on each side rather than by a `min-height` on the painted box, so it costs no
- * layout — and it is the *input* that grows, because `elementFromPoint` at the corners of a 44 px
- * box must answer with the control itself and a pseudo-element on the label around it would answer
- * with an ancestor. A pseudo-element on the input is not an option either: `input` is a replaced
- * element and renders none.
- *
- * **The surplus is vertical only**, which is the same care `configure.module.css:259-274` takes:
- * a horizontally overflowing target would make ADR 0082 decision 1's clip predicate read this row
- * as truncated.
- */
-.cornerControl {
-  position: absolute;
-  inset-block: calc((100% - var(--touch-target)) / 2);
-  inset-inline: 0;
-  width: 100%;
-  margin: 0;
-  appearance: none;
-  cursor: pointer;
-  opacity: 0;
-}
-
-.cornerChoice:focus-within {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
-}
-
-.cornerChoice:has(.cornerControl:checked) {
-  padding: 7px 10px;
-  background: #ece7dd;
-  border: 2px solid var(--accent);
-}
-
-.cornerGlyph {
-  flex: 0 0 auto;
-}
-
-.cornerName {
-  font: 700 12.5px/1.25 var(--font-ui);
-  min-width: 0;
-}
-
-.cornerChoice:has(.cornerControl:checked) .cornerName {
-  color: var(--accent-strong);
-}
-
+/* Two fields to a row on the phone (frame M0); a field showing a reason takes the whole row, so the sentence is not
+ * squeezed into half the column. */
 .fields {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
-/**
- * **Wave 7A3's hint above the wall fields**, in `.cornerHint`'s quiet voice rather than a type of its
- * own. Its line height is its own, so a locale whose hint wraps does not set two lines touching.
- *
- * **It leads the group at the label's distance, not the fields'.** The negative margin gives back half
- * of `.fields`' 12 px gap, so the hint sits 6 px above the first label — the same 6 px a label sits
- * above its box — and reads as belonging to what follows. Half of the space the U layout below wins
- * back (7A3 defect D1).
- */
+.field:has(> .reason) {
+  grid-column: 1 / -1;
+}
+
+/* Wave 7A3's hint above the wall fields, across the whole group. */
 .lengthsHint {
-  margin-block-end: -6px;
-  font: 400 11px/1.4 var(--font-ui);
-  color: var(--ink-faint);
+  grid-column: 1 / -1;
+  font: 400 12.5px/1.45 var(--font-ui);
+  color: var(--ink-muted);
 }
 
 .fieldLabel {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
   font: 700 12.5px/1 var(--font-ui);
+  white-space: nowrap;
+}
+
+/* The wall's letter, as on its pin; the height's is pale, since no pin carries it. */
+.fieldLetter {
+  display: inline-flex;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  font: 700 11px/1 var(--font-ui);
+  color: var(--accent-strong);
+  background: #ece7dd;
+  border: 1px solid #c9c2b6;
+  border-radius: 50%;
+}
+
+.fieldLetter[data-wall="true"] {
+  color: var(--paper);
+  background: var(--accent);
+  border: 0;
+}
+
+.field:has(.fieldValue[aria-invalid="true"]) .fieldLetter {
+  color: var(--refusal-badge-ink);
+  background: var(--refusal);
+  border: 0;
 }
 
 /**
@@ -617,30 +759,13 @@
  * control inside it is the text field the frame is depicting — the wave's recorded non-departure. */
 .fieldBox {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  height: 54px;
-  padding: 0 14px;
-  background: var(--paper);
+  height: 50px;
+  padding: 0 12px;
+  background: #fff;
   border: 1px solid var(--line);
   border-radius: 12px;
-}
-
-/**
- * **A group of four fields — a U room — draws its boxes 48 px tall rather than 54** (7A3 defect D1).
- *
- * Before the hint a U's column had no pixel to spare at 390 x 844: its height box ended exactly on
- * `.dimensionsBody`'s padding edge. The hint's 15.4 px line and its gap then pushed that box 27 px
- * under the footer, and `.dimensionsBody` clips rather than scrolls (ADR 0082 decision 2). The hint's
- * shortened gap above returns 6 px and four boxes at 48 px return 24, which leaves 2.6 px measured
- * slack in both locales. Frame 1B draws an L's three fields and no frame draws a U's four, so linear
- * and L keep the frame's 54 px untouched. 48 px keeps the input 46 px tall, above the 44 px target.
- *
- * Counted by `.field` siblings rather than read from a shape, so the stylesheet never spells a room
- * shape and the rule follows `requiredFieldsFor`'s list (criterion 4).
- */
-.fields:has(> .field ~ .field ~ .field ~ .field) .fieldBox {
-  height: 48px;
 }
 
 /* `tabular-nums` is the mockups' own `.num` class (`:16`): a proportional `1` would shift the digits
@@ -650,7 +775,7 @@
   min-width: 0;
   height: 100%;
   padding: 0;
-  font: 700 20px/1 var(--font-ui);
+  font: 700 18px/1 var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   background: transparent;
@@ -676,6 +801,23 @@
 .fieldBox:has(> .fieldValue[aria-invalid="true"]) {
   background: var(--refusal-surface);
   border: 2px solid var(--refusal);
+}
+
+/* The focus ring is the whole box's, as frame C1 draws it, not the bare input's inside it. The input still takes the
+ * focus; only where the ring is painted moves. A refused field keeps its red border and gets a red halo. */
+.fieldValue:focus,
+.fieldValue:focus-visible {
+  outline: none;
+}
+
+.fieldBox:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(124 92 61 / 18%);
+}
+
+.fieldBox:has(> .fieldValue[aria-invalid="true"]):focus-within {
+  border-color: var(--refusal);
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 18%);
 }
 
 /**
@@ -711,29 +853,9 @@
   margin-block-start: var(--column-gap);
 }
 
-/**
- * Both status regions, empty, give back the gap of whichever column they stand in. `.oneCStatus`
- * itself is never childless (its two regions are always present), so its own version of the trick
- * reads whether either region — or the suggestion between them — actually holds a paragraph.
- *
- * **Known quirk, measured and left as-is (7L review finding F7): this margin does nothing in the
- * desktop grid.** `.dimensionsBody`'s desktop rule makes `.shapeRefusal`/`.oneCStatus` grid items
- * (`grid-template-rows: repeat(5, auto) 1fr`); a grid item's margin only repositions the item within
- * its own row's track — it cannot reach into a *different* track's row-gap the way a flex item's
- * margin reaches into the single gap between two flow siblings. Measured 2026-09-29 at 1440 x 900: an
- * empty `.shapeRefusal` still costs a full 32 px between `.shapeChips` and `.fields` (two 16 px
- * row-gaps either side of its own now-0-height track) instead of flex's single 16 px — a real,
- * visible doubling in the common case (no shape refused). `.oneCStatus`'s own case is not visible:
- * it is the grid's *last* content row, so the same waste is absorbed by the trailing `1fr` filler
- * track with nothing positioned relative to that boundary. A grid-native fix was attempted — moving
- * an empty `.shapeRefusal` out of the auto-placed row order via `grid-row` and a `:has()`-driven
- * shorter `grid-template-rows` — and rejected: giving `.shapeRefusal` an explicit `grid-row` makes
- * the *sparse* auto-placement algorithm skip that row for every item placed after it in the DOM,
- * which pushed `.shapeChips` (declared first, but auto-placed) into the *next* row instead of
- * sharing it, undoing the fix and shifting the whole column. Left as a known, bounded visual quirk
- * (an extra 16 px above the fields row, not below any other visible content) rather than risking a
- * layout regression across every 1B/1D shape combination for a spacing difference this small.
- */
+/* Both status regions, empty, give back the gap of the column they stand in. `.oneCStatus` itself is never childless
+ * (its two regions are always present), so it reads whether either region, or the suggestion between them, holds a
+ * paragraph. */
 .shapeRefusal:empty,
 .oneCStatus:not(:has(p)) {
   margin-block-start: calc(-1 * var(--column-gap));
@@ -793,14 +915,6 @@
   display: none;
 }
 
-/* The frame's two-control footer (`:180-185`). `Înapoi` is 96 px wide and `Continuă` takes the rest. */
-.dimensionsFooter {
-  display: flex;
-  gap: 10px;
-  padding: 14px 18px 20px;
-  border-top: 1px solid var(--line);
-}
-
 .back {
   display: flex;
   flex: 0 0 auto;
@@ -816,15 +930,11 @@
   cursor: pointer;
 }
 
-.dimensionsFooter .cta {
-  flex: 1;
-}
-
 /* ── Sub-state 1F, the composition (frame `:404-461`) ─────────────────────────────────────────── */
 
 /**
  * **This block adds classes and edits none**, which is wave 7F4a's boundary on this file: the form's
- * and the plan's rules are 7F1's and stay byte-identical. `.back` is *reused* by 1F's footer rather
+ * rules are not 1F's to change. `.back` is *reused* by 1F's footer rather
  * than re-declared — it is the same 96 x 52 control the frame draws in both footers, and a second
  * copy of it is two places to change one button.
  *
@@ -1043,7 +1153,7 @@
 }
 
 /**
- * **The 1F aside — the room's own static plan, desktop only** (wave 7L D10). Hidden by the base shell
+ * **The 1F aside — the room's own picture, desktop only** (wave 7L D10, ADR 0189). Hidden by the base shell
  * rather than left unrendered, so a phone customer's screen reader never meets it and it holds no tab
  * stop (7L criterion 14); the desktop block gives it its grid position and its own width cap.
  */
@@ -1193,217 +1303,178 @@
     display: none;
   }
 
-  /* ── D1A `:61-96` — three cards in one row, in a 1120 px column centred in the body ─────────────── */
+  /* ── Frame C1 — a 480 px form column beside the picture, which fills the rest ───────────────────── */
 
-  .body {
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 34px;
-    padding: 0 40px;
-  }
-
-  .body > .intro,
-  .body > .shapes,
-  .body > .shapeRefusal,
-  .body > .note {
-    width: 100%;
-    max-width: 1120px;
-  }
-
-  .intro {
-    align-items: center;
-    gap: 10px;
-    text-align: center;
-  }
-
-  .question {
-    font-size: 38px;
-    line-height: 1.15;
-  }
-
-  .lead {
-    max-width: 52ch;
-    font-size: 16px;
-    line-height: 1.6;
-  }
-
-  .shapes {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 22px;
-  }
-
-  .shapeCard {
-    flex-direction: column;
-    gap: 18px;
-    padding: 38px 26px;
-  }
-
-  /* The frame's own glyph, 176 x 128 (`:69`) — scoped to the card so 1B/1C's chip glyph, which
-   * shares `.shapeGlyph`, is untouched (frame D1B `:123` keeps the chip small). An SVG's own
-   * `width`/`height` attributes are presentation defaults; a stylesheet rule overrides them. */
-  .shapeCard .shapeGlyph {
-    width: 176px;
-    height: 128px;
-  }
-
-  .shapeText {
-    align-items: center;
-    text-align: center;
-  }
-
-  .shapeName {
-    font-size: 20px;
-  }
-
-  .shapeDetail {
-    font-size: 14px;
-    line-height: 1.4;
-  }
-
-  /* The frame's inactive CTA sits alone, right-aligned in an 88 px footer (`:92-94`) — the same
-   * treatment D1B/D1C/D1F's two-button footer gets below, minus the *Înapoi* this one has none of. */
-  .footer {
-    display: flex;
-    height: 88px;
-    padding: 0 40px;
-    align-items: center;
-    justify-content: flex-end;
-    border-top-color: var(--line-soft);
-  }
-
-  /* ── D1B/D1C `:99-272` — a 520 px form column beside a plan panel that fills the body ────────────── */
-
-  /**
-   * **The row's own two tracks** (7L A6): a fixed 520 px form column and a flexible one capped at
-   * 900 px, `56px` apart (`:115`). The flexible track is `1fr` rather than `minmax(0, 900px)` alone,
-   * because a non-`fr` track sizes to its content and never grows to fill the row — which would leave
-   * `.planCard` at whatever width its (still phone-sized, pre-7L-S2) contents ask for instead of the
-   * frame's "big, live" panel. The 900 px cap is spent on the item (`.planCard`) rather than the
-   * track, so a track wider than 900 (a viewport past D1B's own 1556 px content width) leaves its
-   * surplus after the panel rather than centring the pair — untested at 7L-A17's widths and named
-   * here rather than silently decided.
-   *
-   * **The row and the panel share one scroll container** (7L A10's "reachable by scrolling the form
-   * column"): splitting the panel from the form column's own scroll would need a wrapper element this
-   * slice's file list (`room.module.css` alone) does not reach — flagged for the wave's close-out
-   * rather than added as a silent departure.
-   */
+  /* The form takes as many `auto` rows as it has visible parts (at most eight: an empty status region is not drawn
+   * here) and the trailing `1fr` track takes what is left, so the picture spans them all at the body's height. */
   .dimensionsBody {
     display: grid;
-    grid-template-columns: 520px minmax(0, 1fr);
-    /*
-     * **A trailing `1fr` row, so `.planCard`'s `grid-row: 1 / -1` (below) has a real last line to
-     * reach.** `-1` counts from the end of the *explicit* grid — with no `grid-template-rows` at
-     * all, that explicit grid has exactly one line, so `1 / -1` collapsed to a single implicit row
-     * and the panel stood only as tall as `.shapeChips`, measured (7L QA). Five rows generously
-     * covers column 1's own list just below (`.shapeChips`, `.shapeRefusal`, `.corner`, `.fields`,
-     * `.oneCStatus`); a shape that skips one leaves that row's track empty and 0 px tall, exactly as
-     * it did before this line existed. The `1fr` track takes every pixel the five content rows do
-     * not, so the panel's bottom always lands at the column's own last pixel, whatever the shape.
-     */
-    grid-template-rows: repeat(5, auto) 1fr;
-    column-gap: 56px;
-    justify-content: center;
-    align-items: stretch;
-    padding: 52px 40px;
-    overflow-x: hidden;
-    overflow-y: auto;
+    grid-template-columns: 480px minmax(0, 1fr);
+    grid-template-rows: repeat(8, auto) minmax(0, 1fr);
+    column-gap: 36px;
+    row-gap: 18px;
+    padding: 30px 36px 24px;
+    container-type: size;
   }
 
-  .shapeChips,
-  .shapeRefusal,
-  .corner,
-  .fields,
-  .oneCStatus {
+  .dimensionsBody > * {
     grid-column: 1;
   }
 
-  .shapeChips {
-    gap: 12px;
+  /**
+   * The picture is the body's visible height, never the form's: a U's extra fields can make the column taller than
+   * the window, and a panel stretched to the column would grow, so switching shapes would resize the picture.
+   */
+  .dimensionsBody > .picturePanel {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: start;
+    height: 100cqh; /* the body's content box: its padding is already outside it */
+    padding: 0;
+    contain: size;
   }
 
-  .shapeChip {
-    gap: 9px;
-    padding: 13px 10px;
+  .shapeRefusal:empty,
+  .oneCStatus:not(:has(p)) {
+    display: none;
   }
 
-  .shapeChip .shapeGlyph {
-    width: 66px;
-    height: 42px;
+  .question {
+    font-size: 28px;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
   }
 
-  .shapeChipName {
-    font-size: 13px;
+  .lead {
+    font-size: 14.5px;
+    line-height: 1.45;
   }
 
-  .corner {
-    gap: 10px;
+  .shapes {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .shapeCard {
+    flex-direction: row;
+    gap: 14px;
+    min-height: 60px;
+    padding: 8px 13px 8px 8px;
+    background: var(--paper);
+    border-radius: 14px;
+  }
+
+  .shapeCard:has(.shapeControl:checked) {
+    padding: 7px 12px 7px 7px;
+  }
+
+  .shapeThumbnail {
+    width: 92px;
+    border-radius: 8px;
+  }
+
+  .shapeShortName {
+    display: none;
+  }
+
+  .shapeText,
+  .shapeRadio {
+    display: flex;
+  }
+
+  .shapeName {
+    font-size: 16px;
   }
 
   .cornerQuestion {
-    font-size: 13px;
-  }
-
-  .cornerHint {
-    font-size: 12.5px;
-  }
-
-  .cornerChoices {
-    gap: 12px;
+    font-size: 14px;
   }
 
   .cornerChoice {
     gap: 12px;
-    padding: 13px 15px;
+    padding: 6px 12px 6px 6px;
+    background: var(--paper);
   }
 
-  .cornerGlyph {
-    width: 48px;
-    height: 34px;
+  .cornerChoice:has(.cornerControl:checked) {
+    padding: 5px 11px 5px 5px;
   }
 
   .cornerName {
     font-size: 14px;
-    line-height: 1.2;
   }
 
-  /**
-   * **The panel, D1B `:179-188` / D1C `:256-264`.** `.planCard` is the phone's own flex column
-   * (`:335-343`), so stretching it to the row's full height (`grid-row: 1 / -1`) leaves `.planBox`
-   * free to take the remainder with `flex: 1` below — the panel "fills as the field column grows"
-   * without a height figure written anywhere in this file (7L D6c).
-   */
-  .planCard {
-    grid-column: 2;
-    grid-row: 1 / -1;
-    width: 100%;
-    max-width: 900px;
-    padding: 26px;
-    gap: 16px;
+  .measureNote {
+    display: none;
   }
 
-  .planCaption {
-    font-size: 11px;
+  .fieldLabel {
+    font-size: 13px;
   }
 
-  /**
-   * **`--plan-fill: 1` is the flag `plan-preview.tsx` reads off this element** (7L D6c) — the only
-   * width test in the whole of `PlanPreview`, and it lives here rather than as a breakpoint in
-   * TypeScript (7L D2). The custom property is unset below 900 px, so `getComputedStyle` there reads
-   * back an empty string — never `"1"` — with no base-shell declaration needed to say so. `flex: 1`
-   * with `min-height: 0` gives the box a real, contentful height from the flex column above instead
-   * of the inline height the phone still writes: the drawing's absolutely positioned bars and labels
-   * contribute no intrinsic height of their own, so a box with `flex: 1` and no floor would otherwise
-   * collapse to its content's zero.
-   */
-  .planBox {
-    --plan-fill: 1;
+  .fieldBox {
+    height: 52px;
+    padding: 0 13px;
+  }
 
-    flex: 1;
-    min-height: 0;
-    border-radius: 11px;
+  .fieldValue {
+    font-size: 20px;
+  }
+
+  .picturePanel {
+    border-radius: 18px;
+  }
+
+  .pictureCaption,
+  .pictureFootnote {
+    display: block;
+  }
+
+  .cornerThumbnail {
+    width: 64px;
+  }
+
+  .pictureFrame {
+    width: auto;
+    max-width: 98%;
+    height: 96%;
+  }
+
+  .pictureCaption {
+    top: 18px;
+    left: 20px;
+    padding: 8px 12px;
+  }
+
+  .pictureFootnote {
+    right: 20px;
+    bottom: 16px;
+    left: auto;
+    font-size: 12px;
+  }
+
+  .wallPinChip {
+    gap: 8px;
+    padding: 5px 12px 5px 5px;
+  }
+
+  .wallPinLetter {
+    flex-basis: 24px;
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+
+  .wallPinValue {
+    font-size: 13px;
+  }
+
+  .statusLine {
+    font-size: 13.5px;
+  }
+
+  .statusLine:empty {
+    display: block;
   }
 
   /**
@@ -1426,7 +1497,7 @@
    * **`minmax(0, 1fr)`, not a bare `1fr`** (7L QA finding): a bare `1fr` track's implicit minimum is
    * `auto` — the widest a field's own content asks to be, unclamped — so three or four fields'
    * combined minimums came out wider than `.fields`' own 520 px column, and CSS Grid does not clip an
-   * explicit grid to its container for that: the row simply overflowed onto `.planCard` once the
+   * explicit grid to its container for that: the row simply overflowed onto the panel beside it once the
    * panel actually reached that far down the column (D1B's own "filling" is what exposed it — at the
    * short, pre-S2 box nothing painted that far to notice against). `minmax(0, 1fr)` floors each
    * track's minimum at zero, so equal division of the 520 px column is what a bare `1fr` was meant to
@@ -1443,8 +1514,9 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  /* Four fields — a U — stand two by two (frame C1): four across a 480 px column leaves a label no room. */
   .fields:has(> .field ~ .field ~ .field ~ .field) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .lengthsHint {
@@ -1474,7 +1546,7 @@
 
   .field:nth-of-type(4) > .fieldHeading,
   .field:nth-of-type(4) > .fieldBox {
-    grid-column: 4;
+    grid-column: 2;
   }
 
   .field > .fieldHeading {
@@ -1483,6 +1555,27 @@
 
   .field > .fieldBox {
     grid-row: 3;
+  }
+
+  .fields:has(> .field ~ .field ~ .field ~ .field)
+    > .field:nth-of-type(3)
+    > .fieldHeading,
+  .fields:has(> .field ~ .field ~ .field ~ .field)
+    > .field:nth-of-type(3)
+    > .fieldBox {
+    grid-column: 1;
+  }
+
+  .fields:has(> .field ~ .field ~ .field ~ .field)
+    > .field:nth-of-type(n + 3)
+    > .fieldHeading {
+    grid-row: 4;
+  }
+
+  .fields:has(> .field ~ .field ~ .field ~ .field)
+    > .field:nth-of-type(n + 3)
+    > .fieldBox {
+    grid-row: 5;
   }
 
   .field > .reason {
@@ -1581,14 +1674,14 @@
     text-align: center;
   }
 
-  /* ── D1F `:464-526` — a 620 px steps column beside a plan panel that fills what is left ─────────── */
+  /* ── D1F `:464-526` — a 620 px steps column beside the room's picture, which fills what is left ──────── */
 
   /**
    * **The same two-track shape `.dimensionsBody` draws, with D1F's own figures** (7L D10, A15):
    * `56px 64px` padding and a 620 px column (`Desktop.dc.html:475`) rather than D1B's 520 and
    * `52px 40px`. `grid-template-rows: repeat(5, auto) 1fr` gives `.composeAside`'s row span (below) a
-   * real last line to stretch to, exactly as `.dimensionsBody`'s own trailing `1fr` does for
-   * `.planCard` — this column's five rows are `.composeIntro`, `.composeNotice`, `.composeSteps`,
+   * real last line to stretch to, exactly as `.dimensionsBody`'s own trailing `1fr` does for the
+   * picture — this column's five rows are `.composeIntro`, `.composeNotice`, `.composeSteps`,
    * `.composeDropped` and `.composeRule`; a run with nothing dropped leaves that row's track empty,
    * 0 px tall, as it already is on the phone.
    */
@@ -1613,12 +1706,9 @@
   }
 
   /**
-   * **The plan itself, unmarked and static** (D10). `.planCard`'s own desktop rule (D1B's section,
-   * above) already sets its width, padding and gap — this wrapper exists only so the base shell has
-   * one thing to hide (criterion 14) and so D1F's own 840 px cap (`Desktop.dc.html:509`) can override
-   * D1B's 900, since the one `.planCard` is shared by both frames. `display: flex` with a single
-   * child gives that child the wrapper's full stretched height for free, the same way a grid item
-   * would — no inline height is written here or anywhere below it.
+   * **The room's picture, static** (ADR 0189 decision 3). This wrapper exists so the base shell has one thing to
+   * hide (criterion 14) and to hold D1F's 840 px cap (`Desktop.dc.html:509`). `display: flex` with a single child
+   * gives that child the wrapper's full stretched height, as a grid item would.
    */
   .composeAside {
     display: flex;
@@ -1627,10 +1717,17 @@
     max-width: 840px;
   }
 
-  /* ── The two-button footers, D1B/D1C/D1F `:190-193, 266-269` — *Înapoi* left, the CTA right ──────── */
+  /* As Step 1's own panel: the column's height, never the picture's, sets the row (`contain: size`). */
+  .composeAside > .picturePanel {
+    flex: 1;
+    contain: size;
+  }
+
+  /* ── The footers: Step 1's status line left and *Continuă* right; 1F's *Înapoi* left and the CTA right ──────── */
 
   .dimensionsFooter,
   .composeFooter {
+    flex-direction: row;
     height: 88px;
     padding: 0 40px;
     align-items: center;

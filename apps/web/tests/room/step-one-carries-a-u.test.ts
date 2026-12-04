@@ -180,7 +180,7 @@ describe("no component under apps/web/src/room compares a shape to a U (criterio
   it("reads every module, so the claim below is not about an empty directory", () => {
     expect(sources.length).toBeGreaterThan(10);
     expect(sources.map(([name]) => name)).toContain("room-url-state.ts");
-    expect(sources.map(([name]) => name)).toContain("plan-preview-model.ts");
+    expect(sources.map(([name]) => name)).toContain("room-shape-pictures.ts");
   });
 
   it.each(sources)("%s asks the domain instead", (name, source) => {

@@ -36,6 +36,7 @@ import {
   typeDigits,
 } from "./support/step-one-by-touch";
 import { expectEditorTopBarShown } from "./support/editor-top-bar";
+import { openStepOne } from "./support/open-step-one";
 
 const test = mergeTests(stepOneTest, seededTest);
 
@@ -51,7 +52,6 @@ const STAY = "back-confirm-confirm-back";
 
 const THE_TYPED_ROOM =
   "/ro/configurator/room?shape=L&wallA=3.56&wallB=4.25&height=2.7&direction=left";
-const THE_EMPTY_L_ROOM = "/ro/configurator/room?shape=L&direction=left";
 const AS_TYPED = { wallA: "3560", wallB: "4250", height: "2700" } as const;
 
 /** What the guard entry's own state is keyed on (`use-back-guard.ts`). */
@@ -64,11 +64,7 @@ interface EditorVisit {
 
 /** Step 1 to the editor, by touch, through the real hand-off: the one route that has Step 1 behind it. */
 async function openTheEditorFromStepOne(page: Page): Promise<EditorVisit> {
-  await page.goto(roomPath("ro"));
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
-  await page.getByTestId("room-shape-card-L").tap();
-  await continueButton(page).tap();
-  await expect(page).toHaveURL(THE_EMPTY_L_ROOM);
+  await openStepOne(page, roomPath("ro"));
   await typeDigits(page, "wallA", AS_TYPED.wallA);
   await typeDigits(page, "wallB", AS_TYPED.wallB);
   await typeDigits(page, "height", AS_TYPED.height);

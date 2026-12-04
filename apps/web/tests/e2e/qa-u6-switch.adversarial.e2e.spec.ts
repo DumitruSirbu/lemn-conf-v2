@@ -2,9 +2,10 @@
 // specs leave open:
 // - the U's real flow through a room too small for its kitchen, to a stranger's share view
 //   (`support/qa-u6-journey.ts`; the desktop half is `qa-u6-switch.adversarial.desktop.e2e.spec.ts`);
-// - the strict 1B fit for a U, which census rows E7 and E10 left "to be re-measured": with the shape
-//   refusal gone and no corner toggle (ADR 0132 decision 8), a U's 1B column holds its fields without
-//   scrolling — measured 2026-09-30 at 0 px of overflow and 82 px of slack, ro and ru alike.
+// - the 1B reach for a U, which census rows E7 and E10 left "to be re-measured": with the shape
+//   refusal gone and no corner toggle (ADR 0132 decision 8), a U's fourth field can be scrolled to in full and
+//   nothing scrolls sideways. Restated for frame C1 (2026-12-03): the phone's body scrolls by design (the picture
+//   stands on top of the tiles and the fields), so "holds its fields without scrolling" is no longer the claim.
 //
 // **Must not run concurrently with any other persistence live run**: the journey mints a real row,
 // and `deleteMintedDesigns` in `afterAll` deletes it (ADR 0006).
@@ -26,7 +27,7 @@ test.describe("a too-small U, fixed, composed, reloaded and shared (U6 QA, mobil
     await deleteMintedDesigns(mintedIds);
   });
 
-  test("1A -> U -> 1B -> 1C for its kitchen -> 1D -> the editor -> reload -> a stranger's share view", async ({
+  test("the U tile -> 1B -> 1C for its kitchen -> 1D -> the editor -> reload -> a stranger's share view", async ({
     page,
     browser,
   }) => {
@@ -34,13 +35,19 @@ test.describe("a too-small U, fixed, composed, reloaded and shared (U6 QA, mobil
   });
 });
 
-interface ColumnFit {
-  readonly overflowPx: number;
+interface ColumnReach {
+  readonly lastFieldTopPx: number;
   readonly lastFieldBottomPx: number;
-  readonly contentBottomPx: number;
+  readonly columnTopPx: number;
+  readonly columnBottomPx: number;
+  readonly scrollWidthPx: number;
+  readonly clientWidthPx: number;
 }
 
-async function oneBColumnFit(page: Page): Promise<ColumnFit> {
+/** The height field's box against the scrolling column it stands in, once scrolled to. */
+async function lastFieldReach(page: Page): Promise<ColumnReach> {
+  const lastField = page.getByTestId("room-length-height");
+  await lastField.scrollIntoViewIfNeeded();
   return page.getByTestId("room-fields").evaluate((fields) => {
     let column: HTMLElement | null = fields.parentElement;
     while (
@@ -50,22 +57,23 @@ async function oneBColumnFit(page: Page): Promise<ColumnFit> {
       column = column.parentElement;
     }
     if (column === null) throw new Error("no column scrolls the fields");
-    const paddingBottom = Number.parseFloat(
-      getComputedStyle(column).paddingBottom,
-    );
-    const fieldBottoms = [...fields.querySelectorAll("input")].map(
-      (input) => (input.parentElement ?? input).getBoundingClientRect().bottom,
-    );
+    const lastBox = [...fields.querySelectorAll("input")]
+      .map((input) => (input.parentElement ?? input).getBoundingClientRect())
+      .reduce((lowest, box) => (box.bottom > lowest.bottom ? box : lowest));
+    const columnBox = column.getBoundingClientRect();
     return {
-      overflowPx: column.scrollHeight - column.clientHeight,
-      lastFieldBottomPx: Math.max(...fieldBottoms),
-      contentBottomPx: column.getBoundingClientRect().bottom - paddingBottom,
+      lastFieldTopPx: lastBox.top,
+      lastFieldBottomPx: lastBox.bottom,
+      columnTopPx: columnBox.top,
+      columnBottomPx: columnBox.bottom,
+      scrollWidthPx: column.scrollWidth,
+      clientWidthPx: column.clientWidth,
     };
   });
 }
 
 for (const locale of LOCALES) {
-  test(`a U room's length fields are not clipped by 1B's column, with no shape refusal, in ${locale}`, async ({
+  test(`a U room's last length field can be scrolled to in full and nothing scrolls sideways, with no shape refusal, in ${locale}`, async ({
     page,
   }) => {
     await page.goto(`/${locale}/configurator/room?shape=U`);
@@ -74,11 +82,17 @@ for (const locale of LOCALES) {
       page.getByTestId("room-shape-refusal-status").locator("*"),
     ).toHaveCount(0);
 
-    const fit = await oneBColumnFit(page);
+    const reach = await lastFieldReach(page);
+    const detail = JSON.stringify(reach);
 
-    expect(fit.overflowPx, JSON.stringify(fit)).toBe(0);
-    expect(fit.lastFieldBottomPx, JSON.stringify(fit)).toBeLessThanOrEqual(
-      fit.contentBottomPx + SUB_PIXEL_PX,
+    expect(reach.lastFieldBottomPx, detail).toBeLessThanOrEqual(
+      reach.columnBottomPx + SUB_PIXEL_PX,
+    );
+    expect(reach.lastFieldTopPx, detail).toBeGreaterThanOrEqual(
+      reach.columnTopPx - SUB_PIXEL_PX,
+    );
+    expect(reach.scrollWidthPx, detail).toBeLessThanOrEqual(
+      reach.clientWidthPx,
     );
   });
 }

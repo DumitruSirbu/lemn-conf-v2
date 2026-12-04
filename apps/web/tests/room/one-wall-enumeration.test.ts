@@ -1,21 +1,15 @@
 // M7B U5 S1, acceptance criterion 3 (backlog 76): which walls a shape has is one fact, the domain's
-// `wallsOf`, and the form's field list and the plan's drawn walls both read it.
+// `wallsOf`, and the form's field list and the picture's pins must both agree with it.
 //
-// `requiredFieldsFor` and the plan preview's walls used to be two hand-written enumerations of the
-// same fact with nothing to fail when a shape was added to one and not the other. Now both derive from
-// `wallsOf`, and this file is what fails if either stops: it walks **every shape the type names** —
+// `requiredFieldsFor` derives from `wallsOf`; the picture's pin table (`room-shape-pictures.ts`) is written by
+// hand from the design's frames, so this file is what fails when either drifts from the domain: it walks **every shape the type names** —
 // `EVERY_SHAPE` is a `Record<RoomShape, …>`, so a fourth shape is a compile error here before it is a
-// test that never ran — and checks the form's fields, the plan's walls and the parser's marked
+// test that never ran — and checks the form's fields, the picture's pins and the parser's marked
 // fields against the domain's answer, each independently of the others.
 import { wallsOf, type RoomShape } from "@lemnaria/configurator-domain";
 import { describe, expect, it } from "vitest";
 
-import { derivePlanPreview } from "@/room/plan-preview-model";
-import {
-  createRoomDraft,
-  withStoredLength,
-  type RoomDraft,
-} from "@/room/room-draft";
+import { roomShapePicture } from "@/room/room-shape-pictures";
 import { parseRoomUrlState, requiredFieldsFor } from "@/room/room-url-state";
 
 const EVERY_SHAPE = {
@@ -25,20 +19,6 @@ const EVERY_SHAPE = {
 } as const satisfies Readonly<Record<RoomShape, true>>;
 
 const SHAPES = Object.keys(EVERY_SHAPE) as readonly RoomShape[];
-
-const PLAN_BOX = { widthPx: 318, heightPx: 102 };
-
-/** Every length typed, whichever the shape asks for, so which walls are drawn is the shape's alone. */
-function draftWithEveryLength(shape: RoomShape): RoomDraft {
-  return (["wallA", "wallB", "wallC", "height"] as const).reduce<RoomDraft>(
-    (draft, field) =>
-      withStoredLength(draft, {
-        field,
-        millimetres: 2400 + 100 * field.length,
-      }),
-    createRoomDraft(shape),
-  );
-}
 
 describe.each(SHAPES)("%s: one enumeration of its walls", (shape) => {
   const walls = wallsOf(shape);
@@ -54,12 +34,10 @@ describe.each(SHAPES)("%s: one enumeration of its walls", (shape) => {
     ]);
   });
 
-  it("is drawn as exactly the walls the domain gives it, though every length is typed", () => {
-    const plan = derivePlanPreview(draftWithEveryLength(shape), PLAN_BOX);
+  it("is pinned on its picture at exactly the walls the domain gives it", () => {
+    const { pins } = roomShapePicture(shape, "left");
 
-    expect(plan.kind).toBe("drawn");
-    if (plan.kind !== "drawn") return;
-    expect(plan.walls.map((wall) => wall.wall)).toEqual([...walls]);
+    expect(Object.keys(pins)).toEqual([...walls]);
   });
 
   it("is asked, at 1B, for exactly the fields the domain's walls name", () => {

@@ -8,7 +8,8 @@
 // - **three fields** typed through each other's round trips, with the locale prefix on every write;
 // - a **long-lived** screen — many type/pause cycles, some writes superseded and never echoed — that
 //   then traverses to an old value, with and without a `popstate`;
-// - departures (*Înapoi*, a double tap) taken **after** a late echo, in the settle it re-arms.
+// - departures (*Continuă*, tapped again after the preset wait is left) taken **after** a late echo, in the
+//   settle it re-arms.
 //
 // The harness is the implementer's pattern: `RoomScreen` over a mocked router whose `replace` echoes
 // on its own delay, in dispatch order, and a clock stepped `CLOCK_STEP_MS` at a time, each step its
@@ -168,7 +169,7 @@ function type(field: RoomLengthField, text: string): void {
   });
 }
 
-function tap(testId: "room-back"): void {
+function tap(testId: "room-continue" | "room-presets-back"): void {
   act(() => {
     elementAt(testId).click();
   });
@@ -212,6 +213,9 @@ function remount(delivery: EchoDelivery): void {
 }
 
 beforeEach(() => {
+  // Held open: *Continuă* over a room the domain accepts starts the preset read, and an unstubbed `fetch` would open a
+  // real socket.
+  vi.stubGlobal("fetch", () => new Promise<Response>(() => undefined));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   browser.replace.mockImplementation(dispatchReplace);
   container = document.createElement("div");
@@ -226,6 +230,7 @@ afterEach(() => {
   container.remove();
   vi.clearAllTimers();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -425,55 +430,79 @@ describe("a long-lived screen, then a traversal to an old value", () => {
 // Departures after a late echo
 // ---------------------------------------------------------------------------------------------
 
-/** A late echo has arrived and re-armed the settle: *3* written, *36* typed, the write of *3* back. */
+/** A room the domain accepts, so *Continuă* leaves from it; only wall A is retyped in these tests. */
+const A_VALID_ROOM = "shape=L&wallA=3.6&wallB=2.4&height=2.6&direction=left";
+
+/** The canonical query of the valid room with wall A typed as `wallAText` millimetres. */
+function validRoomWithWallA(wallAText: string): string {
+  const draft = roomDraftFromQuery("L", {
+    direction: "left",
+    wallA: "3.6",
+    wallB: "2.4",
+    height: "2.6",
+  });
+  return canonicalRoomQuery(
+    withEnteredText(draft, { field: "wallA", text: wallAText }),
+  ).toString();
+}
+
+function pushedSearches(): readonly string[] {
+  return browser.push.mock.calls.map(([href]) => searchOf(String(href)));
+}
+
+/** A late echo has arrived and re-armed the settle: *3700* written, *3800* typed, the write of *3700* back. */
 function arriveAfterALateEcho(): void {
-  arriveAt(THE_EMPTY_L_ROOM);
-  type("wallA", "3");
+  arriveAt(A_VALID_ROOM);
+  type("wallA", "3700");
   advance(URL_SETTLE_MS);
-  type("wallA", "36");
+  type("wallA", "3800");
   arriveAt(lastReplacedSearch());
-  expect(fieldFor("wallA").value).toBe("36");
+  expect(fieldFor("wallA").value).toBe("3800");
 }
 
 describe("a departure taken inside the settle a late echo re-armed", () => {
-  it("flushes 36, pushes once when the flush lands, and writes nothing after (the screen's Back)", () => {
+  it("flushes 3800, pushes it once when the flush lands, and writes nothing after (Continue)", () => {
     arriveAfterALateEcho();
     const writesBeforeTheTap = replacedHrefs().length;
 
     advance(URL_SETTLE_MS / 2);
-    tap("room-back");
+    tap("room-continue");
     const flushed = lastReplacedSearch();
-    type("wallA", "367");
     arriveAt(flushed);
     const writesAtThePush = replacedHrefs().length;
     advance(DEPARTURE_WATCH_MS);
 
-    expect(flushed).toBe("shape=L&wallA=0.036&direction=left");
+    expect(flushed).toBe(validRoomWithWallA("3800"));
     expect(writesAtThePush).toBe(writesBeforeTheTap + 1);
-    expect(browser.push).toHaveBeenCalledTimes(1);
+    expect(pushedSearches()).toEqual([flushed]);
     expect(replacedHrefs().length).toBe(writesAtThePush);
   });
 
-  it("pushes exactly once for a double tap on the screen's Back with the late-echo rewrite pending", () => {
+  it("pushes exactly once when Continue is tapped again after the wait is left, with the late-echo rewrite pending", () => {
     arriveAfterALateEcho();
 
-    tap("room-back");
-    tap("room-back");
+    tap("room-continue");
+    tap("room-presets-back");
+    tap("room-continue");
     arriveAt(lastReplacedSearch());
     const writesAtThePush = replacedHrefs().length;
     advance(DEPARTURE_WATCH_MS);
 
-    expect(browser.push).toHaveBeenCalledTimes(1);
+    expect(pushedSearches()).toEqual([validRoomWithWallA("3800")]);
     expect(replacedHrefs().length).toBe(writesAtThePush);
   });
 
-  it("pushes once and writes nothing after, when a long-lived screen taps the screen's Back over a write in flight and a stray digit follows", () => {
+  it("pushes once and writes nothing after, when a long-lived screen taps Continue over a write in flight and the wait is left for a stray digit", () => {
     remount("newer write discards older");
     typeTwelveCyclesThroughOverlappingRoundTrips();
     expect(router.pending.length).toBeGreaterThan(0);
+    type("wallB", "2400");
+    type("height", "2600");
+    type("wallA", "3700");
 
-    tap("room-back");
-    type("wallA", `${fieldFor("wallA").value.slice(0, 3)}0`);
+    tap("room-continue");
+    tap("room-presets-back");
+    type("wallA", "3800");
     advance(DEPARTURE_WATCH_MS);
     const writesAtTheEnd = replacedHrefs().length;
     advance(DEPARTURE_WATCH_MS);
@@ -488,27 +517,26 @@ describe("a departure taken inside the settle a late echo re-armed", () => {
     expect(replacedHrefs().length).toBe(writesAtTheEnd);
   });
 
-  it("pushes once when two writes overlap, the older echoes late, and the screen's Back flushes the newer", () => {
-    // Writes of 3 and 36 are both in flight; 3 lands late (kept), then Înapoi flushes 36, and the
-    // newer write and the flush both land on 36.
-    arriveAt("shape=L&wallA=3.6&wallB=2.4&height=2.6&direction=left");
-    type("wallA", "3");
+  it("pushes once when two writes overlap, the older echoes late, and Continue flushes the newer", () => {
+    // Writes of 3700 and 3800 are both in flight; 3700 lands late (kept), then Continue flushes 3800, and the newer
+    // write and the flush both land on 3800.
+    arriveAt(A_VALID_ROOM);
+    type("wallA", "3700");
     advance(URL_SETTLE_MS);
     const writeInFlight = lastReplacedSearch();
-    type("wallA", "36");
+    type("wallA", "3800");
     advance(URL_SETTLE_MS);
     const newerWrite = lastReplacedSearch();
     arriveAt(writeInFlight);
 
-    tap("room-back");
+    tap("room-continue");
     const flushed = lastReplacedSearch();
     arriveAt(newerWrite);
     arriveAt(flushed);
     const writesAtThePush = replacedHrefs().length;
     advance(DEPARTURE_WATCH_MS);
 
-    expect(fieldFor("wallA").value).toBe("36");
-    expect(browser.push).toHaveBeenCalledTimes(1);
+    expect(pushedSearches()).toEqual([validRoomWithWallA("3800")]);
     expect(replacedHrefs().length).toBe(writesAtThePush);
   });
 });

@@ -21,6 +21,7 @@ import {
   type Locale,
 } from "./step-one-by-touch";
 import { expectEditorTopBarShown } from "./editor-top-bar";
+import { openStepOne } from "./open-step-one";
 
 export const ANY_ROOM_URL = /\/(ro|ru)\/configurator\/room/;
 const ANY_EDITOR_URL = /\/(ro|ru)\/d\/[^/]+$/;
@@ -36,10 +37,7 @@ export async function openEditorFromStepOneIn(
   page: Page,
   locale: Locale,
 ): Promise<EditorVisit> {
-  await page.goto(roomPath(locale));
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
-  await press(page, page.getByTestId("room-shape-card-L"));
-  await press(page, continueButton(page));
+  await openStepOne(page, roomPath(locale));
   await typeDigits(page, "wallA", "3560");
   await typeDigits(page, "wallB", "4250");
   await typeDigits(page, "height", "2700");

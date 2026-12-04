@@ -225,10 +225,16 @@ function continueButton(): HTMLButtonElement {
   return cta;
 }
 
-function markedPlanWallCount(): number {
+/** The pins the picture paints red; a pin is red while its field is (`room-picture.tsx`). */
+function flaggedPinCount(): number {
   return container.querySelectorAll(
-    "[data-testid^='room-plan-label-'][data-marked='true']",
+    "[data-testid^='room-picture-pin-'][data-flagged='true']",
   ).length;
+}
+
+/** *Continuă* is never `disabled`; `data-ready` is what says whether it would lead on. */
+function isContinueReady(): boolean {
+  return continueButton().dataset.ready === "true";
 }
 
 beforeEach(() => {
@@ -342,16 +348,17 @@ describe("what is not unreadable is never explained as unreadable", () => {
     ]);
   });
 
-  it("keeps the room at 1B while it shows: no red wall, no note, Continue inactive", () => {
+  it("keeps the room at 1B while it shows: no red pin, no note, Continue not ready", () => {
     render(A_VALID_L);
 
     typeAndLeave("wallB", "abc");
     advance(URL_SETTLE_MS);
 
     expect(isUnreadableShownOn("wallB")).toBe(true);
-    expect(markedPlanWallCount()).toBe(0);
+    expect(flaggedPinCount()).toBe(0);
     expect(maybeAt("room-presets-after-valid")).toBe(null);
-    expect(continueButton().disabled).toBe(true);
+    expect(isContinueReady()).toBe(false);
+    expect(continueButton().disabled).toBe(false);
   });
 });
 
@@ -515,6 +522,8 @@ describe("the form keeps the two kinds of reason apart by construction", () => {
               { field: "wallB", messageKey: "room.issue.wallTooShort" },
             ],
             unreadableFields: ["wallB"],
+            fieldIdOf: (field: RoomLengthField) => `form-${field}`,
+            statusId: "form-status",
             onEnterLength: vi.fn(),
             onChooseCorner: vi.fn(),
           }),
@@ -604,17 +613,37 @@ describe("a field left by a press is explained only once the press is over", () 
     expect(reasonTextsOn("wallA")).toEqual([unreadableSentence()]);
   });
 
-  it("explains the field after the release of a press that clicks nothing, as on a disabled button", () => {
+  it("explains the field after the release of a press that clicks nothing, as one released off its button does", () => {
     render(A_VALID_U);
     type("wallA", "abc");
-    const inactiveContinue = continueButton();
+    const continueTarget = continueButton();
 
-    pressLeaving(inactiveContinue, "wallA");
-    dispatchOn(inactiveContinue, "pointerup");
+    pressLeaving(continueTarget, "wallA");
+    dispatchOn(continueTarget, "pointerup");
     expect(reasonTextsOn("wallA")).toEqual([]);
 
     advance(0);
     expect(reasonTextsOn("wallA")).toEqual([unreadableSentence()]);
+  });
+
+  it("explains the field when the press on Continue clicks, and the click neither leaves the screen nor empties the field", () => {
+    // *Continuă* is never `disabled` (frame C1), so this press does click: the room is unreadable, so
+    // the click is refused, and the field it left is explained once the press is over.
+    render(A_VALID_U);
+    type("wallA", "abc");
+    const continueTarget = continueButton();
+
+    pressLeaving(continueTarget, "wallA");
+    dispatchOn(continueTarget, "pointerup");
+    act(() => {
+      continueTarget.click();
+    });
+    advance(0);
+
+    expect(reasonTextsOn("wallA")).toEqual([unreadableSentence()]);
+    expect(isMarkedInvalid("wallA")).toBe(true);
+    expect(fieldFor("wallA").value).toBe("abc");
+    expect(maybeAt("room-continue")).not.toBe(null);
   });
 
   it("explains a field left from the keyboard at once, after an earlier press has ended", () => {

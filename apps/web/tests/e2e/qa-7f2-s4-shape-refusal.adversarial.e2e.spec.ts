@@ -2,17 +2,20 @@
 //
 // - **1C's colours after `--refusal-*` moved to `.screen`**, computed on a refused field, its reason and
 //   the badge.
-// - **The empty refusal region costs nothing**, measured to the pixel: an L's 63 px of slack at 1B and
-//   the 1A column's own would hide a forgotten `:empty` rule entirely.
+// - **The empty refusal region costs nothing**, measured to the pixel: the form's column has slack enough
+//   that a forgotten `:empty` rule would hide entirely. The shape rows share the form's screen now (frame C1),
+//   so the region is measured under the rows, before a shape is chosen and after each choice.
 // - **Targets**: every control of a U keeps 44 px, at 1B and 1D.
 //
 // **Restated at M7B U6 S1 (census E3-E6).** The approved policy builds all three shapes, so no card,
-// chip or URL in the shipped app draws the shape refusal any more, and a seam to draw it is barred. The
+// card or URL in the shipped app draws the shape refusal any more, and a seam to draw it is barred. The
 // tests that measured that region's colours (E3), its one gap at 1B (E4's U half) and the 1A column
 // under it (E5) are removed with no replacement: there is nothing left to measure, and the tokens they
 // checked are the ones the 1C field test below measures. The unit suites keep the refusal's logic under
 // a fabricated policy that states no U (ADR 0116).
 import { expect, test, type Page } from "@playwright/test";
+
+import { openStepOne } from "./support/open-step-one";
 
 const LOCALES = ["ro", "ru"] as const;
 const TOUCH_TARGET_PX = 44;
@@ -20,8 +23,7 @@ const SCAN_STEP_PX = 1;
 const SCAN_MARGIN_PX = 24;
 const SUB_PIXEL_PX = 1;
 
-/** `.body`'s and `.dimensionsBody`'s gaps, written out. */
-const SHAPE_STEP_GAP_PX = 18;
+/** `.dimensionsBody`'s `--column-gap`, written out. */
 const DIMENSIONS_GAP_PX = 16;
 
 /** Frame 1C's colours (`Mobil.dc.html:210-211`, `:224-229`), as the browser computes them. */
@@ -74,17 +76,22 @@ test("a refused field, its reason and its badge keep frame 1C's colours after th
 });
 
 for (const locale of LOCALES) {
-  test(`the empty refusal region costs 1A's column nothing, before a card and under L, in ${locale}`, async ({
+  test(`the empty refusal region costs the form's column nothing, on the default room and under each shape chosen, in ${locale}`, async ({
     page,
   }) => {
-    await page.goto(`/${locale}/configurator/room`);
+    await openStepOne(page, `/${locale}/configurator/room`);
     await expect(page.getByTestId("room-shapes")).toBeVisible();
-    const beforeACard = await regionAfter(page, "room-shapes");
+    const beforeAChoice = await regionAfter(page, "room-shapes");
+
+    await page.getByTestId("room-shape-card-linear").click();
+    await expect(page.getByTestId("room-corner")).toHaveCount(0);
+    const underLinear = await regionAfter(page, "room-shapes");
 
     await page.getByTestId("room-shape-card-L").click();
+    await expect(page.getByTestId("room-corner")).toHaveCount(1);
     const underL = await regionAfter(page, "room-shapes");
 
-    for (const placement of [beforeACard, underL]) {
+    for (const placement of [beforeAChoice, underLinear, underL]) {
       const detail = JSON.stringify(placement);
       expect(placement.regionHeightPx, detail).toBe(0);
       expect(
@@ -93,7 +100,7 @@ for (const locale of LOCALES) {
       ).toBeLessThan(SUB_PIXEL_PX);
       expect(
         Math.abs(
-          placement.nextTopPx - placement.previousBottomPx - SHAPE_STEP_GAP_PX,
+          placement.nextTopPx - placement.previousBottomPx - DIMENSIONS_GAP_PX,
         ),
         detail,
       ).toBeLessThan(SUB_PIXEL_PX);
@@ -105,7 +112,7 @@ for (const locale of LOCALES) {
   }) => {
     await page.goto(`/${locale}/configurator/room?shape=L&direction=left`);
     await expect(page.getByTestId("room-lengths-hint")).toBeVisible();
-    const underL = await regionAfter(page, "room-shape-chips");
+    const underL = await regionAfter(page, "room-shapes");
     const detailL = JSON.stringify(underL);
     expect(underL.regionHeightPx, detailL).toBe(0);
     expect(
@@ -130,10 +137,9 @@ for (const locale of LOCALES) {
       await expect(page.getByTestId("room-shape-refusal")).toHaveCount(0);
 
       const sides = await targetSides(page, [
-        "[data-testid^='room-shape-chip-control-']",
+        "input[data-testid^='room-shape-']",
         "[data-testid^='room-corner-control-']",
         "[data-testid^='room-length-help-wall']",
-        "[data-testid='room-back']",
         "[data-testid='room-continue']",
       ]);
       expectEveryTargetFull(sides);
@@ -169,7 +175,9 @@ interface RegionPlacement {
   readonly nextTopPx: number;
 }
 
-/** The refusal region's box against the element drawn before it and the one drawn after it. */
+/** The refusal region's box against the element drawn before it and the first form control drawn after it: the
+ *  picture is the region's next sibling in the markup but stands above the rows on the phone, so it is not the
+ *  neighbour a customer sees. */
 async function regionAfter(
   page: Page,
   previousTestId: string,
@@ -178,7 +186,9 @@ async function regionAfter(
     .getByTestId("room-shape-refusal-status")
     .evaluate((region, previousId) => {
       const previous = document.querySelector(`[data-testid='${previousId}']`);
-      const next = region.nextElementSibling;
+      const next =
+        document.querySelector("[data-testid='room-corner']") ??
+        document.querySelector("[data-testid='room-fields']");
       if (previous === null || next === null)
         throw new Error("the region has no neighbours");
       const box = region.getBoundingClientRect();

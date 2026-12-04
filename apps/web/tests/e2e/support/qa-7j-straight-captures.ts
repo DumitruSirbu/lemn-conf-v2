@@ -11,6 +11,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { ro } from "../../support/romanian-content.e2e";
 import { standAt, waitForSettleAfter } from "./mirror-flow";
 import { expectEditorTopBarShown } from "./editor-top-bar";
+import { openStepOne } from "./open-step-one";
 
 const CAPTURE_DIR =
   process.env.QA_7J_CAPTURE_DIR ?? path.join(tmpdir(), "qa-7j-captures");
@@ -50,11 +51,10 @@ async function composeLinearThroughStepOne(
   page: Page,
   wallAMm: number,
 ): Promise<{ readonly designId: string }> {
-  await page.goto(ROOM);
-  await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1A");
+  await openStepOne(page, ROOM);
 
   await page.getByTestId("room-shape-card-linear").click();
-  await page.getByTestId("room-continue").click();
+  await expect(page).toHaveURL(/shape=linear/);
   await expect(roomScreen(page)).toHaveAttribute("data-room-substate", "1B");
 
   const wallA = page.getByTestId("room-length-wallA");

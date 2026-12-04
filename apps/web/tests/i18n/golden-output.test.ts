@@ -276,7 +276,10 @@ describe("golden-output fixture coverage", () => {
     expect(FUNCTION_CONTENT_FIXTURES).toHaveLength(77);
     // 7L S3: +2 for `room.suggestion.title` and `room.suggestion.switchToLinear`.
     // +1 for `room.compose.limitReached`.
-    expect(ROOM_FIXTURES).toHaveLength(73);
+    // 2026-12-03 (Step 1 on one screen): +16 for the picture, status line, height letter and measure
+    // note, -1 for the retired `room.dimensionsLater`, -2 for the retired plan's `room.planCaption` and
+    // `room.planWallLabel`.
+    expect(ROOM_FIXTURES).toHaveLength(86);
     // M8 8C S1: the review leaves `Content` reaches through `reviewRoomLine`.
     expect(REVIEW_FIXTURES).toHaveLength(12);
     // M8 8L S2: the contact leaves reached by field code and by class of answer: 11 field errors, 7 outcomes.
@@ -321,7 +324,8 @@ describe("golden-output fixture coverage", () => {
     // M10 Q5c: +1 static fixture for `replacementSheet.headerMaterialToChoose`.
     // M13 W6c: +1 static fixture for `presetSave.refusal.libraryFull`.
     // M13 W8b: +1 static fixture for `presetSave.refusal.materialNotOffered`.
-    expect(GOLDEN_FIXTURES).toHaveLength(588);
+    // 2026-12-03: +15 net room fixtures for Step 1's one-screen copy, then -2 with the retired plan.
+    expect(GOLDEN_FIXTURES).toHaveLength(601);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );
