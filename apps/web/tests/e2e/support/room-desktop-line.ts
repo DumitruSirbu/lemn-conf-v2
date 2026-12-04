@@ -935,7 +935,9 @@ export async function readPinPaint(
   wall: "A" | "B" | "C",
 ): Promise<PinPaint> {
   return page.getByTestId(`room-picture-pin-${wall}`).evaluate((pin) => {
-    const style = getComputedStyle(pin);
+    // The pin is the 44 px target; its paint is on the chip inside it (ADR 0189 decision 3).
+    const chip = pin.firstElementChild ?? pin;
+    const style = getComputedStyle(chip);
     return {
       flagged: pin.getAttribute("data-flagged"),
       ink: style.color,
