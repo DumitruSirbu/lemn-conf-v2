@@ -35,10 +35,9 @@ import {
 } from "./support/seeded-design";
 import { expectEditorTopBarShown } from "./support/editor-top-bar";
 
-const PHONE_BACK_LINKS: readonly BackLinkTestId[] = [
-  "top-bar-back",
-  "bottom-bar-back",
-];
+// Only the top bar's ‹ asks this question now: the bottom bar's *Înapoi* opens the room sheet (ADR 0190), which
+// `room-card.e2e.spec.ts` covers.
+const PHONE_BACK_LINKS: readonly BackLinkTestId[] = ["top-bar-back"];
 const LOCALES: readonly Locale[] = ["ro", "ru"];
 const PHONE = { width: 390, height: 844 };
 const TOUCH_TARGET_PX = 44;
@@ -122,7 +121,7 @@ for (const locale of LOCALES) {
     seededDesign,
   }) => {
     await openSeededDesign(page, seededDesign, { locale });
-    await openTheQuestion(page, "bottom-bar-back");
+    await openTheQuestion(page, "top-bar-back");
 
     const fit = await readDialogFit(page);
     const detail = JSON.stringify(fit);
@@ -301,7 +300,7 @@ test("two activations of the link in one tick open one dialog, and two of Confir
   await openSeededDesign(page, seededDesign);
   const designUrl = page.url();
 
-  await page.getByTestId("bottom-bar-back").evaluate((link) => {
+  await page.getByTestId("top-bar-back").evaluate((link) => {
     (link as HTMLElement).click();
     (link as HTMLElement).click();
   });

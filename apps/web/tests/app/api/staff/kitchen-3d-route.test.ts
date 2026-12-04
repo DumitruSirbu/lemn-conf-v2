@@ -13,6 +13,7 @@ import {
   aDesignId,
   accountRequest,
   captureConsole,
+  freezeAppClock,
   freshAccountWorld,
   jsonOf,
   limiterLedger,
@@ -612,6 +613,9 @@ describe("every answer is private, no-store", () => {
     const { session } = await signedInAs({ role: "client" });
     const kitchen = plantKitchenWithTwoCopies();
     limiterLedger.refusing.set(READ_POLICY_NAME, 120);
+    // Retry-After is the real window's remaining seconds: on a running clock the two answers can straddle a second
+    // and differ by one, though both were refused alike.
+    freezeAppClock();
 
     const signedIn = await view(kitchen.id, { cookie: session.cookie });
     const anonymous = await view(kitchen.id);

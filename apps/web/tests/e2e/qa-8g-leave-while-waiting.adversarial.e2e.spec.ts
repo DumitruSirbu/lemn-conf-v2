@@ -174,7 +174,8 @@ async function selectABody(page: Page): Promise<void> {
 }
 
 async function toStepOneByTheBackLink(page: Page): Promise<void> {
-  await press(page, page.getByTestId("bottom-bar-back"));
+  // The top bar's ‹: the bottom bar's *Înapoi* opens the room sheet instead of this question (ADR 0190).
+  await press(page, page.getByTestId("top-bar-back"));
   await expect(page.getByTestId(DIALOG)).toBeVisible();
   await press(page, page.getByTestId(CONFIRM));
   await page.waitForURL(ROOM_URL);

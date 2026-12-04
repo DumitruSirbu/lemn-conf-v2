@@ -310,8 +310,10 @@ describe("the configure screen's wiring", () => {
     "utf8",
   );
 
-  it("asks from both back links, the top bar's and the bottom bar's", () => {
-    expect(SOURCE.match(/onClick=\{backConfirmation\.ask\}/g)).toHaveLength(2);
+  it("asks from the top bar's back link and the room card's change-room link; the bottom bar opens the room sheet", () => {
+    expect(SOURCE.match(/onClick=\{backConfirmation\.ask\}/g)).toHaveLength(1);
+    expect(SOURCE).toContain("onChange: backConfirmation.ask");
+    expect(SOURCE.match(/onClick=\{roomSheet\.ask\}/g)).toHaveLength(1);
   });
 
   it("mounts the question only while it is open", () => {

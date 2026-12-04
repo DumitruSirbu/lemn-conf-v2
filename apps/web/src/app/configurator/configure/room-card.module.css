@@ -1,0 +1,126 @@
+/* The editor's "Camera ta" card (frames C3 / C4 of `docs/design/mockups/Camera - forme 3D.dc.html`, ADR 0190). The
+ * card is drawn as C4's M2 card on both widths, at the owner's request: the room, then *Modifică camera* beside the
+ * smaller *De la zero*. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 13px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.label {
+  font: 700 10.5px/1 var(--font-ui);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.identity {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.thumbnail {
+  display: block;
+  flex: 0 0 72px;
+  width: 72px;
+  height: auto;
+  aspect-ratio: 16 / 11;
+  object-fit: cover;
+  background: #efebe4;
+  border-radius: 9px;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title {
+  font: 700 14.5px/1.2 var(--font-ui);
+  color: var(--ink);
+}
+
+.lengths {
+  font: 400 12px/1.3 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Both controls are 44 px targets (ADR 0104 decision 5); the frame's 42 px button is drawn at the target's height. */
+.change {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  font: 700 13px/1 var(--font-ui);
+  color: var(--accent-strong);
+  text-decoration: none;
+  background: #fff;
+  border: 1.5px solid var(--accent);
+  border-radius: 10px;
+}
+
+.startOver {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  font: 700 13px/1 var(--font-ui);
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.change:focus-visible,
+.startOver:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Frame C3: bottom-left over the scene, on the desktop shell only. The phone reaches the same card through its
+ * *Înapoi* (`room-sheet.tsx`), so the scene there keeps every pixel. */
+.overScene {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .overScene {
+    position: absolute;
+    bottom: 24px;
+    left: 24px;
+    z-index: 2;
+    display: block;
+    width: 300px;
+    border-radius: 16px;
+    box-shadow: 0 16px 34px -18px rgb(40 25 10 / 45%);
+  }
+}
+
+.stay {
+  min-height: var(--touch-target);
+  font: 700 14px/1 var(--font-ui);
+  color: var(--ink-muted);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
