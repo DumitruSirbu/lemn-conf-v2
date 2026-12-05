@@ -1,0 +1,211 @@
+# M15 census harness
+
+A read-only measurement over the generated-kitchen grid. It imports the package's `src` and writes nothing into the
+repository. M15 uses it for three things (`docs/milestones/M15-cabinet-move-and-extend.md`, §6 W0b, §11, §13):
+
+- the **W0 census** (§11): what a move meets, whether a column's members share one extent, and what _Extinde_ offers;
+- the three **§13 additions**: the funded gap's `regions`, **G-Q5**, and the bare run-end remainders by cause;
+- the **baseline digest** that AC-P3 and AC-G5 compare against.
+
+## Commands
+
+Run from anywhere; the scripts find the repository themselves. Output goes to `$M15_CENSUS_OUT`, by default
+`<OS temp dir>/m15-census-out`. Nothing is written under the repository, and `testing-reports/` is not used.
+
+```sh
+packages/configurator-domain/scripts/m15-census/run-all.sh census            # all slices, then the tables
+packages/configurator-domain/scripts/m15-census/run-all.sh verdicts          # the census plus per-attempt verdict files (see below)
+packages/configurator-domain/scripts/m15-census/run-all.sh digest           # writes the summary baseline-digest.json and per-room-digest.json
+packages/configurator-domain/scripts/m15-census/run-all.sh compare <file>   # exit 1, naming the slices that differ from <file>
+
+packages/configurator-domain/scripts/m15-census/run.sh L-left 600          # one slice: <slice> <depth> [census|digest|verdicts]
+node packages/configurator-domain/scripts/m15-census/aggregate.mjs <outDir> # tables from the slice files in <outDir>
+```
+
+`run-all.sh` runs the nine slices at both depths `JOBS` (default 6) at a time, one vitest process each, with
+a log per slice (`<slice>-<depth>.log`) beside its JSON. The U's wall A sweep is cut into six slices so they run in
+parallel.
+
+## The grid
+
+Height 2600, the fake probe, `newKitchenSettings.cabinetDepthMm` **600 and 700**, one timestamp.
+
+| Shape   | Rooms per depth | Definition                                                                                  |
+| ------- | --------------- | ------------------------------------------------------------------------------------------- |
+| L left  | 3 136           | wall A, wall B each in {870, 900, 1000 ... 6300}                                            |
+| L right | 3 136           | the same, `cornerDirection: "right"`                                                        |
+| Linear  | 52              | the same widths within the linear bounds, `depthMm` 3400                                    |
+| U       | 88 434          | wall A 2700 to 6000, walls B and C 1000 to 6000, all in steps of 100 (six slices by wall A) |
+
+## What it needs, and what it does not touch
+
+- It runs under the root `vitest`, because the domain is TypeScript and these scripts are `.mjs`. `run.sh` passes
+  `vitest.census.config.mjs`, whose `include` is `scripts/m15-census/**/*.census.mjs`. The package's own
+  `vitest.config.ts` includes `tests/**/*.test.ts` only, so `pnpm test` never runs the driver.
+- **It must run against any tree that has the generation and `setWidth` of M15's baseline commit** (`4a54fa78`, before
+  W1). It imports no symbol W1 added; `OVERLAP_EPSILON_M`'s predicate is restated in `width-growth.mjs` for that reason.
+  To take the baseline digest, put this directory on the tree to digest and run `run-all.sh digest`.
+- The files are `.mjs` with JSDoc types, not `.ts`: the package lints `.` with type-aware rules, and a `.ts` file
+  under `scripts/` is outside every `tsconfig` `include`, which fails `eslint` ("not found by the project service").
+  `.mjs` is linted with the type-aware rules off, so the JSDoc types are **not enforced by `pnpm lint` or
+  `pnpm typecheck`**. They can be checked on demand with no config change:
+
+  ```sh
+  cd packages/configurator-domain && pnpm exec tsc --noEmit --allowJs --checkJs --strict --allowImportingTsExtensions \
+    --module esnext --moduleResolution bundler --target es2022 --skipLibCheck --exactOptionalPropertyTypes \
+    --noUncheckedIndexedAccess --typeRoots <a directory holding @types/node> --types node scripts/m15-census/*.mjs
+  ```
+
+## Runtime
+
+Measured on a 16-core macOS laptop, one slice per process:
+
+| Slice            | Rooms  | Time per depth                                                       |
+| ---------------- | ------ | -------------------------------------------------------------------- |
+| L-left, L-right  | 3 136  | about 19 s                                                           |
+| linear           | 52     | under 1 s                                                            |
+| U2700-3200 slice | 15 606 | about 2 min (121 s measured; the others hold 10 404 to 15 606 rooms) |
+
+The G-Q5 growth sweep adds about half to the original census's time (the L-left slice took 12 s before it, 19 s with
+it; U2700-3200 took 79 s, now 121 s). `run-all.sh census` runs 18 slice-depth pairs six at a time, so expect on the
+order of ten minutes; the digest alone is faster, since it generates and hashes and runs no `setWidth`.
+
+## The baseline digest
+
+`run-all.sh digest` writes two files into `$M15_CENSUS_OUT`:
+
+- `baseline-digest.json`, **the summary, which is the file to commit**: one entry per slice and depth (18), each the
+  SHA-256 over that slice's per-room entries in grid order, plus the slice's room count:
+
+  ```json
+  { "version": 2, "slices": { "L-left@600": { "rooms": 3136, "sha256": "..." }, "U2700-3200@700": { ... } } }
+  ```
+
+- `per-room-digest.json`, **not committed** (about 16 MB): every room's entry, by depth and then room key. Rooms are
+  keyed `L 900/1200`, `L-right 900/1200`, `linear 3000/3400`, `U 2700/1000/1000`.
+
+A room's entry is **the SHA-256 of `JSON.stringify` of the generated design's `placements`, the log's `steps` and its
+`commands`, as generated**: key order counts, since AC-P3 says byte-identical. A room `generateKitchen` refuses is
+`refused:<reason code>:<sha-256 of its reason with params, steps and commands>`, so a room that flips between composed
+and refused, or whose reason changes, changes its slice. A room that throws is `thrown:<message>`.
+
+`run-all.sh compare <summary>` runs the digests afresh, exits 1, and names each slice whose hash or room count differs
+from `<summary>` (or is missing or new). Two runs of one tree give identical files.
+
+**To localise a mismatch to rooms**, run `run-all.sh digest` at both commits (with a different `M15_CENSUS_OUT` each)
+and diff the two `per-room-digest.json` files.
+
+## Per-attempt verdicts (M15 W1b, AC-C4, AC-C6, AC-C7)
+
+`run-all.sh verdicts` is the census plus one file per slice and depth, `verdicts-<slice>-<depth>.jsonl` in
+`$M15_CENSUS_OUT` (not committed; roughly a gigabyte over the grid). Each line is one `setWidth` growth attempt:
+
+- **Which attempts.** Every +50 mm growth the column offers (`src: "+50"`), and every width _Extinde_ weighs for a
+  body: all the column's chips above its current width that fit the gap beside it (`src: "extinde"`), not only the
+  widest one accepted. Because the set does not depend on what `setWidth` accepts, a run before and a run after a fix
+  hold the same attempts in the same order. A width both sweeps ask for is two lines.
+- **Fields.** `room`, `depth`, `id` and `label` of the target, `src`, `from` and `to` (mm), `verdict` (`accepted` or
+  `refused:<code>`). A refusal adds `sides` (`right=absent,left=absent`) and `detail`, a hash of its reason with
+  params. An acceptance adds `fundedKey` and `fundedSide` (the empty column spent, and which side it is on), `moved`
+  (`[id, width mm, along-wall centre mm]` of every placement the growth moved or resized, so a redirect differs from an
+  identical accept), `pairsAdded` (same-wall frame pairs overlapping in the result that did not at the start: the
+  collision of G-Q5 and AC-C4), `fatalAdded` (refusal-severity `validateDesignForCatalog` issues absent from the start,
+  taken on the design after `reconcileSuccessfulCommandResult`, which the editor saves: AC-C6), and `designSha`.
+
+`node compare-verdicts.mjs <base> <after>` takes two such files, or two output directories holding the same set, reads
+them in lockstep (an attempt that does not line up is an error) and puts every attempt in one AC-C4 partition: unchanged;
+colliding, now refused; colliding, now redirected (accepted, another funding column, no pair added); colliding, still
+accepted; not colliding and accepted, now refused or with a different result (a different `designSha` or funding
+column); refused, now accepted; refused, now refused with a different detail. It prints the counts and up to ten
+examples of each, the G-Q5 count (accepted +50 growths adding a pair) for the base and the after run, and AC-C6's count,
+and **exits 1 if any of the four partitions the plan requires to be empty is not**. Comparing a run with itself
+exits 1 when that run holds colliding growths, because they are "still accepted": the U grid does at the base.
+
+## Moves over the whole grid (plan §9, "Move")
+
+`run-all.sh moves` hands every placement-direction the census classes as _occupied and aligned_ or _empty column_
+(`spans.mjs`) to the real `moveColumn`, with the room's recorded column map, and tallies accepted moves and refusals by
+code, per class. Only `MOVE_HOOD_OVERLAPS` and `NON_INTEGER_MILLIMETRES` may refuse one (`move-allow-list.mjs`).
+Every `MOVES_CHECK_EVERY`th accepted move of a slice (a positive whole number, default 20; anything else stops the run)
+is sampled: its result must hold no frame-overlap pair the start did not hold, and no refusal-severity
+`validateDesignForCatalog` issue the start did not carry, on the design after `reconcileSuccessfulCommandResult` (as the
+verdict sweep does).
+
+Each slice writes `<slice>-<depth>.moves.json`; `aggregate-moves.mjs` prints the table, up to ten examples per refusal
+code (room, depth, placement, direction), and **exits 1** when a code outside the allow-list appears, when a sampled
+move shows a new overlap or validator issue, or when moves were accepted but none was sampled. `run-all.sh moves`
+returns that exit code. The total leaves out L-right, which mirrors L-left room for room. **This mode imports
+`moveColumn`, which exists only from the commit that added it, so unlike every other mode it cannot run against older
+trees** (such as the baseline digest's commit).
+
+## The run-end absorb (plan §6 "W2b" and §9, "Generation run-end absorb")
+
+`run-all.sh absorb` writes `absorb-<slice>-<depth>.jsonl`, one line per room in grid order (not committed; about
+220 MB over the grid). A line holds the room's digest entry (as digest mode writes it), its status (composed, refused or
+thrown), each wall's free run, every planned base as `[id, buildId, wall, planned width, start, end, built width]`, and
+every wall-run end with a bare remainder `0 < r < F` (`F` read from the catalogue, 200 mm). For such an end it lists the
+bodies from the free end inward to the nearest counted body or the corner, each with its extent and whether it is
+extendable by ADR 0191 d5's discriminator: `columnWidthChoices` says the body resizes, its width is stepped, and the
+width plus `r` is inside every column member's range; its headroom is the ceiling less its width. The first such body
+with headroom of at least `r` is the **candidate**, the one the absorb must widen. An end is classed by whether a
+candidate stood there: absorbable; every extendable body at its ceiling; no extendable body; blocked by a counted
+body (the free end's body is counted); no body on the wall.
+
+`node compare-absorb.mjs <base> <after>` takes two such runs (files, or output directories holding the same set) and
+checks every room: a room with no bare end at the base has the same digest entry after; where a candidate stood, the end
+is gone, the candidate widened by exactly `r`, the bodies between it and the free end moved outward by exactly `r`, no
+other body on the wall moved, and the last body ends at the run's end; a wall with nothing to absorb is unchanged; no
+wall's free run (slide reserve included) changed; no composed room is refused or throws, and the refused count does
+not rise. It prints counts, up to ten examples per violation, the bare ends by availability and by cause before and
+after, and **exits 1 on any violation**. Each absorb row also carries the generator's own record of each end
+(`generatorAbsorbs`, from `log.runEndAbsorbs`: absorbed, or bare with `NO_BODY_ON_THE_WALL`, `NO_EXTENDABLE_BODY`,
+`EVERY_CANDIDATE_AT_ITS_CEILING` or `BLOCKED_BY_A_COUNTED_BODY`); the compare prints those counts by shape and depth, a
+cross-tab of this harness's cause against the generator's, and the number of absorbs into a base standing directly
+inboard of the fridge whose width is a multiple of 50 above 600. The last is a **heuristic upper bound** on bases the
+fridge-end absorb had already grown: the harness cannot see whether the fridge moved. A tree that keeps no such record
+gives zeros. At the base itself every absorbable end is, correctly, a violation.
+
+## The §13 additions
+
+**1. Per _Extinde_ offer.** For each accepted offer, the gap column `setWidth` would spend (the widest empty column
+abutting the edge, ties by key: `byFundingCapacity`), from the recorded column map `setWidth` is handed:
+
+- `extindeGapRegions`: its `regions`, in millimetres (`0-860` is a base-height gap, `0-2600` is full height);
+- `extindeUnderStrip`: the offering body's band, whether any region starts below `FLOOR_SLOT_MAX_Y0_M` (200 mm),
+  whether a **base-level frame of another column** lies under the strip the growth takes, and whether **any frame of
+  another column** lies there within the body's own heights;
+- `floorGapExamples`: offers of 200 mm or more whose gap reaches the floor, which §13's falsification asks for.
+
+**2. G-Q5.** For every placement of every composed room: if its column's current width plus 50 mm is one of the widths
+`columnWidthChoices` offers, hand that growth to the real `setWidth`. Tallied: not offered, attempted, refused (by
+code), accepted. For each accepted growth, the same-wall frame pairs overlapping along the wall **and** in height (the
+predicate of `validate-width-result.ts`: overlapping by more than 1e-6 m, abutting is not overlapping) are compared
+with the pairs in the design before; a growth counts when it **adds a pair**. Up to eight witnesses (room, depth,
+body, width, pairs) are kept. `pairsOverlappingBeforeAnyGrowth` counts pairs already in the generated designs, so the
+answer is not confused with an existing defect. The count is **per placement target**: a column with several members
+(a base, its wall cabinet, its hood) is attempted once per member, so it is a count of attempts, not of distinct column
+growths. The design's own validator never checks placements against each other
+(`validate-design.ts`, `WallSpan`), so this count is the only check of that.
+
+**3. Bare run-end remainders `0 < r < 200`.** The remainder is read from `log.plan.remainderMm` per wall, which
+`generateKitchen` stores after its last plan step (`planComposition`: the shape's composer, E6 and O10 inside it, the
+fridge-end absorb (C5), then `withTheFreeEndsFilled` for every `r >= F`). A remainder the fill took is already 0
+there. `F` is read the way `declaredFreeEndFill` reads it, the larger `minWidthMm` of the door base and the wall
+cabinet, and printed (`fillFloorSeen`). The cause is read from what stands at the run's end in the same plan:
+
+| Cause (as printed)                                                                                   | Why it survives, from source                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a planned base on this wall was not placed, so the plan's figure is not the bare floor               | a `not_placed` step names a base of the wall; §13's "refused fill tolerated"                                                                                                                                |
+| at or above the fill floor yet still bare (the fill should have taken it)                            | `free-end-fill.ts` fills every `r >= F`; expected 0                                                                                                                                                         |
+| no planned base stands on the wall: the whole free run is the remainder (a stub past the corner)     | no body to absorb it; the run is only the corner's reach                                                                                                                                                    |
+| beside the fridge, door cabinet inboard: less than one 50 mm step left                               | C5 (`fridge-end-leftover.ts`) takes whole 50 mm steps of a leftover under 300                                                                                                                               |
+| beside the fridge, door cabinet inboard: a step or more left because the cabinet reached its ceiling | C5 stops at `headroomBelowTheCeilingMm`                                                                                                                                                                     |
+| beside the fridge, inboard body is not a door cabinet (C5 does not apply)                            | C5 acts only when a plain door cabinet stands directly inboard (`DOOR_BASE_BUILD_ID`)                                                                                                                       |
+| a tall column ends the run (E6 or O10 left the remainder)                                            | E6's own arithmetic merges `r <= 200` into the door column, so it leaves none below 200; seen on U only, ending in `tall-oven-tower` (the U's tall layout, O10 or RQ17's lone tower), not separated further |
+| no absorb rule reaches the end: whole-module leftover under the fill floor                           | `planLeftover` leaves `freeEnd mod 600`; nothing above applies, and `r < F` is not filled                                                                                                                   |
+
+The categories are checked to sum to the total on every aggregate line (`!! causes sum` otherwise). `bareRemainderByEndBody`
+names the body standing at the end. `remainderNotInBuiltDesign` counts bare ends with no empty column of that width on the
+wall in the **built** design (expected 0). It is a weak check: any empty column of about that width on the wall
+satisfies it, not specifically one at the run's end. The first cause row maps a `not_placed` step to a plan base by
+id (`step.id` equals the base's `id`; checked on one U room, 11 of 11 bases).

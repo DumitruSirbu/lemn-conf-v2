@@ -124,3 +124,10 @@ declined a per-level merge under standing bodies (the plan's reading I3) [relaye
 model and its per-band change are **not** built, and this record remains their trigger. ADR 0166 decision 6's corner
 exception (the 800 + 100 spaces above each U corner stay two, Q-8U-2 = (a)) is the same one-identity-per-column limit,
 met at the corner. Nothing above this note is edited.
+
+## Dated note — 2026-12-04: ADR 0192 leaves these decisions standing
+
+M15's G-Q5 measurement found growths that put a base cabinet into the corner cabinet beside it (a U's wall-row-only
+strip funding a base). [ADR 0192](0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md)
+refuses those funding sides. It refuses only growths that create a frame overlap, which this record's 20 growths do
+not, so decisions 1 to 4 and the guard's asymmetry stand unchanged.

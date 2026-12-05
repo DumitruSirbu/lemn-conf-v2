@@ -12,8 +12,10 @@ import {
   materialOfDesign,
   offersFor,
   columnWidthChoices,
+  positionActionsFor,
   widthOptionsFor,
   type MaterialLookup,
+  type PositionActions,
   type WidthRangeMm,
   type CatalogOffer,
   type SelectionMeta,
@@ -42,6 +44,7 @@ export function usePanelView(): PanelView {
   const widthOptions = widthAnswers.options;
   const widthRanges = useSelectionWidthRanges();
   const widthSteps = widthAnswers.steps;
+  const positionActions = useSelectionPositionActions();
   const material = useSelectionMaterial();
   const rejection = useConfiguratorStore((state) => state.lastRejection);
   // §9 item 7's footer price, from the one hook both price surfaces read, so footer and bar cannot differ.
@@ -67,6 +70,7 @@ export function usePanelView(): PanelView {
         widthOptions,
         widthRanges,
         widthSteps,
+        positionActions,
         rejection,
         material,
         pricing,
@@ -84,6 +88,7 @@ export function usePanelView(): PanelView {
       widthOptions,
       widthRanges,
       widthSteps,
+      positionActions,
       rejection,
       material,
       pricing,
@@ -225,5 +230,32 @@ function useSelectionWidthAnswers(): {
         probe,
       }),
     }));
+  }, [design, columns, catalog, selection, probeAt]);
+}
+
+/** What the *Poziție* row may offer for the selection, answered by the engine and keyed by domain side
+ *  (ADR 0191 decision 4; mapping onto the screen is the panel's). `undefined` with no selection, for a void, and
+ *  with no probe: `positionActionsFor` can judge a move without one, but the row is one answer, and a half-built
+ *  row that gains its *Extinde* a frame later would shift under the finger (as with the width answers, nothing is
+ *  offered until the scene has attached one). Whether this browser may edit is the panel's call, as for widths.
+ *  Take the lease inside the memo and release it before it returns (ADR 0076 decision 1). */
+export function useSelectionPositionActions(): PositionActions | undefined {
+  const design = useConfiguratorStore((state) => state.design);
+  const columns = useConfiguratorStore((state) => state.recordedColumns);
+  const catalog = useConfiguratorStore((state) => state.catalog);
+  const selection = useConfiguratorStore((state) => state.selection);
+  const probeAt = useConfiguratorStore((state) => state.probeAt);
+
+  return useMemo(() => {
+    if (!selection || !probeAt) return undefined;
+    return probeAt(cabinetDepthMmOf(design)).use((probe) =>
+      positionActionsFor({
+        design,
+        columns,
+        catalog,
+        target: selection,
+        probe,
+      }),
+    );
   }, [design, columns, catalog, selection, probeAt]);
 }

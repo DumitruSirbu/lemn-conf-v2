@@ -147,12 +147,11 @@ describe("a request that names no defaults makes the kitchen it always made (byt
       const result = generated(room);
 
       expect(result.design.settings).toStrictEqual({ cabinetDepthMm: 600 });
-      expect(Object.keys(result.log)).toEqual([
-        "occurredAt",
-        "plan",
-        "steps",
-        "commands",
-      ]);
+      // The absorb's own record (ADR 0167 Amendment C) is present where a remainder under the floor was met, and
+      // is not a default: what must stay absent is the request's.
+      expect(
+        Object.keys(result.log).filter((key) => key !== "runEndAbsorbs"),
+      ).toEqual(["occurredAt", "plan", "steps", "commands"]);
     },
   );
 

@@ -120,7 +120,7 @@ function requiredFixtureValue<T>(value: T | undefined, id: string): T {
 const BASE_BAND_WORD = romanianContent.panel.bandWords.base.one;
 
 /**
- * The 36 function-valued content families. The gate compares this declaration to a runtime walk of
+ * The 40 function-valued content families. The gate compares this declaration to a runtime walk of
  * resolved Romanian content, so a newly introduced function cannot silently miss the oracle.
  */
 export const CONTENT_FUNCTION_FAMILIES = [
@@ -134,6 +134,11 @@ export const CONTENT_FUNCTION_FAMILIES = [
   "panel.offerSize",
   "panel.savePausedNotice",
   "panel.widthValue",
+  "panel.position.blockedName",
+  "panel.position.extendAmount",
+  "panel.position.extendOfGap",
+  "panel.position.extendName",
+  "panel.position.confirmExtended",
   "price.amountWithCurrency",
   "priceBreakdown.placementLabel",
   "priceBreakdown.groupHeading",
@@ -267,6 +272,51 @@ export const FUNCTION_CONTENT_FIXTURES: readonly GoldenFixture[] = [
       String(widthMm),
       () => romanianContent.panel.widthValue(widthMm),
       () => translate("panel.widthValue", { widthMm }),
+    ),
+  ),
+  // The *Poziție* row's argument-taking leaves. `blockedName` joins two resolved strings, so it is fed two
+  // arbitrary ones: the fixture pins the join and not any refusal's wording.
+  contentFixture(
+    "panel.position.blockedName",
+    "label-and-reason",
+    () => romanianContent.panel.position.blockedName("Label", "Reason"),
+    () =>
+      translate("panel.position.blockedName", {
+        label: "Label",
+        reason: "Reason",
+      }),
+  ),
+  ...[50, 200].map((amountMm) =>
+    contentFixture(
+      "panel.position.extendAmount",
+      String(amountMm),
+      () => romanianContent.panel.position.extendAmount(amountMm),
+      () => translate("panel.position.extendAmount", { amountMm }),
+    ),
+  ),
+  contentFixture(
+    "panel.position.extendOfGap",
+    "200-of-1000",
+    () => romanianContent.panel.position.extendOfGap(200, 1_000),
+    () =>
+      translate("panel.position.extendOfGap", {
+        amountMm: 200,
+        gapMm: 1_000,
+      }),
+  ),
+  contentFixture(
+    "panel.position.extendName",
+    "200-to-800",
+    () => romanianContent.panel.position.extendName(200, 800),
+    () =>
+      translate("panel.position.extendName", { amountMm: 200, widthMm: 800 }),
+  ),
+  ...[650, 800].map((widthMm) =>
+    contentFixture(
+      "panel.position.confirmExtended",
+      String(widthMm),
+      () => romanianContent.panel.position.confirmExtended(widthMm),
+      () => translate("panel.position.confirmExtended", { widthMm }),
     ),
   ),
   // Already-grouped amounts, because the leaf joins a *string* to a currency and never formats a
@@ -1186,6 +1236,30 @@ export const REJECTION_FIXTURES: readonly RejectionFixture[] = [
     code: "UNKNOWN_CABINET_DEPTH",
     params: noParams,
   }),
+  rejectionFixture("move-no-neighbour", "MOVE_NO_NEIGHBOUR", {
+    code: "MOVE_NO_NEIGHBOUR",
+    params: { label },
+  }),
+  rejectionFixture("move-toward-corner", "MOVE_TOWARD_CORNER", {
+    code: "MOVE_TOWARD_CORNER",
+    params: { label },
+  }),
+  rejectionFixture("move-corner-is-structural", "MOVE_CORNER_IS_STRUCTURAL", {
+    code: "MOVE_CORNER_IS_STRUCTURAL",
+    params: { label },
+  }),
+  rejectionFixture("move-columns-not-aligned", "MOVE_COLUMNS_NOT_ALIGNED", {
+    code: "MOVE_COLUMNS_NOT_ALIGNED",
+    params: { label },
+  }),
+  rejectionFixture("move-hood-overlaps", "MOVE_HOOD_OVERLAPS", {
+    code: "MOVE_HOOD_OVERLAPS",
+    params: { label },
+  }),
+  rejectionFixture("move-key-collision", "MOVE_KEY_COLLISION", {
+    code: "MOVE_KEY_COLLISION",
+    params: { label },
+  }),
 ];
 
 const catalogueEntryMessages: Readonly<Record<string, string>> =
@@ -1314,6 +1388,12 @@ export const REJECTION_CODES = [
   "UNKNOWN_HARDWARE_TIER",
   "UNKNOWN_HANDLE",
   "UNKNOWN_CABINET_DEPTH",
+  "MOVE_NO_NEIGHBOUR",
+  "MOVE_TOWARD_CORNER",
+  "MOVE_CORNER_IS_STRUCTURAL",
+  "MOVE_COLUMNS_NOT_ALIGNED",
+  "MOVE_HOOD_OVERLAPS",
+  "MOVE_KEY_COLLISION",
 ] as const satisfies readonly RejectionCode[];
 
 // The `satisfies` above rejects invented codes; this reverse check rejects a new union member that

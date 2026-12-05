@@ -64,7 +64,7 @@ These are removed from the plan, not deferred with a placeholder implementation:
 
 | Retired | Where it was specified | Why it is retired |
 | --- | --- | --- |
-| Reorder / drag-to-reorder | `CONFIGURATION_MODEL.md` §"Commands and queries" (`reorderCabinet`), Placement invariant 7; `ARCHITECTURE_PROPOSAL.md` §4.3 ("Dragging is an input method"); `PRODUCT_REQUIREMENTS.md` step 2; `MAIN_REQUIREMENTS.md` §4.3 | Built in the prototype and **explicitly removed** (`DEVELOPMENT-SPEC.md` §13.1). Reorder is only well-defined when both cabinets share a width; otherwise it breaks vertical alignment. Removing it makes column identity permanently stable, which is what keeps the void model honest. Select-then-replace expresses the same intent. |
+| Reorder / drag-to-reorder | `CONFIGURATION_MODEL.md` §"Commands and queries" (`reorderCabinet`), Placement invariant 7; `ARCHITECTURE_PROPOSAL.md` §4.3 ("Dragging is an input method"); `PRODUCT_REQUIREMENTS.md` step 2; `MAIN_REQUIREMENTS.md` §4.3 | Built in the prototype and **explicitly removed** (`DEVELOPMENT-SPEC.md` §13.1). Reorder is only well-defined when both cabinets share a width; otherwise it breaks vertical alignment. Removing it makes column identity permanently stable, which is what keeps the void model honest. Select-then-replace expresses the same intent. **SUPERSEDED 2026-12-04 for the explicit swap only, by [ADR 0191](0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)** (owner ruling): a one-step move swaps the selected body's whole column with its neighbour, at any width, without breaking alignment. Drag-to-reorder, packing and run anchors stay retired. |
 | `runAnchor: flow \| start \| end` and anchor partitions | `CONFIGURATION_MODEL.md` §"Placement", §"Deterministic packing and free space", invariants 4/6/9 | The new model does not pack a run at all. A placement owns a fixed position (`alongMm`) from load or from the void it was inserted into; nothing slides. Anchors exist to disambiguate packing order, and there is no packing order. |
 | `moveCabinetToRunMargin` (column margin move) | `CONFIGURATION_MODEL.md` §"Commands and queries"; `ARCHITECTURE_PROPOSAL.md` §4.3 | Depends on anchors and on horizontal movement, both retired. |
 | Junction groups (`junctionGroupId`) and the AABB exemption | `CONFIGURATION_MODEL.md` §"Junction group", §"Cross-wall room-space occupancy", invariants 11/9 | Corner units in the new reference are two ordinary abutting placements that are simply flagged structural: no replace, no delete, never a width donor (`DEVELOPMENT-SPEC.md` §7, §13.1; `SPEC.md` "Corner base + lazy susan"). No linking identifier, no exemption machinery, and no coordinated two-leg command is needed to express that. |
@@ -269,6 +269,16 @@ after desktop. See `docs/milestones/README.md`.
 2. **Keep reorder and layer the void model on top of it.** Rejected on the reference's own evidence
    (§3.2, §13.1): the void and column model is only sound because nothing moves horizontally.
    Reintroducing reorder reintroduces the class of bug the model was built to remove.
+   **Dated note, 2026-12-04:** superseded for the explicit whole-column swap by
+   [ADR 0191](0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md).
+   The premise *"nothing moves horizontally"* had already lapsed with ADR 0031 and ADR 0046 (DEVELOPMENT-SPEC §3.2).
+   The swap moves whole columns as frozen extents, which keeps the column model sound. Nothing above is struck.
+   **Dated note, 2026-12-05 (M15 close-out, checked against the code at `fb92485b`):** the note above still matches what shipped.
+   Two qualifications. First, the move is not unconditional: it is refused, design unchanged, where a third column stands across the
+   pair, where a hood's frame would meet a neighbour, a gap or the wall's end, where a column's members would file under two
+   keys, toward or from a corner, and where no neighbour exists (DEVELOPMENT-SPEC §13.1, dated note of the same day).
+   Second, the same retired row in the table at line 67 reads *"at any width, without breaking alignment"*; read it with the
+   first qualification. Drag-to-reorder, packing and run anchors stay retired.
 3. **Rewrite `CONFIGURATION_MODEL.md` from scratch.** Rejected: its pricing boundary, versioning,
    persistence, and contact-separation contracts are sound, are implemented, and are orthogonal to
    the placement model. A surgical supersession keeps the paper trail and does not discard verified

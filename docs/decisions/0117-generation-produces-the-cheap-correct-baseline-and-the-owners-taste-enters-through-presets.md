@@ -322,3 +322,11 @@ taste rule added from a screenshot (decision 4). Once 0167 is Accepted:
 - **Decision 3 stands:** the owner's own Q-8 answer sends placement rules that the generator lacks (the hob 2–3 cabinets
   from the corner) to his presets, not to the generator, with a follow-up trigger recorded in 0167.
 Nothing above is struck; this is a forward pointer while 0167 is Proposed.
+
+## Dated note — 2026-12-04: decision 1 is narrowed again for generated run ends (ADR 0167 Amendment C)
+
+A further owner ruling under decision 7, as the 2026-10-17 note records for ADR 0167: *"so I am for changing algo to
+fill the gap automatically, but also keep this extend feature developed here"* (relayed). A generated run-end remainder
+under the fill floor is absorbed by the nearest widenable cabinet on that run ([ADR 0167](0167-generation-fills-every-free-wall-run-end-that-the-narrowest-catalogue-cabinet-fits-at-every-level-its-column-carries-and-a-narrower-end-stays-bare.md) Amendment C; M15 W2b and W2c).
+That cabinet's width becomes a planned value the generator chooses. Nothing above is struck.
+

@@ -31,7 +31,18 @@ export interface RebuildInput {
 export interface SetWidthInput extends RebuildInput {
   readonly target: CommandTarget;
   readonly widthMm: number;
+  /** Editor-only (ADR 0191 decision 6): only the empty column on this domain side may fund a growth.
+   *  Absent, the scan is `right` then `left`, as before. It restricts which existing empty column is
+   *  spent and nothing else: a growth refused on that side is refused, never funded from the other. A
+   *  shrink's vacated-strip fallback (ADR 0035 decision 7) ignores it. */
+  readonly fundFrom?: Side;
 }
+
+/** What `resolveColumnPlan` reads: the column the selected body stands in, found without a width. */
+export type ColumnPlanInput = Pick<
+  SetWidthInput,
+  "design" | "catalog" | "columns"
+>;
 
 export type SetWidthResult = CommandResult<BodyResizedEffect>;
 

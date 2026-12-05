@@ -607,6 +607,30 @@ export function resolveRejection(
       return translate("rejection.UNKNOWN_HANDLE");
     case "UNKNOWN_CABINET_DEPTH":
       return translate("rejection.UNKNOWN_CABINET_DEPTH");
+    case "MOVE_NO_NEIGHBOUR":
+      return translate("rejection.MOVE_NO_NEIGHBOUR", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_TOWARD_CORNER":
+      return translate("rejection.MOVE_TOWARD_CORNER", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_CORNER_IS_STRUCTURAL":
+      return translate("rejection.MOVE_CORNER_IS_STRUCTURAL", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_COLUMNS_NOT_ALIGNED":
+      return translate("rejection.MOVE_COLUMNS_NOT_ALIGNED", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_HOOD_OVERLAPS":
+      return translate("rejection.MOVE_HOOD_OVERLAPS", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
+    case "MOVE_KEY_COLLISION":
+      return translate("rejection.MOVE_KEY_COLLISION", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
     default:
       return assertNever(detail);
   }
@@ -2570,6 +2594,7 @@ export function resolveContent(translate: ContentTranslator) {
       close: translate("panel.close"),
       done: translate("panel.done"),
       remove: translate("panel.remove"),
+      sectionNavLabel: translate("panel.sectionNavLabel"),
       headerMeta: (
         wall: string,
         bandLabel: string,
@@ -2657,6 +2682,30 @@ export function resolveContent(translate: ContentTranslator) {
       // because `widthStepNote` takes no runtime argument; `panel-model.ts` picks by `cornerDirectionOf(design.room)`.
       widthStepNoteRight: translate("panel.widthStepNoteRight"),
       widthChoiceNote: translate("panel.widthChoiceNote"),
+      position: {
+        title: translate("panel.position.title"),
+        moveLeft: translate("panel.position.moveLeft"),
+        moveRight: translate("panel.position.moveRight"),
+        blockedName: (label: string, reason: string) =>
+          translate("panel.position.blockedName", { label, reason }),
+        extendWord: translate("panel.position.extendWord"),
+        extendAmount: (amountMm: number) =>
+          translate("panel.position.extendAmount", { amountMm }),
+        extendOfGap: (amountMm: number, gapMm: number) =>
+          translate("panel.position.extendOfGap", { amountMm, gapMm }),
+        extendName: (amountMm: number, widthMm: number) =>
+          translate("panel.position.extendName", { amountMm, widthMm }),
+        confirmMovedLeft: translate("panel.position.confirmMovedLeft"),
+        confirmMovedRight: translate("panel.position.confirmMovedRight"),
+        confirmMovedLeftBesideCorner: translate(
+          "panel.position.confirmMovedLeftBesideCorner",
+        ),
+        confirmMovedRightBesideCorner: translate(
+          "panel.position.confirmMovedRightBesideCorner",
+        ),
+        confirmExtended: (widthMm: number) =>
+          translate("panel.position.confirmExtended", { widthMm }),
+      },
       structuralTitle: translate("panel.structuralTitle"),
       structuralReasons: {
         corner: translate("panel.structuralReasons.corner"),

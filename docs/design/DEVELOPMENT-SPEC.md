@@ -387,6 +387,8 @@ Keep the commands, drop the transport.
 | `{t:'remove'}` | §5.1 |
 | `{t:'insert', value:buildId}` | §5.2 / §5.3 |
 | `{t:'width', value:mm}` | §5.4 |
+| `{t:'move', side}` | **Added 2026-12-05 (M15, [ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)).** Swap the selected body's whole column with the neighbouring column on `side`. `side` is a **domain** side, `'lower'` or `'higher'` along the wall, never a screen side (the panel row maps a screen side onto it through `crossesOnScreen`, once). Translation only, nothing rebuilt; corners never move; a refusal carries the engine's code |
+| `{t:'extend', side}` | **Added 2026-12-05 (M15, ADR 0191 d5, d6).** Grow the selected body's column into the empty column abutting on `side`, to the widest width `setWidth` accepts (`setWidth` with an editor-only `fundFrom: side`). Offered if and only if the command accepts it. In the store these two messages are `moveSelected(side)` and `extendSelected(side)` |
 | `{t:'finish', value}` / `{t:'handle', value}` | §5.5 |
 | `{t:'view', value:'overview'\|'wallA'\|'wallB'}` | camera preset |
 | `{t:'hint', value:bool}` | gesture hint overlay |
@@ -426,6 +428,15 @@ Sections render only when their flag is true, in this order:
 1. **Header** — label + `Perete X · band · W × H mm`, close button.
 2. **Rejection banner** — `rejected`, at the **top of the body**, above every section.
    **WHY:** authored inside the width section it was invisible on exactly the fixed-width bodies that refuse most.
+
+**2a. Poziție** — *added 2026-12-05 (M15, [ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)); numbered 2a so no later number moves.* Sits **above** *Înlocuiește*, on both shells. It is a function of the selection and `positionActionsFor` only, with no viewport input.
+
+- *‹ Mută la stânga*, *Mută la dreapta ›*, and an *Extinde · +N mm* between them where an empty column abuts (*+N din G* when the gap G exceeds N). The screen side of each move button is mapped to a domain side through `crossesOnScreen`, the only mapping.
+- A refused move renders **disabled** (`aria-disabled`, never the `disabled` attribute, which would drop it from the tab order), with the engine's sentence in its accessible name. *Extinde* with no offer is **absent**, not disabled. A selected hood is offered no *Extinde* (M15 AC-E4).
+- ←/→ move the cabinet only while focus is inside this row, never in a text field, the RAL picker, a menu or a dialog.
+- After an action the existing `role="status"` notice confirms it (*Mutat la stânga.*, *Extins la 800 mm.*). There is no *Anulează*; undo stays removed (§13.1).
+- The desktop canvas handles read the same verdicts. Where the browser cannot write (read-only, share view) the controls here are disabled with the editability reason and the canvas handles are absent. A paused save is not a gate, as it is not for the width stepper (M15 AC-U7).
+
 3. **Înlocuiește / Pune un corp aici** — `canReplace`.
    - occupied → the band's swap set, current row badged **ACTUAL**
    - void → catalogue filtered by fit: `group === slotBand`, plus `group === 'column'` when `spanH` allows; `hFlex` needs `openH ≥ 400`
@@ -471,6 +482,8 @@ nothing selected ──tap void──→ void selected
 Mobile: the panel is a bottom sheet (~560 px of an 844 px screen), scrolling, footer pinned. Rows are 76–86 px. Chips scroll horizontally. **Both** embedded scenes are interactive and edits are routed back to whichever scene reported the selection.
 **WHY:** with a single hard-coded target, taps in the first scene selected in a scene no panel was listening to — it looked unimplemented.
 
+**Dated note, 2026-12-05 (M15 W5, frames M1 and M3 of `mockups/Configurare actiuni dulap.dc.html`).** The "~560 px" sheet above is no longer what a pick opens. On a pick of a body the phone sheet now opens **collapsed**: content-sized, capped at 78 dvh, with the scene visible above it. It shows *Poziție* and the section buttons (*Secțiuni*), and *Elimină* and *Gata* stay pinned below. A section button opens the sheet to a fixed 78 dvh at that section only, with the button marked. The *Poziție* row and the buttons keep their places when the section changes, and pressing the marked button does nothing; the way back to collapsed is the next pick. A void opens expanded at its single section. **Below 640 px of height** (320×568, or a phone held sideways) the row and the buttons are not sticky and scroll with the open section, and the footer stays pinned. **Below 900 px of width** a refused move's visible reason is clamped to one line; the full sentence stays in the button's accessible name, and the desktop rail shows it whole. No swipe gesture was added. The original text is kept above.
+
 ### The signature flow (must work end to end)
 
 1. Select the fridge → **Șterge** → 700 × 1850 opening.
@@ -502,6 +515,7 @@ Practical rules:
 - Touch sizing is a token, not a fork: rows 76–86 px and chips ≥ 44 px on mobile, 52–70 px on desktop — same components, different spacing scale.
 - Mobile-only affordances that are still shared logic: horizontally scrolling chip rows, and the sheet's pinned footer carrying price + Șterge + Gata.
 - If a rule ever needs to differ between viewports, that is a signal the rule is wrong. In the whole prototype there was **no** such case.
+- **Dated note, 2026-12-05 (M15 W5).** The "~70–83 vh" sheet in the layout table is now two states of one shell, switched by CSS and a hook, not by a second component: collapsed on a pick, and 78 dvh once a section button is pressed (see the note under §10). The section buttons exist only below 900 px; the desktop rail hides them and renders every section, so the rules and the components are the same on both shells. Touch targets stay the one token (`--touch-target`), and every *Poziție* control meets it. The refused move's reason is clamped to one line below 900 px as chrome, not as a rule. Known departures from the frames are recorded in `docs/BACKLOG.md` (324 to 330).
 - **Route edits to the scene that reported the selection**, not to a hard-coded canvas id. The prototype embeds two scenes on mobile; a fixed target made taps in the first one appear dead. In production this is one canvas, so the rule reduces to: the selection owns the target.
 
 ---
@@ -509,6 +523,10 @@ Practical rules:
 ## 11. Edge cases (regression suite)
 
 Every row is a bug that shipped and was fixed. Treat as acceptance tests.
+
+**Rows 28 onward (added 2026-12-05, M15)** are drawn from the acceptance criteria in §9 of
+[`milestones/M15-cabinet-move-and-extend.md`](../milestones/M15-cabinet-move-and-extend.md), not from a bug
+that shipped; row 36 is the one that names a defect found by measurement (ADR 0192). Each row names its criterion.
 
 Rows marked **SUPERSEDED** state behaviour a later product decision replaced. The original
 text is kept so the history reads, but the ADR named beside it is what the code must do.
@@ -542,6 +560,22 @@ text is kept so the history reads, but the ADR named beside it is what the code 
 | 25 | Clear two adjacent 600 mm columns mid-run, top to bottom (added 2026-10-17, [ADR 0166](../decisions/0166-adjacent-empty-spaces-merge-whatever-their-total-and-800-mm-caps-the-cabinet-not-the-space.md)) | one 1200 mm space at each level; the neighbours do not move |
 | 26 | Insert a `'fit'` body into a space wider than its maximum (added 2026-10-17, ADR 0166) | built at its maximum, flush left; the remainder is one space on its right |
 | 27 | Clear only the bases of two adjacent columns (added 2026-10-17, ADR 0166) | two base voids; per-level merging is ADR 0122 decision 4's model change |
+| 28 | Move a body one place (added 2026-12-05, M15 §9 AC-M1, M2, M4, [ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)) | the whole column swaps with its neighbour by translation: only `alongMm` of the two columns' members changes, every price line is equal, nothing is rebuilt or re-centred, also on walls B and C at depth 700 |
+| 29 | Move beside a corner, or move a corner (AC-M5, M6) | refused, with the reason in the button's name: *Dulapul de colț nu se mută*; never a move across a corner, and none past a wall's end |
+| 30 | Move a body whose neighbour is a gap, including a merged one over 800 mm (AC-M10, ADR 0166) | accepted; the gap's extent moves with its frozen facts and stays selectable as a void of the same width |
+| 31 | Move where a third column stands across the pair: backlog 4's 800 mm base under two 400 mm uppers, a wall-row strip over the pair (AC-M7) | refused (`MOVE_COLUMNS_NOT_ALIGNED`), design unchanged; no opening is ever derived over a body (AC-M8) |
+| 32 | Move a hood's column (AC-M15) | the hood travels with its column. Refused if its result would put the hood's frame into a neighbour's frame it was not already overlapping, over an empty column it was not already over, or past the wall's end; an overlap that already existed neither refuses nor is cured |
+| 33 | Move a body, then move it back, after a merge (AC-M9) | where no merge fired the move back restores the design; where one fired it is **not** an inverse, and that is pinned, not fixed. There is no *Anulează* |
+| 34 | *Extinde* into the gap beside the body (AC-E1 to E3) | offered if and only if `setWidth(…, fundFrom: side)` accepts it, and applied by that call. Gap 300 at 600 gives 800 and leaves 100; gap 130 at 600 gives 700; a gap under the first accepted step, or a body at its ceiling, gives no offer; with no gap the button is absent, not disabled |
+| 35 | *Extinde* on a dishwasher niche, bottle cargo, oven tower, fridge housing, free fridge, corner piece or selected hood (Q9, AC-E1, E4) | no offer. A sink base and a pantry column are offered one when a gap abuts |
+| 36 | Grow a base into a wall-row-only empty column that stands over another base (large U, wall A; [ADR 0192](../decisions/0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md), AC-C1) | refused; no accepted growth leaves two frames overlapping that did not before. A growth into a column that collides with nothing (ADR 0122's cleared sink column) stays accepted |
+| 37 | *Mută la stânga* and *Mută la dreapta* on walls A and B of a left-hand and a right-hand L, and wall C of a U (AC-U3) | the body's projected screen x decreases for *stânga* and increases for *dreapta*, measured in the browser; the one mapping is `crossesOnScreen` |
+| 38 | ←/→ with focus in a text field, the RAL picker, the locale menu, a dialog or the width stepper (AC-U5) | the cabinet does not move. Only focus inside the *Poziție* row moves it |
+| 39 | After a move or an extend (AC-U4, U8, S6) | the same placement stays selected and the panel stays open; the status line confirms it; the camera does not re-frame |
+| 40 | Hover or focus a handle, or tap an action (AC-S2 to S5) | desktop shows the dotted predicted frames and the new width's label; outlines are never raycast hits, so a click on the base slot or a neighbour still selects what rows 2 and 22 require; a pointer down on a handle starts no orbit; after an applied action both shells show the new outline briefly |
+| 41 | Select a body on the phone (AC-U9, U10, W5 rulings) | the sheet opens collapsed with the scene visible; a section button opens that section only, marked, with the row and the buttons in the same places; *Elimină* and *Gata* stay pinned; a swipe on the sheet never reaches the camera and never moves a cabinet |
+| 42 | Paused, locked or read-only editing (AC-U7) | the *Poziție* controls are disabled with the editability reason where the browser cannot write, and the canvas handles are absent there; a paused save alone is not a gate |
+| 43 | Generate a room whose run end is left under the fill floor (AC-G1 to G5, [ADR 0167](../decisions/0167-generation-fills-every-free-wall-run-end-that-the-narrowest-catalogue-cabinet-fits-at-every-level-its-column-carries-and-a-narrower-end-stays-bare.md) Amendment C) | the nearest extendable body on that run widens by exactly the remainder in whole millimetres and the bodies outboard of it move out by the same amount; the run ends flush; rooms with no such end are byte-identical to the baseline |
 
 ---
 
@@ -602,7 +636,7 @@ Conclusions reached in the design session. The rejected ones matter most: each w
 | **Filtered list, never pagination**, for choosing a cabinet | The slot knows its width and band, so 20 catalogue items reduce to ~6 valid ones — there is nothing left to paginate. Pagination hid the right answer 75% of the time and, on mobile, its 44 px pager ate 82 px of sheet height. Three layouts were mocked (paginated grid / filtered list / full catalogue with sticky band tabs); the paginated one was deleted at the user's request. |
 | **Row list, not a grid, on mobile** | At 390 px a row gives the name full width and makes the whole 86 px strip the tap target; a 2-up grid gives 165 px cards and truncated names. |
 | **Replace is same-band; delete makes space; insert offers what fits** | Cross-band replacement needs compatibility maths that never terminates cleanly. These three verbs cover every rearrangement, each single-purpose. |
-| **Reorder (Mută la stânga/dreapta) removed** | Only well-defined when both cabinets share a width; otherwise it breaks vertical alignment or drags in the whole neighbour-slack calculation. Select-then-replace expresses the same intent in two explicit taps. Bonus: nothing can move horizontally any more, so column identity is permanently stable — which is what keeps the void model honest. **The rule stands; its stated bonus does not — superseded by ADR 0031 and [ADR 0046](../decisions/0046-adjacent-empty-columns-merge-under-a-cap-and-an-insert-splits-its-column.md) (2026-09-01).** A resize moves columns horizontally, a merge joins them and an insert splits one. Identity is stable *within* a command, which is what the void model needs; permanence was never it. |
+| **Reorder (Mută la stânga/dreapta) removed** | Only well-defined when both cabinets share a width; otherwise it breaks vertical alignment or drags in the whole neighbour-slack calculation. Select-then-replace expresses the same intent in two explicit taps. Bonus: nothing can move horizontally any more, so column identity is permanently stable — which is what keeps the void model honest. **The rule stands; its stated bonus does not — superseded by ADR 0031 and [ADR 0046](../decisions/0046-adjacent-empty-columns-merge-under-a-cap-and-an-insert-splits-its-column.md) (2026-09-01).** A resize moves columns horizontally, a merge joins them and an insert splits one. Identity is stable *within* a command, which is what the void model needs; permanence was never it. **SUPERSEDED 2026-12-04 by [ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)** (owner ruling): *Mută la stânga/dreapta* returns as an explicit one-step move. It swaps the selected body's **whole column** (base, middle and top rows) with the neighbouring column on the side pressed. It works at any width and keeps vertical alignment, because the column is the unit that moves. Bodies are translated, never rebuilt. Corners never move. Drag-to-reorder stays removed. The text above is kept as the record of why it was first removed. **Dated note, 2026-12-05 (M15 close-out, checked against the code at `fb92485b`):** the supersession shipped as written, with these qualifications. "Works at any width" holds for every ordinary neighbour (an occupied column, or a gap of any width); the command still **refuses**, with the design unchanged, when a third column stands across the pair (`MOVE_COLUMNS_NOT_ALIGNED`), when a hood's frame would meet a neighbour's, an empty column or the wall's end (`MOVE_HOOD_OVERLAPS`), or when a column's members would file under two keys (`MOVE_KEY_COLLISION`); a move is also refused toward or from a corner and where no neighbour exists. The frames' *Anulează* was **not** built: *Undo removed* below stands, and a move back is not an inverse after a merge (M15 §9 AC-M9). The frames' wall cabinets staying put while the base moves was not built either; the whole column moves (owner ruling Q2). |
 | **Work column by column** (base → middle → top, then the next column) | Preserves vertical alignment by construction rather than by checks. |
 | **Undo removed** | See §5.1 — irreconcilable with merging spans. |
 | **Corners are structural** | No replace, no delete, never a width donor. A sink-in-corner request is a custom product, not a loosened rule. |

@@ -4,7 +4,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-import { readSelection } from "./panel";
+import { openSheetSection, readSelection } from "./panel";
 import type { SeededDesign } from "./seeded-design";
 
 const ro = JSON.parse(
@@ -96,6 +96,7 @@ export async function followTheKitchenHandleAgain(
 
   await how.pickTheCabinet();
   expect((await readSelection(page)).selectionId).toBe(CABINET_ID);
+  await openSheetSection(page, "handle");
   await expectFollowing(page);
 
   await how.press(page.getByTestId("handle-push"));
@@ -112,6 +113,7 @@ export async function followTheKitchenHandleAgain(
   expect(ownPushBill).not.toEqual(untouchedBill);
 
   await how.pickTheCabinet();
+  await openSheetSection(page, "handle");
   await how.press(followRow(page));
   await expectFollowing(page);
   await expect

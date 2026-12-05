@@ -24,7 +24,17 @@ import {
   deriveRecordedColumns,
   projectFrozenMap,
 } from "../../src/void-engine.js";
+import { withoutTheRunEndAbsorb } from "../support/before-adr-0167-free-end-fill.js";
 import { createFakeProbeFactory } from "../support/fake-probe.js";
+
+// ADR 0167 Amendment C: a 100 mm end that a body absorbs into its planned width never reaches the free-end resize,
+// so the room that witnesses the resize's site is generated before the absorb, through the switch.
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
+});
 
 const cutsLimit = vi.hoisted(() => ({
   widthMm: Number.POSITIVE_INFINITY,
@@ -49,6 +59,8 @@ const ROOMS: readonly {
   readonly name: string;
   readonly room: DesignRoom;
   readonly reaches: (composed: Composed) => boolean;
+  /** The site is reached only where the absorb does not take the room's bare end. */
+  readonly isBeforeTheAbsorb?: true;
 }[] = [
   {
     name: "the owner's L, whose wall B has no opening for its first body when the planned tiles merge",
@@ -61,6 +73,7 @@ const ROOMS: readonly {
     room: { shape: "L", widthMm: 1600, depthMm: 1700, heightMm: 2600 },
     reaches: ({ result }) =>
       result.log.commands.some((command) => command.type === "set_width"),
+    isBeforeTheAbsorb: true,
   },
   {
     name: "a straight room",
@@ -90,9 +103,10 @@ interface Composed {
 describe("composition's width limit, whatever the editor's", () => {
   it.each(ROOMS)(
     "composes $name byte-identically, design and log, with the editor uncapped",
-    ({ room, reaches }) => {
-      const todays = composedWithTheCutsAt(TODAYS_CUT_MM, room);
-      const uncapped = composedWithTheCutsAt(NO_CUT_MM, room);
+    (witness) => {
+      const { reaches } = witness;
+      const todays = composedWithTheCutsAt(TODAYS_CUT_MM, witness);
+      const uncapped = composedWithTheCutsAt(NO_CUT_MM, witness);
 
       expect(reaches(todays)).toBe(true);
       expect(uncapped.result).toStrictEqual(todays.result);
@@ -101,8 +115,8 @@ describe("composition's width limit, whatever the editor's", () => {
 
   it.each(ROOMS)(
     "replays $name to the design it composed, with the editor uncapped",
-    ({ room }) => {
-      const { result } = composedWithTheCutsAt(NO_CUT_MM, room);
+    (witness) => {
+      const { result } = composedWithTheCutsAt(NO_CUT_MM, witness);
 
       const replayed = replayGenerationLog({
         log: result.log,
@@ -115,8 +129,8 @@ describe("composition's width limit, whatever the editor's", () => {
 
   it.each(ROOMS)(
     "delivers $name in the uncapped editor's canonical form: its own load gives back the stored map",
-    ({ room }) => {
-      const { result } = composedWithTheCutsAt(NO_CUT_MM, room);
+    (witness) => {
+      const { result } = composedWithTheCutsAt(NO_CUT_MM, witness);
 
       expect(storedMapAsTheEditorLoadsIt(result.design)).toStrictEqual(
         storedMapOf(result.design),
@@ -182,9 +196,18 @@ describe("the finishing step, given two member-less planned tiles side by side (
   });
 });
 
-function composedWithTheCutsAt(cutMm: number, room: DesignRoom): Composed {
+function composedWithTheCutsAt(
+  cutMm: number,
+  witness: (typeof ROOMS)[number],
+): Composed {
   cutsLimit.widthMm = cutMm;
-  return { result: composedOrThrow(room, createFakeProbeFactory()) };
+  const compose = () => composedOrThrow(witness.room, createFakeProbeFactory());
+  return {
+    result:
+      witness.isBeforeTheAbsorb === true
+        ? withoutTheRunEndAbsorb(compose)
+        : compose(),
+  };
 }
 
 function composedRefusing(

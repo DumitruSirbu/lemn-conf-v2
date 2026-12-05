@@ -52,6 +52,7 @@ import {
   WITNESS_COLUMN_KEY,
 } from "../support/dependent-replan-witness.js";
 import { LEGACY_ENUM_FINISHES } from "../../src/materials.js";
+import { moveRefusalWitnesses } from "../support/move-refusal-witnesses.js";
 
 const FRIDGE_COLUMN = "B|2.45";
 /** What a caller's book offers, opaque to the domain (ADR 0062 seam 1); both whole-kitchen refusals are reached
@@ -523,6 +524,14 @@ function buildCases(): SweepCase[] {
           occurredAt: OCCURRED_AT,
         }),
     },
+    // The six refusals of ADR 0191's move, each from a world built to reach that code and no other.
+    ...Object.entries(moveRefusalWitnesses()).map(
+      ([code, { design, run }]): SweepCase => ({
+        code: code as RejectionCode,
+        design,
+        run,
+      }),
+    ),
   ];
 }
 
@@ -577,6 +586,12 @@ const ALL_REJECTION_CODES: Readonly<Record<RejectionCode, true>> = {
   UNKNOWN_HARDWARE_TIER: true,
   UNKNOWN_HANDLE: true,
   UNKNOWN_CABINET_DEPTH: true,
+  MOVE_NO_NEIGHBOUR: true,
+  MOVE_TOWARD_CORNER: true,
+  MOVE_CORNER_IS_STRUCTURAL: true,
+  MOVE_COLUMNS_NOT_ALIGNED: true,
+  MOVE_HOOD_OVERLAPS: true,
+  MOVE_KEY_COLLISION: true,
 };
 
 describe("every refusal a command can produce", () => {

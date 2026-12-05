@@ -1,6 +1,6 @@
-// The two facts a rebuilt column is checked against before the resize is accepted: no opening may
-// have appeared where a body physically stands, and every body the move touched must land under a
-// column key the updated map actually holds.
+// The facts a rebuilt column is checked against before the resize is accepted: no opening may
+// have appeared where a body physically stands, every body the move touched must land under a
+// column key the updated map actually holds, and a growth may not put one body into another (ADR 0192).
 import type { BodyLabel } from "../catalog.js";
 import type { DesignPlacement } from "../design.js";
 import {
@@ -10,11 +10,10 @@ import {
   type VoidRecord,
 } from "../void-engine.js";
 import { alongWallM } from "./along-wall.js";
+import { framesOverlap, centredSpansOverlap } from "./frame-overlap.js";
 import type { RejectionDetail } from "./rejection.js";
 
-/** Float noise from the millimetre↔metre round trip, for the one comparison that must distinguish
- *  "these two runs touch" from "this opening lies over that body". Touching is not overlapping. */
-const OVERLAP_EPSILON_M = 1e-6;
+export { centredSpansOverlap, OVERLAP_EPSILON_M } from "./frame-overlap.js";
 
 export type OverlapSet = ReadonlySet<string>;
 
@@ -41,6 +40,35 @@ export function opensAnOpeningOverABody(
 ): boolean {
   const after = bodiesUnderOpenings(records, columns, exemptIds);
   return [...after].some((placementId) => !before.has(placementId));
+}
+
+/** ADR 0192 decision 1: whether `after` holds a pair of same-wall frames overlapping along the wall and in height
+ *  that did not overlap in `before`. A difference, like `opensAnOpeningOverABody`: a pair that already overlapped
+ *  never refuses (decision 5), so a start that is not clean does not block every growth on its wall. Pairs are
+ *  matched by placement id; a placement `before` does not hold counts as a pair that did not overlap. */
+export function createsAFrameOverlap(
+  before: readonly PlacementRecord[],
+  after: readonly PlacementRecord[],
+): boolean {
+  const recordBefore = new Map(before.map((record) => [record.id, record]));
+  return after.some((left, index) =>
+    after.slice(index + 1).some((right) => {
+      if (left.wall !== right.wall || !framesOverlap(left, right)) return false;
+      return !overlappedBefore(
+        recordBefore.get(left.id),
+        recordBefore.get(right.id),
+      );
+    }),
+  );
+}
+
+function overlappedBefore(
+  left: PlacementRecord | undefined,
+  right: PlacementRecord | undefined,
+): boolean {
+  return (
+    left !== undefined && right !== undefined && framesOverlap(left, right)
+  );
 }
 
 /** Which bodies currently have an opening derived on top of them, by placement id and not by opening,
@@ -77,27 +105,19 @@ function standsInOpening(
   const recordAlongM = alongWallM(record.wall, record.frame);
   const openingAlongM = alongWallM(opening.wall, opening);
   return (
-    overlaps(recordAlongM, record.frame.w, openingAlongM, opening.w) &&
-    overlaps(
+    centredSpansOverlap(
+      recordAlongM,
+      record.frame.w,
+      openingAlongM,
+      opening.w,
+    ) &&
+    centredSpansOverlap(
       record.frame.y0 + record.frame.h / 2,
       record.frame.h,
       opening.y0 + opening.h / 2,
       opening.h,
     )
   );
-}
-
-/** Two centred spans overlap when the gap between their edges is positive by more than float noise. */
-function overlaps(
-  leftCentre: number,
-  leftSize: number,
-  rightCentre: number,
-  rightSize: number,
-): boolean {
-  const gap =
-    Math.min(leftCentre + leftSize / 2, rightCentre + rightSize / 2) -
-    Math.max(leftCentre - leftSize / 2, rightCentre - rightSize / 2);
-  return gap > OVERLAP_EPSILON_M;
 }
 
 /** ADR 0011 Gap D for the one command that moves a body between columns: every body this operation

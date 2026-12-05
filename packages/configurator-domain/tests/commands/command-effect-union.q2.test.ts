@@ -18,6 +18,7 @@ function namesAPlacement(effect: CommandEffect): boolean {
     case "placement_removed":
     case "body_inserted":
     case "body_resized":
+    case "columns_moved":
     case "finish_set":
     case "finish_cleared":
     case "handle_set":

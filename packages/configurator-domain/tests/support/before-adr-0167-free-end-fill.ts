@@ -1,40 +1,43 @@
-// What ADR 0167 changed in a generated plan, put back: every free wall-run end that the narrowest cabinet of its
-// column fits is filled with one base cabinet of exactly that width, and the full-height bodies that ended the
-// run move out by it (`free-end-fill.ts`). The recordings that model an EARLIER generator (the 933-room digest
-// chain of U3a AC4, the 7D recordings, the C5 oracles) describe a state in which that pass did not exist, so each
-// of them asks the generator with the pass returning its plan untouched, which is the plan the composer made.
-// The pass runs last in `generateKitchen`'s planning, so taking it out leaves exactly what it was handed.
-//
-// **That is the generator before the pass for the L and the straight kitchen, and not for the U.** The U's own
-// back-wall fill (ADR 0110 N11.9) left the composer when the pass took it over (D7), so a U generated with the pass
-// off has no wall-A fill at all, and no recording of a HEAD U kitchen is reproduced by it.
-
-// **How it is wired**, as `before-c5-fridge-end-leftover.ts` wires the C5 leaf: a test file installs the mock
-//
-//     vi.mock("../../src/generation/free-end-fill.js", async (importOriginal) => {
-//       const { withTheFreeEndFillSwitchable } = await import("../support/before-adr-0167-free-end-fill.js");
-//       return withTheFreeEndFillSwitchable(await importOriginal());
-//     });
-//
-// and either wraps one synchronous generation in `beforeAdr0167(generate)`, or starts a test that compares with a
-// recording of an earlier generator with `theGeneratorBeforeAdr0167()`. The file's other tests run on the shipped
-// generator, because the switch is on by default.
+// Switches for ADR 0167's two generator passes, the free-end fill and (Amendment C) the run-end absorb, so a test can
+// ask for the kitchen made without either or both. Install the `vi.mock`s of the pass you switch, as
+// `generate-kitchen.run-end-absorb.property.test.ts` does for both, then wrap one synchronous generation in
+// `beforeAdr0167`, `withoutTheRunEndAbsorb` or `withoutTheFreeEndFill`. Off is not the generator before ADR 0167 for
+// a U: its wall-A fill left the composer for the pass (D7).
 import { onTestFinished } from "vitest";
 
 import type * as FreeEndFill from "../../src/generation/free-end-fill.js";
+import type * as RunEndAbsorb from "../../src/generation/run-end-absorb.js";
 
-let isTheMockInstalled = false;
-let isThePassOff = false;
+type Pass = "fill" | "absorb";
+
+const BOTH_PASSES: readonly Pass[] = ["fill", "absorb"];
+const isMockInstalled: Record<Pass, boolean> = { fill: false, absorb: false };
+const isPassOff: Record<Pass, boolean> = { fill: false, absorb: false };
 
 /** The pass's module under the mock: the real pass while the switch is on, the identity while it is off. */
 export function withTheFreeEndFillSwitchable(
   real: typeof FreeEndFill,
 ): typeof FreeEndFill {
-  isTheMockInstalled = true;
+  isMockInstalled.fill = true;
   return {
     ...real,
     withTheFreeEndsFilled: (plan, rule) =>
-      isThePassOff ? plan : real.withTheFreeEndsFilled(plan, rule),
+      isPassOff.fill ? plan : real.withTheFreeEndsFilled(plan, rule),
+  };
+}
+
+/** The absorb's module under the mock: the real absorb while the switch is on, the plan untouched and nothing
+ *  logged while it is off. */
+export function withTheRunEndAbsorbSwitchable(
+  real: typeof RunEndAbsorb,
+): typeof RunEndAbsorb {
+  isMockInstalled.absorb = true;
+  return {
+    ...real,
+    withTheRunEndsAbsorbed: (plan, rule) =>
+      isPassOff.absorb
+        ? { plan, absorbs: [] }
+        : real.withTheRunEndsAbsorbed(plan, rule),
   };
 }
 
@@ -43,39 +46,56 @@ export function withTheFreeEndFillSwitchable(
  *  awaited with the pass back on and the answer would silently be the live one; it is refused. Throws where
  *  the mock is not installed, for the same reason. */
 export function beforeAdr0167<T>(generate: () => T): T {
-  refuseWhereTheMockIsNotInstalled();
-  const wasOff = isThePassOff;
-  isThePassOff = true;
-  try {
-    const answer = generate();
-    refuseAnAnswerStillInFlight(answer);
-    return answer;
-  } finally {
-    isThePassOff = wasOff;
-  }
+  return generatedWithOff(BOTH_PASSES, generate);
+}
+
+/** `generate`'s answer with the run-end absorb alone switched off: the generator as it stood before Amendment C,
+ *  the fill still on. Same rules as `beforeAdr0167`. */
+export function withoutTheRunEndAbsorb<T>(generate: () => T): T {
+  return generatedWithOff(["absorb"], generate);
+}
+
+/** `generate`'s answer with the free-end fill alone switched off, the run-end absorb still on. Same rules as
+ *  `beforeAdr0167`. */
+export function withoutTheFreeEndFill<T>(generate: () => T): T {
+  return generatedWithOff(["fill"], generate);
 }
 
 /** For one test that compares with a recording of an earlier generator: the pass is off for that test and back
  *  to what it was when the test ends, so the file's other tests run on the shipped generator. */
 export function theGeneratorBeforeAdr0167(): void {
-  refuseWhereTheMockIsNotInstalled();
-  const wasOff = isThePassOff;
-  isThePassOff = true;
+  refuseWhereAMockIsNotInstalled(BOTH_PASSES);
+  const wasOff = { ...isPassOff };
+  for (const pass of BOTH_PASSES) isPassOff[pass] = true;
   onTestFinished(() => {
-    isThePassOff = wasOff;
+    Object.assign(isPassOff, wasOff);
   });
+}
+
+function generatedWithOff<T>(passes: readonly Pass[], generate: () => T): T {
+  refuseWhereAMockIsNotInstalled(passes);
+  const wasOff = { ...isPassOff };
+  for (const pass of passes) isPassOff[pass] = true;
+  try {
+    const answer = generate();
+    refuseAnAnswerStillInFlight(answer);
+    return answer;
+  } finally {
+    Object.assign(isPassOff, wasOff);
+  }
 }
 
 function refuseAnAnswerStillInFlight(answer: unknown): void {
   if (typeof (answer as { then?: unknown } | null)?.then !== "function") return;
   throw new Error(
-    "beforeAdr0167 takes a synchronous generate: a promise would settle after the pass is switched back on",
+    "an earlier generator takes a synchronous generate: a promise would settle after the pass is switched back on",
   );
 }
 
-function refuseWhereTheMockIsNotInstalled(): void {
-  if (isTheMockInstalled) return;
+function refuseWhereAMockIsNotInstalled(passes: readonly Pass[]): void {
+  const missing = passes.filter((pass) => !isMockInstalled[pass]);
+  if (missing.length === 0) return;
   throw new Error(
-    "an earlier generator needs the free-end fill's mock: without it the plan would be the live one",
+    `an earlier generator needs the mock of the ${missing.join(" and the ")} pass (free-end-fill.js, run-end-absorb.js): without it the plan would be the live one`,
   );
 }

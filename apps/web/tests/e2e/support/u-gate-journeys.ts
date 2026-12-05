@@ -30,6 +30,7 @@ import {
 import { findMintedDesignIds } from "./minted-designs";
 import { waitForSettleAfter } from "./mirror-flow";
 import { expectContinueNotReady, expectContinueReady } from "./open-step-one";
+import { openSheetSection } from "./panel";
 import { issueShareLink, openSharedDesign } from "./seeded-design";
 import {
   cameraChipCount,
@@ -409,6 +410,7 @@ export function describeUGate(line: UGateLine): void {
       if (point === undefined) return;
       await tapVoid(page, freed, point);
 
+      await openSheetSection(page, "replace");
       const afterInsert = await editAndAwaitSave(page, designId, async () => {
         await press(page, offerRow(page, removed.body.buildId));
       });
@@ -440,6 +442,7 @@ export function describeUGate(line: UGateLine): void {
       const target = await findBaseBodyInView(page, before, "C");
       const widthBeforeMm = placementOf(before, target.id).body.widthMm;
       await tapBody(page, target);
+      await openSheetSection(page, "width");
 
       const after = await editAndAwaitSave(page, designId, async () => {
         await press(page, page.getByTestId("width-step-narrower"));
@@ -534,6 +537,7 @@ export function describeUGate(line: UGateLine): void {
       );
       await tapVoid(page, target.opening, target.point);
 
+      await openSheetSection(page, "replace");
       const after = await editAndAwaitSave(page, designId, async () => {
         await press(page, offerRow(page, WALL_CABINET_BUILD_ID));
       });

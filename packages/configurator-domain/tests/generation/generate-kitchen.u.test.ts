@@ -2,7 +2,7 @@
 // plan U3a made, with the free ends ADR 0167 fills (`filledPlanFor`, which this file holds to the log's plan), put into a U shell body by body through `insertBody`, with the log replayable on its
 // own. The property over the engine range is `generate-kitchen.u.property.test.ts`, and the whole
 // approved grid is `generate-kitchen.u.grid-*.test.ts`; this file holds the named rooms.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   replayGenerationLog,
@@ -10,6 +10,7 @@ import {
   type DesignRoom,
 } from "../../src/index.js";
 import { deriveDoorCount } from "../../src/door-count.js";
+import { withoutTheRunEndAbsorb } from "../support/before-adr-0167-free-end-fill.js";
 import { createFakeProbeFactory } from "../support/fake-probe.js";
 import {
   composeU,
@@ -19,6 +20,16 @@ import {
   uPlanOf,
 } from "../support/generated-u.js";
 import { filledPlanFor, uRoom } from "../support/u-plan-fixtures.js";
+
+// ADR 0167 Amendment C: the witnesses of a short remainder merged into its neighbour's column, and of the free-end
+// resize that steps the body back, stand on a 100 mm end that a body now absorbs into its planned width. Each keeps
+// its old assertion on the generator as it stood before the absorb, through the switch, and gains a live twin.
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
+});
 
 /** Every room the U3a witness file pins a plan for: N4′'s seven, N10.6's six, and N11's rows. Its
  *  3600 / 3500 / 2200 row at 2199 mm is left out: the approved heights start at 2200 (as they do for
@@ -70,7 +81,7 @@ function placementOf(result: ComposedKitchen, baseId: string): DesignPlacement {
 
 describe("generateKitchen composes the U3a witnesses (U3b AC3)", () => {
   it.each(WITNESS_ROOMS.map((room) => [JSON.stringify(room), room] as const))(
-    "%s: the plan is U3a's with ADR 0167's fills, and every body stands where it says",
+    "%s: the plan is U3a's with ADR 0167's absorbs and fills, and every body stands where it says",
     (_label, room) => {
       const result = generateU(room);
       const plan = filledPlanFor(room);
@@ -107,8 +118,10 @@ describe("wall A's remainder through generateKitchen (N11.8, N11.9)", () => {
     expect(deriveDoorCount(fill.body.widthMm)).toBe(1);
   });
 
-  it("3100 / 1000 / 1100, where the low-end gap used to merge and throw: the 100 mm stays bare at 2100-2200", () => {
-    const result = composeU(uRoom(3100, 1000, 1100));
+  it("3100 / 1000 / 1100, where the low-end gap used to merge and throw: before the absorb the 100 mm stays bare at 2100-2200", () => {
+    const result = withoutTheRunEndAbsorb(() =>
+      composeU(uRoom(3100, 1000, 1100)),
+    );
 
     expect(wallAOf(result)).toStrictEqual([
       "base-hob-oven@900-1500",
@@ -120,6 +133,17 @@ describe("wall A's remainder through generateKitchen (N11.8, N11.9)", () => {
         placement.id.startsWith("wall-a-remainder"),
       ),
     ).toBe(false);
+  });
+
+  it("3100 / 1000 / 1100: the sink at the free end takes the 100 mm, so the run ends flush at 2200 and nothing is bare", () => {
+    const result = composeU(uRoom(3100, 1000, 1100));
+
+    expect(wallAOf(result)).toStrictEqual([
+      "base-hob-oven@900-1500",
+      "base-sink@1500-2200",
+    ]);
+    expect(spanMismatchesOf(result)).toStrictEqual([]);
+    expect(result.log.plan.remainderMm.A).toBe(0);
   });
 
   it("2800 / 1600 / 1600 and 2900 / 1600 / 1600: a 400 mm base has one door and a 500 mm base has two, as the catalogue counts them (RQ26)", () => {
@@ -141,8 +165,12 @@ describe("wall A's remainder through generateKitchen (N11.8, N11.9)", () => {
 });
 
 describe("a side wall's free end (U3b S1 item 3)", () => {
-  function resizedPlacementsOn(room: DesignRoom, wall: "B" | "C") {
-    const result = composeU(room);
+  function resizedPlacementsOn(
+    room: DesignRoom,
+    wall: "B" | "C",
+    compose: typeof composeU = composeU,
+  ) {
+    const result = compose(room);
     return result.log.commands.flatMap((command) => {
       if (command.type !== "set_width") return [];
       const placement = result.design.placements.find(
@@ -152,19 +180,41 @@ describe("a side wall's free end (U3b S1 item 3)", () => {
     });
   }
 
-  it("steps the fit body at wall B's free end back to its planned width after its column merged a short remainder", () => {
+  const composedBeforeTheAbsorb: typeof composeU = (room) =>
+    withoutTheRunEndAbsorb(() => composeU(room));
+
+  it("steps the fit body at wall B's free end back to its planned width after its column merged a short remainder, before the absorb", () => {
     const room = uRoom(3600, 5600, 5700);
 
-    expect(resizedPlacementsOn(room, "B")).toHaveLength(1);
-    expect(spanMismatchesOf(generateU(room))).toStrictEqual([]);
+    expect(
+      resizedPlacementsOn(room, "B", composedBeforeTheAbsorb),
+    ).toHaveLength(1);
+    expect(
+      spanMismatchesOf(withoutTheRunEndAbsorb(() => generateU(room))),
+    ).toStrictEqual([]);
   });
 
-  it("does the same at wall C's free end", () => {
+  it("does the same at wall C's free end, before the absorb", () => {
     const room = uRoom(3600, 5600, 5600);
 
-    expect(resizedPlacementsOn(room, "C")).toHaveLength(1);
-    expect(spanMismatchesOf(generateU(room))).toStrictEqual([]);
+    expect(
+      resizedPlacementsOn(room, "C", composedBeforeTheAbsorb),
+    ).toHaveLength(1);
+    expect(
+      spanMismatchesOf(withoutTheRunEndAbsorb(() => generateU(room))),
+    ).toStrictEqual([]);
   });
+
+  it.each([
+    ["B", uRoom(3600, 5600, 5700)],
+    ["C", uRoom(3600, 5600, 5600)],
+  ] as const)(
+    "plans the fit body at wall %s's free end at the width that takes the short remainder, so no resize runs",
+    (wall, room) => {
+      expect(resizedPlacementsOn(room, wall)).toHaveLength(0);
+      expect(spanMismatchesOf(generateU(room))).toStrictEqual([]);
+    },
+  );
 });
 
 describe("replayGenerationLog replays a U (U3b S1 item 4)", () => {

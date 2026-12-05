@@ -22,6 +22,7 @@ import {
 } from "./step-one-by-touch";
 import { expectEditorTopBarShown } from "./editor-top-bar";
 import { openStepOne } from "./open-step-one";
+import { openSheetSection, type SheetSectionKind } from "./panel";
 
 export const ANY_ROOM_URL = /\/(ro|ru)\/configurator\/room/;
 const ANY_EDITOR_URL = /\/(ro|ru)\/d\/[^/]+$/;
@@ -173,6 +174,10 @@ const CONTROLS =
  * Puts a finger on the middle of every control inside `surface`, enabled or not, but for those named in `except`.
  * Coordinates, not `tap()`: a locator's tap waits for the control to be enabled, and the point is to press the ones
  * that are not. Returns the test ids pressed, so a trace can say what it tried.
+ *
+ * The phone sheet shows one section at a time, and a control in a section that is not shown has no box to touch. So the
+ * sweep touches what is on screen, then opens each section by its button (navigation, which a locked panel allows) and
+ * touches what that section shows. A control already touched is not touched again.
  */
 export async function touchEveryControlIn(
   page: Page,
@@ -180,19 +185,59 @@ export async function touchEveryControlIn(
   except: readonly string[],
 ): Promise<string[]> {
   const touched: string[] = [];
+  await touchWhatIsShown(page, surface, except, touched);
+  for (const kind of await sectionKindsIn(surface)) {
+    await openSheetSection(page, kind);
+    await touchWhatIsShown(page, surface, except, touched);
+  }
+  return touched;
+}
+
+/** How many named controls `surface` holds that the sweep is to touch: the number `touchEveryControlIn` must reach. */
+export async function countControlsIn(
+  surface: Locator,
+  except: readonly string[],
+): Promise<number> {
+  const testIds = await surface
+    .locator(CONTROLS)
+    .evaluateAll((controls) =>
+      controls.map((control) => control.getAttribute("data-testid") ?? ""),
+    );
+  return new Set(testIds.filter((id) => id !== "" && !except.includes(id)))
+    .size;
+}
+
+async function sectionKindsIn(surface: Locator): Promise<SheetSectionKind[]> {
+  const testIds = await surface
+    .getByTestId("section-nav")
+    .locator("button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("data-testid") ?? ""),
+    );
+  return testIds.map(
+    (id) => id.replace("section-nav-", "") as SheetSectionKind,
+  );
+}
+
+async function touchWhatIsShown(
+  page: Page,
+  surface: Locator,
+  except: readonly string[],
+  touched: string[],
+): Promise<void> {
   const count = await surface.locator(CONTROLS).count();
   for (let index = 0; index < count; index += 1) {
     const control = surface.locator(CONTROLS).nth(index);
     if ((await control.count()) === 0) break;
     const testId = (await control.getAttribute("data-testid")) ?? "(unnamed)";
-    if (except.includes(testId)) continue;
-    await control.scrollIntoViewIfNeeded().catch(() => null);
+    if (except.includes(testId) || touched.includes(testId)) continue;
+    if (!(await control.isVisible())) continue;
+    await control.scrollIntoViewIfNeeded();
     const box = await control.boundingBox();
     if (box === null) continue;
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     touched.push(testId);
   }
-  return touched;
 }
 
 /** A finger on the middle of `target`, whether or not it is enabled. */

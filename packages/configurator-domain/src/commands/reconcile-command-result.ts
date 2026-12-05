@@ -77,6 +77,7 @@ function movedColumns(
 ): ReadonlyMap<string, Column> {
   return result.effect.type === "body_inserted" ||
     result.effect.type === "body_resized" ||
+    result.effect.type === "columns_moved" ||
     result.effect.type === "cabinet_depth_set"
     ? result.effect.columns
     : previousRecordedColumns;

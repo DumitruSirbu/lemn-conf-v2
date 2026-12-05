@@ -1,7 +1,14 @@
 // Where the width comes from: the empty column on either side that funds the move, or — on a shrink
 // with no empty column anywhere — the strip the run vacates (ADR 0031 rules 2, 3 and 6; ADR 0035
 // decision 7).
-import { toExactMillimetres, toMetres } from "../millimetres.js";
+// A growth's side is judged here only on what the funding column records. Whether spending it puts one
+// cabinet into another is asked later, of the rebuilt result, by `applyColumnResize` (ADR 0192); this file
+// does not widen its filter for it.
+import {
+  MILLIMETRES_PER_METRE,
+  toExactMillimetres,
+  toMetres,
+} from "../millimetres.js";
 import type { Column, PlacementRecord } from "../void-engine.js";
 import { alongWallM } from "./along-wall.js";
 import type {
@@ -47,13 +54,17 @@ export interface FundingAttempt {
  *  stepping a column down and back up restores its width and the second `−50` widens the first strip.
  *
  *  Creation is a last resort, not a fallback for a side that refused: rescuing a shrink stopped by
- *  `RESIZE_OPENS_GAP` with a fresh strip is a wider change than decision 7 makes. */
+ *  `RESIZE_OPENS_GAP` with a fresh strip is a wider change than decision 7 makes.
+ *
+ *  `input.fundFrom` narrows the scan to that one side, on a growth only (ADR 0191 decision 6); a shrink is
+ *  scanned in the usual order and may create its strip, as without it. */
 export function fundingScan(
   input: SetWidthInput,
   records: readonly PlacementRecord[],
   plan: ColumnPlan,
 ): readonly FundingAttempt[] {
-  const existing = EMPTY_SPACE_ORDER.map((side) => ({
+  const scannedSides = fundingSidesOf(input, plan);
+  const existing = scannedSides.map((side) => ({
     side,
     space: evaluateEmptySpace(input, records, plan, side),
   }));
@@ -65,6 +76,25 @@ export function fundingScan(
     ...existing,
     { side: created.side, space: { ok: true, value: created } },
   ];
+}
+
+/** The sides a scan tries. `fundFrom` names which empty column funds a *growth*; on a shrink it is ignored,
+ *  because narrowing a shrink's scan would let the vacated-strip fallback create a column on a side the
+ *  customer did not name while an existing one abuts the other. */
+function fundingSidesOf(
+  input: SetWidthInput,
+  plan: ColumnPlan,
+): readonly Side[] {
+  return input.fundFrom && isGrowthOf(input, plan)
+    ? [input.fundFrom]
+    : EMPTY_SPACE_ORDER;
+}
+
+/** A growth is a width above the column's extent, not above the selected member's own width: the extent is
+ *  what the empty column beside the run is measured against. The one definition, shared by the scan and by
+ *  the collision guard in `set-width.ts`. */
+export function isGrowthOf(input: SetWidthInput, plan: ColumnPlan): boolean {
+  return input.widthMm > plan.extent.widthMm;
 }
 
 /** The empty column a shrink brings into existence, as the same `EmptySpace` an existing one produces so
@@ -134,7 +164,8 @@ export function refuseNoSideFunds(
  *
  *  `absent` covers a side with no abutting empty column and one that cannot record the strip a shrink
  *  would hand it (`recordsTheStripAShrinkHandsOver`); the customer's answer is the same either way. On a
- *  shrink it is never terminal: `fundingScan` falls to ADR 0035 decision 7. */
+ *  shrink it is never terminal: `fundingScan` falls to ADR 0035 decision 7. A growth side this function
+ *  accepts can still be reported `absent` afterwards, when its rebuilt result collides (ADR 0192). */
 function evaluateEmptySpace(
   input: SetWidthInput,
   records: readonly PlacementRecord[],
@@ -165,7 +196,7 @@ function evaluateEmptySpace(
  *  does not qualify (§3.2: no record filed under its key). The resized column's edges come from its
  *  members' stored millimetres, not `Column.w`, which is the MIN over members and goes stale when the
  *  narrowest one is deleted. */
-function findAdjacentEmptyColumn(
+export function findAdjacentEmptyColumn(
   columns: ReadonlyMap<string, Column>,
   records: readonly PlacementRecord[],
   plan: ColumnPlan,
@@ -241,9 +272,16 @@ function coversBand(
 
 /** An empty column has no member to read integers off, so its extent comes from the frozen map —
  *  the one place its geometry survives at all once the last body in it was deleted. */
-function emptyColumnExtent(column: Column): ExtentMm | undefined {
+export function emptyColumnExtent(column: Column): ExtentMm | undefined {
   const centreMm = toExactMillimetres(alongWallM(column.wall, column));
   const widthMm = toExactMillimetres(column.w);
   if (centreMm === undefined || widthMm === undefined) return undefined;
   return { centreMm, widthMm };
+}
+
+/** A frozen centre in millimetres: exact where it is on the grid, loose where it is not, so a caller that
+ *  must tell the two apart (the move's whole-millimetre guard) still has a number to name. */
+export function looseCentreMm(column: Column): number {
+  const centreM = alongWallM(column.wall, column);
+  return toExactMillimetres(centreM) ?? centreM * MILLIMETRES_PER_METRE;
 }

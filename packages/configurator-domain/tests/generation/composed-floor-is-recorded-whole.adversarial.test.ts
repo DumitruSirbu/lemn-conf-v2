@@ -106,15 +106,19 @@ describe("the witness room", () => {
           `${base.buildId}[${String(base.startMm)},${String(base.endMm)}]`,
       );
     expect(planned).toEqual(["base-sink[900,1500]"]);
+    // ADR 0167 Amendment C: the composer's plan leaves the 50 mm bare, and the sink beside it takes it, so the
+    // built row is the plan with its last body 50 mm wider and flush with the run, and no strip stands between
+    // the corner and the sink.
     expect(builtFloorRow(design)).toEqual([
       "base-corner-x-900[0,900]",
-      "base-sink[900,1500]",
+      "base-sink[900,1550]",
     ]);
   });
 
-  it("records the 50 mm it does not build on", () => {
-    // The remainder does not disappear and is not required to: ADR 0037 and ADR 0043 both say an
-    // opening too narrow for any cabinet is a legal thing to leave. What it may not be is unrecorded.
+  it("leaves no strip of the witness's floor unrecorded, the 50 mm now being built on", () => {
+    // ADR 0037 and ADR 0043 say an opening too narrow for any cabinet is a legal thing to leave, and what it
+    // may not be is unrecorded. The generator now spends this one (ADR 0167 Amendment C), so the floor the
+    // design records is the run, whole; the guard stays for the rooms whose end no body can take.
     const design = compose(WITNESS);
 
     expect(design).toBeDefined();

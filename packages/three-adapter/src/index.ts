@@ -106,6 +106,16 @@ export {
 } from "./selection-outline.js";
 
 export {
+  buildPreviewOutline,
+  disposePreviewOutline,
+  PREVIEW_OUTLINE_COLOR,
+  PREVIEW_OUTLINE_NAME,
+  PREVIEW_OUTLINE_WIDTH_PX,
+  type PreviewOutline,
+  type PreviewTarget,
+} from "./preview-outline.js";
+
+export {
   buildVoidMesh,
   NOOP_RAYCAST,
   VOID_INSET_M,

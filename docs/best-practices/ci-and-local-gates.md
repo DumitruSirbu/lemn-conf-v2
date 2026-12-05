@@ -501,11 +501,15 @@ machine carries. Read the workflow's own comments for the history; this section 
 
 | Job id | Name in the checks list | Runs | On a pull request |
 | --- | --- | --- | --- |
-| `e2e-desktop-shard` | `e2e shard (desktop) (i, 7)` | `playwright test --project=desktop --shard=i/7` | skipped |
-| `e2e-mobile-shard` | `e2e shard (mobile) (i, 10)` | `playwright test --project=mobile --shard=i/10` | skipped |
+| `e2e-desktop-shard` | `e2e shard (desktop) (i, 10)` | `playwright test --project=desktop --shard=i/10` | skipped |
+| `e2e-mobile-shard` | `e2e shard (mobile) (i, 12)` | `playwright test --project=mobile --shard=i/12` | skipped |
 | `e2e-desktop` | **`e2e (desktop)`** | the summary over the desktop shards | skipped |
 | `e2e-mobile` | **`e2e (mobile)`** | the summary over the mobile shards | skipped |
 | `e2e-shard-budget` | `e2e-shard-budget` | the budget guard below; lists tests, no browser | runs |
+
+*Table corrected 2026-12-05: desktop had already moved to 10 shards without this row following; mobile rose from
+10 to 12 when the cabinet move-and-extend specs put shard 1 at 128 against a budget of 125. `SHARDS_PER_PROJECT` is
+the source; the prose below keeps its history.*
 
 **Adding the `run-e2e` label to a pull request starts one e2e-only run** (owner, 2026-10-01). It is
 one-shot: pushes to a pull request never run e2e, labelled or not, and the Actions-tab

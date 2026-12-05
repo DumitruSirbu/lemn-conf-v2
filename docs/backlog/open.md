@@ -26,23 +26,114 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
-## 321. A selected cabinet moves left / right and extends into the gap beside it — OWNER REQUEST 2026-12-04, NEXT
+## 331. An unseeded translations property test fails intermittently — RECORDED 2026-12-05 (M15 W5 and close)
 
-**Observed / asked.** The owner, 2026-12-04: on selecting a cabinet, add two actions — move it left / right, and
-fill the space next to it. Design: `docs/design/mockups/Configurare actiuni dulap.dc.html` (Claude Design page
-*Configurare · acțiuni pe dulap*), frame **B2** on desktop (*Mânere pe margini · previzualizare „Extinde”*: ‹ / ›
-handles on the body's edges, and a *+200* button standing in the gap that, hovered, previews the body extended to
-its new width) and frame **M3** on the phone (*După atingere pe „Înlocuiește”*; M1/M2 show the sheet's actions and
-the in-scene preview of *Extinde*). The frames' notes: a move swaps order and keeps the wall's total; *Extinde* is
-offered only when a gap touches the body, grows it up to the catalogue's largest width (its label says how much),
-and is absent for a fixed-width body (sink, column).
+**What.** `apps/web/tests/translations/qa-m14-c1-admission-and-merge.adversarial.test.ts`, the property "with the file
+text's own arguments and shape, and holds no control character, empty run or new link", failed in two full web vitest runs
+on the M15 branch and passed alone each time (18 of 18). One failure was on `accountForm.fieldSummary`
+(seed -1426200347); the other on a `ru` `staffKitchens.countAll` ICU plural with a leading space inserted (seed
+934288577, path "186:1"). Neither touched files M15 changed. Seed-dependent, so either the admission check or the property's
+generator has a latent defect; not triaged. Replay with the seeds above. **Owner:** unassigned.
 
-**Not started — plan first.** The owner's words: this "can break something", so read the decisions before acting
-and plan it as the workflow does (`docs/WORKFLOW.md`, architect first). Prior art to read before planning: backlog
-**4** (*Moving and resizing a cabinet*, resolved — shipped M5 wave 5C) and **2** (re-split), the move / resize /
-swap / derived-void rules in `docs/design/DEVELOPMENT-SPEC.md` and its §11 regression table, and the ADRs those
-cite. What is new is the UI on the selection (edge handles, the gap button, the preview); whether the domain
-already has the commands it needs is the first question for the plan.
+## 330. A store-level `pickCount`, so the sheet hook need not infer a pick from the design reference — RECORDED 2026-12-05 (M15 W5 review); OPTIONAL
+
+**What.** The phone sheet's section hook (`apps/web/src/panel/use-sheet-section.ts`) has to tell a **pick** (collapse the
+sheet) from a **command** (a move, an extend or a width change, which must not collapse it). It infers that from the design
+reference, because the store publishes no pick counter. A store-level `pickCount` that `select` increments would state it
+directly. Raised in W5's review as an option, not a defect; nothing is known to go wrong today. **Owner:** unassigned.
+
+## 329. Leaked rows on the shared test database from M15's visual and QA runs — RECORDED 2026-12-05 (M15)
+
+**What.** Visual and QA runs created design rows through the normal save route and left them behind. **Counts as relayed,
+not re-counted:** about 5 from W3b's QA, about 15 from W4's visual check (ids unknown), and 2 from W5's visual check,
+`XgBjlqaOZ11zy7F_mEqQt` and `zmRQ5jOoVuMkcXGgAjPFg`. Nothing was deleted (add-only rule,
+`best-practices/environments-and-resources.md`), and the test-only delete helper refuses outside a test run. Same shape as
+backlog 316. **Owner:** the owner may clean them up.
+
+## 328. Test follow-ups from M15's early audit, deferred — RECORDED 2026-12-05 (M15 W6; `docs/test-audits/2026-12-05-m15-w1-w3b.md`)
+
+Three items the audit let be deferred ("may be deferred"), none a "cannot fail" row:
+
+1. **A possible duplicate.** `qa-m15-w1-sessions` now largely restates `move-column.property`. The audit's C3 notes that its two checks
+   are a subset of what `expectAcceptedMoveSound` asserts in the property file, and that deleting it as implied may be the cheapest
+   fix. Not decided.
+2. **Two move fixtures exist in three places.** Move them to `tests/support/move-fixtures.ts` and import them.
+3. **The `move-column.ts:354` opening guard is caught only from a state a saved document cannot hold.** The audit's mutant F (that
+   refusal off) turns one test red in the whole domain suite, `move-column.test.ts`'s AC-M7 case "refuses where a frozen footprint wider
+   than its members would land an opening over a neighbour's body"; the fixtures the other tests use never reach it. The state that
+   case needs is one a saved document cannot hold, so it needs the same ruling as the audit's obsolete finding (O1): whether a test
+   from an unreachable state is the right guard.
+
+**Owner:** the next wave that touches move tests, or the owner's ruling for item 3.
+
+## 327. On short screens the selected cabinet is hidden behind the collapsed phone sheet — RECORDED 2026-12-05 (M15 W5 visual check)
+
+**What.** At 320×568 and on a phone held sideways, the collapsed sheet covers the cabinet that was just picked. [Observed in
+the W5 visual check and relayed; the scribe did not re-run it.] Related
+to entries 16 and 318 (camera presets that do not frame a wall run at the mobile viewport). **Owner:** unassigned.
+
+## 326. The open phone sheet is 78 dvh against frame M3's about 62 % — RECORDED 2026-12-05 (M15 W5 visual check)
+
+**What.** An open section takes 78 dvh (`apps/web/src/panel/editor-panel.module.css`, the sheet's `height: 78dvh`);
+frame M3 of `docs/design/mockups/Configurare actiuni dulap.dc.html` draws about 62 %. The scene shows less above the open sheet
+than the frame does. Shortening it interacts with entry 325 (the footer's height) and with the short-screen rule that makes the
+*Poziție* block scroll below 640 px of height. **Owner:** unassigned; a design call.
+
+## 325. The phone footer wraps to two rows at 390 px, so the collapsed sheet is taller than frame M1 — RECORDED 2026-12-05 (M15 W5 visual check)
+
+**What.** At 390 px the footer (price, *Elimină*, *Gata*) needs 371 px against 354 px available and wraps to two rows. The
+collapsed sheet measures about 378–436 px against frame M1's about 211 px. [Measured by the W5 visual check and relayed to the
+scribe; the scribe did not re-measure.] **Owner:** unassigned.
+
+## 324. `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels, and did before M15 — RECORDED 2026-12-05 (M15 W6)
+
+**What.** `apps/web/tests/e2e/editor-rail.desktop.e2e.spec.ts`, "a selected void is highlighted…", fails with 1972–1978 changed
+pixels against a 3000 floor [relayed]. It fails identically at the M15 base `7afc16e6`, so it **predates M15**; the cause is
+unknown and nothing in M15 is blamed. **Owner:** unassigned. **Trigger to act:** the next wave that touches void
+highlighting, or any gate run that needs the desktop e2e green.
+
+## 323. A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps — RECORDED 2026-12-05 (M15 W3a QA)
+
+**What.** A delete records the freed width in the design's empty columns; the published face caps that column at the
+wall's end. The width chips (`widthOptionsFor`), `setWidth` and *Extinde* (`positionActionsFor`) are all handed the
+recorded map, so they offer and apply a width whose far edge is past the wall. ADR 0069 / ADR 0090 Amendment B say
+nothing past a wall's end is ever offered; whether that binds a resize as `qa-aud-005` made it bind an insert is the
+open question, and the likely answer is yes.
+
+**Reproduction.** L room, wall A 700 mm. `p0` a `wall-1door-300` at along 150, `p1` a `wall-2door-800` at along 700,
+both at y0 1500 (the design validates with no fatal issue). Delete `p1`: 800 mm recorded, 400 mm published. `p0` is
+offered `extend.higher` to 800 mm and the 800 chip is `available`; either tap leaves `p0` at 0–800, 100 mm past the
+wall. Pinned as two `it.fails` in `apps/web/tests/store/extend-at-a-wall-end.test.ts`, beside passing tests that pin
+the chips' current answer.
+
+**Reach.** Needs a cabinet that already ran past the wall's end before the delete; not measured on generated rooms.
+
+**Fix.** Domain: clip the recorded empty column at the wall when the resize reads it (or cap the offer at the wall).
+Touches `widthOptionsFor`, `setWidth` and `positionActionsFor` together, so it needs a recorded decision.
+
+## 322. The stepper's +50 on the narrow member of a mixed-width column can widen it into a neighbour — RECORDED 2026-12-04 (M15 W1b QA, F1)
+
+**What.** The customer presses + on the narrow member of a column whose members differ in width (a 300 base under a
+500 wall cabinet). The request is still below the column's extent, so `setWidth` treats it as a shrink (`set-width.ts`,
+`isGrowth`) and ADR 0192's collision guard is not asked. In a column whose members differ in width, the request still sets every member to the
+new width, so a narrow member is widened and can run into the neighbouring body.
+
+**Reproduction (hand-built).** `C0` a 300 base at 0–300; `C1` a 300 base at 350–650 sharing a key with `C2`, a 500 wall
+cabinet at 250–750. `setWidth(C1-base, 350)` is accepted; `C1` then spans 250–600 and overlaps `C0`. Pinned as `it.fails`
+in `packages/configurator-domain/tests/commands/qa-m15-w1b-hand-built-edges.test.ts` (last describe), beside a passing
+test that the resize is accepted.
+
+**Reach.** Not reached by any generated room or editor session measured: 0 mixed-width columns in about 1 990 session
+states (QA), and the W0 census found 0 columns whose members do not share one extent. 11 of 1 873 accepted shrinks on
+random hand-built fixtures added a pair, all by this mechanism. Whether the save validator flags a stored design of
+this shape is unmeasured (the fixture has no frozen extents).
+
+**Trigger to act.** A reachable mixed-width column, or a stored design hitting it. Also W2: if *Extinde* computes its target from the
+selected member's width rather than the column extent, it is a second way into the same unguarded path, so W2 uses the
+extent or names this entry. The likely fix is to judge the guard on any member that grows, not on the column extent;
+that redefines "growth" in M15 §9 and ADR 0192 d3, and needs a recorded decision.
+
+*(Backlog 321, the move and extend request, closed 2026-12-05 and moved to `docs/backlog/resolved.md`.)*
 
 ## 66. The catalogue has three full-height rows and no broom / utility unit — DEFERRED TO AFTER BETA, 2026-09-14
 

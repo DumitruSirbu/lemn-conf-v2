@@ -39,7 +39,10 @@ import {
 import { priceDesign } from "../src/pricing/price-design.js";
 import { SAMPLE_PRICE_BOOK } from "../src/pricing/sample-price-book.js";
 import { offersFor } from "../src/queries/offers.js";
-import { widthOptionsFor } from "../src/queries/width-options.js";
+import {
+  type WidthVerdict,
+  widthOptionsFor,
+} from "../src/queries/width-options.js";
 import {
   clipEmptyColumnsAtWallEnd,
   clipEmptyColumnsToFreeGround,
@@ -310,34 +313,20 @@ describe("criterion 3a's check can fail (R6 non-vacuity; ADR 0093: no generated 
   });
 });
 
-// Known defect, pre-existing width funding; no wave owns it yet and it awaits a backlog row. Some seeds other than
-// `PINNED_SEED` reach it. Flip the `it.fails` to `it` when taking the chip no longer overlaps the corner base.
-describe("known defect: an offered chip grows a base beside the U's right corner into the corner base", () => {
+// A width growth whose funded strip would put a cabinet into another is refused (ADR 0192). Some seeds other than
+// `PINNED_SEED` reach this state.
+describe("an offered base beside the U's right corner is not offered a chip that would grow it into the corner base", () => {
   const CHIP_MM = 300;
 
-  it("reaches it: the U offers a base at 4800-5084 and then a 300 mm chip for it", () => {
+  it("offers the base at 4800-5084 and refuses the 300 mm chip that would overlap the corner base (ADR 0192)", () => {
     const { inserted, base } = baseInsertedBesideTheRightCorner();
 
     expect(alongWallMm(base)).toEqual({ leftMm: 4800, rightMm: 5084 });
-    expect(chipVerdict(inserted, base, CHIP_MM)).toBe("available");
+    expect(chipVerdict(inserted, base, CHIP_MM)).toMatchObject({
+      status: "refused",
+      reason: { code: "NO_EMPTY_SPACE" },
+    });
   });
-
-  it.fails(
-    "keeps the base out of the corner base's footprint when the 300 mm chip is taken",
-    () => {
-      const { inserted, base } = baseInsertedBesideTheRightCorner();
-      if (chipVerdict(inserted, base, CHIP_MM) !== "available") return;
-      const result = chipTaken(inserted, base, CHIP_MM);
-      if (!result.ok) return;
-
-      const grown = reconciled(inserted, result);
-
-      const grownBase = grown.records.find((record) => record.id === base.id);
-      expect(grownBase && alongWallMm(grownBase).rightMm).toBeLessThanOrEqual(
-        alongWallMm(rightCornerBaseOnWallA(grown.records)).leftMm,
-      );
-    },
-  );
 });
 
 /** The generated U 5985 / 3000 / 3000 at 2200, with the offered base inserted into its floor opening `A|4.94`. That
@@ -425,38 +414,13 @@ function chipVerdict(
   world: World,
   record: PlacementRecord,
   widthMm: number,
-): string | undefined {
+): WidthVerdict | undefined {
   return probeAt(cabinetDepthMmOf(world.design)).use(
     (probe) =>
       widthOptionsFor(widthInput(world, record, probe)).find(
         (option) => option.widthMm === widthMm,
-      )?.verdict.status,
+      )?.verdict,
   );
-}
-
-function chipTaken(
-  world: World,
-  record: PlacementRecord,
-  widthMm: number,
-): CommandResult {
-  return probeAt(cabinetDepthMmOf(world.design)).use((probe) =>
-    setWidth({
-      ...widthInput(world, record, probe),
-      widthMm,
-      occurredAt: OCCURRED_AT,
-    }),
-  );
-}
-
-function rightCornerBaseOnWallA(
-  records: readonly PlacementRecord[],
-): PlacementRecord {
-  const corner = records.find(
-    (record) =>
-      record.wall === "A" && record.corner === "right" && record.frame.y0 === 0,
-  );
-  if (!corner) throw new Error("no right corner base on wall A");
-  return corner;
 }
 
 function alongWallMm(record: PlacementRecord): {

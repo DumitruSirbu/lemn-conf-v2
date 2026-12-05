@@ -8,6 +8,7 @@ import {
   generateKitchen,
   runEndPanelSeatM,
   type BodyProbeFactory,
+  type Design,
   type DesignRoom,
   type PlacementRecord,
 } from "@lemnaria/configurator-domain";
@@ -28,6 +29,8 @@ import {
   createHeadlessCanvas,
   installHeadlessDocument,
 } from "./support/headless-canvas.js";
+import { required } from "./support/required.js";
+import { withWallAsLastBaseDeleted } from "./support/wall-a-run-end-removed.js";
 
 const OCCURRED_AT = "2026-09-24T13:00:00.000Z";
 const CORNER_OVERHANG_M = 0.3;
@@ -119,34 +122,64 @@ describe("syncRunEndPanel — the straight room's one panel, never at x <= 0", (
     };
   }
 
-  function generatedRecords(room: DesignRoom): readonly PlacementRecord[] {
+  function generatedDesign(room: DesignRoom): Design {
     const result = generateKitchen({
       room,
       occurredAt: OCCURRED_AT,
       probeAt: realProbeFactory(),
     });
     if (!result.ok) throw new Error(`refused: ${result.reason.code}`);
-    return derivePlacementRecords(result.design, buildKitchenLBodyCatalog(600));
+    return result.design;
   }
 
-  // 3700 mm (G7) fills its wall exactly, so ADR 0120 D2's own veto rightly hides the panel there —
-  // 2499 mm is chosen instead: its 99 mm remainder is under the 200 mm floor (ADR 0167 D2), so it stays the ordinary
-  // bare end the panel needs to stand in. A remainder of 200 mm or more is now filled to the wall (ADR 0167 D1).
-  const ROOM_WITH_A_BARE_END: DesignRoom = { ...LINEAR_ROOM, widthMm: 2499 };
+  function generatedRecords(room: DesignRoom): readonly PlacementRecord[] {
+    return derivePlacementRecords(
+      generatedDesign(room),
+      buildKitchenLBodyCatalog(600),
+    );
+  }
 
-  it("seats the right panel at runEndPanelSeatM's own answer, no left panel drawn", () => {
-    const records = generatedRecords(ROOM_WITH_A_BARE_END);
-    const { shell } = shellFor(ROOM_WITH_A_BARE_END);
+  // 3700 mm (G7) fills its wall exactly, so ADR 0120 D2's own veto rightly hides the panel there. Generation never
+  // leaves a run end bare any more: 2499 mm's 98 mm remainder is absorbed into the neighbouring cabinet (ADR 0167
+  // Amendment C), so the run reaches the wall and the panel is vetoed there too. The panel's own case is the run a
+  // customer shortens by deleting its last base cabinet (ADR 0045), which is what this room is generated, then edited, into.
+  const ROOM_WHOSE_RUN_REACHES_THE_WALL: DesignRoom = {
+    ...LINEAR_ROOM,
+    widthMm: 2499,
+  };
+  const MM_PER_M = 1000;
+  const PANEL_OFFSET_FROM_RUN_END_MM = 10;
+
+  it("hides the panel on the generated 2499 mm room, whose run now reaches the wall", () => {
+    const records = generatedRecords(ROOM_WHOSE_RUN_REACHES_THE_WALL);
+
+    expect(
+      runEndPanelSeatM(records, ROOM_WHOSE_RUN_REACHES_THE_WALL),
+    ).toBeUndefined();
+  });
+
+  it("seats the right panel at runEndPanelSeatM's own answer, no left panel drawn, once the last base is deleted", () => {
+    const room = ROOM_WHOSE_RUN_REACHES_THE_WALL;
+    const { records, runEndMm } = withWallAsLastBaseDeleted(
+      generatedDesign(room),
+      buildKitchenLBodyCatalog(600),
+    );
+    const { shell } = shellFor(room);
     const solidsRoot = new THREE.Group();
     solidsRoot.add(shell);
 
-    syncRunEndPanel({ solidsRoot, records, room: ROOM_WITH_A_BARE_END });
+    syncRunEndPanel({ solidsRoot, records, room });
 
     const panel = meshNamed(shell, "end_panel_right");
-    const seatM = runEndPanelSeatM(records, ROOM_WITH_A_BARE_END);
-    expect(seatM).toBeDefined();
+    const seatM = required(
+      runEndPanelSeatM(records, room),
+      "a seat for the panel after the last base is deleted",
+    );
     expect(panel.visible).toBe(true);
     expect(panel.position.x).toBe(seatM);
+    expect(Math.round(seatM * MM_PER_M)).toBe(
+      runEndMm + PANEL_OFFSET_FROM_RUN_END_MM,
+    );
     expect(panel.position.x).toBeGreaterThan(0);
     // No shell child answers to a left-hand panel name at all — the manifest never declared one.
     expect(
