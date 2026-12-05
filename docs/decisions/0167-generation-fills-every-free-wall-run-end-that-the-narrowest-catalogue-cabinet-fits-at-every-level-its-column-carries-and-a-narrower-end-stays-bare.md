@@ -364,4 +364,8 @@ The mechanism remains the architect's and stays **Proposed** until M15 W2b close
 - **Presets (W2c, Amendment B item 2).** *"Where simple"* means a preset absorbs only into a **refill tile** it plans
   itself (planned at `tile + r`, as generation does). The owner's own saved columns are never widened: `setWidth`
   refuses off-grid widths, and a direct edit would break ADR 0110 alternative D.
+- **Presets, as built (W2c):** the last refill tile is planned at `600 + r` where the free end holds one, so a free
+  end under 200 mm (only the owner's column could take it) stays bare. The refill's existing even trim still applies,
+  so a preset is flush to the **even** millimetre: an odd remainder, reachable only past an owner column with an odd
+  far edge, leaves 1 mm unrecorded, as before.
 

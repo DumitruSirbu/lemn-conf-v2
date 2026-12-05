@@ -25,7 +25,6 @@ import type { BodyCatalog } from "../void-engine.js";
 
 import {
   afterTheTilesAreFilled,
-  fillFloorMmOf,
   tilesOfFreeEnd,
   wallsCarryingATopRow,
   withTheFreeEndsTiled,
@@ -282,9 +281,7 @@ function refillTheFreeEnds(
   work: RoomWork,
 ): FlowStep<Refilled> {
   const freeEnds = freeEndsOf(subtracted, work);
-  const tiles = freeEnds.flatMap((freeEnd) =>
-    tilesOfFreeEnd(freeEnd, fillFloorMmOf(work.catalog)),
-  );
+  const tiles = freeEnds.flatMap((freeEnd) => tilesOfFreeEnd(freeEnd, work));
   const tiled = withTheFreeEndsTiled({
     design: withRecordedSpaceUnderTheCeiling(subtracted.design),
     freeEnds,

@@ -111,8 +111,8 @@ export function withTheRunEndsAbsorbed<Plan extends FillablePlan>(
 
 /** Whether `base` can be built `growthMm` wider with every body its column will carry: ADR 0191 decision 5's
  *  discriminator (a stepped width, resizable) and the result inside the ceiling and each member's range.
- *  Read from the catalogue for any build id, so no list of kinds stands beside it. Exported as a test seam: the
- *  search below is its only caller. */
+ *  Read from the catalogue for any build id, so no list of kinds stands beside it. Exported for the preset refill
+ *  (`preset/refill-tile-absorb.ts`), which asks it of a tile it plans, and as a test seam. */
 export function wideningVerdict(
   base: UPlannedGenerationBase,
   growthMm: number,
