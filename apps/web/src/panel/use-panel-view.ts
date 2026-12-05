@@ -44,6 +44,7 @@ export function usePanelView(): PanelView {
   const widthOptions = widthAnswers.options;
   const widthRanges = useSelectionWidthRanges();
   const widthSteps = widthAnswers.steps;
+  const positionActions = useSelectionPositionActions();
   const material = useSelectionMaterial();
   const rejection = useConfiguratorStore((state) => state.lastRejection);
   // §9 item 7's footer price, from the one hook both price surfaces read, so footer and bar cannot differ.
@@ -69,6 +70,7 @@ export function usePanelView(): PanelView {
         widthOptions,
         widthRanges,
         widthSteps,
+        positionActions,
         rejection,
         material,
         pricing,
@@ -86,6 +88,7 @@ export function usePanelView(): PanelView {
       widthOptions,
       widthRanges,
       widthSteps,
+      positionActions,
       rejection,
       material,
       pricing,

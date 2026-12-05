@@ -302,6 +302,21 @@ declare const messages: {
     "widthStepNote": "Lățimea se schimbă din 50 în 50 mm, mutând latura dulapului din contul spațiului liber alăturat — întâi spre dreapta, apoi spre stânga. Când un buton este gri, sub el scrie de ce.",
     "widthStepNoteRight": "Lățimea se schimbă din 50 în 50 mm, mutând latura dulapului din contul spațiului liber alăturat — întâi spre stânga, apoi spre dreapta. Când un buton este gri, sub el scrie de ce.",
     "widthChoiceNote": "Coloana e formată din lățimile afișate, așa că alegi una dintre ele în loc să reglezi din 50 în 50 mm. Alegerea schimbă lățimea întregii coloane, nu doar a acestui dulap.",
+    "position": {
+      "title": "Poziție",
+      "moveLeft": "Mută la stânga",
+      "moveRight": "Mută la dreapta",
+      "blockedName": "{label}. {reason}",
+      "extendWord": "Extinde",
+      "extendAmount": "+{amountMm, number, ::group-off} mm",
+      "extendOfGap": "+{amountMm, number, ::group-off} din {gapMm, number, ::group-off}",
+      "extendName": "Extinde dulapul cu {amountMm, number, ::group-off} mm, până la {widthMm, number, ::group-off} mm",
+      "confirmMovedLeft": "Mutat la stânga.",
+      "confirmMovedRight": "Mutat la dreapta.",
+      "confirmMovedLeftBesideCorner": "Mutat la stânga, lângă dulapul de colț.",
+      "confirmMovedRightBesideCorner": "Mutat la dreapta, lângă dulapul de colț.",
+      "confirmExtended": "Extins la {widthMm, number, ::group-off} mm."
+    },
     "structuralTitle": "Dulap structural",
     "structuralReasons": {
       "corner": "Dulapul din colț nu poate fi înlocuit, șters sau redimensionat. Alege un dulap de lângă el."

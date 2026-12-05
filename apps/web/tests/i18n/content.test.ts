@@ -127,6 +127,11 @@ const FUNCTION_FAMILIES = [
   "panel.offerSize",
   "panel.savePausedNotice",
   "panel.widthValue",
+  "panel.position.blockedName",
+  "panel.position.extendAmount",
+  "panel.position.extendOfGap",
+  "panel.position.extendName",
+  "panel.position.confirmExtended",
   "price.amountWithCurrency",
   "priceBreakdown.placementLabel",
   "priceBreakdown.groupHeading",
@@ -167,12 +172,12 @@ describe("the localized content resolver", () => {
   });
 
   it.each(CATALOGUES)(
-    "maps all 267 resolved strings through the %s catalogue",
+    "maps all 275 resolved strings through the %s catalogue",
     (locale, messages) => {
       const { content, translate } = contentAndOracleFor(locale, messages);
       const leaves = stringLeaves(content);
 
-      expect(leaves).toHaveLength(267);
+      expect(leaves).toHaveLength(275);
       for (const { path, value } of leaves) {
         // The step is stated twice — as a sentence and as the top bar's pill — from one pair of
         // numbers, so neither spelling can drift from the other.
@@ -187,7 +192,7 @@ describe("the localized content resolver", () => {
   );
 
   it.each(CATALOGUES)(
-    "backs exactly 46 public functions with %s ICU messages",
+    "backs exactly 51 public functions with %s ICU messages",
     (locale, messages) => {
       const { content, translate } = contentAndOracleFor(locale, messages);
 

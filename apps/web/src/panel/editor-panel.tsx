@@ -3,38 +3,49 @@
 // §9's panel: one set of section components, two shells, the shell being a CSS branch
 // (`editor-panel.module.css`), so nothing here can see the viewport. No product rule lives here:
 // every section, disabled state and sentence arrives decided in the `PanelView`.
-import { freeColourFinish, type Finish } from "@lemnaria/configurator-domain";
-import type { CSSProperties } from "react";
+import {
+  freeColourFinish,
+  type Design,
+  type Finish,
+} from "@lemnaria/configurator-domain";
+import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import { useContent } from "@/i18n/use-content";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./editor-panel.module.css";
-import type {
-  FinishChip,
-  FinishSection,
-  FollowTheKitchenChip,
-  HandleSection,
-  OfferRow,
-  PanelFooter,
-  PanelHeader,
-  PanelNotice,
-  PanelNoticeAction,
-  PanelSection,
-  PanelView,
-  PaletteSwatchSection,
-  RalPickerSection,
-  ReplaceSection,
-  WidthChoiceSection,
-  WidthSection,
-  WidthStepButton,
-  WidthStepperSection,
+import {
+  noticeWithConfirmation,
+  type FinishChip,
+  type FinishSection,
+  type FollowTheKitchenChip,
+  type HandleSection,
+  type OfferRow,
+  type PanelFooter,
+  type PanelHeader,
+  type PanelNotice,
+  type PanelNoticeAction,
+  type PanelSection,
+  type PanelView,
+  type PaletteSwatchSection,
+  type PositionExtendButton,
+  type PositionMoveButton,
+  type PositionOutcome,
+  type PositionSection,
+  type RalPickerSection,
+  type ReplaceSection,
+  type WidthChoiceSection,
+  type WidthSection,
+  type WidthStepButton,
+  type WidthStepperSection,
 } from "./panel-model";
 
 /** `view` is a prop so the screen above gates its instruction copy on the same value: §9's
  *  open/closed rule keeps one expression. */
 export function EditorPanel({ view }: { readonly view: PanelView }) {
   const deselect = useConfiguratorStore((state) => state.deselect);
+  const content = useContent();
+  const [confirmation, setConfirmation] = useConfirmationOfTheSelection();
 
   if (view.kind === "closed") return null;
 
@@ -42,15 +53,64 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
     <aside className={styles.shell} data-testid="editor-panel">
       <span className={styles.grabber} aria-hidden="true" />
       <PanelHeaderRow header={view.header} onClose={deselect} />
-      <PanelNoticeRow notice={view.notice} />
+      <PanelNoticeRow
+        notice={noticeWithConfirmation(view, content, confirmation)}
+      />
       <div className={styles.body}>
         {view.sections.map((section) => (
-          <PanelSectionView key={section.kind} section={section} />
+          <PanelSectionView
+            key={section.kind}
+            section={section}
+            onPositioned={setConfirmation}
+          />
         ))}
       </div>
       <PanelFooterRow footer={view.footer} onDone={deselect} />
     </aside>
   );
+}
+
+/** What the *Poziție* row last did. It is dropped, not merely hidden, the moment the selection changes, the panel
+ *  closes, the held design is replaced or the store raises a refusal: a line only hidden would come back when the
+ *  same cabinet is selected again. The store keeps no result of an action, so this is panel state. */
+function useConfirmationOfTheSelection(): readonly [
+  PositionOutcome | undefined,
+  (outcome: PositionOutcome | undefined) => void,
+] {
+  const selectionKey = useConfiguratorStore((state) =>
+    state.selection ? `${state.selection.kind}:${state.selection.id}` : "",
+  );
+  const design = useConfiguratorStore((state) => state.design);
+  // Both this and `noticeWithConfirmation` look for a refusal, for different reasons: this one drops the stored
+  // outcome so it cannot return when the cabinet is selected again, and the model's keeps the pure view honest.
+  const hasRefusal = useConfiguratorStore(
+    (state) => state.lastRejection !== null,
+  );
+  const [confirmed, setConfirmed] = useState<{
+    readonly selectionKey: string;
+    readonly design: Design;
+    readonly outcome: PositionOutcome;
+  }>();
+  const isStillTrue =
+    confirmed?.selectionKey === selectionKey &&
+    confirmed.design === design &&
+    !hasRefusal;
+  // Adjusting state while rendering: React re-renders at once, so the stale outcome is never painted.
+  if (confirmed && !isStillTrue) setConfirmed(undefined);
+  return [
+    isStillTrue ? confirmed.outcome : undefined,
+    (outcome) => {
+      setConfirmed(
+        outcome
+          ? {
+              selectionKey,
+              design: useConfiguratorStore.getState().design,
+              outcome,
+            }
+          : undefined,
+      );
+    },
+  ];
 }
 
 /** The panel-wide message, under the header and above the scrolling body. `role="status"`, not
@@ -153,8 +213,18 @@ function PanelHeaderRow({
   );
 }
 
-function PanelSectionView({ section }: { readonly section: PanelSection }) {
+function PanelSectionView({
+  section,
+  onPositioned,
+}: {
+  readonly section: PanelSection;
+  readonly onPositioned: (outcome: PositionOutcome | undefined) => void;
+}) {
   switch (section.kind) {
+    case "position":
+      return (
+        <PositionSectionView section={section} onPositioned={onPositioned} />
+      );
     case "rejection":
       return (
         <p
@@ -186,6 +256,155 @@ function PanelSectionView({ section }: { readonly section: PanelSection }) {
     case "width":
       return <WidthSectionView section={section} />;
   }
+}
+
+/** The *Poziție* row (ADR 0191). A refused control stays focusable and `aria-disabled`, so Tab reaches it and the
+ *  reason in its name is read; native `disabled` would drop it from the tab order. ←/→ are handled on the row
+ *  itself, so they act only while focus is inside it: a text field, the RAL picker, a menu, a dialog or the width
+ *  stepper never bubbles a key to here. */
+function PositionSectionView({
+  section,
+  onPositioned,
+}: {
+  readonly section: PositionSection;
+  readonly onPositioned: (outcome: PositionOutcome | undefined) => void;
+}) {
+  const { move, extend, moveOnKey } = usePositionActions(section, onPositioned);
+  const titleId = useId();
+  const [moveLeft, moveRight] = section.moves;
+  return (
+    <section
+      className={styles.section}
+      data-testid="section-position"
+      aria-labelledby={titleId}
+    >
+      <div className={styles.sectionHead}>
+        <span className={styles.sectionTitle} id={titleId}>
+          {section.title}
+        </span>
+      </div>
+      <div
+        className={styles.positionRow}
+        role="group"
+        aria-labelledby={titleId}
+        data-testid="position-row"
+        onKeyDown={moveOnKey}
+      >
+        <PositionMoveView button={moveLeft} onPress={move} />
+        {section.extensions.map((button) => (
+          <PositionExtendView
+            key={button.screenSide}
+            button={button}
+            extendWord={section.extendWord}
+            onPress={extend}
+          />
+        ))}
+        <PositionMoveView button={moveRight} onPress={move} />
+      </div>
+    </section>
+  );
+}
+
+const SCREEN_SIDE_OF_KEY: Readonly<Record<string, "left" | "right">> = {
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
+
+/** The row's three ways in: a press on a move, a press on an extension, a key on the row. Each reports what it did
+ *  only if the held design changed, so a refused tap confirms nothing. */
+function usePositionActions(
+  section: PositionSection,
+  onPositioned: (outcome: PositionOutcome | undefined) => void,
+) {
+  const moveSelected = useConfiguratorStore((state) => state.moveSelected);
+  const extendSelected = useConfiguratorStore((state) => state.extendSelected);
+
+  const perform = (outcome: PositionOutcome, action: () => void) => {
+    const before = useConfiguratorStore.getState().design;
+    action();
+    const isApplied = useConfiguratorStore.getState().design !== before;
+    onPositioned(isApplied ? outcome : undefined);
+  };
+  const move = (button: PositionMoveButton) => {
+    if (button.isDisabled) return;
+    perform({ kind: "move", screenSide: button.screenSide }, () => {
+      moveSelected(button.domainSide);
+    });
+  };
+  const extend = (button: PositionExtendButton) => {
+    if (button.isDisabled) return;
+    perform({ kind: "extend", widthMm: button.widthMm }, () => {
+      extendSelected(button.domainSide);
+    });
+  };
+  const moveOnKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    // A held key repeats: one press is one swap, however long the finger stays down.
+    if (event.repeat) return;
+    const screenSide = SCREEN_SIDE_OF_KEY[event.key];
+    if (screenSide === undefined) return;
+    event.preventDefault();
+    const button = section.moves.find((m) => m.screenSide === screenSide);
+    if (button) move(button);
+  };
+  return { move, extend, moveOnKey };
+}
+
+function PositionMoveView({
+  button,
+  onPress,
+}: {
+  readonly button: PositionMoveButton;
+  readonly onPress: (button: PositionMoveButton) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.positionButton}
+      data-testid={`position-move-${button.screenSide}`}
+      data-side={button.screenSide}
+      aria-label={button.accessibleName}
+      aria-disabled={button.isDisabled}
+      onClick={() => {
+        onPress(button);
+      }}
+    >
+      <span className={styles.positionArrow} aria-hidden="true">
+        ‹
+      </span>
+      {button.label}
+      <ChipReason reason={button.reason} />
+    </button>
+  );
+}
+
+function PositionExtendView({
+  button,
+  extendWord,
+  onPress,
+}: {
+  readonly button: PositionExtendButton;
+  readonly extendWord: string;
+  readonly onPress: (button: PositionExtendButton) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.positionExtend}
+      data-testid={`position-extend-${button.screenSide}`}
+      data-side={button.screenSide}
+      aria-label={button.accessibleName}
+      aria-disabled={button.isDisabled}
+      onClick={() => {
+        onPress(button);
+      }}
+    >
+      {extendWord}
+      <span className={styles.positionAmount}>{button.label}</span>
+      <ChipReason reason={button.reason} />
+    </button>
+  );
 }
 
 function ReplaceSectionView({ section }: { readonly section: ReplaceSection }) {

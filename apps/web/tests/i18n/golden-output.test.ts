@@ -81,7 +81,7 @@ function sortedUnique(values: readonly string[]): readonly string[] {
 }
 
 describe("golden-output fixture coverage", () => {
-  it("covers exactly the 36 function-valued legacy content families", () => {
+  it("covers exactly the 40 function-valued legacy content families", () => {
     const actualFamilies = collectContentFunctionFamilies();
     expect(actualFamilies).toEqual([...CONTENT_FUNCTION_FAMILIES].sort());
     expect(
@@ -264,7 +264,8 @@ describe("golden-output fixture coverage", () => {
     // M10 Q5c: +1 for `replacementSheet.headerMaterialToChoose`, the pill's material while a material is owed.
     // M13 W6c: +1 for `presetSave.refusal.libraryFull`, the sentence for a full preset library.
     // M13 W8b: +1 for `presetSave.refusal.materialNotOffered`, the sentence for a kitchen whose material is no longer offered.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(267);
+    // +8 for the *Poziție* row's static leaves: its title, two move labels, *Extinde* and four confirmations.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(275);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -273,7 +274,8 @@ describe("golden-output fixture coverage", () => {
     // +6 for `leadNotice.groupCount`'s four counts and `.preheader` with and without a locality.
     // M10 T3b: +3 for `priceBreakdown.depthLine` and `globalSettings.depthNotePriced`'s zero and surcharge forms.
     // -2 for the retired `panel.handleDefaultNote`.
-    expect(FUNCTION_CONTENT_FIXTURES).toHaveLength(77);
+    // +7 for the *Poziție* row's five argument-taking leaves.
+    expect(FUNCTION_CONTENT_FIXTURES).toHaveLength(84);
     // 7L S3: +2 for `room.suggestion.title` and `room.suggestion.switchToLinear`.
     // +1 for `room.compose.limitReached`.
     // 2026-12-03 (Step 1 on one screen): +16 for the picture, status line, height letter and measure
@@ -326,7 +328,8 @@ describe("golden-output fixture coverage", () => {
     // M13 W6c: +1 static fixture for `presetSave.refusal.libraryFull`.
     // M13 W8b: +1 static fixture for `presetSave.refusal.materialNotOffered`.
     // 2026-12-03: +15 net room fixtures for Step 1's one-screen copy, then -2 with the retired plan.
-    expect(GOLDEN_FIXTURES).toHaveLength(607);
+    // +8 static and +7 function fixtures for the *Poziție* row.
+    expect(GOLDEN_FIXTURES).toHaveLength(622);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

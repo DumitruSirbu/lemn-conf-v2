@@ -504,6 +504,20 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "24f23b829d06996aea12e5ffe32500c999c9a39435f5789093362fb415de7c08",
   "content.panel.widthValue.800":
     "f69f628b976324f7c95133f9a0bf3ac0d9a15fa7b45782e09012d4c4b25a746a",
+  "content.panel.position.blockedName.label-and-reason":
+    "f8d13548a2f28a5868fc466d9c1e65802615e395f1b8b80e1b033e1029bd0cad",
+  "content.panel.position.extendAmount.50":
+    "429579e6f6810cccda9c01507bc98f17e4c2406050aa66689979ffd9f22d858e",
+  "content.panel.position.extendAmount.200":
+    "86d53e317431c2f8bad0e9d4ffd4adae4b4d7bc95fe295062711697c31672941",
+  "content.panel.position.extendOfGap.200-of-1000":
+    "bc3c7de3ae98aa1f9599b9c6bc603482c5f0cb2ba433632279fc839b7552b6f8",
+  "content.panel.position.extendName.200-to-800":
+    "44498a39da2a0b071191cd22f202648d119edca6a25607e94ae08f879e223fa0",
+  "content.panel.position.confirmExtended.650":
+    "fc764059e7f7d940510bbc5b04c701e3dc9f5a2e564e83906787a9c3ef25c176",
+  "content.panel.position.confirmExtended.800":
+    "e1d1aabdb2b973ca72b7adf7ee7be8a49bc2a3b0f20922ac7a410669aa173b7f",
   "content.price.amountWithCurrency.0":
     "fffb5e471dd378e7ad12cc7d4e618e2fd3bb4e1313c7d50bb67b95c7cc63de24",
   "content.price.amountWithCurrency.1_000_000_000":
@@ -890,6 +904,22 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "167281453934ac11ce447a540c6eb90f3fc63db644558cf0f0b975852a7eb63d",
   "content.static.panel.widthChoiceNote":
     "b72b184b912184242e35fa2e284c4d8c701241f00721f040a1bd7ba3bf78c68a",
+  "content.static.panel.position.title":
+    "3dc27cfba9ad37f0ceb9aba131157edd2d7b65d5d77ebe883618b9f30c81adc2",
+  "content.static.panel.position.moveLeft":
+    "9d4796418f4812b17b8cc8851f59420ce8d6f35adcd6686619f08d3e9376ac4e",
+  "content.static.panel.position.moveRight":
+    "5af029ed6179ad7402361fc9ac4b5c7eb961b9d09bda33c25167df85c104c19e",
+  "content.static.panel.position.extendWord":
+    "d8d2ba552be6d308a62065eb83e15a5c6e1fca1fb3cfda0e4d9bd2b3dd17a5a0",
+  "content.static.panel.position.confirmMovedLeft":
+    "024c0596da72c5a29316326f37e42558a0b4520f17affcda269cf6f4347796cb",
+  "content.static.panel.position.confirmMovedRight":
+    "33da8360587086030e1c5de43cee7303d0332130312f9102220b26f2df8f52c1",
+  "content.static.panel.position.confirmMovedLeftBesideCorner":
+    "e62cc87fee76b41d3b969a58dd9be360bc971dabebf5a225c13abf62a20a8f60",
+  "content.static.panel.position.confirmMovedRightBesideCorner":
+    "77a808d465b073160481906d4b47d7408213adc80cc8b0348aacd432103a1018",
   "content.static.panel.widthStepAriaLabels.narrower":
     "b66f94a5a293162b150157688108e8c02f5434c63e9683c7bf69500defc74718",
   "content.static.panel.widthStepAriaLabels.wider":

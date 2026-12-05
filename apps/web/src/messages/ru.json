@@ -299,6 +299,21 @@
     "widthStepNote": "Ширина меняется с шагом 50 мм: боковая стенка шкафа сдвигается за счёт соседнего свободного пространства — сначала справа, затем слева. Если кнопка неактивна, причина указана под ней.",
     "widthStepNoteRight": "Ширина меняется с шагом 50 мм: боковая стенка шкафа сдвигается за счёт соседнего свободного пространства — сначала слева, затем справа. Если кнопка неактивна, причина указана под ней.",
     "widthChoiceNote": "Шкаф-колонна доступен только в указанных вариантах ширины, поэтому выбери один из них вместо регулировки с шагом 50 мм. Выбор изменит ширину всей колонны, а не только этого шкафа.",
+    "position": {
+      "title": "Положение",
+      "moveLeft": "Сдвинуть влево",
+      "moveRight": "Сдвинуть вправо",
+      "blockedName": "{label}. {reason}",
+      "extendWord": "Расширить",
+      "extendAmount": "+{amountMm, number, ::group-off} мм",
+      "extendOfGap": "+{amountMm, number, ::group-off} из {gapMm, number, ::group-off}",
+      "extendName": "Расширить шкаф на {amountMm, number, ::group-off} мм, до {widthMm, number, ::group-off} мм",
+      "confirmMovedLeft": "Сдвинуто влево.",
+      "confirmMovedRight": "Сдвинуто вправо.",
+      "confirmMovedLeftBesideCorner": "Сдвинуто влево, к угловому шкафу.",
+      "confirmMovedRightBesideCorner": "Сдвинуто вправо, к угловому шкафу.",
+      "confirmExtended": "Расширено до {widthMm, number, ::group-off} мм."
+    },
     "structuralTitle": "Шкаф — часть конструкции",
     "structuralReasons": {
       "corner": "Угловой шкаф нельзя заменить, удалить или изменить его размер. Выбери соседний шкаф."

@@ -651,6 +651,9 @@ Two definitions, used in every criterion below:
   are ≥ 44 px at every camera preset.
 - **AC-U7 (editability).** Paused, locked, read-only or share view: every move and extend control is disabled with the
   editability reason, as the width stepper is (`panel-model.ts:949`). The share view shows no canvas handles.
+  *Ruled 2026-12-05 (coordinator, W3b QA): "paused" is not gated.* The stepper the criterion cites is not gated
+  by a save pause (`store/editability.ts` `isReadOnly` reads write access only), and a paused write is held and sent
+  later rather than refused, so the row follows the stepper. Gating both on a pause would be a separate product decision.
 - **AC-U8 (confirmation).** After an action, the existing `role="status"` notice reads the mockup's line. It has no
   *Anulează* (Q5).
 - **AC-U9 (W5, sheet).**

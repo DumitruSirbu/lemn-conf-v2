@@ -560,6 +560,77 @@
   line-height: 1.25;
 }
 
+/* DEVELOPMENT-SPEC §9's *Poziție* row, above the replace list. One row of equal buttons that wraps rather than
+ * shrinking below the touch target: a move at each end, and an *Extinde* between them where a gap abuts. Every
+ * control is at least `--touch-target` square on both shells, as the token is the one place §10.1 sets it. */
+.positionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: stretch;
+}
+
+.positionButton {
+  display: flex;
+  flex: 1 1 96px;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 6px 10px;
+  font: 700 13px/1.15 var(--font-ui);
+  color: var(--ink);
+  text-align: center;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+/* Four buttons (both moves and both extensions) would each be about 80 px wide at 390 px, too narrow for
+ * "+200 din 700". With exactly four in the row they take half of it each and wrap two by two; two and three buttons
+ * keep their one-row layout. */
+.positionButton:nth-last-child(4),
+.positionButton:nth-last-child(4) ~ .positionButton {
+  flex-basis: calc(50% - 5px);
+}
+
+/* §13.1's "disable, don't warn". Never `:disabled`: a native disabled button leaves the tab order, and the reason
+ * in a refused move's name is only heard by a reader who can reach it. */
+.positionButton[aria-disabled="true"] {
+  color: #bdb3a4;
+  border: 1px dashed var(--line);
+  cursor: not-allowed;
+}
+
+.positionButton .chipReason {
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+/* One glyph serves both moves, mirrored for the right: the arrow is decoration, and the label beside it names the
+ * action. A stylesheet may not draw a glyph itself (`content:` is refused in this file), so it is markup. */
+.positionArrow {
+  display: inline-block;
+  font: 400 20px/1 var(--font-ui);
+}
+
+.positionButton[data-side="right"] .positionArrow {
+  transform: scaleX(-1);
+}
+
+.positionExtend {
+  composes: positionButton;
+  background: var(--surface);
+}
+
+.positionAmount {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
 .footer {
   display: flex;
   flex-wrap: wrap;

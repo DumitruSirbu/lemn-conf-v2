@@ -2681,6 +2681,30 @@ export function resolveContent(translate: ContentTranslator) {
       // because `widthStepNote` takes no runtime argument; `panel-model.ts` picks by `cornerDirectionOf(design.room)`.
       widthStepNoteRight: translate("panel.widthStepNoteRight"),
       widthChoiceNote: translate("panel.widthChoiceNote"),
+      position: {
+        title: translate("panel.position.title"),
+        moveLeft: translate("panel.position.moveLeft"),
+        moveRight: translate("panel.position.moveRight"),
+        blockedName: (label: string, reason: string) =>
+          translate("panel.position.blockedName", { label, reason }),
+        extendWord: translate("panel.position.extendWord"),
+        extendAmount: (amountMm: number) =>
+          translate("panel.position.extendAmount", { amountMm }),
+        extendOfGap: (amountMm: number, gapMm: number) =>
+          translate("panel.position.extendOfGap", { amountMm, gapMm }),
+        extendName: (amountMm: number, widthMm: number) =>
+          translate("panel.position.extendName", { amountMm, widthMm }),
+        confirmMovedLeft: translate("panel.position.confirmMovedLeft"),
+        confirmMovedRight: translate("panel.position.confirmMovedRight"),
+        confirmMovedLeftBesideCorner: translate(
+          "panel.position.confirmMovedLeftBesideCorner",
+        ),
+        confirmMovedRightBesideCorner: translate(
+          "panel.position.confirmMovedRightBesideCorner",
+        ),
+        confirmExtended: (widthMm: number) =>
+          translate("panel.position.confirmExtended", { widthMm }),
+      },
       structuralTitle: translate("panel.structuralTitle"),
       structuralReasons: {
         corner: translate("panel.structuralReasons.corner"),
