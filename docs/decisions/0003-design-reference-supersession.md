@@ -273,6 +273,12 @@ after desktop. See `docs/milestones/README.md`.
    [ADR 0191](0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md).
    The premise *"nothing moves horizontally"* had already lapsed with ADR 0031 and ADR 0046 (DEVELOPMENT-SPEC §3.2).
    The swap moves whole columns as frozen extents, which keeps the column model sound. Nothing above is struck.
+   **Dated note, 2026-12-05 (M15 close-out, checked against the code at `fb92485b`):** the note above still matches what shipped.
+   Two qualifications. First, the move is not unconditional: it is refused, design unchanged, where a third column stands across the
+   pair, where a hood's frame would meet a neighbour, a gap or the wall's end, where a column's members would file under two
+   keys, toward or from a corner, and where no neighbour exists (DEVELOPMENT-SPEC §13.1, dated note of the same day).
+   Second, the same retired row in the table at line 67 reads *"at any width, without breaking alignment"*; read it with the
+   first qualification. Drag-to-reorder, packing and run anchors stay retired.
 3. **Rewrite `CONFIGURATION_MODEL.md` from scratch.** Rejected: its pricing boundary, versioning,
    persistence, and contact-separation contracts are sound, are implemented, and are orthogonal to
    the placement model. A surgical supersession keeps the paper trail and does not discard verified

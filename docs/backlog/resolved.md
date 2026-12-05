@@ -5,6 +5,45 @@ past decision. See `docs/BACKLOG.md` for the index and `docs/backlog/open.md` fo
 
 ---
 
+## 321. A selected cabinet moves left / right and extends into the gap beside it — OWNER REQUEST 2026-12-04, CLOSED 2026-12-05 (M15)
+
+**CLOSED 2026-12-05 (M15 W6 docs).** Built on branch `m15-cabinet-move-and-extend`, planned in
+[`milestones/M15-cabinet-move-and-extend.md`](../milestones/M15-cabinet-move-and-extend.md), decided in
+[ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)
+(owner ruling) and [ADR 0192](../decisions/0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md).
+Commits [doc-quoted from the coordinator's list; not re-run by the scribe]: move command `64a8a0af`/`71009de4`; growth-collision
+fix `68eadd7c`; *Extinde* in the domain `f559b9ab`; generation absorbs run-end remainders `a821cf13`; presets inherit it
+`71de3584`; store `37d5ee6b`; the *Poziție* panel row `91d68c84`; desktop canvas handles and preview `89d6e9f1`; phone
+sheet (frames M1, M3) `fb92485b`.
+
+**Where the closed entry departs from its own text.** The entry's *"(sink, column)"* as the bodies that cannot extend is
+superseded by the owner's Q9: a sink base and a pantry column **can** extend; the dishwasher niche, bottle cargo,
+appliance columns and corners cannot. A move swaps the whole column, so the frames' *"Dulapurile suspendate rămân pe loc"*
+was not built (Q2). No *Anulează* (Q5). Open follow-ups from the build are backlog 322, 323 and 324 to 330.
+
+**The M15 milestone is not Done:** its close waits on the W4–W5 test audit. This entry closes because the request is
+delivered, not because the milestone is archived.
+
+### The entry as recorded, unedited
+
+**Observed / asked.** The owner, 2026-12-04: on selecting a cabinet, add two actions — move it left / right, and
+fill the space next to it. Design: `docs/design/mockups/Configurare actiuni dulap.dc.html` (Claude Design page
+*Configurare · acțiuni pe dulap*), frame **B2** on desktop (*Mânere pe margini · previzualizare „Extinde”*: ‹ / ›
+handles on the body's edges, and a *+200* button standing in the gap that, hovered, previews the body extended to
+its new width) and frame **M3** on the phone (*După atingere pe „Înlocuiește”*; M1/M2 show the sheet's actions and
+the in-scene preview of *Extinde*). The frames' notes: a move swaps order and keeps the wall's total; *Extinde* is
+offered only when a gap touches the body, grows it up to the catalogue's largest width (its label says how much),
+and is absent for a fixed-width body (sink, column).
+
+**Not started — plan first.** The owner's words: this "can break something", so read the decisions before acting
+and plan it as the workflow does (`docs/WORKFLOW.md`, architect first). Prior art to read before planning: backlog
+**4** (*Moving and resizing a cabinet*, resolved — shipped M5 wave 5C) and **2** (re-split), the move / resize /
+swap / derived-void rules in `docs/design/DEVELOPMENT-SPEC.md` and its §11 regression table, and the ADRs those
+cite. What is new is the UI on the selection (edge handles, the gap button, the preview); whether the domain
+already has the commands it needs is the first question for the plan.
+
+---
+
 ## Closed by this pass's audit (2026-09-06)
 
 The seven entries below were still filed as open in the previous `docs/BACKLOG.md` but were found,
@@ -89,6 +128,14 @@ once the hob is part of the cabinet body rather than a separate placement sittin
 **Column reordering (Mută la stânga/dreapta) is not needed for this.** It was raised as an
 alternative route to moving a sink; with independent per-level widths the customer resizes each
 level instead. §13.2's rejection stands unless a new reason appears.
+
+**Dated note, 2026-12-05 (M15).** A new reason appeared: the owner's request of 2026-12-04 (backlog 321), recorded in
+[ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)
+and built in M15 (`64a8a0af` onward; closed under 321 below). The rejection above no longer stands for the explicit
+one-step swap of a whole column. The reasoning here about independent per-level widths is **not** overturned: the owner
+ruled the whole column moves together (Q2), so the as-drawn per-level move stays unbuilt and ADR 0122 decision 4 remains
+its trigger. Backlog 4's 800 mm base under two 400 mm uppers is the witness the move refuses
+(`MOVE_COLUMNS_NOT_ALIGNED`, M15 §9 AC-M7).
 
 ---
 

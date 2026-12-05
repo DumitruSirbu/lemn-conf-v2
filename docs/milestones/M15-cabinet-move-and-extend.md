@@ -10,6 +10,8 @@ before W2's offer rule (§13). **Added 2026-12-04 (architect, on the coordinator
 non-zero: `setWidth` accepts width growths that put one cabinet inside another. This is an implementation defect,
 [ADR 0192](../decisions/0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md),
 and W1b repairs it before W2 (§6, §9 *Width growth never collides (W1b)*).
+**Update 2026-12-05:** W1 to W5 are committed and W6's documentation is written (§14). **Not Done, not archived:** the W4 to W5
+test audit is running, and the owner sign-offs in §14 are open.
 Branch: `m15-cabinet-move-and-extend` (the milestone branch; the plan was drafted on
 `claude/plan-321-cabinet-move-extend`, which it moved from on 2026-12-04).
 Backlog: **321**. Decision: [ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)
@@ -1016,3 +1018,60 @@ floor gaps of 200 mm or more, they belong to ADR 0167 D1's fill (a defect fix), 
 1. Per offer: the gap column's `regions`, and whether any base frame lies under the grown extent.
 2. Over the grid: the count of accepted `+50` steps that leave two frames overlapping.
 3. The count of bare run-end remainders with `0 < r < 200`, by cause, which is W2b's baseline for AC-G1.
+
+## 14. Close-out so far (W6 docs written 2026-12-05; milestone NOT closed)
+
+Written by the scribe from the coordinator's hand-off at HEAD `fb92485b`. **The scribe ran no gate and no test**, so this
+section carries no test counts. The milestone is not Done and not archived: the **W4 to W5 test audit is still running**
+(ADR 0152; the early audit of W1 to W3b is `docs/test-audits/2026-12-05-m15-w1-w3b.md`, audited at `2f0adc34`).
+
+**Commits** [doc-quoted from the coordinator's list]: W1 `64a8a0af`/`71009de4`; W0b `63f859b4`; W1b `68eadd7c`; W2
+`f559b9ab`; W2b `a821cf13`; W2c `71de3584`; W3a `37d5ee6b`; W3b `91d68c84`; panel fixtures follow the run-end absorb
+`2f0adc34`; W4 `89d6e9f1`; test-audit fixes `c83f7034` (its subject: "five move and row tests now fail under the mutants that
+slipped past them"); W5 `fb92485b`.
+
+**Documentation written in W6:** DEVELOPMENT-SPEC §8 (`move`, `extend`), §9 (item 2a *Poziție*), §10 and §10.1 (dated notes on
+the phone sheet), §11 rows 28 to 43, and a dated note on §13.1's supersession (the refusals that shipped; *Anulează* not
+built); ADR 0003 (a dated note); backlog 4 (a dated note), 321 closed, and 324 to 330 opened (`docs/BACKLOG.md`,
+`docs/backlog/open.md`, `docs/backlog/resolved.md`); `docs/STATUS.md`.
+
+**Deviations from the frames, with their rationale** (all in the W5 rulings under AC-U10, and §12): the whole column moves
+rather than the base alone (Q2); no *Anulează* (Q5); the footer stays pinned in both sheet states (W5 a); the open sheet shows
+only the chosen section, so the row and buttons do not move (W5 b); the *Finisaj* section button reuses *Finisaje* (W5 e);
+below 640 px of height the *Poziție* block scrolls instead of sticking (W5 g). The measured departures that remain open are
+backlog 325 to 327.
+
+**Deferred, with an owner:** backlog 322 and 323 (pre-existing, pinned `it.fails`); 324 (pre-existing e2e pixel failure);
+325 to 327 (phone sheet against frames M1 and M3: unassigned, design calls); 328 (test follow-ups, the next wave touching
+move tests); 329 (leaked database rows: the owner may clean); 330 (optional). The corner-extension follow-up of G-Q2 stays
+recorded in §12 with its trigger.
+
+**Still to do before this milestone is Done:** the W4 to W5 test audit and its fixes (ADR 0152 Amendment A: every "cannot
+fail" row is fixed before Done); the owner sign-offs below (Q7 says the Russian approval is owed before the milestone
+closes); `pnpm check` and `pnpm ci:local` by the coordinator; then the archive step to `milestones/done/`.
+
+### Awaiting owner
+
+Nothing here has been signed. The Romanian is drafted where the frames did not supply it; the Russian is drafted throughout
+(ADR 0095, Q7).
+
+1. **Drafted Romanian copy** (`apps/web/src/messages/ro.json`, under `panel.position` and `panel.sectionNavLabel`):
+   - the move and extend confirmations (*Mutat la stânga.*, *Mutat la dreapta.*, *Extins la N mm.*);
+   - the **right-hand corner variant** of the confirmation (*Mutat la dreapta, lângă dulapul de colț.*; the frame draws only
+     the left one, *Mutat la stânga, lângă dulapul de colț.*);
+   - *+N din G* (`extendOfGap`), the label when the gap is larger than the amount;
+   - the join of a move button's label and the engine's reason into its accessible name (`blockedName`, *"{label}. {reason}"*);
+   - *Secțiuni*, the section buttons' navigation label.
+2. **All Russian copy** under `panel.position` and the section navigation in `ru.json` (for example *Положение*, *Сдвинуть влево*).
+3. ***Finisaje* against the frame's *Finisaj*.** The section button reuses `panel.finishTitle` (*Finisaje*) rather than the
+   frame's word (W5 ruling e).
+4. **The pale disabled contrast.** A refused move is drawn in `#bdb3a4` with a dashed border
+   (`editor-panel.module.css`, `.positionButton[aria-disabled="true"]`). Its contrast has not been measured or approved.
+5. **The *Extinde* accessible name does not contain its visible text** (WCAG 2.5.3, Label in Name): the name is
+   *"Extinde dulapul cu N mm, până la W mm"* (`extendName`) while the visible text is *Extinde* with *+N mm*.
+6. **The coordinator's rulings W5 (a) to (g)** under AC-U10, which are not owner rulings and which the owner may overrule:
+   (a) the footer stays pinned; (b) an opened section shows alone, at a fixed open height; (c) AC-U10 is read as "a swipe on the
+   sheet is handled by the sheet, never reaches the camera, never moves a cabinet", with no drag added; (d) a void opens
+   expanded at its single section; (e) *Finisaje* reused for the button; (f) pressing the marked button does nothing; (g) the
+   short-viewport rule below 640 px of height. The W3b (*paused is not a gate*) and W4 (*no canvas handles where the browser
+   cannot write*) rulings under AC-U7 are in the same class.
