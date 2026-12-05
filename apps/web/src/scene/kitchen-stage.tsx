@@ -7,6 +7,7 @@ import {
   applyFinish,
   buildKitchenShell,
   buildOverflowMark,
+  buildPreviewOutline,
   buildSelectionOutline,
   collectFronts,
   configureRenderer,
@@ -20,6 +21,7 @@ import {
   disposeKit,
   disposeKitAndStage,
   disposeOverflowMark,
+  disposePreviewOutline,
   disposeSelectionOutline,
   isDragGesture,
   makeKit,
@@ -54,7 +56,13 @@ import {
   useConfiguratorStore,
   type ConfiguratorState,
 } from "../store/configurator-store";
+import { usePositionOutline, type PositionOutline } from "./position-outline";
 import { publishSceneMeasurement } from "./scene-measurement-store";
+import { projectionOf } from "./scene-projection";
+import {
+  notifySceneViewMoved,
+  registerSceneView,
+} from "./scene-projection-registry";
 import { resolveSceneView, sceneViewKey, type SceneView } from "./scene-view";
 import { useOverflowingPlacementIds } from "./use-overflowing-placements";
 
@@ -476,6 +484,49 @@ export function KitchenStage({
     };
   }, [overflowingIds, stage, records, voids, invalidate]);
 
+  // The DOM handles over the canvas project through the camera and the room, and the stage is the one place that holds
+  // both. Every camera change reaches them through `follow` below and each frame, which also covers the preset ease
+  // and a resize. Registered imperatively: a hook here would break the mounts that drive this component by hand.
+  useEffect(
+    () =>
+      registerSceneView(
+        projectionOf({ camera, canvas: gl.domElement, room: stage.room }),
+      ),
+    [stage, camera, gl],
+  );
+
+  // The dotted outline of where a hovered or just-applied action leaves its bodies (§3.1 frames, never meshes). Like
+  // the selection it is an object on `stage.room`, outside the subtrees §6.1 picking raycasts, and it is never a
+  // change to the design. It reads the bridge rather than the store: a prediction is not part of the document.
+  const previewOutlineRef = useRef<THREE.Object3D | null>(null);
+  useEffect(() => {
+    const detach = () => {
+      const mounted = previewOutlineRef.current;
+      if (!mounted) return;
+      mounted.removeFromParent();
+      disposePreviewOutline(mounted);
+      previewOutlineRef.current = null;
+    };
+    const draw = (outline: PositionOutline | null) => {
+      detach();
+      if (outline) {
+        const { group } = buildPreviewOutline(outline.records);
+        stage.room.add(group);
+        previewOutlineRef.current = group;
+      }
+      invalidate();
+    };
+    draw(usePositionOutline.getState().outline);
+    const unsubscribe = usePositionOutline.subscribe((state, previous) => {
+      if (state.outline !== previous.outline) draw(state.outline);
+    });
+    // Detaches before disposing, so the stage teardown below, a walk over `stage.room`, never meets it.
+    return () => {
+      unsubscribe();
+      detach();
+    };
+  }, [stage, invalidate]);
+
   // The cutaway (ADR 0132 Amendment A2, A8.2, A8.3): in a U, a wall whose body zone the camera's eye
   // stands in or behind is neither drawn nor picked. It is recomputed from the camera position
   // alone, so presets, free orbit and zoom agree. Declared after both overlay effects: effects run
@@ -489,6 +540,7 @@ export function KitchenStage({
     applyCutSet(cutWallsNow());
     const follow = () => {
       followCameraRef.current();
+      notifySceneViewMoved();
     };
     controls?.addEventListener("change", follow);
     return () => {
@@ -537,7 +589,10 @@ export function KitchenStage({
 
   useFrame((_, delta) => {
     const pending = goal.current;
-    if (!pending) return;
+    if (!pending) {
+      notifySceneViewMoved();
+      return;
+    }
     const step = pending.isImmediate
       ? 1
       : 1 - Math.pow(0.001, delta / CAMERA_EASE_SECONDS);
@@ -558,6 +613,7 @@ export function KitchenStage({
       publishSceneMeasurement({ camera, solidsRoot: stage.solidsRoot });
       onSettled?.();
     }
+    notifySceneViewMoved();
     invalidate();
   });
 

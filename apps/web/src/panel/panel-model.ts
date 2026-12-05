@@ -248,6 +248,8 @@ export interface PositionExtendButton {
   readonly accessibleName: string;
   /** The width the column ends at; what the confirmation states. */
   readonly widthMm: number;
+  /** The whole empty column the offer spends from, so the scene can find it and stand *+N* inside it. */
+  readonly gapMm: number;
   readonly isDisabled: boolean;
   readonly reason?: string;
 }
@@ -1212,6 +1214,7 @@ function describeExtendButton(
       ? position.blockedName(name, editability.disabledReason)
       : name,
     widthMm: offer.toMm,
+    gapMm: offer.gapMm,
     isDisabled: editability.isReadOnly,
     ...(editability.isReadOnly ? { reason: editability.disabledReason } : {}),
   };

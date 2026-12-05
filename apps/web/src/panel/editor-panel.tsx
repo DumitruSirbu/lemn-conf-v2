@@ -3,14 +3,20 @@
 // §9's panel: one set of section components, two shells, the shell being a CSS branch
 // (`editor-panel.module.css`), so nothing here can see the viewport. No product rule lives here:
 // every section, disabled state and sentence arrives decided in the `PanelView`.
+import { freeColourFinish, type Finish } from "@lemnaria/configurator-domain";
 import {
-  freeColourFinish,
-  type Design,
-  type Finish,
-} from "@lemnaria/configurator-domain";
-import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
+  useEffect,
+  useId,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 
 import { useContent } from "@/i18n/use-content";
+import {
+  applyPositionAction,
+  clearPositionOutcome,
+  usePositionOutcome,
+} from "./position-actions";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./editor-panel.module.css";
@@ -45,7 +51,10 @@ import {
 export function EditorPanel({ view }: { readonly view: PanelView }) {
   const deselect = useConfiguratorStore((state) => state.deselect);
   const content = useContent();
-  const [confirmation, setConfirmation] = useConfirmationOfTheSelection();
+  const confirmation = usePositionConfirmation();
+  // The line belongs to the editor screen it was made on: leaving the screen (the review, a reload) must not bring it
+  // back when the editor is built again over the same store.
+  useEffect(() => clearPositionOutcome, []);
 
   if (view.kind === "closed") return null;
 
@@ -58,11 +67,7 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
       />
       <div className={styles.body}>
         {view.sections.map((section) => (
-          <PanelSectionView
-            key={section.kind}
-            section={section}
-            onPositioned={setConfirmation}
-          />
+          <PanelSectionView key={section.kind} section={section} />
         ))}
       </div>
       <PanelFooterRow footer={view.footer} onDone={deselect} />
@@ -70,47 +75,10 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
   );
 }
 
-/** What the *Poziție* row last did. It is dropped, not merely hidden, the moment the selection changes, the panel
- *  closes, the held design is replaced or the store raises a refusal: a line only hidden would come back when the
- *  same cabinet is selected again. The store keeps no result of an action, so this is panel state. */
-function useConfirmationOfTheSelection(): readonly [
-  PositionOutcome | undefined,
-  (outcome: PositionOutcome | undefined) => void,
-] {
-  const selectionKey = useConfiguratorStore((state) =>
-    state.selection ? `${state.selection.kind}:${state.selection.id}` : "",
-  );
-  const design = useConfiguratorStore((state) => state.design);
-  // Both this and `noticeWithConfirmation` look for a refusal, for different reasons: this one drops the stored
-  // outcome so it cannot return when the cabinet is selected again, and the model's keeps the pure view honest.
-  const hasRefusal = useConfiguratorStore(
-    (state) => state.lastRejection !== null,
-  );
-  const [confirmed, setConfirmed] = useState<{
-    readonly selectionKey: string;
-    readonly design: Design;
-    readonly outcome: PositionOutcome;
-  }>();
-  const isStillTrue =
-    confirmed?.selectionKey === selectionKey &&
-    confirmed.design === design &&
-    !hasRefusal;
-  // Adjusting state while rendering: React re-renders at once, so the stale outcome is never painted.
-  if (confirmed && !isStillTrue) setConfirmed(undefined);
-  return [
-    isStillTrue ? confirmed.outcome : undefined,
-    (outcome) => {
-      setConfirmed(
-        outcome
-          ? {
-              selectionKey,
-              design: useConfiguratorStore.getState().design,
-              outcome,
-            }
-          : undefined,
-      );
-    },
-  ];
+/** What the last *Poziție* action did, from whichever control applied it: the row, its keys or a canvas handle. The
+ *  one apply path records it and drops it when it stops being true (`applyPositionAction`). */
+function usePositionConfirmation(): PositionOutcome | undefined {
+  return usePositionOutcome((state) => state.outcome) ?? undefined;
 }
 
 /** The panel-wide message, under the header and above the scrolling body. `role="status"`, not
@@ -213,18 +181,10 @@ function PanelHeaderRow({
   );
 }
 
-function PanelSectionView({
-  section,
-  onPositioned,
-}: {
-  readonly section: PanelSection;
-  readonly onPositioned: (outcome: PositionOutcome | undefined) => void;
-}) {
+function PanelSectionView({ section }: { readonly section: PanelSection }) {
   switch (section.kind) {
     case "position":
-      return (
-        <PositionSectionView section={section} onPositioned={onPositioned} />
-      );
+      return <PositionSectionView section={section} />;
     case "rejection":
       return (
         <p
@@ -264,12 +224,10 @@ function PanelSectionView({
  *  stepper never bubbles a key to here. */
 function PositionSectionView({
   section,
-  onPositioned,
 }: {
   readonly section: PositionSection;
-  readonly onPositioned: (outcome: PositionOutcome | undefined) => void;
 }) {
-  const { move, extend, moveOnKey } = usePositionActions(section, onPositioned);
+  const { move, extend, moveOnKey } = usePositionActions(section);
   const titleId = useId();
   const [moveLeft, moveRight] = section.moves;
   return (
@@ -310,32 +268,22 @@ const SCREEN_SIDE_OF_KEY: Readonly<Record<string, "left" | "right">> = {
   ArrowRight: "right",
 };
 
-/** The row's three ways in: a press on a move, a press on an extension, a key on the row. Each reports what it did
- *  only if the held design changed, so a refused tap confirms nothing. */
-function usePositionActions(
-  section: PositionSection,
-  onPositioned: (outcome: PositionOutcome | undefined) => void,
-) {
-  const moveSelected = useConfiguratorStore((state) => state.moveSelected);
-  const extendSelected = useConfiguratorStore((state) => state.extendSelected);
-
-  const perform = (outcome: PositionOutcome, action: () => void) => {
-    const before = useConfiguratorStore.getState().design;
-    action();
-    const isApplied = useConfiguratorStore.getState().design !== before;
-    onPositioned(isApplied ? outcome : undefined);
-  };
+/** The row's three ways in: a press on a move, a press on an extension, a key on the row. Each goes through the one
+ *  apply path, which confirms only if the held design changed, so a refused tap confirms nothing. */
+function usePositionActions(section: PositionSection) {
   const move = (button: PositionMoveButton) => {
     if (button.isDisabled) return;
-    perform({ kind: "move", screenSide: button.screenSide }, () => {
-      moveSelected(button.domainSide);
-    });
+    applyPositionAction(
+      { kind: "move", side: button.domainSide },
+      { kind: "move", screenSide: button.screenSide },
+    );
   };
   const extend = (button: PositionExtendButton) => {
     if (button.isDisabled) return;
-    perform({ kind: "extend", widthMm: button.widthMm }, () => {
-      extendSelected(button.domainSide);
-    });
+    applyPositionAction(
+      { kind: "extend", side: button.domainSide },
+      { kind: "extend", widthMm: button.widthMm },
+    );
   };
   const moveOnKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)

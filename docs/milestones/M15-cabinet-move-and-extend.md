@@ -654,6 +654,9 @@ Two definitions, used in every criterion below:
   *Ruled 2026-12-05 (coordinator, W3b QA): "paused" is not gated.* The stepper the criterion cites is not gated
   by a save pause (`store/editability.ts` `isReadOnly` reads write access only), and a paused write is held and sent
   later rather than refused, so the row follows the stepper. Gating both on a pause would be a separate product decision.
+  *Ruled 2026-12-05 (coordinator, W4): the canvas handles are absent wherever the browser cannot write*, not only
+  in the share view. The panel's *Poziție* row carries the disabled controls and their reason there, so the
+  criterion's "disabled with the editability reason" is met once, in the panel.
 - **AC-U8 (confirmation).** After an action, the existing `role="status"` notice reads the mockup's line. It has no
   *Anulează* (Q5).
 - **AC-U9 (W5, sheet).**

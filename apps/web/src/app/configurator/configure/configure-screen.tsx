@@ -30,6 +30,7 @@ import { reviewHref } from "@/review/design-hrefs";
 import { roomHrefFromDesignRoom } from "@/room/room-url-state";
 import { useIsUpdatingPreset } from "@/preset/preset-authoring-store";
 import { OverflowWarning } from "@/scene/overflow-warning";
+import { SelectionHandles } from "@/scene/selection-handles";
 import { GlobalSettings } from "@/settings/global-settings";
 import { SettingsPillMeasurement } from "@/settings/settings-pill-measurement";
 import { widestCounterFor } from "@/settings/global-settings-model";
@@ -249,6 +250,12 @@ export function ConfigureScreen({
             <div className={styles.loading}>{content.configure.loading}</div>
           ) : (
             <KitchenCanvas view={view} onSettled={arrival.onSceneSettled} />
+          )}
+          {/* The *Poziție* actions where the cabinet stands, over the scene and a sibling of the canvas so a pointer
+              on a handle never reaches its orbit. Owner only: the share view has no canvas handles, and its panel row
+              is already the disabled, reasoned one (`canWrite` is false there). The desktop shell alone draws it. */}
+          {variant === "owner" && support !== "probing" && (
+            <SelectionHandles view={panel} />
           )}
           {showUpdateChrome && <UpdateModeBadge />}
           <div
