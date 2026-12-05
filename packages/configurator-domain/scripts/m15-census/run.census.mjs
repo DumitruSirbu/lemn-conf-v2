@@ -1,9 +1,11 @@
 // The census driver, run by `run.sh` under vitest. SLICE = L-left | L-right | linear | U<fromA>-<toA>;
-// DEPTH = 600 | 700; CENSUS_MODE = census (default) | digest | verdicts | moves.
+// DEPTH = 600 | 700; CENSUS_MODE = census (default) | digest | verdicts | moves | absorb.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "vitest";
 import { runSlice } from "./census-lib.mjs";
+import { runAbsorbSlice } from "./absorb-census.mjs";
+import { openJsonlWriter } from "./jsonl-writer.mjs";
 import { runMovesSlice } from "./moves-census.mjs";
 import { digestSlice } from "./digest.mjs";
 import { roomsOfSlice } from "./grid.mjs";
@@ -27,6 +29,17 @@ it(`${mode} ${slice} @ ${String(depthMm)}`, async () => {
     );
     return;
   }
+  if (mode === "absorb") {
+    const writer = openJsonlWriter(
+      join(outDirectory, `absorb-${slice}-${String(depthMm)}.jsonl`),
+    );
+    try {
+      await runAbsorbSlice(rooms, depthMm, writer);
+    } finally {
+      writer.close();
+    }
+    return;
+  }
   if (mode === "moves") {
     const moves = await runMovesSlice(rooms, depthMm, {
       checkEvery: checkEveryFromEnvironment(),
@@ -40,7 +53,7 @@ it(`${mode} ${slice} @ ${String(depthMm)}`, async () => {
   }
   if (mode !== "census" && mode !== "verdicts")
     throw new Error(
-      `m15-census: unknown CENSUS_MODE "${mode}"; expected census, digest, verdicts or moves`,
+      `m15-census: unknown CENSUS_MODE "${mode}"; expected census, digest, verdicts, moves or absorb`,
     );
   if (mode === "verdicts") {
     openVerdictSink(

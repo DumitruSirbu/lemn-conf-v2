@@ -7,3 +7,4 @@ export {
   type StoredSettingsReading,
   type StampedKitchenSettings,
 } from "./new-kitchen-settings.js";
+export type { BareRunEndCause, RunEndAbsorb } from "./run-end-absorb.js";

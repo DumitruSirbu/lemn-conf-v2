@@ -26,6 +26,7 @@ import {
   type RoomInput,
 } from "../../src/index.js";
 import { beforeAdr0183 } from "../support/before-adr-0183.js";
+import { withoutTheRunEndAbsorb } from "../support/before-adr-0167-free-end-fill.js";
 import { createFakeProbeFactory } from "../support/fake-probe.js";
 
 // ADR 0183 hangs a cabinet over every placed fridge, which `ce341734` did not; this file's claim is about the
@@ -35,6 +36,15 @@ vi.mock("../../src/wall-body-over-it.js", async (importOriginal) => {
     "../support/before-adr-0183.js"
   );
   return withTheDeclarationSwitchable(await importOriginal());
+});
+
+// ADR 0167 Amendment C takes a bare end under the fill floor into the body beside it, which `ce341734` did not; this
+// file's claim is about the request's settings, so the generator is asked with the absorb switched off as well.
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
 });
 
 const OCCURRED_AT = "2026-10-27T09:30:00.000Z";
@@ -133,12 +143,14 @@ function digestOf(values: readonly unknown[]): string {
 }
 
 function generatedFor(room: DesignRoom) {
-  return beforeAdr0183(() =>
-    generateKitchen({
-      room,
-      occurredAt: OCCURRED_AT,
-      probeAt: createFakeProbeFactory(),
-    }),
+  return withoutTheRunEndAbsorb(() =>
+    beforeAdr0183(() =>
+      generateKitchen({
+        room,
+        occurredAt: OCCURRED_AT,
+        probeAt: createFakeProbeFactory(),
+      }),
+    ),
   );
 }
 

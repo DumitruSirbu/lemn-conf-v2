@@ -164,10 +164,12 @@ describe("offered if and only if setWidth, funded from that side, accepts", () =
     for (const { world } of SAMPLE_KITCHENS)
       expectOffersAreAcceptances(world, tally);
 
-    // Generated rooms keep their gaps few (measured: 2 offered, 14 discrete, 18 refused at every width, 1 378 with no
-    // gap, 24 selected hoods); the editor sequences below are what reaches the other answers in numbers.
+    // Generated rooms keep their gaps few: since ADR 0167 Amendment C a gap under the fill floor is taken by the nearest
+    // body that can widen by it, so the gaps left stand beside bodies that cannot (discrete, counted, or at their
+    // ceiling, which can widen but not by that much). Measured over the sample: 0 offered, where it was 2 before. The
+    // editor sequences below reach the offered answer, and the others, in numbers.
     expect(tally.noGap).toBeGreaterThan(1_000);
-    expect(tally.offered).toBeGreaterThanOrEqual(1);
+    expect(tally.offered).toBe(0);
     expect(tally.selectedHoods).toBeGreaterThanOrEqual(10);
     expect(tally.discreteBesideAGap).toBeGreaterThanOrEqual(5);
     expect(tally.everyWidthRefused).toBeGreaterThanOrEqual(10);
@@ -188,8 +190,8 @@ describe("offered if and only if setWidth, funded from that side, accepts", () =
       { seed: 20_261_204, numRuns: 60 },
     );
 
-    // Floors keep the property from passing by offering, or refusing, nothing. Measured at this seed: 228 offered, 158
-    // discrete beside a gap, 46 refused at every width, 2 326 with no gap, 46 selected hoods.
+    // Floors keep the property from passing by offering, or refusing, nothing. Measured at this seed: 194 offered, 161
+    // discrete beside a gap, 50 refused at every width, 2 491 with no gap, 43 selected hoods.
     expect(tally.offered).toBeGreaterThan(100);
     expect(tally.discreteBesideAGap).toBeGreaterThan(70);
     expect(tally.everyWidthRefused).toBeGreaterThan(30);

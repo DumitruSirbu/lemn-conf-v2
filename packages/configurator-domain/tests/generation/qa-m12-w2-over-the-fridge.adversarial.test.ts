@@ -34,6 +34,7 @@ import { priceDesign } from "../../src/pricing/price-design.js";
 import type { PricedDesign } from "../../src/pricing/price-lines.js";
 import { SAMPLE_PRICE_BOOK } from "../../src/pricing/sample-price-book.js";
 import { beforeAdr0183 } from "../support/before-adr-0183.js";
+import { withoutTheRunEndAbsorb } from "../support/before-adr-0167-free-end-fill.js";
 import { NOTHING_DISABLED } from "../support/availability.js";
 import { MEASURED_DEEPENING_ROWS } from "../support/deepening-rows.js";
 import { createFakeProbeFactory } from "../support/fake-probe.js";
@@ -63,6 +64,15 @@ vi.mock("../../src/wall-body-over-it.js", async (importOriginal) => {
     "../support/before-adr-0183.js"
   );
   return withTheDeclarationSwitchable(await importOriginal());
+});
+
+// ADR 0167 Amendment C: a remainder under the fill floor is taken into the plan, so the free-end resizes that ran
+// after the fridge was inserted no longer run. The anchor test below asks the generator on both sides of the absorb.
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
 });
 
 type Generated = Extract<GenerateKitchenResult, { ok: true }>;
@@ -463,54 +473,73 @@ describe("the cabinet stands over the fridge's final centre, wherever free-end w
     return found;
   }
 
-  it("matches the final fridge's wall, centre and width, in rooms where free-end work ran after the fridge was inserted", () => {
-    const reach = new Reach();
-    for (const cabinetDepthMm of DEPTHS_MM) {
-      for (const room of seededRooms(300, [
-        OPENING_TOP_MM,
-        OPENING_TOP_MM + 200,
-        OPENING_TOP_MM + 400,
-      ])) {
-        const result = outcomeOf(() => generate(room, cabinetDepthMm)).result;
-        if (!result?.ok) continue;
-        const fridgeStep = stepNamed(result, FRIDGE_STEP_ID);
-        const overStep = overBodyStepOf(result);
-        if (fridgeStep?.status !== "placed" || overStep?.status !== "placed") {
-          continue;
-        }
-        const fridge = placementOf(result.design, fridgeStep);
-        const cabinet = placementOf(result.design, overStep);
-        expect(cabinet.wall).toBe(fridge.wall);
-        expect(cabinet.alongMm).toBe(fridge.alongMm);
-        expect(cabinet.body.widthMm).toBe(fridge.body.widthMm);
-        expect(cabinet.y0Mm).toBe(FRIDGE_TOP_MM);
+  it.each([
+    { generator: "before the absorb", isBeforeTheAbsorb: true },
+    { generator: "with the absorb", isBeforeTheAbsorb: false },
+  ])(
+    "matches the final fridge's wall, centre and width, in rooms where free-end work ran after the fridge was inserted ($generator)",
+    ({ isBeforeTheAbsorb }) => {
+      const reach = new Reach();
+      for (const cabinetDepthMm of DEPTHS_MM) {
+        for (const room of seededRooms(300, [
+          OPENING_TOP_MM,
+          OPENING_TOP_MM + 200,
+          OPENING_TOP_MM + 400,
+        ])) {
+          const generateOnce = () => generate(room, cabinetDepthMm);
+          const result = outcomeOf(() =>
+            isBeforeTheAbsorb
+              ? withoutTheRunEndAbsorb(generateOnce)
+              : generateOnce(),
+          ).result;
+          if (!result?.ok) continue;
+          const fridgeStep = stepNamed(result, FRIDGE_STEP_ID);
+          const overStep = overBodyStepOf(result);
+          if (
+            fridgeStep?.status !== "placed" ||
+            overStep?.status !== "placed"
+          ) {
+            continue;
+          }
+          const fridge = placementOf(result.design, fridgeStep);
+          const cabinet = placementOf(result.design, overStep);
+          expect(cabinet.wall).toBe(fridge.wall);
+          expect(cabinet.alongMm).toBe(fridge.alongMm);
+          expect(cabinet.body.widthMm).toBe(fridge.body.widthMm);
+          expect(cabinet.y0Mm).toBe(FRIDGE_TOP_MM);
 
-        const inserted = fridgeWhenInserted(result);
-        reach.note(inserted.alongMm === fridge.alongMm ? "stayed" : "moved");
-        reach.note(`${room.shape}:${fridge.wall}`);
-        reach.note(`width ${String(fridge.body.widthMm)}`);
-        const hasSetWidthAfter = result.log.commands
-          .slice(
-            result.log.commands.findIndex(
-              (command) =>
-                JSON.stringify(command) ===
-                JSON.stringify(fridgeStep.commands[0]),
-            ) + 1,
-          )
-          .some((command) => command.type === "set_width");
-        reach.note(hasSetWidthAfter ? "resized after" : "no resize after");
+          const inserted = fridgeWhenInserted(result);
+          reach.note(inserted.alongMm === fridge.alongMm ? "stayed" : "moved");
+          reach.note(`${room.shape}:${fridge.wall}`);
+          reach.note(`width ${String(fridge.body.widthMm)}`);
+          const hasSetWidthAfter = result.log.commands
+            .slice(
+              result.log.commands.findIndex(
+                (command) =>
+                  JSON.stringify(command) ===
+                  JSON.stringify(fridgeStep.commands[0]),
+              ) + 1,
+            )
+            .some((command) => command.type === "set_width");
+          reach.note(hasSetWidthAfter ? "resized after" : "no resize after");
+        }
       }
-    }
-    expect(reach.of("stayed")).toBeGreaterThanOrEqual(100);
-    // Free-end resizes and fills run after the fridge is inserted in 100+ of these rooms, and none moved it: it stands
-    // at the end of its run, so the arm "moved after insertion" is not reachable by generation today. The anchor
-    // assertions above hold for it either way; this floor says the resize half of the question was asked.
-    expect(reach.of("resized after")).toBeGreaterThanOrEqual(50);
-    expect(reach.of("L:B")).toBeGreaterThanOrEqual(30);
-    expect(reach.of("linear:A")).toBeGreaterThanOrEqual(30);
-    expect(reach.of("U:B")).toBeGreaterThanOrEqual(30);
-    expect(reach.of("U:C")).toBeGreaterThanOrEqual(30);
-  });
+      expect(reach.of("stayed")).toBeGreaterThanOrEqual(100);
+      // Free-end resizes and fills run after the fridge is inserted in 100+ of these rooms, and none moved it: it stands
+      // at the end of its run, so the arm "moved after insertion" is not reachable by generation today. The anchor
+      // assertions above hold for it either way; this floor says the resize half of the question was asked. With the
+      // absorb on, the remainder is in the plan and no free-end resize runs at all.
+      if (isBeforeTheAbsorb) {
+        expect(reach.of("resized after")).toBeGreaterThanOrEqual(50);
+      } else {
+        expect(reach.of("resized after")).toBe(0);
+      }
+      expect(reach.of("L:B")).toBeGreaterThanOrEqual(30);
+      expect(reach.of("linear:A")).toBeGreaterThanOrEqual(30);
+      expect(reach.of("U:B")).toBeGreaterThanOrEqual(30);
+      expect(reach.of("U:C")).toBeGreaterThanOrEqual(30);
+    },
+  );
 });
 
 describe("geometry over and beside the cabinet, at the shortened ceilings and above (W2-4)", () => {

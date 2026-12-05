@@ -17,7 +17,10 @@ import {
   type MoveWorld,
 } from "./move-world.js";
 
-/** A small fixed sample of the census grid: L (both hands), straight and U, short to long, at both depths. */
+/** A small fixed sample of the census grid: L (both hands), straight and U, short to long, at both depths. The last
+ *  four stand a fridge at a run's end that no body can take a remainder from, so a 100 mm bare end stays beside it
+ *  (ADR 0167 Amendment C): the generator now spends the bare ends of the other rooms, and the move properties need
+ *  a generated gap to sweep. */
 const SAMPLE_ROOMS: readonly DesignRoom[] = [
   { shape: "L", widthMm: 2600, depthMm: 2400, heightMm: 2600 },
   { shape: "L", widthMm: 3400, depthMm: 3000, heightMm: 2600 },
@@ -43,6 +46,16 @@ const SAMPLE_ROOMS: readonly DesignRoom[] = [
   { shape: "U", widthMm: 4200, depthMm: 3000, wallCMm: 3000, heightMm: 2600 },
   { shape: "U", widthMm: 5200, depthMm: 3800, wallCMm: 4200, heightMm: 2600 },
   { shape: "U", widthMm: 6000, depthMm: 4000, wallCMm: 5000, heightMm: 2600 },
+  { shape: "L", widthMm: 3200, depthMm: 2400, heightMm: 2600 },
+  {
+    shape: "L",
+    widthMm: 2900,
+    depthMm: 2400,
+    heightMm: 2600,
+    cornerDirection: "right",
+  },
+  { shape: "U", widthMm: 3300, depthMm: 1700, wallCMm: 1800, heightMm: 2600 },
+  { shape: "U", widthMm: 3300, depthMm: 3200, wallCMm: 3200, heightMm: 2600 },
 ];
 
 const SAMPLE_DEPTHS_MM = [600, 700] as const;

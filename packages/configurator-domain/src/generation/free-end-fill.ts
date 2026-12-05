@@ -1,5 +1,6 @@
 // ADR 0167: every free wall-run end that the narrowest cabinet of its column fits is filled with one base
-// cabinet built to exactly that width (D1, D3); a narrower end stays bare, with no filler (D2).
+// cabinet built to exactly that width (D1, D3); a narrower end is first offered to the neighbouring body
+// (`run-end-absorb.ts`, Amendment C) and stays bare, with no filler, only where none can take it (D2).
 //
 // Where the run ends with full-height bodies the fill stands between the run and them, and they move outward
 // by the fill's width to end at the run's end (D5, the owner's Q-2 = "between", Q-7). That is
@@ -130,8 +131,9 @@ function withTheFreeEndOfFilled<Plan extends FillablePlan>(
 }
 
 /** The remainder is the plan's own statement of the bare end; the fill stands where the bases' geometry
- *  says that end is, so a plan whose two accounts differ would fill the wrong span. */
-function refuseARemainderThatIsNotTheRunsEnd(
+ *  says that end is, so a plan whose two accounts differ would fill the wrong span. The run-end absorb reads
+ *  the same end, so it asks the same question. */
+export function refuseARemainderThatIsNotTheRunsEnd(
   wall: DesignWall,
   run: FreeRunMm,
   alongTheWall: readonly UPlannedGenerationBase[],
@@ -140,7 +142,7 @@ function refuseARemainderThatIsNotTheRunsEnd(
   const lastEndMm = alongTheWall.at(-1)?.endMm ?? run.startMm;
   if (lastEndMm + remainderMm === run.endMm) return;
   throw new Error(
-    `withTheFreeEndsFilled: wall ${wall}'s bases end at ${String(lastEndMm)} mm and its remainder is ${String(remainderMm)} mm, which is not its run's end at ${String(run.endMm)} mm`,
+    `free end of wall ${wall}: its bases end at ${String(lastEndMm)} mm and its remainder is ${String(remainderMm)} mm, which is not its run's end at ${String(run.endMm)} mm`,
   );
 }
 

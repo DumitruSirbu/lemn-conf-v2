@@ -1,5 +1,5 @@
 import { fc } from "@fast-check/vitest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   APPROVED_ROOM_POLICY,
@@ -25,12 +25,22 @@ import {
   type BodyProbeFactory,
 } from "../../src/index.js";
 import { OVER_BODY_ROLE } from "../../src/generation/over-body-policy.js";
+import { withoutTheRunEndAbsorb } from "../support/before-adr-0167-free-end-fill.js";
 import { narrowerEnteredWall } from "../support/entered-walls.js";
 import {
   createFakeProbe,
   createFakeProbeFactory,
   createLeaseLedger,
 } from "../support/fake-probe.js";
+
+// ADR 0167 Amendment C: the two tests that pin the final fit body's resize stand on a 198 mm end, which a body now
+// absorbs into its planned width, so that room is generated before the absorb, through the switch.
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
+});
 
 const OCCURRED_AT = "2026-09-11T12:00:00.000Z";
 
@@ -280,7 +290,7 @@ describe("generateKitchen", () => {
       depthMm: 1700,
       heightMm: 2000,
     };
-    const result = generate(room);
+    const result = withoutTheRunEndAbsorb(() => generate(room));
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -350,7 +360,7 @@ describe("generateKitchen", () => {
       depthMm: 1799,
       heightMm: 2200,
     };
-    const result = generate(room);
+    const result = withoutTheRunEndAbsorb(() => generate(room));
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;

@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "slices": {
+    "L-left@600": {
+      "rooms": 3136,
+      "sha256": "5d854781800e0c8709c51276295cb4bfbe2880cf50b4d5fd45c4957aaaefb6cf"
+    },
+    "L-left@700": {
+      "rooms": 3136,
+      "sha256": "b68eae6a9a664f81e02d65640123eb1b79702073d06c3d751a19fd0fe62b33e3"
+    },
+    "L-right@600": {
+      "rooms": 3136,
+      "sha256": "cf6d2201ec895925f504fb9a823081f952b019d0c41fcd6b90f8441a26870b23"
+    },
+    "L-right@700": {
+      "rooms": 3136,
+      "sha256": "4b5384488ce69735599bc07b6e9986e93ffa8169af630509dc47963e30eaaec1"
+    },
+    "U2700-3200@600": {
+      "rooms": 15606,
+      "sha256": "464c25c56a0b2aea8834e08792d405aef713d76ccbaef4b6c9f3492639729f15"
+    },
+    "U2700-3200@700": {
+      "rooms": 15606,
+      "sha256": "7ec15b519bd00a02404a8a7b862515905cc977bdc1aa5804c6879fac9373506f"
+    },
+    "U3300-3800@600": {
+      "rooms": 15606,
+      "sha256": "2ebf43d5b97c2365877ca44d6d2e8dcfcf7a85ef5b128977537dfe9a1f909330"
+    },
+    "U3300-3800@700": {
+      "rooms": 15606,
+      "sha256": "666aa58a130d2133ced5a414640a2861bcd6ffc90218aded35d897343e5d9c86"
+    },
+    "U3900-4400@600": {
+      "rooms": 15606,
+      "sha256": "861a531c5f1fd7be24a70365cd19b4df95095877cb534497503be8bce663ca26"
+    },
+    "U3900-4400@700": {
+      "rooms": 15606,
+      "sha256": "e77ee3122bb144a741cc69daa842f4642a30f4e2a97a9036ca2089a047b1527b"
+    },
+    "U4500-5000@600": {
+      "rooms": 15606,
+      "sha256": "ae72e36d05bfd62434534e2bdac5c211a35824217bcc91dc43666e16bde04cd3"
+    },
+    "U4500-5000@700": {
+      "rooms": 15606,
+      "sha256": "a7bb51d4eca416cc3359a60b8a9c8c46d4b680cbfd78201709dc9e1c8e667594"
+    },
+    "U5100-5600@600": {
+      "rooms": 15606,
+      "sha256": "a814ea0baaecf2920b7cae257e1253fe7375eb93d3bbb1c9881ed2e5ccadbd11"
+    },
+    "U5100-5600@700": {
+      "rooms": 15606,
+      "sha256": "dddeb59267425f6490dfece19a18b9a325c3fdf914741ff700b85d54f786f88c"
+    },
+    "U5700-6000@600": {
+      "rooms": 10404,
+      "sha256": "a1840fb217c46f528bc8a91a22dfb1ea5b64ccc8d741d8b64080407f6e98ad14"
+    },
+    "U5700-6000@700": {
+      "rooms": 10404,
+      "sha256": "3aa6941fef044d687e239c9a962565892940ec541a33412b6feb61f5bd6f7148"
+    },
+    "linear@600": {
+      "rooms": 52,
+      "sha256": "bf175520506a7622a5a8fee25c05f8dbe6215bcb575b0f5f1dee45821af17c93"
+    },
+    "linear@700": {
+      "rooms": 52,
+      "sha256": "cfa866406e45a2ad9f3933818a410053575a274a879f3f942f28332604c9ae1d"
+    }
+  }
+}

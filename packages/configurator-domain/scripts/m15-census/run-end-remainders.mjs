@@ -113,15 +113,21 @@ export function fillFloorOf(catalog) {
  */
 
 /**
- * Tallies every wall's remainder of one composed room.
- * @param {GenerationLog} log
- * @param {RemainderContext} context
- * @param {CensusAccumulator} acc
+ * @typedef {object} BareEnd
+ * @property {string} wall
+ * @property {number} remainderMm
+ * @property {readonly PlannedBase[]} basesLowToHigh the wall's planned bases, corner to free end
+ * @property {string} cause
  */
-export function measureRunEndRemainders(log, context, acc) {
+
+/**
+ * The walls of a composed room whose remainder is bare: above zero and below `belowMm`.
+ * @param {GenerationLog} log
+ * @param {{ belowMm: number, fillFloorMm: number }} limits
+ * @returns {BareEnd[]}
+ */
+export function bareEndsOf(log, { belowMm, fillFloorMm }) {
   const { plan } = log;
-  const fillFloorMm = fillFloorOf(context.catalog);
-  tally(acc.fillFloorSeen, String(fillFloorMm));
   /** @type {Partial<Record<string, number>>} */
   const remainderByWall = plan.remainderMm;
   const unplacedBaseIds = new Set(
@@ -129,12 +135,11 @@ export function measureRunEndRemainders(log, context, acc) {
       .filter((step) => step.status === "not_placed")
       .map((step) => step.id),
   );
+  /** @type {BareEnd[]} */
+  const ends = [];
   for (const [wall, remainderMm] of Object.entries(remainderByWall)) {
-    if (remainderMm === undefined || remainderMm <= 0) continue;
-    if (remainderMm >= fillFloorMm) {
-      acc.remainderAtOrAboveFloor += 1;
-    }
-    if (remainderMm >= BARE_REMAINDER_BELOW_MM) continue;
+    if (remainderMm === undefined || remainderMm <= 0 || remainderMm >= belowMm)
+      continue;
     const basesLowToHigh = plan.bases
       .filter((base) => base.wall === wall)
       .sort((a, b) => a.endMm - b.endMm);
@@ -146,6 +151,28 @@ export function measureRunEndRemainders(log, context, acc) {
         unplacedBaseIds.has(base.id),
       ),
     });
+    ends.push({ wall, remainderMm, basesLowToHigh, cause });
+  }
+  return ends;
+}
+
+/**
+ * Tallies every wall's remainder of one composed room.
+ * @param {GenerationLog} log
+ * @param {RemainderContext} context
+ * @param {CensusAccumulator} acc
+ */
+export function measureRunEndRemainders(log, context, acc) {
+  const fillFloorMm = fillFloorOf(context.catalog);
+  tally(acc.fillFloorSeen, String(fillFloorMm));
+  for (const remainderMm of Object.values(log.plan.remainderMm)) {
+    if (remainderMm >= fillFloorMm) acc.remainderAtOrAboveFloor += 1;
+  }
+  const ends = bareEndsOf(log, {
+    belowMm: BARE_REMAINDER_BELOW_MM,
+    fillFloorMm,
+  });
+  for (const { wall, remainderMm, basesLowToHigh, cause } of ends) {
     acc.bareRemainders += 1;
     tally(acc.bareRemainderByCause, cause);
     tally(

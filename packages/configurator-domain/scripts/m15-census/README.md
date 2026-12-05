@@ -138,6 +138,33 @@ returns that exit code. The total leaves out L-right, which mirrors L-left room 
 `moveColumn`, which exists only from the commit that added it, so unlike every other mode it cannot run against older
 trees** (such as the baseline digest's commit).
 
+## The run-end absorb (plan §6 "W2b" and §9, "Generation run-end absorb")
+
+`run-all.sh absorb` writes `absorb-<slice>-<depth>.jsonl`, one line per room in grid order (not committed; about
+220 MB over the grid). A line holds the room's digest entry (as digest mode writes it), its status (composed, refused or
+thrown), each wall's free run, every planned base as `[id, buildId, wall, planned width, start, end, built width]`, and
+every wall-run end with a bare remainder `0 < r < F` (`F` read from the catalogue, 200 mm). For such an end it lists the
+bodies from the free end inward to the nearest counted body or the corner, each with its extent and whether it is
+extendable by ADR 0191 d5's discriminator: `columnWidthChoices` says the body resizes, its width is stepped, and the
+width plus `r` is inside every column member's range; its headroom is the ceiling less its width. The first such body
+with headroom of at least `r` is the **candidate**, the one the absorb must widen. An end is classed by whether a
+candidate stood there: absorbable; every extendable body at its ceiling; no extendable body; blocked by a counted
+body (the free end's body is counted); no body on the wall.
+
+`node compare-absorb.mjs <base> <after>` takes two such runs (files, or output directories holding the same set) and
+checks every room: a room with no bare end at the base has the same digest entry after; where a candidate stood, the end
+is gone, the candidate widened by exactly `r`, the bodies between it and the free end moved outward by exactly `r`, no
+other body on the wall moved, and the last body ends at the run's end; a wall with nothing to absorb is unchanged; no
+wall's free run (slide reserve included) changed; no composed room is refused or throws, and the refused count does
+not rise. It prints counts, up to ten examples per violation, the bare ends by availability and by cause before and
+after, and **exits 1 on any violation**. Each absorb row also carries the generator's own record of each end
+(`generatorAbsorbs`, from `log.runEndAbsorbs`: absorbed, or bare with `NO_BODY_ON_THE_WALL`, `NO_EXTENDABLE_BODY`,
+`EVERY_CANDIDATE_AT_ITS_CEILING` or `BLOCKED_BY_A_COUNTED_BODY`); the compare prints those counts by shape and depth, a
+cross-tab of this harness's cause against the generator's, and the number of absorbs into a base standing directly
+inboard of the fridge whose width is a multiple of 50 above 600. The last is a **heuristic upper bound** on bases the
+fridge-end absorb had already grown: the harness cannot see whether the fridge moved. A tree that keeps no such record
+gives zeros. At the base itself every absorbable end is, correctly, a violation.
+
 ## The §13 additions
 
 **1. Per _Extinde_ offer.** For each accepted offer, the gap column `setWidth` would spend (the widest empty column

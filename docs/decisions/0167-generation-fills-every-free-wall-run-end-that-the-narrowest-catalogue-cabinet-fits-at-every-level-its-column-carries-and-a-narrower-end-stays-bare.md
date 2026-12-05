@@ -351,3 +351,17 @@ The mechanism remains the architect's and stays **Proposed** until M15 W2b close
 
 **Dated pointers written 2026-12-04 for this amendment:** ADR 0067 (decision 2 and its 2026-10-17 note) and ADR 0117
 (decision 1 and its 2026-10-17 note) now point here.
+
+## Dated note — 2026-12-05: Amendment C as built (M15 W2b)
+
+- **Measured** over the W0 grid (coordinator, 189 516 room-depths): 56 754 bare ends under the floor absorbed, every
+  one by the nearest extendable body by exactly r with outboard bodies moved by r; 28 750 left bare; rooms with no
+  such end byte-identical; refused rooms unchanged at 4 040.
+- **O10's leftover is absorbed too.** See ADR 0110's dated note of the same day: a base O10 grew in 50 mm steps can
+  be topped up by a few millimetres, and the fridge moves out by that amount.
+- **Bare-cause precedence.** A candidate stopped by its ceiling before a counted body is reported as
+  `EVERY_CANDIDATE_AT_ITS_CEILING`, not `BLOCKED_BY_A_COUNTED_BODY`.
+- **Presets (W2c, Amendment B item 2).** *"Where simple"* means a preset absorbs only into a **refill tile** it plans
+  itself (planned at `tile + r`, as generation does). The owner's own saved columns are never widened: `setWidth`
+  refuses off-grid widths, and a direct edit would break ADR 0110 alternative D.
+

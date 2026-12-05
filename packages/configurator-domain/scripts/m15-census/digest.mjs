@@ -1,4 +1,4 @@
-// The baseline digest (M15 AC-P3 and AC-G5): one entry per grid room and depth over what `generateKitchen` made,
+// The generation digest: one entry per grid room and depth over what `generateKitchen` made,
 // its placements, steps and commands, serialised with plain `JSON.stringify` so key order counts ("byte-identical").
 // A refused room is `refused:<reason code>:<hash of its reason with params, steps and commands>`, so a change of
 // reason shows in the entry; a room that throws is `thrown:<message>`, so a room that starts or stops throwing
@@ -34,7 +34,7 @@ export async function digestSlice(rooms, depthMm) {
  * @param {ReturnType<typeof generate>} generated
  * @returns {string}
  */
-function digestEntryOf(generated) {
+export function digestEntryOf(generated) {
   if ("thrown" in generated) return `${THROWN_PREFIX}${generated.thrown}`;
   if (!generated.ok) {
     const { reason, log } = generated;
