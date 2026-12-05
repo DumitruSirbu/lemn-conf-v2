@@ -3,6 +3,8 @@
 // publishes resolved sentences, so there is no descriptor to assert on.
 import type {
   CatalogOffer,
+  MoveVerdict,
+  PositionActions,
   RejectionDetail,
   SelectionMeta,
 } from "@lemnaria/configurator-domain";
@@ -27,7 +29,13 @@ interface Case {
   readonly meta: SelectionMeta;
   readonly offers: readonly CatalogOffer[];
   readonly rejection?: RejectionDetail;
+  readonly positionActions?: PositionActions;
 }
+
+const AVAILABLE: MoveVerdict = { status: "available" };
+const BOTH_SIDES_FREE: PositionActions = {
+  move: { lower: AVAILABLE, higher: AVAILABLE },
+};
 
 function panelFor(testCase: Case): OpenPanel {
   const panel = describePanel({
@@ -38,7 +46,7 @@ function panelFor(testCase: Case): OpenPanel {
     rejection: testCase.rejection ?? null,
     widthOptions: [],
     buildableWidthSpanMm: undefined,
-    positionActions: undefined,
+    positionActions: testCase.positionActions,
     isBodyProbeAttached: true,
     canWrite: true,
     saveStatus: "idle",
@@ -111,11 +119,13 @@ describe("the phone sheet's section index", () => {
         code: "MOVE_NO_NEIGHBOUR",
         params: { label: { kind: "bodyKind", bodyKind: "base_cabinet" } },
       },
+      positionActions: BOTH_SIDES_FREE,
     });
 
     const present = panel.sections.map((section) => section.kind);
     expect(present).toContain("structural");
     expect(present).toContain("rejection");
+    expect(present).toContain("position");
     expect(kindsOf(panel)).not.toContain("structural");
     expect(kindsOf(panel)).not.toContain("rejection");
     expect(kindsOf(panel)).not.toContain("position");

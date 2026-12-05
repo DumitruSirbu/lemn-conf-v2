@@ -411,6 +411,20 @@ describe("hovering and focusing", () => {
   });
 });
 
+/** Selects the first cabinet of the seeded L whose move handle is refused, and returns that handle. */
+function selectACabinetWithARefusedMoveHandle(): Element {
+  for (const { id } of useConfiguratorStore.getState().records) {
+    act(() => {
+      useConfiguratorStore.getState().select({ kind: "placement", id });
+    });
+    const refused = handles("move").find(
+      (handle) => handle.getAttribute("aria-disabled") === "true",
+    );
+    if (refused !== undefined) return refused;
+  }
+  throw new Error("no refused move on the L");
+}
+
 describe("clicking a handle", () => {
   it("applies exactly one action, the one the same side's row button applies", () => {
     openOn();
@@ -439,28 +453,26 @@ describe("clicking a handle", () => {
 
   it("applies nothing from a refused handle", () => {
     openOn();
-    const refusedId = useConfiguratorStore
-      .getState()
-      .records.map((record) => record.id)
-      .find((id) => {
-        act(() => {
-          useConfiguratorStore.getState().select({ kind: "placement", id });
-        });
-        return handles("move").some(
-          (handle) => handle.getAttribute("aria-disabled") === "true",
-        );
-      });
-    if (refusedId === undefined) throw new Error("no refused move on the L");
+    const refusedHandle = selectACabinetWithARefusedMoveHandle();
     const before = placementsNow();
 
-    click(
-      handles("move").find(
-        (handle) => handle.getAttribute("aria-disabled") === "true",
-      ) as Element,
-    );
+    click(refusedHandle);
 
     expect(placementsNow()).toBe(before);
     expect(usePositionOutline.getState().outline).toBeNull();
+  });
+
+  // DEVELOPMENT-SPEC §13.1, "Disable, don't warn": a refused control is disabled, and pressing it says nothing.
+  it("raises no refusal for a click on a refused handle: it is disabled, not a way to be told off", () => {
+    openOn();
+    const refusedHandle = selectACabinetWithARefusedMoveHandle();
+
+    click(refusedHandle);
+
+    expect(useConfiguratorStore.getState().lastRejection).toBeNull();
+    expect(
+      container.querySelector('[data-testid="panel-rejection"]'),
+    ).toBeNull();
   });
 
   it("keeps the same body selected and outlines it at the applied design, then lets the outline go", () => {
@@ -554,24 +566,7 @@ describe("the confirmation after a handle click", () => {
 
   it("says nothing for a click on a refused handle", () => {
     openOn();
-    const refusedId = useConfiguratorStore
-      .getState()
-      .records.map((record) => record.id)
-      .find((id) => {
-        act(() => {
-          useConfiguratorStore.getState().select({ kind: "placement", id });
-        });
-        return handles("move").some(
-          (handle) => handle.getAttribute("aria-disabled") === "true",
-        );
-      });
-    if (refusedId === undefined) throw new Error("no refused move on the L");
-
-    click(
-      handles("move").find(
-        (handle) => handle.getAttribute("aria-disabled") === "true",
-      ) as Element,
-    );
+    click(selectACabinetWithARefusedMoveHandle());
 
     expect(noticeText()).toBe("");
   });
@@ -616,12 +611,14 @@ describe("the confirmation after a handle click", () => {
     });
     expect(noticeText()).toBe("");
     expect(useConfiguratorStore.getState().lastRejection).not.toBeNull();
+    // Tapping the selected cabinet again clears the refusal and keeps the selection key and the design, so only the
+    // confirmation's own refusal clause can drop the line (a deselect then select would drop it by the key).
     act(() => {
-      useConfiguratorStore.getState().deselect();
       useConfiguratorStore
         .getState()
         .select({ kind: "placement", id: SELECTED_ID });
     });
+    expect(useConfiguratorStore.getState().lastRejection).toBeNull();
 
     expect(noticeText()).toBe("");
   });

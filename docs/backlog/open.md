@@ -26,6 +26,15 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 331. An unseeded translations property test fails intermittently — RECORDED 2026-12-05 (M15 W5 and close)
+
+**What.** `apps/web/tests/translations/qa-m14-c1-admission-and-merge.adversarial.test.ts`, the property "with the file
+text's own arguments and shape, and holds no control character, empty run or new link", failed in two full web vitest runs
+on the M15 branch and passed alone each time (18 of 18). One failure was on `accountForm.fieldSummary`
+(seed -1426200347); the other on a `ru` `staffKitchens.countAll` ICU plural with a leading space inserted (seed
+934288577, path "186:1"). Neither touched files M15 changed. Seed-dependent, so either the admission check or the property's
+generator has a latent defect; not triaged. Replay with the seeds above. **Owner:** unassigned.
+
 ## 330. A store-level `pickCount`, so the sheet hook need not infer a pick from the design reference — RECORDED 2026-12-05 (M15 W5 review); OPTIONAL
 
 **What.** The phone sheet's section hook (`apps/web/src/panel/use-sheet-section.ts`) has to tell a **pick** (collapse the

@@ -198,11 +198,13 @@ describe("pressing a section button", () => {
   it("does nothing when the marked button is pressed again", () => {
     openThePanelOn();
     press(elementAt("section-nav-finish"));
+    elementAt("panel-body").scrollTop = 240;
     const before = elementAt("editor-panel").outerHTML;
 
     press(elementAt("section-nav-finish"));
 
     expect(elementAt("editor-panel").outerHTML).toBe(before);
+    expect(elementAt("panel-body").scrollTop).toBe(240);
   });
 
   it("leaves focus on the button that was pressed", () => {

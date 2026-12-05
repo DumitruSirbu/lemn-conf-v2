@@ -81,7 +81,16 @@ describe("projecting a point of the room", () => {
 
   it("is off the canvas for a point behind the camera and for one beyond its edge", () => {
     const scene = stand();
+    // Twice the eye minus the look-at point: straight behind the camera. A perspective divide mirrors it through the
+    // centre, so its x and y fall inside the canvas and only the depth says it is not in front.
+    const straightBehind: [number, number, number] = [7, 4.65, 9.75];
+    const mirrored = pixelOfWorld(scene.camera, straightBehind);
+    expect(mirrored.xPx).toBeGreaterThan(0);
+    expect(mirrored.xPx).toBeLessThan(1440);
+    expect(mirrored.yPx).toBeGreaterThan(0);
+    expect(mirrored.yPx).toBeLessThan(900);
 
+    expect(project(scene, straightBehind).isOnCanvas).toBe(false);
     expect(project(scene, [9, 3, 12]).isOnCanvas).toBe(false);
     expect(project(scene, [30, 0.9, -20]).isOnCanvas).toBe(false);
   });

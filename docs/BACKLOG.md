@@ -361,6 +361,7 @@ status corrections, in one of these two files:
 | 328 | M15 early-audit test follow-ups: a possible duplicate (`qa-m15-w1-sessions`), two move fixtures in three places, the `move-column.ts:354` guard caught only from an unreachable state | open.md — recorded 2026-12-05 (M15 W6); deferred |
 | 329 | Leaked test-database rows from M15's QA and visual runs (about 5, about 15, and 2 named ids) | open.md — recorded 2026-12-05 (M15 W6); owner may clean; compare 316 |
 | 330 | A store-level `pickCount`, so the sheet hook need not infer a pick from the design reference | open.md — recorded 2026-12-05 (M15 W5 review); optional |
+| 331 | An unseeded translations property test (`qa-m14-c1-admission-and-merge`) fails intermittently in full runs, with two recorded seeds | open.md — recorded 2026-12-05 (M15); not triaged |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

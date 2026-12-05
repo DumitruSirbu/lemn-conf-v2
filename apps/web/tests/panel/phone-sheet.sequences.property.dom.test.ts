@@ -230,6 +230,27 @@ function expectSheetFollowsModel(
   expect(rig.sheet(), where).toBe(open === undefined ? "collapsed" : "open");
 }
 
+/** The kinds of the sections the body holds, read from its slots. The slots and the nav's buttons are drawn from one
+ *  list of sections, so a mark naming one of them holds by construction; the implication below is what can fail. */
+function bodySectionKinds(rig: PhoneSheetRig): string[] {
+  return [
+    ...rig.container.querySelectorAll<HTMLElement>("[data-sheet-section]"),
+  ].map((slot) => slot.dataset.sheetSection ?? "");
+}
+
+/** At most one mark, on a section the body holds; and no mark means a collapsed sheet. The second is the state check: a
+ *  section the new body no longer offers paints no mark, so one kept open would leave the sheet open with nothing
+ *  marked. */
+function expectMarkFollowsWhatTheBodyOffers(rig: PhoneSheetRig): void {
+  if (!rig.has("editor-panel")) return;
+  const marked = rig.has("section-nav") ? rig.markedButtons() : [];
+  expect(marked.length).toBeLessThanOrEqual(1);
+  for (const testId of marked) {
+    expect(bodySectionKinds(rig)).toContain(testId.replace("section-nav-", ""));
+  }
+  if (marked.length === 0) expect(rig.sheet()).toBe("collapsed");
+}
+
 let live: PhoneSheetRig | undefined;
 
 afterEach(() => {
@@ -292,14 +313,7 @@ describe("the sheet over random sequences of picks, presses, dismissals and comm
           let model: Model = { key: selectionKey(), open: undefined };
           for (const action of actions) {
             model = perform(action, rig, model);
-            if (!rig.has("section-nav")) continue;
-            const marked = rig.markedButtons();
-            expect(marked.length).toBeLessThanOrEqual(1);
-            for (const testId of marked) {
-              expect(rig.navKinds()).toContain(
-                testId.replace("section-nav-", ""),
-              );
-            }
+            expectMarkFollowsWhatTheBodyOffers(rig);
           }
           rig.unmount();
           live = undefined;

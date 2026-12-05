@@ -14,6 +14,7 @@ import {
   generateKitchen,
   KITCHEN_L_DESIGN,
   type Design,
+  type DesignPlacement,
   type DesignRoom,
   type MoveSide,
   type PlacementRecord,
@@ -54,6 +55,8 @@ const MM_PER_M = 1000;
 /** A handle is placed to the pixel; a few pixels absorb the depth a void and a frame may differ by. */
 const ANCHOR_TOLERANCE_PX = 3;
 const EDGE_TOLERANCE_PX = 1;
+/** Whole millimetres, as the document keeps them: two edges closer than this are one edge. */
+const MEMBER_EDGE_TOLERANCE_M = 0.0005;
 
 const FAKE_PROBE = createFakeProbeFactory();
 
@@ -474,7 +477,6 @@ describe.each(Object.entries(ROOMS))(
     it("stands at the centre of the empty column the offer spends from, beside the whole column it extends, in every gap a deleted column opens", () => {
       const failures: string[] = [];
       let offersChecked = 0;
-      const presetIds = presetIdsOf(design);
       const all = openRoot(design);
       for (const column of [...new Set(all.map(({ col }) => col))]) {
         const clearing = all
@@ -486,54 +488,12 @@ describe.each(Object.entries(ROOMS))(
           const stillThere = recordsNow().find(({ id }) => id === neighbour.id);
           if (!stillThere) continue;
           mountOnce();
-          const offers = positionSection().extensions;
-          if (offers.length === 0) continue;
-          for (const presetId of presetIds) {
-            const { camera, mirror } = standAt(design, presetId);
-            for (const offer of offers) {
-              const sign = offer.domainSide === "higher" ? 1 : -1;
-              const members = recordsNow().filter(
-                (record) =>
-                  record.wall === stillThere.wall &&
-                  record.col === stillThere.col,
-              );
-              const columnEdgeM = members
-                .map((member) => alongOf(member) + (sign * member.frame.w) / 2)
-                .reduce((outer, edge) =>
-                  sign > 0 ? Math.max(outer, edge) : Math.min(outer, edge),
-                );
-              const gapCentreM =
-                columnEdgeM + (sign * offer.gapMm) / MM_PER_M / 2;
-              const line = depthLineAt(stillThere, gapCentreM, mirror, camera);
-              const floorLine = depthLineAt(
-                stillThere,
-                gapCentreM,
-                mirror,
-                camera,
-                0,
-              );
-              const handle = handles("extend").find(
-                (candidate) =>
-                  candidate.getAttribute("data-side") === offer.domainSide,
-              );
-              offersChecked += 1;
-              if (!handle) {
-                if (isWhollyOnCanvas(line))
-                  failures.push(
-                    `${neighbour.id}@${presetId} ${offer.domainSide}: offered and in view, but no +N is drawn`,
-                  );
-                continue;
-              }
-              const miss = distanceToSheet(handlePixel(handle), [
-                line,
-                floorLine,
-              ]);
-              if (miss > ANCHOR_TOLERANCE_PX)
-                failures.push(
-                  `${neighbour.id} (column of ${String(members.length)}, ${(stillThere.frame.w * MM_PER_M).toFixed(0)} mm) @${presetId} ${offer.domainSide}, gap ${String(offer.gapMm)} mm after clearing ${column}: ${miss.toFixed(1)} px from the gap's centre line`,
-                );
-            }
-          }
+          offersChecked += checkExtendHandlesAtEveryPreset({
+            design,
+            selected: stillThere,
+            clearedColumn: column,
+            failures,
+          }).offersChecked;
         }
       }
       // A sweep that checked nothing would pass on any room.
@@ -542,6 +502,143 @@ describe.each(Object.entries(ROOMS))(
     });
   },
 );
+
+const LEVEL_GEOMETRY_MM = {
+  base: { buildId: "base-drawer2-600", y0Mm: 0, heightMm: 820 },
+  wall: { buildId: "open-shelf-600", y0Mm: 1500, heightMm: 700 },
+} as const;
+
+/** Starts built by hand, each with a member narrower than its own column, so the offer's `fromMm` (the column's) and
+ *  the selected member's edge disagree. The M15 close audit counted 0 of 228 offers in the sweeps above beside such a
+ *  member, so they cannot tell a +N read from the gap's void from one read from the member's edge. The rule a shipped
+ *  kitchen cannot exercise owes a declared witness, not a moved fixture (ADR 0093), and the branch stays with its
+ *  coverage converted (ADR 0123). The first start is the domain's mixed column (backlog 322,
+ *  `position-actions.extend.test.ts`'s `mixedColumn`). Backlog 4's 800 mm base under two 400 mm
+ *  uppers is not one: each upper keys its own column, and a hand-built copy of that start was offered no Extinde. */
+const NARROW_MEMBER_STARTS = [
+  {
+    label: "a 300 mm base under a 500 mm wall cabinet, beside a 400 mm gap",
+    placements: [
+      seatedOnWallA("C-base", 550, "base", 300),
+      seatedOnWallA("C-wall", 550, "wall", 500),
+      seatedOnWallA("G-base", 1000, "base", 400),
+      seatedOnWallA("G-wall", 1000, "wall", 400),
+      seatedOnWallA("F-base", 2000, "base", 600),
+    ],
+    cleared: ["G-base", "G-wall"],
+    selectedId: "C-base",
+    gapLabel: "the 400 mm column",
+  },
+] as const;
+
+function seatedOnWallA(
+  id: string,
+  alongMm: number,
+  level: keyof typeof LEVEL_GEOMETRY_MM,
+  widthMm: number,
+): DesignPlacement {
+  const { buildId, y0Mm, heightMm } = LEVEL_GEOMETRY_MM[level];
+  return {
+    id,
+    wall: "A",
+    alongMm,
+    y0Mm,
+    body: { buildId, widthMm, heightMm },
+  };
+}
+
+describe.each(["left", "right"] as const)(
+  "the +N of an Extinde beside a column wider than the member that is selected, in a %s-hand L",
+  (cornerDirection) => {
+    it.each(NARROW_MEMBER_STARTS)(
+      "stands at the centre of the gap, beside the whole column, for $label, at every preset",
+      ({ placements, cleared, selectedId, gapLabel }) => {
+        const design: Design = {
+          ...KITCHEN_L_DESIGN,
+          room: { ...KITCHEN_L_DESIGN.room, cornerDirection },
+          placements: [...placements],
+        };
+        const failures: string[] = [];
+        open(design, cleared, selectedId);
+        const selected = recordsNow().find(({ id }) => id === selectedId);
+        if (!selected) throw new Error("the selected record vanished");
+        mountOnce();
+
+        const { offersChecked, mixedColumnOffersChecked } =
+          checkExtendHandlesAtEveryPreset({
+            design,
+            selected,
+            clearedColumn: gapLabel,
+            failures,
+          });
+
+        expect(offersChecked).toBeGreaterThan(0);
+        expect(mixedColumnOffersChecked).toBeGreaterThan(0);
+        expect(failures).toEqual([]);
+      },
+    );
+  },
+);
+
+interface ExtendCheck {
+  readonly design: Design;
+  readonly selected: PlacementRecord;
+  readonly clearedColumn: string;
+  readonly failures: string[];
+}
+
+/** Where each *+N* the open panel offers stands against the gap's centre line, at every preset of the room, and how
+ *  many of the offers checked were beside a column wider than the selected member (the offer's `fromMm` is the
+ *  column's, the member's own edge is not). */
+function checkExtendHandlesAtEveryPreset(check: ExtendCheck): {
+  readonly offersChecked: number;
+  readonly mixedColumnOffersChecked: number;
+} {
+  const { design, selected, clearedColumn, failures } = check;
+  let offersChecked = 0;
+  let mixedColumnOffersChecked = 0;
+  const offers = positionSection().extensions;
+  if (offers.length === 0) return { offersChecked, mixedColumnOffersChecked };
+  for (const presetId of presetIdsOf(design)) {
+    const { camera, mirror } = standAt(design, presetId);
+    for (const offer of offers) {
+      const sign = offer.domainSide === "higher" ? 1 : -1;
+      const members = recordsNow().filter(
+        (record) =>
+          record.wall === selected.wall && record.col === selected.col,
+      );
+      const edgeOf = (member: PlacementRecord) =>
+        alongOf(member) + (sign * member.frame.w) / 2;
+      const columnEdgeM = members
+        .map(edgeOf)
+        .reduce((outer, edge) =>
+          sign > 0 ? Math.max(outer, edge) : Math.min(outer, edge),
+        );
+      const gapCentreM = columnEdgeM + (sign * offer.gapMm) / MM_PER_M / 2;
+      const line = depthLineAt(selected, gapCentreM, mirror, camera);
+      const floorLine = depthLineAt(selected, gapCentreM, mirror, camera, 0);
+      const handle = handles("extend").find(
+        (candidate) => candidate.getAttribute("data-side") === offer.domainSide,
+      );
+      offersChecked += 1;
+      if (Math.abs(edgeOf(selected) - columnEdgeM) > MEMBER_EDGE_TOLERANCE_M)
+        mixedColumnOffersChecked += 1;
+      if (!handle) {
+        if (isWhollyOnCanvas(line))
+          failures.push(
+            `${selected.id}@${presetId} ${offer.domainSide}: offered and in view, but no +N is drawn`,
+          );
+        continue;
+      }
+      const miss = distanceToSheet(handlePixel(handle), [line, floorLine]);
+      if (miss > ANCHOR_TOLERANCE_PX)
+        failures.push(
+          `${selected.id} (column of ${String(members.length)}, ${(selected.frame.w * MM_PER_M).toFixed(0)} mm) @${presetId} ${offer.domainSide}, gap ${String(offer.gapMm)} mm after clearing ${clearedColumn}: ${miss.toFixed(1)} px from the gap's centre line`,
+        );
+    }
+  }
+  return { offersChecked, mixedColumnOffersChecked };
+}
 
 /** The records of `design` before anything is cleared, read through a store that holds it. */
 function openRoot(design: Design): readonly PlacementRecord[] {
