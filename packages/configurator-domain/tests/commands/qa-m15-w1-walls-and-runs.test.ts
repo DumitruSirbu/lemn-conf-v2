@@ -398,14 +398,15 @@ describe("a member-less wall-row strip  is a neighbour that must not open a hole
     ["z-wall", "higher"],
     ["w-base", "lower"],
   ] as const)(
-    "moving %s %s leaves no opening over any body, whichever way the command answers",
+    "moving %s %s is accepted and leaves no opening over any body",
     (id, towards) => {
       const world = stripWorld();
       const result = moveInWorld(world, id, towards);
-      if (!result.ok) {
-        expect(result.design).toBe(world.design);
-        return;
-      }
+      expect(
+        result.ok ? "accepted" : result.reason.code,
+        `${id} ${towards}`,
+      ).toBe("accepted");
+      if (!result.ok) return;
       const after = advancedBy(world, result);
       expect(openingsOverBodies(after), `${id} ${towards}`).toEqual([]);
     },
@@ -421,7 +422,11 @@ describe("a member-less wall-row strip  is a neighbour that must not open a hole
       ["x-base", "lower"],
     ] as const) {
       const result = moveInWorld(world, id, towards);
-      if (!result.ok) continue;
+      expect(
+        result.ok ? "accepted" : result.reason.code,
+        `${id} ${towards}`,
+      ).toBe("accepted");
+      if (!result.ok) return;
       world = advancedBy(world, result);
       expect(openingsOverBodies(world), `${id} ${towards}`).toEqual([]);
     }

@@ -108,12 +108,31 @@ describe("hood overlap: an overlap that already stood is neither created nor cur
     },
   );
 
+  /** Z (wall cabinet) | L bare | H (600 base, 800 hood: 100 mm over each neighbour) | N (base and wall cabinet) |
+   *  R bare. N's cabinet already stands under the hood's overhang. Swapping Z and L would bring Z's cabinet under
+   *  the other overhang, and carrying H lower would bring the hood over Z's cabinet: neither pair stands before. */
+  function hoodWithACabinetOnEachSide(): MoveWorld {
+    const columns: FixtureColumn[] = [
+      { id: "Z", alongMm: 300, widthMm: 600 },
+      { id: "L", alongMm: 900, widthMm: 600, levels: { wall: undefined } },
+      { id: "H", alongMm: 1500, widthMm: 600, levels: { wall: undefined } },
+      { id: "N", alongMm: 2100, widthMm: 600 },
+      { id: "R", alongMm: 2700, widthMm: 600, levels: { wall: undefined } },
+    ];
+    return fixtureWorld(columns, [hoodPlacement("H-hood", 1500, 800)]);
+  }
+
   it("no accepted move, from any column of this wall, creates an overlap that did not stand before", () => {
-    const world = hoodTouchingACabinet();
+    const world = hoodWithACabinetOnEachSide();
+    expect(validateDesignForCatalog(world.design, world.catalog)).toEqual([]);
     const before = overlappingFramePairs(world);
+    expect([...before]).toEqual([HOOD_OVER_CABINET]);
+    const outcomes = new Map<string, number>();
     for (const record of world.records) {
       for (const towards of ["lower", "higher"] as const) {
         const result = moveInWorld(world, record.id, towards);
+        const outcome = result.ok ? "accepted" : result.reason.code;
+        outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
         if (!result.ok) continue;
         for (const pair of overlappingFramePairs(advancedBy(world, result))) {
           expect(
@@ -123,6 +142,13 @@ describe("hood overlap: an overlap that already stood is neither created nor cur
         }
       }
     }
+    // The sweep decides something: seven moves go through, and the six that would put a hood over a cabinet it did
+    // not overlap (or a cabinet under a hood's other overhang) are refused for it.
+    expect(Object.fromEntries(outcomes)).toEqual({
+      accepted: 7,
+      MOVE_HOOD_OVERLAPS: 6,
+      MOVE_NO_NEIGHBOUR: 3,
+    });
   });
 });
 

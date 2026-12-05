@@ -306,23 +306,36 @@ describe("the arrow keys", () => {
     expect(placementsNow()).not.toBe(initial);
   });
 
-  it("ignore a chord, which belongs to the browser", () => {
-    openTheRowOn();
-    const before = placementsNow();
+  it.each(
+    (["altKey", "ctrlKey", "metaKey", "shiftKey"] as const).flatMap(
+      (modifier) =>
+        (["ArrowLeft", "ArrowRight"] as const).map(
+          (key) => [modifier, key] as const,
+        ),
+    ),
+  )(
+    "ignore %s held with %s, a chord that belongs to the browser, and still move on the plain key",
+    (modifier, key) => {
+      openTheRowOn();
+      const before = placementsNow();
+      const target = elementAt("position-move-left");
 
-    act(() => {
-      elementAt("position-move-left").dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "ArrowLeft",
-          altKey: true,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    });
+      act(() => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            [modifier]: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      expect(placementsNow()).toBe(before);
 
-    expect(placementsNow()).toBe(before);
-  });
+      pressKey(target, key);
+      expect(placementsNow()).not.toBe(before);
+    },
+  );
 
   it("ignore every other key", () => {
     openTheRowOn();

@@ -4,6 +4,12 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { EXTRACTOR_HOOD_KIND } from "../../src/catalog.js";
+import { validateDesignForCatalog } from "../../src/validate-design.js";
+import {
+  clearing,
+  fixtureWorld,
+  hoodBesideBareBases,
+} from "../support/move-fixtures.js";
 import { moveOf } from "../support/move-properties.js";
 import {
   applyEditorStep,
@@ -71,11 +77,106 @@ function expectNoNewDefect(
   }
 }
 
+interface ShapeStart {
+  readonly label: string;
+  readonly world: MoveWorld;
+  /** The answer to every placement moved towards each side, counted by outcome. */
+  readonly outcomes: Readonly<Record<string, number>>;
+}
+
+/** Backlog 4: an 800 mm base under two 400 mm uppers, so a third column stands across any pair that includes it. */
+function aBaseUnderTwoNarrowerUppers(): MoveWorld {
+  return fixtureWorld([
+    { id: "N", alongMm: 500, widthMm: 600 },
+    { id: "A800", alongMm: 1200, widthMm: 800, levels: { wall: undefined } },
+    { id: "U1", alongMm: 1000, widthMm: 400, levels: { base: undefined } },
+    { id: "U2", alongMm: 1400, widthMm: 400, levels: { base: undefined } },
+    { id: "M", alongMm: 1900, widthMm: 600 },
+  ]);
+}
+
+/** X keeps a wall-row opening and its frozen footprint is 1.2 m against 0.6 m of members. The validator refuses
+ *  such a map in a saved document (it overlaps its neighbours' extents), so it is built through the command's
+ *  `columns` input and no session reaches it. */
+function aFootprintWiderThanItsMembers(): MoveWorld {
+  const world = clearing(
+    fixtureWorld([
+      { id: "O", alongMm: 300, widthMm: 600 },
+      { id: "X", alongMm: 1200, widthMm: 600 },
+      { id: "Y", alongMm: 1800, widthMm: 600 },
+      { id: "Z", alongMm: 2400, widthMm: 600 },
+    ]),
+    ["X-wall"],
+  );
+  const keyX = world.records.find((record) => record.id === "X-base")?.col;
+  const footprint = keyX && world.recordedColumns.get(keyX);
+  if (!keyX || !footprint) throw new Error("fixture: X holds no frozen extent");
+  const recordedColumns = new Map(world.recordedColumns).set(keyX, {
+    ...footprint,
+    w: 1.2,
+  });
+  return { ...world, recordedColumns };
+}
+
+/** The runs whose answers a generated room never decides: a hood carried over a frame or a gap, a third column
+ *  across the pair, an opening a wider footprint would carry over a body. Each is swept whole before any step. */
+const SESSION_SHAPE_STARTS: readonly ShapeStart[] = [
+  {
+    label: "a hood between bare bases, beside a cabinet and a gap",
+    world: hoodBesideBareBases(),
+    outcomes: { MOVE_NO_NEIGHBOUR: 2, MOVE_HOOD_OVERLAPS: 10 },
+  },
+  {
+    label: "an 800 mm base under two 400 mm uppers",
+    world: aBaseUnderTwoNarrowerUppers(),
+    outcomes: { MOVE_NO_NEIGHBOUR: 4, MOVE_COLUMNS_NOT_ALIGNED: 10 },
+  },
+];
+
+const CRAFTED_SHAPE_START: ShapeStart = {
+  label: "a frozen footprint wider than its members",
+  world: aFootprintWiderThanItsMembers(),
+  outcomes: { MOVE_NO_NEIGHBOUR: 7, MOVE_COLUMNS_NOT_ALIGNED: 7 },
+};
+
+/** Every placement towards each side: an accepted move owes no new defect, and the refusals are exactly the ones
+ *  the run was built to decide, so a refusal switched off turns an outcome count red. */
+function sweepEveryMove(start: ShapeStart): void {
+  const outcomes: Record<string, number> = {};
+  for (const record of start.world.records) {
+    for (const towards of ["lower", "higher"] as const) {
+      const result = moveOf(start.world, record.id, towards);
+      const outcome = result.ok ? "accepted" : result.reason.code;
+      outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
+      if (result.ok) {
+        expectNoNewDefect(
+          start.world,
+          advancedBy(start.world, result),
+          `${start.label}: ${record.id} ${towards}`,
+        );
+      }
+    }
+  }
+  expect(outcomes, start.label).toEqual(start.outcomes);
+}
+
 describe("over random sessions, an accepted move adds no overlap and no opening over a body that a session could not have had", () => {
   it("holds for all sides of all bodies at every step", () => {
-    const starts = [0, 5, 9, 14, 17, 20, 23].map(
-      (index) => SAMPLE_KITCHENS[index]?.world,
-    );
+    for (const { label, world } of SESSION_SHAPE_STARTS) {
+      expect(
+        validateDesignForCatalog(world.design, world.catalog),
+        label,
+      ).toEqual([]);
+    }
+    for (const start of [...SESSION_SHAPE_STARTS, CRAFTED_SHAPE_START]) {
+      sweepEveryMove(start);
+    }
+    const starts = [
+      ...[0, 5, 9, 14, 17, 20, 23].map(
+        (index) => SAMPLE_KITCHENS[index]?.world,
+      ),
+      ...SESSION_SHAPE_STARTS.map((start) => start.world),
+    ];
     fc.assert(
       fc.property(
         fc.integer({ min: 0, max: starts.length - 1 }),
