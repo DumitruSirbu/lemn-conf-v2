@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { ro } from "../support/romanian-content.e2e";
 import {
   openFridgeColumnView,
+  openSheetSection,
   pressPanelControl,
   requireInFridgeColumn,
   waitForFirstSave,
@@ -331,6 +332,7 @@ test("gives a cabinet back to the kitchen's colour, and it then tracks two furth
     matches: (readout) => readout.selectionKind === "placement",
     description: "a cabinet the finish control is offered for",
   });
+  await openSheetSection(page, "finish");
   await expect(page.getByTestId("section-finish")).toBeVisible();
 
   await pressPanelControl(page, "finish-pal.antracit");

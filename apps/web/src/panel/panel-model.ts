@@ -275,6 +275,23 @@ export type PanelSection =
   | HandleSection
   | WidthSection;
 
+/** The sections the phone sheet opens one at a time. The others (rejection, structural note, *Poziție*) stay in view. */
+export type SheetSection =
+  | ReplaceSection
+  | FinishSection
+  | HandleSection
+  | WidthSection;
+
+export type SheetSectionKind = SheetSection["kind"];
+
+/** One section button of the phone sheet. */
+export interface SectionIndexEntry {
+  readonly kind: SheetSectionKind;
+  readonly label: string;
+  /** Present only on *Înlocuiește*, and only above zero: a bare "0" is what §9 forbids. */
+  readonly count?: number;
+}
+
 export interface PanelFooter {
   /** Whether §9's Șterge corpul exists (a structural body has no delete). Distinct from `isRemoveDisabled`: a
    *  read-only browser still sees it, disabled with a reason, as hiding it would say the body cannot be deleted. */
@@ -559,6 +576,31 @@ function describeHeader(meta: SelectionMeta, content: Content): PanelHeader {
       meta.heightMm,
     ),
   };
+}
+
+export function isSheetSection(section: PanelSection): section is SheetSection {
+  return SHEET_SECTION_KINDS.has(section.kind);
+}
+
+const SHEET_SECTION_KINDS: ReadonlySet<PanelSection["kind"]> = new Set([
+  "replace",
+  "finish",
+  "handle",
+  "width",
+]);
+
+/** The phone sheet's section buttons: one per offered section, in §9's order, a function of the sections alone so
+ *  both shells read one answer (DEVELOPMENT-SPEC §10.1, no viewport input). */
+export function sectionIndexOf(
+  sections: readonly PanelSection[],
+): readonly SectionIndexEntry[] {
+  return sections.filter(isSheetSection).map(indexEntryOf);
+}
+
+function indexEntryOf(section: SheetSection): SectionIndexEntry {
+  const entry = { kind: section.kind, label: section.title };
+  if (section.kind !== "replace" || section.rows.length === 0) return entry;
+  return { ...entry, count: section.rows.length };
 }
 
 /** §9's order, expressed only here: rejection banner, replace, finish, handle, width. The banner is first so it is

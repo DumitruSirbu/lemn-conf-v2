@@ -2594,6 +2594,7 @@ export function resolveContent(translate: ContentTranslator) {
       close: translate("panel.close"),
       done: translate("panel.done"),
       remove: translate("panel.remove"),
+      sectionNavLabel: translate("panel.sectionNavLabel"),
       headerMeta: (
         wall: string,
         bandLabel: string,

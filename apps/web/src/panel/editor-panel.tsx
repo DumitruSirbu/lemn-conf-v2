@@ -7,6 +7,7 @@ import { freeColourFinish, type Finish } from "@lemnaria/configurator-domain";
 import {
   useEffect,
   useId,
+  useRef,
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
@@ -21,7 +22,9 @@ import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./editor-panel.module.css";
 import {
+  isSheetSection,
   noticeWithConfirmation,
+  sectionIndexOf,
   type FinishChip,
   type FinishSection,
   type FollowTheKitchenChip,
@@ -40,18 +43,28 @@ import {
   type PositionSection,
   type RalPickerSection,
   type ReplaceSection,
+  type SectionIndexEntry,
+  type SheetSection,
+  type SheetSectionKind,
   type WidthChoiceSection,
   type WidthSection,
   type WidthStepButton,
   type WidthStepperSection,
 } from "./panel-model";
+import { useSheetSection } from "./use-sheet-section";
 
 /** `view` is a prop so the screen above gates its instruction copy on the same value: §9's
- *  open/closed rule keeps one expression. */
+ *  open/closed rule keeps one expression.
+ *
+ *  One DOM for both shells (DEVELOPMENT-SPEC §10.1). The phone sheet's collapsed and open states are data attributes
+ *  that only the stylesheet's phone rules read; the desktop rail shows every section whatever they say. */
 export function EditorPanel({ view }: { readonly view: PanelView }) {
   const deselect = useConfiguratorStore((state) => state.deselect);
   const content = useContent();
   const confirmation = usePositionConfirmation();
+  const index =
+    view.kind === "open" ? sectionIndexOf(view.sections) : NO_SECTIONS;
+  const sheet = useSheetSection(index);
   // The line belongs to the editor screen it was made on: leaving the screen (the review, a reload) must not bring it
   // back when the editor is built again over the same store.
   useEffect(() => clearPositionOutcome, []);
@@ -59,19 +72,138 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
   if (view.kind === "closed") return null;
 
   return (
-    <aside className={styles.shell} data-testid="editor-panel">
+    <aside
+      className={styles.shell}
+      data-testid="editor-panel"
+      data-sheet={sheet.shownKind === undefined ? "collapsed" : "open"}
+    >
       <span className={styles.grabber} aria-hidden="true" />
       <PanelHeaderRow header={view.header} onClose={deselect} />
       <PanelNoticeRow
         notice={noticeWithConfirmation(view, content, confirmation)}
       />
-      <div className={styles.body}>
-        {view.sections.map((section) => (
-          <PanelSectionView key={section.kind} section={section} />
-        ))}
-      </div>
+      <PanelBody
+        sections={view.sections}
+        index={index}
+        shownKind={sheet.shownKind}
+        onShow={sheet.show}
+      />
       <PanelFooterRow footer={view.footer} onDone={deselect} />
     </aside>
+  );
+}
+
+const NO_SECTIONS: readonly SectionIndexEntry[] = [];
+
+/** The scrolling body. What the customer is acting on stays at its top (the banner, the structural note, *Poziție* and
+ *  the section buttons, which stick on the phone); the offered sections follow, one at a time on the phone. */
+function PanelBody({
+  sections,
+  index,
+  shownKind,
+  onShow,
+}: {
+  readonly sections: readonly PanelSection[];
+  readonly index: readonly SectionIndexEntry[];
+  readonly shownKind: SheetSectionKind | undefined;
+  readonly onShow: (kind: SheetSectionKind) => void;
+}) {
+  const content = useContent();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const showSection = (kind: SheetSectionKind) => {
+    if (kind === shownKind) return;
+    // The new section starts at its top, not at the offset the last one was scrolled to.
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    onShow(kind);
+  };
+  return (
+    <div className={styles.body} ref={bodyRef} data-testid="panel-body">
+      <div className={styles.pinned}>
+        {sections
+          .filter((section) => !isSheetSection(section))
+          .map((section) => (
+            <PanelSectionView key={section.kind} section={section} />
+          ))}
+        <SectionNav
+          label={content.panel.sectionNavLabel}
+          index={index}
+          shownKind={shownKind}
+          onShow={showSection}
+        />
+      </div>
+      {sections.filter(isSheetSection).map((section) => (
+        <SheetSectionSlot
+          key={section.kind}
+          section={section}
+          isShown={section.kind === shownKind}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Wraps a section so the phone's stylesheet can hide it by data attribute. A wrapper rather than a prop, as the
+ *  finish view is shared with the global settings sheet, which has no phone sheet to hide it in. */
+function SheetSectionSlot({
+  section,
+  isShown,
+}: {
+  readonly section: SheetSection;
+  readonly isShown: boolean;
+}) {
+  return (
+    <div
+      className={styles.sheetSection}
+      data-sheet-section={section.kind}
+      data-shown={isShown ? "true" : "false"}
+    >
+      <PanelSectionView section={section} />
+    </div>
+  );
+}
+
+/** The phone sheet's section buttons, hidden on the desktop rail by the stylesheet. They are navigation, so they are
+ *  never disabled: only the controls inside a section carry the editability reason. Outside the *Poziție* row on
+ *  purpose, whose arrow keys move a cabinet. */
+function SectionNav({
+  label,
+  index,
+  shownKind,
+  onShow,
+}: {
+  readonly label: string;
+  readonly index: readonly SectionIndexEntry[];
+  readonly shownKind: SheetSectionKind | undefined;
+  readonly onShow: (kind: SheetSectionKind) => void;
+}) {
+  if (index.length === 0) return null;
+  return (
+    <nav
+      className={styles.sectionNav}
+      aria-label={label}
+      data-testid="section-nav"
+    >
+      {index.map((entry) => (
+        <button
+          key={entry.kind}
+          type="button"
+          className={styles.sectionNavButton}
+          data-testid={`section-nav-${entry.kind}`}
+          aria-current={entry.kind === shownKind ? "true" : undefined}
+          onClick={() => {
+            onShow(entry.kind);
+          }}
+        >
+          {entry.label}
+          {entry.count === undefined ? null : (
+            <>
+              {" "}
+              <span className={styles.sectionNavCount}>{entry.count}</span>
+            </>
+          )}
+        </button>
+      ))}
+    </nav>
   );
 }
 

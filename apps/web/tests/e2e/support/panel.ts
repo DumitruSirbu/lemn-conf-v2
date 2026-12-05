@@ -1,11 +1,12 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { alongThisCanvas } from "./canvas-taps";
 import { openSeededDesign, type SeededDesign } from "./seeded-design";
 
 /**
  * Navigation and selector helpers for the specs that drive §9's panel by touch; no assertion lives here
- * (`docs/best-practices/browser-and-visual-qa.md`). The numbers come from `[data-testid="selection-debug"]`, which
+ * (`docs/best-practices/browser-and-visual-qa.md`), except `openSheetSection`'s, which is the check that the phone
+ * sheet's button row rendered. The numbers come from `[data-testid="selection-debug"]`, which
  * exists only in a build with `NEXT_PUBLIC_LEMNARIA_ENABLE_SELECTION_DEBUG=1` (`playwright.config.ts` sets it).
  * The column under test is the fridge column of `KITCHEN_L_DESIGN` (`B|2.45`) on wall B, framed by the "Perete B"
  * preset that `openFridgeColumnView` selects; the tap constants below depend on `CAMERA_PRESETS.wallB` and the seeded
@@ -85,6 +86,65 @@ export async function openFridgeColumnView(
   await page.waitForTimeout(CAMERA_SETTLE_MS);
 }
 
+/** DEVELOPMENT-SPEC §10.1's one layout branch: the panel is a bottom sheet below this width and a right rail from it. */
+const RAIL_FROM_WIDTH_PX = 900;
+
+export type SheetSectionKind = "replace" | "finish" | "handle" | "width";
+
+/**
+ * Opens one section of the phone sheet, which opens collapsed and hides every section but the one a button names. On
+ * the phone it asserts the button row rendered and presses the button, and fails by name if it did not: a "press it if
+ * it is there" would let a sheet that lost its buttons pass every spec that follows. On the desktop rail every section
+ * is already on screen and there is no button row, so it does nothing. Called after a pick and before the first
+ * control of a section.
+ */
+export async function openSheetSection(
+  page: Page,
+  kind: SheetSectionKind,
+): Promise<void> {
+  if ((await page.evaluate(() => window.innerWidth)) >= RAIL_FROM_WIDTH_PX)
+    return;
+  const button = page.getByTestId(`section-nav-${kind}`);
+  await expect(
+    button,
+    `the phone sheet has a "${kind}" section button`,
+  ).toBeVisible();
+  await button.tap();
+  await expect(button).toHaveAttribute("aria-current", "true");
+}
+
+const SWIPE_DISTANCE_PX = 160;
+const SWIPE_SETTLE_MS = 400;
+
+/**
+ * A real touch drag dispatched event by event with `Input.dispatchTouchEvent`. Not `Input.synthesizeScrollGesture`:
+ * that returns once dispatched and animates the scroll over later frames, which left `scrollTop` at 0 on CI runners.
+ * Playwright's touchscreen taps but cannot swipe, and a `touchmove` from page script is untrusted and scrolls nothing.
+ */
+export async function swipeUpInside(
+  page: Page,
+  box: { x: number; y: number },
+): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  const send = async (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    y: number,
+  ) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: box.x, y }],
+    });
+
+  await send("touchStart", box.y);
+  // Several steps: a single large move reads as a fling to some scroll implementations.
+  for (let offset = 32; offset <= SWIPE_DISTANCE_PX; offset += 32) {
+    await send("touchMove", box.y - offset);
+  }
+  await send("touchEnd", box.y - SWIPE_DISTANCE_PX);
+  await session.detach();
+  await page.waitForTimeout(SWIPE_SETTLE_MS);
+}
+
 /** Presses one control in the open panel — an `offer-{buildId}` row, `panel-remove`, a chip. */
 export async function pressPanelControl(
   page: Page,
@@ -112,8 +172,8 @@ export async function readSelection(page: Page): Promise<SelectionReadout> {
   });
 }
 
-/** Clears the selection so the canvas is reachable: §9's sheet covers ~78 dvh whenever anything is selected, so every
- *  canvas tap below its top edge would be intercepted. Dismissing between taps is part of scanning a column. */
+/** Clears the selection so the canvas is reachable: §9's sheet covers the bottom of the scene whenever anything is
+ *  selected (collapsed, or ~78 dvh once a section is open), so every canvas tap below its top edge would be intercepted. Dismissing between taps is part of scanning a column. */
 export async function dismissPanel(page: Page): Promise<void> {
   if ((await page.getByTestId("editor-panel").count()) === 0) return;
   await page.getByTestId("panel-close").tap();

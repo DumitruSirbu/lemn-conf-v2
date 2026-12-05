@@ -21,6 +21,7 @@ import {
   standAt,
   waitForSettleAfter,
 } from "./mirror-flow";
+import { openSheetSection } from "./panel";
 import { countPixels, toRgb } from "./pixels";
 import { FIRST_FRAME_FREEZE_TIMEOUT_MS } from "./seeded-design";
 
@@ -194,6 +195,7 @@ export async function runMirrorCaptureSet(
       .soft(rightOutlinePixels, "the right-hand outline is drawn")
       .toBeGreaterThan(MIN_OUTLINE_PIXELS);
   }
+  await openSheetSection(page, "width");
   const widthSection = page.getByTestId("section-width");
   await widthSection.scrollIntoViewIfNeeded();
   await expect(page.getByTestId("width-step-narrower")).toBeAttached();

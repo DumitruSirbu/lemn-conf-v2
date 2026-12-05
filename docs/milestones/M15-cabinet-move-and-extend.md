@@ -666,6 +666,19 @@ Two definitions, used in every criterion below:
   - *Elimină* and *Gata* stay pinned.
 - **AC-U10 (W5, no gesture added).** A swipe on the sheet drags the sheet, and a swipe on the scene orbits. No swipe
   moves a cabinet (line 107).
+  *Ruled 2026-12-05 (coordinator, W5).* The frames are M1 to M3 of `docs/design/mockups/Configurare actiuni dulap.dc.html`,
+  not of the Mobile file. (a) The footer (price, *Elimină*, *Gata*) stays pinned in both the collapsed and the open
+  state. (b) "Opens at that section" shows only the chosen section, as M3 draws it; the open height is fixed, so the
+  *Poziție* row and the section buttons do not move when the section changes. (c) AC-U10 reads: *a swipe on the sheet
+  is handled by the sheet; it never reaches the camera and never moves a cabinet.* No drag is added (ADR 0104 D-8).
+  (d) A void selection opens expanded at its single section. (e) The *Finisaj* button reuses `panel.finishTitle`
+  (*Finisaje*), so the owner's copy sign-off is owed on that departure from the frame. (f) Pressing the marked section
+  button does nothing; the way back to collapsed is the next pick.
+  *Ruled 2026-12-05 (coordinator, W5 round 2).* (g) Short viewports. Below 640 px of height (320 x 568, and a phone held
+  sideways at 667 x 375 or 844 x 390, still under 900 px wide) the sticky *Poziție* block (about 199 px) plus the header
+  (67 px) and the footer (136 px) would leave the open section about 39 px or less inside the 78 dvh sheet. At
+  `max-height: 639px` the block is therefore not sticky: *Poziție* and the section buttons scroll with the open section
+  inside the body, and the footer stays pinned. At 640 px and taller nothing changes. CSS only, no JS viewport read.
 
 ### Scene (W4)
 

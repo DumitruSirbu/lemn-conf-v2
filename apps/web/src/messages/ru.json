@@ -236,6 +236,7 @@
     "close": "Закрыть панель",
     "done": "Готово",
     "remove": "Удалить шкаф",
+    "sectionNavLabel": "Разделы",
     "headerMeta": "Стена {wall} · {bandLabel} · {widthMm, number, ::group-off} × {heightMm, number, ::group-off} мм",
     "replaceTitleOccupied": "Заменить",
     "replaceTitleEmpty": "Добавить сюда шкаф",

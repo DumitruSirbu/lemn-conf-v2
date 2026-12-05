@@ -48,6 +48,7 @@ import {
   readTheReturn,
   refuseReadsOf,
   toStepOne,
+  countControlsIn,
   touchEveryControlIn,
   touchTheMiddle,
   traverseStraightTo,
@@ -216,6 +217,8 @@ test("while the answer about write access is held back, the older copy is on scr
   );
   const touched = await touchEveryControlIn(page, panel, CLOSES_THE_PANEL);
   console.log(`[qa-8k2 locked controls touched] ${touched.join(", ")}`);
+  // Every named control of the panel was reached, so showing one section at a time cannot shrink the sweep.
+  expect(touched.length).toBe(await countControlsIn(panel, CLOSES_THE_PANEL));
   expect(touched.length).toBeGreaterThan(0);
   expect(await documentReadout(page)).toBe(documentBefore);
   expect(savesOfTheDesignSince(requests, 0, first.designId)).toHaveLength(0);
@@ -254,10 +257,11 @@ test("an answer about write access refused as the limit on reads refuses it leav
   await expect(page.getByTestId("global-settings-trigger")).toBeDisabled();
   expect(await hardwareTierInTheStore(page)).not.toBe(storedTier);
   const documentBefore = await documentReadout(page);
-  await touchEveryControlIn(page, page.getByTestId("editor-panel"), [
-    ...CLOSES_THE_PANEL,
-    "panel-access-retry",
-  ]);
+  const panel = page.getByTestId("editor-panel");
+  const skipped = [...CLOSES_THE_PANEL, "panel-access-retry"];
+  const touched = await touchEveryControlIn(page, panel, skipped);
+  expect(touched.length).toBe(await countControlsIn(panel, skipped));
+  expect(touched.length).toBeGreaterThan(0);
   expect(await documentReadout(page)).toBe(documentBefore);
   expect(savesOfTheDesignSince(requests, 0, first.designId)).toHaveLength(0);
   expect(refused.count()).toBe(1);

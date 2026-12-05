@@ -31,7 +31,7 @@ import {
   updatedAtOf,
 } from "./cabinet-move-extend";
 import { readScene } from "./mirror-flow";
-import { storedRevision } from "./panel";
+import { openSheetSection, storedRevision } from "./panel";
 import {
   issueShareLink,
   openSharedDesign,
@@ -293,6 +293,7 @@ export async function expectArrowKeysToActOnlyInTheRow(
   );
   const afterTheRow = await updatedAtOf(page);
 
+  await openSheetSection(page, "width");
   await expectKeysToMoveNothing(
     page,
     page.getByTestId("section-width").getByRole("button").first(),

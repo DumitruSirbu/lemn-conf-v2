@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import {
   dismissPanel,
   openFridgeColumnView,
+  openSheetSection,
   pressPanelControl,
   readSelection,
   requireInFridgeColumn,
@@ -90,6 +91,8 @@ test("tapping empty background deselects", async ({ page }) => {
     expect((await readTarget(page)).kind).toBe("placement");
   }).toPass({ timeout: 2000 });
 
+  // Open, the sheet leaves only the empty strip of background above it; collapsed, that strip holds bodies.
+  await openSheetSection(page, "replace");
   await tapSceneStripAboveSheet(page, BACKGROUND_ABOVE_SHEET_TAP);
 
   await expect(async () => {

@@ -236,6 +236,7 @@
     "close": "Închide panoul",
     "done": "Gata",
     "remove": "Elimină dulapul",
+    "sectionNavLabel": "Secțiuni",
     "headerMeta": "Perete {wall} · {bandLabel} · {widthMm, number, ::group-off} × {heightMm, number, ::group-off} mm",
     "replaceTitleOccupied": "Înlocuiește",
     "replaceTitleEmpty": "Adaugă aici un dulap",
