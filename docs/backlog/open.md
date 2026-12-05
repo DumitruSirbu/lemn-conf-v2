@@ -26,6 +26,25 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 323. A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps — RECORDED 2026-12-05 (M15 W3a QA)
+
+**What.** A delete records the freed width in the design's empty columns; the published face caps that column at the
+wall's end. The width chips (`widthOptionsFor`), `setWidth` and *Extinde* (`positionActionsFor`) are all handed the
+recorded map, so they offer and apply a width whose far edge is past the wall. ADR 0069 / ADR 0090 Amendment B say
+nothing past a wall's end is ever offered; whether that binds a resize as `qa-aud-005` made it bind an insert is the
+open question, and the likely answer is yes.
+
+**Reproduction.** L room, wall A 700 mm. `p0` a `wall-1door-300` at along 150, `p1` a `wall-2door-800` at along 700,
+both at y0 1500 (the design validates with no fatal issue). Delete `p1`: 800 mm recorded, 400 mm published. `p0` is
+offered `extend.higher` to 800 mm and the 800 chip is `available`; either tap leaves `p0` at 0–800, 100 mm past the
+wall. Pinned as two `it.fails` in `apps/web/tests/store/extend-at-a-wall-end.test.ts`, beside passing tests that pin
+the chips' current answer.
+
+**Reach.** Needs a cabinet that already ran past the wall's end before the delete; not measured on generated rooms.
+
+**Fix.** Domain: clip the recorded empty column at the wall when the resize reads it (or cap the offer at the wall).
+Touches `widthOptionsFor`, `setWidth` and `positionActionsFor` together, so it needs a recorded decision.
+
 ## 322. The stepper's +50 on the narrow member of a mixed-width column can widen it into a neighbour — RECORDED 2026-12-04 (M15 W1b QA, F1)
 
 **What.** The customer presses + on the narrow member of a column whose members differ in width (a 300 base under a

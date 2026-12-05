@@ -353,6 +353,7 @@ status corrections, in one of these two files:
 | 320 | Two sessions share one test database: a parallel branch's migration (M13 0031) and concurrent schema rebuilds break the other branch's gate | open.md — recorded 2026-11-15 (M12 `ci:local`); owner: owner |
 | 321 | A selected cabinet moves left / right and extends into the gap beside it (frames B2, M3) | open.md — recorded 2026-12-04, owner: next; plan through the workflow first |
 | 322 | The stepper's +50 on the narrow member of a mixed-width column can widen it into a neighbour (no reachable state found) | open.md — recorded 2026-12-04 (M15 W1b QA F1); pre-existing; pinned `it.fails` |
+| 323 | A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps (chips and *Extinde*) | open.md — recorded 2026-12-05 (M15 W3a QA); pre-existing; pinned `it.fails` |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 
