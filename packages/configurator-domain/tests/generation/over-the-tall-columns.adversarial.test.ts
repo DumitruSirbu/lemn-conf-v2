@@ -40,6 +40,7 @@ import {
   adaptTo,
   generatedKitchenOrUndefined,
 } from "../support/adapted-preset-kitchens.js";
+import { expectOnlyTheTopsDiffer } from "../support/preset-tops.js";
 import type { RoomAtDepth } from "../support/run-end-absorb-kitchens.js";
 
 vi.mock("../../src/wall-body-over-it.js", async (importOriginal) => {
@@ -919,7 +920,10 @@ function countBesideTheFridgeCabinet(
   ).length;
 }
 
-describe("a preset adapted to a room is what it was before the columns were topped", () => {
+// An adapted preset is given the cabinet over a tall column that its author left open (ADR 0193 decision 6), so it
+// differs from the answer under the earlier declarations by those cabinets alone: the offer, its changes and every other
+// placement are that earlier answer.
+describe("a preset adapted to a room is what it was before the columns were topped, but for the cabinets over its columns", () => {
   const presetAndRoom = ({ presetAt, room }: Adaptation) => ({
     presetAt,
     room,
@@ -929,7 +933,7 @@ describe("a preset adapted to a room is what it was before the columns were topp
   });
 
   it.each(ADAPTATIONS_BY_SHAPE)(
-    "adapts a stored %s preset to a room byte for byte as the earlier declarations did, and reads no declaration",
+    "adapts a stored %s preset to a room as the earlier declarations did, but for the cabinets over its tall bodies",
     (_shape, adaptations) => {
       let compared = 0;
       fc.assert(
@@ -938,8 +942,10 @@ describe("a preset adapted to a room is what it was before the columns were topp
           ({ preset, room, presetAt }) => {
             if (preset === undefined) return;
 
-            expect(adaptTo(preset, room), describeRoom(presetAt)).toStrictEqual(
+            expectOnlyTheTopsDiffer(
+              adaptTo(preset, room),
               beforeAdr0193(() => adaptTo(preset, room)),
+              describeRoom(presetAt),
             );
             compared += 1;
           },

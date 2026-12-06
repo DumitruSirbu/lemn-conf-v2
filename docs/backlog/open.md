@@ -26,6 +26,13 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 332. `room-card.desktop` "the room card stands bottom-left over the scene" measures the canvas before it is laid out — RECORDED 2026-12-07 (M16 full e2e)
+
+**What.** `apps/web/tests/e2e/room-card.desktop.e2e.spec.ts:34` reads the canvas box right after the card is visible and
+asserts a 24 px bottom inset. It failed once in a full CI=1 run ("Expected: 24, Received: -650") and 1 of 5 times in
+isolation with `--repeat-each 5`: the canvas had not yet taken its full height. M16 changes no layout. **Wanted.** Wait
+for the canvas box to settle (poll the inset) before asserting. **Owner:** unassigned; test fidelity.
+
 ## 331. An unseeded translations property test fails intermittently — RECORDED 2026-12-05 (M15 W5 and close)
 
 **What.** `apps/web/tests/translations/qa-m14-c1-admission-and-merge.adversarial.test.ts`, the property "with the file

@@ -967,7 +967,11 @@ describe("what a customer can do to a generated kitchen with the cabinet over it
 // declared depth, and the depth rule has to read it, through the column that `withCurrentFullHeightMembers` answers. So
 // the readers are now "generation and the depth rule", and each fact keeps exactly one reader: generation reads
 // `isOwedByGeneration` and the depth rule reads `isBuiltToTheDeepestCabinetDepth`, never the other's.
-describe("generation and the depth rule are the only readers of the declaration", () => {
+//
+// Preset adaptation hangs the same body over a tall body of an adapted preset (ADR 0193 decision 6). It reads the owing
+// rule through `isAWallBodyOwedOverBody`, never the declaration, so each fact keeps its one reader and the field keeps its
+// name: `isOwedByGeneration` is read by the rule that `generation/` owns and presets share.
+describe("generation, the depth rule and preset adaptation (through the shared owing rule) are the only readers of the declaration", () => {
   const sourceRoot = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     "../../src",
@@ -998,6 +1002,15 @@ describe("generation and the depth rule are the only readers of the declaration"
     expect(modulesMatching(/isAWallBodyOwedOver\(/)).toEqual([
       "generation/over-body-policy.ts",
       "wall-body-over-it.ts",
+    ]);
+  });
+
+  // ADR 0193 decision 6: generation and the preset step ask the one rule, so neither carries a second copy of it.
+  it("asks whether a body is owed by `isAWallBodyOwedOverBody`, called by generation, by the rule's own module and by the adapted-preset step alone", () => {
+    expect(modulesMatching(/isAWallBodyOwedOverBody\(/)).toEqual([
+      "generation/generate-kitchen.ts",
+      "generation/over-body-policy.ts",
+      "preset/over-tall-tops.ts",
     ]);
   });
 

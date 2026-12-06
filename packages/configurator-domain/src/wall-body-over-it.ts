@@ -4,11 +4,15 @@
 //
 // Two facts, one field each, so neither is a second meaning of the other: whether generation owes a wall body over
 // the row (decision 1), and whether a wall body over the row is built to the deepest declared cabinet depth
-// (decision 4, Amendment A). Generation reads the first; the depth rule reads the second, through the column.
+// (decision 4, Amendment A). Generation reads the first; the depth rule reads the second, through the column. An adapted
+// preset is owed the same body over a tall body (ADR 0193 decision 6) and asks the same rule, `isAWallBodyOwedOverBody`
+// in `generation/over-body-policy.ts`, so the declaration still has one reader per fact.
 
 export interface WallBodyOverIt {
-  /** The row declares that generation owes a wall body over it (ADR 0183 decision 1, ADR 0193 decision 2). Whether one
-   *  is owed over a given placed body also depends on where it stands, which `isAWallBodyOwedOverBody` decides. */
+  /** The row declares that generation owes a wall body over it (ADR 0183 decision 1, ADR 0193 decision 2), and that an
+   *  adapted preset is owed it too (ADR 0193 decision 6). Whether one is owed over a given placed body also depends on
+   *  where it stands, which `isAWallBodyOwedOverBody` decides for both. The field keeps its name: it is the fact of the
+   *  declaration, read once, by that one rule. */
   readonly isOwedByGeneration: boolean;
   /** A wall body standing over this row, whoever placed it, is built to the deepest declared cabinet depth rather
    *  than the cabinet-depth setting, so it covers the machine under it (ADR 0183 decision 4). Read by the depth

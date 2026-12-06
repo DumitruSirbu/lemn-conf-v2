@@ -9,6 +9,7 @@ import {
   derivePlacementRecords,
   LEVELS,
   MIN_SPAN_M,
+  raiseColumnTop,
   recomputeVoids,
   UnknownBodyError,
   type BodyCatalog,
@@ -490,5 +491,37 @@ describe("recomputeVoids", () => {
       [1.5, 2.2],
       [2.2, 2.6],
     ]);
+  });
+});
+
+describe("raiseColumnTop", () => {
+  it("raises the top and the end of the last region only, and leaves the column it was handed untouched", () => {
+    const column = makeColumn({
+      regions: [
+        [0, 1.85],
+        [1.85, 2.45],
+      ],
+      top: 2.45,
+    });
+
+    const raised = raiseColumnTop(column, 2.9);
+
+    expect(raised).toEqual({
+      ...column,
+      top: 2.9,
+      regions: [
+        [0, 1.85],
+        [1.85, 2.9],
+      ],
+    });
+    expect(column.top).toBe(2.45);
+    expect(column.regions[1]).toEqual([1.85, 2.45]);
+  });
+
+  it("raises the one region of a column that has only one", () => {
+    expect(
+      raiseColumnTop(makeColumn({ regions: [[0, 2.45]], top: 2.45 }), 2.6)
+        .regions,
+    ).toEqual([[0, 2.6]]);
   });
 });

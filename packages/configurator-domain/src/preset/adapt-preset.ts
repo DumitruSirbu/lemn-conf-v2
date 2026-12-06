@@ -2,10 +2,13 @@
 //
 // In order: the preset is taken to the shell's cabinet depth, where the floor runs are stated; moved into the room
 // (the corner pieces the ceiling admits, a U's right corner zone); stripped of what the room cannot hold (the bodies
-// above its ceiling, then whole columns from each free end); and its free ends refilled by generation's own rule. The
-// result is held to zero findings at every declared depth and to the minimum kitchen (decision 3, Amendment C, A3.4),
-// and comes back at the preset's own depth (decision 5). Anything short of that is a reason, never a throw: a card
-// is shown only for a preset `Select` cannot fail on.
+// above its ceiling, then whole columns from each free end); its free ends refilled by generation's own rule; and an
+// empty opening over a tall body filled with the wall body generation owes there (ADR 0193 decision 6, undeclared on
+// the card). The result is held to zero findings at every declared depth and to the minimum kitchen (decision 3,
+// Amendment C, A3.4), and comes back at the preset's own depth (decision 5). Anything short of that is a reason,
+// never a throw: a card is shown only for a preset `Select` cannot fail on. The tops are an addition to the adapted
+// preset and never a reason to withhold it: where hanging them throws or leaves a design that cannot be held, the
+// preset is offered without them, so only a failure that also happens without them withholds the offer.
 //
 // Every change to the document goes through `removePlacement`, `insertBody` or `setCabinetDepth`. I/O-free: the
 // probe is leased from the caller's factory, one lease at a time.
@@ -39,6 +42,7 @@ import {
   type PresetNotOfferedReason,
   type PresetRemoval,
 } from "./preset-adaptation-result.js";
+import { withTheTopsHung } from "./over-tall-tops.js";
 import {
   PRESET_HAS_FINDINGS,
   PRESET_MINIMUM_NOT_MET,
@@ -106,7 +110,7 @@ function adaptOrExplain(input: AdaptPresetInput): PresetAdaptation {
   );
   if (!adapted.ok) return notOffered(adapted.reason);
 
-  const held = holdAtEveryDepth(input, adapted.value.design);
+  const held = holdWithTheTopsWhereTheyHold(input, adapted.value);
   if (!held.ok) return notOffered(held.reason);
   return { ok: true, design: held.value, changes: adapted.value.changes };
 }
@@ -190,7 +194,10 @@ function atCabinetDepth(
 }
 
 interface AdaptedInTheRoom {
+  /** The adaptation with the tops hung where they could be. */
   readonly design: Design;
+  /** The same adaptation with none hung: the very object `design` is where no top was added. */
+  readonly designWithoutTops: Design;
   readonly changes: PresetAdaptationChanges;
 }
 
@@ -207,7 +214,8 @@ interface RoomWork {
   readonly occurredAt: string;
 }
 
-/** Subtracts what the room cannot hold, then refills the free ends: all in one probe lease at the shell's depth. */
+/** Subtracts what the room cannot hold, refills the free ends, then hangs the tops over the tall bodies (which are not
+ *  a change the adaptation declares, ADR 0193 decision 6): all in one probe lease at the shell's depth. */
 function adaptInTheRoom(args: {
   readonly fit: PresetRoomFit;
   readonly input: AdaptPresetInput;
@@ -234,7 +242,7 @@ function adaptInTheRoom(args: {
   return {
     ok: true,
     value: {
-      design: inTheEditorsCanonicalForm(refilled.value.world),
+      ...withAndWithoutTheTops(refilled.value.world, work),
       changes: changesOf({
         removed: subtracted.value.removed,
         added: refilled.value.added,
@@ -242,6 +250,23 @@ function adaptInTheRoom(args: {
       }),
     },
   };
+}
+
+/** The adapted world as a design with its tops and as one without them, the first being the second where hanging the
+ *  tops adds nothing or throws. */
+function withAndWithoutTheTops(
+  world: PresetWorld,
+  work: RoomWork,
+): Pick<AdaptedInTheRoom, "design" | "designWithoutTops"> {
+  const designWithoutTops = inTheEditorsCanonicalForm(world);
+  try {
+    const hung = withTheTopsHung(world, work);
+    const design =
+      hung === world ? designWithoutTops : inTheEditorsCanonicalForm(hung);
+    return { design, designWithoutTops };
+  } catch {
+    return { design: designWithoutTops, designWithoutTops };
+  }
 }
 
 interface Subtracted {
@@ -304,6 +329,29 @@ function changesOf(input: {
       input.added.length === 0 &&
       input.droppedCornerPieceCount === 0,
   };
+}
+
+/** The design with its tops held at every depth; the one without them where the tops are what cannot be held, so the
+ *  reason given is the one the preset has on its own. */
+function holdWithTheTopsWhereTheyHold(
+  input: AdaptPresetInput,
+  adapted: AdaptedInTheRoom,
+): FlowStep<Design> {
+  const { design, designWithoutTops } = adapted;
+  if (design === designWithoutTops) return holdAtEveryDepth(input, design);
+  const held = holdUnlessItThrows(input, design);
+  return held.ok ? held : holdAtEveryDepth(input, designWithoutTops);
+}
+
+function holdUnlessItThrows(
+  input: AdaptPresetInput,
+  design: Design,
+): FlowStep<Design> {
+  try {
+    return holdAtEveryDepth(input, design);
+  } catch {
+    return { ok: false, reason: { code: "ADAPTATION_FAILED" } };
+  }
 }
 
 /** Zero findings and the minimum kitchen at every declared depth (Amendment C, A3.4), the design returned at the
