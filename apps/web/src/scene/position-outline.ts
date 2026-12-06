@@ -42,38 +42,44 @@ export function showPositionPreview(
     clearPositionPreview(owner);
     return;
   }
-  cancelAppliedTimer();
+  holdAppliedBehindPreview();
   setOutline({ source: "preview", records, owner });
 }
 
 /** Leaving a control, or a control going away: removes a preview that `owner` holds and nobody else's. Without an
  *  owner it removes any preview. It never removes the applied outline: the click that applies an action is followed by
- *  the pointer leaving, and that must not cut the outline the action just earned. */
+ *  the pointer leaving, and that must not cut the outline the action just earned. A preview that replaced the applied
+ *  outline gives it back, for the time it has left. */
 export function clearPositionPreview(owner?: string): void {
   const held = usePositionOutline.getState().outline;
   if (held?.source !== "preview") return;
   if (owner !== undefined && held.owner !== owner) return;
-  setOutline(null);
+  const resumed = appliedBehindPreview ?? null;
+  appliedBehindPreview = undefined;
+  setOutline(resumed);
 }
 
 /** Outlines the bodies an applied action moved, for a moment. */
 export function showAppliedOutline(records: readonly PlacementRecord[]): void {
-  cancelAppliedTimer();
+  forgetApplied();
   const outline: PositionOutline = { source: "applied", records };
   setOutline(outline);
   appliedTimer = setTimeout(() => {
     appliedTimer = undefined;
-    if (usePositionOutline.getState().outline === outline) setOutline(null);
+    expireApplied(outline);
   }, APPLIED_OUTLINE_MS);
 }
 
 /** Drops whatever is outlined: a screen leaving, or a selection that no longer stands. */
 export function clearPositionOutline(): void {
-  cancelAppliedTimer();
+  forgetApplied();
   setOutline(null);
 }
 
 let appliedTimer: ReturnType<typeof setTimeout> | undefined;
+/** The applied outline a hover's preview is standing in front of. The applied timer keeps running meanwhile, so what
+ *  is given back is only what is left of its time. */
+let appliedBehindPreview: PositionOutline | undefined;
 let stopWatchingOutline: () => void = () => undefined;
 
 /** Every outline is a claim about one design: a hovered prediction or a just-applied result stops being true the
@@ -86,11 +92,23 @@ function setOutline(outline: PositionOutline | null): void {
   const { design } = useConfiguratorStore.getState();
   stopWatchingOutline = useConfiguratorStore.subscribe((state) => {
     if (state.design === design) return;
-    if (usePositionOutline.getState().outline === outline) setOutline(null);
+    if (usePositionOutline.getState().outline === outline)
+      clearPositionOutline();
   });
 }
 
-function cancelAppliedTimer(): void {
+function holdAppliedBehindPreview(): void {
+  const held = usePositionOutline.getState().outline;
+  if (held?.source === "applied") appliedBehindPreview = held;
+}
+
+function expireApplied(outline: PositionOutline): void {
+  if (appliedBehindPreview === outline) appliedBehindPreview = undefined;
+  if (usePositionOutline.getState().outline === outline) setOutline(null);
+}
+
+function forgetApplied(): void {
+  appliedBehindPreview = undefined;
   if (appliedTimer === undefined) return;
   clearTimeout(appliedTimer);
   appliedTimer = undefined;
