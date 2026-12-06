@@ -765,8 +765,39 @@ U 4500/3500/3000, at 2600 and 2900. Wall-level and top-level voids ≥ 200 mm:
 
 The 2900 rows were identical to the 2600 rows.
 
-**W0's census goes here** (coordinator, with commands): the per-class counts before W1, the large-U wall-A tall-body
-count, the largest placement count, and the baseline digest file names. **W1's after-run goes here.**
+**W0 census, 2026-12-06, at `193ed5cc` (M15's generation)** [measured; coordinator-run]. The whole grid (L-left,
+L-right, linear, the six U slices), depths 600 and 700, ceilings 2500, 2599, 2600 and 2900:
+
+```sh
+export M15_CENSUS_OUT=<scratch dir>
+for c in 2600 2900 2500 2599; do
+  CEILING_MM=$c packages/configurator-domain/scripts/m15-census/run-all.sh over-tall
+  CEILING_MM=$c packages/configurator-domain/scripts/m15-census/run-all.sh digest
+done
+node packages/configurator-domain/scripts/m15-census/aggregate-over-tall.mjs "$M15_CENSUS_OUT"
+```
+
+Every run exited 0. Rooms: 91 622 per depth (L-right counted beside L-left), 89 748 composed, 1 874 refused, 0 thrown.
+Depth 700 gives the same counts as depth 600 at every ceiling. Totals below are the aggregator's (L-right left out as
+L-left's mirror), at depth 600:
+
+| Ceiling | Full-height bodies | With nothing over them | Voids over a full-height body | Large-U wall A voids | Ceiling under 2600 | Other | Most placements |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2600 | 292 755 | 204 870 (all 146 523 pantries, all 58 347 towers; 0 of 87 885 fridges) | 204 870 | 800 172 | 0 | **0** | 58 (U 5900/6000/6000) |
+| 2900 | identical to 2600 | | | | | | |
+| 2599 | 292 755 | 204 870 | 0 (classed under the ceiling rule first) | 842 337 | 779 278 | 0 | 44 |
+| 2500 | 292 755 | 292 755 (the fridge's 750 opening does not fit either) | 87 885 (350 mm over each fridge) | 400 086 | 0 | 0 | 43 |
+
+- **Every** wall-level or top-level void of 200 mm or more is explained by a recorded rule; `other` is 0 at every
+  ceiling. So the "edges" the owner saw are the voids over tall columns, and nothing else is missing.
+- At 2600 and above, every fridge has `wall-cabinet` y0 1850 h 750 over it, and every pantry and tower has nothing.
+- **Large-U wall A:** 63 475 large U rooms composed; **0** full-height bodies on wall A in any of them. The back-wall
+  exception and the new rule never meet in the generated grid; W1's guard is for presets and edited designs.
+- **Baseline digests:** at 2600 the summary is byte-identical to M15's committed
+  `scripts/m15-census/after-run-end-absorb-digest.json` (`cmp`). The other ceilings are committed in
+  `scripts/m15-census/m16-w0-baselines/baseline-digest-c{2500,2599,2900}.json`.
+
+**W1's after-run goes here.**
 
 ## 12. Owner questions
 

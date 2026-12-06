@@ -5,13 +5,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv, exit } from "node:process";
+import { ceilingSuffix } from "./ceiling.mjs";
 import { ALLOWED_REFUSAL_CODES } from "./move-allow-list.mjs";
 import { EXAMPLE_LIMIT, newMovesAccumulator } from "./moves-accumulator.mjs";
 
 /** @typedef {import("./moves-accumulator.mjs").MovesAccumulator} MovesAccumulator */
 /** @typedef {import("./spans.mjs").Tally} Tally */
 
-const MOVES_FILE = /^(.+)-(600|700)\.moves\.json$/;
+// Only this run's ceiling (`CEILING_MM`): another ceiling's files end `-c2900.moves.json` and are not read.
+const MOVES_FILE = new RegExp(
+  `^(.+)-(600|700)${ceilingSuffix()}\\.moves\\.json$`,
+);
 const GROUP_ORDER = [
   "L-left @600",
   "L-left @700",

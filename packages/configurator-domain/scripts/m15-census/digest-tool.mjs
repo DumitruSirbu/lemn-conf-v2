@@ -10,14 +10,19 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv, exit } from "node:process";
+import { ceilingMm, ceilingSuffix, DEFAULT_CEILING_MM } from "./ceiling.mjs";
 
 /** @typedef {Record<string, string>} RoomEntries room key to entry, in grid order */
 /** @typedef {{ rooms: number, sha256: string }} SliceSummary */
-/** @typedef {{ version: number, slices: Record<string, SliceSummary> }} SummaryFile */
+/** @typedef {{ version: number, ceilingMm?: number, slices: Record<string, SliceSummary> }} SummaryFile */
 
 const SUMMARY_VERSION = 2;
-const PER_ROOM_FILE = "per-room-digest.json";
-const SLICE_PARTIAL = /^digest-(.+)-(600|700)\.json$/;
+const PER_ROOM_FILE = `per-room-digest${ceilingSuffix()}.json`;
+// The partials of this run's ceiling only: `-c2900` follows the depth, so the default ceiling's pattern, which ends at
+// the depth, never matches another ceiling's file in a shared directory.
+const SLICE_PARTIAL = new RegExp(
+  `^digest-(.+)-(600|700)${ceilingSuffix()}\\.json$`,
+);
 
 /**
  * @param {string} outDirectory
@@ -68,7 +73,10 @@ export function summarise(outDirectory) {
   for (const { name, key } of partialsIn(outDirectory)) {
     slices[key] = summaryOfSlice(readPartial(outDirectory, name));
   }
-  return { version: SUMMARY_VERSION, slices };
+  const ceiling = ceilingMm();
+  return ceiling === DEFAULT_CEILING_MM
+    ? { version: SUMMARY_VERSION, slices }
+    : { version: SUMMARY_VERSION, ceilingMm: ceiling, slices };
 }
 
 /**
@@ -102,6 +110,12 @@ function perRoomEntries(outDirectory) {
 export function slicesDiffering(actual, baseline) {
   /** @type {string[]} */
   const lines = [];
+  const ceilingWas = baseline.ceilingMm ?? DEFAULT_CEILING_MM;
+  const ceilingNow = actual.ceilingMm ?? DEFAULT_CEILING_MM;
+  if (ceilingWas !== ceilingNow)
+    lines.push(
+      `ceiling: baseline ${String(ceilingWas)} mm, now ${String(ceilingNow)} mm`,
+    );
   for (const key of new Set([
     ...Object.keys(actual.slices),
     ...Object.keys(baseline.slices),

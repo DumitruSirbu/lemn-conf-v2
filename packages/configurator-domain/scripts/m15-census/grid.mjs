@@ -1,10 +1,13 @@
 // The M15 census grid: 8U S0's L and U sweeps, with the linear and right-hand L derived from them.
 import { ENGINE_ROOM_LIMITS } from "../../src/room/room-policy.ts";
+import { ceilingMm } from "./ceiling.mjs";
 
 /** @typedef {import("../../src/generation/generate-kitchen.js").GenerateKitchenInput["room"]} RoomInput */
 
 export const CABINET_DEPTHS_MM = [600, 700];
-export const ROOM_HEIGHT_MM = 2600;
+
+/** The height every room is generated at: 2600 unless `CEILING_MM` names another (`ceiling.mjs`). */
+export const ROOM_HEIGHT_MM = checkedCeilingMm();
 const LINEAR_DEPTH_MM = 3400;
 const L_WALLS_MM = [
   870,
@@ -13,6 +16,18 @@ const L_WALLS_MM = [
 const U_WALL_FROM_MM = 1000;
 const U_WALL_TO_MM = 6000;
 const U_WALL_STEP_MM = 100;
+
+/** @returns {number} */
+function checkedCeilingMm() {
+  const ceiling = ceilingMm();
+  const { minMm, maxMm } = ENGINE_ROOM_LIMITS.heightBounds;
+  if (ceiling < minMm || ceiling > maxMm) {
+    throw new Error(
+      `m15-census: CEILING_MM ${String(ceiling)} is outside the room policy's height bounds ${String(minMm)} to ${String(maxMm)}`,
+    );
+  }
+  return ceiling;
+}
 
 /** The slice names `run-all.sh` runs: the U's wall A sweep is cut into six so the slices run in parallel. */
 export const SLICES = [
