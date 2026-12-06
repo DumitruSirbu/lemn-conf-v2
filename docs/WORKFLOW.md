@@ -273,6 +273,14 @@ the visual evidence needed to verify the result.
 `docs/best-practices/documentation.md`, *A rule the owner described in conversation is not yet an
 invariant*. It states the rule, its four instances, and when a reading is worth one question.
 
+### Owner questions about look or layout carry a picture
+
+**Owner rule, 2026-12-06:** *"design decisions in text are hard — make them graphic or generate images."* Any
+question to the owner about how something looks or is laid out (a colour, an outline, a cabinet arrangement, a screen)
+is asked with a drawing: a mock-up, an inline widget or a rendered image showing each option. Prose alone is not
+enough. A plan may draft the question in text, but the coordinator puts it to the owner with the picture. The owner
+answered M16's highlight question (Q3) from a drawing.
+
 ## Sweep the decision records before deciding
 
 Before implementing any decision — **including one the owner just gave** — sweep `docs/decisions/`
