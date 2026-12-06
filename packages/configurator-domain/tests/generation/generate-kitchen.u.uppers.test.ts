@@ -12,6 +12,7 @@ import {
   upperFindings,
   wallCabinetVerdictsOnWallA,
 } from "../support/generated-u-uppers.js";
+import { cabinetsOverTheOwedBodies } from "../support/over-owed-body.js";
 import { engineUWallBounds } from "../support/room-input.js";
 import { SHELL_CATALOG } from "../support/shell-design.js";
 import { uRoom } from "../support/u-plan-fixtures.js";
@@ -138,7 +139,9 @@ describe("uppers below 10 m stand over the back wall, its fill and the far wall'
 });
 
 describe("no upper over a full-height body, nor over either corner zone (U3b S2 item 4, E7, 7D2 c. 14)", () => {
-  it("6000 / 6000 / 6000 at 3900: nothing over the fridge, the pantries or the tower", () => {
+  // ADR 0193: "nothing" here means no upper. Over each full-height body stands its own cabinet at the body's top, the
+  // over-body step's, which the findings leave out and the last assertion pins.
+  it("6000 / 6000 / 6000 at 3900: no upper over the fridge, the pantries or the tower, and one cabinet on each top", () => {
     const room = uRoom(3900, 6000, 6000, 3900);
     const result = composeU(room);
     const fullHeight = result.design.placements.filter(
@@ -152,6 +155,11 @@ describe("no upper over a full-height body, nor over either corner zone (U3b S2 
         finding.includes("full-height"),
       ),
     ).toStrictEqual([]);
+    const owed = cabinetsOverTheOwedBodies(result.design);
+    expect(owed.length).toBe(fullHeight.length);
+    for (const { body, cabinets } of owed) {
+      expect(cabinets.length, `${body.body.buildId} ${body.id}`).toBe(1);
+    }
   });
 
   it.each([

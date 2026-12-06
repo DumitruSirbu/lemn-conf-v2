@@ -9,13 +9,13 @@ Telefon: +37369000123
 Localitate: Orhei
 Canal preferat: WhatsApp
 
-Cameră: În L · 900 × 5999 mm · cot la stânga · 23 dulapuri
+Cameră: În L · 900 × 5999 mm · cot la stânga · 26 dulapuri
 Perete A · bază — 1 corp
 Perete A · suspendate — 2 corpuri
 Perete B · bază — 5 corpuri
-Perete B · suspendate — 11 corpuri
+Perete B · suspendate — 14 corpuri
 Perete B · coloane — 4 corpuri
-Preț: De la 85 000 MDL
+Preț: De la 95 000 MDL
 Preț de pornire, rotunjit în sus.
 Pretul afișat este estimativ. Nu reprezintă o ofertă comercială finală. Oferta comercială finală se stabilește doar după măsurarile exacte.
 
@@ -79,6 +79,15 @@ Dulap suspendat 2 uși 600: 2 760
 Dulap suspendat 2 uși 600: 2 760
   600 mm
   Push-to-open
+Dulap suspendat 2 uși 600: 2 760
+  600 mm
+  Push-to-open
+Dulap suspendat 2 uși 600: 2 760
+  600 mm
+  Push-to-open
+Dulap suspendat 2 uși 698: 3 060
+  698 mm
+  Push-to-open
 Perete B · coloane
 Frigider, liber 700: nu este inclus
   700 mm
@@ -91,7 +100,7 @@ Coloană cămară 2 uși 600: 8 080
 Coloană cămară 2 uși 698: 8 780
   698 mm
   Bară inox
-Feronerie · Blum: 9 750
+Feronerie · Blum: 11 250
 Material · PAL melaminat: inclus
 Accesorii · Protecție de aluminiu pentru dulapul chiuvetei: 200
 Accesorii · Uscător de vase: 400

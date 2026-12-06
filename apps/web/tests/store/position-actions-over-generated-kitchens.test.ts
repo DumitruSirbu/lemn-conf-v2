@@ -19,12 +19,17 @@ import {
   type PositionCase,
   type RigStore,
 } from "../support/position-action-rig";
-import { MOVE_SIDES, type Design } from "@lemnaria/configurator-domain";
+import {
+  MOVE_SIDES,
+  type Design,
+  type PlacementRecord,
+} from "@lemnaria/configurator-domain";
 import { vi } from "vitest";
 
 const KITCHENS_PER_ARM = 3;
 const MOVES_TRIED_PER_STORE = 2;
 const SWEEP_TIMEOUT_MS = 120_000;
+const HANGING_TOLERANCE_M = 0.001;
 
 interface Setup {
   readonly label: string;
@@ -36,25 +41,53 @@ interface Setup {
   };
 }
 
+/** What a customer deletes: the body alone, and for a full-height column also the body with the cabinet generation hung
+ *  on it (ADR 0193; ADR 0183 for the fridge). Deleting a column alone leaves that cabinet hanging over the strip, so the
+ *  strip is not the empty column *Extinde* spends: the sweep keeps that state, which previews and applies like any other,
+ *  and adds the cleared one, where an extension is offered, so that the sweep still reaches an extension at all. */
+function deletionsOf(
+  records: readonly PlacementRecord[],
+  body: PlacementRecord,
+): readonly { readonly suffix: string; readonly ids: readonly string[] }[] {
+  const alone = { suffix: "", ids: [body.id] };
+  if (body.band !== "column") return [alone];
+  const bodyTopM = body.frame.y0 + body.frame.h;
+  const hangingOver = records.filter(
+    (other) =>
+      other.col === body.col &&
+      other.id !== body.id &&
+      other.frame.y0 >= bodyTopM - HANGING_TOLERANCE_M,
+  );
+  if (hangingOver.length === 0) return [alone];
+  return [
+    alone,
+    {
+      suffix: " and the cabinet over it",
+      ids: [body.id, ...hangingOver.map(({ id }) => id)],
+    },
+  ];
+}
+
 function setupsOf(arm: VariedArm): readonly Setup[] {
   return variedKitchensOf(arm)
     .slice(0, KITCHENS_PER_ARM)
-    .flatMap(({ design }, kitchenIndex) =>
-      createRigStore({ design })
-        .getState()
-        .records.map(
-          ({ id }): Setup => ({
-            label: `${arm.name} #${String(kitchenIndex)} without ${id}`,
+    .flatMap(({ design }, kitchenIndex) => {
+      const { records } = createRigStore({ design }).getState();
+      return records.flatMap((body) =>
+        deletionsOf(records, body).map(
+          ({ suffix, ids }): Setup => ({
+            label: `${arm.name} #${String(kitchenIndex)} without ${body.id}${suffix}`,
             build: () => {
               const onDesignChanged = vi.fn<(design: Design) => void>();
               const store = createRigStore({ design, onDesignChanged });
-              removeThroughTheStore(store, [id]);
+              removeThroughTheStore(store, ids);
               onDesignChanged.mockClear();
               return { store, onDesignChanged };
             },
           }),
         ),
-    );
+      );
+    });
 }
 
 /** The cases worth applying: every extension on offer, and the first few available moves. */

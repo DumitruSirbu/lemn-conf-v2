@@ -15,7 +15,7 @@
 //   in its wall's floor run, and each run starts past its corner's reach (`uShellFloorRuns`). A
 //   property over generated designs guards it, reading the shell's wall-only strips.
 import { HEIGHT_FLEX_MIN_OPENING_MM } from "../commands/insert-fit.js";
-import type { DesignRoom } from "../design.js";
+import type { DesignRoom, DesignWall } from "../design.js";
 import { TOP_ROW_Y0_MM } from "../push-to-open.js";
 import type { BodyCatalog } from "../void-engine.js";
 import {
@@ -70,9 +70,16 @@ function isOverABaseOnlyBackWall(
   planned: UPlannedGenerationBase,
   room: DesignRoom,
 ): boolean {
-  return (
-    isBackWallBaseOnly(room) && planned.wall === "A" && planned.role !== "hob"
-  );
+  return isOnABaseOnlyBackWall(planned.wall, room) && planned.role !== "hob";
+}
+
+/** Whether `wall` is the back wall of a large U (N3 revised 11, O4): the one reading of "wall A of a base-only room"
+ *  that the uppers, the top row and the wall body owed over a column (ADR 0193 decision 5) all go through. */
+export function isOnABaseOnlyBackWall(
+  wall: DesignWall,
+  room: DesignRoom,
+): boolean {
+  return isBackWallBaseOnly(room) && wall === "A";
 }
 
 /** ADR 0110 Amendment E7: an upper is attempted above a base only where the body's declared top is at

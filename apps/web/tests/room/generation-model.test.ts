@@ -147,24 +147,49 @@ describe("the resolved row set (criteria 30, 31, 32)", () => {
   });
 });
 
-describe("the cabinet over the fridge counts under no row (M12 W2-6, ADR 0183)", () => {
+describe("the cabinets over the fridge and over the columns count under no row (M12 W2-6, ADR 0183, ADR 0193)", () => {
   /** Tall enough for the cabinet to be placed; the roomy room's own 2500 leaves the space over the fridge empty. */
   const TALL_ENOUGH_ROOM: DesignRoom = { ...ROOMY_ROOM, heightMm: 2800 };
 
-  it("reads the same six rows with the step in the log as with it taken out", () => {
+  it("reads the same six rows with every over-body step in the log as with them taken out", () => {
     const log = logFor(TALL_ENOUGH_ROOM);
     const overBodySteps = log.steps.filter((step) => step.role === "over-body");
-    expect(overBodySteps.map((step) => [step.id, step.status])).toEqual([
-      ["over-body:fridge", "placed"],
-    ]);
+    // ADR 0193: the fridge's step is no longer the only one; each tower and pantry the room places has its own.
+    expect(overBodySteps.map(({ id }) => id)).toContain("over-body:fridge");
+    expect(overBodySteps.length).toBeGreaterThan(1);
+    expect(overBodySteps.map((step) => step.status)).toEqual(
+      overBodySteps.map(() => "placed"),
+    );
 
-    const withoutIt = {
+    const withoutThem = {
       ...log,
       steps: log.steps.filter((step) => step.role !== "over-body"),
     };
 
     expect(resolveGenerationRows(log)).toEqual(
-      resolveGenerationRows(withoutIt),
+      resolveGenerationRows(withoutThem),
+    );
+  });
+
+  it("names every step over a column for the planned column it stands over, and gives it no row of its own", () => {
+    const log = logFor(TALL_ENOUGH_ROOM);
+    const planned = new Map(
+      log.steps
+        .filter((step) => step.role !== "over-body")
+        .map((step) => [step.id, step.status] as const),
+    );
+    const overColumns = log.steps.filter(
+      (step) => step.role === "over-body" && step.id !== "over-body:fridge",
+    );
+
+    expect(overColumns.length).toBeGreaterThan(0);
+    for (const step of overColumns) {
+      expect(planned.get(step.id.replace("over-body:", "")), step.id).toBe(
+        "placed",
+      );
+    }
+    expect(resolveGenerationRows(log).map(({ id }) => id)).not.toContainEqual(
+      expect.stringContaining("over-body"),
     );
   });
 

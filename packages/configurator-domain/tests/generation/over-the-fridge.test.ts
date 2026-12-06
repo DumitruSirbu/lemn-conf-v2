@@ -104,12 +104,16 @@ function generateBefore(room: DesignRoom, cabinetDepthMm: number) {
   }
 }
 
+/** The fridge's over-body steps. The tall columns have steps of the same role since ADR 0193 (`over-the-tall-columns`
+ *  owns them), so this file reads the fridge's by its id. */
 function overBodyStepsOf(result: GenerateKitchenResult) {
-  return result.log.steps.filter((step) => step.role === OVER_BODY_ROLE);
+  return result.log.steps.filter((step) => step.id === OVER_BODY_STEP_ID);
 }
 
 describe("a body over the freestanding fridge is owed by its catalogue row (W2-1 declaration)", () => {
-  it("is declared on both freestanding fridge rows and on no other row", () => {
+  // ADR 0193 decision 2 widens the declaration to the full-height columns; the fridge rows stay among the rows that
+  // declare it, and nothing that stops at the wall row's floor does.
+  it("is declared on both freestanding fridge rows, on the full-height columns and on no other row", () => {
     const catalog = buildKitchenLBodyCatalog(600);
     const declaring = [...catalog]
       .filter(([, definition]) => isAWallBodyOwedOver(definition))
@@ -117,6 +121,9 @@ describe("a body over the freestanding fridge is owed by its catalogue row (W2-1
 
     expect(declaring).toEqual([
       ["fridge-free-700", "fridge_freestanding"],
+      ["tall-pantry", "tall_unit"],
+      ["tall-oven-tower", "tall_unit"],
+      ["tall-fridge-housing", "fridge_housing"],
       [FRIDGE_BUILD_ID, "fridge_freestanding"],
     ]);
   });
@@ -341,8 +348,10 @@ describe("below the lowest ceiling that fits, the step is not placed, nothing th
   });
 });
 
-describe("what is not owed a cabinet stays as it was (W2-4)", () => {
-  it("attempts no top over the cabinet, and nothing over an oven tower, pantry or fridge housing", () => {
+describe("what is owed a cabinet, and what is not", () => {
+  // ADR 0193 supersedes ADR 0183 decision 3: the oven tower, the pantry and the fridge housing are owed a cabinet
+  // too, so what stands over them is asserted (one cabinet each) where this block once asserted nothing.
+  it("attempts no top over a cabinet, and stands exactly one cabinet over every full-height body", () => {
     const reach = new Reach();
     for (const cabinetDepthMm of DEPTHS_MM) {
       for (const room of roomsAt(OPENING_TOP_MM + 200)) {
@@ -361,7 +370,7 @@ describe("what is not owed a cabinet stays as it was (W2-4)", () => {
           expect(["upper", "hood"]).toContain(upper?.role);
         }
         reach.note(`top steps ${topSteps.length > 0 ? "some" : "none"}`);
-        expectNothingOverAnythingButTheFridge(result, catalog, reach);
+        expectOneCabinetOverEveryFullHeightBody(result, catalog, reach);
         expect(
           result.design.placements.filter((placement) =>
             OVEN_BUILD_IDS.has(placement.body.buildId),
@@ -371,7 +380,7 @@ describe("what is not owed a cabinet stays as it was (W2-4)", () => {
     }
     for (const buildId of ["tall-oven-tower", "tall-pantry"]) {
       expect(
-        reach.of(`tall body ${buildId}, nothing over it`),
+        reach.of(`tall body ${buildId}, one cabinet over it`),
         buildId,
       ).toBeGreaterThanOrEqual(10);
     }
@@ -392,8 +401,9 @@ describe("what is not owed a cabinet stays as it was (W2-4)", () => {
   });
 });
 
-/** Nothing stands over a full-height body that declares no cabinet owed, read from the catalogue's declared top. */
-function expectNothingOverAnythingButTheFridge(
+/** Exactly one body stands over a full-height body whose row declares a cabinet owed, read from the catalogue's
+ *  declared top: a wall cabinet of the body's own span, on the declared top (ADR 0193). */
+function expectOneCabinetOverEveryFullHeightBody(
   result: Generated,
   catalog: BodyCatalog,
   reach: Reach,
@@ -404,16 +414,23 @@ function expectNothingOverAnythingButTheFridge(
     if (definition?.nominalHeightMm === undefined) continue;
     const topMm = body.y0Mm + definition.nominalHeightMm;
     if (body.y0Mm !== 0 || topMm <= WALL_ROW_FLOOR_MM) continue;
-    if (isAWallBodyOwedOver(definition)) continue;
+    expect(isAWallBodyOwedOver(definition), body.body.buildId).toBe(true);
     const standingOver = placements.filter(
       (other) =>
         other !== body && spansOverlap(other, body) && other.y0Mm >= topMm,
     );
     expect(
-      standingOver.map(({ id }) => id),
+      standingOver.map(({ body: standing, y0Mm, alongMm }) => [
+        standing.buildId,
+        y0Mm,
+        alongMm,
+        standing.widthMm,
+      ]),
       `${body.body.buildId} ${body.id}`,
-    ).toEqual([]);
-    reach.note(`tall body ${body.body.buildId}, nothing over it`);
+    ).toEqual([
+      [WALL_CABINET_BUILD_ID, topMm, body.alongMm, body.body.widthMm],
+    ]);
+    reach.note(`tall body ${body.body.buildId}, one cabinet over it`);
   }
 }
 

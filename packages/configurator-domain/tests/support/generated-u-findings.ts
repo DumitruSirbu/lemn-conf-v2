@@ -286,7 +286,7 @@ function upperFindings(room: DesignRoom, result: Composed): readonly string[] {
   return findings;
 }
 
-/** The generated wall-row bodies, the one over a body that declares one owed (ADR 0183) left out: it is neither an
+/** The generated wall-row bodies, the one over a body that declares one owed (ADR 0183, ADR 0193) left out: it is neither an
  *  upper nor a hood, it stands on the body's top and not on the wall row's floor, and it has no top over it. */
 function wallRowBodies(design: Design): readonly DesignPlacement[] {
   return generatedBodies(design).filter(
@@ -302,8 +302,9 @@ function wallRowBodies(design: Design): readonly DesignPlacement[] {
  *  none. The corner units' top bodies are the shell's and are not counted. */
 function topRowFindings(room: DesignRoom, result: Composed): readonly string[] {
   const { design } = result;
+  // The cabinet over a full-height column (ADR 0193) stands at the same floor and is the over-body step's.
   const tops = generatedBodies(design).filter(
-    (p) => p.y0Mm >= TOP_ROW_FLOOR_MM,
+    (p) => p.y0Mm >= TOP_ROW_FLOOR_MM && !isOverABodyOwedOne(design, p),
   );
   const owed =
     room.heightMm >= TOP_ROW_MIN_ROOM_HEIGHT_MM ? wallRowBodies(design) : [];

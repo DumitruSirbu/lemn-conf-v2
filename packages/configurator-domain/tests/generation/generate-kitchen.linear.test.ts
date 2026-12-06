@@ -137,7 +137,9 @@ describe("generateKitchen — a straight kitchen, swept over the linear range", 
       ),
     ).toHaveLength(1);
 
-    // An upper over every base below the wall row, a hood over the hob, none over a full-height body.
+    // An upper over every base below the wall row, a hood over the hob, none over a full-height body. The cabinet ADR 0193
+    // hangs over a full-height body stands at its top (2200), not in the wall row (1500) this loop reads, so it is not
+    // an upper; the tests of `over-the-tall-columns` own it.
     for (const base of bases) {
       const definition = catalog.get(base.body.buildId);
       const declaredTopMm = definition?.nominalHeightMm;

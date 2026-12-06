@@ -69,10 +69,12 @@ export function stepNamed(
   return result.log.steps.find((step) => step.id === id);
 }
 
+/** The fridge's over-body step. Since ADR 0193 the tall columns have steps of the same role, so the role no longer
+ *  names the fridge's: its id does. */
 export function overBodyStepOf(
   result: GenerateKitchenResult,
 ): GenerationStep | undefined {
-  return result.log.steps.find((step) => step.role === OVER_BODY_ROLE);
+  return result.log.steps.find((step) => step.id === OVER_BODY_STEP_ID);
 }
 
 export function placementOf(

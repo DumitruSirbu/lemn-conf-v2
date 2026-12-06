@@ -11,6 +11,7 @@ import {
   createBodyProbeLease,
   derivePlacementRecords,
   generateKitchen,
+  isAWallBodyOwedOver,
   setCabinetDepth,
   wallCarcassDepthMm,
   type BodyProbeFactory,
@@ -186,11 +187,25 @@ function allScenes(): readonly Scene[] {
   return scenes;
 }
 
+/** The top row: the wall cabinets at its floor over an upper. The cabinet ADR 0193 hangs over a column stands at the
+ *  same floor on the column's top, and is the over-body step's. */
 function topsOf(scene: Scene): DesignPlacement[] {
+  const catalog = buildKitchenLBodyCatalog(cabinetDepthMmOf(scene.design));
+  const isOverAnOwedBody = (placement: DesignPlacement) =>
+    scene.design.placements.some(
+      (body) =>
+        body.wall === placement.wall &&
+        body.alongMm === placement.alongMm &&
+        body.body.widthMm === placement.body.widthMm &&
+        isAWallBodyOwedOver(catalog.get(body.body.buildId)) &&
+        body.y0Mm + (catalog.get(body.body.buildId)?.nominalHeightMm ?? 0) ===
+          placement.y0Mm,
+    );
   return scene.design.placements.filter(
     (placement) =>
       placement.y0Mm === TOP_ROW_FLOOR_MM &&
-      placement.body.buildId === TOP_CABINET_BUILD_ID,
+      placement.body.buildId === TOP_CABINET_BUILD_ID &&
+      !isOverAnOwedBody(placement),
   );
 }
 
