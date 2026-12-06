@@ -11,6 +11,9 @@ the coordinator]:
 - **Q9, the card note, answered later the same day:** *"why in general need this mention, just add the cabinets, don't
   mention this anywhere"*. The added tops are never mentioned. This is an **owner exception to ADR 0109 A3 item 3**
   (*"never silent"*) for this one completion (decision 6).
+- **Deleting a column, asked after W1's QA the same day:** *"if the [tall] cabinet is removed, the above cabinet
+  remains … let's keep it like for the fridge"*. The dependency note below stands as written: the delete leaves the
+  top over an opening, and the neighbour's *Extinde* into that space waits until the top is deleted too.
 
 Proposed earlier the same day.
 

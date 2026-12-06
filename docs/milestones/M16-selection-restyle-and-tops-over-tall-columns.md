@@ -838,6 +838,11 @@ L-left's mirror), at depth 600:
 9. **The card note.** **Answered 2026-12-06:** *"why in general need this mention, just add the cabinets, don't
    mention this anywhere"*. The added tops are never mentioned; W1c is withdrawn. Recorded as an owner exception to
    ADR 0109 A3 item 3 (ADR 0193 decision 6).
+10. **Deleting a tall column** (raised by W1's QA, asked with a picture). **Answered 2026-12-06:** *"if the [tall]
+    cabinet is removed, the above cabinet remains … let's keep it like for the fridge"*. The top stays over the
+    opening, as ADR 0193's dependency note and ADR 0183 say; a delete re-plans nothing (ADR 0103). Accepted
+    consequence: a neighbour cannot *Extinde* into the column's freed space until the top is deleted too. The
+    customer deletes it themselves if they want it gone.
 
 ### Decided by the architect, not asked (the owner may overturn)
 
