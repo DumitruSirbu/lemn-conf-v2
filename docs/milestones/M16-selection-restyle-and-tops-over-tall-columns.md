@@ -843,6 +843,14 @@ L-left's mirror), at depth 600:
     opening, as ADR 0193's dependency note and ADR 0183 say; a delete re-plans nothing (ADR 0103). Accepted
     consequence: a neighbour cannot *Extinde* into the column's freed space until the top is deleted too. The
     customer deletes it themselves if they want it gone.
+11. **A preset saved under a ceiling below 2600, adapted to a room of 2600 or more** (raised by W1b; asked with a
+    picture as "Q10"). **Answered 2026-12-06: B**, the tall bodies get their tops. As first built, recorded space
+    never rose above the saved ceiling (ADR 0109 Amendment B), so the columns stayed bare (64 bodies in the preset
+    digest). The tops step reads the room's ceiling; nothing else of the preset is grown by this ruling.
+12. **A fridge in a room whose ceiling is 2501 to 2599, from a preset saved with its 750 mm cabinet** (raised by W1b's
+    QA; asked as "Q11"). **Answered 2026-12-06: B**, a cabinet of `ceiling − 1850` is hung, the same as for a preset
+    saved without one. The author's cabinet is still the one the ceiling removed (it stays in `removed`); the
+    "author placed something there" skip does not apply to a body whose cover the room removed.
 
 ### Decided by the architect, not asked (the owner may overturn)
 

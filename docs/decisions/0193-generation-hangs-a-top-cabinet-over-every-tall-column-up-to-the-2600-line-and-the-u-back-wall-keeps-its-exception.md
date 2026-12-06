@@ -14,6 +14,9 @@ the coordinator]:
 - **Deleting a column, asked after W1's QA the same day:** *"if the [tall] cabinet is removed, the above cabinet
   remains … let's keep it like for the fridge"*. The dependency note below stands as written: the delete leaves the
   top over an opening, and the neighbour's *Extinde* into that space waits until the top is deleted too.
+- **Presets under another ceiling, asked after W1b's QA the same day (plan §12 items 11 and 12): B for both.** A preset
+  saved under a ceiling below 2600 gets its tops in a room of 2600 or more; a fridge whose 750 mm cabinet the room's
+  ceiling (2501 to 2599) removed gets a `ceiling − 1850` one. The same kitchen comes out however the preset was saved.
 
 Proposed earlier the same day.
 
