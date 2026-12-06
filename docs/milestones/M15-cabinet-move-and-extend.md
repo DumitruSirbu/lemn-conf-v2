@@ -1055,6 +1055,9 @@ closes); `pnpm check` and `pnpm ci:local` by the coordinator; then the archive s
 Nothing here has been signed. The Romanian is drafted where the frames did not supply it; the Russian is drafted throughout
 (ADR 0095, Q7).
 
+**Owner rulings, 2026-12-06** [owner, in chat]: items 1, 2 and 5 are approved as built; item 3 keeps *Finisaje*. Items 4
+and 6 are still open: the owner is checking them in the running app.
+
 1. **Drafted Romanian copy** (`apps/web/src/messages/ro.json`, under `panel.position` and `panel.sectionNavLabel`):
    - the move and extend confirmations (*Mutat la stânga.*, *Mutat la dreapta.*, *Extins la N mm.*);
    - the **right-hand corner variant** of the confirmation (*Mutat la dreapta, lângă dulapul de colț.*; the frame draws only
