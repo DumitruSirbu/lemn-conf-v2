@@ -8,6 +8,9 @@ the coordinator]:
 
 - **Q1, the default:** one 400 mm top over each tall column, up to the 2600 line, and nothing above 2600 anywhere.
 - **Q2, changed from the default:** *"update also the presets"*.
+- **Q9, the card note, answered later the same day:** *"why in general need this mention, just add the cabinets, don't
+  mention this anywhere"*. The added tops are never mentioned. This is an **owner exception to ADR 0109 A3 item 3**
+  (*"never silent"*) for this one completion (decision 6).
 
 Proposed earlier the same day.
 
@@ -176,13 +179,16 @@ should be with top cabinets everywhere."*
        moved, removed or overlapped.
      - A refusal or a missing opening adds nothing and is never a reason not to offer the preset.
      - The fridge is included, because it declares the rule.
-   - **Presets: what the card says.** The added bodies are declared in a list of their own in the adaptation's
-     changes.
-     - That list is not part of *unchanged*. So Step 1's order (`orderPresetOffers`) does not move, and the existing
-       *„Ajustată ca să intre în camera ta"* note keeps meaning room changes only.
-     - The card **names** the added tops in a note of its own: ADR 0109 A3, item 3, *"The card declares every change …
-       Never silent"*.
-     - Its look and copy are asked with a picture (WORKFLOW, 2026-12-06; M16 plan §12 question 9; wave W1c).
+   - **Presets: what the card says: nothing (owner, Q9, 2026-12-06).** *"just add the cabinets, don't mention this
+     anywhere"*.
+     - The added tops are **never mentioned**: no card note, no carousel note, no copy anywhere.
+     - They are **not** part of the adaptation's changes. They do not enter `added`, so `isUnchanged` and Step 1's order
+       (`orderPresetOffers`) do not move, and the existing *„Ajustată ca să intre în camera ta"* note keeps meaning
+       room changes only.
+     - No separate declared list is kept either: nothing reads it, and the tops are visible in the adapted design's
+       placements, where the tests look (M16 plan W1b item 3).
+     - **This is an owner exception to ADR 0109 A3 item 3** (*"The card declares every change … Never silent"*), for
+       this one completion only. Every other change the adaptation makes is still declared on the card.
    - **Stored presets are not rewritten in any database.** The stored document stays as its author saved it, and the
      tops appear in the design a customer receives.
      - Consequence [inf]: the author's own staff preview, and any stored card picture, show the preset without them.
@@ -230,7 +236,13 @@ should be with top cabinets everywhere."*
   each database (decision 6), and the adaptation path already gives every customer the tops.
 - **Add the preset tops to `changes.added`.** Rejected: it flips `isUnchanged`, which reorders Step 1 and shows *"adjusted
   to fit your room"*, for a change that is not about the room.
-- **Leave the card silent.** Rejected: ADR 0109 A3 item 3 says the card declares every change.
+- **Name the added tops on the card** (a note of its own beside *„Ajustată…"*, M16 wave W1c, drafted as *„Cu dulapuri
+  sus peste coloanele înalte"*), as ADR 0109 A3 item 3 requires. **Rejected by the owner** (Q9, 2026-12-06): *"don't
+  mention this anywhere"*. W1c is withdrawn.
+- **Leave the card silent.** Rejected as first proposed, because of ADR 0109 A3 item 3. **Chosen by the owner** (Q9,
+  2026-12-06), as a recorded exception to that item (decision 6).
+- **Keep a separate declared list of the added tops** (for example `completedOverTallBodies`), outside `isUnchanged`.
+  Dropped with W1c: its only reader was the card note. The order needs only that the tops stay out of `added`.
 
 ## Sweep
 
@@ -251,7 +263,8 @@ should be with top cabinets everywhere."*
 | ADR 0122 | A column has one along-wall extent at every level; per-level extents are a model change | Unchanged. The new body takes the column's own span, so no per-level extent arises |
 | ADR 0052, ADR 0166 | Empty columns are cut at 800 mm and adjacent empty columns merge | Unchanged. The opening over a column belongs to an occupied column, not an empty one, so no merge applies |
 | ADR 0103 (2026-09-08) | Re-plan on an insert beneath; a delete leaves the body alone | Unchanged |
-| ADR 0109 decision 3, Amendments A3, E (2026-09-11) | A preset is a recipe adapted to the room; the card declares what changed; presets inherit the fill rule | **Extended** by the owner's Q2 answer: adapted presets also get the tops over tall bodies (decision 6). Declared in their own list, outside *unchanged*. Dated note owed |
+| ADR 0109 decision 3, Amendments A3, E (2026-09-11) | A preset is a recipe adapted to the room; the card declares what changed; presets inherit the fill rule | **Extended** by the owner's Q2 answer: adapted presets also get the tops over tall bodies (decision 6). They stay outside `added` and *unchanged*. Dated note owed |
+| ADR 0109 Amendment A3, item 3 (2026-09-11) | *"The card declares every change … Never silent"* | **Amended by an owner exception** (Q9, 2026-12-06): the tops added over tall bodies are never mentioned, on the card or anywhere. Every other change is still declared. The scribe adds the dated note to ADR 0109 at the milestone's close (M16 plan W5) |
 | ADR 0183 sweep row on ADR 0109 Amendment E (2026-11-14) | *"Presets are not regenerated; a preset keeps what its author placed"* | **Superseded** for the bodies this rule owes over. The author's own bodies are still never moved (decision 6) |
 | ADR 0183 Amendment A, W3a note (2026-11-15) | `WallBodyOverIt`'s readers are generation and the depth rule | **A third reader:** the preset adaptation reads `isOwedByGeneration`. The readers test is relaxed with this record cited; any rename is W1b's clean-code call |
 | ADR 0186 (2026-11-15) | Step 1 follows the administrator's order | Unchanged (decision 6 keeps the additions out of the order) |

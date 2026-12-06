@@ -9,18 +9,16 @@ coordinator]:
   body is shown by **corner marks only** (`#d97706`, 3 px), with no outline and no tint, plus the width label (§1).
 
 [ADR 0193](../decisions/0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md)
-is **Accepted**. Two questions remain open (§12):
+is **Accepted**. One question remains open (§12): question 8, which only confirms that nothing is planned.
 
-- question 8 only confirms that nothing is planned;
-- question 9 gates W1c's merge.
-
-Question 7 was withdrawn by the later ruling.
+- Question 7 was withdrawn by the corner-marks ruling.
+- Question 9 was answered: the added tops are never mentioned, so **W1c is withdrawn** (§1).
 
 **What can start:**
 
 - **W0 and W2 can start at once.**
 - **W1 is unblocked** once W0 is recorded.
-- **W1b** (presets, added 2026-12-06 for Q2) follows W1. **W1c** (the card note) follows W1b.
+- **W1b** (presets, added 2026-12-06 for Q2) follows W1. **W1c** (the card note) is withdrawn (Q9).
 - **W3 and W4 are unblocked** once W2 is merged.
 
 Branch: `m16-selection-restyle-and-tops-over-tall-columns`. It is cut from M15's tip. M15 is built, but its pull
@@ -116,8 +114,15 @@ uppers and tops it has on wall A today. This is falsified if the owner says the 
 - The selected empty space stays as approved in Q6: amber dashes plus the width label, no corner marks.
 
 **New standing owner rule, 2026-12-06:** *"design decisions in text are hard — make them graphic or generate
-images."* It is recorded in `docs/WORKFLOW.md` (*Owner questions about look or layout carry a picture*). It binds §12
-question 9.
+images."* It is recorded in `docs/WORKFLOW.md` (*Owner questions about look or layout carry a picture*).
+
+**Owner ruling, 2026-12-06, answering question 9** [owner, in chat, relayed]: *"why in general need this mention, just
+add the cabinets, don't mention this anywhere"*.
+
+- The tops added over tall columns in a preset are **never mentioned**: no card note, no carousel note, no copy
+  anywhere. **W1c is withdrawn.**
+- This is an **owner exception to ADR 0109 A3 item 3** (*"never silent"*) for this one completion. It is recorded in
+  ADR 0193 decision 6 and its sweep, and the scribe adds the dated note to ADR 0109 at close (W5).
 
 ## 2. What exists, and what is new
 
@@ -169,8 +174,9 @@ The full sweep is in ADR 0193, *Sweep*. In short:
   - **No stored preset row is rewritten in any database.** Stored documents stay as their author saved them; the tops
     appear in the design a customer receives. Rewriting stored rows would be a data change on preview and production.
     It is not planned, and it is §12 question 8, an owner decision under `best-practices/environments-and-resources.md`.
-  - Recorded in ADR 0193 decision 6 (rewritten on the owner's answer) and its sweep (ADR 0109 Amendment E, ADR 0183
-    Amendment A's reader note).
+  - **Nothing mentions the added tops** (Q9): they stay out of `added` and `isUnchanged`, and no copy names them.
+  - Recorded in ADR 0193 decision 6 (rewritten on the owner's answers) and its sweep (ADR 0109 Amendment E and A3
+    item 3, ADR 0183 Amendment A's reader note).
 - **Not reopened:**
   - which rows declare the rule (the owner said every tall body);
   - the depth (the existing lifted arm);
@@ -311,12 +317,12 @@ Ownership is per file.
 | --- | --- | --- | --- | --- | --- |
 | **W0** Census at several ceilings | (1) The coordinator adds a **ceiling axis** to the M15 harness (`packages/configurator-domain/scripts/m15-census/grid.mjs` fixes `ROOM_HEIGHT_MM = 2600`). The default stays 2600, so M15's committed digests reproduce byte for byte, and that is checked first. (2) A new read-only mode, `over-tall`. Per composed room it records: <br>• each placed full-height body, by row and wall; <br>• what stands over it (row, y0, height, width, depth); <br>• every wall-level or top-level void of 200 mm or more, classified by what is under it and by the rule that explains it (large-U wall A; ceiling under 2600; over a full-height body; **other**); <br>• the full-height bodies on wall A of a large U; <br>• the largest placement count. <br>(3) Baseline digests at M15's tip at ceilings **2500, 2599, 2600, 2900**, both depths. Linear and the L at every ceiling; the U at least at 2600 and 2900. (4) The figures go into §11 with their commands. | none (harness and data) | — | Coordinator-only (a measurement; R4 binds the figures) | This plan §1, §11; ADR 0193 *Context*; `scripts/m15-census/README.md`, `grid.mjs`, `census-lib.mjs`, `census-room.mjs`; `void-engine.ts:952-1015`; `generate-kitchen.ts:600-690, 895-996` |
 | **W1** Tops over tall columns | (1) `wall-body-over-it.ts`: one more exported declaration, "a wall body is owed over it, built at the cabinet depth" (`isOwedByGeneration: true`, `isBuiltToTheDeepestCabinetDepth: false`). Its doc comment and the file header no longer say the fridge is the one row. (2) `catalog.ts`: `tall-pantry`, `tall-oven-tower` and `tall-fridge-housing` declare it. The fridge keeps `A_WALL_BODY_IS_OWED_AND_BUILT_DEEP_OVER_IT`. (3) The over-body step owes nothing over a body on wall A of a room where `isBackWallBaseOnly` holds. This is the **same** predicate the uppers read (`upper-policy.ts:69-78`), exported once, with no copy. The owing rule ("is a wall body owed over this placed body, and from which floor") moves into `over-body-policy.ts` as one exported pure function, which generation calls and W1b reuses. (4) Comments corrected: `over-body-policy.ts:1-7`, `catalog.ts:808-809`, `generate-kitchen.ts:889-893`. (5) Tests: paired tests for AC-T1 to AC-T5 and AC-T13; the pinning tests listed under this table are updated with ADR 0193 cited beside each, none deleted. **The coordinator** then re-runs W0 on W1's tree, M15's `moves` mode and its absorb comparison (AC-T6, T7, T11). | `src/wall-body-over-it.ts`, `src/catalog.ts`, `src/generation/generate-kitchen.ts`, `src/generation/upper-policy.ts`, `src/generation/over-body-policy.ts` (the shared owing rule) | W0 recorded (questions 1 and 2 answered 2026-12-06; ADR 0193 Accepted) | **Full** (a domain rule; generated output changes) | ADR 0193 (all); ADR 0183 (all, Amendment A); ADR 0110 Amendment C, E7, O4, O9 (items 1, 2, 4), N3 revised 10 and 11; ADR 0167 D4, D5, D7, Amendment C; ADR 0101; ADR 0103; ADR 0102; ADR 0123 (declared witness); ADR 0168; DEVELOPMENT-SPEC §4 (rule 4), §5.2, §7, §11 rows 1 and 13; `wall-body-over-it.ts`, `over-body-policy.ts`, `upper-policy.ts`, `generate-kitchen.ts:360-380, 600-690, 806-1004`, `cabinet-depth-rule.ts:150-215`, `catalog.ts:470-815`, `run-layout.ts` (`isBackWallBaseOnly`), `u-tall-layout.ts:1-40`, `run-end-absorb.ts` (`carriedAbove`) |
-| **W1b** Tops over tall columns in adapted presets (Q2) | (1) `preset/over-tall-tops.ts` (new, one leaf, like `free-end-refill.ts`): over every placement of the adapted world whose row declares a wall body owed, by W1's shared rule, and not on a large U's wall A, insert one `wall-cabinet` through `insertBody` into the opening from the body's declared top, **only if** one empty opening spans exactly the body. Anything the author placed there, or a partial body, means nothing is added. A refusal or a missing opening adds nothing and is not a failure. (2) `adapt-preset.ts`: the step runs after `refillTheFreeEnds` and before `holdAtEveryDepth`, inside the same probe lease at the shell's depth. (3) `preset-adaptation-result.ts`: the added bodies are declared in a **separate** list (for example `completedOverTallBodies`). It does **not** feed `isUnchanged`, so Step 1's order (`orderPresetOffers`) does not move. The card declares the list in W1c (ADR 0109 A3.3). (4) The doc comments of `WallBodyOverIt.isOwedByGeneration` and the readers test (ADR 0183 Amendment A, *"generation and the depth rule are the only readers"*) name the third reader, with ADR 0193 cited. Whether the field is renamed is the clean-code reviewer's call, made in this wave. (5) Tests for AC-P1 to AC-P8; the preset suites that pin byte-identical adaptations are updated with ADR 0193 cited, never deleted. | `src/preset/over-tall-tops.ts` (new), `src/preset/adapt-preset.ts`, `src/preset/preset-adaptation-result.ts`, `src/wall-body-over-it.ts` (comment, or the rename) | W1 merged; **the coordinator has recorded an adaptation digest** at W1's tip (every preset fixture × the preset rooms: offered or not, with its reason, and the design's placements). AC-P2 and AC-P4 compare against it | **Full** (a domain rule; adapted output changes; owner-ruled) | ADR 0193 (all, decision 6 especially); ADR 0109 (decision 3, Amendments A3, B, E); ADR 0167 Amendment B item 2 and Amendment C; ADR 0183 Amendment A (readers note); ADR 0186 (Step 1 order); ADR 0117 d3; ADR 0168; `best-practices/environments-and-resources.md`; `preset/adapt-preset.ts`, `free-end-refill.ts` (header, `wallsCarryingATopRow`), `preset-world.ts`, `preset-adaptation-result.ts`, `evaluate-presets.ts`, `generation/over-body-policy.ts`, `generation/upper-policy.ts` |
-| **W1c** The preset card names the added tops | (1) Where a listed offer's `completedOverTallBodies` is not empty, the card and the carousel slide show one short note in the existing `AdjustedNote` pattern. The drafted RO copy is something like *„Cu dulapuri sus peste coloanele înalte"*; RU is drafted and flagged (ADR 0095). (2) The existing *„Ajustată ca să intre în camera ta"* note keeps its meaning, room changes only, and both may show. (3) Its look is put to the owner **with a picture** before merge (question 9). | `apps/web/src/room/preset-list.tsx`, `apps/web/src/room/preset-carousel-dialog.tsx`, `apps/web/src/messages/ro.json`, `apps/web/src/messages/ru.json` (copy data) | W1b; question 9 | **Light + visual** | ADR 0109 decision 3, Amendment A3 (item 3, *"Never silent"*); `ARCHITECTURE_PROPOSAL.md` §4.4; ADR 0095; ADR 0188; `preset-list.tsx:212-260`, `preset-carousel-dialog.tsx:55-70, 220-232`; `best-practices/engineering-conventions.md` (copy by key) |
+| **W1b** Tops over tall columns in adapted presets (Q2) | (1) `preset/over-tall-tops.ts` (new, one leaf, like `free-end-refill.ts`): over every placement of the adapted world whose row declares a wall body owed, by W1's shared rule, and not on a large U's wall A, insert one `wall-cabinet` through `insertBody` into the opening from the body's declared top, **only if** one empty opening spans exactly the body. Anything the author placed there, or a partial body, means nothing is added. A refusal or a missing opening adds nothing and is not a failure. (2) `adapt-preset.ts`: the step runs after `refillTheFreeEnds` and before `holdAtEveryDepth`, inside the same probe lease at the shell's depth. (3) **The tops stay out of the adaptation's changes.** `added` today is built only from the free-end refill's steps (`adapt-preset.ts:240`, `free-end-refill.ts:275-289` [src]); the new step's bodies are not appended to it, so `isUnchanged` and Step 1's order (`orderPresetOffers`) do not move. **No separate declared list is added** (architect's call, after Q9): its only reader was W1c's card note, the order needs only that the tops stay out of `added`, and the tests find the tops in the adapted design's placements (AC-P1). `preset-adaptation-result.ts` is not changed. Nothing mentions the tops (Q9; ADR 0109 A3.3 exception, ADR 0193 decision 6). (4) The doc comments of `WallBodyOverIt.isOwedByGeneration` and the readers test (ADR 0183 Amendment A, *"generation and the depth rule are the only readers"*) name the third reader, with ADR 0193 cited. Whether the field is renamed is the clean-code reviewer's call, made in this wave. (5) Tests for AC-P1 to AC-P8; the preset suites that pin byte-identical adaptations are updated with ADR 0193 cited, never deleted. | `src/preset/over-tall-tops.ts` (new), `src/preset/adapt-preset.ts`, `src/wall-body-over-it.ts` (comment, or the rename) | W1 merged; **the coordinator has recorded an adaptation digest** at W1's tip (every preset fixture × the preset rooms: offered or not, with its reason, and the design's placements). AC-P2 and AC-P4 compare against it | **Full** (a domain rule; adapted output changes; owner-ruled) | ADR 0193 (all, decision 6 especially, with the Q9 exception); ADR 0109 (decision 3, Amendments A3, B, E); ADR 0167 Amendment B item 2 and Amendment C; ADR 0183 Amendment A (readers note); ADR 0186 (Step 1 order); ADR 0117 d3; ADR 0168; `best-practices/environments-and-resources.md`; `preset/adapt-preset.ts`, `free-end-refill.ts` (header, `wallsCarryingATopRow`), `preset-world.ts`, `preset-adaptation-result.ts`, `evaluate-presets.ts`, `generation/over-body-policy.ts`, `generation/upper-policy.ts` |
+| **W1c** ~~The preset card names the added tops~~ **Withdrawn 2026-12-06** (owner, Q9: *"just add the cabinets, don't mention this anywhere"*) | Nothing is built. As planned it would have shown a note on the card and the carousel slide when a preset gained tops, drafted *„Cu dulapuri sus peste coloanele înalte"*. The owner ruled the tops are never mentioned: an exception to ADR 0109 A3.3 (ADR 0193 decision 6). No copy, message key or card change is made anywhere | none | — | — | ADR 0193 decision 6 |
 | **W2** Pixel instruments, colour-independent, at the current red | (1) Read `apps/web/tests/e2e/support/pixels.ts` and every spec and helper that counts selection or amber pixels. Candidates from a grep [src], to be confirmed by reading: `editor-rail.desktop.e2e.spec.ts` (`:216`, `:281`), `pixel-counter-witness.desktop.e2e.spec.ts`, `pixel-counter-witness.adversarial.desktop.e2e.spec.ts`, `overflow-mark.e2e.spec.ts`, `support/qa-7i-captures.ts`, `support/canvas-handles.ts` (`amberPixelsOnCanvas`, `selectionRedPixelsAround`, both with literal colours) and the M15 move/extend specs that call them. (2) Each counter that identifies the selection or the preview **by colour** is rebuilt either to difference two captures (selected vs not; hovered vs not), or to read the exported constant, never a literal. **`amberPixelsOnCanvas` must stop counting the selection as preview:** once W3 lands, the selection is amber too, so a hover check has to be a difference. **The selection also shrinks** from a full outline to four small marks, so a floor calibrated on today's changed-pixel count (for example `editor-rail`'s 3000) will not hold after W3. The counters are therefore rebuilt to look **where both shapes paint**: one window per corner that **straddles** the frame's projected front corner, from a few pixels inside the edge to past the marks' offset outside it. Today's red line and casing cross that window, and W3's mark will fill it. The windows are sized to absorb the gap between the mounted mesh, which today's red traces, and the frame, which the marks follow. Each window gets its own floor, calibrated at red. **Split of the absence checks:** in W2 the front interior and the edge midpoints serve **only the preview counters** (the dotted box paints the midpoints). W2 asserts nothing about the selection there, because today's red does paint the edges and every door edge. The selection's absence from those places is W3's claim (AC-H1, AC-H4), not an instrument's. (3) Backlog 324: classify it as an implementation defect, a contract gap or a test-fidelity problem, then repair the test or hand the defect to W3. Report which. (4) ADR 0091 decision 1's three questions answered in the report for every assertion rewritten. (5) Everything green **at the current red**, quoted, and the sabotage in AC-I3. | none (tests only) | — | **Light** (one combined reviewer; tests are the product here, so the reviewer checks the counters can fail) | ADR 0091 (all); ADR 0090 decision 7; ADR 0065; ADR 0168; backlog 324; `engineering-conventions.md` *Three guards that look thorough and cannot fail*; `browser-and-visual-qa.md`; `support/pixels.ts`, `support/canvas-handles.ts:190-240`, the specs in item 1 |
 | **W3** Selection restyle | (1) `selection-outline.ts` rebuilt on a **frame**: the body's record frame, or a void record's box. **For a body** it draws only four L-shaped corner marks, `#d97706`, 3 px (`LineSegments2`), on the frame's front plane, standing outside the front rectangle, with depth test off and `NOOP_RAYCAST`. Nothing else is drawn: no edge box, no tint, no red, no rim, no depth-ignoring ghost box. It is one group whose name is exported. **For a selected void** (Q6, as approved) it draws a dashed amber line, 3 px, in the void's own dash rhythm on the void's box, with no marks. (2) `kitchen-stage.tsx` passes the selected record's frame, or the selected void's record, instead of the mounted mesh, mounted on `stage.room` as the preview is. **The cutaway hide becomes explicit**: today the outline is empty for a cut-away run only because it traces visible meshes, and a frame-anchored mark would not be. The disposal stays. (3) `scene-capture-registration.ts` reads the exported name. (4) `preview-outline.ts`: its colour comment ("a hue neither the selection's red …") is corrected. The preview stays a dotted box above the selection in render order, in the same amber. (5) Adapter and stage tests; the stage tests that mock `buildSelectionOutline` follow the new input; the rim tests are rewritten per AC-I2. | `three-adapter/src/selection-outline.ts`, `three-adapter/src/index.ts`, `three-adapter/src/preview-outline.ts` (comment), `apps/web/src/scene/kitchen-stage.tsx`, `apps/web/src/scene/scene-capture-registration.ts` | W2 merged and green (owner rulings of 2026-12-06: corner marks only; Q4, Q6) | **Light + visual — a recorded departure** from the tier table's "anything anchored to a §11 row is Full". The reason: the wave changes no picking or domain code, and §11 rows 2, 22 and 40 are regression assertions QA runs, not rules the wave changes. M15 W4 added the preview outline at this tier. If QA finds a picking regression, the wave moves to Full | §2, §3.2, §7, §9 AC-H of this plan; mockup lines 17-18, 26, 105, 110, 115, 120-121; DEVELOPMENT-SPEC §3.1, §6.1, §11 rows 2, 22, 40; ADR 0129 D4 and Amendment (a) (applies unchanged); ADR 0132 (cutaway); ADR 0181; ADR 0065; ADR 0107 d5; ADR 0091 d5; `docs/skills/lemnaria-3d-reference/SKILL.md`; `best-practices/product-invariants.md`; `selection-outline.ts`, `preview-outline.ts`, `void-mesh.ts`, `kitchen-stage.tsx:420-530`, `position-outline.ts`, `scene-capture-registration.ts` |
 | **W4** Width label | (1) A DOM overlay, `scene/selection-width-label.tsx` and its CSS module, on **both shells**. It is its own layer, **not** the handles' layer, which is hidden below 900 px. Placement is set out in §7. (2) Text: the selected body's `widthMm` (or the void's width) with the existing millimetre copy (`unitMillimetres` or the panel's width format). No new copy unless the existing key cannot serve, and then RO and RU are drafted and flagged. (3) Mounted in `configure-screen.tsx` beside `<SelectionHandles>`, shown exactly when the outline is. (4) `pointer-events: none`, `aria-hidden` (the panel already states the width). It never covers M15's handles (AC-L4). (5) Tests: component tests plus the e2e at 1440 and 390. | `apps/web/src/scene/selection-width-label.tsx` (new), `apps/web/src/scene/selection-width-label.module.css` (new), `apps/web/src/app/configurator/configure/configure-screen.tsx` | W3 (question 5 answered 2026-12-06) | **Light + visual** | §7, §9 AC-L of this plan; mockup lines 18, 26, 105; DEVELOPMENT-SPEC §10.1; milestones README *Mobile gate*; `scene-projection-registry.ts`, `selection-handles.tsx` (the projection and layout pattern, and `widthTag`), `selection-handles.module.css`, `configure-screen.tsx:240-270`; `best-practices/browser-and-visual-qa.md` |
-| **W5** Close | (1) Dated notes written by the scribe: <br>• ADR 0110 (E7's last sentences, O9 item 1); <br>• ADR 0167 (*Consequences*); <br>• ADR 0183 (decision 3, and its sweep's preset row); <br>• ADR 0109 Amendment E (presets inherit the tops over tall bodies); <br>• ADR 0107 d5 and ADR 0091 d5, per the W3 ADR (ADR 0129 Amendment (a) needs none; §3.2); <br>• a `SUPERSESSIONS.md` row. <br>(2) DEVELOPMENT-SPEC §11 gets new rows from AC-T1, T2, T5, H2, H5 and L1. (3) Backlog 324 closes or is re-recorded per W2; 271 gets a dated note. (4) STATUS; archive. (5) The test audit (ADR 0152). | docs only | all | Scribe; audit by `configurator-test-auditor` | WORKFLOW step 7; `best-practices/documentation.md`; `docs/skills/lemnaria-test-audit/SKILL.md` |
+| **W5** Close | (1) Dated notes written by the scribe: <br>• ADR 0110 (E7's last sentences, O9 item 1); <br>• ADR 0167 (*Consequences*); <br>• ADR 0183 (decision 3, and its sweep's preset row); <br>• ADR 0109 Amendment E (presets inherit the tops over tall bodies); <br>• ADR 0109 Amendment A3 item 3 (the owner's exception: the added tops are never mentioned; Q9, ADR 0193 decision 6); <br>• ADR 0107 d5 and ADR 0091 d5, per the W3 ADR (ADR 0129 Amendment (a) needs none; §3.2); <br>• a `SUPERSESSIONS.md` row. <br>(2) DEVELOPMENT-SPEC §11 gets new rows from AC-T1, T2, T5, H2, H5 and L1. (3) Backlog 324 closes or is re-recorded per W2; 271 gets a dated note. (4) STATUS; archive. (5) The test audit (ADR 0152). | docs only | all | Scribe; audit by `configurator-test-auditor` | WORKFLOW step 7; `best-practices/documentation.md`; `docs/skills/lemnaria-test-audit/SKILL.md` |
 
 **W1's file count** is five production files, one of them a comment-only change. If the implementer finds the
 predicate can stay in `upper-policy.ts` unexported, the count drops to four.
@@ -354,8 +360,8 @@ W1 adds the catalogue-level test of AC-T1b beside them.
   an adversarial pass owes*, *Three guards that look thorough and cannot fail*; `generate-kitchen.ts`,
   `wall-body-over-it.ts`, `upper-policy.ts`, `catalog.ts` and their tests; the W0 tables (§11) and the coordinator's
   after-run.
-- **W1b QA:** ADR 0193 decision 6; §3.1 *Presets*, §9 AC-P1 to AC-P8; ADR 0109 decision 3 and Amendments A3, E;
-  `adapt-preset.ts`, `over-tall-tops.ts`, `preset-adaptation-result.ts`, `evaluate-presets.ts` and their tests;
+- **W1b QA:** ADR 0193 decision 6 (with the Q9 exception); §3.1 *Presets*, §9 AC-P1 to AC-P8; ADR 0109 decision 3 and Amendments A3, E;
+  `adapt-preset.ts`, `over-tall-tops.ts`, `preset-adaptation-result.ts` (unchanged), `evaluate-presets.ts` and their tests;
   `engineering-conventions.md` *Coverage an adversarial pass owes*.
 - **W2 QA:** ADR 0091; §9 AC-I1 to AC-I4; backlog 324; `support/pixels.ts`, `support/canvas-handles.ts`, the specs W2
   touched; `engineering-conventions.md` *Three guards…*.
@@ -450,7 +456,7 @@ rhythm (`void-mesh.ts`), with no marks. The anchor and the reflection are as abo
 | R13 | **The label collides with the handles or the sheet** | Unreadable at 390 px, or it covers ‹ › | AC-L4, AC-L5 |
 | R14 | **Test churn** | Many generation and stage tests pin today's look or counts | ADR 0168; listed per wave |
 | R15 | **A preset stops being offered** | An added top creates a finding at another depth, so `holdAtEveryDepth` refuses a preset that was offered | AC-P4: the offered set is unchanged. A loss stops the wave for a ruling; it is not absorbed |
-| R16 | **Preset order or card text moves** | The additions flip `isUnchanged` and reorder Step 1 | A separate list, outside `isUnchanged` (AC-P5) |
+| R16 | **Preset order or card text moves** | The additions flip `isUnchanged` and reorder Step 1 | The tops stay out of `added` and `isUnchanged` (AC-P5) |
 | R17 | **The author's preview and the customer's design differ** | The staff screen and any stored thumbnail show the stored document, with no tops [inf: falsified if the staff preview runs the adaptation] | Recorded as a consequence; question 8 is the remedy if the owner wants stored rows changed |
 | R18 | *(withdrawn)* Mid-tone fronts | It applied to a line on the front, which no longer exists | §3.3 |
 | R19 | *(withdrawn)* A dark test fed by a second colour table | There is no dark test | §3.3 |
@@ -557,13 +563,14 @@ rhythm (`void-mesh.ts`), with no marks. The anchor and the reflection are as abo
   - **This is proven on the fixtures only.** The owner's stored presets are not read by an agent, so a real preset
     could still drop out of the list.
   - Question 8 offers the owner the check: he supplies an export.
-- **AC-P5 (order and card).**
+- **AC-P5 (order and card, and silence).**
   - `isUnchanged`, `removed`, `added` and `droppedCornerPieceCount` are what they were.
-  - The added tops are listed only in their own field.
+  - The added tops appear in **no** field of the adaptation's changes, and `PresetAdaptationChanges` gains no field.
   - `orderPresetOffers` gives the same order.
   - The existing *adjusted* note shows exactly where it did.
-- **AC-P5b (the card is never silent; W1c).** A listed offer with added tops shows the W1c note on its card and its
-  carousel slide, and one without shows none (ADR 0109 A3.3).
+- ~~**AC-P5b (the card is never silent; W1c).**~~ **Withdrawn 2026-12-06** with W1c (Q9). In its place, as a
+  must-not: no card, carousel slide or message key mentions the added tops. W1b's diff touches no file under
+  `apps/web/src/room/` and no `messages/*.json`.
 - **AC-P6 (stored rows).** No code path writes a preset row. The diff touches no persistence module, no migration and
   no SQL. A preset read, adapted and *Selected* leaves its stored document byte-identical.
 - **AC-P7 (Select).** *Select* writes the adapted design with the tops. Reloaded, the design keeps them and validates
@@ -703,7 +710,7 @@ rhythm (`void-mesh.ts`), with no marks. The anchor and the reflection are as abo
   - Sabotage:
     - skip the step → AC-P1 red;
     - let it add over a partly covered column → AC-P2 red;
-    - feed the additions into `isUnchanged` → AC-P5 red;
+    - append the added tops to `changes.added` → AC-P5 red (and Step 1's order moves);
     - drop the back-wall guard → AC-P8 red.
   - The owner's stored presets are **not** read by an agent from any database. The fixtures stand in for them unless
     the owner supplies an export.
@@ -814,7 +821,7 @@ L-left's mirror), at depth 600:
 6. **A selected empty space:** the default. Amber dashes in the void's own rhythm, no tint, no marks, with its width
    label. Unselected voids keep their blue dashes.
 
-### Open, arising from the answers (question 9 gates W1c's merge; nothing else is blocked)
+### Open, arising from the answers (nothing is blocked)
 
 **Asked with a picture**, per the owner's rule of 2026-12-06 (`docs/WORKFLOW.md`).
 
@@ -828,10 +835,9 @@ L-left's mirror), at depth 600:
    - **Default: no rewrite.** You may re-save a preset in the editor to store the tops.
    - Also: that no preset of yours drops out of Step 1 is proven on our test presets only. If you want your own
      checked, supply an export of them.
-9. **The card note** (asked with a picture).
-   - A preset card whose kitchen gains tops over tall cabinets shows one short note, beside the existing *„Ajustată
-     ca să intre în camera ta"*.
-   - **Default:** a second note in the same style, drafted as *„Cu dulapuri sus peste coloanele înalte"*.
+9. **The card note.** **Answered 2026-12-06:** *"why in general need this mention, just add the cabinets, don't
+   mention this anywhere"*. The added tops are never mentioned; W1c is withdrawn. Recorded as an owner exception to
+   ADR 0109 A3 item 3 (ADR 0193 decision 6).
 
 ### Decided by the architect, not asked (the owner may overturn)
 
@@ -843,6 +849,5 @@ L-left's mirror), at depth 600:
 - The marks are anchored to the frame, so they never rise to the tap (frame H: *"fără robinet"*, without the tap).
 - The marks are drawn without depth test, as frame H describes, so a covered corner still shows its mark (§3.3).
 - In presets, a column the author covered in any way is left as it is (AC-P2).
-- The added tops are declared in their own list, outside *unchanged* and the Step 1 order. The card names them in a
-  note of its own (W1c), because ADR 0109 A3.3 says the card declares every change, *"never silent"*. Its look is
-  question 9.
+- The added tops stay outside `added`, *unchanged* and the Step 1 order, and no separate list of them is kept: nothing
+  would read it once the owner ruled them unmentioned (Q9). Tests find them in the adapted design's placements.
