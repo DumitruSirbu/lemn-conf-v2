@@ -558,20 +558,17 @@ describe("7I-A14/A18 — the selection outline is rasterised under a mirrored ro
     const mounted = mountKitchen(kit, KITCHEN_L_DESIGN, SHELL_DESIGN);
     applyCornerDirection(mounted.root, direction);
     mounted.root.updateWorldMatrix(true, true);
-    const target =
+    // The selection is drawn from a record's frame, never from a mounted mesh (DEVELOPMENT-SPEC §3.1).
+    const record = required(
+      derivePlacementRecords(KITCHEN_L_DESIGN, KITCHEN_L_BODY_CATALOG)[0],
+      "a placement record",
+    );
+    const opening = required(voidsOf(SHELL_DESIGN)[0], "a void record");
+    const { group } = buildSelectionOutline(
       kind === "placement"
-        ? required(
-            mounted.solidsRoot.children.find(
-              (node) => node.userData["placementId"] !== undefined,
-            ),
-            "a mounted body",
-          )
-        : required(mounted.voidsRoot.children[0], "a mounted void");
-    const { group } = buildSelectionOutline({
-      target,
-      parent: mounted.root,
-      kind,
-    });
+        ? { kind, frame: record.frame, wall: record.wall }
+        : { kind, frame: opening, wall: opening.wall },
+    );
     mounted.root.add(group);
     return group;
   }

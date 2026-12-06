@@ -32,7 +32,7 @@ const harness = vi.hoisted(() => ({
   disposeOverflowMark: vi.fn(),
   markedTargets: [] as THREE.Object3D[],
   mountedRoom: null as THREE.Object3D | null,
-  outlinedTargets: [] as THREE.Object3D[],
+  outlinedInputs: [] as { kind: string; frame: unknown; wall: unknown }[],
   syncedRecordIds: [] as string[],
   roomAtDisposal: null as readonly THREE.Object3D[] | null,
   storeState: {} as Record<string, unknown>,
@@ -188,7 +188,7 @@ beforeEach(() => {
   harness.cleanups = [];
   harness.markedTargets = [];
   harness.mountedRoom = null;
-  harness.outlinedTargets = [];
+  harness.outlinedInputs = [];
   harness.syncedRecordIds = [];
   harness.roomAtDisposal = null;
   harness.buildOverflowMark.mockImplementation(
@@ -201,9 +201,8 @@ beforeEach(() => {
     },
   );
   harness.buildSelectionOutline.mockImplementation(
-    (input: { target: THREE.Object3D; parent: THREE.Object3D }) => {
-      harness.outlinedTargets.push(input.target);
-      harness.mountedRoom = input.parent;
+    (input: { kind: string; frame: unknown; wall: unknown }) => {
+      harness.outlinedInputs.push(input);
       const group = new THREE.Group();
       group.name = "selection_outline";
       return { group };
@@ -312,14 +311,21 @@ describe("marking changes nothing about the body it marks", () => {
   });
 
   it("marks a selected body without displacing its outline", () => {
-    // Both are mounted on the room, on the same target: a body that is selected *and* overflowing
-    // wears both, and neither replaces the other.
+    // Both are mounted on the room, on the same body: a body that is selected *and* overflowing wears both, and
+    // neither replaces the other. The mark covers the mounted body; the selection is drawn from that body's record.
     mountWith(OVERFLOWING_DESIGN, {
       kind: "placement",
       id: "dragged-past-wall-b",
     });
 
-    expect(harness.markedTargets[0]).toBe(harness.outlinedTargets[0]);
+    const record = derivePlacementRecords(
+      OVERFLOWING_DESIGN,
+      KITCHEN_L_BODY_CATALOG,
+    ).find((held) => held.id === "dragged-past-wall-b");
+    expect(harness.markedTargets[0]?.userData.placementId).toBe(record?.id);
+    expect(harness.outlinedInputs).toEqual([
+      { kind: "placement", frame: record?.frame, wall: record?.wall },
+    ]);
     const room = mountedRoom();
     expect(marksIn(room)).toHaveLength(1);
     expect(

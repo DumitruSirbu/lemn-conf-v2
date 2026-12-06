@@ -31,6 +31,7 @@ import {
   seatObjectOnStage,
   syncSolidBodies,
   syncVoidMeshes,
+  type SelectionOutlineInput,
   type Vector3Tuple,
 } from "@lemnaria/three-adapter";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -431,19 +432,20 @@ export function KitchenStage({
     };
   }, [gl, camera, stage, select, deselect, invalidate]);
 
-  // The selection is an outline object, never a material change: bodies share `KitMaterials`
-  // instances. It is mounted on `stage.room`, outside the subtrees §6.1 picking raycasts, so it
-  // cannot become the target of its own click. `records` and `voids` are dependencies because a
-  // swap, resize or finish change replaces the mounted instance; the sync effect above runs first.
+  // The selection is an object, never a material change: bodies share `KitMaterials` instances. It is drawn from the
+  // selected record's frame (§3.1), never from the mounted mesh, so a tap, a proud front or a handle cannot move it, and
+  // it needs no mounted target. It is mounted on `stage.room`, outside the subtrees §6.1 picking raycasts, so it cannot
+  // become the target of its own click. The group carries the record's wall, which is what `applyCutaway` reads to hide
+  // the selection of a cut-away run (ADR 0132): the cutaway effect below runs after this one on every commit that
+  // changes the selection, and a selection on a cut wall is cleared besides (A8.3). `records` and `voids` are
+  // dependencies because a swap, resize or finish change replaces the record.
   const highlightRef = useRef<THREE.Object3D | null>(null);
   useEffect(() => {
-    const target = selection ? findSelectedObject(stage, selection) : null;
-    if (selection && target) {
-      const { group } = buildSelectionOutline({
-        target,
-        parent: stage.room,
-        kind: selection.kind,
-      });
+    const selected = selection
+      ? findSelectedRecord(selection, records, voids)
+      : null;
+    if (selected) {
+      const { group } = buildSelectionOutline(selected);
       stage.room.add(group);
       highlightRef.current = group;
     }
@@ -639,24 +641,21 @@ function faceTarget(
   else camera.lookAt(heldTarget);
 }
 
-interface SelectableRoots {
-  readonly solidsRoot: THREE.Object3D;
-  readonly voidsRoot: THREE.Object3D;
-}
-
-/** The mounted object a selection names (by `userData.placementId` or `voidId`, §6.1), or `null`
- *  while the scene has not caught up with it. */
-function findSelectedObject(
-  roots: SelectableRoots,
+/** What the selection outline draws from: the selected placement's frame, or the selected void's own box. `null` while
+ *  the store holds no such record. */
+function findSelectedRecord(
   selection: NonNullable<Selection>,
-): THREE.Object3D | null {
-  if (selection.kind === "placement")
-    return findMountedPlacement(roots.solidsRoot, selection.id);
-  return (
-    roots.voidsRoot.children.find(
-      (child) => child.userData.voidId === selection.id,
-    ) ?? null
-  );
+  records: readonly PlacementRecord[],
+  voids: readonly VoidRecord[],
+): SelectionOutlineInput | null {
+  if (selection.kind === "placement") {
+    const record = records.find((held) => held.id === selection.id);
+    return record
+      ? { kind: "placement", frame: record.frame, wall: record.wall }
+      : null;
+  }
+  const opening = voids.find((held) => held.id === selection.id);
+  return opening ? { kind: "void", frame: opening, wall: opening.wall } : null;
 }
 
 /** The mounted body a placement id names, or `null` while the scene has not caught up with it. */

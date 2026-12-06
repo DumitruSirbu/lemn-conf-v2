@@ -1,5 +1,6 @@
 import {
   freeColourFinish,
+  KITCHEN_L_DESIGN,
   materialById,
   paletteFinish,
 } from "@lemnaria/configurator-domain";
@@ -7,24 +8,35 @@ import type { Finish } from "@lemnaria/configurator-domain";
 import {
   CAMERA_PRESETS,
   SELECTION_HIGHLIGHT_COLOR,
-  SELECTION_OUTLINE_CASING_COLOR,
 } from "@lemnaria/three-adapter";
 import { expect, type Page } from "@playwright/test";
 
+import { ro } from "../support/romanian-content.e2e";
+import { recordIn, recordsOf, standFreshlyAt } from "./support/canvas-handles";
+import { rectsOverlap } from "./support/corner-window";
 import {
   FAR_BASE_CABINET,
   SINK_CABINET_FULL_WIDTH,
-  SINK_PATCH,
 } from "./support/desktop-scene-points";
 import { readSelection } from "./support/panel";
 import {
   MARK_MIN_RED_EXCESS_OVER_ANY_FINISH,
   capturePatch,
+  captureCanvasOnlyEach,
   countChangedPixels,
   countPixelsIn,
-  toRgb,
+  toHex,
   type CapturedPatch,
 } from "./support/pixels";
+import {
+  CORNERS_PER_FRONT,
+  captureCorners,
+  cornerWindowsOf,
+  expectEveryCornerPaints,
+  expectReferenceClearOfEveryWindow,
+  frameBoxOfBody,
+} from "./support/selection-corners";
+import { frontRectangleInside } from "./support/selection-marks";
 import {
   openSeededDesign,
   test,
@@ -38,29 +50,8 @@ const RENDER_SETTLE_MS = 400;
 const NOISE_FLOOR = 8;
 const MAX_UNCHANGED_PIXELS = 10;
 
-/** The casing counted by nearness to its own constant, at a third of the selection counter's ball: `pal.antracit`
- *  (`#2b2d30`) is 50.9 away, so a 60-unit ball would be breached by a decor the product ships. */
-const CASING_TOLERANCE = 40;
-const CASING = {
-  kind: "near",
-  color: toRgb(SELECTION_OUTLINE_CASING_COLOR),
-  tolerance: CASING_TOLERANCE,
-} as const;
-
-/** Measured at 1440 x 900: 616 near-black pixels in the sink patch with the sink cabinet selected on a `#ff2d2d`
- *  kitchen, 0 with another body selected. The floor is half the measurement. The rim is at its 1 px resolution floor
- *  since the highlight was halved (ADR 0107 decision 5), so a thinner outline moves the core and not the casing's
- *  addend (`selection-outline.ts`). */
-const MIN_CASING_PIXELS = 300;
-
-/**
- * What may read near-black in this patch with nothing selected: `bowl_edge_back`, a deliberately black `M.shadowGap`
- * strip (about 14 pixels on one 1 px diagonal) inside `p0`'s highlight, which moving the box cannot exclude.
- * `M.glassDark` (the hob top, distance 13.2 from the casing) sits just outside the patch's right edge: a camera change
- * bringing it in adds far more than 14. 50 and not 15 because the count is anti-aliasing-sensitive; `MIN_CASING_PIXELS`
- * is 300 against that control, about 21x apart, so deleting the casing pass still fails by a wide margin.
- */
-const MAX_ABSENT_CASING_PIXELS = 50;
+/** The face is compared inset by this much from the frame's projected front, past the width of a mark's line. */
+const INSET_OF_THE_FACE_PX = 3;
 
 /** `overflow-mark.e2e.spec.ts`'s slack for an absence, shared so the two files agree on what "no mark on screen"
  *  means. The threshold is not shared: see `support/pixels.ts`. */
@@ -221,15 +212,17 @@ async function wholeCanvas(page: Page): Promise<CapturedPatch> {
 }
 
 /**
- * The front and the outline's core are the same colour here, so only the casing pass can read near-black in the sink
- * patch; the control capture (another body selected) reads 0. The differencing counter cannot assert this: an outline
- * drawn only in the highlight's colour still crosses onto neighbours and background and differences by five figures.
+ * Owner ruling 2026-12-06: no outline, no tint, no rim. Four corner marks stand outside the front rectangle, so a front
+ * painted the marks' own hex cannot hide them, and nothing of the selection lies on the front. This replaces the rim
+ * case (ADR 0107 decision 5), whose subject, the near-black casing, is no longer drawn: the guarantee is now that the
+ * marks stand off the front. On a kitchen painted the selection's own colour, each of the sink's four corner windows
+ * changes when it is selected against another body selected, and its front rectangle, inset 3 px, does not.
  */
-test("the near-black casing pass reaches the framebuffer on a front painted the highlight's own colour", async ({
+test("on a front painted the marks' own colour, the corner marks stand off the front: its corners change and its face does not", async ({
   page,
   seededDesign,
 }) => {
-  const finish = freeColourFinish("#ff2d2d");
+  const finish = freeColourFinish(toHex(SELECTION_HIGHLIGHT_COLOR));
   expectTheWholeKitchenWears(
     await storeAKitchenWearing(page, seededDesign, {
       materialTierId: MDF,
@@ -241,31 +234,58 @@ test("the near-black casing pass reaches the framebuffer on a front painted the 
 
   await clickScene(page, SINK_CABINET_FULL_WIDTH);
   await selectInRail(page, "p0");
-  const whileSelected = await capturePatch(page, SINK_PATCH);
+  await standFreshlyAt(page, ro.configure.cameraPresets.overview);
+  const sink = frameBoxOfBody(KITCHEN_L_DESIGN, "p0");
+  const far = frameBoxOfBody(KITCHEN_L_DESIGN, "p2");
+  const windows = await cornerWindowsOf(page, KITCHEN_L_DESIGN, sink);
+  await expectReferenceClearOfEveryWindow(page, {
+    label:
+      "the sink's corners on a kitchen painted the marks' colour, p2 as the reference",
+    design: KITCHEN_L_DESIGN,
+    reference: far,
+    windows,
+  });
+  const face = await frontRectangleInside(
+    page,
+    KITCHEN_L_DESIGN,
+    recordIn(recordsOf(KITCHEN_L_DESIGN), "p0").frame,
+    INSET_OF_THE_FACE_PX,
+  );
+  const farWindows = await cornerWindowsOf(page, KITCHEN_L_DESIGN, far);
+  for (const { name, window } of farWindows)
+    expect(
+      rectsOverlap(face, window),
+      `p2's ${name} window does not reach the sink's face`,
+    ).toBe(false);
+  const cornersWhileSelected = await captureCorners(page, windows);
+  const [faceWhileSelected] = await captureCanvasOnlyEach(page, [face]);
 
   await clickScene(page, FAR_BASE_CABINET);
   await selectInRail(page, "p2");
-  const whileAnotherSelected = await capturePatch(page, SINK_PATCH);
+  const cornersWhileAnotherSelected = await captureCorners(page, windows);
+  const [faceWhileAnotherSelected] = await captureCanvasOnlyEach(page, [face]);
 
-  expect(
-    await countPixelsIn(page, whileAnotherSelected, CASING),
-    "the unselected control: nothing on a #ff2d2d kitchen reads near-black",
-  ).toBeLessThanOrEqual(MAX_ABSENT_CASING_PIXELS);
-  expect(
-    await countPixelsIn(page, whileSelected, CASING),
-    "the casing pass, on a front wearing the core's own colour",
-  ).toBeGreaterThanOrEqual(MIN_CASING_PIXELS);
-
-  // The front is one colour and cannot be both passes; asserted on the constants the render was built from.
-  expect(SELECTION_OUTLINE_CASING_COLOR).not.toBe(SELECTION_HIGHLIGHT_COLOR);
-  const casing = toRgb(SELECTION_OUTLINE_CASING_COLOR);
-  const worn = [0xff, 0x2d, 0x2d] as const;
-  const distanceFromTheFrontToTheCasing = Math.hypot(
-    worn[0] - casing[0],
-    worn[1] - casing[1],
-    worn[2] - casing[2],
+  await expectEveryCornerPaints(page, {
+    label: "p0 on a kitchen painted the marks' colour, against p2",
+    windows,
+    whileSelected: cornersWhileSelected,
+    whileAnotherIsSelected: cornersWhileAnotherSelected,
+    minimumWindows: CORNERS_PER_FRONT,
+  });
+  if (faceWhileSelected === undefined || faceWhileAnotherSelected === undefined)
+    throw new Error("the sink's face has no capture");
+  const faceChanged = await countChangedPixels(
+    page,
+    faceWhileAnotherSelected,
+    faceWhileSelected,
+    NOISE_FLOOR,
   );
-  expect(distanceFromTheFrontToTheCasing).toBeGreaterThan(CASING_TOLERANCE);
+  console.info(
+    `[measured] the sink's face changed ${String(faceChanged)} pixels when selected`,
+  );
+  expect(faceChanged, "the sink's face, inset 3 px").toBeLessThanOrEqual(
+    MAX_UNCHANGED_PIXELS,
+  );
 });
 
 /**

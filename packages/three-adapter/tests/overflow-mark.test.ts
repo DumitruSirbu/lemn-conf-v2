@@ -19,6 +19,7 @@ import {
 import {
   buildSelectionOutline,
   SELECTION_HIGHLIGHT_COLOR,
+  type SelectionOutlineInput,
 } from "../src/selection-outline.js";
 import { isMesh } from "../src/three-guards.js";
 import { NOOP_RAYCAST } from "../src/void-mesh.js";
@@ -31,9 +32,9 @@ import {
  *  purpose rather than once by accident. */
 const MARK_MARGIN_M = 0.002;
 
-/** `apps/web/tests/e2e/editor-rail.desktop.e2e.spec.ts` counts a selection pixel as one within this
- *  Euclidean RGB distance of `SELECTION_HIGHLIGHT_COLOR`. A mark inside that ball would be counted
- *  as a highlight by the spec that gates the selection being visible at all. */
+/** The Euclidean RGB radius the pixel counters once counted a selection pixel in around
+ *  `SELECTION_HIGHLIGHT_COLOR`. The instruments difference two captures now, but the two colours still have to be
+ *  far apart for a customer to tell the wash from the selection, so the radius stays as the yardstick. */
 const SELECTION_PIXEL_TOLERANCE = 60;
 
 let kit: Kit;
@@ -50,6 +51,13 @@ function makeBody(): THREE.Group {
     depthM: 0.58,
   });
 }
+
+/** The frame of `makeBody`'s base cabinet: the selection reads it, never the mounted mesh. */
+const SELECTION_OF_THE_BODY: SelectionOutlineInput = {
+  kind: "placement",
+  wall: "A",
+  frame: { x: 0.3, z: 0.29, ry: 0, y0: 0, w: 0.6, h: 0.86, d: 0.58 },
+};
 
 function rgbOf(hex: number): [number, number, number] {
   return [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
@@ -74,8 +82,10 @@ describe("the mark's colour is its own and cannot be read as the selection's", (
       SELECTION_HIGHLIGHT_COLOR,
     );
 
+    // 90 against the red this selection wore until the corner marks replaced it (owner ruling 2026-12-06); the wash's
+    // deep red is further from the amber, and no nearer than before to a hue the selection speaks.
     expect(distance).toBeGreaterThan(SELECTION_PIXEL_TOLERANCE);
-    expect(Math.round(distance)).toBe(90);
+    expect(Math.round(distance)).toBe(127);
   });
 });
 
@@ -256,11 +266,7 @@ describe("the mark and the selection highlight compose", () => {
     room.updateMatrixWorld(true);
 
     const mark = buildOverflowMark({ target: body, parent: room });
-    const outline = buildSelectionOutline({
-      target: body,
-      parent: room,
-      kind: "placement",
-    });
+    const outline = buildSelectionOutline(SELECTION_OF_THE_BODY);
     room.add(mark.group, outline.group);
 
     expect(room.children).toContain(mark.group);
@@ -268,26 +274,36 @@ describe("the mark and the selection highlight compose", () => {
     expect((mark.wash.material as THREE.MeshBasicMaterial).color.getHex()).toBe(
       OVERFLOW_MARK_COLOR,
     );
-    expect(outline.visibleLine.material.color.getHex()).toBe(
+    expect(outline.line.material.color.getHex()).toBe(
       SELECTION_HIGHLIGHT_COLOR,
     );
   });
 
-  it("draws the wash before both outline passes, so the outline is never buried under it", () => {
+  it("draws the wash before the corner marks, so the marks are never buried under it", () => {
     const room = new THREE.Group();
     const body = makeBody();
     room.add(body);
     room.updateMatrixWorld(true);
 
     const { wash } = buildOverflowMark({ target: body, parent: room });
-    const { visibleLine, occludedLine } = buildSelectionOutline({
-      target: body,
-      parent: room,
-      kind: "placement",
-    });
+    const { line } = buildSelectionOutline(SELECTION_OF_THE_BODY);
 
-    expect(wash.renderOrder).toBeLessThan(occludedLine.renderOrder);
-    expect(wash.renderOrder).toBeLessThan(visibleLine.renderOrder);
+    expect(wash.renderOrder).toBeLessThan(line.renderOrder);
+  });
+
+  it("keeps the marks off the wash: they stand outside the front rectangle the wash covers", () => {
+    const { line } = buildSelectionOutline(SELECTION_OF_THE_BODY);
+    const { frame } = SELECTION_OF_THE_BODY;
+
+    for (const attribute of ["instanceStart", "instanceEnd"]) {
+      const points = line.geometry.getAttribute(attribute);
+      for (let index = 0; index < points.count; index += 1) {
+        const isInsideTheFront =
+          Math.abs(points.getX(index)) < frame.w / 2 &&
+          Math.abs(points.getY(index)) < frame.h / 2;
+        expect(isInsideTheFront).toBe(false);
+      }
+    }
   });
 });
 

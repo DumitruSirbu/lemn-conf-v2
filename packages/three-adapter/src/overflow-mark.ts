@@ -1,8 +1,8 @@
 // ADR 0065 decision 1's mark: a body whose run reaches past the end of its wall stays where the customer put it and is
 // shown red as unbuildable (the warning sentence is the web app's). A surface wash, not a second outline: a body can be
-// selected and overflowing, and two outlines would coincide in an ambiguous colour, whereas a wash tints faces and
-// `selection-outline.ts` traces edges, so both read at once. It is an object, never a material mutation: bodies share
-// `KitMaterials` instances, so tinting one body's material would tint every body drawn with it.
+// selected and overflowing, and a wash tints faces whereas `selection-outline.ts` draws corner marks outside them, so
+// both read at once. It is an object, never a material mutation: bodies share `KitMaterials` instances, so tinting one
+// body's material would tint every body drawn with it.
 import * as THREE from "three";
 
 import { transformRelativeTo } from "./relative-transform.js";
@@ -11,10 +11,9 @@ import { NOOP_RAYCAST } from "./void-mesh.js";
 import { inheritWallTag } from "./wall-tag.js";
 
 /**
- * The mark's own colour, deliberately not `SELECTION_HIGHLIGHT_COLOR` (`0xff2d2d`): a deep alarm red 90 units away in
- * RGB, outside the 60-unit ball `editor-rail.desktop.e2e.spec.ts` counts selection pixels in, so a mark is never
- * counted as a highlight nor the reverse. Drawn untone-mapped like the outline's colour, so what is declared is what
- * lands on screen.
+ * The mark's own colour, deliberately not `SELECTION_HIGHLIGHT_COLOR` (amber `#d97706`): a deep alarm red, far from
+ * the amber in RGB, so a warning is never counted as a selection nor the reverse. Drawn untone-mapped like the corner
+ * marks' colour, so what is declared is what lands on screen.
  */
 export const OVERFLOW_MARK_COLOR = 0xb3001b;
 
@@ -22,12 +21,12 @@ export const OVERFLOW_MARK_COLOR = 0xb3001b;
  *  the customer must recognise which cabinet to narrow or remove. */
 export const OVERFLOW_MARK_OPACITY = 0.32;
 
-/** Pushes the wash just proud of the faces so it does not z-fight the 1.6 mm chamfer. Smaller than
- *  `selection-outline.ts`'s 3 mm so a selected, marked body wears its outline outside the wash. */
+/** Pushes the wash just proud of the faces so it does not z-fight the chamfer. The corner marks of a selected, marked
+ *  body stand `SELECTION_MARK_OFFSET_M` outside the front rectangle, clear of the wash. */
 const OVERFLOW_MARK_MARGIN_M = 0.002;
 
-/** Drawn after the room and before both selection-outline passes (999 / 1000), so a selected marked body shows its
- *  outline over its wash. */
+/** Drawn after the room and before the corner marks (`SELECTION_RENDER_ORDER`), so a selected marked body shows its
+ *  marks over its wash. */
 const OVERFLOW_MARK_RENDER_ORDER = 998;
 
 export interface OverflowMarkInput {

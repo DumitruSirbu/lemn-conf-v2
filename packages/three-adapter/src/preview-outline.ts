@@ -8,6 +8,7 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 
+import { SELECTION_HIGHLIGHT_COLOR } from "./selection-outline.js";
 import { isMesh, toMaterials } from "./three-guards.js";
 import { NOOP_RAYCAST } from "./void-mesh.js";
 
@@ -15,8 +16,9 @@ import { NOOP_RAYCAST } from "./void-mesh.js";
  *  exported for it to read rather than copied. */
 export const PREVIEW_OUTLINE_NAME = "position_preview_outline";
 
-/** The mockups' amber for "this is where it would go": a hue neither the selection's red nor a void's blue speaks. */
-export const PREVIEW_OUTLINE_COLOR = 0xd97706;
+/** The selection's amber, deliberately: one hue for "this" and "where it would go", told apart by form (four corner
+ *  marks against a dotted box along every edge) and not by colour. A void's unselected blue stays distinct. */
+export const PREVIEW_OUTLINE_COLOR = SELECTION_HIGHLIGHT_COLOR;
 
 /** Screen-space pixels, as the selection outline's are: `LineSegments2` quads, since `linewidth` is ignored on
  *  desktop GL. */
@@ -26,8 +28,8 @@ export const PREVIEW_OUTLINE_WIDTH_PX = 2.5;
 const DASH_SIZE_M = 0.035;
 const GAP_SIZE_M = 0.025;
 
-/** Above the selection's three passes (999 to 1001): the prediction is what the customer is asking about, and it
- *  overlaps the body it replaces. */
+/** Above the selection's corner marks (`SELECTION_RENDER_ORDER`): the prediction is what the customer is asking
+ *  about, and it overlaps the body it replaces. */
 const PREVIEW_RENDER_ORDER = 1002;
 
 /** All the outline reads of a placement: the frame, which is authoritative for occupancy. */

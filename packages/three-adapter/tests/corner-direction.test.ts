@@ -583,11 +583,12 @@ describe("applyCornerDirectionToLightRig", () => {
 
 // **Not rebuilt on a direction change** (`kitchen-stage.tsx`'s outline and mark effects are keyed
 // on selection/records/voids, never on the room), so this is the scenario that actually occurs: the
-// outline/mark group is built once, against the room *before* it mirrors, and its `group.matrix` —
-// computed by `transformRelativeTo(parent, target)` — is a *local* coordinate relative to the room,
-// which the room's own transform cancels out of. Mirroring the room afterwards and re-deriving
-// `matrixWorld` (exactly what a later frame does, with no rebuild) is therefore the right thing to
-// mirror in this test, not a fresh `buildSelectionOutline`/`buildOverflowMark` call.
+// outline/mark group is built once, against the room *before* it mirrors, and its transform — the
+// frame's own position and yaw for a selection, `transformRelativeTo(parent, target)` for a mark — is a
+// *local* coordinate relative to the room, which the room's own transform cancels out of. Mirroring
+// the room afterwards and re-deriving `matrixWorld` (exactly what a later frame does, with no
+// rebuild) is therefore the right thing to mirror in this test, not a fresh
+// `buildSelectionOutline`/`buildOverflowMark` call.
 describe("the selection outline and the overflow mark follow an already-mirrored room", () => {
   let kit: Kit;
 
@@ -611,9 +612,17 @@ describe("the selection outline and the overflow mark follow an already-mirrored
   it("mirrors the selection outline's world bounds with the room, unrebuilt", () => {
     const { room, target } = roomWithTarget();
     const { group } = buildSelectionOutline({
-      target,
-      parent: room,
       kind: "placement",
+      frame: {
+        x: target.position.x,
+        z: target.position.z,
+        ry: 0,
+        y0: 0,
+        w: 0.6,
+        h: 0.86,
+        d: 0.56,
+      },
+      wall: "A",
     });
     room.add(group);
     room.updateWorldMatrix(true, true);

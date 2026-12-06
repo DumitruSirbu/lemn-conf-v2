@@ -11,8 +11,10 @@ export const VOID_INSET_M = 0.014;
 
 const FILL_COLOR = 0x5a9bd8;
 const EDGE_COLOR = 0x2f6fb0;
-const DASH_SIZE_M = 0.02;
-const GAP_SIZE_M = 0.012;
+
+/** The void's dash rhythm, shared with `selection-outline.ts` so a selected opening dashes as an unselected one does. */
+export const VOID_DASH_SIZE_M = 0.02;
+export const VOID_GAP_SIZE_M = 0.012;
 
 /** Assigned to `edges.raycast`, never inferred: three.js line raycasting is the specific defect
  *  §6.1 names ("void outlines must not be raycast targets"). Exported so a test can assert this
@@ -53,8 +55,8 @@ export function buildVoidMesh(voidRecord: VoidRecord): VoidMesh {
   const edgesGeometry = new THREE.EdgesGeometry(geometry);
   const edgeMaterial = new THREE.LineDashedMaterial({
     color: EDGE_COLOR,
-    dashSize: DASH_SIZE_M,
-    gapSize: GAP_SIZE_M,
+    dashSize: VOID_DASH_SIZE_M,
+    gapSize: VOID_GAP_SIZE_M,
   });
   const edges = new THREE.LineSegments(edgesGeometry, edgeMaterial);
   edges.name = "void_edges";
