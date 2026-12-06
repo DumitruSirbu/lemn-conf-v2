@@ -44,6 +44,7 @@ import {
   type FreeEndFillRule,
   type FreeRunMm,
 } from "./free-end-fill.js";
+import { declaredHeightMm } from "./declared-height.js";
 import { COMPOSITION_WIDTH_LIMIT_MM } from "./leftover-rule.js";
 import { withTheRunEndsAbsorbed, type RunEndAbsorb } from "./run-end-absorb.js";
 import {
@@ -456,14 +457,6 @@ function declaredMinWidthMm(catalog: BodyCatalog, buildId: string): number {
     throw new Error(`generateKitchen: ${buildId} declares no width floor`);
   }
   return minWidthMm;
-}
-
-function declaredHeightMm(catalog: BodyCatalog, buildId: string): number {
-  const heightMm = declaredEntry(catalog, buildId).nominalHeightMm;
-  if (heightMm === undefined) {
-    throw new Error(`generateKitchen: ${buildId} declares no height`);
-  }
-  return heightMm;
 }
 
 function compose(args: {
@@ -889,11 +882,14 @@ function insertInto(
   };
 }
 
-/** One wall cabinet on every placed body whose catalogue row declares one owed (ADR 0183 decisions 1 and 2): on its
- *  declared top, as wide as the body stands after every resize and fill, as tall as the opening the room leaves. It is
- *  placed wherever the insert succeeds, so a ceiling from 2501 mm up gets a shortened one (the owner's ask is
- *  "always place it"); below that `insertBody` refuses it, or no opening exists, and the step is logged as not
- *  placed. The lookup does not throw. A planned body that was not placed gets no step. */
+/** One wall cabinet on every placed body whose catalogue row declares one owed (ADR 0183 decisions 1 and 2, ADR 0193
+ *  decision 2), except a body on a large U's back wall (ADR 0193 decision 5): on its declared top, as wide as the body
+ *  stands after every resize and fill, as tall as the opening the room leaves. It is placed wherever the insert
+ *  succeeds, so the freestanding fridge, whose opening starts at 1850, gets a shortened one from a 2501 mm ceiling up
+ *  (the owner's ask is "always place it"). A column's opening starts at 2200, so a ceiling of 2201 to 2599 mm is
+ *  refused `OPENING_TOO_SHORT` and a column's cabinet is placed from 2600 mm; at 2200 mm or below no opening exists.
+ *  Either way the step is logged as not placed, and a missing opening is logged rather than thrown. A planned body
+ *  that was not placed gets no step. */
 function insertWhatIsOwedOverTheBodies(
   world: GenerationWorld,
   input: {
@@ -971,7 +967,8 @@ function overBodySpec(input: {
 }
 
 /** One top-row cabinet over every upper placed in the wall row (the hood included), in a room tall
- *  enough to hold it. It stands over the upper, so a full-height body has none (ADR 0110 Amendment O9). */
+ *  enough to hold it. It stands over the upper, so a full-height body has none from this step; the wall body owed
+ *  over a column is `insertWhatIsOwedOverTheBodies`' (ADR 0110 Amendment O9, ADR 0193). */
 function insertTopRow(
   world: GenerationWorld,
   steps: readonly GenerationStep[],

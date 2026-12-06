@@ -1,25 +1,19 @@
-// What ADR 0193 changed in a generated kitchen, put back: generation hangs a wall cabinet over every placed tall
-// column (`isAWallBodyOwedOver` on `tall-pantry`, `tall-oven-tower`, `tall-fridge-housing`). A baseline of the generator
-// as ADR 0183 left it asks for the declaration read as absent on every row that does not build deep, which is every row
-// but the freestanding fridge: the fridge's cabinet stays, the columns' attempts are never made, so the log, the commands,
-// the placements and their ids are what they were.
-//
-// **How it is wired**, as `before-adr-0183.ts` wires its switch: a test file installs the mock
+// The generator as it stood before ADR 0193: the wall body owed over a tall column is read as absent, so only the
+// freestanding fridge's remains. A test file installs the mock
 //
 //     vi.mock("../../src/wall-body-over-it.js", async (importOriginal) => {
 //       const { withTheColumnDeclarationSwitchable } = await import("../support/before-adr-0193.js");
 //       return withTheColumnDeclarationSwitchable(await importOriginal());
 //     });
 //
-// and wraps one synchronous generation in `beforeAdr0193(generate)`. The file's other tests run on the shipped
-// generator, because the switch is on by default.
+// and wraps one generation in `beforeAdr0193(generate)`. Synchronous only; it throws without the mock.
 import type * as WallBodyOverIt from "../../src/wall-body-over-it.js";
 
 let isTheMockInstalled = false;
-let areTheColumnsOff = false;
+let isTheColumnDeclarationRead = true;
 
-/** The declaration's module under the mock: the real reader while the switch is on; while it is off, a body is owed
- *  only where the row also builds it deep, which only the freestanding fridge does. */
+/** The declaration's module under the mock: the real reader while the columns' declaration is read; while it is not, a
+ *  body is owed only where the row also builds it deep, which only the freestanding fridge does. */
 export function withTheColumnDeclarationSwitchable(
   real: typeof WallBodyOverIt,
 ): typeof WallBodyOverIt {
@@ -28,7 +22,8 @@ export function withTheColumnDeclarationSwitchable(
     ...real,
     isAWallBodyOwedOver: (definition) =>
       real.isAWallBodyOwedOver(definition) &&
-      (!areTheColumnsOff || real.declaresADeepWallBodyOver(definition)),
+      (isTheColumnDeclarationRead ||
+        real.declaresADeepWallBodyOver(definition)),
   };
 }
 
@@ -37,14 +32,14 @@ export function withTheColumnDeclarationSwitchable(
  *  where the mock is not installed, since the answer would silently be the live one. */
 export function beforeAdr0193<T>(generate: () => T): T {
   refuseWhereTheMockIsNotInstalled();
-  const wereOff = areTheColumnsOff;
-  areTheColumnsOff = true;
+  const wasRead = isTheColumnDeclarationRead;
+  isTheColumnDeclarationRead = false;
   try {
     const answer = generate();
     refuseAnAnswerStillInFlight(answer);
     return answer;
   } finally {
-    areTheColumnsOff = wereOff;
+    isTheColumnDeclarationRead = wasRead;
   }
 }
 

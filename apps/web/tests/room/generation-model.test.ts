@@ -147,7 +147,7 @@ describe("the resolved row set (criteria 30, 31, 32)", () => {
   });
 });
 
-describe("the cabinets over the fridge and over the columns count under no row (M12 W2-6, ADR 0183, ADR 0193)", () => {
+describe("the cabinets over the fridge and over the columns count under no row (ADR 0183, ADR 0193)", () => {
   /** Tall enough for the cabinet to be placed; the roomy room's own 2500 leaves the space over the fridge empty. */
   const TALL_ENOUGH_ROOM: DesignRoom = { ...ROOMY_ROOM, heightMm: 2800 };
 
@@ -155,11 +155,11 @@ describe("the cabinets over the fridge and over the columns count under no row (
     const log = logFor(TALL_ENOUGH_ROOM);
     const overBodySteps = log.steps.filter((step) => step.role === "over-body");
     // ADR 0193: the fridge's step is no longer the only one; each tower and pantry the room places has its own.
-    expect(overBodySteps.map(({ id }) => id)).toContain("over-body:fridge");
-    expect(overBodySteps.length).toBeGreaterThan(1);
-    expect(overBodySteps.map((step) => step.status)).toEqual(
-      overBodySteps.map(() => "placed"),
-    );
+    expect(overBodySteps.map((step) => [step.id, step.status])).toEqual([
+      ["over-body:column:A:0", "placed"],
+      ["over-body:column:A:1", "placed"],
+      ["over-body:fridge", "placed"],
+    ]);
 
     const withoutThem = {
       ...log,

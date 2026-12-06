@@ -18,6 +18,7 @@ import { HEIGHT_FLEX_MIN_OPENING_MM } from "../commands/insert-fit.js";
 import type { DesignRoom, DesignWall } from "../design.js";
 import { TOP_ROW_Y0_MM } from "../push-to-open.js";
 import type { BodyCatalog } from "../void-engine.js";
+import { declaredHeightMm } from "./declared-height.js";
 import {
   isBackWallBaseOnly,
   type UPlannedGenerationBase,
@@ -73,8 +74,9 @@ function isOverABaseOnlyBackWall(
   return isOnABaseOnlyBackWall(planned.wall, room) && planned.role !== "hob";
 }
 
-/** Whether `wall` is the back wall of a large U (N3 revised 11, O4): the one reading of "wall A of a base-only room"
- *  that the uppers, the top row and the wall body owed over a column (ADR 0193 decision 5) all go through. */
+/** Whether `wall` is the back wall of a large U (N3 revised 11, O4): the reading of "wall A of a base-only room" that
+ *  the uppers and the wall body owed over a column (ADR 0193 decision 5) go through. The shell's top row reads the same
+ *  two facts inline (`wallRowStartMm` in `shell-design.ts`). */
 export function isOnABaseOnlyBackWall(
   wall: DesignWall,
   room: DesignRoom,
@@ -89,11 +91,5 @@ export function risesIntoWallRow(
   catalog: BodyCatalog,
   buildId: string,
 ): boolean {
-  const declaredTopMm = catalog.get(buildId)?.nominalHeightMm;
-  if (declaredTopMm === undefined) {
-    throw new Error(
-      `generateKitchen: ${buildId} declares no height, so no upper can be ruled above it`,
-    );
-  }
-  return declaredTopMm > WALL_ROW_Y0_MM;
+  return declaredHeightMm(catalog, buildId) > WALL_ROW_Y0_MM;
 }

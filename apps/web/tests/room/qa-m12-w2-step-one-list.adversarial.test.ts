@@ -82,7 +82,7 @@ function outcomeOf(step: GenerationLog["steps"][number] | undefined): string {
   return step.status === "placed" ? "placed" : step.reason.code;
 }
 
-describe("the Step 1 list reads the same with the steps over the fridge and the columns in the log as with them taken out (W2-6, ADR 0193)", () => {
+describe("the Step 1 list reads the same with the steps over the fridge and the columns in the log as with them taken out (ADR 0193)", () => {
   it("holds for every swept room, in each of the step's three outcomes, for the fridge's step and for the columns'", () => {
     const fridgeOutcomes = new Map<string, number>();
     const columnOutcomes = new Map<string, number>();

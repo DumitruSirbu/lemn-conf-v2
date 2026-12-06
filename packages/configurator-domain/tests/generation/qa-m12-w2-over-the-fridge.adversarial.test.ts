@@ -286,6 +286,14 @@ describe("the refusal code follows the ceiling band, and nothing throws that the
   });
 });
 
+// A placed or refused attempt is logged with its one insert command; a step that found no opening attempts nothing and
+// carries none (ADR 0183 decision 2, ADR 0193 decision 3).
+function commandCountOfAnOverBodyStep(step: GenerationStep): number {
+  const foundNoOpening =
+    step.status === "not_placed" && step.reason.code === "NO_OPENING";
+  return foundNoOpening ? 0 : 1;
+}
+
 // ADR 0193: the tall columns' cabinets are over-body steps too, so "the cabinet" of this block is every placed over-body
 // step, the fridge's first among them in a room that has one; the earlier generator has none of them.
 describe("against the generator as it stood before ADR 0183, only the over-body cabinets and the top row's ids moved", () => {
@@ -428,7 +436,9 @@ describe("against the generator as it stood before ADR 0183, only the over-body 
       ];
 
       for (const step of overSteps) {
-        expect(step.commands.length, label).toBeLessThanOrEqual(1);
+        expect(step.commands.length, label).toBe(
+          commandCountOfAnOverBodyStep(step),
+        );
       }
       expect(now.log.commands, label).toStrictEqual(expected);
       expect(

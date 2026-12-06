@@ -9,6 +9,7 @@
 import type { DesignRoom, DesignWall } from "../design.js";
 import type { BodyCatalog } from "../void-engine.js";
 import { isAWallBodyOwedOver } from "../wall-body-over-it.js";
+import { declaredHeightMm } from "./declared-height.js";
 import { isOnABaseOnlyBackWall } from "./upper-policy.js";
 
 export type OverBodyRole = "over-body";
@@ -21,25 +22,18 @@ export function overBodyStepId(plannedBaseId: string): string {
   return `${OVER_BODY_STEP_ID_PREFIX}${plannedBaseId}`;
 }
 
-/** Where the wall body owed over a body stands: on the body's declared top (ADR 0183 decision 1), so the catalogue's
- *  height is read here and no caller keeps a copy of it (ADR 0102). A row that declares no height has no top to stand
- *  on, which is a catalogue defect, so it throws. */
+/** Where the wall body owed over a body stands: on the body's declared top (ADR 0183 decision 1), which is its own
+ *  floor plus the catalogue's declared height. */
 export function floorOfTheWallBodyOverBody(
   body: { readonly y0Mm: number; readonly buildId: string },
   catalog: BodyCatalog,
 ): number {
-  const declaredHeightMm = catalog.get(body.buildId)?.nominalHeightMm;
-  if (declaredHeightMm === undefined) {
-    throw new Error(
-      `over-body-policy: ${body.buildId} declares no height, so no wall body can stand on it`,
-    );
-  }
-  return body.y0Mm + declaredHeightMm;
+  return body.y0Mm + declaredHeightMm(catalog, body.buildId);
 }
 
-/** The one rule for "is a wall body owed over this body": its catalogue row declares one (ADR 0193 decision 2), and it
- *  does not stand on a large U's back wall, which keeps its exception (decision 5, N3 revised 11). Read by generation,
- *  and by the preset adaptation, over the body's wall and build id alone. */
+/** The one rule for "is a wall body owed over this body": its catalogue row declares one, and it does not stand on a
+ *  large U's back wall, which keeps its exception (ADR 0193 decisions 2 and 5). Read over the body's wall and build id
+ *  alone. */
 export function isAWallBodyOwedOverBody(
   body: { readonly wall: DesignWall; readonly buildId: string },
   context: { readonly room: DesignRoom; readonly catalog: BodyCatalog },

@@ -7,9 +7,8 @@
 // (decision 4, Amendment A). Generation reads the first; the depth rule reads the second, through the column.
 
 export interface WallBodyOverIt {
-  /** Generation hangs one `wall-cabinet` over every placed body of this row, on the body's top, as wide as the body
-   *  (ADR 0183 decision 1), except on a large U's back wall (ADR 0193 decision 5). Where the room cannot take it, the
-   *  step is logged as not placed (decision 2). */
+  /** The row declares that generation owes a wall body over it (ADR 0183 decision 1, ADR 0193 decision 2). Whether one
+   *  is owed over a given placed body also depends on where it stands, which `isAWallBodyOwedOverBody` decides. */
   readonly isOwedByGeneration: boolean;
   /** A wall body standing over this row, whoever placed it, is built to the deepest declared cabinet depth rather
    *  than the cabinet-depth setting, so it covers the machine under it (ADR 0183 decision 4). Read by the depth
