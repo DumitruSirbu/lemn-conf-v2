@@ -60,10 +60,14 @@ import {
   type PixelRect,
 } from "./support/pixels";
 import {
+  CORNERS_PER_FRONT,
   MAX_UNCHANGED_PIXELS,
+  captureSceneAndCorners,
   cornerWindowsOf,
   expectEveryCornerPaints,
+  expectReferenceClearOfEveryWindow,
   frameBoxOfBody,
+  pixelsChangedOutsideTheCorners,
   type CornerWindow,
 } from "./support/selection-corners";
 import {
@@ -76,10 +80,11 @@ import { selectedId } from "./support/u-cutaway-scene";
 import { composeKitchen, seedDesign } from "./support/u-design";
 
 const LONG_TEST_MS = 240_000;
-/** The applied outline lasts 1 200 ms; this is well past it. */
+/** How long the applied outline lasts (`apps/web/src/scene/position-outline.ts`), stated here and not imported: the
+ *  spec reads no store. */
+const APPLIED_OUTLINE_MS = 1_200;
+/** Well past `APPLIED_OUTLINE_MS`. */
 const APPLIED_OUTLINE_GONE_MS = 2_000;
-/** A front face has four corners; at the overview and at wall A, the cabinet's all lie on the canvas. */
-const CORNERS_PER_FRONT = 4;
 /** The tolerance the criterion states: a handle's centre against the projected anchor. */
 const ANCHOR_TOLERANCE_PX = 4;
 /** The smallest a finger or a pointer can be asked to aim at (DEVELOPMENT-SPEC §10.1). */
@@ -87,8 +92,9 @@ const TARGET_PX = 44;
 /** An anchor this far outside the canvas has no handle; closer to its edge the handle may or may not be drawn. */
 const EDGE_BAND_PX = 24;
 /** How many pixels of the scene change when the dotted outline of two columns is drawn over a scene that already has
- *  the selection on it: measured, with the floor well under it (the tests print what they saw). The preview is told by
- *  difference, so the selection, in both captures, cancels. */
+ *  the selection on it: measured, with the floor well under it (the tests print what they saw: 5 339, 9 207 and 6 107
+ *  outside the selected body's corner windows for ‹, › and +N). The preview is told by difference, so the selection,
+ *  in both captures, cancels. */
 const MIN_OUTLINE_PIXELS = 400;
 /** The 16 x 36 window, well clear of the selected cabinet, in which nothing may change between two selections. */
 const OUTSIDE_WINDOW_PX = { widthPx: 16, heightPx: 36 };
@@ -440,6 +446,12 @@ test.describe("the handles stand on the cabinet's own edges, and the selection r
       ];
       const whileAnotherIsSelected = await captureCanvasOnlyEach(page, clips);
       const corners = measure.windows.length;
+      await expectReferenceClearOfEveryWindow(page, {
+        label: `${measure.label}, ${REFERENCE_BODY_ID}`,
+        design: KITCHEN_L_DESIGN,
+        reference: frameBoxOfBody(KITCHEN_L_DESIGN, REFERENCE_BODY_ID),
+        windows: measure.windows,
+      });
       await expectEveryCornerPaints(page, {
         label: `${measure.label}, ${found.id} against ${REFERENCE_BODY_ID}`,
         windows: measure.windows,
@@ -620,18 +632,36 @@ test.describe("hovering a handle previews, and writes nothing", () => {
     await withSeeded(page, GAP_DESIGN, async (design) => {
       await openEditor(page, design);
       await selectByTap(page, GAP_BODY_ID, GAP_WALL);
-      await standStillAt(page, ro.configure.cameraPresets.overview);
+      await standFreshlyAt(page, ro.configure.cameraPresets.overview);
       const revisionBefore = await storedRevision(page, design.id);
       const updatedBefore = await updatedAtOf(page);
       const writes = countDesignWrites(page);
+      const windows = await cornerWindowsOf(
+        page,
+        GAP_DESIGN,
+        frameBoxOfBody(GAP_DESIGN, GAP_BODY_ID),
+      );
+      expect(windows, "the selected body's corners on the canvas").toHaveLength(
+        CORNERS_PER_FRONT,
+      );
       // The scene with the selection on it and nothing hovered. Every later count is how far the scene has moved from
       // this one, so the selection, in both, is not counted, and no colour is named.
-      const quiet = await captureTheScene(page);
+      const quiet = await captureSceneAndCorners(page, windows);
       expect(
-        await pixelsChangedSince(page, quiet),
+        await pixelsChangedSince(page, quiet.scene),
         "pixels that moved with nothing hovered",
       ).toBeLessThanOrEqual(MIN_OUTLINE_PIXELS / 8);
 
+      // Two kinds of claim. That the outline is *there* is counted outside the selected body's corner windows, where the
+      // dotted box paints along the edges and the selection, whatever it is drawn as, never does: a selection that
+      // appeared, vanished or flickered while the pointer was on a handle cannot make the count. That it is *gone* is
+      // counted over the whole canvas, which is the stricter claim: nothing anywhere may have moved.
+      const outlineOutsideTheCorners = async () =>
+        pixelsChangedOutsideTheCorners(
+          page,
+          quiet,
+          await captureSceneAndCorners(page, windows),
+        );
       const farFromEveryHandle = await emptyCanvasPointAwayFrom(page);
       const hoverTargets = [
         { name: "‹/› (higher)", handle: moveHandle(page, "higher") },
@@ -641,30 +671,30 @@ test.describe("hovering a handle previews, and writes nothing", () => {
       for (const { name, handle } of hoverTargets) {
         await handle.hover();
         await expect
-          .poll(() => pixelsChangedSince(page, quiet), {
+          .poll(outlineOutsideTheCorners, {
             message: `${name}: pixels of the outline while hovered`,
           })
           .toBeGreaterThan(MIN_OUTLINE_PIXELS);
         note(
-          `${name} hovered: ${String(await pixelsChangedSince(page, quiet))} pixels moved`,
+          `${name} hovered: ${String(await outlineOutsideTheCorners())} pixels moved outside the corner windows, ${String(await pixelsChangedSince(page, quiet.scene))} in all`,
         );
 
         await page.mouse.move(farFromEveryHandle.x, farFromEveryHandle.y);
         await expect
-          .poll(() => pixelsChangedSince(page, quiet), {
+          .poll(() => pixelsChangedSince(page, quiet.scene), {
             message: `${name}: pixels of the outline once the pointer left`,
           })
           .toBeLessThanOrEqual(MIN_OUTLINE_PIXELS / 8);
 
         await handle.focus();
         await expect
-          .poll(() => pixelsChangedSince(page, quiet), {
+          .poll(outlineOutsideTheCorners, {
             message: `${name}: pixels of the outline while focused`,
           })
           .toBeGreaterThan(MIN_OUTLINE_PIXELS);
         await handle.blur();
         await expect
-          .poll(() => pixelsChangedSince(page, quiet), {
+          .poll(() => pixelsChangedSince(page, quiet.scene), {
             message: `${name}: pixels of the outline once blurred`,
           })
           .toBeLessThanOrEqual(MIN_OUTLINE_PIXELS / 8);
@@ -724,6 +754,7 @@ test.describe("hovering a handle previews, and writes nothing", () => {
 
     await refused.first().hover();
     await page.waitForTimeout(400);
+    // An absence, so the whole canvas: nothing anywhere may have moved, which is stricter than any window.
     const hovered = await pixelsChangedSince(page, quiet);
     await refused.first().click({ force: true });
     await page.waitForTimeout(1500);
@@ -944,20 +975,19 @@ test.describe("a neighbour is still selectable while the outline is up", () => {
    * difference, against the very scene without it: a second minting of the same document, moved by the same click and
    * left until the outline has gone, with the camera and the selection where they were. The two scenes are the same in
    * everything but the outline, so no colour is named and the selection, in both, cancels.
+   *
+   * The move is applied from the panel's row, so the pointer is in the same place in both scenes and over no handle. A
+   * pointer left on a handle draws the hover preview, an outline of its own, which cleared the floor with the applied
+   * outline long gone (measured: 6 253 changed pixels with the outline given 2 s to expire and the pointer left on the
+   * handle). The capture and the tap follow at once, inside the outline's lifetime, which the test also measures.
    */
   test("a click on the neighbour's front while the outline is up selects it", async ({
     page,
   }) => {
-    const scenesWithoutTheOutline: CapturedPatch[] = [];
-    await withSeeded(page, GAP_DESIGN, async (design) => {
-      await selectTheGapBody(page, design);
-      const farFromEveryHandle = await emptyCanvasPointAwayFrom(page);
-      await moveHandle(page, "higher").click();
-      await page.mouse.move(farFromEveryHandle.x, farFromEveryHandle.y);
-      await page.waitForTimeout(APPLIED_OUTLINE_GONE_MS);
-      scenesWithoutTheOutline.push(await captureTheScene(page));
-    });
-    const [withoutOutline] = scenesWithoutTheOutline;
+    const [withoutOutline] = await sceneWithoutTheAppliedOutline(
+      page,
+      applyTheGapMoveFromTheRow,
+    );
     if (withoutOutline === undefined) throw new Error("no reference scene");
 
     await withSeeded(page, GAP_DESIGN, async (design) => {
@@ -965,18 +995,23 @@ test.describe("a neighbour is still selectable while the outline is up", () => {
       const neighbour = recordIn(recordsOf(KITCHEN_L_DESIGN), GAP_NEIGHBOUR_ID);
       const tap = await neighbourTapPoint(page, neighbour);
 
-      await moveHandle(page, "higher").click();
-      const outlined = await pixelsChangedBetween(
+      const { scene, appliedAt } = await captureJustAfterApplying(
         page,
-        withoutOutline,
-        await captureTheScene(page),
+        applyTheGapMoveFromTheRow,
       );
+      await page.mouse.click(tap.x, tap.y);
+      const msFromApplyToTap = Date.now() - appliedAt;
+
+      const outlined = await pixelsChangedBetween(page, withoutOutline, scene);
       note(`pixels the applied outline drew at the tap: ${String(outlined)}`);
       expect(
         outlined,
-        "the applied outline is on the canvas at the moment of the tap",
+        "the applied outline is on the canvas, with the pointer where the reference had it",
       ).toBeGreaterThan(MIN_OUTLINE_PIXELS);
-      await page.mouse.click(tap.x, tap.y);
+      expect(
+        msFromApplyToTap,
+        "the tap came while the applied outline was still up",
+      ).toBeLessThan(APPLIED_OUTLINE_MS);
 
       await expect
         .poll(() => selectedId(page), { message: "what the tap selected" })
@@ -984,6 +1019,91 @@ test.describe("a neighbour is still selectable while the outline is up", () => {
     });
   });
 });
+
+test.describe("the outline of an applied move", () => {
+  test.setTimeout(LONG_TEST_MS);
+
+  /**
+   * The move a customer makes on the canvas: the click that applies it is followed by the pointer
+   * leaving the handle, and `clearPositionPreview` is documented never to cut the outline that click earned
+   * (`position-outline.ts`). The reference is the same click and the same departure with the outline given 2 s to
+   * expire.
+   */
+  test("an applied move from a handle keeps its outline up once the pointer has left", async ({
+    page,
+  }) => {
+    const [withoutOutline] = await sceneWithoutTheAppliedOutline(
+      page,
+      applyTheGapMoveFromTheHandle,
+    );
+    if (withoutOutline === undefined) throw new Error("no reference scene");
+
+    await withSeeded(page, GAP_DESIGN, async (design) => {
+      await selectTheGapBody(page, design);
+      const { scene, appliedAt } = await captureJustAfterApplying(
+        page,
+        applyTheGapMoveFromTheHandle,
+      );
+      const msFromApplyToCapture = Date.now() - appliedAt;
+
+      const outlined = await pixelsChangedBetween(page, withoutOutline, scene);
+      note(
+        `pixels the applied outline drew once the pointer had left the handle: ${String(outlined)}`,
+      );
+      expect(
+        msFromApplyToCapture,
+        "the capture came while the applied outline was still due",
+      ).toBeLessThan(APPLIED_OUTLINE_MS);
+      expect(
+        outlined,
+        "the applied outline is on the canvas after the pointer left the handle",
+      ).toBeGreaterThan(MIN_OUTLINE_PIXELS);
+    });
+  });
+});
+
+type ApplyTheGapMove = (page: Page) => Promise<void>;
+
+/** The move the panel's row makes into the gap, pressed with the pointer left on the row. The handle's own side, read
+ *  from its glyph, names which of the row's two buttons is the same move. */
+const applyTheGapMoveFromTheRow: ApplyTheGapMove = async (page) => {
+  const glyph = await moveHandle(page, "higher").getAttribute("data-glyph");
+  const screenSide = glyph === "‹" ? "left" : "right";
+  await page.getByTestId(`position-move-${screenSide}`).click();
+};
+
+/** The same move from the canvas handle, then the pointer on to bare canvas, where a click leaves it. */
+const applyTheGapMoveFromTheHandle: ApplyTheGapMove = async (page) => {
+  const away = await emptyCanvasPointAwayFrom(page);
+  await moveHandle(page, "higher").click();
+  await page.mouse.move(away.x, away.y);
+};
+
+/** The scene on a fresh minting after the move is applied and its outline has had time to expire. Returned in a list
+ *  so the one capture outlives the minted design it was taken on. */
+async function sceneWithoutTheAppliedOutline(
+  page: Page,
+  apply: ApplyTheGapMove,
+): Promise<CapturedPatch[]> {
+  const scenes: CapturedPatch[] = [];
+  await withSeeded(page, GAP_DESIGN, async (design) => {
+    await selectTheGapBody(page, design);
+    await apply(page);
+    await page.waitForTimeout(APPLIED_OUTLINE_GONE_MS);
+    scenes.push(await captureTheScene(page));
+  });
+  return scenes;
+}
+
+/** Applies the move, and captures the scene before anything else is done. */
+async function captureJustAfterApplying(
+  page: Page,
+  apply: ApplyTheGapMove,
+): Promise<{ scene: CapturedPatch; appliedAt: number }> {
+  const appliedAt = Date.now();
+  await apply(page);
+  return { scene: await captureTheScene(page), appliedAt };
+}
 
 async function selectTheGapBody(
   page: Page,

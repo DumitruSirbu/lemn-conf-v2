@@ -24,6 +24,7 @@ import {
 } from "./mirror-flow";
 import { openSheetSection } from "./panel";
 import {
+  CORNERS_PER_FRONT,
   MIN_CHANGED_PIXELS_PER_CORNER_WINDOW,
   captureCorners,
   changedPixelsPerCorner,
@@ -168,9 +169,6 @@ function expectEveryCornerPaintedSoftly(
       )
       .toBeGreaterThanOrEqual(MIN_CHANGED_PIXELS_PER_CORNER_WINDOW);
 }
-
-/** A front face has four corners, and the body measured here stands in the middle of the frame. */
-const CORNERS_PER_FRONT = 4;
 
 interface BodyInTheFrame {
   readonly x: number;

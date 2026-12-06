@@ -11,6 +11,34 @@ import type { PixelRect } from "./pixels";
  */
 export const CORNER_WINDOW_HALF_PX = 20;
 
+/** The smallest rectangle that holds every point, grown by `padPx` on all four sides. */
+export function paddedBoundsOf(
+  points: readonly PagePoint[],
+  padPx: number,
+): PixelRect {
+  if (points.length === 0) throw new Error("no points to bound");
+  const xs = points.map(({ x }) => x);
+  const ys = points.map(({ y }) => y);
+  const left = Math.min(...xs) - padPx;
+  const top = Math.min(...ys) - padPx;
+  return {
+    x: left,
+    y: top,
+    width: Math.max(...xs) + padPx - left,
+    height: Math.max(...ys) + padPx - top,
+  };
+}
+
+/** Whether the two rectangles share any area. Rectangles that only touch along an edge share none. */
+export function rectsOverlap(first: PixelRect, second: PixelRect): boolean {
+  return (
+    first.x < second.x + second.width &&
+    second.x < first.x + first.width &&
+    first.y < second.y + second.height &&
+    second.y < first.y + first.height
+  );
+}
+
 /** The square of `CORNER_WINDOW_HALF_PX` around `corner`, cut at the canvas's edge; none when nothing of it is left. */
 export function windowAround(
   corner: PagePoint,

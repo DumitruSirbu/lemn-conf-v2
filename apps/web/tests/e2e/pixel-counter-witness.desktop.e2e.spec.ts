@@ -36,11 +36,13 @@ import {
 } from "./support/pixels";
 import { readSelection } from "./support/panel";
 import {
+  CORNERS_PER_FRONT,
   MAX_UNCHANGED_PIXELS,
   captureCorners,
   changedPixelsPerCorner,
   cornerWindowsOf,
   expectEveryCornerPaints,
+  expectReferenceClearOfEveryWindow,
   frameBoxOfBody,
   type CornerWindow,
 } from "./support/selection-corners";
@@ -68,12 +70,6 @@ const MARKED_BODY_PATCH: PixelRect = NARROWED_ROOM.markedBodyPatch;
 
 const SCENE_SETTLE_MS = 2500;
 const RENDER_SETTLE_MS = 400;
-
-/** The floors `editor-rail.desktop.e2e.spec.ts` uses, imported from the one module that holds them, so the two files
- *  cannot disagree on the instrument. */
-const NOISE_FLOOR = CAPTURE_NOISE_FLOOR;
-/** The sink cabinet's four corners are all on the canvas at the overview. */
-const CORNERS_ON_THE_CANVAS = 4;
 
 /** What a retired counter must report before it is called broken: above the 3 603 `near` reads on the seeded design
  *  when the sink cabinet really is selected, so each witness is a false positive larger than a true one. */
@@ -116,8 +112,16 @@ const MARK = {
 /** `overflow-mark.e2e.spec.ts`'s own slack for an absence; the slack is shared, the threshold is not (see `MARK`). */
 const MAX_ABSENT_MARK_PIXELS = 40;
 const MIN_MARK_PIXELS = 2000;
-/** What the selection adds, in one corner window, to the mark counter's total: a measured count, held far below it. */
-const MIN_SELECTION_READ_AS_MARK_PIXELS = 10;
+/**
+ * The least the selection adds, in one corner window, to the mark counter's total. A presence floor, not the size of
+ * the selection: the counter reads a pixel as the mark only from a red excess of 80, and the selection's own colour
+ * clears it (asserted below from the exported constant, which the scene paints without tone mapping), but only a pixel
+ * the stroke covers wholly is that colour. An antialiased edge pixel is a blend with whatever stands behind it and may
+ * fall short. A stroke 3 px wide leaves at least two wholly covered pixels across at any sub-pixel offset, so one leg
+ * of three pixels or more adds 6 or more, whatever the outline, or the corner marks (legs of about 14 px, two to a
+ * corner), draw.
+ */
+const MIN_SELECTION_READ_AS_MARK_PIXELS = 6;
 
 const MDF = "material.painted-mdf";
 const VENEER = "material.veneer";
@@ -275,7 +279,7 @@ async function changedPixels(
   before: CapturedPatch,
   after: CapturedPatch,
 ): Promise<number> {
-  return countChangedPixels(page, before, after, NOISE_FLOOR);
+  return countChangedPixels(page, before, after, CAPTURE_NOISE_FLOOR);
 }
 
 /**
@@ -295,6 +299,13 @@ async function captureSinkStates(
     design,
     frameBoxOfBody(design, "p0"),
   );
+  for (const referenceId of ["p2", "p7"])
+    await expectReferenceClearOfEveryWindow(page, {
+      label: `the sink's corners, ${referenceId} as the reference`,
+      design,
+      reference: frameBoxOfBody(design, referenceId),
+      windows,
+    });
   const whileSelected = await captureSink(page, windows);
 
   await clickScene(page, FAR_BASE_CABINET);
@@ -343,7 +354,7 @@ async function expectTheDifferencingCounterIsUnmoved(
     windows: states.windows,
     whileSelected: states.corners.whileSelected,
     whileAnotherIsSelected: states.corners.whileAnotherSelected,
-    minimumWindows: CORNERS_ON_THE_CANVAS,
+    minimumWindows: CORNERS_PER_FRONT,
   });
   const unmoved = await changedPixelsPerCorner(
     page,
@@ -540,6 +551,18 @@ test("on a marked walnut kitchen the mark and the selection are each attributed 
     narrowed,
     frameBoxOfBody(narrowed, "p2"),
   );
+  await expectReferenceClearOfEveryWindow(page, {
+    label: "the sink's corners, the marked body as the reference",
+    design: narrowed,
+    reference: frameBoxOfBody(narrowed, "p2"),
+    windows: sinkWindows,
+  });
+  await expectReferenceClearOfEveryWindow(page, {
+    label: "the marked body's corners, the sink as the reference",
+    design: narrowed,
+    reference: frameBoxOfBody(narrowed, "p0"),
+    windows: markedWindows,
+  });
   const sinkCornersWithTheSinkSelected = await captureCorners(
     page,
     sinkWindows,
@@ -587,14 +610,14 @@ test("on a marked walnut kitchen the mark and the selection are each attributed 
     windows: sinkWindows,
     whileSelected: sinkCornersWithTheSinkSelected,
     whileAnotherIsSelected: sinkCornersWithTheMarkedBodySelected,
-    minimumWindows: CORNERS_ON_THE_CANVAS,
+    minimumWindows: CORNERS_PER_FRONT,
   });
   await expectEveryCornerPaints(page, {
     label: "the marked body selected against the sink selected",
     windows: markedWindows,
     whileSelected: markedCornersWithTheMarkedBodySelected,
     whileAnotherIsSelected: markedCornersWithTheSinkSelected,
-    minimumWindows: CORNERS_ON_THE_CANVAS,
+    minimumWindows: CORNERS_PER_FRONT,
   });
 
   // The mark is attributed by colour: the marked body carries it in both frames, the unmarked body none while the
@@ -613,6 +636,13 @@ test("on a marked walnut kitchen the mark and the selection are each attributed 
   // reads a selected body as marked, and is sound only because it counts with nothing selected. Measured, in the sink's
   // four corner windows, as the mark pixels the selection adds over another body being selected; and not asserted as
   // a whole-body total, which would move with how much of the body the selection draws.
+  const [selectionRed, selectionGreen, selectionBlue] = toRgb(
+    SELECTION_HIGHLIGHT_COLOR,
+  );
+  expect(
+    Math.min(selectionRed - selectionGreen, selectionRed - selectionBlue),
+    "the selection colour's red excess, against the mark counter's threshold",
+  ).toBeGreaterThanOrEqual(MARK_MIN_RED_EXCESS_OVER_ANY_FINISH);
   for (const [index, window] of sinkWindows.entries()) {
     const selected = sinkCornersWithTheSinkSelected[index];
     const another = sinkCornersWithTheMarkedBodySelected[index];
