@@ -68,6 +68,74 @@ export type PixelTest =
  */
 export const MARK_MIN_RED_EXCESS_OVER_ANY_FINISH = 80;
 
+/**
+ * Runs `capture` with every element that is not the canvas, or an ancestor of it, made fully transparent, so a patch
+ * taken inside shows the rendered scene alone. A selection counter must not see a DOM overlay that is not the
+ * selection: the handles, the camera card and the width label all stand over the canvas and change with the very
+ * state under test.
+ *
+ * Opacity and not `visibility`: a transparent element still takes pointer events, so a handle under the pointer stays
+ * hovered and the preview it drives stays drawn while the capture is taken. The rule is a constructable stylesheet,
+ * which the page's CSP does not govern as it does an inline `<style>`.
+ */
+export async function withOnlyTheCanvasVisible<Result>(
+  page: Page,
+  capture: () => Promise<Result>,
+): Promise<Result> {
+  await page.evaluate((rule) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(rule);
+    (window as unknown as SheetHolder).canvasOnlySheet = sheet;
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, EVERYTHING_BUT_THE_CANVAS_IS_TRANSPARENT);
+  try {
+    return await capture();
+  } finally {
+    await page.evaluate(() => {
+      const holder = window as unknown as SheetHolder;
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+        (sheet) => sheet !== holder.canvasOnlySheet,
+      );
+      delete holder.canvasOnlySheet;
+    });
+  }
+}
+
+/** Where the page keeps the sheet between the two `evaluate` calls, which share no closure. */
+interface SheetHolder {
+  canvasOnlySheet?: CSSStyleSheet;
+}
+
+const EVERYTHING_BUT_THE_CANVAS_IS_TRANSPARENT =
+  "body *:not(canvas):not(:has(canvas)) { opacity: 0 !important; transition: none !important; }";
+
+/** `capturePatch` of one rectangle, with only the canvas visible (`withOnlyTheCanvasVisible`). */
+export async function captureCanvasOnly(
+  page: Page,
+  clip: PixelRect,
+): Promise<CapturedPatch> {
+  return withOnlyTheCanvasVisible(page, () => capturePatch(page, clip));
+}
+
+/** `capturePatch` of several rectangles of one frame, with only the canvas visible. They share one moment, so
+ *  differencing them against another set compares like with like. */
+export async function captureCanvasOnlyEach(
+  page: Page,
+  clips: readonly PixelRect[],
+): Promise<CapturedPatch[]> {
+  return withOnlyTheCanvasVisible(page, async () => {
+    const patches: CapturedPatch[] = [];
+    for (const clip of clips) patches.push(await capturePatch(page, clip));
+    return patches;
+  });
+}
+
+/** The Euclidean RGB distance two captures of one scene must exceed at a pixel before it counts as changed. Measured
+ *  against two captures of one state (the camera, the design and the selection unchanged): 0 changed pixels in every
+ *  corner window and over the whole canvas, at the overview. Every selection and preview counter holds this one
+ *  figure. A camera moved away and back leaves a few small differences (the adversarial spec records it). */
+export const CAPTURE_NOISE_FLOOR = 8;
+
 /** Captures `clip` from the live page, for measuring now or later. */
 export async function capturePatch(
   page: Page,
@@ -205,6 +273,11 @@ async function countMatchingPixelsInPage({
     }
   }
   return matches;
+}
+
+/** The six-digit CSS hex of a packed colour, for a finish a spec derives from an exported constant. */
+export function toHex(hex: number): string {
+  return `#${hex.toString(16).padStart(6, "0")}`;
 }
 
 /** Splits a packed hex colour into the triple `countPixels` compares against. */

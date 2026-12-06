@@ -1,12 +1,13 @@
+import {
+  KITCHEN_L_DESIGN,
+  cabinetDepthMmOf,
+  type Design,
+} from "@lemnaria/configurator-domain";
 import { expect, type Page } from "@playwright/test";
 
-import {
-  capturePatch,
-  countChangedPixels,
-  countPixelsIn,
-  type CapturedPatch,
-  type PixelRect,
-} from "./support/pixels";
+import { ro } from "../support/romanian-content.e2e";
+import { seededKitchenWithout } from "./support/cabinet-move-extend";
+import { standFreshlyAt } from "./support/canvas-handles";
 import {
   FAR_BASE_CABINET,
   FRIDGE,
@@ -14,7 +15,26 @@ import {
   SINK_PATCH,
 } from "./support/desktop-scene-points";
 import { readSelection, waitForFirstSave } from "./support/panel";
+import {
+  CAPTURE_NOISE_FLOOR,
+  captureCanvasOnly,
+  countChangedPixels,
+  countPixelsIn,
+  type CapturedPatch,
+  type PixelRect,
+} from "./support/pixels";
+import {
+  MAX_UNCHANGED_PIXELS,
+  captureCorners,
+  changedPixelsPerCorner,
+  cornerWindowsOf,
+  expectEveryCornerPaints,
+  frameBoxOfBody,
+  type CornerWindow,
+  type FrameBox,
+} from "./support/selection-corners";
 import { openSeededDesign, test } from "./support/seeded-design";
+import { voidsOf } from "./support/u-design";
 
 /**
  * Coordinates are page pixels, in two sets: the scene is 1440 px wide with nothing selected and 1020 px with the
@@ -40,7 +60,10 @@ const MIN_CHIP_HEIGHT_PX = 52;
 /** Patches are in page pixels; the canvas starts 76 px down.
  *
  *  The lower of the two voids the fridge leaves (`B|2.45:v0:0.00`), which DEVELOPMENT-SPEC §5.1 selects; a box around
- *  the whole column would add an unselected void's blue fill to the count. */
+ *  the whole column would add an unselected void's blue fill to the count. The patch counts the fill and is the
+ *  control for "nothing moved here". It does not count the selection: the void's selected outline runs past its top
+ *  (34 px) and its left edge, so a count inside it held about two thirds of the outline (1 978 of 3 008 changed
+ *  pixels), and the selection is counted in the void's own corner windows instead. */
 const VACATED_FRIDGE_PATCH: PixelRect = {
   x: 20,
   y: 585,
@@ -51,15 +74,21 @@ const VACATED_FRIDGE_PATCH: PixelRect = {
 /**
  * A selection is counted by what changed between two captures, not by colour, so a customer finish equal to the
  * highlight hex cannot fake it (see ADR 0091 work item 2). Both captures have the rail open, so canvas size and
- * camera are identical.
+ * camera are identical, and both show the canvas alone (a handle or the camera card stands in neither).
  *
- * `NOISE_FLOOR` is 8: slack over a measured 0-pixel difference between same-state captures. The sink-patch count
- * (10 416) and void count (6 026) were measured at the pre-halving outline width and are stale; re-measure them
- * before moving `MIN_CHANGED_PIXELS`.
+ * The change is counted in one window per corner of the body's own front face (`support/selection-corners.ts`),
+ * through the frame the document derives, because that is where every shape the selection can take is drawn. No count
+ * is a whole-region total, so none depends on how much the outline draws along an edge. Each window has its own floor
+ * (`MIN_CHANGED_PIXELS_PER_CORNER_WINDOW`) and the noise floor is 0 measured, held at 8.
+ *
+ * Measured at the outline as it stands (rail open, overview, 1440 x 900), against another body selected:
+ *   `p0`, the sink base, windows lower-bottom / lower-top / higher-bottom / higher-top: 343 / 509 / 312 / 489.
+ *   the vacated fridge's void, the same four windows: 178 / 222 / 173 / 227.
+ *   two captures of one state, and `p2` against `p7`: 0 in every window.
  */
-const NOISE_FLOOR = 8;
-const MIN_CHANGED_PIXELS = 3000;
-const MAX_UNCHANGED_PIXELS = 10;
+const NOISE_FLOOR = CAPTURE_NOISE_FLOOR;
+/** A body's four corners and the void's four are all on the canvas at the overview. */
+const CORNERS_ON_THE_CANVAS = 4;
 
 /**
  * The one counter that still names a colour: the void's blue fill is in both states of every pair, so differencing
@@ -109,6 +138,31 @@ async function changedPixels(
   after: CapturedPatch,
 ): Promise<number> {
   return countChangedPixels(page, before, after, NOISE_FLOOR);
+}
+
+/** The camera republished at the width the rail leaves the canvas, so the projected corners are the rendered ones. */
+async function cornersOfWhatIsSelected(
+  page: Page,
+  design: Design,
+  box: FrameBox,
+): Promise<CornerWindow[]> {
+  await standFreshlyAt(page, ro.configure.cameraPresets.overview);
+  return cornerWindowsOf(page, design, box);
+}
+
+async function expectNoCornerMoved(
+  page: Page,
+  windows: readonly CornerWindow[],
+  before: readonly CapturedPatch[],
+  after: readonly CapturedPatch[],
+): Promise<void> {
+  const counts = await changedPixelsPerCorner(page, before, after);
+  expect(windows.length).toBeGreaterThanOrEqual(CORNERS_ON_THE_CANVAS);
+  for (const [index, count] of counts.entries())
+    expect(
+      count,
+      `pixels that moved at the ${windows[index]?.name ?? "?"} corner`,
+    ).toBeLessThanOrEqual(MAX_UNCHANGED_PIXELS);
 }
 
 /** A bound, not an equality: `MAX_UNCHANGED_PIXELS` is antialiasing slack over a measured 0. */
@@ -210,49 +264,65 @@ test("rows and chips use the larger desktop spacing scale", async ({
 });
 
 /**
- * Three pairs: `p0` vs `p2` moves the sink patch; the same pair leaves the vacated-fridge patch still; `p2` vs `p7`
- * leaves the sink patch still, so the change tracks this body's selection and not any selection change.
+ * Three pairs: `p0` vs `p2` moves the sink's four corner windows; the same pair leaves the vacated-fridge patch still;
+ * `p2` vs `p7` leaves the sink's windows still, so the change tracks this body's selection and not any selection
+ * change.
  */
 test("a selected body's outline changes its own region and nothing else", async ({
   page,
 }) => {
   await clickScene(page, SINK_CABINET_FULL_WIDTH);
   await selectInRail(page, "p0");
-  const sinkWithTheSinkSelected = await capturePatch(page, SINK_PATCH);
-  const fridgeWithTheSinkSelected = await capturePatch(
+  const windows = await cornersOfWhatIsSelected(
+    page,
+    KITCHEN_L_DESIGN,
+    frameBoxOfBody(KITCHEN_L_DESIGN, "p0"),
+  );
+  const sinkWithTheSinkSelected = await captureCorners(page, windows);
+  const fridgeWithTheSinkSelected = await captureCanvasOnly(
     page,
     VACATED_FRIDGE_PATCH,
   );
 
   await clickScene(page, FAR_BASE_CABINET);
   await selectInRail(page, "p2");
-  const sinkWithAnotherSelected = await capturePatch(page, SINK_PATCH);
-  const fridgeWithAnotherSelected = await capturePatch(
+  const sinkWithAnotherSelected = await captureCorners(page, windows);
+  const fridgeWithAnotherSelected = await captureCanvasOnly(
     page,
     VACATED_FRIDGE_PATCH,
   );
-  const sinkWithAnotherSelectedAgain = await capturePatch(page, SINK_PATCH);
+  const sinkWithAnotherSelectedAgain = await captureCorners(page, windows);
 
   await clickScene(page, FRIDGE);
   await selectInRail(page, "p7");
-  const sinkWithAThirdSelected = await capturePatch(page, SINK_PATCH);
+  const sinkWithAThirdSelected = await captureCorners(page, windows);
 
   // The noise floor, re-measured in this run rather than taken on trust from the block above.
-  await expectUnchanged(
+  await expectNoCornerMoved(
     page,
+    windows,
     sinkWithAnotherSelected,
     sinkWithAnotherSelectedAgain,
   );
 
-  expect(
-    await changedPixels(page, sinkWithAnotherSelected, sinkWithTheSinkSelected),
-  ).toBeGreaterThanOrEqual(MIN_CHANGED_PIXELS);
+  await expectEveryCornerPaints(page, {
+    label: "p0 selected against p2 selected",
+    windows,
+    whileSelected: sinkWithTheSinkSelected,
+    whileAnotherIsSelected: sinkWithAnotherSelected,
+    minimumWindows: CORNERS_ON_THE_CANVAS,
+  });
   await expectUnchanged(
     page,
     fridgeWithAnotherSelected,
     fridgeWithTheSinkSelected,
   );
-  await expectUnchanged(page, sinkWithAnotherSelected, sinkWithAThirdSelected);
+  await expectNoCornerMoved(
+    page,
+    windows,
+    sinkWithAnotherSelected,
+    sinkWithAThirdSelected,
+  );
 });
 
 test("an edit repaints the scene while the panel is still open", async ({
@@ -276,7 +346,9 @@ test("an edit repaints the scene while the panel is still open", async ({
 
 /**
  * The delete creates the void (`KITCHEN_L_DESIGN` is fully occupied) and §5.1 leaves it selected. Selection is
- * differenced; the fill is in both frames of every pair, so it is counted by colour.
+ * differenced, in the corner windows of the void's own frame (derived by the domain from the document the delete
+ * leaves, and checked against the id the page reports); the fill is in both frames of every pair, so it is counted by
+ * colour.
  */
 test("a selected void is highlighted, and is distinguishable from a selected body", async ({
   page,
@@ -296,50 +368,93 @@ test("a selected void is highlighted, and is distinguishable from a selected bod
   // The blue counter keys on colour: nothing else on screen may be blue, asserted against the stored document.
   await expectNoPlacementWearsAFinish(page, seededDesign.id);
 
-  const vacatedWhileSelected = await capturePatch(page, VACATED_FRIDGE_PATCH);
-  const sinkWhileTheVoidIsSelected = await capturePatch(page, SINK_PATCH);
+  const afterTheDelete = seededKitchenWithout(["p7"]);
+  const selectedVoid = voidsOf(
+    afterTheDelete,
+    cabinetDepthMmOf(afterTheDelete),
+  ).find((candidate) => candidate.id === vacated.selectionId);
+  if (selectedVoid === undefined)
+    throw new Error(`the document leaves no void ${vacated.selectionId}`);
+  const voidWindows = await cornersOfWhatIsSelected(page, afterTheDelete, {
+    wall: selectedVoid.wall,
+    frame: {
+      x: selectedVoid.x,
+      z: selectedVoid.z,
+      d: selectedVoid.d,
+      w: selectedVoid.w,
+      h: selectedVoid.h,
+      y0: selectedVoid.y0,
+    },
+  });
+  const vacatedWhileSelected = await captureCanvasOnly(
+    page,
+    VACATED_FRIDGE_PATCH,
+  );
+  const voidCornersWhileSelected = await captureCorners(page, voidWindows);
+  const sinkWhileTheVoidIsSelected = await captureCanvasOnly(page, SINK_PATCH);
 
   await clickScene(page, FAR_BASE_CABINET);
   await expect(async () => {
     expect((await readSelection(page)).selectionKind).toBe("placement");
   }).toPass({ timeout: 3000 });
-  const vacatedWhileAnotherSelected = await capturePatch(
+  const vacatedWhileAnotherSelected = await captureCanvasOnly(
     page,
     VACATED_FRIDGE_PATCH,
   );
-  const sinkWhileAnotherSelected = await capturePatch(page, SINK_PATCH);
+  const voidCornersWhileAnotherSelected = await captureCorners(
+    page,
+    voidWindows,
+  );
+  const sinkWhileAnotherSelected = await captureCanvasOnly(page, SINK_PATCH);
 
   await clickScene(page, SINK_CABINET_WITH_RAIL);
   await selectInRail(page, "p0");
-  const vacatedWhileTheSinkSelected = await capturePatch(
+  const voidCornersWhileTheSinkSelected = await captureCorners(
     page,
-    VACATED_FRIDGE_PATCH,
+    voidWindows,
   );
-  const sinkWhileTheSinkSelected = await capturePatch(page, SINK_PATCH);
+  const sinkWhileTheSinkSelected = await captureCanvasOnly(page, SINK_PATCH);
+  const sinkWindows = await cornerWindowsOf(
+    page,
+    afterTheDelete,
+    frameBoxOfBody(afterTheDelete, "p0"),
+  );
+  const sinkCornersWhileTheSinkSelected = await captureCorners(
+    page,
+    sinkWindows,
+  );
 
-  expect(
-    await changedPixels(
-      page,
-      vacatedWhileAnotherSelected,
-      vacatedWhileSelected,
-    ),
-  ).toBeGreaterThanOrEqual(MIN_CHANGED_PIXELS);
-  expect(
-    await changedPixels(
-      page,
-      sinkWhileAnotherSelected,
-      sinkWhileTheSinkSelected,
-    ),
-  ).toBeGreaterThanOrEqual(MIN_CHANGED_PIXELS);
+  await clickScene(page, FAR_BASE_CABINET);
+  await selectInRail(page, "p2");
+  const sinkCornersWhileAnotherSelected = await captureCorners(
+    page,
+    sinkWindows,
+  );
+
+  await expectEveryCornerPaints(page, {
+    label: "the void selected against p2 selected",
+    windows: voidWindows,
+    whileSelected: voidCornersWhileSelected,
+    whileAnotherIsSelected: voidCornersWhileAnotherSelected,
+    minimumWindows: CORNERS_ON_THE_CANVAS,
+  });
+  await expectEveryCornerPaints(page, {
+    label: "p0 selected against p2 selected, after the delete",
+    windows: sinkWindows,
+    whileSelected: sinkCornersWhileTheSinkSelected,
+    whileAnotherIsSelected: sinkCornersWhileAnotherSelected,
+    minimumWindows: CORNERS_ON_THE_CANVAS,
+  });
   await expectUnchanged(
     page,
     sinkWhileAnotherSelected,
     sinkWhileTheVoidIsSelected,
   );
-  await expectUnchanged(
+  await expectNoCornerMoved(
     page,
-    vacatedWhileAnotherSelected,
-    vacatedWhileTheSinkSelected,
+    voidWindows,
+    voidCornersWhileAnotherSelected,
+    voidCornersWhileTheSinkSelected,
   );
 
   // The fill is present in the slot whether or not it is selected, and absent from the selected cabinet's region.

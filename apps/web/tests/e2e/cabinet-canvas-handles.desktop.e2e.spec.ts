@@ -16,8 +16,8 @@ import { expect, type Page } from "@playwright/test";
 
 import { ro } from "../support/romanian-content.e2e";
 import {
-  amberPixelsOnCanvas,
   alongOf,
+  captureTheScene,
   countDesignWrites,
   extendHandle,
   everyHandle,
@@ -25,10 +25,11 @@ import {
   moveHandle,
   pageBoxOf,
   pagePointOfWorld,
+  pixelsChangedBetween,
+  pixelsChangedSince,
   publishedCameraOf,
   recordIn,
   recordsOf,
-  selectionRedPixelsAround,
   settleCounterOf,
   settledCentreOf,
   standFreshlyAt,
@@ -54,6 +55,18 @@ import { deleteMintedDesigns } from "./support/minted-designs";
 import { readScene } from "./support/mirror-flow";
 import { storedRevision, waitForFirstSave } from "./support/panel";
 import {
+  captureCanvasOnlyEach,
+  type CapturedPatch,
+  type PixelRect,
+} from "./support/pixels";
+import {
+  MAX_UNCHANGED_PIXELS,
+  cornerWindowsOf,
+  expectEveryCornerPaints,
+  frameBoxOfBody,
+  type CornerWindow,
+} from "./support/selection-corners";
+import {
   issueShareLink,
   openSharedDesign,
   test,
@@ -63,17 +76,27 @@ import { selectedId } from "./support/u-cutaway-scene";
 import { composeKitchen, seedDesign } from "./support/u-design";
 
 const LONG_TEST_MS = 240_000;
+/** The applied outline lasts 1 200 ms; this is well past it. */
+const APPLIED_OUTLINE_GONE_MS = 2_000;
+/** A front face has four corners; at the overview and at wall A, the cabinet's all lie on the canvas. */
+const CORNERS_PER_FRONT = 4;
 /** The tolerance the criterion states: a handle's centre against the projected anchor. */
 const ANCHOR_TOLERANCE_PX = 4;
 /** The smallest a finger or a pointer can be asked to aim at (DEVELOPMENT-SPEC §10.1). */
 const TARGET_PX = 44;
 /** An anchor this far outside the canvas has no handle; closer to its edge the handle may or may not be drawn. */
 const EDGE_BAND_PX = 24;
-/** What the dotted outline of two columns paints over a canvas with nothing else amber in it: measured, with the floor
- *  well under it (the tests print what they saw). */
+/** How many pixels of the scene change when the dotted outline of two columns is drawn over a scene that already has
+ *  the selection on it: measured, with the floor well under it (the tests print what they saw). The preview is told by
+ *  difference, so the selection, in both captures, cancels. */
 const MIN_OUTLINE_PIXELS = 400;
-/** Pixels of the selection outline's red inside a 16 x 36 window the cabinet's own vertical edge crosses. */
-const MIN_EDGE_PIXELS = 30;
+/** The 16 x 36 window, well clear of the selected cabinet, in which nothing may change between two selections. */
+const OUTSIDE_WINDOW_PX = { widthPx: 16, heightPx: 36 };
+/** How far beyond a handle, on its outer side, that window stands: a whole cabinet away. */
+const OUTSIDE_OFFSET_PX = 140;
+/** A body on the other wall, selected as the reference the selected body's corners are differenced against. */
+const REFERENCE_BODY_ID = "p6";
+const REFERENCE_BODY_WALL: DesignWall = "B";
 /** Edges that project closer than this on one screen axis (a wall seen almost edge-on) have no left and right to name. */
 const MIN_GLYPH_SEPARATION_PX = 8;
 /** The drag threshold of a click on the canvas (DEVELOPMENT-SPEC §6.1), and a drag well past it. */
@@ -303,12 +326,64 @@ test.describe("the handles stand on the selected frame's edges", () => {
   });
 });
 
-test.describe("the handles stand on the cabinet's own drawn edges", () => {
+/** What one camera preset measured of the selected cabinet: its corner windows, the two windows a cabinet beyond its
+ *  handles, where the handles stood, and the canvas as it was drawn with the cabinet selected. */
+interface PresetMeasure {
+  readonly label: string;
+  readonly windows: readonly CornerWindow[];
+  readonly outside: readonly PixelRect[];
+  readonly handles: Record<DomainSide, PagePoint>;
+  readonly whileSelected: readonly CapturedPatch[];
+}
+
+function outsideWindowAt(centre: PagePoint): PixelRect {
+  return {
+    x: Math.round(centre.x - OUTSIDE_WINDOW_PX.widthPx / 2),
+    y: Math.round(centre.y - OUTSIDE_WINDOW_PX.heightPx / 2),
+    width: OUTSIDE_WINDOW_PX.widthPx,
+    height: OUTSIDE_WINDOW_PX.heightPx,
+  };
+}
+
+function distanceToSegment(
+  point: PagePoint,
+  from: PagePoint,
+  to: PagePoint,
+): number {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const along =
+    ((point.x - from.x) * dx + (point.y - from.y) * dy) / (dx * dx + dy * dy);
+  const foot = {
+    x: from.x + Math.min(1, Math.max(0, along)) * dx,
+    y: from.y + Math.min(1, Math.max(0, along)) * dy,
+  };
+  return distance(point, foot);
+}
+
+/** The corner a side's edge ends in, by the window's name: `lower-top` and `lower-bottom` are the two ends of one edge. */
+function endsOfTheEdgeOn(
+  side: DomainSide,
+  windows: readonly CornerWindow[],
+): [PagePoint, PagePoint] {
+  const ends = windows.filter(({ name }) => name.startsWith(side));
+  const [first, second] = ends;
+  if (first === undefined || second === undefined)
+    throw new Error(`the ${side} edge has a corner off the canvas`);
+  return [first.corner, second.corner];
+}
+
+test.describe("the handles stand on the cabinet's own edges, and the selection reaches them", () => {
   test.setTimeout(LONG_TEST_MS);
 
-  /** The criterion asks for a capture, not a computation: the selected cabinet's red outline, read off the canvas's
-   *  pixels, passes through each handle's centre, and does not pass through a window one cabinet away on the outer side. */
-  test("the selection outline crosses each handle's centre in the canvas pixels, at the overview and at wall A", async ({
+  /**
+   * The criterion asks for a capture, not a computation. The selected cabinet is captured in the four windows that
+   * straddle its front corners and in a window a cabinet beyond each handle, then another body is selected and the same
+   * windows are captured again: the selection reaches every corner, and the windows beyond the cabinet do not move. Each
+   * handle's centre is then shown to lie on the edge between its two corners, so the selection and the handle meet on one
+   * edge. The camera is re-eased between the two selections, and a third capture proves it came back to the same pixels.
+   */
+  test("the selection reaches the corners of the edge each handle stands on, in the canvas pixels, at the overview and at wall A", async ({
     page,
     seededDesign,
   }) => {
@@ -319,40 +394,90 @@ test.describe("the handles stand on the cabinet's own drawn edges", () => {
       "A",
     );
     if (found.id === undefined) throw new Error("no movable body on wall A");
-
-    for (const label of [
+    const box = frameBoxOfBody(KITCHEN_L_DESIGN, found.id);
+    const presets = [
       ro.configure.cameraPresets.overview,
       ro.configure.cameraPresets.wallA,
-    ]) {
+    ];
+
+    const measures: PresetMeasure[] = [];
+    for (const label of presets) {
       await standFreshlyAt(page, label);
-      const centres: Record<DomainSide, PagePoint> = {
+      const handles: Record<DomainSide, PagePoint> = {
         lower: await settledCentreOf(moveHandle(page, "lower")),
         higher: await settledCentreOf(moveHandle(page, "higher")),
       };
+      const windows = await cornerWindowsOf(page, KITCHEN_L_DESIGN, box);
+      const outwards = handles.lower.x < handles.higher.x ? [-1, 1] : [1, -1];
+      const outside = [
+        outsideWindowAt({
+          x: handles.lower.x + (outwards[0] ?? 1) * OUTSIDE_OFFSET_PX,
+          y: handles.lower.y,
+        }),
+        outsideWindowAt({
+          x: handles.higher.x + (outwards[1] ?? 1) * OUTSIDE_OFFSET_PX,
+          y: handles.higher.y,
+        }),
+      ];
+      measures.push({
+        label,
+        windows,
+        outside,
+        handles,
+        whileSelected: await captureCanvasOnlyEach(page, [
+          ...windows.map((corner) => corner.window),
+          ...outside,
+        ]),
+      });
+    }
+
+    await selectByTap(page, REFERENCE_BODY_ID, REFERENCE_BODY_WALL);
+    for (const measure of measures) {
+      await standFreshlyAt(page, measure.label);
+      const clips = [
+        ...measure.windows.map((corner) => corner.window),
+        ...measure.outside,
+      ];
+      const whileAnotherIsSelected = await captureCanvasOnlyEach(page, clips);
+      const corners = measure.windows.length;
+      await expectEveryCornerPaints(page, {
+        label: `${measure.label}, ${found.id} against ${REFERENCE_BODY_ID}`,
+        windows: measure.windows,
+        whileSelected: measure.whileSelected.slice(0, corners),
+        whileAnotherIsSelected: whileAnotherIsSelected.slice(0, corners),
+        minimumWindows: CORNERS_PER_FRONT,
+      });
+      for (const [index, window] of measure.outside.entries()) {
+        const before = whileAnotherIsSelected[corners + index];
+        const after = measure.whileSelected[corners + index];
+        if (before === undefined || after === undefined)
+          throw new Error("an outside window has no capture");
+        expect(
+          await pixelsChangedBetween(page, before, after),
+          `${measure.label}: pixels the selection moved a cabinet beyond a handle, at ${JSON.stringify(window)}`,
+        ).toBeLessThanOrEqual(MAX_UNCHANGED_PIXELS);
+      }
+
+      // The camera is eased once more: the reference must come back to the same pixels, or a difference above could be a
+      // shifted frame and not the selection.
+      await standFreshlyAt(page, measure.label);
+      const again = await captureCanvasOnlyEach(page, clips);
+      for (const [index, patch] of whileAnotherIsSelected.entries()) {
+        const counterpart = again[index];
+        if (counterpart === undefined)
+          throw new Error("a window has no capture");
+        expect(
+          await pixelsChangedBetween(page, patch, counterpart),
+          `${measure.label}: pixels that moved when the camera eased again, window ${String(index)}`,
+        ).toBeLessThanOrEqual(MAX_UNCHANGED_PIXELS);
+      }
+
       for (const side of ["lower", "higher"] as const) {
-        const own = centres[side];
-        const other = centres[side === "lower" ? "higher" : "lower"];
-        const outward = own.x < other.x ? -1 : 1;
-        const onTheEdge = await selectionRedPixelsAround(page, own, {
-          widthPx: 16,
-          heightPx: 36,
-        });
-        const beyond = await selectionRedPixelsAround(
-          page,
-          { x: own.x + outward * 140, y: own.y },
-          { widthPx: 16, heightPx: 36 },
-        );
-        note(
-          `${label} ${side}: ${String(onTheEdge)} outline pixels at the handle, ${String(beyond)} 140 px beyond it`,
-        );
+        const [bottom, top] = endsOfTheEdgeOn(side, measure.windows);
         expect(
-          onTheEdge,
-          `${label} ${side}: outline pixels at the handle`,
-        ).toBeGreaterThanOrEqual(MIN_EDGE_PIXELS);
-        expect(
-          beyond,
-          `${label} ${side}: outline pixels beyond the cabinet`,
-        ).toBeLessThan(MIN_EDGE_PIXELS / 4);
+          distanceToSegment(measure.handles[side], bottom, top),
+          `${measure.label} ${side}: how far the handle stands from the edge between its corners`,
+        ).toBeLessThanOrEqual(ANCHOR_TOLERANCE_PX);
       }
     }
   });
@@ -499,8 +624,13 @@ test.describe("hovering a handle previews, and writes nothing", () => {
       const revisionBefore = await storedRevision(page, design.id);
       const updatedBefore = await updatedAtOf(page);
       const writes = countDesignWrites(page);
-      const quiet = await amberPixelsOnCanvas(page);
-      note(`amber pixels with nothing hovered: ${String(quiet)}`);
+      // The scene with the selection on it and nothing hovered. Every later count is how far the scene has moved from
+      // this one, so the selection, in both, is not counted, and no colour is named.
+      const quiet = await captureTheScene(page);
+      expect(
+        await pixelsChangedSince(page, quiet),
+        "pixels that moved with nothing hovered",
+      ).toBeLessThanOrEqual(MIN_OUTLINE_PIXELS / 8);
 
       const farFromEveryHandle = await emptyCanvasPointAwayFrom(page);
       const hoverTargets = [
@@ -511,33 +641,33 @@ test.describe("hovering a handle previews, and writes nothing", () => {
       for (const { name, handle } of hoverTargets) {
         await handle.hover();
         await expect
-          .poll(() => amberPixelsOnCanvas(page), {
+          .poll(() => pixelsChangedSince(page, quiet), {
             message: `${name}: pixels of the outline while hovered`,
           })
-          .toBeGreaterThan(quiet + MIN_OUTLINE_PIXELS);
+          .toBeGreaterThan(MIN_OUTLINE_PIXELS);
         note(
-          `${name} hovered: ${String(await amberPixelsOnCanvas(page))} amber pixels`,
+          `${name} hovered: ${String(await pixelsChangedSince(page, quiet))} pixels moved`,
         );
 
         await page.mouse.move(farFromEveryHandle.x, farFromEveryHandle.y);
         await expect
-          .poll(() => amberPixelsOnCanvas(page), {
+          .poll(() => pixelsChangedSince(page, quiet), {
             message: `${name}: pixels of the outline once the pointer left`,
           })
-          .toBeLessThanOrEqual(quiet + MIN_OUTLINE_PIXELS / 8);
+          .toBeLessThanOrEqual(MIN_OUTLINE_PIXELS / 8);
 
         await handle.focus();
         await expect
-          .poll(() => amberPixelsOnCanvas(page), {
+          .poll(() => pixelsChangedSince(page, quiet), {
             message: `${name}: pixels of the outline while focused`,
           })
-          .toBeGreaterThan(quiet + MIN_OUTLINE_PIXELS);
+          .toBeGreaterThan(MIN_OUTLINE_PIXELS);
         await handle.blur();
         await expect
-          .poll(() => amberPixelsOnCanvas(page), {
+          .poll(() => pixelsChangedSince(page, quiet), {
             message: `${name}: pixels of the outline once blurred`,
           })
-          .toBeLessThanOrEqual(quiet + MIN_OUTLINE_PIXELS / 8);
+          .toBeLessThanOrEqual(MIN_OUTLINE_PIXELS / 8);
       }
 
       await page.waitForTimeout(1500);
@@ -589,16 +719,16 @@ test.describe("hovering a handle previews, and writes nothing", () => {
       await refused.count(),
       "p0 beside the corner has a refused move",
     ).toBeGreaterThan(0);
-    const quiet = await amberPixelsOnCanvas(page);
+    const quiet = await captureTheScene(page);
     const writes = countDesignWrites(page);
 
     await refused.first().hover();
     await page.waitForTimeout(400);
-    const hovered = await amberPixelsOnCanvas(page);
+    const hovered = await pixelsChangedSince(page, quiet);
     await refused.first().click({ force: true });
     await page.waitForTimeout(1500);
 
-    expect(hovered).toBeLessThanOrEqual(quiet + MIN_OUTLINE_PIXELS / 8);
+    expect(hovered).toBeLessThanOrEqual(MIN_OUTLINE_PIXELS / 8);
     expect(writes.count()).toBe(0);
     expect(await noticeText(page)).toBe("");
     writes.stop();
@@ -809,26 +939,43 @@ async function canvasPointBeside(
 test.describe("a neighbour is still selectable while the outline is up", () => {
   test.setTimeout(LONG_TEST_MS);
 
-  test("a click on the neighbour's front inside the applied outline's moment selects it", async ({
+  /**
+   * The click that applies a move leaves the moved body's outline up for a moment. Whether it is up at the tap is told by
+   * difference, against the very scene without it: a second minting of the same document, moved by the same click and
+   * left until the outline has gone, with the camera and the selection where they were. The two scenes are the same in
+   * everything but the outline, so no colour is named and the selection, in both, cancels.
+   */
+  test("a click on the neighbour's front while the outline is up selects it", async ({
     page,
   }) => {
+    const scenesWithoutTheOutline: CapturedPatch[] = [];
     await withSeeded(page, GAP_DESIGN, async (design) => {
-      await openEditor(page, design);
-      await selectByTap(page, GAP_BODY_ID, GAP_WALL);
-      await standFreshlyAt(page, ro.configure.cameraPresets.overview);
+      await selectTheGapBody(page, design);
+      const farFromEveryHandle = await emptyCanvasPointAwayFrom(page);
+      await moveHandle(page, "higher").click();
+      await page.mouse.move(farFromEveryHandle.x, farFromEveryHandle.y);
+      await page.waitForTimeout(APPLIED_OUTLINE_GONE_MS);
+      scenesWithoutTheOutline.push(await captureTheScene(page));
+    });
+    const [withoutOutline] = scenesWithoutTheOutline;
+    if (withoutOutline === undefined) throw new Error("no reference scene");
+
+    await withSeeded(page, GAP_DESIGN, async (design) => {
+      await selectTheGapBody(page, design);
       const neighbour = recordIn(recordsOf(KITCHEN_L_DESIGN), GAP_NEIGHBOUR_ID);
       const tap = await neighbourTapPoint(page, neighbour);
-      const quiet = await amberPixelsOnCanvas(page);
 
       await moveHandle(page, "higher").click();
-      const outlined = await amberPixelsOnCanvas(page);
-      note(
-        `amber pixels in the applied window: ${String(outlined)} (quiet ${String(quiet)})`,
+      const outlined = await pixelsChangedBetween(
+        page,
+        withoutOutline,
+        await captureTheScene(page),
       );
+      note(`pixels the applied outline drew at the tap: ${String(outlined)}`);
       expect(
         outlined,
         "the applied outline is on the canvas at the moment of the tap",
-      ).toBeGreaterThan(quiet + MIN_OUTLINE_PIXELS);
+      ).toBeGreaterThan(MIN_OUTLINE_PIXELS);
       await page.mouse.click(tap.x, tap.y);
 
       await expect
@@ -837,6 +984,15 @@ test.describe("a neighbour is still selectable while the outline is up", () => {
     });
   });
 });
+
+async function selectTheGapBody(
+  page: Page,
+  design: SeededDesign,
+): Promise<void> {
+  await openEditor(page, design);
+  await selectByTap(page, GAP_BODY_ID, GAP_WALL);
+  await standFreshlyAt(page, ro.configure.cameraPresets.overview);
+}
 
 /** A point on the neighbour's front that is bare canvas (no handle over it), found through the published camera. */
 async function neighbourTapPoint(

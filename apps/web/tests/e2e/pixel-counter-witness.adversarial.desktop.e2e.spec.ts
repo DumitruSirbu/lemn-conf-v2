@@ -286,7 +286,7 @@ for (const wood of UNMARKED_WOODS) {
     );
     await openAndSettle(page, seededDesign);
 
-    // Nothing is selected: the outline's own red clears the mark's threshold by 130 and would be counted as a wash.
+    // Nothing is selected: the selection's own colour clears the mark's threshold and would be counted as a wash.
     expect((await readSelection(page)).selectionId).toBe("");
 
     const presetButtons = page.locator('[role="group"] button');
