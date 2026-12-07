@@ -123,6 +123,9 @@ describe("a hover's preview over an applied outline", () => {
 
     clearPositionPreview(HANDLE);
     expect(outlineNow()).toBeNull();
+    showPositionPreview(HOVERED_ACTION, HANDLE);
+    clearPositionPreview(HANDLE);
+    expect(outlineNow()).toBeNull();
     advance(APPLIED_OUTLINE_MS);
     expect(outlineNow()).toBeNull();
   });
@@ -141,6 +144,9 @@ describe("a hover's preview over an applied outline", () => {
       records: PREDICTED_RECORDS,
     });
     advance(1);
+    expect(outlineNow()).toBeNull();
+    showPositionPreview(HOVERED_ACTION, HANDLE);
+    clearPositionPreview(HANDLE);
     expect(outlineNow()).toBeNull();
   });
 });

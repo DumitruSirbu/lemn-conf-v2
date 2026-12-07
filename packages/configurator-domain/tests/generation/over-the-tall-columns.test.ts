@@ -35,6 +35,10 @@ import { plannedBaseAt } from "../../src/generation/run-layout.js";
 import { hasRoomForATopRow } from "../../src/generation/upper-policy.js";
 import { beforeAdr0193 } from "../support/before-adr-0193.js";
 import { createFakeProbeFactory } from "../support/fake-probe.js";
+import {
+  aboveTheBaseOnWallA,
+  hoodsAndTheirTopsOverTheHobsOnWallA,
+} from "../support/large-u-wall-a.js";
 
 vi.mock("../../src/wall-body-over-it.js", async (importOriginal) => {
   const { withTheColumnDeclarationSwitchable } = await import(
@@ -453,15 +457,8 @@ describe("a large U's back wall keeps its exception (ADR 0193 decision 5; N3 rev
     expect(buildIdsOverAPlannedBase(pantryOn("A"), large)).toEqual([]);
   });
 
-  it("generates wall A's wall and top rows of every large U as the earlier generator did", () => {
+  it("puts nothing above a large U's wall A base but a hood and its top cabinet over each hob, as the earlier generator did", () => {
     let largeRooms = 0;
-    const aboveTheBase = (design: Design) =>
-      design.placements
-        .filter(({ wall, y0Mm }) => wall === "A" && y0Mm > 0)
-        .map(({ alongMm, y0Mm, body }) =>
-          JSON.stringify([alongMm, y0Mm, body.buildId, body.widthMm]),
-        )
-        .sort();
     fc.assert(
       fc.property(uRoomArb(CEILING_WITH_A_TOP_MM), (room) => {
         if (!isLargeUWrittenOut(room)) return;
@@ -469,10 +466,34 @@ describe("a large U's back wall keeps its exception (ADR 0193 decision 5; N3 rev
         const before = generateBefore(room);
         if (now === undefined || !before.ok) return;
         largeRooms += 1;
+        const label = JSON.stringify(room);
 
-        expect(aboveTheBase(now.design), JSON.stringify(room)).toEqual(
-          aboveTheBase(before.design),
+        expect(aboveTheBaseOnWallA(now.design), label).toEqual(
+          hoodsAndTheirTopsOverTheHobsOnWallA(now.design),
         );
+        expect(aboveTheBaseOnWallA(now.design), label).toEqual(
+          aboveTheBaseOnWallA(before.design),
+        );
+      }),
+      { seed: SEED, numRuns: RUNS },
+    );
+    expect(largeRooms).toBeGreaterThanOrEqual(30);
+  });
+
+  // No generated U puts a column on wall A, so the owing rule's back-wall exception has no generated column to act
+  // on. It is exercised on a column built by hand, in every large U the generator is sampled over.
+  it("owes nothing over a pantry built by hand on wall A of every large U sampled, and a cabinet over one on wall B", () => {
+    let largeRooms = 0;
+    fc.assert(
+      fc.property(uRoomArb(CEILING_WITH_A_TOP_MM), (room) => {
+        const label = JSON.stringify(room);
+        const context = { room, catalog: buildKitchenLBodyCatalog(600) };
+        const isOwedOverAPantryOn = (wall: "A" | "B") =>
+          isAWallBodyOwedOverBody({ wall, buildId: "tall-pantry" }, context);
+
+        expect(isOwedOverAPantryOn("B"), label).toBe(true);
+        expect(isOwedOverAPantryOn("A"), label).toBe(!isLargeUWrittenOut(room));
+        if (isLargeUWrittenOut(room)) largeRooms += 1;
       }),
       { seed: SEED, numRuns: RUNS },
     );

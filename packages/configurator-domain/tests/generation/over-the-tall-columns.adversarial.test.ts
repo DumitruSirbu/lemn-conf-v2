@@ -21,6 +21,7 @@ import {
   type GenerateKitchenResult,
   type GenerationStep,
 } from "../../src/index.js";
+import { isAWallBodyOwedOverBody } from "../../src/generation/over-body-policy.js";
 import { APPROVED_ROOM_POLICY } from "../../src/room/approved-room-policy.js";
 import {
   deriveColumns,
@@ -30,6 +31,10 @@ import {
 import { ROOM_SHAPES_AT_DEPTH } from "../support/approved-room-arbitraries.js";
 import { beforeAdr0193 } from "../support/before-adr-0193.js";
 import { createFakeProbeFactory } from "../support/fake-probe.js";
+import {
+  aboveTheBaseOnWallA,
+  hoodsAndTheirTopsOverTheHobsOnWallA,
+} from "../support/large-u-wall-a.js";
 import { overlappingFramePairs } from "../support/frame-overlap-pairs.js";
 import { uWallBoundsOf } from "../support/room-input.js";
 import {
@@ -534,14 +539,6 @@ describe("a U's back wall keeps its exception at the millimetre it switches, in 
         cabinetDepthMm,
       }));
 
-  const aboveTheBaseOnWallA = (design: Design) =>
-    design.placements
-      .filter(({ wall, y0Mm }) => wall === "A" && y0Mm > 0)
-      .map(({ alongMm, y0Mm, body }) =>
-        JSON.stringify([alongMm, y0Mm, body.buildId, body.widthMm]),
-      )
-      .sort();
-
   it.each([10_000, 10_001, 12_000])(
     "leaves wall A's wall and top rows as they were at %i mm, and tops every column on B and C",
     (totalMm) => {
@@ -555,8 +552,21 @@ describe("a U's back wall keeps its exception at the millimetre it switches, in 
           if (now === undefined || before === undefined) return;
 
           expect(aboveTheBaseOnWallA(now.design), label).toEqual(
+            hoodsAndTheirTopsOverTheHobsOnWallA(now.design),
+          );
+          expect(aboveTheBaseOnWallA(now.design), label).toEqual(
             aboveTheBaseOnWallA(before.design),
           );
+          expect(
+            isAWallBodyOwedOverBody(
+              { wall: "A", buildId: "tall-pantry" },
+              {
+                room: at.room,
+                catalog: buildKitchenLBodyCatalog(at.cabinetDepthMm),
+              },
+            ),
+            `${label}: a pantry built by hand on wall A`,
+          ).toBe(false);
           for (const column of now.design.placements.filter(isColumn)) {
             const over = placementsStandingOver(now.design, column);
             if (column.wall === "A") {
@@ -573,9 +583,9 @@ describe("a U's back wall keeps its exception at the millimetre it switches, in 
     },
   );
 
-  // No generated U, small or large, places a tall body on wall A, so neither wall-A branch has a generated population:
-  // the guard is held by the hand-built witness in `over-the-tall-columns.test.ts` alone, and these properties hold on
-  // walls B and C.
+  // No generated U, small or large, places a tall body on wall A, so the `column.wall === "A"` arm above never runs.
+  // Wall A is held by the written-out rows and the hand-built pantry in the first property, and by the witnesses in
+  // `over-the-tall-columns.test.ts`; these properties hold on walls B and C.
   it("tops every column of a U one millimetre under the threshold, and moves nothing else on it", () => {
     let rooms = 0;
     fc.assert(

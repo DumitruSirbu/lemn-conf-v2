@@ -314,8 +314,24 @@ test("opening a section hides a label the larger sheet now meets, and a fresh se
         `phone-sheet-open-${preset}-${id}`.replaceAll(" ", "-"),
       );
       if (!opened.isShown) sawItShownThenHidden = true;
-      expect(footOf).toBeDefined();
-      void record;
+
+      await selectBodyAt(page, KITCHEN_L_DESIGN, id, preset);
+      const description = `${id} at ${preset}, selected afresh after the sheet was opened`;
+      expect(
+        await page.locator(SHEET_SELECTOR).getAttribute("data-sheet"),
+        `${description}: the sheet is collapsed again`,
+      ).toBe("collapsed");
+      const afresh = await expectLabelForBody(
+        page,
+        KITCHEN_L_DESIGN,
+        record,
+        description,
+      );
+      expect(
+        afresh.reading.isShown,
+        `${description}: the collapsed sheet's verdict is back, the label is shown as it was before the section opened`,
+      ).toBe(true);
+      expect(afresh.reading.clearAttribute, description).toBe("true");
     }
   console.info(`[measured] ${trail.join(" | ")}`);
   expect(

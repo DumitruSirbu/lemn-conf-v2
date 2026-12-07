@@ -419,13 +419,19 @@ describe("the legs, over every size a frame can have", () => {
   });
 
   it("reads the shorter side, whichever of w and h that is", () => {
-    for (const [w, h] of [
-      [0.2, 0.8],
-      [0.8, 0.2],
-      [0.45, 0.5],
-      [0.5, 0.45],
-    ] as const)
+    // Written out by hand from the rule, 0.11 of the shorter side within [0.03, 0.08]: each pair's longer side would
+    // give another leg, so a leg read from the longer side is not the number named here.
+    for (const [w, h, expectedLeg] of [
+      [0.2, 0.8, 0.03],
+      [0.8, 0.2, 0.03],
+      [0.45, 0.5, 0.0495],
+      [0.5, 0.45, 0.0495],
+      [0.6, 3, 0.066],
+      [3, 0.6, 0.066],
+    ] as const) {
+      expect(cornerMarkLegM({ w, h })).toBeCloseTo(expectedLeg, 12);
       expect(cornerMarkLegM({ w, h })).toBe(cornerMarkLegM({ w: h, h: w }));
+    }
   });
 });
 
