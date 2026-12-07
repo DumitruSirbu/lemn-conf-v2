@@ -864,8 +864,8 @@ L-left's mirror), at depth 600:
     **hidden whole** wherever the pill or its drawn line meets chrome marked `data-over-scene`
     ([ADR 0194](../decisions/0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md)
     decision 4). On the phone the sheet covers base cabinets, so only upper-row labels show and a selected void's never
-    does; at the wall presets on desktop some base labels are hidden by the room card. **Pending.** To be asked with a
-    picture (`docs/WORKFLOW.md`). The default in force is *hide*.
+    does; at the wall presets on desktop some base labels are hidden by the room card. To be asked with a
+    picture (`docs/WORKFLOW.md`). **Ruled by the owner 2026-12-07: keep hiding it** (ADR 0194).
 
 ### Decided by the architect, not asked (the owner may overturn)
 
@@ -951,7 +951,6 @@ the code *does now*, the scribe read the file named.
 
 | Item | Owner or trigger |
 | --- | --- |
-| §12 item 13: hide the pill, or move it up, where chrome covers it | The owner (pending); to be asked with a picture |
 | §12 item 8: rewriting stored preset rows | The owner; default *no rewrite*; not planned |
 | §11 *"W1's after-run goes here"*: no after-run figures are in this plan | The coordinator, who ran it; the scribe was handed none and records none |
 | Backlog 332 (`room-card.desktop` timing flake, found in M16's full e2e run) | Unassigned; M16 changes no layout |

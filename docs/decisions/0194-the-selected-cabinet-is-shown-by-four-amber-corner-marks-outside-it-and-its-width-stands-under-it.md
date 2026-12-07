@@ -97,11 +97,11 @@ is probably what looked changed.
   (R21 in the plan).
 - Marks drawn without a depth test can read as a covering neighbour's corner (R20).
 
-## Open owner question
+## Owner ruling: hide, do not move (2026-12-07)
 
-**When the room card (or on the phone, the sheet) would cover the pill, should it be hidden (as built) or moved up?**
-Pending. [coord] The answer would change the hide-whole rule above and the three consequences before it. Asked with a
-picture, per the owner's rule of 2026-12-06 (`docs/WORKFLOW.md`).
+**When the room card (or on the phone, the sheet) would cover the pill, it is hidden whole, as built.** Asked
+2026-12-07; the owner answered *"Keep hiding it"*. The hide-whole rule (decision 4) and the three consequences above
+stand as accepted behaviour, not as open gaps.
 
 ## Alternatives considered
 
@@ -110,7 +110,7 @@ picture, per the owner's rule of 2026-12-06 (`docs/WORKFLOW.md`).
 - **The dark-front colour rule** (decision 3).
 - **Hide the label's line and keep the pill where chrome meets it, or clip it.** Rejected for a pill: a half pill reads as
   another number. The line alone may run past the canvas edge, where it is clipped.
-- **Move the pill up instead of hiding it where chrome covers it.** Not built; it is the open question.
+- **Move the pill up instead of hiding it where chrome covers it.** Rejected by the owner, 2026-12-07: keep hiding it.
 - **The handles' layer for the label.** Rejected: it is hidden below 900 px and the label stands on both shells.
 
 ## Sweep
