@@ -16,6 +16,10 @@ import type {
   SetWidthInput,
 } from "./width-resize-model.js";
 
+/** What an extent is read from: the two stored integers of a member, so a move can measure a column
+ *  whose members it does not resolve through the catalogue. */
+export type ExtentSource = Pick<ColumnMember, "alongMm" | "widthMm">;
+
 /** The span the column's members occupy along their wall: the union of their extents, leftmost left edge
  *  to rightmost right edge. Members need not be flush: a resize squares the column up to the target
  *  width (ADR 0035 decision 6).
@@ -26,7 +30,7 @@ import type {
  *  the union: a hood may overhang its run and neither funds nor consumes its space. Total by
  *  construction: `members` is non-empty because the selected body is one of them. */
 export function resolveColumnExtent(
-  members: readonly [ColumnMember, ...ColumnMember[]],
+  members: readonly [ExtentSource, ...ExtentSource[]],
 ): ExtentMm {
   const leftMm = Math.min(
     ...members.map((member) => member.alongMm - member.widthMm / 2),

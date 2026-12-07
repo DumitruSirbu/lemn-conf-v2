@@ -1,15 +1,8 @@
-// The refill of the columns past a wall's last occupied one (ADR 0109 Amendment E1, Q-3): every free end of an
-// adapted preset is filled by generation's own rule at every level its column carries, a bare end the owner saved
-// included. The rule is the leftover rule and ADR 0167 together: whole 600 mm storage cabinets from the last column
-// outward, then, if what remains is as wide as the narrowest cabinet of the column (200 mm, read from the
-// catalogue), one base cabinet built to exactly that. A remainder narrower than that stays bare, recorded as empty
-// space the customer can insert into. Uppers and tops follow by the generator's own policy (`isAnUpperOwedOver`,
-// `hasRoomForATopRow`), the top row only on a wall whose own columns carry one. The columns before it are the
-// owner's and stay as saved: an upper, top or hood removed there is not refilled.
-//
-// Nothing the preset holds moves to make room (the generator's end-group move, ADR 0167 D5, would rearrange the
-// owner's work): the fill stands beyond the last column. Each tile is recorded at its planned width by the shell's
-// own tiling and held apart by composition's planned boundaries (D6), so a `'fit'` body is built to its tile.
+// The refill of the columns past a wall's last occupied one (ADR 0109 Amendment E1): every free end of an adapted
+// preset is tiled by generation's own rule (600 mm storage tiles, then the remainder) and filled at every level its
+// column carries. A remainder under the floor goes into the last storage tile, planned at `600 + r` in exact even
+// millimetres, where that tile can take it, and stays bare otherwise (ADR 0167 Amendment C). The owner's own columns
+// are never moved or widened.
 
 import { DOOR_BASE_BUILD_ID } from "../generation/body-choice.js";
 import {
@@ -50,6 +43,7 @@ import {
   loadPresetWorld,
   type PresetWorld,
 } from "./preset-world.js";
+import { canTheRefillTileTake } from "./refill-tile-absorb.js";
 import { shellOf, type ShellTiling } from "./target-shell.js";
 
 const MILLIMETRES_PER_METRE = 1000;
@@ -71,7 +65,7 @@ type RefillStep =
   | { readonly ok: false; readonly reason: PresetNotOfferedReason };
 
 /** The narrowest width the filled column's bodies all share, from the catalogue (ADR 0167 D2). */
-export function fillFloorMmOf(catalog: BodyCatalog): number {
+function fillFloorMmOf(catalog: BodyCatalog): number {
   return Math.max(
     ...[DOOR_BASE_BUILD_ID, WALL_CABINET_BUILD_ID].map((buildId) => {
       const floorMm = catalog.get(buildId)?.minWidthMm;
@@ -83,13 +77,23 @@ export function fillFloorMmOf(catalog: BodyCatalog): number {
   );
 }
 
+/** What the free end's tiling reads: the room, its catalogue (the floor and the widths its bodies accept) and the
+ *  walls whose own columns carry a top row, which the rows a tile carries are told by. */
+export interface FreeEndTiling {
+  readonly room: DesignRoom;
+  readonly catalog: BodyCatalog;
+  readonly topRowWalls: ReadonlySet<DesignWall>;
+}
+
 /** The free end cut into its columns: whole storage modules, then the remainder. A remainder is kept to an even
- *  width, since a document holds whole-millimetre centres (the shell's own rule for an odd span). */
+ *  width, since a document holds whole-millimetre centres (the shell's own rule for an odd span). One under the
+ *  floor goes into the last storage tile where that tile can take it, and is a bare tile otherwise. */
 export function tilesOfFreeEnd(
   freeEnd: FreeEnd,
-  floorMm: number,
+  tiling: FreeEndTiling,
 ): readonly FillTile[] {
   const { wall } = freeEnd;
+  const floorMm = fillFloorMmOf(tiling.catalog);
   const { storageCount, remainderMm } = planLeftover(
     freeEnd.endMm - freeEnd.startMm,
   );
@@ -101,6 +105,12 @@ export function tilesOfFreeEnd(
   }));
   const evenRemainderMm = remainderMm - (remainderMm % 2);
   if (evenRemainderMm === 0) return storage;
+  if (
+    evenRemainderMm < floorMm &&
+    canTheLastTileTake(storage, evenRemainderMm, tiling)
+  ) {
+    return withTheLastTileWidened(storage, evenRemainderMm);
+  }
   return [
     ...storage,
     {
@@ -110,6 +120,43 @@ export function tilesOfFreeEnd(
       isFilled: evenRemainderMm >= floorMm,
     },
   ];
+}
+
+/** Whether the last storage tile, the only body past the owner's columns that this refill plans, can be built
+ *  `remainderMm` wider with the bodies its column will carry. A free end narrower than one storage module has no
+ *  tile: only the owner's column could take its remainder, which is never asked. */
+function canTheLastTileTake(
+  storage: readonly FillTile[],
+  remainderMm: number,
+  tiling: FreeEndTiling,
+): boolean {
+  const lastTile = storage.at(-1);
+  if (lastTile === undefined) return false;
+  return canTheRefillTileTake(plannedBaseOf(lastTile), remainderMm, {
+    catalog: tiling.catalog,
+    carriedAbove: () => buildIdsCarriedOver(lastTile, tiling),
+  });
+}
+
+function withTheLastTileWidened(
+  storage: readonly FillTile[],
+  remainderMm: number,
+): readonly FillTile[] {
+  return storage.map((tile, index) =>
+    index === storage.length - 1
+      ? { ...tile, widthMm: tile.widthMm + remainderMm }
+      : tile,
+  );
+}
+
+/** The bodies above `tile`'s base that this refill inserts, by the same levels it fills at. */
+function buildIdsCarriedOver(
+  tile: FillTile,
+  tiling: FreeEndTiling,
+): readonly string[] {
+  return levelsAboveTheBase(tiling)
+    .filter(({ isOwedOver }) => isOwedOver(tile))
+    .map(({ buildId }) => buildId);
 }
 
 /** The design with each free end's trailing empty space replaced by its planned tiles: the old trailing columns
@@ -226,7 +273,7 @@ export function afterTheTilesAreFilled(
     plannedBoundaries: boundariesOf(input.tiles),
   });
   const added: PresetAddition[] = [];
-  for (const level of levelsOf(design.room, input)) {
+  for (const level of levelsOf({ ...input, room: design.room })) {
     for (const tile of filled.filter(level.isOwedOver)) {
       const step = afterInsertingOver(world, tile, {
         buildId: level.buildId,
@@ -248,24 +295,24 @@ interface FillLevel {
   readonly isOwedOver: (tile: FillTile) => boolean;
 }
 
-/** The rows a filled column carries: its base always, its wall row where the generator owes an upper over such a
- *  base, and its top row over that upper where the room is tall enough and the preset's own columns on that wall
- *  carry a top row (the owner's ruling: a fill continues a preset's top row, it does not start one). */
-function levelsOf(
-  room: DesignRoom,
-  input: {
-    readonly catalog: BodyCatalog;
-    readonly topRowWalls: ReadonlySet<DesignWall>;
-  },
-): readonly FillLevel[] {
-  const { catalog } = input;
+const BASE_LEVEL: FillLevel = {
+  buildId: DOOR_BASE_BUILD_ID,
+  floorMm: 0,
+  isOwedOver: () => true,
+};
+
+/** The rows a filled column carries: its base always, then the rows above it. */
+function levelsOf(tiling: FreeEndTiling): readonly FillLevel[] {
+  return [BASE_LEVEL, ...levelsAboveTheBase(tiling)];
+}
+
+/** The wall row where the generator owes an upper over a tile's base, and the top row over that upper where the room
+ *  is tall enough and the preset's own columns on that wall carry a top row (the owner's ruling: a fill continues a
+ *  preset's top row, it does not start one). */
+function levelsAboveTheBase(tiling: FreeEndTiling): readonly FillLevel[] {
+  const { room, catalog, topRowWalls } = tiling;
   const isAnUpperOwed = (tile: FillTile): boolean =>
     isAnUpperOwedOver(plannedBaseOf(tile), { room, catalog });
-  const base: FillLevel = {
-    buildId: DOOR_BASE_BUILD_ID,
-    floorMm: 0,
-    isOwedOver: () => true,
-  };
   const wallRow: FillLevel = {
     buildId: WALL_CABINET_BUILD_ID,
     floorMm: WALL_ROW_Y0_MM,
@@ -274,10 +321,9 @@ function levelsOf(
   const topRow: FillLevel = {
     ...wallRow,
     floorMm: TOP_ROW_Y0_MM,
-    isOwedOver: (tile) =>
-      input.topRowWalls.has(tile.wall) && isAnUpperOwed(tile),
+    isOwedOver: (tile) => topRowWalls.has(tile.wall) && isAnUpperOwed(tile),
   };
-  return hasRoomForATopRow(room) ? [base, wallRow, topRow] : [base, wallRow];
+  return hasRoomForATopRow(room) ? [wallRow, topRow] : [wallRow];
 }
 
 /** The walls on which the design stands a top-row body of its own: a corner piece is the room's, not the owner's. */

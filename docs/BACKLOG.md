@@ -351,7 +351,17 @@ status corrections, in one of these two files:
 | 318 | 390 px camera presets do not frame the fridge column in generated L and linear rooms | open.md — recorded 2026-11-15 (M12 visual run); observation |
 | 319 | `UnknownBodyError` on a current copy with an unknown build id | open.md — recorded 2026-11-15 (M12); pre-existing |
 | 320 | Two sessions share one test database: a parallel branch's migration (M13 0031) and concurrent schema rebuilds break the other branch's gate | open.md — recorded 2026-11-15 (M12 `ci:local`); owner: owner |
-| 321 | A selected cabinet moves left / right and extends into the gap beside it (frames B2, M3) | open.md — recorded 2026-12-04, owner: next; plan through the workflow first |
+| 321 | A selected cabinet moves left / right and extends into the gap beside it (frames B2, M3) | resolved.md — recorded 2026-12-04; closed 2026-12-05 (M15, ADR 0191) |
+| 322 | The stepper's +50 on the narrow member of a mixed-width column can widen it into a neighbour (no reachable state found) | open.md — recorded 2026-12-04 (M15 W1b QA F1); pre-existing; pinned `it.fails` |
+| 323 | A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps (chips and *Extinde*) | open.md — recorded 2026-12-05 (M15 W3a QA); pre-existing; pinned `it.fails` |
+| 324 | `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels (1972–1978 against a 3000 floor); fails identically at the M15 base | open.md — recorded 2026-12-05 (M15 W6); pre-existing, cause unknown |
+| 325 | The phone footer wraps to two rows at 390 px (371 px against 354 px), so the collapsed sheet is about 378–436 px against frame M1's about 211 px | open.md — recorded 2026-12-05 (M15 W5 visual check) |
+| 326 | The open phone sheet is 78 dvh against frame M3's about 62 % | open.md — recorded 2026-12-05 (M15 W5 visual check); design call |
+| 327 | On short screens (320×568, phones held sideways) the selected cabinet is hidden behind the collapsed sheet | open.md — recorded 2026-12-05 (M15 W5 visual check); extends 16 and 318 |
+| 328 | M15 early-audit test follow-ups: a possible duplicate (`qa-m15-w1-sessions`), two move fixtures in three places, the `move-column.ts:354` guard caught only from an unreachable state | open.md — recorded 2026-12-05 (M15 W6); deferred |
+| 329 | Leaked test-database rows from M15's QA and visual runs (about 5, about 15, and 2 named ids) | open.md — recorded 2026-12-05 (M15 W6); owner may clean; compare 316 |
+| 330 | A store-level `pickCount`, so the sheet hook need not infer a pick from the design reference | open.md — recorded 2026-12-05 (M15 W5 review); optional |
+| 331 | An unseeded translations property test (`qa-m14-c1-admission-and-merge`) fails intermittently in full runs, with two recorded seeds | open.md — recorded 2026-12-05 (M15); not triaged |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

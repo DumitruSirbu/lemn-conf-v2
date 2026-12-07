@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { readSelection } from "./support/panel";
+import { openSheetSection, readSelection } from "./support/panel";
 import { SINK_CABINET_TAP, tapCanvas } from "./support/canvas-taps";
 import { deleteMintedDesigns } from "./support/minted-designs";
 import {
@@ -102,6 +102,7 @@ test("a share link renders a read-only panel (M7 wave 7E3c S6)", async ({
     "true",
   );
   await expect(page.getByTestId("panel-remove")).toBeEnabled();
+  await openSheetSection(page, "finish");
   await expect(page.getByTestId("finish-pal.antracit")).toBeEnabled();
 
   // The **same** browser, still holding both credential cookies — deliberately not cleared. A
@@ -123,8 +124,15 @@ test("a share link renders a read-only panel (M7 wave 7E3c S6)", async ({
 
   // §13.1: everything that would write is greyed and unclickable — never offered and then refused.
   await expect(page.getByTestId("panel-remove")).toBeDisabled();
+  // The section buttons are navigation, so a read-only browser opens each section to see its disabled controls.
+  await openSheetSection(page, "replace");
   const rows = await disabledFlagsOf(page, '[data-testid^="offer-"]');
+  await expect(page.getByTestId("section-replace")).toContainText(
+    "Doar vizualizare",
+  );
+  await openSheetSection(page, "finish");
   const finishes = await disabledFlagsOf(page, '[data-testid^="finish-"]');
+  await openSheetSection(page, "handle");
   const handles = await disabledFlagsOf(page, '[data-testid^="handle-"]');
   expect(rows.length).toBeGreaterThan(0);
   expect(finishes.length).toBeGreaterThan(0);
@@ -135,9 +143,6 @@ test("a share link renders a read-only panel (M7 wave 7E3c S6)", async ({
 
   // The reason travels with the greyed control (§13.1), on the rows and on the delete.
   await expect(page.getByTestId("panel-remove-reason")).toBeVisible();
-  await expect(page.getByTestId("section-replace")).toContainText(
-    "Doar vizualizare",
-  );
 
   // Nothing was attempted to discover any of that: the panel disabled from the selection's own
   // numbers and the load's answer, so no write ever left the browser.

@@ -68,6 +68,12 @@ vi.mock("../../src/generation/free-end-fill.js", async (importOriginal) => {
   );
   return withTheFreeEndFillSwitchable(await importOriginal());
 });
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
+});
 vi.mock(
   "../../src/generation/fridge-end-leftover.js",
   async (importOriginal) => {

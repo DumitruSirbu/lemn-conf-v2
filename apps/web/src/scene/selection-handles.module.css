@@ -1,0 +1,105 @@
+/* The *Poziție* handles over the canvas (frame B2). A layer over the scene's whole box that takes no pointer events
+ * itself, so a drag that starts beside a handle reaches the canvas and still orbits; only the buttons take them.
+ *
+ * Desktop shell only, and decided here as every shell fork is (§10.1): below 900 px the panel's row is the control and
+ * the scene is too small to carry buttons that cover half a cabinet. The targets are fixed: nothing here scales with
+ * the camera's distance, and `selection-handles.tsx` places *+N* by the sizes declared here (44 px circles, a 62 × 72
+ * pill). */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@media (max-width: 899.98px) {
+  .layer {
+    display: none;
+  }
+}
+
+/* ‹ and ›: frame B2's 44 px circle, amber ring, 22 px bold glyph. */
+.handle {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 2px solid #d97706;
+  border-radius: 22px;
+  background: #faf8f4;
+  color: #5a3e25;
+  box-shadow: 0 6px 16px rgb(28 24 20 / 18%);
+  font:
+    700 22px/1 Helvetica,
+    Arial,
+    sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+}
+
+.handle:hover,
+.handle:focus-visible {
+  background: #fbf2e3;
+}
+
+.handle:focus-visible {
+  outline: 2px solid #5a3e25;
+  outline-offset: 2px;
+}
+
+/* *+N*: frame B2's amber pill, a ↔ mark over the label, filled on hover and focus. */
+.extend {
+  flex-direction: column;
+  gap: 6px;
+  min-width: 62px;
+  min-height: 72px;
+  padding: 8px 2px;
+  border-radius: 12px;
+  background: #fbf2e3;
+  color: #7a4a12;
+  box-shadow: 0 6px 16px rgb(28 24 20 / 16%);
+  font:
+    700 12px/1.1 Helvetica,
+    Arial,
+    sans-serif;
+  white-space: nowrap;
+}
+
+.extend:hover,
+.extend:focus-visible {
+  background: #d97706;
+  color: #fff;
+}
+
+.extendMark {
+  flex: none;
+}
+
+/* A refused move stays focusable (`aria-disabled`, not `disabled`) so its reason can be read. */
+.handle[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.widthTag {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #5a3e25;
+  color: #faf8f4;
+  font:
+    700 12px/1.2 Helvetica,
+    Arial,
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}

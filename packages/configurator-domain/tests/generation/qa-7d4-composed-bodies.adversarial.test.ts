@@ -148,6 +148,18 @@ function composedModules(kitchen: GeneratedKitchen): readonly ComposedModule[] {
   });
 }
 
+/** What the run-end absorb added to the planned body `plannedId` (ADR 0167 Amendment C), read from the log's record
+ *  of it: 0 where the body took nothing. */
+function takenAtTheRunEndMm(
+  kitchen: GeneratedKitchen,
+  plannedId: string,
+): number {
+  const taken = (kitchen.log.runEndAbsorbs ?? []).find(
+    (absorb) => absorb.status === "absorbed" && absorb.absorbedBy === plannedId,
+  );
+  return taken?.remainderMm ?? 0;
+}
+
 function alongTheWall(
   modules: readonly ComposedModule[],
   wall: DesignWall,
@@ -464,11 +476,13 @@ describe("criterion 9 — every generated module is built on the grid", () => {
           );
           if (!isComposedSlot(module)) continue;
           composedSlots += 1;
-          // One module, plus what the cabinet beside an end fridge absorbs (`fridge-end-leftover.ts`).
+          // One module, plus what the cabinet beside an end fridge absorbs (`fridge-end-leftover.ts`), plus what a
+          // remainder under the fill floor adds to the body that takes it (ADR 0167 Amendment C).
           const slot = plan.bases.find((base) => base.id === module.plannedId);
           if (!slot) throw new Error(`${module.plannedId} is not in the plan`);
           expect(module.builtWidthMm, module.plannedId).toBe(
-            ruledSlotWidthMm(plan, slot, runs[slot.wall].endMm),
+            ruledSlotWidthMm(plan, slot, runs[slot.wall].endMm) +
+              takenAtTheRunEndMm(kitchen, slot.id),
           );
         }
       }),
@@ -507,7 +521,10 @@ describe("criterion 9 — every generated module is built on the grid", () => {
           expect(panDrawer.role, key).toBe("preparation");
           expect(read[hobAt - 2]?.plannedId, key).toBe(DISHWASHER_PLANNED_ID);
         }
-        expect(panDrawers[0]?.builtWidthMm, key).toBe(STORAGE_MODULE_WIDTH_MM);
+        expect(panDrawers[0]?.builtWidthMm, key).toBe(
+          STORAGE_MODULE_WIDTH_MM +
+            takenAtTheRunEndMm(kitchen, panDrawer?.plannedId ?? ""),
+        );
       }),
       { numRuns: SWEEP_RUNS, seed: SWEEP_SEED },
     );

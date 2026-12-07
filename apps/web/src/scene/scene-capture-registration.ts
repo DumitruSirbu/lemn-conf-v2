@@ -11,6 +11,7 @@ import {
   CAMERA_FIELD_OF_VIEW_DEGREES,
   cutawayWallsFor,
   overviewFittedToFrame,
+  PREVIEW_OUTLINE_NAME,
   STAGE_BACKGROUND,
   type Vector3Tuple,
 } from "@lemnaria/three-adapter";
@@ -29,7 +30,11 @@ import {
  *  (`kitchen-stage.tsx`, `selection-outline.ts`, `overflow-mark.ts`). */
 const SOLIDS_ROOT_NAME = "solids";
 const VOIDS_ROOT_NAME = "voids";
-const OVERLAY_NAMES: readonly string[] = ["selection_outline", "overflow_mark"];
+const OVERLAY_NAMES: readonly string[] = [
+  "selection_outline",
+  "overflow_mark",
+  PREVIEW_OUTLINE_NAME,
+];
 
 interface SnapshotRig {
   readonly gl: THREE.WebGLRenderer;

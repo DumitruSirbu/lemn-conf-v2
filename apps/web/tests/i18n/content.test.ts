@@ -127,6 +127,11 @@ const FUNCTION_FAMILIES = [
   "panel.offerSize",
   "panel.savePausedNotice",
   "panel.widthValue",
+  "panel.position.blockedName",
+  "panel.position.extendAmount",
+  "panel.position.extendOfGap",
+  "panel.position.extendName",
+  "panel.position.confirmExtended",
   "price.amountWithCurrency",
   "priceBreakdown.placementLabel",
   "priceBreakdown.groupHeading",
@@ -167,12 +172,12 @@ describe("the localized content resolver", () => {
   });
 
   it.each(CATALOGUES)(
-    "maps all 267 resolved strings through the %s catalogue",
+    "maps all 276 resolved strings through the %s catalogue",
     (locale, messages) => {
       const { content, translate } = contentAndOracleFor(locale, messages);
       const leaves = stringLeaves(content);
 
-      expect(leaves).toHaveLength(267);
+      expect(leaves).toHaveLength(276);
       for (const { path, value } of leaves) {
         // The step is stated twice — as a sentence and as the top bar's pill — from one pair of
         // numbers, so neither spelling can drift from the other.
@@ -187,7 +192,7 @@ describe("the localized content resolver", () => {
   );
 
   it.each(CATALOGUES)(
-    "backs exactly 46 public functions with %s ICU messages",
+    "backs exactly 51 public functions with %s ICU messages",
     (locale, messages) => {
       const { content, translate } = contentAndOracleFor(locale, messages);
 
@@ -380,12 +385,12 @@ describe("the localized content resolver", () => {
   );
 
   it.each(CATALOGUES)(
-    "resolves all 36 rejection codes and 42 branch fixtures in %s",
+    "resolves all 42 rejection codes and 48 branch fixtures in %s",
     (locale, messages) => {
       const { content } = contentAndOracleFor(locale, messages);
       const codes = new Set<string>();
 
-      expect(REJECTION_FIXTURES).toHaveLength(42);
+      expect(REJECTION_FIXTURES).toHaveLength(48);
       for (const fixture of REJECTION_FIXTURES) {
         codes.add(fixture.code);
         const rendered = content.rejection(fixture.detail);
@@ -394,7 +399,7 @@ describe("the localized content resolver", () => {
         expect(rendered, fixture.id).not.toContain("NaN");
         expect(rendered, fixture.id).not.toContain(fixture.sourceKey);
       }
-      expect(codes.size).toBe(36);
+      expect(codes.size).toBe(42);
     },
   );
 

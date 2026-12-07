@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { ro } from "../support/romanian-content.e2e";
 import { SINK_CABINET_TAP, tapCanvas } from "./support/canvas-taps";
+import { openSheetSection } from "./support/panel";
 import { openSeededDesign, test } from "./support/seeded-design";
 
 /**
@@ -34,6 +35,8 @@ test.beforeEach(async ({ page, seededDesign }) => {
   await page.waitForTimeout(SCENE_SETTLE_MS);
   await tapCanvas(page, SINK_CABINET_TAP);
   await expect(page.getByTestId("editor-panel")).toHaveCount(1);
+  // The 78 dvh sheet with a scrolling body is the open one; the collapsed sheet is as tall as its content.
+  await openSheetSection(page, "replace");
   await page.waitForTimeout(SETTLE_MS);
 });
 
@@ -59,8 +62,7 @@ async function measure(page: Page): Promise<SheetMetrics> {
   return page.evaluate(() => {
     const sheet = document.querySelector('[data-testid="editor-panel"]');
     const footer = sheet?.querySelector("footer");
-    const body = sheet?.querySelector('[data-testid="replace-rows"]')
-      ?.parentElement?.parentElement;
+    const body = sheet?.querySelector('[data-testid="panel-body"]');
     const done = document.querySelector('[data-testid="panel-done"]');
     if (!sheet || !footer || !body || !done)
       throw new Error("the sheet is not laid out as this spec expects");

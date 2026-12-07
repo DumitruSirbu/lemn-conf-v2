@@ -49,7 +49,10 @@ import {
   type Column,
   type VoidRecord,
 } from "../../src/void-engine.js";
-import { beforeAdr0167 } from "../support/before-adr-0167-free-end-fill.js";
+import {
+  beforeAdr0167,
+  withoutTheFreeEndFill,
+} from "../support/before-adr-0167-free-end-fill.js";
 import { beforeC5 } from "../support/before-c5-fridge-end-leftover.js";
 import { createFakeProbeFactory } from "../support/fake-probe.js";
 import { yieldToTheEventLoop } from "../support/yield-to-the-event-loop.js";
@@ -61,6 +64,12 @@ vi.mock("../../src/generation/free-end-fill.js", async (importOriginal) => {
     "../support/before-adr-0167-free-end-fill.js"
   );
   return withTheFreeEndFillSwitchable(await importOriginal());
+});
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
 });
 vi.mock(
   "../../src/generation/fridge-end-leftover.js",
@@ -226,6 +235,17 @@ function composed(room: DesignRoom): Design {
  *  its leftover from and the kitchen it audits both run with the fill pass switched off. */
 function composedBeforeTheFill(room: DesignRoom): Design {
   const result = beforeAdr0167(() =>
+    generateKitchen({ room, occurredAt: OCCURRED_AT, probeAt }),
+  );
+  if (!result.ok) {
+    throw new Error(`${labelOf(room)} refused: ${result.reason.code}`);
+  }
+  return result.design;
+}
+
+/** The kitchen the shipped generator makes with the fill pass alone switched off, the run-end absorb still on. */
+function composedWithoutTheFill(room: DesignRoom): Design {
+  const result = withoutTheFreeEndFill(() =>
     generateKitchen({ room, occurredAt: OCCURRED_AT, probeAt }),
   );
   if (!result.ok) {
@@ -403,9 +423,14 @@ function auditRoom(room: DesignRoom, census: DesignCensus): void {
   const fail = (message: string) => census.defects.push(`${where}: ${message}`);
 
   if (!hasAFillableFloorEnd(live)) {
-    // ADR 0167 D2 and D4: with every bare end under the floor, the shipped generator, fill pass on, adds nothing.
+    // ADR 0167 D2 and D4: with every bare end under the floor, the shipped generator, fill pass on, adds nothing
+    // to what the run-end absorb (Amendment C, which takes those ends) makes: the audit compares with the
+    // generator with the fill alone switched off.
     census.withoutAFillableEnd += 1;
-    if (JSON.stringify(composed(room)) !== JSON.stringify(live)) {
+    if (
+      JSON.stringify(composed(room)) !==
+      JSON.stringify(composedWithoutTheFill(room))
+    ) {
       fail("the fill changed a kitchen whose every bare end is under 200 mm");
     }
   }

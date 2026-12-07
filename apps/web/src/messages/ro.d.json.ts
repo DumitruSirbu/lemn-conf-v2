@@ -239,6 +239,7 @@ declare const messages: {
     "close": "Închide panoul",
     "done": "Gata",
     "remove": "Elimină dulapul",
+    "sectionNavLabel": "Secțiuni",
     "headerMeta": "Perete {wall} · {bandLabel} · {widthMm, number, ::group-off} × {heightMm, number, ::group-off} mm",
     "replaceTitleOccupied": "Înlocuiește",
     "replaceTitleEmpty": "Adaugă aici un dulap",
@@ -302,6 +303,21 @@ declare const messages: {
     "widthStepNote": "Lățimea se schimbă din 50 în 50 mm, mutând latura dulapului din contul spațiului liber alăturat — întâi spre dreapta, apoi spre stânga. Când un buton este gri, sub el scrie de ce.",
     "widthStepNoteRight": "Lățimea se schimbă din 50 în 50 mm, mutând latura dulapului din contul spațiului liber alăturat — întâi spre stânga, apoi spre dreapta. Când un buton este gri, sub el scrie de ce.",
     "widthChoiceNote": "Coloana e formată din lățimile afișate, așa că alegi una dintre ele în loc să reglezi din 50 în 50 mm. Alegerea schimbă lățimea întregii coloane, nu doar a acestui dulap.",
+    "position": {
+      "title": "Poziție",
+      "moveLeft": "Mută la stânga",
+      "moveRight": "Mută la dreapta",
+      "blockedName": "{label}. {reason}",
+      "extendWord": "Extinde",
+      "extendAmount": "+{amountMm, number, ::group-off} mm",
+      "extendOfGap": "+{amountMm, number, ::group-off} din {gapMm, number, ::group-off}",
+      "extendName": "Extinde dulapul cu {amountMm, number, ::group-off} mm, până la {widthMm, number, ::group-off} mm",
+      "confirmMovedLeft": "Mutat la stânga.",
+      "confirmMovedRight": "Mutat la dreapta.",
+      "confirmMovedLeftBesideCorner": "Mutat la stânga, lângă dulapul de colț.",
+      "confirmMovedRightBesideCorner": "Mutat la dreapta, lângă dulapul de colț.",
+      "confirmExtended": "Extins la {widthMm, number, ::group-off} mm."
+    },
     "structuralTitle": "Dulap structural",
     "structuralReasons": {
       "corner": "Dulapul din colț nu poate fi înlocuit, șters sau redimensionat. Alege un dulap de lângă el."
@@ -705,6 +721,12 @@ declare const messages: {
     "UNKNOWN_HARDWARE_TIER": "Feroneria aleasă nu mai este disponibilă. Alege altă variantă.",
     "UNKNOWN_HANDLE": "Acest tip de mâner nu există.",
     "UNKNOWN_CABINET_DEPTH": "Adâncimea aleasă nu este disponibilă. Alege una dintre adâncimile oferite.",
+    "MOVE_NO_NEIGHBOUR": "„{label}” nu se poate muta în această parte: nu are un vecin cu care să schimbe locul.",
+    "MOVE_TOWARD_CORNER": "„{label}” nu se poate muta în această parte: alături este dulapul de colț, care nu se mută.",
+    "MOVE_CORNER_IS_STRUCTURAL": "„{label}” face parte din colț și nu se mută.",
+    "MOVE_COLUMNS_NOT_ALIGNED": "„{label}” nu se poate muta: coloanele vecine nu sunt aliniate.",
+    "MOVE_HOOD_OVERLAPS": "„{label}” nu se poate muta aici: hota ar ajunge peste un dulap vecin, peste un spațiu liber sau dincolo de capătul peretelui.",
+    "MOVE_KEY_COLLISION": "„{label}” nu se poate muta aici: locul este deja ocupat de altă coloană.",
     "parts": {
       "emptySpaceSide": "{sideReason, selectordinal, =0 {în dreapta nu este spațiu liber} =1 {în dreapta spațiul liber este insuficient} =2 {în dreapta s-ar obține un spațiu liber peste alte dulapuri} =3 {în dreapta dulapul nu se încadrează în acestă coloană} =4 {în stânga nu este spațiu liber} =5 {în stânga spațiul liber este insuficient} =6 {în stânga s-ar obține un spațiu liber peste alte dulapuri} other {în stânga dulapul nu se încadrează în acestă coloană}}",
       "sidesJoin": ", iar ",

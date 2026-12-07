@@ -1,7 +1,7 @@
 // Spaces cleared in a generated kitchen through the store's own path: `removePlacement`, then
 // `reconcileSuccessfulCommandResult`. Cleared neighbours become one space whatever their total, wherever they
 // stand in the run (see 8U plan §5).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { reconcileSuccessfulCommandResult } from "../src/commands/reconcile-command-result.js";
 import { removePlacement } from "../src/commands/remove-placement.js";
@@ -26,7 +26,18 @@ import {
   type PlacementRecord,
   type VoidRecord,
 } from "../src/void-engine.js";
+import { withoutTheRunEndAbsorb } from "./support/before-adr-0167-free-end-fill.js";
 import { createFakeProbeFactory } from "./support/fake-probe.js";
+
+// ADR 0167 Amendment C: the sink beside this room's bare 100 mm now takes it, so the generator leaves no empty 100 to
+// join. The first test needs that empty 100 standing beside a cleared body, so it asks for the kitchen the generator
+// made before the absorb, through the switch; the owner's L has no bare end either way.
+vi.mock("../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "./support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
+});
 
 const OCCURRED_AT = "2026-10-16T12:00:00.000Z";
 const LEVEL_FLOORS_MM = LEVELS.map(([floorM]) => millimetresOf(floorM));
@@ -73,7 +84,9 @@ interface LevelOpeningMm extends SpanMm {
 
 describe("spaces cleared in a generated kitchen", () => {
   it("joins a cleared 600 and the empty 100 beside it, between standing bodies, into one 700 space per level", () => {
-    const generated = generatedKitchen(U_ROOM_WITH_A_100_LEFTOVER);
+    const generated = withoutTheRunEndAbsorb(() =>
+      generatedKitchen(U_ROOM_WITH_A_100_LEFTOVER),
+    );
     expect(memberFloorsMm(generated, HOB_BESIDE_THE_LEFTOVER_KEY)).toEqual(
       LEVEL_FLOORS_MM,
     );

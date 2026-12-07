@@ -29,6 +29,13 @@
   box-shadow: 0 -16px 36px rgb(28 24 20 / 18%);
 }
 
+/* The phone sheet opens collapsed (content-sized, the scene stays visible above it) and a section button opens it to
+ * the fixed height above, so the rows at its top do not move when the section changes. The desktop rail ignores both. */
+.shell[data-sheet="collapsed"] {
+  height: auto;
+  max-height: 78dvh;
+}
+
 .grabber {
   align-self: center;
   width: 40px;
@@ -82,9 +89,93 @@
   flex-direction: column;
   gap: var(--panel-gap);
   min-height: 0;
-  padding: 2px var(--panel-pad) var(--panel-gap);
+  padding: 0 var(--panel-pad) var(--panel-gap);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* What the customer acts on stays at the top of the sheet: the banner, the structural note, *Poziție* and the section
+ * buttons. Sticky, so the rows and buttons keep their boxes while a section scrolls beneath. The 2px that used to be
+ * the body's top padding lives here, so the stuck and the resting positions are the same. The desktop rail has no
+ * buttons and scrolls everything together: the wrapper draws no box there (`display: contents`). */
+.pinned {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0 10px;
+  background: var(--paper);
+}
+
+.shell[data-sheet="open"] .pinned {
+  border-bottom: 1px solid var(--line-soft);
+}
+
+/* On a short screen (a small phone, or any phone held sideways) the pinned rows, the header and the footer would leave
+ * the open section no room inside the 78dvh sheet. Below 640px of height the rows scroll with the section instead; the
+ * footer stays pinned. */
+@media (max-height: 639.98px) {
+  .pinned {
+    position: static;
+  }
+}
+
+/* A wrapper and nothing else: it draws no box, so the body's flex gap spaces the sections as it always has. */
+.sheetSection {
+  display: contents;
+}
+
+/* On the phone a section the customer has not opened is out of the layout, the focus order and the accessibility tree:
+ * clipping it instead would leave its controls reachable by Tab and by a reader. */
+.sheetSection[data-shown="false"] {
+  display: none;
+}
+
+/* The section buttons wrap onto a second row on a narrow phone: a row that scrolled sideways would clip the last
+ * button with no cue, and its overflow would clip the focus ring. */
+.sectionNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sectionNavButton {
+  flex: 0 0 auto;
+  min-height: var(--chip-height);
+  padding: 0 14px;
+  font: 700 13px/1 var(--font-ui);
+  color: var(--ink);
+  white-space: nowrap;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  cursor: pointer;
+}
+
+.sectionNavButton:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+/* The frame's marked button: a solid accent fill with paper text, 5.5:1 against each other. */
+.sectionNavButton[aria-current="true"] {
+  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.sectionNavCount {
+  padding: 3px 6px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ink-muted);
+  border-radius: 999px;
+}
+
+.sectionNavButton[aria-current="true"] .sectionNavCount {
+  color: inherit;
+  background: rgb(250 248 244 / 25%);
 }
 
 .section {
@@ -560,6 +651,83 @@
   line-height: 1.25;
 }
 
+/* DEVELOPMENT-SPEC §9's *Poziție* row, above the replace list. One row of equal buttons that wraps rather than
+ * shrinking below the touch target: a move at each end, and an *Extinde* between them where a gap abuts. Every
+ * control is at least `--touch-target` square on both shells, as the token is the one place §10.1 sets it. */
+.positionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: stretch;
+}
+
+.positionButton {
+  display: flex;
+  flex: 1 1 96px;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 6px 10px;
+  font: 700 13px/1.15 var(--font-ui);
+  color: var(--ink);
+  text-align: center;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+/* Four buttons (both moves and both extensions) would each be about 80 px wide at 390 px, too narrow for
+ * "+200 din 700". With exactly four in the row they take half of it each and wrap two by two; two and three buttons
+ * keep their one-row layout. */
+.positionButton:nth-last-child(4),
+.positionButton:nth-last-child(4) ~ .positionButton {
+  flex-basis: calc(50% - 5px);
+}
+
+/* §13.1's "disable, don't warn". Never `:disabled`: a native disabled button leaves the tab order, and the reason
+ * in a refused move's name is only heard by a reader who can reach it. */
+.positionButton[aria-disabled="true"] {
+  color: #bdb3a4;
+  border: 1px dashed var(--line);
+  cursor: not-allowed;
+}
+
+/* One line on the phone, so a refused move does not make the collapsed sheet taller than its neighbour: the full
+ * sentence stays in the button's accessible name. The desktop rail shows it whole. */
+.positionButton .chipReason {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.25;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+/* One glyph serves both moves, mirrored for the right: the arrow is decoration, and the label beside it names the
+ * action. A stylesheet may not draw a glyph itself (`content:` is refused in this file), so it is markup. */
+.positionArrow {
+  display: inline-block;
+  font: 400 20px/1 var(--font-ui);
+}
+
+.positionButton[data-side="right"] .positionArrow {
+  transform: scaleX(-1);
+}
+
+.positionExtend {
+  composes: positionButton;
+  background: var(--surface);
+}
+
+.positionAmount {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -680,8 +848,30 @@
     box-shadow: none;
   }
 
+  .shell[data-sheet="collapsed"] {
+    max-height: none;
+  }
+
   .grabber {
     display: none;
+  }
+
+  .pinned {
+    display: contents;
+  }
+
+  .sectionNav {
+    display: none;
+  }
+
+  .positionButton .chipReason {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+  }
+
+  .sheetSection[data-shown="false"] {
+    display: contents;
   }
 
   .header {

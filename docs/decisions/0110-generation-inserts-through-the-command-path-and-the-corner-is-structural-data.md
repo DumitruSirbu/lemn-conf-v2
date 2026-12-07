@@ -5032,3 +5032,17 @@ Appended; nothing above is changed. [doc: ADR 0183, Accepted 2026-11-14, and its
   The fridge stops being E7's witness ("the fridge keeps its exact present behaviour"). The rule is read from a catalogue
   declaration on the fridge's row (`WallBodyOverIt`), never from its id or role, which is E7's own reason.
 - **O9 and E11:** unchanged; no top-row step is attempted over the fridge's cabinet.
+
+## Dated note — 2026-12-05: O10's 50 mm steps and D4's resize, after ADR 0167 Amendment C (M15 W2b)
+
+**O10.** O10 still grows the base beside the fridge in whole 50 mm steps (*Update 2026-10-05*). Since ADR 0167
+Amendment C, a leftover under the fill floor that O10 leaves beyond the fridge is then absorbed by the nearest
+extendable body, often that same base, in exact millimetres, and the fridge moves out by the same amount. Witness:
+L 2852 × 2858 × 2600 at depth 600, `base-cabinet` 650 → 652 with r = 2 (W2b review R1.1, pinned by a named test). This
+follows D4's order and the owner's later G-Q1 ruling (*"Exact mm, flush"*, 2026-12-04); O10's own rule is unchanged.
+The owner was told; if the 50 mm look beside the fridge matters, it is a new ruling, not a defect.
+
+**D4.** The free-end pending resize is unreachable for remainders under the fill floor since Amendment C (0 `set_width`
+in 106 910 composed whole-millimetre rooms, W2b review). It is kept as D4's guard: a `fit` body built off its planned
+width throws instead of passing silently. Removing it needs a ruling.
+

@@ -31,7 +31,7 @@ import {
   waitForSettleAfter,
   type SceneBodyBounds,
 } from "./mirror-flow";
-import { storedRevision, waitForFirstSave } from "./panel";
+import { openSheetSection, storedRevision, waitForFirstSave } from "./panel";
 import { openStepOne } from "./open-step-one";
 import { expectWriteAccessApplied } from "./seeded-design";
 import {
@@ -488,6 +488,7 @@ export function offerRow(page: Page, buildId: string) {
 /** The first offer that is not the body already standing there, with its build id read off its own
  *  test id. Throws by name when the list offers nothing else. */
 export async function firstOtherOffer(page: Page): Promise<string> {
+  await openSheetSection(page, "replace");
   const others = page.locator(
     '[data-testid^="offer-"][data-current="false"]:not([disabled])',
   );

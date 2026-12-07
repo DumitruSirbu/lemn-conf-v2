@@ -46,6 +46,7 @@ import {
   type FreeRunMm,
 } from "./free-end-fill.js";
 import { COMPOSITION_WIDTH_LIMIT_MM } from "./leftover-rule.js";
+import { withTheRunEndsAbsorbed, type RunEndAbsorb } from "./run-end-absorb.js";
 import {
   OVER_BODY_ROLE,
   overBodyStepId,
@@ -163,6 +164,10 @@ export interface GenerationLog {
    *  the request named none. */
   readonly newKitchenSettings?: NewKitchenSettings;
   readonly plan: GenerationPlan;
+  /** What became of each wall's run-end remainder under the fill floor: taken by the nearest body that can widen,
+   *  or left bare with its cause (ADR 0167 Amendment C). Absent, not empty, where no wall had one, so a log that
+   *  never met such a remainder is the log it always was. */
+  readonly runEndAbsorbs?: readonly RunEndAbsorb[];
   readonly steps: readonly GenerationStep[];
   readonly commands: readonly GenerationCommand[];
 }
@@ -298,7 +303,7 @@ export function generateKitchen(
 ): GenerateKitchenResult {
   const settings = stampedSettingsOf(input.newKitchenSettings);
   const catalog = catalogAtCabinetDepth(settings.cabinetDepthMm);
-  const plan = planComposition(input.room, {
+  const { plan, runEndAbsorbs } = planComposition(input.room, {
     catalog,
     cabinetDepthMm: settings.cabinetDepthMm,
   });
@@ -310,15 +315,21 @@ export function generateKitchen(
   });
   const lease = input.probeAt(settings.cabinetDepthMm);
 
-  return lease.use((probe) => compose({ shell, catalog, plan, probe, input }));
+  return lease.use((probe) =>
+    compose({ shell, catalog, plan, runEndAbsorbs, probe, input }),
+  );
 }
 
-/** The kitchen's plan: the shape's composer, then the free ends it left bare filled (ADR 0167). The fill is
- *  the last step of the plan, after every absorb, so it reads only the remainder they leave. */
+/** The kitchen's plan: the shape's composer, then a run end left bare under the fill floor taken by the body
+ *  beside it (ADR 0167 Amendment C), then the free ends still bare filled (D1). E6 and O10 run inside the
+ *  composer, so the absorb and the fill read only the remainder they leave (D4). */
 function planComposition(
   room: Design["room"],
   at: { readonly catalog: BodyCatalog; readonly cabinetDepthMm: number },
-): GenerationPlan {
+): {
+  readonly plan: GenerationPlan;
+  readonly runEndAbsorbs: readonly RunEndAbsorb[];
+} {
   const { catalog, cabinetDepthMm } = at;
   const columns = declaredColumnSizes(catalog);
   const composed =
@@ -333,11 +344,39 @@ function planComposition(
           runs: twoWallRunsOf(room, cabinetDepthMm),
           columns,
         });
-  return withTheFreeEndsFilled(composed, {
+  const free = {
     ...declaredFreeEndFill(catalog),
     runs: runsOf(room, cabinetDepthMm),
     countedIds: countedBodyIdsOf(composed),
+  };
+  const absorbed = withTheRunEndsAbsorbed(composed, {
+    floorMm: free.floorMm,
+    runs: free.runs,
+    countedIds: free.countedIds,
+    catalog,
+    carriedAbove: (base) => buildIdsOverAPlannedBase(base, { room, catalog }),
   });
+  return {
+    plan: withTheFreeEndsFilled(absorbed.plan, free),
+    runEndAbsorbs: absorbed.absorbs,
+  };
+}
+
+/** The bodies a planned base's column will carry above it, by the rules that place them: the wall cabinet where an
+ *  upper is owed (a hood is never one: it keeps its own width, ADR 0035 d6), and the wall body its row declares
+ *  owed over it (ADR 0183). */
+export function buildIdsOverAPlannedBase(
+  base: UPlannedGenerationBase,
+  context: { readonly room: Design["room"]; readonly catalog: BodyCatalog },
+): readonly string[] {
+  const owed: string[] = [];
+  if (isAnUpperOwedOver(base, context) && upperRoleOver(base) === "upper") {
+    owed.push(upperBuildIdOver(base));
+  }
+  if (isAWallBodyOwedOver(context.catalog.get(base.buildId))) {
+    owed.push(WALL_CABINET_BUILD_ID);
+  }
+  return owed;
 }
 
 /** The two bodies a filled column carries, a base cabinet under a wall cabinet (and the top cabinet is the
@@ -430,6 +469,7 @@ function compose(args: {
   readonly shell: Design;
   readonly catalog: BodyCatalog;
   readonly plan: GenerationPlan;
+  readonly runEndAbsorbs: readonly RunEndAbsorb[];
   readonly probe: BodyProbe;
   readonly input: GenerateKitchenInput;
 }): GenerateKitchenResult {
@@ -649,17 +689,18 @@ function compose(args: {
   };
 }
 
-/** The log of one attempt. Carries the request's defaults only when it had some, so a request without them logs
- *  the four fields it always did. */
+/** The log of one attempt. Carries the request's defaults, and the run-end absorbs, only when there are some, so a
+ *  request with neither logs the four fields it always did. */
 function logOf(
   args: {
     readonly plan: GenerationPlan;
+    readonly runEndAbsorbs: readonly RunEndAbsorb[];
     readonly input: GenerateKitchenInput;
   },
   steps: readonly GenerationStep[],
   commands: readonly GenerationCommand[],
 ): GenerationLog {
-  const { plan, input } = args;
+  const { plan, runEndAbsorbs, input } = args;
   return {
     occurredAt: input.occurredAt,
     ...(input.newKitchenSettings === undefined
@@ -670,6 +711,7 @@ function logOf(
           ),
         }),
     plan,
+    ...(runEndAbsorbs.length === 0 ? {} : { runEndAbsorbs }),
     steps,
     commands,
   };
@@ -722,12 +764,11 @@ function insertPlannedBase(
   const placement = placementById(next.design, placementId);
   const logged: GenerationCommand[] = [insert];
   let pendingResize: LoggedSetWidth | undefined;
+  // Unreachable for a remainder under the fill floor since the absorb (ADR 0167 Amendment C) plans that width and the
+  // insert builds it; kept as ADR 0110 D4's guard for any free-end body that still comes back at a different width.
   if (placement.body.widthMm !== planned.widthMm) {
     const definition = world.catalog.get(planned.buildId);
-    if (
-      definition?.widthFlex !== "fit" ||
-      !isFreeEndBody(planned, world.design)
-    ) {
+    if (definition?.widthFlex !== "fit" || !isFreeEndBody(planned, world)) {
       throw new Error(
         `generateKitchen: ${planned.id} received ${String(placement.body.widthMm)} instead of ${String(planned.widthMm)} outside the permitted final fit-body resize`,
       );
@@ -1126,10 +1167,12 @@ function alongM(record: VoidRecord, wall: DesignWall): number {
 
 function isFreeEndBody(
   planned: UPlannedGenerationBase,
-  design: Design,
+  world: GenerationWorld,
 ): boolean {
-  const run = floorRunOf(design, planned.wall);
-  return run.endMm - planned.endMm <= 200;
+  const run = floorRunOf(world.design, planned.wall);
+  return (
+    run.endMm - planned.endMm <= declaredFreeEndFill(world.catalog).floorMm
+  );
 }
 
 /** The floor run `wall` of `design`'s room was planned against, at the depth the design stands at: a U's three, or

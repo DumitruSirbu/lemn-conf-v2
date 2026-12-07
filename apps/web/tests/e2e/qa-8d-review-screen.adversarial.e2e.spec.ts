@@ -16,7 +16,7 @@ import {
   keepingOnly,
 } from "../support/review-edits";
 import { deleteMintedDesigns } from "./support/minted-designs";
-import { readSelection } from "./support/panel";
+import { openSheetSection, readSelection } from "./support/panel";
 import {
   captureEvidence,
   expectEditorReady,
@@ -691,6 +691,7 @@ test("the review's figure is the editor's price bar's, and after a body is narro
   const priceBefore =
     (await page.getByTestId("price-bar-total").textContent()) ?? "";
   expect(figureBefore).toContain(priceBefore);
+  await openSheetSection(page, "width");
   const widthBefore = millimetres(
     (await page.getByTestId("width-value").textContent()) ?? "",
   );

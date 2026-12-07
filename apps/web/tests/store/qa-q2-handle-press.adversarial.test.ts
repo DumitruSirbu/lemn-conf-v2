@@ -539,6 +539,7 @@ type TargetedEffect =
   | "placement_removed"
   | "body_inserted"
   | "body_resized"
+  | "columns_moved"
   | "finish_set"
   | "finish_cleared"
   | "handle_set"

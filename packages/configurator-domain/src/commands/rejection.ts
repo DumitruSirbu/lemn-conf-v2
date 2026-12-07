@@ -13,6 +13,10 @@ interface LabelParams {
   readonly label: BodyLabel;
 }
 
+/** The two ways a column can move along its wall, by the coordinate the wall is measured in: towards the
+ *  wall's start (`lower`) or its end (`higher`). Never a screen side; the app maps one onto the other. */
+export type MoveSide = "lower" | "higher";
+
 /** Which fact refused a resize, published so no holder of the refusal re-derives it. `fixed`: the catalogue
  *  declares this row is made at one width (ADR 0049 renders it with this refusal's own sentence).
  *  `unresolvable`: missing catalogue data, the row resolves no §7 entry to rebuild through (the corners by
@@ -89,8 +93,9 @@ interface CurrentWidthParams extends LabelParams {
 /** Why one side of ADR 0031's scan could not fund the resize; each is a distinct fact so the customer
  *  knows whether to delete something, and on which side. */
 export type EmptySpaceRefusal =
-  /** No empty column is edge-adjacent on that side: a body stands there, the wall ends, or a shrink's
-   *  only abutting column could not record the strip (`recordsTheStripAShrinkHandsOver`). Space at
+  /** No empty column is edge-adjacent on that side: a body stands there, the wall ends, a shrink's
+   *  only abutting column could not record the strip (`recordsTheStripAShrinkHandsOver`), or a growth
+   *  into it would put one cabinet into another (`createsAFrameOverlap`, ADR 0192). Space at
    *  another level is not space this run can spend (ADR 0031 rule 2). */
   | "absent"
   /** There is an empty column, and it is narrower than the growth being asked for. */
@@ -217,6 +222,22 @@ export type RejectionDetail =
       readonly code: "NON_INTEGER_MILLIMETRES";
       readonly params: MillimetreParams;
     }
+  /** ADR 0191 decision 3: the swap has no column to swap with on that side: the wall ends, nothing abuts, or
+   *  what abuts stands on another wall. Never a move across a corner. */
+  | { readonly code: "MOVE_NO_NEIGHBOUR"; readonly params: LabelParams }
+  /** The column that abuts on that side holds a structural member (a corner piece), which never moves. */
+  | { readonly code: "MOVE_TOWARD_CORNER"; readonly params: LabelParams }
+  /** The selected column holds a structural member, so it is not offered a move in either direction
+   *  (§11 row 16). */
+  | { readonly code: "MOVE_CORNER_IS_STRUCTURAL"; readonly params: LabelParams }
+  /** A third column overlaps the span the two would swap within, or a frozen column's footprint would land
+   *  over a body: swapping would move one column under another's level. */
+  | { readonly code: "MOVE_COLUMNS_NOT_ALIGNED"; readonly params: LabelParams }
+  /** A hood that overhangs its run would stand over a neighbour's frame after the move. */
+  | { readonly code: "MOVE_HOOD_OVERLAPS"; readonly params: LabelParams }
+  /** The swap's new key would land on a column the move does not touch; the move-shaped twin of a resize's
+   *  `COLUMN_KEY_COLLISION`, whose parameters describe a scan this command has no part in. */
+  | { readonly code: "MOVE_KEY_COLLISION"; readonly params: LabelParams }
   | { readonly code: "FINISH_NOT_SUPPORTED"; readonly params: LabelParams }
   /** The colour asked for is one the kitchen's material does not offer (a PAL decor on a veneer kitchen,
    *  a free colour on either). Refused rather than stored, since a stored violation would have to be

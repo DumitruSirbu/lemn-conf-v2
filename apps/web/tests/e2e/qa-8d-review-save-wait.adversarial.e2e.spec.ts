@@ -8,6 +8,7 @@ import { expect, type Page, type Route } from "@playwright/test";
 
 import { roMessages } from "../support/romanian-content.e2e";
 import { deleteMintedDesigns } from "./support/minted-designs";
+import { openSheetSection } from "./support/panel";
 import {
   captureEvidence,
   chooseAnotherHardwareTier,
@@ -443,6 +444,7 @@ test("a stale tab holding an edit of its own keeps that edit on the review, with
   await expect(otherTab.getByTestId("width-step-narrower")).toBeEnabled({
     timeout: FIRST_FRAME_FREEZE_TIMEOUT_MS,
   });
+  await openSheetSection(otherTab, "width");
   const savedElsewhere = otherTab.waitForResponse(
     (response) =>
       response.request().method() !== "GET" &&

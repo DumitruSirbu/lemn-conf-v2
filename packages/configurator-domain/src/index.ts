@@ -192,6 +192,7 @@ export * from "./commands/set-whole-kitchen-settings.js";
 export * from "./commands/replace-switched-off-appearance.js";
 export * from "./commands/set-cabinet-depth.js";
 export * from "./commands/set-width.js";
+export * from "./commands/move-column.js";
 export * from "./queries/describe-selection.js";
 export {
   compareDisplayOrder,
@@ -214,6 +215,7 @@ export {
 } from "./queries/sink-accessories.js";
 export * from "./queries/width-options.js";
 export * from "./queries/width-steps.js";
+export * from "./queries/position-actions.js";
 export * from "./queries/vacated-void.js";
 // Whether a stored kitchen may be kept as a preset, the room it is saved in, and the facts its generated name is made
 // of (ADR 0112 decision 4, Amendment A).

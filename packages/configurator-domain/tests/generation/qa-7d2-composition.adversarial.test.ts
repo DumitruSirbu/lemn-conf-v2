@@ -2,7 +2,7 @@
 // plan, shell and log contracts instead of sharing the implementation's helpers.
 import { createHash } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   acceptsWidthMm,
@@ -31,6 +31,7 @@ import {
   type GenerationStep,
 } from "../../src/index.js";
 import { asBeforeAdr0135 } from "../support/before-adr-0135.js";
+import { withoutTheRunEndAbsorb } from "../support/before-adr-0167-free-end-fill.js";
 import { asBeforeTheCornerUnit } from "../support/before-c2-corner-unit.js";
 import { narrowerEnteredWall } from "../support/entered-walls.js";
 import { twoWallPlanOf } from "../support/two-wall-plan-of.js";
@@ -39,6 +40,16 @@ import {
   createFakeProbeFactory,
   createLeaseLedger,
 } from "../support/fake-probe.js";
+
+// ADR 0167 Amendment C: the free-end `setWidth` below is witnessed on a 100 mm end that a body now absorbs into its
+// planned width, so the live generator no longer reaches that path on these rooms. The three tests that pin it ask
+// the generator as it stood before the absorb, through the switch, so the path stays covered.
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
+});
 
 /** The wall-only strips' recorded depth before the unit stood over them: the wall cabinet's, 330 at 600. */
 const WALL_STRIP_DEPTH_MM = 330;
@@ -811,7 +822,7 @@ describe("7D2 command and log truth", () => {
       depthMm: 1700,
       heightMm: 2200,
     };
-    const result = successful(room);
+    const result = withoutTheRunEndAbsorb(() => successful(room));
     const resizes = result.log.commands.filter(
       (command) => command.type === "set_width",
     );
@@ -938,12 +949,14 @@ describe("7D2 probe lifetime and refusal paths", () => {
     );
 
     expect(() =>
-      generateKitchen({
-        // The same room the free-end resize is witnessed at above, for the same reason it moved.
-        room: { shape: "L", widthMm: 1600, depthMm: 1700, heightMm: 2200 },
-        occurredAt: OCCURRED_AT,
-        probeAt: rejecting.probeAt,
-      }),
+      withoutTheRunEndAbsorb(() =>
+        generateKitchen({
+          // The same room the free-end resize is witnessed at above, for the same reason it moved.
+          room: { shape: "L", widthMm: 1600, depthMm: 1700, heightMm: 2200 },
+          occurredAt: OCCURRED_AT,
+          probeAt: rejecting.probeAt,
+        }),
+      ),
     ).toThrow("free-end resize refused (BUILT_SIZE_MISMATCH)");
     expectBalanced(rejecting);
   });
@@ -957,15 +970,17 @@ describe("7D2 probe lifetime and refusal paths", () => {
     });
 
     expect(() =>
-      generateKitchen({
-        // The same room again, and here the move mattered to what this covers rather than only to
-        // whether it passed: at 900 × 2300 the sink is now planned at its declared 600 and inserted
-        // at it, so a probe that throws at 0.6 throws during the **insert** and this test would have
-        // gone on passing while no longer reaching a resize at all.
-        room: { shape: "L", widthMm: 1600, depthMm: 1700, heightMm: 2200 },
-        occurredAt: OCCURRED_AT,
-        probeAt: throwing.probeAt,
-      }),
+      withoutTheRunEndAbsorb(() =>
+        generateKitchen({
+          // The same room again, and here the move mattered to what this covers rather than only to
+          // whether it passed: at 900 × 2300 the sink is now planned at its declared 600 and inserted
+          // at it, so a probe that throws at 0.6 throws during the **insert** and this test would have
+          // gone on passing while no longer reaching a resize at all.
+          room: { shape: "L", widthMm: 1600, depthMm: 1700, heightMm: 2200 },
+          occurredAt: OCCURRED_AT,
+          probeAt: throwing.probeAt,
+        }),
+      ),
     ).toThrow("resize probe boom");
     expectBalanced(throwing);
   });

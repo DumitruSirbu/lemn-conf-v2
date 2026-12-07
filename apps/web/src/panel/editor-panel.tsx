@@ -4,53 +4,213 @@
 // (`editor-panel.module.css`), so nothing here can see the viewport. No product rule lives here:
 // every section, disabled state and sentence arrives decided in the `PanelView`.
 import { freeColourFinish, type Finish } from "@lemnaria/configurator-domain";
-import type { CSSProperties } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 
 import { useContent } from "@/i18n/use-content";
+import {
+  applyPositionAction,
+  clearPositionOutcome,
+  usePositionOutcome,
+} from "./position-actions";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./editor-panel.module.css";
-import type {
-  FinishChip,
-  FinishSection,
-  FollowTheKitchenChip,
-  HandleSection,
-  OfferRow,
-  PanelFooter,
-  PanelHeader,
-  PanelNotice,
-  PanelNoticeAction,
-  PanelSection,
-  PanelView,
-  PaletteSwatchSection,
-  RalPickerSection,
-  ReplaceSection,
-  WidthChoiceSection,
-  WidthSection,
-  WidthStepButton,
-  WidthStepperSection,
+import {
+  isSheetSection,
+  noticeWithConfirmation,
+  sectionIndexOf,
+  type FinishChip,
+  type FinishSection,
+  type FollowTheKitchenChip,
+  type HandleSection,
+  type OfferRow,
+  type PanelFooter,
+  type PanelHeader,
+  type PanelNotice,
+  type PanelNoticeAction,
+  type PanelSection,
+  type PanelView,
+  type PaletteSwatchSection,
+  type PositionExtendButton,
+  type PositionMoveButton,
+  type PositionOutcome,
+  type PositionSection,
+  type RalPickerSection,
+  type ReplaceSection,
+  type SectionIndexEntry,
+  type SheetSection,
+  type SheetSectionKind,
+  type WidthChoiceSection,
+  type WidthSection,
+  type WidthStepButton,
+  type WidthStepperSection,
 } from "./panel-model";
+import { useSheetSection } from "./use-sheet-section";
 
 /** `view` is a prop so the screen above gates its instruction copy on the same value: §9's
- *  open/closed rule keeps one expression. */
+ *  open/closed rule keeps one expression.
+ *
+ *  One DOM for both shells (DEVELOPMENT-SPEC §10.1). The phone sheet's collapsed and open states are data attributes
+ *  that only the stylesheet's phone rules read; the desktop rail shows every section whatever they say. */
 export function EditorPanel({ view }: { readonly view: PanelView }) {
   const deselect = useConfiguratorStore((state) => state.deselect);
+  const content = useContent();
+  const confirmation = usePositionConfirmation();
+  const index =
+    view.kind === "open" ? sectionIndexOf(view.sections) : NO_SECTIONS;
+  const sheet = useSheetSection(index);
+  // The line belongs to the editor screen it was made on: leaving the screen (the review, a reload) must not bring it
+  // back when the editor is built again over the same store.
+  useEffect(() => clearPositionOutcome, []);
 
   if (view.kind === "closed") return null;
 
   return (
-    <aside className={styles.shell} data-testid="editor-panel">
+    <aside
+      className={styles.shell}
+      data-testid="editor-panel"
+      data-sheet={sheet.shownKind === undefined ? "collapsed" : "open"}
+    >
       <span className={styles.grabber} aria-hidden="true" />
       <PanelHeaderRow header={view.header} onClose={deselect} />
-      <PanelNoticeRow notice={view.notice} />
-      <div className={styles.body}>
-        {view.sections.map((section) => (
-          <PanelSectionView key={section.kind} section={section} />
-        ))}
-      </div>
+      <PanelNoticeRow
+        notice={noticeWithConfirmation(view, content, confirmation)}
+      />
+      <PanelBody
+        sections={view.sections}
+        index={index}
+        shownKind={sheet.shownKind}
+        onShow={sheet.show}
+      />
       <PanelFooterRow footer={view.footer} onDone={deselect} />
     </aside>
   );
+}
+
+const NO_SECTIONS: readonly SectionIndexEntry[] = [];
+
+/** The scrolling body. What the customer is acting on stays at its top (the banner, the structural note, *Poziție* and
+ *  the section buttons, which stick on the phone); the offered sections follow, one at a time on the phone. */
+function PanelBody({
+  sections,
+  index,
+  shownKind,
+  onShow,
+}: {
+  readonly sections: readonly PanelSection[];
+  readonly index: readonly SectionIndexEntry[];
+  readonly shownKind: SheetSectionKind | undefined;
+  readonly onShow: (kind: SheetSectionKind) => void;
+}) {
+  const content = useContent();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const showSection = (kind: SheetSectionKind) => {
+    if (kind === shownKind) return;
+    // The new section starts at its top, not at the offset the last one was scrolled to.
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    onShow(kind);
+  };
+  return (
+    <div className={styles.body} ref={bodyRef} data-testid="panel-body">
+      <div className={styles.pinned}>
+        {sections
+          .filter((section) => !isSheetSection(section))
+          .map((section) => (
+            <PanelSectionView key={section.kind} section={section} />
+          ))}
+        <SectionNav
+          label={content.panel.sectionNavLabel}
+          index={index}
+          shownKind={shownKind}
+          onShow={showSection}
+        />
+      </div>
+      {sections.filter(isSheetSection).map((section) => (
+        <SheetSectionSlot
+          key={section.kind}
+          section={section}
+          isShown={section.kind === shownKind}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Wraps a section so the phone's stylesheet can hide it by data attribute. A wrapper rather than a prop, as the
+ *  finish view is shared with the global settings sheet, which has no phone sheet to hide it in. */
+function SheetSectionSlot({
+  section,
+  isShown,
+}: {
+  readonly section: SheetSection;
+  readonly isShown: boolean;
+}) {
+  return (
+    <div
+      className={styles.sheetSection}
+      data-sheet-section={section.kind}
+      data-shown={isShown ? "true" : "false"}
+    >
+      <PanelSectionView section={section} />
+    </div>
+  );
+}
+
+/** The phone sheet's section buttons, hidden on the desktop rail by the stylesheet. They are navigation, so they are
+ *  never disabled: only the controls inside a section carry the editability reason. Outside the *Poziție* row on
+ *  purpose, whose arrow keys move a cabinet. */
+function SectionNav({
+  label,
+  index,
+  shownKind,
+  onShow,
+}: {
+  readonly label: string;
+  readonly index: readonly SectionIndexEntry[];
+  readonly shownKind: SheetSectionKind | undefined;
+  readonly onShow: (kind: SheetSectionKind) => void;
+}) {
+  if (index.length === 0) return null;
+  return (
+    <nav
+      className={styles.sectionNav}
+      aria-label={label}
+      data-testid="section-nav"
+    >
+      {index.map((entry) => (
+        <button
+          key={entry.kind}
+          type="button"
+          className={styles.sectionNavButton}
+          data-testid={`section-nav-${entry.kind}`}
+          aria-current={entry.kind === shownKind ? "true" : undefined}
+          onClick={() => {
+            onShow(entry.kind);
+          }}
+        >
+          {entry.label}
+          {entry.count === undefined ? null : (
+            <>
+              {" "}
+              <span className={styles.sectionNavCount}>{entry.count}</span>
+            </>
+          )}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** What the last *Poziție* action did, from whichever control applied it: the row, its keys or a canvas handle. The
+ *  one apply path records it and drops it when it stops being true (`applyPositionAction`). */
+function usePositionConfirmation(): PositionOutcome | undefined {
+  return usePositionOutcome((state) => state.outcome) ?? undefined;
 }
 
 /** The panel-wide message, under the header and above the scrolling body. `role="status"`, not
@@ -155,6 +315,8 @@ function PanelHeaderRow({
 
 function PanelSectionView({ section }: { readonly section: PanelSection }) {
   switch (section.kind) {
+    case "position":
+      return <PositionSectionView section={section} />;
     case "rejection":
       return (
         <p
@@ -186,6 +348,143 @@ function PanelSectionView({ section }: { readonly section: PanelSection }) {
     case "width":
       return <WidthSectionView section={section} />;
   }
+}
+
+/** The *Poziție* row (ADR 0191). A refused control stays focusable and `aria-disabled`, so Tab reaches it and the
+ *  reason in its name is read; native `disabled` would drop it from the tab order. ←/→ are handled on the row
+ *  itself, so they act only while focus is inside it: a text field, the RAL picker, a menu, a dialog or the width
+ *  stepper never bubbles a key to here. */
+function PositionSectionView({
+  section,
+}: {
+  readonly section: PositionSection;
+}) {
+  const { move, extend, moveOnKey } = usePositionActions(section);
+  const titleId = useId();
+  const [moveLeft, moveRight] = section.moves;
+  return (
+    <section
+      className={styles.section}
+      data-testid="section-position"
+      aria-labelledby={titleId}
+    >
+      <div className={styles.sectionHead}>
+        <span className={styles.sectionTitle} id={titleId}>
+          {section.title}
+        </span>
+      </div>
+      <div
+        className={styles.positionRow}
+        role="group"
+        aria-labelledby={titleId}
+        data-testid="position-row"
+        onKeyDown={moveOnKey}
+      >
+        <PositionMoveView button={moveLeft} onPress={move} />
+        {section.extensions.map((button) => (
+          <PositionExtendView
+            key={button.screenSide}
+            button={button}
+            extendWord={section.extendWord}
+            onPress={extend}
+          />
+        ))}
+        <PositionMoveView button={moveRight} onPress={move} />
+      </div>
+    </section>
+  );
+}
+
+const SCREEN_SIDE_OF_KEY: Readonly<Record<string, "left" | "right">> = {
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
+
+/** The row's three ways in: a press on a move, a press on an extension, a key on the row. Each goes through the one
+ *  apply path, which confirms only if the held design changed, so a refused tap confirms nothing. */
+function usePositionActions(section: PositionSection) {
+  const move = (button: PositionMoveButton) => {
+    if (button.isDisabled) return;
+    applyPositionAction(
+      { kind: "move", side: button.domainSide },
+      { kind: "move", screenSide: button.screenSide },
+    );
+  };
+  const extend = (button: PositionExtendButton) => {
+    if (button.isDisabled) return;
+    applyPositionAction(
+      { kind: "extend", side: button.domainSide },
+      { kind: "extend", widthMm: button.widthMm },
+    );
+  };
+  const moveOnKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    // A held key repeats: one press is one swap, however long the finger stays down.
+    if (event.repeat) return;
+    const screenSide = SCREEN_SIDE_OF_KEY[event.key];
+    if (screenSide === undefined) return;
+    event.preventDefault();
+    const button = section.moves.find((m) => m.screenSide === screenSide);
+    if (button) move(button);
+  };
+  return { move, extend, moveOnKey };
+}
+
+function PositionMoveView({
+  button,
+  onPress,
+}: {
+  readonly button: PositionMoveButton;
+  readonly onPress: (button: PositionMoveButton) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.positionButton}
+      data-testid={`position-move-${button.screenSide}`}
+      data-side={button.screenSide}
+      aria-label={button.accessibleName}
+      aria-disabled={button.isDisabled}
+      onClick={() => {
+        onPress(button);
+      }}
+    >
+      <span className={styles.positionArrow} aria-hidden="true">
+        ‹
+      </span>
+      {button.label}
+      <ChipReason reason={button.reason} />
+    </button>
+  );
+}
+
+function PositionExtendView({
+  button,
+  extendWord,
+  onPress,
+}: {
+  readonly button: PositionExtendButton;
+  readonly extendWord: string;
+  readonly onPress: (button: PositionExtendButton) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.positionExtend}
+      data-testid={`position-extend-${button.screenSide}`}
+      data-side={button.screenSide}
+      aria-label={button.accessibleName}
+      aria-disabled={button.isDisabled}
+      onClick={() => {
+        onPress(button);
+      }}
+    >
+      {extendWord}
+      <span className={styles.positionAmount}>{button.label}</span>
+      <ChipReason reason={button.reason} />
+    </button>
+  );
 }
 
 function ReplaceSectionView({ section }: { readonly section: ReplaceSection }) {

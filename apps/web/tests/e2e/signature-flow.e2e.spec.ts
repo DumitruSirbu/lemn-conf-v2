@@ -4,6 +4,7 @@ import {
   describeOpenings,
   dismissPanel,
   openFridgeColumnView,
+  openSheetSection,
   pressPanelControl,
   readSelection,
   requireInFridgeColumn,
@@ -92,6 +93,7 @@ test("§10's signature flow runs end to end by touch at 390 x 844", async ({
   });
   await expect(page.getByTestId("offer-base-cabinet")).toHaveCount(1);
   await expect(page.getByTestId("offer-fridge-free")).toHaveCount(1);
+  await openSheetSection(page, "replace");
   await pressPanelControl(page, "offer-base-cabinet");
   const base = await readSelection(page);
   expect(base.metaKind).toBe("base_cabinet");
@@ -104,6 +106,7 @@ test("§10's signature flow runs end to end by touch at 390 x 844", async ({
     description: "the 700 mm middle slot",
   });
   expect(middle.selectionId).toContain(":1.50");
+  await openSheetSection(page, "replace");
   await pressPanelControl(page, "offer-wall-cabinet");
   expect((await readSelection(page)).metaKind).toBe("wall_cabinet");
 
@@ -115,6 +118,7 @@ test("§10's signature flow runs end to end by touch at 390 x 844", async ({
   });
   expect(top.selectionId).toContain(":2.20");
   await expect(page.getByTestId("offer-hood")).toHaveCount(0);
+  await openSheetSection(page, "replace");
   await pressPanelControl(page, "offer-wall-cabinet");
 
   const filled = await scanFridgeColumn(page);
@@ -144,6 +148,7 @@ test("§10's signature flow runs end to end by touch at 390 x 844", async ({
     matches: (readout) => isVoid(readout) && readout.openHMm === "860",
     description: "the cleared 860 mm base slot",
   });
+  await openSheetSection(page, "replace");
   await pressPanelControl(page, "offer-fridge-free");
   const inserted = await readSelection(page);
   expect(inserted.openHMm).toBe("1850");

@@ -10,7 +10,9 @@ import {
   generateKitchen,
   runEndPanelSeatM,
   type BodyProbeFactory,
+  type Design,
   type DesignRoom,
+  type GenerationLog,
 } from "@lemnaria/configurator-domain";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -26,6 +28,8 @@ import {
   createHeadlessCanvas,
   installHeadlessDocument,
 } from "./support/headless-canvas.js";
+import { required } from "./support/required.js";
+import { withWallAsLastBaseDeleted } from "./support/wall-a-run-end-removed.js";
 
 const OCCURRED_AT = "2026-09-28T09:00:00.000Z";
 
@@ -142,78 +146,132 @@ describe("7J-A11 — the straight run's one end panel, swept over the approved w
     };
   }
 
+  interface GeneratedKitchen {
+    readonly design: Design;
+    readonly runEndAbsorbs: GenerationLog["runEndAbsorbs"];
+  }
+
+  function generatedAt(widthMm: number): GeneratedKitchen {
+    const result = generateKitchen({
+      room: linearRoom(widthMm),
+      occurredAt: OCCURRED_AT,
+      probeAt: realProbeFactory(),
+    });
+    if (!result.ok) throw new Error(`refused at ${String(widthMm)}`);
+    return {
+      design: result.design,
+      runEndAbsorbs: result.log.runEndAbsorbs,
+    };
+  }
+
   /** The panel's centre stands 10 mm past the last base cabinet and its outer face 9 mm past that, so a run needs
    *  19 mm of wall left over to be closed. Written out, not imported from the seat's own module. */
   const PANEL_HALF_THICKNESS_MM = 9;
-  const NO_PANEL = "none";
+  const PANEL_OFFSET_FROM_RUN_END_MM = 10;
   const MM_PER_M = 1000;
   /** A seat arrives as 2.4099999999999997 m; a thousandth of a millimetre forgives that and nothing a fitter sees. */
   const FLOAT_NOISE_MM = 0.001;
+  const CATALOG = buildKitchenLBodyCatalog(600);
 
   /**
-   * Each width with the seat it must produce, in millimetres along wall A. A row with no expectation passed for a
-   * function that never seats a panel, so every row states one: `NO_PANEL` where the run ends closer than 19 mm to
-   * the wall's end, where a remainder of 200 mm or more is filled to the wall (ADR 0167 D1), or where the generator
-   * stands a column in the seat.
+   * Each approved width with why its generated kitchen draws no panel. Generation never leaves a run end bare (ADR 0167
+   * Amendment C absorbs a remainder under the 200 mm floor into the neighbouring cabinet, and a remainder of 200 mm or
+   * more is filled to the wall, ADR 0167 D1), so the panel's own case is the run a customer shortens: the second
+   * sweep deletes the last base cabinet at every one of these widths and expects the seat.
    */
-  const SEATS_BY_WIDTH_MM: readonly {
+  const WIDTHS_MM: readonly {
     readonly widthMm: number;
-    readonly seatMm: number | typeof NO_PANEL;
-    readonly because: string;
+    readonly generatedHasNoPanelBecause: string;
   }[] = [
-    { widthMm: 1200, seatMm: NO_PANEL, because: "the run ends on the wall" },
-    { widthMm: 1201, seatMm: NO_PANEL, because: "1 mm is left past the run" },
+    { widthMm: 1200, generatedHasNoPanelBecause: "the run ends on the wall" },
+    {
+      widthMm: 1201,
+      generatedHasNoPanelBecause: "1 mm is left past the run",
+    },
     {
       widthMm: 1799,
-      seatMm: NO_PANEL,
-      because: "the 299 mm left past the run at 1500 is filled to the wall",
+      generatedHasNoPanelBecause:
+        "the 299 mm left past the run at 1500 is filled to the wall",
     },
-    { widthMm: 1800, seatMm: NO_PANEL, because: "the run ends on the wall" },
+    { widthMm: 1800, generatedHasNoPanelBecause: "the run ends on the wall" },
     {
       widthMm: 2000,
-      seatMm: NO_PANEL,
-      because: "the 200 mm left past the run at 1800 is filled to the wall",
+      generatedHasNoPanelBecause:
+        "the 200 mm left past the run at 1800 is filled to the wall",
     },
     {
       widthMm: 2499,
-      seatMm: 2410,
-      because:
-        "the run ends at 2400 and 99 mm, under the 200 mm floor, stays bare",
+      generatedHasNoPanelBecause:
+        "the 98 mm left past the run is absorbed by the neighbouring cabinet (ADR 0167 Amendment C)",
     },
-    { widthMm: 2500, seatMm: NO_PANEL, because: "the run ends on the wall" },
-    { widthMm: 3100, seatMm: NO_PANEL, because: "the run ends on the wall" },
+    { widthMm: 2500, generatedHasNoPanelBecause: "the run ends on the wall" },
+    { widthMm: 3100, generatedHasNoPanelBecause: "the run ends on the wall" },
     {
       widthMm: 3699,
-      seatMm: NO_PANEL,
-      because: "the 299 mm left past the run at 3400 is filled to the wall",
+      generatedHasNoPanelBecause:
+        "the 299 mm left past the run at 3400 is filled to the wall",
     },
-    { widthMm: 4001, seatMm: NO_PANEL, because: "a column stands in the seat" },
-    { widthMm: 4899, seatMm: NO_PANEL, because: "a column stands in the seat" },
-    { widthMm: 5999, seatMm: NO_PANEL, because: "a column stands in the seat" },
-    { widthMm: 6000, seatMm: NO_PANEL, because: "a column stands in the seat" },
+    {
+      widthMm: 4001,
+      generatedHasNoPanelBecause: "a column stands in the seat",
+    },
+    {
+      widthMm: 4899,
+      generatedHasNoPanelBecause: "a column stands in the seat",
+    },
+    {
+      widthMm: 5999,
+      generatedHasNoPanelBecause: "a column stands in the seat",
+    },
+    {
+      widthMm: 6000,
+      generatedHasNoPanelBecause: "a column stands in the seat",
+    },
   ];
 
-  it.each(SEATS_BY_WIDTH_MM)(
-    "never seats a panel at x ≤ 0 or past wall A's end at $widthMm mm ($because)",
-    ({ widthMm, seatMm }) => {
+  it.each(WIDTHS_MM)(
+    "draws no panel on the generated kitchen, and logs no bare run end, at $widthMm mm ($generatedHasNoPanelBecause)",
+    ({ widthMm }) => {
+      const generated = generatedAt(widthMm);
+      const records = derivePlacementRecords(generated.design, CATALOG);
+
+      expect(runEndPanelSeatM(records, linearRoom(widthMm))).toBeUndefined();
+      expect(
+        (generated.runEndAbsorbs ?? []).filter(
+          (absorb) => absorb.status === "bare",
+        ),
+      ).toStrictEqual([]);
+    },
+  );
+
+  it("logs the 2499 mm room's 98 mm remainder as absorbed, the reason the old bare-end fixture is gone", () => {
+    const absorbs = generatedAt(2499).runEndAbsorbs;
+
+    expect(absorbs).toHaveLength(1);
+    expect(absorbs?.[0]).toMatchObject({
+      wall: "A",
+      remainderMm: 98,
+      status: "absorbed",
+    });
+  });
+
+  it.each(WIDTHS_MM)(
+    "seats the panel 10 mm past the last base once it is deleted, never at x ≤ 0 or past wall A's end, at $widthMm mm",
+    ({ widthMm }) => {
       const room = linearRoom(widthMm);
-      const result = generateKitchen({
-        room,
-        occurredAt: OCCURRED_AT,
-        probeAt: realProbeFactory(),
-      });
-      if (!result.ok) throw new Error(`refused at ${String(widthMm)}`);
-      const records = derivePlacementRecords(
-        result.design,
-        buildKitchenLBodyCatalog(600),
+      const { records, runEndMm } = withWallAsLastBaseDeleted(
+        generatedAt(widthMm).design,
+        CATALOG,
       );
 
-      const seatM = runEndPanelSeatM(records, room);
+      const seatM = required(
+        runEndPanelSeatM(records, room),
+        `a seat at ${String(widthMm)} mm`,
+      );
 
-      expect(
-        seatM === undefined ? NO_PANEL : Math.round(seatM * MM_PER_M),
-      ).toBe(seatMm);
-      if (seatM === undefined) return;
+      expect(Math.round(seatM * MM_PER_M)).toBe(
+        runEndMm + PANEL_OFFSET_FROM_RUN_END_MM,
+      );
       expect(seatM).toBeGreaterThan(0);
       expect(seatM * MM_PER_M + PANEL_HALF_THICKNESS_MM).toBeLessThanOrEqual(
         widthMm + FLOAT_NOISE_MM,

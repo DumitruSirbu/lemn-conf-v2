@@ -27,7 +27,10 @@ import {
 import { basesAlongWall } from "../../src/generation/run-layout.js";
 import { risesIntoWallRow } from "../../src/generation/upper-policy.js";
 import { asBeforeAdr0135 } from "../support/before-adr-0135.js";
-import { beforeAdr0167 } from "../support/before-adr-0167-free-end-fill.js";
+import {
+  beforeAdr0167,
+  withoutTheFreeEndFill,
+} from "../support/before-adr-0167-free-end-fill.js";
 import { beforeAdr0183 } from "../support/before-adr-0183.js";
 import { beforeC5 } from "../support/before-c5-fridge-end-leftover.js";
 import { withTheCornerUnitPutBack } from "../support/before-c2-corner-unit.js";
@@ -66,6 +69,12 @@ vi.mock("../../src/generation/free-end-fill.js", async (importOriginal) => {
     "../support/before-adr-0167-free-end-fill.js"
   );
   return withTheFreeEndFillSwitchable(await importOriginal());
+});
+vi.mock("../../src/generation/run-end-absorb.js", async (importOriginal) => {
+  const { withTheRunEndAbsorbSwitchable } = await import(
+    "../support/before-adr-0167-free-end-fill.js"
+  );
+  return withTheRunEndAbsorbSwitchable(await importOriginal());
 });
 
 // ADR 0183 (M12 wave W2): the same switch for the wall cabinet over the fridge, which no recording below has, so
@@ -551,6 +560,10 @@ describe("the L, the mirrored L and the straight kitchen are byte-identical to t
   const generatedBeforeAdr0167 = (room: unknown) =>
     beforeAdr0167(() => generatedBeforeAdr0183(room));
 
+  /** The absorb on and the fill alone off, so the diff against the live generator is the fill and nothing else. */
+  const generatedWithoutTheFill = (room: unknown) =>
+    withoutTheFreeEndFill(() => generatedBeforeAdr0183(room));
+
   const generatedBeforeC5 = (room: unknown) =>
     beforeC5(() => generatedBeforeAdr0167(room));
 
@@ -562,7 +575,7 @@ describe("the L, the mirrored L and the straight kitchen are byte-identical to t
       DIGEST_AFTER_C5,
     );
     expect(
-      theFillFindingsOver(generatedBeforeAdr0167, generatedBeforeAdr0183),
+      theFillFindingsOver(generatedWithoutTheFill, generatedBeforeAdr0183),
     ).toStrictEqual([]);
   });
 

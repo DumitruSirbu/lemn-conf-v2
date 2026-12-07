@@ -3,7 +3,8 @@
 // high end, where every `insertBody` split already puts one (ADR 0046). N11.9 then gave a remainder of
 // 300-599 mm one door base of exactly that width (RQ25, owner 2026-09-29); ADR 0167 D7 moved that fill out of
 // the composer into the general pass over every wall and lowered its floor to the catalogue's narrowest
-// cabinet, so a remainder of 200 mm or more takes it (`filledPlanFor`) and only one under 200 mm stays bare.
+// cabinet, so a remainder of 200 mm or more takes it (`filledPlanFor`), and one under 200 mm is taken by the
+// nearest body that can widen (Amendment C) or stays bare.
 //
 // The three digests below are the composer's plans. They were the ADR's own model, measured independently of
 // this implementation (N11.9's table, and N11.8's for the engine band). The grid digests are restated by
@@ -15,8 +16,15 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { uShellFloorRuns, type DesignRoom } from "../../src/index.js";
+import {
+  buildKitchenLBodyCatalog,
+  cabinetDepthMmOf,
+  KITCHEN_L_DESIGN,
+  uShellFloorRuns,
+  type DesignRoom,
+} from "../../src/index.js";
 import { beforeC5 } from "../support/before-c5-fridge-end-leftover.js";
+import { expectedVerdictOf } from "../support/run-end-absorb-oracle.js";
 import {
   basesOn,
   FILL_FLOOR_MM,
@@ -39,6 +47,7 @@ vi.mock(
   },
 );
 
+const CATALOG = buildKitchenLBodyCatalog(cabinetDepthMmOf(KITCHEN_L_DESIGN));
 const GRID_STEP_MM = 100;
 const RECORDED_DIGESTS = {
   gridAt2600:
@@ -243,16 +252,18 @@ describe("wall A's witnesses (N11.8, N11.9)", () => {
     expect(plan.floorWidthsMm.A).toStrictEqual([600, 300]);
   });
 
-  it("3100 / 1000 / 1100: the hob at 900-1500 and the sink at 1500-2100, and the 100 mm stays bare", () => {
+  it("3100 / 1000 / 1100: the hob at 900-1500 and the sink widened to 1500-2200, so no end stays bare (ADR 0167 Amendment C)", () => {
+    const composed = planFor(uRoom(3100, 1000, 1100));
     const plan = filledPlanFor(uRoom(3100, 1000, 1100));
 
+    expect(composed.remainderMm.A).toBe(100);
     expect(
       basesOn(plan, "A").map(
         (base) =>
           `${base.buildId}@${String(base.startMm)}-${String(base.endMm)}`,
       ),
-    ).toStrictEqual(["base-hob-oven@900-1500", "base-sink@1500-2100"]);
-    expect(plan.remainderMm.A).toBe(100);
+    ).toStrictEqual(["base-hob-oven@900-1500", "base-sink@1500-2200"]);
+    expect(plan.remainderMm.A).toBe(0);
   });
 
   // RQ25a scoped the fill to wall A alone; ADR 0167 D1 supersedes that for generated kitchens, so this witness now
@@ -281,9 +292,20 @@ describe("wall A's witnesses (N11.8, N11.9)", () => {
           added.map(({ buildId, widthMm }) => ({ buildId, widthMm })),
           `${wall} of ${JSON.stringify(room)}`,
         ).toStrictEqual(expected);
-        expect(filled.remainderMm[wall]).toBe(
-          bareMm >= FILL_FLOOR_MM ? 0 : bareMm,
-        );
+        // A remainder under the floor is spent by the body the independent oracle names, or stays as the composer
+        // left it (Amendment C); at or above it the fill took it whole.
+        const isSpent =
+          bareMm >= FILL_FLOOR_MM ||
+          expectedVerdictOf({
+            bodies: basesOn(composed, wall),
+            remainderMm: bareMm,
+            plan: composed,
+            definitionOf: (buildId) => CATALOG.get(buildId),
+          }).kind === "absorbed";
+        expect(
+          filled.remainderMm[wall],
+          `${wall} of ${JSON.stringify(room)}`,
+        ).toBe(isSpent ? 0 : bareMm);
         sideWallFills += added.length;
       }
     }

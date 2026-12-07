@@ -13,8 +13,12 @@ import {
   type Handle,
   type Material,
   type MaterialLookup,
+  type MoveSide,
+  type MoveVerdict,
   type PaletteEntry,
   type PaletteEntryId,
+  type ExtendOffer,
+  type PositionActions,
   type PricingResult,
   type RejectionReason,
   type SelectionMeta,
@@ -214,13 +218,79 @@ export interface WidthChoiceSection {
 
 export type WidthSection = WidthStepperSection | WidthChoiceSection;
 
+/** The customer's left or right as the scene is drawn, never a side of the wall (see `describePositionSection`). */
+export type ScreenSide = "left" | "right";
+
+/** One *Mută* button. A refusal is disabled, not removed, and carries the engine's sentence in its accessible name
+ *  (ADR 0032 decision 2, DEVELOPMENT-SPEC §13.1). */
+export interface PositionMoveButton {
+  readonly screenSide: ScreenSide;
+  /** What the store is sent: the wall's own side, from `crossesOnScreen` and nowhere else (ADR 0191 decision 4). */
+  readonly domainSide: MoveSide;
+  readonly label: string;
+  /** The label alone while the move works; the label and the reason once it does not. */
+  readonly accessibleName: string;
+  readonly isDisabled: boolean;
+  /** The engine's sentence, or the editability sentence where this browser may not write. Absent on a working
+   *  button. */
+  readonly reason?: string;
+  /** The neighbour this button points at is a corner, which never moves: the clause a confirmation may add. */
+  readonly isBesideCorner: boolean;
+}
+
+/** One *Extinde*. Only an offer the engine accepts becomes a button, so there is no refused state: it is disabled
+ *  only where this browser may not write. */
+export interface PositionExtendButton {
+  readonly screenSide: ScreenSide;
+  readonly domainSide: MoveSide;
+  /** `+N mm`, or `+N din G` when the gap is wider than the N the cabinet can take. */
+  readonly label: string;
+  readonly accessibleName: string;
+  /** The width the column ends at; what the confirmation states. */
+  readonly widthMm: number;
+  /** The whole empty column the offer spends from, so the scene can find it and stand *+N* inside it. */
+  readonly gapMm: number;
+  readonly isDisabled: boolean;
+  readonly reason?: string;
+}
+
+/** ADR 0191's *Poziție* row: a function of the selection, `positionActionsFor`'s answer and this browser's
+ *  editability, with no viewport input, so both shells read one answer (DEVELOPMENT-SPEC §9). */
+export interface PositionSection {
+  readonly kind: "position";
+  readonly title: string;
+  /** Screen-left first, whatever the wall's direction. */
+  readonly moves: readonly [PositionMoveButton, PositionMoveButton];
+  readonly extendWord: string;
+  /** Screen-left first; empty where no gap abuts the column or the engine accepts no growth into it. */
+  readonly extensions: readonly PositionExtendButton[];
+}
+
 export type PanelSection =
+  | PositionSection
   | RejectionSection
   | StructuralSection
   | ReplaceSection
   | FinishSection
   | HandleSection
   | WidthSection;
+
+/** The sections the phone sheet opens one at a time. The others (rejection, structural note, *Poziție*) stay in view. */
+export type SheetSection =
+  | ReplaceSection
+  | FinishSection
+  | HandleSection
+  | WidthSection;
+
+export type SheetSectionKind = SheetSection["kind"];
+
+/** One section button of the phone sheet. */
+export interface SectionIndexEntry {
+  readonly kind: SheetSectionKind;
+  readonly label: string;
+  /** Present only on *Înlocuiește*, and only above zero: a bare "0" is what §9 forbids. */
+  readonly count?: number;
+}
 
 export interface PanelFooter {
   /** Whether §9's Șterge corpul exists (a structural body has no delete). Distinct from `isRemoveDisabled`: a
@@ -251,7 +321,8 @@ export interface PanelNotice {
     | "save-failed"
     | "save-stopped"
     | "save-paused"
-    | "save-conflict";
+    | "save-conflict"
+    | "position-confirmation";
   /** Published resolved so the component styles rather than classifies. */
   readonly tone: "info" | "error";
   readonly message: string;
@@ -306,6 +377,10 @@ export interface DescribePanelInput {
   /** ADR 0035 decision 3's discriminator, from `ColumnWidthChoices.widthRangesMm` (`isSteppedColumn`). Optional;
    *  absent means the discrete choice, as a chip row with the right widths is never wrong, only more clicks. */
   readonly widthRanges?: readonly WidthRangeMm[];
+  /** What `positionActionsFor` answered for the selection, keyed by the wall's own sides. `undefined` is "nothing to
+   *  offer" (a void, no selection, no probe yet) and publishes no *Poziție* row. Optional so a caller that never
+   *  shows the row is not made to name it. */
+  readonly positionActions?: PositionActions | undefined;
   readonly rejection: RejectionReason | null;
   /** The design's material, already looked up; it decides the shape of the Finisaj control. Required, no safe
    *  default. A `MaterialLookup`: an undeclared tier is reachable (ADR 0078 decision 3). */
@@ -503,6 +578,31 @@ function describeHeader(meta: SelectionMeta, content: Content): PanelHeader {
   };
 }
 
+export function isSheetSection(section: PanelSection): section is SheetSection {
+  return SHEET_SECTION_KINDS.has(section.kind);
+}
+
+const SHEET_SECTION_KINDS: ReadonlySet<PanelSection["kind"]> = new Set([
+  "replace",
+  "finish",
+  "handle",
+  "width",
+]);
+
+/** The phone sheet's section buttons: one per offered section, in §9's order, a function of the sections alone so
+ *  both shells read one answer (DEVELOPMENT-SPEC §10.1, no viewport input). */
+export function sectionIndexOf(
+  sections: readonly PanelSection[],
+): readonly SectionIndexEntry[] {
+  return sections.filter(isSheetSection).map(indexEntryOf);
+}
+
+function indexEntryOf(section: SheetSection): SectionIndexEntry {
+  const entry = { kind: section.kind, label: section.title };
+  if (section.kind !== "replace" || section.rows.length === 0) return entry;
+  return { ...entry, count: section.rows.length };
+}
+
 /** §9's order, expressed only here: rejection banner, replace, finish, handle, width. The banner is first so it is
  *  visible on the fixed-width bodies that refuse most. */
 function collectSections(
@@ -539,6 +639,8 @@ function collectOfferedSections(
   editability: PanelEditability,
 ): PanelSection[] {
   const sections: PanelSection[] = [];
+  const position = describePositionSection(input, meta, editability);
+  if (position) sections.push(position);
   const replace = describeReplaceSection(input, meta, editability);
   if (replace) sections.push(replace);
   if (meta.canFinish) {
@@ -1014,4 +1116,197 @@ function isWidthChipDisabled(
   editability: PanelEditability,
 ): boolean {
   return editability.isReadOnly || state !== "free";
+}
+
+/** The *Poziție* row, above *Înlocuiește* (DEVELOPMENT-SPEC §9). `undefined` where the engine had no answer. */
+function describePositionSection(
+  input: DescribePanelInput,
+  meta: SelectionMeta,
+  editability: PanelEditability,
+): PositionSection | undefined {
+  const actions = input.positionActions;
+  if (!actions) return undefined;
+  const cornerDirection = directionOf(input);
+  const context: PositionContext = {
+    content: input.content,
+    editability,
+    wall: meta.wall,
+    cornerDirection,
+    screenLeftIs: screenLeftSideOf(meta.wall, cornerDirection),
+  };
+  const move = (screenSide: ScreenSide) => {
+    const domainSide = domainSideAt(context, screenSide);
+    return describeMoveButton(context, {
+      screenSide,
+      domainSide,
+      verdict: actions.move[domainSide],
+    });
+  };
+  return {
+    kind: "position",
+    title: input.content.panel.position.title,
+    moves: [move("left"), move("right")],
+    extendWord: input.content.panel.position.extendWord,
+    extensions: SCREEN_SIDES.flatMap((screenSide) => {
+      const domainSide = domainSideAt(context, screenSide);
+      const offer = actions.extend?.[domainSide];
+      return offer
+        ? [describeExtendButton(context, { screenSide, domainSide, offer })]
+        : [];
+    }),
+  };
+}
+
+const SCREEN_SIDES: readonly ScreenSide[] = ["left", "right"];
+
+/** What a button needs to say about itself, resolved once per row. */
+interface PositionContext {
+  readonly content: Content;
+  readonly editability: PanelEditability;
+  readonly wall: DesignWall;
+  readonly cornerDirection: CornerDirection;
+  /** The wall's own side that reads as the screen's left for this wall and room. */
+  readonly screenLeftIs: MoveSide;
+}
+
+/** ADR 0191 decision 4: `crossesOnScreen` is the only mapping from the screen to the wall's own sides. Where +along
+ *  reads as the screen's right (no crossing), the screen's left is the lower side. */
+function screenLeftSideOf(
+  wall: DesignWall,
+  cornerDirection: CornerDirection,
+): MoveSide {
+  return crossesOnScreen(wall, cornerDirection) ? "higher" : "lower";
+}
+
+function domainSideAt(
+  context: PositionContext,
+  screenSide: ScreenSide,
+): MoveSide {
+  if (screenSide === "left") return context.screenLeftIs;
+  return context.screenLeftIs === "lower" ? "higher" : "lower";
+}
+
+interface MoveVerdictOnSide {
+  readonly screenSide: ScreenSide;
+  readonly domainSide: MoveSide;
+  readonly verdict: MoveVerdict;
+}
+
+function describeMoveButton(
+  context: PositionContext,
+  { screenSide, domainSide, verdict }: MoveVerdictOnSide,
+): PositionMoveButton {
+  const { content, editability } = context;
+  const { position } = content.panel;
+  const label = screenSide === "left" ? position.moveLeft : position.moveRight;
+  const reason = describeMoveReason(context, verdict);
+  return {
+    screenSide,
+    domainSide,
+    label,
+    accessibleName:
+      reason === undefined
+        ? label
+        : content.panel.position.blockedName(label, reason),
+    isDisabled: editability.isReadOnly || verdict.status === "refused",
+    ...(reason === undefined ? {} : { reason }),
+    isBesideCorner:
+      verdict.status === "refused" &&
+      verdict.reason.code === "MOVE_TOWARD_CORNER",
+  };
+}
+
+/** Read-only replaces the engine's sentence, as for the width buttons: a browser that cannot write is told so. */
+function describeMoveReason(
+  context: PositionContext,
+  verdict: MoveVerdict,
+): string | undefined {
+  if (context.editability.isReadOnly) return context.editability.disabledReason;
+  if (verdict.status === "available") return undefined;
+  return context.content.rejection(
+    verdict.reason,
+    context.cornerDirection,
+    context.wall,
+  );
+}
+
+interface ExtendOfferOnSide {
+  readonly screenSide: ScreenSide;
+  readonly domainSide: MoveSide;
+  readonly offer: ExtendOffer;
+}
+
+function describeExtendButton(
+  context: PositionContext,
+  { screenSide, domainSide, offer }: ExtendOfferOnSide,
+): PositionExtendButton {
+  const { content, editability } = context;
+  const { position } = content.panel;
+  const gainMm = offer.toMm - offer.fromMm;
+  const label =
+    offer.gapMm > gainMm
+      ? position.extendOfGap(gainMm, offer.gapMm)
+      : position.extendAmount(gainMm);
+  const name = position.extendName(gainMm, offer.toMm);
+  return {
+    screenSide,
+    domainSide,
+    label,
+    accessibleName: editability.isReadOnly
+      ? position.blockedName(name, editability.disabledReason)
+      : name,
+    widthMm: offer.toMm,
+    gapMm: offer.gapMm,
+    isDisabled: editability.isReadOnly,
+    ...(editability.isReadOnly ? { reason: editability.disabledReason } : {}),
+  };
+}
+
+/** What a customer just did in the *Poziție* row, as the confirmation needs it. A move names the screen's side the
+ *  button was on; an extension names the width it ended at. */
+export type PositionOutcome =
+  | { readonly kind: "move"; readonly screenSide: ScreenSide }
+  | { readonly kind: "extend"; readonly widthMm: number };
+
+/** The notice for an open panel: whatever it already says wins, because a refused save or a locked panel outranks
+ *  good news, and so does a refusal on screen; otherwise the line confirming the action just taken. No *Anulează*: the inverse is the other button. A
+ *  move that ended beside a corner says so, read off the section as it stands after the move. */
+export function noticeWithConfirmation(
+  view: OpenPanel,
+  content: Content,
+  outcome: PositionOutcome | undefined,
+): PanelNotice | undefined {
+  // A refusal the store raised is the louder news: a confirmation beside it would say the opposite.
+  const hasRefusal = view.sections.some(({ kind }) => kind === "rejection");
+  if (view.notice || !outcome || hasRefusal) return view.notice;
+  return {
+    kind: "position-confirmation",
+    tone: "info",
+    message: describeConfirmation(view, content, outcome),
+  };
+}
+
+function describeConfirmation(
+  view: OpenPanel,
+  content: Content,
+  outcome: PositionOutcome,
+): string {
+  const { position } = content.panel;
+  if (outcome.kind === "extend")
+    return position.confirmExtended(outcome.widthMm);
+  const isBesideCorner = view.sections.some(
+    (section) =>
+      section.kind === "position" &&
+      section.moves.some(
+        (button) =>
+          button.screenSide === outcome.screenSide && button.isBesideCorner,
+      ),
+  );
+  if (outcome.screenSide === "left")
+    return isBesideCorner
+      ? position.confirmMovedLeftBesideCorner
+      : position.confirmMovedLeft;
+  return isBesideCorner
+    ? position.confirmMovedRightBesideCorner
+    : position.confirmMovedRight;
 }

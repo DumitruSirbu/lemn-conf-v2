@@ -12,6 +12,8 @@ import {
   derivePlacementRecords,
   insertBody,
   KITCHEN_L_DESIGN,
+  moveColumn,
+  positionActionsFor,
   recomputeVoids,
   refuse,
   removePlacement,
@@ -25,14 +27,19 @@ import {
   setWidth as setWidthOnDesign,
   toMetres,
   type BodyCatalog,
+  type BodyProbe,
   type BodyProbeFactory,
   type Column,
+  type CommandEffect,
   type CommandResult,
+  type CommandSuccess,
   type CommandTarget,
   type Design,
   type DesignId,
+  type ExtendOffer,
   type Finish,
   type Handle,
+  type MoveSide,
   type PlacementRecord,
   type RejectionReason,
   type VoidRecord,
@@ -85,6 +92,16 @@ export type { SaveStatus };
  */
 export type WriteAccess = boolean | "checking" | "check-failed";
 
+/** The side `setWidth` is told to fund a growth from: what an *Extinde* offer carries, never mapped by the app. */
+type FundingSide = ExtendOffer["fundFrom"];
+
+/** One *Poziție* action on the selected body, by the domain's own side (ADR 0191 decision 4). The store never maps a
+ *  screen's left or right: `crossesOnScreen` does, once, in the panel. */
+export interface PositionAction {
+  readonly kind: "move" | "extend";
+  readonly side: MoveSide;
+}
+
 export interface ConfiguratorState {
   readonly design: Design;
   readonly records: readonly PlacementRecord[];
@@ -119,6 +136,20 @@ export interface ConfiguratorState {
   /** The resize (DEVELOPMENT-SPEC §5.4); takes a width only. Which bodies move and whether it is legal are
    *  the command's decision (ADR 0031). */
   readonly setWidth: (widthMm: number) => void;
+  /** The selected column swaps places with its neighbour on a domain side (ADR 0191 decision 1). Which moves are
+   *  legal is `moveColumn`'s. A refusal changes only `lastRejection`. */
+  readonly moveSelected: (side: MoveSide) => void;
+  /** *Extinde*: the resize `positionActionsFor` offers on this side, run as `setWidth` at the offer's width and
+   *  funding side, so the applied design is the one `setWidth` would produce (ADR 0191 decision 5). With no offer
+   *  on that side nothing happens and nothing is refused: the panel never offers that tap. With no selected body or
+   *  no probe it refuses as `setWidth` does. */
+  readonly extendSelected: (side: MoveSide) => void;
+  /** The placements an action would move or resize, as they would stand afterwards: the command is run and its
+   *  design discarded. A query, not state: nothing is applied, saved or selected, and it is `undefined` for `null`,
+   *  for a refusal and for no selection. */
+  readonly positionPreview: (
+    action: PositionAction | null,
+  ) => readonly PlacementRecord[] | undefined;
   /** The whole-kitchen settings. Neither needs a selection, and both take the tier ids the caller's price
    *  book offers: the store names no price book (ADR 0062 seam 1); `use-priced-design.ts` does. */
   readonly setMaterialTier: (
@@ -335,6 +366,29 @@ function deriveGeometry(design: Design, catalog: BodyCatalog) {
   return { records, columns, recordedColumns, voids };
 }
 
+function commandContextOf(
+  state: Pick<
+    ConfiguratorState,
+    "design" | "catalog" | "recordedColumns" | "voids"
+  >,
+  target: CommandTarget,
+): CommandContext {
+  return {
+    design: state.design,
+    catalog: state.catalog,
+    columns: state.recordedColumns,
+    voids: state.voids,
+    target,
+  };
+}
+
+/** What a preview draws: the whole column a move or a resize carried, and otherwise the one body named. */
+function idsActedOnBy(effect: CommandEffect): ReadonlySet<string> {
+  if (effect.type === "columns_moved") return new Set(effect.movedPlacementIds);
+  if (effect.type === "body_resized") return new Set(effect.columnPlacementIds);
+  return "placementId" in effect ? new Set([effect.placementId]) : new Set();
+}
+
 function nowInIsoMilliseconds(): string {
   return new Date().toISOString();
 }
@@ -441,22 +495,91 @@ export function createConfiguratorStore(
     };
 
     /** Call, apply, schedule in one `set()`. With no selected target the domain is never reached: the store
-     *  refuses `TARGET_NOT_FOUND` itself. */
+     *  refuses `TARGET_NOT_FOUND` itself. A command that answers `undefined` has nothing to say (an *Extinde*
+     *  nobody offered): no refusal and no change. */
     const runCommand = (
-      command: (context: CommandContext) => CommandResult,
+      command: (context: CommandContext) => CommandResult | undefined,
     ) => {
       const state = get();
-      applyResult(
-        state.selection
-          ? command({
-              design: state.design,
-              catalog: state.catalog,
-              columns: state.recordedColumns,
-              voids: state.voids,
-              target: state.selection,
+      if (!state.selection) {
+        applyResult(
+          refuse(state.design, { code: "TARGET_NOT_FOUND", params: {} }),
+        );
+        return;
+      }
+      const result = command(commandContextOf(state, state.selection));
+      if (result) applyResult(result);
+    };
+
+    /** The one resize every width action runs, so a chip, the stepper and *Extinde* cannot differ in what they
+     *  hand `setWidth`. */
+    const resizeColumn = (
+      { design: current, catalog: held, columns, target }: CommandContext,
+      probe: BodyProbe,
+      request: { readonly widthMm: number; readonly fundFrom?: FundingSide },
+    ) =>
+      setWidthOnDesign({
+        design: current,
+        columns,
+        target,
+        catalog: held,
+        ...request,
+        probe,
+        occurredAt: now(),
+      });
+
+    /** Runs a command that needs the probe under one lease, with the refusal every such command shares: a
+     *  control tapped despite §9 disabling it before the scene attached one. */
+    const withProbe = (
+      context: CommandContext,
+      run: (probe: BodyProbe) => CommandResult | undefined,
+    ): CommandResult | undefined => {
+      const { probeAt } = get();
+      return probeAt
+        ? probeAt(cabinetDepthMmOf(context.design)).use(run)
+        : refuse(context.design, {
+            code: "BODY_PROBE_UNAVAILABLE",
+            params: {},
+          });
+    };
+
+    const moveCommand =
+      (side: MoveSide) =>
+      ({ design: current, catalog: held, columns, target }: CommandContext) =>
+        moveColumn({
+          design: current,
+          catalog: held,
+          columns,
+          target,
+          towards: side,
+          occurredAt: now(),
+        });
+
+    /** Reads the offer and runs it under one lease, so the width and the side that funds it come from the query
+     *  and are never recomputed or mapped here (ADR 0191 decisions 4 and 6). */
+    const extendCommand = (side: MoveSide) => (context: CommandContext) =>
+      withProbe(context, (probe) => {
+        const offer = positionActionsFor({ ...context, probe })?.extend?.[side];
+        return offer
+          ? resizeColumn(context, probe, {
+              widthMm: offer.toMm,
+              fundFrom: offer.fundFrom,
             })
-          : refuse(state.design, { code: "TARGET_NOT_FOUND", params: {} }),
-      );
+          : undefined;
+      });
+
+    const commandFor = (action: PositionAction) =>
+      action.kind === "move"
+        ? moveCommand(action.side)
+        : extendCommand(action.side);
+
+    /** The acted-on placements as the command would leave them, from its own design and that design's catalogue. */
+    const placementsActedOnBy = (result: CommandSuccess) => {
+      const acted = idsActedOnBy(result.effect);
+      return derivePlacementRecords(
+        result.design,
+        catalogFor(result.design),
+      ).filter((record) => acted.has(record.id));
     };
 
     const catalog = catalogFor(design);
@@ -549,23 +672,25 @@ export function createConfiguratorStore(
         );
       },
       setWidth: (widthMm) => {
-        const probeAt = get().probeAt;
-        runCommand(({ design: current, catalog: held, columns, target }) =>
-          probeAt
-            ? probeAt(cabinetDepthMmOf(current)).use((probe) =>
-                setWidthOnDesign({
-                  design: current,
-                  columns,
-                  target,
-                  catalog: held,
-                  widthMm,
-                  probe,
-                  occurredAt: now(),
-                }),
-              )
-            : // The same safety net as `insert`: a chip tapped despite §9 disabling it.
-              refuse(current, { code: "BODY_PROBE_UNAVAILABLE", params: {} }),
+        runCommand((context) =>
+          withProbe(context, (probe) =>
+            resizeColumn(context, probe, { widthMm }),
+          ),
         );
+      },
+      moveSelected: (side) => {
+        runCommand(moveCommand(side));
+      },
+      extendSelected: (side) => {
+        runCommand(extendCommand(side));
+      },
+      positionPreview: (action) => {
+        const state = get();
+        if (!action || !state.selection) return undefined;
+        const result = commandFor(action)(
+          commandContextOf(state, state.selection),
+        );
+        return result?.ok ? placementsActedOnBy(result) : undefined;
       },
       setMaterialTier: (tierId, availableTierIds) => {
         applyResult(

@@ -20,6 +20,8 @@ import {
   countedBodyIdsOf,
   withTheFreeEndsFilled,
 } from "../../src/generation/free-end-fill.js";
+import { buildIdsOverAPlannedBase } from "../../src/generation/generate-kitchen.js";
+import { withTheRunEndsAbsorbed } from "../../src/generation/run-end-absorb.js";
 import { planUKitchenComposition } from "../../src/generation/u-composition.js";
 import {
   risesIntoWallRow,
@@ -86,19 +88,29 @@ export function planFor(
   return planUKitchenComposition({ room, runs, columns: DECLARED_COLUMNS });
 }
 
-/** The plan `generateKitchen` builds from: the U planner's, then every free end of at least the catalogue's
- *  narrowest cabinet filled (ADR 0167). `planFor` stays the composer alone, which leaves those ends bare.
- *  The same wiring as `generateKitchen`'s own, which `generate-kitchen.u.test.ts` compares against `log.plan`. */
+/** The plan `generateKitchen` builds from: the U planner's, then every end under the catalogue's narrowest
+ *  cabinet taken by the body beside it where one can widen (ADR 0167 Amendment C), then every free end of at least
+ *  that cabinet filled (D1). `planFor` stays the composer alone, which leaves those ends bare. The same wiring as
+ *  `generateKitchen`'s own, which `generate-kitchen.u.test.ts` compares against `log.plan`. */
 export function filledPlanFor(
   room: DesignRoom,
   runs: URuns = uShellFloorRuns(room),
 ): UKitchenCompositionPlan {
   const composed = planFor(room, runs);
-  return withTheFreeEndsFilled(composed, {
+  const countedIds = countedBodyIdsOf(composed);
+  const absorbed = withTheRunEndsAbsorbed(composed, {
+    floorMm: FILL_FLOOR_MM,
+    runs,
+    countedIds,
+    catalog: PLANNING_CATALOG,
+    carriedAbove: (base) =>
+      buildIdsOverAPlannedBase(base, { room, catalog: PLANNING_CATALOG }),
+  });
+  return withTheFreeEndsFilled(absorbed.plan, {
     floorMm: FILL_FLOOR_MM,
     isFullHeight: (buildId) => risesIntoWallRow(PLANNING_CATALOG, buildId),
     runs,
-    countedIds: countedBodyIdsOf(composed),
+    countedIds,
   });
 }
 

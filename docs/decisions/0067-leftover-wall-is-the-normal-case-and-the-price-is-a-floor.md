@@ -104,3 +104,12 @@ is Accepted: a remainder at or above the catalogue's narrowest cabinet is filled
 still the product working, and **the record's *"no filler"* holds** (no filler or end panel, Q-F1-1). Nothing here is
 struck; the 0167 note is a forward pointer while 0167 is Proposed. A distance metric that penalises leftover space is
 still refused.
+
+## Dated note — 2026-12-04: a remainder under the floor is now absorbed in generated kitchens (ADR 0167 Amendment C)
+
+The 2026-10-17 note above says a generated remainder below the catalogue's narrowest cabinet *"is still the product
+working"*. By the owner's ruling of 2026-12-04 ([ADR 0167](0167-generation-fills-every-free-wall-run-end-that-the-narrowest-catalogue-cabinet-fits-at-every-level-its-column-carries-and-a-narrower-end-stays-bare.md) Amendment C; mechanism Proposed, planned as M15 W2b), such a
+remainder is **absorbed by widening the nearest widenable cabinet on that run**, in whole millimetres. Exception: where
+no cabinet on the run can widen, it stays bare until the corner follow-up is built. *"No filler"* still holds. Decision
+2 itself, for a customer's own remainder, is unchanged. Nothing above is struck.
+
