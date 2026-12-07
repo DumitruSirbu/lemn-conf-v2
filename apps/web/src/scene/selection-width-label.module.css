@@ -6,7 +6,7 @@
  * canvas's edge cuts the pill, `selection-width-label.tsx` hides the layer, so the label is whole or gone. The layer
  * clips to the scene's box, so a line running past the edge never reaches a rail. */
 .layer {
-  /* Frame H draws 26 px; 32 keeps a narrow wall B pill off the *+N* on the gap's floor (no ADR records the number). */
+  /* Frame H draws 26 px; 32 keeps a narrow wall B pill off the *+N* on the gap's floor; ADR 0194 records why. */
   --label-drop: 32px;
   --label-ink: var(--selection-amber-ink);
 

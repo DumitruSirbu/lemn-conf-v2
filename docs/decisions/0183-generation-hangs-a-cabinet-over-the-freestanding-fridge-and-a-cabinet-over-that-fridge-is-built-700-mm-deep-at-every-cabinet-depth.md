@@ -222,3 +222,28 @@ note cited beside them: (1) delete-then-insert of a body that does not reach und
 - **Decision 7's** *"a stored body over a fridge keeps its recorded depth until a command re-plans it"* is about
   **rebuilt bodies** (those standing on a catalogue equivalent with a recorded seat), not seeded rows, whose depth is
   their row's.
+
+## Dated note — 2026-12-07: decision 3 and the preset sweep row, superseded by ADR 0193 (M16)
+
+Appended; nothing above is changed. [doc: [ADR 0193](0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md),
+Accepted 2026-12-06; source-verified by the scribe on 2026-12-07 in `wall-body-over-it.ts` and `over-body-policy.ts`]
+
+- **Decision 3** (*"The rule is the freestanding fridge's, not every full-height body's. E7 stands for `tall-oven-tower`,
+  `tall-pantry` and `tall-fridge-housing`"*): the half about **what is owed** is superseded by the owner's ruling of
+  2026-12-06. Those three rows now declare the same fact the fridge does (`A_WALL_BODY_IS_OWED_OVER_IT`), so the
+  step this record built places a body over each. **The other half stands:** only the freestanding fridge is built to the
+  deepest declared cabinet depth (decision 4 is unchanged); a column's body is built at the kitchen's own depth.
+- **The sweep's row on ADR 0109 Amendment E** (*"Presets are not regenerated; a preset keeps what its author placed"*)
+  is superseded for the bodies this rule owes over: an adapted preset gets the same body, over a tall body and over the
+  fridge, where the author left one empty opening exactly the body's span and nothing over any part of it. The author's
+  own bodies are never moved or overlapped. The added bodies are not mentioned (ADR 0109, dated note of 2026-12-07).
+- **The large U's back wall now covers the fridge too.** Before, the over-body step consulted no back-wall predicate. It
+  now asks one shared function, `isAWallBodyOwedOverBody`, which answers *no* for a body on wall A of a room where
+  `isBackWallBaseOnly` holds, whichever row it is. The census of 2026-12-06 found 0 full-height bodies on a large U's wall
+  A in 63 475 large U rooms (M16 plan §11), so no generated kitchen changed by it; it holds for presets and edited
+  designs by construction.
+- **Decisions 1, 2, 4, 5, 6, 7 and Amendment A are unchanged.** The step's log pattern (*"not placed"* where the room
+  cannot take it) now also appears once per tall column in a room under 2600 mm.
+- **Amendment A's note on `WallBodyOverIt`'s readers** (*"generation and the depth rule are the only readers"*): the
+  preset adaptation is a third reader of `isOwedByGeneration`, through `isAWallBodyOwedOverBody`. The field keeps its
+  name.

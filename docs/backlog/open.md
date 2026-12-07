@@ -92,13 +92,6 @@ than the frame does. Shortening it interacts with entry 325 (the footer's height
 collapsed sheet measures about 378–436 px against frame M1's about 211 px. [Measured by the W5 visual check and relayed to the
 scribe; the scribe did not re-measure.] **Owner:** unassigned.
 
-## 324. `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels, and did before M15 — RECORDED 2026-12-05 (M15 W6)
-
-**What.** `apps/web/tests/e2e/editor-rail.desktop.e2e.spec.ts`, "a selected void is highlighted…", fails with 1972–1978 changed
-pixels against a 3000 floor [relayed]. It fails identically at the M15 base `7afc16e6`, so it **predates M15**; the cause is
-unknown and nothing in M15 is blamed. **Owner:** unassigned. **Trigger to act:** the next wave that touches void
-highlighting, or any gate run that needs the desktop e2e green.
-
 ## 323. A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps — RECORDED 2026-12-05 (M15 W3a QA)
 
 **What.** A delete records the freed width in the design's empty columns; the published face caps that column at the
@@ -3396,6 +3389,11 @@ four file names were not relayed to the scribe.
 ## 271. `scene-capture-registration.ts` hard-codes the adapter's node names — RECORDED 2026-10-18 FROM THE M8C CLEAN-CODE REVIEW
 
 **Evidence [source-verified by the reviewer].** `apps/web/src/scene/scene-capture-registration.ts` names `solids`, `voids`, `selection_outline` and `overflow_mark` as string literals. A rename in `packages/three-adapter` would silently put outlines in thumbnails, with no failing check. **Cost of deciding:** export the names, or a `hideEditingOverlays` helper, from the adapter and consume it here. **Owner:** unassigned.
+
+**Note 2026-12-07 (M16 W3): partly closed.** The selection outline's name is now exported (`SELECTION_OUTLINE_NAME`) and
+`scene-capture-registration.ts` imports and lists it, and reads the preview outline's name from the adapter too
+(`PREVIEW_OUTLINE_NAME`) [source-verified by the scribe on 2026-12-07, lines 14-15, 33-39]. **Still open:** `solids`,
+`voids` and `overflow_mark`, which that file still holds as literals, the last with a comment naming this entry.
 
 ## 272. Large UI functions in the preset flow — RECORDED 2026-10-18 FROM THE M8C CLEAN-CODE REVIEW
 

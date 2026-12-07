@@ -210,6 +210,8 @@ when a record you rely on is marked superseded below, or when planning (architec
 | [0190](0190-the-editor-shows-the-room-card-and-a-confirmed-start-from-scratch.md) | The editor shows the room card, and *De la zero* starts an empty Step 1 after a question | **Accepted** (2026-12-04, owner ruling; frames C3/C4) |
 | [0191](0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md) | A selected cabinet moves by swapping its column with the neighbour, and extends into an adjacent empty space | **Accepted** (2026-12-04, owner ruling; M15; band-coverage clause superseded → 0192 d6) |
 | [0192](0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md) | A width growth may not spend an empty column whose strip puts a cabinet into another, and ADR 0122's growths stay | **Accepted** (2026-12-04, coordinator classification of a defect; owner informed; M15 W1b) |
+| [0193](0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md) | Generation hangs a top cabinet over every tall column, up to the 2600 mm line, and the U back wall keeps its exception | **Accepted** (2026-12-06, owner answers; M16); built W1 and W1b; dated note 2026-12-07 (as built, one wording exception) |
+| [0194](0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md) | The selected cabinet is shown by four amber corner marks outside it, and its width stands under it | **Accepted** (2026-12-07, owner rulings of 2026-12-06 and coordinator rulings on the label; M16); one owner question open (hide or move the pill) |
 
 ## Adding the next one
 

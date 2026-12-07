@@ -292,3 +292,27 @@ should be with top cabinets everywhere."*
 - Comments that call the fridge "the one row" that declares `wallBodyOverIt` (`wall-body-over-it.ts:2`,
   `catalog.ts:808-809`, `over-body-policy.ts:1-2`) become false. They are corrected in the same wave, with no milestone
   or wave id in the comment text.
+
+## Dated note — 2026-12-07: as built (M16), and one exception to "the same kitchen however saved"
+
+Appended; nothing above is changed. The header's *"Nothing in this record is built"* described the day of acceptance. It
+is built: generation (W1) and the preset step (W1b). [coordinator's relay of the commits; the scribe read the source named
+here on 2026-12-07 and ran nothing]
+
+- **One shared owing rule, in two functions** (`generation/over-body-policy.ts`): `isAWallBodyOwedOverBody` (the row
+  declares a wall body owed, and the body is not on a large U's wall A, by `isOnABaseOnlyBackWall`) and
+  `floorOfTheWallBodyOverBody` (the body's declared top). Generation and `preset/over-tall-tops.ts` both call them; the plan
+  had named one function. The back-wall guard therefore covers **the fridge as well**, which the over-body step had not
+  consulted before (ADR 0183, dated note of the same day).
+- **Decision 6's preset step as built keeps the preset whole where the tops cannot be hung:** the adaptation holds the
+  design with its tops and the design without them, and a failure that only the tops cause offers the preset without them
+  (`adapt-preset.ts`, `withAndWithoutTheTops`, `holdWithTheTopsWhereTheyHold`).
+- **Accepted-header sentence, one exception.** The header says of a preset under another ceiling (items 11 and 12): *"The
+  same kitchen comes out however the preset was saved."* That is **not true in one case**: **an author's own 700 mm cabinet
+  over a fridge, saved under a ceiling of 2550 and adapted to a room of 2599, is kept** (it is 1850 + 700 = 2550, which a
+  2599 ceiling does not remove), so the room holds the author's 700 mm cabinet where a preset saved without one, or
+  generation, gets a cabinet of `ceiling − 1850`, 749 mm. The author's cabinet is never moved or replaced (decision 6), and
+  the step adds nothing over a span that already holds a body. The sentence is read as *"however the preset was saved,
+  where the author placed nothing over the body"*. [scribe's reading of `over-tall-tops.ts:136-147` (`hasAnythingOverTheSpan`)
+  and plan §12 item 12; the brief's example, not a measurement]
+- **The highlight and the width label** are recorded in [ADR 0194](0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md).

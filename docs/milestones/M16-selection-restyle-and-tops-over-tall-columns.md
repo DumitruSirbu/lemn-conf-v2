@@ -14,7 +14,13 @@ is **Accepted**. One question remains open (§12): question 8, which only confir
 - Question 7 was withdrawn by the corner-marks ruling.
 - Question 9 was answered: the added tops are never mentioned, so **W1c is withdrawn** (§1).
 
-**What can start:**
+**Update 2026-12-07 (scribe, W5 items 1 to 4): built and committed on the branch; NOT closed, NOT archived.** Waves W0
+to W4 and W1b are committed (hashes in §13). The test audit (W5 item 5, ADR 0152) has not run, and a "cannot fail"
+finding keeps this milestone open, so **the plan stays in `docs/milestones/` until the audit reports.** The branch is not
+pushed (the user pushes). One owner question is open (§12 item 13). What shipped differently from this plan is in §13.
+Everything below this paragraph is the plan as written and is not edited, except where marked.
+
+**What could start (as planned):**
 
 - **W0 and W2 can start at once.**
 - **W1 is unblocked** once W0 is recorded.
@@ -322,7 +328,7 @@ Ownership is per file.
 | **W2** Pixel instruments, colour-independent, at the current red | (1) Read `apps/web/tests/e2e/support/pixels.ts` and every spec and helper that counts selection or amber pixels. Candidates from a grep [src], to be confirmed by reading: `editor-rail.desktop.e2e.spec.ts` (`:216`, `:281`), `pixel-counter-witness.desktop.e2e.spec.ts`, `pixel-counter-witness.adversarial.desktop.e2e.spec.ts`, `overflow-mark.e2e.spec.ts`, `support/qa-7i-captures.ts`, `support/canvas-handles.ts` (`amberPixelsOnCanvas`, `selectionRedPixelsAround`, both with literal colours) and the M15 move/extend specs that call them. (2) Each counter that identifies the selection or the preview **by colour** is rebuilt either to difference two captures (selected vs not; hovered vs not), or to read the exported constant, never a literal. **`amberPixelsOnCanvas` must stop counting the selection as preview:** once W3 lands, the selection is amber too, so a hover check has to be a difference. **The selection also shrinks** from a full outline to four small marks, so a floor calibrated on today's changed-pixel count (for example `editor-rail`'s 3000) will not hold after W3. The counters are therefore rebuilt to look **where both shapes paint**: one window per corner that **straddles** the frame's projected front corner, from a few pixels inside the edge to past the marks' offset outside it. Today's red line and casing cross that window, and W3's mark will fill it. The windows are sized to absorb the gap between the mounted mesh, which today's red traces, and the frame, which the marks follow. Each window gets its own floor, calibrated at red. **Split of the absence checks:** in W2 the front interior and the edge midpoints serve **only the preview counters** (the dotted box paints the midpoints). W2 asserts nothing about the selection there, because today's red does paint the edges and every door edge. The selection's absence from those places is W3's claim (AC-H1, AC-H4), not an instrument's. (3) Backlog 324: classify it as an implementation defect, a contract gap or a test-fidelity problem, then repair the test or hand the defect to W3. Report which. (4) ADR 0091 decision 1's three questions answered in the report for every assertion rewritten. (5) Everything green **at the current red**, quoted, and the sabotage in AC-I3. | none (tests only) | — | **Light** (one combined reviewer; tests are the product here, so the reviewer checks the counters can fail) | ADR 0091 (all); ADR 0090 decision 7; ADR 0065; ADR 0168; backlog 324; `engineering-conventions.md` *Three guards that look thorough and cannot fail*; `browser-and-visual-qa.md`; `support/pixels.ts`, `support/canvas-handles.ts:190-240`, the specs in item 1 |
 | **W3** Selection restyle | (1) `selection-outline.ts` rebuilt on a **frame**: the body's record frame, or a void record's box. **For a body** it draws only four L-shaped corner marks, `#d97706`, 3 px (`LineSegments2`), on the frame's front plane, standing outside the front rectangle, with depth test off and `NOOP_RAYCAST`. Nothing else is drawn: no edge box, no tint, no red, no rim, no depth-ignoring ghost box. It is one group whose name is exported. **For a selected void** (Q6, as approved) it draws a dashed amber line, 3 px, in the void's own dash rhythm on the void's box, with no marks. (2) `kitchen-stage.tsx` passes the selected record's frame, or the selected void's record, instead of the mounted mesh, mounted on `stage.room` as the preview is. **The cutaway hide becomes explicit**: today the outline is empty for a cut-away run only because it traces visible meshes, and a frame-anchored mark would not be. The disposal stays. (3) `scene-capture-registration.ts` reads the exported name. (4) `preview-outline.ts`: its colour comment ("a hue neither the selection's red …") is corrected. The preview stays a dotted box above the selection in render order, in the same amber. (5) Adapter and stage tests; the stage tests that mock `buildSelectionOutline` follow the new input; the rim tests are rewritten per AC-I2. | `three-adapter/src/selection-outline.ts`, `three-adapter/src/index.ts`, `three-adapter/src/preview-outline.ts` (comment), `apps/web/src/scene/kitchen-stage.tsx`, `apps/web/src/scene/scene-capture-registration.ts` | W2 merged and green (owner rulings of 2026-12-06: corner marks only; Q4, Q6) | **Light + visual — a recorded departure** from the tier table's "anything anchored to a §11 row is Full". The reason: the wave changes no picking or domain code, and §11 rows 2, 22 and 40 are regression assertions QA runs, not rules the wave changes. M15 W4 added the preview outline at this tier. If QA finds a picking regression, the wave moves to Full | §2, §3.2, §7, §9 AC-H of this plan; mockup lines 17-18, 26, 105, 110, 115, 120-121; DEVELOPMENT-SPEC §3.1, §6.1, §11 rows 2, 22, 40; ADR 0129 D4 and Amendment (a) (applies unchanged); ADR 0132 (cutaway); ADR 0181; ADR 0065; ADR 0107 d5; ADR 0091 d5; `docs/skills/lemnaria-3d-reference/SKILL.md`; `best-practices/product-invariants.md`; `selection-outline.ts`, `preview-outline.ts`, `void-mesh.ts`, `kitchen-stage.tsx:420-530`, `position-outline.ts`, `scene-capture-registration.ts` |
 | **W4** Width label | (1) A DOM overlay, `scene/selection-width-label.tsx` and its CSS module, on **both shells**. It is its own layer, **not** the handles' layer, which is hidden below 900 px. Placement is set out in §7. (2) Text: the selected body's `widthMm` (or the void's width) with the existing millimetre copy (`unitMillimetres` or the panel's width format). No new copy unless the existing key cannot serve, and then RO and RU are drafted and flagged. (3) Mounted in `configure-screen.tsx` beside `<SelectionHandles>`, shown exactly when the outline is. (4) `pointer-events: none`, `aria-hidden` (the panel already states the width). It never covers M15's handles (AC-L4). (5) Tests: component tests plus the e2e at 1440 and 390. | `apps/web/src/scene/selection-width-label.tsx` (new), `apps/web/src/scene/selection-width-label.module.css` (new), `apps/web/src/app/configurator/configure/configure-screen.tsx` | W3 (question 5 answered 2026-12-06) | **Light + visual** | §7, §9 AC-L of this plan; mockup lines 18, 26, 105; DEVELOPMENT-SPEC §10.1; milestones README *Mobile gate*; `scene-projection-registry.ts`, `selection-handles.tsx` (the projection and layout pattern, and `widthTag`), `selection-handles.module.css`, `configure-screen.tsx:240-270`; `best-practices/browser-and-visual-qa.md` |
-| **W5** Close | (1) Dated notes written by the scribe: <br>• ADR 0110 (E7's last sentences, O9 item 1); <br>• ADR 0167 (*Consequences*); <br>• ADR 0183 (decision 3, and its sweep's preset row); <br>• ADR 0109 Amendment E (presets inherit the tops over tall bodies); <br>• ADR 0109 Amendment A3 item 3 (the owner's exception: the added tops are never mentioned; Q9, ADR 0193 decision 6); <br>• ADR 0107 d5 and ADR 0091 d5, per the W3 ADR (ADR 0129 Amendment (a) needs none; §3.2); <br>• a `SUPERSESSIONS.md` row. <br>(2) DEVELOPMENT-SPEC §11 gets new rows from AC-T1, T2, T5, H2, H5 and L1. (3) Backlog 324 closes or is re-recorded per W2; 271 gets a dated note. (4) STATUS; archive. (5) The test audit (ADR 0152). | docs only | all | Scribe; audit by `configurator-test-auditor` | WORKFLOW step 7; `best-practices/documentation.md`; `docs/skills/lemnaria-test-audit/SKILL.md` |
+| **W5** Close **(items 1 to 4 written 2026-12-07, §13; item 5, the audit, pending, so the plan is not archived)** | (1) Dated notes written by the scribe: <br>• ADR 0110 (E7's last sentences, O9 item 1); <br>• ADR 0167 (*Consequences*); <br>• ADR 0183 (decision 3, and its sweep's preset row); <br>• ADR 0109 Amendment E (presets inherit the tops over tall bodies); <br>• ADR 0109 Amendment A3 item 3 (the owner's exception: the added tops are never mentioned; Q9, ADR 0193 decision 6); <br>• ADR 0107 d5 and ADR 0091 d5, per the W3 ADR (ADR 0129 Amendment (a) needs none; §3.2); <br>• a `SUPERSESSIONS.md` row. <br>(2) DEVELOPMENT-SPEC §11 gets new rows from AC-T1, T2, T5, H2, H5 and L1. (3) Backlog 324 closes or is re-recorded per W2; 271 gets a dated note. (4) STATUS; archive. (5) The test audit (ADR 0152). | docs only | all | Scribe; audit by `configurator-test-auditor` | WORKFLOW step 7; `best-practices/documentation.md`; `docs/skills/lemnaria-test-audit/SKILL.md` |
 
 **W1's file count** is five production files, one of them a comment-only change. If the implementer finds the
 predicate can stay in `upper-policy.ts` unexported, the count drops to four.
@@ -852,6 +858,15 @@ L-left's mirror), at depth 600:
     saved without one. The author's cabinet is still the one the ceiling removed (it stays in `removed`); the
     "author placed something there" skip does not apply to a body whose cover the room removed.
 
+### Open, raised while W4 was built (2026-12-07; ruled by the coordinator, the owner not yet asked)
+
+13. **A pill the room card (or the phone's sheet) would cover: hide it, or move it up?** As built, the width label is
+    **hidden whole** wherever the pill or its drawn line meets chrome marked `data-over-scene`
+    ([ADR 0194](../decisions/0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md)
+    decision 4). On the phone the sheet covers base cabinets, so only upper-row labels show and a selected void's never
+    does; at the wall presets on desktop some base labels are hidden by the room card. **Pending.** To be asked with a
+    picture (`docs/WORKFLOW.md`). The default in force is *hide*.
+
 ### Decided by the architect, not asked (the owner may overturn)
 
 - Which rows: every tall row, the fridge housing included. The owner said "every tall body".
@@ -864,3 +879,91 @@ L-left's mirror), at depth 600:
 - In presets, a column the author covered in any way is left as it is (AC-P2).
 - The added tops stay outside `added`, *unchanged* and the Step 1 order, and no separate list of them is kept: nothing
   would read it once the owner ruled them unmentioned (Q9). Tests find them in the adapted design's placements.
+
+## 13. Close-out record (scribe, 2026-12-07; W5 items 1 to 4)
+
+**Evidence.** The scribe had no shell: it read source and documents and ran nothing. Commit hashes and the wave order are
+the coordinator's relay [relayed], except `25f4d8a7`, `626b4a00`, `5551b874`, `9f58e19f` and `bd7eb575`, which the
+session's git snapshot showed [doc]. **No gate result is quoted here** (`pnpm check`, `pnpm ci:local` and the e2e runs are
+the coordinator's to report). Where a statement describes what a commit *changed*, it is relayed; where it describes what
+the code *does now*, the scribe read the file named.
+
+### Shipped scope [relayed hashes]
+
+| Wave | Commits | What it is |
+| --- | --- | --- |
+| W0 census | `964a8e64`; the census prerequisite for W1b, `626b4a00` | The ceiling axis and the `over-tall` mode; baseline digests (figures in §11) |
+| W1 tops over tall columns | `f9ba14ef`, review fixes `edfef251` | `tall-pantry`, `tall-oven-tower`, `tall-fridge-housing` declare a wall body owed; the large U's back-wall guard sits in the shared owing rule |
+| W2 pixel instruments | `b8d39f44`, `df9707c9` | Selection counters rebuilt as differences in corner windows, before the colour moved (ADR 0091); backlog 324 classified and repaired |
+| Position-outline fix | `ea808441` | See *Deviations* 3 |
+| W1b tops in adapted presets | `25f4d8a7` | `preset/over-tall-tops.ts` and `adapt-preset.ts`; the tops stay out of `added`, and no copy mentions them |
+| W3 selection restyle | `5551b874` | Four amber corner marks, no outline, tint or rim; a selected void's amber dashes |
+| W4 width label | `9f58e19f` | `scene/selection-width-label.tsx` and its CSS |
+| Owner rulings | `b2cfc023`, `35a49935`, `bd7eb575` | §12 items 10 to 12, and the earlier rulings in the banner |
+
+### Deviations from this plan, with the reason
+
+1. **W1 shares two functions, not one.** §6 W1 item 3 said the owing rule *"moves into `over-body-policy.ts` as one
+   exported pure function"*. As built there are two in `generation/over-body-policy.ts`: `isAWallBodyOwedOverBody` (the
+   row declares one, and the body is not on a large U's wall A) and `floorOfTheWallBodyOverBody` (the body's declared
+   top). `generate-kitchen.ts` and `preset/over-tall-tops.ts` both call both. The owing question and the floor are two
+   facts [source-verified: grep and read of both files]; why they were split is the scribe's reading, not a recorded reason.
+2. **`wall-body-over-it.test.ts` was changed**, where §6 listed it among the tests that *"must stay green unchanged"*. As it
+   reads now it keeps the deep-arm assertions (the deep fact is declared on both freestanding fridge rows and on no other;
+   it names exactly `fridge-free` in the shipped rows), and it adds a separate owed-fact assertion that the deep rows are
+   among the owed rows rather than equal to them (the columns are owed one and do not build deep), plus a catalogue-level
+   test over the full-height rows (AC-T1b). The cause is ADR 0193 itself: the owed fact and the deep fact were one
+   assertion and are now two. [source-verified for the current file; what the edit changed is relayed. The sibling
+   `qa-m12-w3b-fridge-arm-declaration` was not checked.]
+3. **A W2 finding in the handle tests led to a fix in `apps/web/src/scene/position-outline.ts`** (`ea808441`). [Relayed:
+   the finding and the commit; the scribe did not read the diff.] As the file stands, `clearPositionPreview` never removes
+   an applied outline (*"the click that applies an action is followed by the pointer leaving, and that must not cut the
+   outline the action just earned"*), and a preview that replaced an applied outline gives it back for the time it has
+   left. `cabinet-canvas-handles.desktop.e2e.spec.ts` pins both, with the capture timed against the 1 200 ms
+   `APPLIED_OUTLINE_MS`. [source-verified: the file's behaviour and comments]
+4. **W1b keeps the untopped design if hanging the tops fails.** §3.1 said a refusal or a missing opening adds nothing and
+   is never a reason not to offer the preset. As built it goes further: the adaptation carries the design with its tops
+   and the same design without them (`withAndWithoutTheTops`). Where hanging throws, the design without them is used; where
+   the design with them cannot be held at every depth, the design without them is held instead
+   (`holdWithTheTopsWhereTheyHold`), so only a failure the preset has on its own withholds it. [source-verified:
+   `preset/adapt-preset.ts`]
+5. **The owner's rulings on §12 items 10, 11 and 12** (2026-12-06, relayed; text in §12 above and in ADR 0193's header;
+   committed in `b2cfc023`, `35a49935` and `bd7eb575`):
+   - item 10: deleting a tall column leaves its top in place, as for the fridge; a neighbour cannot *Extinde* into the
+     freed space until the top is deleted;
+   - item 11: a preset saved under a ceiling below 2600, adapted to 2600 or more, gets its tops (B). This departs from
+     ADR 0109 Amendment B's saved-ceiling cap for the one column hung over (`withTheSpaceOverReopened`);
+   - item 12: a fridge in a 2501 to 2599 room, from a preset saved with its 750 mm cabinet, gets a `ceiling − 1850` cabinet
+     (B); the author's cabinet stays in `removed`.
+6. **One wording exception in ADR 0193's header.** *"The same kitchen comes out however the preset was saved"* does not hold
+   for an author's own 700 mm cabinet saved at a 2550 ceiling and adapted to a 2599 room: it is kept, and the room has
+   700 mm where a preset saved without one gets 749 mm. Named in ADR 0193's dated note of 2026-12-07.
+7. **AC-L4 is met by z-order, not by the letter.** The criterion said the label's box overlaps no handle's box in any
+   preset. As built the handles draw above the label and stay clickable (ADR 0194 decision 5). **AC-L6 is departed from on
+   the phone:** below 900 px the sheet covers base cabinets and a selected void's label never shows there (ADR 0194,
+   *Known consequences*).
+8. **The label's drop is 32 px on desktop and 17 px below 900 px**, where frame H draws 26. The reason, not recorded until
+   now: 32 keeps a narrow wall B pill off the *+N* handle (ADR 0194 decision 4).
+9. **Backlog 324** was a test-fidelity problem, repaired in W2 (`backlog/resolved.md`). **Backlog 271** is partly closed: the
+   selection's and the preview's names are read from the adapter, and `solids`, `voids` and `overflow_mark` stay.
+
+### Deferred, with an owner
+
+| Item | Owner or trigger |
+| --- | --- |
+| §12 item 13: hide the pill, or move it up, where chrome covers it | The owner (pending); to be asked with a picture |
+| §12 item 8: rewriting stored preset rows | The owner; default *no rewrite*; not planned |
+| §11 *"W1's after-run goes here"*: no after-run figures are in this plan | The coordinator, who ran it; the scribe was handed none and records none |
+| Backlog 332 (`room-card.desktop` timing flake, found in M16's full e2e run) | Unassigned; M16 changes no layout |
+| Backlog 271's other three names | Unassigned |
+| Two code comments cite plan identifiers or an unrecorded number: `three-adapter/src/selection-outline.ts` lines 3 and 27 name this plan, against the rule that no milestone id goes into code, and `selection-width-label.module.css` line 9 says *"no ADR records the number"*, which ADR 0194 now does | The next wave that touches those files; the scribe does not edit code |
+| The test audit (ADR 0152; `configurator-test-auditor`) | A separate auditor. A "cannot fail" finding keeps this milestone open |
+
+### Documentation updated
+
+ADR 0110, 0167, 0183, 0109, 0107 and 0091 (dated notes), ADR 0193 (dated note), new ADR 0194, `decisions/README.md` (rows
+0193 and 0194), `decisions/SUPERSESSIONS.md`, DEVELOPMENT-SPEC §11 rows 44 to 49, `BACKLOG.md`, `backlog/open.md`,
+`backlog/resolved.md`, this plan, `STATUS.md`.
+
+**Archive.** Not done, on purpose: the plan moves to `milestones/done/` only after the audit reports and the branch has
+merged, per `WORKFLOW.md` step 7.

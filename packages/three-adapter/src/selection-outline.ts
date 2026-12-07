@@ -1,6 +1,6 @@
 // What marks the selected body or opening: four amber L-shaped corner marks standing just outside the front face of a
 // body's record frame, or a dashed amber line on an opening's own box. Nothing is drawn on the body: no outline, no
-// tint, no rim, so its doors, handles and finish read exactly as unselected (M16 plan §3.2). Each mark is anchored to
+// tint, no rim, so its doors, handles and finish read exactly as unselected (ADR 0194). Each mark is anchored to
 // the **frame**, never to the mounted mesh (DEVELOPMENT-SPEC §3.1: the frame is authoritative, `w` is the carcass), as
 // `preview-outline.ts`'s box is, so a tap, a proud front or a handle cannot move it. Lines are `LineSegments2` because
 // WebGL ignores `LineBasicMaterial.linewidth` on desktop, so a basic line is always 1 px wide.
@@ -24,7 +24,7 @@ import { tagWall } from "./wall-tag.js";
 export const SELECTION_OUTLINE_NAME = "selection_outline";
 
 /**
- * The one colour of every selection, whatever the finish (M16 plan §3.2, §3.3). The marks stand outside the body on
+ * The one colour of every selection, whatever the finish (ADR 0194). The marks stand outside the body on
  * what surrounds it, so no front's colour lies under them and nothing chooses a colour from the finish. MDF's RAL
  * picker admits `#d97706` on a front; the top and bottom legs still stand on the worktop, the plinth, the floor or
  * the wall.
