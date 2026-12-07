@@ -14,6 +14,7 @@ import {
   filesLargerThanBudget,
   findShardCountNeeded,
   readWorkflowShards,
+  SHARDS_PER_PROJECT,
   shardsOverBudget,
   summariseListing,
   workflowDisagreements,
@@ -102,21 +103,30 @@ test("the workflow's shard matrices match the configured shard counts", () => {
 });
 
 test("a workflow whose total or shard list drifts from the configured counts is reported", () => {
-  const drifted = WORKFLOW_TEXT.replace("total: [10]", "total: [3]").replace(
-    "shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]",
-    "shard: [1, 2]",
-  );
+  const desktopCount = SHARDS_PER_PROJECT.desktop;
+  const desktopShards = Array.from(
+    { length: desktopCount },
+    (_, index) => index + 1,
+  ).join(", ");
+  const drifted = WORKFLOW_TEXT.replace(
+    `total: [${String(desktopCount)}]`,
+    "total: [3]",
+  ).replace(`shard: [${desktopShards}]`, "shard: [1, 2]");
 
   const problems = workflowDisagreements(readWorkflowShards(drifted));
 
   assert.equal(problems.length, 2);
   assert.match(
     problems.join("\n"),
-    /desktop: ci\.yml matrix\.total is \[3\], expected \[10\]/,
+    new RegExp(
+      `desktop: ci\\.yml matrix\\.total is \\[3\\], expected \\[${String(desktopCount)}\\]`,
+    ),
   );
   assert.match(
     problems.join("\n"),
-    /desktop: ci\.yml matrix\.shard is \[1,2\], expected \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10\]/,
+    new RegExp(
+      `desktop: ci\\.yml matrix\\.shard is \\[1,2\\], expected \\[${desktopShards}\\]`,
+    ),
   );
 });
 
