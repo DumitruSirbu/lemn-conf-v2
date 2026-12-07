@@ -49,7 +49,7 @@ export const TARGET_MINUTES_PER_SHARD = 30;
  * room-desktop-line specs; four still left a shard over; five put 63 on its largest, the dashboard specs needed a
  * sixth, and the hardware width specs then put 70 on the fourth of six.
  */
-export const SHARDS_PER_PROJECT = { desktop: 10, mobile: 12 };
+export const SHARDS_PER_PROJECT = { desktop: 11, mobile: 12 };
 
 /**
  * A ceiling above the derived budget, for a project whose shards cannot all fit under it.

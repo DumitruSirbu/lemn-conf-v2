@@ -138,14 +138,14 @@ describe("the policies as data", () => {
     });
     expect(E2E_MINT_POLICY).toEqual({
       name: E2E_MINT_POLICY_NAME,
-      figure: 1600,
+      figure: 2700,
       window: { kind: "chisinau-day" },
     });
   });
 
-  it("states the figures as constants: twenty a day, and sixteen hundred for the suite", () => {
+  it("states the figures as constants: twenty a day, and twenty-seven hundred for the suite", () => {
     expect(MINT_DAILY_FIGURE).toBe(20);
-    expect(E2E_MINT_DAILY_FIGURE).toBe(1600);
+    expect(E2E_MINT_DAILY_FIGURE).toBe(2700);
   });
 
   it("keeps the two names apart, so no count of one is a count of the other", () => {
