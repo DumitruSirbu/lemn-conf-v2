@@ -140,7 +140,7 @@ describe("the warning is an overlay on the scene, taking none of its height", ()
     // The two are both bottom-anchored overlays. Pinned independently the 56 px band would be drawn
     // straight through the hint pill, which sat 16 px off the same edge.
     const footerMarkup =
-      /<div className=\{styles\.sceneFooter\}>([\s\S]*?)<\/div>\s*<\/div>/.exec(
+      /<div className=\{styles\.sceneFooter\}[^>]*>([\s\S]*?)<\/div>\s*<\/div>/.exec(
         screenSource,
       )?.[1];
     expect(

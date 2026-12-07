@@ -76,6 +76,7 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
       className={styles.shell}
       data-testid="editor-panel"
       data-sheet={sheet.shownKind === undefined ? "collapsed" : "open"}
+      data-over-scene="true"
     >
       <span className={styles.grabber} aria-hidden="true" />
       <PanelHeaderRow header={view.header} onClose={deselect} />

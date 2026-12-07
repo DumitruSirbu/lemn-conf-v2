@@ -62,7 +62,7 @@
   padding: 8px 2px;
   border-radius: 12px;
   background: #fbf2e3;
-  color: #7a4a12;
+  color: var(--selection-amber-ink);
   box-shadow: 0 6px 16px rgb(28 24 20 / 16%);
   font:
     700 12px/1.1 Helvetica,

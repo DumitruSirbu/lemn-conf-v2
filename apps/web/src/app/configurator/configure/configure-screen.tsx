@@ -31,6 +31,7 @@ import { roomHrefFromDesignRoom } from "@/room/room-url-state";
 import { useIsUpdatingPreset } from "@/preset/preset-authoring-store";
 import { OverflowWarning } from "@/scene/overflow-warning";
 import { SelectionHandles } from "@/scene/selection-handles";
+import { SelectionWidthLabel } from "@/scene/selection-width-label";
 import { GlobalSettings } from "@/settings/global-settings";
 import { SettingsPillMeasurement } from "@/settings/settings-pill-measurement";
 import { widestCounterFor } from "@/settings/global-settings-model";
@@ -244,7 +245,7 @@ export function ConfigureScreen({
       {/* On mobile this is the positioning context for the bottom sheet; on desktop it is the row
           the 420 px rail takes its space from. Which of the two happens is decided entirely in
           CSS — see `editor-panel.module.css`. */}
-      <div className={styles.stage}>
+      <div className={styles.stage} data-scene-stage="true">
         <div className={styles.viewport}>
           {support === "probing" ? (
             <div className={styles.loading}>{content.configure.loading}</div>
@@ -257,10 +258,15 @@ export function ConfigureScreen({
           {variant === "owner" && support !== "probing" && (
             <SelectionHandles view={panel} />
           )}
+          {/* The selected cabinet's width, on both shells and in the share view, under the handles' layer (hidden below
+              900 px). It hides whole where chrome marked `data-over-scene` meets it; `children` marks the bottom stack,
+              which spans the width only, so its children are what draw. */}
+          {support !== "probing" && <SelectionWidthLabel />}
           {showUpdateChrome && <UpdateModeBadge />}
           <div
             className={styles.presets}
             data-below-badge={showUpdateChrome}
+            data-over-scene="true"
             role="group"
             aria-label={content.configure.cameraGroupLabel}
           >
@@ -281,7 +287,7 @@ export function ConfigureScreen({
           {/* Frame C3: the room card, bottom-left over the scene, on the desktop shell only (the stylesheet hides it below
               900 px, where *Înapoi* opens the same card in a sheet). Owner chrome only, as the back links are. */}
           {showQuoteChrome && (
-            <div className={roomCardStyles.overScene}>
+            <div className={roomCardStyles.overScene} data-over-scene="true">
               <RoomCard
                 room={room}
                 testId="room-card"
@@ -301,7 +307,7 @@ export function ConfigureScreen({
               **The flagged total's sentence joins the stack here** on the owner's ruling of
               2026-09-09 (ADR 0104 decision 8b), which took it out of the top bar so the header keeps
               frame D2A's shape on a flagged design as well as a seeded one. */}
-          <div className={styles.sceneFooter}>
+          <div className={styles.sceneFooter} data-over-scene="children">
             {/* Frame C1: first in the stack, so the card stands above everything the stack holds and the
                 price bar below it stays in view. A region with nothing in it takes no height. */}
             <PriceNoticeBanner
