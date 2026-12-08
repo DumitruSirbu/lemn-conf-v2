@@ -1,4 +1,4 @@
-// SCENE-002: what happens when this component goes away.
+// SCENE-002: what happens when this component goes away, and what a selection leaves behind when it comes and goes.
 //
 // R3F's reconciler never disposes a `<primitive>` — it skips disposal when
 // `instance.type === 'primitive'` — and every object the stage mounts is one, so the component's
@@ -6,21 +6,33 @@
 // their cleanups are collected in declaration order and replayed in that order, which is exactly
 // what React's unmount does, and it is what keeps the selection outline leaving `stage.room` before
 // the stage teardown walks it.
-import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
+import {
+  derivePlacementRecords,
+  freeColourFinish,
+  KITCHEN_L_BODY_CATALOG,
+  KITCHEN_L_DESIGN,
+  paletteFinish,
+  PALETTE_ENTRIES,
+  type Finish,
+  type PlacementRecord,
+} from "@lemnaria/configurator-domain";
+import { SELECTION_HIGHLIGHT_COLOR } from "@lemnaria/three-adapter";
 import * as React from "react";
 import * as THREE from "three";
+import type { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => ({
   cleanups: [] as (() => void)[],
-  /** The placement the mocked shell answers to, so the outline effect finds a target. */
-  selectedPlacementId: "p1",
   disposeKitAndStage: vi.fn(),
   disposeOverflowMark: vi.fn(),
   disposeSelectionOutline: vi.fn(),
   outline: null as THREE.Group | null,
+  /** Every geometry and material the real selection builder made, until the real disposer releases it. */
+  undisposed: new Set<unknown>(),
   overflowMarks: [] as THREE.Group[],
   roomAtDisposal: null as readonly THREE.Object3D[] | null,
+  roomsAtDisposal: [] as (readonly THREE.Object3D[])[],
   storeState: {} as Record<string, unknown>,
   threeState: {} as Record<string, unknown>,
 }));
@@ -59,6 +71,13 @@ vi.mock("../../src/store/configurator-store", () => ({
 
 vi.mock("@lemnaria/three-adapter", async () => {
   const THREE = await import("three");
+  // The selection is the real one: a mock that returned an empty group could not tell a disposed buffer from a leaked one.
+  const actual = await vi.importActual<
+    typeof import("@lemnaria/three-adapter")
+  >("@lemnaria/three-adapter");
+  harness.disposeSelectionOutline.mockImplementation(
+    actual.disposeSelectionOutline,
+  );
   const named = (name: string) => {
     const group = new THREE.Group();
     group.name = name;
@@ -71,7 +90,6 @@ vi.mock("@lemnaria/three-adapter", async () => {
     buildKitchenShell: vi.fn(() => {
       const shell = new THREE.Group();
       shell.name = "kitchen_l_shape";
-      shell.userData.placementId = harness.selectedPlacementId;
       return shell;
     }),
     buildOverflowMark: vi.fn(() => {
@@ -80,11 +98,19 @@ vi.mock("@lemnaria/three-adapter", async () => {
       harness.overflowMarks.push(group);
       return { group };
     }),
-    buildSelectionOutline: vi.fn(() => {
-      harness.outline = new THREE.Group();
-      harness.outline.name = "selection_outline";
-      return { group: harness.outline };
-    }),
+    buildSelectionOutline: vi.fn(
+      (input: Parameters<typeof actual.buildSelectionOutline>[0]) => {
+        const built = actual.buildSelectionOutline(input);
+        harness.outline = built.group;
+        for (const owned of [built.line.geometry, built.line.material]) {
+          harness.undisposed.add(owned);
+          owned.addEventListener("dispose", () =>
+            harness.undisposed.delete(owned),
+          );
+        }
+        return built;
+      },
+    ),
     collectFronts: vi.fn(() => []),
     configureRenderer: vi.fn(),
     createBodyProbe: vi.fn(() => ({ measure: vi.fn() })),
@@ -102,6 +128,8 @@ vi.mock("@lemnaria/three-adapter", async () => {
     disposeKitAndStage: harness.disposeKitAndStage,
     disposeOverflowMark: harness.disposeOverflowMark,
     disposeSelectionOutline: harness.disposeSelectionOutline,
+    SELECTION_HIGHLIGHT_COLOR: actual.SELECTION_HIGHLIGHT_COLOR,
+    SELECTION_OUTLINE_NAME: actual.SELECTION_OUTLINE_NAME,
     findCameraPreset: vi.fn(() => ({
       id: "overview",
       position: [4.3, 3, 5.3],
@@ -127,6 +155,9 @@ const OVERVIEW_VIEW = {
   target: [1.6, 1.35, 0.85],
 } as const;
 
+/** One select and one deselect per cycle: the mount's effect builds the selection, and its cleanup releases it. */
+const SELECT_DESELECT_CYCLES = 50;
+
 interface DisposedStage {
   readonly kit: unknown;
   readonly room: THREE.Object3D;
@@ -135,15 +166,28 @@ interface DisposedStage {
   readonly lights: Record<string, THREE.Object3D>;
 }
 
+/** A placement the selection can be drawn from: the real record, so its frame and wall are the domain's own. */
+const SELECTED_RECORD: PlacementRecord = (() => {
+  const [first] = derivePlacementRecords(
+    KITCHEN_L_DESIGN,
+    KITCHEN_L_BODY_CATALOG,
+  );
+  if (!first) throw new Error("the seeded kitchen derives no placement");
+  return first;
+})();
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("React", React);
   harness.cleanups = [];
   harness.outline = null;
+  harness.undisposed = new Set();
   harness.overflowMarks = [];
   harness.roomAtDisposal = null;
+  harness.roomsAtDisposal = [];
   harness.disposeKitAndStage.mockImplementation((stage: DisposedStage) => {
     harness.roomAtDisposal = [...stage.room.children];
+    harness.roomsAtDisposal.push(harness.roomAtDisposal);
   });
 
   harness.storeState = {
@@ -151,7 +195,7 @@ beforeEach(() => {
     deselect: vi.fn(),
     design: KITCHEN_L_DESIGN,
     detachBodyProbe: vi.fn(),
-    records: [],
+    records: [SELECTED_RECORD],
     select: vi.fn(),
     selection: null,
     voids: [],
@@ -248,7 +292,7 @@ describe("KitchenStage teardown", () => {
   it("disposes the mounted selection outline and detaches it before the stage teardown", () => {
     harness.storeState.selection = {
       kind: "placement",
-      id: harness.selectedPlacementId,
+      id: SELECTED_RECORD.id,
     };
 
     mountAndUnmount();
@@ -266,4 +310,53 @@ describe("KitchenStage teardown", () => {
     expect(harness.disposeSelectionOutline).not.toHaveBeenCalled();
     expect(harness.disposeKitAndStage).toHaveBeenCalledTimes(1);
   });
+
+  it("leaves no selection buffer undisposed and none mounted over fifty select and deselect cycles", () => {
+    for (let cycle = 0; cycle < SELECT_DESELECT_CYCLES; cycle += 1) {
+      harness.storeState.selection = {
+        kind: "placement",
+        id: SELECTED_RECORD.id,
+      };
+      mountAndUnmount();
+      harness.storeState.selection = null;
+      mountAndUnmount();
+    }
+
+    expect(harness.undisposed.size).toBe(0);
+    expect(harness.disposeSelectionOutline).toHaveBeenCalledTimes(
+      SELECT_DESELECT_CYCLES,
+    );
+    expect(harness.roomsAtDisposal).toHaveLength(2 * SELECT_DESELECT_CYCLES);
+    for (const room of harness.roomsAtDisposal)
+      expect(room.map((child) => child.name)).not.toContain(
+        "selection_outline",
+      );
+  });
+
+  // One amber for every finish: nothing here may choose the selection's colour from what the front is painted. The
+  // adapter's builder takes no finish, so only the mount, with the finish on the stage, the kitchen and the record, can
+  // show a finish reaching it.
+  const FINISHES: readonly Finish[] = [
+    ...PALETTE_ENTRIES.map((entry) => paletteFinish(entry.entryId)),
+    freeColourFinish("#d97706"),
+    freeColourFinish("#101010"),
+  ];
+
+  it.each(FINISHES)(
+    "draws the selection in the one amber over a %o front",
+    (finish) => {
+      harness.storeState.records = [
+        { ...SELECTED_RECORD, finishKey: finish, drawnFinish: finish },
+      ];
+      harness.storeState.selection = {
+        kind: "placement",
+        id: SELECTED_RECORD.id,
+      };
+
+      KitchenStage({ view: OVERVIEW_VIEW, finish });
+
+      const marks = harness.outline?.children[0] as LineSegments2 | undefined;
+      expect(marks?.material.color.getHex()).toBe(SELECTION_HIGHLIGHT_COLOR);
+    },
+  );
 });

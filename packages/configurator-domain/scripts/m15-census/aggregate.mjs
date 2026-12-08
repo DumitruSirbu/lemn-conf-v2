@@ -2,11 +2,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv } from "node:process";
+import { ceilingSuffix } from "./ceiling.mjs";
 
 /** @typedef {import("./census-acc.mjs").CensusAccumulator} Acc */
 /** @typedef {import("./spans.mjs").Tally} Tally */
 
-const SLICE_FILE = /^(.+)-(600|700)\.json$/;
+// Only this run's ceiling (`CEILING_MM`): another ceiling's files end `-c2900.json` and are not read.
+const SLICE_FILE = new RegExp(`^(.+)-(600|700)${ceilingSuffix()}\\.json$`);
 const EXAMPLE_LIMIT = 8;
 const SHAPE_ORDER = [
   "L-left @600",

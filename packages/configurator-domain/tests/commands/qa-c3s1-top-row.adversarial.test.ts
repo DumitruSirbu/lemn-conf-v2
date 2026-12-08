@@ -156,12 +156,14 @@ function overlapMm(one: DesignPlacement, other: DesignPlacement): number {
 }
 
 /** The generated top row: the ordinary wall cabinets at the top row's floor. The corner's own top
- *  units are other build ids and are not among them. */
+ *  units are other build ids and are not among them, and neither is the cabinet over a full-height column,
+ *  which stands at the same floor and is the over-body step's (ADR 0193). */
 function topsOf(design: Design): DesignPlacement[] {
   return design.placements.filter(
     (placement) =>
       placement.y0Mm === TOP_ROW_FLOOR_MM &&
-      placement.body.buildId === TOP_CABINET_BUILD_ID,
+      placement.body.buildId === TOP_CABINET_BUILD_ID &&
+      !isOverABodyOwedOne(design, placement),
   );
 }
 

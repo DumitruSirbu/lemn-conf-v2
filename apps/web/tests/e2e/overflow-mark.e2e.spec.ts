@@ -36,8 +36,8 @@ const RENDER_SETTLE_MS = 400;
  * the rounded distance). Differencing two captures is unavailable (ADR 0091 decision 6): the flagged total grows the
  * price row and shifts the canvas box, so 19 % to 43 % of any rectangle moves.
  *
- * The count is sound only on this fixture, asserted below: no body wears a finish (a `#ff2d2d` kitchen reports 16 416
- * such pixels with no mark) and nothing is selected (a selection outline counts as a mark).
+ * The count is sound only on this fixture, asserted below: no body wears a finish (a kitchen painted the selection's own
+ * colour reported 16 416 such pixels with no mark, measured at the former red) and nothing is selected (a selection outline counts as a mark).
  *
  * The threshold is 50 where the witness specs use 80, because it is a property of what the document under the wash is
  * painted: over this white kitchen the wash carries little red (7 494 marked pixels at 50, 252 at 80) and this is the
@@ -54,8 +54,8 @@ const MIN_MARK_PIXELS = 2000;
 /** Measured 0 on the fitting design in every preset; the slack is for antialiasing, not for a mark. */
 const MAX_ABSENT_PIXELS = 40;
 
-/** The ball the desktop selection spec counts highlight pixels in, used in the one direction still meaningful:
- *  with a mark on screen and nothing selected, no pixel may count as a highlight. */
+/** A ball around the exported selection colour, used in the one direction still meaningful: with a mark on screen and
+ *  nothing selected, no pixel may count as the selection's colour. It reads the constant, so it follows the colour. */
 const SELECTION_RGB = toRgb(SELECTION_HIGHLIGHT_COLOR);
 const COLOR_TOLERANCE = 60;
 const SELECTION = {

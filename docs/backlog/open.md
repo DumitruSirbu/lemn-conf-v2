@@ -26,6 +26,13 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 332. `room-card.desktop` "the room card stands bottom-left over the scene" measures the canvas before it is laid out — RECORDED 2026-12-07 (M16 full e2e)
+
+**What.** `apps/web/tests/e2e/room-card.desktop.e2e.spec.ts:34` reads the canvas box right after the card is visible and
+asserts a 24 px bottom inset. It failed once in a full CI=1 run ("Expected: 24, Received: -650") and 1 of 5 times in
+isolation with `--repeat-each 5`: the canvas had not yet taken its full height. M16 changes no layout. **Wanted.** Wait
+for the canvas box to settle (poll the inset) before asserting. **Owner:** unassigned; test fidelity.
+
 ## 331. An unseeded translations property test fails intermittently — RECORDED 2026-12-05 (M15 W5 and close)
 
 **What.** `apps/web/tests/translations/qa-m14-c1-admission-and-merge.adversarial.test.ts`, the property "with the file
@@ -84,13 +91,6 @@ than the frame does. Shortening it interacts with entry 325 (the footer's height
 **What.** At 390 px the footer (price, *Elimină*, *Gata*) needs 371 px against 354 px available and wraps to two rows. The
 collapsed sheet measures about 378–436 px against frame M1's about 211 px. [Measured by the W5 visual check and relayed to the
 scribe; the scribe did not re-measure.] **Owner:** unassigned.
-
-## 324. `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels, and did before M15 — RECORDED 2026-12-05 (M15 W6)
-
-**What.** `apps/web/tests/e2e/editor-rail.desktop.e2e.spec.ts`, "a selected void is highlighted…", fails with 1972–1978 changed
-pixels against a 3000 floor [relayed]. It fails identically at the M15 base `7afc16e6`, so it **predates M15**; the cause is
-unknown and nothing in M15 is blamed. **Owner:** unassigned. **Trigger to act:** the next wave that touches void
-highlighting, or any gate run that needs the desktop e2e green.
 
 ## 323. A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps — RECORDED 2026-12-05 (M15 W3a QA)
 
@@ -3389,6 +3389,11 @@ four file names were not relayed to the scribe.
 ## 271. `scene-capture-registration.ts` hard-codes the adapter's node names — RECORDED 2026-10-18 FROM THE M8C CLEAN-CODE REVIEW
 
 **Evidence [source-verified by the reviewer].** `apps/web/src/scene/scene-capture-registration.ts` names `solids`, `voids`, `selection_outline` and `overflow_mark` as string literals. A rename in `packages/three-adapter` would silently put outlines in thumbnails, with no failing check. **Cost of deciding:** export the names, or a `hideEditingOverlays` helper, from the adapter and consume it here. **Owner:** unassigned.
+
+**Note 2026-12-07 (M16 W3): partly closed.** The selection outline's name is now exported (`SELECTION_OUTLINE_NAME`) and
+`scene-capture-registration.ts` imports and lists it, and reads the preview outline's name from the adapter too
+(`PREVIEW_OUTLINE_NAME`) [source-verified by the scribe on 2026-12-07, lines 14-15, 33-39]. **Still open:** `solids`,
+`voids` and `overflow_mark`, which that file still holds as literals, the last with a comment naming this entry.
 
 ## 272. Large UI functions in the preset flow — RECORDED 2026-10-18 FROM THE M8C CLEAN-CODE REVIEW
 

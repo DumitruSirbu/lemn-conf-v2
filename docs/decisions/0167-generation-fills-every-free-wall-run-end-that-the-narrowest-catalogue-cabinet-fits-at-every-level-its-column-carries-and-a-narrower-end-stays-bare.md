@@ -369,3 +369,14 @@ The mechanism remains the architect's and stays **Proposed** until M15 W2b close
   so a preset is flush to the **even** millimetre: an odd remainder, reachable only past an owner column with an odd
   far edge, leaves 1 mm unrecorded, as before.
 
+## Dated note — 2026-12-07: *Consequences*, *"Above a full-height body nothing changes"*, superseded for towers and pantries by ADR 0193 (M16)
+
+Appended; nothing above is changed. The *Consequences* line (*"Above a full-height body nothing changes (E7, O9) …
+6 426 above towers, 8 750 above pantries"*) was already superseded for the fridge by the dated note of 2026-11-15.
+[ADR 0193](0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md)
+(Accepted 2026-12-06) supersedes it for **towers and pantries**: generation hangs a `wall-cabinet` over each, from a 2600
+mm ceiling up. **D7 is unchanged** (the large U's back wall keeps its exception, read as `isBackWallBaseOnly`; its
+*"not every U"* reading stands). **Amendment C's absorb is unchanged in rule:** its `carriedAbove` check now sees a wall
+cabinet over a pantry, and the owing rule is the one shared function `isAWallBodyOwedOverBody`. The slot counts quoted
+in the superseded line were the owner-facing information of 2026-10-17 and are not restated.
+

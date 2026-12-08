@@ -8,6 +8,7 @@ import {
   cornerDirectionOf,
   derivePlacementRecords,
   type Design,
+  type DesignWall,
   type PlacementRecord,
 } from "@lemnaria/configurator-domain";
 import type { Locator, Page } from "@playwright/test";
@@ -20,7 +21,12 @@ import {
   readSettleCount,
   standAt,
 } from "./mirror-flow";
-import { countPixels } from "./pixels";
+import {
+  CAPTURE_NOISE_FLOOR,
+  captureCanvasOnly,
+  countChangedPixels,
+  type CapturedPatch,
+} from "./pixels";
 
 export type DomainSide = "lower" | "higher";
 
@@ -148,7 +154,18 @@ export function recordIn(
   return found;
 }
 
-export function alongOf(record: PlacementRecord): number {
+/** What a point on a wall's front plane needs of a body or an opening: the wall it stands on and where its frame
+ *  stands. A placement record and a void's frame both satisfy it. */
+export interface FrameAnchor {
+  readonly wall: DesignWall;
+  readonly frame: {
+    readonly x: number;
+    readonly z: number;
+    readonly d: number;
+  };
+}
+
+export function alongOf(record: FrameAnchor): number {
   return record.wall === "A" ? record.frame.x : record.frame.z;
 }
 
@@ -157,7 +174,7 @@ export function alongOf(record: PlacementRecord): number {
  *  faces +x, C along +z and faces -x; a right-hand room is the left-hand one reflected in x = 0. */
 export function worldPointOnWall(input: {
   readonly design: Design;
-  readonly record: PlacementRecord;
+  readonly record: FrameAnchor;
   readonly alongM: number;
   readonly yM: number;
   readonly depthM: number;
@@ -196,78 +213,36 @@ export async function pagePointOfWorld(
 
 // ---- What the dotted outline paints -------------------------------------------------------------------------------
 
-/** The outline's amber (`PREVIEW_OUTLINE_COLOR`, 0xd97706), written out so a changed colour fails here. */
-const OUTLINE_AMBER: readonly [number, number, number] = [217, 119, 6];
-const AMBER_TOLERANCE = 45;
-
-/** How many pixels of the canvas are the outline's amber, with the handles made see-through for the capture: they are
- *  hit-testable still (the pointer stays on its handle) but their own amber border is not counted. */
-export async function amberPixelsOnCanvas(page: Page): Promise<number> {
-  const clip = await pageBoxOf(page.locator("canvas"));
-  await setHandlesSeeThrough(page, true);
-  try {
-    return await countPixels(page, clip, {
-      kind: "near",
-      color: OUTLINE_AMBER,
-      tolerance: AMBER_TOLERANCE,
-    });
-  } finally {
-    await setHandlesSeeThrough(page, false);
-  }
+/**
+ * The whole scene as the canvas drew it, with every DOM overlay transparent (the handles, the width tag, whatever
+ * stands over the canvas). The preview is told from the selection by difference: both are in the captures being
+ * compared, so the selection, whatever it is painted, cancels, and no colour is named anywhere.
+ */
+export async function captureTheScene(page: Page): Promise<CapturedPatch> {
+  const canvas = await pageBoxOf(page.locator("canvas"));
+  return captureCanvasOnly(page, canvas);
 }
 
-/** The selection outline's red (`SELECTION_HIGHLIGHT_COLOR`, 0xff2d2d), written out so a changed colour fails here. */
-const SELECTION_RED: readonly [number, number, number] = [255, 45, 45];
-const SELECTION_RED_TOLERANCE = 70;
-
-/** How many pixels of the selection outline's red lie in a `widthPx` by `heightPx` window centred on `centre`, with the
- *  handles see-through so their own box does not hide the line. */
-export async function selectionRedPixelsAround(
+/** How many pixels of the scene differ from `quiet`, a capture of the same canvas at the same camera taken earlier. */
+export async function pixelsChangedSince(
   page: Page,
-  centre: PagePoint,
-  window: { readonly widthPx: number; readonly heightPx: number },
+  quiet: CapturedPatch,
 ): Promise<number> {
-  await setHandlesSeeThrough(page, true);
-  try {
-    return await countPixels(
-      page,
-      {
-        x: Math.round(centre.x - window.widthPx / 2),
-        y: Math.round(centre.y - window.heightPx / 2),
-        width: window.widthPx,
-        height: window.heightPx,
-      },
-      {
-        kind: "near",
-        color: SELECTION_RED,
-        tolerance: SELECTION_RED_TOLERANCE,
-      },
-    );
-  } finally {
-    await setHandlesSeeThrough(page, false);
-  }
+  return countChangedPixels(
+    page,
+    quiet,
+    await captureTheScene(page),
+    CAPTURE_NOISE_FLOOR,
+  );
 }
 
-async function setHandlesSeeThrough(
+/** How many pixels differ between two captures of the scene, with the preview's noise floor. */
+export async function pixelsChangedBetween(
   page: Page,
-  isSeeThrough: boolean,
-): Promise<void> {
-  await page.evaluate(
-    ({ selector, tagTestId, hide }) => {
-      const opacity = hide ? "0" : "";
-      for (const element of document.querySelectorAll<HTMLElement>(selector))
-        element.style.opacity = opacity;
-      for (const element of document.querySelectorAll<HTMLElement>(
-        `[data-testid="${tagTestId}"]`,
-      ))
-        element.style.opacity = opacity;
-    },
-    {
-      selector: HANDLE_SELECTOR,
-      tagTestId: WIDTH_TAG_TESTID,
-      hide: isSeeThrough,
-    },
-  );
+  before: CapturedPatch,
+  after: CapturedPatch,
+): Promise<number> {
+  return countChangedPixels(page, before, after, CAPTURE_NOISE_FLOOR);
 }
 
 // ---- What the page wrote -----------------------------------------------------------------------------------------

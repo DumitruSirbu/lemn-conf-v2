@@ -11,7 +11,11 @@ import {
   KITCHEN_L_BODY_CATALOG,
   KITCHEN_L_DESIGN,
 } from "@lemnaria/configurator-domain";
-import { buildPreviewOutline } from "@lemnaria/three-adapter";
+import {
+  buildPreviewOutline,
+  buildSelectionOutline,
+  SELECTION_OUTLINE_NAME,
+} from "@lemnaria/three-adapter";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
@@ -116,11 +120,28 @@ afterEach(() => {
 
 describe("the preset thumbnail's frame", () => {
   it("is drawn without the selection outline (the control: the overlays already known to be hidden)", async () => {
-    const rendered = await captureWhile(overlayOf("selection_outline"));
+    const rendered = await captureWhile(overlayOf(SELECTION_OUTLINE_NAME));
 
     const captureFrame = rendered.names[0] ?? [];
     expect(captureFrame).toContain("solids");
-    expect(captureFrame).not.toContain("selection_outline");
+    expect(captureFrame).not.toContain(SELECTION_OUTLINE_NAME);
+  });
+
+  it("is drawn without the selection's corner marks, built by the adapter as the stage builds them", async () => {
+    const [record] = RECORDS;
+    if (!record) throw new Error("the seeded kitchen derives no placement");
+    const { group } = buildSelectionOutline({
+      kind: "placement",
+      frame: record.frame,
+      wall: record.wall,
+    });
+
+    const rendered = await captureWhile(group);
+
+    const captureFrame = rendered.names[0] ?? [];
+    expect(captureFrame).toContain("solids");
+    expect(captureFrame).not.toContain(group.name);
+    expect(captureFrame).not.toContain("selection_corner_marks");
   });
 
   it("is drawn without the dotted outline of a previewed or just-applied action", async () => {

@@ -57,6 +57,10 @@ vi.mock("@/scene/selection-handles", () => ({
   SelectionHandles: () =>
     createElement("div", { "data-testid": "canvas-handles" }),
 }));
+vi.mock("@/scene/selection-width-label", () => ({
+  SelectionWidthLabel: () =>
+    createElement("div", { "data-testid": "selection-width-layer" }),
+}));
 vi.mock("@/settings/global-settings", () => ({ GlobalSettings: () => null }));
 vi.mock("@/settings/settings-pill-measurement", () => ({
   SettingsPillMeasurement: () => null,
@@ -91,5 +95,51 @@ describe("the canvas handles on the configure screen", () => {
 
   it("are not drawn in the share view", () => {
     expect(markupFor("shared")).not.toContain('data-testid="canvas-handles"');
+  });
+});
+
+describe("the width label on the configure screen", () => {
+  it("is mounted for the owner", () => {
+    expect(markupFor()).toContain('data-testid="selection-width-layer"');
+  });
+
+  it("is mounted in the share view too, where the scene draws the selection as well", () => {
+    expect(markupFor("shared")).toContain(
+      'data-testid="selection-width-layer"',
+    );
+  });
+});
+
+describe("the overlays the width label stays clear of", () => {
+  const MARKER = 'data-over-scene="true"';
+
+  it("marks the camera chips, the room card and the bottom stack, which draw over the scene", () => {
+    const markup = markupFor();
+
+    expect(markup).toMatch(
+      new RegExp(`${MARKER} role="group" aria-label="[^"]*">`),
+    );
+    expect(markup).toMatch(
+      new RegExp(`${MARKER}><div[^>]*data-testid="room-card"`),
+    );
+    expect(markup).toMatch(
+      new RegExp(
+        `data-over-scene="children"><div[^>]*data-testid="price-notice-region"`,
+      ),
+    );
+  });
+
+  it("stands them in a scene stage, the one box that also holds the editor panel beside the scene's cell", () => {
+    const markup = markupFor();
+
+    expect(markup).toMatch(/data-scene-stage="true"><div[^>]*>/);
+    expect(markup.split("data-scene-stage=")).toHaveLength(2);
+  });
+
+  it("marks no room card in the share view, which draws none", () => {
+    const markup = markupFor("shared");
+
+    expect(markup).not.toContain('data-testid="room-card"');
+    expect(markup.split("data-over-scene=")).toHaveLength(3);
   });
 });

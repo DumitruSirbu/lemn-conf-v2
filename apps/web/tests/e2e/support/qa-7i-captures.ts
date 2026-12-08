@@ -8,10 +8,11 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { SELECTION_HIGHLIGHT_COLOR } from "@lemnaria/three-adapter";
+import type { Design } from "@lemnaria/configurator-domain";
 import { expect, type Page } from "@playwright/test";
 
 import { ro } from "../../support/romanian-content.e2e";
+import { standFreshlyAt } from "./canvas-handles";
 import {
   centreOf,
   composeRoomThroughStepOne,
@@ -22,7 +23,15 @@ import {
   waitForSettleAfter,
 } from "./mirror-flow";
 import { openSheetSection } from "./panel";
-import { countPixels, toRgb } from "./pixels";
+import {
+  CORNERS_PER_FRONT,
+  MIN_CHANGED_PIXELS_PER_CORNER_WINDOW,
+  captureCorners,
+  changedPixelsPerCorner,
+  cornerWindowsOf,
+  frameBoxOfBody,
+  type CornerWindow,
+} from "./selection-corners";
 import { FIRST_FRAME_FREEZE_TIMEOUT_MS } from "./seeded-design";
 
 /** Covers the 302 s or more this set took on the CI runner. See ADR 0144 d2. */
@@ -35,25 +44,47 @@ const CAPTURE_DIR =
  *  the same tick as the attribute change can precede it. */
 const OUTLINE_FRAME_MS = 500;
 
-/** Euclidean RGB distance from the highlight colour. The designs here are the white default kitchen,
- *  so nothing but the outline reads near `#ff2d2d` — asserted per capture below as the fixture
- *  premise (`pixels.ts`, the "near" test's own condition). */
-const HIGHLIGHT_TOLERANCE = 60;
-/** The left control measures well above this; a drawn outline cannot fall below it. */
-const MIN_OUTLINE_PIXELS = 200;
+/** The documents the selection is drawn on are minted rows, so the frame of the selected body is derived from the
+ *  document the server holds, through the page's own credentials. */
+async function storedDesignOf(page: Page, designId: string): Promise<Design> {
+  return page.evaluate(async (id) => {
+    const response = await fetch(`/api/designs/${id}`, {
+      credentials: "same-origin",
+    });
+    if (!response.ok)
+      throw new Error(`GET /api/designs/${id}: ${String(response.status)}`);
+    return ((await response.json()) as { design: Design }).design;
+  }, designId);
+}
 
-async function highlightPixels(page: Page): Promise<number> {
-  const box = await page.locator("canvas").boundingBox();
-  if (!box) throw new Error("no canvas");
-  return countPixels(
+/**
+ * What the selection changed at the corners of one body's front face: the canvas captured in the four windows that
+ * straddle them with the body selected, and again with another base body selected (the rail stays open, so the canvas
+ * keeps its width). The camera is republished at that width first, so the projected corners are the drawn ones.
+ */
+async function cornersTheSelectionChanged(
+  page: Page,
+  designId: string,
+  selectedId: string,
+): Promise<CornersChanged> {
+  const design = await storedDesignOf(page, designId);
+  await standFreshlyAt(page, ro.configure.cameraPresets.wallA);
+  const windows = await cornerWindowsOf(
     page,
-    { x: box.x, y: box.y, width: box.width, height: box.height },
-    {
-      kind: "near",
-      color: toRgb(SELECTION_HIGHLIGHT_COLOR),
-      tolerance: HIGHLIGHT_TOLERANCE,
-    },
+    design,
+    frameBoxOfBody(design, selectedId),
   );
+  const whileSelected = await captureCorners(page, windows);
+  await tapABaseBodyAwayFrom(page, selectedId);
+  const whileAnotherIsSelected = await captureCorners(page, windows);
+  return {
+    windows,
+    counts: await changedPixelsPerCorner(
+      page,
+      whileAnotherIsSelected,
+      whileSelected,
+    ),
+  };
 }
 
 const PRESETS = [
@@ -100,13 +131,59 @@ async function chooseDepth(page: Page, depthMm: string): Promise<void> {
   );
 }
 
-/** Taps the base-row body farthest from the corner on *Perete A* and returns its id. */
-async function tapABaseBody(page: Page): Promise<string> {
-  const scene = await readScene(page);
-  let best: { x: number; y: number; id: string; reach: number } | undefined;
+interface CornersChanged {
+  readonly windows: readonly CornerWindow[];
+  readonly counts: readonly number[];
+}
+
+/** Every corner of the body moved by at least the floor, and all four are on the canvas. */
+function expectEveryCornerPainted(
+  label: string,
+  changed: CornersChanged,
+): void {
+  console.info(`[measured] ${label}: ${changed.counts.join(" / ")}`);
+  expect(changed.windows, `${label}: corners on the canvas`).toHaveLength(
+    CORNERS_PER_FRONT,
+  );
+  for (const [index, count] of changed.counts.entries())
+    expect(
+      count,
+      `${label}: pixels changed at the ${changed.windows[index]?.name ?? "?"} corner`,
+    ).toBeGreaterThanOrEqual(MIN_CHANGED_PIXELS_PER_CORNER_WINDOW);
+}
+
+/** `expectEveryCornerPainted`, soft: a failure is reported and the capture set still runs to its end. */
+function expectEveryCornerPaintedSoftly(
+  label: string,
+  changed: CornersChanged,
+): void {
+  console.info(`[measured] ${label}: ${changed.counts.join(" / ")}`);
+  expect
+    .soft(changed.windows, `${label}: corners on the canvas`)
+    .toHaveLength(CORNERS_PER_FRONT);
+  for (const [index, count] of changed.counts.entries())
+    expect
+      .soft(
+        count,
+        `${label}: pixels changed at the ${changed.windows[index]?.name ?? "?"} corner`,
+      )
+      .toBeGreaterThanOrEqual(MIN_CHANGED_PIXELS_PER_CORNER_WINDOW);
+}
+
+interface BodyInTheFrame {
+  readonly x: number;
+  readonly y: number;
+  readonly id: string;
+  readonly reach: number;
+}
+
+/** The base cabinets (under a metre tall, not the fridge: its panel carries the width *stepper*, whose note is the
+ *  sentence under test) whose centres project well inside the frame, as page points. */
+function baseBodiesInTheFrame(
+  scene: Awaited<ReturnType<typeof readScene>>,
+): BodyInTheFrame[] {
+  const inFrame: BodyInTheFrame[] = [];
   for (const body of scene.bodies) {
-    // A base cabinet (under a metre tall), not the fridge: its panel carries the width *stepper*,
-    // whose note is the sentence under test.
     if (Math.abs(body.min[1]) > 0.01 || body.max[1] - body.min[1] > 1) continue;
     const centre = centreOf(body);
     const x = projectToCanvasX(centre, scene.camera, scene.canvasWidthPx);
@@ -116,16 +193,25 @@ async function tapABaseBody(page: Page): Promise<string> {
       x < scene.canvasWidthPx * 0.9 &&
       y > scene.canvasHeightPx * 0.1 &&
       y < scene.canvasHeightPx * 0.9;
-    const reach = Math.abs(centre[0]);
-    if (inside && (!best || reach > best.reach)) {
-      best = {
+    if (inside)
+      inFrame.push({
         x: scene.canvasBox.x + x,
         y: scene.canvasBox.y + y,
         id: body.placementId,
-        reach,
-      };
-    }
+        reach: Math.abs(centre[0]),
+      });
   }
+  return inFrame;
+}
+
+/** Taps the base-row body farthest from the corner on *Perete A* and returns its id. */
+async function tapABaseBody(page: Page): Promise<string> {
+  const scene = await readScene(page);
+  const best = baseBodiesInTheFrame(scene).reduce<BodyInTheFrame | undefined>(
+    (farthest, body) =>
+      farthest === undefined || body.reach > farthest.reach ? body : farthest,
+    undefined,
+  );
   if (!best) throw new Error("no base body inside the frame");
   await page.mouse.click(best.x, best.y);
   await expect(page.getByTestId("selection-debug")).toHaveAttribute(
@@ -134,6 +220,51 @@ async function tapABaseBody(page: Page): Promise<string> {
   );
   return best.id;
 }
+
+/**
+ * Taps a base body other than `selectedId`, the farthest along the screen from it that the tap reaches, so no corner of
+ * the two is shared. A body whose centre is not on its own front (a corner piece's L-shaped footprint) answers another
+ * id and is passed over.
+ */
+async function tapABaseBodyAwayFrom(
+  page: Page,
+  selectedId: string,
+): Promise<string> {
+  const scene = await readScene(page);
+  const selected = baseBodiesInTheFrame(scene).find(
+    (body) => body.id === selectedId,
+  );
+  if (!selected) throw new Error(`${selectedId} is not inside the frame`);
+  const farthestFirst = baseBodiesInTheFrame(scene)
+    .filter((body) => body.id !== selectedId)
+    .sort(
+      (first, second) =>
+        Math.abs(second.x - selected.x) - Math.abs(first.x - selected.x),
+    );
+  for (const candidate of farthestFirst) {
+    await page.mouse.click(candidate.x, candidate.y);
+    if (await isSelectedWithinAWhile(page, candidate.id)) return candidate.id;
+  }
+  throw new Error(`no base body away from ${selectedId} answered its tap`);
+}
+
+async function isSelectedWithinAWhile(
+  page: Page,
+  id: string,
+): Promise<boolean> {
+  try {
+    await expect(page.getByTestId("selection-debug")).toHaveAttribute(
+      "data-selection-id",
+      id,
+      { timeout: SELECTION_ANSWER_MS },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const SELECTION_ANSWER_MS = 1500;
 
 export async function runMirrorCaptureSet(
   page: Page,
@@ -162,39 +293,21 @@ export async function runMirrorCaptureSet(
   await page.goto(`/ro/d/${left.designId}`);
   await waitForSettleAfter(page, 0);
   await standAt(page, ro.configure.cameraPresets.wallA);
-  expect(
-    await highlightPixels(page),
-    "premise: nothing red before a selection",
-  ).toBeLessThan(20);
   const leftSelected = await tapABaseBody(page);
   await page.waitForTimeout(OUTLINE_FRAME_MS);
   await capture(page, `${viewport}-left-600-selected`);
-  const leftOutlinePixels = await highlightPixels(page);
+  const leftCorners =
+    viewport === "desktop"
+      ? await cornersTheSelectionChanged(page, left.designId, leftSelected)
+      : undefined;
 
   // The selected right-hand body: outline visible, and the panel's width note is the reflected one.
   await page.goto(`/ro/d/${right.designId}`);
   await waitForSettleAfter(page, 0);
   await standAt(page, ro.configure.cameraPresets.wallA);
-  expect(
-    await highlightPixels(page),
-    "premise: nothing red before a selection",
-  ).toBeLessThan(20);
   expect(await tapABaseBody(page)).toBe(leftSelected);
   await page.waitForTimeout(OUTLINE_FRAME_MS);
   await capture(page, `${viewport}-right-600-selected`);
-  const rightOutlinePixels = await highlightPixels(page);
-  // The mobile sheet covers the canvas once a body is selected, so the outline is measured where it
-  // is on screen: the desktop rail leaves the scene beside it.
-  if (viewport === "desktop") {
-    expect(
-      leftOutlinePixels,
-      "control: the left-hand outline is drawn",
-    ).toBeGreaterThan(MIN_OUTLINE_PIXELS);
-    // Soft, so the rest of the capture set still runs and is written when this fails.
-    expect
-      .soft(rightOutlinePixels, "the right-hand outline is drawn")
-      .toBeGreaterThan(MIN_OUTLINE_PIXELS);
-  }
   await openSheetSection(page, "width");
   const widthSection = page.getByTestId("section-width");
   await widthSection.scrollIntoViewIfNeeded();
@@ -202,6 +315,20 @@ export async function runMirrorCaptureSet(
   await expect(widthSection).toContainText(ro.panel.widthStepNoteRight);
   await expect(widthSection).not.toContainText(ro.panel.widthStepNote);
   await capture(page, `${viewport}-right-600-width-note`);
+
+  // The mobile sheet covers the canvas once a body is selected, so the selection is measured where it
+  // is on screen: the desktop rail leaves the scene beside it. It is measured last on this page, since it
+  // selects a second body to difference against.
+  if (leftCorners !== undefined) {
+    const rightCorners = await cornersTheSelectionChanged(
+      page,
+      right.designId,
+      leftSelected,
+    );
+    expectEveryCornerPainted("control: the left-hand selection", leftCorners);
+    // Soft, so the rest of the capture set still runs and is written when this fails.
+    expectEveryCornerPaintedSoftly("the right-hand selection", rightCorners);
+  }
 
   for (const [direction, design] of [
     ["left", left],

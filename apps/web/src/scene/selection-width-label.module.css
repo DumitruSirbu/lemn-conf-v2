@@ -1,0 +1,89 @@
+/* The selected cabinet's width, drawn under it as frame H draws it: a dimension line across the front's foot with a
+ * pill on it. A layer over the scene's whole box that takes no pointer events, so a drag that starts on it orbits. It
+ * is its own layer and not the handles': those hide below 900 px, and this stands on both shells.
+ *
+ * Stacked at 0: below the handles (2) and below the chrome over the scene. Where that chrome meets the label, or the
+ * canvas's edge cuts the pill, `selection-width-label.tsx` hides the layer, so the label is whole or gone. The layer
+ * clips to the scene's box, so a line running past the edge never reaches a rail. */
+.layer {
+  /* Frame H draws 26 px; 32 keeps a narrow wall B pill off the *+N* on the gap's floor; ADR 0194 records why. */
+  --label-drop: 32px;
+  --label-ink: var(--selection-amber-ink);
+
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.layer[data-clear="false"] {
+  visibility: hidden;
+}
+
+/* The dimension line: its length is the projection's, so it is sized and turned from the code and only its drop and its
+ * look are here. */
+.dimension {
+  position: absolute;
+  height: 1.5px;
+  background: var(--label-ink);
+  transform: translateY(var(--label-drop)) translate(-50%, -50%)
+    rotate(var(--line-angle, 0deg));
+}
+
+/* An end tick, 12 px tall across the line. Desktop only; the phone's line has none (frames M1 to M3). */
+.tick {
+  position: absolute;
+  top: 50%;
+  width: 1.5px;
+  height: 12px;
+  background: var(--label-ink);
+  transform: translateY(-50%);
+}
+
+.tick[data-end="lower"] {
+  left: 0;
+}
+
+.tick[data-end="higher"] {
+  right: 0;
+}
+
+/* The pill sits on the line's middle: 68 × 22 with 12 px bold type on desktop, 60 × 20 and 11 px on the phone. Its
+ * width is a floor, as the type of a wider cabinet grows it. */
+.pill {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 68px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: var(--label-ink);
+  color: #fff;
+  font:
+    700 12px/1 Helvetica,
+    Arial,
+    sans-serif;
+  white-space: nowrap;
+  transform: translateY(var(--label-drop)) translate(-50%, -50%);
+}
+
+@media (max-width: 899.98px) {
+  .layer {
+    --label-drop: 17px;
+  }
+
+  .tick {
+    display: none;
+  }
+
+  .pill {
+    min-width: 60px;
+    height: 20px;
+    border-radius: 10px;
+    font-size: 11px;
+  }
+}

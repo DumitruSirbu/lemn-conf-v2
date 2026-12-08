@@ -18,8 +18,11 @@ packages/configurator-domain/scripts/m15-census/run-all.sh verdicts          # t
 packages/configurator-domain/scripts/m15-census/run-all.sh digest           # writes the summary baseline-digest.json and per-room-digest.json
 packages/configurator-domain/scripts/m15-census/run-all.sh compare <file>   # exit 1, naming the slices that differ from <file>
 
-packages/configurator-domain/scripts/m15-census/run.sh L-left 600          # one slice: <slice> <depth> [census|digest|verdicts]
+packages/configurator-domain/scripts/m15-census/run.sh L-left 600          # one slice: <slice> <depth> [mode] [ceiling]; mode is census (default), digest, verdicts, moves, absorb or over-tall
 node packages/configurator-domain/scripts/m15-census/aggregate.mjs <outDir> # tables from the slice files in <outDir>
+
+packages/configurator-domain/scripts/m15-census/run-all.sh over-tall        # M16 W0: the full-height bodies, what stands over them, and the voids (see below)
+CEILING_MM=2900 packages/configurator-domain/scripts/m15-census/run-all.sh over-tall   # any mode at another ceiling
 ```
 
 `run-all.sh` runs the nine slices at both depths `JOBS` (default 6) at a time, one vitest process each, with
@@ -28,7 +31,8 @@ parallel.
 
 ## The grid
 
-Height 2600, the fake probe, `newKitchenSettings.cabinetDepthMm` **600 and 700**, one timestamp.
+Height 2600 (the ceiling axis below changes it), the fake probe, `newKitchenSettings.cabinetDepthMm` **600 and 700**,
+one timestamp.
 
 | Shape   | Rooms per depth | Definition                                                                                  |
 | ------- | --------------- | ------------------------------------------------------------------------------------------- |
@@ -36,6 +40,95 @@ Height 2600, the fake probe, `newKitchenSettings.cabinetDepthMm` **600 and 700**
 | L right | 3 136           | the same, `cornerDirection: "right"`                                                        |
 | Linear  | 52              | the same widths within the linear bounds, `depthMm` 3400                                    |
 | U       | 88 434          | wall A 2700 to 6000, walls B and C 1000 to 6000, all in steps of 100 (six slices by wall A) |
+
+## The ceiling axis (M16 W0)
+
+The room height every grid room is generated at is `CEILING_MM`, a whole number of millimetres inside the room
+policy's height bounds (`ENGINE_ROOM_LIMITS.heightBounds`; 2500 and 2599 are inside). **Unset, or exactly 2600, nothing
+changes**: the grid, every file name, every summary key and every digest are those of M15, byte for byte. Any other
+ceiling is part of every file name, after the depth, so a run at one ceiling never reads or overwrites another's:
+
+| Default (2600)              | `CEILING_MM=2900`                 |
+| --------------------------- | --------------------------------- |
+| `L-left-600.json`           | `L-left-600-c2900.json`           |
+| `L-left-600.over-tall.json` | `L-left-600-c2900.over-tall.json` |
+| `digest-L-left-600.json`    | `digest-L-left-600-c2900.json`    |
+| `L-left-600.log`            | `L-left-600-c2900.log`            |
+| `baseline-digest.json`      | `baseline-digest-c2900.json`      |
+| `per-room-digest.json`      | `per-room-digest-c2900.json`      |
+
+`ceiling.mjs` is the one place that parses it (a value that is not a positive whole number stops the run) and builds the
+suffix; `run-all.sh` reads the suffix from it, so the shell and the node tools cannot disagree.
+
+```sh
+# one slice at a ceiling: the environment variable, or the fourth argument of run.sh
+CEILING_MM=2900 packages/configurator-domain/scripts/m15-census/run.sh linear 600 over-tall
+packages/configurator-domain/scripts/m15-census/run.sh linear 600 over-tall 2900
+
+# the digests at a ceiling, and a later comparison with them
+CEILING_MM=2900 packages/configurator-domain/scripts/m15-census/run-all.sh digest      # writes baseline-digest-c2900.json
+CEILING_MM=2900 packages/configurator-domain/scripts/m15-census/run-all.sh compare <that file>
+```
+
+- **A digest summary at another ceiling** carries a `ceilingMm` field (the default's does not, so M15's two committed
+  summaries are unchanged), and `compare` reports a baseline whose ceiling differs from the run's. `merge` and `compare`
+  read only the partials of the run's own ceiling, so a directory holding several ceilings is safe.
+- **What was exercised at another ceiling:** the `digest` and `over-tall` modes. `census`, `verdicts`, `moves` and
+  `absorb` take the same suffix in their file names (`aggregate.mjs` and `aggregate-moves.mjs` read the run's own
+  ceiling only), but they have not been run at another ceiling.
+- **A ceiling above 2600 changes nothing the engine builds**: `LEVELS` (`module-grid.ts`) ends at 2600, so no void or
+  body is ever placed above that line. Below 2600 the top level shrinks: at 2599 it is 399 mm, short of a 400 mm wall
+  cabinet; at 2500 it is 300 mm, which `isOpeningSpan` rejects (an opening must exceed `MIN_SPAN_M`, 300 mm).
+
+## Over a tall column (M16 W0, `CENSUS_MODE=over-tall`)
+
+`run-all.sh over-tall` (or `run.sh <slice> <depth> over-tall`) measures what stands over each full-height body and what
+is left empty at wall and top level, in every composed room. It reads the finished design and changes nothing: it
+generates the room, derives its placement records and recomputes the voids with the editor's own `recomputeVoids`.
+Each slice writes `<slice>-<depth>[-c<ceiling>].over-tall.json`, and `aggregate-over-tall.mjs <outDir>` prints one table
+per ceiling and depth, one column per shape (the U's six slices summed) and a total that leaves out L-right, the mirror of
+L-left. It reads **every ceiling in the directory**, where the other aggregators read the one `CEILING_MM` names.
+
+```sh
+CEILING_MM=2900 packages/configurator-domain/scripts/m15-census/run-all.sh over-tall   # all slices, then the tables
+node packages/configurator-domain/scripts/m15-census/aggregate-over-tall.mjs <outDir>   # the tables again, any ceilings in <outDir>
+OVER_TALL_RECORDS=1 packages/configurator-domain/scripts/m15-census/run.sh L-left 600 over-tall   # also over-tall-L-left-600.jsonl
+```
+
+`OVER_TALL_RECORDS=1` also writes each composed room's record, one JSON line per room (about 2 MB for L-left), for a
+question the tables do not answer. A record holds the room key, the ceiling, the placement count, whether the room's back
+wall is base-only, every full-height body, and every classified void.
+
+**Definitions** (`over-tall-room.mjs`):
+
+- A **full-height body** is a placement whose record `band` is `column` (the test `isFullHeightUnder` in
+  `void-engine.ts` uses). The freestanding fridge is one.
+- **What stands over it** is every placement on the same wall that overlaps it along the wall (by more than 1e-6 m) and
+  starts at or above its top less 20 mm (`LEVEL_SNAP_M`). One line per such placement: build id, y0, height, width, depth.
+  "Nothing" is an empty list.
+- A **void** is a record of `recomputeVoids(records, columns)` whose top is above the wall level's start (1500 mm less
+  `LEVEL_SNAP_M`), so a span that begins mid-level and runs up counts, and whose width is 200 mm or more. Its `along` is
+  the world coordinate of its centre on its wall, in millimetres.
+- **`under`** is the build id of what stands under it: a full-height body on its wall overlapping it and ending at or
+  below its start, else the overlapping placement with the highest top there, else `nothing`. `underBand` is `column`
+  for a full-height body.
+- **`rule`** is the first of these that holds, in this order, so a void two rules explain is counted once and `under`
+  still says what stands beneath:
+  1. `large-U wall A`: `isBackWallBaseOnly(room)` holds (imported from `run-layout.ts`, not restated) and the void is on
+     wall A;
+  2. `ceiling under 2600`: the room is lower than 2600 and the void's top is the ceiling (within 1 mm), so the opening is
+     the one the ceiling cut short. **It takes a void over a tower at 2599 too**: read `under` to tell them apart;
+  3. `over a full-height body`: a full-height body stands under it;
+  4. `other`: expected zero. A non-zero count is what the plan asks to be explained before W1.
+- **The large U's wall A** count is the full-height bodies on wall A of a room where `isBackWallBaseOnly` holds: the
+  rooms, how many have one, the bodies by build id, and the most in one room.
+- **The largest placement count** is `design.placements.length`, with the room that held it.
+
+The tables show per shape: rooms, composed, refused, thrown; the most placements in one room; the full-height bodies, by
+build id, and how many have nothing over them; what stands over them, by `buildId y0 height`; the voids by rule and, under
+each rule, by `under`; the large U's wall A; and up to four examples per class from each shape (`room`, `wall@along`,
+`width`, `y0`, `h`, `under`; the slice file keeps up to eight). A void whose rule is `other`, and a full-height body with
+nothing over it, each print examples.
 
 ## What it needs, and what it does not touch
 

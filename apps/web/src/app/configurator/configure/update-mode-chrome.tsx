@@ -41,7 +41,11 @@ function PresetsBackLink() {
 export function UpdateModeBadge() {
   const copy = usePresetUpdateCopy();
   return (
-    <p className={styles.updateBadge} data-testid="update-badge">
+    <p
+      className={styles.updateBadge}
+      data-testid="update-badge"
+      data-over-scene="true"
+    >
       {copy.badge}
     </p>
   );

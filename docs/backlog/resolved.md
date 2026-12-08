@@ -5,6 +5,30 @@ past decision. See `docs/BACKLOG.md` for the index and `docs/backlog/open.md` fo
 
 ---
 
+## 324. `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels, and did before M15 — RECORDED 2026-12-05 (M15 W6), CLOSED 2026-12-07 (M16 W2)
+
+**CLOSED 2026-12-07 (M16 W5 docs).** The entry's trigger (*"the next wave that touches void highlighting"*) fired in
+M16, whose W2 rebuilt the pixel counters before the highlight changed. **Classification: a test-fidelity problem, not a
+product defect.** [source-verified by the scribe in the comment above the spec's `VACATED_FRIDGE_PATCH`,
+`apps/web/tests/e2e/editor-rail.desktop.e2e.spec.ts`] The patch the test counted inside held only about two thirds of the
+selected void's outline (*"1 978 of 3 008 changed pixels"*), because the void's outline runs past the patch's top (34 px)
+and its left edge. The spec's comment quotes 1 978, the top of the entry's range; that the whole 1 972 to 1 978 shortfall has this one cause
+is the scribe's inference. The repair: the patch now
+counts only the blue fill, as the control for *"nothing moved here"*, and the **selection is counted by differencing, in
+one window per corner of the void's own frame** (`support/selection-corners.ts`), with the frame derived by the domain
+from the document the delete leaves. The colour is not named in the test. **Green status is the coordinator's, not
+re-run by the scribe;** the commits are `b8d39f44` and `df9707c9` [relayed]. The earlier *"cause unknown"* is replaced
+by the above. Nothing in M15 was to blame, as the entry said.
+
+### The entry as recorded, unedited
+
+**What.** `apps/web/tests/e2e/editor-rail.desktop.e2e.spec.ts`, "a selected void is highlighted…", fails with 1972–1978 changed
+pixels against a 3000 floor [relayed]. It fails identically at the M15 base `7afc16e6`, so it **predates M15**; the cause is
+unknown and nothing in M15 is blamed. **Owner:** unassigned. **Trigger to act:** the next wave that touches void
+highlighting, or any gate run that needs the desktop e2e green.
+
+---
+
 ## 321. A selected cabinet moves left / right and extends into the gap beside it — OWNER REQUEST 2026-12-04, CLOSED 2026-12-05 (M15)
 
 **CLOSED 2026-12-05 (M15 W6 docs).** Built on branch `m15-cabinet-move-and-extend`, planned in

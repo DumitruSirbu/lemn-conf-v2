@@ -27,10 +27,18 @@ import { createBodyProbe } from "../src/measure-built-body.js";
 import { createPickingRaycaster, pick } from "../src/picking.js";
 import { wrapInRightCornerMirror } from "../src/right-corner-wrapper.js";
 import { syncSolidBodies } from "../src/scene-sync.js";
-import { buildSelectionOutline } from "../src/selection-outline.js";
+import {
+  buildSelectionOutline,
+  SELECTION_MARK_OFFSET_M,
+} from "../src/selection-outline.js";
 import { isMesh } from "../src/three-guards.js";
 import { installHeadlessDocument } from "./support/headless-canvas.js";
 import { required } from "./support/required.js";
+import {
+  FRAME_TO_DRAWN_BODY_GAP_M,
+  selectionOfPlacement,
+  worldBoxOfFrame,
+} from "./support/selection-frames.js";
 import {
   AXES,
   DOOR_THICKNESS_M,
@@ -893,26 +901,69 @@ describe("what slice S2 will lean on", () => {
     },
   );
 
-  it("is outlined around its whole extent, the mirrored one included", () => {
-    const stage = scene();
-    for (const unit of stage.units) {
-      const parent = new THREE.Group();
-      parent.add(stage.root);
-      const outline = buildSelectionOutline({
-        target: unit.node,
-        parent,
-        kind: "placement",
-      });
-      parent.add(outline.group);
-      parent.updateMatrixWorld(true);
-      const hull = new THREE.Box3().setFromObject(outline.visibleLine);
-      const body = new THREE.Box3().setFromObject(unit.node);
+  // The selection is drawn from a record's frame, and this harness's own unit is arithmetic with no record, so the
+  // corner wall pieces the product does record (both corners, both rows) stand in for it.
+  it("marks the corner wall returns at their record frames' corners, the mirrored ones included, each frame holding where its body is drawn", () => {
+    const { design } = scene();
+    const depthMm = cabinetDepthMmOf(design);
+    const records = derivePlacementRecords(
+      design,
+      buildKitchenLBodyCatalog(depthMm),
+    );
+    const root = new THREE.Group();
+    syncSolidBodies({
+      kit: productKit(depthMm),
+      solidsRoot: root,
+      records,
+      room: design.room,
+    });
+    const returns = records.filter((record) =>
+      record.kind.startsWith("corner_wall_return"),
+    );
+    // A selection on a record this suite never mounted would pass by comparing nothing: a U has both corners, both rows.
+    expect(returns.map((record) => record.id).sort()).toEqual([
+      "p21",
+      "p9",
+      "right-p21",
+      "right-p9",
+    ]);
 
-      expect(hull.containsBox(body.clone().expandByScalar(-EXACT_M))).toBe(
+    for (const record of returns) {
+      const mountedBody = required(
+        root.children.find(
+          (child) => child.userData["placementId"] === record.id,
+        ),
+        record.id,
+      );
+      const outline = buildSelectionOutline(
+        selectionOfPlacement(records, record.id),
+      );
+      root.add(outline.group);
+      root.updateMatrixWorld(true);
+      const frameBox = worldBoxOfFrame(record.frame);
+      const body = new THREE.Box3().setFromObject(mountedBody);
+      const marks = new THREE.Box3().setFromObject(outline.line);
+
+      expect(body.containsBox(frameBox.clone().expandByScalar(-EXACT_M))).toBe(
         true,
       );
-      expect(hull.min.distanceTo(body.min)).toBeLessThan(0.01);
-      expect(hull.max.distanceTo(body.max)).toBeLessThan(0.01);
+      for (const axis of AXES) {
+        expect(frameBox.min[axis] - body.min[axis]).toBeLessThan(
+          FRAME_TO_DRAWN_BODY_GAP_M,
+        );
+        expect(body.max[axis] - frameBox.max[axis]).toBeLessThan(
+          FRAME_TO_DRAWN_BODY_GAP_M,
+        );
+      }
+      expect(marks.min.y).toBeCloseTo(
+        frameBox.min.y - SELECTION_MARK_OFFSET_M,
+        4,
+      );
+      expect(marks.max.y).toBeCloseTo(
+        frameBox.max.y + SELECTION_MARK_OFFSET_M,
+        4,
+      );
+      expect(outline.group.matrixWorld.determinant()).toBeGreaterThan(0);
     }
   });
 

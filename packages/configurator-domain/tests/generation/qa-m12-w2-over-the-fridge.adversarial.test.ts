@@ -50,6 +50,7 @@ import {
   OCCURRED_AT,
   OPENING_TOP_MM,
   OVER_BODY_ROLE,
+  OVER_BODY_STEP_ID,
   overBodyStepOf,
   placementOf,
   Reach,
@@ -285,7 +286,17 @@ describe("the refusal code follows the ceiling band, and nothing throws that the
   });
 });
 
-describe("against the generator as it stood before ADR 0183, only the cabinet and the top row's id moved (W2-3)", () => {
+// A placed or refused attempt is logged with its one insert command; a step that found no opening attempts nothing and
+// carries none (ADR 0183 decision 2, ADR 0193 decision 3).
+function commandCountOfAnOverBodyStep(step: GenerationStep): number {
+  const foundNoOpening =
+    step.status === "not_placed" && step.reason.code === "NO_OPENING";
+  return foundNoOpening ? 0 : 1;
+}
+
+// ADR 0193: the tall columns' cabinets are over-body steps too, so "the cabinet" of this block is every placed over-body
+// step, the fridge's first among them in a room that has one; the earlier generator has none of them.
+describe("against the generator as it stood before ADR 0183, only the over-body cabinets and the top row's ids moved", () => {
   const CEILINGS_MM = [
     LOWEST_CEILING_THAT_FITS_MM,
     MIDDLE_SHORTENED_CEILING_MM,
@@ -328,6 +339,13 @@ describe("against the generator as it stood before ADR 0183, only the cabinet an
     }
   }
 
+  function placedOverBodySteps(result: Generated) {
+    return result.log.steps.filter(
+      (step): step is Extract<GenerationStep, { status: "placed" }> =>
+        step.role === OVER_BODY_ROLE && step.status === "placed",
+    );
+  }
+
   const idPattern = /^([a-z]+)(\d+)$/;
   function numberOf(id: string): number {
     const match = idPattern.exec(id);
@@ -335,10 +353,11 @@ describe("against the generator as it stood before ADR 0183, only the cabinet an
     return Number(match[2]);
   }
 
-  it("keeps every non-top id and body, shifts every top-row id by one, and gives the cabinet the first top-row id", () => {
+  it("keeps every non-top id and body, shifts every top-row id by the number of over-body cabinets, and gives them the first top-row ids in step order", () => {
     const reach = new Reach();
-    everyRoomWithACabinet(reach, ({ room, now, before, overStep }) => {
+    everyRoomWithACabinet(reach, ({ room, now, before }) => {
       const label = JSON.stringify(room);
+      const overSteps = placedOverBodySteps(now);
       const topIds = (result: Generated) =>
         result.log.steps.flatMap((step) =>
           step.role === "top" && step.status === "placed"
@@ -354,7 +373,7 @@ describe("against the generator as it stood before ADR 0183, only the cabinet an
       expect(nowTops.length, label).toBe(beforeTops.length);
       beforeTops.forEach((id, index) => {
         const shifted = nowTops[index] ?? "";
-        expect(numberOf(shifted), label).toBe(numberOf(id) + 1);
+        expect(numberOf(shifted), label).toBe(numberOf(id) + overSteps.length);
         expect(shifted.replace(/\d+$/, ""), label).toBe(id.replace(/\d+$/, ""));
         const nowTop = now.design.placements.find(
           (placement) => placement.id === shifted,
@@ -367,20 +386,26 @@ describe("against the generator as it stood before ADR 0183, only the cabinet an
         });
       });
       const topSet = new Set(nowTops);
+      const overIds = new Set(overSteps.map((step) => step.placementId));
       for (const placement of now.design.placements) {
-        if (topSet.has(placement.id) || placement.id === overStep.placementId) {
-          continue;
-        }
+        if (topSet.has(placement.id) || overIds.has(placement.id)) continue;
         expect(beforeById.get(placement.id), label).toStrictEqual(placement);
       }
-      // The cabinet takes the first id the top row would have had, or the next free one where there is no top row.
+      // The cabinets take the first ids the top row would have had, or the next free ones where there is no top row.
       const firstFreeNumber = Math.max(
         ...before.design.placements
           .filter(({ id }) => id.startsWith("n"))
           .map(({ id }) => numberOf(id)),
       );
-      expect(overStep.placementId, label).toBe(
-        beforeTops[0] ?? `n${String(firstFreeNumber + 1)}`,
+      const firstOverNumber =
+        beforeTops[0] === undefined
+          ? firstFreeNumber + 1
+          : numberOf(beforeTops[0]);
+      expect(
+        overSteps.map((step) => step.placementId),
+        label,
+      ).toEqual(
+        overSteps.map((_, index) => `n${String(firstOverNumber + index)}`),
       );
       expect(
         new Set(now.design.placements.map(({ id }) => id)).size,
@@ -392,21 +417,29 @@ describe("against the generator as it stood before ADR 0183, only the cabinet an
     expect(reach.of("linear@700")).toBeGreaterThanOrEqual(30);
   });
 
-  it("splices exactly one command between the earlier log's uppers and its top row, leaving every other command byte for byte", () => {
+  it("splices exactly one command per over-body cabinet between the earlier log's uppers and its top row, leaving every other command byte for byte", () => {
     const reach = new Reach();
-    everyRoomWithACabinet(reach, ({ room, now, before, overStep }) => {
+    everyRoomWithACabinet(reach, ({ room, now, before }) => {
       const label = JSON.stringify(room);
+      // A refused attempt is logged with its command too, so every over-body step is spliced, placed or not.
+      const overSteps = now.log.steps.filter(
+        (step) => step.role === OVER_BODY_ROLE,
+      );
       const topCommandCount = before.log.steps
         .filter((step) => step.role === "top")
         .reduce((sum, step) => sum + step.commands.length, 0);
       const splitAt = before.log.commands.length - topCommandCount;
       const expected: GenerationCommand[] = [
         ...before.log.commands.slice(0, splitAt),
-        ...overStep.commands,
+        ...overSteps.flatMap((step) => step.commands),
         ...before.log.commands.slice(splitAt),
       ];
 
-      expect(overStep.commands, label).toHaveLength(1);
+      for (const step of overSteps) {
+        expect(step.commands.length, label).toBe(
+          commandCountOfAnOverBodyStep(step),
+        );
+      }
       expect(now.log.commands, label).toStrictEqual(expected);
       expect(
         now.log.steps.filter((step) => step.role !== OVER_BODY_ROLE),
@@ -616,8 +649,9 @@ describe("geometry over and beside the cabinet, at the shortened ceilings and ab
           ["base-hob-oven", "tall-oven-tower"].includes(body.buildId),
         );
         expect(ovens, `${size.shape} @${String(heightMm)}`).toHaveLength(1);
+        // The fridge's own step: the tall columns have over-body steps of their own since ADR 0193.
         expect(
-          result.log.steps.filter((step) => step.role === OVER_BODY_ROLE),
+          result.log.steps.filter((step) => step.id === OVER_BODY_STEP_ID),
         ).toHaveLength(1);
         reach.note("checked");
       }
@@ -875,14 +909,27 @@ describe("what a customer can do to a generated kitchen with the cabinet over it
       occurredAt: OCCURRED_AT,
     });
     if (!removed.ok) throw new Error(`removal refused: ${removed.reason.code}`);
+    // ADR 0193: the earlier generator also lacks the cabinets over the tall columns, so they are set aside too.
+    const overTheColumnsIds = new Set(
+      result.log.steps.flatMap((step) =>
+        step.role === OVER_BODY_ROLE &&
+        step.id !== OVER_BODY_STEP_ID &&
+        step.status === "placed"
+          ? [step.placementId]
+          : [],
+      ),
+    );
     const withoutId = ({ id, ...rest }: DesignPlacement) => {
       expect(id).toBeDefined();
       return JSON.stringify(rest);
     };
 
-    expect(removed.design.placements.map(withoutId).sort()).toEqual(
-      earlier.design.placements.map(withoutId).sort(),
-    );
+    expect(
+      removed.design.placements
+        .filter(({ id }) => !overTheColumnsIds.has(id))
+        .map(withoutId)
+        .sort(),
+    ).toEqual(earlier.design.placements.map(withoutId).sort());
     expect(removed.design.emptyColumns).toStrictEqual(
       earlier.design.emptyColumns,
     );
@@ -920,7 +967,11 @@ describe("what a customer can do to a generated kitchen with the cabinet over it
 // declared depth, and the depth rule has to read it, through the column that `withCurrentFullHeightMembers` answers. So
 // the readers are now "generation and the depth rule", and each fact keeps exactly one reader: generation reads
 // `isOwedByGeneration` and the depth rule reads `isBuiltToTheDeepestCabinetDepth`, never the other's.
-describe("generation and the depth rule are the only readers of the declaration", () => {
+//
+// Preset adaptation hangs the same body over a tall body of an adapted preset (ADR 0193 decision 6). It reads the owing
+// rule through `isAWallBodyOwedOverBody`, never the declaration, so each fact keeps its one reader and the field keeps its
+// name: `isOwedByGeneration` is read by the rule that `generation/` owns and presets share.
+describe("generation, the depth rule and preset adaptation (through the shared owing rule) are the only readers of the declaration", () => {
   const sourceRoot = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     "../../src",
@@ -945,10 +996,21 @@ describe("generation and the depth rule are the only readers of the declaration"
     return readers.sort();
   }
 
-  it("owes a body by `isAWallBodyOwedOver`, read by `generate-kitchen.ts` and by no other module that is not its own definition or the barrel", () => {
+  // ADR 0193 decision 2: the reading moved from `generate-kitchen.ts` into the one shared owing rule in
+  // `over-body-policy.ts`, so the back-wall guard stands beside it and a second caller reuses both.
+  it("owes a body by `isAWallBodyOwedOver`, read by `over-body-policy.ts` and by no other module that is not its own definition or the barrel", () => {
     expect(modulesMatching(/isAWallBodyOwedOver\(/)).toEqual([
-      "generation/generate-kitchen.ts",
+      "generation/over-body-policy.ts",
       "wall-body-over-it.ts",
+    ]);
+  });
+
+  // ADR 0193 decision 6: generation and the preset step ask the one rule, so neither carries a second copy of it.
+  it("asks whether a body is owed by `isAWallBodyOwedOverBody`, called by generation, by the rule's own module and by the adapted-preset step alone", () => {
+    expect(modulesMatching(/isAWallBodyOwedOverBody\(/)).toEqual([
+      "generation/generate-kitchen.ts",
+      "generation/over-body-policy.ts",
+      "preset/over-tall-tops.ts",
     ]);
   });
 

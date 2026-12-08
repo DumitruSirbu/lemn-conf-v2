@@ -18,6 +18,11 @@ export interface Adaptation {
   readonly room: DesignRoom;
 }
 
+/** The adaptation as a failure message names it: the preset's room and depth, and the room it was adapted to. */
+export function describeAdaptation({ presetAt, room }: Adaptation): string {
+  return `${JSON.stringify(presetAt.room)} at ${String(presetAt.cabinetDepthMm)} mm into ${JSON.stringify(room)}`;
+}
+
 function within(mm: number, bounds: { minMm: number; maxMm: number }): number {
   return Math.min(bounds.maxMm, Math.max(bounds.minMm, mm));
 }

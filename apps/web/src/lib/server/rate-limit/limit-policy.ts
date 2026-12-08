@@ -59,11 +59,11 @@ export const MINT_DAILY_FIGURE = 20;
 
 /**
  * Three times the designs one whole e2e run makes, rounded up to the next hundred, so that a misplaced flag means a
- * bounded figure and not no limit: 510 designs measured over a whole run, three times is 1,530, the next hundred is
- * 1,600. The e2e teardown fails when an invocation mints more than half of it, so the suite may grow by half before a
+ * bounded figure and not no limit: 877 designs measured over a whole run, three times is 2,631, the next hundred is
+ * 2,700. The e2e teardown fails when an invocation mints more than half of it, so the suite may grow by half before a
  * person must raise it.
  */
-export const E2E_MINT_DAILY_FIGURE = 1600;
+export const E2E_MINT_DAILY_FIGURE = 2700;
 
 /**
  * PROVISIONAL, with the figure below and the window: ADR 0019's 600 a network and 300 a browser's design in the clock

@@ -545,3 +545,14 @@ Preserved here verbatim from that column so nothing is lost by the table's slimm
   takes the lock"* by that record's **Amendment A** (2026-11-12, owner ruling): an unlocked ledger read now settles an
   up-to-date database without the lock. Decision 3's re-read inside the lock still governs every decision to apply or
   refuse. Wording struck in place.
+- **Annotated 2026-12-07, M16, nothing struck in place; dated notes appended.** **ADR 0193** (owner answers of 2026-12-06)
+  supersedes, for generated kitchens and adapted presets: **ADR 0110** E7's last two sentences (*"the top row stays
+  uncomposed … the space above a placed tower is an ordinary recorded column"*) and O9 item 1's *"None over … a
+  full-height column"* (the corner-piece clause and the large-U clause stand); **ADR 0167** *Consequences*,
+  *"Above a full-height body nothing changes"*, for towers and pantries; **ADR 0183** decision 3's *"the rule is the
+  freestanding fridge's"* (the depth half, decision 4, stands) and its sweep row *"Presets are not regenerated; a preset
+  keeps what its author placed"*. **ADR 0109** Amendment E is extended (presets inherit the tops), Amendment B's
+  saved-ceiling cap is departed from for the one column the tops step reopens, and Amendment A3 item 3 (*"never silent"*)
+  takes **one owner exception**: the added tops are never mentioned. **ADR 0194** supersedes **ADR 0107** decision 5's
+  selection line and rim, and supplies the reason **ADR 0091** decision 5 said did not exist for moving `0xff2d2d`.
+  N3 revised 11, O4 and ADR 0167 D7 are unchanged.

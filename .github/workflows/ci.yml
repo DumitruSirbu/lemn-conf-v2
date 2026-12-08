@@ -425,8 +425,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        total: [10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        total: [11]
     # Longer than `test` (15): this one produces a production build and drives a
     # real browser through it. On CI `playwright.config.ts` serves `next build &&
     # next start` rather than `next dev`, because dev compiles each route on its

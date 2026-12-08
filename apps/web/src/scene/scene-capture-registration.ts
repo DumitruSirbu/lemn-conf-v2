@@ -12,6 +12,7 @@ import {
   cutawayWallsFor,
   overviewFittedToFrame,
   PREVIEW_OUTLINE_NAME,
+  SELECTION_OUTLINE_NAME,
   STAGE_BACKGROUND,
   type Vector3Tuple,
 } from "@lemnaria/three-adapter";
@@ -27,11 +28,12 @@ import {
 } from "./capture-scene-image";
 
 /** The names the adapter gives the roots it mounts bodies and voids on, and the overlays it draws over them
- *  (`kitchen-stage.tsx`, `selection-outline.ts`, `overflow-mark.ts`). */
+ *  (`kitchen-stage.tsx`, `selection-outline.ts`, `overflow-mark.ts`). The selection's and the preview's are read from
+ *  the adapter; the overflow mark's is still copied (backlog 271). */
 const SOLIDS_ROOT_NAME = "solids";
 const VOIDS_ROOT_NAME = "voids";
 const OVERLAY_NAMES: readonly string[] = [
-  "selection_outline",
+  SELECTION_OUTLINE_NAME,
   "overflow_mark",
   PREVIEW_OUTLINE_NAME,
 ];

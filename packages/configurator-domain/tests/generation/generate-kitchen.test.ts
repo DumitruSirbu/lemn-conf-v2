@@ -612,7 +612,8 @@ describe("generateKitchen", () => {
     expect(suppressedBases).toBeGreaterThan(0);
   });
 
-  it("hangs a cabinet over the fridge and none over a tower, reading both off the catalogue", () => {
+  // ADR 0193 supersedes ADR 0183 decision 3: the tower declares a cabinet owed like the fridge, so both get one.
+  it("hangs a cabinet over the fridge and over a tower, and an upper over neither, reading both off the catalogue", () => {
     const result = generate(KITCHEN_L_DESIGN.room);
 
     expect(result.ok).toBe(true);
@@ -623,25 +624,27 @@ describe("generateKitchen", () => {
     );
     // 7D5b S0b / ADR 0110 M11: the fridge is not the only body the upper rule suppresses an upper above — the
     // reference room's oven tower reaches the same wall row. Both are still found from the declared height, never
-    // the name, and neither gets an upper. ADR 0183 (W2) supersedes Amendment C and E7 for the fridge alone: the
-    // fridge's own step is the over-body one, and the tower, which declares no such cabinet, keeps its empty slot.
+    // the name, and neither gets an upper. ADR 0183 hangs a cabinet over the fridge and ADR 0193 over the tower:
+    // each one's own step is the over-body one.
     expect(basesAboveWallRow({ result, catalog })).toEqual([
       "column:A:0",
       "fridge",
     ]);
     expect(
       result.log.steps.filter(
-        (step) => step.id.endsWith(":fridge") && step.role !== OVER_BODY_ROLE,
+        (step) =>
+          (step.id.endsWith(":fridge") || step.id.endsWith(":column:A:0")) &&
+          step.role !== OVER_BODY_ROLE,
       ),
     ).toEqual([]);
     expect(
       result.log.steps
         .filter((step) => step.role === OVER_BODY_ROLE)
         .map((step) => [step.id, step.status]),
-    ).toEqual([["over-body:fridge", "placed"]]);
-    expect(
-      result.log.steps.filter((step) => step.id.endsWith(":column:A:0")),
-    ).toEqual([]);
+    ).toEqual([
+      ["over-body:column:A:0", "placed"],
+      ["over-body:fridge", "placed"],
+    ]);
     expect(uppersOverTallBodies({ result, catalog })).toEqual([]);
     expect(upperMismatches({ result, catalog })).toEqual([]);
   });

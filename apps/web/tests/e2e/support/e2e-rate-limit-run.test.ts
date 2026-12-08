@@ -330,11 +330,11 @@ describe("removeCountersOf", () => {
 const TWINS = [
   {
     twin: MINT_TWIN,
-    half: 800,
-    over: 900,
+    half: 1350,
+    over: 1400,
     constant: "E2E_MINT_DAILY_FIGURE",
     sentence:
-      "This run minted 900 designs, more than half (800) of the e2e policy's 1600 a day: raise E2E_MINT_DAILY_FIGURE " +
+      "This run minted 1400 designs, more than half (1350) of the e2e policy's 2700 a day: raise E2E_MINT_DAILY_FIGURE " +
       "to three times the new figure, rounded up to the next hundred",
   },
   {

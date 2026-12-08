@@ -1252,7 +1252,9 @@ describe("criterion 21 — the wall row is asserted, not composed", () => {
     expect(dishwasherRowsUndone).toBe(28);
   });
 
-  it("stands a hood over every hob and nothing over a body that reaches the wall row", () => {
+  // ADR 0193: "nothing" is nothing in the wall row (an upper or a hood); a body that reaches the wall row is owed a
+  // cabinet on its top, which is the over-body step's and not read here.
+  it("stands a hood over every hob and no upper over a body that reaches the wall row", () => {
     let hoods = 0;
     let bodiesReachingTheWallRow = 0;
     fc.assert(

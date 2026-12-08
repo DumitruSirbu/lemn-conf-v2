@@ -8,7 +8,10 @@ import {
   WALL_CORNER_RETURN_TOP_KIND,
 } from "./body-kinds.js";
 import { toMillimetres } from "./millimetres.js";
-import { A_WALL_BODY_IS_OWED_AND_BUILT_DEEP_OVER_IT } from "./wall-body-over-it.js";
+import {
+  A_WALL_BODY_IS_OWED_AND_BUILT_DEEP_OVER_IT,
+  A_WALL_BODY_IS_OWED_OVER_IT,
+} from "./wall-body-over-it.js";
 import {
   CARRIES_SINK,
   MIN_WIDTH_M,
@@ -748,6 +751,7 @@ export function buildInsertableBodyDefinitions(
         }),
         fixedWidth: false,
         doorCountFollowsWidth: true,
+        wallBodyOverIt: A_WALL_BODY_IS_OWED_OVER_IT,
       },
     ],
     [
@@ -770,20 +774,24 @@ export function buildInsertableBodyDefinitions(
         occupiedDepth: finishesAtMm(
           ovenTowerFinishedDepthMm(columnCarcassDepthMm(cabinetDepthMm)),
         ),
+        wallBodyOverIt: A_WALL_BODY_IS_OWED_OVER_IT,
       },
     ],
     [
       "tall-fridge-housing",
-      fullHeightUnit("fridge_housing", cabinetDepthMm, {
-        cabinetHandles: carriesHandles(3),
-        // Three leaves in three bands (fridge, freezer, top box's flap): only the tallest is over ADR 0070's 900 mm
-        // threshold.
-        fronts: carriesFronts({
-          doorBands: doorBandsMm(FRIDGE_HOUSING_DOOR_BAND_HEIGHTS_MM),
-          leavesPerBand: 1,
-          drawers: NO_DRAWERS,
+      {
+        ...fullHeightUnit("fridge_housing", cabinetDepthMm, {
+          cabinetHandles: carriesHandles(3),
+          // Three leaves in three bands (fridge, freezer, top box's flap): only the tallest is over ADR 0070's 900 mm
+          // threshold.
+          fronts: carriesFronts({
+            doorBands: doorBandsMm(FRIDGE_HOUSING_DOOR_BAND_HEIGHTS_MM),
+            leavesPerBand: 1,
+            drawers: NO_DRAWERS,
+          }),
         }),
-      }),
+        wallBodyOverIt: A_WALL_BODY_IS_OWED_OVER_IT,
+      },
     ],
     [
       "fridge-free",
@@ -805,8 +813,8 @@ export function buildInsertableBodyDefinitions(
         // The one insertable entry that is not cabinetry (ADR 0058 decision 2): a machine built at 680 mm, 742 deep at
         // every setting.
         depthRule: IS_A_MANUFACTURED_SIZE,
-        // ADR 0183 decisions 1 and 4: generation hangs a wall cabinet on it and that cabinet is built 700 deep; no other
-        // full-height row declares this (E7).
+        // ADR 0183 decisions 1 and 4: generation hangs a wall cabinet on it and that cabinet is built 700 deep. The other
+        // full-height rows are owed a cabinet too (ADR 0193), but at the kitchen's own depth: only this row is deep.
         wallBodyOverIt: A_WALL_BODY_IS_OWED_AND_BUILT_DEEP_OVER_IT,
         canFinish: false,
         // Never painted: a machine somebody else builds is not painted with the kitchen.

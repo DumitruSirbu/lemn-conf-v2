@@ -34,6 +34,10 @@ import { createPickingRaycaster, pick } from "../src/picking.js";
 import { RIGHT_CORNER_WRAPPER_NAME } from "../src/right-corner-wrapper.js";
 import { syncSolidBodies, syncVoidMeshes } from "../src/scene-sync.js";
 import { buildSelectionOutline } from "../src/selection-outline.js";
+import {
+  selectionOfPlacement,
+  selectionOfVoid,
+} from "./support/selection-frames.js";
 import { findCameraPresetForRoom, type Vector3Tuple } from "../src/stage.js";
 import { wallOf } from "../src/wall-tag.js";
 import {
@@ -281,16 +285,30 @@ function mountedBody(scene: Scene, id: string): THREE.Object3D {
   );
 }
 
+/** The selection of a mounted body or void, built the way the stage builds it: from the record's frame and wall. */
 function outlineOn(
   scene: Scene,
   target: THREE.Object3D,
   kind: "placement" | "void",
 ): THREE.Object3D {
-  const { group } = buildSelectionOutline({
-    target,
-    parent: scene.stageRoot,
-    kind,
-  });
+  const records = recordsOf(scene.design);
+  const input =
+    kind === "placement"
+      ? selectionOfPlacement(records, String(target.userData["placementId"]))
+      : selectionOfVoid(
+          required(
+            recomputeVoids(
+              records,
+              deriveRecordedColumns(
+                records,
+                scene.design,
+                toMetres(scene.design.room.widthMm),
+              ),
+            ).find((opening) => opening.id === target.userData["voidId"]),
+            "the void record",
+          ),
+        );
+  const { group } = buildSelectionOutline(input);
   scene.stageRoot.add(group);
   return group;
 }
@@ -360,7 +378,7 @@ describe("every kind of mounted object carries its wall", () => {
     }
   });
 
-  it("tags an outline and a mark with their target's wall: a body, a mirrored wrapper and a void", () => {
+  it("tags an outline (from its record's wall) and a mark (from its target) with the wall: a body, a mirrored wrapper and a void", () => {
     const targets = [
       [mountedBody(scene, "c-upper"), "placement", "C"],
       [mountedBody(scene, "right-p25"), "placement", "A"],

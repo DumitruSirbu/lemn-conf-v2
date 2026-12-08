@@ -5,7 +5,14 @@ import { deflateSync, inflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { countChangedPixels, countPixelsIn, type PixelRect } from "./pixels";
+import {
+  countChangedPixels,
+  countPixelsIn,
+  toHex,
+  toRgb,
+  withOnlyTheCanvasVisible,
+  type PixelRect,
+} from "./pixels";
 
 /**
  * 8Q.11: the helper decodes a screenshot inside the page without a URL fetch, because `connect-src 'self'` refuses
@@ -279,3 +286,88 @@ function typeScriptFilesUnder(directory: string): string[] {
     return entry.name.endsWith(".ts") ? [path] : [];
   });
 }
+
+describe("toHex", () => {
+  it("writes a packed colour as six lowercase digits, keeping the leading zeros", () => {
+    expect(toHex(0xd97706)).toBe("#d97706");
+    expect(toHex(0x000a0b)).toBe("#000a0b");
+    expect(toHex(0)).toBe("#000000");
+  });
+
+  it("reads back through toRgb as the channels it was packed from", () => {
+    expect(toRgb(parseInt(toHex(0x123456).slice(1), 16))).toEqual([
+      0x12, 0x34, 0x56,
+    ]);
+  });
+});
+
+describe("withOnlyTheCanvasVisible", () => {
+  interface FakeSheet {
+    rule: string;
+  }
+
+  /** The page's `document` and `window`, stubbed so the two `page.evaluate` bodies run in this process. */
+  function installFakeDocument(): { adoptedStyleSheets: FakeSheet[] } {
+    const fakeDocument = { adoptedStyleSheets: [] as FakeSheet[] };
+    vi.stubGlobal(
+      "CSSStyleSheet",
+      class {
+        rule = "";
+        replaceSync(rule: string) {
+          this.rule = rule;
+        }
+      },
+    );
+    vi.stubGlobal("document", fakeDocument);
+    vi.stubGlobal("window", {});
+    return fakeDocument;
+  }
+
+  const pageRunningInThisProcess = {
+    evaluate: <Argument, Result>(
+      run: (argument: Argument) => Result,
+      argument?: Argument,
+    ) => Promise.resolve(run(argument as Argument)),
+  } as unknown as Page;
+
+  it("makes everything but the canvas and its ancestors transparent while it captures, and removes the rule after", async () => {
+    const fakeDocument = installFakeDocument();
+    let rulesWhileCapturing: string[] = [];
+
+    await withOnlyTheCanvasVisible(pageRunningInThisProcess, () => {
+      rulesWhileCapturing = fakeDocument.adoptedStyleSheets.map(
+        ({ rule }) => rule,
+      );
+      return Promise.resolve();
+    });
+
+    expect(rulesWhileCapturing).toHaveLength(1);
+    expect(rulesWhileCapturing[0]).toContain(":not(canvas):not(:has(canvas))");
+    expect(rulesWhileCapturing[0]).toContain("opacity: 0 !important");
+    expect(fakeDocument.adoptedStyleSheets).toEqual([]);
+  });
+
+  it("removes the rule when the capture throws, so a failed capture cannot leave the page blank", async () => {
+    const fakeDocument = installFakeDocument();
+
+    await expect(
+      withOnlyTheCanvasVisible(pageRunningInThisProcess, () =>
+        Promise.reject(new Error("the screenshot failed")),
+      ),
+    ).rejects.toThrow("the screenshot failed");
+
+    expect(fakeDocument.adoptedStyleSheets).toEqual([]);
+  });
+
+  it("leaves the page's own stylesheets in place", async () => {
+    const fakeDocument = installFakeDocument();
+    const pageSheet = { rule: "body { margin: 0 }" };
+    fakeDocument.adoptedStyleSheets.push(pageSheet);
+
+    await withOnlyTheCanvasVisible(pageRunningInThisProcess, () =>
+      Promise.resolve(),
+    );
+
+    expect(fakeDocument.adoptedStyleSheets).toEqual([pageSheet]);
+  });
+});

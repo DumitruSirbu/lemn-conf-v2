@@ -158,8 +158,9 @@ export function densestUKitchen(): Design {
 }
 
 /** One body of the generated kitchen for each band it fills, by build: the floor's cabinet and the two wall rows. The
- *  wall cabinet ADR 0183 hangs on a freestanding fridge's top is no row of its own: it stands on that body, not on a
- *  band's floor. */
+ *  wall cabinet ADR 0183 hangs on a freestanding fridge's top, and the one ADR 0193 hangs on each tower and pantry, are
+ *  no row of their own: each stands on its body, over exactly its span (ADR 0193 made that every full-height column,
+ *  whose top is the top row's own floor, so the floor alone no longer tells the two apart). */
 function bandTemplatesOf(design: Design): readonly DesignPlacement[] {
   const catalog = buildKitchenLBodyCatalog(cabinetDepthMmOf(design));
   const standsOnABodyOwedOne = (placement: DesignPlacement): boolean =>
@@ -167,6 +168,9 @@ function bandTemplatesOf(design: Design): readonly DesignPlacement[] {
       const definition = catalog.get(under.body.buildId);
       return (
         isAWallBodyOwedOver(definition) &&
+        under.wall === placement.wall &&
+        under.alongMm === placement.alongMm &&
+        under.body.widthMm === placement.body.widthMm &&
         under.y0Mm + (definition?.nominalHeightMm ?? 0) === placement.y0Mm
       );
     });

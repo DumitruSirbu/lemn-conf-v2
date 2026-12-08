@@ -4,13 +4,22 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { createPickingRaycaster, pick } from "../src/picking.js";
-import { buildSelectionOutline } from "../src/selection-outline.js";
+import {
+  buildSelectionOutline,
+  SELECTION_MARK_OFFSET_M,
+} from "../src/selection-outline.js";
 import { installHeadlessDocument } from "./support/headless-canvas.js";
+import {
+  FRAME_TO_DRAWN_BODY_GAP_M,
+  selectionOfPlacement,
+  worldBoxOfFrame,
+} from "./support/selection-frames.js";
 import {
   labelOf,
   mountedById,
   mountU,
   namedMeshBox,
+  recordsOf,
   SWEPT_US,
   worldBox,
   type MountedU,
@@ -94,30 +103,42 @@ describe.each(
     });
 
     it.each(["right-p25", "right-p26"])(
-      "outlines %s around its own extent, DoubleSide on the line only",
+      "marks %s at its record frame's corners, DoubleSide on the line only, the frame holding where the body is drawn",
       (id) => {
         const stageRoot = new THREE.Group();
         stageRoot.add(scene.stage.solidsRoot);
-        const target = mountedById(scene, id);
+        const selection = selectionOfPlacement(recordsOf(scene.design), id);
 
-        const outline = buildSelectionOutline({
-          target,
-          parent: stageRoot,
-          kind: "placement",
-        });
+        const outline = buildSelectionOutline(selection);
         stageRoot.add(outline.group);
         stageRoot.updateMatrixWorld(true);
-        const hull = worldBox(outline.visibleLine);
-        const body = worldBox(target);
+        const frameBox = worldBoxOfFrame(selection.frame);
+        const body = worldBox(mountedById(scene, id));
+        const marks = worldBox(outline.line);
 
-        expect(hull.containsBox(body.clone().expandByScalar(-EXACT_M))).toBe(
-          true,
+        // The marks reach the frame's face plus the offset, along the wall and up the body, and no further.
+        expect(marks.min.y).toBeCloseTo(
+          frameBox.min.y - SELECTION_MARK_OFFSET_M,
+          4,
         );
-        expect(hull.min.distanceTo(body.min)).toBeLessThan(0.01);
-        expect(hull.max.distanceTo(body.max)).toBeLessThan(0.01);
-        expect((outline.visibleLine.material as THREE.Material).side).toBe(
-          THREE.DoubleSide,
+        expect(marks.max.y).toBeCloseTo(
+          frameBox.max.y + SELECTION_MARK_OFFSET_M,
+          4,
         );
+        // The frame lies inside the drawn body, short of it by the worktop and its overhang at most, so a mark
+        // anchored to the frame stands on the body the customer sees.
+        expect(
+          body.containsBox(frameBox.clone().expandByScalar(-EXACT_M)),
+        ).toBe(true);
+        for (const axis of ["x", "y", "z"] as const) {
+          expect(frameBox.min[axis] - body.min[axis]).toBeLessThan(
+            FRAME_TO_DRAWN_BODY_GAP_M,
+          );
+          expect(body.max[axis] - frameBox.max[axis]).toBeLessThan(
+            FRAME_TO_DRAWN_BODY_GAP_M,
+          );
+        }
+        expect(outline.line.material.side).toBe(THREE.DoubleSide);
       },
     );
   },

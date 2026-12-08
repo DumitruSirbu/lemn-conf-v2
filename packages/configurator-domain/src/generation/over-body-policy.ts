@@ -1,10 +1,16 @@
-// The wall body generation owes over a body whose catalogue row declares one (ADR 0183 decisions 1 and 2): today the
-// freestanding fridge's. It is a step of its own, between the uppers and the top row. It carries a role of its own so
-// that no Step 1 row counts it, and a stable id so a log is read the same way twice.
+// The wall body generation owes over a body whose catalogue row declares one (ADR 0183 decisions 1 and 2, ADR 0193):
+// the freestanding fridge's, and the tall columns' (tower, pantry, fridge housing). It is a step of its own, between
+// the uppers and the top row. It carries a role of its own so that no Step 1 row counts it, and a stable id so a log
+// is read the same way twice.
 //
 // The top row is composed only over placed uppers (ADR 0110 Amendment O9), and this body is neither an upper nor a
 // hood, so nothing is attempted over it: the cabinet runs to the top of its opening, which is the ceiling, or 2600 mm
 // where the module grid ends first.
+import type { DesignRoom, DesignWall } from "../design.js";
+import type { BodyCatalog } from "../void-engine.js";
+import { isAWallBodyOwedOver } from "../wall-body-over-it.js";
+import { declaredHeightMm } from "./declared-height.js";
+import { isOnABaseOnlyBackWall } from "./upper-policy.js";
 
 export type OverBodyRole = "over-body";
 
@@ -14,4 +20,26 @@ const OVER_BODY_STEP_ID_PREFIX = "over-body:";
 
 export function overBodyStepId(plannedBaseId: string): string {
   return `${OVER_BODY_STEP_ID_PREFIX}${plannedBaseId}`;
+}
+
+/** Where the wall body owed over a body stands: on the body's declared top (ADR 0183 decision 1), which is its own
+ *  floor plus the catalogue's declared height. */
+export function floorOfTheWallBodyOverBody(
+  body: { readonly y0Mm: number; readonly buildId: string },
+  catalog: BodyCatalog,
+): number {
+  return body.y0Mm + declaredHeightMm(catalog, body.buildId);
+}
+
+/** The one rule for "is a wall body owed over this body": its catalogue row declares one, and it does not stand on a
+ *  large U's back wall, which keeps its exception (ADR 0193 decisions 2 and 5). Read over the body's wall and build id
+ *  alone. */
+export function isAWallBodyOwedOverBody(
+  body: { readonly wall: DesignWall; readonly buildId: string },
+  context: { readonly room: DesignRoom; readonly catalog: BodyCatalog },
+): boolean {
+  return (
+    isAWallBodyOwedOver(context.catalog.get(body.buildId)) &&
+    !isOnABaseOnlyBackWall(body.wall, context.room)
+  );
 }

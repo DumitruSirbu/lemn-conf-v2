@@ -6,7 +6,6 @@ import {
   type DesignWall,
 } from "../design.js";
 import { toMetres } from "../millimetres.js";
-import { isAWallBodyOwedOver } from "../wall-body-over-it.js";
 import { findOverflowingPlacementIds } from "../queries/overflowing-placements.js";
 import { validateDesignForCatalog } from "../validate-design.js";
 import {
@@ -45,9 +44,12 @@ import {
   type FreeEndFillRule,
   type FreeRunMm,
 } from "./free-end-fill.js";
+import { declaredHeightMm } from "./declared-height.js";
 import { COMPOSITION_WIDTH_LIMIT_MM } from "./leftover-rule.js";
 import { withTheRunEndsAbsorbed, type RunEndAbsorb } from "./run-end-absorb.js";
 import {
+  floorOfTheWallBodyOverBody,
+  isAWallBodyOwedOverBody,
   OVER_BODY_ROLE,
   overBodyStepId,
   type OverBodyRole,
@@ -363,8 +365,8 @@ function planComposition(
 }
 
 /** The bodies a planned base's column will carry above it, by the rules that place them: the wall cabinet where an
- *  upper is owed (a hood is never one: it keeps its own width, ADR 0035 d6), and the wall body its row declares
- *  owed over it (ADR 0183). */
+ *  upper is owed (a hood is never one: it keeps its own width, ADR 0035 d6), and the wall body owed over it by its
+ *  row's declaration and the back-wall exception (ADR 0183, ADR 0193), read through the one shared owing rule. */
 export function buildIdsOverAPlannedBase(
   base: UPlannedGenerationBase,
   context: { readonly room: Design["room"]; readonly catalog: BodyCatalog },
@@ -373,7 +375,7 @@ export function buildIdsOverAPlannedBase(
   if (isAnUpperOwedOver(base, context) && upperRoleOver(base) === "upper") {
     owed.push(upperBuildIdOver(base));
   }
-  if (isAWallBodyOwedOver(context.catalog.get(base.buildId))) {
+  if (isAWallBodyOwedOverBody(base, context)) {
     owed.push(WALL_CABINET_BUILD_ID);
   }
   return owed;
@@ -455,14 +457,6 @@ function declaredMinWidthMm(catalog: BodyCatalog, buildId: string): number {
     throw new Error(`generateKitchen: ${buildId} declares no width floor`);
   }
   return minWidthMm;
-}
-
-function declaredHeightMm(catalog: BodyCatalog, buildId: string): number {
-  const heightMm = declaredEntry(catalog, buildId).nominalHeightMm;
-  if (heightMm === undefined) {
-    throw new Error(`generateKitchen: ${buildId} declares no height`);
-  }
-  return heightMm;
 }
 
 function compose(args: {
@@ -657,6 +651,7 @@ function compose(args: {
   const overBodies = insertWhatIsOwedOverTheBodies(world, {
     plannedBases,
     placedBaseIds,
+    room: args.input.room,
     probe: args.probe,
     occurredAt: args.input.occurredAt,
   });
@@ -887,16 +882,20 @@ function insertInto(
   };
 }
 
-/** One wall cabinet on every placed body whose catalogue row declares one owed (ADR 0183 decisions 1 and 2): on its
- *  declared top, as wide as the body stands after every resize and fill, as tall as the opening the room leaves. It is
- *  placed wherever the insert succeeds, so a ceiling from 2501 mm up gets a shortened one (the owner's ask is
- *  "always place it"); below that `insertBody` refuses it, or no opening exists, and the step is logged as not
- *  placed. The lookup does not throw. A planned body that was not placed gets no step. */
+/** One wall cabinet on every placed body whose catalogue row declares one owed (ADR 0183 decisions 1 and 2, ADR 0193
+ *  decision 2), except a body on a large U's back wall (ADR 0193 decision 5): on its declared top, as wide as the body
+ *  stands after every resize and fill, as tall as the opening the room leaves. It is placed wherever the insert
+ *  succeeds, so the freestanding fridge, whose opening starts at 1850, gets a shortened one from a 2501 mm ceiling up
+ *  (the owner's ask is "always place it"). A column's opening starts at 2200, so a ceiling of 2201 to 2599 mm is
+ *  refused `OPENING_TOO_SHORT` and a column's cabinet is placed from 2600 mm; at 2200 mm or below no opening exists.
+ *  Either way the step is logged as not placed, and a missing opening is logged rather than thrown. A planned body
+ *  that was not placed gets no step. */
 function insertWhatIsOwedOverTheBodies(
   world: GenerationWorld,
   input: {
     readonly plannedBases: readonly UPlannedGenerationBase[];
     readonly placedBaseIds: ReadonlyMap<string, string>;
+    readonly room: Design["room"];
     readonly probe: BodyProbe;
     readonly occurredAt: string;
   },
@@ -909,7 +908,10 @@ function insertWhatIsOwedOverTheBodies(
   const commands: GenerationCommand[] = [];
   let current = world;
   for (const planned of input.plannedBases) {
-    const body = placedBodyOwedOneFor(current, planned, input.placedBaseIds);
+    const body = placedBodyOwedOneFor(current, planned, {
+      placedBaseIds: input.placedBaseIds,
+      room: input.room,
+    });
     if (body === undefined) continue;
     const applied = insertOverWhereAnOpeningMayBeMissing(
       current,
@@ -923,16 +925,22 @@ function insertWhatIsOwedOverTheBodies(
   return { world: current, steps, commands };
 }
 
-/** The placement of a planned base that was placed and whose row declares a wall body owed over it. */
+/** The placement of a planned base that was placed and is owed a wall body over it. */
 function placedBodyOwedOneFor(
   world: GenerationWorld,
   planned: UPlannedGenerationBase,
-  placedBaseIds: ReadonlyMap<string, string>,
+  context: {
+    readonly placedBaseIds: ReadonlyMap<string, string>;
+    readonly room: Design["room"];
+  },
 ): DesignPlacement | undefined {
-  const placementId = placedBaseIds.get(planned.id);
+  const placementId = context.placedBaseIds.get(planned.id);
   if (
     placementId === undefined ||
-    !isAWallBodyOwedOver(world.catalog.get(planned.buildId))
+    !isAWallBodyOwedOverBody(planned, {
+      room: context.room,
+      catalog: world.catalog,
+    })
   ) {
     return undefined;
   }
@@ -950,13 +958,17 @@ function overBodySpec(input: {
     id: overBodyStepId(planned.id),
     role: OVER_BODY_ROLE,
     buildId: WALL_CABINET_BUILD_ID,
-    floorMm: body.y0Mm + declaredHeightMm(catalog, planned.buildId),
+    floorMm: floorOfTheWallBodyOverBody(
+      { y0Mm: body.y0Mm, buildId: planned.buildId },
+      catalog,
+    ),
     over: body,
   };
 }
 
 /** One top-row cabinet over every upper placed in the wall row (the hood included), in a room tall
- *  enough to hold it. It stands over the upper, so a full-height body has none (ADR 0110 Amendment O9). */
+ *  enough to hold it. It stands over the upper, so a full-height body has none from this step; the wall body owed
+ *  over a column is `insertWhatIsOwedOverTheBodies`' (ADR 0110 Amendment O9, ADR 0193). */
 function insertTopRow(
   world: GenerationWorld,
   steps: readonly GenerationStep[],

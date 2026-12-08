@@ -281,6 +281,16 @@ export type ColumnExtent = Omit<
   "hasFullHeightUnder" | "hasDeepWallBodyUnder"
 >;
 
+/** `column` recorded up to `topM`: its top and the end of its last region. Only the floor and the top of the recorded
+ *  space are read, so no region is added and no other field moves. */
+export function raiseColumnTop(column: Column, topM: number): Column {
+  const regions = column.regions.map(
+    ([start, end], index, all): readonly [number, number] =>
+      index === all.length - 1 ? [start, topM] : [start, end],
+  );
+  return { ...column, top: topM, regions };
+}
+
 /** The `kind` of an opening with no body; not in `catalog.kinds`, so it resolves to `catalog.unknownKind`. Selection
  *  labels a void `catalog.emptySlot` instead; latent, as only `COLUMN_MISMATCH` (an invariant break) names one. */
 export const VOID_KIND = "void";

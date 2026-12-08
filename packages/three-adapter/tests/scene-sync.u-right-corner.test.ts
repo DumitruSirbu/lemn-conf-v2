@@ -36,7 +36,15 @@ import { buildKitchenShell } from "../src/kitchen-shell.js";
 import { makeKit, type Kit } from "../src/kitchen-parts.js";
 import { RIGHT_CORNER_WRAPPER_NAME } from "../src/right-corner-wrapper.js";
 import { syncSolidBodies, syncVoidMeshes } from "../src/scene-sync.js";
-import { buildSelectionOutline } from "../src/selection-outline.js";
+import {
+  buildSelectionOutline,
+  SELECTION_MARK_OFFSET_M,
+} from "../src/selection-outline.js";
+import {
+  FRAME_TO_DRAWN_BODY_GAP_M,
+  selectionOfPlacement,
+  worldBoxOfFrame,
+} from "./support/selection-frames.js";
 import { isLine, isMesh } from "../src/three-guards.js";
 import {
   createHeadlessCanvas,
@@ -46,8 +54,8 @@ import { required } from "./support/required.js";
 import { OCCURRED_AT } from "./support/u-scene.js";
 
 const BOUNDS_TOLERANCE_M = 1e-6;
-/** Selection and mark hulls stand proud of the body they cover by a few millimetres
- *  (`selection-outline.ts` 3 mm, `overflow-mark.ts` 2 mm); this is the most a hull may differ. */
+/** A mark hull stands proud of the body it covers by a few millimetres (`overflow-mark.ts` 2 mm), and a body's front
+ *  stands a little proud of its frame; this is the most either may differ from the other. */
 const HULL_TOLERANCE_M = 0.01;
 
 const U_ROOM: DesignRoom = {
@@ -387,11 +395,9 @@ describe("no Mesh, Line or Points in a U's scene has a negative scale component 
     const scene = mountU((kit) => [wallCCabinet(kit, "c-base", 1800)]);
     for (const id of [...RIGHT_CORNER_IDS, "c-base"]) {
       const target = mounted(scene, id);
-      const outline = buildSelectionOutline({
-        target,
-        parent: scene.stageRoot,
-        kind: "placement",
-      });
+      const outline = buildSelectionOutline(
+        selectionOfPlacement(scene.records, id),
+      );
       scene.stageRoot.add(outline.group);
       scene.stageRoot.add(
         buildOverflowMark({ target, parent: scene.stageRoot }).group,
@@ -554,33 +560,56 @@ describe("the selection outline and the overflow mark work on wall C and on a mi
   ] as const;
 
   it.each(TARGETS)(
-    "outlines %s where it stands, one-sided-proof and unmirrored in itself",
-    (_name, id, isMirrored) => {
+    "marks %s at its record frame's corners, in a group no reflection touches",
+    (_name, id) => {
       const scene = mountU((kit) => [wallCCabinet(kit, "c-base", 1800)]);
-      const target = mounted(scene, id);
+      const selection = selectionOfPlacement(scene.records, id);
 
-      const outline = buildSelectionOutline({
-        target,
-        parent: scene.stageRoot,
-        kind: "placement",
-      });
+      const outline = buildSelectionOutline(selection);
       scene.stageRoot.add(outline.group);
       scene.stageRoot.updateMatrixWorld(true);
 
-      expectBoxWithin(
-        worldBoxOf(target),
-        worldBoxOf(outline.visibleLine),
-        HULL_TOLERANCE_M,
+      // The frame is the room-space truth, so the group stands at world scale even where the body it marks stands
+      // in a mirrored wrapper; a reflection of the group itself would draw the marks at the wrong corners.
+      const frameBox = worldBoxOfFrame(selection.frame);
+      const marksBox = worldBoxOf(outline.line);
+      const [alongAxis, depthAxis] =
+        Math.abs(Math.sin(selection.frame.ry)) > 0.5
+          ? (["z", "x"] as const)
+          : (["x", "z"] as const);
+      expect(outline.group.matrixWorld.determinant()).toBeGreaterThan(0);
+      expect(marksBox.min[alongAxis]).toBeCloseTo(
+        frameBox.min[alongAxis] - SELECTION_MARK_OFFSET_M,
+        4,
       );
-      expect(outline.group.matrixWorld.determinant() < 0).toBe(isMirrored);
-      for (const line of [
-        outline.visibleLine,
-        outline.casingLine,
-        outline.occludedLine,
-      ]) {
-        expect((line.material as THREE.Material).side).toBe(THREE.DoubleSide);
-        expect(line.scale.toArray()).toEqual([1, 1, 1]);
-      }
+      expect(marksBox.max[alongAxis]).toBeCloseTo(
+        frameBox.max[alongAxis] + SELECTION_MARK_OFFSET_M,
+        4,
+      );
+      // One plane, and a face of the frame's volume rather than its middle.
+      expect(marksBox.max[depthAxis]).toBeCloseTo(marksBox.min[depthAxis], 6);
+      const isOnAFace = [frameBox.min[depthAxis], frameBox.max[depthAxis]].some(
+        (face) => Math.abs(face - marksBox.min[depthAxis]) < 1e-4,
+      );
+      expect(isOnAFace).toBe(true);
+      expect(outline.line.material.side).toBe(THREE.DoubleSide);
+      expect(outline.line.scale.toArray()).toEqual([1, 1, 1]);
+    },
+  );
+
+  it.each(TARGETS)(
+    "gives %s a record frame that sits where the body is drawn",
+    (_name, id) => {
+      const scene = mountU((kit) => [wallCCabinet(kit, "c-base", 1800)]);
+      const frame = selectionOfPlacement(scene.records, id).frame;
+
+      // A mark anchored to a frame that disagrees with the drawn body would stand beside it. The frame is the carcass:
+      // the drawn body holds it and adds the worktop's 40 mm on top, its overhang at the front and 20 mm at the back.
+      expectBoxWithin(
+        worldBoxOfFrame(frame),
+        worldBoxOf(mounted(scene, id)),
+        FRAME_TO_DRAWN_BODY_GAP_M,
+      );
     },
   );
 
@@ -601,22 +630,20 @@ describe("the selection outline and the overflow mark work on wall C and on a mi
     expect((mark.wash.material as THREE.Material).side).toBe(THREE.FrontSide);
   });
 
-  it("outlines the mirrored X-leg where the left X-leg's outline would stand, reflected in x = W/2", () => {
+  it("marks the mirrored X-leg where the left X-leg's marks would stand, reflected in x = W/2", () => {
     const scene = mountU();
     const widthM = toMetres(U_ROOM.widthMm);
-    const outlineOf = (id: string) => {
-      const outline = buildSelectionOutline({
-        target: mounted(scene, id),
-        parent: scene.stageRoot,
-        kind: "placement",
-      });
+    const marksOf = (id: string) => {
+      const outline = buildSelectionOutline(
+        selectionOfPlacement(scene.records, id),
+      );
       scene.stageRoot.add(outline.group);
       scene.stageRoot.updateMatrixWorld(true);
-      return worldBoxOf(outline.visibleLine);
+      return worldBoxOf(outline.line);
     };
 
-    const left = outlineOf("p25");
-    const right = outlineOf("right-p25");
+    const left = marksOf("p25");
+    const right = marksOf("right-p25");
 
     expect(right.min.x).toBeCloseTo(widthM - left.max.x, 4);
     expect(right.max.x).toBeCloseTo(widthM - left.min.x, 4);

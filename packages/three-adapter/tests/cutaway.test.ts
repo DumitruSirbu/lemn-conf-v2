@@ -31,6 +31,7 @@ import { buildOverflowMark } from "../src/overflow-mark.js";
 import { createPickingRaycaster, pick } from "../src/picking.js";
 import { syncSolidBodies, syncVoidMeshes } from "../src/scene-sync.js";
 import { buildSelectionOutline } from "../src/selection-outline.js";
+import { selectionOfPlacement } from "./support/selection-frames.js";
 import { isMesh } from "../src/three-guards.js";
 import { wallOf } from "../src/wall-tag.js";
 import {
@@ -543,20 +544,17 @@ describe("applyCutaway", () => {
       );
       return target;
     };
-    const wallCOutline = buildSelectionOutline({
-      target: overlayOn("right-p26"),
-      parent: stageRoot,
-      kind: "placement",
-    }).group;
+    // The selection is drawn from the record's frame and carries the record's wall: no mounted mesh to inherit it from.
+    const wallCOutline = buildSelectionOutline(
+      selectionOfPlacement(records, "right-p26"),
+    ).group;
     const wallCMark = buildOverflowMark({
       target: overlayOn("right-p9"),
       parent: stageRoot,
     }).group;
-    const wallAOutline = buildSelectionOutline({
-      target: overlayOn("right-p25"),
-      parent: stageRoot,
-      kind: "placement",
-    }).group;
+    const wallAOutline = buildSelectionOutline(
+      selectionOfPlacement(records, "right-p25"),
+    ).group;
     stageRoot.add(wallCOutline, wallCMark, wallAOutline);
 
     const cuttable = [

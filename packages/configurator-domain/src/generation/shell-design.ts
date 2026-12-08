@@ -306,8 +306,9 @@ export const BANDS_ABOVE_THE_WALL_ROW_FLOOR: readonly CornerBand[] =
     (band) => CORNER_BAND_FLOORS_MM[band] >= WALL_ROW_FLOOR_MM,
   );
 
-/** §2's last module line: no body stands above it, so no recorded space reaches past it. */
-const MODULE_GRID_TOP_MM = wholeMillimetresOf(
+/** §2's last module line: no body stands above it, so no recorded space reaches past it. Exported for the preset step
+ *  that reopens the space over a tall body, which records what generation records. */
+export const MODULE_GRID_TOP_MM = wholeMillimetresOf(
   Math.max(...LEVELS.map(([, topM]) => topM)),
   "LEVELS' top",
 );

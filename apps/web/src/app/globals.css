@@ -22,6 +22,8 @@
    * the plan's refused wall, a refused field and its reason's badge. `editor-panel.module.css` still
    * spells the same value for its own refusal and is not yet pointed here. */
   --refusal: #dc2626;
+  /** The dark amber of the selection's text: the *+N* handle's label and the width label's pill and line. */
+  --selection-amber-ink: #7a4a12;
 
   --touch-target: 44px;
   --radius-chip: 22px;

@@ -520,3 +520,16 @@ clause and no record of it anywhere.
 to land in, because the ruling that retires the old claim also leaves the new one unasserted. Nothing
 in M7 is in that position — 7D5 inherits exactly this shape and has `drawer-rows.test.ts` and its
 successors to land in — and nothing is built for it.
+
+## Dated note — 2026-12-07: decision 5's *"the constant `0xff2d2d` does not move"*, and the reason that now exists (M16)
+
+Appended; nothing above is changed. [owner request and rulings of 2026-12-06, relayed; [ADR 0194](0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md);
+`selection-outline.ts` read by the scribe on 2026-12-07]
+
+Decision 5 held the constant because *"nothing here is a reason to repaint a shipped affordance"*. The reason now exists:
+the owner asked on 2026-12-06 for a smoother highlight and frame H draws one. `SELECTION_HIGHLIGHT_COLOR` is `0xd97706`,
+one amber for every finish, and nothing draws in red. **This record's instrument rules were applied, not departed from:**
+the pixel counters were rebuilt colour-independent in a wave of their own, **before** the colour moved and never in the
+same diff as it (decisions 1 and 3), so no counter was rewritten in the diff its own output is evidence for. The
+constant's doc comment, which decision 5 rewrote to say a free colour can equal the highlight, is replaced by the new
+constant's own comment, which says one colour serves every finish because the marks stand outside the body.

@@ -26,13 +26,11 @@ import {
   OVERFLOW_MARK_COLOR,
   OVERFLOW_MARK_OPACITY,
 } from "../src/overflow-mark.js";
-import {
-  SELECTION_HIGHLIGHT_COLOR,
-  SELECTION_OUTLINE_CASING_COLOR,
-} from "../src/selection-outline.js";
+import { SELECTION_HIGHLIGHT_COLOR } from "../src/selection-outline.js";
 
-/** `editor-rail.desktop.e2e.spec.ts`'s `HIGHLIGHT_TOLERANCE`, and `pixels.ts`'s `near` test is a
- *  Euclidean RGB ball of exactly that radius around `SELECTION_HIGHLIGHT_COLOR`. */
+/** The Euclidean RGB ball `pixels.ts`'s `near` test counts a selection pixel in, around `SELECTION_HIGHLIGHT_COLOR`.
+ *  Every margin below is measured against the amber the corner marks wear (M16 plan §3.2); ADR 0091 decision 1 allows
+ *  an instrument's premise to be re-quantified, and the colour is that premise. */
 const SELECTION_PIXEL_TOLERANCE = 60;
 
 /** The same spec's `VOID_BLUE_EXCESS`: `pixels.ts` counts a void's translucent fill as any pixel
@@ -55,6 +53,9 @@ const MDF_MATERIAL_ID = "material.painted-mdf";
 const MARGIN_TOLERANCE_UNITS = 0.1;
 
 type Rgb = readonly [number, number, number];
+
+/** The highlight's own hex, derived from the constant so no copy of it can drift. */
+const SELECTION_HEX = `#${SELECTION_HIGHLIGHT_COLOR.toString(16).padStart(6, "0")}`;
 
 function kitchenPartsSource(): string {
   return readFileSync(
@@ -240,20 +241,19 @@ describe("a washed pixel is never counted as a selection pixel, on the fixture",
     });
   }
 
-  it("records the measured margin, and on this fixture it exceeds the constants' 90", () => {
-    // ADR 0091's 128.5 is the fronts' margin (its finding 6, `#eceeeb`) and changes the day a fixture
-    // wears a decor; the paper and stage greys sit nearer at 126.7, so the whole sweep's minimum is
-    // pinned beside it. Over near-white fronts the blend lands further from the selection than the
-    // constants' 90; the warm cases are asserted as reached in the breach block below.
+  it("clears the ball by relation, and pins the measured margins as figures to re-record when a fixture changes", () => {
+    // The fronts' margin (`#eceeeb`) changes the day a fixture wears a decor; the paper and stage greys sit nearer, so
+    // the whole sweep's minimum is pinned beside it. A blend can come nearer the amber than the mark colour itself
+    // does, so the relation that matters is each one's distance to the ball, not one to the other.
     const closestOverTheFronts = closestCompositeOver(fixtureFrontBases());
     const closestOverEverything = closestCompositeOver(FIXTURE_PALETTE);
+    const markToSelection = distanceTo(rgbOf(OVERFLOW_MARK_COLOR), selection);
 
     expect(closestOverEverything).toBeGreaterThan(SELECTION_PIXEL_TOLERANCE);
-    expect(roundedTenth(closestOverTheFronts)).toBe(128.5);
-    expect(roundedTenth(closestOverEverything)).toBe(126.7);
-    expect(closestOverEverything).toBeGreaterThan(
-      distanceTo(rgbOf(OVERFLOW_MARK_COLOR), selection),
-    );
+    expect(markToSelection).toBeGreaterThan(SELECTION_PIXEL_TOLERANCE);
+    expect(roundedTenth(closestOverTheFronts)).toBe(118.9);
+    expect(roundedTenth(closestOverEverything)).toBe(117.3);
+    expect(roundedTenth(markToSelection)).toBe(126.7);
   });
 });
 
@@ -283,14 +283,14 @@ function labelOf(finish: Finish): string {
   return finish.kind === "palette-entry" ? finish.entryId : finish.value;
 }
 
-/** The composite margins ADR 0091 measured for the five woods, as a set with each entry named: a single
- *  minimum would hide which decor moved. */
+/** The composite margins for the five woods against the corner marks' amber, as a set with each entry named: a single
+ *  minimum would hide which decor moved (ADR 0091 decision 4b). */
 const RECORDED_WOOD_MARGINS: Readonly<Record<string, number>> = {
-  "pal.stejar-bardolino": 59.8,
-  "pal.stejar-halifax": 59.31,
-  "pal.nuc-warmia": 44.62,
-  "veneer.stejar": 55.87,
-  "veneer.nuc": 43.04,
+  "pal.stejar-bardolino": 42.18,
+  "pal.stejar-halifax": 44.08,
+  "pal.nuc-warmia": 45.49,
+  "veneer.stejar": 41.8,
+  "veneer.nuc": 47.77,
 };
 
 /** One wood's red excess as two measurements: the sweep's maximum alone does not name a wood, since
@@ -356,22 +356,18 @@ describe("an unwashed pixel of the fixture's own fronts is counted by nothing", 
 
 /**
  * `overflow-mark.e2e.spec.ts` counts the mark by red-over-both-channels and asserts that a screen full
- * of mark contains no highlight. The converse does not hold: the outline's red core is
- * `SELECTION_HIGHLIGHT_COLOR`, whose red exceeds both other channels by 210 against a threshold of 50,
+ * of mark contains no highlight. The converse does not hold: the corner marks' amber is
+ * `SELECTION_HIGHLIGHT_COLOR`, whose red exceeds both other channels by 98 against a threshold of 50,
  * so a selection is counted as a wash. The mark gate is sound because it counts with nothing selected.
- * The casing pass is swept too: near-black is neither red- nor blue-dominant, 242.49 from the selection.
+ * The selection is one colour (M16 plan §3.2), so there is no second colour to keep out of the counters.
  */
-describe("the selection outline's own two colours, against all three counters", () => {
+describe("the selection's one colour, against the mark and void counters", () => {
   const selection = rgbOf(SELECTION_HIGHLIGHT_COLOR);
-  const casing = rgbOf(SELECTION_OUTLINE_CASING_COLOR);
 
-  it("keeps the casing pass out of all three counters", () => {
-    expect(redExcess(casing)).toBeLessThan(MARK_MIN_RED_EXCESS);
-    expect(casing[2] - casing[0]).toBeLessThan(VOID_BLUE_EXCESS);
-    expect(roundedHundredth(distanceTo(casing, selection))).toBe(242.49);
-    expect(distanceTo(casing, selection)).toBeGreaterThan(
-      SELECTION_PIXEL_TOLERANCE,
-    );
+  it("is counted by the red-excess counter and not by the void's blue counter", () => {
+    expect(redExcess(selection)).toBe(98);
+    expect(redExcess(selection)).toBeGreaterThanOrEqual(MARK_MIN_RED_EXCESS);
+    expect(selection[2] - selection[0]).toBeLessThan(VOID_BLUE_EXCESS);
   });
 });
 
@@ -389,20 +385,20 @@ function flatFinishes(): readonly Finish[] {
   return [...byLabel.values()];
 }
 
-/** What each flat finish is, and how far its washed pixel lands from the selection's ball. The hex is
- *  recorded beside the margin because a margin alone does not name a colour: `pal.gri-havanna` has no
- *  legacy name, so `qa-6p-bridge-values.adversarial.test.ts` does not pin its `#9a938a`. */
+/** What each flat finish is, and how far its washed pixel lands from the selection's ball. The hex is recorded beside
+ *  the margin because a margin alone does not name a colour: `pal.gri-havanna` has no legacy name, so
+ *  `qa-6p-bridge-values.adversarial.test.ts` does not pin its `#9a938a`. */
 interface FlatFinishRecord {
   readonly hex: string;
   readonly margin: number;
 }
 
 const RECORDED_FLAT_FINISHES: Readonly<Record<string, FlatFinishRecord>> = {
-  "pal.alb": { hex: "#eceeeb", margin: 128.47 },
-  "pal.antracit": { hex: "#2b2d30", margin: 134.19 },
-  "pal.gri-havanna": { hex: "#9a938a", margin: 122.29 },
-  "#cbc3b8": { hex: "#cbc3b8", margin: 123.1 },
-  "#8d9a84": { hex: "#8d9a84", margin: 129.13 },
+  "pal.alb": { hex: "#eceeeb", margin: 118.94 },
+  "pal.antracit": { hex: "#2b2d30", margin: 126.17 },
+  "pal.gri-havanna": { hex: "#9a938a", margin: 112.39 },
+  "#cbc3b8": { hex: "#cbc3b8", margin: 113.23 },
+  "#8d9a84": { hex: "#8d9a84", margin: 113.03 },
 };
 
 /** The nearest either counter's threshold comes to a flat finish in the sweep. *Antracit*, the darkest
@@ -482,8 +478,8 @@ describe("a flat finish the fixture does not wear is counted by nothing either",
 describe("the base colours that break the count, and the control that reaches them", () => {
   const selection = rgbOf(SELECTION_HIGHLIGHT_COLOR);
 
-  it("maps the region: only a saturated red composites into the selection's ball", () => {
-    // The offending region, swept over the whole cube rather than argued.
+  it("maps the region: only a saturated orange to yellow composites into the selection's ball", () => {
+    // The offending region, swept over the whole cube rather than argued: a warm base with little blue.
     const offending: Rgb[] = [];
     for (let red = 0; red < 256; red += 3)
       for (let green = 0; green < 256; green += 3)
@@ -496,21 +492,21 @@ describe("the base colours that break the count, and the control that reaches th
         }
 
     expect(offending.length).toBeGreaterThan(0);
-    const leastSaturated = Math.min(
-      ...offending.map((base) => base[0] - base[1]),
-    );
     const palestRed = Math.min(...offending.map((base) => base[0]));
-    expect(leastSaturated).toBe(102);
-    expect(palestRed).toBe(204);
+    const palestGreen = Math.min(...offending.map((base) => base[1]));
+    const bluest = Math.max(...offending.map((base) => base[2]));
+    expect(palestRed).toBe(147);
+    expect(palestGreen).toBe(87);
+    expect(bluest).toBe(84);
   });
 
   it("offers the highlight's own hex through MDF's picker", () => {
     // ADR 0078 decision 1, asserted through the query the reset rule and both load seams read: a RAL
-    // picker offers every free colour `FinishSchema` admits, and `#ff2d2d` is one.
+    // picker offers every free colour `FinishSchema` admits, and the highlight's own hex is one.
     expect(
       materialOffersFinish(
         materialById(MDF_MATERIAL_ID),
-        freeColourFinish("#ff2d2d"),
+        freeColourFinish(SELECTION_HEX),
       ),
     ).toBe(true);
   });
@@ -518,7 +514,7 @@ describe("the base colours that break the count, and the control that reaches th
   it("paints a front the counter cannot tell from a selection, with nothing selected", () => {
     // Model-independent: a front painted the highlight's own hex is at distance 0 by identity, so every
     // pixel is counted as selection with no body selected (the product hole ADR 0091 records).
-    const painted = renderedBasesOf(freeColourFinish("#ff2d2d"));
+    const painted = renderedBasesOf(freeColourFinish(SELECTION_HEX));
 
     expect(painted).toHaveLength(1);
     expect(distanceTo(painted[0] ?? selection, selection)).toBe(0);
@@ -527,10 +523,12 @@ describe("the base colours that break the count, and the control that reaches th
   it("keeps that front inside the ball once the overflow wash covers it", () => {
     // Model-independent: one blend at a declared opacity. Marked or not, an MDF kitchen in this colour
     // is counted as selected.
-    const closest = closestCompositeToTheSelection(freeColourFinish("#ff2d2d"));
+    const closest = closestCompositeToTheSelection(
+      freeColourFinish(SELECTION_HEX),
+    );
 
     expect(closest).toBeLessThan(SELECTION_PIXEL_TOLERANCE);
-    expect(Math.abs(closest - 25.09)).toBeLessThanOrEqual(
+    expect(Math.abs(closest - 16.3)).toBeLessThanOrEqual(
       MARGIN_TOLERANCE_UNITS,
     );
   });

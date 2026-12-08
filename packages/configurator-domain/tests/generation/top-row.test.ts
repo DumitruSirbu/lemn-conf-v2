@@ -60,9 +60,13 @@ function wallRowOf(design: Design): DesignPlacement[] {
   );
 }
 
+/** The tops over the uppers and the hood. The cabinet over a body that declares one owed stands at the same floor
+ *  where the body is 2200 tall (ADR 0193) and is the over-body step's, not the top row's. */
 function topRowOf(design: Design): DesignPlacement[] {
   return generatedBodies(design).filter(
-    (placement) => placement.y0Mm >= TOP_ROW_FLOOR_MM,
+    (placement) =>
+      placement.y0Mm >= TOP_ROW_FLOOR_MM &&
+      !isOverABodyOwedOne(design, placement),
   );
 }
 
@@ -245,10 +249,11 @@ describe("what the top row must not stand over (criterion 2)", () => {
     },
   );
 
-  // ADR 0183 (M12 wave W2) supersedes Amendment C for the fridge alone: its slot now holds the one 750 mm cabinet that
-  // stands from the fridge's top to the module grid's last level, which no 400 mm top can stand over (ADR 0110
-  // Amendment O9: tops are composed over uppers). The oven tower declares no such cabinet, so its slot stays bare.
-  it("stands no top cabinet over the fridge's cabinet or over a tall oven, whose wall stays bare", () => {
+  // ADR 0183 supersedes Amendment C for the fridge: its slot holds the one 750 mm cabinet that stands from the fridge's
+  // top to the module grid's last level, which no 400 mm top can stand over (ADR 0110 Amendment O9: tops are composed
+  // over uppers). ADR 0193 gives the oven tower the same: its slot holds one 400 mm cabinet, the over-body step's, and
+  // the wall row beside it stays bare.
+  it("stands no top cabinet over a full-height body, whose own cabinet is the over-body step's", () => {
     const result = composed({
       shape: "L",
       widthMm: 4100,
@@ -266,20 +271,26 @@ describe("what the top row must not stand over (criterion 2)", () => {
       isAWallBodyOwedOver(catalog.get(placement.body.buildId)),
     );
 
-    expect(tall.length).toBeGreaterThan(owedOne.length);
-    expect(owedOne.map((body) => body.body.buildId)).toEqual(["fridge-free"]);
+    expect(owedOne.map((body) => body.body.buildId).sort()).toEqual([
+      "fridge-free",
+      "tall-oven-tower",
+    ]);
+    expect(owedOne).toEqual(tall);
     for (const body of tall) {
       expect(topRowOf(design).map(spanKey)).not.toContain(spanKey(body));
-    }
-    for (const body of tall.filter((body) => !owedOne.includes(body))) {
       expect(
-        generatedBodies(design).filter(
-          (other) =>
-            other.wall === body.wall &&
-            other.y0Mm >= WALL_ROW_FLOOR_MM &&
-            spanKey(other) === spanKey(body),
-        ),
-      ).toEqual([]);
+        generatedBodies(design)
+          .filter(
+            (other) =>
+              other.wall === body.wall &&
+              other.y0Mm >= WALL_ROW_FLOOR_MM &&
+              spanKey(other) === spanKey(body),
+          )
+          .map((other) => other.y0Mm),
+        body.body.buildId,
+      ).toEqual([
+        (catalog.get(body.body.buildId)?.nominalHeightMm ?? 0) + body.y0Mm,
+      ]);
     }
   });
 

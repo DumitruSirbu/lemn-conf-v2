@@ -163,10 +163,10 @@ const WITNESSES: readonly MovedBodyWitness[] = [
     hasSomethingOver: true,
   },
   {
-    name: "a U's wall C, with the oven tower beyond the hob",
+    name: "a U's wall C, with the oven tower beyond the hob and the cabinet over it (ADR 0193)",
     at: { room: uRoom(3440, 5374, 2924, 3536), cabinetDepthMm: 700 },
     moves: "column:C:0",
-    hasSomethingOver: false,
+    hasSomethingOver: true,
   },
   {
     name: "an L's wall B, a fridge keeping its 700 mm with the cabinet over it (ADR 0183)",

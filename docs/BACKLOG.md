@@ -301,7 +301,7 @@ status corrections, in one of these two files:
 | 268 | `generate-kitchen.ts` `compose` about 218 lines; the "insert a planned base and record the step" block appears 3 times | open.md — recorded 2026-10-18 (M8C clean-code review) |
 | 269 | `shellOf` in `target-shell.ts` duplicates the shape dispatch of `buildShellFor` / `buildUShellFor` | open.md — recorded 2026-10-18 (M8C clean-code review) |
 | 270 | `backup-presets.ts` is a near copy of `backup-designs.ts` (policy drift risk) | open.md — recorded 2026-10-18 (M8C clean-code review) |
-| 271 | `scene-capture-registration.ts` hard-codes adapter node names | open.md — recorded 2026-10-18 (M8C clean-code review) |
+| 271 | `scene-capture-registration.ts` hard-codes adapter node names | open.md — recorded 2026-10-18 (M8C clean-code review); partly closed 2026-12-07 (M16 W3): the selection's and the preview's names are read from the adapter; `solids`, `voids`, `overflow_mark` remain literals |
 | 272 | Large UI functions: `PresetCarouselDialog`, `PresetChooser`, `usePresetCopy` | open.md — recorded 2026-10-18 (M8C clean-code review) |
 | 273 | Comments still citing plans (4 files) | open.md — recorded 2026-10-18 (M8C clean-code review) |
 | 274 | No ADR home for the save-route check order and the "none fits" notice | open.md — recorded 2026-10-18 (M8C clean-code review); needs an ADR decision |
@@ -354,7 +354,7 @@ status corrections, in one of these two files:
 | 321 | A selected cabinet moves left / right and extends into the gap beside it (frames B2, M3) | resolved.md — recorded 2026-12-04; closed 2026-12-05 (M15, ADR 0191) |
 | 322 | The stepper's +50 on the narrow member of a mixed-width column can widen it into a neighbour (no reachable state found) | open.md — recorded 2026-12-04 (M15 W1b QA F1); pre-existing; pinned `it.fails` |
 | 323 | A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps (chips and *Extinde*) | open.md — recorded 2026-12-05 (M15 W3a QA); pre-existing; pinned `it.fails` |
-| 324 | `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels (1972–1978 against a 3000 floor); fails identically at the M15 base | open.md — recorded 2026-12-05 (M15 W6); pre-existing, cause unknown |
+| 324 | `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels (1972–1978 against a 3000 floor); fails identically at the M15 base | resolved.md — recorded 2026-12-05 (M15 W6); closed 2026-12-07 (M16 W2): a test-fidelity problem (the counted patch held about two thirds of the outline), repaired by counting the selection in corner windows |
 | 325 | The phone footer wraps to two rows at 390 px (371 px against 354 px), so the collapsed sheet is about 378–436 px against frame M1's about 211 px | open.md — recorded 2026-12-05 (M15 W5 visual check) |
 | 326 | The open phone sheet is 78 dvh against frame M3's about 62 % | open.md — recorded 2026-12-05 (M15 W5 visual check); design call |
 | 327 | On short screens (320×568, phones held sideways) the selected cabinet is hidden behind the collapsed sheet | open.md — recorded 2026-12-05 (M15 W5 visual check); extends 16 and 318 |
@@ -362,6 +362,7 @@ status corrections, in one of these two files:
 | 329 | Leaked test-database rows from M15's QA and visual runs (about 5, about 15, and 2 named ids) | open.md — recorded 2026-12-05 (M15 W6); owner may clean; compare 316 |
 | 330 | A store-level `pickCount`, so the sheet hook need not infer a pick from the design reference | open.md — recorded 2026-12-05 (M15 W5 review); optional |
 | 331 | An unseeded translations property test (`qa-m14-c1-admission-and-merge`) fails intermittently in full runs, with two recorded seeds | open.md — recorded 2026-12-05 (M15); not triaged |
+| 332 | `room-card.desktop` measures the canvas before it is laid out (bottom inset -650 against 24, 1 in 5) | open.md — recorded 2026-12-07 (M16 full e2e); test fidelity |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

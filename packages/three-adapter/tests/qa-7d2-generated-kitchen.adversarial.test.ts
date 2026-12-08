@@ -8,6 +8,7 @@ import {
   derivePlacementRecords,
   findOverflowingPlacementIds,
   generateKitchen,
+  isAWallBodyOwedOver,
   KITCHEN_L_DESIGN,
   setCabinetDepth,
   validateDesignForCatalog,
@@ -193,9 +194,32 @@ function assertDomainParity(design: Design): void {
   ).toEqual([]);
   // M7C wave C3 (ADR 0110 Amendment O9): a room 2600 high or more has one 400 mm wall cabinet over
   // exactly each upper (the hood included), and a lower room has none — it was none everywhere before.
+  // ADR 0193: the cabinet over a body whose row declares one owed (a column, and the fridge's) is the over-body step's,
+  // stands on that body's top and not on an upper, and is counted on its own below.
+  const overOwedBodies = composedBases.flatMap((base) => {
+    const declared = catalog.get(base.body.buildId);
+    if (!isAWallBodyOwedOver(declared)) return [];
+    const topMm = declared?.nominalHeightMm ?? 0;
+    return design.placements.filter(
+      (placement) =>
+        placement.wall === base.wall &&
+        placement.alongMm === base.alongMm &&
+        placement.body.widthMm === base.body.widthMm &&
+        placement.y0Mm === topMm,
+    );
+  });
   const topRow = design.placements.filter(
-    (placement) => placement.id.startsWith("n") && placement.y0Mm >= 2200,
+    (placement) =>
+      placement.id.startsWith("n") &&
+      placement.y0Mm >= 2200 &&
+      !overOwedBodies.includes(placement),
   );
+  const owedBases = composedBases.filter((base) =>
+    isAWallBodyOwedOver(catalog.get(base.body.buildId)),
+  );
+  if (design.room.heightMm >= 2600) {
+    expect(overOwedBodies).toHaveLength(owedBases.length);
+  }
   const owedTopSpans = design.room.heightMm >= 2600 ? uppers : [];
   expect(topRow.map(spanOf).sort()).toEqual(owedTopSpans.map(spanOf).sort());
   expect(

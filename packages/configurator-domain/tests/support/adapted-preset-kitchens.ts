@@ -32,6 +32,7 @@ import {
 } from "../../src/preset/preset-world.js";
 import { DOOR_BASE_BUILD_ID } from "../../src/generation/body-choice.js";
 import { createFakeProbeFactory } from "./fake-probe.js";
+import { bodiesOwedOneIn } from "./over-owed-body.js";
 import { withoutThePresetRefillAbsorb } from "./preset-refill-absorb-switch.js";
 
 export const ADAPTED_AT = "2026-12-05T10:00:00.000Z";
@@ -347,9 +348,27 @@ export function designWithout(
   return inTheEditorsCanonicalForm(world);
 }
 
+/** `design` with every body of the named build ids cleared, and the cabinet the generator hung over each of them
+ *  (ADR 0193), so the free end the customer cleared is clear at every level, as a preset saved before that rule is. */
 export function designWithoutBodies(
   design: Design,
   buildIds: readonly string[],
 ): Design {
-  return designWithout(design, ({ body }) => buildIds.includes(body.buildId));
+  const clearedTops = bodiesOwedOneIn(design).filter(({ body }) =>
+    buildIds.includes(body.body.buildId),
+  );
+  const isACabinetOverACleared = (placement: DesignPlacement) =>
+    clearedTops.some(
+      ({ body, topMm }) =>
+        body.wall === placement.wall &&
+        body.alongMm === placement.alongMm &&
+        body.body.widthMm === placement.body.widthMm &&
+        topMm === placement.y0Mm,
+    );
+  return designWithout(
+    design,
+    (placement) =>
+      buildIds.includes(placement.body.buildId) ||
+      isACabinetOverACleared(placement),
+  );
 }

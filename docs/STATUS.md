@@ -372,6 +372,34 @@ is **Accepted**, with a *Final state* section. Waves W1–W6, the C1 adversarial
   catalogue (rule 5 there rewritten).
 - **Not archived:** the plan stays in `milestones/` until merged. `pnpm ci:local` and a push are not recorded here.
 
+**2026-12-07 (M16, selection corner marks, tops over tall columns, width label: BUILT AND GATED on the branch; TEST AUDIT
+CLOSED (6 cannot-fail rows fixed in `ef9be244`; `pnpm check` exit 0, run by the coordinator); NOT PUSHED; NOT ARCHIVED; branch `m16-selection-restyle-and-tall-tops`) [relayed from the coordinator's brief;
+the scribe had no shell, ran nothing and quotes no gate figure].** Plan:
+[`M16-selection-restyle-and-tops-over-tall-columns.md`](milestones/M16-selection-restyle-and-tops-over-tall-columns.md)
+(its §13 is the close-out record); ADRs [0193](decisions/0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md)
+and [0194](decisions/0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md)
+are **Accepted**.
+- **Committed, per the coordinator's `git log --oneline main..HEAD`** (hashes relayed; `25f4d8a7`, `626b4a00`, `5551b874`
+  and `9f58e19f` also seen in the session's git snapshot): W0 `964a8e64`; W1 `f9ba14ef` and review `edfef251`; W2
+  `b8d39f44` and `df9707c9`; the position-outline fix `ea808441`; W1b `626b4a00` (census prerequisite) and `25f4d8a7`; W3
+  `5551b874`; W4 `9f58e19f`. Owner-ruling commits `b2cfc023`, `35a49935`, `bd7eb575`.
+- **What shipped:** generation hangs a 400 mm top over every tower, pantry and fridge housing from a 2600 mm ceiling (the
+  large U's back wall keeps its exception, and the guard now covers the fridge too); adapted presets get the same tops,
+  never mentioned on any card (an owner exception to ADR 0109 A3 item 3); a selected body shows four amber `#d97706`
+  corner marks outside it and nothing on it; a selected empty space shows amber dashes; the selected width stands under it
+  as a pill on a dimension line, on both shells.
+- **Owner ruling (plan §12 item 13), 2026-12-07:** where the room card, or the phone's sheet, would cover the width
+  pill, it stays **hidden** (as built). Recorded in ADR 0194.
+- **Not done:** the **test audit** (ADR 0152; a separate auditor writes the report in `test-audits/`); a push (the user
+  pushes); the plan's archive. **The plan stays in `milestones/` on purpose:** a "cannot fail" audit finding keeps the
+  milestone open (`WORKFLOW.md` step 7), so it is archived only after the audit and the merge.
+- **Order of merging:** M15's pull request (PR #23, relayed) should merge **before** M16, because M16's branch is cut from
+  M15's tip. M15's §14 items 4 and 6 are still with the owner (section 3).
+- **Backlog:** 324 closed (a test-fidelity problem, repaired in W2); 271 partly closed; 332 (`room-card.desktop` measures
+  the canvas before it is laid out) recorded from M16's full e2e run and **open**.
+- **Documentation:** dated notes on ADR 0110, 0167, 0183, 0109, 0107 and 0091 and a `SUPERSESSIONS.md` entry;
+  DEVELOPMENT-SPEC §11 rows 44 to 49.
+
 ## 2. Phase table
 
 Read column: **No** = do not open. A row marked **UNCLEAR** would be a contradiction inside the history, left
@@ -405,6 +433,7 @@ for the owner to rule, not guessed; none is open now.
 | M13 Staff "Presete" screen (S5, v4) | **Built and pushed 2026-11-28** (waves W0–W9 merged; branch tip in git). Test audit `docs/test-audits/m13-close-audit.md`; its cannot-fail rows fixed. Migrations 0031–0033 and their grants applied on preview and production 2026-11-28 (owner approved; grants verified by `has_*_privilege`, the `app_designs` privilege test not run). `DELETE` on `presets` granted to `app_designs` on preview and production 2026-11-28. Owner rulings 2026-11-28: ro/ru copy approved; consent residual kept as ruled (T-5, accepted risk); the unaudited M11/M12 range `d3cb086b..c48992e8` is an accepted gap. Next.js upgraded to 16.4.6; the visual pass is done. | Branch `claude/presets-admin-panel-54e212` (from `main` `c48992e8`). ADRs 0186 (presets) and 0187 (limits) **Accepted** 2026-11-15 by the owner, conditional on the security fixes; security re-check 2026-11-15: acceptance holds, F1–F10 applied. Numbering checked (no collision). W1a and W7a dispatchable. O-11 ruled (hard delete) | Yes, [`M13-staff-presets-screen.md`](milestones/M13-staff-presets-screen.md) | architect's plan (doc); nothing run but `cmp`/`shasum`/`diff`/`grep`/`git` |
 | M14 Translations management (Traduceri) | **In review, pending merge to main** (2026-11-30): W1–W6, C1 QA and C3 fixes committed; suites and overrides-on e2e ran (relayed); migrations `0034`/`0035` and grants on test, preview and production. Not done: A2-7 restore drill, 1440x900 visual pass. Test audit: done, findings fixed. Not archived | Branch `claude/m14-translations`, tip `d5030531`; ADR 0188 **Accepted** (*Final state* section) | Yes until merged, [`M14-translations-management.md`](milestones/M14-translations-management.md) | coordinator's C6 brief (relayed); the scribe ran nothing |
 | M15 Cabinet move and extend | **Built, pending owner sign-off and push** (2026-12-05): W1 (move) `64a8a0af`/`71009de4`; W0b (census harness, digest) `63f859b4`; W1b (growth-collision fix, ADR 0192) `68eadd7c`; W2 (*Extinde*, domain) `f559b9ab`; W2b (generation absorbs run-end remainders under the floor) `a821cf13`; W2c (adapted presets absorb into their own last refill tile) `71de3584`; the domain half is done; W3a (store: `moveSelected`, `extendSelected`, `positionPreview`, the panel hook) `37d5ee6b`, backlog 323 recorded from its QA; W3b (the *Poziție* panel row, both shells, with its e2e at 1440 and 390; mobile e2e shards 10→12) `91d68c84`; adapter panel fixtures follow the run-end absorb `2f0adc34`; W4 (desktop canvas handles ‹ › and *+N*, the dotted preview outline, the applied outline on both shells) `89d6e9f1`; test-audit fixes `c83f7034`; W5 (the phone sheet opens collapsed on a pick, with section buttons; frames M1 and M3) `fb92485b`; W6 docs `b4fce719`; close audit `docs/test-audits/2026-12-05-m15-w4-w5.md`, its six cannot-fail rows fixed `b2d2e6c2`; `pnpm check` green at `b2d2e6c2` (backlog 321 closed, 324 to 331 opened). Not archived: closes once the owner signs off the copy and rulings in the plan's §14, and the branch is pushed | Branch `m15-cabinet-move-and-extend` | Yes, [`M15-cabinet-move-and-extend.md`](milestones/M15-cabinet-move-and-extend.md) | coordinator, from git |
+| M16 Selection corner marks, tops over tall columns, width label | **Built and gated on the branch; test audit closed (`ef9be244`); not pushed; not archived** (2026-12-07): W0 `964a8e64`, W1 `f9ba14ef`/`edfef251`, W2 `b8d39f44`/`df9707c9`, position-outline fix `ea808441`, W1b `626b4a00`/`25f4d8a7`, W3 `5551b874`, W4 `9f58e19f` (hashes relayed). Width pill under chrome: hidden, owner-ruled 2026-12-07 | Branch `m16-selection-restyle-and-tall-tops`, cut from M15's tip; M15's PR #23 (relayed) merges first. ADRs 0193 and 0194 **Accepted**; backlog 324 closed, 332 open | Yes until it merges, [`M16-selection-restyle-and-tops-over-tall-columns.md`](milestones/M16-selection-restyle-and-tops-over-tall-columns.md) (§13 is the close-out) | coordinator's relay; the scribe read source and ran nothing |
 | M9 Delivery preparation | Proposed stub | No plan, no waves; inherits 8R/8S and the launch gate | When started, [`M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) | doc-quoted H:616 |
 | Adversarial review remediation | Done (S1-S12 shipped, commits db9c4024..); only SEC-001 stays open, as a launch gate tracked in `docs/backlog/open.md` and M9 | Plan archived at `milestones/done/adversarial-review-remediation.md` | No | doc-quoted H:617, 625-642; shipped state verified in git/source by a read-only analyst (coordinator-relayed) |
 | dom-003 set-width split | Done (shipped in 30283571) | Nine-module `set-width.ts` split; plan archived at `milestones/done/dom-003-set-width-split.md` | No | doc-quoted H:617, 630; commit verified in git by a read-only analyst (coordinator-relayed) |
@@ -419,6 +448,14 @@ None left. M5, M6, M6B, M7B and M7C were open or UNCLEAR in the history; the own
 `archive/STATUS-history.md`.
 
 ## 3. What is open right now
+
+**M16** (section 1, 2026-12-07 entry; plan [`M16-...md`](milestones/M16-selection-restyle-and-tops-over-tall-columns.md),
+§13). Next, in order: (1) the **test audit** runs and its report lands in `test-audits/` (a "cannot fail" finding keeps
+the milestone open); (2) the user pushes, after `pnpm ci:local` on a clean tree (not recorded here); (3) **M15's PR #23
+merges first** (relayed), then M16; (4) only then archive the plan to `milestones/done/` and flip the phase row. **The plan
+is not archived now, deliberately.** Owner-owed: plan §12 item 13 (hide the width pill where chrome covers it, or move it
+up); §12 item 8 (stored preset rows, default no rewrite). **M15's §14 items 4 and 6 are still with the owner**
+([`M15-...md`](milestones/M15-cabinet-move-and-extend.md)).
 
 **M14** (section 1, 2026-11-30 entry). Next, in order: (1) the M14 test audit finishes and its report lands in
 `test-audits/` (a "cannot fail" finding keeps the milestone open); (2) the A2-7 restore drill and the 1440x900 visual

@@ -305,3 +305,38 @@ Order is A4's: no change first, then fewer removed, then newest.
 
 **E6. Reading that a bare end the owner saved is refilled is an inference [inf]**, from "every free end". It is falsified
 if the owner wants a saved bare end kept.
+
+## Dated note — 2026-12-07: Amendment E extended, and Amendment A3 item 3 given one owner exception (M16; ADR 0193 decision 6)
+
+Appended; nothing above is changed. [owner rulings of 2026-12-06, relayed by the coordinator; built in M16 W1b;
+[ADR 0193](0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md)
+decision 6; `preset/over-tall-tops.ts` and `preset/adapt-preset.ts` read by the scribe on 2026-12-07]
+
+**Amendment E, extended: presets inherit the tops over tall bodies.** The owner answered *"update also the presets"*
+(plan Q2). `adaptPresetToRoom` now runs one more step after the free-end refill and before the hold at every depth:
+over every placement whose catalogue row is owed a wall body (by the rule generation uses, `isAWallBodyOwedOverBody`,
+not on a large U's wall A), it inserts one `wall-cabinet` through `insertBody`, only where one empty opening spans
+exactly the body from its declared top and nothing stands over any part of that span. The author's work is never moved,
+removed or overlapped; a refusal or a missing opening adds nothing and is never a reason not to offer the preset.
+**No stored preset row is rewritten in any database.** Two owner rulings of the same day settle the edges:
+
+- **A preset saved under a ceiling below 2600 mm, adapted to a room of 2600 or more: the tops are hung (option B).**
+  This **departs from Amendment B**, whose recorded space never rose above the ceiling the preset was saved under: the
+  step reopens the one column it hangs over, to the room's ceiling or the module grid's top, whichever is lower, and
+  touches no other column.
+- **A fridge in a room of 2501 to 2599 mm, from a preset saved with its 750 mm cabinet: a cabinet of `ceiling − 1850`
+  is hung (option B).** The author's cabinet stays in `removed`, and the skip *"the author placed something there"*
+  does not apply to a body whose cover the room removed.
+
+**Amendment A3 item 3 (*"The card declares every change … Never silent"*): one owner exception.** On 2026-12-06 the
+owner answered the card-note question with *"why in general need this mention, just add the cabinets, don't mention this
+anywhere"* [relayed]. The tops added over tall bodies are **never mentioned**: no card note, no carousel note, no copy.
+They are kept out of `added`, so `isUnchanged`, `removed`, `droppedCornerPieceCount` and Step 1's order (ADR 0186) do
+not move, and the existing *„Ajustată ca să intre în camera ta"* note keeps meaning room changes only. **Every other
+change the adaptation makes is still declared on the card.** The exception covers this one completion and is not a
+precedent for others.
+
+**A safeguard as built.** The adaptation carries the design with the tops and the same design without them. Where hanging
+the tops throws, or the design with them is refused at a depth the design without them is held at, the preset is offered
+without them, so only a failure that also happens without them withholds the offer (`adapt-preset.ts`, header and
+`holdWithTheTopsWhereTheyHold`).

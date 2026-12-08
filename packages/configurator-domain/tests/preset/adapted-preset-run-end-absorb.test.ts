@@ -99,8 +99,10 @@ describe("the preset the scenarios adapt", () => {
   it("leaves a free end of its own when a shorter room takes the pantry", () => {
     const past = PRESET.placements.filter(isInTheFreeEnd);
 
+    // ADR 0193: the generator hangs a cabinet over the pantry, the column the shorter room takes away.
     expect(past.map(({ body }) => [body.buildId, body.widthMm])).toStrictEqual([
       ["tall-pantry", 800],
+      ["wall-cabinet", 800],
     ]);
   });
 });

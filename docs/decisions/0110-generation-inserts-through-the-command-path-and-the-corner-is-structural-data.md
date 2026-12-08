@@ -5046,3 +5046,22 @@ The owner was told; if the 50 mm look beside the fridge matters, it is a new rul
 in 106 910 composed whole-millimetre rooms, W2b review). It is kept as D4's guard: a `fit` body built off its planned
 width throws instead of passing silently. Removing it needs a ruling.
 
+## Dated note — 2026-12-07: E7's last two sentences and O9 item 1's *"None over … a full-height column"*, superseded for the tall columns by ADR 0193 (M16)
+
+Appended; nothing above is changed. [doc: [ADR 0193](0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md),
+Accepted 2026-12-06 on the owner's answers, built in M16; source-verified by the scribe on 2026-12-07 in
+`generation/over-body-policy.ts` and `preset/over-tall-tops.ts`]
+
+- **E7's last two sentences** (*"The top row (2200–2600) stays uncomposed, as before; the space above a placed tower is
+  an ordinary recorded column"*) no longer hold for `tall-oven-tower`, `tall-pantry` and `tall-fridge-housing`:
+  generation hangs one 400 mm `wall-cabinet` over each, on its declared top (2200), at the kitchen's own cabinet depth,
+  from a 2600 mm ceiling up. **E7's first half stands:** no *upper* is attempted over a body whose declared top rises
+  past the wall row's floor, which holds by geometry. The new body comes from ADR 0183's over-body step, not from the
+  top row.
+- **O9 item 1's** *"**None** over a fridge, a full-height column or a corner piece"* is superseded **for full-height
+  columns** (it was already superseded for the fridge by ADR 0183). **The corner-piece clause stands**, and the top
+  row's own step is unchanged. The *"on a **large U**"* clause is **unchanged and now also guards the over-body step**:
+  the uppers reach `isOnABaseOnlyBackWall` through `isOverABaseOnlyBackWall` (the hood excepted), and the over-body
+  step reaches the same function through `isAWallBodyOwedOverBody` (`upper-policy.ts`, `over-body-policy.ts`).
+- **N3 revised 11 and O4 are unchanged** and were reaffirmed by the owner on 2026-12-06.
+

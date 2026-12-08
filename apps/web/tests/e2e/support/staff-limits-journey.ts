@@ -4,7 +4,7 @@
 //    it is counted, so a customer who comes after still has all twenty; a signed-in client has no such exemption;
 //  - the preset-creation cap stays for staff: the 101st save in a Chișinău day is refused, with nothing stored.
 //
-// The suite's own server runs the mint's e2e twin (a figure of 1600), which would prove nothing about twenty, so both
+// The suite's own server runs the mint's e2e twin (a figure of 2700), which would prove nothing about twenty, so both
 // scenarios run on `startProductionPolicyServer`, which counts under a secret of its own. That secret also makes the
 // preset cap this server's alone, so the saves of the other specs are not in it.
 //

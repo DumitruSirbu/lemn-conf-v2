@@ -5,6 +5,11 @@
 //
 // The step is exercised in all three of its outcomes (placed, refused `OPENING_TOO_SHORT`, `NO_OPENING`): none may
 // flip a row, add one, or be counted under the fridge's.
+//
+// ADR 0193: generation now logs one such step over every tower and pantry it places as well, so a room carries several
+// over-body steps. The outcomes are tallied per kind (the fridge's step, and the columns'), every one of them is
+// stripped for the comparison, and each kind is held to the same floor so the sweep cannot pass over steps that were
+// never exercised.
 import {
   generateKitchen,
   type DesignRoom,
@@ -52,6 +57,10 @@ function seededRooms(count: number): DesignRoom[] {
   return rooms;
 }
 
+function tally(counts: Map<string, number>, outcome: string): void {
+  counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
+}
+
 function logOf(room: DesignRoom, cabinetDepthMm: number): GenerationLog | null {
   try {
     return generateKitchen({
@@ -66,46 +75,53 @@ function logOf(room: DesignRoom, cabinetDepthMm: number): GenerationLog | null {
   }
 }
 
-describe("the Step 1 list reads the same with the step over the fridge in the log as with it taken out (W2-6)", () => {
-  it("holds for every swept room, in each of the step's three outcomes", () => {
-    const outcomes = new Map<string, number>();
+const FRIDGE_STEP_ID = "over-body:fridge";
+
+function outcomeOf(step: GenerationLog["steps"][number] | undefined): string {
+  if (step === undefined) return "no step";
+  return step.status === "placed" ? "placed" : step.reason.code;
+}
+
+describe("the Step 1 list reads the same with the steps over the fridge and the columns in the log as with them taken out (ADR 0193)", () => {
+  it("holds for every swept room, in each of the step's three outcomes, for the fridge's step and for the columns'", () => {
+    const fridgeOutcomes = new Map<string, number>();
+    const columnOutcomes = new Map<string, number>();
     for (const cabinetDepthMm of DEPTHS_MM) {
       for (const room of seededRooms(240)) {
         const log = logOf(room, cabinetDepthMm);
         if (log === null) continue;
-        const [overStep, ...extra] = log.steps.filter(
+        const overSteps = log.steps.filter(
           (step) => step.role === OVER_BODY_ROLE,
         );
-        expect(extra).toEqual([]);
-        const withoutIt: GenerationLog = {
+        const fridgeSteps = overSteps.filter(
+          (step) => step.id === FRIDGE_STEP_ID,
+        );
+        expect(fridgeSteps.length).toBeLessThanOrEqual(1);
+        const withoutThem: GenerationLog = {
           ...log,
           steps: log.steps.filter((step) => step.role !== OVER_BODY_ROLE),
         };
         const label = JSON.stringify(room);
 
         const rows = resolveGenerationRows(log);
-        expect(rows, label).toStrictEqual(resolveGenerationRows(withoutIt));
+        expect(rows, label).toStrictEqual(resolveGenerationRows(withoutThem));
         expect(rows, label).toHaveLength(EXPECTED_ROW_COUNT);
         expect(droppedRolesIn(log), label).toStrictEqual(
-          droppedRolesIn(withoutIt),
+          droppedRolesIn(withoutThem),
         );
-        const outcome =
-          overStep === undefined
-            ? "no step"
-            : overStep.status === "placed"
-              ? "placed"
-              : overStep.reason.code;
-        outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
+        tally(fridgeOutcomes, outcomeOf(fridgeSteps[0]));
+        for (const step of overSteps) {
+          if (step.id !== FRIDGE_STEP_ID)
+            tally(columnOutcomes, outcomeOf(step));
+        }
       }
     }
-    for (const outcome of [
-      "placed",
-      "OPENING_TOO_SHORT",
-      "NO_OPENING",
-      "no step",
-    ]) {
-      expect(outcomes.get(outcome) ?? 0, outcome).toBeGreaterThanOrEqual(5);
+    for (const outcomes of [fridgeOutcomes, columnOutcomes]) {
+      for (const outcome of ["placed", "OPENING_TOO_SHORT", "NO_OPENING"]) {
+        expect(outcomes.get(outcome) ?? 0, outcome).toBeGreaterThanOrEqual(5);
+      }
     }
+    expect(fridgeOutcomes.get("no step") ?? 0).toBeGreaterThanOrEqual(5);
   });
 
   it("counts a placed cabinet under no row: the fridge row's status depends on the fridge step alone", () => {
@@ -113,7 +129,7 @@ describe("the Step 1 list reads the same with the step over the fridge in the lo
     for (const room of seededRooms(120)) {
       const log = logOf({ ...room, heightMm: 2800 }, 600);
       if (log === null) continue;
-      const overStep = log.steps.find((step) => step.role === OVER_BODY_ROLE);
+      const overStep = log.steps.find((step) => step.id === FRIDGE_STEP_ID);
       if (overStep?.status !== "placed") continue;
       const fridgeRefusedButCabinetPlaced: GenerationLog = {
         ...log,

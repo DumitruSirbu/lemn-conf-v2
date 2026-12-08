@@ -490,6 +490,39 @@ describe("the cut is applied after the overlays are mounted (A8.2)", () => {
     ).toBeLessThan(harness.applyCutaway.mock.invocationCallOrder[0] ?? 0);
   });
 
+  it("builds the selection of a body from its record's frame and wall, so the cutaway has a wall to read", () => {
+    harness.storeState.selection = { kind: "placement", id: "c-body" };
+
+    render();
+
+    // No mounted mesh is read: the wall the cutaway hides by comes from the record, which the adapter tags on the group.
+    expect(harness.buildSelectionOutline).toHaveBeenCalledExactlyOnceWith({
+      kind: "placement",
+      frame: recordOn("C", "c-body").frame,
+      wall: "C",
+    });
+  });
+
+  it("builds the selection of a void from the void record itself, with its wall", () => {
+    harness.storeState.selection = { kind: "void", id: "c-void" };
+
+    render();
+
+    expect(harness.buildSelectionOutline).toHaveBeenCalledExactlyOnceWith({
+      kind: "void",
+      frame: voidOn("C", "c-void"),
+      wall: "C",
+    });
+  });
+
+  it("builds no selection for an id the store holds no record of", () => {
+    harness.storeState.selection = { kind: "placement", id: "gone" };
+
+    render();
+
+    expect(harness.buildSelectionOutline).not.toHaveBeenCalled();
+  });
+
   it("applies after an overflow mark is built in the same commit", () => {
     harness.overflowingIds = ["c-body"];
 

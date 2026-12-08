@@ -209,3 +209,16 @@ string moves.
   the round found — and its record is `apps/web/src/scene/camera-preset-store.ts` plus the milestone
   file. It is named here only so a reader of decision 1 knows why switching language no longer moves
   the camera.
+
+## Dated note — 2026-12-07: decision 5's line and rim are superseded by ADR 0194 (M16)
+
+Appended; nothing above is changed. [owner ruling of 2026-12-06, relayed; [ADR 0194](0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md);
+source-verified by the scribe on 2026-12-07 in `three-adapter/src/selection-outline.ts`]
+
+Decision 5 thinned the selection **line** (core 4 → 2 px, casing as a sum, *"a 1 px rim is the floor"*). The owner's later
+ruling, *"i would keep only corners without border"*, removes the line: a selected body is shown by four corner marks
+outside it, and nothing is drawn on the body. So there is **no core and no rim** any more, and *"if thinner is asked for
+again, the core moves and the addend stays at 2"* has nothing to apply to. The rule that drove it, that a line on a front
+must survive that front's own colour, goes with the line (ADR 0194 decision 1, *Considered and rejected*). The mark is 3
+px (`SELECTION_LINE_WIDTH_PX`). The thinning's reason, *"the red lines are too thick"*, stands as the owner's taste and is
+met by there being no line.
