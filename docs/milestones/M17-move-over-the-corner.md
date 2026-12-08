@@ -399,19 +399,21 @@ Three questions, each with a recommended default. None blocks W0 or W1. OQ-1 and
   - RO: *Mutat la stânga, peste colț.* / *Mutat la dreapta, peste colț.*
   - RU: *Сдвинуто влево, через угол.* / *Сдвинуто вправо, через угол.*
 
-**Default:** as drafted. The move buttons' labels stay *Mută la stânga* / *Mută la dreapta*.
+**Default:** as drafted. The move buttons' labels stay *Mută la stânga* / *Mută la dreapta*. **Owner, 2026-12-08: as
+drafted** (the Russian stays an unapproved draft).
 
 **OQ-2 — After a jump, does the camera stay still?** This is a look question, so the coordinator asks it with a picture
 of the before and after (`WORKFLOW.md`, *Owner questions about look or layout carry a picture*).
 - **Default: it stays still** (§11 row 39). The selected body keeps its amber marks on the other wall, and the status
   line names the jump.
 - **Alternative:** re-frame onto the receiving wall.
+- **Owner, 2026-12-08 (asked with a picture): the camera stays still.**
 
 **OQ-3 — Asked only after W0, with its figure.**
 - **(a) Same width only, as ruled, given the U's right corner?** In generated U rooms the jump is offered there in
   about 15 of 966 rooms *[scratch]*, because wall A's last column absorbs the leftover. **Default: keep** (ruling 1).
 - **(b) Is an empty space of the same width past the corner a valid partner?** ADR 0195 d4 says yes, an architect
-  decision for parity with ADR 0191 d1. **Default: yes.**
+  decision for parity with ADR 0191 d1. **Default: yes.** **Owner, 2026-12-08: yes** (accepted with ADR 0195).
 
 This puts the rule back to the owner in the form it is about to be built (`documentation.md`, *A rule the owner
 described…*).
