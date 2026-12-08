@@ -212,6 +212,7 @@ when a record you rely on is marked superseded below, or when planning (architec
 | [0192](0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md) | A width growth may not spend an empty column whose strip puts a cabinet into another, and ADR 0122's growths stay | **Accepted** (2026-12-04, coordinator classification of a defect; owner informed; M15 W1b) |
 | [0193](0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md) | Generation hangs a top cabinet over every tall column, up to the 2600 mm line, and the U back wall keeps its exception | **Accepted** (2026-12-06, owner answers; M16); built W1 and W1b; dated note 2026-12-07 (as built, one wording exception) |
 | [0194](0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md) | The selected cabinet is shown by four amber corner marks outside it, and its width stands under it | **Accepted** (2026-12-07, owner rulings of 2026-12-06 and coordinator rulings on the label; M16); one owner question open (hide or move the pill) |
+| [0195](0195-a-move-toward-a-corner-jumps-over-it-and-swaps-the-column-with-the-same-width-column-past-the-corner.md) | A move toward a corner jumps over it and swaps the column with the same-width column past the corner | **Accepted** (2026-12-08, owner rulings; M17); supersedes ADR 0191 d3 in part, on a corner side; OQ-3 (a) asked after W0 |
 
 ## Adding the next one
 
