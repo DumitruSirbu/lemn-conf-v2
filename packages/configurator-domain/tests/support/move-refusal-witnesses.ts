@@ -1,4 +1,6 @@
-// One world per refusal a move can produce, each built so that code is the only one it can answer. Shared by the
+// One world per refusal a move can produce, each built so that code is the only one it can answer. A corner side
+// that has no column past the corner refuses `MOVE_TOWARD_CORNER`; one whose partner is another width refuses
+// `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` (ADR 0195). Shared by the
 // totality sweep, which needs every code reached through the real command.
 import { moveColumn } from "../../src/commands/move-column.js";
 import type { MoveColumnResult } from "../../src/commands/move-column.js";
@@ -56,6 +58,18 @@ export function moveRefusalWitnesses() {
     depthMm: 3000,
     heightMm: 2600,
   });
+  const nothingPastTheCorner = generatedWorld({
+    shape: "L",
+    widthMm: 3000,
+    depthMm: 1000,
+    heightMm: 2600,
+  });
+  const narrowerPastTheCorner = generatedWorld({
+    shape: "L",
+    widthMm: 3000,
+    depthMm: 1300,
+    heightMm: 2600,
+  });
   const keyTaken = new Map(run.recordedColumns);
   const sourceColumn = [...keyTaken.values()][0];
   if (sourceColumn) {
@@ -64,8 +78,13 @@ export function moveRefusalWitnesses() {
   return {
     MOVE_NO_NEIGHBOUR: witness(run, "S-base", "lower"),
     MOVE_TOWARD_CORNER: witness(
-      kitchen,
-      firstBeyondTheCorner(kitchen),
+      nothingPastTheCorner,
+      firstBeyondTheCorner(nothingPastTheCorner),
+      "lower",
+    ),
+    MOVE_ACROSS_CORNER_WIDTH_DIFFERS: witness(
+      narrowerPastTheCorner,
+      firstBeyondTheCorner(narrowerPastTheCorner),
       "lower",
     ),
     MOVE_CORNER_IS_STRUCTURAL: witness(kitchen, cornerBody(kitchen), "higher"),

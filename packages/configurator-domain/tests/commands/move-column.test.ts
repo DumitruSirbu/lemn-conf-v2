@@ -465,7 +465,7 @@ describe("AC-M4: every price line is unchanged by a move", () => {
   });
 });
 
-describe("AC-M5: a corner never moves and nothing moves across one", () => {
+describe("AC-M5: a corner never moves, and a corner side is judged as a jump over it (ADR 0195)", () => {
   const world = generatedWorld({
     shape: "L",
     widthMm: 3400,
@@ -485,7 +485,7 @@ describe("AC-M5: a corner never moves and nothing moves across one", () => {
     }
   });
 
-  it("refuses a move toward the corner on both walls, at every row", () => {
+  it("refuses a move toward the corner on both walls, at every row: the partner is the same width, and the jump is not written yet", () => {
     for (const wall of ["A", "B"] as const) {
       const nextToCorner = world.records.filter(
         (record) =>
@@ -502,7 +502,7 @@ describe("AC-M5: a corner never moves and nothing moves across one", () => {
     }
   });
 
-  it("refuses toward the corner even where a third column overlaps, because the corner is asked first", () => {
+  it("counts a member-less column over the corner leg as the corner's own, not a third column (ADR 0195 decision 2)", () => {
     const withRowOverCorner = new Map(world.recordedColumns);
     const first = firstColumnAfterCorner(world, "A");
     withRowOverCorner.set("A|0.40", {
@@ -553,7 +553,7 @@ function nearestToCorner(world: MoveWorld, record: PlacementRecord): boolean {
   return first !== undefined && first.col === record.col;
 }
 
-describe("AC-M6: nothing to swap with is a refusal, and never a move across a corner", () => {
+describe("AC-M6: nothing to swap with is a refusal (a corner side jumps over the corner instead, ADR 0195)", () => {
   it("refuses at the wall's start and at its far end", () => {
     const world = fixtureWorld([
       { id: "S", alongMm: 300, widthMm: 600 },

@@ -1,5 +1,6 @@
 // ADR 0191 decision 3's questions about the wall, asked before anything moves: which column the selected
-// one would swap with, and whether anything else stands across the pair.
+// one would swap with, and whether anything else stands across the pair. On a corner side (ADR 0195) the
+// partner stands on the corner's other wall, and the same questions are asked of both walls.
 //
 // Every extent is read from stored millimetres, never `Column.w`: that is the minimum over members and
 // goes stale after a delete (see `plan-width-funding.ts`). An occupied column is measured by its members
@@ -7,9 +8,27 @@
 // pipeline (`splitColumnMembers`) is not used: it refuses a column holding a fixed-width appliance, and a
 // move must swap those.
 import type { BodyLabel } from "../catalog.js";
-import type { Design } from "../design.js";
-import { MILLIMETRES_PER_METRE, toMetres } from "../millimetres.js";
+import type { Corner } from "../corner-of.js";
+import type { Design, DesignWall } from "../design.js";
+import {
+  MILLIMETRES_PER_METRE,
+  toExactMillimetres,
+  toMetres,
+} from "../millimetres.js";
 import type { Column, PlacementRecord } from "../void-engine.js";
+import {
+  cornerAssemblyOn,
+  cornerBesideSelected,
+  EDGE_TOLERANCE_MM,
+  holdsAStructuralMember,
+  otherWallOf,
+  partnerPastTheCorner,
+  spansOverlap,
+  spanWidthMm,
+  type ColumnSpan,
+  type FarWall,
+  type WallSide,
+} from "./corner-assembly.js";
 import type { MoveContext } from "./move-context.js";
 import { emptyColumnExtent, looseCentreMm } from "./plan-width-funding.js";
 import type { MoveSide, RejectionDetail } from "./rejection.js";
@@ -18,30 +37,21 @@ import {
   resolveColumnExtent,
   type ExtentSource,
 } from "./resolve-column-width.js";
-import {
-  centredSpansOverlap,
-  OVERLAP_EPSILON_M,
-} from "./validate-width-result.js";
+import { centredSpansOverlap } from "./validate-width-result.js";
 import type { ExtentMm, Resolved } from "./width-resize-model.js";
 
-/** How close two along-wall edges must be to touch: the one float-noise tolerance a span overlap is judged
- *  by too (`centredSpansOverlap`), since the coordinates are whole or half millimetres. */
-const EDGE_TOLERANCE_MM = OVERLAP_EPSILON_M * MILLIMETRES_PER_METRE;
-
-/** One column on a wall, measured along it. `members` is empty for a gap. */
-export interface ColumnSpan {
-  readonly key: string;
-  readonly leftMm: number;
-  readonly rightMm: number;
-  readonly members: readonly PlacementRecord[];
-  /** The frozen map's entry, absent only where a body is filed under a key the map does not hold. */
-  readonly column: Column | undefined;
-}
+export { spanWidthMm, type ColumnSpan };
 
 /** The two adjacent columns a move swaps, in along-wall order. */
 export interface SwapPair {
   readonly lower: ColumnSpan;
   readonly higher: ColumnSpan;
+}
+
+/** The two columns a move over a corner would exchange, on their two walls (ADR 0195 decision 1). */
+interface JumpPair {
+  readonly selected: ColumnSpan;
+  readonly partner: ColumnSpan;
 }
 
 type LabelledRefusal =
@@ -51,18 +61,33 @@ type LabelledRefusal =
   | "MOVE_COLUMNS_NOT_ALIGNED"
   | "COLUMN_MISMATCH";
 
-/** The refusals, in the order they are asked: the selected column is structural; nothing abuts on that
- *  side; what abuts is a corner; a third column stands across the pair. A corner is asked before alignment
- *  because a corner's neighbours are what overlap it. */
+/** The refusals, in the order they are asked: the selected column is structural; on a corner side, ADR 0195
+ *  decision 12's steps; otherwise nothing abuts on that side; what abuts is a corner; a third column stands
+ *  across the pair. A corner jump that passes every refusal is still refused as `MOVE_TOWARD_CORNER`: the
+ *  move does not re-site a column yet. */
 export function resolveSwapPair(context: MoveContext): Resolved<SwapPair> {
   const { record, label, towards } = context;
-  const spans = spansOnWall(context);
+  const spans = spansOnWall(context, record.wall);
   const selected = spans.find((span) => span.key === record.col);
   if (!selected) return refusedWith("COLUMN_MISMATCH", label);
   if (holdsAStructuralMember(selected)) {
     return refusedWith("MOVE_CORNER_IS_STRUCTURAL", label);
   }
 
+  const side = { wall: record.wall, spans, selected, towards };
+  const corner = cornerBesideSelected(side);
+  if (corner !== undefined) {
+    const jump = resolveJumpPair(context, { ...side, corner });
+    return jump.ok ? refusedWith("MOVE_TOWARD_CORNER", label) : jump;
+  }
+  return resolveSwapWithNeighbour(context, side);
+}
+
+function resolveSwapWithNeighbour(
+  context: MoveContext,
+  { spans, selected }: Pick<WallSide, "spans" | "selected">,
+): Resolved<SwapPair> {
+  const { label, towards } = context;
   const abutting = spansAbuttingOn(spans, selected, towards);
   const neighbour = widestSpan(abutting);
   if (!neighbour) return refusedWith("MOVE_NO_NEIGHBOUR", label);
@@ -77,14 +102,110 @@ export function resolveSwapPair(context: MoveContext): Resolved<SwapPair> {
   return { ok: true, value: pair };
 }
 
-export function spanWidthMm(span: ColumnSpan): number {
-  return span.rightMm - span.leftMm;
+interface CornerSide extends WallSide {
+  readonly corner: Corner;
+}
+
+/** ADR 0195 decision 12's steps 2a to 5 on a corner side: a selected column standing over the corner, no
+ *  partner, the partner's exact width, the width, then a third column across either span. */
+function resolveJumpPair(
+  context: MoveContext,
+  side: CornerSide,
+): Resolved<JumpPair> {
+  const { label } = context;
+  if (standsOverTheCorner(side)) {
+    return refusedWith("MOVE_COLUMNS_NOT_ALIGNED", label);
+  }
+  const far = farWallOf(context, side);
+  const partner = far && partnerPastTheCorner(far, side.corner);
+  if (!far || !partner) return refusedWith("MOVE_TOWARD_CORNER", label);
+
+  const partnerWidth = exactWidthOf(partner);
+  if (!partnerWidth.ok) return partnerWidth;
+  if (spanWidthMm(side.selected) !== partnerWidth.value) {
+    return widthDiffersRefusal(label, side.selected, partner);
+  }
+  if (overlapsAThirdColumn(side.spans, side.selected, far.spans, partner)) {
+    return refusedWith("MOVE_COLUMNS_NOT_ALIGNED", label);
+  }
+  return { ok: true, value: { selected: side.selected, partner } };
+}
+
+/** ADR 0195 decision 6a: the selected column overlaps a column of the corner's assembly on its own wall, so
+ *  it stands over the corner and never jumps. One that only touches the selected column is no overlap. */
+function standsOverTheCorner(side: CornerSide): boolean {
+  return cornerAssemblyOn(side.spans, side.corner).some((member) =>
+    spansOverlap(member, side.selected),
+  );
+}
+
+/** Decision 5: a jump compares whole millimetres. A gap partner that is off the millimetre grid is refused,
+ *  never rounded. (`extentOfGap`'s loose reading stays the screen for third columns and swaps.) */
+function exactWidthOf(partner: ColumnSpan): Resolved<number> {
+  const { column } = partner;
+  if (partner.members.length > 0 || !column) {
+    return { ok: true, value: spanWidthMm(partner) };
+  }
+  const extent = emptyColumnExtent(column);
+  if (extent) return { ok: true, value: extent.widthMm };
+  const isWidthOffGrid = toExactMillimetres(column.w) === undefined;
+  return {
+    ok: false,
+    detail: {
+      code: "NON_INTEGER_MILLIMETRES",
+      params: isWidthOffGrid
+        ? { field: "widthMm", valueMm: column.w * MILLIMETRES_PER_METRE }
+        : { field: "centreMm", valueMm: looseCentreMm(column) },
+    },
+  };
+}
+
+function farWallOf(
+  context: MoveContext,
+  side: CornerSide,
+): FarWall | undefined {
+  const wall = otherWallOf(context.records, side.corner, side.wall);
+  return wall && { wall, spans: spansOnWall(context, wall) };
+}
+
+/** ADR 0195 decision 6: a column other than the pair's own overlaps the span the selected column leaves on
+ *  its wall or the one the partner leaves on its own. No column is exempt. */
+function overlapsAThirdColumn(
+  selectedWall: readonly ColumnSpan[],
+  selected: ColumnSpan,
+  partnerWall: readonly ColumnSpan[],
+  partner: ColumnSpan,
+): boolean {
+  const isAcross = (spans: readonly ColumnSpan[], span: ColumnSpan) =>
+    spans.some((other) => other !== span && spansOverlap(other, span));
+  return isAcross(selectedWall, selected) || isAcross(partnerWall, partner);
+}
+
+function widthDiffersRefusal(
+  label: BodyLabel,
+  selected: ColumnSpan,
+  partner: ColumnSpan,
+): { readonly ok: false; readonly detail: RejectionDetail } {
+  return {
+    ok: false,
+    detail: {
+      code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
+      params: {
+        label,
+        widthMm: spanWidthMm(selected),
+        partnerWidthMm: spanWidthMm(partner),
+        isPartnerEmpty: partner.members.length === 0,
+      },
+    },
+  };
 }
 
 /** Every column on one wall: those the frozen map holds and those a body is filed under, so a column the
  *  map lost still stands in the way. */
-function spansOnWall(context: MoveContext): readonly ColumnSpan[] {
-  const wall = context.record.wall;
+function spansOnWall(
+  context: MoveContext,
+  wall: DesignWall,
+): readonly ColumnSpan[] {
   const membersByKey = membersByColumnKey(context.records);
   const keys = new Set([...context.columns.keys(), ...membersByKey.keys()]);
   const spans: ColumnSpan[] = [];
@@ -167,10 +288,6 @@ function extentOfGap(column: Column | undefined): ExtentMm | undefined {
       widthMm: column.w * MILLIMETRES_PER_METRE,
     }
   );
-}
-
-function holdsAStructuralMember(span: ColumnSpan): boolean {
-  return span.members.some((member) => member.corner !== undefined);
 }
 
 function spansAbuttingOn(

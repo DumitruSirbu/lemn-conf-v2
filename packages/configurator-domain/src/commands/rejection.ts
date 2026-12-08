@@ -134,6 +134,13 @@ interface MeasurementParams extends LabelParams {
   readonly field: string;
 }
 
+/** The two extents a jump over a corner would exchange, in stored millimetres (ADR 0195 decision 5). */
+interface AcrossCornerWidthParams extends LabelParams {
+  readonly widthMm: number;
+  readonly partnerWidthMm: number;
+  readonly isPartnerEmpty: boolean;
+}
+
 /** Every command builds one of these and hands it to `refuse`, so refusal data remains exhaustive
  *  and typed at the domain boundary. */
 export type RejectionDetail =
@@ -222,11 +229,18 @@ export type RejectionDetail =
       readonly code: "NON_INTEGER_MILLIMETRES";
       readonly params: MillimetreParams;
     }
-  /** ADR 0191 decision 3: the swap has no column to swap with on that side: the wall ends, nothing abuts, or
-   *  what abuts stands on another wall. Never a move across a corner. */
+  /** ADR 0191 decision 3: the swap has no column to swap with on that side: the wall ends, or nothing abuts.
+   *  Not said of a corner side, which jumps over the corner or refuses for its own reason (ADR 0195). */
   | { readonly code: "MOVE_NO_NEIGHBOUR"; readonly params: LabelParams }
-  /** The column that abuts on that side holds a structural member (a corner piece), which never moves. */
+  /** ADR 0195 decision 4: the column beside a corner has nothing to jump to, because no column stands past the
+   *  corner on its other wall. The corner cabinet does not move either way. */
   | { readonly code: "MOVE_TOWARD_CORNER"; readonly params: LabelParams }
+  /** ADR 0195 decision 5: a move over a corner exchanges two columns of exactly the same width, in whole
+   *  millimetres, and these two differ. `isPartnerEmpty` says whether the partner is an empty space. */
+  | {
+      readonly code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS";
+      readonly params: AcrossCornerWidthParams;
+    }
   /** The selected column holds a structural member, so it is not offered a move in either direction
    *  (§11 row 16). */
   | { readonly code: "MOVE_CORNER_IS_STRUCTURAL"; readonly params: LabelParams }

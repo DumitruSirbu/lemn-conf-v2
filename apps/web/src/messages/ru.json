@@ -720,6 +720,7 @@
     "UNKNOWN_CABINET_DEPTH": "Выбранная глубина недоступна. Выбери один из предложенных вариантов.",
     "MOVE_NO_NEIGHBOUR": "«{label}» нельзя сдвинуть в эту сторону: рядом нет шкафа, с которым можно поменяться местами.",
     "MOVE_TOWARD_CORNER": "«{label}» нельзя сдвинуть в эту сторону: рядом угловой шкаф, который не двигается.",
+    "MOVE_ACROSS_CORNER_WIDTH_DIFFERS": "{partnerKind, select, empty {«{label}» можно перенести через угол только в свободное место той же ширины: здесь {widthMm, number, ::group-off} мм, за углом {partnerWidthMm, number, ::group-off} мм.} other {«{label}» можно перенести через угол только на место колонки той же ширины: здесь {widthMm, number, ::group-off} мм, за углом {partnerWidthMm, number, ::group-off} мм.}}",
     "MOVE_CORNER_IS_STRUCTURAL": "«{label}» — часть угла, её нельзя сдвинуть.",
     "MOVE_COLUMNS_NOT_ALIGNED": "«{label}» нельзя сдвинуть: соседние колонки не выровнены.",
     "MOVE_HOOD_OVERLAPS": "«{label}» нельзя сдвинуть сюда: вытяжка окажется над соседним шкафом, над свободным местом или за краем стены.",

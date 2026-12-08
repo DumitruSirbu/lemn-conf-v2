@@ -129,9 +129,10 @@ export function hasThirdColumnOver(wallSpans, span, assembly) {
 }
 
 /**
- * ADR 0195 decision 3: whether a move of `selected` toward `towards` is a corner side, that is, the nearest column on
- * that side (edge to edge, unrecorded space ignored, an assembly member winning a tie) belongs to the assembly of the
- * corner standing at that end of the wall. A column of an assembly is never a corner side: it is structural.
+ * ADR 0195 decision 3, as amended 2026-12-09: whether a move of `selected` toward `towards` is a corner side, that is,
+ * the nearest column on that side (edge to edge, unrecorded space ignored, an assembly member winning a tie) belongs
+ * to the assembly of the corner standing at that end of the wall. A column standing over that corner (outside its
+ * assembly, overlapping a member of it) is not ranked. A column of an assembly is never a corner side: it is structural.
  * @param {{ selected: Span, towards: End, wallSpans: readonly Span[] }} move
  * @param {readonly { end: End, all: readonly Span[] }[]} assemblies the assemblies on this wall
  * @returns {boolean}
@@ -144,13 +145,33 @@ export function isCornerSide(move, assemblies) {
     towards === "higher"
       ? span.left - selected.right
       : selected.left - span.right;
-  const ahead = wallSpans
-    .filter((span) => span !== selected && distanceOf(span) >= -TOL_MM)
-    .map((span) => ({ span, distance: distanceOf(span) }));
-  if (ahead.length === 0) return false;
-  const nearest = Math.min(...ahead.map(({ distance }) => distance));
-  const tied = ahead.filter(({ distance }) => distance - nearest <= TOL_MM);
   return assemblies
     .filter((assembly) => assembly.end === towards)
-    .some((assembly) => tied.some(({ span }) => assembly.all.includes(span)));
+    .some((assembly) => {
+      const ahead = wallSpans
+        .filter(
+          (span) => span !== selected && !isOverTheCorner(span, assembly.all),
+        )
+        .map((span) => ({ span, distance: distanceOf(span) }))
+        .filter(({ distance }) => distance >= -TOL_MM);
+      if (ahead.length === 0) return false;
+      const nearest = Math.min(...ahead.map(({ distance }) => distance));
+      return ahead.some(
+        ({ span, distance }) =>
+          distance - nearest <= TOL_MM && assembly.all.includes(span),
+      );
+    });
+}
+
+/**
+ * Whether a column outside an assembly stands over one of its members.
+ * @param {Span} span
+ * @param {readonly Span[]} assembly
+ * @returns {boolean}
+ */
+export function isOverTheCorner(span, assembly) {
+  return (
+    !assembly.includes(span) &&
+    assembly.some((member) => overlapMm(span, member) > TOL_MM)
+  );
 }

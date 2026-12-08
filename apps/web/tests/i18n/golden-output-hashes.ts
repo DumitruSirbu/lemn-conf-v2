@@ -154,6 +154,12 @@
  * sub-state 1A, removed; `room.shapeLead` reworded, so its hash is the one that moved. **One moved and no others.**
  * The same ruling then retired the top-down plan, so `room.planCaption` and `room.planWallLabel` are removed with it.
  * **Shrunk by two more; no hash moved.**
+ *
+ * **Grown by 2, none moved, by ADR 0195** — `rejection.move-across-corner-width-differs-occupied` and `-empty`, the two
+ * forms of the sentence a move over a corner is refused with when the two columns differ in width. The Romanian was
+ * approved as drafted by the owner on 2026-12-08; the Russian is an agent's draft the owner has not read (ADR 0095
+ * decision 2). The hashes were read off the failing manifest assertion's diff, which showed two added keys and no
+ * changed value. **No existing hash moved.**
  */
 export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
   "catalog.base-3drawer.300":
@@ -1144,6 +1150,10 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "df6586642a67d1a4e1a163e3230d0c57f28449b1fc7d326af7ad97ffc7b29463",
   "rejection.measurement-unusable":
     "8fef33c34773c37650a92197e2c02e8f930e2907bf86b5a5fca966c10c41bb5d",
+  "rejection.move-across-corner-width-differs-empty":
+    "4d677bfe60e99193830ef67ae2a0db25760c0042ac9f219abe9f074567700d6f",
+  "rejection.move-across-corner-width-differs-occupied":
+    "c64d1391aff63d7e76b4a1a5629839ccb17b90685994917d76f4bad7da566f22",
   "rejection.move-columns-not-aligned":
     "54b380ff0c4fd267b6d80084b2c1479bb4d4f6b94a81d454da3e1828445c584a",
   "rejection.move-corner-is-structural":

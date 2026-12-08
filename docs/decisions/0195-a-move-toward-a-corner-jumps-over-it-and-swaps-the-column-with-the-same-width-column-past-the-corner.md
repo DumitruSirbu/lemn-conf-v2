@@ -5,6 +5,12 @@ see *Owner request and rulings*). Decisions 2 and 4 to 12 are architect decision
 written the same day, including decision 4 (an empty space of the same width is a valid partner, OQ-3 (b)). OQ-1 (copy
 as drafted) and OQ-2 (the camera stays still) were answered the same day; OQ-3 (a) was asked after W0 with its figure (U right corner 22.3 %, not the *[scratch]* 15 of 966) and the owner kept
 same width only.
+**Dated note 2026-12-09** (end of this record) adjudicates W1a's findings:
+- decisions 3, 6 and 12 are amended;
+- two sweep rows are corrected;
+- three readings of decisions 3 and 4 are confirmed.
+
+No owner ruling changes.
 **Supersedes, in part:** [ADR 0191](0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md):
 - decision 3's *"No neighbour … or the neighbour is on another wall"* clause, on a corner side only;
 - decision 3's *"Corner on this side"* bullet;
@@ -60,11 +66,11 @@ selected, not a quotation.
 | ADR 0191 d4; ADR 0129 | `crossesOnScreen` is the only screen-to-domain mapping. | **Unchanged.** No second mapping (decision 11). |
 | ADR 0003 §2, *cross-wall bigint occupancy collision scanning* | Retired. | **Kept retired** (decision 9). |
 | DEVELOPMENT-SPEC §11 row 16; §13.1 *Corners are structural*; ADR 0021 | A corner piece is not replaced, deleted or resized, and is never a width donor. | **Unchanged.** No corner placement changes in any field (plan AC-J5). The corner is jumped over, not moved. |
-| DEVELOPMENT-SPEC §11 row 18 | A wall-only column gets no floor space invented under it. | **Followed.** A wall-only column over the corner leg is part of the corner assembly (decision 2) and never moves. |
+| DEVELOPMENT-SPEC §11 row 18 | A wall-only column gets no floor space invented under it. | **Followed.** A wall-only column over the corner leg is part of the corner assembly (decision 2) and never moves. **Corrected 2026-12-09** (dated note, ruling 1): an occupied one is not in the assembly; it never moves by decision 6a. |
 | ADR 0166 d6 (F2) | The U's upper row over each corner stays two member-less columns standing over the corner base. | **Followed.** Those columns belong to the corner assembly (decision 2). This is what lets a U's wall A reach the jump at all (see *Context*, measured). |
 | ADR 0135; ADR 0089 | The corner pieces stand on the runs' lines. At depth 700, wall B's and wall C's bodies stand +100 mm along their wall (base chain) and the wall-row corner piece +70 mm, a 30 mm residue between rows. | **Unchanged.** A jump writes the partner's span as it already stands (decision 7). No chain arithmetic is done, so the residue is untouched. After a jump, a depth change slides an arriving body by its own declared chain (decision 10). |
 | ADR 0183 d4 | A wall body over the freestanding fridge is built 700 mm deep. `hasDeepWallBodyUnder` is live per column. | **Unchanged.** The fridge and the body over it are one column and travel together. The flag is re-answered over the new records. |
-| ADR 0193 d5 | A large U's back wall (wall A, 10 000 mm and over) carries only the hood and its top in its upper rows. | **Not a constraint on the editor.** A jump may bring a column with uppers onto that wall, as an insert already can. It is the customer's explicit choice, as ADR 0191 *Consequences* records for a move [inf: falsified if any editor command refuses uppers on that wall today]. |
+| ADR 0193 d5 | A large U's back wall (wall A, 10 000 mm and over; **corrected 2026-12-09**: a large U is A + B + C ≥ 10 000, `LARGE_U_TOTAL_MM`, dated note ruling 4) carries only the hood and its top in its upper rows. | **Not a constraint on the editor.** A jump may bring a column with uppers onto that wall, as an insert already can. It is the customer's explicit choice, as ADR 0191 *Consequences* records for a move [inf: falsified if any editor command refuses uppers on that wall today]. |
 | ADR 0110 *alt. D*; ADR 0166 d4 | Generation writes only through `insertBody` and `setWidth`. | **Respected.** No generation path calls `moveColumn`. Its callers are `queries/position-actions.ts` and `apps/web/src/store/configurator-store.ts` [src: grep over `src/`]. Generated output must be byte-identical (plan AC-P1). |
 | M15 plan, line 8 and §14, *"the corner follow-up"* | Generation's run-end absorb at a corner (G-Q2). | **Not this.** Cited so that nobody reads it as precedent for this record. |
 
@@ -136,6 +142,9 @@ by geometry instead.
    - the nearest column on the pressed side, measured edge to edge, belongs to the assembly; and
    - no other column lies between them.
 
+   **Amended 2026-12-09** (dated note, ruling 5): a column over the corner is skipped in this ranking, as decision 4
+   already skips it.
+
    Space no column records is ignored. It does not move, and it does not block the jump. For example, the 1 mm on an
    odd-width U's wall A is ignored. An abutting assembly member wins a tie with any other abutting column, as a corner
    wins over alignment today (`move-neighbour.ts:62-71` [src]). Ordinary swaps keep M15's strict abutment
@@ -182,6 +191,8 @@ by geometry instead.
    column's wall, refuses the move with `MOVE_COLUMNS_NOT_ALIGNED`. So does a third column overlapping the partner's
    span on the partner's wall. Assembly members cannot overlap either span by construction (decisions 3 and 4) [inf:
    falsified by a resolved pair whose span overlaps an assembly member].
+   **Amended 2026-12-09** (dated note, ruling 1): the inference was falsified on the selected column's wall by the seeded
+   L. Decision 6a now refuses a selected column standing over an assembly member, and no column is exempt here.
 
 7. **A jump re-sites; it does not translate.** Write D for the partner's left edge minus the selected column's left
    edge, each in its own wall's coordinate.
@@ -287,6 +298,9 @@ by geometry instead.
        `MOVE_HOOD_OVERLAPS`, judged on the receiving wall and including the corner pieces there.
 
     Width comes before alignment because it is the reason the customer can act on. A partial jump never happens.
+    **Amended 2026-12-09** (dated note, rulings 1 and 2): step 2a, `MOVE_COLUMNS_NOT_ALIGNED` for a selected column
+    over an assembly member, comes after step 2. At step 4, a partner whose width is not exact in whole millimetres
+    refuses `NON_INTEGER_MILLIMETRES` before any comparison.
 
 ## Alternatives considered
 
@@ -322,3 +336,262 @@ by geometry instead.
   and the jump back is then not an inverse, as M15 AC-M9 pins for a swap.
 - **The U's right corner is rarely offered** in generated rooms, under ruling 1 *[scratch]*. W0 re-measures it, and OQ-3
   puts the figure to the owner.
+
+## Dated note — 2026-12-09: W1a adjudication (architect; appended)
+
+The W1a implementer reported two findings and W1a's QA raised four more questions. The architect rules on them here.
+No owner ruling is touched: rulings 1 to 3, OQ-1 to OQ-3 and the accepted copy all stand. Decisions 2, 3, 6 and 12
+are architect decisions, so **no owner question arises**.
+
+Evidence tier *[scratch]* in this note: throw-away vitest probes in the coordinator's scratchpad. They are not committed
+and were run on 2026-12-09:
+- against the W1a working tree (HEAD `cc1e5248` plus W1a's uncommitted diff);
+- against `1afde7a3`'s `packages/configurator-domain/src` and `tests/support`, extracted with `git archive`.
+
+### Ruling 1 — a column standing over the corner never jumps (finding 1: a contract gap)
+
+**What was found.** Decision 6's *[inf]* is **falsified** by a reachable document. Start from the seeded L
+(`KITCHEN_L_DESIGN`, left corner). Remove `p8` and then `p15` through `removePlacement`, reconciled as the store
+reconciles (`advancedBy`). Wall A's frozen map then holds these columns *[scratch]*:
+- `A|0.45` (0..900): `p25`, the X-leg;
+- `A|0.30` (0..600): empty. It overlaps the X-leg, so it is an assembly member (decision 2);
+- `A|0.75` (600..900): `p10` and `p16`, a wall-only column standing over the X-leg.
+
+`validateDesignForCatalog` reports **no issue** on that document *[scratch]*. It reads only the design and the
+catalogue, never the frozen map (`validate-design.ts:79` [src]).
+
+| `moveColumn` on that document | At `1afde7a3` *[scratch]* | W1a tree *[scratch]* |
+| --- | --- | --- |
+| `p10` lower (toward the corner) | `MOVE_COLUMNS_NOT_ALIGNED` | `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` {300, 600, occupied} |
+| `p16` lower | `MOVE_COLUMNS_NOT_ALIGNED` | `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` {300, 600, occupied} |
+| `p10` / `p16` higher | `MOVE_COLUMNS_NOT_ALIGNED` | `MOVE_COLUMNS_NOT_ALIGNED` |
+
+Why the side now reaches the jump path:
+- the nearest column toward the corner is the assembly gap `A|0.30`, so decision 3 makes it a corner side;
+- `overlapsAThirdColumn` exempts assembly members, so the X-leg is not counted against the selected span;
+- at an equal partner width it would pass every W1a refusal, and W1b would accept it.
+
+That outcome overturns, silently, a clause this record never superseded. ADR 0191 decision 3, *Columns not aligned*,
+lists *"a wall-only column over the corner leg (§11 row 18)"*. Two further consequences:
+- The accepted jump would re-site the partner into 600..900 on wall A, over the X-leg. A partner with a base row would
+  put a base inside the X-leg's base span. None of decision 7's post-write checks is shown to refuse that [inf].
+- At unequal widths the customer is shown a width sentence. It invites a resize that could never succeed.
+
+**Ruling (amends decisions 6 and 12; decision 3 is unchanged).**
+- **Decision 6a.** On a corner side, the selected column's span may overlap a column of that corner's assembly on its
+  own wall. That column may be structural or member-less. If it does, the move is refused with
+  `MOVE_COLUMNS_NOT_ALIGNED`, and the design is unchanged. A column standing over the corner is never jumped.
+- **Decision 12 gains step 2a.** It sits after `MOVE_CORNER_IS_STRUCTURAL` and before `MOVE_TOWARD_CORNER` and the
+  width:
+  - it depends on nothing past the corner;
+  - nothing the customer can do past the corner lifts it;
+  - this class keeps the base verdict, `MOVE_COLUMNS_NOT_ALIGNED`, whatever the partner.
+
+  Decision 12 put width first because width is *"the reason the customer can act on"*. That reason does not hold here.
+- **Decision 6 loses its exemption.** A column other than the pair's own that overlaps the selected span (on its wall)
+  or the partner's span (on its wall) refuses `MOVE_COLUMNS_NOT_ALIGNED`. ADR 0191 decision 3 words it the same way. No
+  column is exempt for being in the assembly:
+  - on the selected wall, step 2a has already refused every assembly overlap;
+  - on the partner's wall, an overlap is **impossible by construction**, so the half of decision 6's inference that
+    concerns the partner stands. The far edge is the maximum (or minimum) edge over the whole assembly, and a partner
+    candidate must lie at or past it within `EDGE_TOLERANCE_MM`, while `spansOverlap` needs more than that tolerance
+    (`corner-assembly.ts:85-94`, `:110-114` [src]).
+
+  So the exemption is dead code on both walls, and it is removed. No check is added on the partner's side.
+
+**Corrections to this record's text, read with the ruling:**
+- **Sweep row, DEVELOPMENT-SPEC §11 row 18.** *"A wall-only column over the corner leg is part of the corner assembly
+  (decision 2) and never moves"* is wrong on its first half. An occupied non-structural column is never in the assembly
+  (decision 2). It never moves because of decision 6a. In a generated shell, wall A's row over the leg is the
+  structural corner wall unit (`p27`/`p28` templates), which is in the assembly. A customer's column there is not.
+- **Decision 2's paragraph** on a customer's cabinet over the corner leg stands as a third column. Decision 6a adds:
+  when that cabinet is itself the selection, it never jumps.
+- **ADR 0191 decision 3's *U corner's upper row* bullet, on a corner side:**
+  - an upper-row gap that only **touches** the selected column is the assembly and does not refuse (AC-J13, *Not
+    refused*);
+  - one that **overlaps** the selected span refuses under decision 6a.
+
+**Alternatives considered.**
+- *(a) Amend decision 3, so that a column standing over an assembly member is not "beside" the corner, and the side
+  falls to ADR 0191's swap.* Rejected:
+  - "beside the corner" (AC-J1's oracle, the census `isCornerSide`, W2's `isBesideCorner`) would then hang on an
+    overlap test;
+  - the swap path's code for the class varies with what abuts (`MOVE_COLUMNS_NOT_ALIGNED`, `MOVE_NO_NEIGHBOUR` or
+    `MOVE_TOWARD_CORNER`). Decision 6a gives one code.
+- *(c) Count assembly members at decision 12's step 5, after the width.* Rejected. The seeded witness would read the
+  width sentence (300 against 600), and that sentence promises a fix that does not exist.
+- *(d) Keep the exemption, and let W1b's post-write checks or AC-J9's property catch the result.* Rejected:
+  - no post-write check is shown to catch it [inf];
+  - a refusal must come from the rule, not from a property that only samples it.
+
+**QA's "equivalent mutant", reconciled.** W1a's QA recorded *"assembly members counted as third columns"* as an
+equivalent mutant: two overlapping frozen extents would be refused by the validator. That premise is false for the
+seeded witness:
+- the store reaches those overlapping extents in different bands with two removals;
+- the validator reports nothing on that document and never reads the frozen map *[scratch]*, [src];
+- `moveColumn` never consults the validator before it resolves the pair. It answered `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`.
+
+The mutant survived for a different reason. The only sweep that could kill it (`move-across-corner.property.test.ts`,
+*"never meets a corner assembly that overlaps a span the jump exchanges"*) covers no world with a column over the leg
+beside an assembly gap. The adversarial *"cabinet over the leg"* test presses only the side facing away from the
+corner. That is a **test-fidelity gap**.
+
+Under this ruling the mutant *is* the rule. The mutants that must now die, each by a named witness (plan §8 rows 20 to
+22):
+- deleting step 2a: killed by row 21, an equal-width jump that would be accepted;
+- moving step 2a after the width: killed by row 20, the seeded L, which would then read the width sentence.
+
+### Ruling 2 — the partner's width is read exactly, or the side refuses as not whole millimetres (finding 4: an implementation defect)
+
+**Decision 5 stands.** A precise reading of it: `emptyColumnExtent` also reads `Column.w`, but only through
+`toExactMillimetres`. It answers `undefined` when the centre or the width is off the millimetre grid
+(`plan-width-funding.ts:275-280` [src]). *"Never `Column.w`"* bans the **loose** read: for an occupied column, the
+minimum over members; for a gap, the unrounded metres.
+
+W1a measures every gap through `extentOfGap`, which falls back to `looseCentreMm` and `column.w * 1000`
+(`move-neighbour.ts:269-277` [src]). An off-grid gap partner therefore gets a fractional `partnerWidthMm`, so the
+strict `!==` refuses it with `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`. The sentence would then print a fractional
+millimetre figure.
+
+**Ruling.**
+1. On a jump, the partner's width comes from the exact read: `emptyColumnExtent` for a member-less partner, and
+   `resolveColumnExtent` over its non-hood members for an occupied one.
+2. Where the exact read is `undefined`, the side is refused `NON_INTEGER_MILLIMETRES` at decision 12's step 4, before
+   any width comparison. The params are:
+   - `field`: `"widthMm"` if the width is off the grid, otherwise `"centreMm"`;
+   - `valueMm`: the loose figure.
+
+   AC-J17 applies: never rounded, never accepted.
+3. **Hard constraint:** `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` never carries a non-integer `widthMm` or `partnerWidthMm`.
+4. **Scope:** only the jump's width step. `extentOfGap`'s loose fallback stays as the overlap screen for third columns
+   and for every same-wall swap. Its comment says why. Changing it could move a non-corner verdict (AC-J16).
+
+**Reachability** [inf]: only through a crafted or legacy frozen map. No editor path to an off-grid gap was looked for.
+
+**Owner:** W1b fixes it. The fix is in `move-neighbour.ts`, which is already W1b's file.
+
+### Ruling 3 — three readings decision 3 and 4 left open (W1a QA)
+
+The implementation and QA's oracle both chose the same reading for each. That agreement is not evidence, so each is
+ruled here on its own merits.
+
+1. **"Past" the far edge means starting at it or beyond it** (within `EDGE_TOLERANCE_MM`). **Confirmed.**
+   - A column that starts inside the assembly is never a partner, and it never jumps. This is the same principle as
+     decision 6a: it stands over the corner.
+   - If it reaches into the partner's span, decision 6 refuses `MOVE_COLUMNS_NOT_ALIGNED`.
+   - If it ends short of the partner, the gap between them is unrecorded space. That is decision 3's known limit, and no
+     generated or editor-reached state holds it [inf].
+2. **A corner side faces the corner's end of its wall** (`cornerEndOf`). Decision 3's nearest-column test is asked
+   only on that side. **Confirmed.**
+   - Read literally, decision 3 would carry a cabinet standing over the leg across the very corner it stands on: an
+     assembly gap abuts it on its far side.
+   - The pinned codes for the crafted wall cabinet over a U's left X-leg
+     (`move-across-corner.adversarial.test.ts`, *"is not carried across the corner…"* [src]) are the swap path's:
+     `MOVE_COLUMNS_NOT_ALIGNED` toward higher, and `MOVE_NO_NEIGHBOUR` toward lower (the wall end).
+   - The seeded witness of ruling 1 is the other direction: it faces the corner with an assembly column ahead, so step
+     2a refuses it.
+3. **A tie between partners goes to the widest, then to the key** (`partnerPastTheCorner` [src]). **Confirmed.**
+   - This is parity with ADR 0191's swap (`widestSpan`). Of two columns that start at the same edge, the widest is the
+     one standing through the stack.
+   - For backlog 4's 800 base under two 400 uppers as the partner:
+     - a selected column of **800** meets the 800 base, the width agrees, and the 400 upper overlaps the partner's
+       span: `MOVE_COLUMNS_NOT_ALIGNED` (plan §8 row 9);
+     - a selected column of 600 reads `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` {600, 800}, by decision 12's width-first
+       order (AC-J18's first witness).
+
+     Plan §8 row 9 now names the 800 selection.
+
+### Ruling 4 — record corrections and test substitutions (W1a QA)
+
+- **What "large U" means.** "A large U" is a U whose three entered walls total 10 000 mm or more: A + B + C ≥
+  `LARGE_U_TOTAL_MM`, 10 000 (`generation/run-layout.ts:127-141` [src]; ADR 0110 O4 as quoted in ADR 0193). It is
+  not wall A alone. This record's sweep row on ADR 0193 d5, *"(wall A, 10 000 mm and over)"*, and plan §8 row 14 are
+  corrected accordingly.
+- **Plan §8 row 17: accepted, redirected.** QA reports that no span stands past a wall's end in 504 preset adaptations
+  [relayed]. So the *"preset adapted"* reproducer is dropped, and a crafted document stands in. Conditions:
+  - the overflowing column must **be the partner** by decision 4: abutting the far-wall assembly's far edge, with no
+    recorded column between;
+  - it must not lean on decision 3's known limit. A column at 2000..2600 on wall B reaches the partner role only across
+    unrecorded space, so it is not acceptable;
+  - build it in an L whose wall B ends inside that column, by 1 mm as `OVERFLOWING_KITCHEN_L_DESIGN` does (ADR 0083
+    d3), and check the far edge the room derives.
+- **AC-J7's reload: accepted, made explicit.**
+  - The stored form keeps one interval per column (`toColumnExtent`, `void-engine.ts:695` [src], decision 7). So a
+    crafted multi-region frozen entry legitimately collapses on reload.
+  - The reload half compares the document and the derived openings (`recomputeVoids`), **not** the frozen map.
+  - It is asserted only on worlds whose start survives its own round trip with the same openings. The excluded worlds
+    are counted and reported.
+  - The *must-not* on `regions` is asserted **in memory**, on the command's output: each moved entry's `regions` is
+    deep-equal to its entry before the move.
+- **The message's ICU form** (no ruling needed). The shipped message uses `select` on a string argument, `partnerKind`
+  (the web maps `isPartnerEmpty` to it), as `BAND_MISMATCH` does. The plan drafted `selectordinal`. The note at
+  `content.ts:324` concerns a **select-only** message. This message also interpolates `label`, `widthMm` and
+  `partnerWidthMm`. The owner approved the wording (OQ-1), not the ICU form. The domain param stays `isPartnerEmpty`,
+  as decision 5 names it. The web typecheck was not run for this note: QA's green owns it.
+
+### Ruling 5 — a column standing over the corner is skipped when ranking, on both walls (W1a logic review F1, F2)
+
+This ruling was added to the same note on the same day, after the W1a logic review.
+
+**Classification:** a contract gap in decision 3. Decision 2 already stated the intended outcome: *"Suppose a cabinet
+the customer inserted stands over the corner leg. It is a third column. It refuses a jump only if it overlaps the
+selected column's span or the partner's span (decision 6)."* Decision 3's ranking did not carry that outcome through.
+
+**Terms used in this ruling:**
+- A **column over the corner** (on one wall, for one corner) is a column outside that corner's assembly whose span
+  overlaps a member of the assembly. Example: a customer's wall cabinet inserted into the U's upper-row space over an
+  X-leg.
+- A wall's **parity** is whether its entered length in millimetres is odd or even.
+
+**What was found** (relayed by the coordinator from the logic review; reproduced *[scratch]* on the W1a tree with
+`/private/tmp/claude-501/s/725396806589/scratchpad/adj/probe3.test.ts`, run 2026-12-09). The rooms are generated U
+rooms at depth 600, with B 3540 and C 3653. In each, `wall-cabinet` is inserted into the wide member-less column over
+wall A's right X-leg.
+
+| Wall A | Inserted cabinet | `n9` (wall A) toward higher | `n4` (wall C, 900..1500) toward lower |
+| --- | --- | --- | --- |
+| 2827 (odd) | 1926..2726, y0 1500 | `MOVE_COLUMNS_NOT_ALIGNED` (`n9` is 1500..1926) | `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` {600, 426} |
+| 2828 (even) | 1928..2728, y0 1500 | `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` {428, 600} | `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` {600, 428} |
+
+How the two parities diverge:
+- **Odd wall A.** The inserted cabinet stands 0 mm from `n9`, and the X-leg 1 mm away (the unrecorded space of
+  *Context*). So the nearest column on `n9`'s side is a column over the corner, not the assembly, and the side is not a
+  corner side. It falls to ADR 0191's swap, where the X-leg stands across the pair.
+- **Even wall A.** Both stand at 0 mm, and the assembly wins the tie.
+- **From wall C.** The partner search already skips the cabinet, because it starts inside the assembly (ruling 3.1).
+  So wall C finds `n9` at both parities.
+
+At equal widths, W1b would therefore accept C→A and refuse A→C on the odd wall. That breaks AC-J14's jump back. It
+also makes a verdict depend on parity, which no customer can see.
+
+**Ruling (amends decision 3).** When decision 3 ranks the nearest column on the pressed side, a column over that
+corner is **skipped**, in the same way unrecorded space is ignored. The partner search of decision 4 already skips it
+(ruling 3.1). Both walls now rank the same way:
+- the corner side and the partner are found whatever wall A's parity;
+- a column over the corner never moves, and never stands "between";
+- it refuses a jump only:
+  - through decision 6, where it overlaps the selected column's span or the partner's span; or
+  - through decision 6a, where it is itself the selection.
+
+With this ruling, the odd room's `n9` toward higher is a corner side with partner `n4`, and it reads
+`MOVE_ACROSS_CORNER_WIDTH_DIFFERS` {426, 600}. This mirrors `n4` toward lower.
+
+**Alternative considered: treat a column over the corner as "between"** (the coordinator's suggestion). Under it, a
+wall cabinet the customer puts in the corner's upper-row space would disable the jump on both walls, at either parity.
+That would happen even though the cabinet overlaps neither span and a jump exchanges spans exactly (decision 9).
+Rejected: it contradicts decision 2's stated outcome, and it refuses a move that cannot collide.
+
+**What does not change:**
+- the swap path, for every side that is not a corner side;
+- decision 3's tie rule (an assembly member wins);
+- ruling 3.2: a side facing away from the corner is never a corner side;
+- ruling 1: the seeded `p10` is itself the column over the corner, so decision 6a refuses it.
+
+On generated rooms, no occupied column stands over a corner [inf: in generated shells the row over the leg is the
+structural wall unit or member-less]. So AC-J16's verdicts should not move. W1b reports the count.
+
+**F2: a doc comment is false.** The comment on `partnerPastTheCorner` (`corner-assembly.ts:77-79` [src]) says a
+straddling column *"overlaps the partner or a pair's span and refuses the move as not aligned"*. The odd room
+contradicts it: the cabinet at 1926..2726 straddles wall A's far edge (1927) and only touches the partner `n9`
+(1500..1926). It refuses nothing, and it should refuse nothing. The comment is reworded under this ruling (plan W1b
+item (1a)(v)).

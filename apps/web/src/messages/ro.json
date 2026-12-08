@@ -720,6 +720,7 @@
     "UNKNOWN_CABINET_DEPTH": "Adâncimea aleasă nu este disponibilă. Alege una dintre adâncimile oferite.",
     "MOVE_NO_NEIGHBOUR": "„{label}” nu se poate muta în această parte: nu are un vecin cu care să schimbe locul.",
     "MOVE_TOWARD_CORNER": "„{label}” nu se poate muta în această parte: alături este dulapul de colț, care nu se mută.",
+    "MOVE_ACROSS_CORNER_WIDTH_DIFFERS": "{partnerKind, select, empty {„{label}” poate trece peste colț doar într-un spațiu liber de aceeași lățime: aici sunt {widthMm, number, ::group-off} mm, dincolo de colț spațiul are {partnerWidthMm, number, ::group-off} mm.} other {„{label}” poate trece peste colț doar în locul unei coloane de aceeași lățime: aici sunt {widthMm, number, ::group-off} mm, dincolo de colț {partnerWidthMm, number, ::group-off} mm.}}",
     "MOVE_CORNER_IS_STRUCTURAL": "„{label}” face parte din colț și nu se mută.",
     "MOVE_COLUMNS_NOT_ALIGNED": "„{label}” nu se poate muta: coloanele vecine nu sunt aliniate.",
     "MOVE_HOOD_OVERLAPS": "„{label}” nu se poate muta aici: hota ar ajunge peste un dulap vecin, peste un spațiu liber sau dincolo de capătul peretelui.",
