@@ -9,6 +9,10 @@
 #                                      compare a run before and after with compare-absorb.mjs
 #   run-all.sh over-tall               M16 W0: per slice, the full-height bodies, what stands over them, and the voids at
 #                                      wall and top level, by rule; prints the tables (<slice>-<depth>.over-tall.json)
+#   run-all.sh corner                  M17 W0: for each corner, what stands beside it and past it, today's verdict toward it, and whether a
+#                                      jump would be offered; plus the named witness rooms and the catalogue's reach (<slice>-<depth>.corner.json)
+#   run-all.sh move-verdicts           M17 W0: every placement-direction through `moveColumn`, one row each (move-verdicts-<slice>-<depth>.jsonl,
+#                                      not committed); prints the totals. Compare two runs with compare-move-verdicts.mjs (AC-J16)
 #   run-all.sh digest                  the digests; writes $M15_CENSUS_OUT/baseline-digest.json (the summary to commit)
 #                                      and $M15_CENSUS_OUT/per-room-digest.json (not committed)
 #   run-all.sh compare <digest-file>   the digests; compares them with <digest-file>, exit 1 naming the differing slices
@@ -25,8 +29,10 @@ export M15_CENSUS_OUT HERE
 SLICES=(L-left L-right linear U2700-3200 U3300-3800 U3900-4400 U4500-5000 U5100-5600 U5700-6000)
 case "$MODE" in
   census|verdicts|moves|absorb|over-tall) RUN_MODE="$MODE" ;;
+  move-verdicts) RUN_MODE="$MODE" ;;
+  corner) RUN_MODE="$MODE"; SLICES+=(witness) ;;
   digest|compare) RUN_MODE="digest" ;;
-  *) echo "run-all.sh: unknown mode \"$MODE\"; expected census, verdicts, moves, absorb, over-tall, digest or compare" >&2; exit 2 ;;
+  *) echo "run-all.sh: unknown mode \"$MODE\"; expected census, verdicts, moves, absorb, over-tall, corner, move-verdicts, digest or compare" >&2; exit 2 ;;
 esac
 # "" at the default ceiling, else "-c<mm>"; stops the run on a CEILING_MM that is not a whole number of millimetres.
 CEILING_SUFFIX="$(node "$HERE/ceiling.mjs" suffix)"
@@ -44,6 +50,8 @@ case "$MODE" in
   moves) node "$HERE/aggregate-moves.mjs" "$M15_CENSUS_OUT" ;;
   absorb) echo "wrote absorb-<slice>-<depth>$CEILING_SUFFIX.jsonl to $M15_CENSUS_OUT; compare two runs with compare-absorb.mjs" ;;
   over-tall) node "$HERE/aggregate-over-tall.mjs" "$M15_CENSUS_OUT" ;;
+  corner) node "$HERE/aggregate-corner.mjs" "$M15_CENSUS_OUT" ;;
+  move-verdicts) node "$HERE/compare-move-verdicts.mjs" "$M15_CENSUS_OUT" ;;
   digest) node "$HERE/digest-tool.mjs" merge "$M15_CENSUS_OUT" "$M15_CENSUS_OUT/baseline-digest$CEILING_SUFFIX.json" ;;
   compare) node "$HERE/digest-tool.mjs" compare "$M15_CENSUS_OUT" "$BASELINE" ;;
 esac

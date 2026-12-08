@@ -18,11 +18,14 @@ packages/configurator-domain/scripts/m15-census/run-all.sh verdicts          # t
 packages/configurator-domain/scripts/m15-census/run-all.sh digest           # writes the summary baseline-digest.json and per-room-digest.json
 packages/configurator-domain/scripts/m15-census/run-all.sh compare <file>   # exit 1, naming the slices that differ from <file>
 
-packages/configurator-domain/scripts/m15-census/run.sh L-left 600          # one slice: <slice> <depth> [mode] [ceiling]; mode is census (default), digest, verdicts, moves, absorb or over-tall
+packages/configurator-domain/scripts/m15-census/run.sh L-left 600          # one slice: <slice> <depth> [mode] [ceiling]; mode is census (default), digest, verdicts, moves, absorb, over-tall, corner or move-verdicts
 node packages/configurator-domain/scripts/m15-census/aggregate.mjs <outDir> # tables from the slice files in <outDir>
 
 packages/configurator-domain/scripts/m15-census/run-all.sh over-tall        # M16 W0: the full-height bodies, what stands over them, and the voids (see below)
 CEILING_MM=2900 packages/configurator-domain/scripts/m15-census/run-all.sh over-tall   # any mode at another ceiling
+
+packages/configurator-domain/scripts/m15-census/run-all.sh move-verdicts    # M17 W0: every placement-direction through moveColumn, one row each: the AC-J16 base (see below)
+packages/configurator-domain/scripts/m15-census/run-all.sh corner           # M17 W0: what stands beside each corner, what is past it, and whether a jump would be offered (see below)
 ```
 
 `run-all.sh` runs the nine slices at both depths `JOBS` (default 6) at a time, one vitest process each, with
@@ -129,6 +132,69 @@ build id, and how many have nothing over them; what stands over them, by `buildI
 each rule, by `under`; the large U's wall A; and up to four examples per class from each shape (`room`, `wall@along`,
 `width`, `y0`, `h`, `under`; the slice file keeps up to eight). A void whose rule is `other`, and a full-height body with
 nothing over it, each print examples.
+
+## Beside each corner (M17 W0, `CENSUS_MODE=corner`)
+
+`run-all.sh corner` (or `run.sh <slice> <depth> corner`) measures, for every composed room, each corner seen from each of
+its two walls, as ADR 0195 decisions 1 to 6 read it. It also runs a tenth slice, `witness`: the rooms ADR 0195 names (L
+3600 x 2400 in both hands, U 3651 / 2653 / 2777, U 2827 / 3540 / 3653) at both depths, with every side's full record
+printed, and the catalogue's reach. Each slice writes `<slice>-<depth>[-c<ceiling>].corner.json`;
+`aggregate-corner.mjs <outDir>` prints the tables (one column per shape and depth, the U's six slices summed).
+
+**Nothing here runs a jump.** `moveColumn` is called only for **today's** verdict toward the corner. The hood outcome is a
+**prediction**: the two columns are re-sited as decision 7 writes them (`wall` and `alongMm` only), and `move-column.ts`'s
+own hood predicates are asked about the result (`corner-hood.mjs`). "Offered" is therefore an upper bound that leaves out
+the post-write checks (key boundary, column drift, an opening over a body) and the translation guards.
+
+**The unit is a side**: a room's corner seen from one wall (`<corner> <wall>`). An L is always the `left` corner, whatever
+`cornerDirection` says (`corner-of.ts`), so L-left and L-right must print identical tallies; the aggregate checks that.
+
+**Definitions** (restated in `corner-geometry.mjs`, because `corner-assembly.ts` does not exist before W1a):
+
+- The **corner's end** of a wall is its lower end for B and C and for the left corner on A, its higher end for the right
+  corner on A. Which walls a corner stands on is read off the records' own `corner`.
+- The **assembly** on a wall is the columns holding a member of that corner, plus the member-less columns whose span
+  overlaps one of them. Its **far edge** is the edge away from the corner; the table gives it as a distance from the corner
+  (wall A's higher end is `room.widthMm`).
+- The **first column** on a wall is the nearest column past the assembly's far edge that does not overlap it (the widest of
+  equals). If it is occupied it is the **selected** column of that side; if it is member-less ("gap") nothing is selected
+  there; if it holds another corner's piece (a very short wall) or there is none, the side is counted under that name.
+- The **adjacency class** of an occupied first column is a set of flags, joined by `+` so that overlapping classes are
+  counted once: `abuts` (a corner piece within 0.5 mm), `separated` (the nearest corner piece is further; its distance is
+  tallied in `separationMm`), `via-gap` (an assembly gap abuts it), `blocked` (a column outside the assembly overlaps it,
+  decision 6's third column). `verdicts` is today's `moveColumn` code toward the corner, per class.
+- The **partner** is the first column past the _other_ wall's assembly: `occupied`, `gap`, `none` or `other corner's piece`.
+- **Same width** is the two extents equal to within 0.5 mm; `widthDelta` buckets the difference.
+- **Aligned** is decision 6 on both walls (no third column overlapping either span) and each column's members sharing one
+  extent.
+- **Offered** is same width, aligned, and no predicted hood refusal.
+- `farEdge` is tallied per room, split into `approved` rooms (every wall at or above ADR 0125's minima: L 900 x 1000,
+  U 2700 / 1000 / 1000) and `outside`, with the first room holding each value.
+- `reachMm` is the largest off-wall reach (the distance from the wall to the frame's far face) of any placement of each
+  build id in the generated rooms; `catalogueReach` (the `witness` slice) is every catalogue entry placed on wall A of a
+  template room and read off its derived frame, without the probe's seat depth.
+
+**Grid.** This is M15's grid, not the architect's: L in steps of 100 from 900 (and 870), and U with wall A 2700 to 6000 and
+walls B and C 1000 to 6000, all in steps of 100. Odd-millimetre U rooms, where an unrecorded 1 mm stands beside the right
+corner, are **not** in it except the named witnesses, so an absent class there is the grid's property.
+
+## Every move, as a base for AC-J16 (M17 W0, `CENSUS_MODE=move-verdicts`)
+
+`run-all.sh move-verdicts` (or `run.sh <slice> <depth> move-verdicts`) hands **every placement of every composed room, in
+both directions**, to the real `moveColumn`, corner pieces and corner sides included (the `moves` mode takes only the
+_occupied and aligned_ and _empty column_ classes). Each slice writes `move-verdicts-<slice>-<depth>.jsonl` (not
+committed, about a gigabyte over the grid) and `<slice>-<depth>.move-verdicts.json` (its counts); `run-all.sh` then prints
+the totals by code. A row is an array: `[room, depth, placement id, direction, isCornerSide, code, design hash, frozen-map
+hash]`, where `code` is `accepted` or the refusal's code, and the hashes are the first 16 hex digits of a SHA-256 of the
+result's design and of its frozen map, empty on a refusal. `isCornerSide` is 1 when ADR 0195 decision 3 holds, judged from
+the design alone (`isCornerSide` in `corner-geometry.mjs`): the nearest column on that side belongs to the assembly of the
+corner at that end of the wall.
+
+`node compare-move-verdicts.mjs <base> <after>` takes two such files or two output directories holding the same set, reads
+them in lockstep (rows that do not line up are an error) and **exits 1 if any non-corner side changed** (its code, or for an
+accepted move its design or frozen map). Corner sides may change and are counted by `<base code> -> <after code>`. With one
+argument it prints the totals of one run. It takes the base's corner flag, so run the base at a commit where the flag means
+the same as it will after: it is a geometric test, written before `corner-assembly.ts` exists.
 
 ## What it needs, and what it does not touch
 

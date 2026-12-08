@@ -3,7 +3,8 @@
 Status: **Accepted, owner 2026-12-08.** It records three owner rulings of 2026-12-08 (relayed by the coordinator;
 see *Owner request and rulings*). Decisions 2 and 4 to 12 are architect decisions; the owner accepted the record as
 written the same day, including decision 4 (an empty space of the same width is a valid partner, OQ-3 (b)). OQ-1 (copy
-as drafted) and OQ-2 (the camera stays still) were answered the same day; OQ-3 (a) is asked after W0 with its figure.
+as drafted) and OQ-2 (the camera stays still) were answered the same day; OQ-3 (a) was asked after W0 with its figure (U right corner 22.3 %, not the *[scratch]* 15 of 966) and the owner kept
+same width only.
 **Supersedes, in part:** [ADR 0191](0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md):
 - decision 3's *"No neighbour … or the neighbour is on another wall"* clause, on a corner side only;
 - decision 3's *"Corner on this side"* bullet;

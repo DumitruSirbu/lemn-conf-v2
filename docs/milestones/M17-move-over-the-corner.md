@@ -370,15 +370,217 @@ per code it saw, and fails if an arm saw none (`engineering-conventions.md`, *a 
 - **Gates:** `pnpm format:check` whole-tree last in each wave; `pnpm check` at close; `pnpm ci:local` before any push,
   on a clean tree (R8).
 
-## 11. W0 measurements (to fill)
+## 11. W0 measurements
 
-*Empty until W0 runs.* Record:
-- the digest's commit and hash;
-- where the base verdict files are kept;
-- the corner census table, by shape, corner, wall and depth: adjacency class, partner class, same or different width,
-  hood refusals;
-- the reach table;
-- any separation of 200 mm or more beside a corner (ADR 0195 d3's falsifier).
+Run 2026-12-08, evidence tier **[run]** (a command executed in this worktree; its exit code is quoted). The base is
+`1afde7a3`. HEAD during W0 was `48a046d4`, whose diff from `1afde7a3` is docs only: `git diff --stat 1afde7a3 HEAD --
+packages apps` printed nothing (exit 0). The harness changes (§11.3) were uncommitted when these ran. Scratch files are in
+`/private/tmp/claude-501/s/725396806589/scratchpad/m17-w0/`.
+
+### 11.1 The generation digest (W0 item 1)
+
+| | |
+| --- | --- |
+| Command | `M15_CENSUS_OUT=<scratch>/digest JOBS=6 run-all.sh digest` (ceiling unset, so 2600; depths 600 and 700), exit **0**, 3 min 39 s |
+| File | `packages/configurator-domain/scripts/m15-census/m17-w0-baselines/baseline-digest.json` |
+| Entries | 18 slice-depth pairs, no `ceilingMm` field |
+| SHA-256 of the file | `9793305b2c262f9999370897041231c11ea5c70e0f58bea6f732f948547117cf` |
+| Reproduced | `run-all.sh compare m17-w0-baselines/baseline-digest.json`, run on the tree with the §11.3 harness changes: `compared 18 slice-depth entries … 0 differ`, exit **0** |
+
+It differs from M15's committed `baseline-digest.json` (for example `L-left@600`: `b5a1571a…` there, `23b55b37…` here), as the
+plan expected: M15's predates ADR 0193. The file is left in the tree, not committed.
+
+### 11.2 The base verdict files (W0 item 2)
+
+`M15_CENSUS_OUT=<scratch>/verdicts JOBS=6 run-all.sh verdicts`, exit **0**, 8 min 56 s. Kept in
+`/private/tmp/claude-501/s/725396806589/scratchpad/m17-w0/verdicts/`: 18 files `verdicts-<slice>-<depth>.jsonl`, 1.1 GB,
+plus the census tables. Their SHA-256 list is `/private/tmp/claude-501/s/725396806589/scratchpad/m17-w0/verdicts.sha256` (its own SHA-256 is `4eaa15bbbd33a02af956a194d858916bac0c44016633496d343272629b328d76`). The scratchpad may be cleared; regenerate at any commit whose `packages/` equals `1afde7a3`'s with `M15_CENSUS_OUT=<dir> packages/configurator-domain/scripts/m15-census/run-all.sh verdicts`, and compare the hashes. No harness code file was edited while the run was going; new files were added to the folder but nothing imported them, and only the README, which no script reads, changed. So the files are the base's.
+
+**These growth-sweep files are not AC-J16's base.** Each line is one `setWidth` growth attempt (`src: "+50"` or `"extinde"`,
+fields `from`, `to`, `verdict`, `fundedKey`, `pairsAdded`, …; README, *Per-attempt verdicts*), while AC-J16 compares every
+placement-direction *move* verdict. They stay as the *Extinde* and growth base (`compare-verdicts.mjs`). The AC-J16 base is
+11.2b.
+
+### 11.2b The AC-J16 base: every move verdict (added after the W0 report)
+
+A new mode, `CENSUS_MODE=move-verdicts` (`move-verdicts-census.mjs`; README section *Every move, as a base for AC-J16*), hands
+**every placement of every composed room, both directions** to the real `moveColumn`, corner pieces and corner sides
+included. Each row is `[room, depth, placement id, direction, isCornerSide, code, design hash, frozen-map hash]`, the hashes
+the first 16 hex digits of a SHA-256 of the result's design and of its frozen map (empty on a refusal). `isCornerSide` is ADR
+0195 d3 judged from the design alone (`isCornerSide`, `corner-geometry.mjs`), so the base carries its own split of "corner
+side" and "not". `compare-move-verdicts.mjs <base> <after>` reads two runs in lockstep and **exits 1 if any non-corner side
+changed** (code, design hash or frozen-map hash); corner sides are counted by `<base code> -> <after code>`, which is what
+AC-J16 asks to report. `run-all.sh move-verdicts` is wired in.
+
+| | |
+| --- | --- |
+| Tree | code identical to `1afde7a3`: `git diff --stat 1afde7a3 HEAD -- packages apps` printed nothing (exit 0); HEAD `48a046d4` |
+| Command | `M15_CENSUS_OUT=<scratch>/move-verdicts JOBS=8 run-all.sh move-verdicts`, exit **0**, 9 min 10 s |
+| Grid | the whole M15 grid at both depths (nothing was cut): 185,476 composed rooms, **14,432,300 placement-directions**, L-right included, 1.2 GB over 18 files |
+| Where | `/private/tmp/claude-501/s/725396806589/scratchpad/m17-w0/move-verdicts/` (`move-verdicts-<slice>-<depth>.jsonl`, `<slice>-<depth>.move-verdicts.json`); SHA-256 list `…/m17-w0/move-verdicts.sha256` (its own SHA-256 `b8eb80f07bbc0132758d9a2ded3efad788f4a4fce16eb5227db8d06454b47107`); regenerable at any commit whose `packages/` equals `1afde7a3`'s |
+
+Totals at the base:
+
+| Side | Code | Placement-directions |
+| --- | --- | --- |
+| non-corner | `accepted` | 8,766,430 |
+| non-corner | `MOVE_CORNER_IS_STRUCTURAL` | 3,289,808 |
+| non-corner | `MOVE_NO_NEIGHBOUR` | 764,252 |
+| corner side | `MOVE_TOWARD_CORNER` | 1,611,810 |
+
+Every corner side is refused `MOVE_TOWARD_CORNER` today; no other refusal code occurs on this grid. Checks run on the tool:
+- a run compared with itself: exit **0**, "non-corner sides changed: 0";
+- a second run of `L-left` at 600 is byte-identical to the full run's file (`cmp`, exit 0), so the base is deterministic;
+- a copy of `L-left@600` with one non-corner design hash altered: exit **1**, naming the row;
+- a copy with one corner side altered (`MOVE_TOWARD_CORNER` to `accepted`): exit **0**, counted as `MOVE_TOWARD_CORNER -> accepted: 1`.
+
+Two limits. The grid's 100 mm steps hide the odd-width U's 1 mm separation (11.3), so its corner-side verdicts
+(`MOVE_NO_NEIGHBOUR`, `MOVE_COLUMNS_NOT_ALIGNED`) are not in this base; AC-J16 should add the rooms U 3651 / 2653 / 2777
+and U 2827 / 3540 / 3653, and a slice of arbitrary-millimetre U rooms, at both runs. And `isCornerSide` is a geometric test
+written before `corner-assembly.ts`; W1a's QA should check the two agree before AC-J16 relies on the split.
+
+### 11.3 The `corner` census mode (W0 item 3)
+
+`run-all.sh corner` (README section *Beside each corner*), exit **0**, 3 min 51 s, over M15's grid at both depths plus a
+`witness` slice. Files: `corner-census.mjs`, `corner-geometry.mjs`, `corner-hood.mjs`, `corner-accumulator.mjs`,
+`reach-table.mjs`, `aggregate-corner.mjs`, and (11.2b) `move-verdicts-census.mjs` and `compare-move-verdicts.mjs`, and edits to `run.census.mjs`, `run-all.sh`, `run.sh`, `spans.mjs` (a JSDoc type)
+and the README. `eslint` on the folder, `prettier --check` and the README's `tsc --checkJs` command: exit 0 each.
+
+**Definitions it applies** (restated from ADR 0195 d2 to d6 in `corner-geometry.mjs`; written before `corner-assembly.ts`
+exists): the assembly, the far edge, the first column past it, the partner (the other wall's first column), same width to
+0.5 mm, alignment on both walls. One deviation from d5: a gap's width is read from the published `Column.w` (`spans.mjs`, `emptySpanOf`), not from `emptyColumnExtent`. The smallest width difference seen between a gap partner and its column is in the 100 to 299 bucket, so the "0 of 3,247" below does not depend on it. The unit is a **side**: a room's corner seen from one wall. `L-right` printed every tally
+identical to `L-left` at both depths (the domain mirrors them, as `corner-of.ts` says), so it is not tabled.
+
+**Adjacency class.** A set of flags joined by `+`, so overlapping classes are counted once: `abuts`, `separated`, `via-gap`
+(an assembly gap abuts the column), `blocked` (a column outside the assembly overlaps it). The plan's "blocked" is read as
+decision 6's third column; the plan did not define it.
+
+| Shape, corner, wall (both depths alike) | Sides | First column: occupied / gap / none | Adjacency class of the occupied ones | Today's verdict | Partner of the occupied: occupied / gap / none | Same width / different (occupied partner); gap partner |
+| --- | --- | --- | --- | --- | --- | --- |
+| L, left, A | 2990 | 2864 / 42 / 84 | `abuts` 2864 | `MOVE_TOWARD_CORNER` 2864 | 2692 / 43 / 129 | 1803 / 889; gap 43 differ |
+| L, left, B | 2990 | 2818 / 43 / 129 | `abuts` 2818 | `MOVE_TOWARD_CORNER` 2818 | 2692 / 42 / 84 | 1803 / 889; gap 42 differ |
+| U, left, A | 86706 | 86706 / 0 / 0 | `abuts` 23231; `abuts+via-gap` 63475 | `MOVE_TOWARD_CORNER` 86706 | 83544 / 1581 / 1581 | 66575 / 16969; gap 1581 differ |
+| U, left, B | 86706 | 83544 / 1581 / 1581 | `abuts` 83544 | `MOVE_TOWARD_CORNER` 83544 | 83544 / 0 / 0 | 66575 / 16969 |
+| U, right, A | 86706 | 86706 / 0 / 0 | `abuts` 23231; `abuts+via-gap` 63475 | `MOVE_TOWARD_CORNER` 86706 | 83544 / 1581 / 1581 | 19337 / 64207; gap 1581 differ |
+| U, right, C | 86706 | 83544 / 1581 / 1581 | `abuts` 83544 | `MOVE_TOWARD_CORNER` 83544 | 83544 / 0 / 0 | 19337 / 64207 |
+
+Composed rooms: L 2990 of 3136, U 86706 of 88434, at each depth. In **every** generated room on this grid each occupied first column abuts the assembly (no `separated`, no `blocked`), and today's verdict on every one is `MOVE_TOWARD_CORNER`; so of the plan's classes only `abuts` and `via-gap` occur here, and the `via-gap` ones also abut. A gap past the corner is never the same width as the column beside it (0 of 3,247
+gap partners per depth). Every same-width pair is aligned on both walls. The predicted hood outcome of every same-width pair is `clear`
+(L: 16 + 11 hood-bearing pairs per wall; U left 8181 + 2367; U right 1290 + 1652): **0 predicted refusals**, and no generated
+hood is wider than its column. This is a **prediction** by `move-column.ts`'s own three hood predicates over the re-sited
+records (`corner-hood.mjs`), because no jump command exists; it is not a refusal rate. Generated rooms hold no hood wider than
+its hob, so AC-J12's 800 mm case is not reachable from this grid.
+
+**The grid hides the unrecorded space.** M15's grid steps walls by 100 mm, so the 1 mm that an odd-width U leaves beside its
+right corner never occurs in it. Two further runs, **not committed** (a throw-away driver in the scratch folder over the same
+`runCornerSlice`, same code):
+- U rooms of arbitrary whole millimetres, 20,000 drawn uniformly (A 2700 to 6000, B and C 1000 to 6000, seed 20261208),
+  19,604 composed, both depths alike: right-corner side A: `separated` (1 mm) 2621, `separated+via-gap` (1 mm) 7051,
+  `abuts+via-gap` 7303, `abuts` 2629. Today's verdict: `separated` gives `MOVE_NO_NEIGHBOUR`, `separated+via-gap` gives
+  `MOVE_COLUMNS_NOT_ALIGNED`, the `abuts` classes `MOVE_TOWARD_CORNER`. The separation is 1 mm in 9,672 of 19,604 rooms
+  (every room with an odd wall A), 0 in the rest.
+- The architect's offset, C = B + 113 (A 2700 to 6000 in steps of 100, B 1000 to 5800), 1,648 composed: see 11.4.
+
+**ADR 0195 d3's falsifier (a separation of 200 mm or more beside a corner): not observed.** The largest separation on the
+M15 grid is 0 mm, and in the uniform sample 1 mm. The sample is not exhaustive, so this is an absence in 19,604 rooms, not a
+proof.
+
+**The three AC-J1 witnesses reproduce on committed code** (the `witness` slice, both depths): L 3600 x 2400, both hands: A and
+B `abuts`, `MOVE_TOWARD_CORNER`, same width, aligned. U 3651 / 2653 / 2777: right A `separated` by 1 mm,
+`MOVE_NO_NEIGHBOUR`, partner on C a different width. U 2827 / 3540 / 3653: left A `abuts+via-gap`; right A
+`separated+via-gap` (1 mm), `MOVE_COLUMNS_NOT_ALIGNED`. Their ADR *[scratch]* status can move to *[run]*. AC-J2's witness too: the assembly's far edge on wall B is 1000 at depth 700 and 900 at 600 (11.5), so the partner starts at 1000, not 970. The approved
+minimum rooms do not compose: **L 900 x 1000 and U 2700 / 1000 / 1000 are refused `MINIMUM_NOT_MET` at 600 and 700** (as the
+ADR 0125 pointer says of L 900 x 1000).
+
+### 11.4 OQ-3 (a): how often the jump would be offered
+
+"Offered" here is: a same-width partner exists, aligned on both walls, no predicted hood refusal, from at least one wall of
+the corner. It leaves out the post-write checks and the translation guards (key boundary, column drift, an opening over a
+body, whole millimetres), so it is an upper bound. A room counts once per corner; depth 600 and 700 are identical.
+
+| Grid | Corner | Composed rooms | Offered |
+| --- | --- | --- | --- |
+| M15, L (3136 per depth) | left | 2990 | 1803 (60.30%) |
+| M15, U (88434 per depth) | left | 86706 | 66575 (76.78%) |
+| M15, U | **right** | 86706 | **19337 (22.30%)** |
+| U, C = B + 113, A and B in steps of 100 (uncommitted driver) | left | 1648 | 1242 (75.36%) |
+| same | **right** | 1648 | **266 (16.14%)** |
+| U, arbitrary whole millimetres, uniform draw (uncommitted driver) | left | 19604 | 14150 (72.18%) |
+| same | **right** | 19604 | **690 (3.52%)** |
+
+Every same-width pair was aligned and hood-clear, so "offered" equals "same width" in all three grids.
+
+**Figure of record for OQ-3 (a):** on the plan's own grid (§7: the M15 census grid), the jump would be offered at the U's right corner in **19,337 of 86,706 composed U rooms (22.30%)**, at each depth, against 66,575 (76.78%) at the left corner and 1,803 of 2,990 (60.30%) at the L. The other two rows are supplementary, uncommitted and *[inf]*. On the plan's grid the ADR's premise that the jump is "almost never offered" at the right corner is **not supported**; it is offered about one room in five.
+
+**Reading for the owner.**
+- The ADR's *[scratch]* "15 of 966" (1.6%) at the U's right corner **does not reproduce on the committed harness**: the architect's grid is not recorded,
+  and the nearest committed approximations give 16.14% and 22.30%. What does reproduce is the claim's direction: the right
+  corner is offered far less often than the left (22% against 77%, on M15's grid; 3.5% against 72% on arbitrary
+  millimetres).
+- The figure depends on the room's widths, not on the corner alone. On M15's 100 mm grid it is about one room in five. On
+  uniformly drawn whole-millimetre rooms it is about one in 28. Customers enter whole millimetres, so the second may be the nearer
+  model of use; that is **[inf]**, and a uniform draw is not a measure of what customers enter. Either way the right corner is the one offered least.
+- The ADR's other *[scratch]* counts (same width at L 2567 / 4002, U left 645 / 966, separation 483 / 966) are not
+  reproduced either, except the last in kind: the separation is 1 mm in 49% of the uniform sample (every odd wall A).
+  The 132-of-966 "straddling gap" was not re-measured: `via-gap` counts an assembly gap that abuts the column (73% of the
+  uniform sample's right-A sides), which is a different quantity.
+- OQ-3 (b) matters little to generated rooms: a gap past the corner was never the same width as the column beside it (0 of
+  3,247 per depth). The owner's ruling (yes, a same-width gap is a valid partner) costs nothing there and applies only to edited rooms.
+
+### 11.5 The reach table (W0 item 4)
+
+Reach is the distance from the wall to the frame's far face, read off the frame `derivePlacementRecords` derives. The
+catalogue column places every catalogue entry flush on wall A of a generated room at the cabinet depth, without the probe's
+seat depth; the generated-room column is the largest seen over all L-left and U rooms (seat depth as the probe measured it).
+The two agree for every body but one: the build id `wall-cabinet` is declared 291 / 361 deep, and 661 where a generated room stands it over the fridge (ADR 0183 d4's deep body, seat 661 as measured). The catalogue column alone would miss that, so the bound test (AC-J9) must read the seat depth a body is placed with, not only the declared one. It does not change the maximum.
+
+| Body | Depth 600 | Depth 700 |
+| --- | --- | --- |
+| Hood (`hood`, `hood-600`; front-hung) | 700 | 900 |
+| Freestanding fridge (`fridge-free`, `fridge-free-700`) | 680 | 680 |
+| Wall cabinet over the fridge (`wall-2door-700-over-fridge`; in generated rooms the build id `wall-cabinet` stands there) | 661 | 661 |
+| Base row (every `base-*`, dishwasher housing included) | 580 | 680 |
+| Tall units (oven tower, pantry, fridge housing) | 560 | 660 |
+| Open shelf | 330 | 400 |
+| Other wall cabinets, 291 at 600 and 361 at 700 (`wall-2door-*`, `wall-1door-*`, `wall-lift`, tops) | 291 | 361 |
+| *Structural, listed apart:* `base-corner-return-320` | 570 | 670 |
+| *Structural:* `base-corner-x-900` | 550 | 650 |
+| *Structural:* `wall-corner-return-570`, `wall-corner-x-900` and their tops | 291 | 361 |
+
+The maximum over the non-structural catalogue is the hood, **700 / 900**; without it, the fridge at 680 and, at 700, the base
+row at 680. These match ADR 0195 d9's *[scratch]* table (700 / 900, 680 / 680, 580 / 680).
+
+**The narrowest assembly far edge**, as a distance from the corner, over composed rooms inside the approved minima (L 900 x
+1000, U 2700 / 1000 / 1000; the first room in grid order that attains each is named):
+
+| Wall | Depth 600 | Depth 700 | Room |
+| --- | --- | --- | --- |
+| A (left corner, and the U's right corner) | 900 | 900 | `L 900/2200`; `U 2700/1600/1600` |
+| B (the corner's other wall) | 900 | 1000 | `L 900/2200`; `U 2700/1600/1600` |
+| C (U) | 900 | 1000 | `U 2700/1600/1600` |
+
+Each is also the widest on the grid, so the far edge is constant on it. The minimum rooms themselves do not compose (11.3),
+so the narrowest composed rooms inside the approved bounds stand in. Outside them, composed rooms reach 870 on A (L 870 x 2200) and on B (L 2100 x 870), the engine floor.
+
+**ADR 0195 d9's disjunction at the approved minima**, with the hood as the widest reach:
+
+| Branch | Depth 600 | Depth 700 |
+| --- | --- | --- |
+| A's maximum reach (hood) <= B or C's far edge | 700 <= 900, margin 200 | 900 <= 1000, margin 100 |
+| B or C's maximum reach (hood) <= A's far edge | 700 <= 900, margin 200 | 900 <= 900, **margin 0, touching** |
+
+Both branches hold at both depths. At depth 700 the second holds only by touching, so the bound test's name must say so
+(AC-J9). The engine floor is outside AC-J9's assertion. Whether one room holds both far edges at 870 was not measured (the far edges are tallied per wall, not per room pair).
+
+### 11.6 What W0 could not measure as written
+
+- **Item 2 as AC-J16's base**: the `verdicts` files are the growth sweep's, not the move verdicts' (11.2). The move base was built afterwards (11.2b).
+- **Item 3(e), the hood refusal rate**: there is no jump command before W1b, so only a prediction exists (11.3). It is 0 on
+  every generated pair because generated hoods are as wide as their hobs; it says nothing about an 800 mm hood over a
+  600 mm hob. W1b measures the real rate.
+- **Item 3(a)'s architect classes**: "blocked" was undefined and is read as decision 6's third column (0 occurrences on the
+  grid). The plan's "via an assembly gap" is read as an assembly gap abutting the column.
+- **The ADR's *[scratch]* grid**: not recorded, so its counts cannot be reproduced exactly (11.4).
 
 ## 12. Owner questions
 
@@ -411,7 +613,8 @@ of the before and after (`WORKFLOW.md`, *Owner questions about look or layout ca
 
 **OQ-3 — Asked only after W0, with its figure.**
 - **(a) Same width only, as ruled, given the U's right corner?** In generated U rooms the jump is offered there in
-  about 15 of 966 rooms *[scratch]*, because wall A's last column absorbs the leftover. **Default: keep** (ruling 1).
+  about 15 of 966 rooms *[scratch]*, because wall A's last column absorbs the leftover. **Default: keep** (ruling 1). **Owner, 2026-12-08, asked with W0's figure (§11: L 60.3 %, U left 76.8 %, U right
+  22.3 % of composed rooms; the *[scratch]* "15 of 966" did not reproduce): keep same width only.**
 - **(b) Is an empty space of the same width past the corner a valid partner?** ADR 0195 d4 says yes, an architect
   decision for parity with ADR 0191 d1. **Default: yes.** **Owner, 2026-12-08: yes** (accepted with ADR 0195).
 
