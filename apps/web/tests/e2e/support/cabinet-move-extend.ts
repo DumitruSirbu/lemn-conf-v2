@@ -19,6 +19,7 @@ import {
   toMetres,
   type Design,
   type DesignWall,
+  type MoveVerdict,
 } from "@lemnaria/configurator-domain";
 import { expect, type Locator, type Page } from "@playwright/test";
 
@@ -33,6 +34,7 @@ import {
   waitForSettleAfter,
   type SceneBodyBounds,
 } from "./mirror-flow";
+import { verdictOf } from "./cabinet-move-across-corner";
 import { waitForFirstSave } from "./panel";
 import { openSeededDesign, type SeededDesign } from "./seeded-design";
 import {
@@ -121,6 +123,24 @@ export function idsOnWall(design: Design, wall: DesignWall): string[] {
   return derivePlacementRecords(design, catalog)
     .filter((record) => record.wall === wall)
     .map((record) => record.id);
+}
+
+/** `idsOnWall` without the placements whose move toward a corner would jump onto the other wall. A test that measures a
+ *  move along its own wall must not select one: the first press would take the body to the other wall, where the tap
+ *  for the second press looks for it on this one. */
+export function idsWithOrdinaryMovesOnWall(
+  design: Design,
+  wall: DesignWall,
+): string[] {
+  return idsOnWall(design, wall).filter(
+    (id) =>
+      !isJump(verdictOf(design, id, "lower")) &&
+      !isJump(verdictOf(design, id, "higher")),
+  );
+}
+
+function isJump(verdict: MoveVerdict): boolean {
+  return verdict.status === "available" && verdict.acrossCorner;
 }
 
 export async function openEditor(

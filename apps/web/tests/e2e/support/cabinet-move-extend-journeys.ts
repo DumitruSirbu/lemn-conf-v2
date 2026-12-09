@@ -12,6 +12,7 @@ import {
 import { ro } from "../../support/romanian-content.e2e";
 import {
   idsOnWall,
+  idsWithOrdinaryMovesOnWall,
   COPY,
   pressEvenIfRefused,
   isRefused,
@@ -54,9 +55,10 @@ function note(testInfo: TestInfo, type: string, description: string): void {
 }
 
 /**
- * Each of the two moves, on the first body of `wall` that has both, shifts that body's projected centre the way its
- * label says: *Mută la stânga* decreases x and *Mută la dreapta* increases it, measured through the scene's own
- * matrices (never through `crossesOnScreen`, which a test of the mapping cannot check against itself).
+ * Each of the two moves, on the first body of `wall` that has both and neither a jump over a corner, shifts that
+ * body's projected centre the way its label says: *Mută la stânga* decreases x and *Mută la dreapta* increases it,
+ * measured through the scene's own matrices (never through `crossesOnScreen`, which a test of the mapping cannot check
+ * against itself).
  */
 export async function expectMovesToFollowTheScreen(
   page: Page,
@@ -70,7 +72,7 @@ export async function expectMovesToFollowTheScreen(
 ): Promise<void> {
   const { design, wall, title } = scenario;
   await openEditor(page, design);
-  const candidates = idsOnWall(scenario.kitchen, wall);
+  const candidates = idsWithOrdinaryMovesOnWall(scenario.kitchen, wall);
   expect(
     candidates.length,
     `${title}: wall ${wall} has bodies to try`,
