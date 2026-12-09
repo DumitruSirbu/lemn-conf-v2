@@ -87,6 +87,10 @@ const APPLIED_OUTLINE_MS = 1_200;
 const APPLIED_OUTLINE_GONE_MS = 2_000;
 /** The tolerance the criterion states: a handle's centre against the projected anchor. */
 const ANCHOR_TOLERANCE_PX = 4;
+/** A handle's half-size and the gap it keeps above the room card when the card would cover its edge: the owner's ruling
+ *  of 2026-12-09, stated here and not imported. */
+const HANDLE_HALF_PX = 22;
+const ROOM_CARD_GAP_PX = 8;
 /** The smallest a finger or a pointer can be asked to aim at (DEVELOPMENT-SPEC §10.1). */
 const TARGET_PX = 44;
 /** An anchor this far outside the canvas has no handle; closer to its edge the handle may or may not be drawn. */
@@ -141,6 +145,25 @@ async function withSeeded(
   } finally {
     await deleteMintedDesigns([design.id]);
   }
+}
+
+/**
+ * Where a handle's centre stands for an edge that projects to `anchor`: on it, unless its 44 px box (with the gap) would
+ * meet the room card, which is drawn over the scene. It then sits at the same x, just above the card's top edge.
+ */
+async function expectedHandleCentre(
+  page: Page,
+  anchor: PagePoint,
+): Promise<PagePoint> {
+  const card = await page.getByTestId("room-card").boundingBox();
+  if (!card) return anchor;
+  const reach = HANDLE_HALF_PX + ROOM_CARD_GAP_PX;
+  const isCovered =
+    anchor.x > card.x - reach &&
+    anchor.x < card.x + card.width + reach &&
+    anchor.y > card.y - reach &&
+    anchor.y < card.y + card.height + reach;
+  return isCovered ? { x: anchor.x, y: card.y - reach } : anchor;
 }
 
 function distance(first: PagePoint, second: PagePoint): number {
@@ -254,15 +277,20 @@ test.describe("the handles stand on the selected frame's edges", () => {
           `${label}: ${found.id}'s ${side} edge is on the canvas, so its handle is drawn`,
         ).toBeVisible();
         const centre = await settledCentreOf(handle);
-        const miss = distance(centre, anchor);
+        const expectedCentre = await expectedHandleCentre(page, anchor);
+        const miss = distance(centre, expectedCentre);
         note(
-          `${scenario.design.id} wall ${wall} ${found.id} ${label} ${side}: handle ${miss.toFixed(1)} px from the projected edge`,
+          `${scenario.design.id} wall ${wall} ${found.id} ${label} ${side}: handle ${miss.toFixed(1)} px from ${expectedCentre === anchor ? "the projected edge" : "the place above the room card"}`,
         );
         expect(
           miss,
-          `${label} ${side}: distance to the projected edge`,
+          `${label} ${side}: distance to the projected edge, or to the place above the room card where the card covers it`,
         ).toBeLessThanOrEqual(ANCHOR_TOLERANCE_PX);
         const box = await pageBoxOf(handle);
+        if (expectedCentre !== anchor)
+          note(
+            `${label} ${side}: lifted handle box ${JSON.stringify(box)}, room card box ${JSON.stringify(await pageBoxOf(page.getByTestId("room-card")))}`,
+          );
         expect(box.width, `${label} ${side}: width`).toBeGreaterThanOrEqual(
           TARGET_PX,
         );

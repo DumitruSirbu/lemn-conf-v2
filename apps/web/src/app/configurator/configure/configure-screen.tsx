@@ -30,6 +30,7 @@ import { reviewHref } from "@/review/design-hrefs";
 import { roomHrefFromDesignRoom } from "@/room/room-url-state";
 import { useIsUpdatingPreset } from "@/preset/preset-authoring-store";
 import { OverflowWarning } from "@/scene/overflow-warning";
+import { registerHandleClearanceRegion } from "@/scene/handle-clearance-region";
 import { SelectionHandles } from "@/scene/selection-handles";
 import { SelectionWidthLabel } from "@/scene/selection-width-label";
 import { GlobalSettings } from "@/settings/global-settings";
@@ -287,7 +288,11 @@ export function ConfigureScreen({
           {/* Frame C3: the room card, bottom-left over the scene, on the desktop shell only (the stylesheet hides it below
               900 px, where *Înapoi* opens the same card in a sheet). Owner chrome only, as the back links are. */}
           {showQuoteChrome && (
-            <div className={roomCardStyles.overScene} data-over-scene="true">
+            <div
+              ref={registerHandleClearanceRegion}
+              className={roomCardStyles.overScene}
+              data-over-scene="true"
+            >
               <RoomCard
                 room={room}
                 testId="room-card"

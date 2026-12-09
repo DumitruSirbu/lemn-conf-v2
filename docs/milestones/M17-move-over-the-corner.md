@@ -691,6 +691,13 @@ of the before and after (`WORKFLOW.md`, *Owner questions about look or layout ca
 This puts the rule back to the owner in the form it is about to be built (`documentation.md`, *A rule the owner
 described…*).
 
+**OQ-4 — A canvas handle under the room card (found by the close `ci:local`, 2026-12-09).** At the *Perete B* preset of
+a right-hand L, the selected wall-A body's corner-side handle stood wholly under the *Camera ta* card (handle 44 × 44
+at x 45, y 731; card x 24, y 720, 300 × 156, measured), so a click hit the card. The handle stood there before M17
+too, but disabled; the jump made it live. Options shown to the owner as a drawing: lift the handle clear, draw it over
+the card, hide it there, or leave it. **Owner, 2026-12-09: keep it clear — a handle that would fall under the room
+card is lifted to just above it, same side, same label and direction; the card is unchanged.**
+
 ## 13. Close-out owed (W3)
 
 - [x] DEVELOPMENT-SPEC §11 rows 50 to 57 (AC-J1, J3, J4, J8, J9, J12, J14, JU3). Written 2026-12-09 from the plan's
