@@ -21,15 +21,20 @@ import {
   CRAFTED_U_ROOM,
   moveInCrafted,
   ODD_U_ROOM,
+  SLIVER_OVER_THE_BASE_RETURN_AT_700,
   structuralPlacementIds,
   STRADDLING_U_ROOM,
+  withPlacementsAdded,
   type CabinetDepthMm,
+  type StoredGap,
 } from "../support/corner-jump-worlds.js";
 import {
   clearing,
   hoodPlacement,
   memberIdsOf,
+  spanOfPlacement,
 } from "../support/move-fixtures.js";
+import { expectAnOrdinarySwap } from "../support/ordinary-swap.js";
 import {
   generatedWorld,
   loadedWorld,
@@ -44,6 +49,7 @@ import { offGridPartnerWorlds } from "../support/corner-jump-sweep.js";
 import type { FixtureColumn } from "../support/move-fixtures.js";
 import type { DesignWall } from "../../src/design.js";
 import type { MoveSide } from "../../src/commands/rejection.js";
+import { withFrozenMap } from "../../src/void-engine.js";
 
 const DEPTHS: readonly CabinetDepthMm[] = [600, 700];
 const SIDES: readonly MoveSide[] = ["lower", "higher"];
@@ -86,6 +92,27 @@ function expectClearPair(result: ReturnType<typeof askedOf>["result"]): void {
   expect(result.ok, JSON.stringify(result)).toBe(true);
 }
 
+/** Where the pressed column stands after the command accepts the move: its wall and its lower edge along it. */
+function landingOf(world: MoveWorld, id: string, towards: MoveSide) {
+  const result = moveInCrafted(world, id, towards);
+  if (!result.ok) {
+    throw new Error(`${id} ${towards} was refused: ${result.reason.code}`);
+  }
+  const wall = result.design.placements.find(
+    (placement) => placement.id === id,
+  )?.wall;
+  return { wall, leftMm: spanOfPlacement(result.design, id).leftMm };
+}
+
+/** The world with one more member-less column stored in the document, as clearing the column standing there leaves. */
+function withStoredGap(world: MoveWorld, gap: StoredGap): MoveWorld {
+  const design = withFrozenMap(world.design, {
+    emptyColumns: [...(world.design.emptyColumns ?? []), gap],
+    columnExtents: world.design.columnExtents ?? [],
+  });
+  return loadedWorld(design, world.catalog);
+}
+
 describe("the command writes the jump", () => {
   // Fails if: a corner side that passes every refusal is refused again, `MOVE_TOWARD_CORNER`.
   it("accepts the owner's case, so the expectations below are held to a command that jumps", () => {
@@ -119,9 +146,13 @@ describe("the owner's case: the sink beside the corner and the dishwasher column
   }
 
   // Fails if: the far edge of wall B's assembly is read from its wall-row piece (970 at depth 700) instead of the
-  // base return (1000), or the partner is taken from a coordinate carried across the corner.
+  // base return (1000), or the partner is taken from a coordinate carried across the corner. The column over the base
+  // return stands at 980..1000, past the wall row's 970: it is the partner if the far edge is read from the wall row.
   it("starts the partner at 1000 at depth 700, not at the 970 where the wall-row corner piece ends", () => {
     const world = generatedWorld(CRAFTED_L_ROOM, 700);
+    const overTheBaseReturn = withPlacementsAdded(world, [
+      SLIVER_OVER_THE_BASE_RETURN_AT_700,
+    ]);
     const { judgement } = askedOf(world, "n1", "lower");
 
     expect(judgement.kind).toBe("clear");
@@ -129,14 +160,27 @@ describe("the owner's case: the sink beside the corner and the dishwasher column
     expect(judgement.pair.partner.leftMm).toBe(1000);
     expect(judgement.pair.selected.leftMm).toBe(900);
     expect(judgement.pair.deltaMm).toBe(100);
+
+    expect(landingOf(world, "n1", "lower")).toEqual({
+      wall: "B",
+      leftMm: 1000,
+    });
+    expect(askedOf(overTheBaseReturn, "n1", "lower").judgement).toMatchObject({
+      kind: "clear",
+      pair: { partner: { leftMm: 1000 } },
+    });
+    expect(landingOf(overTheBaseReturn, "n1", "lower")).toEqual({
+      wall: "B",
+      leftMm: 1000,
+    });
   });
 
   it("does not judge the side away from the corner as a corner side", () => {
     const world = generatedWorld(CRAFTED_L_ROOM, 600);
-    const { result, judgement } = askedOf(world, "n6", "higher");
+    const { judgement } = askedOf(world, "n6", "higher");
 
     expect(judgement.kind).toBe("not-a-corner-side");
-    expect(result.ok, "the fridge column swaps").toBe(true);
+    expectAnOrdinarySwap(world, "n6", "higher");
   });
 });
 
@@ -338,6 +382,29 @@ describe("a partner that is not the column first past the corner", () => {
 });
 
 describe("a column beside a corner whose wall has nothing past the corner", () => {
+  // Fails if: the column holding the U's other corner is taken as the partner when nothing else stands between the
+  // two corners. At the selection's width the jump would be accepted and carry a corner piece; at another width the
+  // refusal would be a width sentence about a column that never moves.
+  it.each([
+    { wall: "B", widthMm: 600 },
+    { wall: "B", widthMm: 900 },
+    { wall: "C", widthMm: 600 },
+    { wall: "C", widthMm: 900 },
+  ] as const)(
+    "does not take the other corner's piece on wall A as the partner: a $widthMm column on wall $wall",
+    ({ wall, widthMm }) => {
+      const world = craftedWorld({
+        room: CRAFTED_U_ROOM,
+        columns: [columnFrom("S", wall, 900, widthMm)],
+      });
+
+      const { result, judgement } = askedOf(world, "S-base", "lower");
+
+      expect(judgement.kind).toBe("no-partner");
+      expectRefusedWith(world, result, { code: "MOVE_TOWARD_CORNER" });
+    },
+  );
+
   it("refuses `MOVE_TOWARD_CORNER` when the other wall's run ends at the assembly", () => {
     const world = craftedWorld({
       room: CRAFTED_L_ROOM,
@@ -621,7 +688,11 @@ describe("the upper-row columns over a corner leg", () => {
   const overTheLeftLeg = (gap: { alongMm: number; wall: string }) =>
     gap.wall === "A" && gap.alongMm < 1000;
 
-  // Fails if: a member-less upper-row column over the leg is counted as a third column, or not as the assembly.
+  // Fails if: a member-less upper-row column over the leg is counted as a third column, or not as the assembly. The
+  // second world is where the two differ: the gap at 500..1100 reaches past the leg's edge (900), and a wall cabinet
+  // stands over it at 900..1000. As the assembly the gap puts the cabinet over the corner, so ranking skips it and the
+  // base beside the gap is a corner side. As a third column it would leave the cabinet the nearest column, an
+  // ordinary swap refused as not aligned.
   it("belong to the corner: a base beside them is a corner side and is not refused as not aligned", () => {
     const world = craftedWorld({
       room: STRADDLING_U_ROOM,
@@ -632,24 +703,67 @@ describe("the upper-row columns over a corner leg", () => {
 
     expect(judgement.kind).toBe("clear");
     expectClearPair(result);
+
+    const beyondTheLeg = withStoredGap(
+      craftedWorld({
+        room: CRAFTED_L_ROOM,
+        columns: [
+          columnFrom("S", "A", 1100, 600),
+          columnFrom("X", "A", 900, 100, { base: undefined }),
+          columnFrom("P", "B", 900, 600),
+        ],
+      }),
+      {
+        wall: "A",
+        alongMm: 800,
+        widthMm: 600,
+        y0Mm: 1500,
+        topMm: 2200,
+        depthMm: 330,
+        depthFromBuildId: "open-shelf-600",
+      },
+    );
+    expect(askedOf(beyondTheLeg, "S-base", "lower").judgement.kind).toBe(
+      "clear",
+    );
+    expect(landingOf(beyondTheLeg, "S-base", "lower")).toEqual({
+      wall: "B",
+      leftMm: 900,
+    });
   });
 
-  // Fails if: a column that stands over the leg because it straddles the corner's edge is not assembly.
+  // Fails if: a column that stands over the leg because it straddles the corner's edge is not assembly. The gap stands
+  // at 1926..2726, 1 mm before the leg (1927). A base touching it is a corner side judged on its partner's width. One
+  // that overlaps it by 1 mm without touching the leg stands over the corner: refused as not aligned before the width
+  // is asked, which a gap counted as a third column would leave the width to answer first.
   it("belong to the right corner too, through a gap that straddles the X-leg's edge", () => {
-    const world = craftedWorld({
-      room: STRADDLING_U_ROOM,
-      columns: [
-        columnFrom("S", "A", 1326, 600),
-        columnFrom("P", "C", 900, 650),
-      ],
-      keepGaps: (gap) => gap.wall === "A" && gap.alongMm > 2000,
-    });
+    const worldWithTheSelectedAt = (leftMm: number) =>
+      craftedWorld({
+        room: STRADDLING_U_ROOM,
+        columns: [
+          columnFrom("S", "A", leftMm, 600),
+          columnFrom("P", "C", 900, 650),
+        ],
+        keepGaps: (gap) => gap.wall === "A" && gap.alongMm > 2000,
+      });
+    const world = worldWithTheSelectedAt(1326);
     const { result, judgement } = askedOf(world, "S-base", "higher");
 
     expect(judgement.kind).toBe("width-differs");
     expectRefusedWith(world, result, {
       code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
       params: { widthMm: 600, partnerWidthMm: 650 },
+    });
+
+    const overTheGap = worldWithTheSelectedAt(1327);
+    const overTheGapAsked = askedOf(overTheGap, "S-base", "higher");
+
+    expect(overTheGapAsked.judgement).toMatchObject({
+      kind: "over-the-corner",
+      corner: "right",
+    });
+    expectRefusedWith(overTheGap, overTheGapAsked.result, {
+      code: "MOVE_COLUMNS_NOT_ALIGNED",
     });
   });
 
@@ -733,8 +847,9 @@ describe("a column standing over the corner leg never jumps", () => {
   const gapAtTheCorner = columnFrom("G", "A", 0, 600, wallOnly);
   const partner = columnFrom("P", "B", 900, 300, wallOnly);
 
-  // Fails if: step 2a is deleted. The partner is wall-only, so once moved to 600..900 it stands where the selection
-  // stood and no check after the write refuses it: the jump would be accepted.
+  // Fails if: step 2a and the selected wall's third-column check are both deleted. The partner is wall-only, so once
+  // moved to 600..900 it stands where the selection stood and no check after the write refuses it: the jump would be
+  // accepted. With step 2a alone deleted the third-column check still refuses, because the leg overlaps the selection.
   it("is refused as not aligned: a wall-only 300 at 600..900 over the leg, the wall-row gap at 0..600 and an equal partner", () => {
     const world = withAGapOverTheLeg({
       selected: columnFrom("S", "A", 600, 300, wallOnly),
@@ -791,7 +906,9 @@ describe("a column standing over the corner leg never jumps", () => {
   });
 
   // A gap that overlaps the selected base column and the leg: the selection is over the corner through the gap, which
-  // is assembly because it overlaps the leg. Fails if: the member-less column is not counted against the selection.
+  // is assembly because it overlaps the leg. Fails if: step 2a, the third-column checks and the check after the write
+  // against an opening left over a body are all deleted. Any one of them still refuses it, and the partner's width
+  // equals the selection's, so whether the gap is assembly or a third column does not change the answer here.
   it("is refused as not aligned when a member-less column overlaps both the selected base and the leg", () => {
     const world = withAGapOverTheLeg({
       selected: columnFrom("S", "A", 900, 600, { wall: undefined }),

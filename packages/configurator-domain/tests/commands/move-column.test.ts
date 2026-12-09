@@ -528,6 +528,34 @@ describe("AC-M5: a corner never moves, and a corner side is judged as a jump ove
     if (!result.ok)
       throw new Error(`${first} was refused: ${result.reason.code}`);
     expect(placementOf(result.design, first).wall).toBe("B");
+
+    // A member-less column at 400..1000 reaches past the leg's edge (900), so the partner of the first column on wall
+    // B is found past the whole assembly: the column at 1500, not the one at 900 that the gap stands over. A gap
+    // counted as a third column would leave the 900 column the partner and refuse the pair as not aligned.
+    const reachingPastTheLeg = new Map(world.recordedColumns);
+    reachingPastTheLeg.set("A|0.70", {
+      ...columnOf(world, "A|0.45"),
+      key: "A|0.70",
+      x: 0.7,
+      w: 0.6,
+      regions: [[1.5, 2.6]],
+    });
+    const firstOnWallB = firstColumnAfterCorner(world, "B");
+    const fromWallB = moveColumn({
+      design: world.design,
+      catalog: world.catalog,
+      columns: reachingPastTheLeg,
+      target: { kind: "placement", id: firstOnWallB },
+      towards: "lower",
+      occurredAt: MOVE_OCCURRED_AT,
+    });
+
+    if (!fromWallB.ok)
+      throw new Error(`${firstOnWallB} was refused: ${fromWallB.reason.code}`);
+    expect(placementOf(fromWallB.design, firstOnWallB)).toMatchObject({
+      wall: "A",
+      alongMm: 1800,
+    });
   });
 });
 

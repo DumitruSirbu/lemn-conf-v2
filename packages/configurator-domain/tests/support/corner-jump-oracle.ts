@@ -346,7 +346,9 @@ interface BesideACorner {
 }
 
 /** Decision 4: the nearest column past the far edge of the corner's assembly on the other wall, no column
- *  between. A column that starts inside the assembly is not past it. Ties go to the widest. */
+ *  between. A column that starts inside the assembly is not past it. Ties go to the widest. A column holding a
+ *  structural member of either corner is no partner (a corner piece never moves, DEVELOPMENT-SPEC section 11 row 16):
+ *  where it is the nearest, there is none, and the column behind it is not looked at. */
 function partnerPastTheCorner(
   otherColumns: readonly OracleColumn[],
   corner: OracleCorner,
@@ -366,9 +368,10 @@ function partnerPastTheCorner(
   );
   if (past.length === 0) return undefined;
   const nearestMm = Math.min(...past.map(distanceOf));
-  return past
+  const nearest = past
     .filter((column) => distanceOf(column) - nearestMm < TOLERANCE_MM)
     .sort((left, right) => widthOf(right) - widthOf(left))[0];
+  return nearest?.corner === undefined ? nearest : undefined;
 }
 
 function pairOf(

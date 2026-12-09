@@ -6,8 +6,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { EXTRACTOR_HOOD_KIND } from "../../src/catalog.js";
 import { moveColumn } from "../../src/commands/move-column.js";
 import type { MoveSide } from "../../src/commands/rejection.js";
+import type { Design, DesignWall } from "../../src/design.js";
 import {
   positionActionsFor,
   type MoveVerdict,
@@ -18,9 +20,11 @@ import {
   columnsOn,
   isACornerSide,
   judgeMoveTowardCorner,
+  otherWallOf,
   refusalCodeOf,
   sideTowardCorner,
   type JumpJudgement,
+  type OracleCorner,
 } from "../support/corner-jump-oracle.js";
 import {
   fixedSweepWorlds,
@@ -28,9 +32,17 @@ import {
   SIDES,
   tryGenerated,
 } from "../support/corner-jump-sweep.js";
+import {
+  columnFrom,
+  craftedWorld,
+  CRAFTED_L_ROOM,
+  SLIVER_OVER_THE_BASE_RETURN_AT_700,
+  withPlacementsAdded,
+} from "../support/corner-jump-worlds.js";
+import { spanOfPlacement } from "../support/move-fixtures.js";
 import { Tally, moveOf } from "../support/move-properties.js";
 import { SAMPLE_KITCHENS } from "../support/move-sequences.js";
-import { type MoveWorld } from "../support/move-world.js";
+import { generatedWorld, type MoveWorld } from "../support/move-world.js";
 import {
   uRoomsAtDepth,
   lRoomsAtDepth,
@@ -276,6 +288,129 @@ function expectEveryVerdictSaysWhetherItFacesACorner(
   }
 }
 
+/** The corner a judgement went as far as asking a partner for, and the wall past it. */
+function partnerSearchOf(
+  record: PlacementRecord,
+  judgement: JumpJudgement,
+): { readonly corner: OracleCorner; readonly wall: DesignWall } | undefined {
+  const corner =
+    judgement.kind === "no-partner"
+      ? judgement.corner
+      : "pair" in judgement
+        ? judgement.pair.corner
+        : undefined;
+  return corner && { corner, wall: otherWallOf(record.wall, corner) };
+}
+
+/** Whether a column stands on `wall` over the corner's assembly without being part of it: it starts inside it. */
+function hasAColumnOverTheCorner(
+  world: MoveWorld,
+  search: { readonly corner: OracleCorner; readonly wall: DesignWall },
+): boolean {
+  const columns = columnsOn(world, search.wall);
+  const assembly = assemblyOn(columns, search.corner);
+  return columns.some(
+    (column) =>
+      !assembly.includes(column) &&
+      assembly.some(
+        (member) =>
+          Math.min(column.rightMm, member.rightMm) -
+            Math.max(column.leftMm, member.leftMm) >
+          1e-6,
+      ),
+  );
+}
+
+/** Where the selected column's lowest non-hood body stands after the command accepted the move. */
+function landingLeftMmOf(
+  world: MoveWorld,
+  selectedIds: readonly string[],
+  design: Design,
+): number {
+  const bodies = world.records.filter(
+    (record) =>
+      selectedIds.includes(record.id) && record.kind !== EXTRACTOR_HOOD_KIND,
+  );
+  return Math.min(
+    ...bodies.map(({ id }) => spanOfPlacement(design, id).leftMm),
+  );
+}
+
+/** Where a column stands over the corner on the partner's wall, the command's own answer must be the one the
+ *  document gives with that column skipped: the partner it names (in its width sentence, or in where it lands the
+ *  selected column) is the column past the whole assembly, never one that starts inside it. */
+function expectTheCommandSkipsTheColumnsOverTheCorner(
+  world: MoveWorld,
+  pressed: {
+    readonly record: PlacementRecord;
+    readonly towards: MoveSide;
+    readonly name: string;
+  },
+  tally: Tally,
+): void {
+  const { record, towards } = pressed;
+  const judgement = judgeMoveTowardCorner(world, record, towards);
+  const search = partnerSearchOf(record, judgement);
+  if (!search || !hasAColumnOverTheCorner(world, search)) return;
+  const name = `${pressed.name}: ${judgement.kind}`;
+  const result = moveOf(world, record.id, towards);
+
+  if (judgement.kind === "clear") {
+    const { selected, partner } = judgement.pair;
+    if (result.ok) {
+      expect(
+        landingLeftMmOf(world, selected.ids, result.design),
+        `${name}: where the selected column lands`,
+      ).toBe(partner.leftMm);
+    } else {
+      expect(
+        ["MOVE_ACROSS_CORNER_WIDTH_DIFFERS", "MOVE_TOWARD_CORNER"],
+        name,
+      ).not.toContain(result.reason.code);
+    }
+  } else {
+    expect(result.ok, name).toBe(false);
+    if (!result.ok) {
+      expect(result.reason.code, name).toBe(refusalCodeOf(judgement));
+      expectParamsOf(judgement, result.reason, name);
+    }
+  }
+  tally.hit(judgement.kind);
+}
+
+/** Where a column starts inside the base return that wall B's assembly ends in, rooms the sweep may not hold. */
+function worldsWithAColumnOverTheCornerBesideThePartner(): readonly {
+  readonly label: string;
+  readonly world: MoveWorld;
+}[] {
+  const generated = generatedWorld(CRAFTED_L_ROOM, 700);
+  const startsInsideTheBaseReturn = (partnerWidthMm: number) =>
+    craftedWorld({
+      room: CRAFTED_L_ROOM,
+      depthMm: 700,
+      columns: [
+        columnFrom("S", "A", 900, 600),
+        columnFrom("P", "B", 985, partnerWidthMm),
+      ],
+    });
+  return [
+    {
+      label: "L at 700 with a column over the base return",
+      world: withPlacementsAdded(generated, [
+        SLIVER_OVER_THE_BASE_RETURN_AT_700,
+      ]),
+    },
+    {
+      label: "L at 700, a 650 column from 985",
+      world: startsInsideTheBaseReturn(650),
+    },
+    {
+      label: "L at 700, a 600 column from 985",
+      world: startsInsideTheBaseReturn(600),
+    },
+  ];
+}
+
 describe("the oracle reads the corner as the records do", () => {
   it("puts every structural record in a column of the corner the record names", () => {
     let structural = 0;
@@ -445,9 +580,40 @@ describe("over every placement and both sides of generated, edited and crafted r
   });
 
   // Fails if: the partner search takes a column that starts inside the assembly, or the far edge is read off one
-  // member of the assembly instead of the whole of it, so an assembly member overlaps the partner's span.
+  // member of the assembly instead of the whole of it, so an assembly member overlaps the partner's span. The
+  // command is asked on every side whose partner wall holds a column over the corner, and its own answer is held
+  // to the partner past the whole assembly; the population is counted here, so the test needs no other to run first.
   it("never finds a partner span that a member of the corner's assembly overlaps", () => {
-    expect(tally.count("assembly-on-the-partner"), tally.report()).toBe(0);
+    const asked = new Tally();
+    const worlds = [
+      ...fixedSweepWorlds(),
+      ...Object.values(offGridPartnerWorlds()),
+      ...worldsWithAColumnOverTheCornerBesideThePartner(),
+    ];
+    for (const { label, world } of worlds) {
+      for (const record of world.records) {
+        for (const towards of SIDES) {
+          expectTheCommandSkipsTheColumnsOverTheCorner(
+            world,
+            { record, towards, name: `${label}: ${record.id} ${towards}` },
+            asked,
+          );
+        }
+      }
+    }
+
+    const floors: Readonly<Record<string, number>> = {
+      clear: 5,
+      "width-differs": 6,
+      "no-partner": 3,
+      "not-aligned": 1,
+    };
+    for (const [verdict, floor] of Object.entries(floors)) {
+      expect(
+        asked.count(verdict),
+        `${verdict}: ${asked.report()}`,
+      ).toBeGreaterThanOrEqual(floor);
+    }
   });
 });
 

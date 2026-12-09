@@ -10,10 +10,16 @@ import type { RejectionDetail } from "../../src/commands/rejection.js";
 import { cornerEndOf } from "../../src/commands/corner-assembly.js";
 import type { Design, DesignPlacement, DesignWall } from "../../src/design.js";
 import { KITCHEN_L_DESIGN } from "../../src/fixtures/kitchen-l-design.js";
-import type { Column, PlacementRecord } from "../../src/void-engine.js";
+import {
+  withFrozenMap,
+  type Column,
+  type PlacementRecord,
+} from "../../src/void-engine.js";
+import { SLIVER_OVER_THE_BASE_RETURN_AT_700 } from "../support/corner-jump-worlds.js";
 import { clearing } from "../support/move-fixtures.js";
 import { classifyMove } from "../support/move-oracle.js";
 import { moveOf } from "../support/move-properties.js";
+import { expectAnOrdinarySwap } from "../support/ordinary-swap.js";
 import { moveInWorld } from "../support/move-room-worlds.js";
 import {
   generatedWorld,
@@ -126,6 +132,18 @@ function withPlacements(
   return loadedWorld(design, world.catalog);
 }
 
+/** The member-less columns the document stores, replaced by `edit`'s answer. */
+function withEmptyColumns(
+  world: MoveWorld,
+  edit: (gaps: NonNullable<Design["emptyColumns"]>) => Design["emptyColumns"],
+): MoveWorld {
+  const design = withFrozenMap(world.design, {
+    emptyColumns: edit(world.design.emptyColumns ?? []),
+    columnExtents: world.design.columnExtents ?? [],
+  });
+  return loadedWorld(design, world.catalog);
+}
+
 function withoutMembers(world: MoveWorld, ids: readonly string[]): MoveWorld {
   return withPlacements(
     world,
@@ -183,9 +201,7 @@ describe("which sides are corner sides (ADR 0195 decisions 2 and 3)", () => {
   it("does not treat the side facing away from the corner as one", () => {
     const world = generatedWorld(L_ROOM, 600);
 
-    const away = moveOf(world, "n1", "higher");
-
-    expect(away.ok).toBe(true);
+    expectAnOrdinarySwap(world, "n1", "higher");
   });
 
   it("treats the sink across 1 mm of unrecorded space from a U's right X-leg as beside it", () => {
@@ -242,9 +258,7 @@ describe("which sides are corner sides (ADR 0195 decisions 2 and 3)", () => {
     );
     if (!next) throw new Error("no base after the cleared column");
 
-    const result = moveOf(world, next.id, "lower");
-
-    expect(result.ok).toBe(true);
+    expectAnOrdinarySwap(world, next.id, "lower");
   });
 });
 
@@ -280,6 +294,19 @@ describe("the partner at depth 700 (ADR 0195 decision 4)", () => {
     const world = resizedColumn(base, dishwasher.col, 650);
 
     expect(refusalOf(world, "n1", "lower").params).toMatchObject({
+      widthMm: 600,
+      partnerWidthMm: 650,
+      isPartnerEmpty: false,
+    });
+
+    // An occupied column at 980..1000 stands over the base return and past the wall row's 970: it is the partner if
+    // the assembly's far edge is read from the wall row, and the width sentence would then name its 20.
+    const withAColumnOverTheBaseReturn = withAdded(world, [
+      SLIVER_OVER_THE_BASE_RETURN_AT_700,
+    ]);
+    expect(
+      refusalOf(withAColumnOverTheBaseReturn, "n1", "lower").params,
+    ).toMatchObject({
       widthMm: 600,
       partnerWidthMm: 650,
       isPartnerEmpty: false,
@@ -444,6 +471,26 @@ describe("alignment on both walls (ADR 0195 decision 6)", () => {
     expect(wallAfterTheMove(world, "n1", "lower")).toBe("B");
     expect(classifyMove(world, recordOf(world, "n1"), "lower").kind).toBe(
       "jump",
+    );
+
+    // As the assembly, a gap reaching past the leg's edge moves the far edge the partner is found from: the gap
+    // at 800..1100 stands over the sink at 900, which is then never a partner, so the column past the whole of the
+    // assembly is the 426 mm one. A gap that was a third column would leave the sink the partner and refuse the
+    // pair as not aligned.
+    const widened = withEmptyColumns(world, (gaps) =>
+      gaps.map((gap) =>
+        gap.wall === "A" && gap.alongMm === 850
+          ? { ...gap, alongMm: 950, widthMm: 300 }
+          : gap,
+      ),
+    );
+    expect(refusalOf(widened, "n6", "lower").params).toMatchObject({
+      widthMm: 600,
+      partnerWidthMm: 426,
+      isPartnerEmpty: false,
+    });
+    expect(classifyMove(widened, recordOf(widened, "n6"), "lower").kind).toBe(
+      "width-differs",
     );
   });
 });

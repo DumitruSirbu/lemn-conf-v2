@@ -1,7 +1,7 @@
 // Hand-built runs on wall A for the move tests: a column is the stack of bodies filed under one key, built from
 // a spec so a witness reads as the geometry it names. Every body takes the seeded base, wall or top geometry;
 // a spec may override one member's centre or width, which is how a crafted offset-member column is made.
-import type { DesignPlacement, DesignWall } from "../../src/design.js";
+import type { Design, DesignPlacement, DesignWall } from "../../src/design.js";
 import { removePlacement } from "../../src/commands/remove-placement.js";
 import { syntheticDesign } from "./synthetic-world.js";
 import {
@@ -143,4 +143,22 @@ function hoodRun(options: { readonly withAGapBeyond: boolean }): MoveWorld {
     [hoodPlacement("H-hood", 1700, 800)],
   );
   return options.withAGapBeyond ? clearing(world, memberIdsOf(gap)) : world;
+}
+
+/** `id:wall` of every placement, in document order: what a move that keeps every body on its wall leaves as it was. */
+export function wallsOf(design: Design): string[] {
+  return design.placements.map(({ id, wall }) => `${id}:${wall}`);
+}
+
+/** Where a placement stands along its wall, edge to edge. */
+export function spanOfPlacement(
+  design: Design,
+  id: string,
+): { readonly leftMm: number; readonly rightMm: number } {
+  const placement = design.placements.find((candidate) => candidate.id === id);
+  if (!placement) throw new Error(`no placement ${id}`);
+  return {
+    leftMm: placement.alongMm - placement.body.widthMm / 2,
+    rightMm: placement.alongMm + placement.body.widthMm / 2,
+  };
 }

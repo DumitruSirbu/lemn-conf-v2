@@ -71,6 +71,27 @@ export const STRADDLING_U_ROOM: DesignRoom = {
 
 export type CabinetDepthMm = 600 | 700;
 
+/** An occupied wall-only column at 980..1000 on wall B of a left corner at depth 700. It stands over the base return
+ *  (which ends at 1000) and past the wall row's corner piece (which ends at 970), so the assembly's far edge is read
+ *  right only if no wall-row piece decides it: a partner search that does not skip it takes it as the partner. */
+export const SLIVER_OVER_THE_BASE_RETURN_AT_700: DesignPlacement = {
+  id: "sliver",
+  wall: "B",
+  alongMm: 990,
+  y0Mm: 1500,
+  body: { buildId: "open-shelf-600", widthMm: 20, heightMm: 700 },
+};
+
+export function withPlacementsAdded(
+  world: MoveWorld,
+  added: readonly DesignPlacement[],
+): MoveWorld {
+  return loadedWorld(
+    { ...world.design, placements: [...world.design.placements, ...added] },
+    world.catalog,
+  );
+}
+
 export type StoredGap = NonNullable<Design["emptyColumns"]>[number];
 
 export interface CraftedWorldInput {
