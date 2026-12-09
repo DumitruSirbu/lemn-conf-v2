@@ -494,8 +494,8 @@ describe("the same sentence is on screen and in the name", () => {
     const reason = reasonFor(code);
     return {
       move: {
-        lower: { status: "refused", reason },
-        higher: { status: "refused", reason },
+        lower: { status: "refused", reason, towardCorner: false },
+        higher: { status: "refused", reason, towardCorner: false },
       },
     } as const;
   }

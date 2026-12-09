@@ -18,6 +18,7 @@ import { priceDesign } from "../../src/pricing/price-design.js";
 import type { PriceLine } from "../../src/pricing/price-lines.js";
 import { SAMPLE_PRICE_BOOK } from "../../src/pricing/sample-price-book.js";
 import { findOverflowingPlacementIds } from "../../src/queries/overflowing-placements.js";
+import { positionActionsFor } from "../../src/queries/position-actions.js";
 import { runEndPanelSeatM } from "../../src/run-end-panel.js";
 import { validateDesignForCatalog } from "../../src/validate-design.js";
 import {
@@ -1052,6 +1053,23 @@ describe("AC-M15: a hood may not be carried over a neighbour's frame", () => {
     });
     expect(refusal(world, "H-hood", "lower")).toMatchObject({
       code: "MOVE_HOOD_OVERLAPS",
+    });
+  });
+
+  it("does not say the refused side faces a corner: a hood overlap is not a corner's refusal", () => {
+    const world = hoodBesideBareBases();
+
+    const verdict = positionActionsFor({
+      design: world.design,
+      catalog: world.catalog,
+      columns: world.recordedColumns,
+      target: { kind: "placement", id: "H-base" },
+    })?.move.lower;
+
+    expect(verdict).toMatchObject({
+      status: "refused",
+      reason: { code: "MOVE_HOOD_OVERLAPS" },
+      towardCorner: false,
     });
   });
 });

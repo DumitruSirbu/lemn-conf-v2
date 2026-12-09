@@ -72,32 +72,56 @@ type LabelledRefusal =
  *  decision 12's steps; otherwise nothing abuts on that side; what abuts is a corner; a third column stands
  *  across the pair. A side that passes them is a swap, or on a corner side a jump. */
 export function resolveMovePlan(context: MoveContext): Resolved<MovePlan> {
-  const { record, label, towards } = context;
-  const spans = spansOnWall(context, record.wall);
-  const selected = spans.find((span) => span.key === record.col);
-  if (!selected) return refusedWith("COLUMN_MISMATCH", label);
-  if (holdsAStructuralMember(selected)) {
-    return refusedWith("MOVE_CORNER_IS_STRUCTURAL", label);
+  const side = wallSideOf(context);
+  if (!side) return refusedWith("COLUMN_MISMATCH", context.label);
+  if (holdsAStructuralMember(side.selected)) {
+    return refusedWith("MOVE_CORNER_IS_STRUCTURAL", context.label);
   }
 
-  const side = { wall: record.wall, spans, selected, towards };
   const corner = cornerBesideSelected(side);
   return corner === undefined
     ? resolveSwapWithNeighbour(context, side)
     : resolveJumpPair(context, { ...side, corner });
 }
 
+type WallSideInput = Pick<
+  MoveContext,
+  "design" | "columns" | "records" | "record" | "towards"
+>;
+
+/** Whether the command judges this side to face a corner (ADR 0195 decision 11's amendment): the selected column
+ *  is found and holds no structural member, and either a corner stands beside it (`resolveMovePlan` then takes
+ *  the jump) or the column abutting on that side holds a corner piece (the swap's `MOVE_TOWARD_CORNER`). It uses
+ *  the helpers `resolveMovePlan` branches on, so a refusal's flag and the branch cannot disagree. */
+export function facesACorner(input: WallSideInput): boolean {
+  const side = wallSideOf(input);
+  if (!side || holdsAStructuralMember(side.selected)) return false;
+  return cornerBesideSelected(side) !== undefined || abutsACornerPiece(side);
+}
+
+/** The selected column's wall, its columns, and the side it would move towards; `undefined` where the column
+ *  is not among them. */
+function wallSideOf(input: WallSideInput): WallSide | undefined {
+  const { record, towards } = input;
+  const spans = spansOnWall(input, record.wall);
+  const selected = spans.find((span) => span.key === record.col);
+  return selected && { wall: record.wall, spans, selected, towards };
+}
+
+/** What abuts the selected column on its side holds a corner piece, which never moves. */
+function abutsACornerPiece({ spans, selected, towards }: WallSide): boolean {
+  return spansAbuttingOn(spans, selected, towards).some(holdsAStructuralMember);
+}
+
 function resolveSwapWithNeighbour(
   context: MoveContext,
-  { spans, selected }: Pick<WallSide, "spans" | "selected">,
+  side: WallSide,
 ): Resolved<MovePlan> {
-  const { label, towards } = context;
-  const abutting = spansAbuttingOn(spans, selected, towards);
-  const neighbour = widestSpan(abutting);
+  const { label } = context;
+  const { spans, selected, towards } = side;
+  const neighbour = widestSpan(spansAbuttingOn(spans, selected, towards));
   if (!neighbour) return refusedWith("MOVE_NO_NEIGHBOUR", label);
-  if (abutting.some(holdsAStructuralMember)) {
-    return refusedWith("MOVE_TOWARD_CORNER", label);
-  }
+  if (abutsACornerPiece(side)) return refusedWith("MOVE_TOWARD_CORNER", label);
 
   const pair = orderedPair(selected, neighbour, towards);
   if (spans.some((span) => standsAcross(span, pair))) {
@@ -209,7 +233,7 @@ function widthDiffersRefusal(
 /** Every column on one wall: those the frozen map holds and those a body is filed under, so a column the
  *  map lost still stands in the way. */
 function spansOnWall(
-  context: MoveContext,
+  context: Pick<MoveContext, "design" | "columns" | "records">,
   wall: DesignWall,
 ): readonly ColumnSpan[] {
   const membersByKey = membersByColumnKey(context.records);

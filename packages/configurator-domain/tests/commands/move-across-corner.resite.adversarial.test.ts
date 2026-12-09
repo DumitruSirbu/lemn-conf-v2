@@ -987,6 +987,25 @@ describe("the cases only the command can answer", () => {
       expect(result.design).toBe(world.design);
     });
 
+    // Fails if: the verdict reads the corner off its refusal code, which this late refusal shares with sides that
+    // face no corner, so the confirmation's corner clause is lost on a side that does face one.
+    it("says the refused side faces the corner, though the hood overlap is a refusal any side may give", () => {
+      const world = withAHood(800);
+
+      const verdict = positionActionsFor({
+        design: world.design,
+        catalog: world.catalog,
+        columns: world.recordedColumns,
+        target: { kind: "placement", id: "H-base" },
+      })?.move.lower;
+
+      expect(verdict).toMatchObject({
+        status: "refused",
+        reason: { code: "MOVE_HOOD_OVERLAPS" },
+        towardCorner: true,
+      });
+    });
+
     it("moves the same column whether the hob or its hood is selected", () => {
       const world = withAHood(600);
       const fromTheHob = moveInCrafted(world, "H-base", "lower");

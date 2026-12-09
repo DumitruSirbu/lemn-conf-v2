@@ -320,7 +320,7 @@ export async function expectArrowKeysToActOnlyInTheRow(
   );
 }
 
-async function expectKeysToMoveNothing(
+export async function expectKeysToMoveNothing(
   page: Page,
   from: Locator,
   updatedAt: string,

@@ -8,11 +8,15 @@ import { describe, expect, it } from "vitest";
 
 import { moveColumn } from "../../src/commands/move-column.js";
 import type { MoveSide } from "../../src/commands/rejection.js";
-import { positionActionsFor } from "../../src/queries/position-actions.js";
+import {
+  positionActionsFor,
+  type MoveVerdict,
+} from "../../src/queries/position-actions.js";
 import type { PlacementRecord } from "../../src/void-engine.js";
 import {
   assemblyOn,
   columnsOn,
+  isACornerSide,
   judgeMoveTowardCorner,
   refusalCodeOf,
   sideTowardCorner,
@@ -218,6 +222,60 @@ function sweepEveryMove(world: MoveWorld, label: string, tally: Tally): void {
   }
 }
 
+/** Which bucket a refused verdict is tallied in. `MOVE_TOWARD_CORNER` is split by the path that gave it: the jump
+ *  path (the document puts a corner beside the column, and no partner stands past it) and the swap path (no corner
+ *  beside the column, but the column abutting it holds a corner piece). No sweep world reaches the swap path, so
+ *  its bucket has no floor: `queries/position-actions.test.ts`, "says a side faces a corner when the column
+ *  abutting it is a corner piece, though no corner is beside it", is its only guard. */
+function refusedArmOf(
+  verdict: Extract<MoveVerdict, { status: "refused" }>,
+  isCornerSide: boolean,
+): string {
+  if (!verdict.towardCorner) return "verdict:refused-facing-none";
+  const prefix = "verdict:refused-facing-a-corner";
+  if (verdict.reason.code !== "MOVE_TOWARD_CORNER") {
+    return `${prefix}:${verdict.reason.code}`;
+  }
+  return `${prefix}:MOVE_TOWARD_CORNER:${isCornerSide ? "jump-path" : "swap-path"}`;
+}
+
+/** The refused arm says the side faces a corner exactly when the document does, or when the swap path found a
+ *  corner piece abutting (`MOVE_TOWARD_CORNER`, which the document's judgement does not model as a corner side);
+ *  the available arm says it jumped exactly when the document does. */
+function expectEveryVerdictSaysWhetherItFacesACorner(
+  world: MoveWorld,
+  label: string,
+  tally: Tally,
+): void {
+  for (const record of world.records) {
+    const actions = positionActionsFor({
+      design: world.design,
+      catalog: world.catalog,
+      columns: world.recordedColumns,
+      target: { kind: "placement", id: record.id },
+    });
+    for (const towards of SIDES) {
+      const name = `${label}: ${record.id} ${towards}`;
+      const verdict = actions?.move[towards];
+      if (!verdict) throw new Error(`${name}: no verdict`);
+      const isCornerSide = isACornerSide(
+        judgeMoveTowardCorner(world, record, towards),
+      );
+      if (verdict.status === "available") {
+        expect(verdict.acrossCorner, `${name}: a jump`).toBe(isCornerSide);
+        tally.hit(isCornerSide ? "verdict:jump" : "verdict:ordinary-move");
+        continue;
+      }
+      const isTowardCornerRefusal =
+        verdict.reason.code === "MOVE_TOWARD_CORNER";
+      expect(verdict.towardCorner, `${name}: faces a corner`).toBe(
+        isCornerSide || isTowardCornerRefusal,
+      );
+      tally.hit(refusedArmOf(verdict, isCornerSide));
+    }
+  }
+}
+
 describe("the oracle reads the corner as the records do", () => {
   it("puts every structural record in a column of the corner the record names", () => {
     let structural = 0;
@@ -342,6 +400,48 @@ describe("over every placement and both sides of generated, edited and crafted r
     }
     expect(offered, "sides offered").toBeGreaterThan(300);
     expect(refused, "sides refused").toBeGreaterThan(300);
+  });
+
+  // Fails if: `towardCorner` is read off a refusal code, a side the command treats as a corner side is reported as
+  // none (or the other way), or an accepted move's `acrossCorner` disagrees with the document's corner.
+  it("says on every refused side whether it faces a corner, and on every offered side whether it jumps", () => {
+    const verdictTally = new Tally();
+    for (const { label, world } of fixedSweepWorlds()) {
+      expectEveryVerdictSaysWhetherItFacesACorner(world, label, verdictTally);
+    }
+    for (const { label, world } of Object.values(offGridPartnerWorlds())) {
+      expectEveryVerdictSaysWhetherItFacesACorner(world, label, verdictTally);
+    }
+    fc.assert(
+      fc.property(
+        fc.oneof(uRoomsAtDepth, lRoomsAtDepth),
+        ({ room, cabinetDepthMm }) => {
+          const world = tryGenerated(room, cabinetDepthMm === 700 ? 700 : 600);
+          if (!world) return;
+          expectEveryVerdictSaysWhetherItFacesACorner(
+            world,
+            JSON.stringify(room),
+            verdictTally,
+          );
+        },
+      ),
+      { seed: SEED, numRuns: 120 },
+    );
+    const floors: Readonly<Record<string, number>> = {
+      "verdict:jump": 300,
+      "verdict:ordinary-move": 3000,
+      "verdict:refused-facing-none": 1500,
+      "verdict:refused-facing-a-corner:MOVE_TOWARD_CORNER:jump-path": 20,
+      "verdict:refused-facing-a-corner:MOVE_ACROSS_CORNER_WIDTH_DIFFERS": 200,
+      "verdict:refused-facing-a-corner:MOVE_COLUMNS_NOT_ALIGNED": 6,
+      "verdict:refused-facing-a-corner:NON_INTEGER_MILLIMETRES": 2,
+    };
+    for (const [arm, floor] of Object.entries(floors)) {
+      expect(
+        verdictTally.count(arm),
+        `${arm}: ${verdictTally.report()}`,
+      ).toBeGreaterThanOrEqual(floor);
+    }
   });
 
   // Fails if: the partner search takes a column that starts inside the assembly, or the far edge is read off one

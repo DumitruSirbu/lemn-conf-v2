@@ -121,6 +121,15 @@ export function judgeMoveTowardCorner(
   return { kind: "clear", pair };
 }
 
+/** A side faces a corner when the document puts a corner beside the selected column: the judgement is neither
+ *  structural nor not-a-corner-side. A swap refused for a corner piece abutting (`MOVE_TOWARD_CORNER`) is not
+ *  modelled here as a corner side. */
+export function isACornerSide(judgement: JumpJudgement): boolean {
+  return (
+    judgement.kind !== "structural" && judgement.kind !== "not-a-corner-side"
+  );
+}
+
 export function widthOf(column: OracleColumn): number {
   return column.rightMm - column.leftMm;
 }

@@ -234,7 +234,8 @@ export interface PositionMoveButton {
   /** The engine's sentence, or the editability sentence where this browser may not write. Absent on a working
    *  button. */
   readonly reason?: string;
-  /** The neighbour this button points at is a corner, which never moves: the clause a confirmation may add. */
+  /** This button points at the corner, which never moves: it is refused for it, or it jumps over it. The clause a
+   *  confirmation may add. */
   readonly isBesideCorner: boolean;
 }
 
@@ -1210,10 +1211,16 @@ function describeMoveButton(
         : content.panel.position.blockedName(label, reason),
     isDisabled: editability.isReadOnly || verdict.status === "refused",
     ...(reason === undefined ? {} : { reason }),
-    isBesideCorner:
-      verdict.status === "refused" &&
-      verdict.reason.code === "MOVE_TOWARD_CORNER",
+    isBesideCorner: isBesideCornerVerdict(verdict),
   };
+}
+
+/** The side faces a corner when the engine says so: an accepted move jumps over it (`acrossCorner`), or a refused
+ *  one was judged against it (`towardCorner`, whatever its code). The app lists no refusal codes. */
+function isBesideCornerVerdict(verdict: MoveVerdict): boolean {
+  return verdict.status === "available"
+    ? verdict.acrossCorner
+    : verdict.towardCorner;
 }
 
 /** Read-only replaces the engine's sentence, as for the width buttons: a browser that cannot write is told so. */
@@ -1262,10 +1269,21 @@ function describeExtendButton(
   };
 }
 
-/** What a customer just did in the *Poziție* row, as the confirmation needs it. A move names the screen's side the
- *  button was on; an extension names the width it ended at. */
+/** What a control names of a *Poziție* action it applies: a move names the screen's side the button was on, an
+ *  extension the width it ended at. Whether a move jumped over the corner is not the control's to say: it is read
+ *  from the engine's verdict (`ConfirmedPositionOutcome`). */
 export type PositionOutcome =
   | { readonly kind: "move"; readonly screenSide: ScreenSide }
+  | { readonly kind: "extend"; readonly widthMm: number };
+
+/** A `PositionOutcome` as recorded for the confirmation: a move also says whether the engine's verdict for the
+ *  pressed side, read before the move, was a jump over the corner. */
+export type ConfirmedPositionOutcome =
+  | {
+      readonly kind: "move";
+      readonly screenSide: ScreenSide;
+      readonly acrossCorner: boolean;
+    }
   | { readonly kind: "extend"; readonly widthMm: number };
 
 /** The notice for an open panel: whatever it already says wins, because a refused save or a locked panel outranks
@@ -1274,7 +1292,7 @@ export type PositionOutcome =
 export function noticeWithConfirmation(
   view: OpenPanel,
   content: Content,
-  outcome: PositionOutcome | undefined,
+  outcome: ConfirmedPositionOutcome | undefined,
 ): PanelNotice | undefined {
   // A refusal the store raised is the louder news: a confirmation beside it would say the opposite.
   const hasRefusal = view.sections.some(({ kind }) => kind === "rejection");
@@ -1289,11 +1307,17 @@ export function noticeWithConfirmation(
 function describeConfirmation(
   view: OpenPanel,
   content: Content,
-  outcome: PositionOutcome,
+  outcome: ConfirmedPositionOutcome,
 ): string {
   const { position } = content.panel;
   if (outcome.kind === "extend")
     return position.confirmExtended(outcome.widthMm);
+  // A jump is decided before the corner clause: the column now stands on the other wall, so the pressed screen side
+  // no longer says what the click did.
+  if (outcome.acrossCorner)
+    return outcome.screenSide === "left"
+      ? position.confirmMovedLeftAcrossCorner
+      : position.confirmMovedRightAcrossCorner;
   const isBesideCorner = view.sections.some(
     (section) =>
       section.kind === "position" &&

@@ -26,6 +26,21 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 334. Reloading the seeded L leaves float noise below 1e-12 in re-derived coordinates — RECORDED 2026-12-09 (M17 W1b QA); PRE-EXISTING; NO OWNER, NO PHASE
+
+**What.** On reloading the seeded L, the coordinates the loader re-derives carry float noise below 1e-12. It predates
+M17 and was observed during W1b QA; M17 neither introduced nor changed it. **Not investigated:** the source and whether
+any consumer is sensitive to it are unknown. **Owner:** unassigned.
+
+## 333. On a phone a refused *Poziție* button clamps its reason to one line, so the new width sentence shows no reason — RECORDED 2026-12-09 (M17 W2 visual pass); NEEDS AN OWNER DESIGN DECISION; NO OWNER, NO PHASE
+
+**What.** `apps/web/src/panel/editor-panel.module.css`, `.positionButton .chipReason`, clamps a refused button's reason to
+one line on a phone. That is a deliberate M15 rule. M17's `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` sentence begins with the
+cabinet's name, so the visible text reads „Dulap pentru chiuvetă" poat… and carries no reason. The full sentence reaches
+only the accessible name. **Wanted:** an owner decision on how a long refusal shows on a phone (a wider clamp, a
+sentence that leads with the reason, or an expandable line). Changing the clamp reopens an M15 rule. **Owner:**
+unassigned.
+
 ## 332. `room-card.desktop` "the room card stands bottom-left over the scene" measures the canvas before it is laid out — RECORDED 2026-12-07 (M16 full e2e)
 
 **What.** `apps/web/tests/e2e/room-card.desktop.e2e.spec.ts:34` reads the canvas box right after the card is visible and

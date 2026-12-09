@@ -11,6 +11,8 @@ same width only.
 - three readings of decisions 3 and 4 are confirmed.
 
 No owner ruling changes.
+A **second dated note of 2026-12-09** (after the first) extends decision 11: a refused verdict says whether its side
+faces a corner (`towardCorner`), so the app never reads the corner off a refusal code.
 **Supersedes, in part:** [ADR 0191](0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md):
 - decision 3's *"No neighbour … or the neighbour is on another wall"* clause, on a corner side only;
 - decision 3's *"Corner on this side"* bullet;
@@ -286,6 +288,9 @@ by geometry instead.
       the same screen side from both walls [inf: falsified by the browser AC-JU3 on any of the four corner sides].
     - The verdict says it is a jump. `MoveVerdict`'s `available` arm gains `acrossCorner: boolean`, so that the app does
       not re-derive the corner.
+    - **Amended 2026-12-09** (dated note, *a refused verdict says whether its side faces a corner*): the `refused` arm
+      gains a required `towardCorner: boolean`, answered by the same predicate the command branches on, so that the
+      confirmation's corner clause is never read off a refusal code.
 
 12. **Refusal order on a corner side** (architect decision), first applicable wins:
     1. `VOID_SELECTED`, `INVALID_OCCURRED_AT`, `TARGET_NOT_FOUND` (unchanged);
@@ -595,3 +600,89 @@ straddling column *"overlaps the partner or a pair's span and refuses the move a
 contradicts it: the cabinet at 1926..2726 straddles wall A's far edge (1927) and only touches the partner `n9`
 (1500..1926). It refuses nothing, and it should refuse nothing. The comment is reworded under this ruling (plan W1b
 item (1a)(v)).
+
+## Dated note — 2026-12-09: a refused verdict says whether its side faces a corner (W2 plan gap; architect; appended)
+
+This note extends decision 11. It overturns nothing: no owner ruling, no refusal order, no copy and no verdict code
+changes. It closes a gap in the M17 plan's W2 item (1), which the coordinator raised before W2 was dispatched for QA.
+
+**Classification: a contract gap in decision 11.** It is not an implementation defect: W2's `isBesideCornerVerdict`
+(`apps/web/src/panel/panel-model.ts`, uncommitted W2 diff [src]) does exactly what the plan's W2 item (1) asks. The
+plan asked for something the verdict cannot carry.
+
+**The gap.**
+- The confirmation after an ordinary move adds *"…, lângă dulapul de colț."* when the pressed side's button
+  `isBesideCorner`. The panel reads this off the section as it stands after the move.
+- W2 sets the flag when the verdict is an available jump, or is refused with `MOVE_TOWARD_CORNER` or
+  `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`.
+- Decision 12 steps 2a and 5 to 7 can refuse a corner side later in the chain. They use `MOVE_COLUMNS_NOT_ALIGNED`,
+  `NON_INTEGER_MILLIMETRES`, `COLUMN_MISMATCH`, `MOVE_KEY_COLLISION`, drift or `MOVE_HOOD_OVERLAPS`.
+- Every one of those codes also occurs on sides that face no corner. The app cannot tell the two apart from the code.
+- Decision 11 forbids the app from working the corner out itself.
+- So on those sides the clause is lost. Before M17 every corner side refused `MOVE_TOWARD_CORNER`, which gave the
+  clause (plan §11.2b: 1,611,810 of 1,611,810 corner sides on the W0 grid *[scratch]*). Plan R5 names exactly this
+  risk.
+
+**Witness** [src, run 2026-12-09 at `bd6c0696`]. `move-across-corner.resite.adversarial.test.ts`, *"refuses an 800
+mm hood over a 600 mm hob, which would meet the wall-row corner piece, and changes nothing"*, passes. It builds a crafted
+L: hob column `H` on wall A at 900..1500 under an 800 mm hood, and an equal-width partner `P` on wall B at 900..1500.
+`H-base` toward lower refuses `MOVE_HOOD_OVERLAPS`. That design is what an ordinary move leaves behind when it carries
+such a hob from 1500..2100 down to beside the corner [inf: falsified if the swap that writes it is refused]. On it, W2's
+rule would drop the clause.
+
+**How often** *[scratch]*:
+- **Generated rooms: never.** The W1b after-run of `CENSUS_MODE=move-verdicts` covered 14,432,300 placement-directions
+  at both depths (`/private/tmp/claude-501/s/725396806589/scratchpad/m17-w1b-2/mv.out`, with `compare.out` beside it,
+  `CMP_EXIT=0`). Its corner sides carry only three outcomes:
+  - `accepted`: 808,206;
+  - `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`: 786,168;
+  - `MOVE_TOWARD_CORNER`: 17,436.
+
+  None of the late codes appears.
+- **After an edit: not measured.** The gap appears only once the customer has edited the room: a hood widened, a
+  crafted or stored document, or a move made after an edit. The census generates rooms and makes one move from each,
+  so it never reaches that state. This decision does not depend on the frequency: decision 12 allows these codes on a
+  corner side, so the gap is reachable by construction.
+
+**Ruling (extends decision 11).**
+- The `refused` arm of `MoveVerdict` (`queries/position-actions.ts`) gains a required `towardCorner: boolean`.
+- It is true exactly when the command judged that side to face a corner. That is:
+  - the selected column is found and holds no structural member; and
+  - either decision 3 holds on that side (`cornerBesideSelected`, so `resolveMovePlan` takes the jump branch), or the
+    column abutting on that side holds a corner piece (the swap path's `MOVE_TOWARD_CORNER`).
+- `commands/move-neighbour.ts` answers it with one exported predicate. The predicate uses the same two helpers that
+  `resolveMovePlan` branches on, so the flag and the branch cannot disagree.
+- The `available` arm is unchanged. Its `acrossCorner` already gives the same answer there, because a corner side never
+  swaps: `resolveMovePlan` sends it only to the jump, and an accepted jump always writes another wall.
+- The panel reads `acrossCorner` on an available verdict and `towardCorner` on a refused one. It lists no refusal codes.
+
+**Why this shape:**
+- **One source.** The command already makes this judgement at a single branch. Exporting it adds no new rule, and the
+  app re-derives nothing (decision 11).
+- **The old meaning comes back unchanged.** Before M17, `isBesideCorner` meant "this side refused `MOVE_TOWARD_CORNER`",
+  and that refusal was exactly "the command judged this side to face a corner". The second disjunct keeps the swap
+  path's `MOVE_TOWARD_CORNER` covered. On the W0 grid it never occurs: no non-corner side refused `MOVE_TOWARD_CORNER`
+  (plan §11.2b) *[scratch]*. But nothing makes it unreachable, so it stays covered.
+- **Required on the refused arm only.** As a required field, the type checker flags every refused fixture that omits it.
+  Putting it on the available arm as well would duplicate `acrossCorner` and change every available fixture W1b has
+  just updated, for no new information.
+
+**Alternatives considered:**
+- **(b) Accept R5 for the late codes.** The clause would drop, on edited rooms only, wherever a corner side is refused
+  for a reason that is not about the corner. Rejected:
+  - the fix is three production files and adds no rule;
+  - accepting R5 would leave the app a confirmation whose meaning depends on which refusal won.
+- **Extend W2's code list** with `MOVE_HOOD_OVERLAPS`, `MOVE_COLUMNS_NOT_ALIGNED` and the rest. Rejected: every one of
+  them also occurs away from a corner, so the clause would appear beside no corner. The rule would be wrong in the
+  other direction.
+- **`towardCorner` on both arms.** Rejected above: it duplicates `acrossCorner`.
+- **Carry the flag on `RejectionDetail` or `CommandResult`.** Rejected: plan §5 step 5 keeps `command-result.ts`
+  unedited, and the flag describes the side the customer pressed, not the refusal.
+
+**What does not change:**
+- `moveColumn`'s verdicts, codes, designs and frozen maps. AC-J16 is re-run as a check, not assumed.
+- The refusal order in decision 12.
+- The confirmation copy (OQ-1).
+- W2's rule that `acrossCorner` is read before `isBesideCorner`.
+
+The plan's W2 row, AC-JU5 and R5 carry the matching amendment.

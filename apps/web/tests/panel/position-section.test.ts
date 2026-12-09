@@ -39,10 +39,33 @@ const BESIDE_A_CORNER: RejectionDetail = {
   params: { label: LABEL },
 };
 
+/** A code that sides facing no corner give too, so the code alone says nothing about a corner. */
+const HOOD_OVERLAPS: RejectionDetail = {
+  code: "MOVE_HOOD_OVERLAPS",
+  params: { label: LABEL },
+};
+const WIDTH_DIFFERS_ACROSS_A_CORNER: RejectionDetail = {
+  code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
+  params: {
+    label: LABEL,
+    widthMm: 600,
+    partnerWidthMm: 800,
+    isPartnerEmpty: false,
+  },
+};
+
 const AVAILABLE: MoveVerdict = { status: "available", acrossCorner: false };
+const JUMP: MoveVerdict = { status: "available", acrossCorner: true };
 const refused = (reason: RejectionDetail): MoveVerdict => ({
   status: "refused",
   reason,
+  towardCorner: false,
+});
+/** A refusal the engine says was judged against a corner, whichever code it carries. */
+const refusedFacingACorner = (reason: RejectionDetail): MoveVerdict => ({
+  status: "refused",
+  reason,
+  towardCorner: true,
 });
 
 function offer(overrides: Partial<ExtendOffer> = {}): ExtendOffer {
@@ -156,7 +179,7 @@ describe("a refused move", () => {
   it("is still published, never removed from the row", () => {
     const bothRefused: PositionActions = {
       move: {
-        lower: refused(BESIDE_A_CORNER),
+        lower: refusedFacingACorner(BESIDE_A_CORNER),
         higher: refused(NO_NEIGHBOUR),
       },
     };
@@ -177,7 +200,10 @@ describe("a refused move", () => {
 
   it("flags the neighbour a corner makes, and no other refusal", () => {
     const actions: PositionActions = {
-      move: { lower: refused(BESIDE_A_CORNER), higher: refused(NO_NEIGHBOUR) },
+      move: {
+        lower: refusedFacingACorner(BESIDE_A_CORNER),
+        higher: refused(NO_NEIGHBOUR),
+      },
     };
 
     const [left, right] = sectionFor({
@@ -187,6 +213,60 @@ describe("a refused move", () => {
     }).moves;
 
     expect([left.isBesideCorner, right.isBesideCorner]).toEqual([true, false]);
+  });
+
+  it.each([
+    { name: "a jump over it", verdict: JUMP },
+    {
+      name: "a refusal of a jump for unequal widths",
+      verdict: refusedFacingACorner(WIDTH_DIFFERS_ACROSS_A_CORNER),
+    },
+    {
+      name: "a refusal whose code sides facing no corner give too",
+      verdict: refusedFacingACorner(HOOD_OVERLAPS),
+    },
+  ])("flags the side facing the corner when it is $name", ({ verdict }) => {
+    const actions: PositionActions = {
+      move: { lower: verdict, higher: AVAILABLE },
+    };
+
+    const [left, right] = sectionFor({
+      wall: "A",
+      cornerDirection: "left",
+      actions,
+    }).moves;
+
+    expect([left.isBesideCorner, right.isBesideCorner]).toEqual([true, false]);
+  });
+
+  it.each([
+    { name: "unequal widths", reason: WIDTH_DIFFERS_ACROSS_A_CORNER },
+    { name: "a hood overlap", reason: HOOD_OVERLAPS },
+  ])(
+    "does not flag a refusal for $name that the engine did not judge against a corner",
+    ({ reason }) => {
+      const actions: PositionActions = {
+        move: { lower: refused(reason), higher: AVAILABLE },
+      };
+
+      const [left] = sectionFor({
+        wall: "A",
+        cornerDirection: "left",
+        actions,
+      }).moves;
+
+      expect(left.isBesideCorner).toBe(false);
+    },
+  );
+
+  it("does not flag an ordinary move that stays on its wall", () => {
+    const [left, right] = sectionFor({
+      wall: "A",
+      cornerDirection: "left",
+      actions: { move: { lower: AVAILABLE, higher: AVAILABLE } },
+    }).moves;
+
+    expect([left.isBesideCorner, right.isBesideCorner]).toEqual([false, false]);
   });
 });
 
@@ -294,7 +374,7 @@ describe("the row is one answer", () => {
 
   it("reads the same for the same selection and the same answer, in either shell", () => {
     const actions: PositionActions = {
-      move: { lower: AVAILABLE, higher: refused(BESIDE_A_CORNER) },
+      move: { lower: AVAILABLE, higher: refusedFacingACorner(BESIDE_A_CORNER) },
       extend: { lower: offer() },
     };
 
@@ -381,7 +461,11 @@ describe("the line that confirms an action", () => {
   });
 
   it("names the side a move went to, with no way to undo it", () => {
-    const notice = confirmationFor({ kind: "move", screenSide: "left" });
+    const notice = confirmationFor({
+      kind: "move",
+      screenSide: "left",
+      acrossCorner: false,
+    });
 
     expect(notice).toEqual({
       kind: "position-confirmation",
@@ -392,18 +476,22 @@ describe("the line that confirms an action", () => {
   });
 
   it("names the right side as the right", () => {
-    const notice = confirmationFor({ kind: "move", screenSide: "right" });
+    const notice = confirmationFor({
+      kind: "move",
+      screenSide: "right",
+      acrossCorner: false,
+    });
 
     expect(notice?.message).toBe(ro.panel.position.confirmMovedRight);
   });
 
   it("adds the corner clause when the neighbour on that side is now a corner", () => {
     const besideCornerOnTheLeft: PositionActions = {
-      move: { lower: refused(BESIDE_A_CORNER), higher: AVAILABLE },
+      move: { lower: refusedFacingACorner(BESIDE_A_CORNER), higher: AVAILABLE },
     };
 
     const notice = confirmationFor(
-      { kind: "move", screenSide: "left" },
+      { kind: "move", screenSide: "left", acrossCorner: false },
       { wall: "A", cornerDirection: "left", actions: besideCornerOnTheLeft },
     );
 
@@ -414,16 +502,115 @@ describe("the line that confirms an action", () => {
 
   it("adds the corner clause on the side the corner is, not on the other", () => {
     const besideCornerOnTheLeft: PositionActions = {
-      move: { lower: refused(BESIDE_A_CORNER), higher: AVAILABLE },
+      move: { lower: refusedFacingACorner(BESIDE_A_CORNER), higher: AVAILABLE },
     };
 
     const notice = confirmationFor(
-      { kind: "move", screenSide: "right" },
+      { kind: "move", screenSide: "right", acrossCorner: false },
       { wall: "A", cornerDirection: "left", actions: besideCornerOnTheLeft },
     );
 
     expect(notice?.message).toBe(ro.panel.position.confirmMovedRight);
   });
+
+  it.each([
+    {
+      screenSide: "left",
+      message: ro.panel.position.confirmMovedLeftAcrossCorner,
+    },
+    {
+      screenSide: "right",
+      message: ro.panel.position.confirmMovedRightAcrossCorner,
+    },
+  ] as const)(
+    "says a jump went across the corner, to the $screenSide",
+    ({ screenSide, message }) => {
+      const notice = confirmationFor({
+        kind: "move",
+        screenSide,
+        acrossCorner: true,
+      });
+
+      expect(notice?.message).toBe(message);
+    },
+  );
+
+  it("puts the jump before the corner clause when the pressed side still faces the corner", () => {
+    const stillBesideTheCorner: PositionActions = {
+      move: { lower: refusedFacingACorner(BESIDE_A_CORNER), higher: AVAILABLE },
+    };
+
+    const notice = confirmationFor(
+      { kind: "move", screenSide: "left", acrossCorner: true },
+      { wall: "A", cornerDirection: "left", actions: stillBesideTheCorner },
+    );
+
+    expect(notice?.message).toBe(
+      ro.panel.position.confirmMovedLeftAcrossCorner,
+    );
+  });
+
+  it("does not read a jump off the section the move left behind", () => {
+    const jumpOnThePressedSide: PositionActions = {
+      move: { lower: JUMP, higher: AVAILABLE },
+    };
+
+    const notice = confirmationFor(
+      { kind: "move", screenSide: "left", acrossCorner: false },
+      { wall: "A", cornerDirection: "left", actions: jumpOnThePressedSide },
+    );
+
+    expect(notice?.message).toBe(
+      ro.panel.position.confirmMovedLeftBesideCorner,
+    );
+  });
+
+  it.each([
+    { name: "a jump back over the corner", verdict: JUMP },
+    {
+      name: "a jump refused for unequal widths",
+      verdict: refusedFacingACorner(WIDTH_DIFFERS_ACROSS_A_CORNER),
+    },
+    {
+      name: "a refusal whose code sides facing no corner give too",
+      verdict: refusedFacingACorner(HOOD_OVERLAPS),
+    },
+  ])(
+    "still says an ordinary move ended beside the corner when that side now offers $name",
+    ({ verdict }) => {
+      const actions: PositionActions = {
+        move: { lower: verdict, higher: AVAILABLE },
+      };
+
+      const notice = confirmationFor(
+        { kind: "move", screenSide: "left", acrossCorner: false },
+        { wall: "A", cornerDirection: "left", actions },
+      );
+
+      expect(notice?.message).toBe(
+        ro.panel.position.confirmMovedLeftBesideCorner,
+      );
+    },
+  );
+
+  it.each([
+    { name: "unequal widths", reason: WIDTH_DIFFERS_ACROSS_A_CORNER },
+    { name: "a hood overlap", reason: HOOD_OVERLAPS },
+  ])(
+    "adds no corner clause when that side's refusal for $name was not judged against a corner",
+    ({ reason }) => {
+      const actions: PositionActions = {
+        move: { lower: refused(reason), higher: AVAILABLE },
+      };
+
+      const notice = confirmationFor(
+        { kind: "move", screenSide: "left", acrossCorner: false },
+        { wall: "A", cornerDirection: "left", actions },
+      );
+
+      expect(notice?.message).toBe(ro.panel.position.confirmMovedLeft);
+    },
+  );
 
   it("states the width an extension ended at", () => {
     const notice = confirmationFor({ kind: "extend", widthMm: 800 });
@@ -437,6 +624,7 @@ describe("the line that confirms an action", () => {
     const notice = noticeWithConfirmation(locked, ro, {
       kind: "move",
       screenSide: "left",
+      acrossCorner: false,
     });
 
     expect(notice).toBe(locked.notice);
@@ -449,6 +637,7 @@ describe("the line that confirms an action", () => {
     const notice = noticeWithConfirmation(refusedView, ro, {
       kind: "move",
       screenSide: "left",
+      acrossCorner: false,
     });
 
     expect(refusedView.sections.map(({ kind }) => kind)).toContain("rejection");

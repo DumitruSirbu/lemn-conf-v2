@@ -316,6 +316,8 @@ declare const messages: {
       "confirmMovedRight": "Mutat la dreapta.",
       "confirmMovedLeftBesideCorner": "Mutat la stânga, lângă dulapul de colț.",
       "confirmMovedRightBesideCorner": "Mutat la dreapta, lângă dulapul de colț.",
+      "confirmMovedLeftAcrossCorner": "Mutat la stânga, peste colț.",
+      "confirmMovedRightAcrossCorner": "Mutat la dreapta, peste colț.",
       "confirmExtended": "Extins la {widthMm, number, ::group-off} mm."
     },
     "structuralTitle": "Dulap structural",

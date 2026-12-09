@@ -2710,6 +2710,12 @@ export function resolveContent(translate: ContentTranslator) {
         confirmMovedRightBesideCorner: translate(
           "panel.position.confirmMovedRightBesideCorner",
         ),
+        confirmMovedLeftAcrossCorner: translate(
+          "panel.position.confirmMovedLeftAcrossCorner",
+        ),
+        confirmMovedRightAcrossCorner: translate(
+          "panel.position.confirmMovedRightAcrossCorner",
+        ),
         confirmExtended: (widthMm: number) =>
           translate("panel.position.confirmExtended", { widthMm }),
       },

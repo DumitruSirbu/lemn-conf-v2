@@ -266,7 +266,8 @@ describe("golden-output fixture coverage", () => {
     // M13 W8b: +1 for `presetSave.refusal.materialNotOffered`, the sentence for a kitchen whose material is no longer offered.
     // +8 for the *Poziție* row's static leaves: its title, two move labels, *Extinde* and four confirmations.
     // +1 for `panel.sectionNavLabel`, the phone sheet's section buttons' group name.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(276);
+    // +2 for the *Poziție* row's jump confirmations, `confirmMovedLeftAcrossCorner` and `…RightAcrossCorner`.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(278);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -333,7 +334,8 @@ describe("golden-output fixture coverage", () => {
     // +8 static and +7 function fixtures for the *Poziție* row.
     // +1 static fixture for `panel.sectionNavLabel`.
     // ADR 0195: +2 rejection fixtures for `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`, one per form.
-    expect(GOLDEN_FIXTURES).toHaveLength(625);
+    // ADR 0195: +2 static fixtures for the jump confirmations.
+    expect(GOLDEN_FIXTURES).toHaveLength(627);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

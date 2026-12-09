@@ -313,6 +313,8 @@
       "confirmMovedRight": "Сдвинуто вправо.",
       "confirmMovedLeftBesideCorner": "Сдвинуто влево, к угловому шкафу.",
       "confirmMovedRightBesideCorner": "Сдвинуто вправо, к угловому шкафу.",
+      "confirmMovedLeftAcrossCorner": "Сдвинуто влево, через угол.",
+      "confirmMovedRightAcrossCorner": "Сдвинуто вправо, через угол.",
       "confirmExtended": "Расширено до {widthMm, number, ::group-off} мм."
     },
     "structuralTitle": "Шкаф — часть конструкции",
