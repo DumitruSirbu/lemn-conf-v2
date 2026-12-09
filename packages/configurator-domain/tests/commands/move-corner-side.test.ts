@@ -1,6 +1,6 @@
 // ADR 0195 decisions 1 to 6 and 12: a move toward a corner is judged as a jump. Which side is a corner side, which
-// column is the partner, and which refusal answers first. The jump itself is not written yet, so a side that passes
-// every refusal is still refused as `MOVE_TOWARD_CORNER`, and these tests pin the refusals that come before it.
+// column is the partner, and which refusal answers first. A side that passes every refusal is accepted and stands the
+// column on the other wall; what the written jump leaves behind is pinned in `move-across-corner.*.test.ts`.
 //
 // Rooms are the generated ones the decision names (L 3600 x 2400, the two odd-width U rooms) and the same rooms with
 // one column resized or added in the document, so each witness reads as the geometry it states.
@@ -64,6 +64,21 @@ function refusalOf(
   if (result.ok) throw new Error(`${placementId} ${towards} was accepted`);
   expect(result.design, `${placementId} ${towards}`).toBe(world.design);
   return result.reason;
+}
+
+/** The wall `placementId` stands on after the move, which must be accepted. */
+function wallAfterTheMove(
+  world: MoveWorld,
+  placementId: string,
+  towards: "lower" | "higher",
+): DesignWall | undefined {
+  const result = moveOf(world, placementId, towards);
+  if (!result.ok) {
+    throw new Error(
+      `${placementId} ${towards} was refused: ${result.reason.code}`,
+    );
+  }
+  return result.design.placements.find(({ id }) => id === placementId)?.wall;
 }
 
 function recordOf(world: MoveWorld, placementId: string): PlacementRecord {
@@ -159,7 +174,8 @@ describe("which sides are corner sides (ADR 0195 decisions 2 and 3)", () => {
       for (const id of ["n1", "n6"]) {
         const kind = classifyMove(world, recordOf(world, id), "lower").kind;
         expect(kind, `${id} in ${JSON.stringify(room)}`).toBe("jump");
-        expect(refusalOf(world, id, "lower").code).toBe("MOVE_TOWARD_CORNER");
+        const otherWall = recordOf(world, id).wall === "A" ? "B" : "A";
+        expect(wallAfterTheMove(world, id, "lower"), id).toBe(otherWall);
       }
     }
   });
@@ -247,9 +263,7 @@ describe("the partner stands past the corner on its other wall (ADR 0195 decisio
   it("takes an empty space of the same width as a partner: no width refusal", () => {
     const world = clearing(generatedWorld(L_ROOM, 600), ["n6", "n11", "n18"]);
 
-    const refusal = refusalOf(world, "n1", "lower");
-
-    expect(refusal.code).toBe("MOVE_TOWARD_CORNER");
+    expect(wallAfterTheMove(world, "n1", "lower")).toBe("B");
     expect(classifyMove(world, recordOf(world, "n1"), "lower").kind).toBe(
       "jump",
     );
@@ -312,7 +326,7 @@ describe("the same width, to the millimetre (ADR 0195 decision 5)", () => {
     });
   });
 
-  it("measures a column by its non-hood members, so a wider hood does not change the verdict", () => {
+  it("measures a column by its non-hood members: a wider hood is no width difference, and meets the receiving wall's corner piece instead", () => {
     const base = generatedWorld(L_ROOM, 600);
     const hob = base.records.find(
       (record) =>
@@ -330,9 +344,7 @@ describe("the same width, to the millimetre (ADR 0195 decision 5)", () => {
       }),
     ]);
 
-    const refusal = refusalOf(world, "n1", "lower");
-
-    expect(refusal.code).toBe("MOVE_TOWARD_CORNER");
+    expect(refusalOf(world, "n1", "lower").code).toBe("MOVE_HOOD_OVERLAPS");
   });
 });
 
@@ -429,9 +441,7 @@ describe("alignment on both walls (ADR 0195 decision 6)", () => {
   it("does not refuse the member-less wall-row gaps over a U's corner: they are the assembly", () => {
     const world = generatedWorld(STRADDLED_U_ROOM, 600);
 
-    const refusal = refusalOf(world, "n1", "lower");
-
-    expect(refusal.code).toBe("MOVE_TOWARD_CORNER");
+    expect(wallAfterTheMove(world, "n1", "lower")).toBe("B");
     expect(classifyMove(world, recordOf(world, "n1"), "lower").kind).toBe(
       "jump",
     );

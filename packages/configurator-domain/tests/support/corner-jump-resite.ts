@@ -2,7 +2,7 @@
 // specification's own arithmetic, never by calling the command: `referenceJump` re-sites the two columns exactly as
 // decision 7 says, and every `expect…` below holds a result to it. A result from `moveColumn` and a result from
 // `referenceJump` therefore meet in the same checks, and a check that accepts a correct result is shown to refuse
-// each wrong one (`move-across-corner.checkers.test.ts`), so a skipped test cannot be one that never fails.
+// each wrong one (`move-across-corner.checkers.test.ts`), so a test that uses them cannot be one that never fails.
 import { expect } from "vitest";
 
 import type {

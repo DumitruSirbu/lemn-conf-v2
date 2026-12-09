@@ -43,9 +43,10 @@ export interface PositionActionsInput {
 }
 
 /** The engine's answer for one side: accepted, or the refusal carried whole so a surface resolves its
- *  sentence through the one resolver every refusal goes through. */
+ *  sentence through the one resolver every refusal goes through. `acrossCorner` says the accepted move stands
+ *  the column on another wall (ADR 0195 decision 11), so the app does not re-derive the corner. */
 export type MoveVerdict =
-  | { readonly status: "available" }
+  | { readonly status: "available"; readonly acrossCorner: boolean }
   | { readonly status: "refused"; readonly reason: RejectionDetail };
 
 /** One *Extinde*: the column grows from `fromMm` to `toMm` by spending part of the `gapMm` beside it. */
@@ -107,8 +108,21 @@ function judgeMove(
     towards,
     occurredAt: DISCARDED_OCCURRED_AT,
   });
-  if (result.ok) return { status: "available" };
-  return { status: "refused", reason: result.reason };
+  if (!result.ok) return { status: "refused", reason: result.reason };
+  return {
+    status: "available",
+    acrossCorner: standsOnAnotherWall(input.design, result.design),
+  };
+}
+
+/** Whether any placement the move wrote stands on a wall it did not stand on before. */
+function standsOnAnotherWall(before: Design, after: Design): boolean {
+  const wallBefore = new Map(
+    before.placements.map((placement) => [placement.id, placement.wall]),
+  );
+  return after.placements.some(
+    (placement) => wallBefore.get(placement.id) !== placement.wall,
+  );
 }
 
 function isAMissingTarget(verdict: MoveVerdict): boolean {

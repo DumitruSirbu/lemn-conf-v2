@@ -597,8 +597,8 @@ describe("the row beside the width stepper in every state of the browser's write
       widthRanges: [{ minMm: 400, maxMm: 800 }],
       positionActions: {
         move: {
-          lower: { status: "available" },
-          higher: { status: "available" },
+          lower: { status: "available", acrossCorner: false },
+          higher: { status: "available", acrossCorner: false },
         },
         extend: {
           lower: { fundFrom: "left", fromMm: 600, toMm: 800, gapMm: 200 },

@@ -2,10 +2,8 @@
 // verdict is checked two ways: against a literal the witness names, and against `corner-jump-oracle.ts`, which
 // reads the stored document and never the command's helpers, so neither side of a comparison supplies the other.
 //
-// Until the pair is re-sited, a corner side that passes every refusal is still refused `MOVE_TOWARD_CORNER`
-// (`THE_JUMP_IS_WRITTEN`). Most witnesses therefore differ in width or alignment, which is the only way to tell,
-// before that, a corner side from a wall with nothing past the corner. Each `Fails if` names the mutation of the
-// command that turns the test red (ADR 0152).
+// A pair that passes every refusal is accepted; every other corner side is refused with the reason its witness names.
+// Each `Fails if` names the mutation of the command that turns the test red (ADR 0152).
 import { describe, expect, it } from "vitest";
 
 import { moveColumn } from "../../src/commands/move-column.js";
@@ -15,7 +13,6 @@ import {
   sideTowardCorner,
   type OracleCorner,
 } from "../support/corner-jump-oracle.js";
-import { THE_JUMP_IS_WRITTEN } from "../support/corner-jump-switch.js";
 import {
   columnEndingAt,
   columnFrom,
@@ -84,26 +81,17 @@ function expectRefusedWith(
   expect(asked.reason).toMatchObject(expected);
 }
 
-/** A pair that passes every refusal: accepted once the jump is written, `MOVE_TOWARD_CORNER` until then. */
-function expectClearPair(
-  world: MoveWorld,
-  result: ReturnType<typeof askedOf>["result"],
-): void {
-  if (THE_JUMP_IS_WRITTEN) {
-    expect(result.ok, JSON.stringify(result)).toBe(true);
-    return;
-  }
-  expectRefusedWith(world, result, { code: "MOVE_TOWARD_CORNER" });
+/** A pair that passes every refusal is accepted. */
+function expectClearPair(result: ReturnType<typeof askedOf>["result"]): void {
+  expect(result.ok, JSON.stringify(result)).toBe(true);
 }
 
-describe("the switch that says whether the jump is written", () => {
-  it("agrees with the command on the owner's case, so the expectations below cannot go stale", () => {
+describe("the command writes the jump", () => {
+  // Fails if: a corner side that passes every refusal is refused again, `MOVE_TOWARD_CORNER`.
+  it("accepts the owner's case, so the expectations below are held to a command that jumps", () => {
     const world = generatedWorld(CRAFTED_L_ROOM, 600);
-    const result = moveInCrafted(world, "n1", "lower");
-    expect(
-      result.ok,
-      "flip THE_JUMP_IS_WRITTEN in tests/support/corner-jump-switch.ts, which un-skips the re-siting tests",
-    ).toBe(THE_JUMP_IS_WRITTEN);
+
+    expectClearPair(moveInCrafted(world, "n1", "lower"));
   });
 });
 
@@ -124,8 +112,8 @@ describe("the owner's case: the sink beside the corner and the dishwasher column
 
         expect(sink.judgement.kind).toBe("clear");
         expect(dishwasher.judgement.kind).toBe("clear");
-        expectClearPair(world, sink.result);
-        expectClearPair(world, dishwasher.result);
+        expectClearPair(sink.result);
+        expectClearPair(dishwasher.result);
       });
     }
   }
@@ -242,7 +230,7 @@ describe("a column beside a corner against a partner one millimetre off in width
     const { result, judgement } = askedOf(world, "S-base", "lower");
 
     expect(judgement.kind).toBe("clear");
-    expectClearPair(world, result);
+    expectClearPair(result);
   });
 });
 
@@ -266,7 +254,7 @@ describe("a partner that is an empty space", () => {
     });
     const equal = withGap(600);
     expect(askedOf(equal, "S-base", "lower").judgement.kind).toBe("clear");
-    expectClearPair(equal, moveInCrafted(equal, "S-base", "lower"));
+    expectClearPair(moveInCrafted(equal, "S-base", "lower"));
   });
 
   // Fails if: only the first gap is taken as the partner, or a wider gap is read as "fits".
@@ -643,7 +631,7 @@ describe("the upper-row columns over a corner leg", () => {
     const { result, judgement } = askedOf(world, "S-base", "lower");
 
     expect(judgement.kind).toBe("clear");
-    expectClearPair(world, result);
+    expectClearPair(result);
   });
 
   // Fails if: a column that stands over the leg because it straddles the corner's edge is not assembly.
@@ -746,8 +734,7 @@ describe("a column standing over the corner leg never jumps", () => {
   const partner = columnFrom("P", "B", 900, 300, wallOnly);
 
   // Fails if: step 2a is deleted. The partner is wall-only, so once moved to 600..900 it stands where the selection
-  // stood and no check after the write refuses it: the jump would be accepted, or until it is written, answer
-  // `MOVE_TOWARD_CORNER`.
+  // stood and no check after the write refuses it: the jump would be accepted.
   it("is refused as not aligned: a wall-only 300 at 600..900 over the leg, the wall-row gap at 0..600 and an equal partner", () => {
     const world = withAGapOverTheLeg({
       selected: columnFrom("S", "A", 600, 300, wallOnly),
@@ -774,7 +761,7 @@ describe("a column standing over the corner leg never jumps", () => {
     const { result, judgement } = askedOf(world, "S-wall", "lower");
 
     expect(judgement.kind).toBe("clear");
-    expectClearPair(world, result);
+    expectClearPair(result);
   });
 
   // Fails if: step 2a is asked after the width, so the customer reads a sentence about a width no resize can fix.
@@ -827,7 +814,7 @@ describe("a column standing over the corner leg never jumps", () => {
     const { result, judgement } = askedOf(world, "S-base", "lower");
 
     expect(judgement.kind).toBe("clear");
-    expectClearPair(world, result);
+    expectClearPair(result);
   });
 
   // The generated room's own column beside a gap that only touches it (ADR 0195 AC-J1's witness), unchanged by the
@@ -873,8 +860,8 @@ describe("an equal pair either side of a wall cabinet that stands over a U's rig
           memberIdsOf(columnEndingAt("S", "A", 0, 600)),
         );
       }
-      expectClearPair(world, fromS.result);
-      expectClearPair(world, fromP.result);
+      expectClearPair(fromS.result);
+      expectClearPair(fromP.result);
     },
   );
 
@@ -987,7 +974,7 @@ describe("space no column records beside a corner", () => {
       const { result, judgement } = askedOf(world, "S-base", "higher");
 
       expect(judgement.kind).toBe("clear");
-      expectClearPair(world, result);
+      expectClearPair(result);
     });
   }
 
@@ -1018,7 +1005,7 @@ describe("space no column records beside a corner", () => {
     const { result, judgement } = askedOf(world, "n1", "lower");
 
     expect(judgement.kind).toBe("clear");
-    expectClearPair(world, result);
+    expectClearPair(result);
   });
 });
 
@@ -1093,7 +1080,7 @@ describe("a column whose rows stand a few millimetres apart", () => {
       code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
       params: { widthMm: 604, partnerWidthMm: 600 },
     });
-    expectClearPair(equal, moveInCrafted(equal, "S-base", "lower"));
+    expectClearPair(moveInCrafted(equal, "S-base", "lower"));
   });
 });
 
@@ -1116,7 +1103,7 @@ describe("a column that holds only its wall row", () => {
       ],
     });
 
-    expectClearPair(equal, moveInCrafted(equal, "S-wall", "lower"));
+    expectClearPair(moveInCrafted(equal, "S-wall", "lower"));
     expectRefusedWith(differs, moveInCrafted(differs, "S-wall", "lower"), {
       code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
       params: { widthMm: 600, partnerWidthMm: 650 },
@@ -1151,26 +1138,25 @@ describe("a left-hand and a right-hand L of the same room", () => {
 });
 
 describe("the oracle itself, so a green run is not an oracle that agrees with nothing", () => {
-  it("names a code for every judgement and none for an ordinary swap", () => {
+  it("names no code for a clear pair or an ordinary swap, and a code for a corner side with nothing past it", () => {
     const world = generatedWorld(CRAFTED_L_ROOM, 600);
-    const codes = ["n1", "n2", "n6"].map((id) =>
-      refusalCodeOf(
-        judgeMoveTowardCorner(world, recordOf(world, id), "lower"),
-        false,
-      ),
+    const judged = ["n1", "n2", "n6"].map((id) =>
+      judgeMoveTowardCorner(world, recordOf(world, id), "lower"),
     );
 
-    expect(codes).toEqual([
-      "MOVE_TOWARD_CORNER",
-      undefined,
-      "MOVE_TOWARD_CORNER",
+    expect(judged.map((judgement) => judgement.kind)).toEqual([
+      "clear",
+      "not-a-corner-side",
+      "clear",
     ]);
-    expect(
-      refusalCodeOf(
-        judgeMoveTowardCorner(world, recordOf(world, "n1"), "lower"),
-        true,
-      ),
-    ).toBeUndefined();
+    expect(judged.map(refusalCodeOf)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(refusalCodeOf({ kind: "no-partner", corner: "left" })).toBe(
+      "MOVE_TOWARD_CORNER",
+    );
   });
 });
 
@@ -1188,7 +1174,7 @@ describe("the oracle on the cases the ADR's corrections added, so it is not a mi
       kind: "over-the-corner",
     });
     expect(judged(world, "p10", "higher").kind).toBe("not-a-corner-side");
-    expect(refusalCodeOf(judged(world, "p10", "lower"), false)).toBe(
+    expect(refusalCodeOf(judged(world, "p10", "lower"))).toBe(
       "MOVE_COLUMNS_NOT_ALIGNED",
     );
   });
@@ -1233,9 +1219,7 @@ describe("the oracle on the cases the ADR's corrections added, so it is not a mi
     expect(fromS(both.world)).toMatchObject({
       field: "widthMm",
     });
-    expect(refusalCodeOf(fromS(width.world), false)).toBe(
-      "NON_INTEGER_MILLIMETRES",
-    );
+    expect(refusalCodeOf(fromS(width.world))).toBe("NON_INTEGER_MILLIMETRES");
   });
 
   it("holds a figure within a thousandth of a millimetre of the grid to be on it", () => {

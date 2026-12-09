@@ -40,7 +40,7 @@ export interface OracleClassification {
   readonly neighbour?: OracleSpan;
 }
 
-/** The refusal each class stands for; the two classes that are accepted stand for none. */
+/** The refusal each class stands for; the three classes that are accepted stand for none. */
 export const REFUSAL_OF_CLASS: Readonly<Record<MoveClass, string | undefined>> =
   {
     "selected-is-corner": "MOVE_CORNER_IS_STRUCTURAL",
@@ -48,8 +48,7 @@ export const REFUSAL_OF_CLASS: Readonly<Record<MoveClass, string | undefined>> =
     "toward-corner": "MOVE_TOWARD_CORNER",
     "non-integer": "NON_INTEGER_MILLIMETRES",
     "width-differs": "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
-    // The jump is not yet written: a corner side that passes every refusal is still refused for want of a partner.
-    jump: "MOVE_TOWARD_CORNER",
+    jump: undefined,
     overlap: "MOVE_COLUMNS_NOT_ALIGNED",
     occupied: undefined,
     empty: undefined,

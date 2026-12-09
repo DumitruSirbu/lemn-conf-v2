@@ -1,9 +1,7 @@
 // What a written jump owes (ADR 0195 decisions 7 to 11). The same claims are held to two jumps: one written by the
-// specification's own arithmetic (`referenceJump`), which runs now and shows the claims hold of a correct jump in every
-// room swept, and the command's, which runs once `THE_JUMP_IS_WRITTEN` is true. Until the pair is re-sited the second
-// is skipped: the command refuses every corner side that passes its refusals, so there is no result to hold. Both
-// are built from the checks in `corner-jump-resite.ts`, which `move-across-corner.checkers.test.ts` shows refuse each
-// wrong jump. Each `Fails if` names the mutation of the command that turns the test red (ADR 0152).
+// specification's own arithmetic (`referenceJump`), which shows the claims hold of a correct jump in every room swept,
+// and the command's. Both are built from the checks in `corner-jump-resite.ts`, which
+// `move-across-corner.checkers.test.ts` shows refuse each wrong jump. Each `Fails if` names the mutation of the command that turns the test red (ADR 0152).
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -24,6 +22,7 @@ import {
   runEndPanelSeatM,
 } from "../../src/run-end-panel.js";
 import { validateDesignForCatalog } from "../../src/validate-design.js";
+import { projectFrozenMap, withFrozenMap } from "../../src/void-engine.js";
 import {
   assemblyOn,
   columnsOn,
@@ -51,7 +50,6 @@ import {
   survivesItsOwnReload,
 } from "../support/corner-jump-resite.js";
 import { fixedSweepWorlds, SIDES } from "../support/corner-jump-sweep.js";
-import { THE_JUMP_IS_WRITTEN } from "../support/corner-jump-switch.js";
 import {
   equalPairBesideACabinetOverTheRightLeg,
   seededLWithAColumnOverTheLeg,
@@ -106,7 +104,7 @@ const referenceExecutor: Executor = (world, id, towards) => {
   if (judgement.kind !== "clear") {
     return {
       ok: false,
-      code: refusalCodeOf(judgement, true) ?? "ORDINARY_SWAP",
+      code: refusalCodeOf(judgement) ?? "ORDINARY_SWAP",
     };
   }
   return { ok: true, result: referenceJump(world, judgement.pair) };
@@ -645,12 +643,19 @@ function registerClaims(execute: Executor): void {
               tally.hit(`refused:${attempt.code}`);
               continue;
             }
-            const { isMerged, reload } = expectSoundJump(
+            const { after, isMerged, reload } = expectSoundJump(
               world,
               attempt.result,
               judgement.pair,
               name,
             );
+            if (!isMerged) {
+              expectJumpBackRestoresTheDocument(
+                { world, after, pair: judgement.pair, execute },
+                name,
+              );
+              tally.hit("moved-back-whole-document");
+            }
             tally.hit("accepted");
             tally.hit(`reload-${reload}`);
             tally.hit(
@@ -677,6 +682,7 @@ function registerClaims(execute: Executor): void {
         "depth-700": 30,
         merged: 1,
         "reload-checked": 100,
+        "moved-back-whole-document": 100,
       })) {
         expect(
           tally.count(arm),
@@ -739,6 +745,40 @@ function registerClaims(execute: Executor): void {
 
 /** After a jump the pair stands where the other stood, so the jump from the new wall toward the same corner is
  *  the inverse where no merge fired (ADR 0191 *Consequences*): the document and its frozen map are what they were. */
+/** The jump undone, over a whole sweep: where no merge fires, the jump back from the new position leaves the document as it
+ *  began, apart from `updatedAt`. */
+function expectJumpBackRestoresTheDocument(
+  input: {
+    readonly world: MoveWorld;
+    readonly after: MoveWorld;
+    readonly pair: JumpPair;
+    readonly execute: Executor;
+  },
+  label: string,
+): void {
+  const { world, after, pair, execute } = input;
+  const idOfSelected = pair.selected.ids[0];
+  if (idOfSelected === undefined) return;
+  const back = execute(
+    after,
+    idOfSelected,
+    sideTowardCorner(pair.partner.wall, pair.corner),
+  );
+  expect(back.ok, `${label}: the jump back was refused`).toBe(true);
+  if (!back.ok) return;
+  const restored = advancedBy(after, back.result).design;
+  // A start that never held a stored frozen map gains one with its first command, so the start is compared as the
+  // store would hold it once saved.
+  const start = withFrozenMap(
+    world.design,
+    projectFrozenMap(world.recordedColumns, world.records),
+  );
+  expect({ ...restored, updatedAt: "" }, label).toEqual({
+    ...start,
+    updatedAt: "",
+  });
+}
+
 function expectJumpBackRestores(
   input: {
     readonly world: MoveWorld;
@@ -812,17 +852,17 @@ function expectEveryColumnOnOneExtent(world: MoveWorld, label: string): void {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Run now, against the specification's own jump: what must be true of the document and of the rest of the product
-// whenever the jump is written correctly.
+// Against the specification's own jump: what must be true of the document and of the rest of the product whenever
+// the jump is written correctly.
 
 describe("a jump written by the specification's own arithmetic", () => {
   registerClaims(referenceExecutor);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Skipped until `moveColumn` re-sites the pair: the same claims against the command.
+// The same claims against the command.
 
-describe.skipIf(!THE_JUMP_IS_WRITTEN)("a jump written by the command", () => {
+describe("a jump written by the command", () => {
   registerClaims(commandExecutor);
 
   describe("agrees with the specification's own jump", () => {
@@ -862,7 +902,7 @@ describe.skipIf(!THE_JUMP_IS_WRITTEN)("a jump written by the command", () => {
     it("says the move is available exactly when the command accepts it, and across a corner exactly when a wall changed", () => {
       const tally = new Tally();
       for (const { label, world } of fixedSweepWorlds()) {
-        for (const record of world.records.slice(0, 12)) {
+        for (const record of world.records) {
           const actions = positionActionsFor({
             design: world.design,
             catalog: world.catalog,
@@ -902,289 +942,285 @@ describe.skipIf(!THE_JUMP_IS_WRITTEN)("a jump written by the command", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Examples that need a written jump to say anything: they hold no meaning against the arithmetic alone.
+// Examples that need the command's own answer: they hold no meaning against the arithmetic alone.
 
-describe.skipIf(!THE_JUMP_IS_WRITTEN)(
-  "the cases only the command can answer",
-  () => {
-    describe("a hood over a hob beside the corner", () => {
-      const withAHood = (hoodWidthMm: number, depthMm: CabinetDepthMm = 600) =>
-        craftedWorld({
-          room: CRAFTED_L_ROOM,
-          depthMm,
-          columns: [
-            columnFrom("H", "A", 900, 600),
-            columnFrom("P", "B", depthMm === 700 ? 1000 : 900, 600),
-          ],
-          extra: [hoodPlacement("H-hood", 1200, hoodWidthMm)],
-        });
+describe("the cases only the command can answer", () => {
+  describe("a hood over a hob beside the corner", () => {
+    const withAHood = (hoodWidthMm: number, depthMm: CabinetDepthMm = 600) =>
+      craftedWorld({
+        room: CRAFTED_L_ROOM,
+        depthMm,
+        columns: [
+          columnFrom("H", "A", 900, 600),
+          columnFrom("P", "B", depthMm === 700 ? 1000 : 900, 600),
+        ],
+        extra: [hoodPlacement("H-hood", 1200, hoodWidthMm)],
+      });
 
-      // Fails if: the hood is left on its old wall, or carried without staying centred over its hob.
-      it.each([600, 700] as const)(
-        "jumps with its hob and stands centred over it on the other wall, at depth %d",
-        (depthMm) => {
-          const world = withAHood(600, depthMm);
-          const result = moveInCrafted(world, "H-base", "lower");
-
-          expect(result.ok).toBe(true);
-          if (!result.ok) return;
-          const placementOf = (id: string) =>
-            result.design.placements.find((p) => p.id === id);
-          expect(placementOf("H-base")?.wall).toBe("B");
-          expect(placementOf("H-hood")?.wall).toBe("B");
-          expect(placementOf("H-hood")?.alongMm).toBe(
-            placementOf("H-base")?.alongMm,
-          );
-        },
-      );
-
-      // Fails if: the hood's overhang meeting the receiving wall's wall-row corner piece (wall B's 330..900) is not seen.
-      it("refuses an 800 mm hood over a 600 mm hob, which would meet the wall-row corner piece, and changes nothing", () => {
-        const world = withAHood(800);
+    // Fails if: the hood is left on its old wall, or carried without staying centred over its hob.
+    it.each([600, 700] as const)(
+      "jumps with its hob and stands centred over it on the other wall, at depth %d",
+      (depthMm) => {
+        const world = withAHood(600, depthMm);
         const result = moveInCrafted(world, "H-base", "lower");
 
-        expect(result.ok).toBe(false);
-        if (result.ok) return;
-        expect(result.reason.code).toBe("MOVE_HOOD_OVERLAPS");
-        expect(result.design).toBe(world.design);
-      });
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        const placementOf = (id: string) =>
+          result.design.placements.find((p) => p.id === id);
+        expect(placementOf("H-base")?.wall).toBe("B");
+        expect(placementOf("H-hood")?.wall).toBe("B");
+        expect(placementOf("H-hood")?.alongMm).toBe(
+          placementOf("H-base")?.alongMm,
+        );
+      },
+    );
 
-      it("moves the same column whether the hob or its hood is selected", () => {
-        const world = withAHood(600);
-        const fromTheHob = moveInCrafted(world, "H-base", "lower");
-        const fromTheHood = moveInCrafted(world, "H-hood", "lower");
+    // Fails if: the hood's overhang meeting the receiving wall's wall-row corner piece (wall B's 330..900) is not seen.
+    it("refuses an 800 mm hood over a 600 mm hob, which would meet the wall-row corner piece, and changes nothing", () => {
+      const world = withAHood(800);
+      const result = moveInCrafted(world, "H-base", "lower");
 
-        expect(fromTheHob.ok && fromTheHood.ok).toBe(true);
-        if (fromTheHob.ok && fromTheHood.ok) {
-          expect(fromTheHood.design).toEqual(fromTheHob.design);
-        }
-      });
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.reason.code).toBe("MOVE_HOOD_OVERLAPS");
+      expect(result.design).toBe(world.design);
     });
 
-    describe("a partner space that is merged beside another space", () => {
-      // ADR 0191 *Consequences*: the jump back is not an inverse where a merge fires. This pins that, and must not be
-      // "fixed": a partner gap arriving beside a gap joins it into one, which no longer fits the column.
-      it("is not undone by the jump back", () => {
-        const selected = columnFrom("S", "A", 900, 600);
-        const beside = columnFrom("G", "A", 1500, 600);
-        const partner = columnFrom("P", "B", 900, 600);
-        const world = clearing(
-          craftedWorld({
-            room: CRAFTED_L_ROOM,
-            columns: [selected, beside, partner],
-          }),
-          [...memberIdsOf(beside), ...memberIdsOf(partner)],
-        );
-        const pair = pairOf(world, "S-base", "lower");
+    it("moves the same column whether the hob or its hood is selected", () => {
+      const world = withAHood(600);
+      const fromTheHob = moveInCrafted(world, "H-base", "lower");
+      const fromTheHood = moveInCrafted(world, "H-hood", "lower");
 
-        const jumped = moveInCrafted(world, "S-base", "lower");
-        expect(jumped.ok).toBe(true);
-        if (!jumped.ok) return;
-        const after = advancedBy(world, jumped);
-        expect(after.recordedColumns.size).toBeLessThan(
-          world.recordedColumns.size,
-        );
+      expect(fromTheHob.ok && fromTheHood.ok).toBe(true);
+      if (fromTheHob.ok && fromTheHood.ok) {
+        expect(fromTheHood.design).toEqual(fromTheHob.design);
+      }
+    });
+  });
+
+  describe("a partner space that is merged beside another space", () => {
+    // ADR 0191 *Consequences*: the jump back is not an inverse where a merge fires. This pins that, and must not be
+    // "fixed": a partner gap arriving beside a gap joins it into one, which no longer fits the column.
+    it("is not undone by the jump back", () => {
+      const selected = columnFrom("S", "A", 900, 600);
+      const beside = columnFrom("G", "A", 1500, 600);
+      const partner = columnFrom("P", "B", 900, 600);
+      const world = clearing(
+        craftedWorld({
+          room: CRAFTED_L_ROOM,
+          columns: [selected, beside, partner],
+        }),
+        [...memberIdsOf(beside), ...memberIdsOf(partner)],
+      );
+      const pair = pairOf(world, "S-base", "lower");
+
+      const jumped = moveInCrafted(world, "S-base", "lower");
+      expect(jumped.ok).toBe(true);
+      if (!jumped.ok) return;
+      const after = advancedBy(world, jumped);
+      // Fails if: the command leaves the two spaces beside each other as two entries and relies on the store to join them.
+      expect(
+        jumped.effect.columns.size,
+        "the effect's own map is already merged",
+      ).toBeLessThan(world.recordedColumns.size);
+      expect(after.recordedColumns.size).toBeLessThan(
+        world.recordedColumns.size,
+      );
+      const back = moveInCrafted(
+        after,
+        "S-base",
+        sideTowardCorner(pair.partner.wall, pair.corner),
+      );
+      const restored = back.ok ? advancedBy(after, back) : undefined;
+
+      expect(restored?.design.placements).not.toEqual(world.design.placements);
+    });
+  });
+
+  describe("a partner that stands past its wall's end", () => {
+    // Fails if: the mark stays on the body that stood there, or a span is gained or lost by the jump, whichever of
+    // the two columns is pressed, and the jump back does not put the mark where it began.
+    it.each(
+      OVERFLOWING_PARTNER_CASES.flatMap((overflow) =>
+        (["S-base", "P-base"] as const).map((id) => ({ ...overflow, id })),
+      ),
+    )(
+      "moves the mark to the column now standing there when $id is pressed, $label",
+      ({ room, selectedWall, partnerWall, id }) => {
+        const world = overflowingPartnerWorld(room, selectedWall, partnerWall);
+        const marked = (target: MoveWorld) =>
+          findOverflowingPlacementIds(target.design);
+        const toTheCorner = (wall: DesignWall) =>
+          sideTowardCorner(wall, "left");
+        const wallOfPressed = id === "S-base" ? selectedWall : partnerWall;
+
+        const result = moveInCrafted(world, id, toTheCorner(wallOfPressed));
+
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        const after = advancedBy(world, result);
+        expect(marked(world)).toEqual(PARTNER_MEMBERS);
+        expect(marked(after)).toEqual(SELECTED_MEMBERS);
+        expectBodiesAndPricesUnchanged(world, after);
         const back = moveInCrafted(
           after,
-          "S-base",
-          sideTowardCorner(pair.partner.wall, pair.corner),
+          id,
+          toTheCorner(id === "S-base" ? partnerWall : selectedWall),
         );
-        const restored = back.ok ? advancedBy(after, back) : undefined;
+        expect(back.ok).toBe(true);
+        if (back.ok) {
+          expect(marked(advancedBy(after, back))).toEqual(PARTNER_MEMBERS);
+        }
+      },
+    );
+  });
 
-        expect(restored?.design.placements).not.toEqual(
-          world.design.placements,
-        );
+  describe("a crafted document", () => {
+    // Fails if: a half millimetre is rounded, not refused (plan §2): S is 601 wide from 900.5, P is a column of two
+    // 600 mm rows a millimetre apart that together measure 601 from 1000.
+    it("is refused `NON_INTEGER_MILLIMETRES` when the shift is not a whole millimetre, never rounded", () => {
+      const world = craftedWorld({
+        room: CRAFTED_L_ROOM,
+        columns: [
+          columnFrom("S", "A", 900, 601),
+          {
+            ...columnFrom("P", "B", 1000, 600),
+            overrides: { wall: { alongMm: 1301 } },
+          },
+        ],
       });
+      expect(pairOf(world, "S-base", "lower").deltaMm % 1).not.toBe(0);
+
+      const result = moveInCrafted(world, "S-base", "lower");
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.reason.code).toBe("NON_INTEGER_MILLIMETRES");
+      expect(result.design).toBe(world.design);
     });
 
-    describe("a partner that stands past its wall's end", () => {
-      // Fails if: the mark stays on the body that stood there, or a span is gained or lost by the jump, whichever of
-      // the two columns is pressed, and the jump back does not put the mark where it began.
-      it.each(
-        OVERFLOWING_PARTNER_CASES.flatMap((overflow) =>
-          (["S-base", "P-base"] as const).map((id) => ({ ...overflow, id })),
-        ),
-      )(
-        "moves the mark to the column now standing there when $id is pressed, $label",
-        ({ room, selectedWall, partnerWall, id }) => {
-          const world = overflowingPartnerWorld(
-            room,
-            selectedWall,
-            partnerWall,
-          );
-          const marked = (target: MoveWorld) =>
-            findOverflowingPlacementIds(target.design);
-          const toTheCorner = (wall: DesignWall) =>
-            sideTowardCorner(wall, "left");
-          const wallOfPressed = id === "S-base" ? selectedWall : partnerWall;
+    // The stray-entry trick: a stray frozen entry filed under the key the move would write, standing far from it, so only a
+    // key check can see it. The selected entry stands 50 mm off its members so its new key is not the partner's.
+    it("is refused `MOVE_KEY_COLLISION` when a frozen entry already holds the key the jump would write", () => {
+      const world = craftedWorld({
+        room: CRAFTED_L_ROOM,
+        columns: [
+          columnFrom("S", "A", 900, 600),
+          columnFrom("P", "B", 900, 600),
+        ],
+      });
+      const pair = pairOf(world, "S-base", "lower");
+      const selectedKey =
+        world.records.find((r) => r.id === "S-base")?.col ?? "";
+      const selectedEntry = world.recordedColumns.get(selectedKey);
+      const partnerKey =
+        world.records.find((r) => r.id === "P-base")?.col ?? "";
+      if (!selectedEntry)
+        throw new Error("fixture: no frozen entry for the selected column");
+      const offset = new Map(world.recordedColumns).set(selectedKey, {
+        ...selectedEntry,
+        x: selectedEntry.x + 0.05,
+      });
+      const newKey = `B|${(pair.partner.leftMm / 1000 + 0.3 + 0.05).toFixed(2)}`;
+      const stray = {
+        ...selectedEntry,
+        key: newKey,
+        wall: "B" as const,
+        z: 2.2,
+      };
+      const columns = new Map(offset).set(newKey, stray);
 
-          const result = moveInCrafted(world, id, toTheCorner(wallOfPressed));
-
-          expect(result.ok).toBe(true);
-          if (!result.ok) return;
-          const after = advancedBy(world, result);
-          expect(marked(world)).toEqual(PARTNER_MEMBERS);
-          expect(marked(after)).toEqual(SELECTED_MEMBERS);
-          expectBodiesAndPricesUnchanged(world, after);
-          const back = moveInCrafted(
-            after,
-            id,
-            toTheCorner(id === "S-base" ? partnerWall : selectedWall),
-          );
-          expect(back.ok).toBe(true);
-          if (back.ok) {
-            expect(marked(advancedBy(after, back))).toEqual(PARTNER_MEMBERS);
-          }
-        },
-      );
-    });
-
-    describe("a crafted document", () => {
-      // Fails if: a half millimetre is rounded, not refused (plan §2): S is 601 wide from 900.5, P is a column of two
-      // 600 mm rows a millimetre apart that together measure 601 from 1000.
-      it("is refused `NON_INTEGER_MILLIMETRES` when the shift is not a whole millimetre, never rounded", () => {
-        const world = craftedWorld({
-          room: CRAFTED_L_ROOM,
-          columns: [
-            columnFrom("S", "A", 900, 601),
-            {
-              ...columnFrom("P", "B", 1000, 600),
-              overrides: { wall: { alongMm: 1301 } },
-            },
-          ],
-        });
-        expect(pairOf(world, "S-base", "lower").deltaMm % 1).not.toBe(0);
-
-        const result = moveInCrafted(world, "S-base", "lower");
-
-        expect(result.ok).toBe(false);
-        if (result.ok) return;
-        expect(result.reason.code).toBe("NON_INTEGER_MILLIMETRES");
-        expect(result.design).toBe(world.design);
+      expect(newKey).not.toBe(partnerKey);
+      const result = moveColumn({
+        design: world.design,
+        catalog: world.catalog,
+        columns,
+        target: { kind: "placement", id: "S-base" },
+        towards: "lower",
+        occurredAt: MOVE_OCCURRED_AT,
       });
 
-      // The M15 trick: a stray frozen entry filed under the key the move would write, standing far from it, so only a
-      // key check can see it. The selected entry stands 50 mm off its members so its new key is not the partner's.
-      it("is refused `MOVE_KEY_COLLISION` when a frozen entry already holds the key the jump would write", () => {
-        const world = craftedWorld({
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason.code).toBe("MOVE_KEY_COLLISION");
+    });
+  });
+
+  describe("the facts a position decides", () => {
+    // Fails if: `hasDeepWallBodyUnder` or `hasFullHeightUnder` stay with the wall the fridge left.
+    it("follows a freestanding fridge and its deep wall body to the other wall", () => {
+      const source = generatedWorld(CRAFTED_L_ROOM, 600);
+      const take = (id: string) => {
+        const placement = source.design.placements.find(
+          (candidate) => candidate.id === id,
+        );
+        if (!placement) throw new Error(`no ${id}`);
+        return { ...placement, alongMm: 1250 };
+      };
+      const world = craftedWorld({
+        room: CRAFTED_L_ROOM,
+        columns: [columnFrom("S", "A", 900, 700)],
+        extra: [take("n0"), take("n13")],
+      });
+      const result = moveInCrafted(world, "S-base", "lower");
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const after = advancedBy(world, result);
+      const fridgeNow = after.recordedColumns.get("A|1.25");
+      const selectedNow = after.recordedColumns.get("B|1.25");
+      expect(fridgeNow).toMatchObject({
+        hasFullHeightUnder: true,
+        hasDeepWallBodyUnder: true,
+      });
+      expect(selectedNow).toMatchObject({
+        hasFullHeightUnder: false,
+        hasDeepWallBodyUnder: false,
+      });
+      expectDerivedFactsFresh(after);
+    });
+
+    // Fails if: the run-end panel is read from the old layout.
+    it("moves the run-end panel with the last base on wall A: an empty partner takes the run back to the corner piece", () => {
+      const world = clearing(
+        craftedWorld({
           room: CRAFTED_L_ROOM,
           columns: [
             columnFrom("S", "A", 900, 600),
             columnFrom("P", "B", 900, 600),
           ],
-        });
-        const pair = pairOf(world, "S-base", "lower");
-        const selectedKey =
-          world.records.find((r) => r.id === "S-base")?.col ?? "";
-        const selectedEntry = world.recordedColumns.get(selectedKey);
-        const partnerKey =
-          world.records.find((r) => r.id === "P-base")?.col ?? "";
-        if (!selectedEntry)
-          throw new Error("fixture: no frozen entry for the selected column");
-        const offset = new Map(world.recordedColumns).set(selectedKey, {
-          ...selectedEntry,
-          x: selectedEntry.x + 0.05,
-        });
-        const newKey = `B|${(pair.partner.leftMm / 1000 + 0.3 + 0.05).toFixed(2)}`;
-        const stray = {
-          ...selectedEntry,
-          key: newKey,
-          wall: "B" as const,
-          z: 2.2,
-        };
-        const columns = new Map(offset).set(newKey, stray);
+        }),
+        memberIdsOf(columnFrom("P", "B", 900, 600)),
+      );
+      const before = runEndPanelSeatM(world.records, world.design.room);
+      const result = moveInCrafted(world, "S-base", "lower");
 
-        expect(newKey).not.toBe(partnerKey);
-        const result = moveColumn({
-          design: world.design,
-          catalog: world.catalog,
-          columns,
-          target: { kind: "placement", id: "S-base" },
-          towards: "lower",
-          occurredAt: MOVE_OCCURRED_AT,
-        });
-
-        expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.reason.code).toBe("MOVE_KEY_COLLISION");
-      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const after = advancedBy(world, result);
+      expect(before).toBeCloseTo(1.5 + RUN_END_PANEL_EDGE_OFFSET_M, 9);
+      expect(runEndPanelSeatM(after.records, after.design.room)).toBeCloseTo(
+        0.9 + RUN_END_PANEL_EDGE_OFFSET_M,
+        9,
+      );
     });
+  });
 
-    describe("the facts a position decides", () => {
-      // Fails if: `hasDeepWallBodyUnder` or `hasFullHeightUnder` stay with the wall the fridge left.
-      it("follows a freestanding fridge and its deep wall body to the other wall", () => {
-        const source = generatedWorld(CRAFTED_L_ROOM, 600);
-        const take = (id: string) => {
-          const placement = source.design.placements.find(
-            (candidate) => candidate.id === id,
+  describe("every direction of every corner", () => {
+    // Fails if: some corner, wall or depth is not offered the jump while the oracle says its pair is clear.
+    it("accepts the equal pair in each of the six directions at both depths", () => {
+      for (const direction of DIRECTIONS) {
+        for (const depthMm of [600, 700] as const) {
+          const { world, selectedId, towards } = directionWorld(direction, {
+            depthMm,
+          });
+          const result = moveInCrafted(world, selectedId, towards);
+
+          expect(result.ok, `${direction.label} at ${String(depthMm)}`).toBe(
+            true,
           );
-          if (!placement) throw new Error(`no ${id}`);
-          return { ...placement, alongMm: 1250 };
-        };
-        const world = craftedWorld({
-          room: CRAFTED_L_ROOM,
-          columns: [columnFrom("S", "A", 900, 700)],
-          extra: [take("n0"), take("n13")],
-        });
-        const result = moveInCrafted(world, "S-base", "lower");
-
-        expect(result.ok).toBe(true);
-        if (!result.ok) return;
-        const after = advancedBy(world, result);
-        const fridgeNow = after.recordedColumns.get("A|1.25");
-        const selectedNow = after.recordedColumns.get("B|1.25");
-        expect(fridgeNow).toMatchObject({
-          hasFullHeightUnder: true,
-          hasDeepWallBodyUnder: true,
-        });
-        expect(selectedNow).toMatchObject({
-          hasFullHeightUnder: false,
-          hasDeepWallBodyUnder: false,
-        });
-        expectDerivedFactsFresh(after);
-      });
-
-      // Fails if: the run-end panel is read from the old layout.
-      it("moves the run-end panel with the last base on wall A: an empty partner takes the run back to the corner piece", () => {
-        const world = clearing(
-          craftedWorld({
-            room: CRAFTED_L_ROOM,
-            columns: [
-              columnFrom("S", "A", 900, 600),
-              columnFrom("P", "B", 900, 600),
-            ],
-          }),
-          memberIdsOf(columnFrom("P", "B", 900, 600)),
-        );
-        const before = runEndPanelSeatM(world.records, world.design.room);
-        const result = moveInCrafted(world, "S-base", "lower");
-
-        expect(result.ok).toBe(true);
-        if (!result.ok) return;
-        const after = advancedBy(world, result);
-        expect(before).toBeCloseTo(1.5 + RUN_END_PANEL_EDGE_OFFSET_M, 9);
-        expect(runEndPanelSeatM(after.records, after.design.room)).toBeCloseTo(
-          0.9 + RUN_END_PANEL_EDGE_OFFSET_M,
-          9,
-        );
-      });
-    });
-
-    describe("every direction of every corner", () => {
-      // Fails if: some corner, wall or depth is not offered the jump while the oracle says its pair is clear.
-      it("accepts the equal pair in each of the six directions at both depths", () => {
-        for (const direction of DIRECTIONS) {
-          for (const depthMm of [600, 700] as const) {
-            const { world, selectedId, towards } = directionWorld(direction, {
-              depthMm,
-            });
-            const result = moveInCrafted(world, selectedId, towards);
-
-            expect(result.ok, `${direction.label} at ${String(depthMm)}`).toBe(
-              true,
-            );
-          }
         }
-      });
+      }
     });
-  },
-);
+  });
+});

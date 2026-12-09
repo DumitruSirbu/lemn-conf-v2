@@ -18,7 +18,6 @@ import {
   sideTowardCorner,
   type JumpJudgement,
 } from "../support/corner-jump-oracle.js";
-import { THE_JUMP_IS_WRITTEN } from "../support/corner-jump-switch.js";
 import {
   fixedSweepWorlds,
   offGridPartnerWorlds,
@@ -35,7 +34,7 @@ import {
 
 const SEED = 20_261_208;
 
-/** What a clear pair may still be refused for once the jump is written: the translation guards and the
+/** What a clear pair may still be refused for after the pair is clear: the translation guards and the
  *  post-write checks (ADR 0195 decision 12, steps 6 and 7), which the oracle does not model. */
 const REFUSALS_AFTER_THE_PAIR_IS_CLEAR = [
   "MOVE_HOOD_OVERLAPS",
@@ -118,7 +117,7 @@ function expectVerdictIsTheDocumentsReason(
 ): JumpJudgement {
   const result = moveOf(world, record.id, towards);
   const judgement = judgeMoveTowardCorner(world, record, towards);
-  const expectedCode = refusalCodeOf(judgement, THE_JUMP_IS_WRITTEN);
+  const expectedCode = refusalCodeOf(judgement);
 
   if (!result.ok) {
     expect(result.design, `${name}: a refusal hands the design back`).toBe(
@@ -520,12 +519,9 @@ describe("a jump and the jump back read the same verdict, whichever wall presses
 });
 
 describe("a jump meets no other column in either span", () => {
-  /** Whether the command let `result` past the pair's own refusals: accepted once the jump is written, and until then
-   *  answered `MOVE_TOWARD_CORNER`, which is what a pair that passed every refusal is answered. */
+  /** Whether the command let the pair past its own refusals: it accepted the jump. */
   const isLetThrough = (result: ReturnType<typeof moveOf>): boolean =>
-    THE_JUMP_IS_WRITTEN
-      ? result.ok
-      : !result.ok && result.reason.code === "MOVE_TOWARD_CORNER";
+    result.ok;
 
   // Fails if: the third-column check is dropped on either wall, or exempts a column for belonging to the assembly, so a
   // pair is let through with a column across the span it would move into or out of. The pairs are every one the

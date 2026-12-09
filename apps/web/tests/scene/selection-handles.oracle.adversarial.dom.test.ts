@@ -399,6 +399,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Whether a corner piece of one corner stands on each of the two walls: the two walls meet there. */
+function sharesACornerWith(
+  records: readonly PlacementRecord[],
+  wall: PlacementRecord["wall"],
+  otherWall: PlacementRecord["wall"],
+): boolean {
+  const cornersOn = (onWall: PlacementRecord["wall"]) =>
+    records
+      .filter((record) => record.wall === onWall && record.corner !== undefined)
+      .map((record) => record.corner);
+  const here = cornersOn(wall);
+  return cornersOn(otherWall).some((corner) => here.includes(corner));
+}
+
 describe.each(Object.entries(ROOMS))("in the %s", (_name, makeDesign) => {
   const design = makeDesign();
 
@@ -431,11 +445,21 @@ describe.each(Object.entries(ROOMS))("in the %s", (_name, makeDesign) => {
           const predicted = usePositionOutline
             .getState()
             .outline?.records.find(({ id }) => id === record.id);
-          const shiftM = predicted ? alongOf(predicted) - alongOf(own) : 0;
-          if (Math.sign(shiftM) !== sign)
-            failures.push(
-              `${record.id}@${presetId} ${side}: the command shifts it ${shiftM.toFixed(3)} m along the wall`,
-            );
+          // A jump over a corner (ADR 0195) stands the body on that corner's other wall, where an along-wall shift
+          // is not defined; which way it moves on screen is the screen-direction check's, not this one's.
+          const isJump = predicted !== undefined && predicted.wall !== own.wall;
+          if (isJump) {
+            if (!sharesACornerWith(recordsNow(), own.wall, predicted.wall))
+              failures.push(
+                `${record.id}@${presetId} ${side}: jumps from wall ${own.wall} to wall ${predicted.wall}, which share no corner`,
+              );
+          } else {
+            const shiftM = predicted ? alongOf(predicted) - alongOf(own) : 0;
+            if (Math.sign(shiftM) !== sign)
+              failures.push(
+                `${record.id}@${presetId} ${side}: the command shifts it ${shiftM.toFixed(3)} m along the wall`,
+              );
+          }
           leave(handle);
         }
       }

@@ -39,7 +39,7 @@ const BESIDE_A_CORNER: RejectionDetail = {
   params: { label: LABEL },
 };
 
-const AVAILABLE: MoveVerdict = { status: "available" };
+const AVAILABLE: MoveVerdict = { status: "available", acrossCorner: false };
 const refused = (reason: RejectionDetail): MoveVerdict => ({
   status: "refused",
   reason,

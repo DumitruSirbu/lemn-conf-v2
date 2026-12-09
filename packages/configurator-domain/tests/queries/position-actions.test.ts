@@ -14,7 +14,7 @@ import {
   hoodBesideBareBases,
   hoodBetweenBareBases,
 } from "../support/move-fixtures.js";
-import { moveOf } from "../support/move-properties.js";
+import { movedAcrossACorner, moveOf } from "../support/move-properties.js";
 import {
   applyEditorStep,
   chosen,
@@ -48,9 +48,11 @@ function commandsVerdict(
     towards,
     occurredAt: DISCARDED_OCCURRED_AT,
   });
-  return result.ok
-    ? { status: "available" }
-    : { status: "refused", reason: result.reason };
+  if (!result.ok) return { status: "refused", reason: result.reason };
+  return {
+    status: "available",
+    acrossCorner: movedAcrossACorner(world.design, result),
+  };
 }
 
 function expectEveryVerdictIsTheCommands(world: MoveWorld): number {
@@ -122,6 +124,7 @@ describe("AC-M13: offered if and only if the command accepts", () => {
     );
     expect(actionsOf(hoodBetweenBareBases(), "H-base")?.move.higher).toEqual({
       status: "available",
+      acrossCorner: false,
     });
   });
 

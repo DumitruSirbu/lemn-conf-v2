@@ -407,13 +407,9 @@ function overlapMm(left: OracleColumn, right: OracleColumn): number {
 // ---------------------------------------------------------------------------------------------------------------
 // What the judgement means as a verdict.
 
-/** The code a corner side answers while the jump is only judged: a pair that passes every refusal is still
- *  refused `MOVE_TOWARD_CORNER`. `undefined` where the answer is the ordinary swap's, which this oracle does not
- *  judge, or where the jump is accepted. */
-export function refusalCodeOf(
-  judgement: JumpJudgement,
-  isTheJumpWritten: boolean,
-): string | undefined {
+/** The code a corner side is refused with. `undefined` where the answer is the ordinary swap's, which this oracle
+ *  does not judge, or where the jump is accepted (a clear pair). */
+export function refusalCodeOf(judgement: JumpJudgement): string | undefined {
   switch (judgement.kind) {
     case "structural":
       return "MOVE_CORNER_IS_STRUCTURAL";
@@ -428,7 +424,6 @@ export function refusalCodeOf(
     case "not-aligned":
       return "MOVE_COLUMNS_NOT_ALIGNED";
     case "clear":
-      return isTheJumpWritten ? undefined : "MOVE_TOWARD_CORNER";
     case "not-a-corner-side":
       return undefined;
   }

@@ -485,8 +485,9 @@ describe("AC-M5: a corner never moves, and a corner side is judged as a jump ove
     }
   });
 
-  it("refuses a move toward the corner on both walls, at every row: the partner is the same width, and the jump is not written yet", () => {
+  it("moves every row of the column beside the corner onto the other wall, from both walls: the partner is the same width", () => {
     for (const wall of ["A", "B"] as const) {
+      const otherWall = wall === "A" ? "B" : "A";
       const nextToCorner = world.records.filter(
         (record) =>
           record.wall === wall &&
@@ -495,8 +496,10 @@ describe("AC-M5: a corner never moves, and a corner side is judged as a jump ove
       );
       expect(nextToCorner.length, wall).toBeGreaterThan(1);
       for (const record of nextToCorner) {
-        expect(codeOf(world, record.id, "lower"), record.id).toBe(
-          "MOVE_TOWARD_CORNER",
+        const { success } = accepted(world, record.id, "lower");
+
+        expect(placementOf(success.design, record.id).wall, record.id).toBe(
+          otherWall,
         );
       }
     }
@@ -521,10 +524,9 @@ describe("AC-M5: a corner never moves, and a corner side is judged as a jump ove
       occurredAt: MOVE_OCCURRED_AT,
     });
 
-    expect(result.ok).toBe(false);
-    expect(result.ok ? undefined : result.reason.code).toBe(
-      "MOVE_TOWARD_CORNER",
-    );
+    if (!result.ok)
+      throw new Error(`${first} was refused: ${result.reason.code}`);
+    expect(placementOf(result.design, first).wall).toBe("B");
   });
 });
 

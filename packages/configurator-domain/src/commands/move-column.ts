@@ -2,11 +2,16 @@
 // asked. The command translates and rebuilds nothing: every member of the lower column moves by the higher
 // column's width and every member of the higher one by minus the lower's, so the pair's union is conserved,
 // each body keeps its build, width, height, finish and handle (so the price is unchanged), and each frozen
-// column keeps its `regions`, `top`, `d` and `ry` under its new key. A hood travels with its column.
-import type { Design, DesignPlacement } from "../design.js";
+// column keeps its `regions`, `top` and `d` under its new key. A hood travels with its column.
+//
+// ADR 0195: toward a corner the pair stands on two walls and the columns exchange spans of equal width. Each
+// member takes the other wall and the along-wall distance between the two left edges, and each frozen entry
+// takes its new wall's yaw and position. Only `wall` and `alongMm` change on a placement.
+import type { Design, DesignPlacement, DesignWall } from "../design.js";
 import { mergeAdjacentEmptyColumns } from "../merge-empty-columns.js";
 import { toMetres } from "../millimetres.js";
 import { alongWallPosition, deriveColumnKeyAt } from "../module-grid.js";
+import { deriveCabinetWorldTransform } from "../room-transforms.js";
 import {
   derivePlacementRecords,
   withCurrentFullHeightMembers,
@@ -25,10 +30,10 @@ import {
 } from "./command-result.js";
 import type { MoveContext } from "./move-context.js";
 import {
-  resolveSwapPair,
+  resolveMovePlan,
   spanWidthMm,
   type ColumnSpan,
-  type SwapPair,
+  type MovePlan,
 } from "./move-neighbour.js";
 import {
   carriesAHoodOffTheWall,
@@ -55,13 +60,21 @@ export interface MoveColumnInput {
   readonly occurredAt: string;
 }
 
+/** A column's frozen entry is placed at the floor: the transform reads only `x`, `z` and the yaw of it. */
+const FLOOR_Y0_M = 0;
+
 export type MoveColumnResult = CommandResult<ColumnsMovedEffect>;
 
-/** One column of the pair, with where its frozen extent is going. */
-interface ColumnShift {
+/** Where one column of the pair goes: along its new wall by `deltaMm`. */
+interface Displacement {
   readonly span: ColumnSpan;
-  readonly column: Column;
   readonly deltaMm: number;
+  readonly toWall: DesignWall;
+}
+
+/** One column of the pair, with where its frozen extent is going. */
+interface ColumnShift extends Displacement {
+  readonly column: Column;
   readonly newCentreMm: number;
   readonly newKey: string;
 }
@@ -85,9 +98,9 @@ interface MovedState {
 export function moveColumn(input: MoveColumnInput): MoveColumnResult {
   const context = openMoveContext(input);
   if (!context.ok) return refuse(input.design, context.detail);
-  const pair = resolveSwapPair(context.value);
-  if (!pair.ok) return refuse(input.design, pair.detail);
-  const translation = planTranslation(context.value, pair.value);
+  const plan = resolveMovePlan(context.value);
+  if (!plan.ok) return refuse(input.design, plan.detail);
+  const translation = planTranslation(context.value, plan.value);
   if (!translation.ok) return refuse(input.design, translation.detail);
   return applyTranslation(context.value, translation.value);
 }
@@ -124,17 +137,18 @@ function failed(
 /** Whole millimetres first, then collisions: a fractional centre means the move was never well formed. */
 function planTranslation(
   context: MoveContext,
-  pair: SwapPair,
+  plan: MovePlan,
 ): Resolved<Translation> {
-  const lower = shiftOf(pair.lower, spanWidthMm(pair.higher));
-  const higher = shiftOf(pair.higher, -spanWidthMm(pair.lower));
-  if (!lower || !higher) {
+  const [first, second] = displacementsOf(context, plan);
+  const firstShift = shiftOf(first);
+  const secondShift = shiftOf(second);
+  if (!firstShift || !secondShift) {
     return {
       ok: false,
       detail: { code: "COLUMN_MISMATCH", params: { label: context.label } },
     };
   }
-  const shifts = [lower, higher] as const;
+  const shifts = [firstShift, secondShift] as const;
   const movedPlacements = translatedPlacements(context.design, shifts);
   const fractional = firstFractional(movedPlacements, shifts);
   if (fractional) return { ok: false, detail: fractional };
@@ -147,18 +161,40 @@ function planTranslation(
   return { ok: true, value: { shifts, movedPlacements } };
 }
 
+/** A swap moves each column by the other's width, on the wall they share. A jump moves each by the distance
+ *  between the two left edges, each onto the other's wall (ADR 0195 decision 7). */
+function displacementsOf(
+  context: MoveContext,
+  plan: MovePlan,
+): readonly [Displacement, Displacement] {
+  const wall = context.record.wall;
+  if (plan.kind === "swap") {
+    const { lower, higher } = plan.pair;
+    return [
+      { span: lower, deltaMm: spanWidthMm(higher), toWall: wall },
+      { span: higher, deltaMm: -spanWidthMm(lower), toWall: wall },
+    ];
+  }
+  const { selected, partner, partnerWall } = plan.pair;
+  const jumpMm = partner.leftMm - selected.leftMm;
+  return [
+    { span: selected, deltaMm: jumpMm, toWall: partnerWall },
+    { span: partner, deltaMm: -jumpMm, toWall: wall },
+  ];
+}
+
 /** Where a column's frozen extent goes: the same distance its members go. `undefined` for a body filed
  *  under a key the frozen map does not hold. */
-function shiftOf(span: ColumnSpan, deltaMm: number): ColumnShift | undefined {
+function shiftOf(displacement: Displacement): ColumnShift | undefined {
+  const { span, deltaMm, toWall } = displacement;
   const { column } = span;
   if (!column) return undefined;
   const newCentreMm = looseCentreMm(column) + deltaMm;
   return {
-    span,
+    ...displacement,
     column,
-    deltaMm,
     newCentreMm,
-    newKey: deriveColumnKeyAt(column.wall, toMetres(newCentreMm)),
+    newKey: deriveColumnKeyAt(toWall, toMetres(newCentreMm)),
   };
 }
 
@@ -166,16 +202,20 @@ function translatedPlacements(
   design: Design,
   shifts: readonly ColumnShift[],
 ): ReadonlyMap<string, DesignPlacement> {
-  const deltaMmById = new Map(
+  const shiftById = new Map(
     shifts.flatMap((shift) =>
-      shift.span.members.map((member) => [member.id, shift.deltaMm] as const),
+      shift.span.members.map((member) => [member.id, shift] as const),
     ),
   );
   return new Map(
     design.placements.flatMap((placement) => {
-      const deltaMm = deltaMmById.get(placement.id);
-      if (deltaMm === undefined) return [];
-      const moved = { ...placement, alongMm: placement.alongMm + deltaMm };
+      const shift = shiftById.get(placement.id);
+      if (shift === undefined) return [];
+      const moved = {
+        ...placement,
+        wall: shift.toWall,
+        alongMm: placement.alongMm + shift.deltaMm,
+      };
       return [[placement.id, moved] as const];
     }),
   );
@@ -243,8 +283,9 @@ function hasCollidingKey(
 }
 
 /** Both old keys are deleted before either new one is written, then the map is re-merged (ADR 0166): a gap
- *  swapped beside another gap is one space. `hasFullHeightUnder` is re-answered last, over the new
- *  records, because it is a fact about where bodies stand. */
+ *  swapped beside another gap is one space. A moved entry's wall, yaw and position come through the transform
+ *  a placement's frame uses, for the wall it now stands on (ADR 0195 decision 7). `hasFullHeightUnder` is
+ *  re-answered last, over the new records, because it is a fact about where bodies stand. */
 function columnsAfterTheMove(
   context: MoveContext,
   translation: Translation,
@@ -253,16 +294,36 @@ function columnsAfterTheMove(
   const moved = new Map<string, Column>(context.columns);
   for (const { span } of translation.shifts) moved.delete(span.key);
   for (const shift of translation.shifts) {
-    moved.set(shift.newKey, {
-      ...shift.column,
-      key: shift.newKey,
-      ...alongWallPosition(shift.column.wall, toMetres(shift.newCentreMm)),
-    });
+    moved.set(shift.newKey, columnAfterTheMove(context, shift));
   }
   return withCurrentFullHeightMembers(
     mergeAdjacentEmptyColumns(moved, after),
     after,
   );
+}
+
+/** The frozen entry standing at its new key. On the same wall only the along-wall half moves (a plain
+ *  swap's arithmetic); onto another wall the yaw and both coordinates are the receiving wall's. */
+function columnAfterTheMove(context: MoveContext, shift: ColumnShift): Column {
+  const { column, toWall, newCentreMm, newKey } = shift;
+  const moved = { ...column, key: newKey };
+  if (toWall === column.wall) {
+    return { ...moved, ...alongWallPosition(toWall, toMetres(newCentreMm)) };
+  }
+  const transform = deriveCabinetWorldTransform({
+    wall: toWall,
+    alongM: toMetres(newCentreMm),
+    y0M: FLOOR_Y0_M,
+    depthM: column.d,
+    roomWidthM: toMetres(context.design.room.widthMm),
+  });
+  return {
+    ...moved,
+    wall: toWall,
+    ry: transform.yawRadians,
+    x: transform.position.x,
+    z: transform.position.z,
+  };
 }
 
 function movedEffect(state: MovedState): ColumnsMovedEffect {

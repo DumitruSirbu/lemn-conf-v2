@@ -48,11 +48,18 @@ export interface SwapPair {
   readonly higher: ColumnSpan;
 }
 
-/** The two columns a move over a corner would exchange, on their two walls (ADR 0195 decision 1). */
-interface JumpPair {
+/** The two columns a move over a corner exchanges (ADR 0195 decision 1): the selected one, on its own wall,
+ *  and the partner past the corner, on `partnerWall`. */
+export interface JumpPair {
   readonly selected: ColumnSpan;
   readonly partner: ColumnSpan;
+  readonly partnerWall: DesignWall;
 }
+
+/** What a move writes: a swap on one wall, or a jump that exchanges two columns across a corner. */
+export type MovePlan =
+  | { readonly kind: "swap"; readonly pair: SwapPair }
+  | { readonly kind: "jump"; readonly pair: JumpPair };
 
 type LabelledRefusal =
   | "MOVE_NO_NEIGHBOUR"
@@ -63,9 +70,8 @@ type LabelledRefusal =
 
 /** The refusals, in the order they are asked: the selected column is structural; on a corner side, ADR 0195
  *  decision 12's steps; otherwise nothing abuts on that side; what abuts is a corner; a third column stands
- *  across the pair. A corner jump that passes every refusal is still refused as `MOVE_TOWARD_CORNER`: the
- *  move does not re-site a column yet. */
-export function resolveSwapPair(context: MoveContext): Resolved<SwapPair> {
+ *  across the pair. A side that passes them is a swap, or on a corner side a jump. */
+export function resolveMovePlan(context: MoveContext): Resolved<MovePlan> {
   const { record, label, towards } = context;
   const spans = spansOnWall(context, record.wall);
   const selected = spans.find((span) => span.key === record.col);
@@ -76,17 +82,15 @@ export function resolveSwapPair(context: MoveContext): Resolved<SwapPair> {
 
   const side = { wall: record.wall, spans, selected, towards };
   const corner = cornerBesideSelected(side);
-  if (corner !== undefined) {
-    const jump = resolveJumpPair(context, { ...side, corner });
-    return jump.ok ? refusedWith("MOVE_TOWARD_CORNER", label) : jump;
-  }
-  return resolveSwapWithNeighbour(context, side);
+  return corner === undefined
+    ? resolveSwapWithNeighbour(context, side)
+    : resolveJumpPair(context, { ...side, corner });
 }
 
 function resolveSwapWithNeighbour(
   context: MoveContext,
   { spans, selected }: Pick<WallSide, "spans" | "selected">,
-): Resolved<SwapPair> {
+): Resolved<MovePlan> {
   const { label, towards } = context;
   const abutting = spansAbuttingOn(spans, selected, towards);
   const neighbour = widestSpan(abutting);
@@ -99,7 +103,7 @@ function resolveSwapWithNeighbour(
   if (spans.some((span) => standsAcross(span, pair))) {
     return refusedWith("MOVE_COLUMNS_NOT_ALIGNED", label);
   }
-  return { ok: true, value: pair };
+  return { ok: true, value: { kind: "swap", pair } };
 }
 
 interface CornerSide extends WallSide {
@@ -107,11 +111,12 @@ interface CornerSide extends WallSide {
 }
 
 /** ADR 0195 decision 12's steps 2a to 5 on a corner side: a selected column standing over the corner, no
- *  partner, the partner's exact width, the width, then a third column across either span. */
+ *  partner, the partner's exact width, the width, then a third column across either span. A jump that passes
+ *  them is the plan. */
 function resolveJumpPair(
   context: MoveContext,
   side: CornerSide,
-): Resolved<JumpPair> {
+): Resolved<MovePlan> {
   const { label } = context;
   if (standsOverTheCorner(side)) {
     return refusedWith("MOVE_COLUMNS_NOT_ALIGNED", label);
@@ -128,7 +133,8 @@ function resolveJumpPair(
   if (overlapsAThirdColumn(side.spans, side.selected, far.spans, partner)) {
     return refusedWith("MOVE_COLUMNS_NOT_ALIGNED", label);
   }
-  return { ok: true, value: { selected: side.selected, partner } };
+  const pair = { selected: side.selected, partner, partnerWall: far.wall };
+  return { ok: true, value: { kind: "jump", pair } };
 }
 
 /** ADR 0195 decision 6a: the selected column overlaps a column of the corner's assembly on its own wall, so

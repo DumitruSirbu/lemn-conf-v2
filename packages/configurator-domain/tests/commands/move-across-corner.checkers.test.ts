@@ -1,7 +1,7 @@
 // The checks the re-siting tests hold a jump to are themselves held to account (ADR 0152): each is handed a jump
 // written by the specification's own arithmetic, which it must accept, and then the same jump with one thing wrong,
-// which it must refuse. These run now, before the command can write a jump, so the skipped tests that use the same
-// checks are known able to fail for the reason their titles name.
+// which it must refuse. So the tests that use the same checks on the
+// command's own jump are known able to fail for the reason their titles name.
 import { describe, expect, it } from "vitest";
 
 import type {
