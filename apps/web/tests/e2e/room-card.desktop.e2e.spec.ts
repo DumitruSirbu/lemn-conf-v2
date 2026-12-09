@@ -23,17 +23,33 @@ test("the room card stands bottom-left over the scene, inside it, and names the 
     ROOM_CARD_COPY.leftCornerLTitle,
   );
 
-  const cardBox = await card.boundingBox();
-  const stageBox = await page.locator("canvas").first().boundingBox();
-  expect(cardBox).not.toBeNull();
-  expect(stageBox).not.toBeNull();
-  if (cardBox === null || stageBox === null) return;
-  expect(Math.round(cardBox.x - stageBox.x)).toBe(CARD_INSET_PX);
-  expect(
-    Math.round(stageBox.y + stageBox.height - (cardBox.y + cardBox.height)),
-  ).toBe(CARD_INSET_PX);
+  // The canvas starts at the browser's default 300 x 150 and is sized by the scene a frame later; under a loaded
+  // suite a single read can land before that, so the insets are polled until the layout has settled.
+  const canvas = page.locator("canvas").first();
+  await expect
+    .poll(async () =>
+      cardInsetsFromStage(await card.boundingBox(), await canvas.boundingBox()),
+    )
+    .toEqual({ left: CARD_INSET_PX, bottom: CARD_INSET_PX });
   await page.screenshot({ path: testInfo.outputPath("room-card.png") });
 });
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function cardInsetsFromStage(cardBox: Box | null, stageBox: Box | null) {
+  if (cardBox === null || stageBox === null) return null;
+  return {
+    left: Math.round(cardBox.x - stageBox.x),
+    bottom: Math.round(
+      stageBox.y + stageBox.height - (cardBox.y + cardBox.height),
+    ),
+  };
+}
 
 test("change-room asks the back question before it leaves", async ({
   page,
