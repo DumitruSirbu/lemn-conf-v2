@@ -1,6 +1,8 @@
 # M17 — A move toward a corner jumps over it
 
-Status: **In progress, 2026-12-09 (scribe, from the coordinator's relayed evidence).**
+Status: **Built, audited and gated on the branch, 2026-12-10; the close is pending push and merge (not archived).**
+Evidence is coordinator-verified (executed this session, relayed); the scribe ran nothing. The bullets below are the
+earlier 2026-12-09 state and are kept as history; §13 is the current close-out.
 - **Wave states:**
   - W0: done (§11).
   - W1a: committed, `4c8cdf14`.
@@ -704,8 +706,26 @@ card is lifted to just above it, same side, same label and direction; the card i
   acceptance criteria. The §9 *2a* bullet is in.
 - [x] STATUS phase row, updated 2026-12-09: W2 in review; the close pending the audit and the gates.
 - [x] BACKLOG entries 333 and 334 (the clamped refusal reason on a phone; float noise on reloading the seeded L).
-- [ ] The W2 review verdict and W2's commit (the coordinator).
-- [ ] The test audit (ADR 0152) by `configurator-test-auditor`, report in `docs/test-audits/`.
-- [ ] `pnpm check`.
-- [ ] `pnpm ci:local`, on a clean tree.
-- [ ] The plan archived only after merge.
+- [x] W2's commit: `32798061` (panel confirmation and `towardCorner`). *(The review verdict is not recorded here.)*
+- [x] The test audit (ADR 0152), report [`docs/test-audits/2026-12-09-m17-close.md`](../test-audits/2026-12-09-m17-close.md)
+  with its Resolution section. All "cannot fail" findings (C1 to C10) fixed in `8e96deeb`. **Deferred:** near-duplicates
+  D1 to D4.
+- [x] `pnpm ci:local` on HEAD `a02b968c`, 2026-12-10 *[coordinator-verified, executed]*: exit 0, every gate PASS (format,
+  lint, typecheck, test, e2e-shard-budget, e2e, build, boundary, lockfile, sca). Unit: domain 15,497 passed; three-adapter
+  9,771 passed / 82 skipped; persistence 4,521 passed; web 37,647 passed / 2 skipped. e2e: 1,614 passed; the three ✘
+  lines are `test.fail` tests (two qa-8d-review-arrival framing deferrals, the seeded-design.qa teardown scenario).
+  (`pnpm check` is not separately recorded; the ci:local gates above are the evidence.)
+- [ ] The plan archived only after merge. **Close pending push and merge**: the owner pushes and opens the PR (a
+  `--no-verify` push is owner-only); it waits on M16's PR #24 merging.
+
+**Commits after W2, and why** *[coordinator-verified]*
+- `8e96deeb`: the audit's fixes; the corner-jump tests now fail for the reason their titles give, and the oracle never
+  takes a corner piece as the partner.
+- `de76f57e`: the move-extend e2e picks a body whose two moves both stay on its wall.
+- `b7337c3e`: a canvas handle that would fall under the room card is lifted just above it (owner ruling 2026-12-09, OQ-4
+  in §12). A deviation from the plan's scope, found by the close `ci:local`.
+- `a02b968c`: the room-card e2e polls its insets until the canvas has its laid-out size. A pre-existing race; it failed
+  in two full runs and never alone.
+
+**Deferred work and owners:** BACKLOG 333 (the phone refusal text is clamped to one line; owner decision) and 334
+(seeded-L reload float noise); near-duplicates D1 to D4 (a later test-audit pass); archive the M16 plan after its merge.
