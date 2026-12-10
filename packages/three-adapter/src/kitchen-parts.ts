@@ -17,6 +17,7 @@ import {
   wearsTheBodysFinish,
   wearsTheBodysFinishOnTheCornerWallUnit,
 } from "./body-finish-surfaces.js";
+import { hingeSideFor, markFrontOpening } from "./front-opening-kind.js";
 import { kitOwnedResources } from "./kit-ownership.js";
 import { context2d, isMaterial, isMesh } from "./three-guards.js";
 
@@ -680,6 +681,13 @@ export function makeKit(options: KitOptions = {}): Kit {
   ): THREE.Group {
     const g = G("door");
     g.add(box(w, h, TH, M.door, frontMeshName, 0, -h, 0));
+    // How the open-fronts view moves this slab (`front-opening-kind.ts`); a lift or drop builder re-tags it.
+    markFrontOpening(
+      g,
+      frontMeshName === DRAWER_FRONT_MESH_NAME
+        ? "drawer"
+        : hingeSideFor(handleEdge, x),
+    );
     if (handleEdge === "none") {
       /* push-to-open */
     } else if (handleEdge === "top")
@@ -1611,13 +1619,16 @@ export function makeKit(options: KitOptions = {}): Kit {
   function wallLift(W = 0.6, H = 0.7, D = wallDepthM): THREE.Group {
     const g = wallCabinet(W, 0, H, D);
     g.add(
-      doorSlab(
-        W - 0.006,
-        H - 0.006,
-        0,
-        H,
-        wallCarcassDepth(D) / 2 + TH / 2,
-        "bottom",
+      markFrontOpening(
+        doorSlab(
+          W - 0.006,
+          H - 0.006,
+          0,
+          H,
+          wallCarcassDepth(D) / 2 + TH / 2,
+          "bottom",
+        ),
+        "lift",
       ),
     );
     return g;
@@ -1703,14 +1714,18 @@ export function makeKit(options: KitOptions = {}): Kit {
     const dw = integratedDishwasher(W - 0.004);
     dw.position.set(0, PLINTH, 0.02);
     g.add(dw);
+    // An integrated dishwasher's decor door is hinged at its foot and drops forward.
     g.add(
-      doorSlab(
-        W - 0.006,
-        CARC_H - 0.01,
-        0,
-        PLINTH + CARC_H - 0.004,
-        carcassFrontM + TH / 2,
-        "top",
+      markFrontOpening(
+        doorSlab(
+          W - 0.006,
+          CARC_H - 0.01,
+          0,
+          PLINTH + CARC_H - 0.004,
+          carcassFrontM + TH / 2,
+          "top",
+        ),
+        "drop",
       ),
     );
     g.add(counter(W));

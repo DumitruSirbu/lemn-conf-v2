@@ -154,6 +154,9 @@
  * sub-state 1A, removed; `room.shapeLead` reworded, so its hash is the one that moved. **One moved and no others.**
  * The same ruling then retired the top-down plan, so `room.planCaption` and `room.planWallLabel` are removed with it.
  * **Shrunk by two more; no hash moved.**
+ *
+ * **Grown, never rebaselined, by the open-fronts view (2026-12-10).** Four `configure.openFronts.*` entries are
+ * added for the scene's open-the-cabinets switch; no existing hash moved.
  */
 export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
   "catalog.base-3drawer.300":
@@ -572,6 +575,14 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "0f56d6d006edf3e75786fdf4b706166c02a1cbf6f34eca0c6a16c3275f078126",
   "content.static.configure.cameraGroupLabel":
     "3d05f2d6ca7168d9618a83204ce235370febe452213c882a6d0600ec74ba3ab8",
+  "content.static.configure.openFronts.toggle":
+    "837fe24c14950c598c5dd24c7cabca30df3c7857c9760346b740f9c78c7bcd1e",
+  "content.static.configure.openFronts.openAll":
+    "c28484a445e71e19773e3ec471b561fbba07efde5f7b4665639ddaa1e0021364",
+  "content.static.configure.openFronts.closeAll":
+    "34009f5939594ad230cf03b679f9527d251536bac77515fba57a5edf623c94a5",
+  "content.static.configure.openFronts.hint":
+    "7e76476da8d9db1e37d043965877ab88383784d58f93c8c14c890643ba7ab1f9",
   "content.static.configure.cameraPresets.overview":
     "b62c2b4091f88a97cf6ab57a26760a0a1ad6cbeb86a76891b4760f794d21cf5c",
   "content.static.configure.cameraPresets.wallA":

@@ -16,6 +16,12 @@ declare const messages: {
     "back": "Cameră",
     "orbitHint": "Atinge un dulap pentru a-l edita · trage pentru a roti",
     "cameraGroupLabel": "Vedere cameră",
+    "openFronts": {
+      "toggle": "Deschide dulapurile",
+      "openAll": "Deschide tot",
+      "closeAll": "Închide tot",
+      "hint": "Atinge un dulap ca să-l deschizi sau să-l închizi · trage pentru a roti"
+    },
     "cameraPresets": {
       "overview": "Vedere generală",
       "wallA": "Perete A",

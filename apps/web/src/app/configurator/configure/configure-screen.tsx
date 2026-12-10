@@ -2,7 +2,7 @@
 
 import { cameraPresetsForRoom } from "@lemnaria/three-adapter";
 import dynamic from "next/dynamic";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import {
   AccountControl,
@@ -36,6 +36,11 @@ import { GlobalSettings } from "@/settings/global-settings";
 import { SettingsPillMeasurement } from "@/settings/settings-pill-measurement";
 import { widestCounterFor } from "@/settings/global-settings-model";
 import { useCameraPreset } from "@/scene/camera-preset-store";
+import { useOpenFronts } from "@/scene/open-fronts-store";
+import {
+  OpenFrontsToggle,
+  useOpenFrontsHint,
+} from "@/scene/open-fronts-toggle";
 import { presetForRoom, type SceneView } from "@/scene/scene-view";
 import { useWebGLSupport } from "@/scene/webgl-support";
 import { useConfiguratorStore } from "@/store/configurator-store";
@@ -100,6 +105,15 @@ export function ConfigureScreen({
   const presetId = useCameraPreset((state) => state.presetId);
   const standAt = useCameraPreset((state) => state.standAt);
   const panel = usePanelView();
+  // The open-fronts view's instruction replaces the orbit hint while the view is on.
+  const openFrontsHint = useOpenFrontsHint();
+  // Leaving the editor leaves the view: the next arrival starts with every cabinet shut and a tap that selects.
+  useEffect(
+    () => () => {
+      useOpenFronts.getState().setOpenMode(false);
+    },
+    [],
+  );
   // The top bar's one measurement and the two decisions taken from it — how many settings the pill
   // names, and what the row gives up to leave room for them. See `use-top-bar-fit.ts`.
   const topBar = useTopBarFit();
@@ -284,6 +298,10 @@ export function ConfigureScreen({
               </button>
             ))}
           </div>
+          {/* The open-fronts view's switch: a way of looking inside the cabinets, offered wherever the scene is. */}
+          {support !== "probing" && (
+            <OpenFrontsToggle isBelowBadge={showUpdateChrome} />
+          )}
           {/* Frame C3: the room card, bottom-left over the scene, on the desktop shell only (the stylesheet hides it below
               900 px, where *Înapoi* opens the same card in a sheet). Owner chrome only, as the back links are. */}
           {showQuoteChrome && (
@@ -339,7 +357,7 @@ export function ConfigureScreen({
                 hidden" cannot answer differently on a state one of them has not considered. */}
             {panel.kind === "open" ? null : (
               <p className={styles.hint} data-testid="scene-hint">
-                <span>{content.configure.orbitHint}</span>
+                <span>{openFrontsHint ?? content.configure.orbitHint}</span>
               </p>
             )}
             {!showUpdateChrome && <FlaggedTotalWarning />}

@@ -2539,6 +2539,12 @@ export function resolveContent(translate: ContentTranslator) {
       reviewCta: translate("configure.reviewCta"),
       orbitHint: translate("configure.orbitHint"),
       cameraGroupLabel: translate("configure.cameraGroupLabel"),
+      openFronts: {
+        toggle: translate("configure.openFronts.toggle"),
+        openAll: translate("configure.openFronts.openAll"),
+        closeAll: translate("configure.openFronts.closeAll"),
+        hint: translate("configure.openFronts.hint"),
+      },
       cameraPresets: {
         overview: translate("configure.cameraPresets.overview"),
         wallA: translate("configure.cameraPresets.wallA"),

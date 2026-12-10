@@ -129,6 +129,13 @@ vi.mock("@lemnaria/three-adapter", async () => {
     collectFronts: vi.fn(() => []),
     configureRenderer: vi.fn(),
     createBodyProbe: vi.fn(() => ({ measure: vi.fn() })),
+    // The open-fronts view, inert here: these stages are not about it (`front-opener.test.ts` is).
+    createFrontOpener: vi.fn(() => ({
+      setOpen: vi.fn(),
+      resync: vi.fn(),
+      step: vi.fn(() => false),
+      dispose: vi.fn(),
+    })),
     createContactBlob: vi.fn(() => new THREE.Group()),
     createLightRig: vi.fn(() => ({
       fill: new THREE.Group(),

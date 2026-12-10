@@ -124,6 +124,11 @@ describe("the overlays the width label stays clear of", () => {
     );
     expect(markup).toMatch(
       new RegExp(
+        `${MARKER} data-below-badge="false"><button[^>]*data-testid="open-fronts-toggle"`,
+      ),
+    );
+    expect(markup).toMatch(
+      new RegExp(
         `data-over-scene="children"><div[^>]*data-testid="price-notice-region"`,
       ),
     );
@@ -140,6 +145,7 @@ describe("the overlays the width label stays clear of", () => {
     const markup = markupFor("shared");
 
     expect(markup).not.toContain('data-testid="room-card"');
-    expect(markup.split("data-over-scene=")).toHaveLength(3);
+    // The camera chips, the open-fronts switch and the bottom stack: three marks, so four pieces.
+    expect(markup.split("data-over-scene=")).toHaveLength(4);
   });
 });
