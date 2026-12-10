@@ -16,11 +16,12 @@ import type { Finish } from "../materials.js";
 import {
   frontPopulationQueryFor,
   openingFrontCount,
+  opensOnALift,
   UnbuildableDoorBandError,
   UndeclaredFrontPopulationError,
 } from "../front-population.js";
 import { compareOpaqueIds } from "../opaque-id-order.js";
-import { wornHandleAt } from "../push-to-open.js";
+import { risesIntoTheTopRow, wornHandleAt } from "../push-to-open.js";
 import {
   UnknownBodyError,
   type Band,
@@ -190,6 +191,11 @@ function wornHandleOrNothing(
       recordedHandle: ownHandleOf(placement.body.handle),
       kitchenSettings,
       canHandle: definition.canHandle,
+      opensOnALift: opensOnALift(definition.fronts),
+      risesIntoTheTopRow: risesIntoTheTopRow({
+        y0Mm: placement.y0Mm,
+        heightMm: placement.body.heightMm,
+      }),
       countOpeningFronts: () =>
         openingFrontCount(
           frontPopulationQueryFor({ body: placement.body, definition }),

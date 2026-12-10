@@ -145,7 +145,8 @@ describe("the overlays the width label stays clear of", () => {
     const markup = markupFor("shared");
 
     expect(markup).not.toContain('data-testid="room-card"');
-    // The camera chips, the open-fronts switch and the bottom stack: three marks, so four pieces.
-    expect(markup.split("data-over-scene=")).toHaveLength(4);
+    // The camera row and, inside it, its chips (the phone's fold chevron is in the row, not among the chips), the
+    // open-fronts switch and the bottom stack: four marks, so five pieces.
+    expect(markup.split("data-over-scene=")).toHaveLength(5);
   });
 });

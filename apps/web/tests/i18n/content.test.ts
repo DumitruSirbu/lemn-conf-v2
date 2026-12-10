@@ -172,12 +172,12 @@ describe("the localized content resolver", () => {
   });
 
   it.each(CATALOGUES)(
-    "maps all 280 resolved strings through the %s catalogue",
+    "maps all 282 resolved strings through the %s catalogue",
     (locale, messages) => {
       const { content, translate } = contentAndOracleFor(locale, messages);
       const leaves = stringLeaves(content);
 
-      expect(leaves).toHaveLength(280);
+      expect(leaves).toHaveLength(282);
       for (const { path, value } of leaves) {
         // The step is stated twice — as a sentence and as the top bar's pill — from one pair of
         // numbers, so neither spelling can drift from the other.
@@ -385,12 +385,12 @@ describe("the localized content resolver", () => {
   );
 
   it.each(CATALOGUES)(
-    "resolves all 42 rejection codes and 48 branch fixtures in %s",
+    "resolves all 43 rejection codes and 49 branch fixtures in %s",
     (locale, messages) => {
       const { content } = contentAndOracleFor(locale, messages);
       const codes = new Set<string>();
 
-      expect(REJECTION_FIXTURES).toHaveLength(48);
+      expect(REJECTION_FIXTURES).toHaveLength(49);
       for (const fixture of REJECTION_FIXTURES) {
         codes.add(fixture.code);
         const rendered = content.rejection(fixture.detail);
@@ -399,7 +399,7 @@ describe("the localized content resolver", () => {
         expect(rendered, fixture.id).not.toContain("NaN");
         expect(rendered, fixture.id).not.toContain(fixture.sourceKey);
       }
-      expect(codes.size).toBe(42);
+      expect(codes.size).toBe(43);
     },
   );
 

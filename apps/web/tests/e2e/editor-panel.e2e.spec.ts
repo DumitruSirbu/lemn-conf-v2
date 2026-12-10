@@ -14,6 +14,7 @@ import {
   tapSceneStripAboveSheet,
 } from "./support/canvas-taps";
 import { openSeededDesign, test } from "./support/seeded-design";
+import { revealedCameraChip } from "./support/camera-row";
 
 // Emulated touch is not a digitiser: no finger-sized contact area, drag-vs-tap slop, mobile GPU, device pixel ratio
 // or iOS Safari (`docs/best-practices/browser-and-visual-qa.md`).
@@ -159,7 +160,7 @@ test("the tap that opens the collapsed sheet is not delivered to the move button
   page.on("request", (request) => {
     if (request.url().includes("/api/designs")) writes.push(request.method());
   });
-  await page.getByRole("button", { name: "Perete A" }).tap();
+  await (await revealedCameraChip(page, "Perete A")).tap();
   await page.waitForTimeout(CAMERA_SETTLE_MS);
 
   await page.touchscreen.tap(

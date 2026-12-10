@@ -186,7 +186,7 @@ describe("a lift door's third hinge reads the door, strictly above 500 mm", () =
 
 describe("a lift door in a push-to-open kitchen", () => {
   it.each([500, 506, 507, 800])(
-    "keeps its hinges and its lift and takes one latch at %i mm, in the wall row by its own push",
+    "keeps its hinges and its lift and takes no latch at %i mm in the wall row, even with push recorded: its lift holds it shut (ADR 0195 Amendment A)",
     (widthMm) => {
       expect(
         liftCounts({ widthMm, y0Mm: WALL_ROW_FLOOR_MM, handle: "push" }),
@@ -194,7 +194,7 @@ describe("a lift door in a push-to-open kitchen", () => {
         hinges: oracleLiftHinges(widthMm),
         drawers: 0,
         pushRunners: 0,
-        pushToOpen: 1,
+        pushToOpen: 0,
         lifts: 1,
       });
     },

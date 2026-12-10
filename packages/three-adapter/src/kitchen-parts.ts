@@ -21,6 +21,11 @@ import { hingeSideFor, markFrontOpening } from "./front-opening-kind.js";
 import { kitOwnedResources } from "./kit-ownership.js";
 import { context2d, isMaterial, isMesh } from "./three-guards.js";
 
+/** The solid block a fridge housing builds where its appliance stands; the open-fronts view swaps it for a fridge. */
+export const FRIDGE_APPLIANCE_MESH_NAME = "fridge_interior";
+/** The joint line drawn across a fold-up flap; `scene-sync.ts` hides it on a top cabinet, which lifts in one piece. */
+export const FOLD_JOINT_MESH_NAME = "fold_joint";
+
 export interface PartItem {
   readonly id: string;
   readonly label: string;
@@ -1050,8 +1055,10 @@ export function makeKit(options: KitOptions = {}): Kit {
       const g = tallCarcass();
       const fz = carcassFrontM + TH / 2,
         W = 0.594;
-      g.add(doorSlab(W, 1.35, 0, PLINTH + 1.35, fz, "right"));
-      g.add(doorSlab(W, 0.53, 0, PLINTH + 1.9, fz, "right"));
+      // An integrated fridge-freezer's two doors (ADR 0195 A6): the fridge's tall one over the freezer's short one.
+      // Their hinge side follows the housing's wall end (`fridge-door-side.ts`).
+      g.add(doorSlab(W, 1.35, 0, PLINTH + 1.9, fz, "right"));
+      g.add(doorSlab(W, 0.53, 0, PLINTH + 0.53, fz, "right"));
       g.add(doorSlab(W, 0.19, 0, 2.2, fz, "bottom"));
       g.add(
         box(
@@ -1059,7 +1066,7 @@ export function makeKit(options: KitOptions = {}): Kit {
           0.9,
           0.5,
           M.interior,
-          "fridge_interior",
+          FRIDGE_APPLIANCE_MESH_NAME,
           0,
           PLINTH + 0.3,
           -0.02,
@@ -1614,23 +1621,38 @@ export function makeKit(options: KitOptions = {}): Kit {
     return wearsTheBodysFinishOnTheCornerWallUnit(g);
   }
 
-  // A lift-up has one full-face flap whose bar is on the bottom edge (`DEVELOPMENT-SPEC.md` §6.5), which `wallCabinet`
-  // cannot produce at 700 mm. Defaults are the reference's literals.
+  /** The joint between a fold-up flap's two panels: the line that shows, closed, that the flap is a pair. */
+  const FOLD_JOINT_HEIGHT_M = 0.003;
+
+  // A lift-up is a two-panel fold-up flap whose bar is on the lower panel's bottom edge (`DEVELOPMENT-SPEC.md` §6.5),
+  // which `wallCabinet` cannot produce at 700 mm. Priced and counted as one lift door (ADR 0195 Amendment A): the
+  // pair is one front on one lift, so it is one `door_front` slab with its joint drawn across the middle, and the
+  // open-fronts view (`fold-up-front.ts`) splits it into its panels. Defaults are the reference's literals.
   function wallLift(W = 0.6, H = 0.7, D = wallDepthM): THREE.Group {
     const g = wallCabinet(W, 0, H, D);
-    g.add(
-      markFrontOpening(
-        doorSlab(
-          W - 0.006,
-          H - 0.006,
-          0,
-          H,
-          wallCarcassDepth(D) / 2 + TH / 2,
-          "bottom",
-        ),
-        "lift",
+    const flapW = W - 0.006;
+    const flapH = H - 0.006;
+    const flap = doorSlab(
+      flapW,
+      flapH,
+      0,
+      H,
+      wallCarcassDepth(D) / 2 + TH / 2,
+      "bottom",
+    );
+    flap.add(
+      box(
+        flapW,
+        FOLD_JOINT_HEIGHT_M,
+        TH + 0.002,
+        M.shadowGap,
+        FOLD_JOINT_MESH_NAME,
+        0,
+        -(flapH + FOLD_JOINT_HEIGHT_M) / 2,
+        0,
       ),
     );
+    g.add(markFrontOpening(flap, "fold-up"));
     return g;
   }
 

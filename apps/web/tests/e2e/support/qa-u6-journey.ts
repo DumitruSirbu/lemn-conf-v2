@@ -19,6 +19,7 @@ import {
   ROOM,
   U_CAMERA_PRESETS,
 } from "./u-steps";
+import { openCameraRow } from "./camera-row";
 
 /** The owner's H3 floor pair: wall A at its 2700 minimum, both side walls at 1000 — every field
  *  valid, and the kitchen refused. 3000 on wall A is the smallest fix with the side walls unmoved. */
@@ -94,6 +95,7 @@ async function expectStrangerSeesTheU(
     const strangerPage = await strangerContext.newPage();
     await openSharedDesign(strangerPage, sharePath, { locale: "ro" });
     await expect(strangerPage.getByTestId("top-bar-back")).toHaveCount(0);
+    await openCameraRow(strangerPage);
     await expect(cameraPresetButtons(strangerPage)).toHaveCount(
       U_CAMERA_PRESETS,
     );

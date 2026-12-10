@@ -89,8 +89,10 @@ export {
 // three-adapter's `scene-sync.ts` hides bars by this, so the scene and the price cannot differ.
 export {
   isPushToOpen,
+  isTopCabinet,
   isTopRowFloorMm,
   resolvedHandleAt,
+  risesIntoTheTopRow,
   TOP_ROW_Y0_MM,
   wornHandleAt,
   type PushToOpenQuery,

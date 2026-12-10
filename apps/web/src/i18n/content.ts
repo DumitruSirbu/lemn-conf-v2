@@ -599,6 +599,10 @@ export function resolveRejection(
       return translate("rejection.HANDLE_NOT_SUPPORTED", {
         label: resolveBodyLabel(translate, detail.params.label),
       });
+    case "PUSH_TO_OPEN_NOT_ON_A_LIFT":
+      return translate("rejection.PUSH_TO_OPEN_NOT_ON_A_LIFT", {
+        label: resolveBodyLabel(translate, detail.params.label),
+      });
     case "UNKNOWN_MATERIAL_TIER":
       return translate("rejection.UNKNOWN_MATERIAL_TIER");
     case "UNKNOWN_HARDWARE_TIER":
@@ -2539,6 +2543,8 @@ export function resolveContent(translate: ContentTranslator) {
       reviewCta: translate("configure.reviewCta"),
       orbitHint: translate("configure.orbitHint"),
       cameraGroupLabel: translate("configure.cameraGroupLabel"),
+      cameraRowExpand: translate("configure.cameraRowExpand"),
+      cameraRowCollapse: translate("configure.cameraRowCollapse"),
       openFronts: {
         toggle: translate("configure.openFronts.toggle"),
         openAll: translate("configure.openFronts.openAll"),

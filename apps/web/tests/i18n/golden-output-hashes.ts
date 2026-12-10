@@ -575,6 +575,10 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "0f56d6d006edf3e75786fdf4b706166c02a1cbf6f34eca0c6a16c3275f078126",
   "content.static.configure.cameraGroupLabel":
     "3d05f2d6ca7168d9618a83204ce235370febe452213c882a6d0600ec74ba3ab8",
+  "content.static.configure.cameraRowExpand":
+    "034d82586d853cadd03fe4c76ebba41afa695e504ee40b1bb09981ddadb4e7e4",
+  "content.static.configure.cameraRowCollapse":
+    "7eddbcf9a0961af7fb61df5a61e48c047fde4bf01f05f2bdece7641ff68044d5",
   "content.static.configure.openFronts.toggle":
     "837fe24c14950c598c5dd24c7cabca30df3c7857c9760346b740f9c78c7bcd1e",
   "content.static.configure.openFronts.openAll":
@@ -1185,6 +1189,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "7ef4c9077ba9222725be600b88daf4eedb6147b91fe13231b0e183013aef6b11",
   "rejection.opening-too-short":
     "c4e48d722d4353545ed7232b8f697fd5d6d26c69dd259af7fbb244e41bf49565",
+  "rejection.push-to-open-not-on-a-lift":
+    "db0f23942670e0a54408f2e4e27a3693e61ba22d95f6a527ae9bd441afa63be1",
   "rejection.resize-opens-gap":
     "8621a23d33dd15fc1775e10036ce45ce171dae4a61a32e1ffcc8663b26202d2c",
   "rejection.target-not-found":

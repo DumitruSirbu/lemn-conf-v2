@@ -11,6 +11,7 @@ import {
 } from "./seeded-design";
 import { expectEditorTopBarShown } from "./editor-top-bar";
 import { openStepOne } from "./open-step-one";
+import { revealedCameraChip } from "./camera-row";
 
 const ROOM = "/ro/configurator/room";
 
@@ -118,7 +119,7 @@ export async function waitForSettleAfter(
 }
 
 export async function standAt(page: Page, label: string): Promise<void> {
-  const button = page.getByRole("button", { name: label });
+  const button = await revealedCameraChip(page, label);
   if ((await button.getAttribute("aria-pressed")) === "true") return;
   const before = await readSettleCount(page);
   // `.click()`, not `.tap()`: this file runs at both viewports, and only the mobile project sets

@@ -7,12 +7,14 @@
 // `hardware-mechanisms.ts` from the catalogue's declarations, never from this tag.
 import type * as THREE from "three";
 
-/** The motions the scene can play. `hinge-left` is a leaf hinged on its left edge (as seen from the front). */
+/** The motions the scene can play. `hinge-left` is a leaf hinged on its left edge (as seen from the front). `lift` is
+ *  one flap rising on its top edge; `fold-up` is a two-panel flap whose panels fold together as it rises. */
 export type FrontOpeningKind =
   | "hinge-left"
   | "hinge-right"
   | "drawer"
   | "lift"
+  | "fold-up"
   | "drop";
 
 /** The `userData` key the tag lives under, on the group `frontSlab` builds. */
@@ -59,6 +61,7 @@ function isFrontOpeningKind(value: unknown): value is FrontOpeningKind {
     value === "hinge-right" ||
     value === "drawer" ||
     value === "lift" ||
+    value === "fold-up" ||
     value === "drop"
   );
 }

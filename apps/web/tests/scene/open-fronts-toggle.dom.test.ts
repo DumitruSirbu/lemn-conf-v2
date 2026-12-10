@@ -104,6 +104,15 @@ describe("the open-fronts switch", () => {
     expect(useOpenFronts.getState().openIds.size).toBe(0);
   });
 
+  it("the open-all chip keeps its words as a tooltip and draws an icon, for the phone row where only the icon shows", () => {
+    click("open-fronts-toggle");
+    const all = container.querySelector('[data-testid="open-fronts-all"]');
+    expect(all?.getAttribute("title")).toBe("open-fronts.openAll");
+    expect(all?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    click("open-fronts-all");
+    expect(all?.getAttribute("title")).toBe("open-fronts.closeAll");
+  });
+
   it("turning it off shuts every cabinet and does not touch the selection", () => {
     click("open-fronts-toggle");
     useOpenFronts.getState().toggle("p1");

@@ -102,11 +102,24 @@ function oracleWorn(args: {
   readonly own: Handle | undefined;
   readonly kitchen: Handle | undefined;
   readonly topRow: Handle | undefined;
+  readonly opensOnALift: boolean;
+  readonly heightMm: number;
 }): Handle | undefined {
   const isTopRow = args.y0Mm >= MODULE_LINE_MM;
   if (!args.canHandle) return isTopRow && args.fronts > 0 ? "push" : undefined;
+  // ADR 0195 Amendment A: below the top row a lift-up's push, its own or the kitchen's, gives way. A lift whose top
+  // rises past the module line is a top cabinet's front: its push stands, and (A3) with no handle of its own it
+  // follows the top row's handle, `topRowHandle ?? "push"`, not the kitchen's.
+  const reachesTheTopRow = args.y0Mm + args.heightMm > MODULE_LINE_MM;
+  const refusesPush = args.opensOnALift && !isTopRow && !reachesTheTopRow;
+  const followsTheTopRow = isTopRow || (args.opensOnALift && reachesTheTopRow);
+  const wearable = (handle: Handle | undefined) =>
+    refusesPush && handle === "push" ? undefined : handle;
   return (
-    args.own ?? (isTopRow ? (args.topRow ?? "push") : (args.kitchen ?? "steel"))
+    wearable(args.own) ??
+    (followsTheTopRow
+      ? (args.topRow ?? "push")
+      : (wearable(args.kitchen) ?? "steel"))
   );
 }
 
@@ -127,6 +140,10 @@ describe("the handle a list names for a body", () => {
                 own,
                 kitchen,
                 topRow,
+                opensOnALift:
+                  probe.definition.fronts?.countedFrom === "declared-leaves" &&
+                  probe.definition.fronts.liftUp === true,
+                heightMm: entry.heightMm,
               });
               const { pushToOpen, pushRunners } = countHardwareMechanisms(
                 [entry],

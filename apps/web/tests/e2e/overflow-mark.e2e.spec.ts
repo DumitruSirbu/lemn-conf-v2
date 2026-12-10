@@ -16,8 +16,10 @@ import {
 
 /** This file's own background tap, not either existing one: §9's sheet is pinned to the viewport at 78 dvh (top edge
  *  at page y 185.68) and the canvas starts at page y 98.94, so the strip above the sheet is 86.74 px and the
- *  `(310, 100)` the other specs tap lands on the sheet. 40 is inside the strip. */
-const BACKGROUND_ABOVE_SHEET_TAP = { x: 310, y: 40 };
+ *  `(310, 100)` the other specs tap lands on the sheet. 40 is inside the strip. x 180 is the gap in the scene's top row
+ *  between the folded camera chips (right edge ~151) and the open-fronts switch in words (left edge ~211, ADR 0195 A9),
+ *  which now covers x 310. */
+const BACKGROUND_ABOVE_SHEET_TAP = { x: 180, y: 40 };
 
 /** The room this document declares and the bodies that then reach past wall A, in the byte order
  *  `findOverflowingPlacementIds` publishes them (`compareOpaqueIds`), which is why `p13` precedes `p2`. The width is

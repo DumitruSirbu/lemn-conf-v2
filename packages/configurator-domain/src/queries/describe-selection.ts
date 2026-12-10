@@ -18,10 +18,11 @@ import type { Finish } from "../materials.js";
 import {
   DEFAULT_HANDLE,
   defaultHandleOf,
+  refusesPushToOpen,
   type KitchenHandleSettings,
 } from "../kitchen-handle/kitchen-handle.js";
 import { toMillimetres } from "../millimetres.js";
-import { isTopRowFloorMm } from "../push-to-open.js";
+import { isTopRowFloorMm, risesIntoTheTopRow } from "../push-to-open.js";
 import {
   VOID_KIND,
   type Band,
@@ -72,6 +73,9 @@ export interface SelectionMeta {
    *  Published so §9's Mâner section can mark the chip without re-deriving the rule from a `y0` `meta`
    *  does not carry. */
   readonly defaultHandle: Handle;
+  /** Present when this body cannot open by push: a lift-up flap below the top row, held shut by its lift (ADR 0195
+   *  Amendment A). §9's Mâner section then offers no push chip. */
+  readonly refusesPushToOpen?: true;
   /** Present when this body's structural edits (swap, delete, width) are refused and the panel owes the customer
    *  the explanation (§11 row 16, §13.1); finish and handle may still be offered beside it. Read from the
    *  catalogue entry's declaration, not inferred from the capability flags: a panel that offers no structural
@@ -150,6 +154,16 @@ function describeBody(
   // For a seeded body the set comes from the §7 entry the row declares it is an instance of, the entry a
   // §5.4 resize would rebuild it through, never inferred from the mesh tree (ADR 0022).
   const sizesMm = resolveBuildableSizes(catalog, record.buildId);
+  const handleQuery = {
+    kitchenSettings,
+    canHandle: record.canHandle,
+    isTopRow: isTopRowFloorMm(toMillimetres(record.frame.y0)),
+    opensOnALift: record.opensOnALift === true,
+    risesIntoTheTopRow: risesIntoTheTopRow({
+      y0Mm: toMillimetres(record.frame.y0),
+      heightMm: record.heightMm,
+    }),
+  };
   return {
     id: record.id,
     // §6.3: identity comes from the chosen catalogue id, never the mesh tree. The door count comes from
@@ -180,11 +194,10 @@ function describeBody(
     canDelete: record.canDelete,
     ...(record.finishKey === undefined ? {} : { finish: record.finishKey }),
     ...(record.handleMode === undefined ? {} : { handle: record.handleMode }),
-    defaultHandle: defaultHandleOf({
-      kitchenSettings,
-      canHandle: record.canHandle,
-      isTopRow: isTopRowFloorMm(toMillimetres(record.frame.y0)),
-    }),
+    defaultHandle: defaultHandleOf(handleQuery),
+    ...(refusesPushToOpen(handleQuery)
+      ? { refusesPushToOpen: true as const }
+      : {}),
     ...(definition?.structuralReason === undefined
       ? {}
       : { structuralReason: definition.structuralReason }),

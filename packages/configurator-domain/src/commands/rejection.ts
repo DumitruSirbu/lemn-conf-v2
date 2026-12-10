@@ -246,6 +246,12 @@ export type RejectionDetail =
    *  colour is already on screen. */
   | { readonly code: "FINISH_NOT_OFFERED"; readonly params: NoParams }
   | { readonly code: "HANDLE_NOT_SUPPORTED"; readonly params: LabelParams }
+  /** `push` asked of a lift-up flap below the top row: its lift holds it shut, so there is no latch to push (ADR 0195
+   *  Amendment A). The body takes every other handle. */
+  | {
+      readonly code: "PUSH_TO_OPEN_NOT_ON_A_LIFT";
+      readonly params: LabelParams;
+    }
   /** The tier asked for is not one the caller's book offers; refused rather than a silent no-op. `NoParams`:
    *  the only thing these could carry is the tier id, which is developer text no customer reads, and the
    *  domain imports no book to name it from (ADR 0062 seam 1). */

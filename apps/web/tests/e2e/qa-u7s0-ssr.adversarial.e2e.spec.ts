@@ -48,6 +48,7 @@ import {
   U_MIDDLE,
   type Fingerprint,
 } from "./support/ssr-html";
+import { openCameraRow } from "./support/camera-row";
 
 /**
  * A design's revision as a value under a `revision` key, in plain or RSC-escaped JSON. The catalogue's availability
@@ -316,6 +317,7 @@ test.describe("U7 S0 adversarial: after hydration, the session store is the load
     await expect(page.getByTestId("price-bar-total")).toHaveText(
       fingerprintOf(secondHtml).price,
     );
+    await openCameraRow(page);
     await expect(
       page
         .getByRole("group", { name: ro.configure.cameraGroupLabel })

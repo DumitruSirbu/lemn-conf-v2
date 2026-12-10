@@ -11,12 +11,41 @@
 // shell and the dark liner behind the fronts are hidden, and side, top and bottom boards (plus shelves, or a box
 // behind each drawer front) stand in their place. Everything added is removed and freed when the body has closed
 // again; a body the scene rebuilds while open is disposed with its tree (`disposeSolidBody`).
+import { isTopCabinet, isTopRowFloorMm } from "@lemnaria/configurator-domain";
 import * as THREE from "three";
 
 import { isFrontMesh } from "./finishes.js";
+import {
+  attachFoldPanels,
+  detachFoldPanels,
+  poseFoldPanels,
+  type FoldPanels,
+} from "./fold-up-front.js";
+import { markHeldOpen, topCabinetTagOf } from "./body-tags.js";
+import {
+  type OpenedAppliances,
+  closeAppliances,
+  hasAppliances,
+  openAppliances,
+} from "./appliance-doors.js";
+import {
+  attachFrontHardware,
+  detachFrontHardware,
+  type FrontHardware,
+  poseFrontHardware,
+} from "./front-hardware.js";
 import { frontOpeningOf, type FrontOpeningKind } from "./front-opening-kind.js";
-import type { Kit } from "./kitchen-parts.js";
+import { FRIDGE_APPLIANCE_MESH_NAME, type Kit } from "./kitchen-parts.js";
+import {
+  buildDishRack,
+  buildFridgeDoorBins,
+  buildFridgeInterior,
+  buildDishwasherDoorLiner,
+  buildDishwasherInterior,
+} from "./open-interior-fittings.js";
+import { isFridgeHousing, orientFridgeDoors } from "./fridge-door-side.js";
 import { isMesh } from "./three-guards.js";
+import { wallOf } from "./wall-tag.js";
 
 /** How the kitchen's hardware moves a front: the one input the hardware class gives the scene. */
 export interface FrontMotion {
@@ -59,12 +88,19 @@ const DRAWER_MIN_TRAVEL_SHARE = 0.3;
 /** How far a push-to-open latch throws a front before the hand takes over. */
 export const PUSH_POP_M = 0.008;
 
-const OPEN_SECONDS = 0.6;
-const CLOSE_SECONDS = 0.45;
-const DAMPED_CLOSE_SECONDS = 0.7;
+// Slow enough to follow the mechanism with the eye: the view is shown to a customer, not timed against a real hinge.
+const OPEN_SECONDS = 1.2;
+const CLOSE_SECONDS = 1;
+const DAMPED_CLOSE_SECONDS = 1.4;
+/** A lift or fold-up flap moves on a gas strut, slower than a hinge or a runner. */
+const LIFT_MECHANISM_SLOWDOWN = 1.4;
 /** The share of the closing travel a damper slows, and the slowest it lets the front go there. */
 const DAMPER_ZONE = 0.25;
 const DAMPER_MIN_SPEED = 0.18;
+/** How much longer the damper makes a close than its free speed would: its zone eases out exponentially down to the
+ *  creep, `ZONE·ln(1/MIN)`, then creeps the rest, `ZONE`. The free speed is raised by this, so a damped close still
+ *  takes `DAMPED_CLOSE_SECONDS` (ADR 0195 A4). */
+const DAMPER_STRETCH = 1 + DAMPER_ZONE * Math.log(1 / DAMPER_MIN_SPEED);
 /** The share of a push-to-open front's travel spent popping out of the latch. */
 const PUSH_POP_SHARE = 0.15;
 
@@ -72,17 +108,25 @@ const BOARD_M = 0.016;
 const DRAWER_BOARD_M = 0.012;
 /** The depth used when a body has no solid shell to read one from. */
 const FALLBACK_CARCASS_DEPTH_M = 0.5;
+/** A body standing at or above this floor and under the top row is on the wall row, where a sink's drainer hangs. */
+const WALL_ROW_MIN_FLOOR_M = 1;
+
+/** Two leaves closer than this side by side are a pair meeting in the middle, not a leaf and a carcass side. */
+const LEAF_NEIGHBOUR_GAP_M = 0.01;
 
 const PLACEMENT_ID_KEY = "placementId";
 const SHELL_MESH_NAME = "carcass_shell";
 const LINER_MESH_NAME = "front_liner";
 const INTERIOR_GROUP_NAME = "open_interior";
 const DRAWER_BOX_NAME = "open_drawer_box";
+const SINK_GROUP_NAME = "sink_faucet";
+const DISHWASHER_BODY_MESH_NAME = "dw_body";
 
 interface FrontState {
   readonly group: THREE.Object3D;
   readonly body: THREE.Object3D;
-  readonly kind: FrontOpeningKind;
+  /** The motion played: the builder's tag, except a top-row push-to-open leaf, which lifts (`motionFor`). */
+  kind: FrontOpeningKind;
   readonly restPosition: THREE.Vector3;
   readonly restQuaternion: THREE.Quaternion;
   /** The slab's box in the front group's own frame. */
@@ -90,7 +134,11 @@ interface FrontState {
   progress: number;
   target: number;
   isPush: boolean;
-  drawerBox: THREE.Object3D | null;
+  /** What rides on the front while it is open: a drawer's box, or a dishwasher door's steel liner. */
+  innerPart: THREE.Object3D | null;
+  foldPanels: FoldPanels | null;
+  /** The hinges, lift arms or runners drawn while the front is open (`front-hardware.ts`). */
+  hardware: FrontHardware | null;
   /** For a drawer: 0 for the top drawer of its body, 1 for the one under it, and so on. */
   drawerRank: number;
 }
@@ -98,6 +146,8 @@ interface FrontState {
 interface BodyState {
   readonly hidden: THREE.Object3D[];
   readonly interior: THREE.Group[];
+  /** The oven's and microwave's doors and insides (`appliance-doors.ts`), freed by their own rule. */
+  readonly appliances: OpenedAppliances;
 }
 
 export function createFrontOpener(input: FrontOpenerInput): FrontOpener {
@@ -113,6 +163,10 @@ export function createFrontOpener(input: FrontOpenerInput): FrontOpener {
       const placementId = body.userData[PLACEMENT_ID_KEY] as string | undefined;
       if (placementId === undefined) continue;
       const shouldOpen = requested.has(placementId);
+      // Hollowed first: an oven's or microwave's door only exists as a front once its body is open.
+      if (shouldOpen && !bodies.has(body) && hasOpenableParts(body)) {
+        bodies.set(body, hollowBody(body, kit, isOverASink(body, solidsRoot)));
+      }
       const bodyFronts = frontGroupsOf(body);
       if (bodyFronts.length === 0) continue;
       for (const group of bodyFronts) {
@@ -121,21 +175,20 @@ export function createFrontOpener(input: FrontOpenerInput): FrontOpener {
           if (!shouldOpen) continue;
           state = createFrontState(group, body);
           fronts.set(group, state);
+          markHeldOpen(group, true);
+          // Decided before a snap: a body re-mounted while open (`resync`) must open by the same motion.
+          prepareMotion(state);
           if (snapNewlyOpened) state.progress = 1;
         }
         state.target = shouldOpen ? 1 : 0;
-        if (shouldOpen) state.isPush = !hasVisibleHandle(group);
-      }
-      if (shouldOpen && !bodies.has(body)) {
-        bodies.set(body, hollowBody(body, kit));
+        if (shouldOpen && state.progress === 0) prepareMotion(state);
       }
       if (shouldOpen) {
         for (const group of bodyFronts) {
           const state = fronts.get(group);
-          if (state && state.kind === "drawer" && !state.drawerBox) {
-            state.drawerBox = addDrawerBox(state, carcassDepthOf(body), kit);
-          }
-          if (state) pose(state);
+          if (!state) continue;
+          attachOpenParts(state, kit);
+          pose(state);
         }
       }
     }
@@ -185,12 +238,15 @@ export function createFrontOpener(input: FrontOpenerInput): FrontOpener {
           continue;
         }
         if (state.target === 0) {
-          removeDrawerBox(state);
+          detachOpenParts(state);
           fronts.delete(group);
+          markHeldOpen(group, false);
           shut.add(state.body);
         }
       }
       for (const body of shut) closeBodyIfShut(body);
+      // A fridge whose wall changed while it was held open takes its new side now it is shut.
+      if ([...shut].some(isFridgeHousing)) orientFridgeDoors(solidsRoot);
       return isMoving;
     },
     dispose() {
@@ -198,7 +254,8 @@ export function createFrontOpener(input: FrontOpenerInput): FrontOpener {
         state.progress = 0;
         state.target = 0;
         pose(state);
-        removeDrawerBox(state);
+        detachOpenParts(state);
+        markHeldOpen(state.group, false);
       }
       fronts.clear();
       for (const hollowed of bodies.values()) restoreBody(hollowed);
@@ -206,6 +263,10 @@ export function createFrontOpener(input: FrontOpenerInput): FrontOpener {
       requested = new Set();
     },
   };
+}
+
+function hasOpenableParts(body: THREE.Object3D): boolean {
+  return frontGroupsOf(body).length > 0 || hasAppliances(body);
 }
 
 /** Every tagged front in a body, wherever its builder nested it. */
@@ -232,9 +293,148 @@ function createFrontState(
     progress: 0,
     target: 0,
     isPush: false,
-    drawerBox: null,
+    innerPart: null,
+    foldPanels: null,
+    hardware: null,
     drawerRank: kind === "drawer" ? drawerRankOf(group, body) : 0,
   };
+}
+
+/** Every front plays the motion its builder tagged — a hinged door swings, on the top row too; a fridge housing's doors
+ *  are re-tagged to their wall-end side by `fridge-door-side.ts` — except a fold-up that is its column's top cabinet,
+ *  which lifts in one piece (ADR 0195 Amendment A). */
+function motionFor(state: FrontState): FrontOpeningKind {
+  const tagged = frontOpeningOf(state.group) ?? "hinge-left";
+  return tagged === "fold-up" && isTopCabinetAt(state.body) ? "lift" : tagged;
+}
+
+/** Read while the front is at rest: whether it shows a bar, and the motion it opens by. */
+function prepareMotion(state: FrontState): void {
+  state.isPush = !hasVisibleHandle(state.group);
+  state.kind = motionFor(state);
+}
+
+/** The record's answer, as `scene-sync.ts` tagged it, so the motion and the fold joint never disagree; a body no sync
+ *  mounted is measured. */
+function isTopCabinetAt(body: THREE.Object3D): boolean {
+  const tagged = topCabinetTagOf(body);
+  if (tagged !== undefined) return tagged;
+  const box = new THREE.Box3().setFromObject(body);
+  return isTopCabinet({
+    y0Mm: Math.round(body.position.y * 1000),
+    heightMm: Math.round((box.max.y - box.min.y) * 1000),
+  });
+}
+
+/** `scene-sync.ts` seats each body at its frame's floor, so its own height is the floor the module line reads. */
+function isOnTheTopRow(body: THREE.Object3D): boolean {
+  return isTopRowFloorMm(Math.round(body.position.y * 1000));
+}
+
+function isOnTheWallRow(body: THREE.Object3D): boolean {
+  return body.position.y >= WALL_ROW_MIN_FLOOR_M && !isOnTheTopRow(body);
+}
+
+/** Whether a wall-row body hangs over a sink: some sink's centre falls within the body's width along its wall. */
+function isOverASink(
+  body: THREE.Object3D,
+  solidsRoot: THREE.Object3D,
+): boolean {
+  if (!isOnTheWallRow(body)) return false;
+  solidsRoot.updateMatrixWorld(true);
+  const toBody = body.matrixWorld.clone().invert();
+  const ownBox = new THREE.Box3().setFromObject(body).applyMatrix4(toBody);
+  const wall = wallOf(body);
+  return solidsRoot.children.some((other) => {
+    // A sink on another wall can stand inside this cabinet's width at the corner; it is never under it.
+    if (other === body || wallOf(other) !== wall) return false;
+    const sink = other.getObjectByName(SINK_GROUP_NAME);
+    if (!sink) return false;
+    const centre = new THREE.Box3()
+      .setFromObject(sink)
+      .getCenter(new THREE.Vector3())
+      .applyMatrix4(toBody);
+    return (
+      centre.x >= ownBox.min.x &&
+      centre.x <= ownBox.max.x &&
+      centre.y < ownBox.min.y
+    );
+  });
+}
+
+/** Adds what rides on a front while it is open: a drawer's box, a dishwasher door's liner, a fold-up's two panels. */
+function attachOpenParts(state: FrontState, kit: Kit): void {
+  if (state.kind === "drawer" && !state.innerPart) {
+    state.innerPart = addDrawerBox(state, carcassDepthOf(state.body), kit);
+  }
+  if (state.kind === "drop" && !state.innerPart && hasDishwasher(state.body)) {
+    state.innerPart = buildDishwasherDoorLiner(state.slab, kit);
+    state.group.add(state.innerPart);
+  }
+  if (state.kind === "fold-up" && !state.foldPanels) {
+    state.foldPanels = attachFoldPanels(state.group, state.slab, kit.M);
+  }
+  if (isHinged(state.kind) && !state.innerPart && isFridgeHousing(state.body)) {
+    state.innerPart = buildFridgeDoorBins(state.slab, kit);
+    if (state.innerPart) state.group.add(state.innerPart);
+  }
+
+  state.hardware ??= attachFrontHardware(
+    {
+      ...state,
+      carcassDepthM: carcassDepthOf(state.body),
+      edgesAtCarcassSides: edgesAtCarcassSidesOf(state),
+    },
+    kit.M,
+  );
+}
+
+/** A side edge stands against another leaf when one of the body's other fronts sits flush beside it, read in the body's
+ *  frame while every front is shut. */
+function edgesAtCarcassSidesOf(state: FrontState): {
+  min: boolean;
+  max: boolean;
+} {
+  const toBody = state.body.matrixWorld.clone().invert();
+  const boxInBody = (front: THREE.Object3D) =>
+    new THREE.Box3().setFromObject(front).applyMatrix4(toBody);
+  const own = boxInBody(state.group);
+  const others = frontGroupsOf(state.body)
+    .filter((front) => front !== state.group)
+    .map(boxInBody);
+  const hasNeighbourAt = (x: number) =>
+    others.some(
+      (other) =>
+        Math.min(Math.abs(other.max.x - x), Math.abs(other.min.x - x)) <
+          LEAF_NEIGHBOUR_GAP_M &&
+        other.max.y > own.min.y &&
+        other.min.y < own.max.y,
+    );
+  return { min: !hasNeighbourAt(own.min.x), max: !hasNeighbourAt(own.max.x) };
+}
+
+function isHinged(kind: FrontOpeningKind): boolean {
+  return kind === "hinge-left" || kind === "hinge-right";
+}
+
+function detachOpenParts(state: FrontState): void {
+  if (state.innerPart) {
+    state.innerPart.removeFromParent();
+    disposeBoards(state.innerPart);
+    state.innerPart = null;
+  }
+  if (state.foldPanels) {
+    detachFoldPanels(state.foldPanels);
+    state.foldPanels = null;
+  }
+  if (state.hardware) {
+    detachFrontHardware(state.hardware);
+    state.hardware = null;
+  }
+}
+
+function hasDishwasher(body: THREE.Object3D): boolean {
+  return body.getObjectByName(DISHWASHER_BODY_MESH_NAME) !== undefined;
 }
 
 /** How many of the body's drawers stand above this one (by their seat), so the top drawer is rank 0. */
@@ -255,15 +455,21 @@ export function drawerTravelShare(rank: number): number {
   );
 }
 
-/** The front slab's box in its group's frame: the box a hinge edge, a lift edge or a drawer's back is read from. */
+/** The front's slab in its group's frame — the box a hinge edge, a lift edge or a drawer's back is read from: its
+ *  `door_front`/`drawer_front` mesh, else (an appliance's door, built by `appliance-doors.ts`) every mesh on the group. */
 function slabBoxOf(group: THREE.Object3D): THREE.Box3 {
   const slab = group.children.find((child) => isFrontMesh(child));
+  const meshes = slab && isMesh(slab) ? [slab] : group.children.filter(isMesh);
   const box = new THREE.Box3();
-  if (!slab || !isMesh(slab)) return box.setFromObject(group);
-  const geometry = slab.geometry;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  box.copy(geometry.boundingBox ?? new THREE.Box3());
-  box.translate(slab.position);
+  for (const mesh of meshes) {
+    const geometry = mesh.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    box.union(
+      (geometry.boundingBox ?? new THREE.Box3())
+        .clone()
+        .translate(mesh.position),
+    );
+  }
   return box;
 }
 
@@ -285,14 +491,17 @@ function advance(
   motion: FrontMotion,
 ): void {
   const isOpening = state.target > state.progress;
+  const slowdown = isLiftMechanism(state.kind) ? LIFT_MECHANISM_SLOWDOWN : 1;
   if (isOpening) {
     state.progress = Math.min(
       state.target,
-      state.progress + deltaSeconds / OPEN_SECONDS,
+      state.progress + deltaSeconds / (OPEN_SECONDS * slowdown),
     );
     return;
   }
-  const seconds = motion.isDamped ? DAMPED_CLOSE_SECONDS : CLOSE_SECONDS;
+  const seconds =
+    (motion.isDamped ? DAMPED_CLOSE_SECONDS / DAMPER_STRETCH : CLOSE_SECONDS) *
+    slowdown;
   // The damper takes over for the last stretch: the front slows to a creep rather than slamming shut.
   const speed =
     motion.isDamped && state.progress < DAMPER_ZONE
@@ -304,13 +513,23 @@ function advance(
   );
 }
 
+function isLiftMechanism(kind: FrontOpeningKind): boolean {
+  return kind === "lift" || kind === "fold-up";
+}
+
 const scratchAxis = new THREE.Vector3();
 const scratchPivot = new THREE.Vector3();
 const scratchOffset = new THREE.Vector3();
 const scratchTurn = new THREE.Quaternion();
 
-/** Places the front for its progress: the latch pop (push-to-open) first, then the swing, run or rise. */
+/** Places the front for its progress, then re-lays the hardware that links it to the carcass. */
 function pose(state: FrontState): void {
+  poseFront(state);
+  if (state.hardware) poseFrontHardware(state.hardware, state.group);
+}
+
+/** The latch pop (push-to-open) first, then the swing, run or rise. */
+function poseFront(state: FrontState): void {
   const { group, restPosition, restQuaternion, slab } = state;
   const p = state.progress;
   const popShare = state.isPush ? PUSH_POP_SHARE : 0;
@@ -326,6 +545,11 @@ function pose(state: FrontState): void {
     scratchOffset.set(0, 0, pop * PUSH_POP_M).applyQuaternion(restQuaternion);
     group.position.add(scratchOffset);
   }
+  if (state.kind === "fold-up") {
+    if (state.foldPanels) poseFoldPanels(state.foldPanels, travel);
+    return;
+  }
+
   if (travel === 0) return;
 
   if (state.kind === "drawer") {
@@ -352,7 +576,7 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 /** The edge each motion turns about, on the slab's back face, and the signed angle that swings it towards the room
  *  (+z is out of the carcass). */
 function hingeOf(
-  kind: Exclude<FrontOpeningKind, "drawer">,
+  kind: Exclude<FrontOpeningKind, "drawer" | "fold-up">,
   slab: THREE.Box3,
   travel: number,
 ): { axis: THREE.Vector3; pivot: THREE.Vector3; angle: number } {
@@ -414,8 +638,13 @@ function carcassDepthOf(body: THREE.Object3D): number {
 }
 
 /** Hides the solid shell and the liner and builds the open carcass in their place. Shelves only in a body with no
- *  drawers: a drawer stack is boxes, not shelves. */
-function hollowBody(body: THREE.Object3D, kit: Kit): BodyState {
+ *  drawers (a drawer stack is boxes, not shelves) and no drainer (`hasDishRack`, a wall cabinet over a sink). A
+ *  dishwasher's solid machine gives way to its tub and racks. */
+function hollowBody(
+  body: THREE.Object3D,
+  kit: Kit,
+  hasDishRack: boolean,
+): BodyState {
   const hidden: THREE.Object3D[] = [];
   const interior: THREE.Group[] = [];
   const hasDrawers = frontGroupsOf(body).some(
@@ -511,7 +740,18 @@ function hollowBody(body: THREE.Object3D, kit: Kit): BodyState {
       kit.M.interior,
       "interior_back",
     );
-    if (!hasDrawers) {
+    const fridgeZone = fridgeZoneOf(body, mesh.parent, box);
+    if (fridgeZone) {
+      group.add(buildFridgeInterior(fridgeZone.zone, fridgeZone.splitY, kit));
+    } else if (hasDishRack) {
+      const inside = box.clone();
+      inside.min.x += BOARD_M;
+      inside.max.x -= BOARD_M;
+      inside.min.y += BOARD_M;
+      inside.max.y -= BOARD_M;
+      inside.min.z += 0.004;
+      group.add(buildDishRack(inside, kit));
+    } else if (!hasDrawers) {
       const shelfDepth = d - 0.04;
       const shelfZ = box.min.z + 0.004 + shelfDepth / 2;
       for (const y of shelfHeightsFor(box.min.y, h)) {
@@ -532,8 +772,57 @@ function hollowBody(body: THREE.Object3D, kit: Kit): BodyState {
     hidden.push(mesh);
   }
 
+  hollowDishwasher(body, kit, hidden, interior);
+  const appliance = body.getObjectByName(FRIDGE_APPLIANCE_MESH_NAME);
+  if (appliance?.visible) hidden.push(appliance);
   for (const node of hidden) node.visible = false;
-  return { hidden, interior };
+  return { hidden, interior, appliances: openAppliances(body, kit.M) };
+}
+
+/** Where a fridge housing's appliance stands, in its boards' frame: inside the carcass, from its floor up to the top of
+ *  the fridge door, split where the freezer door under it meets it. `undefined` for any other body. */
+function fridgeZoneOf(
+  body: THREE.Object3D,
+  frame: THREE.Object3D,
+  carcass: THREE.Box3,
+): { zone: THREE.Box3; splitY: number } | undefined {
+  if (!isFridgeHousing(body)) return undefined;
+  frame.updateMatrixWorld(true);
+  const toFrame = frame.matrixWorld.clone().invert();
+  const doors = frontGroupsOf(body)
+    .map((door) => new THREE.Box3().setFromObject(door).applyMatrix4(toFrame))
+    .sort((a, b) => a.min.y - b.min.y);
+  const [freezerDoor, fridgeDoor] = doors;
+  if (!freezerDoor || !fridgeDoor) return undefined;
+  const zone = carcass.clone();
+  zone.min.x += BOARD_M;
+  zone.max.x -= BOARD_M;
+  zone.min.y += BOARD_M;
+  zone.max.y = Math.min(fridgeDoor.max.y, carcass.max.y - BOARD_M);
+  zone.min.z += 0.004;
+  return { zone, splitY: freezerDoor.max.y };
+}
+
+/** Swaps a dishwasher's solid machine for its open tub, built in the machine's own frame. */
+function hollowDishwasher(
+  body: THREE.Object3D,
+  kit: Kit,
+  hidden: THREE.Object3D[],
+  interior: THREE.Group[],
+): void {
+  const machine = body.getObjectByName(DISHWASHER_BODY_MESH_NAME);
+  if (!machine || !isMesh(machine) || !machine.visible || !machine.parent)
+    return;
+  const geometry = machine.geometry;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const box = (geometry.boundingBox ?? new THREE.Box3()).clone();
+  box.min.multiply(machine.scale);
+  box.max.multiply(machine.scale);
+  box.translate(machine.position);
+  const tub = buildDishwasherInterior(box, kit);
+  machine.parent.add(tub);
+  interior.push(tub);
+  hidden.push(machine);
 }
 
 /** One shelf in a base or wall carcass, one every ~380 mm in a tall one; none in a box too short to need one. */
@@ -545,6 +834,7 @@ export function shelfHeightsFor(bottomY: number, heightM: number): number[] {
 }
 
 function restoreBody(state: BodyState): void {
+  closeAppliances(state.appliances);
   for (const node of state.hidden) node.visible = true;
   for (const group of state.interior) {
     group.removeFromParent();
@@ -614,13 +904,6 @@ function addDrawerBox(
   part(boxW, DRAWER_BOARD_M, depth, cx, bottomY + DRAWER_BOARD_M / 2, midZ);
   state.group.add(group);
   return group;
-}
-
-function removeDrawerBox(state: FrontState): void {
-  if (!state.drawerBox) return;
-  state.drawerBox.removeFromParent();
-  disposeBoards(state.drawerBox);
-  state.drawerBox = null;
 }
 
 /** Frees the geometry this view made. Materials are the kit's, shared, and stay. */

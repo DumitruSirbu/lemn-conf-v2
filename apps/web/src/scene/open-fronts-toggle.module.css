@@ -1,16 +1,22 @@
-/* The open-fronts switch over the scene. On the phone it stands on its own row under the camera chips, which already
- * take the width of a 390 px screen; on desktop it takes the scene's top-right corner, which nothing else uses. */
+/* The open-fronts switch over the scene, at the right end of the camera chips' row (ADR 0195 A9). On the phone the
+ * row has room for one set of words: off, the switch says what it does (the camera row folds to make room); on, the
+ * switch is drawn on and the open-all chip says what it does next. Words not shown are kept for screen readers.
+ * Desktop draws both with their words in the scene's top-right corner. */
 .group {
   position: absolute;
-  top: 65px;
-  left: 14px;
+  top: 14px;
+  right: 10px;
   display: flex;
-  gap: 7px;
+  gap: 4px;
+}
+
+.group[data-hidden-on-phone="true"] {
+  display: none;
 }
 
 /* Under the preset preview badge the camera chips step down (`.presets[data-below-badge]`), and this row with them. */
 .group[data-below-badge="true"] {
-  top: 103px;
+  top: 52px;
 }
 
 .toggle,
@@ -18,8 +24,10 @@
   display: inline-flex;
   gap: 8px;
   align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target);
   min-height: var(--touch-target);
-  padding: 8px 12px;
+  padding: 8px 6px;
   font: 400 11px/1 var(--font-ui);
   color: var(--ink-muted);
   white-space: nowrap;
@@ -42,8 +50,24 @@
   background: rgb(250 248 244 / 92%);
 }
 
-.icon {
+.icon,
+.pairIcon {
   flex: none;
+}
+
+.group[data-open-mode="true"] .pairIcon {
+  display: none;
+}
+
+/* Below 900 px only one control shows its words (see the header). */
+.group:not([data-open-mode="true"]) .label,
+.group[data-open-mode="true"] .toggleLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A switch, drawn: the track fills and the thumb runs right when the view is on. */
@@ -85,6 +109,10 @@
 }
 
 @media (min-width: 900px) {
+  .group[data-hidden-on-phone="true"] {
+    display: flex;
+  }
+
   .group,
   .group[data-below-badge="true"] {
     top: 24px;
@@ -97,5 +125,18 @@
   .all {
     padding: 12px 16px;
     font-size: 13px;
+  }
+
+  .group:not([data-open-mode="true"]) .label,
+  .group[data-open-mode="true"] .toggleLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .pairIcon {
+    display: none;
   }
 }

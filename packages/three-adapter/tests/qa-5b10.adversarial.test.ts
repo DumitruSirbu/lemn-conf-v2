@@ -201,6 +201,17 @@ describe("5B10: the declared structural change is exactly what the port builds",
     );
   });
 
+  /** The reference's names plus the two changes declared outside the niche: the base return's fixed front, and the
+   *  wall-lift's fold joint (ADR 0195 Amendment A), the last mesh its flap builds. */
+  function expectedPortOf(key: string, referenceNames: string[]): string[] {
+    if (KEYS_DRAWING_THE_BASE_RETURN.has(key)) {
+      return withBaseReturnFixedFront(referenceNames);
+    }
+    return key === "wall-lift"
+      ? [...referenceNames, "fold_joint"]
+      : referenceNames;
+  }
+
   // Consults no declaration, so a structural-change form that licensed movement elsewhere shows up here.
   it("leaves every builder that is not the niche mesh-for-mesh identical to the reference", () => {
     const untouched = Object.keys(referenceKit.builders).filter(
@@ -218,9 +229,7 @@ describe("5B10: the declared structural change is exactly what the port builds",
       );
       expectOnlyDrawerFrontsRenamed(
         meshNames(ported()),
-        KEYS_DRAWING_THE_BASE_RETURN.has(key)
-          ? withBaseReturnFixedFront(referenceNames)
-          : referenceNames,
+        expectedPortOf(key, referenceNames),
         key,
       );
     }

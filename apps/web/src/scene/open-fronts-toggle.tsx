@@ -14,7 +14,14 @@ import { useOpenFronts } from "./open-fronts-store";
  * Turning it on clears the selection, so the panel and the selection marks are not left over a cabinet the next tap
  * would open rather than edit.
  */
-export function OpenFrontsToggle({ isBelowBadge }: { isBelowBadge: boolean }) {
+export function OpenFrontsToggle({
+  isBelowBadge,
+  isHiddenOnPhone = false,
+}: {
+  isBelowBadge: boolean;
+  /** The phone's camera row is open across the scene's top (`camera-preset-row.tsx`) and takes this row's place. */
+  isHiddenOnPhone?: boolean;
+}) {
   const content = useContent().configure.openFronts;
   const isOpenMode = useOpenFronts((state) => state.isOpenMode);
   const hasAnyOpen = useOpenFronts((state) => state.openIds.size > 0);
@@ -26,6 +33,8 @@ export function OpenFrontsToggle({ isBelowBadge }: { isBelowBadge: boolean }) {
   return (
     <div
       className={styles.group}
+      data-hidden-on-phone={isHiddenOnPhone}
+      data-open-mode={isOpenMode}
       data-over-scene="true"
       data-below-badge={isBelowBadge}
     >
@@ -41,7 +50,7 @@ export function OpenFrontsToggle({ isBelowBadge }: { isBelowBadge: boolean }) {
         }}
       >
         <DoorIcon isOpen={isOpenMode} />
-        <span>{content.toggle}</span>
+        <span className={styles.toggleLabel}>{content.toggle}</span>
         <span className={styles.track} aria-hidden="true">
           <span className={styles.thumb} />
         </span>
@@ -51,6 +60,7 @@ export function OpenFrontsToggle({ isBelowBadge }: { isBelowBadge: boolean }) {
           type="button"
           className={styles.all}
           data-testid="open-fronts-all"
+          title={hasAnyOpen ? content.closeAll : content.openAll}
           onClick={() => {
             if (hasAnyOpen) closeAll();
             else
@@ -61,7 +71,10 @@ export function OpenFrontsToggle({ isBelowBadge }: { isBelowBadge: boolean }) {
               );
           }}
         >
-          {hasAnyOpen ? content.closeAll : content.openAll}
+          <PairIcon isOpen={!hasAnyOpen} />
+          <span className={styles.label}>
+            {hasAnyOpen ? content.closeAll : content.openAll}
+          </span>
         </button>
       )}
     </div>
@@ -73,6 +86,50 @@ export function useOpenFrontsHint(): string | null {
   const content = useContent().configure.openFronts;
   const isOpenMode = useOpenFronts((state) => state.isOpenMode);
   return isOpenMode ? content.hint : null;
+}
+
+/** The open-all chip's icon on the phone, where its words do not fit: a pair of doors, drawn as the action does — open
+ *  for "open all", shut for "close all". */
+function PairIcon({ isOpen }: { isOpen: boolean }) {
+  return (
+    <svg
+      className={styles.pairIcon}
+      viewBox="0 0 20 20"
+      width="16"
+      height="16"
+      aria-hidden="true"
+    >
+      <rect
+        x="2.5"
+        y="2.5"
+        width="15"
+        height="15"
+        rx="1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      {isOpen ? (
+        <path
+          d="M2.5 2.5 L6.5 4.5 L6.5 19 L2.5 17.5 Z M17.5 2.5 L13.5 4.5 L13.5 19 L17.5 17.5 Z"
+          fill="currentColor"
+          fillOpacity="0.18"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <line
+          x1="10"
+          y1="2.5"
+          x2="10"
+          y2="17.5"
+          stroke="currentColor"
+          strokeWidth="1.4"
+        />
+      )}
+    </svg>
+  );
 }
 
 function DoorIcon({ isOpen }: { isOpen: boolean }) {

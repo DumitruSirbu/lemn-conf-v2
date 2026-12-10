@@ -13,6 +13,9 @@ import { designOffersFinish } from "../design-material.js";
 import { kindLabel } from "../catalog.js";
 import type { CabinetBody, Design, Handle } from "../design.js";
 import type { Finish } from "../materials.js";
+import { refusesPushToOpen } from "../kitchen-handle/kitchen-handle.js";
+import { toMillimetres } from "../millimetres.js";
+import { isTopRowFloorMm, risesIntoTheTopRow } from "../push-to-open.js";
 import {
   derivePlacementRecords,
   type BodyCatalog,
@@ -46,6 +49,8 @@ export interface SetFinishInput extends AppearanceInput {
 export interface SetHandleInput extends AppearanceInput {
   readonly handle: Handle;
 }
+
+const PUSH_TO_OPEN: Handle = "push";
 
 type Selected =
   | { readonly ok: true; readonly record: PlacementRecord }
@@ -159,6 +164,12 @@ export function setHandle(
       params: { label: kindLabel(selected.record.kind) },
     });
   }
+  if (input.handle === PUSH_TO_OPEN && refusesPushOn(selected.record)) {
+    return refuse(input.design, {
+      code: "PUSH_TO_OPEN_NOT_ON_A_LIFT",
+      params: { label: kindLabel(selected.record.kind) },
+    });
+  }
   return succeedWith(
     applyToBody(input, selected.record.id, { handle: input.handle }),
     {
@@ -167,6 +178,18 @@ export function setHandle(
       handle: input.handle,
     },
   );
+}
+
+/** The panel's own question (`describe-selection.ts`), asked of the record the command acts on. */
+function refusesPushOn(record: PlacementRecord): boolean {
+  return refusesPushToOpen({
+    isTopRow: isTopRowFloorMm(toMillimetres(record.frame.y0)),
+    opensOnALift: record.opensOnALift === true,
+    risesIntoTheTopRow: risesIntoTheTopRow({
+      y0Mm: toMillimetres(record.frame.y0),
+      heightMm: record.heightMm,
+    }),
+  });
 }
 
 /**
