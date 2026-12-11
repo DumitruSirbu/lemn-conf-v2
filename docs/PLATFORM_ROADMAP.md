@@ -4,16 +4,53 @@ Date: 2026-12-11; revised the same day after an independent review of ADR 0197, 
 ([`research/…/review-2026-12-11-adr-0197-0198-m18.md`](research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md))
 and research reports 06 (maib) and 07 (EU hosting); revised again for the owner's rulings on M18 Q1 (rate limits per
 organization) and Q6 (no soak), and for report 08 (international payments) with the owner's ruling that maib stays the
-default provider. Author: the architect, from the owner's intent (relayed by the
+default provider; revised again for the owner's launch-first ruling (§0: launch for feedback, payments behind a mocked
+provider, the real provider last). Author: the architect, from the owner's intent (relayed by the
 coordinator) and the eight research reports in [`research/2026-12-platform/`](research/2026-12-platform/README.md). **This is a program plan, not a
 record of anything built.** Only the next milestone is planned in detail:
 [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) (phase P1). Every other
-phase is a backlog entry per work item ([`backlog/open.md`](backlog/open.md), entries 342–377) until it is planned.
+phase is a backlog entry per work item ([`backlog/open.md`](backlog/open.md), entries 342–377 and 380–383) until it is planned.
 A dated ADR beats anything here.
 
 **Evidence tiers.** **[owner]** the owner in chat, 2026-12-11, relayed (*"owner, 2026-12-11, relayed"*). **[doc]**
 a research report, by number and section; its own labels (fetched, snippet, estimate…) travel with it. **[src]** read
 in this tree at `56e4a91b`. **[inf]** the architect's reasoning.
+
+## 0. Launch first, payments mocked (owner ruling, 2026-12-11) — this section governs the order of work
+
+The owner, 2026-12-11 (relayed, condensed): launch the platform first and gather interested people for feedback;
+only after that implement real payments and decide what a payment unlocks. *"Replacing a payment provider should be
+easy"*: payments are built behind the port in §3 with a mock provider, and the real provider is wired at the end.
+Credits stay the consumer currency. Paid extras named so far: renders, more kitchen generations per day than the free
+limit, and **additional cabinet types** shown to everyone but usable only with credits or a subscription. Translations
+stay platform-wide; an organization only **chooses, at sign-up, which of the platform's languages its subdomain
+supports**. **This section supersedes §3's *Order of work* paragraph and re-cuts P2–P4 into the milestones below.**
+§3's phase descriptions and §4's work items stay as the detail each milestone draws from [owner; the cut is the
+architect's recommendation, to be planned one milestone at a time per §1 I].
+
+| # | Milestone | Draws from | Delivers | Waits on |
+| --- | --- | --- | --- | --- |
+| L1 | **M18 Multi-tenant foundation** (P1, planned, unchanged) | M18 plan | `organization_id` everywhere, RLS backstop, host → organization, Lemnaria as organization 2; no visible change | Nothing (M17 merged 2026-12-11, gate E2) |
+| L2 | **Organization sign-up and onboarding** | P2: backlog 343, 344, 347, 350; the creation half of 342; 380 | Sign-up with verified e-mail; the organization and its owner account created together; slug and subdomain; **language selection from the platform's list (380)**; staff invitations; a minimal platform admin that creates, approves and suspends organizations | OD-3 mail, OD-4 domain, OD-15 open or invite-only |
+| L3 | **Organization admin** | P2: 346 (name and logo only); 381 | The existing staff dashboard, per organization: sent kitchens, its own price book, presets and settings; a new organization starts from a seeded price-book template; translations stay with the platform admin | L2 |
+| L4 | **Consumer organization 1 with free limits** | P4: 354, 356; 382 | Consumer accounts and the no-price editor; daily free limits (generations, renders when P6 lands); **one entitlement check** — "may this account do X?" — used by every gated action; premium cabinet types shown locked | L1; OD-12 languages |
+| L5 | **Payments built, provider mocked** | P3: 351; P4: 355; 383 | The append-only credit ledger (the only balance, §3); the `PaymentGateway` port and `ProviderEventVerifier` from §3; a **mock adapter** that completes checkouts and grants credits on staging and in tests; packs and plans as configuration, not code | L4 |
+| L6 | **Launch to testers** | P8: G2, the free-tier half of G4; P7's minimum | Outside organizations and consumers invited; a landing page to gather interest; feedback collected | G2 before the first outside organization; G4's free-tier items before consumers |
+| Later | Real provider and prices; custom domains; renders; marketplace; upsells | P3 (352, 353), P4 (357), 345, P6, P5, P9 | Chosen from the testers' feedback | OD-1, OD-2, OD-6, OD-7, OD-8, OD-11 |
+
+**What the mock may and may not do [inf].** The mock adapter is a full adapter, not a bypass: it goes through the same
+intent row, event dedupe, ledger entry and entitlement check as a real provider, so wiring maib or Polar later
+replaces one adapter and one routing-table row. It must never be selectable in production configuration (a startup
+check refuses it there), and nothing in L4 or L5 may read a provider's own balance or plan state.
+
+**Gates still apply to a free launch [doc: 03 §8; inf].** G2's items (processor agreement, terms, a mail provider with
+a DPA, MFA for staff, the IDOR suite, audit log) protect organizations' data whether or not they pay, so they stay
+before the first outside organization. G4's payment items (the withdrawal flow for credits) wait for real sales; its
+privacy, terms, age, export and delete items do not.
+
+**Deferred by this ruling:** OD-1 (entity), OD-2 (international rails; maib stays the default), OD-7 (credit prices),
+OD-8 (tier prices), OD-11 (marketplace model), and which features each plan unlocks. OD-6 (hosting) is needed only
+before custom domains (345), which move to *Later*.
 
 ## 1. What the owner asked for [owner]
 
@@ -143,7 +180,7 @@ flowchart LR
   G9[[G9]] --> P9
 ```
 
-**Order of work [owner, I; the sequence is the architect's recommendation].** M18 now. Then P2, because P3–P5 all
+**Superseded 2026-12-11 by §0 (launch first).** *Earlier:* **Order of work [owner, I; the sequence is the architect's recommendation].** M18 now. Then P2, because P3–P5 all
 need organizations that exist and can be reached. Two tracks can run beside P1/P2 without touching their files: the
 render benchmark (P6.1), and the marketing site's content once the domain is chosen (P7). P4 and P5 wait for the
 entity and provider decisions (OD-1, OD-2) more than for code.
@@ -225,7 +262,8 @@ availability, while RLS forbids organization 1's context from reading organizati
 
 ## 6. Owner decisions that block phases
 
-Listed, not decided. Each carries the research's recommendation.
+Listed, not decided. Each carries the research's recommendation. **Deferred 2026-12-11 by §0 (launch first):** OD-1, OD-2's international rails, OD-7, OD-8
+and OD-11 wait for the testers' feedback; OD-6 waits for custom domains. Needed before L2 or L6: OD-3, OD-4, OD-12, OD-15.
 
 | # | Decision | Blocks | Research recommendation |
 | --- | --- | --- | --- |
@@ -243,6 +281,7 @@ Listed, not decided. Each carries the research's recommendation.
 | OD-12 | Consumer languages | P4 | Not researched. Romanian and Russian are the only locales [src: `i18n/routing.ts`]; a worldwide product needs at least English (ADR 0095) |
 | OD-13 | M9's fate | P8 | Re-plan M9 as the platform launch gate [inf] |
 | OD-14 | GPU region for renders | P6 | An EU region or EU-pinned serverless GPU (+15–75 % on Modal) [04 §6] |
+| OD-15 | During the feedback launch, may any manufacturer sign up, or only by invitation or approval | L2 | **Invitation or approval [inf]:** no billing, no suspension flow and no abuse limits exist yet for organizations, and every outside organization triggers G2; open sign-up can follow L5 |
 
 ## 7. What the research got wrong or left unsupported
 

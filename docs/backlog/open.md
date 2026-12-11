@@ -26,6 +26,22 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 383. A mock payment adapter behind the payment port — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L5)
+
+**What.** The owner, 2026-12-11 (relayed): payments are prepared now and the provider is chosen last; *"replacing a payment provider should be easy"*. A mock adapter of the `PaymentGateway` port (roadmap §3) completes checkouts and emits signed provider events through the same intent row, event dedupe and ledger entry a real adapter uses, so staging and tests exercise the whole flow. It is refused in production configuration by a startup check. Packs and plans are configuration. **Depends on.** 351, 355. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
+## 382. Premium cabinet types and the entitlement check — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L4)
+
+**What.** The owner, 2026-12-11 (relayed): basic cabinet types stay free; additional cabinet types are shown to everyone but usable only with credits or a subscription. One entitlement check ("may this account do X?") serves every gated action: premium cabinet types, generations beyond the daily free limit (356), renders (P6). The catalogue marks a cabinet type's tier; the domain package stays I/O-free, so the check's answer is passed in, never fetched by the domain. Which types are premium, and what unlocks them, is the owner's call after feedback. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
+## 381. Organization admin: the staff dashboard per organization, with a seeded price-book template — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L3)
+
+**What.** The owner, 2026-12-11 (relayed): an organization's administrators get the same admin dashboard Lemnaria has, showing the sent kitchens they own, their prices and their settings. Translations are not per organization (they are the platform's; see 380). M18 scopes every query; this item makes the dashboard usable by a new, empty organization: a price book seeded from a platform template, an empty-state for each screen, and no platform-only screen (translations) shown to an organization's staff. **Depends on.** M18, 343. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
+## 380. An organization chooses its supported languages at sign-up — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L2)
+
+**What.** The owner, 2026-12-11 (relayed): translations are platform-wide; at registration an organization checks which of the platform's languages its subdomain supports. Adding a language to the platform stays a platform-admin task (the translations screen, ADR 0188). The organization's set drives its locale routing and its language switcher; at least one language is required, and a design or account keeps working if its organization later drops a language. Today's locales are `ro` and `ru` (OD-12). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
 ## 379. Reloading the seeded L leaves float noise below 1e-12 in re-derived coordinates — RECORDED 2026-12-09 (M17 W1b QA); PRE-EXISTING; NO OWNER, NO PHASE
 
 **What.** On reloading the seeded L, the coordinates the loader re-derives carry float noise below 1e-12. It predates

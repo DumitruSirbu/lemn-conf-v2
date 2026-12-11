@@ -27,8 +27,12 @@ scribe; no test counts are restated.
   was merged into the platform branch, because that branch had already used 333 to 377.
 - **Next phase: the platform expansion**, program in [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) (phases P1 to P9).
   **M18, multi-tenant foundation (P1), is Planned**: [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md);
-  nothing built, no branch. Its records are ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**); 0196 is reserved for M17
-  (backlog 340). Later phases are backlog 342 to 377. Research: `research/2026-12-platform/` [doc-quoted, 2026-12-11].
+  nothing built, no branch. Its records are ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**). Later
+  phases are backlog 342 to 377 and 380 to 383. Research: `research/2026-12-platform/` [doc-quoted, 2026-12-11].
+- **Owner ruling 2026-12-11: launch first, payments mocked** ([roadmap §0](PLATFORM_ROADMAP.md)). After M18: organization
+  sign-up with language choice (L2), the organization admin (L3), consumer organization 1 with free limits and premium
+  cabinet types behind one entitlement check (L4), payments built behind the port with a mock provider (L5), then a
+  launch to testers (L6). The real provider, prices and plans wait for feedback.
 - Two small unmerged docs items: `feat/login-register` has 3 docs-only commits not on main (a Lot 3 staff test audit;
   backlog 341); `claude/m14-translations` has 1 (a dependency pin; backlog 337) [git, coordinator].
 - Gates (`pnpm check`, `pnpm ci:local`) at main's tip `494aa893` were not run by this page's author; M17's branch ran
@@ -60,8 +64,8 @@ Read column: **No** = do not open. Every shipped row is archived in `milestones/
 | M9 Delivery preparation | Proposed stub; no plan, no waves; inherits 8R, 8S and the launch gate | doc-quoted; [`milestones/M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) |
 | M8B login back-off | Planned, nothing built (no back-off code) | source-verified (coordinator); [`milestones/M8B-login-backoff-design.md`](milestones/M8B-login-backoff-design.md) |
 | M8B `@lemnaria.md` mail sender | Planned, nothing built (the only SMTP sender is Gmail) | source-verified (coordinator); [`milestones/M8B-mail-sender-lemnaria-md.md`](milestones/M8B-mail-sender-lemnaria-md.md) |
-| M18 Multi-tenant foundation (platform P1) | **Planned** 2026-12-11, revised after review and for the owner's rulings on Q1, Q5 and Q6 (13 waves); nothing built; entry gates: ADR 0197 accepted (met 2026-12-11), M17 merged, M18's own databases (created 2026-12-11) inside the staging branch and their CI secrets (owner); the Q1 gate (E5) is retired | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) |
-| Platform phases P2 to P9 | Backlog 342 to 377; blocked by the owner decisions in the roadmap §6 | doc-quoted; [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) |
+| M18 Multi-tenant foundation (platform P1) | **Planned** 2026-12-11, revised after review and for the owner's rulings on Q1, Q5 and Q6 (13 waves); nothing built; entry gates: E1 ADR 0197 accepted (met 2026-12-11); E2 M17 merged (met, PR #26) and the branch cut (pending); E3 databases in the staging branch (met 2026-12-11); E4 CI secrets added (met 2026-12-11; wiring is W1's); E5 retired | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) |
+| Platform after M18 | Launch-first order L2 to L6 (owner, 2026-12-11; roadmap §0); backlog 342 to 377 and 380 to 383; owner decisions in roadmap §6 (OD-3, OD-4, OD-12, OD-15 needed first) | doc-quoted; [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) |
 | Adversarial review remediation, dom-003, chrome parity | Done, archived; only SEC-001 stays open | doc-quoted |
 
 Rows the history contradicts: none known. If a record read later disagrees with a row, mark the row UNCLEAR and
