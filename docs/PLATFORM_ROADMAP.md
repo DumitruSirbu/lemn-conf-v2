@@ -2,11 +2,13 @@
 
 Date: 2026-12-11; revised the same day after an independent review of ADR 0197, ADR 0198 and M18
 ([`research/…/review-2026-12-11-adr-0197-0198-m18.md`](research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md))
-and research reports 06 (maib) and 07 (EU hosting). Author: the architect, from the owner's intent (relayed by the
-coordinator) and the seven research reports in [`research/2026-12-platform/`](research/2026-12-platform/README.md). **This is a program plan, not a
+and research reports 06 (maib) and 07 (EU hosting); revised again for the owner's rulings on M18 Q1 (rate limits per
+organization) and Q6 (no soak), and for report 08 (international payments) with the owner's ruling that maib stays the
+default provider. Author: the architect, from the owner's intent (relayed by the
+coordinator) and the eight research reports in [`research/2026-12-platform/`](research/2026-12-platform/README.md). **This is a program plan, not a
 record of anything built.** Only the next milestone is planned in detail:
 [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) (phase P1). Every other
-phase is a backlog entry per work item ([`backlog/open.md`](backlog/open.md), entries 342–376) until it is planned.
+phase is a backlog entry per work item ([`backlog/open.md`](backlog/open.md), entries 342–377) until it is planned.
 A dated ADR beats anything here.
 
 **Evidence tiers.** **[owner]** the owner in chat, 2026-12-11, relayed (*"owner, 2026-12-11, relayed"*). **[doc]**
@@ -57,21 +59,28 @@ Sizes are rough wave counts at this repository's ≤5-items-per-wave discipline 
 
 | Phase | Goal | Depends on | Blocked by owner decisions | Size | Research |
 | --- | --- | --- | --- | --- | --- |
-| **P1 Multi-tenant foundation** (M18) | Organizations, `organization_id` everywhere, RLS, scoped persistence, host → organization, Lemnaria as organization 2, no visible change | M17 merged (recommended) | ADR 0197 acceptance; M18 Q1 (three telemetry tables), Q5 (Neon: databases in the staging branch or a paid plan), Q6 (soak before the contract step) | **12 waves, planned** | 01 §3, §4, §7; 07 §1, §3.6 |
-| **P2 Organization self-service** | Sign-up and onboarding, super-admin, subdomains, custom domains, branding and settings (with Lemnaria's shop number, moved from M18, and the Turnstile hostname per organization), staff invitations, lifecycle and suspension, export and deletion, per-organization limits and mail, jobs resumable per organization, a forwarded-host source for an edge | P1; gate G2 before the first external organization | OD-3 mail, OD-4 domain, OD-5 topology, OD-6 hosting | 12–16 | 01 §1, §2, §5, §6; 03 §6.2; 07 §3 |
-| **P3 B2B billing** | The payment port below, subscriptions and entitlements, maib v1 recurring and PayByLink, a merchant-of-record rail, reconciliation, dunning tied to the lifecycle | P2 (lifecycle) | OD-1 entity, OD-2 provider, OD-6 (maib's registered server IP), OD-8 tier prices | 5–7 | 02 §0, §1, §4; 06 §2, §7 |
-| **P4 Consumer organization 1** | The no-price consumer editor, consumer accounts, a credit ledger, the free daily allowance, credit packs and the withdrawal flow | P1; P3's payment port; gate G4 | OD-1, OD-2, OD-7 credits, OD-12 languages | 8–10 | 02 §2, §3; 03 §3.4, §4 |
+| **P1 Multi-tenant foundation** (M18) | Organizations, `organization_id` everywhere, RLS, scoped persistence, host → organization, Lemnaria as organization 2, no visible change | M17 merged (recommended) | ADR 0197 acceptance; M18 Q2–Q4 (Q1, Q5 and Q6 answered 2026-12-11: rate limits counted per organization with global default figures and a per-organization override seam; databases in the staging branch; no soak) | **13 waves, planned** | 01 §3, §4, §7; 07 §1, §3.6 |
+| **P2 Organization self-service** | Sign-up and onboarding, super-admin, subdomains, custom domains, branding and settings (with Lemnaria's shop number, moved from M18, and the Turnstile hostname per organization), staff invitations, lifecycle and suspension, export and deletion, per-organization limit overrides (backlog 377) and limit windows, the platform ceiling if ruled (M18 Q7), mail, jobs resumable per organization, a forwarded-host source for an edge | P1; gate G2 before the first external organization | OD-3 mail, OD-4 domain, OD-5 topology, OD-6 hosting | 12–16 | 01 §1, §2, §5, §6; 03 §6.2; 07 §3 |
+| **P3 B2B billing** | The payment port below, subscriptions and entitlements, maib v1 recurring and PayByLink, a merchant-of-record rail, reconciliation, dunning tied to the lifecycle | P2 (lifecycle) | OD-1 entity, OD-2 provider, OD-6 (maib's registered server IP), OD-8 tier prices | 5–7 | 02 §0, §1, §4; 06 §2, §7; 08 |
+| **P4 Consumer organization 1** | The no-price consumer editor, consumer accounts, a credit ledger, the free daily allowance, credit packs and the withdrawal flow | P1; P3's payment port; gate G4 | OD-1, OD-2, OD-7 credits, OD-12 languages | 8–10 | 02 §2, §3; 03 §3.4, §4; 08 §3, §4(a), §6 |
 | **P5 Lead marketplace** | Directory by service area, per-recipient consent, the cross-organization send and estimate (§5), the lead inbox, featured placement | P2 (manufacturers exist), P4 (consumers exist); gate G5 | OD-11 marketplace model; ADR 0198 acceptance | 8 | 02 §5; 03 §2.3 |
 | **P6 Photoreal renders** | Server glTF export, a Blender Cycles worker on serverless GPU, render jobs with credit hold, capture and release | P4 (ledger) for consumers; P3 for B2B quotas. The benchmark (P6.1) depends on nothing | OD-7 (1 or 2 credits per render), OD-14 GPU region | 1 spike + 6 | 04 §2, §5–§8 |
 | **P7 Marketing site and domain** | The apex site, examples and short videos, legal pages, the configurator on a subdomain | OD-4; links into P2 sign-up and P4 | OD-4, OD-5 | 3–4 | 05 |
 | **P8 Compliance and security** | **Gates, not a last phase**: G2 before the first external organization, G4 before the consumer launch, G5 before the marketplace, G9 before ads, and the platform launch gate | Each gate precedes the launch of the phase it names | OD-1 (DPA party, Art. 27 representative), OD-3 | Spread across phases | 03 §2, §4, §6, §8 |
 | **P9 End-user upsells and ads** | Build-pack PDF, 360° and 4K renders, AR export, affiliate links, sponsored manufacturer cards; programmatic ads only if ruled | P4, P6; G9 for ads | OD-9 ads | Per item | 02 §5.5, §6 |
 
-### P3's payment port [doc: 06 §7.2–§7.5, report's own [inf] design; maib behaviour [doc]]
+### P3's payment port [doc: 06 §7.2–§7.5, 08 §6, the reports' own [inf] design; provider behaviour [doc]]
 
-One provider-neutral port in the domain package; one adapter per provider (maib v1, a merchant of record), so a revenue
-line can move between providers (backlog 351). Rules that maib's documented behaviour forces, and which every adapter
-keeps:
+One provider-neutral port in the domain package, used by P3 and P4 alike, with one adapter per provider: maib v1 (the
+default), Polar, Dodo Payments (dormant fallback), Paddle if opened for (b), and a manual-invoice adapter (SWIFT or
+PayByLink, its status set by reconciliation) [doc: 08 §6]. **Adapters are chosen by a routing table in
+configuration**, (revenue line, customer country) → provider, so moving a line is a configuration change; each adapter
+declares its capabilities (recurring, merchant of record, allowed revenue lines), and the domain refuses to route a
+lead fee or featured placement to a merchant of record (OD-2 (c)). **Our append-only ledger is the only credit
+balance** (backlog 355): a provider's credit feature (Polar Meter Credits, Dodo entitlements) is at most a mirror,
+or switching providers strands customers' credits; credits are granted on payment (Polar's `order.paid`), never on
+checkout, idempotently by the provider's order id, and reversed on a refund or dispute [doc: 08 §6]. Rules that
+maib's documented behaviour forces, and which every adapter keeps:
 
 - **`PaymentGateway`**: `startCheckout`, `registerCardForRecurring` (hosted page only; maib v1 has no card-data API, so
   the platform stays in PCI SAQ A and never renders card fields [doc: 06 §1.1, §4.4]), `chargeSavedCard`, `refund`,
@@ -83,7 +92,8 @@ keeps:
   unique `order_ref`, one per billing period, e.g. `sub_<id>_<YYYYMM>`) is written **before** the call, which is what
   makes `Unknown` recoverable.
 - **Provider-event dedupe table**: every inbound callback inserted `on conflict do nothing` on `(provider, dedupe_key)`
-  (maib v1 has no event id; `payId` + `status` + `statusCode` [inf: 06 §7.3]), in the same transaction as a monotonic
+  (maib v1 has no event id; `payId` + `status` + `statusCode` [inf: 06 §7.3]; Polar and Dodo sign with Standard
+  Webhooks, so their key is `webhook-id` [doc: 08 §6]), in the same transaction as a monotonic
   state transition (a succeeded intent never returns to pending) and any ledger entry; answered `200` quickly, since
   maib retries for about 37 hours [doc: 06 §1.1].
 - **Reconciliation job**: pending intents older than about 15 minutes read through `fetchPayment` and the same
@@ -149,10 +159,11 @@ entity and provider decisions (OD-1, OD-2) more than for code.
 | Branding and organization settings: logo, colours, fonts, currency and rounding, time zone, notice address, canonical origin | P2 | 346 |
 | Staff invitations and seats per organization | P2 | 347 |
 | Organization lifecycle: states, suspension page, export, deletion and purge | P2 | 348 |
-| Per-organization rate limits; whether an `[org]` route segment is needed for caching | P2 | 349 |
+| Limit windows per organization; the platform ceiling (M18 Q7, recommended before G2); whether an `[org]` route segment is needed for caching. Counting per organization moved to M18 (Q1) | P2 | 349 |
+| Per-organization limit overrides: the override table, its editing screen (P2) and custom-limit packages sold as entitlements (P3) | P2, P3 | 377 |
 | One platform mail sender with per-organization identity | P2 | 350 |
 | Billing port, subscription state and entitlements | P3 | 351 |
-| Worldwide B2C credit packs through a merchant of record (Polar, subject to written approval) with verified, idempotent webhooks; foreign B2B until maib EUR is confirmed | P3, P4 | 352 |
+| Worldwide B2C credit packs through a merchant of record (Polar primary, Dodo Payments fallback, subject to written approval) with verified, idempotent webhooks; foreign B2B through Polar, Paddle as the hedge (OD-2) | P3, P4 | 352 |
 | B2B rail: maib e-commerce v1 recurring (MDL; EUR once confirmed), PayByLink for invoices and lead fees, bank transfer; the payment port and reconciliation (§3) | P3 | 353 |
 | Consumer editor without prices, consumer accounts, English | P4 | 354 |
 | Credit ledger (append-only, cached balance, debt state) | P4 | 355 |
@@ -219,7 +230,7 @@ Listed, not decided. Each carries the research's recommendation.
 | # | Decision | Blocks | Research recommendation |
 | --- | --- | --- | --- |
 | OD-1 | Operate through an EU legal entity, or a Moldovan one only | P3, P4, P8 (DPA party, Art. 27) | An EU entity if EU manufacturers or EU card payments are part of year one; otherwise an Art. 27 EU representative and SCCs Module 2 in the DPA [03 §3.3]. Check Moldova IT Park with an accountant [02 §1.5] |
-| OD-2 | Payment providers, per revenue line. Owner: *"maybe to integrate MAIB payments"* (owner, 2026-12-11, relayed) | P3, P4, P5 fees | **Recommended [doc: 06 §7.1; 02 §0, §1]:** (a) **B2B subscriptions through maib e-commerce v1**, the only maib API with saved-card recurring (`savecard-recurring` / `execute-recurring`) [doc: 06 §1.1, §2]: in **MDL** now; in **EUR only once maib confirms EUR recurring on the project and the settlement FX** — until then foreign B2B goes through the merchant of record [06 §7.1, §8 q3]. Fees 1.9 % maib cards, 2.5 % other Moldovan, 3.0 % foreign, 200 MDL connection [doc: 06 §4.3, tariff in force 17.03.2026; a newer 06.04.2026 annex was not read]. Dunning, proration and invoices are ours to build. (b) **Invoices, lead fees and featured placement through maib PayByLink** (1.3 / 1.8 / 2.5 %) or bank transfer [doc: 06 §4.3] — merchants of record prohibit marketplaces [02 §0]. (c) **Worldwide B2C credit packs through a merchant of record such as Polar**, after written approval of prepaid credits and renders under its acceptable-use policy [02 §0]. **Alternative, "maib for everything":** the lowest fee per sale (3.0 % ≈ $0.15 on a $5 foreign-card pack against ≈ $0.83 through Polar [06 §5.5]), but the owner becomes seller of record: EU VAT through the non-Union OSS **from the first euro** [inf in 06 §5.1, from the Commission's wording and a third-party source], UK VAT with no threshold [doc: 06 §5.2], about 80 other regimes [inf], customer-location evidence that maib's callback does not give (masked card, no issuer country) [doc: 06 §5.1], consumer-law, fraud and card-testing exposure, and **450 MDL per chargeback whatever the outcome** [doc: 06 §4.3], about five times a $5 pack [inf, FX assumed]. Stripe does not serve a Moldovan entity [02 §1.1]. maib onboarding needs a Moldovan legal entity that is a maib client, a T&C page with returns, the IDNO on the site, and **registered server IPs** [doc: 06 §1.1, §4.1, §4.2] — see OD-6. Questions for maib: 06 §8 |
+| OD-2 | Payment providers, per revenue line. Owner: *"maybe to integrate MAIB payments"*; then, ruled: **maib stays the default provider** (owner, 2026-12-11, relayed). Still the owner's: which international rails to open, and OD-1 (an EU entity would unlock plain Stripe, Stripe Managed Payments, Mollie and Paysera [doc: 08 §5]) | P3, P4, P5 fees | **Default, ruled: maib** — Moldovan B2B subscriptions through e-commerce v1, the only maib API with saved-card recurring (`savecard-recurring` / `execute-recurring`) [doc: 06 §1.1, §2], in MDL; invoices by PayByLink (1.3 / 1.8 / 2.5 %) or bank transfer [doc: 06 §4.3]. Fees 1.9 % maib cards, 2.5 % other Moldovan, 3.0 % foreign, 200 MDL connection [doc: 06 §4.3, tariff in force 17.03.2026; the 06.04.2026 annex was not read]. Dunning, proration and invoices are ours to build. **International, recommended [doc: 08 §0, §4]:** **(a) consumer credit packs worldwide: Polar** (merchant of record) primary, **Dodo Payments** fallback (Creem if Dodo declines); never maib or any processor for consumers outside Moldova (VAT from the first euro in the EU and UK [doc: 06 §5, the report's inference]); Paddle is not the (a) fallback (its credit-pack page and AUP #10 conflict, and products under $10 need custom pricing [doc: 08 §0 item 3]). **(b) B2B abroad: Polar** primary (the same integration as (a)), **Paddle** fallback — the hedge against one provider freezing both lines at once [doc: 08 §4(b), the report's inference]; annual contracts above about €2k by SWIFT invoice from the SRL; maib v1 recurring in EUR (3.0 %) as a later, cheaper lane once maib confirms EUR recurring and the settlement FX [doc: 06 §7.1, §8 q3]. **(c) Lead fees and featured placement: no merchant of record accepts them** (Polar, Paddle, Dodo, Creem and Stripe Managed Payments each prohibit marketplaces, advertising or lead generation [doc: 08 §3]) — maib PayByLink or a SWIFT invoice, PayPal Business as the fallback (receiving from Moldova reported, not confirmed on PayPal's own page [doc: 08 §0]); never disguised as a SaaS add-on. **Risks [doc: 08 §2.1, §3]:** a merchant of record reviews **the whole site**, the lead side included, so a "get quotes from manufacturers" page or a physical-goods reading of the product can lose every merchant of record at once — disclose the lead side up front, never hide it; Polar's AUP item 19(a), *"balances for customers"*, is **Prohibited**, not Restricted, so credits must be non-refundable, non-transferable software-usage rights with no cash value, confirmed in writing before building; Polar's payouts to a Moldovan SRL are probably an MDL wire at about 1.5–2.5 % in conversion and cross-border fees [the report's inference from two provider pages]. **Put to Polar in writing before building** [doc: 08 §4(a), §7 #1–2]: (1) does item 19(a) cover non-cash software-usage credits; (2) does the separately billed lead and featured-placement side (through maib, never Polar) make the credit-pack and SaaS lines ineligible — and does a configurator for physical goods made by third parties count as software; (3) which currency does a Moldovan SRL's payout account receive. If Polar answers no to (2), every merchant of record is likely out and (a) has no compliant rail without an entity [doc: 08 §4(a)]. Stripe does not serve a Moldovan entity [02 §1.1]. maib onboarding needs a Moldovan maib-client entity, a T&C page with returns, the IDNO on the site and **registered server IPs** [doc: 06 §1.1, §4.1, §4.2] — see OD-6. Questions for maib: 06 §8 |
 | OD-3 | Mail provider with a processor agreement | P2 (any organization's mail), G2, G4 | Today's sender is a consumer Gmail account with no DPA (ADR 0164). Options: Resend (EU sending, US logs), Google Workspace under its DPA, the domain provider's mail if it offers a DPA [03 §0 item 3] |
 | OD-4 | Platform domain name | P2 subdomains, P7 | spaziro.com, korpika.com, dulapo.com (registry-free on 2026-12-11); **trademark not cleared**, registrar premium status not checked [05] |
 | OD-5 | Tenant subdomains on the marketing apex, or on a separate tenant apex | P2, P7 | Report 01 §1.3 puts tenants on their own apex (with a PSL entry) and staff, admin and marketing elsewhere, against cookie tossing; intent D puts marketing on the apex and the configurator on a subdomain. Both can hold with host-only cookies; the PSL entry is what decides |
@@ -227,7 +238,7 @@ Listed, not decided. Each carries the research's recommendation.
 | OD-7 | Credit pricing and tokenomics | P4, P6 | Report 02: packs $5/10, $12/30, $25/75; **2 credits** per Full-HD render. Report 04: **1 credit** per Full-HD image at €0.60–0.80. Unresolved; benchmark first (P6.1) |
 | OD-8 | B2B tier prices | P3 | €49 / €149 / €399 a month (Starter, Pro, Business), every row a design inference [02 §4.2] |
 | OD-9 | Ads at all | P9 | No programmatic ads in the editor or on any white-label organization; sponsored manufacturer cards sold directly; AdSense only on a content section, if one exists [02 §5.5] |
-| OD-10 | The three telemetry tables (M18 Q1) | M18 W1 for those tables only | Platform tables (ADR 0197 d9) |
+| OD-10 | **Answered 2026-12-11 (owner, M18 Q1):** the three telemetry tables are tenant tables; rate limits are counted per organization, against global default figures a per-organization override may replace | — | Done in M18 (W1 `0042`, W1b, W8a `0053`); overrides P2/P3 (backlog 377); the platform ceiling is M18 Q7, recommended before G2 |
 | OD-11 | Marketplace model | P5 | Subscription with included leads, then lead credits; at most 3 recipients chosen by the consumer; contact released on acceptance [02 §5.2, §5.3] |
 | OD-12 | Consumer languages | P4 | Not researched. Romanian and Russian are the only locales [src: `i18n/routing.ts`]; a worldwide product needs at least English (ADR 0095) |
 | OD-13 | M9's fate | P8 | Re-plan M9 as the platform launch gate [inf] |
@@ -279,6 +290,8 @@ Found while planning; the reports are research, not decisions, and stay as writt
 19. **maib in EUR.** The v1 API accepts EUR [doc: 06 §1.1], but report 06 recommends it for foreign B2B only after
     maib confirms EUR recurring on the project and the settlement FX (§7.1, §8 q3). OD-2 keeps that condition rather
     than listing EUR subscriptions as available now.
+20. **Report 02 calls Polar's "balances for customers" restricted**; report 08 §3 reads Polar's AUP item 19(a) as
+    **Prohibited** [doc: 08 §0 item 2]. OD-2 carries the corrected reading and the written question to Polar.
 
 ## Mockups
 

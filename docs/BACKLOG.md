@@ -407,6 +407,7 @@ status corrections, in one of these two files:
 | 374 | Affiliate links | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
 | 375 | Ads and sponsored manufacturer cards | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
 | 376 | Foreign keys on the six tables that refer by id without one | open.md — recorded 2026-12-11; platform roadmap P1 follow-up (`PLATFORM_ROADMAP.md`) |
+| 377 | Per-organization limit overrides and custom-limit packages | open.md — recorded 2026-12-11 (owner ruling on M18 Q1); platform roadmap P2, P3 (`PLATFORM_ROADMAP.md`) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

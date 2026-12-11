@@ -5,7 +5,9 @@ Status: **Proposed — 2026-12-11; revised in place the same day** after an inde
 disposition in the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §12) and the owner's ruling on its
 finding B1. Not yet accepted, so revised rather than amended. Decisions 1, 3 and 4 restate the owner's intent and
 ruling (relayed), and decision 2's layering is the owner's ruling; the rest are the architect's design, which the
-owner accepts or amends. Nothing is built. Decision 9 holds one owner question (M18 plan §9, Q1).
+owner accepts or amends. Nothing is built. **Revised in place again the same day** for the owner's rulings on M18 Q1
+(rate limits per organization, with global default figures and a per-organization override; the telemetry tables
+become tenant tables) and Q6 (no soak between the deploy steps): decisions 9, 11, 12 and 13 and the amendment table.
 Date: 2026-12-11
 Type: Decision (owner intent, relayed; architect's design) + Finding (the single-tenant records this changes)
 Milestone: Platform roadmap phase P1, milestone M18 ([plan](../milestones/M18-multi-tenant-foundation.md);
@@ -133,14 +135,18 @@ What the code is today [src]:
    `app_runtime` is a placeholder for this role, not a new one. Both properties are measured in M18 wave 0 and then
    asserted by `application-role-privileges.test.ts`, because under `FORCE` the owner is still bound but a role with
    `BYPASSRLS` or superuser is not [doc: 01 §3.1, PostgreSQL docs quoted there].
-9. **Platform tables carry no organization and no policy.** `organizations` and `organization_domains` are read
-   before any organization is known; `app_designs` gets `SELECT` on their non-secret columns only, and writes go
-   through the platform's own path (P2). `schema_migrations` is the runner's. **Proposed, for the owner to confirm**:
-   `rate_limit_counters`, `csp_reports` and `csp_report_cursor` are platform security telemetry, not an
-   organization's data: a per-IP limit must hold across every organization the IP visits, and `csp_reports` is a
-   fixed 10,000-slot ring (ADR 0162) that a per-organization split would multiply. The platform is its own controller
-   for that telemetry [doc: 03 §2.1]. The owner said *"all tables"*, so this is put to the owner (M18 Q1) rather than
-   assumed; until answered, M18 adds nothing to those three and every other wave proceeds.
+9. **Platform tables carry no organization and no policy; there are three.** `organizations` and
+   `organization_domains` are read before any organization is known; `app_designs` gets `SELECT` on their non-secret
+   columns only, and writes go through the platform's own path (P2). `schema_migrations` is the runner's.
+   **`rate_limit_counters`, `csp_reports` and `csp_report_cursor` are tenant tables** [owner, M18 Q1, 2026-12-11:
+   *"each organization pays separately so they should have their own limits"*; the earlier *"all tables"* stands for
+   the CSP tables]. This record's first proposal — keep them as platform telemetry — is withdrawn. For the CSP tables
+   the source gives no reason against it: the policy's `report-uri` is the relative `/api/csp-reports`
+   (`security-headers.ts:27,172` [src]), so a report reaches the host that served the page and resolves like any
+   request (decision 6). Each organization gets its own ring of at most 10,000 rows (ADR 0162's bound becomes per
+   organization) and its own cursor row, a per-organization singleton like the price-book draft; the ring's key
+   becomes `(organization_id, slot)`. A new organization's cursor row is seeded by the platform path (P2, backlog
+   343); without one, its reports are not stored (best effort, ADR 0162). Rate limits: decision 13.
 10. **Keys that were global become per organization; only server-generated random ids stay global.**
     - Per organization: `accounts.email_normal_form`; `contact_submissions.reference`;
       **`contact_submissions.client_request_id`** (the primary key, **client-supplied**, `0008:51`, with
@@ -184,20 +190,52 @@ What the code is today [src]:
       indexes) → code that names the organization in every statement and sets the context → contract and foreign keys →
       policies → the default dropped, with nothing in its place. Every migration's tolerance by old and new code is
       listed in the M18 plan §5.4. Nothing of M18 reaches a shared database outside that merge-time sequence.
-    - **Four scheduled jobs iterate organizations** — the three backups and the digest — each under its own context,
-      by an explicit predicate on kind and status (organization 1 has no singleton rows, so the price-dashboard backup
-      and the digest iterate manufacturers), one organization as the unit of work; each scoped transaction first
-      checks that the context it reads back is its organization. The prune reads only its platform table and does not
-      iterate. Under `FORCE` a job with no context would read nothing and report success; the checks of M18 W7 make
+    - **No soak** [owner, M18 Q6, 2026-12-11: *"we are not in production yet so we are able to make changes that
+      can't be reverted"*]. The expand must still land before the merge deploys, because pre-M18 code runs on the
+      shared databases until then; the contract, the policies and the default drop then follow the verified deploy
+      in the same attended session, as one runner invocation. A restore point is recorded before the expand, and the
+      break-glass runbook is kept (M18 plan §5.4).
+    - **All five scheduled jobs iterate organizations** — the three backups, the digest and the rate-limit prune —
+      each under its own context, by an explicit predicate on kind and status (organization 1 has no singleton rows,
+      so the price-dashboard backup and the digest iterate manufacturers; the prune iterates every organization of
+      any kind or status, since a suspended organization's counters still expire), one organization as the unit of
+      work; each scoped transaction first checks that the context it reads back is its organization. Under `FORCE` a job with no context would read nothing and report success; the checks of M18 W7 make
       that a failure.
 12. **Tests.** ADR 0006 holds: no test reaches the application database. The two layers of decision 2 are proved
     separately: application scoping by every store's two-organization contract case **before any policy exists**,
     as the owner credential; RLS by an isolation suite that connects as a non-owner role without `BYPASSRLS` and
     sends raw unscoped SQL, because the owner credential the live suites use (`.env.test.local`,
     `environments-and-resources.md`) may bypass the policies. M18 runs on **its own databases inside the existing
-    staging branch** — never a new Neon branch, since the free tier's child-branch limit is reached (ADR 0054) —
-    unless the owner buys a paid plan (M18 Q5). Tests create their own organizations with ids other than 2 and delete
-    only those (ADR 0151).
+    staging branch** — never a new Neon branch, since the free tier's child-branch limit is reached (ADR 0054); the
+    owner chose this over a paid plan (M18 Q5, answered 2026-12-11). Tests create their own organizations with ids
+    other than 2 and delete only those (ADR 0151).
+13. **Rate limits are counted per organization, against a global default figure an organization may override**
+    [owner, M18 Q1, 2026-12-11]. The owner: *"this is the idea, a user will be able to do this as each organization
+    pays separately so they should have their own limits (why not in future provide packages with custom limits)"*;
+    and, refining it: *"we can have global limit without organization, but we need to add an override table that will
+    take priority over default limits and on this table to have only organization id. So by default each
+    organization gets the default, but if there is an override it uses the override."*
+    - **Counting.** A bucket's key digests the organization with the policy, the subject's kind and the subject
+      (`enforce-rate-limit.ts:157-170` [src] gains one field), so the same network block, e-mail or account has a
+      separate bucket in each organization: a client may spend twenty mints a day on each organization they can reach.
+      The key stays the table's primary key with the window, so `rate_limit_counters` needs no key contract; its rows
+      carry `organization_id` and are scoped and policed like every tenant row. Every counter restarts once at the
+      deploy (the keys change); no figure changes.
+    - **Figures.** A limit's figure is a global default with no organization — today's constants in `limit-policy.ts`
+      [src]. A per-organization override, a figure only (a policy's name carries its window, so another window is
+      another policy), takes priority where one exists. M18 builds the one seam every judge reads a figure through,
+      answering the default for every organization; the override table (`organization_id`, the policy, the figure),
+      its editing screen and paid packages with custom limits are P2/P3 (backlog 377). The override table is tenant
+      data under decision 2.
+    - **Security consequence, stated plainly.** One client's total across the platform is the per-organization figure
+      times the number of organizations they can reach. In P1 that number is one: only organization 2 resolves
+      (decision 6). From P2 it grows with every reachable organization, and an organization's sign-up has no
+      organization to be counted under. **Recommended, not ruled** (M18 Q7): a platform-wide ceiling as a second,
+      higher bucket with no organization for the limits that guard shared resources — the one mail sender, whose
+      exhaustion blocks every organization's verification and reset mail (ADR 0187 d6), the shared database and Blob
+      quota behind the mint, the save and preset creation (ADR 0187 d6; decision 2), and sign-up — in a platform table
+      of its own, because a forced tenant table cannot hold a row of no organization under a request's context.
+      Required before a second organization is reachable (gate G2), not in M18.
 
 ## Single-tenant decision records this changes
 
@@ -208,6 +246,11 @@ the wave or phase named. Found by
 docs/decisions/0*.md` (142 files, since "Lemnaria" and "constant" occur almost everywhere) and ranked by the hits
 excluding those two words; every record with five or more hits was read at its title and decision lines, and those
 whose hits are generic (ADR 0110's 61 hits are a body's "role") were dropped. **[src: the command was run 2026-12-11.]**
+**For decision 13 (rate limits) a second search:** `grep -c -E "rate_limit_counters|limiter|bucket|rate limit|rate-limit"`
+over `docs/decisions/0*.md` (41 records with a hit, run 2026-12-11 [src]); every record with three or more hits was
+read at its limiter lines. Those that define a bucket, a figure, the key or the store are in the table, owed in M18
+W1b; those that only name an existing bucket (0014, 0111, 0114, 0115, 0153, 0154, 0163, 0179, 0180) need nothing
+beyond decision 13's general rule.
 
 | ADR | What it assumes today | What changes | Owed | Where |
 | --- | --- | --- | --- | --- |
@@ -217,20 +260,26 @@ whose hits are generic (ADR 0110's 61 hits are a body's "role") were dropped. **
 | [0008](0008-least-privilege-database-role.md) | Grants per table are the whole boundary | `app_designs` is also bound by policies, reads the two bootstrap tables' public columns, and "not owner, no `BYPASSRLS`" becomes asserted | Dated amendment | M18 W1, W8b |
 | [0012](0012-scheduled-export-is-a-scoped-sql-select.md) | The export reads every row as the application role | Under `FORCE` it reads nothing; the export runs per organization, its layout a prefix passed through the injected `BackupBlobClient` port | Dated amendment | M18 W4a (designs), W7 |
 | [0013](0013-restore-drill-executed-and-what-it-broke.md) | A restore re-creates one shop's tables | A restore must re-create the organization tables, the foreign keys and the policies; re-drill into a fresh database on the staging branch | Dated note | M18 W7, close (owner) |
-| [0019](0019-security-baseline-writes-throttling-retention.md) | Decision 4: *"this tool's traffic is not global"*; geography is first-class | Wrong for the worldwide consumer platform; per-IP buckets are shared across organizations | Dated amendment | P4, P8 |
+| [0019](0019-security-baseline-writes-throttling-retention.md) | Decision 4: *"this tool's traffic is not global"*; geography is first-class. Decisions 3 and 5: one Postgres limiter | Wrong for the worldwide consumer platform (P4, P8). **Corrected for Q1:** per-IP buckets are counted per organization, not shared across organizations (decision 13) | Dated note (W1b); dated amendment (P4, P8) | M18 W1b; P4, P8 |
 | [0054](0054-local-development-writes-to-the-preview-database.md) | `localhost` is the one shop | `localhost` resolves to the fallback organization (the host source absent); M18 runs on its own databases inside the staging branch, because the branch limit its decision 3 records still binds | Dated note | M18 W1, W3 |
 | [0062](0062-a-manufacturer-price-dashboard-comes-after-m8-and-shapes-seams-now.md) | One manufacturer, one book | One book per organization; its *"the book is a parameter"* seam is what ADR 0198 relies on | Dated amendment | M18 W6a |
 | [0095](0095-romanian-is-the-source-and-lives-in-message-files-and-the-domain-publishes-codes-not-sentences.md) | Romanian source, Romanian and Russian only | A worldwide consumer organization needs at least English; locale sets per organization | Amendment or supersession (owner) | P4 |
 | [0096](0096-the-deployed-schema-is-proved-by-a-gate-and-production-was-never-in-the-runners-path.md) | — | Unchanged; M18's key and policy migrations are attended under it, numbered by deploy step and applied per step from tagged commits (M18 plan §5.4) | Dated note | M18 W8a |
 | [0112](0112-the-preset-library-is-owner-authored-data-behind-a-server-side-gate.md) | "The owner" authors the presets | Each organization's administrator authors its own; the consumer organization's are the platform's | Dated amendment | M18 W6b |
 | [0114](0114-a-visitor-is-a-host-only-httponly-secret-and-a-design-link-opens-only-in-its-own-browser.md) | One site | Unchanged cookie; a design link opens only in its browser *and on its organization's hosts* | Dated note | M18 W4a |
-| [0147](0147-the-mint-is-limited-to-twenty-a-day-per-ip-address-for-everyone-and-nothing-else.md), [0149](0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md), [0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), [0156](0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md) | One site's per-IP and per-account limits; Chisinau day windows | The table's classification is M18 Q1; per-organization limits and windows are P2; org 1's free daily allowance (P4) sits beside the mint limit | Dated amendment | M18 W1 (classification), P2, P4 |
+| [0147](0147-the-mint-is-limited-to-twenty-a-day-per-ip-address-for-everyone-and-nothing-else.md) | Twenty mints a day per IP address *"for everyone"* | Twenty a day per IP address **per organization**, the figure a global default an organization may override (decision 13); org 1's free daily allowance (P4) sits beside it | Dated amendment | M18 W1b; P4 |
+| [0149](0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md) | One row per bucket per window in a platform-wide table; the prune deletes every expired row | Rows carry `organization_id` and are policed; the key stays `(bucket_key, window_start)`; the prune iterates every organization under its context, since an unscoped prune deletes nothing under `FORCE` | Dated amendment | M18 W1b |
+| [0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md) | A keyed digest of policy, kind and subject | The digest gains the organization; the network source is unchanged (and its pattern is reused, row below) | Dated amendment | M18 W1b |
+| [0156](0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md) | Subjects and page reads counted in the interceptor, one site | Every subject is counted under the request's organization; the proxy resolves the organization before it counts a page; windows per organization stay P2 (backlog 349) | Dated amendment | M18 W1b; P2 |
+| [0157](0157-the-contact-route-judges-every-request-first-stores-once-answers-one-code-per-kind-and-refuses-a-retry-across-a-change-of-book.md) (buckets), [0161](0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md), [0173](0173-the-staff-area-routes-audit-fail-closed-kitchen-visibility-notes-status-and-pagination-rulings-for-the-lot-3-port.md), [0178](0178-the-m10-dashboard-storage-lifecycle-defaults-notice-seen-and-digest.md) (limiter amendment), [0181](0181-a-kitchen-card-thumbnail-is-captured-in-the-editor-after-a-save-stored-in-its-own-table-for-the-current-revision-and-served-privately-to-its-owner.md), [0186](0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md), [0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md) (limits) | Each defines buckets and figures for one site | Each bucket counts per organization; each figure is the global default an override may replace (decision 13) | Dated note each | M18 W1b |
+| [0172](0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md) (limits) | Sign-in, registration and mail buckets per address, one site | Per `(organization, address)` (the review's M4, discharged by decision 13) | Dated note | M18 W1b |
+| [0151](0151-a-test-may-delete-the-rows-tests-added-and-never-a-row-a-production-user-added.md) | Tests delete their own `rate_limit_counters` rows by key | The deletion also names the test organization; a planted row of a non-test organization survives (M18 W9-6) | Dated note | M18 W1b |
 | [0148](0148-the-review-refuses-one-thing-at-a-time-the-first-the-customer-can-act-on-and-no-cabinet-means-nothing-lemnaria-supplies.md) | *"Nothing Lemnaria supplies"* | *"Nothing the organization supplies"*; the review keeps refusing inside an organization. ADR 0198's estimate is a separate function and does not touch this rule | Dated amendment | M18 W6a (wording); P5 |
 | [0150](0150-the-submission-contract-is-one-io-free-definition-a-request-holds-no-price-reads-only-what-the-sender-wrote-and-the-snapshot-and-the-review-share-one-refusal-rule.md), [0157](0157-the-contact-route-judges-every-request-first-stores-once-answers-one-code-per-kind-and-refuses-a-retry-across-a-change-of-book.md) | One book; one refusal rule | "The book" is the organization's book; unchanged for an organization's own requests; a marketplace send uses ADR 0198 | Dated note each | M18 W5 (0150 and 0157); P5 |
 | [0153](0153-a-contact-request-is-stored-once-apart-from-designs-the-application-role-reads-none-of-its-personal-columns-and-code-refuses-before-the-server-what-the-table-would-refuse.md) | Column grants are the boundary on personal columns | Rows also isolated by policy; whether a policy needs `SELECT (organization_id)` beside the column grants is measured in W0 | Dated amendment | M18 W5 |
 | [0154](0154-mail-leaves-through-one-provider-neutral-port-and-one-resend-adapter-that-sends-once-and-answers-with-one-of-seven-kinds-and-the-shops-notice-is-the-stored-review-printed-never-priced-again.md), [0165](0165-the-shops-notice-is-a-branded-html-email-with-a-plain-text-fallback-led-by-a-frozen-view-only-link-to-the-kitchen-as-sent-and-the-done-page-shows-the-customers-own-design-link.md) | One shop's notice address, one brand, one public origin (`LEMNARIA_PUBLIC_ORIGIN`) | Recipient, branding and link origin per organization (its canonical host, never the request's) | Dated amendment | P2 |
 | [0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md) | The owner names the client network source per deployment (`CLIENT_NETWORK_SOURCE`, `HEADER_OF_SOURCE`) | Unchanged; its fail-closed selection is reused for `TRUSTED_HOST_SOURCE` (decision 6) | Dated note | M18 W3 |
-| [0162](0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md) | One site's CSP ring | A platform telemetry table, if the owner confirms (decision 9) | Dated note | M18 W1 |
+| [0162](0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md) | One site's CSP ring of at most 10,000 rows and one cursor | One ring and one cursor per organization (decision 9): the 10,000-row bound holds per organization, the key becomes `(organization_id, slot)`, a new organization's cursor is seeded by the platform path | Dated amendment | M18 W1b, W8a (`0053`); P2 (seed) |
 | [0163](0163-the-design-goes-to-the-shops-whatsapp-an-unchanged-kitchen-already-sent-for-shows-its-request-and-a-call-and-the-shops-number-is-one-constant-a-launch-gate-refuses.md) | Decision 1: the shop's number is one constant, `SHOP_PHONE_E164` | The number is Lemnaria's organization data [owner, H]; the launch gate refuses a placeholder in it | **Supersession of decision 1** | P2 (moved from M18 W10; backlog 346) |
 | [0164](0164-the-shops-notice-leaves-through-gmail-smtp-by-nodemailer-behind-the-unchanged-port-and-the-stored-mark-is-the-only-guard-against-a-second-notice.md) | A consumer Gmail account sends the shop's notice | A consumer account with no processor agreement cannot send for other organizations [doc: 03 §0 item 3] | Supersession expected (blocked by the mail-provider decision) | P2 |
 | [0172](0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md) | E-mail unique globally; one role set; a claimed design opens on any device | E-mail unique per organization; roles per organization; a claimed design opens on any device *on its organization's hosts* | Dated amendment | M18 W4b |
@@ -239,7 +288,7 @@ whose hits are generic (ADR 0110's 61 hits are a body's "role") were dropped. **
 | [0175](0175-a-cabinet-is-priced-by-an-anchor-at-its-default-width-plus-steps-widths-and-heights-round-up-to-50-mm-and-prices-round-to-10-lei.md) | Prices round to 10 lei (one currency) | Currency and rounding per organization | Dated amendment | P2 (settings), P5 (estimate) |
 | [0178](0178-the-m10-dashboard-storage-lifecycle-defaults-notice-seen-and-digest.md) | Seeded singleton rows; `app_designs` may not `INSERT` them | One row per organization (key `organization_id`); a new organization's rows are seeded by the platform path | Dated amendment | M18 W6a; P2 |
 | [0186](0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md) | One preset order | `sort_position` unique per organization | Dated amendment | M18 W6b |
-| [0187](0187-staff-are-exempt-from-the-customer-limits-four-shared-resource-caps-stay-and-the-new-staff-preset-routes-have-their-own.md) | Staff are exempt from customer limits | Exempt only on their own organization's hosts; elsewhere they are customers (their session is not found there) | Dated amendment | M18 W4b |
+| [0187](0187-staff-are-exempt-from-the-customer-limits-four-shared-resource-caps-stay-and-the-new-staff-preset-routes-have-their-own.md) | Staff are exempt from customer limits; four caps guard shared resources, the preset-creation cap *"counted once over every caller"* (`limit-policy.ts:113-121` [src]) | Exempt only on their own organization's hosts; elsewhere they are customers (their session is not found there). **The four caps count per organization** (decision 13), so the resources they guard — one mail sender, one database, one Blob quota — are no longer bounded platform-wide; whether a platform ceiling stays is M18 Q7 (recommended) | Dated amendment | M18 W4b (exemption), W1b (caps); P2 (ceiling, if ruled) |
 | [0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md) | One overlay, a singleton draft | One overlay and one draft per organization over the same deployed files | Dated amendment | M18 W6b |
 
 Records read and found to need nothing beyond decision 4's general rule: 0176 (historical: when M10 started), 0177
@@ -267,18 +316,29 @@ Records read and found to need nothing beyond decision 4's general rule: 0176 (h
   benefit nothing uses yet.
 - **A `BYPASSRLS` role for jobs in P1.** Rejected: a new credential for jobs that can iterate organizations under
   their own context; P2 needs the role for creation and purge, and adds it then.
+- **The three telemetry tables as platform tables, one limit across organizations** (this record's first proposal
+  for decision 9). Rejected by the owner (M18 Q1): each organization pays separately and gets its own limits.
+- **The organization in `rate_limit_counters`' primary key instead of in the digest.** Rejected: it needs an attended
+  contract that pre-M18 code cannot tolerate (`on conflict (bucket_key, window_start)` [src]), while the digest
+  already defines what a bucket counts; the cost of the digest form is one restart of every counter at the deploy.
+- **The override table in M18.** Deferred to P2/P3 (backlog 377): nothing can write it before P2's platform
+  administrator, and an empty table changes nothing; M18 builds the seam that will read it.
+- **A soak between the deploy and the contract** (the M18 plan's earlier Q6 recommendation). Dropped by the owner's
+  Q6 ruling; the restore point and the break-glass runbook stay.
 
 ## Consequences
 
-- M18 is large: 24 `neon-*` files and 5 row sources and repositories, 23 fakes and 16 instance modules in `apps/web`
+- M18 is large (13 waves): 24 `neon-*` files and 5 row sources and repositories, 23 fakes and 16 instance modules in `apps/web`
   change [src: `ls` counts quoted in the M18 plan §3]. Its waves are sliced by table family (M18 plan §6).
 - M18 runs on its own test and dev/e2e databases, inside the existing staging branch, from its first migration to its
   close (M18 plan §4, E3, E4), with its own CI secrets, because the shared databases serve parallel branches
   (backlog 320; ADR 0054), the runner refuses a database whose ledger is ahead of a branch's files [src:
   `migration-plan.ts`], and policies on a shared database would empty every other branch's reads. The breakage this
   avoids during M18 arrives at merge for every branch not rebased onto it; the M18 plan §5.4 names that step.
-- After M18's contract step a rollback to pre-M18 code is an outage; the last safe point and a drilled break-glass
-  runbook are in the M18 plan §5.4 and W8b.
+- After M18's contract step a rollback to pre-M18 code is an outage, accepted by the owner (Q6); the last safe point,
+  the restore point and a drilled break-glass runbook are in the M18 plan §5.4 and W8b.
+- From P2, one client's limits multiply with the organizations they can reach (decision 13); the platform ceiling is
+  recommended before gate G2 (M18 Q7).
 - The literal `2` lives only in M18's migrations; after W9 a statement that does not name its organization is a
   `not null` error, never a silent write to Lemnaria.
 - Nothing in this record depends on Vercel: the host source is a per-deployment setting, the executor a contract
