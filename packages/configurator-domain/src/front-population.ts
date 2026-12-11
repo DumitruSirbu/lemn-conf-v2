@@ -65,8 +65,8 @@ export const PANTRY_DOOR_BAND_HEIGHTS_MM: readonly number[] = [1290, 790];
  *  frame; the appliance fascias between them are not door bands (ADR 0061 decision 2). */
 export const OVEN_TOWER_DOOR_BAND_HEIGHTS_MM: readonly number[] = [500, 500];
 
-/** The integrated fridge housing's three leaves, bottom to top: the fridge door, the freezer door
- *  above it, and the top box's flap. */
+/** The integrated fridge housing's three leaves: the fridge door, the freezer door (built under it), and the top
+ *  box's flap. Listed by height, not position: a hinge rule asks a height, never a position. */
 export const FRIDGE_HOUSING_DOOR_BAND_HEIGHTS_MM: readonly number[] = [
   1350, 530, 190,
 ];
@@ -409,6 +409,12 @@ export function liftDoorWidthsMm(
   }
   const doorWidthMm = query.widthMm - LIFT_DOOR_WIDTH_REVEAL_MM;
   return Array.from<number>({ length: doorLeafCount(query) }).fill(doorWidthMm);
+}
+
+/** Whether this body's doors open on a lift: its declared `liftUp`, never a build id or a handle edge. The lift holds
+ *  the flap shut, so below the top row such a body never opens by push (`kitchen-handle.ts`, ADR 0195 Amendment A). */
+export function opensOnALift(rule: FrontPopulationRule | undefined): boolean {
+  return declaresLiftUp(rule);
 }
 
 /** Read as `=== true` because `BodyCatalog` is a port: a definition from outside TypeScript can carry any value. */

@@ -128,6 +128,21 @@ export {
 export { applyCutaway, cutawayWallsFor } from "./cutaway.js";
 
 export {
+  createFrontOpener,
+  frontGroupsOf,
+  UNDAMPED_FRONT_MOTION,
+  type FrontMotion,
+  type FrontOpener,
+  type FrontOpenerInput,
+} from "./front-opener.js";
+
+export {
+  FRONT_OPENING_KEY,
+  frontOpeningOf,
+  type FrontOpeningKind,
+} from "./front-opening-kind.js";
+
+export {
   climbToSelectable,
   createPickingRaycaster,
   DRAG_THRESHOLD_PX,

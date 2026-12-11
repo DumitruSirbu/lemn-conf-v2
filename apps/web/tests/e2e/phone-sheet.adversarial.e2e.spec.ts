@@ -20,6 +20,7 @@ import {
   openSharedDesign,
   test,
 } from "./support/seeded-design";
+import { revealedCameraChip } from "./support/camera-row";
 
 const SCENE_SETTLE_MS = 2000;
 const CAMERA_SETTLE_MS = 1500;
@@ -94,7 +95,7 @@ test.describe("a selecting tap that lands on the collapsed sheet", () => {
     seededDesign,
   }) => {
     const writes = recordedWrites(page);
-    await page.getByRole("button", { name: "Perete B" }).tap();
+    await (await revealedCameraChip(page, "Perete B")).tap();
     await page.waitForTimeout(CAMERA_SETTLE_MS);
 
     await page.touchscreen.tap(

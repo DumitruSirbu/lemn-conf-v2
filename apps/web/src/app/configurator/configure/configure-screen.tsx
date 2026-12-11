@@ -2,7 +2,7 @@
 
 import { cameraPresetsForRoom } from "@lemnaria/three-adapter";
 import dynamic from "next/dynamic";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   AccountControl,
@@ -36,6 +36,11 @@ import { GlobalSettings } from "@/settings/global-settings";
 import { SettingsPillMeasurement } from "@/settings/settings-pill-measurement";
 import { widestCounterFor } from "@/settings/global-settings-model";
 import { useCameraPreset } from "@/scene/camera-preset-store";
+import { useOpenFronts } from "@/scene/open-fronts-store";
+import {
+  OpenFrontsToggle,
+  useOpenFrontsHint,
+} from "@/scene/open-fronts-toggle";
 import { presetForRoom, type SceneView } from "@/scene/scene-view";
 import { useWebGLSupport } from "@/scene/webgl-support";
 import { useConfiguratorStore } from "@/store/configurator-store";
@@ -43,8 +48,8 @@ import { useConfiguratorStore } from "@/store/configurator-store";
 import styles from "./configure.module.css";
 import { BackConfirmation, BackConfirmationDialog } from "./back-confirmation";
 import { LocaleMenu, type LocaleMenuQuery } from "./locale-menu";
-import { RoomCard } from "./room-card";
-import roomCardStyles from "./room-card.module.css";
+import { CameraPresetRow } from "./camera-preset-row";
+import { RoomCardOverScene } from "./room-card";
 import { RoomSheet } from "./room-sheet";
 import {
   SaveAsPresetButton,
@@ -100,6 +105,15 @@ export function ConfigureScreen({
   const presetId = useCameraPreset((state) => state.presetId);
   const standAt = useCameraPreset((state) => state.standAt);
   const panel = usePanelView();
+  // The open-fronts view's instruction replaces the orbit hint while the view is on.
+  const openFrontsHint = useOpenFrontsHint();
+  // Leaving the editor leaves the view: the next arrival starts with every cabinet shut and a tap that selects.
+  useEffect(
+    () => () => {
+      useOpenFronts.getState().setOpenMode(false);
+    },
+    [],
+  );
   // The top bar's one measurement and the two decisions taken from it — how many settings the pill
   // names, and what the row gives up to leave room for them. See `use-top-bar-fit.ts`.
   const topBar = useTopBarFit();
@@ -138,6 +152,8 @@ export function ConfigureScreen({
   // ADR 0130 D9: the room decides how many buttons this row draws — two for a straight kitchen,
   // three for an L — so a re-render that leaves `room` the same object does not rebuild the list.
   const cameraPresets = useMemo(() => cameraPresetsForRoom(room), [room]);
+  // The phone folds the camera row to the view shown (`camera-preset-row.tsx`); opened, it takes the switch's place.
+  const [isCameraRowOpen, setIsCameraRowOpen] = useState(false);
   // QA finding Q1: `presetId` is the camera store's own, possibly-stale id (a straight room that
   // outgrew a stored `"wallB"`, ADR 0130 D9) — `presetForRoom` is the same fallback `scene-view.ts`
   // resolves the scene's own camera with, so the button marked pressed is the one actually shown.
@@ -263,41 +279,32 @@ export function ConfigureScreen({
               which spans the width only, so its children are what draw. */}
           {support !== "probing" && <SelectionWidthLabel />}
           {showUpdateChrome && <UpdateModeBadge />}
-          <div
-            className={styles.presets}
-            data-below-badge={showUpdateChrome}
-            data-over-scene="true"
-            role="group"
-            aria-label={content.configure.cameraGroupLabel}
-          >
-            {cameraPresets.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className={styles.preset}
-                aria-pressed={preset.id === resolvedPresetId}
-                onClick={() => {
-                  standAt(preset.id);
-                }}
-              >
-                {content.configure.cameraPresets[preset.id]}
-              </button>
-            ))}
-          </div>
+          <CameraPresetRow
+            presetIds={cameraPresets.map((preset) => preset.id)}
+            shownPresetId={resolvedPresetId}
+            isBelowBadge={showUpdateChrome}
+            isOpen={isCameraRowOpen}
+            onOpenChange={setIsCameraRowOpen}
+            onStandAt={standAt}
+          />
+          {/* The open-fronts view's switch: a way of looking inside the cabinets, offered wherever the scene is. */}
+          {support !== "probing" && (
+            <OpenFrontsToggle
+              isBelowBadge={showUpdateChrome}
+              isHiddenOnPhone={isCameraRowOpen}
+            />
+          )}
           {/* Frame C3: the room card, bottom-left over the scene, on the desktop shell only (the stylesheet hides it below
               900 px, where *Înapoi* opens the same card in a sheet). Owner chrome only, as the back links are. */}
           {showQuoteChrome && (
-            <div className={roomCardStyles.overScene} data-over-scene="true">
-              <RoomCard
-                room={room}
-                testId="room-card"
-                actions={{
-                  changeHref: roomHref,
-                  onChange: backConfirmation.ask,
-                  onStartOver: startOverQuestion.ask,
-                }}
-              />
-            </div>
+            <RoomCardOverScene
+              room={room}
+              actions={{
+                changeHref: roomHref,
+                onChange: backConfirmation.ask,
+                onStartOver: startOverQuestion.ask,
+              }}
+            />
           )}
           {/* The scene's bottom stack. Every child is an overlay and none takes flow height, so the
               canvas's box does not depend on what is on screen — which is the whole of wave 6M's
@@ -339,7 +346,7 @@ export function ConfigureScreen({
                 hidden" cannot answer differently on a state one of them has not considered. */}
             {panel.kind === "open" ? null : (
               <p className={styles.hint} data-testid="scene-hint">
-                <span>{content.configure.orbitHint}</span>
+                <span>{openFrontsHint ?? content.configure.orbitHint}</span>
               </p>
             )}
             {!showUpdateChrome && <FlaggedTotalWarning />}

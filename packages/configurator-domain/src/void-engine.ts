@@ -74,7 +74,7 @@ export type StructuralReason = "corner";
 
 import { occupiedDepthM, type OccupiedDepthRule } from "./occupied-depth.js";
 import type { CabinetHandleRule } from "./cabinet-handles.js";
-import type { FrontPopulationRule } from "./front-population.js";
+import { opensOnALift, type FrontPopulationRule } from "./front-population.js";
 import {
   cabinetDepthRuleOf,
   depthFollowsSetting,
@@ -233,6 +233,9 @@ export interface PlacementRecord {
   readonly heightMm: number;
   readonly canFinish: boolean;
   readonly canHandle: boolean;
+  /** The body's doors open on a lift (`opensOnALift`), copied off the catalogue entry so the handle readers need no
+   *  catalogue: below the top row such a body never opens by push. Absent means false. */
+  readonly opensOnALift?: true;
   readonly canReplace: boolean;
   readonly canDelete: boolean;
   readonly fixedWidth: boolean;
@@ -402,6 +405,9 @@ export function derivePlacementRecords(
       heightMm: placement.body.heightMm,
       canFinish: definition.canFinish,
       canHandle: definition.canHandle,
+      ...(opensOnALift(definition.fronts)
+        ? { opensOnALift: true as const }
+        : {}),
       canReplace: definition.canReplace,
       canDelete: definition.canDelete,
       fixedWidth: definition.fixedWidth,

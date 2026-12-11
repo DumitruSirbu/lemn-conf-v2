@@ -223,6 +223,38 @@ function drawnBarsOf(body: THREE.Object3D): DrawnBars {
   return { built, visible, black };
 }
 
+/** ADR 0195 Amendment A: the one row whose doors open on a lift. Below the line its lift holds it shut, so the kitchen's
+ *  push never hides its bar — unless its top rises past the line, as at 1 mm under it, where it is its column's top
+ *  cabinet and push stands like everywhere else. Named, not read off the catalogue, so a second lift-up row shows. */
+const LIFT_UP_BUILD_ID = "wall-lift";
+
+/** Whether a lift-up stands below the line and its top passes it: its column's top cabinet. */
+function risesAsALift(record: PlacementRecord): boolean {
+  const y0Mm = Math.round(record.frame.y0 * 1000);
+  return (
+    record.opensOnALift === true &&
+    y0Mm < MODULE_LINE_MM &&
+    y0Mm + record.heightMm > MODULE_LINE_MM
+  );
+}
+
+/** Whether a lift-up's push gives way: below the line, and not rising past it. */
+function refusesPushAt(record: PlacementRecord): boolean {
+  const y0Mm = Math.round(record.frame.y0 * 1000);
+  return (
+    record.opensOnALift === true &&
+    y0Mm < MODULE_LINE_MM &&
+    !risesAsALift(record)
+  );
+}
+
+/** Whether the body follows the kitchen's top-row handle rather than its `handle`: on the top row, or (ADR 0195 A3,
+ *  owner 2026-12-10, "push to open, like top cabinets") a lift-up rising into it. */
+function followsTheTopRow(record: PlacementRecord): boolean {
+  const y0Mm = Math.round(record.frame.y0 * 1000);
+  return y0Mm >= MODULE_LINE_MM || risesAsALift(record);
+}
+
 interface Expected {
   readonly hidden: boolean;
   readonly black: boolean;
@@ -232,10 +264,16 @@ interface Expected {
 function expectedOf(record: PlacementRecord, kitchen: KitchenChoice): Expected {
   const isTopRow = Math.round(record.frame.y0 * 1000) >= MODULE_LINE_MM;
   if (!record.canHandle) return { hidden: isTopRow, black: false };
-  const followed: Handle = isTopRow
+  const followed: Handle = followsTheTopRow(record)
     ? (kitchen.topRowHandle ?? "push")
     : (kitchen.handle ?? "steel");
-  const wears: Handle = record.handleMode ?? followed;
+  // ADR 0195 Amendment A: below the top row a lift-up is held shut by its lift, so a push it chose or followed gives
+  // way to the next handle in line, and the kitchen's push to the plain bar.
+  const refusesPush = refusesPushAt(record);
+  const ownWorn =
+    refusesPush && record.handleMode === "push" ? undefined : record.handleMode;
+  const followedWorn = refusesPush && followed === "push" ? "steel" : followed;
+  const wears: Handle = ownWorn ?? followedWorn;
   return { hidden: wears === "push", black: wears === "black" };
 }
 
@@ -246,11 +284,18 @@ function followsTheChange(
   change: { readonly from: KitchenChoice; readonly to: KitchenChoice },
 ): boolean {
   if (!record.canHandle || record.handleMode !== undefined) return false;
-  const isTopRow = Math.round(record.frame.y0 * 1000) >= MODULE_LINE_MM;
-  return isTopRow
-    ? (change.from.topRowHandle ?? "push") !==
-        (change.to.topRowHandle ?? "push")
-    : (change.from.handle ?? "steel") !== (change.to.handle ?? "steel");
+  if (followsTheTopRow(record)) {
+    return (
+      (change.from.topRowHandle ?? "push") !==
+      (change.to.topRowHandle ?? "push")
+    );
+  }
+  // ADR 0195 Amendment A: a lift-up below the top row reads the kitchen's push as the plain bar.
+  const worn = (handle: Handle | undefined): Handle => {
+    const followed = handle ?? "steel";
+    return refusesPushAt(record) && followed === "push" ? "steel" : followed;
+  };
+  return worn(change.from.handle) !== worn(change.to.handle);
 }
 
 function billsALatch(
@@ -486,6 +531,7 @@ describe("a body standing within 1 mm of the module line, on every catalogue row
     });
 
     expect(takingAHandle.length).toBeGreaterThanOrEqual(15);
+    expect(takingAHandle).toContain(LIFT_UP_BUILD_ID);
     expect(hiddenBelowTheLine).toEqual(takingAHandle);
   });
 });
@@ -555,16 +601,21 @@ describe("a top-row body takes the kitchen's top-row handle, and only the top ro
   });
 
   it("leaves a body below the line alone: the top-row handle never reaches it", () => {
-    const below = topRowBuildIds.filter(
-      (buildId) =>
-        drawnBarsOf(
-          bodyOf(
-            mount(solo(buildId, MODULE_LINE_MM - 1, {}), KITCHEN_L_BODY_CATALOG)
-              .solidsRoot,
-            "solo",
-          ),
-        ).built > 0,
-    );
+    // The one lift-up row is left out: 1 mm under the line its top rises past it, so it follows the top row's handle.
+    const below = topRowBuildIds
+      .filter((buildId) => buildId !== LIFT_UP_BUILD_ID)
+      .filter(
+        (buildId) =>
+          drawnBarsOf(
+            bodyOf(
+              mount(
+                solo(buildId, MODULE_LINE_MM - 1, {}),
+                KITCHEN_L_BODY_CATALOG,
+              ).solidsRoot,
+              "solo",
+            ),
+          ).built > 0,
+      );
     const hiddenUnder = (kitchen: KitchenChoice) =>
       below.filter(
         (buildId) =>
@@ -583,6 +634,27 @@ describe("a top-row body takes the kitchen's top-row handle, and only the top ro
     expect(hiddenUnder({ topRowHandle: "push" })).toEqual([]);
     expect(hiddenUnder({ handle: "push", topRowHandle: "steel" })).toEqual(
       below,
+    );
+  });
+
+  it("gives a lift-up rising into the top row the top row's handle, not the kitchen's", () => {
+    const barsUnder = (kitchen: KitchenChoice) =>
+      drawnBarsOf(
+        bodyOf(
+          mount(
+            solo(LIFT_UP_BUILD_ID, MODULE_LINE_MM - 1, kitchen),
+            KITCHEN_L_BODY_CATALOG,
+          ).solidsRoot,
+          "solo",
+        ),
+      );
+
+    expect(barsUnder({ handle: "steel" }).visible).toBe(0);
+    expect(barsUnder({ handle: "steel", topRowHandle: "steel" }).visible).toBe(
+      barsUnder({ handle: "steel", topRowHandle: "steel" }).built,
+    );
+    expect(barsUnder({ handle: "push", topRowHandle: "black" }).black).toBe(
+      barsUnder({ handle: "push", topRowHandle: "black" }).built,
     );
   });
 });

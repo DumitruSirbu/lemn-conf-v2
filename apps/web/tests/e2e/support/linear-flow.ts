@@ -7,6 +7,7 @@ import { ro } from "../../support/romanian-content.e2e";
 import { issueShareLink, openSharedDesign } from "./seeded-design";
 import { expectEditorTopBarShown } from "./editor-top-bar";
 import { openStepOne } from "./open-step-one";
+import { openCameraRow } from "./camera-row";
 
 const ROOM = "/ro/configurator/room";
 
@@ -62,6 +63,7 @@ async function expectCameraPresetButtons(
   page: Page,
   expected: number,
 ): Promise<void> {
+  await openCameraRow(page);
   await expect(
     page
       .getByRole("group", { name: ro.configure.cameraGroupLabel })

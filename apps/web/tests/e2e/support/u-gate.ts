@@ -54,6 +54,7 @@ import {
 } from "./u-cutaway-scene";
 import { recordsByPlacementId, voidsOf } from "./u-design";
 import { cameraPresetButtons, ROOM, U_CAMERA_PRESETS } from "./u-steps";
+import { openCameraRow, revealedCameraChip } from "./camera-row";
 
 export type TypedRoom = Readonly<Record<LengthField, string>>;
 
@@ -235,6 +236,7 @@ export async function expectEditorReady(
     "data-design-id",
     designId,
   );
+  await openCameraRow(page);
   await expect(cameraPresetButtons(page)).toHaveCount(expectedChips);
   await expectWriteAccessApplied(page);
   await waitForSettleAfter(page, 0);
@@ -300,7 +302,7 @@ export const PRESET = ro.configure.cameraPresets;
 /** Taps a camera chip and waits for the ease to land. A chip already pressed is left alone: pressing it
  *  again does not settle, so waiting would hang. */
 export async function standAtChip(page: Page, label: string): Promise<void> {
-  const chip = page.getByRole("button", { name: label });
+  const chip = await revealedCameraChip(page, label);
   if ((await chip.getAttribute("aria-pressed")) === "true") return;
   const before = await readSettleCount(page);
   await press(page, chip);
@@ -609,6 +611,7 @@ export interface ChipMeasure {
 }
 
 export async function measureCameraChips(page: Page): Promise<ChipMeasure[]> {
+  await openCameraRow(page);
   return cameraPresetButtons(page).evaluateAll((buttons) =>
     buttons.map((button) => {
       const box = button.getBoundingClientRect();
@@ -638,6 +641,7 @@ export interface SidewaysOverflow {
 export async function measureSidewaysOverflow(
   page: Page,
 ): Promise<SidewaysOverflow> {
+  await openCameraRow(page);
   const row = page.getByRole("group", { name: ro.configure.cameraGroupLabel });
   const rowWidths = await row.evaluate((element) => ({
     scroll: element.scrollWidth,

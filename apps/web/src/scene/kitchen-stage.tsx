@@ -13,6 +13,7 @@ import {
   configureRenderer,
   createBodyProbe,
   createContactBlob,
+  createFrontOpener,
   createLightRig,
   createPickingRaycaster,
   createShadowGround,
@@ -57,6 +58,7 @@ import {
   useConfiguratorStore,
   type ConfiguratorState,
 } from "../store/configurator-store";
+import { isDampedHardwareTier, useOpenFronts } from "./open-fronts-store";
 import { usePositionOutline, type PositionOutline } from "./position-outline";
 import { publishSceneMeasurement } from "./scene-measurement-store";
 import { projectionOf } from "./scene-projection";
@@ -267,6 +269,12 @@ export function KitchenStage({
     // the dependency array (ADR 0074 decision 5).
   }, [cabinetDepthMm]);
 
+  // One opener per stage: it hollows and restores that stage's bodies, and is shut before the stage is disposed.
+  const opener = useMemo(
+    () => createFrontOpener({ kit: stage.kit, solidsRoot: stage.solidsRoot }),
+    [stage],
+  );
+
   // Undefined on a stage's first render, so the direction re-seat below never fires on mount, where
   // the seating effect already runs.
   const lastSeatedDirection = useRef<CornerDirection | undefined>(undefined);
@@ -324,8 +332,38 @@ export function KitchenStage({
     });
     syncVoidMeshes({ voidsRoot: stage.voidsRoot, voids, room: designRoom });
     if (finish) applyFinish(collectFronts(stage.room), stage.kit.M, finish);
+    // A body re-mounted while it stood open (a finish, width or handle change) comes back open.
+    opener.resync();
     invalidate();
-  }, [stage, records, designRoom, voids, finish, kitchenFinish, invalidate]);
+  }, [
+    stage,
+    opener,
+    records,
+    designRoom,
+    voids,
+    finish,
+    kitchenFinish,
+    invalidate,
+  ]);
+
+  // The open-fronts view (`open-fronts-store.ts`): the editor's mount alone follows it, so a review or staff view
+  // never shows a door the customer left open. How the fronts move follows the kitchen's hardware tier.
+  const isEditor = select !== undefined;
+  const isDamped = useConfiguratorStore((state) =>
+    isDampedHardwareTier(state.design.settings?.hardwareTierId),
+  );
+  useEffect(() => {
+    if (!isEditor) return;
+    const apply = (openIds: ReadonlySet<string>) => {
+      opener.setOpen(openIds, { isDamped });
+      invalidate();
+    };
+    apply(useOpenFronts.getState().openIds);
+    const unsubscribe = useOpenFronts.subscribe((state, previous) => {
+      if (state.openIds !== previous.openIds) apply(state.openIds);
+    });
+    return unsubscribe;
+  }, [opener, isEditor, isDamped, invalidate]);
 
   // The only place the Three.js probe factory is handed to the store.
   useEffect(() => {
@@ -419,6 +457,14 @@ export function KitchenStage({
       toNdc(event);
       raycaster.setFromCamera(pointerNdc, camera);
       const target = pick(raycaster, stage.solidsRoot, stage.voidsRoot);
+      // The open-fronts view: a tap opens or closes the cabinet and never opens the editing panel. A tap on an empty
+      // space or on nothing does nothing, so a near miss cannot close the view's work.
+      const openFronts = useOpenFronts.getState();
+      if (openFronts.isOpenMode) {
+        if (target?.kind === "placement") openFronts.toggle(target.id);
+        invalidate();
+        return;
+      }
       if (target) select(target);
       else deselect();
       invalidate();
@@ -560,6 +606,13 @@ export function KitchenStage({
     overflowingIds,
   ]);
 
+  // Declared before the stage teardown below, whose cleanup must find every board the opener added already gone.
+  useEffect(() => {
+    return () => {
+      opener.dispose();
+    };
+  }, [opener]);
+
   // R3F never disposes a `<primitive>`, so a remount would strand the room's buffers, materials and
   // canvas textures. Declared after the outline effect on purpose: cleanups run in declaration
   // order, so the outline has left `stage.room` when this walks it.
@@ -590,6 +643,8 @@ export function KitchenStage({
   const heldLookTarget = useRef(new THREE.Vector3());
 
   useFrame((_, delta) => {
+    // The open-fronts view animates on demand frames: while a front is moving, ask for the next one.
+    if (opener.step(delta)) invalidate();
     const pending = goal.current;
     if (!pending) {
       notifySceneViewMoved();

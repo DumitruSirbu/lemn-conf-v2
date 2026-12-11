@@ -166,7 +166,7 @@ describe("N7 every deployed key fits an audit detail id", () => {
       ...catalogueLeaves(ro).map(([key]) => key),
       ...catalogueLeaves(ru as typeof ro).map(([key]) => key),
     ];
-    expect(keys).toHaveLength(4036);
+    expect(keys).toHaveLength(4054);
     expect(keys.filter((key) => !shape.test(key))).toEqual([]);
   });
 

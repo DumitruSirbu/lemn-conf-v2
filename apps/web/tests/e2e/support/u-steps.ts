@@ -11,6 +11,7 @@ import {
 } from "./step-one-by-touch";
 import { expectEditorTopBarShown } from "./editor-top-bar";
 import { openStepOne } from "./open-step-one";
+import { openCameraRow } from "./camera-row";
 
 export const ROOM = roomPath("ro");
 
@@ -57,10 +58,12 @@ export async function composeAndReload(
   const id = idInEditorUrl(page.url());
   mintedIds.push(id);
   await expectEditorTopBarShown(page);
+  await openCameraRow(page);
   await expect(cameraPresetButtons(page)).toHaveCount(U_CAMERA_PRESETS);
 
   await page.reload();
   await expectEditorTopBarShown(page);
+  await openCameraRow(page);
   await expect(cameraPresetButtons(page)).toHaveCount(U_CAMERA_PRESETS);
   return id;
 }

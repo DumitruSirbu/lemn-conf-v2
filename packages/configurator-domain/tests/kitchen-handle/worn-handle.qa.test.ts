@@ -165,6 +165,12 @@ describe("the projection stays total over a body whose fronts cannot be read", (
   });
 });
 
+/** Read off the declaration itself, not through `opensOnALift`, so the oracle does not share the code under test. */
+function declaresLiftUp(definition: BodyDefinition): boolean {
+  const fronts = definition.fronts;
+  return fronts?.countedFrom === "declared-leaves" && fronts.liftUp === true;
+}
+
 describe("the worn handle is the oracle's with the front count taken independently", () => {
   it("names push exactly where the price bills a latch or a push runner, every row, floor, handle choice and depth", () => {
     const wrong: string[] = [];
@@ -202,8 +208,20 @@ describe("the worn handle is the oracle's with the front count taken independent
               if (!entry) throw new Error("no entry");
               const fronts = independentFronts(entry, catalog);
               const isTopRow = y0Mm >= MODULE_LINE_MM;
+              // ADR 0195 Amendment A: below the top row a lift-up's push, its own or the kitchen's, gives way — unless
+              // its top rises past the module line, which makes it its column's top cabinet. A3: such a riser with no
+              // handle of its own follows the top row's handle (push here, no `topRowHandle` set), not the kitchen's.
+              const reachesTheTopRow =
+                y0Mm + (definition.nominalHeightMm ?? 700) > MODULE_LINE_MM;
+              const refusesPush =
+                declaresLiftUp(definition) && !isTopRow && !reachesTheTopRow;
+              const followsTheTopRow =
+                isTopRow || (declaresLiftUp(definition) && reachesTheTopRow);
+              const wearable = (handle: Handle | undefined) =>
+                refusesPush && handle === "push" ? undefined : handle;
               const expected = definition.canHandle
-                ? (own ?? (isTopRow ? "push" : (kitchen ?? "steel")))
+                ? (wearable(own) ??
+                  (followsTheTopRow ? "push" : (wearable(kitchen) ?? "steel")))
                 : isTopRow && fronts > 0
                   ? "push"
                   : undefined;

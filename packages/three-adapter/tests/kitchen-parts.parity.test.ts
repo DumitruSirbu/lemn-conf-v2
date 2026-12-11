@@ -38,6 +38,10 @@ interface DeclaredDivergence {
 }
 
 const FRONT_ASSEMBLY_M = 0.039;
+/** The fridge housing's doors swapped (owner, 2026-12-10): the tall door's top from 1450 to 2000 mm, the short one's
+ *  from 2000 to 630 mm. */
+const FRIDGE_DOOR_RISE_M = 0.55;
+const FREEZER_DOOR_DROP_M = -1.37;
 const SEAT_SHIFT_M = FRONT_ASSEMBLY_M / 2;
 
 /** ADR 0036 inside one `wallCabinet` call. The door row's `nodes` is per door, so the caller states
@@ -444,6 +448,27 @@ const DECLARED_DIVERGENCES: ReadonlyMap<string, readonly DeclaredDivergence[]> =
     ["wall-2door", wallCabinetDivergences("wall_cabinet > ", 2)],
     // A lift-up is `wallCabinet(W, 0, …)` plus one full-face flap, and the flap is a `door` too.
     ["wall-lift", wallCabinetDivergences("wall_cabinet > ", 1)],
+    [
+      "tall-fridge-housing",
+      [
+        {
+          node: "tall_unit > door",
+          field: "position",
+          index: 1,
+          deltaM: FRIDGE_DOOR_RISE_M,
+          nodes: 1,
+          why: "an integrated fridge-freezer's fridge is on top: its tall door rises to stand over the freezer's",
+        },
+        {
+          node: "tall_unit > door",
+          field: "position",
+          index: 1,
+          deltaM: FREEZER_DOOR_DROP_M,
+          nodes: 1,
+          why: "and the freezer's short door drops to the bottom of the housing",
+        },
+      ],
+    ],
     ["kitchen-l", KITCHEN_L_DIVERGENCES],
   ]);
 
@@ -585,6 +610,19 @@ const DECLARED_STRUCTURAL_CHANGES: ReadonlyMap<
 > = new Map([
   ["base-dishwasher", dishwasherHousingChanges("", 1)],
   ["base-dishwasher-450", dishwasherHousingChanges("", 1)],
+  [
+    "wall-lift",
+    [
+      {
+        parent: "wall_cabinet > door",
+        node: "fold_joint",
+        change: "added",
+        meshes: ["fold_joint"],
+        nodes: 1,
+        why: "ADR 0195 Amendment A: the lift-up is a two-panel fold-up flap, its joint drawn across the one slab",
+      },
+    ],
+  ],
   ["base-corner-return", [baseReturnFixedFront("corner_base_return")]],
   [
     "base-corner",

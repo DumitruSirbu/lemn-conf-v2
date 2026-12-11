@@ -149,6 +149,16 @@ function buildCases(): SweepCase[] {
   const gapWorld = clearBodies(world, ["p0", "p11", "p17"]);
   // ADR 0035 decision 6 as amended: the hood floors its column, so a width every cabinet under it accepts is
   // still refused when the hood is wider.
+  // ADR 0195 Amendment A: a lift-up flap below the top row is held shut by its lift, so it has no push to offer.
+  const liftWorld = syntheticWorld([
+    {
+      id: "lift",
+      wall: "A",
+      alongMm: 1000,
+      y0Mm: 1450,
+      body: { buildId: "wall-lift", widthMm: 600, heightMm: 700 },
+    },
+  ]);
   const hoodFlooredWorld = syntheticWorld([
     {
       id: "run",
@@ -463,6 +473,18 @@ function buildCases(): SweepCase[] {
           occurredAt: OCCURRED_AT,
         }),
     },
+    {
+      code: "PUSH_TO_OPEN_NOT_ON_A_LIFT",
+      design: liftWorld.design,
+      run: () =>
+        setHandle({
+          design: liftWorld.design,
+          catalog: KITCHEN_L_BODY_CATALOG,
+          target: { kind: "placement", id: "lift" },
+          handle: "push",
+          occurredAt: OCCURRED_AT,
+        }),
+    },
     // The list of offered tiers is the caller's, so a tier not on it is the whole refusal: no fixture and no book
     // to import (ADR 0062 seam 1).
     {
@@ -574,6 +596,7 @@ const ALL_REJECTION_CODES: Readonly<Record<RejectionCode, true>> = {
   FINISH_NOT_SUPPORTED: true,
   FINISH_NOT_OFFERED: true,
   HANDLE_NOT_SUPPORTED: true,
+  PUSH_TO_OPEN_NOT_ON_A_LIFT: true,
   NOT_RESIZABLE: true,
   WIDTH_UNCHANGED: true,
   NO_EMPTY_SPACE: true,

@@ -406,7 +406,8 @@ function countOf(design: Design) {
 describe("a lift door in a push-to-open kitchen", () => {
   const PUSH_KITCHEN = { handle: "push" as const };
 
-  it("keeps its hinges and its lift, and is billed the one latch its door leaf takes", () => {
+  // ADR 0195 Amendment A: below the top row the lift holds the flap shut, so the kitchen's push gives way to the bar.
+  it("keeps its hinges and its lift, and is billed no latch: its lift holds it shut", () => {
     for (const widthMm of CABINETRY_CHIPS_MM) {
       const counts = countOf(kitchenOf([liftAt(0, widthMm)], PUSH_KITCHEN));
 
@@ -414,13 +415,13 @@ describe("a lift door in a push-to-open kitchen", () => {
         hinges: oracleHingesOnLiftDoor(widthMm),
         drawers: 0,
         pushRunners: 0,
-        pushToOpen: 1,
+        pushToOpen: 0,
         lifts: 1,
       });
     }
   });
 
-  it("is billed every term of the line, the latch beside the lift", () => {
+  it("is billed every term of the line, and no latch beside the lift", () => {
     fc.assert(
       fc.property(
         fc.constantFrom(...CABINETRY_CHIPS_MM),
@@ -437,7 +438,6 @@ describe("a lift door in a push-to-open kitchen", () => {
           expect(line).toBe(
             r10(
               oracleHingesOnLiftDoor(widthMm) * rates.perHingeMinor +
-                rates.perPushToOpenMinor +
                 rates.perLiftMinor,
             ),
           );
