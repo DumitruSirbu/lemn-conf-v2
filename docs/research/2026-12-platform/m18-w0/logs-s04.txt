@@ -1,0 +1,88 @@
+===== S0.4 http-array/pooled =====
+S0.4 http-array/pooled probe_contact plain insert naming own org (no RETURNING) OK: {"rowCount":1,"rows":[]}
+S0.4 http-array/pooled probe_contact insert omitting organization_id (default 2) under A ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_contact\""}
+S0.4 http-array/pooled probe_contact app upsert on conflict (client_request_id) ... returning, first OK: {"rowCount":1,"rows":[{"reference":"REF-1","is_new":true,"is_same_payload":true,"is_notified":false}]}
+S0.4 http-array/pooled probe_contact app upsert repeat (conflict path), same org OK: {"rowCount":1,"rows":[{"reference":"REF-1","is_new":false,"is_same_payload":true,"is_notified":false}]}
+S0.4 http-array/pooled probe_contact select granted columns OK: {"rowCount":1,"rows":[{"reference":"REF-1","client_request_id":"req-1","notified":false}]}
+S0.4 http-array/pooled probe_contact update (notified_at) ... returning reference OK: {"rowCount":1,"rows":[{"reference":"REF-1"}]}
+S0.4 http-array/pooled probe_contact control: select organization_id (not granted) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact"}
+S0.4 http-array/pooled probe_contact context B: select A's row OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/pooled probe_contact context B: update A's notified_at OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/pooled probe_contact context B: upsert with A's client_request_id ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy (USING expression) for table \"probe_contact\""}
+S0.4 http-array/pooled probe_contact_composite plain insert naming own org (no RETURNING) OK: {"rowCount":1,"rows":[]}
+S0.4 http-array/pooled probe_contact_composite insert omitting organization_id (default 2) under A ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_contact_composite\""}
+S0.4 http-array/pooled probe_contact_composite app upsert on conflict (organization_id, client_request_id) ... returning, first ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 http-array/pooled probe_contact_composite app upsert repeat (conflict path), same org ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 http-array/pooled probe_contact_composite select granted columns OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/pooled probe_contact_composite update (notified_at) ... returning reference OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/pooled probe_contact_composite control: select organization_id (not granted) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 http-array/pooled probe_contact_composite context B: select A's row OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/pooled probe_contact_composite context B: update A's notified_at OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/pooled probe_contact_composite context B: upsert with A's client_request_id ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 http-array/pooled owner view after: [[{"t":"probe_contact","organization_id":"41","client_request_id":"plain-a","reference":"plain-a","notified":false},{"t":"probe_contact","organization_id":"41","client_request_id":"req-1","reference":"REF-1","notified":true}],[{"t":"probe_contact_composite","organization_id":"41","client_request_id":"plain-a","reference":"plain-a","notified":false}]]
+===== S0.4 pg/pooled =====
+S0.4 pg/pooled probe_contact plain insert naming own org (no RETURNING) OK: {"rowCount":1,"rows":[]}
+S0.4 pg/pooled probe_contact insert omitting organization_id (default 2) under A ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_contact\""}
+S0.4 pg/pooled probe_contact app upsert on conflict (client_request_id) ... returning, first OK: {"rowCount":1,"rows":[{"reference":"REF-1","is_new":true,"is_same_payload":true,"is_notified":false}]}
+S0.4 pg/pooled probe_contact app upsert repeat (conflict path), same org OK: {"rowCount":1,"rows":[{"reference":"REF-1","is_new":false,"is_same_payload":true,"is_notified":false}]}
+S0.4 pg/pooled probe_contact select granted columns OK: {"rowCount":1,"rows":[{"reference":"REF-1","client_request_id":"req-1","notified":false}]}
+S0.4 pg/pooled probe_contact update (notified_at) ... returning reference OK: {"rowCount":1,"rows":[{"reference":"REF-1"}]}
+S0.4 pg/pooled probe_contact control: select organization_id (not granted) ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact"}
+S0.4 pg/pooled probe_contact context B: select A's row OK: {"rowCount":0,"rows":[]}
+S0.4 pg/pooled probe_contact context B: update A's notified_at OK: {"rowCount":0,"rows":[]}
+S0.4 pg/pooled probe_contact context B: upsert with A's client_request_id ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy (USING expression) for table \"probe_contact\""}
+S0.4 pg/pooled probe_contact_composite plain insert naming own org (no RETURNING) OK: {"rowCount":1,"rows":[]}
+S0.4 pg/pooled probe_contact_composite insert omitting organization_id (default 2) under A ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_contact_composite\""}
+S0.4 pg/pooled probe_contact_composite app upsert on conflict (organization_id, client_request_id) ... returning, first ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 pg/pooled probe_contact_composite app upsert repeat (conflict path), same org ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 pg/pooled probe_contact_composite select granted columns OK: {"rowCount":0,"rows":[]}
+S0.4 pg/pooled probe_contact_composite update (notified_at) ... returning reference OK: {"rowCount":0,"rows":[]}
+S0.4 pg/pooled probe_contact_composite control: select organization_id (not granted) ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 pg/pooled probe_contact_composite context B: select A's row OK: {"rowCount":0,"rows":[]}
+S0.4 pg/pooled probe_contact_composite context B: update A's notified_at OK: {"rowCount":0,"rows":[]}
+S0.4 pg/pooled probe_contact_composite context B: upsert with A's client_request_id ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 pg/pooled owner view after: [[{"t":"probe_contact","organization_id":"41","client_request_id":"plain-a","reference":"plain-a","notified":false},{"t":"probe_contact","organization_id":"41","client_request_id":"req-1","reference":"REF-1","notified":true}],[{"t":"probe_contact_composite","organization_id":"41","client_request_id":"plain-a","reference":"plain-a","notified":false}]]
+===== S0.4 http-array/direct =====
+S0.4 http-array/direct probe_contact plain insert naming own org (no RETURNING) OK: {"rowCount":1,"rows":[]}
+S0.4 http-array/direct probe_contact insert omitting organization_id (default 2) under A ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_contact\""}
+S0.4 http-array/direct probe_contact app upsert on conflict (client_request_id) ... returning, first OK: {"rowCount":1,"rows":[{"reference":"REF-1","is_new":true,"is_same_payload":true,"is_notified":false}]}
+S0.4 http-array/direct probe_contact app upsert repeat (conflict path), same org OK: {"rowCount":1,"rows":[{"reference":"REF-1","is_new":false,"is_same_payload":true,"is_notified":false}]}
+S0.4 http-array/direct probe_contact select granted columns OK: {"rowCount":1,"rows":[{"reference":"REF-1","client_request_id":"req-1","notified":false}]}
+S0.4 http-array/direct probe_contact update (notified_at) ... returning reference OK: {"rowCount":1,"rows":[{"reference":"REF-1"}]}
+S0.4 http-array/direct probe_contact control: select organization_id (not granted) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact"}
+S0.4 http-array/direct probe_contact context B: select A's row OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/direct probe_contact context B: update A's notified_at OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/direct probe_contact context B: upsert with A's client_request_id ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy (USING expression) for table \"probe_contact\""}
+S0.4 http-array/direct probe_contact_composite plain insert naming own org (no RETURNING) OK: {"rowCount":1,"rows":[]}
+S0.4 http-array/direct probe_contact_composite insert omitting organization_id (default 2) under A ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_contact_composite\""}
+S0.4 http-array/direct probe_contact_composite app upsert on conflict (organization_id, client_request_id) ... returning, first ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 http-array/direct probe_contact_composite app upsert repeat (conflict path), same org ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 http-array/direct probe_contact_composite select granted columns OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/direct probe_contact_composite update (notified_at) ... returning reference OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/direct probe_contact_composite control: select organization_id (not granted) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 http-array/direct probe_contact_composite context B: select A's row OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/direct probe_contact_composite context B: update A's notified_at OK: {"rowCount":0,"rows":[]}
+S0.4 http-array/direct probe_contact_composite context B: upsert with A's client_request_id ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 http-array/direct owner view after: [[{"t":"probe_contact","organization_id":"41","client_request_id":"plain-a","reference":"plain-a","notified":false},{"t":"probe_contact","organization_id":"41","client_request_id":"req-1","reference":"REF-1","notified":true}],[{"t":"probe_contact_composite","organization_id":"41","client_request_id":"plain-a","reference":"plain-a","notified":false}]]
+===== S0.4 pg/direct =====
+S0.4 pg/direct probe_contact plain insert naming own org (no RETURNING) OK: {"rowCount":1,"rows":[]}
+S0.4 pg/direct probe_contact insert omitting organization_id (default 2) under A ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_contact\""}
+S0.4 pg/direct probe_contact app upsert on conflict (client_request_id) ... returning, first OK: {"rowCount":1,"rows":[{"reference":"REF-1","is_new":true,"is_same_payload":true,"is_notified":false}]}
+S0.4 pg/direct probe_contact app upsert repeat (conflict path), same org OK: {"rowCount":1,"rows":[{"reference":"REF-1","is_new":false,"is_same_payload":true,"is_notified":false}]}
+S0.4 pg/direct probe_contact select granted columns OK: {"rowCount":1,"rows":[{"reference":"REF-1","client_request_id":"req-1","notified":false}]}
+S0.4 pg/direct probe_contact update (notified_at) ... returning reference OK: {"rowCount":1,"rows":[{"reference":"REF-1"}]}
+S0.4 pg/direct probe_contact control: select organization_id (not granted) ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact"}
+S0.4 pg/direct probe_contact context B: select A's row OK: {"rowCount":0,"rows":[]}
+S0.4 pg/direct probe_contact context B: update A's notified_at OK: {"rowCount":0,"rows":[]}
+S0.4 pg/direct probe_contact context B: upsert with A's client_request_id ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy (USING expression) for table \"probe_contact\""}
+S0.4 pg/direct probe_contact_composite plain insert naming own org (no RETURNING) OK: {"rowCount":1,"rows":[]}
+S0.4 pg/direct probe_contact_composite insert omitting organization_id (default 2) under A ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_contact_composite\""}
+S0.4 pg/direct probe_contact_composite app upsert on conflict (organization_id, client_request_id) ... returning, first ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 pg/direct probe_contact_composite app upsert repeat (conflict path), same org ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 pg/direct probe_contact_composite select granted columns OK: {"rowCount":0,"rows":[]}
+S0.4 pg/direct probe_contact_composite update (notified_at) ... returning reference OK: {"rowCount":0,"rows":[]}
+S0.4 pg/direct probe_contact_composite control: select organization_id (not granted) ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 pg/direct probe_contact_composite context B: select A's row OK: {"rowCount":0,"rows":[]}
+S0.4 pg/direct probe_contact_composite context B: update A's notified_at OK: {"rowCount":0,"rows":[]}
+S0.4 pg/direct probe_contact_composite context B: upsert with A's client_request_id ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4 pg/direct owner view after: [[{"t":"probe_contact","organization_id":"41","client_request_id":"plain-a","reference":"plain-a","notified":false},{"t":"probe_contact","organization_id":"41","client_request_id":"req-1","reference":"REF-1","notified":true}],[{"t":"probe_contact_composite","organization_id":"41","client_request_id":"plain-a","reference":"plain-a","notified":false}]]
