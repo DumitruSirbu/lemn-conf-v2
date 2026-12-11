@@ -65,7 +65,7 @@ Read column: **No** = do not open. Every shipped row is archived in `milestones/
 | M8B login back-off | Planned, nothing built (no back-off code) | source-verified (coordinator); [`milestones/M8B-login-backoff-design.md`](milestones/M8B-login-backoff-design.md) |
 | M8B `@lemnaria.md` mail sender | Planned, nothing built (the only SMTP sender is Gmail) | source-verified (coordinator); [`milestones/M8B-mail-sender-lemnaria-md.md`](milestones/M8B-mail-sender-lemnaria-md.md) |
 | M18 Multi-tenant foundation (platform P1) | **Planned** 2026-12-11, revised after review and for the owner's rulings on Q1, Q5 and Q6 (13 waves); nothing built; entry gates: E1 ADR 0197 accepted (met 2026-12-11); E2 M17 merged (met, PR #26) and the branch cut (pending); E3 databases in the staging branch (met 2026-12-11); E4 CI secrets added (met 2026-12-11; wiring is W1's); E5 retired | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) |
-| Platform after M18 | Launch-first order L2 to L6 (owner, 2026-12-11; roadmap §0); backlog 342 to 377 and 380 to 383; owner decisions in roadmap §6 (OD-12 needed first; OD-3, OD-4, OD-15 answered 2026-12-11) | doc-quoted; [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) |
+| Platform after M18 | Launch-first order L2 to L6 (owner, 2026-12-11; roadmap §0); backlog 342 to 377 and 380 to 383; owner decisions in roadmap §6 (OD-3, OD-4 in part, OD-12 and OD-15 answered 2026-12-11) | doc-quoted; [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) |
 | Adversarial review remediation, dom-003, chrome parity | Done, archived; only SEC-001 stays open | doc-quoted |
 
 Rows the history contradicts: none known. If a record read later disagrees with a row, mark the row UNCLEAR and
