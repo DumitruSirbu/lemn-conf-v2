@@ -71,3 +71,14 @@ storage for the backup job, not a database, and has no equivalent lock-in concer
   database is no longer being auto-provisioned as part of a template flow.
 - **Migrate later, after M2 closes.** Rejected: the outgoing database had zero rows, making this the
   cheapest possible moment. Every later migration would have real customer designs to move.
+
+## Note, 2026-12-11 — M18 W0 measured the standalone project's driver and roles
+
+Appended to an Accepted record; nothing above changes. On the standalone Neon project (PostgreSQL 18.7,
+`@neondatabase/serverless` 1.1.0) W0 measured that the Neon HTTP `sql.transaction` scopes `app.org_id` per transaction and
+holds the row-level-security policy, on the pooled and the direct host, so the HTTP driver stays and `pg` is not adopted
+([0197 note](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)).
+It also measured, on staging only, that the owner role has `rolbypassrls` and `rolcreaterole` true and is in
+`neon_superuser`, while `app_m18` has none of them. Preview and production roles were not measured; the owner owes them
+before W8b closes. Nothing in W0 reverses the decision to leave Vercel-managed Neon. Evidence:
+[`research/2026-12-platform/m18-w0/REPORT.md`](../research/2026-12-platform/m18-w0/REPORT.md).
