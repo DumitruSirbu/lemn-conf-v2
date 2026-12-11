@@ -1,7 +1,7 @@
 # Pulling published translations into the files
 
 Written with M14 wave W3, 2026-11-30 [the rule: [ADR 0188](../decisions/0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
-D10 and the security read's S6 and N5; the plan: `docs/milestones/M14-translations-management.md`, section 6 and W3 item 6].
+D10 and the security read's S6 and N5; the plan: `docs/milestones/done/M14-translations-management.md`, section 6 and W3 item 6].
 **The command has not been run against a live database by its author**: its tests use a counted stand-in for the store and copies of the
 files in a temporary directory. The first run against a real environment is the developer's.
 

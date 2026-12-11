@@ -66,8 +66,8 @@ describe("admitStaff", () => {
   });
 
   it("sends no touch at exactly the touch interval and one at a millisecond more", async () => {
-    const { session } = await signedInAs({ role: "operator" });
     freezeAppClock();
+    const { session } = await signedInAs({ role: "operator" });
     currentAccountWorld().advance(TOUCH_INTERVAL_MS);
     await admitOperatorWith(session.cookie);
     const touchesAtTheInterval = touches();

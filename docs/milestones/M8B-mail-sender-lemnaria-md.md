@@ -2,7 +2,7 @@
 
 Status: **Planned — 2026-10-18**, by the architect. Nothing is built. No ADR is written yet (see §9).
 Branch: `feat/login-register` (worktree `lemnaria-configurator-login`).
-Parent plan: [`M8B-login-register-plan.md`](M8B-login-register-plan.md) (wave L7, §10 risks, M9 launch-gate lines).
+Parent plan: [`M8B-login-register-plan.md`](done/M8B-login-register-plan.md) (wave L7, §10 risks, M9 launch-gate lines).
 
 **Evidence tiers used below.**
 

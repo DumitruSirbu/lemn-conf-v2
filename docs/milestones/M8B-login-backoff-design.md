@@ -3,7 +3,7 @@
 Status: **Planned — 2026-10-18**, by the architect. Nothing is built. No migration exists. No ADR amendment is written
 yet (§9 lists the one owed).
 Branch: `feat/login-register` (worktree `lemnaria-configurator-login`).
-Parent plan: [`M8B-login-register-plan.md`](M8B-login-register-plan.md) (§5 *Limiter policies*, wave L9, §12 *Review
+Parent plan: [`M8B-login-register-plan.md`](done/M8B-login-register-plan.md) (§5 *Limiter policies*, wave L9, §12 *Review
 record*).
 Governing record: ADR 0172 (on this branch; **renumbered from 0169 to 0172 at the merge with `main`**, ADR 0172 *Remaining before production* item 9),
 D5 *Login throttling*, Amendment A items 1 and 5, Amendment E items 1 and 5.

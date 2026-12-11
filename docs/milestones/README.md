@@ -1,10 +1,12 @@
 # Milestones
 
 This folder holds the plans of milestones that are still open. It is the plan and its ordering, not the
-current state.
+current state. As of 2026-12-11 every milestone through M16, plus the open-fronts view (PR #25, ADR 0195), has
+shipped to main and is archived; the next phase is the platform expansion, whose program is
+[`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) and whose first milestone is M18 (planned, nothing built).
 
-- **[`../STATUS.md`](../STATUS.md) is the source of truth for status.** The status column below is a pointer
-  copied from it on 2026-10-18; if the two disagree, STATUS wins.
+- **[`../STATUS.md`](../STATUS.md) is the source of truth for status.** The status column below was brought up to
+  date on 2026-12-11 from `git log refs/remotes/origin/main --merges`; if the two disagree, STATUS wins.
 - **Do not read `done/` or [`../archive/`](../archive/README.md)** except to answer a historical question.
   Their plans describe intentions that have shipped or been superseded. See [`done/README.md`](done/README.md).
 - The pre-2026-10-18 version of this file (status prose, struck-through corrections, open-question table,
@@ -19,17 +21,11 @@ it open. Deviating is a decision to record in `../decisions/`.
 
 | Milestone | Scope | Status (per STATUS) |
 | --- | --- | --- |
-| [M8](M8-review-contact-success.md) | Screens 3, 4, 5: review, contact, success and failure. Mobile-gated. | In progress, not done; open list in STATUS section 3 |
-| [8U](8U-merge-adjacent-empty-spaces.md) | Merge adjacent empty spaces (an M8 sub-wave plan). | Built and reviewed; S5 not built; plan not archived |
-| [M8C](M8C-generation-fill-and-preset-authoring.md) | Generation fills every free wall-run end; the owner saves, lists and uses presets. Mobile-gated (P4, P8). | Waves F0 to P9 committed (2026-10-18); not closed: owner obligations open (plan banner) |
-| [M8B](M8B-customer-profiles.md) | Customer profiles: e-mail and password, a dashboard, claiming anonymous designs. Mobile-gated. | Planned; no wave dispatched |
-| [M11](M11-owner-feedback-2026-11-07.md) | Owner feedback of 2026-11-07: account icon on My kitchens, share-sheet row, card thumbnails, contact prefill, staff open-in-3D. | Merged as PR #17 (per the M12 plan header); not archived; W4a-W5 state not recorded in STATUS, confirm before archiving |
-| [M12](M12-owner-feedback-2026-11-14.md) | Owner feedback of 2026-11-14: corner handles, the cabinet over the fridge, the account menu, staff availability, the staff kitchen page. | In progress (2026-11-15); W0-W6f committed, audit and `ci:local` results not known, not pushed |
-| [M13](M13-staff-presets-screen.md) | Staff "Presete" screen (S5, v4 mockup): order, hide/show, preview, edit in 3D in place, delete; Step 1 follows the administrator's order; staff exempt from customer limits (ADR 0187). | Planned 2026-11-14, revised 2026-11-15; ADRs 0186–0187 Accepted (security re-check holds, F1–F10 applied); W0 checks done; W1a and W7a dispatchable; open: owner O-11 (blocks W6a only) |
-| [M14](M14-translations-management.md) | Translations management: the administrator edits ro and ru in the panel (Traduceri); „Publică" goes live as an overlay over the deployed files. | Built and gated on `claude/m14-translations` (tip `d5030531`); in review, pending merge to main; not archived until merged (STATUS, M14 entry) |
 | [M9](M9-delivery-preparation.md) | Delivery preparation: hosting, providers, the launch gate. Inherits M8's waves 8R, 8S. | Proposed stub; no plan, no waves |
-| [8q-s0-measurements](8q-s0-measurements.md) | Measurement record for the 8Q wave. | No status in STATUS; 8Q2 is done |
-| [migration-environment-safety-check](migration-environment-safety-check.md) | Standalone plan: migration environment safety check. | No status in STATUS |
+| [M8B login back-off](M8B-login-backoff-design.md) | Follow-up to the shipped accounts: failed attempts only, a growing delay, a day ceiling. | Planned, nothing built (source-verified by the coordinator, 2026-12-11: no back-off code) |
+| [M8B mail sender `@lemnaria.md`](M8B-mail-sender-lemnaria-md.md) | Follow-up to the shipped accounts: mail under the domain provider's SMTP. | Planned, nothing built (the only SMTP sender is Gmail, source-verified by the coordinator, 2026-12-11) |
+| M17 (move over the corner) | Built, audited and gated on branch `m17-move-over-the-corner`, 12 commits ahead of main; plan and ADR are on that branch, not here. | **In progress on its branch, not merged** (coordinator, 2026-12-11). Its ADR is numbered 0195, colliding with main's; see backlog 340 |
+| [M18](M18-multi-tenant-foundation.md) | Platform phase P1, multi-tenant foundation: organizations, `organization_id` on every tenant table, RLS, host to organization, Lemnaria as organization 2, organization 1 (consumer) empty; no visible change. Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) (phases P2 to P9 are backlog 342 to 377). | **Planned** 2026-12-11; nothing built; 13 waves; entry gates in its §4 (ADR 0197 acceptance; M17 merged; M18's own databases inside the staging branch and CI secrets) |
 
 ## Done milestones
 
@@ -43,7 +39,12 @@ All are archived in [`done/`](done/README.md) and must not be read.
 | M7 | M7B | M7C |
 | 8M2 | 8N (8J2) | 8Q2 |
 | 8V | adversarial-review-remediation | chrome-parity-with-the-design-reference |
-| dom-003-set-width-split | M10 (archived 2026-11-11) | |
+| dom-003-set-width-split | M10 (archived 2026-11-11) | 8U (archived 2026-12-11) |
+| 8q-s0-measurements | M8 (PRs #11 to #13) | M8B accounts: login-register, Lot 1, Lot 2, Lot 3, customer profiles (PR #14) |
+| M8C | M8D | M10 reports: m10-c4, m10-hydration-418, m10-z1 |
+| M11 (PR #17) | M12 (direct push) | M13 (PR #18) |
+| M14 (PR #19) | M15 (PR #23) | M16 (PR #24) |
+| migration-environment-safety-check | | |
 
 ## Phase sequence and why it holds
 
@@ -65,11 +66,15 @@ that is a development fixture and must never be shown to a customer as a chosen 
   and the dashboard stay M8B's.
 - **M8B after M8, before launch.** Split from M8 so a pull request is a reviewable unit; nothing ships before
   every milestone is done, so the split costs no release.
+- **Beyond M16 (2026-12-11).** M8B, M10 to M16 and the open-fronts view shipped before M9; M9 is still a stub.
+  The next phase is the platform expansion ([`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md)): **M18 (P1) first**,
+  because every later phase needs organizations; then P2. The roadmap recommends re-planning M9 as its launch gate
+  (owner decision OD-13).
 - **M9 last** (after M8B). That placement is the architect's recommendation, not an owner ruling. M9 owns the
   launch gate, waves 8R and 8S, and the hosting and provider choices.
 - **Preset Preview in step 1E** (owner Q-6 ruling): the card has Preview only; Preview opens a carousel
   pop-up whose Select copies the preset and opens the editor ([ADR 0003](../decisions/0003-design-reference-supersession.md),
-  4b amendment; [M8C plan](M8C-generation-fill-and-preset-authoring.md)). This overrides "no confirm screen"
+  4b amendment; [M8C plan](done/M8C-generation-fill-and-preset-authoring.md)). This overrides "no confirm screen"
   and, for that pop-up only, the "no pagination in a chooser" rule.
 
 ## Mobile gate

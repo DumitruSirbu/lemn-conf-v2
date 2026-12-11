@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Address and custom domain</title>
+<script src="../support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased}
+a{color:#7c5c3d}a:hover{color:#5a3e25}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#fafaf8;font-family:Helvetica,Arial,sans-serif;color:#1c1814;display:flex;flex-direction:column">
+  <div style="padding:18px 20px 14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #ddd6cc">
+    <a href="Main.dc.html" aria-label="Back" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:8px;color:#1c1814"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <span style="font:700 16px/1 Helvetica,Arial,sans-serif">Address</span>
+    <span style="margin-left:auto;font:400 12px/1 Helvetica,Arial,sans-serif;color:#6b5e52">Step 2 of 4</span>
+  </div>
+  <div style="flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:14px;overflow:hidden">
+    <div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:12px;background:#f5f3f0;border:1px solid #ddd6cc">
+      <span style="font:700 11px/1 Helvetica,Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#6b5e52">Live now</span>
+      <span style="font:700 17px/1.3 Helvetica,Arial,sans-serif">exemplumobila.[platform].com</span>
+      <span style="font:400 13px/1.4 Helvetica,Arial,sans-serif;color:#6b5e52"><a href="#">Copy link</a> · <a href="#">QR code for Instagram</a> · <a href="#">Embed on my website</a></span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <h2 style="margin:0;font:700 18px/1.25 Helvetica,Arial,sans-serif">Use your own domain</h2>
+      <p style="margin:0;font:400 13.5px/1.5 Helvetica,Arial,sans-serif;color:#6b5e52">Customers stay on your website's address. Available on the Pro plan.</p>
+    </div>
+    <label style="display:flex;flex-direction:column;gap:6px;font:700 12px/1 Helvetica,Arial,sans-serif;color:#6b5e52">Domain
+      <input value="configurator.exemplumobila.md" style="height:44px;border:1px solid #ddd6cc;border-radius:8px;padding:0 12px;font:400 15px Helvetica,Arial,sans-serif;color:#1c1814;background:#fff">
+    </label>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:700 12px/1 Helvetica,Arial,sans-serif;color:#6b5e52">Add these records at your domain provider</span>
+      <div style="border:1px solid #ddd6cc;border-radius:10px;background:#fff;overflow:hidden">
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:4px 10px;padding:12px;border-bottom:1px solid #ede9e3;font:400 13px/1.4 Helvetica,Arial,sans-serif">
+          <span style="color:#6b5e52">Type</span><span style="font-weight:700">CNAME</span>
+          <span style="color:#6b5e52">Name</span><span style="font-family:Menlo,monospace">configurator</span>
+          <span style="color:#6b5e52">Value</span><span style="font-family:Menlo,monospace">cname.[platform].com</span>
+        </div>
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:4px 10px;padding:12px;font:400 13px/1.4 Helvetica,Arial,sans-serif">
+          <span style="color:#6b5e52">Type</span><span style="font-weight:700">TXT</span>
+          <span style="color:#6b5e52">Name</span><span style="font-family:Menlo,monospace">_platform-verify.configurator</span>
+          <span style="color:#6b5e52">Value</span><span style="font-family:Menlo,monospace;word-break:break-all">pv-7f3a91c2e8</span>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:10px;font:400 14px Helvetica,Arial,sans-serif"><span style="width:22px;height:22px;border-radius:11px;background:#2a7d4f;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Ownership verified (TXT)</div>
+      <div style="display:flex;align-items:center;gap:10px;font:400 14px Helvetica,Arial,sans-serif"><span style="width:22px;height:22px;border-radius:11px;border:2px solid #b45309;box-sizing:border-box;animation:none"></span>Waiting for CNAME · checked 2 min ago</div>
+      <div style="display:flex;align-items:center;gap:10px;font:400 14px Helvetica,Arial,sans-serif;color:#6b5e52"><span style="width:22px;height:22px;border-radius:11px;border:2px solid #ddd6cc;box-sizing:border-box"></span>Security certificate (automatic)</div>
+    </div>
+    <p style="margin:0;font:400 12.5px/1.5 Helvetica,Arial,sans-serif;color:#6b5e52">Can take up to 24 hours; we email you when it works. <a href="#">Guides for common providers</a></p>
+  </div>
+  <div style="padding:16px 20px 24px;border-top:1px solid #ddd6cc;display:flex;gap:10px">
+    <a href="OrgBranding.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;height:52px;border-radius:10px;border:1px solid #ddd6cc;color:#1c1814;font:700 15px Helvetica,Arial,sans-serif;text-decoration:none">Later</a>
+    <a href="OrgBranding.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;height:52px;border-radius:10px;background:#7c5c3d;color:#fff;font:700 15px Helvetica,Arial,sans-serif;text-decoration:none">Check now</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
