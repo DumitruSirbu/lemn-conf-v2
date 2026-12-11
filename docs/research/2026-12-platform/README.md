@@ -1,6 +1,6 @@
 # Platform expansion research, 2026-12-11
 
-Five web-research reports commissioned by the owner before planning the platform expansion: multi-tenant white
+Web-research reports (01–07) and one review commissioned by the owner before planning the platform expansion: multi-tenant white
 label for furniture manufacturers, a consumer platform paid in credits, a marketing site, and photoreal renders.
 Each report labels its claims (fetched / snippet / primary / secondary / repo / estimate / inference). **They are
 research, not decisions**: a decision exists only once a dated record in `docs/decisions/` adopts it. Vendor prices
@@ -13,5 +13,8 @@ and availability move; re-check them before acting.
 | [`03-gdpr-and-security.md`](03-gdpr-and-security.md) | Personal-data inventory, controller/processor roles, Moldova Law 195/2024, EU entity, artefacts, data residency, a prioritised security checklist. |
 | [`04-photoreal-rendering.md`](04-photoreal-rendering.md) | In-browser path tracing vs Blender Cycles on serverless GPU vs AI enhancement; camera planning; job and credit architecture. |
 | [`05-domain-names.md`](05-domain-names.md) | Short brandable names checked by registry RDAP on 2026-12-11; trademark notes are web searches only. Raw lookup files referenced in its appendix were not kept. |
+| [`06-maib-payments.md`](06-maib-payments.md) | maib e-commerce v1/v2 APIs, saved-card recurring, MDL/EUR/USD, fees (17.03.2026 tariff), onboarding, webhooks, VAT of selling abroad without a merchant of record. Corrects 02's "10 MDL minimum" and "1 MDL per authorization" (unverified). maib API calls only work from registered server IPs. Added after the owner asked about maib (2026-12-11). |
+| [`07-eu-hosting-alternatives.md`](07-eu-hosting-alternatives.md) | EU alternatives to Vercel: custom-domain TLS at scale as the deciding factor; Hetzner + Dokploy + Caddy on-demand TLS, Cloudflare for SaaS, Clever Cloud; whether staying on Vercel fra1 is lawful. Many prices are from search snippets; re-check. Added after the owner asked (2026-12-11). |
+| [`review-2026-12-11-adr-0197-0198-m18.md`](review-2026-12-11-adr-0197-0198-m18.md) | Independent Fable review of ADRs 0197, 0198, M18 and the roadmap at `50753805`: four blocking findings (RLS as the only layer; expand/contract keys; shared preview DB; Neon branch limit). |
 
 Known disagreement: report 02 prices a Full-HD render at 2 credits, report 04 at 1 credit. Unresolved; owner decision.
