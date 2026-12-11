@@ -26,6 +26,22 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 387. M18's migrations 0036–0042 were applied to the shared test database by mistake — RECORDED 2026-12-11; NEEDS AN OWNER DECISION
+
+**What.** A QA agent's local test run on M18's branch loaded the worktree's `.env.test.local`, which then pointed at the shared test database `lemn-conf-v2-staging`, and `migrate.test.ts` applied 0036–0042 there (ledger read 2026-12-11: max 42, `organizations` exists). Every other branch's runner now refuses that database ("This checkout is older than the database"); PR #27's persistence jobs failed for that reason. **Prevention landed:** the worktree's file points at `lemn_conf_m18_test`, and M18's branch allowlists only that database (plan §11). **Owed:** the owner's decision to revert (drop `organizations`, `organization_domains`, the `organization_id` columns, ledger rows 36–42) or restore the database. **Owner:** the owner.
+
+## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
+
+**What.** The M18 databases were created by the staging branch's owner role, and Postgres grants `CONNECT` to `PUBLIC` by default, so the M18 owner string can probably reach `lemn-conf-v2-staging` by changing its path [inf]. Only the name guards (ADR 0006) separate them. **Options (owner, a resource change):** a dedicated owner role for the M18 databases plus `revoke connect on database "lemn-conf-v2-staging" from public`, or accept and record. **Owner:** the owner.
+
+## 385. `deploy.yml` can be dispatched from any branch, M18's included — RECORDED 2026-12-11 (M18 W1 security review S2)
+
+**What.** `workflow_dispatch` accepts any ref and nothing pins it to main; the unattended screen accepts 0036–0042, so a dispatch from M18's branch to preview or production would apply them before §5.4. Real only if the environment holds `MIGRATION_DATABASE_URL` and has no deployment-branch rule (not visible from code). **Fix:** the owner restricts the `preview` and `production` environments to `main` with a required reviewer, or a job `if:` refuses non-main refs. **Owner:** the owner.
+
+## 384. Organization hosts and ids need the checks the directory assumes before any writer exists — RECORDED 2026-12-11 (M18 W1 logic review L1, L2; P2)
+
+**What.** `organization_domains` admits hosts `isStoredHostShape` refuses (non-ASCII lower case, spaces, `/`, `@`, a trailing newline), so such a row is stored but never matched; `organizations.id` admits 0 and negatives, which `parseOrganizationId` refuses (a fallback row with such an id would make every unmapped host throw). `0036` is applied and cannot change. **Fix, before P2's first writer of either table:** an unattended guarded-`DO` migration adding `check (host ~ '^[a-z0-9_.-]+$' and host !~ '[.]$')` and `check (id >= 1)`, and the writer validates with `isStoredHostShape`. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.1. **Owner:** P2.
+
 ## 383. A mock payment adapter behind the payment port — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L5)
 
 **What.** The owner, 2026-12-11 (relayed): payments are prepared now and the provider is chosen last; *"replacing a payment provider should be easy"*. A mock adapter of the `PaymentGateway` port (roadmap §3) completes checkouts and emits signed provider events through the same intent row, event dedupe and ledger entry a real adapter uses, so staging and tests exercise the whole flow. It is refused in production configuration by a startup check. Packs and plans are configuration. **Depends on.** 351, 355. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.

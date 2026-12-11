@@ -475,6 +475,12 @@ until W9 and so fails every two-organization test.
 
 ### W3 Executor and resolver
 
+**Amended 2026-12-11 (W1 security review S6): requirements W3 must meet.** Every absolute URL (magic links, password and
+e-mail tokens, share links, mail) is built from the organization's canonical domain or a configured base URL, never from
+the request's host; any cache is keyed on the resolved organization; the host is normalized (case, port, trailing dot,
+IDN to punycode) and type-checked as a string before `resolveHost`; the directory's returned `status` is checked. A
+forged `Host` resolves to the fallback (Lemnaria), so a link built from it would carry a token to the attacker's host.
+
 - **W3-1** Property (fast-check, seeded): for any list of statements a store builds, the executor sends exactly one
   transaction whose first statement is the `set_config` with this executor's organization; **every other statement
   carries that same id among its parameters**; results return without the `set_config`.
@@ -716,6 +722,12 @@ steps 2 and 3 of one attended session, and organization 2 is the only manufactur
 | M17 conflicts | E2: cut after M17 merges |
 
 ## 11. Verification and close
+
+**Added 2026-12-11 (W1 security review S1, S8):** M18's branch narrows `ALLOWED_TEST_DATABASE_NAMES` to
+`lemn_conf_m18_test` alone. **M18's last commit before merge restores** `lemnaria_test` and `lemn-conf-v2-staging` (the
+push to main runs the live suites against the shared database, which by then receives 0036+ in §5.4's sequence); the
+archive commit then removes `lemn_conf_m18_test`, the `ci.yml` branch condition, the M18 CI action or script, the boundary
+step and the `gate:boundary` addition.
 
 The coordinator runs `pnpm check` and `pnpm ci:local` at each wave close and quotes them; e2e is re-run alone before
 any red is diagnosed. At the close: the test audit (`skills/lemnaria-test-audit/SKILL.md`); §5.4 applied per
