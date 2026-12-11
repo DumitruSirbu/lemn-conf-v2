@@ -1,6 +1,7 @@
 # ADR 0197 — The platform is one shared schema of organizations isolated by row-level security; organization 1 is the consumer platform and Lemnaria is its own organization
 
-Status: **Proposed — 2026-12-11; revised in place the same day** after an independent review
+Status: **Accepted — 2026-12-11, by the owner ("Accept ADR 0197", relayed).** From here it changes only by dated
+amendment. Before acceptance: Proposed 2026-12-11, revised in place the same day after an independent review
 ([`research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md`](../research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md);
 disposition in the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §12) and the owner's ruling on its
 finding B1. Not yet accepted, so revised rather than amended. Decisions 1, 3 and 4 restate the owner's intent and
