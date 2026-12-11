@@ -445,7 +445,7 @@ describe.each(Object.entries(ROOMS))("in the %s", (_name, makeDesign) => {
           const predicted = usePositionOutline
             .getState()
             .outline?.records.find(({ id }) => id === record.id);
-          // A jump over a corner (ADR 0195) stands the body on that corner's other wall, where an along-wall shift
+          // A jump over a corner (ADR 0196) stands the body on that corner's other wall, where an along-wall shift
           // is not defined; which way it moves on screen is the screen-direction check's, not this one's.
           const isJump = predicted !== undefined && predicted.wall !== own.wall;
           if (isJump) {

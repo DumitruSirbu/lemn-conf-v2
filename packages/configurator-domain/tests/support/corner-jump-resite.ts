@@ -1,4 +1,4 @@
-// What a written jump must leave behind (ADR 0195 decisions 7 and 8), stated from the document and the
+// What a written jump must leave behind (ADR 0196 decisions 7 and 8), stated from the document and the
 // specification's own arithmetic, never by calling the command: `referenceJump` re-sites the two columns exactly as
 // decision 7 says, and every `expect…` below holds a result to it. A result from `moveColumn` and a result from
 // `referenceJump` therefore meet in the same checks, and a check that accepts a correct result is shown to refuse
@@ -481,7 +481,7 @@ export function expectReloadKeepsTheDocumentAndTheOpenings(
 }
 
 /** What the command itself publishes, before the store reconciles it: the frozen map is already re-merged and its
- *  flags already answered over the new records (ADR 0195 decision 7), and the effect names every body of both columns. */
+ *  flags already answered over the new records (ADR 0196 decision 7), and the effect names every body of both columns. */
 export function expectEffectIsComplete(
   result: CommandSuccess<ColumnsMovedEffect>,
   after: MoveWorld,

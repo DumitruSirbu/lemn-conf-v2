@@ -1,6 +1,6 @@
 // What a move should do, worked out from the document alone: the stored placements and the stored empty
 // columns, never the command's own helpers. A second reading of the same rule, so a test that holds the command
-// to it can fail when the command is wrong. That includes ADR 0195's corner side, assembly and partner: they are
+// to it can fail when the command is wrong. That includes ADR 0196's corner side, assembly and partner: they are
 // read here from the placements, the catalogue's `structuralReason` and the room's shape, and `corner-assembly.ts`
 // is never called.
 import type { DesignWall } from "../../src/design.js";
@@ -101,7 +101,7 @@ interface WallSide {
   readonly towards: MoveSide;
 }
 
-/** ADR 0195 decision 3: the corner the nearest column on that side belongs to, when it does. A column standing over
+/** ADR 0196 decision 3: the corner the nearest column on that side belongs to, when it does. A column standing over
  *  the corner (outside its assembly, overlapping a member of it) is not ranked, as unrecorded space is not. */
 function cornerBeside(
   world: MoveWorld,

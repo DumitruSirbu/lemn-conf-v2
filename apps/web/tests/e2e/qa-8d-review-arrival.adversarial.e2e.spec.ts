@@ -30,6 +30,7 @@ import {
   seedDesign,
 } from "./support/u-design";
 import { expectEditorTopBarShown } from "./support/editor-top-bar";
+import { openCameraRow } from "./support/camera-row";
 
 /** Long enough for an arrival effect to have acted, were it going to. */
 const ARRIVAL_SETTLE_MS = 1200;
@@ -471,6 +472,7 @@ test("in a U, a refusal's link to a body on wall C, followed from each of the re
       }
     }
 
+    await openCameraRow(page);
     await editorChips(page).nth(VIEW_THAT_CUTS_WALL_C).tap();
     await expect
       .poll(async () => (await readSelection(page)).selectionId, {

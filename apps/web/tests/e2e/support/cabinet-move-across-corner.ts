@@ -1,4 +1,4 @@
-// Instruments for the *Poziție* row's move over a corner in a browser (ADR 0195 decision 11; DEVELOPMENT-SPEC §9 2a).
+// Instruments for the *Poziție* row's move over a corner in a browser (ADR 0196 decision 11; DEVELOPMENT-SPEC §9 2a).
 // Shared by the phone spec and the desktop spec. No assertion about the product lives here: only the documents the
 // journeys seed, which column of them is which, and what the server and the scene say after a press. A document's
 // expected verdict is asked of `positionActionsFor` in the journey, so a room that stopped offering the jump fails in

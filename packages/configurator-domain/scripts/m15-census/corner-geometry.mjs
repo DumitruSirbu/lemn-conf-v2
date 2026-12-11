@@ -1,4 +1,4 @@
-// Where a corner stands on a wall and which columns surround it, as ADR 0195 decisions 2 to 4 read it (M17 W0).
+// Where a corner stands on a wall and which columns surround it, as ADR 0196 decisions 2 to 4 read it (M17 W0).
 // Restated here, not imported: the production module (`corner-assembly.ts`) does not exist until W1a, and W0 measures
 // before it. Pure over `Span`s (`spans.mjs`), so the census can be read against the rule it will later be held to.
 import { TOL_MM } from "./spans.mjs";
@@ -129,7 +129,7 @@ export function hasThirdColumnOver(wallSpans, span, assembly) {
 }
 
 /**
- * ADR 0195 decision 3, as amended 2026-12-09: whether a move of `selected` toward `towards` is a corner side, that is,
+ * ADR 0196 decision 3, as amended 2026-12-09: whether a move of `selected` toward `towards` is a corner side, that is,
  * the nearest column on that side (edge to edge, unrecorded space ignored, an assembly member winning a tie) belongs
  * to the assembly of the corner standing at that end of the wall. A column standing over that corner (outside its
  * assembly, overlapping a member of it) is not ranked. A column of an assembly is never a corner side: it is structural.

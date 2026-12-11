@@ -61,6 +61,17 @@ function oneBodyAt(buildId: string, y0Mm: number): Design {
   };
 }
 
+/** A lift-up under the line whose top rises past it: the top cabinet of its column, so (ADR 0195 A3) it follows the top
+ *  row's push where the line alone would not. Read off the declaration, not through `opensOnALift`. */
+function risesAsALift(buildId: string, y0Mm: number): boolean {
+  const definition = CATALOG.get(buildId);
+  const fronts = definition?.fronts;
+  const isLift =
+    fronts?.countedFrom === "declared-leaves" && fronts.liftUp === true;
+  const heightMm = definition?.nominalHeightMm ?? 700;
+  return isLift && y0Mm < MODULE_LINE_MM && y0Mm + heightMm > MODULE_LINE_MM;
+}
+
 function fronts(design: Design): number {
   const entry = projectDesignForDisplay(design, CATALOG)[0]?.entries[0];
   if (!entry) throw new Error("no entry");
@@ -95,6 +106,7 @@ describe("every reader agrees with the line, on every catalogue row, within 1 mm
         const entry = projectDesignForDisplay(design, CATALOG)[0]?.entries[0];
         if (!record || !entry) throw new Error("no record");
         const onTopRow = y0Mm >= MODULE_LINE_MM;
+        const wearsTheTopRowsPush = onTopRow || risesAsALift(buildId, y0Mm);
         const meta = describeSelection({
           records: [record],
           voids: [],
@@ -119,8 +131,12 @@ describe("every reader agrees with the line, on every catalogue row, within 1 mm
           pushToOpen: isPushToOpen(query),
           ...(fronts(design) > 0 ? { price: latched } : {}),
         };
+        // `isPushToOpen` is handed no lift facts here, so it flips at the line alone; the panel and the price read the
+        // body, so a riser lift wears push below the line too.
         for (const [reader, answer] of Object.entries(answers)) {
-          if (answer !== onTopRow) {
+          const expected =
+            reader === "pushToOpen" ? onTopRow : wearsTheTopRowsPush;
+          if (answer !== expected) {
             disagreements.push(
               `${reader} at ${String(y0Mm)} mm said ${String(answer)}`,
             );

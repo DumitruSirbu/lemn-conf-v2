@@ -1,4 +1,4 @@
-// ADR 0195 decisions 2 to 4: which columns stand at a corner, whether the selected column is beside it, and
+// ADR 0196 decisions 2 to 4: which columns stand at a corner, whether the selected column is beside it, and
 // which column stands past it on the corner's other wall. Questions only: nothing here writes, and widths and
 // alignment are the move's to decide (`move-neighbour.ts`).
 //

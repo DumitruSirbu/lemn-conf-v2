@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// The canvas handle that jumps a column over a corner, hovered, focused and pressed (ADR 0195 decision 11; DEVELOPMENT-
+// The canvas handle that jumps a column over a corner, hovered, focused and pressed (ADR 0196 decision 11; DEVELOPMENT-
 // SPEC §9 2a, §11 row 40). Hovering or focusing an enabled jump outlines where both columns would stand, on both
 // walls, and pressing it applies the same move and outlines the bodies that moved. The expected frames are the other
 // column's own, read off the held document before anything is pressed: a column jumps to the place its partner stood.

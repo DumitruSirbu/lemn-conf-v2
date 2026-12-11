@@ -1,4 +1,4 @@
-// How far each body's frame stands off its wall (M17 W0, plan §6 item 4; ADR 0195 decision 9): the catalogue's declared
+// How far each body's frame stands off its wall (M17 W0, plan §6 item 4; ADR 0196 decision 9): the catalogue's declared
 // reach, read from the frame the engine derives, and the largest reach seen in the generated rooms (where a body carries
 // the seat depth the probe measured, `seatDepthMm`, which the catalogue's declared depth does not know).
 import { buildKitchenLBodyCatalog, cabinetDepthMmOf } from "../../src/index.ts";

@@ -46,6 +46,7 @@ import {
 import { openSeededDesign, test } from "./support/seeded-design";
 import { seedDesign } from "./support/u-design";
 import { expectEditorTopBarShown } from "./support/editor-top-bar";
+import { revealedCameraChip } from "./support/camera-row";
 
 /** The scene's link to the editor, by the wording the copy lock holds for it. */
 const VIEW_IN_3D = roMessages.reviewScreen.view3d;
@@ -326,7 +327,7 @@ test("each chip changes the review's view and is the one pressed, and the view c
   await page.waitForTimeout(VIEW_SETTLE_MS);
   await captureEvidence(page, "scene-editor-chip-2");
 
-  await editorChip(labels[1] ?? "").tap();
+  await (await revealedCameraChip(page, labels[1] ?? "")).tap();
   await page.waitForTimeout(VIEW_SETTLE_MS);
   await captureEvidence(page, "scene-editor-chip-1");
   await page.getByTestId(REVIEW_CTA).tap();

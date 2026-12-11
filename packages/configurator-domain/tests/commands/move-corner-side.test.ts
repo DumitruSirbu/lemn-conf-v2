@@ -1,4 +1,4 @@
-// ADR 0195 decisions 1 to 6 and 12: a move toward a corner is judged as a jump. Which side is a corner side, which
+// ADR 0196 decisions 1 to 6 and 12: a move toward a corner is judged as a jump. Which side is a corner side, which
 // column is the partner, and which refusal answers first. A side that passes every refusal is accepted and stands the
 // column on the other wall; what the written jump leaves behind is pinned in `move-across-corner.*.test.ts`.
 //
@@ -171,7 +171,7 @@ function withAdded(
   return withPlacements(world, [...world.design.placements, ...added]);
 }
 
-describe("the end of a wall a corner stands at (ADR 0195 decision 4)", () => {
+describe("the end of a wall a corner stands at (ADR 0196 decision 4)", () => {
   it.each([
     ["A", "left", "lower"],
     ["A", "right", "higher"],
@@ -182,7 +182,7 @@ describe("the end of a wall a corner stands at (ADR 0195 decision 4)", () => {
   });
 });
 
-describe("which sides are corner sides (ADR 0195 decisions 2 and 3)", () => {
+describe("which sides are corner sides (ADR 0196 decisions 2 and 3)", () => {
   it("treats the sink beside an L's corner as a corner side from both walls, in either hand", () => {
     for (const room of [L_ROOM, RIGHT_HAND_L_ROOM]) {
       const world = generatedWorld(room, 600);
@@ -262,7 +262,7 @@ describe("which sides are corner sides (ADR 0195 decisions 2 and 3)", () => {
   });
 });
 
-describe("the partner stands past the corner on its other wall (ADR 0195 decision 4)", () => {
+describe("the partner stands past the corner on its other wall (ADR 0196 decision 4)", () => {
   it("refuses MOVE_TOWARD_CORNER when no column stands past the corner", () => {
     const world = generatedWorld(NO_PARTNER_ROOM, 600);
 
@@ -284,7 +284,7 @@ describe("the partner stands past the corner on its other wall (ADR 0195 decisio
   });
 });
 
-describe("the partner at depth 700 (ADR 0195 decision 4)", () => {
+describe("the partner at depth 700 (ADR 0196 decision 4)", () => {
   it("is the column that starts at 1000 on wall B, past the base return's far edge and not the wall row's 970", () => {
     const base = generatedWorld(L_ROOM, 700);
     const dishwasher = recordOf(base, "n6");
@@ -314,7 +314,7 @@ describe("the partner at depth 700 (ADR 0195 decision 4)", () => {
   });
 });
 
-describe("the same width, to the millimetre (ADR 0195 decision 5)", () => {
+describe("the same width, to the millimetre (ADR 0196 decision 5)", () => {
   const PARTNER_COLUMN = "B|1.20";
 
   it.each([-50, -2, -1, 1, 2, 50])(
@@ -375,7 +375,7 @@ describe("the same width, to the millimetre (ADR 0195 decision 5)", () => {
   });
 });
 
-describe("alignment on both walls (ADR 0195 decision 6)", () => {
+describe("alignment on both walls (ADR 0196 decision 6)", () => {
   /** Wall B's first column is a base 800 wide under two 400 uppers, and the sink column is 800 as well. */
   function aPartnerUnderTwoNarrowerUppers(): MoveWorld {
     const base = resizedColumn(
@@ -495,7 +495,7 @@ describe("alignment on both walls (ADR 0195 decision 6)", () => {
   });
 });
 
-describe("the refusal that answers first (ADR 0195 decision 12)", () => {
+describe("the refusal that answers first (ADR 0196 decision 12)", () => {
   it("names the width, not the alignment, where both refuse", () => {
     const world = withAdded(
       resizedColumn(generatedWorld(L_ROOM, 600), "B|1.20", 650),
@@ -544,7 +544,7 @@ describe("the refusal that answers first (ADR 0195 decision 12)", () => {
   });
 });
 
-describe("a column standing over the corner never jumps (ADR 0195 decision 6a)", () => {
+describe("a column standing over the corner never jumps (ADR 0196 decision 6a)", () => {
   /** The seeded L with the wall-row strip beside `p10` and `p16` emptied, as the store empties it. */
   function seededLWithTheStripCleared(): MoveWorld {
     return clearing(loadedWorld(KITCHEN_L_DESIGN), ["p8", "p15"]);
@@ -564,7 +564,7 @@ describe("a column standing over the corner never jumps (ADR 0195 decision 6a)",
   );
 });
 
-describe("a gap partner is read to the whole millimetre or refused (ADR 0195 decision 5)", () => {
+describe("a gap partner is read to the whole millimetre or refused (ADR 0196 decision 5)", () => {
   /** The sink's partner on wall B with its base, wall and top deleted, and its frozen extent then edited. */
   function worldWithEditedGap(edit: (gap: Column) => Column): {
     world: MoveWorld;
@@ -620,7 +620,7 @@ describe("a gap partner is read to the whole millimetre or refused (ADR 0195 dec
   });
 });
 
-describe("a cabinet over a U's right X-leg is skipped when the nearest column is ranked (ADR 0195 decision 3)", () => {
+describe("a cabinet over a U's right X-leg is skipped when the nearest column is ranked (ADR 0196 decision 3)", () => {
   /** Wall A of 2827 (odd) or 2828 (even), with a wall cabinet in the 800 mm member-less column over the X-leg. */
   function uWithACabinetOverTheLeg(wallAMm: number): MoveWorld {
     const world = generatedWorld(

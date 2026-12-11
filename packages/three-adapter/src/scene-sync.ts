@@ -4,7 +4,9 @@
 import { buildAnyBody } from "./build-any-body.js";
 import {
   isPushToOpen,
+  isTopCabinet,
   resolvedHandleAt,
+  risesIntoTheTopRow,
   toMetres,
   toMillimetres,
   type DesignRoom,
@@ -18,12 +20,14 @@ import * as THREE from "three";
 
 import { rebuildDepthM } from "./catalog-bodies.js";
 import { applyRecordedCutaway } from "./cutaway.js";
+import { markTopCabinet, tagBodyWidth } from "./body-tags.js";
+import { orientFridgeDoors } from "./fridge-door-side.js";
 import {
   applyBlackHandleMaterial,
   setHandlesVisible,
 } from "./decomposed-bodies.js";
 import { applyBodyFinish, finishSignature } from "./finishes.js";
-import type { Kit } from "./kitchen-parts.js";
+import { FOLD_JOINT_MESH_NAME, type Kit } from "./kitchen-parts.js";
 import { paintRunEndPanel, syncRunEndPanel } from "./kitchen-shell.js";
 import {
   rightCornerRecordIds,
@@ -108,6 +112,8 @@ export function syncSolidBodies(input: SolidSyncInput): void {
     solidsRoot: input.solidsRoot,
     kitchenFinish: input.kitchenFinish,
   });
+  // A fridge's hinge side follows its wall's end, which a neighbour moving changes without the fridge re-mounting.
+  orientFridgeDoors(input.solidsRoot);
   // ADR 0132 A8.2: a body mounted while a wall is cut away is mounted cut.
   applyRecordedCutaway(input.solidsRoot, input.room);
 }
@@ -225,6 +231,7 @@ function seatMounted(
   mounted.rotation.y = record.frame.ry;
   mounted.userData[PLACEMENT_ID_KEY] = record.id;
   tagWall(mounted, record.wall);
+  tagBodyWidth(mounted, record.frame.w);
   mounted.userData[BODY_SIGNATURE_KEY] = signature;
   return mounted;
 }
@@ -233,7 +240,25 @@ function dressBody(kit: Kit, body: THREE.Group, record: PlacementRecord): void {
   // Set both ways, never only hidden: seeded `*-top` bodies ship with handles hidden, so a recorded non-push mode must
   // un-hide them or the choice never reaches the screen (§6.5).
   setHandlesVisible(body, !hidesHandles(record));
+  const isTop = isTopCabinet(bodyHeightOf(record));
+  markTopCabinet(body, isTop);
+  setFoldJointVisible(body, !isTop);
   applyRecordedAppearance(kit, body, record);
+}
+
+/** A fold-up that is its column's top cabinet (`isTopCabinet`) lifts in one piece (ADR 0195 A3), so it shows no
+ *  joint. Set both ways, so the rule does not depend on every row change re-mounting the body. */
+function setFoldJointVisible(body: THREE.Group, isVisible: boolean): void {
+  body.traverse((node) => {
+    if (node.name === FOLD_JOINT_MESH_NAME) node.visible = isVisible;
+  });
+}
+
+function bodyHeightOf(record: PlacementRecord): {
+  y0Mm: number;
+  heightMm: number;
+} {
+  return { y0Mm: toMillimetres(record.frame.y0), heightMm: record.heightMm };
 }
 
 /** §5.5: finish and handle are recorded per placement and applied to this body alone. `signBody` includes them, so a
@@ -299,6 +324,8 @@ function handleQueryOn(record: PlacementRecord): PushToOpenQuery {
     recordedHandle: record.handleMode,
     kitchenSettings: record.kitchenSettings,
     canHandle: record.canHandle,
+    opensOnALift: record.opensOnALift === true,
+    risesIntoTheTopRow: risesIntoTheTopRow(bodyHeightOf(record)),
   };
 }
 

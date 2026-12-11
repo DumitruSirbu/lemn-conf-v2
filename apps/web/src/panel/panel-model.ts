@@ -407,6 +407,9 @@ type PanelEditability = Editability;
 
 const CLOSED_PANEL: ClosedPanel = { kind: "closed" };
 
+/** The handle that is no bar: the front opens by a push latch. */
+const PUSH_HANDLE: Handle = "push";
+
 export function describePanel(input: DescribePanelInput): PanelView {
   const { meta } = input;
   if (!meta) return CLOSED_PANEL;
@@ -924,23 +927,37 @@ function describeHandleSection(
   editability: PanelEditability,
   content: Content,
 ): HandleSection {
+  const offered = HandleSchema.options.filter((handle) =>
+    isHandleOffered(meta, handle),
+  );
+  // A `push` stored before the body refused it (a swap carries the handle across) is not worn, so the cabinet is
+  // following the kitchen and that is the chip to mark.
+  const wornOwnHandle =
+    meta.handle !== undefined && isHandleOffered(meta, meta.handle)
+      ? meta.handle
+      : undefined;
   return {
     kind: "handle",
     title: content.panel.handleTitle,
-    chips: HandleSchema.options.map((handle) => ({
+    chips: offered.map((handle) => ({
       value: handle,
       label: content.panel.handleLabels[handle],
-      isActive: meta.handle === handle,
+      isActive: wornOwnHandle === handle,
       ...describeChipAvailability(editability),
     })),
     follow: {
       value: "follow",
       label: content.panel.handleFollowsKitchen,
-      isActive: meta.handle === undefined,
+      isActive: wornOwnHandle === undefined,
       detail: content.panel.handleLabels[meta.defaultHandle],
       ...describeChipAvailability(editability),
     },
   };
+}
+
+/** A lift-up flap below the top row is held shut by its lift, so push is not offered (ADR 0195 Amendment A). */
+function isHandleOffered(meta: SelectionMeta, handle: Handle): boolean {
+  return handle !== PUSH_HANDLE || meta.refusesPushToOpen !== true;
 }
 
 /** §9's width section: a stepper where width is free, a discrete choice where it is a set; `undefined` only when

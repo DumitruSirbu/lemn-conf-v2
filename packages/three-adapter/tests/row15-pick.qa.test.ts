@@ -29,6 +29,8 @@ import {
 import { findMeshes } from "./support/structure.js";
 
 const HOB_PLACEMENT_ID = "p2";
+/** Above the glass and under the hood hanging over it. */
+const HOVER_OVER_GLASS_M = 0.05;
 const HOB_MESH_NAME = "cooktop_glass";
 
 let kit: Kit;
@@ -66,8 +68,11 @@ describe("§11 row 15 through `pick`, on the mounted seeded kitchen", () => {
     glass.getWorldPosition(aimedAt);
 
     const raycaster = createPickingRaycaster();
+    // From just above the glass, under the hood (`p13`) that hangs over the hob: from a metre up the ray meets the hood
+    // first, as a click would. The ray only ever started a metre up unblocked while the bodies' world matrices were
+    // still unset when it was cast.
     raycaster.set(
-      new THREE.Vector3(aimedAt.x, aimedAt.y + 1, aimedAt.z),
+      new THREE.Vector3(aimedAt.x, aimedAt.y + HOVER_OVER_GLASS_M, aimedAt.z),
       new THREE.Vector3(0, -1, 0),
     );
 

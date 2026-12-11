@@ -4,7 +4,7 @@
 // each body keeps its build, width, height, finish and handle (so the price is unchanged), and each frozen
 // column keeps its `regions`, `top` and `d` under its new key. A hood travels with its column.
 //
-// ADR 0195: toward a corner the pair stands on two walls and the columns exchange spans of equal width. Each
+// ADR 0196: toward a corner the pair stands on two walls and the columns exchange spans of equal width. Each
 // member takes the other wall and the along-wall distance between the two left edges, and each frozen entry
 // takes its new wall's yaw and position. Only `wall` and `alongMm` change on a placement.
 import type { Design, DesignPlacement, DesignWall } from "../design.js";
@@ -162,7 +162,7 @@ function planTranslation(
 }
 
 /** A swap moves each column by the other's width, on the wall they share. A jump moves each by the distance
- *  between the two left edges, each onto the other's wall (ADR 0195 decision 7). */
+ *  between the two left edges, each onto the other's wall (ADR 0196 decision 7). */
 function displacementsOf(
   context: MoveContext,
   plan: MovePlan,
@@ -284,7 +284,7 @@ function hasCollidingKey(
 
 /** Both old keys are deleted before either new one is written, then the map is re-merged (ADR 0166): a gap
  *  swapped beside another gap is one space. A moved entry's wall, yaw and position come through the transform
- *  a placement's frame uses, for the wall it now stands on (ADR 0195 decision 7). `hasFullHeightUnder` is
+ *  a placement's frame uses, for the wall it now stands on (ADR 0196 decision 7). `hasFullHeightUnder` is
  *  re-answered last, over the new records, because it is a fact about where bodies stand. */
 function columnsAfterTheMove(
   context: MoveContext,

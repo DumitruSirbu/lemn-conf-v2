@@ -155,11 +155,13 @@
  * The same ruling then retired the top-down plan, so `room.planCaption` and `room.planWallLabel` are removed with it.
  * **Shrunk by two more; no hash moved.**
  *
- * **Grown by 2, none moved, by ADR 0195** — `rejection.move-across-corner-width-differs-occupied` and `-empty`, the two
+ * **Grown by 2, none moved, by ADR 0196** — `rejection.move-across-corner-width-differs-occupied` and `-empty`, the two
  * forms of the sentence a move over a corner is refused with when the two columns differ in width. The Romanian was
  * approved as drafted by the owner on 2026-12-08; the Russian is an agent's draft the owner has not read (ADR 0095
  * decision 2). The hashes were read off the failing manifest assertion's diff, which showed two added keys and no
  * changed value. **No existing hash moved.**
+ * **Grown, never rebaselined, by the open-fronts view (2026-12-10).** Four `configure.openFronts.*` entries are
+ * added for the scene's open-the-cabinets switch; no existing hash moved.
  */
 export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
   "catalog.base-3drawer.300":
@@ -578,6 +580,18 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "0f56d6d006edf3e75786fdf4b706166c02a1cbf6f34eca0c6a16c3275f078126",
   "content.static.configure.cameraGroupLabel":
     "3d05f2d6ca7168d9618a83204ce235370febe452213c882a6d0600ec74ba3ab8",
+  "content.static.configure.cameraRowExpand":
+    "034d82586d853cadd03fe4c76ebba41afa695e504ee40b1bb09981ddadb4e7e4",
+  "content.static.configure.cameraRowCollapse":
+    "7eddbcf9a0961af7fb61df5a61e48c047fde4bf01f05f2bdece7641ff68044d5",
+  "content.static.configure.openFronts.toggle":
+    "837fe24c14950c598c5dd24c7cabca30df3c7857c9760346b740f9c78c7bcd1e",
+  "content.static.configure.openFronts.openAll":
+    "c28484a445e71e19773e3ec471b561fbba07efde5f7b4665639ddaa1e0021364",
+  "content.static.configure.openFronts.closeAll":
+    "34009f5939594ad230cf03b679f9527d251536bac77515fba57a5edf623c94a5",
+  "content.static.configure.openFronts.hint":
+    "7e76476da8d9db1e37d043965877ab88383784d58f93c8c14c890643ba7ab1f9",
   "content.static.configure.cameraPresets.overview":
     "b62c2b4091f88a97cf6ab57a26760a0a1ad6cbeb86a76891b4760f794d21cf5c",
   "content.static.configure.cameraPresets.wallA":
@@ -1188,6 +1202,8 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "7ef4c9077ba9222725be600b88daf4eedb6147b91fe13231b0e183013aef6b11",
   "rejection.opening-too-short":
     "c4e48d722d4353545ed7232b8f697fd5d6d26c69dd259af7fbb244e41bf49565",
+  "rejection.push-to-open-not-on-a-lift":
+    "db0f23942670e0a54408f2e4e27a3693e61ba22d95f6a527ae9bd441afa63be1",
   "rejection.resize-opens-gap":
     "8621a23d33dd15fc1775e10036ce45ce171dae4a61a32e1ffcc8663b26202d2c",
   "rejection.target-not-found":

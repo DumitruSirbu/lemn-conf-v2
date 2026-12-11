@@ -133,7 +133,7 @@ async function writeMoveVerdicts(rooms, started) {
 }
 
 /**
- * The `witness` slice is the named rooms ADR 0195 cites, not a slice of the grid, so it is not read through `roomsOfSlice`.
+ * The `witness` slice is the named rooms ADR 0196 cites, not a slice of the grid, so it is not read through `roomsOfSlice`.
  * @param {number} started
  */
 async function writeCorner(started) {

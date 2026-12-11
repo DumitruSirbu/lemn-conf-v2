@@ -134,7 +134,7 @@ interface MeasurementParams extends LabelParams {
   readonly field: string;
 }
 
-/** The two extents a jump over a corner would exchange, in stored millimetres (ADR 0195 decision 5). */
+/** The two extents a jump over a corner would exchange, in stored millimetres (ADR 0196 decision 5). */
 interface AcrossCornerWidthParams extends LabelParams {
   readonly widthMm: number;
   readonly partnerWidthMm: number;
@@ -230,12 +230,12 @@ export type RejectionDetail =
       readonly params: MillimetreParams;
     }
   /** ADR 0191 decision 3: the swap has no column to swap with on that side: the wall ends, or nothing abuts.
-   *  Not said of a corner side, which jumps over the corner or refuses for its own reason (ADR 0195). */
+   *  Not said of a corner side, which jumps over the corner or refuses for its own reason (ADR 0196). */
   | { readonly code: "MOVE_NO_NEIGHBOUR"; readonly params: LabelParams }
-  /** ADR 0195 decision 4: the column beside a corner has nothing to jump to, because no column stands past the
+  /** ADR 0196 decision 4: the column beside a corner has nothing to jump to, because no column stands past the
    *  corner on its other wall. The corner cabinet does not move either way. */
   | { readonly code: "MOVE_TOWARD_CORNER"; readonly params: LabelParams }
-  /** ADR 0195 decision 5: a move over a corner exchanges two columns of exactly the same width, in whole
+  /** ADR 0196 decision 5: a move over a corner exchanges two columns of exactly the same width, in whole
    *  millimetres, and these two differ. `isPartnerEmpty` says whether the partner is an empty space. */
   | {
       readonly code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS";
@@ -260,6 +260,12 @@ export type RejectionDetail =
    *  colour is already on screen. */
   | { readonly code: "FINISH_NOT_OFFERED"; readonly params: NoParams }
   | { readonly code: "HANDLE_NOT_SUPPORTED"; readonly params: LabelParams }
+  /** `push` asked of a lift-up flap below the top row: its lift holds it shut, so there is no latch to push (ADR 0195
+   *  Amendment A). The body takes every other handle. */
+  | {
+      readonly code: "PUSH_TO_OPEN_NOT_ON_A_LIFT";
+      readonly params: LabelParams;
+    }
   /** The tier asked for is not one the caller's book offers; refused rather than a silent no-op. `NoParams`:
    *  the only thing these could carry is the tier id, which is developer text no customer reads, and the
    *  domain imports no book to name it from (ADR 0062 seam 1). */

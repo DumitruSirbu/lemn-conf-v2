@@ -2,7 +2,7 @@
 // what stands beside the corner assembly, what today's `moveColumn` says about a move toward it, what stands past the
 // corner on the other wall, whether the two have the same width, whether they are aligned, and what the hood checks
 // predict. The unit is one side (`<corner> <wall>`): the column nearest the assembly on that wall (the *selected*
-// column) and the first column past the other wall's assembly (the *partner*), ADR 0195 decisions 1 to 6.
+// column) and the first column past the other wall's assembly (the *partner*), ADR 0196 decisions 1 to 6.
 //
 // It reads the finished design and changes nothing. A jump is never run: `moveColumn` is called only for TODAY's
 // verdict toward the corner, and the hood outcome is a prediction (`corner-hood.mjs`).
@@ -56,7 +56,7 @@ import { spansOf, TOL_MM, tally } from "./spans.mjs";
  * @property {boolean} isWitness whether the side's full record is kept
  */
 
-/** The rooms ADR 0195 names as witnesses, run at both depths: the owner's L and the two U rooms with unrecorded space,
+/** The rooms ADR 0196 names as witnesses, run at both depths: the owner's L and the two U rooms with unrecorded space,
  *  then the approved minimum rooms (ADR 0125), kept so that a room that does not compose says so. */
 const WITNESS_ROOMS = /** @type {RoomInput[]} */ ([
   { shape: "L", widthMm: 3600, depthMm: 2400, heightMm: ROOM_HEIGHT_MM },
@@ -296,7 +296,7 @@ function kindOf(span) {
 }
 
 /**
- * How the selected column meets the assembly. The classes are not exclusive (ADR 0195 *Context*, "what those two counts
+ * How the selected column meets the assembly. The classes are not exclusive (ADR 0196 *Context*, "what those two counts
  * are not"), so they are joined into one key and an overlap is counted once.
  * @param {Span} selected
  * @param {Side} side

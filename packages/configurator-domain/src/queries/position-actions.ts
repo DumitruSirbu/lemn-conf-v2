@@ -45,7 +45,7 @@ export interface PositionActionsInput {
 
 /** The engine's answer for one side: accepted, or the refusal carried whole so a surface resolves its
  *  sentence through the one resolver every refusal goes through. `acrossCorner` says the accepted move stands
- *  the column on another wall (ADR 0195 decision 11), and `towardCorner` that the command judged a refused side
+ *  the column on another wall (ADR 0196 decision 11), and `towardCorner` that the command judged a refused side
  *  to face a corner, whatever the refusal's code, so the app never reads the corner off a code. */
 export type MoveVerdict =
   | { readonly status: "available"; readonly acrossCorner: boolean }

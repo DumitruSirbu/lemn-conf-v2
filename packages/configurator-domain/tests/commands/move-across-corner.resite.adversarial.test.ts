@@ -1,4 +1,4 @@
-// What a written jump owes (ADR 0195 decisions 7 to 11). The same claims are held to two jumps: one written by the
+// What a written jump owes (ADR 0196 decisions 7 to 11). The same claims are held to two jumps: one written by the
 // specification's own arithmetic (`referenceJump`), which shows the claims hold of a correct jump in every room swept,
 // and the command's. Both are built from the checks in `corner-jump-resite.ts`, which
 // `move-across-corner.checkers.test.ts` shows refuse each wrong jump. Each `Fails if` names the mutation of the command that turns the test red (ADR 0152).
@@ -465,7 +465,7 @@ function registerClaims(execute: Executor): void {
 
     // Fails if: the cabinet over the leg is moved, re-sited or dropped by a jump that exchanges the columns either
     // side of it, or the pair is not accepted from both walls with the other as its partner, or the jump back leaves
-    // anything changed (ADR 0195 ruling 5; the cabinet overlaps neither span, and a jump exchanges spans exactly).
+    // anything changed (ADR 0196 ruling 5; the cabinet overlaps neither span, and a jump exchanges spans exactly).
     it.each([
       { separationMm: 1, id: "S-base", towards: "higher", partner: "P-base" },
       { separationMm: 0, id: "S-base", towards: "higher", partner: "P-base" },
@@ -827,7 +827,7 @@ function atDepth(
   return { ...reconciled, catalog };
 }
 
-/** Every column's non-hood members share one extent (ADR 0195 decision 10): a body that slid by its own chain
+/** Every column's non-hood members share one extent (ADR 0196 decision 10): a body that slid by its own chain
  *  would leave its column's rows on different spans. */
 function expectEveryColumnOnOneExtent(world: MoveWorld, label: string): void {
   for (const wall of ["A", "B", "C"] as const) {

@@ -18,7 +18,7 @@ import type { MoveWorld } from "./move-world.js";
 /** The width every column of a direction has: the selected and its partner. */
 export const PAIR_WIDTH_MM = 600;
 
-/** The assembly's far edge on a wall of a left or right corner (ADR 0195 decision 4; the table
+/** The assembly's far edge on a wall of a left or right corner (ADR 0196 decision 4; the table
  *  `scripts/m15-census/reach-table.mjs` measures). */
 export function farEdgeOf(wall: DesignWall, depthMm: CabinetDepthMm): number {
   return wall !== "A" && depthMm === 700 ? 1000 : 900;

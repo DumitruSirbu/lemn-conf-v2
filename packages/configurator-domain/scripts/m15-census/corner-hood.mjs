@@ -1,5 +1,5 @@
 // What the move's three hood checks would say about a jump (M17 W0, item 3e). There is no jump command until W1b, so
-// this is a PREDICTION, not a refusal rate: the two columns are re-sited as ADR 0195 decision 7 writes them (`wall` and
+// this is a PREDICTION, not a refusal rate: the two columns are re-sited as ADR 0196 decision 7 writes them (`wall` and
 // `alongMm` only), and `move-column.ts`'s own predicates are asked about the result. Whether the real command would
 // agree is W1b's to show.
 import { EXTRACTOR_HOOD_KIND } from "../../src/body-kinds.ts";

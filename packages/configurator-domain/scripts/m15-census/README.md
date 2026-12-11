@@ -136,7 +136,7 @@ nothing over it, each print examples.
 ## Beside each corner (M17 W0, `CENSUS_MODE=corner`)
 
 `run-all.sh corner` (or `run.sh <slice> <depth> corner`) measures, for every composed room, each corner seen from each of
-its two walls, as ADR 0195 decisions 1 to 6 read it. It also runs a tenth slice, `witness`: the rooms ADR 0195 names (L
+its two walls, as ADR 0196 decisions 1 to 6 read it. It also runs a tenth slice, `witness`: the rooms ADR 0196 names (L
 3600 x 2400 in both hands, U 3651 / 2653 / 2777, U 2827 / 3540 / 3653) at both depths, with every side's full record
 printed, and the catalogue's reach. Each slice writes `<slice>-<depth>[-c<ceiling>].corner.json`;
 `aggregate-corner.mjs <outDir>` prints the tables (one column per shape and depth, the U's six slices summed).
@@ -186,7 +186,7 @@ _occupied and aligned_ and _empty column_ classes). Each slice writes `move-verd
 committed, about a gigabyte over the grid) and `<slice>-<depth>.move-verdicts.json` (its counts); `run-all.sh` then prints
 the totals by code. A row is an array: `[room, depth, placement id, direction, isCornerSide, code, design hash, frozen-map
 hash]`, where `code` is `accepted` or the refusal's code, and the hashes are the first 16 hex digits of a SHA-256 of the
-result's design and of its frozen map, empty on a refusal. `isCornerSide` is 1 when ADR 0195 decision 3 holds, judged from
+result's design and of its frozen map, empty on a refusal. `isCornerSide` is 1 when ADR 0196 decision 3 holds, judged from
 the design alone (`isCornerSide` in `corner-geometry.mjs`): the nearest column on that side belongs to the assembly of the
 corner at that end of the wall.
 

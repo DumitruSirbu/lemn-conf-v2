@@ -107,6 +107,7 @@ import {
   closeSheet,
 } from "./u-gate";
 import { cameraPresetButtons, U_CAMERA_PRESETS } from "./u-steps";
+import { openCameraRow } from "./camera-row";
 
 /** What differs between the phone and the desktop line. Everything else in this file is shared. */
 export interface UGateLine {
@@ -646,6 +647,7 @@ export function describeUGate(line: UGateLine): void {
           await readPaintedFrames(sharedPage),
           U_CAMERA_PRESETS,
         );
+        await openCameraRow(sharedPage);
         await expect(cameraPresetButtons(sharedPage)).toHaveCount(
           U_CAMERA_PRESETS,
         );

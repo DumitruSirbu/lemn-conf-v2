@@ -1,5 +1,5 @@
 // The *Poziție* row's move over a corner as one suite, registered by the phone spec and the desktop spec alike so the
-// two viewports cannot drift into asserting different things (ADR 0195 decision 11; DEVELOPMENT-SPEC §9 2a and §11
+// two viewports cannot drift into asserting different things (ADR 0196 decision 11; DEVELOPMENT-SPEC §9 2a and §11
 // rows 37 to 42; mockup `Configurare actiuni dulap.dc.html`).
 //
 // **Must not run concurrently with any other persistence live run**: every test mints a row and deletes it (ADR 0006).

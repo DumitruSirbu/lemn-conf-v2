@@ -8,7 +8,7 @@ import {
   type DesignRoom,
 } from "@lemnaria/configurator-domain";
 import { useTranslations } from "next-intl";
-import type { MouseEvent } from "react";
+import { type MouseEvent, useState } from "react";
 
 import { Link } from "@/i18n/navigation";
 import {
@@ -18,6 +18,7 @@ import {
   roomShapePicture,
 } from "@/room/room-shape-pictures";
 import { parsedRoomLengthsOf } from "@/room/room-url-state";
+import { registerHandleClearanceRegion } from "@/scene/handle-clearance-region";
 
 import styles from "./room-card.module.css";
 
@@ -30,25 +31,116 @@ export interface RoomCardActions {
   readonly onStartOver: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
+/** Frame C3 over the desktop scene, which the customer can fold down to a chip (the room's picture and name) to see
+ *  more of the kitchen, and open again from it. Held for the visit, not stored: nothing else here is. */
+export function RoomCardOverScene({
+  room,
+  actions,
+}: {
+  readonly room: DesignRoom;
+  readonly actions: RoomCardActions;
+}) {
+  const [isCollapsed, setIsCollapsed] = useState(false);
+
+  return (
+    <div
+      ref={registerHandleClearanceRegion}
+      className={styles.overScene}
+      data-collapsed={isCollapsed}
+      data-over-scene="true"
+    >
+      {isCollapsed ? (
+        <CollapsedRoomCard
+          room={room}
+          onExpand={() => {
+            setIsCollapsed(false);
+          }}
+        />
+      ) : (
+        <RoomCard
+          room={room}
+          testId="room-card"
+          actions={actions}
+          onCollapse={() => {
+            setIsCollapsed(true);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CollapsedRoomCard({
+  room,
+  onExpand,
+}: {
+  readonly room: DesignRoom;
+  readonly onExpand: () => void;
+}) {
+  const translate = useTranslations("configure.roomCard");
+  const picture = roomShapePicture(room.shape, cornerDirectionOf(room));
+
+  return (
+    <button
+      type="button"
+      className={styles.chip}
+      onClick={onExpand}
+      aria-expanded={false}
+      aria-label={translate("expand")}
+      title={translate("expand")}
+      data-testid="room-card-expand"
+    >
+      <img
+        className={styles.chipThumbnail}
+        src={picture.thumbnailUrl}
+        alt={DECORATIVE_IMAGE_ALT}
+        width={PICTURE_ASPECT_WIDTH}
+        height={PICTURE_ASPECT_HEIGHT}
+        decoding="async"
+      />
+      <span className={styles.chipTitle}>{useRoomTitle(room)}</span>
+      <ChevronGlyph isPointingUp />
+    </button>
+  );
+}
+
 export function RoomCard({
   room,
   actions,
   testId,
   labelId,
+  onCollapse,
 }: {
   readonly room: DesignRoom;
   readonly actions: RoomCardActions;
   readonly testId: string;
   /** The label's id, for a sheet that is named by it. */
   readonly labelId?: string;
+  /** Offered over the scene only: the phone's sheet closes as a whole. */
+  readonly onCollapse?: () => void;
 }) {
   const translate = useTranslations();
 
   return (
     <div className={styles.card} data-testid={testId}>
-      <span id={labelId} className={styles.label}>
-        {translate("configure.roomCard.label")}
-      </span>
+      <div className={styles.header}>
+        <span id={labelId} className={styles.label}>
+          {translate("configure.roomCard.label")}
+        </span>
+        {onCollapse && (
+          <button
+            type="button"
+            className={styles.collapse}
+            onClick={onCollapse}
+            aria-expanded={true}
+            aria-label={translate("configure.roomCard.collapse")}
+            title={translate("configure.roomCard.collapse")}
+            data-testid="room-card-collapse"
+          >
+            <ChevronGlyph isPointingUp={false} />
+          </button>
+        )}
+      </div>
       <RoomIdentity room={room} />
       <div className={styles.actions}>
         <Link
@@ -160,6 +252,21 @@ function wallCOf(room: DesignRoom): number {
     throw new Error("the room card read a U room with no wall C");
   }
   return wallC.millimetres;
+}
+
+function ChevronGlyph({ isPointingUp }: { readonly isPointingUp: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d={isPointingUp ? "M3.5 10l4.5-4.5 4.5 4.5" : "M3.5 6l4.5 4.5 4.5-4.5"}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function StartOverGlyph() {

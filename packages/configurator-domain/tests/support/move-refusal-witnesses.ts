@@ -1,6 +1,6 @@
 // One world per refusal a move can produce, each built so that code is the only one it can answer. A corner side
 // that has no column past the corner refuses `MOVE_TOWARD_CORNER`; one whose partner is another width refuses
-// `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` (ADR 0195). Shared by the
+// `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` (ADR 0196). Shared by the
 // totality sweep, which needs every code reached through the real command.
 import { moveColumn } from "../../src/commands/move-column.js";
 import type { MoveColumnResult } from "../../src/commands/move-column.js";

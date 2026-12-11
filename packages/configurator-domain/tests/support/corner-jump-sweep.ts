@@ -167,7 +167,7 @@ export function overTheCornerCases(): readonly {
 
 /** An emptied column on wall B at 900..1500, equal in width to a 600 base on wall A, whose stored width or centre is
  *  then pushed off the millimetre grid. The documents are crafted: the schema admits whole millimetres only, so
- *  these are the worlds a legacy or hand-edited frozen map would give (ADR 0195 ruling 2). Kept apart from
+ *  these are the worlds a legacy or hand-edited frozen map would give (ADR 0196 ruling 2). Kept apart from
  *  `fixedSweepWorlds`, which every sweep that writes a jump also runs, because no jump may be written over them. */
 export function offGridPartnerWorlds(): Readonly<
   Record<"width" | "centre" | "both", { label: string; world: MoveWorld }>

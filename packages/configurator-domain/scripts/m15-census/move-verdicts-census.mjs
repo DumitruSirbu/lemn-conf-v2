@@ -6,7 +6,7 @@
 //
 // A row is an array, to keep the file small: [room, depth, placement id, direction, isCornerSide (0 | 1),
 // code (`accepted` or the refusal's), design hash, frozen-map hash]. The hashes are the first 16 hex digits of a
-// SHA-256, empty for a refusal. `isCornerSide` is ADR 0195 decision 3's test, restated in `corner-geometry.mjs`.
+// SHA-256, empty for a refusal. `isCornerSide` is ADR 0196 decision 3's test, restated in `corner-geometry.mjs`.
 import { createHash } from "node:crypto";
 import { moveColumn } from "../../src/commands/move-column.ts";
 import { generate } from "./census-lib.mjs";

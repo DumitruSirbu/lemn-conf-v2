@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { ro } from "../support/romanian-content.e2e";
 import { readSettleCount, waitForSettleAfter } from "./support/mirror-flow";
 import { openSeededDesign, test } from "./support/seeded-design";
+import { revealedCameraChip } from "./support/camera-row";
 
 /**
  * **M7 wave 7H criterion 11: §11 row 21, proved in a browser.**
@@ -140,7 +141,7 @@ function ceilingRowBodies(bodies: SceneBodyBounds[]): SceneBodyBounds[] {
  * is answered from the standing frame, which is genuinely settled, and only a real change waits.
  */
 async function standAt(page: Page, label: string): Promise<void> {
-  const button = page.getByRole("button", { name: label });
+  const button = await revealedCameraChip(page, label);
   if ((await button.getAttribute("aria-pressed")) === "true") return;
   const before = await readSettleCount(page);
   await button.tap();

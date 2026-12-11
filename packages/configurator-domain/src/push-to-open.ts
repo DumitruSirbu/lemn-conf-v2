@@ -27,6 +27,26 @@ export function isTopRowFloorMm(y0Mm: number): boolean {
   return y0Mm >= TOP_ROW_Y0_MM;
 }
 
+/** Whether a body standing below the module line still rises past it, as a lift-up over a fridge does: nothing stands
+ *  above it in the top row's slot, so it is the top cabinet of its column (ADR 0195 Amendment A, A3). */
+export function risesIntoTheTopRow(body: {
+  readonly y0Mm: number;
+  readonly heightMm: number;
+}): boolean {
+  return (
+    !isTopRowFloorMm(body.y0Mm) && body.y0Mm + body.heightMm > TOP_ROW_Y0_MM
+  );
+}
+
+/** Whether a body is its column's top cabinet: on the top row, or rising into it from below. A lift-up there lifts in
+ *  one piece and keeps push (ADR 0195 Amendment A). */
+export function isTopCabinet(body: {
+  readonly y0Mm: number;
+  readonly heightMm: number;
+}): boolean {
+  return isTopRowFloorMm(body.y0Mm) || risesIntoTheTopRow(body);
+}
+
 /**
  * The three facts the answer is made of: where the front's floor is, what mode the *document* records,
  * and whether the body's definition permits a mode at all. A parameter object so the facts cannot be
@@ -42,6 +62,10 @@ export interface PushToOpenQuery {
   readonly kitchenSettings: KitchenHandleSettings;
   /** Whether this body's own definition permits a recorded mode (`BodyDefinition.canHandle`). */
   readonly canHandle: boolean;
+  /** Whether this body's doors open on a lift (`opensOnALift`): below the top row it then never opens by push. */
+  readonly opensOnALift?: boolean;
+  /** Whether the body rises past the module line from below it (`risesIntoTheTopRow`). Absent reads as false. */
+  readonly risesIntoTheTopRow?: boolean;
 }
 
 /**
@@ -76,6 +100,8 @@ export function resolvedHandleAt(front: PushToOpenQuery): Handle | undefined {
     kitchenSettings: front.kitchenSettings,
     canHandle: front.canHandle,
     isTopRow: isTopRowFloorMm(front.y0Mm),
+    opensOnALift: front.opensOnALift === true,
+    risesIntoTheTopRow: front.risesIntoTheTopRow === true,
   });
 }
 

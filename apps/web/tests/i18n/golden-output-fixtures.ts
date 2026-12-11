@@ -1220,6 +1220,10 @@ export const REJECTION_FIXTURES: readonly RejectionFixture[] = [
     code: "HANDLE_NOT_SUPPORTED",
     params: { label },
   }),
+  rejectionFixture("push-to-open-not-on-a-lift", "PUSH_TO_OPEN_NOT_ON_A_LIFT", {
+    code: "PUSH_TO_OPEN_NOT_ON_A_LIFT",
+    params: { label },
+  }),
   rejectionFixture("unknown-material-tier", "UNKNOWN_MATERIAL_TIER", {
     code: "UNKNOWN_MATERIAL_TIER",
     params: noParams,
@@ -1410,6 +1414,7 @@ export const REJECTION_CODES = [
   "FINISH_NOT_SUPPORTED",
   "FINISH_NOT_OFFERED",
   "HANDLE_NOT_SUPPORTED",
+  "PUSH_TO_OPEN_NOT_ON_A_LIFT",
   "UNKNOWN_MATERIAL_TIER",
   "UNKNOWN_HARDWARE_TIER",
   "UNKNOWN_HANDLE",

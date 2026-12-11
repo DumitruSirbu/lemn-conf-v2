@@ -1,4 +1,4 @@
-# ADR 0195 — A move toward a corner jumps over it and swaps the column with the same-width column past the corner
+# ADR 0196 — A move toward a corner jumps over it and swaps the column with the same-width column past the corner
 
 Status: **Accepted, owner 2026-12-08.** It records three owner rulings of 2026-12-08 (relayed by the coordinator;
 see *Owner request and rulings*). Decisions 2 and 4 to 12 are architect decisions; the owner accepted the record as

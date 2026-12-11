@@ -172,8 +172,8 @@ describe("golden-output fixture coverage", () => {
     expect(
       sortedUnique(REJECTION_FIXTURES.map((fixture) => fixture.messageKey)),
     ).toEqual([...REJECTION_CATALOGUE_MESSAGE_KEYS].sort());
-    expect(REJECTION_CODES).toHaveLength(43);
-    expect(REJECTION_CATALOGUE_MESSAGE_KEYS).toHaveLength(46);
+    expect(REJECTION_CODES).toHaveLength(44);
+    expect(REJECTION_CATALOGUE_MESSAGE_KEYS).toHaveLength(47);
   });
 
   it("covers both band branches, all width-clause forms, and every side/reason branch", () => {
@@ -267,7 +267,8 @@ describe("golden-output fixture coverage", () => {
     // +8 for the *Poziție* row's static leaves: its title, two move labels, *Extinde* and four confirmations.
     // +1 for `panel.sectionNavLabel`, the phone sheet's section buttons' group name.
     // +2 for the *Poziție* row's jump confirmations, `confirmMovedLeftAcrossCorner` and `…RightAcrossCorner`.
-    expect(RESOLVED_STATIC_CONTENT).toHaveLength(278);
+    // +2 for `configure.cameraRowExpand` and `.cameraRowCollapse`, the phone camera row's fold chevron.
+    expect(RESOLVED_STATIC_CONTENT).toHaveLength(284);
     // +3 for the notice's subject, line and figure.
     // +2 for `panel.savePausedNotice`'s two times.
     // M8 8M S4: +4 for `submissionResult.channelLine`'s three channels and `.whatsappMessage`.
@@ -290,8 +291,8 @@ describe("golden-output fixture coverage", () => {
     // M8 8M S4: -2 for the retired `contact.outcomes.sent` and `.failed`.
     expect(CONTACT_FIXTURES).toHaveLength(17);
     // M10 H1: +1 for `UNKNOWN_HANDLE`.
-    // ADR 0195: +2 for `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`, one per form (an occupied and an empty partner).
-    expect(REJECTION_FIXTURES).toHaveLength(50);
+    // ADR 0196: +2 for `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`, one per form (an occupied and an empty partner).
+    expect(REJECTION_FIXTURES).toHaveLength(51);
     expect(INSERTABLE_BODY_DEFINITIONS).toHaveLength(16);
     expect(CATALOGUE_FIXTURES).toHaveLength(98);
     // 7L S3: +2 for `room.suggestion.title` and `room.suggestion.switchToLinear`.
@@ -333,9 +334,10 @@ describe("golden-output fixture coverage", () => {
     // 2026-12-03: +15 net room fixtures for Step 1's one-screen copy, then -2 with the retired plan.
     // +8 static and +7 function fixtures for the *Poziție* row.
     // +1 static fixture for `panel.sectionNavLabel`.
-    // ADR 0195: +2 rejection fixtures for `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`, one per form.
-    // ADR 0195: +2 static fixtures for the jump confirmations.
-    expect(GOLDEN_FIXTURES).toHaveLength(627);
+    // ADR 0196: +2 rejection fixtures for `MOVE_ACROSS_CORNER_WIDTH_DIFFERS`, one per form.
+    // ADR 0196: +2 static fixtures for the jump confirmations.
+    // +2 static fixtures for `configure.cameraRowExpand` and `.cameraRowCollapse`.
+    expect(GOLDEN_FIXTURES).toHaveLength(634);
     expect(new Set(GOLDEN_FIXTURES.map((fixture) => fixture.id)).size).toBe(
       GOLDEN_FIXTURES.length,
     );

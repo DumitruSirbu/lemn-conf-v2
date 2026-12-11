@@ -16,6 +16,14 @@ declare const messages: {
     "back": "Cameră",
     "orbitHint": "Atinge un dulap pentru a-l edita · trage pentru a roti",
     "cameraGroupLabel": "Vedere cameră",
+    "cameraRowExpand": "Arată toate vederile",
+    "cameraRowCollapse": "Ascunde celelalte vederi",
+    "openFronts": {
+      "toggle": "Deschide dulapurile",
+      "openAll": "Deschide tot",
+      "closeAll": "Închide tot",
+      "hint": "Atinge un dulap ca să-l deschizi sau să-l închizi · trage pentru a roti"
+    },
     "cameraPresets": {
       "overview": "Vedere generală",
       "wallA": "Perete A",
@@ -46,7 +54,9 @@ declare const messages: {
       "lengthsU": "A {wallA, number, ::group-off} · B {wallB, number, ::group-off} · C {wallC, number, ::group-off} · H {height, number, ::group-off} mm",
       "change": "Modifică camera",
       "startOver": "De la zero",
-      "stay": "Rămân aici"
+      "stay": "Rămân aici",
+      "collapse": "Restrânge cardul camerei",
+      "expand": "Arată camera ta"
     },
     "startOver": {
       "title": "Începi o bucătărie nouă?",
@@ -719,6 +729,7 @@ declare const messages: {
     "FINISH_NOT_SUPPORTED": "„{label}” nu are uși, deci nu i se poate schimba finisajul.",
     "FINISH_NOT_OFFERED": "Culoarea selectată nu e disponibilă pentru materialul ales. Alege din culorile disponibile sau schimbă materialul.",
     "HANDLE_NOT_SUPPORTED": "„{label}” nu are mânere.",
+    "PUSH_TO_OPEN_NOT_ON_A_LIFT": "„{label}” se ține închis de mecanismul de ridicare, așa că nu se deschide prin apăsare.",
     "UNKNOWN_MATERIAL_TIER": "Materialul ales nu mai este disponibil. Alege altă variantă.",
     "UNKNOWN_HARDWARE_TIER": "Feroneria aleasă nu mai este disponibilă. Alege altă variantă.",
     "UNKNOWN_HANDLE": "Acest tip de mâner nu există.",

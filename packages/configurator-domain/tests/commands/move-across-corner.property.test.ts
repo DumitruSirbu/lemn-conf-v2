@@ -51,7 +51,7 @@ import {
 const SEED = 20_261_208;
 
 /** What a clear pair may still be refused for after the pair is clear: the translation guards and the
- *  post-write checks (ADR 0195 decision 12, steps 6 and 7), which the oracle does not model. */
+ *  post-write checks (ADR 0196 decision 12, steps 6 and 7), which the oracle does not model. */
 const REFUSALS_AFTER_THE_PAIR_IS_CLEAR = [
   "MOVE_HOOD_OVERLAPS",
   "MOVE_KEY_COLLISION",

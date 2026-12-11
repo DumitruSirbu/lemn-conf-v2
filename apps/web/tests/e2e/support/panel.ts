@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { alongThisCanvas } from "./canvas-taps";
 import { openSeededDesign, type SeededDesign } from "./seeded-design";
+import { revealedCameraChip } from "./camera-row";
 
 /**
  * Navigation and selector helpers for the specs that drive §9's panel by touch; no assertion lives here
@@ -82,7 +83,7 @@ export async function openFridgeColumnView(
 ): Promise<void> {
   await openSeededDesign(page, design);
   await page.waitForTimeout(SCENE_SETTLE_MS);
-  await page.getByRole("button", { name: "Perete B" }).tap();
+  await (await revealedCameraChip(page, "Perete B")).tap();
   await page.waitForTimeout(CAMERA_SETTLE_MS);
 }
 

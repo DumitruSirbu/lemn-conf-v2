@@ -79,8 +79,15 @@ function nominalHeightMm(buildId: string): number {
   );
 }
 
-function floorMm(buildId: string): number {
-  return CATALOG.get(buildId)?.band === "wall" ? 1_500 : 0;
+const MODULE_LINE_MM = 2_200;
+
+/** Where the oracle stands a body of this row. The preview prices a cabinet with no push latch, so a wall body stands
+ *  where its top stays at or under the module line: one that rises into the top row, a lift over a fridge, follows
+ *  the top row's push (ADR 0195 A3) and is billed a latch the preview does not claim. */
+function floorMm(buildId: string, heightMm: number): number {
+  return CATALOG.get(buildId)?.band === "wall"
+    ? Math.min(1_500, MODULE_LINE_MM - heightMm)
+    : 0;
 }
 
 function queryPrice(
@@ -99,7 +106,7 @@ function queryPrice(
       buildId,
       widthMm: at.widthMm,
       heightMm: at.heightMm,
-      y0Mm: floorMm(buildId),
+      y0Mm: floorMm(buildId, at.heightMm),
     },
     {
       book: at.book ?? SAMPLE_PRICE_BOOK,

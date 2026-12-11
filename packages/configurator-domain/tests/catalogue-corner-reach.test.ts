@@ -1,4 +1,4 @@
-// The ground ADR 0195 decision 9 keeps the cross-wall occupancy scan retired on: two frames on the two walls of a
+// The ground ADR 0196 decision 9 keeps the cross-wall occupancy scan retired on: two frames on the two walls of a
 // corner can meet only in the square where the walls meet, and they stay apart if either wall's corner assembly
 // reaches farther along it than any body on the other wall reaches off that wall. That is a fact about the catalogue
 // and the corner pieces, so it is read from them here, at every declared cabinet depth, and a future deeper body
@@ -211,7 +211,7 @@ describe("the reach of a body and the reach of a corner assembly, at every decla
 
 describe("the catalogue's declared chains", () => {
   // Fails if: a body that is not a corner piece declares the `wall-map` chain, so an arriving cabinet would slide by a
-  // corner piece's chain when the depth changes (ADR 0195 decision 10).
+  // corner piece's chain when the depth changes (ADR 0196 decision 10).
   it("declares the wall-map chain only for structural corner entries", () => {
     const declaring: string[] = [];
     for (const depthMm of declaredCabinetDepthsMm()) {

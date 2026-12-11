@@ -1,0 +1,142 @@
+/* The open-fronts switch over the scene, at the right end of the camera chips' row (ADR 0195 A9). On the phone the
+ * row has room for one set of words: off, the switch says what it does (the camera row folds to make room); on, the
+ * switch is drawn on and the open-all chip says what it does next. Words not shown are kept for screen readers.
+ * Desktop draws both with their words in the scene's top-right corner. */
+.group {
+  position: absolute;
+  top: 14px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+}
+
+.group[data-hidden-on-phone="true"] {
+  display: none;
+}
+
+/* Under the preset preview badge the camera chips step down (`.presets[data-below-badge]`), and this row with them. */
+.group[data-below-badge="true"] {
+  top: 52px;
+}
+
+.toggle,
+.all {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 8px 6px;
+  font: 400 11px/1 var(--font-ui);
+  color: var(--ink-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  background: rgb(250 248 244 / 72%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-chip);
+}
+
+.toggle[aria-checked="true"] {
+  font-weight: 700;
+  color: var(--accent-strong);
+  background: rgb(250 248 244 / 95%);
+  border-color: var(--accent);
+}
+
+.all {
+  font-weight: 700;
+  color: var(--accent-strong);
+  background: rgb(250 248 244 / 92%);
+}
+
+.icon,
+.pairIcon {
+  flex: none;
+}
+
+.group[data-open-mode="true"] .pairIcon {
+  display: none;
+}
+
+/* Below 900 px only one control shows its words (see the header). */
+.group:not([data-open-mode="true"]) .label,
+.group[data-open-mode="true"] .toggleLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A switch, drawn: the track fills and the thumb runs right when the view is on. */
+.track {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 15px;
+  background: var(--line);
+  border-radius: 999px;
+  transition: background 160ms ease;
+}
+
+.thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: transform 160ms ease;
+}
+
+.toggle[aria-checked="true"] .track {
+  background: var(--accent);
+}
+
+.toggle[aria-checked="true"] .thumb {
+  transform: translateX(11px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track,
+  .thumb {
+    transition: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .group[data-hidden-on-phone="true"] {
+    display: flex;
+  }
+
+  .group,
+  .group[data-below-badge="true"] {
+    top: 24px;
+    right: 28px;
+    left: auto;
+    gap: 10px;
+  }
+
+  .toggle,
+  .all {
+    padding: 12px 16px;
+    font-size: 13px;
+  }
+
+  .group:not([data-open-mode="true"]) .label,
+  .group[data-open-mode="true"] .toggleLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .pairIcon {
+    display: none;
+  }
+}

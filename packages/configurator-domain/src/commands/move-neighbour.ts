@@ -1,5 +1,5 @@
 // ADR 0191 decision 3's questions about the wall, asked before anything moves: which column the selected
-// one would swap with, and whether anything else stands across the pair. On a corner side (ADR 0195) the
+// one would swap with, and whether anything else stands across the pair. On a corner side (ADR 0196) the
 // partner stands on the corner's other wall, and the same questions are asked of both walls.
 //
 // Every extent is read from stored millimetres, never `Column.w`: that is the minimum over members and
@@ -48,7 +48,7 @@ export interface SwapPair {
   readonly higher: ColumnSpan;
 }
 
-/** The two columns a move over a corner exchanges (ADR 0195 decision 1): the selected one, on its own wall,
+/** The two columns a move over a corner exchanges (ADR 0196 decision 1): the selected one, on its own wall,
  *  and the partner past the corner, on `partnerWall`. */
 export interface JumpPair {
   readonly selected: ColumnSpan;
@@ -68,7 +68,7 @@ type LabelledRefusal =
   | "MOVE_COLUMNS_NOT_ALIGNED"
   | "COLUMN_MISMATCH";
 
-/** The refusals, in the order they are asked: the selected column is structural; on a corner side, ADR 0195
+/** The refusals, in the order they are asked: the selected column is structural; on a corner side, ADR 0196
  *  decision 12's steps; otherwise nothing abuts on that side; what abuts is a corner; a third column stands
  *  across the pair. A side that passes them is a swap, or on a corner side a jump. */
 export function resolveMovePlan(context: MoveContext): Resolved<MovePlan> {
@@ -89,7 +89,7 @@ type WallSideInput = Pick<
   "design" | "columns" | "records" | "record" | "towards"
 >;
 
-/** Whether the command judges this side to face a corner (ADR 0195 decision 11's amendment): the selected column
+/** Whether the command judges this side to face a corner (ADR 0196 decision 11's amendment): the selected column
  *  is found and holds no structural member, and either a corner stands beside it (`resolveMovePlan` then takes
  *  the jump) or the column abutting on that side holds a corner piece (the swap's `MOVE_TOWARD_CORNER`). It uses
  *  the helpers `resolveMovePlan` branches on, so a refusal's flag and the branch cannot disagree. */
@@ -134,7 +134,7 @@ interface CornerSide extends WallSide {
   readonly corner: Corner;
 }
 
-/** ADR 0195 decision 12's steps 2a to 5 on a corner side: a selected column standing over the corner, no
+/** ADR 0196 decision 12's steps 2a to 5 on a corner side: a selected column standing over the corner, no
  *  partner, the partner's exact width, the width, then a third column across either span. A jump that passes
  *  them is the plan. */
 function resolveJumpPair(
@@ -161,7 +161,7 @@ function resolveJumpPair(
   return { ok: true, value: { kind: "jump", pair } };
 }
 
-/** ADR 0195 decision 6a: the selected column overlaps a column of the corner's assembly on its own wall, so
+/** ADR 0196 decision 6a: the selected column overlaps a column of the corner's assembly on its own wall, so
  *  it stands over the corner and never jumps. One that only touches the selected column is no overlap. */
 function standsOverTheCorner(side: CornerSide): boolean {
   return cornerAssemblyOn(side.spans, side.corner).some((member) =>
@@ -198,7 +198,7 @@ function farWallOf(
   return wall && { wall, spans: spansOnWall(context, wall) };
 }
 
-/** ADR 0195 decision 6: a column other than the pair's own overlaps the span the selected column leaves on
+/** ADR 0196 decision 6: a column other than the pair's own overlaps the span the selected column leaves on
  *  its wall or the one the partner leaves on its own. No column is exempt. */
 function overlapsAThirdColumn(
   selectedWall: readonly ColumnSpan[],

@@ -1,4 +1,4 @@
-// What a move toward a corner should answer (ADR 0195 decisions 1 to 6, 6a and 12, with the rulings of its dated
+// What a move toward a corner should answer (ADR 0196 decisions 1 to 6, 6a and 12, with the rulings of its dated
 // note), worked out from the stored document
 // alone: the placements, the stored empty columns and the room's shape. It imports nothing from the command, from
 // `corner-assembly.ts`, from `corner-of.ts` or from `move-oracle.ts` (the older oracle for the same rules), so a
@@ -134,7 +134,7 @@ export function widthOf(column: OracleColumn): number {
   return column.rightMm - column.leftMm;
 }
 
-/** ADR 0195 decision 4, restated: the corner stands at the lower end of walls B and C, and at the lower or the
+/** ADR 0196 decision 4, restated: the corner stands at the lower end of walls B and C, and at the lower or the
  *  higher end of wall A for the left or the right corner. */
 export function endOfWall(wall: DesignWall, corner: OracleCorner): MoveSide {
   return wall === "A" && corner === "right" ? "higher" : "lower";
@@ -181,7 +181,7 @@ export function columnsOn(
   return [...occupied, ...gaps];
 }
 
-/** A hood measures a column only when it is all the column holds (ADR 0195 decision 5). */
+/** A hood measures a column only when it is all the column holds (ADR 0196 decision 5). */
 function occupiedColumn(
   world: MoveWorld,
   key: string,

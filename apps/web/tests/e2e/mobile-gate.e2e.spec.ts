@@ -50,6 +50,7 @@ import {
   type DesignWrites,
   type Locale,
 } from "./support/step-one-by-touch";
+import { openCameraRow } from "./support/camera-row";
 
 type CornerDirection = "left" | "right";
 
@@ -525,6 +526,7 @@ test("straight kitchen by touch, ro: one wall and no corner at 1B, its own 1C co
       });
       const mintedId = idInEditorUrl(page.url());
       await expectEditorOn(page, { locale, designId: mintedId });
+      await openCameraRow(page);
       await expect(
         page
           .getByRole("group", { name: cameraGroupLabel(locale) })

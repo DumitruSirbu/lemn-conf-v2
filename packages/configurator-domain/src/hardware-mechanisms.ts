@@ -20,10 +20,15 @@ import {
   drawerCount,
   frontPopulationQueryFor,
   liftDoorWidthsMm,
+  opensOnALift,
   type DeclaresFronts,
   type FrontPopulationQuery,
 } from "./front-population.js";
-import { isPushToOpen, type PushToOpenQuery } from "./push-to-open.js";
+import {
+  isPushToOpen,
+  type PushToOpenQuery,
+  risesIntoTheTopRow,
+} from "./push-to-open.js";
 import type { DisplayEntry } from "./queries/design-projection.js";
 import type { BodyCatalog } from "./void-engine.js";
 
@@ -138,6 +143,8 @@ function pushToOpenQueryFor(
     recordedHandle: entry.handle,
     kitchenSettings: entry.kitchenSettings,
     canHandle: declared.canHandle === true,
+    opensOnALift: opensOnALift(declared.fronts),
+    risesIntoTheTopRow: risesIntoTheTopRow(entry),
   };
 }
 

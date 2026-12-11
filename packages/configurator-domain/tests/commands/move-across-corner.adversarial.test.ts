@@ -1,4 +1,4 @@
-// A move toward a corner, judged against the column past the corner (ADR 0195 decisions 1 to 6 and 12). Every
+// A move toward a corner, judged against the column past the corner (ADR 0196 decisions 1 to 6 and 12). Every
 // verdict is checked two ways: against a literal the witness names, and against `corner-jump-oracle.ts`, which
 // reads the stored document and never the command's helpers, so neither side of a comparison supplies the other.
 //
@@ -645,7 +645,7 @@ describe("a third column across either span", () => {
     expectRefusedWith(world, result, { code: "MOVE_COLUMNS_NOT_ALIGNED" });
   });
 
-  // Backlog 4, a 600 selection: the tie between the 800 base and the 400 uppers goes to the widest (ADR 0195 ruling 3),
+  // Backlog 4, a 600 selection: the tie between the 800 base and the 400 uppers goes to the widest (ADR 0196 ruling 3),
   // so the partner is the 800 base and the width is asked first. Fails if: the partner is the narrower upper, or the
   // alignment is asked before the width.
   it("reads the width sentence of {600, 800} for a 600 selection, not the alignment", () => {
@@ -934,7 +934,7 @@ describe("a column standing over the corner leg never jumps", () => {
     expectClearPair(result);
   });
 
-  // The generated room's own column beside a gap that only touches it (ADR 0195 AC-J1's witness), unchanged by the
+  // The generated room's own column beside a gap that only touches it (ADR 0196 AC-J1's witness), unchanged by the
   // alignment rule above: it is judged on its partner. Fails if: touching counts as overlapping.
   it.each([
     { id: "n9", towards: "higher", widthMm: 426, partnerWidthMm: 600 },
@@ -955,7 +955,7 @@ describe("a column standing over the corner leg never jumps", () => {
 describe("an equal pair either side of a wall cabinet that stands over a U's right leg", () => {
   const withTheCabinet = equalPairBesideACabinetOverTheRightLeg;
 
-  // Fails if: the ranking stops at the cabinet instead of skipping it (ADR 0195 ruling 5). At 1 mm the leg stands one
+  // Fails if: the ranking stops at the cabinet instead of skipping it (ADR 0196 ruling 5). At 1 mm the leg stands one
   // millimetre past S, so the cabinet is the nearest column and S is not a corner side: it is answered as an ordinary
   // swap, which is never `MOVE_TOWARD_CORNER`. At 0 mm the leg ties with the cabinet and the assembly wins.
   it.each([1, 0])(

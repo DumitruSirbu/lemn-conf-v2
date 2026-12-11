@@ -1,7 +1,7 @@
 // Aggregates <outDir>/<slice>-<depth>.corner.json into the corner census tables (M17 W0, plan §6 item 3 and §11).
 // Usage: node aggregate-corner.mjs <outDir>
 // One column per shape and depth (the U's six slices summed). L-right is checked against L-left, which it must mirror,
-// and is not printed again. The `witness` slice holds the three rooms ADR 0195 names and the catalogue's reach.
+// and is not printed again. The `witness` slice holds the three rooms ADR 0196 names and the catalogue's reach.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv } from "node:process";
@@ -231,7 +231,7 @@ function byTotal(rowKeys, tallies) {
 }
 
 /**
- * ADR 0195 d3's falsifier: an unrecorded separation of 200 mm or more beside a corner.
+ * ADR 0196 d3's falsifier: an unrecorded separation of 200 mm or more beside a corner.
  * @param {string[]} columns
  * @param {Tally[]} tallies
  */
@@ -348,7 +348,7 @@ function roomOf(group, where, approval, mm) {
 
 function printReach() {
   console.log(
-    "\n## reach: the frame's far face from its wall, mm (plan §6 item 4, ADR 0195 d9)",
+    "\n## reach: the frame's far face from its wall, mm (plan §6 item 4, ADR 0196 d9)",
   );
   for (const depth of ["600", "700"]) {
     const rows = groups.get(`witness @${depth}`)?.catalogueReach ?? [];
@@ -424,7 +424,7 @@ function printExamples(columns) {
 }
 
 function printWitnesses() {
-  console.log("\n## Witness rooms (ADR 0195 AC-J1)");
+  console.log("\n## Witness rooms (ADR 0196 AC-J1)");
   for (const depth of ["600", "700"]) {
     for (const detail of groups.get(`witness @${depth}`)?.details ?? [])
       console.log(`@${depth} ${JSON.stringify(detail)}`);
