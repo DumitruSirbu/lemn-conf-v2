@@ -86,6 +86,13 @@ Facts it rests on [src]:
 6. **Owner:** how many recipients per design; whether N can decline; what the consumer sees after withdrawing.
 7. Billing of lead fees and featured placement happens outside a merchant of record (Polar and Paddle prohibit
    marketplaces) [doc: 02 §0].
+8. **Owner, added 2026-12-11 by the coordinator:** is the estimate shown **before** the send (in the "who can build
+   this?" list, as the draft mockups `design/mockups/platform/Builders.dc.html` and `SendLead.dc.html` show) or only
+   **after** it? Decisions 1–5 cover after: the only cross-organization read happens inside the send. Before-send
+   pricing means an organization-1 request reads every listed organization's published book and availability, so
+   decision 1's "one named operation" becomes two (a read-only *estimate for directory* and the send), each
+   needing the same no-`BYPASSRLS` scoping, and open item 3 (scraping a book) becomes acute. The owner's words
+   ("send ... and automatically ... he will see the approximate price", 2026-12-11) read as after.
 
 ## Consequences
 

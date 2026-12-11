@@ -13,6 +13,6 @@ undecided brand/domain (roadmap OD-4); bracketed prices and credit costs are the
 | `OrgBilling.dc.html` | P3 | O4 plan tiers, trial and what happens when it lapses |
 | `Credits.dc.html` | P4 | C1 credit balance, free daily kitchen, what credits buy, packs |
 | `Render.dc.html` | P6 | C2 choose views and lighting, cost, render queue and gallery |
-| `Builders.dc.html` | P5 | C3 "Who can build this?": manufacturers by area, per-manufacturer estimate, unpriced items, sponsored label |
+| `Builders.dc.html` | P5 | C3 "Who can build this?": manufacturers by area, per-manufacturer estimate, unpriced items, sponsored label. **Shows the estimate before sending; ADR 0198 Open 8 asks whether it should** |
 | `SendLead.dc.html` | P5 | C4 send sheet: what the manufacturer receives, verified phone, per-recipient consent (ADR 0198) |
 | `Landing.dc.html` | P7 | W1 marketing page, 1280 wide, with slots for the demo video and GIFs |
