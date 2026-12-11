@@ -1,18 +1,20 @@
 # M11 — Owner feedback of 2026-11-07: account header, share sheet, card thumbnails, contact prefill, staff 3D view
 
+Dated status, 2026-12-11: shipped to main (PR #17); archived. The status line below is historical.
+
 Status: **In progress** (2026-11-13). W0 (`dfc9db48`) and W1a+W1b (`05d1dc74`) are committed; the security read of ADRs 0179–0181 is done and its changes are folded in (§10), so W2–W4 may be dispatched. Current state: `docs/STATUS.md`.
 W1's criteria were written against `12266a02`; the planner saw uncommitted W1 edits and `qa-w1-*` test files in the
 working tree but did not read or run them, so W1's QA judges that work against the criteria below, not the reverse.
 Branch: `fix/owner-feedback-2026-11-07`, cut from `main` at `12266a02` (M10 merged and archived).
-Source of the work: [`docs/archive/OWNER_FEEDBACK-2026-11-07.md`](../archive/OWNER_FEEDBACK-2026-11-07.md), items 1 to 5 and the three *Owner rulings,
+Source of the work: [`docs/archive/OWNER_FEEDBACK-2026-11-07.md`](../../archive/OWNER_FEEDBACK-2026-11-07.md), items 1 to 5 and the three *Owner rulings,
 2026-11-13* sections (first, second and third round).
-Decision records: [ADR 0179](../decisions/0179-a-signed-in-customers-contact-form-is-prefilled-from-the-profile-and-the-stored-request-fills-only-the-profiles-blanks-in-one-statement.md)
-(W2), [ADR 0180](../decisions/0180-staff-open-a-kitchen-in-3d-on-a-staff-only-route-that-mounts-the-share-view-reads-through-its-own-audited-endpoint-and-mints-no-share-link.md)
-(W3), [ADR 0181](../decisions/0181-a-kitchen-card-thumbnail-is-captured-in-the-editor-after-a-save-stored-in-its-own-table-for-the-current-revision-and-served-privately-to-its-owner.md)
+Decision records: [ADR 0179](../../decisions/0179-a-signed-in-customers-contact-form-is-prefilled-from-the-profile-and-the-stored-request-fills-only-the-profiles-blanks-in-one-statement.md)
+(W2), [ADR 0180](../../decisions/0180-staff-open-a-kitchen-in-3d-on-a-staff-only-route-that-mounts-the-share-view-reads-through-its-own-audited-endpoint-and-mints-no-share-link.md)
+(W3), [ADR 0181](../../decisions/0181-a-kitchen-card-thumbnail-is-captured-in-the-editor-after-a-save-stored-in-its-own-table-for-the-current-revision-and-served-privately-to-its-owner.md)
 (W4). All three are **Accepted** (2026-11-13), after the owner's three rounds of rulings and the security read; the
 security read's required changes are folded into each ADR and into W2 to W4 below (*Security read and third-round
 rulings, 2026-11-13*, §10).
-Design brief (W5): [`docs/design/claude-design-brief-staff-cabinet-list.md`](../design/claude-design-brief-staff-cabinet-list.md).
+Design brief (W5): [`docs/design/claude-design-brief-staff-cabinet-list.md`](../../design/claude-design-brief-staff-cabinet-list.md).
 
 **Evidence tiers used here.** **[owner, relayed]**: a ruling selected by the owner through AskUserQuestion and relayed by
 the coordinator; an option the owner picked, not a verbatim quotation. **[doc]**: a quotation from a repository
@@ -682,7 +684,7 @@ screenshots and the W4b-8 recording.
 ### W5 — the staff cabinet list: Claude Design round trip (item 5.2)
 
 The prompt is written in this planning step:
-[`docs/design/claude-design-brief-staff-cabinet-list.md`](../design/claude-design-brief-staff-cabinet-list.md). W5 is
+[`docs/design/claude-design-brief-staff-cabinet-list.md`](../../design/claude-design-brief-staff-cabinet-list.md). W5 is
 the owner pasting it into Claude Design with the listed attachments, then copying the export into
 `docs/design/mockups/` (sha256 recorded, as the Lot 3 copy was). **No code.** Implementation gets its own plan once
 the export exists. Tier: none (documentation; the owner reviews the brief).

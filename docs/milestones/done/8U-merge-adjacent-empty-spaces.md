@@ -1,9 +1,11 @@
 # Wave 8U — Adjacent empty spaces merge anywhere in a run
 
+Dated status, 2026-12-11: shipped to main (merged with the M8 mail and empty-space work, PR #12); archived. S5 was never built: it is backlog 255.
+
 > **STATUS, 2026-10-17 (scribe): S0, S1, S2, S3, S3b, S4 and S4b BUILT; QA rounds A and B and the review fix pass
 > landed; documentation closed. S5 is NOT built (behaviour-free; backlog 255). M8 is not done.** Owner answers
 > [relayed]: Q-8U-1 = (b), Q-8U-2 = (a), **Q-8U-3 = (a), ruled but not built** (§6.3; backlog 246). The ADR draft (§9)
-> is [ADR 0166](../decisions/0166-adjacent-empty-spaces-merge-whatever-their-total-and-800-mm-caps-the-cabinet-not-the-space.md),
+> is [ADR 0166](../../decisions/0166-adjacent-empty-spaces-merge-whatever-their-total-and-800-mm-caps-the-cabinet-not-the-space.md),
 > **Accepted**. Commits and the code-comment pointer table: *Close note, 2026-10-17* at the end of this file. The
 > revision banners below are history.
 

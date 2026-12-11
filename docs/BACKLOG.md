@@ -363,6 +363,15 @@ status corrections, in one of these two files:
 | 330 | A store-level `pickCount`, so the sheet hook need not infer a pick from the design reference | open.md — recorded 2026-12-05 (M15 W5 review); optional |
 | 331 | An unseeded translations property test (`qa-m14-c1-admission-and-merge`) fails intermittently in full runs, with two recorded seeds | open.md — recorded 2026-12-05 (M15); not triaged |
 | 332 | `room-card.desktop` measures the canvas before it is laid out (bottom inset -650 against 24, 1 in 5) | open.md — recorded 2026-12-07 (M16 full e2e); test fidelity |
+| 333 | M8 owner-side items and wave 8T carried from the archived M8 plan | open.md — recorded 2026-12-11 (documentation cleanup) |
+| 334 | M8C and M8D owner obligations carried from the archived plans | open.md — recorded 2026-12-11 (documentation cleanup) |
+| 335 | M8B accounts: unbuilt follow-ups (GDPR and retention, login back-off, `@lemnaria.md` mail, e-mail change gate) and owner items | open.md — recorded 2026-12-11 (documentation cleanup) |
+| 336 | M13 (staff presets) residuals: the `app_designs` privilege test not run | open.md — recorded 2026-12-11 (carried from the archived plan) |
+| 337 | M14 (translations) owed items: restore drill, 1440x900 visual pass, F3, large components; one unmerged commit on `claude/m14-translations` | open.md — recorded 2026-12-11 (carried from the archived plan) |
+| 338 | M15 §14 items 4 and 6 still with the owner at the last record | open.md — recorded 2026-12-11 (carried from the archived plan) |
+| 339 | M16 §12 item 8: stored preset rows get no rewrite by default | open.md — recorded 2026-12-11 (carried from the archived plan) |
+| 340 | ADR number 0195 used twice: main's open-fronts record and the unmerged M17 branch's | open.md — recorded 2026-12-11; owner: whoever merges M17 |
+| 341 | Three docs-only commits on `feat/login-register` (a Lot 3 staff test audit) are not on main | open.md — recorded 2026-12-11 |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

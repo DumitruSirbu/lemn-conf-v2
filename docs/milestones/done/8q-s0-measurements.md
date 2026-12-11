@@ -1,5 +1,7 @@
 # Wave 8Q, slice S0 — measurements (2026-10-13)
 
+Dated status, 2026-12-11: measurement record for an M8 wave that shipped to main (PRs #11 to #13); archived.
+
 Measurement only, at `9f26a58e`, branch `m8-review-contact-success`. **No repository source was changed and none is left
 changed**: the one temporary edit (the mode constant in `apps/web/src/lib/security-headers.ts`, `"report-only"` to `"enforce"`)
 was made for M2 (second run), M4, M5, M6 (second run), M7, M8, M9 and M10, and restored from a scratchpad copy:

@@ -14,7 +14,7 @@ suite imports — in `packages/three-adapter/reference/`. Nothing in the codebas
 | `SPEC.md` | The original supplier spec, kept for provenance. Where the two disagree, `DEVELOPMENT-SPEC.md` wins. |
 | `mockups/Lemnaria Configurator Desktop.dc.html` | Desktop screen mockups. Milestones cite frames as `D2A`, `D2D`, `D2E`. Since 2026-10-18 it opens with a *Presete v2* section that imports `Presete.dc.html` (desktop frames) and says it replaces D1D/D1E below it. |
 | `mockups/Lemnaria Configurator Mobil.dc.html` | Mobile screen mockups. Frames cited as `2A`, `2D`, `2E`, `3A`, `4A`, `5A`. Since 2026-10-18 it opens with a *Presete v2* section that imports `Presete.dc.html` (mobile frames) and says it replaces 1D/1E below it. |
-| `mockups/Presete.dc.html` | The preset screens, v2 (owner's export, 2026-10-18; brief: `claude-design-brief-preset-screens.md`). Frames 1D, 1E (revised), 1G, 1H, 3S, 3T and their desktop twins (`D1D` … `D3T`), each state and the Russian variants beside the default. Opened alone it shows both surfaces with a header; the two files above import it with `surface="mobile"` / `surface="desktop"`. Cite a frame by chip and element id, e.g. `Presete.dc.html#1g-single` (chip *1G · d*). Planned against in `docs/milestones/M8D-preset-screens-to-mockup.md`. |
+| `mockups/Presete.dc.html` | The preset screens, v2 (owner's export, 2026-10-18; brief: `claude-design-brief-preset-screens.md`). Frames 1D, 1E (revised), 1G, 1H, 3S, 3T and their desktop twins (`D1D` … `D3T`), each state and the Russian variants beside the default. Opened alone it shows both surfaces with a header; the two files above import it with `surface="mobile"` / `surface="desktop"`. Cite a frame by chip and element id, e.g. `Presete.dc.html#1g-single` (chip *1G · d*). Planned against in `docs/milestones/done/M8D-preset-screens-to-mockup.md`. |
 | `mockups/support.js` | The `.dc.html` runtime (generated, *do not edit*). Every `.dc.html` file here loads it; without it a frame is an unrendered template. |
 | `mockups/shots/presets/01-p.png` … `04-p.png` | The four placeholder kitchen pictures the preset frames draw (old 1E, the v2 cards, slides and editor backdrop). They are not 4:3 (924 × 540) and are not product thumbnails. |
 | `mockups/Alegere corp - layouturi.dc.html` | Cabinet-selection and layout mockups. |
@@ -77,14 +77,14 @@ figure already read `60.000`, and the application's grouping is not decided by t
 - `Lemnaria Cont Lot 2.dc.html` and `ContBlocks2.dc.html` (client dashboard, frames `A9`-`A20` and `DA…`) are also in
   `docs/design/mockups/` (**source-verified 2026-10-19 by a file listing; the commit is named `docs(m8b): Lot 2 account
   screens (A9-A20) mockups and port plan` in the branch reflog**). They belong to M8B, and the plan that reads them is
-  [`M8B-account-screens-lot2-plan.md`](../milestones/M8B-account-screens-lot2-plan.md). Not rendered by the scribe, and not
+  [`M8B-account-screens-lot2-plan.md`](../milestones/done/M8B-account-screens-lot2-plan.md). Not rendered by the scribe, and not
   yet in the file table above. **Dated note 2026-10-20 [owner ruling O1, relayed]:** the frames A15A-A15D, A16A and their
   desktop twins are **dropped** (autosave only, no Save / Discard), and "Modificările vor fi pierdute" in the back-guard
   frames is untrue. A16B and DA16B survive, re-triggered as a Step-1 card (plan §14.2). Do not build the dropped frames.
 - `Lemnaria Cont Lot 3.dc.html` (staff area, screens S1-S8, 68 frames) and the **extended** `ContBlocks2.dc.html`
   (replaces the Lot 2 copy; a superset of it per the plan) are in `docs/design/mockups/` (copied 2026-10-20; sha256 checked against the plan:
   `637e7aec…39b182` for Lot 3, `8be0fd0b…7623ea` for `ContBlocks2`, both matching). The Lot 2 page renders identically with the old and the
-  new `ContBlocks2` (DOM and PNG hashes equal at 1440x900 and 390x844; run 2026-10-20; the 60 added lines add `is_tb`/`is_tbl` blocks Lot 2 does not use). The plan that reads them is [`M8B-account-screens-lot3-plan.md`](../milestones/M8B-account-screens-lot3-plan.md).
+  new `ContBlocks2` (DOM and PNG hashes equal at 1440x900 and 390x844; run 2026-10-20; the 60 added lines add `is_tb`/`is_tbl` blocks Lot 2 does not use). The plan that reads them is [`M8B-account-screens-lot3-plan.md`](../milestones/done/M8B-account-screens-lot3-plan.md).
   S6 (Prețuri) and S7 (Traduceri) are **deferred by the owner**; do not build them (ADR 0174).
 - **Dated note 2026-10-21, frame `A19A` (`Lemnaria Cont Lot 2.dc.html`, "Deconectat", note *„Intră în cont”, 44 px.*)
   [owner ruling of 2026-10-20 given directly, relayed by the coordinator; the scribe read no source].** `A19A` shows the
@@ -97,7 +97,7 @@ figure already read `60.000`, and the application's grouping is not decided by t
   (`:307`), which draws the back mark, the wordmark and the language chip (`:48`, `:52`); the "Contul meu" icon is drawn
   only for `hdr==='ed-in'`, the editor's header (`:51`, `:313`). The owner ruled that the kitchens page shows the same
   account control as the configurator's header anyway (owner feedback item 1, `docs/archive/OWNER_FEEDBACK-2026-11-07.md`), so the A9
-  frames are **departed from on that point** and nothing else. Plan: [`M11-owner-feedback-2026-11-07.md`](../milestones/M11-owner-feedback-2026-11-07.md),
+  frames are **departed from on that point** and nothing else. Plan: [`M11-owner-feedback-2026-11-07.md`](../milestones/done/M11-owner-feedback-2026-11-07.md),
   wave W1a. An ADR 0104 amendment recording the departure is owed (the plan's §9). The mockup file is not edited.
 - **Dated note 2026-11-15 (M12; relayed by the coordinator and the M12 plan; the scribe rendered nothing and ran no checksum).**
   The v3 mockups (`Bucatarii clienti.dc.html`, new; also the toolbar for item 6) were copied into `docs/design/mockups/`
@@ -124,7 +124,7 @@ figure already read `60.000`, and the application's grouping is not decided by t
   `support.js` and
   `ContBlocks.dc.html` in v4 are byte-identical to the copies here; v4's `Lemnaria Dashboard v2.dc.html` is this folder's
   `Lemnaria Dashboard.dc.html`. Frames S5H–S5K are drawn on desktop only (line 325). **Departure, owner rulings of 2026-11-15 [relayed]:** on a phone the preset is edited in the standard mobile editor, where "Salvează ca preset" becomes "Actualizează presetul". **Owner ruling O-9 (a), 2026-11-15:** the same on desktop, and while it updates a preset the editor hides the price bar and "Cere oferta". S5H's staff-frame editor and S5J's return to the grid are not built, and S5I, S5I2 and S5K's texts move into the editor's preset dialog (M13 P-13; ADR 0186 decision 9). **Undrawn addition, owner ruling T-3 of 2026-11-15:** a "Șterge" control on the preset card and its confirm dialog (focus on "Anulează", naming `#n`, the name and the thumbnail), built on the S3E / S5I dialog pattern (ADR 0186 decision 11). Plan:
-  [`M13-staff-presets-screen.md`](../milestones/M13-staff-presets-screen.md). v4's `Personal.dc.html` (S4) and
+  [`M13-staff-presets-screen.md`](../milestones/done/M13-staff-presets-screen.md). v4's `Personal.dc.html` (S4) and
   `Traduceri.dc.html` (S7) are not copied by this plan.
 
 `support.js` was in this list until 2026-10-18. The screen files already loaded it, so before that
@@ -145,4 +145,4 @@ only alongside a matching, documented change to the port.
 
 ## Traduceri, revision 3 (2026-11-30)
 
-`mockups/Traduceri.dc.html` is the **lean revision 3** the owner approved: one list page (Texte) with both languages editable, a side panel for plural and e-mail texts, a publish dialog, a versions dialog and a 403 page. It **replaces** the Lot 3 sketch (S7A-S7F) and the revision-2 export; `mockups/ContBlocks2.dc.html` was replaced by the project export that carries its new blocks. Prompt: `claude-design-prompt-translations-v3-lean.md`. Plan: `docs/milestones/M14-translations-management.md`.
+`mockups/Traduceri.dc.html` is the **lean revision 3** the owner approved: one list page (Texte) with both languages editable, a side panel for plural and e-mail texts, a publish dialog, a versions dialog and a 403 page. It **replaces** the Lot 3 sketch (S7A-S7F) and the revision-2 export; `mockups/ContBlocks2.dc.html` was replaced by the project export that carries its new blocks. Prompt: `claude-design-prompt-translations-v3-lean.md`. Plan: `docs/milestones/done/M14-translations-management.md`.

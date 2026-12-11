@@ -1,5 +1,7 @@
 # M8B — Customer profiles
 
+Dated status, 2026-12-11: superseded by the shipped accounts work (PR #14, 2026-10-25; the customer profile page exists in the web app); archived. The banner below is the original 2026-10-07 plan state and is historical. Unbuilt remainder (GDPR and retention waves) is carried to `docs/backlog/open.md`.
+
 > **STATUS: PLANNED — created 2026-10-07 on the owner's answer to M8 plan question Q1; no branch yet;
 > no wave dispatched.** M8B comes **after M8 and before launch**. Summary: `docs/STATUS.md`.
 >
@@ -10,7 +12,7 @@
 
 > **Dated note, 2026-10-17 (architect).** The login and register part of Fix 3 (`docs/archive/OWNER_FIXES.md`, owner rulings
 > of 2026-10-17) is planned in [`M8B-login-register-plan.md`](M8B-login-register-plan.md), waves L0–L14b, with
-> [ADR 0172](../decisions/0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md)
+> [ADR 0172](../../decisions/0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md)
 > **Proposed**. That plan's §0 maps 8N and 8P1–8P7 onto its waves. 8P8, 8P9 and the modal stay later waves. QP1 and
 > QP2 get proposed defaults there (owner questions Q-L1, Q-L2). QP3 and QP5 belong to the later GDPR and backup waves.
 > QP4 belongs to the dashboard. Nothing below is changed.
@@ -22,7 +24,7 @@ their own milestone?* The owner replied *"Moldova only for now, rest as recommen
 that question. The plan's reasoning, quoted: *"Nothing ships before every milestone is done, so the
 split costs no release, and a pull request of twenty-seven waves is not a reviewable unit. It changes
 ADR 0115's wording, so it is the owner's."* The decision record is
-[ADR 0115](../decisions/0115-customer-profiles-replace-the-pin-and-arrive-in-m8-and-m7-ships-the-browser-cookie-and-share-links.md),
+[ADR 0115](../../decisions/0115-customer-profiles-replace-the-pin-and-arrive-in-m8-and-m7-ships-the-browser-cookie-and-share-links.md),
 **Amendment A**.
 
 The text below was carried across from Part P, which the architect left in the M8 plan marked as
@@ -44,7 +46,7 @@ report (another agent's read; not re-read by the architect, who read only Next's
   becomes.
 
 > **Dated note, 2026-10-07, later.** The owner moved hosting and the mail provider into a separate
-> delivery-preparation milestone ([M9](M9-delivery-preparation.md), proposed, a stub). M8 builds the mail
+> delivery-preparation milestone ([M9](../M9-delivery-preparation.md), proposed, a stub). M8 builds the mail
 > port, the message and a recording fake, and no provider adapter, so **until M9 wires a provider, M8B builds
 > on that port and fake** (M8 plan, *M8 restated*, wave 8J). M8B's place relative to M9 is not ruled; the
 > architect recommends M8B first and M9 last, which is not an owner ruling.
@@ -88,7 +90,7 @@ never shown again after creation (ADR 0114 B2).
 will be able to store all its configurations there and will get access to a small dashboard to manage
 the configurations. After he plays with intitial configuration we can show a modal to propose to
 create profile. email plus password"* — then, through structured prompts, **"Profile replaces PIN"**
-and **"In M8, with e-mail"**. The durable record is [ADR 0115](../decisions/0115-customer-profiles-replace-the-pin-and-arrive-in-m8-and-m7-ships-the-browser-cookie-and-share-links.md).
+and **"In M8, with e-mail"**. The durable record is [ADR 0115](../../decisions/0115-customer-profiles-replace-the-pin-and-arrive-in-m8-and-m7-ships-the-browser-cookie-and-share-links.md).
 **The second prompt's *"In M8"* is amended by ADR 0115 Amendment A: M8B.**
 
 **What it is:** a customer account — e-mail and password — holding every configuration the customer

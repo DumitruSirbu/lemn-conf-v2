@@ -80,7 +80,7 @@ fixed later, in a wave that follows `docs/WORKFLOW.md`. Evidence tier of every e
 
 ## Owner rulings, 2026-11-13, second round [owner, answered through AskUserQuestion]
 
-These answer the M11 plan's questions Q1 to Q3 (`docs/milestones/M11-owner-feedback-2026-11-07.md`), plus one W1 residual.
+These answer the M11 plan's questions Q1 to Q3 (`docs/milestones/done/M11-owner-feedback-2026-11-07.md`), plus one W1 residual.
 
 - **Q1, consent (item 4):** yes. A signed-in customer's contact form says, in one line, that any missing details
   are saved to their profile.

@@ -1,5 +1,7 @@
 # M16: a calmer selection highlight (corner marks), and a top cabinet over every tall column
 
+Dated status, 2026-12-11: shipped to main (PR #24, 2026-12-08); archived. The status line below is historical.
+
 Status: **Planned, 2026-12-06 (architect). The owner answered §12 the same day** [owner, in chat, relayed by the
 coordinator]:
 
@@ -8,7 +10,7 @@ coordinator]:
 - Q3 first chose option B. **A later owner ruling the same day replaced it, and withdrew question 7:** the selected
   body is shown by **corner marks only** (`#d97706`, 3 px), with no outline and no tint, plus the width label (§1).
 
-[ADR 0193](../decisions/0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md)
+[ADR 0193](../../decisions/0193-generation-hangs-a-top-cabinet-over-every-tall-column-up-to-the-2600-line-and-the-u-back-wall-keeps-its-exception.md)
 is **Accepted**. One question remains open (§12): question 8, which only confirms that nothing is planned.
 
 - Question 7 was withdrawn by the corner-marks ruling.
@@ -862,7 +864,7 @@ L-left's mirror), at depth 600:
 
 13. **A pill the room card (or the phone's sheet) would cover: hide it, or move it up?** As built, the width label is
     **hidden whole** wherever the pill or its drawn line meets chrome marked `data-over-scene`
-    ([ADR 0194](../decisions/0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md)
+    ([ADR 0194](../../decisions/0194-the-selected-cabinet-is-shown-by-four-amber-corner-marks-outside-it-and-its-width-stands-under-it.md)
     decision 4). On the phone the sheet covers base cabinets, so only upper-row labels show and a selected void's never
     does; at the wall presets on desktop some base labels are hidden by the room card. To be asked with a
     picture (`docs/WORKFLOW.md`). **Ruled by the owner 2026-12-07: keep hiding it** (ADR 0194).

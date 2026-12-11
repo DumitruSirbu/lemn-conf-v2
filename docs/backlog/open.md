@@ -26,6 +26,42 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 341. Three docs-only commits on `feat/login-register` are not on main (a Lot 3 staff test audit) — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** `git log` on `refs/remotes/origin/main` shows PR #14 (`feat/login-register`, M8B accounts) merged 2026-10-25, but the branch has 3 commits that are not on main, all docs-only: a Lot 3 staff test audit. **Source:** coordinator, `rtk proxy git log`, 2026-12-11 [relayed]; the commits were not read. **Wanted.** Cherry-pick or merge the audit into a docs PR, or decide it is dropped. **Owner:** coordinator.
+
+## 340. ADR number 0195 is used twice: main's open-fronts record and the unmerged M17 branch's record — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** Main holds [ADR 0195](../decisions/0195-the-open-fronts-view-opens-cabinets-by-their-own-mechanism-and-never-touches-the-design.md) (open-fronts view, PR #25). The branch `m17-move-over-the-corner` (12 commits ahead of main; "built, audited and gated on the branch; the close waits on push and merge", coordinator, relayed) carries its own ADR numbered 0195. **Wanted.** Whoever merges M17 renumbers its ADR (next free number is 0196 at this date), repoints every citation in that branch's code comments, tests and plan, and adds its row to `decisions/README.md`. Main's 0195 keeps its number: it is already merged. M17's plan is not on this branch and was not read. **Owner:** the person who merges M17.
+
+## 339. M16 §12 item 8: stored preset rows get no rewrite by default — RECORDED 2026-12-11 (carried from the archived M16 plan)
+
+**What.** The M16 plan ([`done/M16-selection-restyle-and-tops-over-tall-columns.md`](../milestones/done/M16-selection-restyle-and-tops-over-tall-columns.md), §12 item 8, shipped as PR #24) leaves stored preset rows untouched: only presets applied after the change get the tops. Whether to rewrite the stored rows was an owner question with the default "no rewrite"; the old STATUS listed it as owner-owed and records no answer. **Owner:** the owner; default stands until answered.
+
+## 338. M15 §14 items 4 and 6 were still with the owner when M15 merged — RECORDED 2026-12-11 (carried from the archived M15 plan)
+
+**What.** [`done/M15-cabinet-move-and-extend.md`](../milestones/done/M15-cabinet-move-and-extend.md) §14 items 4 and 6 (owner sign-off on copy and rulings; shipped as PR #23) were listed as unanswered in the last STATUS that mentioned them (2026-12-07). No record read states an answer. The phone-sheet follow-ups are already entries 325 to 327. **Owner:** the owner.
+
+## 337. M14 (translations) owed items: restore drill, 1440x900 visual pass, F3, large components, e-mail preview — RECORDED 2026-12-11 (carried from the archived M14 plan)
+
+**What.** At the last STATUS record (2026-11-30, relayed) these were **not done**: the **A2-7 restore drill**; the **visual pass at 1440x900**; the e-mail preview as a sandboxed `iframe` (it is React text); splitting the large React components (no owner or wave). Residual F3 (the audit cross-check can be forged by a holder of the leaked application credential; remedy a `SECURITY DEFINER` publish path or a separate role), nit 4 and the `price-stores.ts` `globalThis` hazard are in ADR 0188, *Final state*. M14 merged as PR #19 (2026-12-01); no record read says any of these was done afterwards. Also: branch `claude/m14-translations` has 1 commit not on main (a dependency pin; source: coordinator, relayed, not read). Plan: [`done/M14-translations-management.md`](../milestones/done/M14-translations-management.md). **Owner:** the owner (drill, visual pass); unassigned (the rest).
+
+## 336. M13 (staff presets) residuals — RECORDED 2026-12-11 (carried from the archived M13 plan)
+
+**What.** The last STATUS record (M13 entry) says the `app_designs` privilege test was **not run** after migrations `0031`-`0033` and the `DELETE` grant were applied on preview and production on 2026-11-28 (grants verified by `has_*_privilege`). The consent residual (T-5) is an accepted risk by owner ruling; the unaudited M11/M12 range `d3cb086b..c48992e8` is an accepted gap. M13 merged as PR #18 (2026-11-29). Plan: [`done/M13-staff-presets-screen.md`](../milestones/done/M13-staff-presets-screen.md); audit: `test-audits/m13-close-audit.md`. **Wanted.** Run the privilege test as `app_designs` on each environment and quote it, or record that it ran. **Owner:** the owner (credentials).
+
+## 335. M8B accounts: unbuilt follow-ups and owner items carried from the archived plans — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** M8B shipped as PR #14 (2026-10-25). The plans in `milestones/done/` ([login-register](../milestones/done/M8B-login-register-plan.md), [lot1](../milestones/done/M8B-account-screens-lot1-review.md), [lot2](../milestones/done/M8B-account-screens-lot2-plan.md), [lot3](../milestones/done/M8B-account-screens-lot3-plan.md), [customer profiles](../milestones/done/M8B-customer-profiles.md)) still name items no record shows done: (1) **GDPR, retention and erasure waves** of the customer-profiles plan (erasure must also remove thumbnails, entry 311); (2) the **login back-off** (plan [`M8B-login-backoff-design.md`](../milestones/M8B-login-backoff-design.md), Planned, no code: source-verified by the coordinator) and the **`@lemnaria.md` mail sender** ([`M8B-mail-sender-lemnaria-md.md`](../milestones/M8B-mail-sender-lemnaria-md.md), Planned; the only SMTP sender is Gmail), both still in `milestones/`; (3) the e-mail change is gated by `EMAIL_CHANGE_ENABLED = false` (Lot 2 S13e, enablement, was blocked on grant 4b, a preview SQL check and a visual pass; whether it was enabled is not recorded); (4) owner questions O19 to O27 of Lot 2 and the Lot 3 retention and erasure question for notes, audit rows and invitations. **Wanted.** Confirm each against code and the runbook before treating it as open or closed. **Owner:** the owner and the architect.
+
+## 334. M8C and M8D owner obligations carried from the archived plans — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** [`done/M8C-generation-fill-and-preset-authoring.md`](../milestones/done/M8C-generation-fill-and-preset-authoring.md) listed 12 owner obligations at its 2026-10-18 banner (none recorded as done since): migrations `0009`/`0010`/`0011` and grants on preview and production (later records say production grants for `0023`-`0029` were run; none says `0009`-`0011` were confirmed); the Vercel cron plan limit (approved by the owner 2026-11-11 for the 5 crons); copy approval (ro approved 2026-10-18; Russian leaves an agent draft, ADR 0095 d2); provisional figures (1,200 preset reads an hour, 50 a day); the Back-history question (entry 262); the image CSP and deployment-protection check on the first deploy; hand-check that a preset row stays byte-identical after its copy is edited; the real-phone 1D and evaluation cost; real thumbnails in a browser; before public launch replace the launch gate and the ungated save button with `preset.create`. [`done/M8D-preset-screens-to-mockup.md`](../milestones/done/M8D-preset-screens-to-mockup.md): Russian preset copy unapproved; whether `presetChooser.selectFailed` is in the copy lock was not checked. **Wanted.** Verify each against the environments and the records before the launch review. **Owner:** the owner.
+
+## 333. M8 owner-side items and wave 8T carried from the archived M8 plan — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** [`done/M8-review-contact-success.md`](../milestones/done/M8-review-contact-success.md) shipped (PRs #11 to #13, 2026-10-15 to 2026-10-19) but its header and the last STATUS section 3 name open items with no later closing record: (1) **wave 8T**, which needs the owner and a real phone on a TLS host; (2) the owed live persistence run of `findSentReference`, alone (ADR 0155); (3) `pnpm gate:launch-placeholders` red by design until the shop's real number (Q3); (4) dated notes owed from 8M2's close on ADRs 0159, 0114 G, 0148, 0156, 0095; (5) owner-side steps: `LEMNARIA_PUBLIC_ORIGIN` and the three mail variables on Vercel Preview and Production, one real send from Preview opened in Gmail web, Gmail Android and iOS Mail, copy approvals, Q61 to Q63; (6) the M8 test audit (`test-audits/2026-10-13-m8-review-contact-success.md` exists; whether backlog 249 was retitled is not recorded here); (7) 8U S5 is entry 255. **Wanted.** Re-check each against code and the environments; do not trust this list as current. **Owner:** the owner (1, 5); the coordinator (2, 4, 6).
+
 ## 332. `room-card.desktop` "the room card stands bottom-left over the scene" measures the canvas before it is laid out — RECORDED 2026-12-07 (M16 full e2e)
 
 **What.** `apps/web/tests/e2e/room-card.desktop.e2e.spec.ts:34` reads the canvas box right after the card is visible and
@@ -1293,9 +1329,9 @@ p13/hood      band=wall  w=600  h=700  seat=900        frame.d=900  fixedWidth=f
 ```
 
 **Half of that is correct and must not be "fixed".** The seat moving 700 → 900 is right: a front-hung
-500 mm hood at a 700 mm kitchen centres 450 mm from the wall ([ADR 0039](../decisions/0039-the-hood-is-front-hung-and-standard-depth.md)
+500 mm hood at a 700 mm kitchen centres 450 mm from the wall ([ADR 0039](../decisions/0039-the-hood-is-a-standard-depth-hung-at-the-front.md)
 decision 2), and `2 × 450 = 900`. The height is unchanged at 700, which is
-[ADR 0039](../decisions/0039-the-hood-is-front-hung-and-standard-depth.md) decision 5 holding since
+[ADR 0039](../decisions/0039-the-hood-is-a-standard-depth-hung-at-the-front.md) decision 5 holding since
 wave 5F. **The `fixedWidth` flip is the defect**, and it is the one half nothing checks.
 
 **What is actually true in the code.** `rebuildEveryBodyAt`
@@ -2047,7 +2083,7 @@ covered only by the component-level DOM test that asserts the gate directly. No 
 ## 88. SEC-7E3b.1 — an attacker's rows planted under a fixated value move into the victim's identity on rotation, and can surface as the victim's newest design — FOUND 2026-09-23, OWNER TO DECIDE
 
 **Found by M7 wave 7E3b's security review** (R4 in the plan; SEC-7E3b.1 at the
-[7E3b close-out](../milestones/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Rotation (ADR 0114
+[7E3b close-out](../milestones/done/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Rotation (ADR 0114
 H1/H6) moves **every** row under a carried value `P` into the mint's new identity, including rows an
 attacker created while `P` was planted in the victim's browser. Resume lands on the most recently
 updated design, so the attacker's planted design can surface ahead of the victim's own on the next
@@ -2094,7 +2130,7 @@ cannot be ticked unless the owner accepts the residual. [ADR 0155](../decisions/
 ## 90. SEC-7E3b.3 — the rotation `UPDATE` has no rate limit — FOUND 2026-09-23, DEFERRED TO M8
 
 **Found by M7 wave 7E3b's security review** (SEC-7E3b.3 at the
-[7E3b close-out](../milestones/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Every mint issues
+[7E3b close-out](../milestones/done/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Every mint issues
 one `UPDATE designs SET visitor_hash = …` unconditionally; nothing bounds how often one caller can
 trigger it. ADR 0114 decision 7 already names M8's limiter and WAF scope as the control for mint
 abuse generally; this is that same gap, named for the rotation write specifically rather than built

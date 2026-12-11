@@ -1,8 +1,10 @@
 # M8D — The preset screens to the owner's v2 mockup (list, wait, preview pop-up, Save as preset)
 
+Dated status, 2026-12-11: merged to main (PR number not verified); archived. The banner below is historical.
+
 > **STATUS update, 2026-10-18 [relayed by the coordinator; the scribe ran nothing]: owner answers O-1 to O-6 recorded
 > ("accept proposal": every recommendation taken); W0 (docs) done; W1 in progress; W2 and W3 not started.** The answers
-> are in [ADR 0104 Amendment G](../decisions/0104-the-mockups-are-the-chrome-specification-and-the-strips-own-row-is-withdrawn.md):
+> are in [ADR 0104 Amendment G](../../decisions/0104-the-mockups-are-the-chrome-specification-and-the-strips-own-row-is-withdrawn.md):
 > O-1 `selectFailed` approved as drafted and `selectLimitReached` changed to v2's *"… Încearcă mâine."* (code in W2);
 > O-2 focus order × → Anterior → Următorul → Alege on both screens; O-3 save-dialog initial focus in the field only when
 > a mouse or keyboard is the main input; O-4 the app's focus ring kept; O-5 M8D runs on `fix/empty-space-fill-and-preset-save`

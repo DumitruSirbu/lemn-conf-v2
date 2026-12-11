@@ -1,14 +1,16 @@
 # M14 — Translations management: edit both languages in the panel, live on „Publică"
 
+Dated status, 2026-12-11: shipped to main (PR #19, 2026-12-01); archived. The status line below is historical. Open items carried to `docs/backlog/open.md`.
+
 Status: **Built and gated; in review, pending merge to main** (2026-11-30; tip `d5030531`; what ran and what did not:
-[`../STATUS.md`](../STATUS.md), M14 entry; what shipped and the deviations: ADR 0188, *Final state*). **Not archived:
+[`../STATUS.md`](../../STATUS.md), M14 entry; what shipped and the deviations: ADR 0188, *Final state*). **Not archived:
 it moves to `done/` only once merged.** The next line is the plan's earlier state, kept as history. Status then:
 **Planned**, revision 2 (2026-11-30, architect). Revision 1 (2026-11-29, commit `d10af67b`) is superseded
 whole: its approval workflow, its six-screen design (T1–T6) and its paired, per-wave-reviewed schedule are gone. Git
 holds it.
 
 **Nothing is dispatchable until W0 is done:**
-- [ADR 0188](../decisions/0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
+- [ADR 0188](../../decisions/0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
   has had its security read and is accepted;
 - the owner has answered the two questions in §10.2, or let their defaults stand.
 

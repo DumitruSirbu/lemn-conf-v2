@@ -1,5 +1,7 @@
 # M15 — Move a selected cabinet left or right, and extend it into the gap beside it
 
+Dated status, 2026-12-11: shipped to main (PR #23, 2026-12-07); archived. The status line below is historical.
+
 Status: **Planned, 2026-12-04 (architect). Questions answered 2026-12-04** (§12): ADR 0191 is Accepted. The only
 remaining gate before W1 was the W0 census, now recorded in §11, so **W1 can start**. **W0b** (the committed census
 harness, the baseline digest and G-Q5's measurement) must land before W2 and W2b. W2 follows W1.
@@ -8,13 +10,13 @@ fill floor into the neighbouring body (§6, §9 AC-G, ADR 0167 Amendment C). W2b
 by the owner on 2026-12-04** (§12). The corner case is a recorded follow-up. G-Q5 is a measurement, W0b, which comes
 before W2's offer rule (§13). **Added 2026-12-04 (architect, on the coordinator's classification): W1b.** G-Q5 came back
 non-zero: `setWidth` accepts width growths that put one cabinet inside another. This is an implementation defect,
-[ADR 0192](../decisions/0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md),
+[ADR 0192](../../decisions/0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md),
 and W1b repairs it before W2 (§6, §9 *Width growth never collides (W1b)*).
 **Update 2026-12-05:** W1 to W5 are committed and W6's documentation is written (§14). **Not Done, not archived:** the W4 to W5
 test audit is running, and the owner sign-offs in §14 are open.
 Branch: `m15-cabinet-move-and-extend` (the milestone branch; the plan was drafted on
 `claude/plan-321-cabinet-move-extend`, which it moved from on 2026-12-04).
-Backlog: **321**. Decision: [ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)
+Backlog: **321**. Decision: [ADR 0191](../../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)
 (**Accepted**, owner ruling 2026-12-04).
 Design: `docs/design/mockups/Configurare actiuni dulap.dc.html` (Claude Design, *Configurare · acțiuni pe dulap*).
 Frames B2 (desktop) and M3 (phone) were named by the owner. B1, M1, M2 and the C section give the context.
@@ -937,7 +939,7 @@ recorded in ADR 0167 Amendment C.
      - **The witness:** `n1` → 650 on the U 2700 / 1600 / 5700 at depth 600. It is accepted and overlaps the corner
        base `p25` by 50 mm, and its result carries three refusal-severity validator issues. The save route answers 400.
    - **Classified an implementation defect** (coordinator, 2026-12-04; the owner informed). It is recorded in
-     [ADR 0192](../decisions/0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md),
+     [ADR 0192](../../decisions/0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md),
      which reads ADR 0122 decision 2 first and does not overturn it. **The repair is W1b** (§6). The criteria are
      *Width growth never collides (W1b)*, AC-C1 to AC-C9. AC-E1's query-side coverage test is withdrawn in favour of
      the command's guard (ADR 0192 d6).

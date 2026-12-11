@@ -1,5 +1,7 @@
 # M8C — Generation fills every free wall-run end, and the owner can save, list and use presets
 
+Dated status, 2026-12-11: shipped to main (merged to main before the M8B accounts PR #14); archived. The banner and obligations below are historical; the owner obligations it lists are carried to `docs/backlog/open.md`.
+
 > **STATUS: PLANNED, 2026-10-17; revised the same day on the owner's answers (§10, *Answered*). Nothing is built.**
 > This is the plan (`docs/WORKFLOW.md`, step 1) for the two owner fixes in `docs/archive/OWNER_FIXES.md` (Fix 1 and Fix 2).
 > **Fix 3 (accounts, roles, dashboard) is not planned here**; it stays M8B's. Branch:
@@ -305,10 +307,10 @@ it is not silent.
 | ADR 0110 **E6, O10, D-revised 4** | The absorbs, and the free-end resize | **Unchanged; they precede the fill** (D4). O10's move is widened to the end group (D5) |
 | ADR 0110 **E7, O9, O4, N3r 11** | No upper over a column; top only over an upper; large-U wall A base-only | **Unchanged**, per the brief (§2.2, *Readings built*) |
 | ADR 0110 **C / F7**, ADR 0109 **C / D (F7)** | The 100 mm reserve is kept | **Unchanged** (D9) |
-| [ADR 0067](../decisions/0067-leftover-wall-is-the-normal-case-and-the-price-is-a-floor.md) d2 | A remainder is *"the product working"*; no filler rule | **Narrowed for generated kitchens**: a remainder `≥ F` is filled by owner ruling; under `F` it is still normal. Its *"no filler"* holds (Q-F1-1) |
-| [ADR 0117](../decisions/0117-generation-produces-the-cheap-correct-baseline-and-the-owners-taste-enters-through-presets.md) d1, d4; *Consequences* (*"the generator will keep looking plain"*) | Cheap baseline; a taste rule must not enter the generator from a screenshot | **Narrowed by an owner ruling** under d7 (*"The route to change a refusal is an owner ruling"*). Dated note |
+| [ADR 0067](../../decisions/0067-leftover-wall-is-the-normal-case-and-the-price-is-a-floor.md) d2 | A remainder is *"the product working"*; no filler rule | **Narrowed for generated kitchens**: a remainder `≥ F` is filled by owner ruling; under `F` it is still normal. Its *"no filler"* holds (Q-F1-1) |
+| [ADR 0117](../../decisions/0117-generation-produces-the-cheap-correct-baseline-and-the-owners-taste-enters-through-presets.md) d1, d4; *Consequences* (*"the generator will keep looking plain"*) | Cheap baseline; a taste rule must not enter the generator from a screenshot | **Narrowed by an owner ruling** under d7 (*"The route to change a refusal is an owner ruling"*). Dated note |
 | ADR 0120 lines 78, 114, 438; ADR 0130 line 31 | Cite A4's 599 | Dated notes |
-| [ADR 0166](../decisions/0166-adjacent-empty-spaces-merge-whatever-their-total-and-800-mm-caps-the-cabinet-not-the-space.md) d4 | Composition merges at 800, the limit passed as a value | **Amended by M-1** (D6): composition also passes the planned boundaries, and the merge never joins two planned tiles. The editor passes none. Behaviour-free at HEAD, if F1a S0 confirms it |
+| [ADR 0166](../../decisions/0166-adjacent-empty-spaces-merge-whatever-their-total-and-800-mm-caps-the-cabinet-not-the-space.md) d4 | Composition merges at 800, the limit passed as a value | **Amended by M-1** (D6): composition also passes the planned boundaries, and the merge never joins two planned tiles. The editor passes none. Behaviour-free at HEAD, if F1a S0 confirms it |
 | ADR 0035 d2, d8; ADR 0033; RQ26 | Continuous width; door count follows width | **Followed** (D3) |
 
 ### 2.6 ADR 0167 (outline, for the scribe to write in F0 as *Proposed*)
@@ -567,7 +569,7 @@ design and opens it in the 3D editor. There is no *Folosește* on the card; the 
 **This departs from the mockup and from a recorded decision, and both are recorded, not smoothed** [doc]:
 - Frame 1E's note: *"Listă verticală, nu carusel: fiecare preset are propriul buton „Folosește" — nu mai e nevoie de
   un ecran de confirmare."*
-- [ADR 0003](../decisions/0003-design-reference-supersession.md) 4b, *"Preset selection is a list with a per-card CTA,
+- [ADR 0003](../../decisions/0003-design-reference-supersession.md) 4b, *"Preset selection is a list with a per-card CTA,
   not a carousel"*.
 
 The owner's ruling supersedes both for the preset chooser. Three records are owed: a dated **amendment to ADR 0003

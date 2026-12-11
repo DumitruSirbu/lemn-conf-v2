@@ -1,5 +1,7 @@
 # M10 Z1 visual pass report (section 13.3)
 
+Dated status, 2026-12-11: M10 report, shipped to main and archived with M10.
+
 Run 2026-11-11, branch `m10-price-dashboard`, HEAD `d3cb086b`, tree not edited. Verifier: Claude (visual subagent).
 
 ## How it was run (what was executed)

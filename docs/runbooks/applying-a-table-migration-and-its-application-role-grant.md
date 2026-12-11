@@ -299,7 +299,7 @@ set status` is refused" is replaced there. `0011`'s own grant and checks are unc
 The steps above stand; the table is `presets`, the version is **11**. It holds the kitchens the owner saves as presets:
 the room each was saved in, a copy of the design at the schema version it was written in, an optional typed name, one
 image, a status and a time. It holds no design id and nothing personal. The decision and its reasons: [ADR 0112](../decisions/0112-the-preset-library-is-owner-authored-data-behind-a-server-side-gate.md)
-decision 1 and its Amendment A; the plan: `docs/milestones/M8C-generation-fill-and-preset-authoring.md`, section 3.2. The
+decision 1 and its Amendment A; the plan: `docs/milestones/done/M8C-generation-fill-and-preset-authoring.md`, section 3.2. The
 privilege-test arm is one of the four tests the owner's option C keeps ([ADR 0168](../decisions/0168-the-owners-no-new-tests-is-option-c-for-m8c-the-existing-suites-are-updated-and-four-places-keep-a-committed-test.md),
 exception 1). These steps were written by the P1 developer and **have not been executed anywhere** [src: written from the
 migration and the test; nothing was run against a database]. **Order of environments: preview first, then production**,
@@ -512,7 +512,7 @@ server's clock and not the attacker's.
 
 The steps above stand. The tables are `accounts`, `account_sessions` and `account_email_tokens`; `0015` adds the column
 `designs.account_id`. The ledger goes from **11 to 15**. The decision and its reasons: [ADR 0172](../decisions/0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md)
-(**Proposed** at the time of writing) and the plan `docs/milestones/M8B-login-register-plan.md`, §4. **Nothing in this
+(**Proposed** at the time of writing) and the plan `docs/milestones/done/M8B-login-register-plan.md`, §4. **Nothing in this
 section has been executed anywhere** [written in wave L1 by its developer; written, not run]. **Order of environments: preview first, then
 production**, every step on one database before the next.
 
@@ -748,7 +748,7 @@ decision 10). The accounts backup is a later wave.
 The steps above stand. No table is created: `0016` adds four columns to `designs`, `0017` adds two to `accounts`, and
 `0018` adds two to `account_email_tokens`, and `0019` adds one partial index to the same table (the lookup of a reserved
 address, security review finding F3 of wave S13b; **no grant**, an index is not a privilege). The ledger goes from **15 to 19**. The decision and its reasons: ADR 0172
-Amendment F (P6, P8, P12) and the plan `docs/milestones/M8B-account-screens-lot2-plan.md`, section 2.4 step 2.
+Amendment F (P6, P8, P12) and the plan `docs/milestones/done/M8B-account-screens-lot2-plan.md`, section 2.4 step 2.
 **Nothing in this section has been executed anywhere** [written in wave S1 by its developer; the SQL and the grants
 below have not been run against any database, and the privilege test has no arms for them: no tests this round,
 ADR 0172 D12]. **The numbers `0016`–`0019` are provisional** until the M8C merge settles which migration numbers the
@@ -934,7 +934,7 @@ new migration, never by editing a file that has been applied.
 
 The steps above stand. Three tables are created, in this order: `staff_audit_events` (`0020`), `design_notes` (`0021`) and
 `design_request_states` (`0022`). The ledger goes from **19 to 22**. The decision and its reasons: the plan
-`docs/milestones/M8B-account-screens-lot3-plan.md`, section 2.3, and ADR 0173 (**Proposed**, not Accepted) and ADR 0174
+`docs/milestones/done/M8B-account-screens-lot3-plan.md`, section 2.3, and ADR 0173 (**Proposed**, not Accepted) and ADR 0174
 (Accepted, decision 4 for the notes). **Nothing in this section has been executed anywhere** [written in wave L3-S1 by its
 implementer; no SQL and no grant below has been run against any database, and no agent applies a migration or a grant].
 **The numbers `0020`–`0022` are provisional until Lot 3 merges**: they were re-listed on 2026-10-21 [run: `ls
@@ -1428,7 +1428,7 @@ so its passing arm for this table runs only where steps 5 to 7 are run.
 
 The steps above stand; the table is `presets`, the version is **31**. It adds one column, `sort_position`: the place the
 administrator gives a preset, which is the order Step 1 shows presets in. The decision and its reasons: [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
-decisions 1 to 3, and the plan, `docs/milestones/M13-staff-presets-screen.md`, section 3. This section was written by the
+decisions 1 to 3, and the plan, `docs/milestones/done/M13-staff-presets-screen.md`, section 3. This section was written by the
 W1a developer **and has not been executed anywhere** [src: written from the migration and the privilege test; nothing was
 run against a database]. **Order of environments: preview first, then production**, every step on one database before the
 next. Applying it, to any database, is asked of the owner first.
@@ -1596,7 +1596,7 @@ number an update must still hold (it starts at 1 and moves up by one with each c
 silently overwrite each other), and `finish`, the colour the preset's generated name carries (`jsonb`, null for no finish),
 which lets the staff list render the same name as Step 1 without reading the document. The decision and its reasons:
 [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
-decisions 2 and 7, and the plan, `docs/milestones/M13-staff-presets-screen.md`, section 3 and owner ruling F5-1. This
+decisions 2 and 7, and the plan, `docs/milestones/done/M13-staff-presets-screen.md`, section 3 and owner ruling F5-1. This
 section was written by the W5a developer **and has not been executed anywhere** [src: written from the migration and the
 privilege test; nothing was run against a database]. **Order of environments: preview first, then production**, every step
 on one database before the next. Applying it, to any database, is asked of the owner first.
@@ -1776,7 +1776,7 @@ so its passing arms for these columns run only where steps 5 to 7 are run.
 The steps at the top stand; the table is `preset_working_copies`, the version is **33**. It records, for a working copy the
 server mints so an administrator can edit a preset in 3D, which preset the copy was made from: one row per design, written
 once. The decision and its reasons: [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
-decisions 2 and 7, and the plan, `docs/milestones/M13-staff-presets-screen.md`, section 3 and wave W5c. This section was
+decisions 2 and 7, and the plan, `docs/milestones/done/M13-staff-presets-screen.md`, section 3 and wave W5c. This section was
 written by the W5c developer **and has not been executed anywhere** [src: written from the migration and the privilege test;
 nothing was run against a database]. **Order of environments: preview first, then production**, every step on one database
 before the next. Applying it, to any database, is asked of the owner first.
@@ -1917,7 +1917,7 @@ its passing arms for this table run only where steps 5 to 7 are run.
 The steps at the top stand; the tables are `translation_versions` (migration **34**) and `translation_draft` (migration
 **35**), applied in that order. They hold the translations the administrator publishes from the panel: every published
 version, append-only, with the newest live, and the one draft of pending changes. The decision and its reasons: [ADR 0188](../decisions/0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
-(D2, R4, and the security read of 2026-11-30) and the plan, `docs/milestones/M14-translations-management.md`, section 8 wave
+(D2, R4, and the security read of 2026-11-30) and the plan, `docs/milestones/done/M14-translations-management.md`, section 8 wave
 W2. This section was written by the W2 developer **and has not been executed anywhere** [src: written from the two migrations
 and the privilege test; nothing was run against a database]. **Order of environments: the test database, then preview, then
 production**, every step on one database before the next. Applying any of it, to any database, is asked of the owner first.
@@ -2128,7 +2128,7 @@ what a later reader renders, and by emptying the draft through the store's own w
 The steps at the top stand, except that **there is no migration**: steps 1 and 2 do not apply. The table is `presets`
 (created by `0011`, with `sort_position` from `0031`), and the one privilege is table-level `DELETE`. The decision and its
 reasons: [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
-decision 11 and the owner's ruling O-11 (b), hard delete; the plan, `docs/milestones/M13-staff-presets-screen.md`, section
+decision 11 and the owner's ruling O-11 (b), hard delete; the plan, `docs/milestones/done/M13-staff-presets-screen.md`, section
 7.6 and wave W6a. This section was written by the W6a developer **and has not been executed anywhere** [src: written
 from the statements and the privilege test; nothing was run against a database]. **Order of environments: preview first,
 then production**, every step on one database before the next. Issuing it, on any database, is asked of the owner first.

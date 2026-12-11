@@ -1,5 +1,7 @@
 # M8B — Account screens, Lot 2: port plan for L14b (client dashboard, A9–A20)
 
+Dated status, 2026-12-11: shipped to main (PR #14, 2026-10-25); archived. Owner questions O19 to O27 recorded in this plan were open at the last status; check `docs/backlog/open.md` before treating any as answered.
+
 > **STATUS: DRAFT, 2026-10-19, architect. No wave dispatched, nothing committed.**
 >
 > **Update 2026-10-19 [coordinator's brief, relayed; the scribe ran nothing]: waves are built and committed.** Server

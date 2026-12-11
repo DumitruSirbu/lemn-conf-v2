@@ -1,5 +1,7 @@
 # M8 — Screens 3, 4 and 5: review, contact, success and failure
 
+Dated status, 2026-12-11: shipped to main (PRs #11, #12 and #13, 2026-10-15 to 2026-10-19); archived. The "M8 IS NOT DONE" banner below is historical; wave 8T (a real phone on a TLS host) and the other owner-side items it names are carried to `docs/backlog/open.md`.
+
 > **STATUS (2026-10-14, latest): M8 IS NOT DONE. Waves 8D to 8M, 8Q2 and 8M2 are closed (local, not pushed); 8T is not started.** The line below is the original 2026-10-07 banner, kept as history and **superseded**: waves have been dispatched since. 8M2 closed on 2026-10-14 at code HEAD `c6374732` (see *8M2 as closed*). **M8 stays open for:** (1) an incremental test-audit pass over the 8Q2 and 8M2 tests (ADR 0152 Amendment A); (2) the owed live persistence run of `findSentReference`, alone (ADR 0155); (3) **8T**, which needs the owner and a real phone on a TLS host; (4) `pnpm ci:local` in full, quoted, before any push. Summary: `docs/STATUS.md`.
 >
 > **STATUS (original): PLANNED — wave plan written 2026-10-07 at `90927dc`; no wave dispatched.** M8 does not
@@ -17,7 +19,7 @@
 >
 > **Updated 2026-10-08, latest: wave 8D is DONE (`7fa5258` … `9f4c123`), not pushed.** The review route and
 > screen 3A/3B shipped; see *8D as built* and Amendment A of
-> [ADR 0148](../decisions/0148-the-review-refuses-one-thing-at-a-time-the-first-the-customer-can-act-on-and-no-cabinet-means-nothing-lemnaria-supplies.md).
+> [ADR 0148](../../decisions/0148-the-review-refuses-one-thing-at-a-time-the-first-the-customer-can-act-on-and-no-cabinet-means-nothing-lemnaria-supplies.md).
 > **Wave 8D2 is DONE (`3ffad38` … `0fad22c`), not pushed; see *8D2 as closed*.**
 > **M8 is sixteen waves** (8D2 was added after 8D). Next: 8E, 8I, 8H and 8J are dispatchable (backlog 121 before 8E).
 > Q29, Q31 and Q32 are answered (Resend; *dulapuri*; the /24). The paragraphs below that say 8D is
@@ -94,15 +96,15 @@ Reference: mobile mockup frames 3A, 3B, 4A, 4B, 4C, 5A, 5B and 2F
 
 | Earlier claim in this file | What overtook it | Now |
 | --- | --- | --- |
-| Launch gate: *"The 30-day abandoned-design retention cron"* must be live; *"All six ship together"* | [ADR 0019](../decisions/0019-security-baseline-writes-throttling-retention.md) *Supersession note — 2026-09-15: decision 7*: *"Nothing deletes a design automatically, and nothing is scheduled to."* [doc] | No retention cron is built. The counter pruning that shared its cron stands (*"unchanged; that half is not retention"*). The gate's set is restated below and put to the owner as Q19. |
+| Launch gate: *"The 30-day abandoned-design retention cron"* must be live; *"All six ship together"* | [ADR 0019](../../decisions/0019-security-baseline-writes-throttling-retention.md) *Supersession note — 2026-09-15: decision 7*: *"Nothing deletes a design automatically, and nothing is scheduled to."* [doc] | No retention cron is built. The counter pruning that shared its cron stands (*"unchanged; that half is not retention"*). The gate's set is restated below and put to the owner as Q19. |
 | *Unresolved prerequisite — no credential can perform the retention delete* | Same note: *"`DELETE` is absent by design and must stay absent"*; the later script is *"RECORDED WITH ITS TRIGGER AND NOT BUILT"* [doc] | Moot for designs. `DELETE` survives as three narrower questions: counter pruning (Q14), dashboard delete and account deletion (QP3), the operator script (not M8). |
-| *Emailed edit link* as an M8 deliverable | [ADR 0115](../decisions/0115-customer-profiles-replace-the-pin-and-arrive-in-m8-and-m7-ships-the-browser-cookie-and-share-links.md) decision 4 [doc] | Superseded by profiles. Whether it survives at all is Q11. |
-| Routes `/configurator/review`, `/configurator/contact`, a success route | [ADR 0114](../decisions/0114-a-visitor-is-a-host-only-httponly-secret-and-a-design-link-opens-only-in-its-own-browser.md) decision 5, Amendment F1: the editor is `/[locale]/d/{id}`, gated to the owning browser; `/configurator/configure` is a redirect [src `app/[locale]/configurator/configure/route.ts`] | D1 and Q2. |
+| *Emailed edit link* as an M8 deliverable | [ADR 0115](../../decisions/0115-customer-profiles-replace-the-pin-and-arrive-in-m8-and-m7-ships-the-browser-cookie-and-share-links.md) decision 4 [doc] | Superseded by profiles. Whether it survives at all is Q11. |
+| Routes `/configurator/review`, `/configurator/contact`, a success route | [ADR 0114](../../decisions/0114-a-visitor-is-a-host-only-httponly-secret-and-a-design-link-opens-only-in-its-own-browser.md) decision 5, Amendment F1: the editor is `/[locale]/d/{id}`, gated to the owning browser; `/configurator/configure` is a redirect [src `app/[locale]/configurator/configure/route.ts`] | D1 and Q2. |
 | *"The summary is grouped wall → band → order"* read for two walls | M7B shipped wall C; `WALL_DISPLAY_RANK` is A, B, C [src `queries/design-projection.ts`] | Every review criterion is stated for three walls. |
-| Submission boundary: *"resolves the matching catalog and pricing context"*, client `pricingSnapshot`, `verifyPricingSnapshot` (ARCH §9) | [ADR 0004](../decisions/0004-m2-pricing-engine-deletion.md) deleted that engine; ADR 0114 decision 5: *"M8's contact flow sends the manufacturer an immutable snapshot server-side"* [doc] | D5, D6: the server prices the stored row. The client sends no price. |
+| Submission boundary: *"resolves the matching catalog and pricing context"*, client `pricingSnapshot`, `verifyPricingSnapshot` (ARCH §9) | [ADR 0004](../../decisions/0004-m2-pricing-engine-deletion.md) deleted that engine; ADR 0114 decision 5: *"M8's contact flow sends the manufacturer an immutable snapshot server-side"* [doc] | D5, D6: the server prices the stored row. The client sends no price. |
 | The driver *"is constructed in three places"* (`design-row-source.ts:77`, `neon-configuration-repository.ts:117`, `delete-designs-for-tests.ts:38`) | Current tree [src]: `neon-configuration-repository.ts:175`, `share-link-repository.ts:83`, `design-row-source.ts:56`, `migrate-status.ts:88`, `delete-designs-for-tests.ts:26,46`, plus the lazy wrapper `apps/web/src/lib/server/repository.ts` | Wave 8B works from the current list and re-measures it. |
 | CSP: *"the five prerendered routes … `/`, `/_global-error`, `/_not-found`, `/configurator/configure`, `/configurator/contact`"* | 7E3a made `/` and the configure route Route Handlers. `security-headers.ts:13-14` now names `/_global-error`, `/_not-found` and the `ro` and `ru` contact pages [src, a comment; the manifest is re-read in 8A] | Wave 8Q. |
-| 4A's design card *"Ozun clasic, adaptat"* (a preset name), implied by *"the form states that the design attaches"* | [ADR 0131](../decisions/0131-the-preset-story-is-deferred-past-m8-and-every-room-goes-from-its-dimensions-straight-to-composition.md): no preset exists in M8 [doc] | D13. |
+| 4A's design card *"Ozun clasic, adaptat"* (a preset name), implied by *"the form states that the design attaches"* | [ADR 0131](../../decisions/0131-the-preset-story-is-deferred-past-m8-and-every-room-goes-from-its-dimensions-straight-to-composition.md): no preset exists in M8 [doc] | D13. |
 | *Check the five stored designs against the corrected wall bounds* | Rows written before migration `0005` have no visitor hash and *"are therefore unreadable"* (ADR 0114 decision 5) [doc] | Probably moot [inf]; kept as a cheap owner-run check in 8S, not asserted. |
 | *"Depends on M7"* | M7B and M7C sit between | *What M8 assumes*. |
 
@@ -367,7 +369,7 @@ leave it out of M8. *Blocks:* 8M.
 **Dated pointer, 2026-10-17:** (a) is **superseded for the e-mail** by the owner's request of 2026-10-16 and Q-8V-1 =
 (a): the notice now leads with a frozen view-only link to the kitchen as sent — in effect this question's (b), served by
 the existing `/s/{token}` route and a new table (wave 8V,
-[ADR 0165](../decisions/0165-the-shops-notice-is-a-branded-html-email-with-a-plain-text-fallback-led-by-a-frozen-view-only-link-to-the-kitchen-as-sent-and-the-done-page-shows-the-customers-own-design-link.md)).
+[ADR 0165](../../decisions/0165-the-shops-notice-is-a-branded-html-email-with-a-plain-text-fallback-led-by-a-frozen-view-only-link-to-the-kitchen-as-sent-and-the-done-page-shows-the-customers-own-design-link.md)).
 (c) stays refused.
 
 **Q6 — The contact fields.** *[Answered 2026-10-07: (i) and (ii) as recommended (relayed).
@@ -1233,16 +1235,16 @@ both in M9.
 | 8D | **DONE 2026-10-08, commits `7fa5258` … `9f4c123`, not pushed.** See *8D as built* and ADR 0148 Amendment A | ~~Dispatchable: restated 2026-10-07 as four slices, criteria 11–15 added (*8D, restated for dispatch*). S1 first~~ — Done. 8D2 follows |
 | 8D2 | **DONE 2026-10-08, commits `3ffad38` … `0fad22c`, not pushed.** Added the same day from 8D's visual review: the rows' second line and the bottom bar, as frames 3A and 3B draw them. See *8D2 as closed* and ADR 0148 Amendment B | ~~8D closed. One owner point: the material pill on screens 3–5~~ — Done. The pill stays the owner's question |
 | 8D3 | **DONE 2026-10-08, commits `b5aed77` … `be4ffe2`, not pushed.** The boundary gate, red at `ad535d0`, with backlog 121. See *8D3 as closed* | ~~Backlog 121 before 8E~~ — Done |
-| 8E | **DONE 2026-10-08, commits `ec2f181` … `c8305b1`, not pushed.** The rate-limit store. See *8E as closed* and [ADR 0149](../decisions/0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md). **Owner action outstanding:** apply `0007` and its grant by the runbook | ~~Dispatched~~ — Done |
-| 8I | ~~Stays. Blocked 2026-10-08 on the keyed-digest question; unblocked the same day: the owner said yes~~ **DONE 2026-10-09, commits `049ed39` … `1bbd08e`, not pushed.** The contact submissions store. See *8I as closed* and [ADR 0153](../decisions/0153-a-contact-request-is-stored-once-apart-from-designs-the-application-role-reads-none-of-its-personal-columns-and-code-refuses-before-the-server-what-the-table-would-refuse.md). **Owner action outstanding:** apply `0008` and the three grants by the runbook; the grant is narrower than Q14 (i) | ~~8E's migration number~~ — 8E took `0007`. ~~**Dispatchable.** Its dispatch reads *The digest secret* (below, under 8I) and ADR 0150's *What later waves inherit*; it never touches the secret~~ — Done |
-| 8H | **DONE 2026-10-08, commits `aecacbd` … `2b8c60b`, not pushed.** The submission contract. See *8H as closed* and [ADR 0150](../decisions/0150-the-submission-contract-is-one-io-free-definition-a-request-holds-no-price-reads-only-what-the-sender-wrote-and-the-snapshot-and-the-review-share-one-refusal-rule.md). `2b8c60b` is unreviewed | ~~Nothing. Dispatchable~~ — Done |
-| 8J | ~~**Changed:** no provider adapter~~ ~~**Restored: a Resend adapter** (owner, 2026-10-07)~~ **DONE 2026-10-09, commits `8eaba35` … `45e2c39`, not pushed.** The mail port, the Resend adapter and the shop's notice. See *8J as closed* and [ADR 0154](../decisions/0154-mail-leaves-through-one-provider-neutral-port-and-one-resend-adapter-that-sends-once-and-answers-with-one-of-seven-kinds-and-the-shops-notice-is-the-stored-review-printed-never-priced-again.md). Nothing calls it yet; no real message has been sent. **Owner actions outstanding:** the three mail variables, a verified sender, the inbox, the one real send, Q34 | ~~**Nothing to build it. Dispatchable whole**, after 8D. Proving it end to end waits for the owner: the three variables on a deployment, and a sender the provider accepts~~ — Done |
-| 8F | ~~**Changed:** identity through a port; one bucket, 20 a day per address, then per block of 256 (/24; /64 for IPv6) (Q28 and Q32 answered)~~ **DONE 2026-10-09, commits `ad0996d` … `63e1428`, not pushed.** The limiter and the mint. See *8F as closed* and [ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md). **Owner actions outstanding:** Q35, `DIGEST_SECRET` per environment before merging, `CLIENT_NETWORK_SOURCE`, `0007` and its grant | ~~The three red `CI=1` specs triaged; 8E.~~ — Done |
-| 8G | ~~Changed lightly~~ **DONE 2026-10-10, commits `0ba7fb1` … `18a9f319`, not pushed.** The limiter on saves, shares and reads; pruning. See *8G as closed* and [ADR 0156](../decisions/0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md). **Owner actions outstanding:** Q36, Q37, Q38, the cron entry told | ~~8F — done; dispatchable (2026-10-09)~~ — Done |
-| 8K | ~~**Changed:** no bot check~~ **DONE 2026-10-12, HEAD `8782ad17` at its close, not pushed** (row corrected by the architect on 2026-10-12 from *8K as closed*; the scribe's close-out left it as dispatchable). `POST /api/contact-submissions`. See *8K as closed* and [ADR 0157](../decisions/0157-the-contact-route-judges-every-request-first-stores-once-answers-one-code-per-kind-and-refuses-a-retry-across-a-change-of-book.md). **Owner actions outstanding:** Q39, Q40 | ~~8F, 8H, 8I, 8J — **all done; dispatchable (2026-10-09)**~~ — Done |
-| 8K2 | ~~**Added 2026-10-12, planned, not dispatched.**~~ **DONE 2026-10-12, commits `5f0d93f6` … `7d282603`, local, not pushed; the push is blocked: no `pnpm ci:local` run is green at or after the 8K2 code (its e2e step runs `next dev`).** Backlog 168 (C2-1 with GL-R4.1): a design returned to by Back or Forward shows the stored one, and a write the tab still holds is shown and not replaced. Full tier; web only, no server file. See *8K2 as closed* and [ADR 0158](../decisions/0158-a-design-loaded-again-is-never-offered-an-edit-on-a-copy-older-than-the-stored-one-and-never-shown-as-saved-while-the-tab-holds-a-write-and-the-review-is-left-to-adr-0148.md). **For the owner:** Q41 (blocks nothing) and **Q42 (blocks the push)** | ~~8K — done. **Dispatchable.** S1 waits for nothing~~ — Done |
-| 8L | ~~Stays; Q26 settled~~ **DONE 2026-10-12, commits `03091d01` … `9cc0c5a1`, local, not pushed** (row marked by the 8M scribe, 2026-10-13, from *8L as closed*). The contact screens 4A, 4B, 4C and frame 2F's callback form. See *8L as closed* and [ADR 0159](../decisions/0159-the-contact-form-sends-one-request-at-a-time-keeps-its-id-until-the-body-or-a-conflict-changes-it-draws-no-typed-value-outside-memory-and-leaves-the-review-by-a-link-that-fetches-the-page.md) | ~~8H, 8K, **8K2** (2026-10-12)~~ — Done |
-| 8M | ~~Stays~~ **DONE 2026-10-13, commits `f31f6648` (plan) … `68cadbbe`, local, not pushed.** Success 5A, failure 5B, the `/d/{id}/done` route and 5A's WhatsApp action. See *8M as closed* and [ADR 0160](../decisions/0160-a-sent-request-is-handed-to-its-done-page-in-memory-by-a-replaced-history-entry-an-answerless-send-is-retried-only-by-the-connection-returning-and-the-failure-screen-is-a-state-of-the-contact-page.md). **For the owner:** copy approvals, Q3, Q9, Q44, Q45 and the rest of *8M as closed* | ~~8L; the shop's number, or the action is not drawn~~ — Done (the direct call is still not drawn: Q3) |
+| 8E | **DONE 2026-10-08, commits `ec2f181` … `c8305b1`, not pushed.** The rate-limit store. See *8E as closed* and [ADR 0149](../../decisions/0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md). **Owner action outstanding:** apply `0007` and its grant by the runbook | ~~Dispatched~~ — Done |
+| 8I | ~~Stays. Blocked 2026-10-08 on the keyed-digest question; unblocked the same day: the owner said yes~~ **DONE 2026-10-09, commits `049ed39` … `1bbd08e`, not pushed.** The contact submissions store. See *8I as closed* and [ADR 0153](../../decisions/0153-a-contact-request-is-stored-once-apart-from-designs-the-application-role-reads-none-of-its-personal-columns-and-code-refuses-before-the-server-what-the-table-would-refuse.md). **Owner action outstanding:** apply `0008` and the three grants by the runbook; the grant is narrower than Q14 (i) | ~~8E's migration number~~ — 8E took `0007`. ~~**Dispatchable.** Its dispatch reads *The digest secret* (below, under 8I) and ADR 0150's *What later waves inherit*; it never touches the secret~~ — Done |
+| 8H | **DONE 2026-10-08, commits `aecacbd` … `2b8c60b`, not pushed.** The submission contract. See *8H as closed* and [ADR 0150](../../decisions/0150-the-submission-contract-is-one-io-free-definition-a-request-holds-no-price-reads-only-what-the-sender-wrote-and-the-snapshot-and-the-review-share-one-refusal-rule.md). `2b8c60b` is unreviewed | ~~Nothing. Dispatchable~~ — Done |
+| 8J | ~~**Changed:** no provider adapter~~ ~~**Restored: a Resend adapter** (owner, 2026-10-07)~~ **DONE 2026-10-09, commits `8eaba35` … `45e2c39`, not pushed.** The mail port, the Resend adapter and the shop's notice. See *8J as closed* and [ADR 0154](../../decisions/0154-mail-leaves-through-one-provider-neutral-port-and-one-resend-adapter-that-sends-once-and-answers-with-one-of-seven-kinds-and-the-shops-notice-is-the-stored-review-printed-never-priced-again.md). Nothing calls it yet; no real message has been sent. **Owner actions outstanding:** the three mail variables, a verified sender, the inbox, the one real send, Q34 | ~~**Nothing to build it. Dispatchable whole**, after 8D. Proving it end to end waits for the owner: the three variables on a deployment, and a sender the provider accepts~~ — Done |
+| 8F | ~~**Changed:** identity through a port; one bucket, 20 a day per address, then per block of 256 (/24; /64 for IPv6) (Q28 and Q32 answered)~~ **DONE 2026-10-09, commits `ad0996d` … `63e1428`, not pushed.** The limiter and the mint. See *8F as closed* and [ADR 0155](../../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md). **Owner actions outstanding:** Q35, `DIGEST_SECRET` per environment before merging, `CLIENT_NETWORK_SOURCE`, `0007` and its grant | ~~The three red `CI=1` specs triaged; 8E.~~ — Done |
+| 8G | ~~Changed lightly~~ **DONE 2026-10-10, commits `0ba7fb1` … `18a9f319`, not pushed.** The limiter on saves, shares and reads; pruning. See *8G as closed* and [ADR 0156](../../decisions/0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md). **Owner actions outstanding:** Q36, Q37, Q38, the cron entry told | ~~8F — done; dispatchable (2026-10-09)~~ — Done |
+| 8K | ~~**Changed:** no bot check~~ **DONE 2026-10-12, HEAD `8782ad17` at its close, not pushed** (row corrected by the architect on 2026-10-12 from *8K as closed*; the scribe's close-out left it as dispatchable). `POST /api/contact-submissions`. See *8K as closed* and [ADR 0157](../../decisions/0157-the-contact-route-judges-every-request-first-stores-once-answers-one-code-per-kind-and-refuses-a-retry-across-a-change-of-book.md). **Owner actions outstanding:** Q39, Q40 | ~~8F, 8H, 8I, 8J — **all done; dispatchable (2026-10-09)**~~ — Done |
+| 8K2 | ~~**Added 2026-10-12, planned, not dispatched.**~~ **DONE 2026-10-12, commits `5f0d93f6` … `7d282603`, local, not pushed; the push is blocked: no `pnpm ci:local` run is green at or after the 8K2 code (its e2e step runs `next dev`).** Backlog 168 (C2-1 with GL-R4.1): a design returned to by Back or Forward shows the stored one, and a write the tab still holds is shown and not replaced. Full tier; web only, no server file. See *8K2 as closed* and [ADR 0158](../../decisions/0158-a-design-loaded-again-is-never-offered-an-edit-on-a-copy-older-than-the-stored-one-and-never-shown-as-saved-while-the-tab-holds-a-write-and-the-review-is-left-to-adr-0148.md). **For the owner:** Q41 (blocks nothing) and **Q42 (blocks the push)** | ~~8K — done. **Dispatchable.** S1 waits for nothing~~ — Done |
+| 8L | ~~Stays; Q26 settled~~ **DONE 2026-10-12, commits `03091d01` … `9cc0c5a1`, local, not pushed** (row marked by the 8M scribe, 2026-10-13, from *8L as closed*). The contact screens 4A, 4B, 4C and frame 2F's callback form. See *8L as closed* and [ADR 0159](../../decisions/0159-the-contact-form-sends-one-request-at-a-time-keeps-its-id-until-the-body-or-a-conflict-changes-it-draws-no-typed-value-outside-memory-and-leaves-the-review-by-a-link-that-fetches-the-page.md) | ~~8H, 8K, **8K2** (2026-10-12)~~ — Done |
+| 8M | ~~Stays~~ **DONE 2026-10-13, commits `f31f6648` (plan) … `68cadbbe`, local, not pushed.** Success 5A, failure 5B, the `/d/{id}/done` route and 5A's WhatsApp action. See *8M as closed* and [ADR 0160](../../decisions/0160-a-sent-request-is-handed-to-its-done-page-in-memory-by-a-replaced-history-entry-an-answerless-send-is-retried-only-by-the-connection-returning-and-the-failure-screen-is-a-state-of-the-contact-page.md). **For the owner:** copy approvals, Q3, Q9, Q44, Q45 and the rest of *8M as closed* | ~~8L; the shop's number, or the action is not drawn~~ — Done (the direct call is still not drawn: Q3) |
 | 8Q | Stays | 8L |
 | 8T | **Changed:** the phase gate without the launch gate | Everything above |
 | ~~8R~~ | **Leaves for M9** | — |
@@ -1294,11 +1296,11 @@ same day by *M8 restated*, above, where the two disagree.**
 | ~~8N~~ | ~~Profiles: design record and owner answers~~ | | | **Moved to M8B** (Q1) |
 | ~~8P1–8P9~~ | ~~Profiles (see Part P)~~ | | | **Moved to M8B** (Q1) |
 | 8Q | The CSP enforces | web | Full + security | 8L; a preview measurement of the bot check's scripts if Q21 keeps it. **Closed 2026-10-13** (*8Q as closed*, above) |
-| 8Q2 | CSP reports kept in a table of our own (Q46 = (c); [plan](done/8Q2-csp-report-table.md), [ADR 0162](../decisions/0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md), Accepted) | persistence, web | Full + security | 8Q. **Closed 2026-10-14** (*8Q2 as closed*, below); owner steps for `0009` open |
-| 8M2 | The design goes to the shop's WhatsApp; an already-sent kitchen shows its request and a call (Q44 = (b), Q45, F3; [plan](done/8M2-shop-whatsapp-and-already-sent.md), [ADR 0163](../decisions/0163-the-design-goes-to-the-shops-whatsapp-an-unchanged-kitchen-already-sent-for-shows-its-request-and-a-call-and-the-shops-number-is-one-constant-a-launch-gate-refuses.md), **Accepted; wave CLOSED 2026-10-14**, see *8M2 as closed*) | web | Full + visual | 8M. **Added 2026-10-13; after 8Q2, before 8T** |
-| 8J2 | The shop's notice leaves through Gmail SMTP by nodemailer (planned as "8N"; [plan](done/8N-nodemailer-gmail-notification.md), [ADR 0164](../decisions/0164-the-shops-notice-leaves-through-gmail-smtp-by-nodemailer-behind-the-unchanged-port-and-the-stored-mark-is-the-only-guard-against-a-second-notice.md), **Accepted**) | web | Full + security | 8J, 8K. **Added 2026-10-16; built and reviewed, docs closed 2026-10-17**; the one real send is the owner's |
-| 8U | Adjacent empty spaces merge anywhere; 800 caps the cabinet, not the space (Q-8U-1 = (b); [plan](8U-merge-adjacent-empty-spaces.md), [ADR 0166](../decisions/0166-adjacent-empty-spaces-merge-whatever-their-total-and-800-mm-caps-the-cabinet-not-the-space.md), **Accepted**) | domain, web tests | Full + visual + security (S1) | — **Added 2026-10-16; built and reviewed, docs closed 2026-10-17; S5 not built (backlog 255)** |
-| 8V | The done page links to the customer's design; the shop's e-mail is branded HTML led by a frozen view-only link (Q-8V-1 = (a), Q-8V-2 = yes; [plan](done/8V-done-page-link-and-shop-email.md), [ADR 0165](../decisions/0165-the-shops-notice-is-a-branded-html-email-with-a-plain-text-fallback-led-by-a-frozen-view-only-link-to-the-kitchen-as-sent-and-the-done-page-shows-the-customers-own-design-link.md), **Accepted**) | persistence, web | Full + security | 8J2. **Added 2026-10-16; built and reviewed, docs closed 2026-10-17**; `0010` and its grant are owner steps |
+| 8Q2 | CSP reports kept in a table of our own (Q46 = (c); [plan](8Q2-csp-report-table.md), [ADR 0162](../../decisions/0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md), Accepted) | persistence, web | Full + security | 8Q. **Closed 2026-10-14** (*8Q2 as closed*, below); owner steps for `0009` open |
+| 8M2 | The design goes to the shop's WhatsApp; an already-sent kitchen shows its request and a call (Q44 = (b), Q45, F3; [plan](8M2-shop-whatsapp-and-already-sent.md), [ADR 0163](../../decisions/0163-the-design-goes-to-the-shops-whatsapp-an-unchanged-kitchen-already-sent-for-shows-its-request-and-a-call-and-the-shops-number-is-one-constant-a-launch-gate-refuses.md), **Accepted; wave CLOSED 2026-10-14**, see *8M2 as closed*) | web | Full + visual | 8M. **Added 2026-10-13; after 8Q2, before 8T** |
+| 8J2 | The shop's notice leaves through Gmail SMTP by nodemailer (planned as "8N"; [plan](8N-nodemailer-gmail-notification.md), [ADR 0164](../../decisions/0164-the-shops-notice-leaves-through-gmail-smtp-by-nodemailer-behind-the-unchanged-port-and-the-stored-mark-is-the-only-guard-against-a-second-notice.md), **Accepted**) | web | Full + security | 8J, 8K. **Added 2026-10-16; built and reviewed, docs closed 2026-10-17**; the one real send is the owner's |
+| 8U | Adjacent empty spaces merge anywhere; 800 caps the cabinet, not the space (Q-8U-1 = (b); [plan](8U-merge-adjacent-empty-spaces.md), [ADR 0166](../../decisions/0166-adjacent-empty-spaces-merge-whatever-their-total-and-800-mm-caps-the-cabinet-not-the-space.md), **Accepted**) | domain, web tests | Full + visual + security (S1) | — **Added 2026-10-16; built and reviewed, docs closed 2026-10-17; S5 not built (backlog 255)** |
+| 8V | The done page links to the customer's design; the shop's e-mail is branded HTML led by a frozen view-only link (Q-8V-1 = (a), Q-8V-2 = yes; [plan](8V-done-page-link-and-shop-email.md), [ADR 0165](../../decisions/0165-the-shops-notice-is-a-branded-html-email-with-a-plain-text-fallback-led-by-a-frozen-view-only-link-to-the-kitchen-as-sent-and-the-done-page-shows-the-customers-own-design-link.md), **Accepted**) | persistence, web | Full + security | 8J2. **Added 2026-10-16; built and reviewed, docs closed 2026-10-17**; `0010` and its grant are owner steps |
 | 8R | The firewall rules, staged | none (runbook, owner action) | Coordinator-only | **Q21** |
 | 8S | Pre-launch checks | none (docs, owner reads) | Light | The owner's facts (Q3, Q7, Q9); **Q22** for the data list |
 | 8T | The phone gate, the desktop line, the phase gate | — | Coordinator + visual | **Q21** (the gate's WAF half); the owner's text in every slot |
@@ -1744,7 +1746,7 @@ property; the guard is unchanged over 18,980 cases [relayed]. The tree is clean 
     the opener accepts, the driver accepts; the opener also refuses three forms the driver takes:**
     no database (`postgresql://u@h`), one slash (`postgres:/u:p@h/db`), and no slash
     (`postgres:u:p@h/db`). The first half is what keeps the driver's own echoing error unreachable.
-  - *Why the no-slash forms go.* [ADR 0142](../decisions/0142-persistence-concurrency-migration-safety-and-api-reasons-recovered-from-code-comments.md)
+  - *Why the no-slash forms go.* [ADR 0142](../../decisions/0142-persistence-concurrency-migration-safety-and-api-reasons-recovered-from-code-comments.md)
     already records them: the driver re-parses under `http:`, a scheme *"that tolerates the missing
     slash, and resolves a real host and database there"*, while this package's own reading sees an
     empty host and the credential in the path: *"a **bypass**"*. That record closed it for the
@@ -2129,7 +2131,7 @@ amended); `f1a1d00` review fix A; `adf4827` targeted QA, green, QA19 found; `429
 longer prints the database name, and a stale doc clause dropped (coordinator-only; security R2.1).
 
 **What shipped.** The rules B1–B11 as they finally stand, with their reasons and the alternatives not
-taken, are [ADR 0146](../decisions/0146-nothing-copied-from-a-connection-value-or-thrown-by-a-driver-leaves-the-persistence-package.md);
+taken, are [ADR 0146](../../decisions/0146-nothing-copied-from-a-connection-value-or-thrown-by-a-driver-leaves-the-persistence-package.md);
 it is not restated here. In short: one opener that every runtime site, both migration tools and the test
 helpers go through; nothing a driver threw or a connection value held leaves the package; the isolation guard
 asks the opener.
@@ -3688,7 +3690,7 @@ Redis). *Tier: Full + security.*
 readers:* the slice files. *Security reading:* ADR 0019 d2, d3; ADR 0008; the migration.
 
 **Owner action after this wave:** apply `0007` and issue Q14 (ii)'s grant on preview, then
-production, **by [the runbook](../runbooks/applying-a-table-migration-and-its-application-role-grant.md)**
+production, **by [the runbook](../../runbooks/applying-a-table-migration-and-its-application-role-grant.md)**
 (2026-10-08). The commands are prepared, not run, by an agent. **Added 2026-10-08:** then run
 `tests/application-role-privileges.test.ts` against that database and quote its result, with the
 `rate_limit_counters` test *run and not skipped*. Until then criterion 7's grant half is
@@ -4140,14 +4142,14 @@ from `git diff ae1a8dd..aa8a015`: two added import lines naming the moved class 
 [relayed, reviewer-run]; QA confirmed the same of its own files [relayed, QA-run].
 
 **Owner action outstanding.** Apply `0007` and its grant, preview then production, by [the
-runbook](../runbooks/applying-a-table-migration-and-its-application-role-grant.md), quoting the privilege test's
+runbook](../../runbooks/applying-a-table-migration-and-its-application-role-grant.md), quoting the privilege test's
 `reached database … as role …` line with the table's test run and not skipped. Four decisions: backlog 142.
 
 **Deferred.** The older tables' grant tests (backlog 139, owner the coordinator with the security reviewer, trigger the
 delivery milestone's launch gate); CI with `DATABASE_URL` (140, the delivery milestone); the one-off `NeonDbError`
 (141, trigger a recurrence). Rule S2 and the unkeyed digest are recorded in ADR 0149.
 
-**Documentation updated.** [ADR 0149](../decisions/0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md)
+**Documentation updated.** [ADR 0149](../../decisions/0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md)
 (new); ADR 0145 (dated note); the runbook (new); `environments-and-resources.md` (the repo-root row); backlog 139 to
 142; `STATUS.md`.
 
@@ -4947,7 +4949,7 @@ limiter; the client's `limited` state (`persistence/design-request-errors.ts`, `
 `room/generation-steps.tsx`; the leaf `room.compose.limitReached` in `ro` and `ru`); `packages/persistence/src/delete-rate-limit-counters-for-tests.ts`
 (test-only, exported); `.env.example` names `DIGEST_SECRET`, `CLIENT_NETWORK_SOURCE` and `LEMNARIA_E2E_RATE_LIMIT_POLICY`, commented, no value;
 `create-design-lock.ts` exports its timeout constant (one word). The decisions: [ADR
-0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md).
+0155](../../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md).
 
 **Evidence, by who ran it.**
 
@@ -6010,7 +6012,7 @@ built server, with no limit met].
 #### 8G as closed, 2026-10-10
 
 **Closing rule used:** the first round's, with the second pass's two clauses (decision 12 of ADR 0156). **Tier:** Full + security. The decisions, their why, the limits with triggers, the incident and what is unproven: [ADR
-0156](../decisions/0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md).
+0156](../../decisions/0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md).
 
 **Shipped, on `m8-review-contact-success`, local, not pushed [coordinator ran `git log`; HEAD `18a9f319`; 115 commits ahead of origin]:** code
 `5c750a6` S1; `c32f14c` S1b; `e006a56` S4a; `d019d1b` S4b (one cron entry, `30 3 * * *`); `eaef763` S3a; `13da905`, `7a51b229`, `13c5295e` S3b;
@@ -6654,7 +6656,7 @@ What exists, under `packages/configurator-domain/src/` [source-verified by revie
 `isDesignRevisionShape`); `failure-text.ts` (blanks Zl and Zp too). Web: `apps/web/src/review/review-model.ts` calls the
 rule and `apps/web/src/price/starting-price.ts` no longer re-exports the supplier check. Persistence tests tie the id
 generator and the revision check to the domain's predicates. The decisions: [ADR
-0150](../decisions/0150-the-submission-contract-is-one-io-free-definition-a-request-holds-no-price-reads-only-what-the-sender-wrote-and-the-snapshot-and-the-review-share-one-refusal-rule.md).
+0150](../../decisions/0150-the-submission-contract-is-one-io-free-definition-a-request-holds-no-price-reads-only-what-the-sender-wrote-and-the-snapshot-and-the-review-share-one-refusal-rule.md).
 
 **Evidence, by who ran it.**
 
@@ -6687,8 +6689,8 @@ restated both. Criterion 6's "literal already pinned" did not exist; restated in
 
 **Owner's answers recorded at this close** (the section *The owner's answers of 2026-10-08* has the words): S2's over-count
 accepted; Q33 as built; criterion 16 confirmed by his second sentence; the test-deletion rule ([ADR
-0151](../decisions/0151-a-test-may-delete-the-rows-tests-added-and-never-a-row-a-production-user-added.md)); the digest
-secret, one secret, keying 8F from its first deploy ([ADR 0149](../decisions/0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md)
+0151](../../decisions/0151-a-test-may-delete-the-rows-tests-added-and-never-a-row-a-production-user-added.md)); the digest
+secret, one secret, keying 8F from its first deploy ([ADR 0149](../../decisions/0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md)
 amendment). **A contradiction found while recording:** the 8E plan text and ADR 0149 said the suite reaches production; since
 the owner's change to Vercel's Development `DATABASE_URL` it reaches preview (coordinator-run); the guide's row and the
 runbook are corrected.
@@ -7747,7 +7749,7 @@ characters wrapped, their words unchanged). Plan and ruling commits between them
 `snapshot-judgement.ts`, `neon-contact-submission-store.ts`, `fake-contact-submission-store.ts`,
 `generate-submission-reference.ts` (not exported from the package); `sha256-digest.ts` gained one condition (a non-string is
 refused). Nothing under `apps/` uses any of it yet. The decisions: [ADR
-0153](../decisions/0153-a-contact-request-is-stored-once-apart-from-designs-the-application-role-reads-none-of-its-personal-columns-and-code-refuses-before-the-server-what-the-table-would-refuse.md).
+0153](../../decisions/0153-a-contact-request-is-stored-once-apart-from-designs-the-application-role-reads-none-of-its-personal-columns-and-code-refuses-before-the-server-what-the-table-would-refuse.md).
 
 **Evidence, by who ran it.**
 
@@ -8602,7 +8604,7 @@ fake-mail-sender, select-mail-sender, resend-mail-sender, create-mail-sender, le
 commented, with no value. Two gate tests were amended: `tests/review/use-review.dom.test.ts` and
 `tests/price/starting-price.adversarial.test.ts`. **Nothing calls the module yet:** no route, no store wiring; no mail has been sent
 by anything. The decisions: [ADR
-0154](../decisions/0154-mail-leaves-through-one-provider-neutral-port-and-one-resend-adapter-that-sends-once-and-answers-with-one-of-seven-kinds-and-the-shops-notice-is-the-stored-review-printed-never-priced-again.md).
+0154](../../decisions/0154-mail-leaves-through-one-provider-neutral-port-and-one-resend-adapter-that-sends-once-and-answers-with-one-of-seven-kinds-and-the-shops-notice-is-the-stored-review-printed-never-priced-again.md).
 
 **Evidence, by who ran it.**
 
@@ -9494,7 +9496,7 @@ those re-checks**, with the whole web suite and one whole e2e run green after D.
 #### 8K as closed, 2026-10-12
 
 **Closing rule used:** the one in *8K — the three reviews* (above). **Tier:** Full + security. The decisions, limits with triggers and the unproven list:
-[ADR 0157](../decisions/0157-the-contact-route-judges-every-request-first-stores-once-answers-one-code-per-kind-and-refuses-a-retry-across-a-change-of-book.md).
+[ADR 0157](../../decisions/0157-the-contact-route-judges-every-request-first-stores-once-answers-one-code-per-kind-and-refuses-a-retry-across-a-change-of-book.md).
 **The wave closes on the round-2 re-checks; nothing met the closing rule.** M8 is not closed.
 
 **Shipped, on `m8-review-contact-success`, local, not pushed [coordinator ran `git log`; HEAD `8782ad17`]:** `POST /api/contact-submissions`: S1 `16681974`, `0b3f6f32`,
@@ -10391,7 +10393,7 @@ ADR 0148 E2; the sweeps' two forms for the audit; which commit the last whole e2
 ##### 8K2 as closed — 2026-10-12
 
 **DONE as built, reviewed and committed, local, not pushed; the push is blocked** on Q42 (below).
-HEAD at the close is `7d282603`. Record: [ADR 0158](../decisions/0158-a-design-loaded-again-is-never-offered-an-edit-on-a-copy-older-than-the-stored-one-and-never-shown-as-saved-while-the-tab-holds-a-write-and-the-review-is-left-to-adr-0148.md),
+HEAD at the close is `7d282603`. Record: [ADR 0158](../../decisions/0158-a-design-loaded-again-is-never-offered-an-edit-on-a-copy-older-than-the-stored-one-and-never-shown-as-saved-while-the-tab-holds-a-write-and-the-review-is-left-to-adr-0148.md),
 with dated notes on ADR 0156 (decision 10) and ADR 0148 (Amendment D). Written by the scribe from
 the coordinator's hand-over (relayed); **the scribe ran nothing**, and read the commit list from
 `.git/logs/HEAD`.
@@ -10928,7 +10930,7 @@ line (8L.13), the real keyboard and real autofill (point 4); the wave table's 8L
 
 ##### 8L as closed — 2026-10-12
 
-**DONE as built, reviewed and committed, local, not pushed; the push is blocked** on Q42. HEAD at the close is `9cc0c5a1`. Record: [ADR 0159](../decisions/0159-the-contact-form-sends-one-request-at-a-time-keeps-its-id-until-the-body-or-a-conflict-changes-it-draws-no-typed-value-outside-memory-and-leaves-the-review-by-a-link-that-fetches-the-page.md). Written by the scribe from the coordinator's hand-over (relayed); **the scribe ran nothing** and read the commit list from `.git/logs/HEAD`.
+**DONE as built, reviewed and committed, local, not pushed; the push is blocked** on Q42. HEAD at the close is `9cc0c5a1`. Record: [ADR 0159](../../decisions/0159-the-contact-form-sends-one-request-at-a-time-keeps-its-id-until-the-body-or-a-conflict-changes-it-draws-no-typed-value-outside-memory-and-leaves-the-review-by-a-link-that-fetches-the-page.md). Written by the scribe from the coordinator's hand-over (relayed); **the scribe ran nothing** and read the commit list from `.git/logs/HEAD`.
 
 **Shipped.** S0 `03091d01`; S1 `f18ef8ef`; S2 `1fd0ff20`; S3 `9bc7631a`; S4a `efebeb41`; S4b `015b7ec7`; S5 `39210cc5`; S3's property test `e409e2d0`; S6 `5095ac78`; S7 `1a918c6a`; QA `8ca2dfe1`; fix `91bd8fd2`; review fix-up `7d6149b5`; QA round 2 `9cc0c5a1`. Scope: frames 4A, 4B, 4C, the cannot-send screen, the callback form of 2F, criteria 1 to 19 and rulings 8L.1 to 8L.15 (decisions in ADR 0159). Which criterion each test shows was not re-derived by the scribe.
 
@@ -11504,7 +11506,7 @@ table's 8M row.
 
 ##### 8M as closed — 2026-10-13
 
-**DONE as built, reviewed and committed, local, not pushed.** HEAD at the close is `68cadbbe`. Record: [ADR 0160](../decisions/0160-a-sent-request-is-handed-to-its-done-page-in-memory-by-a-replaced-history-entry-an-answerless-send-is-retried-only-by-the-connection-returning-and-the-failure-screen-is-a-state-of-the-contact-page.md). Written by the scribe from the coordinator's hand-over (**relayed**); **the scribe ran nothing** and read the commit list from `.git/logs/HEAD`.
+**DONE as built, reviewed and committed, local, not pushed.** HEAD at the close is `68cadbbe`. Record: [ADR 0160](../../decisions/0160-a-sent-request-is-handed-to-its-done-page-in-memory-by-a-replaced-history-entry-an-answerless-send-is-retried-only-by-the-connection-returning-and-the-failure-screen-is-a-state-of-the-contact-page.md). Written by the scribe from the coordinator's hand-over (**relayed**); **the scribe ran nothing** and read the commit list from `.git/logs/HEAD`.
 
 **Shipped.** Plan `f31f6648`; S0 `5720fc80` (one `HydrateStoredDesign`); S1 `e4429e0b` (the `unanswered` class); S2 `0ba5fbce` (the online retry, the one-entry hand-over); S3 `a18870bb` (`findSentReference`, with checkpoint A's fixes); S4 `a1a63769` (the copy, 29 leaves); S5 `c15d25ef` (frame 5A); S6 `f6613ade` (the `/done` route); S7 `e076516d` (frame 5B, the callback's sent view); S8 `bd8a86ad` (the WhatsApp action); QA `5fd0c9bc`; review fix-up `68cadbbe`. The `-i` audit of `M8 wave 8M` subjects was not run by the scribe; the list above is from `.git/logs/HEAD`.
 
@@ -11558,7 +11560,7 @@ from M8B.
 > **Restated 2026-10-07 (*M8 restated*).** Of the four waves under this heading, **8Q and 8T stay
 > in M8** and **8R and 8S leave for the delivery milestone**. Their text stays here until that
 > milestone's file exists. **Dated 2026-10-07, later: the file now exists as a stub,
-> [`M9-delivery-preparation.md`](M9-delivery-preparation.md), with no plan; this text stays here until
+> [`M9-delivery-preparation.md`](../M9-delivery-preparation.md), with no plan; this text stays here until
 > M9 is planned.**
 
 ### 8Q — the CSP enforces
@@ -11602,7 +11604,7 @@ no test for this plan; every claim about code is [src] at `fd954e0a` unless mark
 this section. Its criteria 1 to 5 stand, restated and made falsifiable in point 5. Its criterion 6
 (the bot check's scripts) left M8 with the bot check, as the note at its head says, and is carried
 to M9 (point 7). *Tier: Full + security*; visual only if S1 draws a page (point 8). A draft record
-exists: [ADR 0161](../decisions/0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md),
+exists: [ADR 0161](../../decisions/0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md),
 *Proposed*, completed by the scribe at the close.
 
 > **Dated 2026-10-13, later: S0 is measured** ([`8q-s0-measurements.md`](8q-s0-measurements.md)) **and
@@ -12332,7 +12334,7 @@ untracked and is committed with this checkpoint.
 #### 8Q as closed, 2026-10-13
 
 **Tier:** Full + security. **Closed at code HEAD `5c055950`** on `m8-review-contact-success`, local, not pushed [commit subjects read from the session's git status; the scribe ran no command]. The decisions and
-reasons: [ADR 0161](../decisions/0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md),
+reasons: [ADR 0161](../../decisions/0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md),
 now Accepted, with **Amendment B** (the review outcomes). **8Q is closed except the two items marked pending below.**
 
 **Shipped [commit subjects]:** S3 fix-up `804436f9`; S4 `8b6e1445` (`report-uri` in both policy branches, mode still report-only; the e2e teardown fails a CI run that counted any report; baseline whole e2e 999 passed, 0 reports, 1 known flake); **S5 `93be3bc9` (the CSP enforces, one constant; 988 passed under enforcement, 0 violations, 0 reports; 7 header-name pins left red for QA)**; QA `e2eb3c3a` (enforcement proofs, sink on a running server, failed render, no-JS form, ru tour, unmatched sweep, mode-pin scan; header-name pins repinned; rollback rehearsed, one test edit); review fix-up `5c055950` (comments trimmed, `output()` refuses without capture, one report-window constant, teardown reports the csp count even when the mint check fails, closed-list types on the reduced report). Slices S0 to S3 are recorded in `8q-s0-measurements.md` and the checkpoint above.
@@ -12354,9 +12356,9 @@ now Accepted, with **Amendment B** (the review outcomes). **8Q is closed except 
 #### 8Q2 as closed, 2026-10-14
 
 **Tier:** Full + security. **Closed at code HEAD `3cceecb4`** on `m8-review-contact-success`, local, not pushed [the
-commit subject read from the session's git status; the scribe ran no command]. Plan: [`8Q2-csp-report-table.md`](done/8Q2-csp-report-table.md).
-Decisions: [ADR 0162](../decisions/0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md),
-now Accepted, with Amendment A; [ADR 0161](../decisions/0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md)
+commit subject read from the session's git status; the scribe ran no command]. Plan: [`8Q2-csp-report-table.md`](8Q2-csp-report-table.md).
+Decisions: [ADR 0162](../../decisions/0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md),
+now Accepted, with Amendment A; [ADR 0161](../../decisions/0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md)
 Amendment C. **8Q2 is closed except the owner's `0009` steps on preview and production, which nobody has done.**
 
 **Shipped [commits, coordinator-relayed]:** S1a `0786f547`; S1b `bf4527c2`; S2 `ebd2d3a5`; S3 `5d34c4e0` (the sink stores
@@ -12397,8 +12399,8 @@ STATUS, *What to do next*. **M8 stays open** for 8M2, 8T, and an incremental aud
 #### 8M2 as closed, 2026-10-14
 
 **Tier:** Full + visual. **Closed at code HEAD `c6374732`** on `m8-review-contact-success`, local, **nothing pushed**
-[commit list from `.git/logs/HEAD`; the scribe ran no command]. Plan: [`8M2-shop-whatsapp-and-already-sent.md`](done/8M2-shop-whatsapp-and-already-sent.md).
-Decision: [ADR 0163](../decisions/0163-the-design-goes-to-the-shops-whatsapp-an-unchanged-kitchen-already-sent-for-shows-its-request-and-a-call-and-the-shops-number-is-one-constant-a-launch-gate-refuses.md),
+[commit list from `.git/logs/HEAD`; the scribe ran no command]. Plan: [`8M2-shop-whatsapp-and-already-sent.md`](8M2-shop-whatsapp-and-already-sent.md).
+Decision: [ADR 0163](../../decisions/0163-the-design-goes-to-the-shops-whatsapp-an-unchanged-kitchen-already-sent-for-shows-its-request-and-a-call-and-the-shops-number-is-one-constant-a-launch-gate-refuses.md),
 now Accepted, Amendments A and B; dated notes on ADR 0160 (d2, d4, d5, d8, d10, F3).
 
 **Shipped scope [commit subjects, `.git/logs/HEAD`].** S1 `9f428a00` (shop phone constant, launch-ready predicate,
@@ -12509,13 +12511,13 @@ nothing invented beyond the phone frames, the gap recorded for later design.
 
 *Phase gate.* `pnpm check`; `pnpm ci:local`; a green runner; the *Launch gate* below fully ticked;
 then the push and the pull request. *Visual reading:* every wave's criteria and captures.
-*(Dated 2026-10-13, after the first test audit and the owner's answers: **the order is 8Q2, then 8M2, then 8T.** **M8 stays open until 8Q2, 8M2 and 8T close and an incremental audit pass has covered their tests** (ADR 0152 Amendment A); the audit is [`docs/test-audits/2026-10-13-m8-review-contact-success.md`](../test-audits/2026-10-13-m8-review-contact-success.md), **next baseline `d61bfd6d`**. The launch check on the shop's phone (Q3) turns green only with the real number; until then it is a placeholder.)*
-*(Dated 2026-10-13, wave 8Q's close: two lines are added. **A TLS host check:** the enforced policy is checked on a TLS host, since `upgrade-insecure-requests` breaks a LAN `next start`, and a real report's `origin` is read there (backlog 213). **A real-phone check** of the enforced policy. Also `CLIENT_NETWORK_SOURCE=vercel` is set before any deployment carries the flip, and the Zod jitless parse cost is measured here or in M9 if wanted. [ADR 0161](../decisions/0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md) Amendment B.)*
-*(Dated 2026-10-10, wave 8G: **the save's limit is not deployed before Q37 and Q38 are answered**, and backlog 168 (C2-1, a design's page shown again by Back older than the stored one) is a wave of its own before this gate. [ADR 0156](../decisions/0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md).)*
+*(Dated 2026-10-13, after the first test audit and the owner's answers: **the order is 8Q2, then 8M2, then 8T.** **M8 stays open until 8Q2, 8M2 and 8T close and an incremental audit pass has covered their tests** (ADR 0152 Amendment A); the audit is [`docs/test-audits/2026-10-13-m8-review-contact-success.md`](../../test-audits/2026-10-13-m8-review-contact-success.md), **next baseline `d61bfd6d`**. The launch check on the shop's phone (Q3) turns green only with the real number; until then it is a placeholder.)*
+*(Dated 2026-10-13, wave 8Q's close: two lines are added. **A TLS host check:** the enforced policy is checked on a TLS host, since `upgrade-insecure-requests` breaks a LAN `next start`, and a real report's `origin` is read there (backlog 213). **A real-phone check** of the enforced policy. Also `CLIENT_NETWORK_SOURCE=vercel` is set before any deployment carries the flip, and the Zod jitless parse cost is measured here or in M9 if wanted. [ADR 0161](../../decisions/0161-the-csp-enforces-its-violations-reach-the-applications-own-counted-endpoint-and-the-mode-stays-one-versioned-constant.md) Amendment B.)*
+*(Dated 2026-10-10, wave 8G: **the save's limit is not deployed before Q37 and Q38 are answered**, and backlog 168 (C2-1, a design's page shown again by Back older than the stored one) is a wave of its own before this gate. [ADR 0156](../../decisions/0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md).)*
 *(Dated 2026-10-09, wave 8F: a second flag line is added beside the mail's: **`LEMNARIA_E2E_RATE_LIMIT_POLICY` is defined on no deployment, read
-by name only.** [ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md),
+by name only.** [ADR 0155](../../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md),
 decision 12. **And Q35 (the two-tab race) is open: this gate cannot be ticked while the two-tab spec is red unless the owner accepts the residual.**)*
-*(Dated 2026-10-09: a mail line is added to the phase gate: `LEMNARIA_E2E_FAKE_MAIL` is defined on no deployment. [ADR 0154](../decisions/0154-mail-leaves-through-one-provider-neutral-port-and-one-resend-adapter-that-sends-once-and-answers-with-one-of-seven-kinds-and-the-shops-notice-is-the-stored-review-printed-never-priced-again.md), *What later waves inherit*.)*
+*(Dated 2026-10-09: a mail line is added to the phase gate: `LEMNARIA_E2E_FAKE_MAIL` is defined on no deployment. [ADR 0154](../../decisions/0154-mail-leaves-through-one-provider-neutral-port-and-one-resend-adapter-that-sends-once-and-answers-with-one-of-seven-kinds-and-the-shops-notice-is-the-stored-review-printed-never-priced-again.md), *What later waves inherit*.)*
 *(Dated 2026-11-04, wave W1: a price-book line is added beside the mail's: **`LEMNARIA_E2E_FAKE_PRICE_BOOK` is defined on no deployment, read by name only.** Where it is set to `1` a production build prices from the seeded sample, so a deployment that held it would show a sample price to a customer.)*
 
 ## Launch gate — `POST /api/designs` must not meet real traffic until this is checked off
@@ -12531,8 +12533,8 @@ decision 12. **And Q35 (the two-tab race) is open: this gate cannot be ticked wh
 > owner's confirmation of the set, a real sink, the first stored schema, the live rows, the
 > owner's text and the Russian, and the launch host and database lines. The text stays in this
 > file until the delivery milestone's file exists. **Dated 2026-10-07, later: ADR 0019 now carries
-> that note and the mint's limit is [ADR 0147](../decisions/0147-the-mint-is-limited-to-twenty-a-day-per-ip-address-for-everyone-and-nothing-else.md);
-> the delivery milestone's file exists as a stub ([M9](M9-delivery-preparation.md)) and this text stays
+> that note and the mint's limit is [ADR 0147](../../decisions/0147-the-mint-is-limited-to-twenty-a-day-per-ip-address-for-everyone-and-nothing-else.md);
+> the delivery milestone's file exists as a stub ([M9](../M9-delivery-preparation.md)) and this text stays
 > here until M9 is planned.**
 
 Added 2026-08-31. This is a **hard pre-launch blocker**, not a work item that can be traded away
@@ -12597,9 +12599,9 @@ runbook.
 - [ ] **Added 2026-10-17, from M8C.** The ungated save-as-preset button must be **removed or replaced by
       `preset.create`** before the first public deploy, and the launch gate checks it (`pnpm gate:launch-placeholders`
       refuses while the `ungatedUntilLaunch` policy is wired). **The check does not exist yet**: it is built in M8C wave
-      P3, as the plan states ([ADR 0112](../decisions/0112-the-preset-library-is-owner-authored-data-behind-a-server-side-gate.md)
+      P3, as the plan states ([ADR 0112](../../decisions/0112-the-preset-library-is-owner-authored-data-behind-a-server-side-gate.md)
       Amendment A; `M8C-generation-fill-and-preset-authoring.md` §3.3). This replaces ADR 0112's *"the authoring flag's
-      production value is a deliberate owner choice at launch"*. Carried to [M9](M9-delivery-preparation.md) with the rest
+      production value is a deliberate owner choice at launch"*. Carried to [M9](../M9-delivery-preparation.md) with the rest
       of this gate.
 
 Verify using ADR 0019's intended low rates. **Do not use a high-volume loop as the regression
@@ -12614,7 +12616,7 @@ in both was reachable by ordinary editing — an insert, a width resize or a fre
 write seam enforced the same loose bound the load seam did, so this is a customer-facing exposure
 rather than a restore-only one. Whether any live row sits in either band is not knowable without
 database access and must not be guessed. If one does, it is a design that stops loading, and
-[ADR 0065](../decisions/0065-a-body-past-the-end-of-its-wall-is-marked-not-moved.md)'s marking — M6
+[ADR 0065](../../decisions/0065-a-body-past-the-end-of-its-wall-is-marked-not-moved.md)'s marking — M6
 wave 6A3 — is what makes it load again. **Note 2026-10-07:** a row written before migration `0005`
 has no owner and cannot be opened by anyone (ADR 0114 d5), so the exposure is limited to rows that
 have an owner [inf]. 8S checks; it does not assume.
@@ -12639,7 +12641,7 @@ it no longer bounds what accumulates is Q19.**
 ### ~~Unresolved prerequisite, 2026-08-31 — no credential in the system can perform the retention delete~~
 
 **Closed 2026-10-07 by the retirement above: there is no retention delete.** The finding's facts
-stand and are why Q14 and QP3 exist: [ADR 0008](../decisions/0008-least-privilege-database-role.md)
+stand and are why Q14 and QP3 exist: [ADR 0008](../../decisions/0008-least-privilege-database-role.md)
 grants `app_designs` exactly `SELECT, INSERT, UPDATE` and states that **`DELETE` is deliberately
 withheld**; its test asserts `DELETE`, `TRUNCATE`, `DROP TABLE` and `CREATE TABLE` are refused; ADR
 0019's 2026-09-15 note says of `designs` that `DELETE` *"must stay absent"*. So in M8 nothing grants
@@ -12696,7 +12698,7 @@ which environment variable is wrong, because an error that hides the variable to
 ## An inherited criterion from M6 — recorded 2026-09-03
 
 **The review/contact step refuses while any body does not fit its wall.** From
-[ADR 0065](../decisions/0065-a-body-past-the-end-of-its-wall-is-marked-not-moved.md) decision 7,
+[ADR 0065](../../decisions/0065-a-body-past-the-end-of-its-wall-is-marked-not-moved.md) decision 7,
 raised by M6 wave 6I and decided by the owner on 2026-09-03.
 
 M6's half is *save yes*: a design with a body past the end of its wall **saves and resumes with its
@@ -12716,7 +12718,7 @@ no*:** an unbuildable kitchen must not reach the owner as an enquiry.
 
 ## A consequence that becomes live after this phase — recorded 2026-09-02
 
-[ADR 0062](../decisions/0062-a-manufacturer-price-dashboard-comes-after-m8-and-shapes-seams-now.md):
+[ADR 0062](../../decisions/0062-a-manufacturer-price-dashboard-comes-after-m8-and-shapes-seams-now.md):
 after M8 the project gains a manufacturer-facing dashboard whose **primary purpose is adjusting
 prices** — the manufacturer edits the price book without a developer.
 
@@ -12806,7 +12808,7 @@ writes them; the architect supplies the content.
 8. The CSP enforces: how both preconditions were discharged (8Q). An amendment to ADR 0041.
 9. The first stored schema at launch (Q20). Closes ADR 0038's expiry and ADR 0111 decision 8.
    **No record is assigned to wave 8C by this list** (its rules C1–C3 are in the 8C section only; see
-   *8C as built*). **WRITTEN 2026-10-07: [ADR 0148](../decisions/0148-the-review-refuses-one-thing-at-a-time-the-first-the-customer-can-act-on-and-no-cabinet-means-nothing-lemnaria-supplies.md)
+   *8C as built*). **WRITTEN 2026-10-07: [ADR 0148](../../decisions/0148-the-review-refuses-one-thing-at-a-time-the-first-the-customer-can-act-on-and-no-cabinet-means-nothing-lemnaria-supplies.md)
    holds C1–C3; 8D's close adds the screen's half to it (the next free number is now 0149).**
 10. ~~Customer profiles as designed (8N): storage, session, CSRF, claiming, how a session authorises
     a claimed design, deletion. Amends ADR 0114 decision 5 and ADR 0008.~~ **M8B's (Q1).**
@@ -12827,7 +12829,7 @@ writes them; the architect supplies the content.
     (the Russian backstop). Of the items above, **5's provider half, 9, 12 and 14 go to that
     milestone**; 3 loses its country source and its *challenge* (Q28 is answered: one limit for
     everyone).
-16. **WRITTEN 2026-10-07: [ADR 0147](../decisions/0147-the-mint-is-limited-to-twenty-a-day-per-ip-address-for-everyone-and-nothing-else.md)
+16. **WRITTEN 2026-10-07: [ADR 0147](../../decisions/0147-the-mint-is-limited-to-twenty-a-day-per-ip-address-for-everyone-and-nothing-else.md)
     (the next free number is now 0148).** **Added 2026-10-07.** ~~The limiter's tiers and figures as Q28 settles them. If one tier: an
     amendment…~~ **Q28 is answered. A dated supersession of ADR 0019 for the mint**: d5's mint row,
     d4 as it applies to the mint, d3's session bucket for the mint; the quoted sentences are in

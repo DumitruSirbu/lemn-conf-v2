@@ -1,5 +1,7 @@
 # M10 hydration error #418 on customer editor load: diagnosis
 
+Dated status, 2026-12-11: M10 diagnosis record, shipped to main and archived with M10.
+
 Diagnosed 2026-11-11, branch `m10-price-dashboard`, HEAD `d3cb086b`. Diagnosis only: no source edited, nothing committed.
 Source is `docs/milestones/m10-z1-visual-pass-report.md`, defect 1.
 

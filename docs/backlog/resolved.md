@@ -32,7 +32,7 @@ highlighting, or any gate run that needs the desktop e2e green.
 ## 321. A selected cabinet moves left / right and extends into the gap beside it — OWNER REQUEST 2026-12-04, CLOSED 2026-12-05 (M15)
 
 **CLOSED 2026-12-05 (M15 W6 docs).** Built on branch `m15-cabinet-move-and-extend`, planned in
-[`milestones/M15-cabinet-move-and-extend.md`](../milestones/M15-cabinet-move-and-extend.md), decided in
+[`milestones/done/M15-cabinet-move-and-extend.md`](../milestones/done/M15-cabinet-move-and-extend.md), decided in
 [ADR 0191](../decisions/0191-a-selected-cabinet-moves-by-swapping-its-column-with-the-neighbour-and-extends-into-an-adjacent-empty-space.md)
 (owner ruling) and [ADR 0192](../decisions/0192-a-width-growth-may-not-spend-an-empty-column-whose-strip-puts-a-cabinet-into-another-and-adr-0122s-growths-stay.md).
 Commits [doc-quoted from the coordinator's list; not re-run by the scribe]: move command `64a8a0af`/`71009de4`; growth-collision
@@ -1642,7 +1642,7 @@ what the scene shows and is the owner's to rule.
 
 ## 81. SEC-7E3a.1 — cookie fixation is harmless today and becomes durable read access once 7E3b lands — CLOSED 2026-09-23, SHIPPED IN M7 WAVE 7E3b
 
-**CLOSED 2026-09-23 at the [7E3b close-out](../milestones/M7-room-and-presets.md#7e3b-close-out--2026-09-23).**
+**CLOSED 2026-09-23 at the [7E3b close-out](../milestones/done/M7-room-and-presets.md#7e3b-close-out--2026-09-23).**
 The owner's ruling *"Rotate on mint"* ([ADR 0114](../decisions/0114-a-visitor-is-a-host-only-httponly-secret-and-a-design-link-opens-only-in-its-own-browser.md)
 Amendment H1, kept through Amendment H6's *"Web Lock + random"*) ships: every `POST /api/designs`
 issues a fresh random value and moves the browser's rows to it, so a script-planted value owns

@@ -1,5 +1,7 @@
 # M13 — The staff "Presete" screen (S5): order, hide and show, preview, edit in 3D, delete
 
+Dated status, 2026-12-11: shipped to main (PR #18, 2026-11-29); archived. The status line below is historical. Open items carried to `docs/backlog/open.md`.
+
 Status: **Planned** (2026-11-14, architect). Revised on 2026-11-15 four times:
 - for the owner's three sets of rulings;
 - for the two plan reviews (security and logic), whose findings are applied below and listed in §12.

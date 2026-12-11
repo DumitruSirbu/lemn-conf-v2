@@ -1,5 +1,7 @@
 # M12 — Owner feedback of 2026-11-14: corner handles, the cabinet over the fridge, the account menu, staff availability, the staff kitchen page
 
+Dated status, 2026-12-11: shipped to main (pushed straight to main by the owner, no PR); archived. The status line below is historical.
+
 Status: **Planned** (2026-11-14). Nothing is built. **The owner answered §9 on 2026-11-14** (relayed by the coordinator;
 §9's *Answer* column): every default stands except **Q7-3**, which adds a profile-based contact block with "Sună" /
 "Scrie" (wave W6f). ADRs 0182, 0183 and 0184 are **Accepted** on those answers. **ADR 0185 is Accepted** after the security
@@ -7,12 +9,12 @@ read of 2026-11-14 [sec, relayed by the coordinator]: no blocker; its findings S
 0185 and into W6a-W6f below, each marked with its finding number.
 Branch: `fix/owner-feedback-2026-11-14`, cut from `origin/main` at `c48992e8` (M11 merged as PR #17). Uncommitted owner
 doc edits are in the tree (STATUS, archive, several ADRs and plans); this plan does not touch them.
-Source of the work: [`docs/OWNER_FEEDBACK.md`](../OWNER_FEEDBACK.md), *Round 2026-11-14*, items 1-7. The owner's top
+Source of the work: [`docs/OWNER_FEEDBACK.md`](../../OWNER_FEEDBACK.md), *Round 2026-11-14*, items 1-7. The owner's top
 priority is to get these findings fixed.
-Decision records: [ADR 0182](../decisions/0182-a-corner-cabinet-that-carries-a-handle-takes-the-kitchens-handle-and-a-handle-choice-of-its-own.md)
-(items 1, 2), [ADR 0183](../decisions/0183-generation-hangs-a-cabinet-over-the-freestanding-fridge-and-a-cabinet-over-that-fridge-is-built-700-mm-deep-at-every-cabinet-depth.md)
-(item 3), [ADR 0184](../decisions/0184-an-items-availability-on-its-staff-page-is-a-stated-status-and-a-separate-named-action-not-a-switch.md)
-(item 5), [ADR 0185](../decisions/0185-the-staff-kitchen-page-leads-with-a-read-only-link-lists-every-cabinet-in-an-accordion-and-says-when-the-price-now-differs-from-the-price-sent.md)
+Decision records: [ADR 0182](../../decisions/0182-a-corner-cabinet-that-carries-a-handle-takes-the-kitchens-handle-and-a-handle-choice-of-its-own.md)
+(items 1, 2), [ADR 0183](../../decisions/0183-generation-hangs-a-cabinet-over-the-freestanding-fridge-and-a-cabinet-over-that-fridge-is-built-700-mm-deep-at-every-cabinet-depth.md)
+(item 3), [ADR 0184](../../decisions/0184-an-items-availability-on-its-staff-page-is-a-stated-status-and-a-separate-named-action-not-a-switch.md)
+(item 5), [ADR 0185](../../decisions/0185-the-staff-kitchen-page-leads-with-a-read-only-link-lists-every-cabinet-in-an-accordion-and-says-when-the-price-now-differs-from-the-price-sent.md)
 (item 7). Items 4 and 6 need no record (a rename and a layout fix); their mockup departures are dated notes (§10).
 Mockups read: `docs/design/mockups/Bucatarii clienti.dc.html` (new, item 7, also item 6's toolbar), `Lemnaria
 Dashboard.dc.html` (item 5), `Lemnaria Cont Lot 2.dc.html` (item 4), `ContBlocks2.dc.html` (the toolbar template).
@@ -701,7 +703,7 @@ says "default stands" the owner did not overturn the proposed default.
 **Update 2026-11-15 (later) [coordinator-relayed from `git ls-remote`/`git log`; the scribe ran nothing].** The owner pushed the
 M12 work directly to `origin/main`, now `09bf9089` (no feature branch, no PR); the M12 commits are `348a157f..09bf9089`, the last
 being close-out docs plus audit fixes. This departs from WORKFLOW's "merged on GitHub" rule; recorded, not judged.
-- **Test audit done:** [`test-audits/M12-2026-11-15.md`](../test-audits/M12-2026-11-15.md): 4 "cannot fail" findings, all fixed in
+- **Test audit done:** [`test-audits/M12-2026-11-15.md`](../../test-audits/M12-2026-11-15.md): 4 "cannot fail" findings, all fixed in
   `09bf9089` and re-proven by mutation; 3 deferrable near-duplicates.
 - **`pnpm ci:local` FAILED, not on M12 code.** The shared test database had migration 0031 (`presets.sort_position`, parallel M13
   branch `claude/presets-admin-panel-54e212`, commit `f022213f`) applied, so this checkout's migration guard refused (44 live

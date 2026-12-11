@@ -1,8 +1,10 @@
 # M8B — Login and register: the wave plan
 
+Dated status, 2026-12-11: shipped to main (PR #14, 2026-10-25); archived. The status banner below is historical. Two follow-ups from this plan stay planned and unbuilt in `docs/milestones/`: `M8B-login-backoff-design.md` and `M8B-mail-sender-lemnaria-md.md`.
+
 > **STATUS: PLANNED, draft of 2026-10-17. No wave dispatched.** Branch `feat/login-register`, cut from
 > `origin/main` at `4f85b970`; not pushed. The decision record is
-> [ADR 0172](../decisions/0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md),
+> [ADR 0172](../../decisions/0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md),
 > **Proposed**: nothing below is dispatchable until the owner accepts it (wave L0).
 >
 > **This round runs without tests, by the owner's instruction** (relayed by the coordinator, 2026-10-17:

@@ -1,5 +1,7 @@
 # M8B — Account screens, Lot 1: review of the Claude Design delivery and the port plan for L13b and L14a
 
+Dated status, 2026-12-11: shipped to main (PR #14, 2026-10-25); archived.
+
 > **STATUS: DRAFT of 2026-10-18, architect. No wave dispatched, nothing committed.** Branch `feat/login-register`
 > (worktree `lemnaria-configurator-login`, HEAD `ef68b127` plus uncommitted changes). This file adds to
 > [`M8B-login-register-plan.md`](M8B-login-register-plan.md). It does **not** amend that plan's §7. The wave
