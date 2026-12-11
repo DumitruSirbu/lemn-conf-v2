@@ -106,6 +106,10 @@ To actually reach preview, pass `PREVIEW_OWNER_DATABASE_URL` (from `.env.prod.lo
 `MIGRATION_DATABASE_URL` for that one invocation, with the argument `preview` — never edit
 `.env.migration.local` to do it.
 
+### M18 databases (created 2026-12-11)
+
+Inside the `lemn-conf-v2-staging` branch, at the owner's request: databases `lemn_conf_m18_test` (M18 live suites) and `lemn_conf_m18_dev` (M18 dev server and e2e), and the SQL-created role `app_m18` (no `BYPASSRLS`, `CONNECT` on both). Strings live only in the main checkout's gitignored `.env.m18.local` (names: `M18_TEST_DATABASE_URL`, `M18_TEST_APPLICATION_DATABASE_URL`, `M18_DEV_DATABASE_URL`, `M18_DEV_APPLICATION_DATABASE_URL`). Add-only like every resource here: when M18 is archived, retiring them is the owner's decision. See the M18 plan, gate E3.
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database
