@@ -9,6 +9,7 @@
 import type { BodyProbe } from "../body-probe.js";
 import type { CommandTarget } from "../commands/command-result.js";
 import { moveColumn } from "../commands/move-column.js";
+import { facesACorner } from "../commands/move-neighbour.js";
 import {
   emptyColumnExtent,
   findAdjacentEmptyColumn,
@@ -43,10 +44,16 @@ export interface PositionActionsInput {
 }
 
 /** The engine's answer for one side: accepted, or the refusal carried whole so a surface resolves its
- *  sentence through the one resolver every refusal goes through. */
+ *  sentence through the one resolver every refusal goes through. `acrossCorner` says the accepted move stands
+ *  the column on another wall (ADR 0196 decision 11), and `towardCorner` that the command judged a refused side
+ *  to face a corner, whatever the refusal's code, so the app never reads the corner off a code. */
 export type MoveVerdict =
-  | { readonly status: "available" }
-  | { readonly status: "refused"; readonly reason: RejectionDetail };
+  | { readonly status: "available"; readonly acrossCorner: boolean }
+  | {
+      readonly status: "refused";
+      readonly reason: RejectionDetail;
+      readonly towardCorner: boolean;
+    };
 
 /** One *Extinde*: the column grows from `fromMm` to `toMm` by spending part of the `gapMm` beside it. */
 export interface ExtendOffer {
@@ -88,27 +95,60 @@ export function positionActionsFor(
   input: PositionActionsInput,
 ): PositionActions | undefined {
   if (input.target.kind === "void") return undefined;
-  const lower = judgeMove(input, "lower");
-  const higher = judgeMove(input, "higher");
+  const records = derivePlacementRecords(input.design, input.catalog);
+  const record = records.find(({ id }) => id === targetIdOf(input));
+  if (!record) return undefined;
+  const selection = { records, record };
+  const lower = judgeMove({ ...input, ...selection }, "lower");
+  const higher = judgeMove({ ...input, ...selection }, "higher");
   if (isAMissingTarget(lower) || isAMissingTarget(higher)) return undefined;
   const move = { lower, higher };
   const { probe } = input;
   if (!probe) return { move };
-  return { move, extend: extendOffersFor({ ...input, probe }) };
+  return { move, extend: extendOffersFor({ ...input, probe }, selection) };
 }
 
+/** The design's records, derived once, and the selected body's record among them. */
+interface SelectedBody {
+  readonly records: readonly PlacementRecord[];
+  readonly record: PlacementRecord;
+}
+
+type MoveJudgementInput = PositionActionsInput & SelectedBody;
+
 /** One side, by running the command. The design it returns is dropped; only the verdict survives. */
-function judgeMove(
-  input: PositionActionsInput,
-  towards: MoveSide,
-): MoveVerdict {
+function judgeMove(input: MoveJudgementInput, towards: MoveSide): MoveVerdict {
   const result = moveColumn({
     ...input,
     towards,
     occurredAt: DISCARDED_OCCURRED_AT,
   });
-  if (result.ok) return { status: "available" };
-  return { status: "refused", reason: result.reason };
+  if (!result.ok) {
+    return {
+      status: "refused",
+      reason: result.reason,
+      towardCorner: faces(input, towards),
+    };
+  }
+  return {
+    status: "available",
+    acrossCorner: standsOnAnotherWall(input.design, result.design),
+  };
+}
+
+/** Whether the command's own corner predicate holds on this side, as the move branched on it. */
+function faces(input: MoveJudgementInput, towards: MoveSide): boolean {
+  return facesACorner({ ...input, towards });
+}
+
+/** Whether any placement the move wrote stands on a wall it did not stand on before. */
+function standsOnAnotherWall(before: Design, after: Design): boolean {
+  const wallBefore = new Map(
+    before.placements.map((placement) => [placement.id, placement.wall]),
+  );
+  return after.placements.some(
+    (placement) => wallBefore.get(placement.id) !== placement.wall,
+  );
 }
 
 function isAMissingTarget(verdict: MoveVerdict): boolean {
@@ -119,11 +159,11 @@ function isAMissingTarget(verdict: MoveVerdict): boolean {
 
 type ExtendInput = PositionActionsInput & { readonly probe: BodyProbe };
 
-function extendOffersFor(input: ExtendInput): ExtendOffers {
+function extendOffersFor(
+  input: ExtendInput,
+  { records, record }: SelectedBody,
+): ExtendOffers {
   if (!canStep(input)) return {};
-  const records = derivePlacementRecords(input.design, input.catalog);
-  const record = records.find(({ id }) => id === targetIdOf(input));
-  if (!record) return {};
   // ADR 0035 decision 6: a hood is outside its column's width membership, so *Extinde*, a column-width action,
   // is never offered from it; `setWidth` on a selected hood would widen the hood itself. Its own width is the
   // stepper's business. Selected from the base, the same column extends and the hood keeps its width.

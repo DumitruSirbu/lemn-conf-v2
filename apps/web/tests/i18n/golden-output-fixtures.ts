@@ -1248,6 +1248,32 @@ export const REJECTION_FIXTURES: readonly RejectionFixture[] = [
     code: "MOVE_TOWARD_CORNER",
     params: { label },
   }),
+  rejectionFixture(
+    "move-across-corner-width-differs-occupied",
+    "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
+    {
+      code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
+      params: {
+        label,
+        widthMm: 600,
+        partnerWidthMm: 800,
+        isPartnerEmpty: false,
+      },
+    },
+  ),
+  rejectionFixture(
+    "move-across-corner-width-differs-empty",
+    "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
+    {
+      code: "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
+      params: {
+        label,
+        widthMm: 600,
+        partnerWidthMm: 1400,
+        isPartnerEmpty: true,
+      },
+    },
+  ),
   rejectionFixture("move-corner-is-structural", "MOVE_CORNER_IS_STRUCTURAL", {
     code: "MOVE_CORNER_IS_STRUCTURAL",
     params: { label },
@@ -1395,6 +1421,7 @@ export const REJECTION_CODES = [
   "UNKNOWN_CABINET_DEPTH",
   "MOVE_NO_NEIGHBOUR",
   "MOVE_TOWARD_CORNER",
+  "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
   "MOVE_CORNER_IS_STRUCTURAL",
   "MOVE_COLUMNS_NOT_ALIGNED",
   "MOVE_HOOD_OVERLAPS",

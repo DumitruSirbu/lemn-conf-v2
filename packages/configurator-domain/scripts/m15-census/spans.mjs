@@ -11,7 +11,7 @@ import { EXTRACTOR_HOOD_KIND } from "../../src/body-kinds.ts";
  * keeps its own width, ADR 0035 d6); an empty column's is its own.
  * @typedef {object} Span
  * @property {string} key
- * @property {string} wall
+ * @property {import("../../src/design.js").DesignWall} wall
  * @property {number} left
  * @property {number} right
  * @property {boolean} occupied

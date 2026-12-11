@@ -24,6 +24,7 @@ import type {
   PositionMoveButton,
   PositionSection,
 } from "@/panel/panel-model";
+import type { HandleClearance } from "@/scene/handle-clearance";
 import {
   layoutHandles,
   type HandleLayout,
@@ -253,6 +254,81 @@ describe("the anchors of ‹ and ›", () => {
       handleOn(narrow, "move", "higher")?.point,
       pixelOf([1.5, 0.43, 0.58]),
     );
+  });
+});
+
+describe("a handle that would stand under chrome over the canvas", () => {
+  const FRAME = frameOf({ x: 1.3, z: 0.29, w: 0.6, h: 0.86, d: 0.58 });
+
+  function layoutWith(clearance: HandleClearance | undefined) {
+    return layoutHandles({
+      selected: bodyOn("A", FRAME),
+      voids: [],
+      roomWidthM: ROOM_WIDTH_M,
+      section: sectionWith(),
+      project: projectorFor(),
+      clearance,
+    });
+  }
+
+  /** A cover whose top edge is 10 px above the point and which reaches 30 px to each side of it. */
+  function coverOver(point: { readonly xPx: number; readonly yPx: number }) {
+    return {
+      covers: [
+        {
+          left: point.xPx - 30,
+          top: point.yPx - 10,
+          right: point.xPx + 30,
+          bottom: point.yPx + 200,
+        },
+      ],
+      canvas: { widthPx: CANVAS.clientWidth, heightPx: CANVAS.clientHeight },
+    };
+  }
+
+  it("is lifted above the cover while its side and glyph stay those of the edge it stands on", () => {
+    const free = layoutWith(undefined);
+    const edge = handleOn(free, "move", "lower")?.point;
+    if (!edge) throw new Error("no lower handle");
+    const cover = coverOver(edge);
+
+    const covered = layoutWith(cover);
+
+    const lifted = handleOn(covered, "move", "lower");
+    expect(lifted?.point.xPx).toBeCloseTo(edge.xPx, 6);
+    expect(lifted?.point.yPx).toBeCloseTo(edge.yPx - 10 - 8 - 22, 6);
+    expect(glyphOn(covered, "lower")).toBe(glyphOn(free, "lower"));
+    expect(glyphOn(covered, "higher")).toBe(glyphOn(free, "higher"));
+  });
+
+  it("leaves the handle that the cover does not reach where its edge is", () => {
+    const free = layoutWith(undefined);
+    const edge = handleOn(free, "move", "lower")?.point;
+    if (!edge) throw new Error("no lower handle");
+
+    const covered = layoutWith(coverOver(edge));
+
+    expect(handleOn(covered, "move", "higher")?.point).toEqual(
+      handleOn(free, "move", "higher")?.point,
+    );
+  });
+
+  it("is not a reason to draw a handle whose edge is off the canvas", () => {
+    const farFrame = frameOf({ x: 40, w: 0.6 });
+
+    const layout = layoutHandles({
+      selected: bodyOn("A", farFrame),
+      voids: [],
+      roomWidthM: ROOM_WIDTH_M,
+      section: sectionWith(),
+      project: projectorFor(),
+      clearance: {
+        covers: [{ left: 0, top: 0, right: 1440, bottom: 900 }],
+        canvas: { widthPx: 1440, heightPx: 900 },
+      },
+    });
+
+    expect(layout).toEqual([]);
   });
 });
 
@@ -531,6 +607,103 @@ describe("the anchor of +N", () => {
         handleOn(layout, "extend", "higher")?.point,
         pixelOf([2.1, MID_HEIGHT_M, 0.58]),
       );
+    });
+  });
+
+  describe("where chrome over the canvas would cover it", () => {
+    const PILL_HALF_HEIGHT_PX = 36;
+    const HANDLE_HALF_PX = 22;
+    const GAP_PX = 8;
+
+    function layoutAt(gapMm: number, clearance: HandleClearance | undefined) {
+      return layoutHandles({
+        selected: bodyOn("A", frameOf({ x: 1.3, w: 0.6, y0: 0, h: 0.86 })),
+        voids: [gapVoid({ x: 1.6 + gapMm / 2000, w: gapMm / 1000 })],
+        roomWidthM: ROOM_WIDTH_M,
+        section: sectionWith([extendButton("higher", gapMm)]),
+        project: projectorFor(),
+        clearance,
+      });
+    }
+
+    function coverAround(
+      point: { readonly xPx: number; readonly yPx: number },
+      halfWidthPx: number,
+    ): HandleClearance {
+      return {
+        covers: [
+          {
+            left: point.xPx - halfWidthPx,
+            top: point.yPx - 10,
+            right: point.xPx + halfWidthPx,
+            bottom: point.yPx + 150,
+          },
+        ],
+        canvas: { widthPx: CANVAS.clientWidth, heightPx: CANVAS.clientHeight },
+      };
+    }
+
+    it("is lifted above the cover, at the same x, when the cover would hide it", () => {
+      const free = handleOn(layoutAt(1000, undefined), "extend", "higher");
+      const wide = handleOn(layoutAt(1000, undefined), "move", "higher");
+      if (!free || !wide) throw new Error("the fixture drew no +N or no ›");
+      const clearance = coverAround(free.point, 40);
+      const [cover] = clearance.covers;
+      if (!cover) throw new Error("no cover");
+      expect(
+        Math.abs(wide.point.xPx - free.point.xPx),
+        "the fixture's cover is over the pill and not over the handle",
+      ).toBeGreaterThan(40 + HANDLE_HALF_PX + GAP_PX);
+
+      const lifted = handleOn(layoutAt(1000, clearance), "extend", "higher");
+
+      expect(lifted?.point.xPx).toBeCloseTo(free.point.xPx, 6);
+      expect(lifted?.point.yPx).toBeCloseTo(
+        cover.top - GAP_PX - PILL_HALF_HEIGHT_PX,
+        6,
+      );
+    });
+
+    it("does not overlap a lifted move handle where both were lifted off one cover", () => {
+      const free = layoutAt(200, undefined);
+      const edge = handleOn(free, "move", "higher")?.point;
+      if (!edge) throw new Error("no › was drawn");
+
+      const covered = layoutAt(200, coverAround(edge, 200));
+
+      const pill = handleOn(covered, "extend", "higher")?.point;
+      const handles = covered.filter(({ kind }) => kind === "move");
+      expect(handles).toHaveLength(2);
+      if (!pill) throw new Error("no +N was drawn");
+      for (const { point } of handles) {
+        const isApart =
+          Math.abs(point.xPx - pill.xPx) >= HANDLE_HALF_PX + 31 ||
+          Math.abs(point.yPx - pill.yPx) >=
+            HANDLE_HALF_PX + PILL_HALF_HEIGHT_PX;
+        expect(isApart, `+N against the handle at ${String(point.xPx)}`).toBe(
+          true,
+        );
+      }
+    });
+
+    it("is left where the move handles' stepping put it when no cover reaches it", () => {
+      const withoutCover = handleOn(
+        layoutAt(200, undefined),
+        "extend",
+        "higher",
+      );
+      const farCover = {
+        covers: [{ left: 0, top: 880, right: 100, bottom: 900 }],
+        canvas: { widthPx: CANVAS.clientWidth, heightPx: CANVAS.clientHeight },
+      };
+
+      const withFarCover = handleOn(
+        layoutAt(200, farCover),
+        "extend",
+        "higher",
+      );
+
+      expect(withFarCover?.point).toEqual(withoutCover?.point);
     });
   });
 

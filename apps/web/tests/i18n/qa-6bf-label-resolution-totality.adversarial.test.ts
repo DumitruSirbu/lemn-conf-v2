@@ -360,7 +360,7 @@ describe("6B-f: a refusal's {label} resolves whatever descriptor case reaches it
       Object.hasOwn(fixture.detail.params, "label"),
     );
 
-    expect(REJECTION_FIXTURES).toHaveLength(49);
+    expect(REJECTION_FIXTURES).toHaveLength(51);
     expect(carryingALabel.length).toBeGreaterThan(25);
   });
 

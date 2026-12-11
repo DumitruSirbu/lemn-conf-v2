@@ -134,7 +134,7 @@ so it is not built: an action applies at once on both viewports (Q4, coordinator
 - C1's order strip, *"banda"* (Q6). Line 117 already hides it on mobile [doc].
 - Frame A's quick bar over the backsplash (not chosen, line 120).
 - Drag to reorder (ADR 0003, unchanged).
-- Moving across a corner or between walls.
+- Moving across a corner or between walls. *(Dated pointer, 2026-12-08: moving across a corner is taken up by M17, [ADR 0196](../decisions/0196-a-move-toward-a-corner-jumps-over-it-and-swaps-the-column-with-the-same-width-column-past-the-corner.md), owner-accepted. The non-goal stands for M15 as shipped.)*
 - Re-split (backlog 2).
 - Any change to generation in W1, W2 and W3a–W6. **W2b changes generation by owner ruling** (ADR 0167 Amendment C).
 
@@ -307,8 +307,10 @@ Each is falsifiable. "Generated rooms" means the W0 grid, fixed seeds, `fast-che
   - A body whose column holds a structural member: both directions refused, and the panel says why (§11 row 16).
   - A move toward a corner column: refused with `MOVE_TOWARD_CORNER` (*"Dulapul de colț nu se mută"*, line 101).
   - *Must not:* any accepted move that changes a corner placement in any field.
+  **Dated pointer, 2026-12-08 (M17, [ADR 0196](../decisions/0196-a-move-toward-a-corner-jumps-over-it-and-swaps-the-column-with-the-same-width-column-past-the-corner.md), owner-accepted):** the second bullet is superseded. A move toward a corner jumps it to the same-width column past it; `MOVE_TOWARD_CORNER` now means only that no partner exists. The first and third bullets stand.
 - **AC-M6 (wall end).** No abutting column on that side, the wall's end, or a neighbour on another wall: refused with
   `MOVE_NO_NEIGHBOUR`. Never a move across a corner.
+  **Dated pointer, 2026-12-08 (M17, [ADR 0196](../decisions/0196-a-move-toward-a-corner-jumps-over-it-and-swaps-the-column-with-the-same-width-column-past-the-corner.md), owner-accepted):** *"or a neighbour on another wall"* and *"Never a move across a corner"* are superseded on a corner side. A wall end with no corner still refuses `MOVE_NO_NEIGHBOUR`.
 - **AC-M7 (alignment).** If any third column on the wall overlaps the union of X and Y, the move is refused with
   `MOVE_COLUMNS_NOT_ALIGNED` and the design is unchanged. Witnesses:
   - backlog 4's 800-under-400+400 case (built in a fixture);

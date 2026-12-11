@@ -79,7 +79,8 @@ describe("over a fixed sample of generated rooms, every placement and both sides
       "no-merge": 100,
       "moved-back": 100,
       MOVE_NO_NEIGHBOUR: 20,
-      MOVE_TOWARD_CORNER: 50,
+      jump: 100,
+      MOVE_ACROSS_CORNER_WIDTH_DIFFERS: 30,
       MOVE_CORNER_IS_STRUCTURAL: 100,
       ...Object.fromEntries(
         ["A", "B", "C"].flatMap((wall) =>

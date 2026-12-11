@@ -467,6 +467,7 @@ describe("the same sentence is on screen and in the name", () => {
   const CODES_WITH_A_LABEL = [
     "MOVE_NO_NEIGHBOUR",
     "MOVE_TOWARD_CORNER",
+    "MOVE_ACROSS_CORNER_WIDTH_DIFFERS",
     "MOVE_CORNER_IS_STRUCTURAL",
     "MOVE_COLUMNS_NOT_ALIGNED",
     "MOVE_HOOD_OVERLAPS",
@@ -474,12 +475,27 @@ describe("the same sentence is on screen and in the name", () => {
   ] as const;
   const LABEL = { kind: "bodyKind", bodyKind: "base_cabinet" } as const;
 
+  function reasonFor(
+    code: (typeof CODES_WITH_A_LABEL)[number],
+  ): RejectionDetail {
+    if (code === "MOVE_ACROSS_CORNER_WIDTH_DIFFERS") {
+      const params = {
+        label: LABEL,
+        widthMm: 600,
+        partnerWidthMm: 800,
+        isPartnerEmpty: false,
+      };
+      return { code, params };
+    }
+    return { code, params: { label: LABEL } };
+  }
+
   function refusedBothWays(code: (typeof CODES_WITH_A_LABEL)[number]) {
-    const reason: RejectionDetail = { code, params: { label: LABEL } };
+    const reason = reasonFor(code);
     return {
       move: {
-        lower: { status: "refused", reason },
-        higher: { status: "refused", reason },
+        lower: { status: "refused", reason, towardCorner: false },
+        higher: { status: "refused", reason, towardCorner: false },
       },
     } as const;
   }
@@ -581,8 +597,8 @@ describe("the row beside the width stepper in every state of the browser's write
       widthRanges: [{ minMm: 400, maxMm: 800 }],
       positionActions: {
         move: {
-          lower: { status: "available" },
-          higher: { status: "available" },
+          lower: { status: "available", acrossCorner: false },
+          higher: { status: "available", acrossCorner: false },
         },
         extend: {
           lower: { fundFrom: "left", fromMm: 600, toMm: 800, gapMm: 200 },

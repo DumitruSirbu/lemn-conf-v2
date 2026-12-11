@@ -5,6 +5,9 @@ decisions under the owner's direction to proceed; see *Owner answers*. Drafted a
 **Supersedes:** DEVELOPMENT-SPEC §13.1's *Reorder (Mută la stânga/dreapta) removed* row, and ADR 0003 §2's retired
 *Reorder* row and its Alternatives #2. These apply to the explicit one-step column swap only. Drag-to-reorder stays
 retired. Both records carry a dated supersession note pointing here.
+**Superseded in part, 2026-12-08** by [ADR 0196](0196-a-move-toward-a-corner-jumps-over-it-and-swaps-the-column-with-the-same-width-column-past-the-corner.md)
+(Proposed; owner request and rulings of 2026-12-08). A move toward a corner now jumps over it. See the dated note at the
+end of this record.
 Date: 2026-12-04
 Type: Decision. It reopens a rejected direction, by owner request.
 Milestone: M15 ([`milestones/M15-cabinet-move-and-extend.md`](../milestones/M15-cabinet-move-and-extend.md)); backlog 321
@@ -197,3 +200,28 @@ document, which is why M15 keeps a hand-built offset-member fixture for AC-M2.
 
 **Coordinator decisions recorded the same day:** the `MOVE_HOOD_OVERLAPS` and `MOVE_KEY_COLLISION` refusals in
 decision 3.
+
+## Dated note — 2026-12-08: a move toward a corner jumps over it (ADR 0196; appended)
+
+On 2026-12-08 the owner asked that a move toward a corner jump over the corner piece. The selected column swaps with the
+first column on the other wall past the corner, of the same width only, and the whole column moves, at every corner and
+both ways (owner rulings relayed by the coordinator; option selections, not quotations).
+[ADR 0196](0196-a-move-toward-a-corner-jumps-over-it-and-swaps-the-column-with-the-same-width-column-past-the-corner.md)
+records it. It is **Proposed**, pending the coordinator's acceptance. Until then this record's text above stays in
+force, and the code is unchanged.
+
+What ADR 0196 supersedes here, **on a corner side only**:
+
+- **Decision 3, *No neighbour*:** the clause *"or the neighbour is on another wall"* no longer refuses when the other
+  wall is reached across a corner. At a wall end with no corner, `MOVE_NO_NEIGHBOUR` stands.
+- **Decision 3, *Corner on this side*:** a move toward a corner is a jump, not a refusal. `MOVE_TOWARD_CORNER` survives
+  with one meaning: no column stands past the corner. The corner's own column still refuses both ways
+  (`MOVE_CORNER_IS_STRUCTURAL`).
+- **The sweep row on ADR 0003 §2:** the reason *"A swap stays on one wall, never crosses a corner"* no longer holds. The
+  scan stays retired on ADR 0196 decision 9's ground instead: an argument plus a catalogue bound and a world-space
+  property.
+
+What stands unchanged: decisions 1, 2, 4, 5 and 6 for every move that is not a jump; every swap on one wall; and the
+*Extinde* half.
+
+ADR 0196 extends decision 2 to a jump. A jump changes `wall` and `alongMm` only and still rebuilds nothing.
