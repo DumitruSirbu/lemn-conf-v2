@@ -230,7 +230,7 @@ What the code is today [src]:
     - **Security consequence, stated plainly.** One client's total across the platform is the per-organization figure
       times the number of organizations they can reach. In P1 that number is one: only organization 2 resolves
       (decision 6). From P2 it grows with every reachable organization, and an organization's sign-up has no
-      organization to be counted under. **Recommended, not ruled** (M18 Q7): a platform-wide ceiling as a second,
+      organization to be counted under. **Owner-ruled 2026-12-11: "Yes, add the ceiling"** (M18 Q7): a platform-wide ceiling as a second,
       higher bucket with no organization for the limits that guard shared resources — the one mail sender, whose
       exhaustion blocks every organization's verification and reset mail (ADR 0187 d6), the shared database and Blob
       quota behind the mint, the save and preset creation (ADR 0187 d6; decision 2), and sign-up — in a platform table
@@ -338,7 +338,7 @@ Records read and found to need nothing beyond decision 4's general rule: 0176 (h
 - After M18's contract step a rollback to pre-M18 code is an outage, accepted by the owner (Q6); the last safe point,
   the restore point and a drilled break-glass runbook are in the M18 plan §5.4 and W8b.
 - From P2, one client's limits multiply with the organizations they can reach (decision 13); the platform ceiling is
-  recommended before gate G2 (M18 Q7).
+  required before gate G2 (M18 Q7, owner-ruled 2026-12-11).
 - The literal `2` lives only in M18's migrations; after W9 a statement that does not name its organization is a
   `not null` error, never a silent write to Lemnaria.
 - Nothing in this record depends on Vercel: the host source is a per-deployment setting, the executor a contract

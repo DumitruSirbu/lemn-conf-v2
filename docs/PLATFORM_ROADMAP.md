@@ -159,7 +159,7 @@ entity and provider decisions (OD-1, OD-2) more than for code.
 | Branding and organization settings: logo, colours, fonts, currency and rounding, time zone, notice address, canonical origin | P2 | 346 |
 | Staff invitations and seats per organization | P2 | 347 |
 | Organization lifecycle: states, suspension page, export, deletion and purge | P2 | 348 |
-| Limit windows per organization; the platform ceiling (M18 Q7, recommended before G2); whether an `[org]` route segment is needed for caching. Counting per organization moved to M18 (Q1) | P2 | 349 |
+| Limit windows per organization; the platform ceiling (M18 Q7, owner-ruled yes 2026-12-11, before G2); whether an `[org]` route segment is needed for caching. Counting per organization moved to M18 (Q1) | P2 | 349 |
 | Per-organization limit overrides: the override table, its editing screen (P2) and custom-limit packages sold as entitlements (P3) | P2, P3 | 377 |
 | One platform mail sender with per-organization identity | P2 | 350 |
 | Billing port, subscription state and entitlements | P3 | 351 |
