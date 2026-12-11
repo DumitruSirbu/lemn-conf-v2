@@ -195,8 +195,8 @@ jobs:
     if: github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: install
-    env:
+    needs:
+      install
       # Points at the dedicated Neon test database and nothing else, and it
       # is what the live persistence suites gate on — they ran on
       # DATABASE_URL until M7 wave 7T, which this job never sets, so they
@@ -226,7 +226,6 @@ jobs:
       # Only the persistence jobs receive it: no other package's unit suite
       # reads a connection variable. `persistence-shard` below carries the same
       # value and relies on this comment.
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -239,6 +238,11 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+      - name: Select the test database
+        uses: ./.github/actions/m18-test-database
+        with:
+          m18-url: ${{ secrets.M18_TEST_DATABASE_URL }}
+          shared-url: ${{ secrets.TEST_DATABASE_URL }}
       # Fail before vitest with a clear message if the secret is missing,
       # rather than surfacing it as a driver error mid-suite.
       - name: Assert the test database secret is present
@@ -270,9 +274,7 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5]
         total: [5]
-    env:
       # See `persistence-exclusive-lock` for why this secret and only this one.
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -285,6 +287,11 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+      - name: Select the test database
+        uses: ./.github/actions/m18-test-database
+        with:
+          m18-url: ${{ secrets.M18_TEST_DATABASE_URL }}
+          shared-url: ${{ secrets.TEST_DATABASE_URL }}
       # Fail before vitest with a clear message if the secret is missing,
       # rather than surfacing it as a driver error mid-suite.
       - name: Assert the test database secret is present
@@ -530,7 +537,6 @@ jobs:
       && needs.install.result == 'success'
       && (needs.test.result == 'success' || needs.prior-unit-tests.result == 'success')
       && (github.event_name != 'pull_request' || (github.event.action == 'labeled' && github.event.label.name == 'run-e2e')) }}
-    env:
       # Same secret, same reasoning as the `test` job above, and the same
       # deliberate omission of DATABASE_URL. Note what that omission costs here:
       # `assertSafeTestDatabaseUrl` compares the test database's *name* against
@@ -539,7 +545,6 @@ jobs:
       # That half is the one that matters — it refuses any database this
       # repository has not named as a test database — but the comparison is
       # vacuous here, exactly as finding DB-001 described.
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -552,6 +557,11 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+      - name: Select the test database
+        uses: ./.github/actions/m18-test-database
+        with:
+          m18-url: ${{ secrets.M18_TEST_DATABASE_URL }}
+          shared-url: ${{ secrets.TEST_DATABASE_URL }}
       # Fails before Playwright with a clear message rather than surfacing a
       # missing secret as a driver error mid-suite, exactly as `test` does.
       - name: Assert the test database secret is present
@@ -631,8 +641,6 @@ jobs:
       && needs.install.result == 'success'
       && (needs.test.result == 'success' || needs.prior-unit-tests.result == 'success')
       && (github.event_name != 'pull_request' || (github.event.action == 'labeled' && github.event.label.name == 'run-e2e')) }}
-    env:
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -645,6 +653,11 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+      - name: Select the test database
+        uses: ./.github/actions/m18-test-database
+        with:
+          m18-url: ${{ secrets.M18_TEST_DATABASE_URL }}
+          shared-url: ${{ secrets.TEST_DATABASE_URL }}
       # Fails before Playwright with a clear message rather than surfacing a
       # missing secret as a driver error mid-suite, exactly as `test` does.
       - name: Assert the test database secret is present
@@ -786,8 +799,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: install
-    env:
-      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -800,6 +811,11 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+      - name: Select the test database
+        uses: ./.github/actions/m18-test-database
+        with:
+          m18-url: ${{ secrets.M18_TEST_DATABASE_URL }}
+          shared-url: ${{ secrets.TEST_DATABASE_URL }}
       - name: Assert the test database secret is present
         run: |
           if [ -z "$TEST_DATABASE_URL" ]; then
@@ -852,6 +868,8 @@ jobs:
       # the script. Its test needs only git and the runner's own Node.
       - name: Boundary gate refuses what it claims to
         run: node --test scripts/gates/boundary.test.mjs
+      - name: M18 test-database assertion refuses what it claims to
+        run: node --test scripts/gates/assert-m18-test-database.test.mjs
       - name: Architectural boundaries
         run: sh scripts/gates/boundary.sh
 

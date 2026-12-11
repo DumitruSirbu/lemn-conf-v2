@@ -476,6 +476,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "writes counter rows under random keys in its own era and needs the schema intact",
   },
+  "qa-m18-w1-organization-tables.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "adversarial QA of M18 W1: reads the whole catalogue, applies 0036 to 0042 to scratch tables inside a transaction it always rolls back, and writes organizations, domains and one counter row under the mark qa-m18-w1- that only it removes",
+  },
   "neon-rate-limit-totals.live.test.ts": {
     gate: "live test database",
     lock: "shared",

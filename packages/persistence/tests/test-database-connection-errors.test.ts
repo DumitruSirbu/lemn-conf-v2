@@ -19,8 +19,9 @@ import {
   markersFoundOn,
   refusedValuesFor,
 } from "./support/leaked-connection-markers.js";
+import { LISTED_TEST_DATABASE } from "./support/listed-test-database.js";
 
-const ALLOWLISTED_DATABASE = "lemnaria_test";
+const ALLOWLISTED_DATABASE = LISTED_TEST_DATABASE;
 const OTHER_APPLICATION_URL =
   "postgresql://appuser:apppw@app-host.invalid/appdb";
 
@@ -96,17 +97,19 @@ describe.each(HELPERS)("$name with TEST_DATABASE_URL set to", ({ run }) => {
 });
 
 describe("the helpers when TEST_DATABASE_URL is unset and the URL is derived from DATABASE_URL", () => {
+  // On M18's branch the name derived from DATABASE_URL is not on the allowlist, so the derived path is refused before the
+  // opener could name DATABASE_URL: it fails closed, and its message still carries no marker.
   it.each(HELPERS)(
-    "$name names DATABASE_URL, the variable that is wrong, with no marker",
+    "$name fails closed on a malformed DATABASE_URL, with no marker",
     async ({ run }) => {
       vi.stubEnv("TEST_DATABASE_URL", "");
       vi.stubEnv("DATABASE_URL", WRONG_SCHEME_APPLICATION_URL);
 
       const error = await errorRaisedBy(run);
 
-      expect(error).toBeInstanceOf(InvalidConnectionUrlError);
-      expect((error as InvalidConnectionUrlError).variableName).toBe(
-        "DATABASE_URL",
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(
+        /not one of the databases this repository allows/,
       );
       expect(markersFoundOn(error)).toEqual([]);
     },

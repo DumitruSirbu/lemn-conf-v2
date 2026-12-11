@@ -37,6 +37,24 @@ function expectNoSecretLeaked(...streams: readonly string[]): void {
   }
 }
 
+describe("migrate — a shared test database named as its own label", () => {
+  it.each(["lemnaria_test", "lemn-conf-v2-staging"])(
+    "refuses `migrate %s` against a URL naming it, connecting nothing and leaking nothing",
+    async (name) => {
+      const result = await spawnPersistenceCli("src/migrate.ts", [name], {
+        MIGRATION_DATABASE_URL: `postgres://${PROBE_USER}:${PROBE_SECRET}@${PROBE_HOST}/${name}`,
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toMatch(/^\[migrate\] /);
+      expect(result.stderr).toContain("shared test database");
+      expect(result.stderr).not.toContain("Could not connect");
+      expect(result.stdout).toBe("");
+      expectNoSecretLeaked(result.stderr, result.stdout);
+    },
+  );
+});
+
 describe("migrate — the environment check", () => {
   async function expectDeclarationRequired(
     args: readonly string[],

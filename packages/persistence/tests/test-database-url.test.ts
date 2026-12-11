@@ -4,6 +4,7 @@ import {
   assertSafeTestDatabaseUrl,
   resolveTestDatabaseUrl,
 } from "../src/test-database-url.js";
+import { LISTED_TEST_DATABASE } from "./support/listed-test-database.js";
 
 const APPLICATION_URL =
   "postgresql://user:secret@host.neon.tech/neondb?sslmode=require";
@@ -22,19 +23,15 @@ describe("resolveTestDatabaseUrl", () => {
     process.env["TEST_DATABASE_URL"] = originalTestDatabaseUrl ?? "";
   });
 
-  it("swaps only the database name, keeping host and credentials", () => {
-    const resolved = new URL(resolveTestDatabaseUrl());
-    const application = new URL(APPLICATION_URL);
-
-    expect(resolved.pathname).toBe("/lemnaria_test");
-    expect(resolved.host).toBe(application.host);
-    expect(resolved.username).toBe(application.username);
-    expect(resolved.searchParams.get("sslmode")).toBe("require");
+  it("fails closed with no TEST_DATABASE_URL: the name it would derive from DATABASE_URL is not on the allowlist", () => {
+    expect(() => resolveTestDatabaseUrl()).toThrow(
+      /not one of the databases this repository allows/,
+    );
   });
 
   it("prefers TEST_DATABASE_URL when one is set, so a wholly separate instance can be used", () => {
     process.env["TEST_DATABASE_URL"] =
-      "postgresql://u:p@other.neon.tech/lemnaria_test";
+      `postgresql://u:p@other.neon.tech/${LISTED_TEST_DATABASE}`;
 
     expect(new URL(resolveTestDatabaseUrl()).host).toBe("other.neon.tech");
   });
@@ -50,10 +47,10 @@ describe("resolveTestDatabaseUrl", () => {
   it("accepts a TEST_DATABASE_URL with no DATABASE_URL set, as CI runs it", () => {
     delete process.env["DATABASE_URL"];
     process.env["TEST_DATABASE_URL"] =
-      "postgresql://u:p@ci.neon.tech/lemnaria_test";
+      `postgresql://u:p@ci.neon.tech/${LISTED_TEST_DATABASE}`;
 
     expect(resolveTestDatabaseUrl()).toBe(
-      "postgresql://u:p@ci.neon.tech/lemnaria_test",
+      `postgresql://u:p@ci.neon.tech/${LISTED_TEST_DATABASE}`,
     );
   });
 
@@ -65,9 +62,9 @@ describe("resolveTestDatabaseUrl", () => {
     );
   });
 
-  it("refuses when the application database is itself already named lemnaria_test", () => {
+  it("refuses when the application database is itself already named like the test database", () => {
     process.env["DATABASE_URL"] =
-      "postgresql://user:secret@host.neon.tech/lemnaria_test";
+      `postgresql://user:secret@host.neon.tech/${LISTED_TEST_DATABASE}`;
 
     expect(() => resolveTestDatabaseUrl()).toThrow(
       /Refusing to run live database tests/,
@@ -100,7 +97,9 @@ describe("assertSafeTestDatabaseUrl", () => {
     delete process.env["DATABASE_URL"];
 
     expect(() => {
-      assertSafeTestDatabaseUrl("postgresql://u:p@ci.neon.tech/lemnaria_test");
+      assertSafeTestDatabaseUrl(
+        `postgresql://u:p@ci.neon.tech/${LISTED_TEST_DATABASE}`,
+      );
     }).not.toThrow();
   });
 });

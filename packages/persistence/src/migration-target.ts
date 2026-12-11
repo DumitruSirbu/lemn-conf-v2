@@ -35,6 +35,18 @@ export const DATABASE_NAMES_BY_ENVIRONMENT: ReadonlyMap<
   ["test", ALLOWED_TEST_DATABASE_NAMES],
 ]);
 
+/**
+ * The shared test databases, which `ALLOWED_TEST_DATABASE_NAMES` omits on M18's branch so that no run of M18's
+ * migrations from it can reach them. While they are off that list no label claims them, so without this the ad-hoc rule
+ * below would accept `migrate lemn-conf-v2-staging` as "the exact, unclaimed name". They are refused as labels until
+ * M18's last commit before the merge restores them to the allowlist (M18 plan, section 11), where `test` claims them
+ * again; delete this constant in that commit.
+ */
+const SHARED_TEST_DATABASE_NAMES: readonly string[] = [
+  "lemnaria_test",
+  "lemn-conf-v2-staging",
+];
+
 const LISTED_DATABASE_NAMES: readonly string[] = [
   ...DATABASE_NAMES_BY_ENVIRONMENT.values(),
 ].flat();
@@ -104,6 +116,7 @@ function reachesItsOwnUnclaimedName(
 ): boolean {
   if (isNeverTrustedShape(databaseName)) return false;
   if (environment !== databaseName) return false;
+  if (SHARED_TEST_DATABASE_NAMES.includes(databaseName)) return false;
   return environmentClaiming(databaseName) === undefined;
 }
 
@@ -155,6 +168,16 @@ function refuseUnlistedMismatch(
   databaseName: string,
 ): MigrationTargetMismatchError {
   const claimedBy = environmentClaiming(databaseName);
+  if (
+    claimedBy === undefined &&
+    SHARED_TEST_DATABASE_NAMES.includes(databaseName)
+  ) {
+    return buildRefusal(
+      environment,
+      databaseName,
+      "That is a shared test database, which no migration run from M18's branch may reach under any label.",
+    );
+  }
   const expectation =
     claimedBy === undefined
       ? `An undeclared label may only name the exact, unclaimed database it reaches, and ` +

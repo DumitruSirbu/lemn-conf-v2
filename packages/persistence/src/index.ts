@@ -642,6 +642,32 @@ export type {
 export { NeonTranslationStore } from "./neon-translation-store.js";
 export { appendTranslationVersionForTests } from "./append-translation-version-for-tests.js";
 export type { AppendedTranslationVersion } from "./append-translation-version-for-tests.js";
+export {
+  InvalidOrganizationIdError,
+  ORGANIZATION_KINDS,
+  OrganizationDirectoryError,
+  UNMAPPED_HOST,
+  isOrganizationKind,
+  isStoredHostShape,
+  isUnmappedHost,
+  parseOrganizationId,
+} from "./organization-directory.js";
+export type {
+  HostResolution,
+  Organization,
+  OrganizationDirectory,
+  OrganizationDirectoryFailure,
+  OrganizationId,
+  OrganizationKind,
+  UnmappedHost,
+} from "./organization-directory.js";
+export { NeonOrganizationDirectory } from "./neon-organization-directory.js";
+export { FakeOrganizationDirectory } from "./fake-organization-directory.js";
+export type {
+  FakeDomain,
+  FakeOrganization,
+  FakeOrganizationDirectoryContents,
+} from "./fake-organization-directory.js";
 export { loadEnvLocal } from "./load-env.js";
 export {
   assertSafeTestDatabaseUrl,

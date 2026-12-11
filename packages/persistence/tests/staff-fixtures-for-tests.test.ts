@@ -13,6 +13,7 @@ import {
   removeStaffFixturesForTests,
 } from "../src/staff-fixtures-for-tests.js";
 import { driver, resetDriver } from "./support/mocked-neon-driver.js";
+import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-driver.js")).withMockedDriver(
@@ -22,7 +23,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
-const TEST_URL = "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+const TEST_URL = LISTED_TEST_URL;
 const MARKER = "abcd1234";
 const AN_ID = "A".repeat(21);
 const A_DIGEST = "a".repeat(64);

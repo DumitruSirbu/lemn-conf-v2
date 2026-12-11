@@ -14,7 +14,7 @@
     "ci:local": "sh scripts/local-ci.sh",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "gate:boundary": "node --test scripts/gates/boundary.test.mjs && sh scripts/gates/boundary.sh",
+    "gate:boundary": "node --test scripts/gates/boundary.test.mjs scripts/gates/assert-m18-test-database.test.mjs && sh scripts/gates/boundary.sh",
     "gate:e2e-shard-budget": "node scripts/gates/e2e-shard-budget.mjs",
     "gate:launch-placeholders": "pnpm --filter @lemnaria/web run gate:launch-placeholders",
     "gate:lockfile": "sh scripts/gates/lockfile.sh",

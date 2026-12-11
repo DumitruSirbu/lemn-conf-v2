@@ -6,6 +6,7 @@ import {
   driver,
   resetDriver,
 } from "./support/mocked-neon-driver.js";
+import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
 vi.mock("nanoid", () => ({ nanoid: () => "000000000000000000001" }));
 
@@ -22,7 +23,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  */
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
-const TEST_URL = "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+const TEST_URL = LISTED_TEST_URL;
 const PUBLISHER = "P".repeat(21);
 const BOOK = { version: "a test book" };
 const VERSION_ID = "000000000000000000001";

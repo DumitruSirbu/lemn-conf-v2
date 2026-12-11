@@ -1,0 +1,39 @@
+# Chooses the database CI's live suites reach, once, for every job that needs one.
+#
+# On M18's branch (the head ref of a pull request from it, the ref name of a push or a manual run) the M18 secret is
+# the test database and the guard script fails the job unless it names lemn_conf_m18_test; on every other branch,
+# main included, the shared secret is. Each arm is chosen by name, never by "the first one that is not empty", so a
+# missing M18 secret leaves TEST_DATABASE_URL empty and the job's "is not set" check fails instead of reaching the
+# shared database. Removed with its callers in the archive commit on main after the merge: this directory, the
+# `Select the test database` step of the five jobs, the `M18 test-database assertion` step of the boundary job, the
+# `gate:boundary` addition in package.json, and scripts/gates/assert-m18-test-database.mjs and its test.
+name: Select the test database
+description: Writes TEST_DATABASE_URL for the steps that follow, M18's on M18's branch and the shared one elsewhere.
+inputs:
+  m18-url:
+    description: The M18_TEST_DATABASE_URL repository secret.
+    required: false
+  shared-url:
+    description: The TEST_DATABASE_URL repository secret.
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Choose the secret
+      shell: bash
+      env:
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+        M18_URL: ${{ inputs.m18-url }}
+        SHARED_URL: ${{ inputs.shared-url }}
+      run: |
+        if [ "$BRANCH" = "m18-multi-tenant-foundation" ]; then
+          echo "TEST_DATABASE_URL=$M18_URL" >> "$GITHUB_ENV"
+        else
+          echo "TEST_DATABASE_URL=$SHARED_URL" >> "$GITHUB_ENV"
+        fi
+    - name: Check that M18's branch reaches M18's test database
+      if: ${{ (github.head_ref || github.ref_name) == 'm18-multi-tenant-foundation' }}
+      shell: bash
+      env:
+        TEST_DATABASE_URL: ${{ inputs.m18-url }}
+      run: node scripts/gates/assert-m18-test-database.mjs

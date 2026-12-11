@@ -4,6 +4,7 @@ import {
   deleteDesignsForTests,
   findDesignIdsForTests,
 } from "../src/delete-designs-for-tests.js";
+import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
@@ -88,14 +89,11 @@ describe("deleteDesignsForTests", () => {
   });
 
   it("deletes one row per id against an allowlisted test database", async () => {
-    process.env["TEST_DATABASE_URL"] =
-      "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+    process.env["TEST_DATABASE_URL"] = LISTED_TEST_URL;
 
     await deleteDesignsForTests(["design-1", "design-2"]);
 
-    expect(new Set(driver.connectionUrls)).toEqual(
-      new Set(["postgresql://owner:secret@host.neon.tech/lemnaria_test"]),
-    );
+    expect(new Set(driver.connectionUrls)).toEqual(new Set([LISTED_TEST_URL]));
     expect(driver.statements).toHaveLength(2);
     expect(driver.statements[0]?.[0]).toContain("delete from designs");
   });
@@ -148,8 +146,7 @@ describe("findDesignIdsForTests", () => {
   });
 
   it("selects, never deletes, and answers the ids the driver reports back", async () => {
-    process.env["TEST_DATABASE_URL"] =
-      "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+    process.env["TEST_DATABASE_URL"] = LISTED_TEST_URL;
     driver.nextResult.current = [{ id: "design-1" }];
 
     const found = await findDesignIdsForTests(["design-1", "design-2"]);

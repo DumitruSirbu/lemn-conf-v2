@@ -2263,6 +2263,118 @@ The `TRUNCATE`, column-`UPDATE` and column-`INSERT` lines of those sections stan
 there. The privilege test needs the application role, which the test database does not hold, so its arms for this grant
 run only where steps 5 to 7 are run.
 
+## For `0036_create_organizations.sql` (M18 wave W1, added 2026-12-11)
+
+The steps at the top stand; the tables are `organizations` and `organization_domains`, the version is **36**. They are the two
+platform tables of [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+decision 9: they carry no organization and no policy, because they are read before any organization is known. The plan is
+`docs/milestones/M18-multi-tenant-foundation.md`, section 5.1 and wave W1. This section was written by the W1 developer
+**and has been executed only on M18's own test database, as `app_m18`** [src: W1's report quotes the run]. **Nothing of M18
+reaches preview, staging or production before the merge-time sequence of that plan's section 5.4**: apply `0036` to those
+databases only as part of that sequence, never on its own, and never from this section alone.
+
+**On M18's branch the test database is `lemn_conf_m18_test`**; the shared test database (`lemn-conf-v2-staging`) receives
+`0036` only in section 5.4's sequence. **On M18's own databases** (`lemn_conf_m18_test`, `lemn_conf_m18_dev`, inside the
+`lemn-conf-v2-staging` branch) the application
+role is **`app_m18`**, not `app_designs`: read `app_designs` below as `app_m18` there. The label the migrate CLI takes for
+`lemn_conf_m18_test` is **`test`** (on M18's branch the guard's allowlist is narrowed to it, so it is the one listed test database), and
+`MIGRATION_DATABASE_URL` is the owner string for that database. `lemn_conf_m18_dev` is not listed and is its own label.
+
+**The unattended screen accepts `0036`** [src: `migrate:unattended-check`; asserted by `qa-m18-w1-directory.adversarial.test.ts`]. The
+grant below is still the owner's separate step, because a `GRANT` is not a shape the screen recognises. `0037` to `0042` add
+a column and two indexes and need no grant.
+
+- **Step 1:** `pnpm --filter @lemnaria/persistence run migrate <environment>`, then
+  `pnpm --filter @lemnaria/persistence run migrate:status <environment>`. The ledger reads **36** after `0036` (1 to 35
+  before) and **42** after `0042`.
+- **Step 2, for `0036`:** `create table if not exists` passes over a table of the same name, so confirm they are the ones
+  `0036` describes. Read-only, in the database console, with the migration credential:
+
+  ```sql
+  -- Expect organizations = 7 and organization_domains = 5.
+  select table_name, count(*) as columns
+  from information_schema.columns
+  where table_schema = 'public' and table_name in ('organizations', 'organization_domains')
+  group by table_name order by table_name;
+
+  -- Expect organization_domains: c = 5, f = 1, p = 1; organizations: c = 4, p = 1, u = 1.
+  select conrelid::regclass::text as table_name, contype, count(*) as constraints
+  from pg_constraint
+  where conrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
+    and contype in ('c', 'f', 'p', 'u')
+  group by 1, 2 order by 1, 2;
+
+  -- Expect exactly two rows: 1 / platform / consumer / false and 2 / lemnaria / manufacturer / true.
+  select id, slug, kind, is_fallback_for_unmapped_hosts from public.organizations order by id;
+
+  -- Expect 0 rows: no host is mapped until P2.
+  select host from public.organization_domains;
+  ```
+
+  Any other answer means stop and report. [src: these four queries were run as the owner on `lemn_conf_m18_test` on 2026-12-11 and
+  returned exactly these counts and rows; on the other databases they are not yet run.]
+- **Before step 4, on each database, read `pg_default_acl`** with the query in the `0009` section. Any row that would reach
+  either table for `app_designs` or `PUBLIC` means stop and report, as in step 3.
+- **Before step 4, on each database: the pre-grant probes.** Read-only, with the migration credential. **Expect `held =
+  false` on every row before step 4**; a `true` there came through `PUBLIC`, a default privilege or a role membership, and is
+  a stop-and-report.
+
+  ```sql
+  select 'organizations select' as probe, has_column_privilege('app_designs', 'public.organizations', 'slug', 'SELECT') as held
+  union all select 'organizations insert', has_any_column_privilege('app_designs', 'public.organizations', 'INSERT')
+  union all select 'organizations update', has_any_column_privilege('app_designs', 'public.organizations', 'UPDATE')
+  union all select 'organizations delete', has_table_privilege('app_designs', 'public.organizations', 'DELETE')
+  union all select 'organization_domains select', has_column_privilege('app_designs', 'public.organization_domains', 'host', 'SELECT')
+  union all select 'organization_domains insert', has_any_column_privilege('app_designs', 'public.organization_domains', 'INSERT')
+  union all select 'organization_domains update', has_any_column_privilege('app_designs', 'public.organization_domains', 'UPDATE')
+  union all select 'organization_domains delete', has_table_privilege('app_designs', 'public.organization_domains', 'DELETE');
+  ```
+
+  Run the same query again after step 4. Exactly the two `select` rows then read true and every other row still reads false;
+  any other `true` is a stop-and-report. Then run `0031`'s column-level `PUBLIC` check with each table in place of
+  `public.presets`: **expect no rows**, before and after step 4.
+- **Step 3:** with the tables present and the grant not yet issued, the privilege test's arms for `public.organizations` and
+  `public.organization_domains` are **red**, not skipped. A skip, *"public.organizations does not exist yet on this
+  database"*, means `0036` is not on the database reached.
+- **Step 4: issue exactly these two statements, preview first, as the owner (migration) role of that environment** (its
+  connection value supplied for that one invocation and never printed or written into a file):
+
+  ```sql
+  GRANT SELECT (id, slug, kind, display_name, status, is_fallback_for_unmapped_hosts, created_at) ON TABLE public.organizations TO app_designs;
+  GRANT SELECT (host, organization_id, kind, verified_at, is_canonical) ON TABLE public.organization_domains TO app_designs;
+  ```
+
+  The grant is by column and lists every column the table has today, so a column added later (a billing address, say) is not
+  readable until a migration's grant names it. Never grant `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`,
+  `TRIGGER` or `ALL`. Do not add `WITH GRANT OPTION`. Grant nothing to `PUBLIC` and nothing on `ALL TABLES IN SCHEMA`. Writes
+  to these tables go through the platform's own path, which P2 builds.
+- **Steps 5 to 7, as `app_designs` on each database** (`app_m18` on M18's). Run the privilege test file with `DATABASE_URL`
+  set to that environment's application-role URL, for that one invocation. Quote the run's own line `reached database "…" as
+  role "…"` with the outcome. These tests must have **run and passed, not skipped**:
+  - *The grant arm*, named *holds exactly select on the granted columns of public.organizations and public.organization_domains,
+    and no insert, update, delete, truncate, references, column privilege to PUBLIC or grant option, once 0036 is applied*: no
+    table-level privilege on either table; column `SELECT` on exactly the columns above; no column `INSERT`, `UPDATE` or
+    `REFERENCES`; nothing with grant option; nothing through `PUBLIC`, at table or column level; and an `explain insert`,
+    `explain update` and `explain delete` on each table refused with SQLSTATE **`42501`**.
+  - *The directory arm*, named *resolves the fallback organization through the directory's own statement as the application
+    role, once 0036 is applied*: it runs `NeonOrganizationDirectory.resolveHost`, so a column the statement reads and the role
+    lacks fails it.
+- **Step 8:** `designs` is unchanged. On production, read it with `has_table_privilege`, not by attempting a delete.
+
+**What `0036` does not bound.**
+- **Nothing writes these tables yet.** The application role cannot insert an organization or map a host, and nothing else in
+  M18 does: organization 2 is the only organization a request can reach, through the fallback flag.
+- **A mistyped host row cannot be corrected by the application.** The owner corrects it in the console, with the migration
+  role; the table's checks refuse upper case, a port and a trailing dot.
+- **`0037` to `0042` reach every tenant table.** They add `organization_id bigint not null default 2`, which assigns every
+  existing row to Lemnaria. They change no grant, but `organization_id` is readable wherever `SELECT` is granted on the whole
+  table and writable wherever `INSERT` or `UPDATE` is, until the family waves narrow it; a column-granted table such as
+  `contact_submissions` does not expose it. The privilege test's per-table column lists name it for that reason.
+
+**The test database.** The live persistence suite runs as the database owner and applies `0036` to the test database on its next
+run, as it does every migration. The privilege test needs the application role, which the shared test database does not hold,
+so its arms for these tables run only where steps 5 to 7 are run.
+
 ## Why step 5 names the application role
 
 The file is safe on any credential (criterion 13): it refuses to run past its guard as an owner. It is also only
