@@ -399,7 +399,7 @@ describe("the localized content resolver", () => {
         expect(rendered, fixture.id).not.toContain("NaN");
         expect(rendered, fixture.id).not.toContain(fixture.sourceKey);
       }
-      expect(codes.size).toBe(43);
+      expect(codes.size).toBe(44);
     },
   );
 
