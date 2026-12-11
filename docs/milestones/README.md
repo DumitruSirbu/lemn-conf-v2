@@ -2,8 +2,8 @@
 
 This folder holds the plans of milestones that are still open. It is the plan and its ordering, not the
 current state. As of 2026-12-11 every milestone through M16, plus the open-fronts view (PR #25, ADR 0195), has
-shipped to main and is archived; the next phase, multi-tenant white label plus a consumer platform, is being
-planned and has no file here yet.
+shipped to main and is archived; the next phase is the platform expansion, whose program is
+[`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) and whose first milestone is M18 (planned, nothing built).
 
 - **[`../STATUS.md`](../STATUS.md) is the source of truth for status.** The status column below was brought up to
   date on 2026-12-11 from `git log refs/remotes/origin/main --merges`; if the two disagree, STATUS wins.
@@ -25,7 +25,7 @@ it open. Deviating is a decision to record in `../decisions/`.
 | [M8B login back-off](M8B-login-backoff-design.md) | Follow-up to the shipped accounts: failed attempts only, a growing delay, a day ceiling. | Planned, nothing built (source-verified by the coordinator, 2026-12-11: no back-off code) |
 | [M8B mail sender `@lemnaria.md`](M8B-mail-sender-lemnaria-md.md) | Follow-up to the shipped accounts: mail under the domain provider's SMTP. | Planned, nothing built (the only SMTP sender is Gmail, source-verified by the coordinator, 2026-12-11) |
 | M17 (move over the corner) | Built, audited and gated on branch `m17-move-over-the-corner`, 12 commits ahead of main; plan and ADR are on that branch, not here. | **In progress on its branch, not merged** (coordinator, 2026-12-11). Its ADR is numbered 0195, colliding with main's; see backlog 340 |
-| Next phase (not yet planned) | Multi-tenant white label plus a consumer platform: consumer credits, a marketing site, photoreal renders. | Being researched and planned as of 2026-12-11; no plan file, no ADR, no waves |
+| [M18](M18-multi-tenant-foundation.md) | Platform phase P1, multi-tenant foundation: organizations, `organization_id` on every tenant table, RLS, host to organization, Lemnaria as organization 2, organization 1 (consumer) empty; no visible change. Program: [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) (phases P2 to P9 are backlog 342 to 376). | **Planned** 2026-12-11; nothing built; entry gates in its §4 (ADR 0197 acceptance; M17 merged) |
 
 ## Done milestones
 
@@ -67,7 +67,9 @@ that is a development fixture and must never be shown to a customer as a chosen 
 - **M8B after M8, before launch.** Split from M8 so a pull request is a reviewable unit; nothing ships before
   every milestone is done, so the split costs no release.
 - **Beyond M16 (2026-12-11).** M8B, M10 to M16 and the open-fronts view shipped before M9; M9 is still a stub.
-  The next phase (multi-tenant white label, consumer credits, marketing site, photoreal renders) has no plan yet.
+  The next phase is the platform expansion ([`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md)): **M18 (P1) first**,
+  because every later phase needs organizations; then P2. The roadmap recommends re-planning M9 as its launch gate
+  (owner decision OD-13).
 - **M9 last** (after M8B). That placement is the architect's recommendation, not an owner ruling. M9 owns the
   launch gate, waves 8R and 8S, and the hosting and provider choices.
 - **Preset Preview in step 1E** (owner Q-6 ruling): the card has Preview only; Preview opens a carousel

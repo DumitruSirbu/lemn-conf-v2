@@ -370,8 +370,43 @@ status corrections, in one of these two files:
 | 337 | M14 (translations) owed items: restore drill, 1440x900 visual pass, F3, large components; one unmerged commit on `claude/m14-translations` | open.md — recorded 2026-12-11 (carried from the archived plan) |
 | 338 | M15 §14 items 4 and 6 still with the owner at the last record | open.md — recorded 2026-12-11 (carried from the archived plan) |
 | 339 | M16 §12 item 8: stored preset rows get no rewrite by default | open.md — recorded 2026-12-11 (carried from the archived plan) |
-| 340 | ADR number 0195 used twice: main's open-fronts record and the unmerged M17 branch's | open.md — recorded 2026-12-11; owner: whoever merges M17 |
+| 340 | ADR number 0195 used twice: main's open-fronts record and the unmerged M17 branch's | open.md — recorded 2026-12-11; owner: whoever merges M17; 0196 reserved for M17, platform ADRs start at 0197 (dated note 2026-12-11) |
 | 341 | Three docs-only commits on `feat/login-register` (a Lot 3 staff test audit) are not on main | open.md — recorded 2026-12-11 |
+| 342 | Platform super-admin, impersonation, the platform role | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 343 | Organization sign-up and onboarding | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 344 | Tenant subdomains | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 345 | Custom domains | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 346 | Branding and organization settings | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 347 | Staff invitations and seats per organization | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 348 | Organization lifecycle: states, suspension, export, deletion | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 349 | Per-organization rate limits; whether an `[org]` route segment is needed | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 350 | One platform mail sender with per-organization identity | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
+| 351 | Billing port, subscription state and entitlements | open.md — recorded 2026-12-11; platform roadmap P3 (`PLATFORM_ROADMAP.md`) |
+| 352 | Worldwide card rail with verified, idempotent webhooks | open.md — recorded 2026-12-11; platform roadmap P3 (`PLATFORM_ROADMAP.md`) |
+| 353 | Moldovan B2B billing: maib e-commerce and bank invoices in MDL | open.md — recorded 2026-12-11; platform roadmap P3 (`PLATFORM_ROADMAP.md`) |
+| 354 | Consumer editor without prices, consumer accounts, English | open.md — recorded 2026-12-11; platform roadmap P4 (`PLATFORM_ROADMAP.md`) |
+| 355 | Credit ledger | open.md — recorded 2026-12-11; platform roadmap P4 (`PLATFORM_ROADMAP.md`) |
+| 356 | Free daily allowance and abuse controls | open.md — recorded 2026-12-11; platform roadmap P4 (`PLATFORM_ROADMAP.md`) |
+| 357 | Credit packs, withdrawal flow, unused-pack refunds, regional tiers | open.md — recorded 2026-12-11; platform roadmap P4 (`PLATFORM_ROADMAP.md`) |
+| 358 | Manufacturer directory, service areas, marketplace opt-in | open.md — recorded 2026-12-11; platform roadmap P5 (`PLATFORM_ROADMAP.md`) |
+| 359 | Cross-organization send with per-recipient consent and the estimate (ADR 0198) | open.md — recorded 2026-12-11; platform roadmap P5 (`PLATFORM_ROADMAP.md`) |
+| 360 | Lead inbox in the manufacturer's organization; consumer withdrawal | open.md — recorded 2026-12-11; platform roadmap P5 (`PLATFORM_ROADMAP.md`) |
+| 361 | Featured placement and lead fees | open.md — recorded 2026-12-11; platform roadmap P5 (`PLATFORM_ROADMAP.md`) |
+| 362 | Render benchmark spike | open.md — recorded 2026-12-11; platform roadmap P6 (`PLATFORM_ROADMAP.md`) |
+| 363 | Server-side glTF export and the render manifest | open.md — recorded 2026-12-11; platform roadmap P6 (`PLATFORM_ROADMAP.md`) |
+| 364 | GPU render worker (Blender Cycles) and EU object storage | open.md — recorded 2026-12-11; platform roadmap P6 (`PLATFORM_ROADMAP.md`) |
+| 365 | Render jobs, credit hold, capture and release, B2B quotas, presets | open.md — recorded 2026-12-11; platform roadmap P6 (`PLATFORM_ROADMAP.md`) |
+| 366 | Marketing site on the apex | open.md — recorded 2026-12-11; platform roadmap P7 (`PLATFORM_ROADMAP.md`) |
+| 367 | Platform domain: registrar price, trademark clearance, DNS | open.md — recorded 2026-12-11; platform roadmap P7 (`PLATFORM_ROADMAP.md`) |
+| 368 | Gate G2, before the first organization other than Lemnaria goes live | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
+| 369 | Gate G4, before organization 1 opens to the public | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
+| 370 | Gate G5, before the marketplace opens | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
+| 371 | The platform launch gate | open.md — recorded 2026-12-11; platform roadmap P8 (`PLATFORM_ROADMAP.md`) |
+| 372 | Build-pack PDF | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
+| 373 | 360° and 4K renders, and AR export | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
+| 374 | Affiliate links | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
+| 375 | Ads and sponsored manufacturer cards | open.md — recorded 2026-12-11; platform roadmap P9 (`PLATFORM_ROADMAP.md`) |
+| 376 | Foreign keys on the six tables that refer by id without one | open.md — recorded 2026-12-11; platform roadmap P1 follow-up (`PLATFORM_ROADMAP.md`) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

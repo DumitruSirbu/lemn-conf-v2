@@ -26,6 +26,146 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 376. Foreign keys on the six tables that refer to designs or accounts by id without one — RECORDED 2026-12-11 (platform roadmap, P1 follow-up)
+
+**What.** `design_notes`, `design_request_states`, `design_staff_seen`, `design_price_notices`, `preset_working_copies` and `staff_audit_events` refer to a design or account by a shape-checked id with no foreign key [src: migrations `0020`–`0033`]. Under RLS their rows are isolated, but nothing stops a row naming another organization's id. Adding composite foreign keys is a behaviour change (it blocks or cascades deletes), so [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md) d10 leaves it undecided. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4. **Owner:** the architect, after M18.
+
+## 375. Ads and sponsored manufacturer cards — RECORDED 2026-12-11 (platform roadmap, P9)
+
+**What.** Intent C considers ads, ideally for local manufacturers. Report 02 §5.5 recommends no programmatic ads in the editor or on any white-label organization, and directly sold, labelled sponsored-manufacturer cards instead. Programmatic ads need gate G9 (a TCF CMP). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3, §6. **Blocked by.** OD-9. **Owner:** the owner.
+
+## 374. Affiliate links for appliances, sinks, taps and handles — RECORDED 2026-12-11 (platform roadmap, P9)
+
+**What.** Report 02 §6 idea 4: labelled affiliate links in organization 1, never shown as prices. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 373. 360° and 4K renders, and AR export — RECORDED 2026-12-11 (platform roadmap, P9)
+
+**What.** Report 02 §6 ideas 3 and 9; the same render pipeline as P6 with other cameras; a USDZ/GLB export. **Depends on.** P6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 372. Build-pack PDF (dimensioned plan, elevations, cut list) — RECORDED 2026-12-11 (platform roadmap, P9)
+
+**What.** Report 02 §6 idea 1, ranked first for fit; priced in credits. **Depends on.** P4 (credits). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 371. The platform launch gate — RECORDED 2026-12-11 (platform roadmap, P8)
+
+**What.** Pen test scoped to tenancy, auth, domains, payments and webhooks; Neon PITR raised to 7 days; encrypted EU backups and a timed restore drill; secret scanning and dependency audit; error monitoring in the EU with PII scrubbing; edge limits and bot protection on forms; SEC-001; `pnpm gate:launch-placeholders` (report 03 §8). M9 already owns a single-shop launch gate; the architect recommends re-planning M9 as this gate (OD-13). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** the owner (OD-13).
+
+## 370. Gate G5, before the marketplace opens — RECORDED 2026-12-11 (platform roadmap, P8)
+
+**What.** Per-recipient consent receipts, controller-to-controller terms for manufacturers, a lightweight DPIA, a DSA platform-duty check (report 03 §2.3, §3.4, §4). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** unassigned.
+
+## 369. Gate G4, before organization 1 opens to the public — RECORDED 2026-12-11 (platform roadmap, P8)
+
+**What.** Consumer privacy policy and B2C terms, the 14-day withdrawal flow for credits, an age gate, cookie consent if any non-essential cookie, self-serve export and delete (backlog 335's GDPR waves), retention jobs, an Art. 27 representative if the entity stays Moldovan (report 03 §4, §8). **Blocked by.** OD-1. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** unassigned.
+
+## 368. Gate G2, before the first organization other than Lemnaria goes live — RECORDED 2026-12-11 (platform roadmap, P8)
+
+**What.** Art. 28 DPA, B2B terms and a sub-processor page; a mail provider with a DPA; the host's DPA plan and EU function region; MFA for staff and super-admins; the route-level IDOR suite; the audit log covering impersonation; hardened logo uploads; custom-domain verification and removal; records of processing; the breach runbook (report 03 §2, §6, §8). **Blocked by.** OD-1, OD-3, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** unassigned.
+
+## 367. Platform domain: registrar price, trademark clearance, DNS — RECORDED 2026-12-11 (platform roadmap, P7)
+
+**What.** Report 05's top three (spaziro.com, korpika.com, dulapo.com) were registry-free on 2026-12-11; trademark registers could not be queried, so nothing is cleared; registrar premium status is unchecked. Then DNS for the apex, the tenant wildcard and the app host. **Blocked by.** OD-4, OD-5. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** the owner.
+
+## 366. Marketing site on the apex — RECORDED 2026-12-11 (platform roadmap, P7)
+
+**What.** Intent D: explain the tool with short videos and examples, link to the configurator on a subdomain, legal pages. Can run beside P1/P2 once the domain is chosen. **Blocked by.** OD-4. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 365. Render jobs, credit hold, capture and release, B2B quotas, camera and lighting presets — RECORDED 2026-12-11 (platform roadmap, P6)
+
+**What.** Report 04 §5–§7: jobs keyed by a full render hash, a hold in the same transaction as the job, capture on success, release on failure or a watchdog timeout; four automatic camera presets and day lighting for the MVP; B2B render quotas per tier. **Depends on.** P4 ledger (355), P3 tiers. **Blocked by.** OD-7. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 364. GPU render worker (Blender Cycles) and EU object storage — RECORDED 2026-12-11 (platform roadmap, P6)
+
+**What.** Report 04 §2.1, §7.1: headless Cycles on serverless GPU with a CUDA + OIDN fallback (OptiX in containers unverified), a material library keyed by stable material names, outputs in an EU bucket. **Blocked by.** OD-14. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 363. Server-side glTF export and the render manifest — RECORDED 2026-12-11 (platform roadmap, P6)
+
+**What.** Report 04 §2.1 step 1: run the deterministic builders in Node from the stored revision and export `.glb`; never accept a client-uploaded scene. Whether the builders and `GLTFExporter` run in Node without a canvas is unverified. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 362. Render benchmark spike — RECORDED 2026-12-11 (platform roadmap, P6)
+
+**What.** Report 04 §8: export three designs, time Cycles on two GPU classes cold and warm, and the in-browser tracer; no render time in report 04 was measured. Depends on nothing; settles OD-7's cost side. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 361. Featured placement and lead fees — RECORDED 2026-12-11 (platform roadmap, P5)
+
+**What.** Intent C: featured promotion as a subscription perk, labelled "Sponsored" (report 02 §5.2); lead fees or lead credits invoiced outside a merchant of record, which prohibits marketplaces (report 02 §0). **Blocked by.** OD-2, OD-11. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+
+## 360. Lead inbox in the manufacturer's organization; consumer withdrawal — RECORDED 2026-12-11 (platform roadmap, P5)
+
+**What.** A marketplace lead appears on the manufacturer's existing staff kitchen pages (ADR 0198 d3); the consumer can withdraw and the recipient is told (report 03 §2.3). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §5. **Owner:** unassigned.
+
+## 359. Cross-organization send with per-recipient consent and the estimate — RECORDED 2026-12-11 (platform roadmap, P5)
+
+**What.** [ADR 0198](../decisions/0198-a-marketplace-send-copies-the-design-into-the-manufacturers-organization-and-the-consumer-keeps-only-an-estimate-that-names-what-is-unpriced.md) (Proposed): the snapshot written into the manufacturer's organization, the narrow read-back in organization 1, an estimate that lists what is unpriced instead of refusing; its §*Open* lists the owner questions. **Blocked by.** ADR 0198 acceptance, OD-11. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §5. **Owner:** the owner, then the P5 plan.
+
+## 358. Manufacturer directory, service areas, marketplace opt-in — RECORDED 2026-12-11 (platform roadmap, P5)
+
+**What.** A public listing per manufacturer that opts in: display name, service areas (country and region or postal prefixes to start; PostGIS availability on Neon unverified), featured flag; the consumer gives a city at send time (report 02 §5.4). A platform table, readable from organization 1. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 357. Credit packs, withdrawal flow, unused-pack refunds, regional tiers — RECORDED 2026-12-11 (platform roadmap, P4)
+
+**What.** Packs through a merchant of record; the CRD Art. 16(m) acknowledgement; a self-serve 14-day refund of an unused pack; three regional price tiers by billing country (report 02 §2.3, §2.7, §3.3). **Blocked by.** OD-1, OD-2, OD-7. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner (pricing).
+
+## 356. Free daily allowance and abuse controls — RECORDED 2026-12-11 (platform roadmap, P4)
+
+**What.** Intent B's free allowance (e.g. one new kitchen a day) as a quota table, not daily ledger grants; verified e-mail first, disposable-domain list, per-device and per-IP velocity (report 02 §2.4, §2.5). It sits beside ADR 0147's mint limit, which needs a dated amendment. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 355. Credit ledger — RECORDED 2026-12-11 (platform roadmap, P4)
+
+**What.** Append-only entries, credit lots, a cached balance and a debt state, idempotent webhook grants, nightly reconciliation (report 02 §2.1, §2.2). Spending needs `FOR UPDATE`, which the Neon HTTP driver cannot hold: depends on M18 W0's fallback path (WebSocket `Client`). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 354. Consumer editor without prices, consumer accounts, English — RECORDED 2026-12-11 (platform roadmap, P4)
+
+**What.** Organization 1's editor hides every price surface; consumers register in organization 1; a worldwide product needs at least English (locales are `ro` and `ru` [src]; ADR 0095 amendment). **Blocked by.** OD-12; gate G4 before launch. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 353. Moldovan B2B billing: maib e-commerce and bank invoices in MDL — RECORDED 2026-12-11 (platform roadmap, P3)
+
+**What.** maib: no monthly fee, 1.9–3.0 % by card origin (report 02 §1.2, fetched 2026-12-11). Also the rail for anything a merchant of record prohibits. **Blocked by.** OD-1, OD-2. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+
+## 352. Worldwide card rail with verified, idempotent webhooks — RECORDED 2026-12-11 (platform roadmap, P3)
+
+**What.** Polar as merchant of record for worldwide B2B cards (report 02 §1.5), subject to written approval under its acceptable-use policy; raw-body signature check, an event table with `on conflict do nothing`, outbox for side effects. **Blocked by.** OD-2. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+
+## 351. Billing port, subscription state and entitlements — RECORDED 2026-12-11 (platform roadmap, P3)
+
+**What.** A provider-neutral port so one revenue line can move between providers (report 02 §0); subscription state mapped into the organization lifecycle; entitlements (seats, custom domain, branding removal, render quota). **Blocked by.** OD-8. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 350. One platform mail sender with per-organization identity — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** The shop's notice and account mail leave through a consumer Gmail account (ADR 0164) with no processor agreement; it cannot send for other organizations. One provider with a DPA, the organization's display name and reply-to, links built from the organization's canonical host (ADR 0165). Overlaps the planned `@lemnaria.md` sender (backlog 335). **Blocked by.** OD-3. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** the owner.
+
+## 349. Per-organization rate limits; whether an `[org]` route segment is needed — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** Limits and their day windows (Chisinau today) per organization where the subject is an organization's (ADR 0147, 0155, 0156 amendments); whether static caching per organization needs report 01's `/[org]/[locale]` rewrite (ADR 0197 d6 defers it). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4. **Owner:** unassigned.
+
+## 348. Organization lifecycle: states, suspension, export, deletion — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** States from pending to purged; a suspended organization's public pages answer a neutral `503` with `noindex` and refuse leads, staff keep read-only and billing access; an export under the organization's own context; purge with a tombstone and backup-window disclosure (report 01 §6). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 347. Staff invitations and seats per organization — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** An organization's administrator invites operators; seats limited by tier (P3). Roles stay ADR 0172's, per organization. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 346. Branding and organization settings — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** Logo (PNG/JPEG/WebP re-encoded, SVG refused), validated colours with a contrast check, allow-listed fonts, display name; per-organization currency and rounding (ADR 0175 is MDL and 10 lei), time zone, notice address (`LEAD_NOTIFICATION_ADDRESS` today), canonical origin for links (`LEMNARIA_PUBLIC_ORIGIN` today). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 345. Custom domains — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** The platform's own TXT challenge before attaching a host (squatting), the host provider's domain API, a CNAME subdomain preferred over an apex, queued additions, one canonical host per organization with a redirect, removal on churn (dangling CNAME takeover) (report 01 §1.4, §2 item 5). **Blocked by.** OD-6 (the research assumes Vercel's Domains API). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
+
+## 344. Tenant subdomains — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** `*.<tenant-apex>` wildcard with its certificate, a Public Suffix List entry for the tenant apex, `*.localhost` for tests; M18's fallback organization turned off on production (ADR 0197 d6). **Blocked by.** OD-4, OD-5, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
+
+## 343. Organization sign-up and onboarding — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** Verified e-mail; organization and owner account created in one platform transaction; slug with reserved words and DNS-label rules; the per-organization singleton rows seeded (ADR 0178 amendment); a default price book copied; catalogue availability; trial state; share link and QR code (report 01 §6). **Depends on.** 342. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 342. Platform super-admin, impersonation, the platform role — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** A separate principal and host with MFA; support work inside a named organization's context, time-boxed and visible to it; a `BYPASSRLS` role, owner-provisioned, only for creation, billing reconciliation and purge ([ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md) d5). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §2. **Owner:** unassigned.
+
 ## 341. Three docs-only commits on `feat/login-register` are not on main (a Lot 3 staff test audit) — RECORDED 2026-12-11 (documentation cleanup)
 
 **What.** `git log` on `refs/remotes/origin/main` shows PR #14 (`feat/login-register`, M8B accounts) merged 2026-10-25, but the branch has 3 commits that are not on main, all docs-only: a Lot 3 staff test audit. **Source:** coordinator, `rtk proxy git log`, 2026-12-11 [relayed]; the commits were not read. **Wanted.** Cherry-pick or merge the audit into a docs PR, or decide it is dropped. **Owner:** coordinator.
@@ -33,6 +173,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 ## 340. ADR number 0195 is used twice: main's open-fronts record and the unmerged M17 branch's record — RECORDED 2026-12-11 (documentation cleanup)
 
 **What.** Main holds [ADR 0195](../decisions/0195-the-open-fronts-view-opens-cabinets-by-their-own-mechanism-and-never-touches-the-design.md) (open-fronts view, PR #25). The branch `m17-move-over-the-corner` (12 commits ahead of main; "built, audited and gated on the branch; the close waits on push and merge", coordinator, relayed) carries its own ADR numbered 0195. **Wanted.** Whoever merges M17 renumbers its ADR (next free number is 0196 at this date), repoints every citation in that branch's code comments, tests and plan, and adds its row to `decisions/README.md`. Main's 0195 keeps its number: it is already merged. M17's plan is not on this branch and was not read. **Owner:** the person who merges M17.
+
+**Dated note, 2026-12-11 (platform planning): 0196 is reserved for M17.** The platform records written on branch `claude/white-label-multi-org-eab8d1` start at **0197** ([ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md), [ADR 0198](../decisions/0198-a-marketplace-send-copies-the-design-into-the-manufacturers-organization-and-the-consumer-keeps-only-an-estimate-that-names-what-is-unpriced.md)), so M17's renumbered record takes **0196** whichever branch merges first. Nothing else may take 0196.
 
 ## 339. M16 §12 item 8: stored preset rows get no rewrite by default — RECORDED 2026-12-11 (carried from the archived M16 plan)
 
