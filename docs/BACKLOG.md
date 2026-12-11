@@ -382,8 +382,8 @@ status corrections, in one of these two files:
 | 349 | Per-organization rate limits; whether an `[org]` route segment is needed | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
 | 350 | One platform mail sender with per-organization identity | open.md — recorded 2026-12-11; platform roadmap P2 (`PLATFORM_ROADMAP.md`) |
 | 351 | Billing port, subscription state and entitlements | open.md — recorded 2026-12-11; platform roadmap P3 (`PLATFORM_ROADMAP.md`) |
-| 352 | Worldwide card rail with verified, idempotent webhooks | open.md — recorded 2026-12-11; platform roadmap P3 (`PLATFORM_ROADMAP.md`) |
-| 353 | Moldovan B2B billing: maib e-commerce and bank invoices in MDL | open.md — recorded 2026-12-11; platform roadmap P3 (`PLATFORM_ROADMAP.md`) |
+| 352 | Merchant-of-record rail for worldwide B2C packs, with verified, idempotent webhooks | open.md — recorded 2026-12-11; platform roadmap P3 (`PLATFORM_ROADMAP.md`) |
+| 353 | B2B billing through maib: v1 recurring, PayByLink and bank invoices | open.md — recorded 2026-12-11; platform roadmap P3 (`PLATFORM_ROADMAP.md`) |
 | 354 | Consumer editor without prices, consumer accounts, English | open.md — recorded 2026-12-11; platform roadmap P4 (`PLATFORM_ROADMAP.md`) |
 | 355 | Credit ledger | open.md — recorded 2026-12-11; platform roadmap P4 (`PLATFORM_ROADMAP.md`) |
 | 356 | Free daily allowance and abuse controls | open.md — recorded 2026-12-11; platform roadmap P4 (`PLATFORM_ROADMAP.md`) |

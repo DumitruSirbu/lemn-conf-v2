@@ -1,7 +1,9 @@
 # Platform roadmap — from one shop's configurator to a white-label platform and a consumer product
 
-Date: 2026-12-11. Author: the architect, from the owner's intent (relayed by the coordinator) and the five research
-reports in [`research/2026-12-platform/`](research/2026-12-platform/README.md). **This is a program plan, not a
+Date: 2026-12-11; revised the same day after an independent review of ADR 0197, ADR 0198 and M18
+([`research/…/review-2026-12-11-adr-0197-0198-m18.md`](research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md))
+and research reports 06 (maib) and 07 (EU hosting). Author: the architect, from the owner's intent (relayed by the
+coordinator) and the seven research reports in [`research/2026-12-platform/`](research/2026-12-platform/README.md). **This is a program plan, not a
 record of anything built.** Only the next milestone is planned in detail:
 [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) (phase P1). Every other
 phase is a backlog entry per work item ([`backlog/open.md`](backlog/open.md), entries 342–376) until it is planned.
@@ -28,7 +30,9 @@ in this tree at `56e4a91b`. **[inf]** the architect's reasoning.
 ## 2. The product model
 
 - **Organization** — the tenant. Two kinds: `manufacturer` (a white-label shop, Lemnaria included) and `consumer`
-  (exactly one: organization 1). Every tenant row belongs to one organization; RLS enforces it
+  (exactly one: organization 1). Every tenant row belongs to one organization. Every statement names its
+  organization (the primary layer), and RLS is the backstop — *"RLS is the Postgres feature that protects
+  cross-organization reads by accident"* (owner, 2026-12-11, relayed)
   ([ADR 0197](decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)).
 - **Organization 1, the consumer platform.** Worldwide end users design kitchens without prices, pay in credits, and
   may send a design to a manufacturer (§5). Its presets and translations are the platform's own. Empty at P1's close.
@@ -53,15 +57,42 @@ Sizes are rough wave counts at this repository's ≤5-items-per-wave discipline 
 
 | Phase | Goal | Depends on | Blocked by owner decisions | Size | Research |
 | --- | --- | --- | --- | --- | --- |
-| **P1 Multi-tenant foundation** (M18) | Organizations, `organization_id` everywhere, RLS, scoped persistence, host → organization, Lemnaria as organization 2, no visible change | M17 merged (recommended) | ADR 0197 acceptance; M18 Q1 (three telemetry tables) | **13 waves, planned** | 01 §3, §4, §7 |
-| **P2 Organization self-service** | Sign-up and onboarding, super-admin, subdomains, custom domains, branding and settings, staff invitations, lifecycle and suspension, export and deletion, per-organization limits and mail | P1; gate G2 before the first external organization | OD-3 mail, OD-4 domain, OD-5 topology, OD-6 hosting | 12–16 | 01 §1, §2, §5, §6; 03 §6.2 |
-| **P3 B2B billing** | A provider-neutral billing port, subscriptions and entitlements, a worldwide card rail and a Moldovan rail, dunning tied to the lifecycle | P2 (lifecycle) | OD-1 entity, OD-2 provider, OD-8 tier prices | 5–7 | 02 §0, §1, §4 |
+| **P1 Multi-tenant foundation** (M18) | Organizations, `organization_id` everywhere, RLS, scoped persistence, host → organization, Lemnaria as organization 2, no visible change | M17 merged (recommended) | ADR 0197 acceptance; M18 Q1 (three telemetry tables), Q5 (Neon: databases in the staging branch or a paid plan), Q6 (soak before the contract step) | **12 waves, planned** | 01 §3, §4, §7; 07 §1, §3.6 |
+| **P2 Organization self-service** | Sign-up and onboarding, super-admin, subdomains, custom domains, branding and settings (with Lemnaria's shop number, moved from M18, and the Turnstile hostname per organization), staff invitations, lifecycle and suspension, export and deletion, per-organization limits and mail, jobs resumable per organization, a forwarded-host source for an edge | P1; gate G2 before the first external organization | OD-3 mail, OD-4 domain, OD-5 topology, OD-6 hosting | 12–16 | 01 §1, §2, §5, §6; 03 §6.2; 07 §3 |
+| **P3 B2B billing** | The payment port below, subscriptions and entitlements, maib v1 recurring and PayByLink, a merchant-of-record rail, reconciliation, dunning tied to the lifecycle | P2 (lifecycle) | OD-1 entity, OD-2 provider, OD-6 (maib's registered server IP), OD-8 tier prices | 5–7 | 02 §0, §1, §4; 06 §2, §7 |
 | **P4 Consumer organization 1** | The no-price consumer editor, consumer accounts, a credit ledger, the free daily allowance, credit packs and the withdrawal flow | P1; P3's payment port; gate G4 | OD-1, OD-2, OD-7 credits, OD-12 languages | 8–10 | 02 §2, §3; 03 §3.4, §4 |
 | **P5 Lead marketplace** | Directory by service area, per-recipient consent, the cross-organization send and estimate (§5), the lead inbox, featured placement | P2 (manufacturers exist), P4 (consumers exist); gate G5 | OD-11 marketplace model; ADR 0198 acceptance | 8 | 02 §5; 03 §2.3 |
 | **P6 Photoreal renders** | Server glTF export, a Blender Cycles worker on serverless GPU, render jobs with credit hold, capture and release | P4 (ledger) for consumers; P3 for B2B quotas. The benchmark (P6.1) depends on nothing | OD-7 (1 or 2 credits per render), OD-14 GPU region | 1 spike + 6 | 04 §2, §5–§8 |
 | **P7 Marketing site and domain** | The apex site, examples and short videos, legal pages, the configurator on a subdomain | OD-4; links into P2 sign-up and P4 | OD-4, OD-5 | 3–4 | 05 |
 | **P8 Compliance and security** | **Gates, not a last phase**: G2 before the first external organization, G4 before the consumer launch, G5 before the marketplace, G9 before ads, and the platform launch gate | Each gate precedes the launch of the phase it names | OD-1 (DPA party, Art. 27 representative), OD-3 | Spread across phases | 03 §2, §4, §6, §8 |
 | **P9 End-user upsells and ads** | Build-pack PDF, 360° and 4K renders, AR export, affiliate links, sponsored manufacturer cards; programmatic ads only if ruled | P4, P6; G9 for ads | OD-9 ads | Per item | 02 §5.5, §6 |
+
+### P3's payment port [doc: 06 §7.2–§7.5, report's own [inf] design; maib behaviour [doc]]
+
+One provider-neutral port in the domain package; one adapter per provider (maib v1, a merchant of record), so a revenue
+line can move between providers (backlog 351). Rules that maib's documented behaviour forces, and which every adapter
+keeps:
+
+- **`PaymentGateway`**: `startCheckout`, `registerCardForRecurring` (hosted page only; maib v1 has no card-data API, so
+  the platform stays in PCI SAQ A and never renders card fields [doc: 06 §1.1, §4.4]), `chargeSavedCard`, `refund`,
+  `fetchPayment`; and **`ProviderEventVerifier`**, which verifies the raw body or throws (maib v1: sorted values,
+  `:`-joined with the signature key, SHA-256, Base64; v2's HMAC scheme is a different verifier, never mixed).
+- **`ChargeOutcome` is `Succeeded | Declined | Unknown`.** maib's `execute-recurring` answers synchronously with **no
+  idempotency key, no duplicate-`orderId` error and no lookup by `orderId`** [doc: 06 §2]. A timeout or `5xx` is
+  recorded as `Unknown` and **never retried automatically** — a blind retry can charge twice. The intent row (with a
+  unique `order_ref`, one per billing period, e.g. `sub_<id>_<YYYYMM>`) is written **before** the call, which is what
+  makes `Unknown` recoverable.
+- **Provider-event dedupe table**: every inbound callback inserted `on conflict do nothing` on `(provider, dedupe_key)`
+  (maib v1 has no event id; `payId` + `status` + `statusCode` [inf: 06 §7.3]), in the same transaction as a monotonic
+  state transition (a succeeded intent never returns to pending) and any ledger entry; answered `200` quickly, since
+  maib retries for about 37 hours [doc: 06 §1.1].
+- **Reconciliation job**: pending intents older than about 15 minutes read through `fetchPayment` and the same
+  transition code; `Unknown` recurring charges flagged for a manual check in the maib portal, never re-charged until
+  resolved; a daily match of succeeded intents against the settlement credit (up to 3 business days, net of fees).
+  A platform job (ADR 0197 d9 classifies its tables in P3's plan), resumable per organization like M18's.
+- One refund per payment, enforced in the domain [doc: 06 §1.1]; card expiry warned 30 days before `billerExpiry`.
+- The callback IP allowlist (maib's three source IPs [doc: 06 §1.1]) is defence in depth only, read through
+  `CLIENT_NETWORK_SOURCE` (ADR 0155), never a substitute for the signature.
 
 ### Gates (P8), with the phase each blocks [doc: 03 §8 unless marked]
 
@@ -121,8 +152,8 @@ entity and provider decisions (OD-1, OD-2) more than for code.
 | Per-organization rate limits; whether an `[org]` route segment is needed for caching | P2 | 349 |
 | One platform mail sender with per-organization identity | P2 | 350 |
 | Billing port, subscription state and entitlements | P3 | 351 |
-| Worldwide card rail (Polar, subject to written approval) with verified, idempotent webhooks | P3 | 352 |
-| Moldovan B2B rail: maib e-commerce and bank invoices in MDL | P3 | 353 |
+| Worldwide B2C credit packs through a merchant of record (Polar, subject to written approval) with verified, idempotent webhooks; foreign B2B until maib EUR is confirmed | P3, P4 | 352 |
+| B2B rail: maib e-commerce v1 recurring (MDL; EUR once confirmed), PayByLink for invoices and lead fees, bank transfer; the payment port and reconciliation (§3) | P3 | 353 |
 | Consumer editor without prices, consumer accounts, English | P4 | 354 |
 | Credit ledger (append-only, cached balance, debt state) | P4 | 355 |
 | Free daily allowance and abuse controls | P4 | 356 |
@@ -155,8 +186,10 @@ availability, while RLS forbids organization 1's context from reading organizati
 (Proposed). In short:
 
 1. **No live cross-organization read, no `SECURITY DEFINER`, no `BYPASSRLS`.** One named server operation, *send to
-   manufacturer*, is the only code that runs under two organizations' contexts, one transaction each (or one
-   transaction with two `set_config` statements, if M18 W0's S0.5 shows that re-scopes; ADR 0198 decides after it).
+   manufacturer*, is the only code that runs under two organizations' contexts. Its reads and the estimate cannot
+   share a transaction with its writes on the HTTP driver; the two writes may share one if M18 W0's S0.5 shows a second
+   `set_config` re-scopes, and a send id makes a retry safe either way (ADR 0198 d2). The recipient's id is minted
+   only from a marketplace-enrolment row, and one allowlisted file may hold two contexts (ADR 0198 d7).
 2. **The snapshot goes into the receiving organization.** Under organization N's context the operation writes a copy
    of the design document (frozen, no write token) and a lead row shaped like today's `contact_submissions` snapshot
    (design document plus estimate, ADR 0150's pattern), with the consent receipt. Organization N owns the row under
@@ -175,7 +208,9 @@ availability, while RLS forbids organization 1's context from reading organizati
    price book (rate limit per consumer and recipient, totals only, no per-line prices); currency per organization
    (ADR 0175's 10-lei rounding is Lemnaria's); whether a send is re-priced when the book changes (ADR 0157's
    analogue); when contact details reach the manufacturer (on send, or on acceptance with a lead fee); how many
-   recipients per design; whether the manufacturer may decline; what the consumer sees after withdrawal.
+   recipients per design; whether the manufacturer may decline; what the consumer sees after withdrawal; whether the
+   estimate shows before the send (recommended, as a second named read-only operation with the control on the send,
+   ADR 0198 Open 8). Erasing a consumer's data does not erase the manufacturer's copy, and the notice says so.
 
 ## 6. Owner decisions that block phases
 
@@ -184,15 +219,15 @@ Listed, not decided. Each carries the research's recommendation.
 | # | Decision | Blocks | Research recommendation |
 | --- | --- | --- | --- |
 | OD-1 | Operate through an EU legal entity, or a Moldovan one only | P3, P4, P8 (DPA party, Art. 27) | An EU entity if EU manufacturers or EU card payments are part of year one; otherwise an Art. 27 EU representative and SCCs Module 2 in the DPA [03 §3.3]. Check Moldova IT Park with an accountant [02 §1.5] |
-| OD-2 | Payment provider | P3, P4, P5 fees | Polar (merchant of record) for worldwide cards and credit packs, **after written approval** of prepaid credits and renders under its acceptable-use policy; maib or bank invoice for Moldovan B2B; Paddle as B2B backup. Stripe does not serve a Moldovan entity. Marketplace fees, featured placement, ads and human services cannot go through Polar or Paddle [02 §0, §1] |
+| OD-2 | Payment providers, per revenue line. Owner: *"maybe to integrate MAIB payments"* (owner, 2026-12-11, relayed) | P3, P4, P5 fees | **Recommended [doc: 06 §7.1; 02 §0, §1]:** (a) **B2B subscriptions through maib e-commerce v1**, the only maib API with saved-card recurring (`savecard-recurring` / `execute-recurring`) [doc: 06 §1.1, §2]: in **MDL** now; in **EUR only once maib confirms EUR recurring on the project and the settlement FX** — until then foreign B2B goes through the merchant of record [06 §7.1, §8 q3]. Fees 1.9 % maib cards, 2.5 % other Moldovan, 3.0 % foreign, 200 MDL connection [doc: 06 §4.3, tariff in force 17.03.2026; a newer 06.04.2026 annex was not read]. Dunning, proration and invoices are ours to build. (b) **Invoices, lead fees and featured placement through maib PayByLink** (1.3 / 1.8 / 2.5 %) or bank transfer [doc: 06 §4.3] — merchants of record prohibit marketplaces [02 §0]. (c) **Worldwide B2C credit packs through a merchant of record such as Polar**, after written approval of prepaid credits and renders under its acceptable-use policy [02 §0]. **Alternative, "maib for everything":** the lowest fee per sale (3.0 % ≈ $0.15 on a $5 foreign-card pack against ≈ $0.83 through Polar [06 §5.5]), but the owner becomes seller of record: EU VAT through the non-Union OSS **from the first euro** [inf in 06 §5.1, from the Commission's wording and a third-party source], UK VAT with no threshold [doc: 06 §5.2], about 80 other regimes [inf], customer-location evidence that maib's callback does not give (masked card, no issuer country) [doc: 06 §5.1], consumer-law, fraud and card-testing exposure, and **450 MDL per chargeback whatever the outcome** [doc: 06 §4.3], about five times a $5 pack [inf, FX assumed]. Stripe does not serve a Moldovan entity [02 §1.1]. maib onboarding needs a Moldovan legal entity that is a maib client, a T&C page with returns, the IDNO on the site, and **registered server IPs** [doc: 06 §1.1, §4.1, §4.2] — see OD-6. Questions for maib: 06 §8 |
 | OD-3 | Mail provider with a processor agreement | P2 (any organization's mail), G2, G4 | Today's sender is a consumer Gmail account with no DPA (ADR 0164). Options: Resend (EU sending, US logs), Google Workspace under its DPA, the domain provider's mail if it offers a DPA [03 §0 item 3] |
 | OD-4 | Platform domain name | P2 subdomains, P7 | spaziro.com, korpika.com, dulapo.com (registry-free on 2026-12-11); **trademark not cleared**, registrar premium status not checked [05] |
 | OD-5 | Tenant subdomains on the marketing apex, or on a separate tenant apex | P2, P7 | Report 01 §1.3 puts tenants on their own apex (with a PSL entry) and staff, admin and marketing elsewhere, against cookie tossing; intent D puts marketing on the apex and the configurator on a subdomain. Both can hold with host-only cookies; the PSL entry is what decides |
-| OD-6 | Hosting: stay on Vercel for the platform, or leave as the owner intends | P2 custom domains and wildcard, G2 | The research assumes Vercel Pro throughout (Domains API, wildcard certificates, Firewall, BotID) [01, 03]; the owner said *"in the end I will migrate from Vercel"* (backlog 306) and leaned to a VPS (M9 Q21, Q22). Custom domains on another host need another certificate path (e.g. Cloudflare for SaaS [01 §1.6]) |
+| OD-6 | Hosting: stay on Vercel or move to an EU host, and whether the database and mail move with it. Owner: *"need to see if there is a better alternative to Vercel in the EU that can work for my plans"* (owner, 2026-12-11, relayed) | P2 custom domains and wildcard, G2, P3 (maib's server IP). **Not P1:** M18 is host-neutral by criterion (M18 M-7; ADR 0197 d6, d7) | Report 07: the deciding constraint is **customer custom domains with on-demand TLS**, not where Next.js runs, so the TLS edge, the compute and the jobs are chosen separately [07 §0]. **(0) Stay on Vercel Pro, functions pinned to fra1:** lawful today (the DPF was upheld by the General Court on 2025-09-03; the appeal C-703/25 P is pending), the least effort and the strongest custom-domain support (a 100,000 soft limit), but the US CLOUD Act reach is unchanged; about $20–30 a month at launch, $50–150 at growth [07 §5, §7; estimates]. **(1) Hetzner VMs + Dokploy + Caddy on-demand TLS:** every layer EU-owned and the cheapest (about €15–26 at launch, €88–144 at growth, excluding database and mail), no L7 WAF or bot protection out of the box, and Caddy's `ask` endpoint is a known total-outage mode to design out [07 §3.1, §5]. **(2) The same origin with Cloudflare for SaaS as the edge:** the best DDoS and WAF, managed hostname TLS at $0.10 per hostname a month beyond 100, a US-owned edge that sees plaintext, apex domains only on Enterprise; about €115–175 at growth [07 §3.2, §5]. **(3) Clever Cloud compute with a Caddy edge pair:** a managed EU PaaS; its compute price could not be read [07 §5, unverified]. Cloudflare Workers is not ranked (Next 16's Node-only `proxy.ts` is unsupported on OpenNext) [07 §2.10]. **Moving compute alone does not make the stack EU-owned**: Neon is US-owned [07 §6, snippet], so a sovereignty move also means an EU Postgres and an EU mail provider (OD-3). **OD-2 and OD-6 interact:** maib's v1 API refuses calls from an unregistered server IP (error 11101) [doc: 06 §1.1]; report 06 *infers* that Vercel's default functions have no fixed egress IP and would need a static-IP egress or a proxy [06 §7.6, labelled inference]; report 07 does not address egress IPs, and neither report checked whether Vercel sells static egress IPs on any plan [unverified]. A VM host (options 1, 3) has a static IP; whether maib accepts more than one IP per project, for a cutover, is open [06 §7.6, §8 q5]. **Recommendation:** decide before P2's custom-domain work (backlog 345), with the maib answer on IPs in hand; build P2's domain flow provider-neutral (a pending/verified domain table, DNS verification in the app, the certificate provider behind one port) [07 §7] so the choice can follow |
 | OD-7 | Credit pricing and tokenomics | P4, P6 | Report 02: packs $5/10, $12/30, $25/75; **2 credits** per Full-HD render. Report 04: **1 credit** per Full-HD image at €0.60–0.80. Unresolved; benchmark first (P6.1) |
 | OD-8 | B2B tier prices | P3 | €49 / €149 / €399 a month (Starter, Pro, Business), every row a design inference [02 §4.2] |
 | OD-9 | Ads at all | P9 | No programmatic ads in the editor or on any white-label organization; sponsored manufacturer cards sold directly; AdSense only on a content section, if one exists [02 §5.5] |
-| OD-10 | The three telemetry tables (M18 Q1) | M18 W2 for those tables only | Platform tables (ADR 0197 d9) |
+| OD-10 | The three telemetry tables (M18 Q1) | M18 W1 for those tables only | Platform tables (ADR 0197 d9) |
 | OD-11 | Marketplace model | P5 | Subscription with included leads, then lead credits; at most 3 recipients chosen by the consumer; contact released on acceptance [02 §5.2, §5.3] |
 | OD-12 | Consumer languages | P4 | Not researched. Romanian and Russian are the only locales [src: `i18n/routing.ts`]; a worldwide product needs at least English (ADR 0095) |
 | OD-13 | M9's fate | P8 | Re-plan M9 as the platform launch gate [inf] |
@@ -212,7 +247,8 @@ Found while planning; the reports are research, not decisions, and stay as writt
    prerendered today (ADR 0188 [build]). Deferred.
 6. **Report 01 §6 maps lifecycle states from Stripe**, which report 02 §1.1 finds unavailable to a Moldovan entity.
 7. **Reports 01 and 03 assume Vercel** for domains, certificates, firewall, bot protection and blob storage; the owner
-   intends to leave Vercel eventually (backlog 306; M9 Q21, Q22). Not an error in the reports; a conflict for OD-6.
+   intends to leave Vercel eventually (backlog 306; M9 Q21, Q22) and asked for EU alternatives (report 07). Not an
+   error in the reports; OD-6 now carries report 07's options, and M18 is host-neutral by criterion.
 8. **Report 03 §0 item 6 lists Lemon Squeezy** as a merchant-of-record option; report 02 §1.2 finds it closed to new
    sign-ups and stopping on 2027-03-31.
 9. **Report 03 §5 says to keep the proxy free of database calls**; the existing proxy already reaches the database
@@ -225,6 +261,24 @@ Found while planning; the reports are research, not decisions, and stay as writt
 12. **Report 02 §2.1 needs interactive transactions** (`FOR UPDATE`) for the ledger, which the Neon HTTP driver does
     not offer [doc: 01 §3.2]. Not an error; a dependency of P4 on M18 W0's fallback path.
 13. **None of the reports addresses the cross-organization estimate** (§5).
+14. **Report 07 §7 says "keep `proxy.ts` reading `X-Forwarded-Host ?? Host`".** Rejected: that trusts a header any
+    client can send to a reachable origin, which its own §3.6 warns against. The host source is a per-deployment
+    owner setting, fail-closed (ADR 0197 d6, `TRUSTED_HOST_SOURCE`).
+15. **Report 07 §6 lists today's mail as "Resend (US) per report 03".** Today's sender is Gmail SMTP through
+    nodemailer (ADR 0164, since 2026-10-15); Resend was the earlier adapter (ADR 0154). The OD-3 conclusion (no DPA
+    today) is unchanged.
+16. **Report 06 §7.6's "Vercel functions have no fixed egress IP"** is the report's own inference; report 07 does not
+    address egress IPs, and neither report checked whether Vercel sells static egress IPs on any plan. Unverified;
+    it decides how OD-2 and OD-6 interact, so check it before relying on it.
+17. **Report 06's "VAT from the first euro"** for a Moldovan seller under the non-Union OSS is the report's inference
+    from the Commission's wording plus a third-party source, not a quoted rule; and its Moldovan-VAT reading rests on a
+    2018 FISC answer the report itself flags. For an accountant before any B2C sale through maib.
+18. **Report 02's maib figures** ("no monthly fee", "10 MDL minimum", "1 MDL per authorization") are not confirmed by
+    report 06, which read the 17.03.2026 tariff with some row labels lost and could not read the 06.04.2026 annex
+    [doc: 06 §0, §4.3]. Backlog 353 is corrected accordingly.
+19. **maib in EUR.** The v1 API accepts EUR [doc: 06 §1.1], but report 06 recommends it for foreign B2B only after
+    maib confirms EUR recurring on the project and the settlement FX (§7.1, §8 q3). OD-2 keeps that condition rather
+    than listing EUR subscriptions as available now.
 
 ## Mockups
 

@@ -59,7 +59,7 @@ Read column: **No** = do not open. Every shipped row is archived in `milestones/
 | M9 Delivery preparation | Proposed stub; no plan, no waves; inherits 8R, 8S and the launch gate | doc-quoted; [`milestones/M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) |
 | M8B login back-off | Planned, nothing built (no back-off code) | source-verified (coordinator); [`milestones/M8B-login-backoff-design.md`](milestones/M8B-login-backoff-design.md) |
 | M8B `@lemnaria.md` mail sender | Planned, nothing built (the only SMTP sender is Gmail) | source-verified (coordinator); [`milestones/M8B-mail-sender-lemnaria-md.md`](milestones/M8B-mail-sender-lemnaria-md.md) |
-| M18 Multi-tenant foundation (platform P1) | **Planned** 2026-12-11; nothing built; entry gates: ADR 0197 accepted, M17 merged | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) |
+| M18 Multi-tenant foundation (platform P1) | **Planned** 2026-12-11, revised after review (12 waves); nothing built; entry gates: ADR 0197 accepted, M17 merged, M18's own databases inside the staging branch and their CI secrets (owner; new questions Q5, Q6) | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) |
 | Platform phases P2 to P9 | Backlog 342 to 376; blocked by the owner decisions in the roadmap §6 | doc-quoted; [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) |
 | Adversarial review remediation, dom-003, chrome parity | Done, archived; only SEC-001 stays open | doc-quoted |
 

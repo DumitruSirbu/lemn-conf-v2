@@ -48,7 +48,7 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## 371. The platform launch gate — RECORDED 2026-12-11 (platform roadmap, P8)
 
-**What.** Pen test scoped to tenancy, auth, domains, payments and webhooks; Neon PITR raised to 7 days; encrypted EU backups and a timed restore drill; secret scanning and dependency audit; error monitoring in the EU with PII scrubbing; edge limits and bot protection on forms; SEC-001; `pnpm gate:launch-placeholders` (report 03 §8). M9 already owns a single-shop launch gate; the architect recommends re-planning M9 as this gate (OD-13). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** the owner (OD-13).
+**What.** Pen test scoped to tenancy, auth, domains, payments and webhooks; Neon PITR raised to 7 days (a paid plan; ties to M18 Q5 and OD-6, since report 07 §6 puts the database provider itself in question); encrypted EU backups and a timed restore drill; secret scanning and dependency audit; error monitoring in the EU with PII scrubbing; edge limits and bot protection on forms; SEC-001; `pnpm gate:launch-placeholders` (report 03 §8). M9 already owns a single-shop launch gate; the architect recommends re-planning M9 as this gate (OD-13). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** the owner (OD-13).
 
 ## 370. Gate G5, before the marketplace opens — RECORDED 2026-12-11 (platform roadmap, P8)
 
@@ -88,7 +88,7 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## 361. Featured placement and lead fees — RECORDED 2026-12-11 (platform roadmap, P5)
 
-**What.** Intent C: featured promotion as a subscription perk, labelled "Sponsored" (report 02 §5.2); lead fees or lead credits invoiced outside a merchant of record, which prohibits marketplaces (report 02 §0). **Blocked by.** OD-2, OD-11. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+**What.** Intent C: featured promotion as a subscription perk, labelled "Sponsored" (report 02 §5.2); lead fees or lead credits invoiced outside a merchant of record, which prohibits marketplaces (report 02 §0) — maib PayByLink or bank transfer (report 06 §7.1). **Blocked by.** OD-2, OD-11. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
 
 ## 360. Lead inbox in the manufacturer's organization; consumer withdrawal — RECORDED 2026-12-11 (platform roadmap, P5)
 
@@ -96,11 +96,11 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## 359. Cross-organization send with per-recipient consent and the estimate — RECORDED 2026-12-11 (platform roadmap, P5)
 
-**What.** [ADR 0198](../decisions/0198-a-marketplace-send-copies-the-design-into-the-manufacturers-organization-and-the-consumer-keeps-only-an-estimate-that-names-what-is-unpriced.md) (Proposed): the snapshot written into the manufacturer's organization, the narrow read-back in organization 1, an estimate that lists what is unpriced instead of refusing; its §*Open* lists the owner questions. **Blocked by.** ADR 0198 acceptance, OD-11. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §5. **Owner:** the owner, then the P5 plan.
+**What.** [ADR 0198](../decisions/0198-a-marketplace-send-copies-the-design-into-the-manufacturers-organization-and-the-consumer-keeps-only-an-estimate-that-names-what-is-unpriced.md) (Proposed): the snapshot written into the manufacturer's organization, the narrow read-back in organization 1, an estimate that lists what is unpriced instead of refusing; its §*Open* lists the owner questions. Revised after the review: the writes alone may share a transaction and a send id makes a retry safe (d2); the recipient is minted only from an enrolment row and exactly one file may hold two contexts (d7); the before-send estimate is recommended as a second named read-only operation with the control on the send (Open 8, owner's call); erasing the consumer's data does not erase the manufacturer's copy. **Blocked by.** ADR 0198 acceptance, OD-11. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §5. **Owner:** the owner, then the P5 plan.
 
 ## 358. Manufacturer directory, service areas, marketplace opt-in — RECORDED 2026-12-11 (platform roadmap, P5)
 
-**What.** A public listing per manufacturer that opts in: display name, service areas (country and region or postal prefixes to start; PostGIS availability on Neon unverified), featured flag; the consumer gives a city at send time (report 02 §5.4). A platform table, readable from organization 1. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+**What.** A public listing per manufacturer that opts in: display name, service areas (country and region or postal prefixes to start; PostGIS availability on Neon unverified), featured flag; the consumer gives a city at send time (report 02 §5.4). A platform table, readable from organization 1. Its marketplace-enrolment row (manufacturer, active, opted in) is the **only** source from which the send port may mint a recipient's organization id (ADR 0198 d7). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
 ## 357. Credit packs, withdrawal flow, unused-pack refunds, regional tiers — RECORDED 2026-12-11 (platform roadmap, P4)
 
@@ -112,23 +112,23 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## 355. Credit ledger — RECORDED 2026-12-11 (platform roadmap, P4)
 
-**What.** Append-only entries, credit lots, a cached balance and a debt state, idempotent webhook grants, nightly reconciliation (report 02 §2.1, §2.2). Spending needs `FOR UPDATE`, which the Neon HTTP driver cannot hold: depends on M18 W0's fallback path (WebSocket `Client`). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+**What.** Append-only entries, credit lots, a cached balance and a debt state, idempotent webhook grants, nightly reconciliation (report 02 §2.1, §2.2). Spending needs `FOR UPDATE`, which the Neon HTTP driver cannot hold: depends on the executor's interactive form, which M18 W0 measures (a `pg`-shaped pool over Neon's WebSocket driver or any Postgres). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
 ## 354. Consumer editor without prices, consumer accounts, English — RECORDED 2026-12-11 (platform roadmap, P4)
 
 **What.** Organization 1's editor hides every price surface; consumers register in organization 1; a worldwide product needs at least English (locales are `ro` and `ru` [src]; ADR 0095 amendment). **Blocked by.** OD-12; gate G4 before launch. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
-## 353. Moldovan B2B billing: maib e-commerce and bank invoices in MDL — RECORDED 2026-12-11 (platform roadmap, P3)
+## 353. B2B billing through maib: v1 recurring, PayByLink and bank invoices — RECORDED 2026-12-11 (platform roadmap, P3)
 
-**What.** maib: no monthly fee, 1.9–3.0 % by card origin (report 02 §1.2, fetched 2026-12-11). Also the rail for anything a merchant of record prohibits. **Blocked by.** OD-1, OD-2. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+**What.** maib e-commerce v1 (report 06): saved-card recurring for B2B subscriptions in MDL, and in EUR once maib confirms EUR recurring and the settlement FX; PayByLink (1.3 / 1.8 / 2.5 %) and bank transfer for invoices, lead fees and featured placement, which a merchant of record prohibits. Fees 1.9 / 2.5 / 3.0 % by card origin, 200 MDL connection, 450 MDL per chargeback (tariff of 17.03.2026). **Corrected 2026-12-11:** report 02's "no monthly fee", "10 MDL minimum" and "1 MDL per authorization" are not confirmed by report 06 (row labels lost; the 06.04.2026 annex unread). Onboarding needs a Moldovan maib-client entity and **registered server IPs**, so it depends on OD-6. Questions for maib: report 06 §8. **Blocked by.** OD-1, OD-2, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
 
-## 352. Worldwide card rail with verified, idempotent webhooks — RECORDED 2026-12-11 (platform roadmap, P3)
+## 352. Merchant-of-record rail for worldwide B2C packs, with verified, idempotent webhooks — RECORDED 2026-12-11 (platform roadmap, P3)
 
-**What.** Polar as merchant of record for worldwide B2B cards (report 02 §1.5), subject to written approval under its acceptable-use policy; raw-body signature check, an event table with `on conflict do nothing`, outbox for side effects. **Blocked by.** OD-2. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+**What.** A merchant of record (Polar, report 02 §1.5) for worldwide B2C credit packs, and for foreign B2B until maib confirms EUR recurring (report 06 §7.1), subject to written approval under its acceptable-use policy. Selling packs through maib instead makes the owner seller of record (non-Union OSS VAT, UK VAT, 450 MDL per chargeback; report 06 §5) — the roadmap's OD-2 alternative; raw-body signature check, an event table with `on conflict do nothing`, outbox for side effects. **Blocked by.** OD-2. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
 
 ## 351. Billing port, subscription state and entitlements — RECORDED 2026-12-11 (platform roadmap, P3)
 
-**What.** A provider-neutral port so one revenue line can move between providers (report 02 §0); subscription state mapped into the organization lifecycle; entitlements (seats, custom domain, branding removal, render quota). **Blocked by.** OD-8. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+**What.** A provider-neutral port so one revenue line can move between providers (report 02 §0); subscription state mapped into the organization lifecycle; entitlements (seats, custom domain, branding removal, render quota). The port's shape is the roadmap's §3 *P3's payment port* (report 06 §7.2–§7.5): a charge outcome of `Succeeded | Declined | Unknown`, no automatic retry of maib's `execute-recurring` (no idempotency key, no lookup by `orderId`), the intent row written before the call, a provider-event dedupe table, and a reconciliation job. **Blocked by.** OD-2, OD-8. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
 ## 350. One platform mail sender with per-organization identity — RECORDED 2026-12-11 (platform roadmap, P2)
 
@@ -136,11 +136,11 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## 349. Per-organization rate limits; whether an `[org]` route segment is needed — RECORDED 2026-12-11 (platform roadmap, P2)
 
-**What.** Limits and their day windows (Chisinau today) per organization where the subject is an organization's (ADR 0147, 0155, 0156 amendments); whether static caching per organization needs report 01's `/[org]/[locale]` rewrite (ADR 0197 d6 defers it). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4. **Owner:** unassigned.
+**What.** Limits and their day windows (Chisinau today) per organization where the subject is an organization's (ADR 0147, 0155, 0156 amendments); whether static caching per organization needs report 01's `/[org]/[locale]` rewrite (ADR 0197 d6 defers it). **Before a second organization is reachable**, the login and registration buckets become `(organization, e-mail)` (review M4). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4. **Owner:** unassigned.
 
 ## 348. Organization lifecycle: states, suspension, export, deletion — RECORDED 2026-12-11 (platform roadmap, P2)
 
-**What.** States from pending to purged; a suspended organization's public pages answer a neutral `503` with `noindex` and refuse leads, staff keep read-only and billing access; an export under the organization's own context; purge with a tombstone and backup-window disclosure (report 01 §6). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+**What.** States from pending to purged; a suspended organization's public pages answer a neutral `503` with `noindex` and refuse leads, staff keep read-only and billing access; an export under the organization's own context; purge with a tombstone and backup-window disclosure (report 01 §6). **Jobs resumable per organization:** M18 makes one organization each job's unit of work; P2 adds resuming a partly done run (a per-job, per-organization, per-day mark) so a long run survives a host's time limit (review I7d). The organization is never taken from a request parameter (ADR 0197 d6). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
 ## 347. Staff invitations and seats per organization — RECORDED 2026-12-11 (platform roadmap, P2)
 
@@ -148,19 +148,19 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## 346. Branding and organization settings — RECORDED 2026-12-11 (platform roadmap, P2)
 
-**What.** Logo (PNG/JPEG/WebP re-encoded, SVG refused), validated colours with a contrast check, allow-listed fonts, display name; per-organization currency and rounding (ADR 0175 is MDL and 10 lei), time zone, notice address (`LEAD_NOTIFICATION_ADDRESS` today), canonical origin for links (`LEMNARIA_PUBLIC_ORIGIN` today). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+**What.** Logo (PNG/JPEG/WebP re-encoded, SVG refused), validated colours with a contrast check, allow-listed fonts, display name; per-organization currency and rounding (ADR 0175 is MDL and 10 lei), time zone, notice address (`LEAD_NOTIFICATION_ADDRESS` today), canonical origin for links (`LEMNARIA_PUBLIC_ORIGIN` today); the Turnstile check's expected hostname, pinned today to `LEMNARIA_PUBLIC_ORIGIN`'s host (`account/turnstile-verification.ts:203`, ADR 0172), which refuses every challenge on another organization's host. **Also, moved from M18 (was W10):** Lemnaria's shop number (`SHOP_PHONE_E164`, ADR 0163 d1) becomes organization data with byte-identical call and WhatsApp links and the launch gate still refusing the placeholder; owes ADR 0163's supersession of decision 1. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
 ## 345. Custom domains — RECORDED 2026-12-11 (platform roadmap, P2)
 
-**What.** The platform's own TXT challenge before attaching a host (squatting), the host provider's domain API, a CNAME subdomain preferred over an apex, queued additions, one canonical host per organization with a redirect, removal on churn (dangling CNAME takeover) (report 01 §1.4, §2 item 5). **Blocked by.** OD-6 (the research assumes Vercel's Domains API). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
+**What.** The platform's own TXT challenge before attaching a host (squatting), the host provider's domain API, a CNAME subdomain preferred over an apex, queued additions, one canonical host per organization with a redirect, removal on churn (dangling CNAME takeover) (report 01 §1.4, §2 item 5). Built provider-neutral: a pending/verified domain table, DNS verification in the app, the certificate provider (Vercel Domains API, Caddy's `ask` list, or Cloudflare for SaaS) behind one port (report 07 §3, §7). **Blocked by.** OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
 
 ## 344. Tenant subdomains — RECORDED 2026-12-11 (platform roadmap, P2)
 
-**What.** `*.<tenant-apex>` wildcard with its certificate, a Public Suffix List entry for the tenant apex, `*.localhost` for tests; M18's fallback organization turned off on production (ADR 0197 d6). **Blocked by.** OD-4, OD-5, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
+**What.** `*.<tenant-apex>` wildcard with its certificate, a Public Suffix List entry for the tenant apex, `*.localhost` for tests; M18's fallback organization turned off on production (ADR 0197 d6), which needs `TRUSTED_HOST_SOURCE` set on every deployment (absent resolves everything to the fallback). If an edge rewrites `Host` (report 07 §3.6), a forwarded-header source is added only with proof that the origin is reachable solely through that edge (shared secret, IP allowlist or private network). **Blocked by.** OD-4, OD-5, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
 
 ## 343. Organization sign-up and onboarding — RECORDED 2026-12-11 (platform roadmap, P2)
 
-**What.** Verified e-mail; organization and owner account created in one platform transaction; slug with reserved words and DNS-label rules; the per-organization singleton rows seeded (ADR 0178 amendment); a default price book copied; catalogue availability; trial state; share link and QR code (report 01 §6). **Depends on.** 342. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+**What.** Verified e-mail; organization and owner account created in one platform transaction; slug with reserved words and DNS-label rules; the per-organization singleton rows seeded (ADR 0178 amendment), every seed statement naming its organization (after M18 the column has no default, ADR 0197 d2); a default price book copied; catalogue availability; trial state; share link and QR code (report 01 §6). **Depends on.** 342. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
 ## 342. Platform super-admin, impersonation, the platform role — RECORDED 2026-12-11 (platform roadmap, P2)
 

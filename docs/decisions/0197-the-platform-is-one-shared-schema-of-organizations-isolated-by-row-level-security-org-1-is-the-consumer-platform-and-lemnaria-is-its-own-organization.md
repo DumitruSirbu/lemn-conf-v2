@@ -1,15 +1,18 @@
 # ADR 0197 — The platform is one shared schema of organizations isolated by row-level security; organization 1 is the consumer platform and Lemnaria is its own organization
 
-Status: **Proposed — 2026-12-11.** Decisions 1, 3 and 4 restate the owner's intent and ruling (relayed); the rest are
-the architect's design, which the owner accepts or amends. Nothing is built. Decision 9 holds one owner question
-(M18 plan §9, Q1).
+Status: **Proposed — 2026-12-11; revised in place the same day** after an independent review
+([`research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md`](../research/2026-12-platform/review-2026-12-11-adr-0197-0198-m18.md);
+disposition in the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §12) and the owner's ruling on its
+finding B1. Not yet accepted, so revised rather than amended. Decisions 1, 3 and 4 restate the owner's intent and
+ruling (relayed), and decision 2's layering is the owner's ruling; the rest are the architect's design, which the
+owner accepts or amends. Nothing is built. Decision 9 holds one owner question (M18 plan §9, Q1).
 Date: 2026-12-11
 Type: Decision (owner intent, relayed; architect's design) + Finding (the single-tenant records this changes)
 Milestone: Platform roadmap phase P1, milestone M18 ([plan](../milestones/M18-multi-tenant-foundation.md);
 [roadmap](../PLATFORM_ROADMAP.md))
 
 **Evidence tiers.** **[owner]** the owner in chat, 2026-12-11, relayed by the coordinator. **[src]** read in this
-tree at `56e4a91b`. **[doc]** a research report in `docs/research/2026-12-platform/`, cited by number and section;
+tree at `56e4a91b`, and the revision's citations at `8c977f4b`. **[doc]** a research report in `docs/research/2026-12-platform/`, cited by number and section;
 the report's own labels travel with it. **[inf]** the architect's reasoning, with what would falsify it.
 
 ## Context
@@ -19,7 +22,12 @@ and get the configurator on `slug.<platform-domain>` or their own domain, set th
 A consumer platform serves end users worldwide without prices. *"All tables and all logic carry organization_id;
 Postgres RLS isolates orgs"* [owner, intent A]. **Ruling H:** *"Lemnaria gets its own organization. Org 1 is the
 (initially empty) consumer org. All existing rows … are backfilled to Lemnaria's new org id (e.g. 2), NOT to 1"*
-[owner, relayed].
+[owner, relayed]. **On how the two layers relate** the owner ruled, after the review: *"RLS is the Postgres feature
+that protects cross-organization reads by accident"* (owner, 2026-12-11, relayed) — RLS is the backstop, and the
+application's own scoping, an explicit `organization_id` in every statement, is the primary layer. The review had
+found that the first draft made RLS the only layer in practice: the executor set a context but scoped nothing, and
+statements such as `price-book-statements.ts:404` (`where not exists (select 1 from price_book_versions)`) name no
+organization [src].
 
 What the code is today [src]:
 
@@ -42,24 +50,32 @@ What the code is today [src]:
 
 1. **The organization is the tenant.** Every tenant row carries `organization_id bigint not null` referencing
    `organizations (id)` [owner, A]. "Tenant table" means every table except the platform tables of decision 9.
-2. **One shared schema, isolated by Postgres row-level security, behind application-level scoping.** Every tenant
-   table gets `ENABLE` and `FORCE ROW LEVEL SECURITY` and exactly one permissive policy for all commands:
-   `organization_id = (select app.current_org_id())` in both `USING` and `WITH CHECK`, where `app.current_org_id()`
-   is a `STABLE` SQL function returning `nullif(current_setting('app.org_id', true), '')::bigint` [doc: 01 §3.1].
-   With no context the expression is null, so a query sees no rows and an insert fails its check. RLS is the backstop;
-   the first line is that a tenant store can reach the database only through an organization-scoped executor
-   (decision 7). Neither replaces a per-resource check in a route (`docs/research/…/01` §7 item 12).
+2. **One shared schema; application scoping is the primary layer and row-level security the backstop** [owner,
+   2026-12-11, relayed]. Two independent layers, each proved on its own:
+   - **Primary: every statement names its organization.** Every statement on a tenant table carries
+     `organization_id` — in an `insert`'s column list, in every `where` and sub-select, in a conflict target on a
+     per-organization key, and as `where <table>.organization_id = excluded.organization_id` on a `do update` over a
+     global random key. The id comes from the executor (decision 7), never from the store's caller. This layer alone
+     must isolate organizations: M18 proves it **before any policy exists**, as the owner credential (M18 F-1).
+   - **Backstop: RLS.** Every tenant table gets `ENABLE` and `FORCE ROW LEVEL SECURITY` and exactly one permissive
+     policy for all commands, `organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint)` in
+     both `USING` and `WITH CHECK` — written inline, so no schema, function or schema grant is needed [doc: 01 §3.1
+     proposed a function; the inline form is the review's M2]. With no context the expression is null, so a query sees
+     no rows and an insert fails its check. M18 proves it **without the primary layer**: raw unscoped SQL as a
+     non-owner role (M18 W9-1).
+   - Neither replaces a per-resource check in a route (`docs/research/…/01` §7 item 12).
 3. **Organization 1 is the consumer platform; Lemnaria is its own organization.** The first migration seeds two rows
    with explicit ids: `1` (kind `consumer`, the initially empty consumer platform) and `2` (kind `manufacturer`, slug
    `lemnaria`). **Every existing row is assigned to Lemnaria's id 2, never to 1** [owner, H]. Research report 01's
    migration sketch (`DEFAULT 1`, §4 step 1–2, *"org 1 as the platform's own shop"*) is **wrong for this repository**
    and is not followed.
-   - The identity sequence is restarted above the seeded ids, so the first organization created later gets id 3, not a
-     collision with 1 [inf: an explicit id in a `generated by default` column does not advance its sequence;
-     falsified by a test that inserts a third organization without an id].
+   - The identity column starts at 3 (`generated by default as identity (start with 3)`), so the first organization
+     created later gets id 3, not a collision with the seeded ids [inf: an explicit id in a `generated by default`
+     column does not advance its sequence; falsified by a test that inserts a third organization without an id].
    - Code finds an organization by the host (decision 6) or by its kind, never by a numeric literal. The literal `2`
-     appears only as the temporary column default that assigns existing rows (decision 11), and it is gone when M18
-     closes.
+     appears only in the seed and as the temporary column default that assigns existing rows (decision 11); M18's
+     last migration drops that default and puts **no default** in its place, so a statement that forgets its
+     organization fails `not null` instead of writing to anyone.
    - Exactly one organization has kind `consumer` (a partial unique index).
 4. **A person's account belongs to exactly one organization.** The account's e-mail is unique per organization, not
    globally; the same address at two organizations is two accounts, and neither organization can learn from a
@@ -78,22 +94,41 @@ What the code is today [src]:
 6. **The organization comes from the request's host, resolved on the server.** The host (lower-cased, port removed)
    is looked up in `organization_domains`; an unmapped host resolves to the one organization flagged
    `is_fallback_for_unmapped_hosts`, and with no fallback it is `404`. A header, path segment, query or body sent by
-   the client is never read as the organization. The resolver is a server function that every route, page and job
-   calls itself; `apps/web/src/proxy.ts` also calls it to answer an unknown host early, but nothing relies on the
-   proxy alone [doc: 01 §1.1, Next.js proxy page: *"Always verify … inside each Server Function rather than relying
-   on Proxy alone"*]. In P1 the fallback is Lemnaria, which keeps every host that serves Lemnaria today (production,
-   `*.vercel.app` previews, `localhost:4320` in e2e) working with no host data; P2 turns the fallback off where real
-   tenants are served. Report 01's rewrite to an `/[org]/[locale]` segment is **not** adopted in P1: its reason is
-   static caching per organization, and no `[locale]` route is prerendered today (ADR 0188 [build]).
-   **Cookies stay host-only** (`__Host-` prefix, no `Domain`), as ADR 0114 and ADR 0172 already set them.
-7. **The organization reaches the database only through a scoped executor, never an ambient value.** A tenant store
-   receives an executor bound to one organization; each transaction it sends begins with
-   `select set_config('app.org_id', $1, true)` (transaction-local), and its result is dropped. No module-level
-   organization, no `AsyncLocalStorage`, no store constructed with a bare connection. **This rests on an unverified
-   claim**: that the first statement of a Neon HTTP `sql.transaction([...])` scopes the statements after it [doc: 01
-   §3.2, labelled *inference — test it before building on it*]. M18 wave 0 proves or disproves it. If disproved, the
-   executor opens a WebSocket `Client` per scoped call (`BEGIN`, `set_config`, the statements, `COMMIT`, release in
-   `finally`) and the stores do not change, because they only ever see the executor (M18 plan §5, W0 fallback).
+   the client is never read as the organization. The resolver is a server function that every route and page calls
+   itself; `apps/web/src/proxy.ts` also calls it to answer an unknown host early, but nothing relies on the proxy
+   alone [doc: 01 §1.1, Next.js proxy page: *"Always verify … inside each Server Function rather than relying on
+   Proxy alone"*]. **A scheduled job never resolves by host**: its request's host is the deployment's and would
+   silently resolve to the fallback; it iterates organizations instead (decision 11).
+   - **Which header carries the host is the deployment's setting, not the code's guess.** An owner variable,
+     `TRUSTED_HOST_SOURCE`, is selected exactly as ADR 0155's `CLIENT_NETWORK_SOURCE` is
+     (`rate-limit/network-source.ts`, `HEADER_OF_SOURCE` [src]): absent → no header is read and every request
+     resolves to the fallback organization (or `404` without one); a known source name → the header that source's
+     platform sets; anything else → misconfigured, and the request is refused. P1 ships the `host` source (a server
+     reached directly or behind a proxy that preserves `Host`). A forwarded-header source for an edge that rewrites
+     `Host` is added only where the origin is reachable solely through that edge [doc: 07 §3.6]. The tenancy
+     boundary is then the same on Vercel, on a VM behind Caddy, or behind Cloudflare (roadmap OD-6).
+   - In P1 the fallback is Lemnaria, which keeps every host that serves Lemnaria today (production, previews,
+     `localhost:4320` in e2e) working with no host data and no new variable; P2 turns the fallback off where real
+     tenants are served.
+   - Report 01's rewrite to an `/[org]/[locale]` segment is **not** adopted in P1: its reason is static caching per
+     organization, and no `[locale]` route is prerendered today (ADR 0188 [build]).
+   - **Cookies stay host-only** (`__Host-` prefix, no `Domain`), as ADR 0114 and ADR 0172 already set them.
+7. **The organization reaches the database only through a scoped executor, never an ambient value.** The executor
+   is defined by its contract, not by a driver: *these statements, in one transaction, under this organization*. A
+   tenant store receives an executor bound to one organization, which does two things with the same id:
+   - it hands the id to the store's statement builders as a parameter, which is what decision 2's primary layer
+     puts in every statement — the builders never take an organization from their caller, so the parameter and the
+     context cannot diverge;
+   - it begins each transaction with `select set_config('app.org_id', $1, true)` (transaction-local) and drops that
+     result, which is what decision 2's backstop reads.
+
+   No module-level organization, no `AsyncLocalStorage`, no store constructed with a bare connection. **The context
+   half rests on an unverified claim**: that the first statement of a Neon HTTP `sql.transaction([...])` scopes the
+   statements after it [doc: 01 §3.2, labelled *inference — test it before building on it*]. M18 wave 0 measures it,
+   and also measures a plain `pg` pool (`BEGIN`, `set_config`, the statements, `COMMIT`, release in `finally`), so a
+   move to another Postgres host (roadmap OD-6; report 07 §6) changes only the executor's inside. If the HTTP form
+   does not scope, the executor takes the `pg` shape over Neon's WebSocket driver and the stores do not change,
+   because they only ever see the executor (M18 plan §5.5).
 8. **The application keeps connecting as `app_designs`, which owns no table and has no `BYPASSRLS`.** Report 01's
    `app_runtime` is a placeholder for this role, not a new one. Both properties are measured in M18 wave 0 and then
    asserted by `application-role-privileges.test.ts`, because under `FORCE` the owner is still bound but a role with
@@ -106,39 +141,63 @@ What the code is today [src]:
    fixed 10,000-slot ring (ADR 0162) that a per-organization split would multiply. The platform is its own controller
    for that telemetry [doc: 03 §2.1]. The owner said *"all tables"*, so this is put to the owner (M18 Q1) rather than
    assumed; until answered, M18 adds nothing to those three and every other wave proceeds.
-10. **Keys that were global become per organization; random ids stay global.**
+10. **Keys that were global become per organization; only server-generated random ids stay global.**
     - Per organization: `accounts.email_normal_form`; `contact_submissions.reference`;
-      `price_book_versions.sequence_number`; `translation_versions.sequence_number`; `presets.sort_position`;
-      `catalogue_availability_changes.revision` (primary key); `staff_change_digest_rounds.day_key` (primary key) and
-      its child `staff_change_digest_entries (day_key, design_id)`; and each singleton's primary key becomes
-      `organization_id`.
-    - Random 21-character ids (`designs.id`, `accounts.id`, …) keep their global primary key and gain
-      `unique (organization_id, id)`, the target of composite foreign keys. A guess at another organization's random
-      id is not a practical existence leak [inf].
-    - The six foreign keys that exist today become composite `(organization_id, …)`, because a foreign-key check
-      bypasses row security [doc: 01 §3.3]. Six tables refer to designs or accounts by a shape-checked id with no
+      **`contact_submissions.client_request_id`** (the primary key, **client-supplied**, `0008:51`, with
+      `on conflict (client_request_id) do update` at `neon-contact-submission-store.ts:201` [src]: a global key would
+      let a request in one organization collide with another's row); `price_book_versions.sequence_number`;
+      `translation_versions.sequence_number`; **`translation_versions.id`** (the seed's literal
+      `'translationVersion001'`, `0034:76` [src], is not random, so every organization's seed would collide);
+      `presets.sort_position`; `catalogue_availability_changes.revision` (primary key);
+      `staff_change_digest_rounds.day_key` (primary key) and its child `staff_change_digest_entries (day_key,
+      design_id)`; and each singleton's primary key becomes `organization_id`.
+    - Server-generated random 21-character ids (`designs.id`, `accounts.id`, …) and token hashes keep their global
+      key and gain `unique (organization_id, id)` where they are a foreign-key target. A guess at another
+      organization's random id is not a practical existence leak [inf]. A `do update` on a conflict over such a key
+      carries `where <table>.organization_id = excluded.organization_id` (decision 2).
+    - Every tenant table gets a foreign key `organization_id → organizations (id)`, and the six foreign keys that exist
+      today become composite `(organization_id, …)` — including `contact_submission_views` → `contact_submissions
+      (organization_id, client_request_id)` — because a foreign-key check bypasses row security [doc: 01 §3.3]. Six tables refer to designs or accounts by a shape-checked id with no
       foreign key (`design_notes`, `design_request_states`, `design_staff_seen`, `design_price_notices`,
       `preset_working_copies`, `staff_audit_events`); **adding foreign keys there is a new behaviour (it blocks
       deletes) and is not decided here.** Their rows are still isolated by the policy.
 11. **Migrations follow ADR 0020, 0042 and 0096, and the order of a deploy is part of the design.**
-    - Additive steps (create the organization tables, add `organization_id … not null default 2`, a guarded foreign
-      key) are additive shapes the unattended screen accepts [src: `isSafeAddColumnClause`,
-      `isConstraintGuardedDoBlock`]. A constant default fills every existing row without a rewrite, so the "backfill"
-      is the default itself [src: migration `0004` already adds `revision bigint not null default 1` this way].
-    - Changing keys, enabling and forcing RLS, creating policies, restarting the identity and replacing the default are
-      **attended** migrations, applied per runbook.
+    - **Additive steps** — the organization tables, `add column if not exists organization_id bigint not null default
+      2`, and each per-organization `create unique index if not exists` — are shapes the unattended screen accepts
+      [src: `ADDITIVE_STATEMENT_SHAPES`, `isSafeAddColumnClause`]. A constant default fills every existing row without
+      a rewrite, so the "backfill" is the default itself [src: migration `0004` adds `revision bigint not null default
+      1` this way]. **A foreign key is never additive here**: the screen's guarded `DO` template adds a `check` only,
+      and `references t (id)` in an add-column clause reads as a call to a function `t` [src:
+      `migration-safety.ts:505-509`; `0015`'s header], so every foreign key is attended.
+    - **Migrations are numbered by deploy step**, because the runner applies every file in the checkout in order and
+      refuses a gap [src: `migration-plan.ts`, `assertNothingEarlierIsStillPending`]: every expand first, then every
+      contract and foreign key, then the policies, then the default (M18 plan §5.1, §5.4).
+    - **Every key change is expand then contract**: the per-organization unique index is added beside the old key, the
+      code switches its predicates and conflict targets, and only after that code is deployed is the old key dropped.
+      Old code fails on a contracted key (`on conflict (day_key)` at `kitchen-change-statements.ts:111` loses its index
+      [src]), so the contract is never applied before the code that no longer needs it.
+    - Contracts, foreign keys, enabling and forcing RLS, creating policies and dropping the default are **attended**
+      migrations, applied per runbook.
     - `CREATE INDEX CONCURRENTLY` is **not** used: the runner wraps each file in a transaction, where Postgres refuses
       it [src: `migrate.ts:169`]. Report 01 §4 step 6 is wrong for this repository; the tables are small.
-    - Per environment, in this order and never another: organization tables and columns → code that sends the
-      organization on every path → policies → the default `2` replaced by `app.current_org_id()`. A policy applied
-      while deployed code sends no organization makes every read empty.
-    - Every scheduled job (the five crons: three backups, the prune, the digest) iterates organizations and runs under
-      each one's context, converted in the same wave as the store it reads; under `FORCE` a job with no context reads
-      nothing and would report success.
-12. **Tests.** ADR 0006 holds: no test reaches the application database. The isolation suite connects as a non-owner
-    role without `BYPASSRLS` on a test database, because the owner credential the live suites use today
-    (`.env.test.local`, `environments-and-resources.md`) may bypass the policies and would prove nothing. Tests create
-    their own organizations and delete only those (ADR 0151).
+    - Per environment, in this order and never another: expand (organization tables, columns, per-organization unique
+      indexes) → code that names the organization in every statement and sets the context → contract and foreign keys →
+      policies → the default dropped, with nothing in its place. Every migration's tolerance by old and new code is
+      listed in the M18 plan §5.4. Nothing of M18 reaches a shared database outside that merge-time sequence.
+    - **Four scheduled jobs iterate organizations** — the three backups and the digest — each under its own context,
+      by an explicit predicate on kind and status (organization 1 has no singleton rows, so the price-dashboard backup
+      and the digest iterate manufacturers), one organization as the unit of work; each scoped transaction first
+      checks that the context it reads back is its organization. The prune reads only its platform table and does not
+      iterate. Under `FORCE` a job with no context would read nothing and report success; the checks of M18 W7 make
+      that a failure.
+12. **Tests.** ADR 0006 holds: no test reaches the application database. The two layers of decision 2 are proved
+    separately: application scoping by every store's two-organization contract case **before any policy exists**,
+    as the owner credential; RLS by an isolation suite that connects as a non-owner role without `BYPASSRLS` and
+    sends raw unscoped SQL, because the owner credential the live suites use (`.env.test.local`,
+    `environments-and-resources.md`) may bypass the policies. M18 runs on **its own databases inside the existing
+    staging branch** — never a new Neon branch, since the free tier's child-branch limit is reached (ADR 0054) —
+    unless the owner buys a paid plan (M18 Q5). Tests create their own organizations with ids other than 2 and delete
+    only those (ADR 0151).
 
 ## Single-tenant decision records this changes
 
@@ -154,32 +213,34 @@ whose hits are generic (ADR 0110's 61 hits are a body's "role") were dropped. **
 | --- | --- | --- | --- | --- |
 | [0002](0002-db-backed-shareable-persistence.md) | One database; a share link opens on the one site | A share token resolves only on its organization's hosts | Dated amendment | M18 W4a |
 | [0006](0006-tests-never-touch-the-application-database.md) | The live suites run as the test database's owner | Unchanged; adds a non-owner role for the isolation suite | Dated note | M18 W0 |
-| [0007](0007-standalone-neon-instead-of-vercel-managed.md) | One Neon project | Unchanged for P1; the executor depends on a Neon HTTP-driver behaviour, which a hosting move (M9 Q22) must keep or replace | Dated note | M18 W0 |
-| [0008](0008-least-privilege-database-role.md) | Grants per table are the whole boundary | `app_designs` is also bound by policies, reads the two bootstrap tables' public columns, and "not owner, no `BYPASSRLS`" becomes asserted | Dated amendment | M18 W1, W8 |
-| [0012](0012-scheduled-export-is-a-scoped-sql-select.md) | The export reads every row as the application role | Under `FORCE` it reads nothing; the export runs per organization | Dated amendment | M18 W7 |
-| [0013](0013-restore-drill-executed-and-what-it-broke.md) | A restore re-creates one shop's tables | A restore must re-create policies, the function and the organization tables; re-drill | Dated note | M18 close (owner) |
+| [0007](0007-standalone-neon-instead-of-vercel-managed.md) | One Neon project | Unchanged for P1; the executor is defined by its contract (decision 7) and W0 measures both the Neon HTTP driver and a plain `pg` pool, so a hosting or database move (M9 Q22, roadmap OD-6) changes only its inside | Dated note | M18 W0 |
+| [0008](0008-least-privilege-database-role.md) | Grants per table are the whole boundary | `app_designs` is also bound by policies, reads the two bootstrap tables' public columns, and "not owner, no `BYPASSRLS`" becomes asserted | Dated amendment | M18 W1, W8b |
+| [0012](0012-scheduled-export-is-a-scoped-sql-select.md) | The export reads every row as the application role | Under `FORCE` it reads nothing; the export runs per organization, its layout a prefix passed through the injected `BackupBlobClient` port | Dated amendment | M18 W4a (designs), W7 |
+| [0013](0013-restore-drill-executed-and-what-it-broke.md) | A restore re-creates one shop's tables | A restore must re-create the organization tables, the foreign keys and the policies; re-drill into a fresh database on the staging branch | Dated note | M18 W7, close (owner) |
 | [0019](0019-security-baseline-writes-throttling-retention.md) | Decision 4: *"this tool's traffic is not global"*; geography is first-class | Wrong for the worldwide consumer platform; per-IP buckets are shared across organizations | Dated amendment | P4, P8 |
-| [0054](0054-local-development-writes-to-the-preview-database.md) | `localhost` is the one shop | `localhost` resolves to the fallback organization | Dated note | M18 W3 |
-| [0062](0062-a-manufacturer-price-dashboard-comes-after-m8-and-shapes-seams-now.md) | One manufacturer, one book | One book per organization; its *"the book is a parameter"* seam is what ADR 0198 relies on | Dated amendment | M18 W6 |
+| [0054](0054-local-development-writes-to-the-preview-database.md) | `localhost` is the one shop | `localhost` resolves to the fallback organization (the host source absent); M18 runs on its own databases inside the staging branch, because the branch limit its decision 3 records still binds | Dated note | M18 W1, W3 |
+| [0062](0062-a-manufacturer-price-dashboard-comes-after-m8-and-shapes-seams-now.md) | One manufacturer, one book | One book per organization; its *"the book is a parameter"* seam is what ADR 0198 relies on | Dated amendment | M18 W6a |
 | [0095](0095-romanian-is-the-source-and-lives-in-message-files-and-the-domain-publishes-codes-not-sentences.md) | Romanian source, Romanian and Russian only | A worldwide consumer organization needs at least English; locale sets per organization | Amendment or supersession (owner) | P4 |
-| [0096](0096-the-deployed-schema-is-proved-by-a-gate-and-production-was-never-in-the-runners-path.md) | — | Unchanged; M18's key and policy migrations are attended under it | None (cited) | — |
-| [0112](0112-the-preset-library-is-owner-authored-data-behind-a-server-side-gate.md) | "The owner" authors the presets | Each organization's administrator authors its own; the consumer organization's are the platform's | Dated amendment | M18 W6 |
+| [0096](0096-the-deployed-schema-is-proved-by-a-gate-and-production-was-never-in-the-runners-path.md) | — | Unchanged; M18's key and policy migrations are attended under it, numbered by deploy step and applied per step from tagged commits (M18 plan §5.4) | Dated note | M18 W8a |
+| [0112](0112-the-preset-library-is-owner-authored-data-behind-a-server-side-gate.md) | "The owner" authors the presets | Each organization's administrator authors its own; the consumer organization's are the platform's | Dated amendment | M18 W6b |
 | [0114](0114-a-visitor-is-a-host-only-httponly-secret-and-a-design-link-opens-only-in-its-own-browser.md) | One site | Unchanged cookie; a design link opens only in its browser *and on its organization's hosts* | Dated note | M18 W4a |
-| [0147](0147-the-mint-is-limited-to-twenty-a-day-per-ip-address-for-everyone-and-nothing-else.md), [0149](0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md), [0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), [0156](0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md) | One site's per-IP and per-account limits; Chisinau day windows | The table's classification is M18 Q1; per-organization limits and windows are P2; org 1's free daily allowance (P4) sits beside the mint limit | Dated amendment | M18 W2 (classification), P2, P4 |
-| [0148](0148-the-review-refuses-one-thing-at-a-time-the-first-the-customer-can-act-on-and-no-cabinet-means-nothing-lemnaria-supplies.md) | *"Nothing Lemnaria supplies"* | *"Nothing the organization supplies"*; the review keeps refusing inside an organization. ADR 0198's estimate is a separate function and does not touch this rule | Dated amendment | M18 W6 (wording); P5 |
-| [0150](0150-the-submission-contract-is-one-io-free-definition-a-request-holds-no-price-reads-only-what-the-sender-wrote-and-the-snapshot-and-the-review-share-one-refusal-rule.md), [0157](0157-the-contact-route-judges-every-request-first-stores-once-answers-one-code-per-kind-and-refuses-a-retry-across-a-change-of-book.md) | One book; one refusal rule | "The book" is the organization's book; unchanged for an organization's own requests; a marketplace send uses ADR 0198 | Dated note | M18 W5; P5 |
+| [0147](0147-the-mint-is-limited-to-twenty-a-day-per-ip-address-for-everyone-and-nothing-else.md), [0149](0149-the-rate-limit-store-keeps-one-row-per-bucket-per-window-refuses-a-broken-promise-and-may-count-high-but-never-low-between-prunes.md), [0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), [0156](0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md) | One site's per-IP and per-account limits; Chisinau day windows | The table's classification is M18 Q1; per-organization limits and windows are P2; org 1's free daily allowance (P4) sits beside the mint limit | Dated amendment | M18 W1 (classification), P2, P4 |
+| [0148](0148-the-review-refuses-one-thing-at-a-time-the-first-the-customer-can-act-on-and-no-cabinet-means-nothing-lemnaria-supplies.md) | *"Nothing Lemnaria supplies"* | *"Nothing the organization supplies"*; the review keeps refusing inside an organization. ADR 0198's estimate is a separate function and does not touch this rule | Dated amendment | M18 W6a (wording); P5 |
+| [0150](0150-the-submission-contract-is-one-io-free-definition-a-request-holds-no-price-reads-only-what-the-sender-wrote-and-the-snapshot-and-the-review-share-one-refusal-rule.md), [0157](0157-the-contact-route-judges-every-request-first-stores-once-answers-one-code-per-kind-and-refuses-a-retry-across-a-change-of-book.md) | One book; one refusal rule | "The book" is the organization's book; unchanged for an organization's own requests; a marketplace send uses ADR 0198 | Dated note each | M18 W5 (0150 and 0157); P5 |
 | [0153](0153-a-contact-request-is-stored-once-apart-from-designs-the-application-role-reads-none-of-its-personal-columns-and-code-refuses-before-the-server-what-the-table-would-refuse.md) | Column grants are the boundary on personal columns | Rows also isolated by policy; whether a policy needs `SELECT (organization_id)` beside the column grants is measured in W0 | Dated amendment | M18 W5 |
 | [0154](0154-mail-leaves-through-one-provider-neutral-port-and-one-resend-adapter-that-sends-once-and-answers-with-one-of-seven-kinds-and-the-shops-notice-is-the-stored-review-printed-never-priced-again.md), [0165](0165-the-shops-notice-is-a-branded-html-email-with-a-plain-text-fallback-led-by-a-frozen-view-only-link-to-the-kitchen-as-sent-and-the-done-page-shows-the-customers-own-design-link.md) | One shop's notice address, one brand, one public origin (`LEMNARIA_PUBLIC_ORIGIN`) | Recipient, branding and link origin per organization (its canonical host, never the request's) | Dated amendment | P2 |
-| [0162](0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md) | One site's CSP ring | A platform telemetry table, if the owner confirms (decision 9) | Dated note | M18 W2 |
-| [0163](0163-the-design-goes-to-the-shops-whatsapp-an-unchanged-kitchen-already-sent-for-shows-its-request-and-a-call-and-the-shops-number-is-one-constant-a-launch-gate-refuses.md) | Decision 1: the shop's number is one constant, `SHOP_PHONE_E164` | The number is Lemnaria's organization data [owner, H]; the launch gate refuses a placeholder in it | **Supersession of decision 1** | M18 W10 |
+| [0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md) | The owner names the client network source per deployment (`CLIENT_NETWORK_SOURCE`, `HEADER_OF_SOURCE`) | Unchanged; its fail-closed selection is reused for `TRUSTED_HOST_SOURCE` (decision 6) | Dated note | M18 W3 |
+| [0162](0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md) | One site's CSP ring | A platform telemetry table, if the owner confirms (decision 9) | Dated note | M18 W1 |
+| [0163](0163-the-design-goes-to-the-shops-whatsapp-an-unchanged-kitchen-already-sent-for-shows-its-request-and-a-call-and-the-shops-number-is-one-constant-a-launch-gate-refuses.md) | Decision 1: the shop's number is one constant, `SHOP_PHONE_E164` | The number is Lemnaria's organization data [owner, H]; the launch gate refuses a placeholder in it | **Supersession of decision 1** | P2 (moved from M18 W10; backlog 346) |
 | [0164](0164-the-shops-notice-leaves-through-gmail-smtp-by-nodemailer-behind-the-unchanged-port-and-the-stored-mark-is-the-only-guard-against-a-second-notice.md) | A consumer Gmail account sends the shop's notice | A consumer account with no processor agreement cannot send for other organizations [doc: 03 §0 item 3] | Supersession expected (blocked by the mail-provider decision) | P2 |
-| [0172](0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md) | E-mail unique globally; one role set; a claimed design opens on any device | E-mail unique per organization; roles per organization; a claimed design opens on any device *on its organization's hosts* | Dated amendment | M18 W4 |
+| [0172](0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md) | E-mail unique globally; one role set; a claimed design opens on any device | E-mail unique per organization; roles per organization; a claimed design opens on any device *on its organization's hosts* | Dated amendment | M18 W4b |
+| [0172](0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md) (Turnstile) | The Turnstile check requires siteverify's `hostname` to equal the host of `LEMNARIA_PUBLIC_ORIGIN` (`account/turnstile-verification.ts:203` [src]), one deployment-wide origin | Refuses every challenge on any other organization's host; the expected hostname becomes the request organization's verified host. Unreachable in P1 (only Lemnaria's hosts resolve) | Dated amendment | P2 (with the per-organization public origin, backlog 346) |
 | [0173](0173-the-staff-area-routes-audit-fail-closed-kitchen-visibility-notes-status-and-pagination-rulings-for-the-lot-3-port.md), [0180](0180-staff-open-a-kitchen-in-3d-on-a-staff-only-route-that-mounts-the-share-view-reads-through-its-own-audited-endpoint-and-mints-no-share-link.md), [0185](0185-the-staff-kitchen-page-leads-with-a-read-only-link-lists-every-cabinet-in-an-accordion-and-says-when-the-price-now-differs-from-the-price-sent.md) | Staff see every kitchen | Staff see their organization's kitchens | Dated note each | M18 W5 |
 | [0175](0175-a-cabinet-is-priced-by-an-anchor-at-its-default-width-plus-steps-widths-and-heights-round-up-to-50-mm-and-prices-round-to-10-lei.md) | Prices round to 10 lei (one currency) | Currency and rounding per organization | Dated amendment | P2 (settings), P5 (estimate) |
-| [0178](0178-the-m10-dashboard-storage-lifecycle-defaults-notice-seen-and-digest.md) | Seeded singleton rows; `app_designs` may not `INSERT` them | One row per organization (key `organization_id`); a new organization's rows are seeded by the platform path | Dated amendment | M18 W6; P2 |
-| [0186](0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md) | One preset order | `sort_position` unique per organization | Dated amendment | M18 W6 |
+| [0178](0178-the-m10-dashboard-storage-lifecycle-defaults-notice-seen-and-digest.md) | Seeded singleton rows; `app_designs` may not `INSERT` them | One row per organization (key `organization_id`); a new organization's rows are seeded by the platform path | Dated amendment | M18 W6a; P2 |
+| [0186](0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md) | One preset order | `sort_position` unique per organization | Dated amendment | M18 W6b |
 | [0187](0187-staff-are-exempt-from-the-customer-limits-four-shared-resource-caps-stay-and-the-new-staff-preset-routes-have-their-own.md) | Staff are exempt from customer limits | Exempt only on their own organization's hosts; elsewhere they are customers (their session is not found there) | Dated amendment | M18 W4b |
-| [0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md) | One overlay, a singleton draft | One overlay and one draft per organization over the same deployed files | Dated amendment | M18 W6 |
+| [0188](0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md) | One overlay, a singleton draft | One overlay and one draft per organization over the same deployed files | Dated amendment | M18 W6b |
 
 Records read and found to need nothing beyond decision 4's general rule: 0176 (historical: when M10 started), 0177
 (book-shape rules, unchanged per book), 0179, 0181, 0184 (per-organization rows follow from the policy).
@@ -190,8 +251,17 @@ Records read and found to need nothing beyond decision 4's general rule: 0176 (h
   databases under a strict migration workflow (ADR 0020, 0042, 0096), caps organizations by plan, and gains nothing
   for small price books and designs. `organization_id` on every row keeps a later move of one large organization to its
   own project an extraction [doc: 01 §3.6].
-- **Application-level scoping only, no RLS.** Rejected: the owner asked for RLS [owner, A], and one missed `where`
-  in about thirty stores would leak. Both layers, as decision 2 says.
+- **Application-level scoping only, no RLS.** Rejected: the owner asked for RLS [owner, A] as the backstop against
+  an accidental cross-organization read [owner, 2026-12-11, relayed], and one missed `where` in about thirty stores
+  would otherwise leak. Both layers, as decision 2 says.
+- **RLS as the only working layer, the executor setting a context and the statements naming no organization** (this
+  record's first draft). Rejected by the owner's ruling on the review's B1: it made a missed policy, a bypassing role
+  or a context bug a leak with nothing behind it, and its isolation could not be tested before the policies existed.
+- **A column default read from the context** (`default app.current_org_id()`, the first draft's final step).
+  Rejected: it lets a statement that forgets its organization write somewhere, needs a schema, a function and a schema
+  grant, and needs one more attended migration. No default makes the same mistake a `not null` failure.
+- **A policy that calls a function** (`app.current_org_id()`, report 01 §3.1). Replaced by the inline expression
+  (decision 2): no schema, no function, no `USAGE` grant to forget.
 - **Backfill to organization 1** (research 01 §4). Rejected by the owner's ruling H.
 - **A `/[org]/[locale]` route segment now.** Deferred to P2 (decision 6): it moves the whole app tree for a caching
   benefit nothing uses yet.
@@ -202,12 +272,17 @@ Records read and found to need nothing beyond decision 4's general rule: 0176 (h
 
 - M18 is large: 24 `neon-*` files and 5 row sources and repositories, 23 fakes and 16 instance modules in `apps/web`
   change [src: `ls` counts quoted in the M18 plan §3]. Its waves are sliced by table family (M18 plan §6).
-- M18 runs on its own test database from its first migration to its close (M18 plan §4, E4), because the shared one
-  is used by parallel branches (backlog 320) and the runner refuses a database whose ledger is ahead of a branch's
-  files [src: `migration-plan.ts`]; and because once policies land there, live suites running as the owner may stop
-  seeing rows.
-- The literal `2` lives only in M18's migrations; after W9 a missing context is an error, never a silent write to
-  Lemnaria.
+- M18 runs on its own test and dev/e2e databases, inside the existing staging branch, from its first migration to its
+  close (M18 plan §4, E3, E4), with its own CI secrets, because the shared databases serve parallel branches
+  (backlog 320; ADR 0054), the runner refuses a database whose ledger is ahead of a branch's files [src:
+  `migration-plan.ts`], and policies on a shared database would empty every other branch's reads. The breakage this
+  avoids during M18 arrives at merge for every branch not rebased onto it; the M18 plan §5.4 names that step.
+- After M18's contract step a rollback to pre-M18 code is an outage; the last safe point and a drilled break-glass
+  runbook are in the M18 plan §5.4 and W8b.
+- The literal `2` lives only in M18's migrations; after W9 a statement that does not name its organization is a
+  `not null` error, never a silent write to Lemnaria.
+- Nothing in this record depends on Vercel: the host source is a per-deployment setting, the executor a contract
+  over any Postgres driver, and the backup layout a prefix behind an injected port (roadmap OD-6).
 
 ## Corrections to the research, recorded here so they are not built
 
