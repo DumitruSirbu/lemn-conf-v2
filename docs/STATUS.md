@@ -87,7 +87,7 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   real phone on a TLS host (backlog 333); M15's phone-sheet frames (backlog 325 to 327).
 - **Owner decisions owed:** M15 §14 items 4 and 6 (backlog 338); M16 §12 item 8, stored preset rows (backlog 339);
   acceptance of ADR 0195; M8B owner questions O19 to O27 (backlog 335); drafted Russian copy under ADR 0095 d2.
-  Platform: acceptance of ADR 0197 and ADR 0198; M18 Q2 to Q4 (Q7 answered 2026-12-11: a platform-wide limit ceiling, yes
+  Platform: acceptance of ADR 0197 and ADR 0198; M18 Q2, Q3, Q4 answered yes and Q7 answered 2026-12-11: a platform-wide limit ceiling, yes
   before G2); the roadmap's OD-1 to OD-14 (OD-10 answered; OD-2's default ruled: maib).
 - **Test hygiene:** the shared test database is used by parallel branches (backlog 320); M12's edited e2e specs were
   never recorded as run green (backlog 313); known e2e flakes (backlog 293, 332); unseeded property test (331).
