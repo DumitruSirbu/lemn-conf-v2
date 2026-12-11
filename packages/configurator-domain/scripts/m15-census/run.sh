@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: run.sh <SLICE> <DEPTH> [MODE] [CEILING_MM]
-#   MODE is census (default) | digest | verdicts | moves | absorb | over-tall
+#   MODE is census (default) | digest | verdicts | moves | absorb | over-tall | corner | move-verdicts
 #   e.g. run.sh L-left 600 ; run.sh U2700-3200 700 digest ; run.sh linear 600 over-tall 2900
 # The ceiling (room height) is the fourth argument or the CEILING_MM environment variable; the default is 2600, and any
 # other value is part of every output file name (`-c2900`).

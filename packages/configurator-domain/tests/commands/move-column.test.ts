@@ -18,6 +18,7 @@ import { priceDesign } from "../../src/pricing/price-design.js";
 import type { PriceLine } from "../../src/pricing/price-lines.js";
 import { SAMPLE_PRICE_BOOK } from "../../src/pricing/sample-price-book.js";
 import { findOverflowingPlacementIds } from "../../src/queries/overflowing-placements.js";
+import { positionActionsFor } from "../../src/queries/position-actions.js";
 import { runEndPanelSeatM } from "../../src/run-end-panel.js";
 import { validateDesignForCatalog } from "../../src/validate-design.js";
 import {
@@ -465,7 +466,7 @@ describe("AC-M4: every price line is unchanged by a move", () => {
   });
 });
 
-describe("AC-M5: a corner never moves and nothing moves across one", () => {
+describe("AC-M5: a corner never moves, and a corner side is judged as a jump over it (ADR 0196)", () => {
   const world = generatedWorld({
     shape: "L",
     widthMm: 3400,
@@ -485,8 +486,9 @@ describe("AC-M5: a corner never moves and nothing moves across one", () => {
     }
   });
 
-  it("refuses a move toward the corner on both walls, at every row", () => {
+  it("moves every row of the column beside the corner onto the other wall, from both walls: the partner is the same width", () => {
     for (const wall of ["A", "B"] as const) {
+      const otherWall = wall === "A" ? "B" : "A";
       const nextToCorner = world.records.filter(
         (record) =>
           record.wall === wall &&
@@ -495,14 +497,16 @@ describe("AC-M5: a corner never moves and nothing moves across one", () => {
       );
       expect(nextToCorner.length, wall).toBeGreaterThan(1);
       for (const record of nextToCorner) {
-        expect(codeOf(world, record.id, "lower"), record.id).toBe(
-          "MOVE_TOWARD_CORNER",
+        const { success } = accepted(world, record.id, "lower");
+
+        expect(placementOf(success.design, record.id).wall, record.id).toBe(
+          otherWall,
         );
       }
     }
   });
 
-  it("refuses toward the corner even where a third column overlaps, because the corner is asked first", () => {
+  it("counts a member-less column over the corner leg as the corner's own, not a third column (ADR 0196 decision 2)", () => {
     const withRowOverCorner = new Map(world.recordedColumns);
     const first = firstColumnAfterCorner(world, "A");
     withRowOverCorner.set("A|0.40", {
@@ -521,10 +525,37 @@ describe("AC-M5: a corner never moves and nothing moves across one", () => {
       occurredAt: MOVE_OCCURRED_AT,
     });
 
-    expect(result.ok).toBe(false);
-    expect(result.ok ? undefined : result.reason.code).toBe(
-      "MOVE_TOWARD_CORNER",
-    );
+    if (!result.ok)
+      throw new Error(`${first} was refused: ${result.reason.code}`);
+    expect(placementOf(result.design, first).wall).toBe("B");
+
+    // A member-less column at 400..1000 reaches past the leg's edge (900), so the partner of the first column on wall
+    // B is found past the whole assembly: the column at 1500, not the one at 900 that the gap stands over. A gap
+    // counted as a third column would leave the 900 column the partner and refuse the pair as not aligned.
+    const reachingPastTheLeg = new Map(world.recordedColumns);
+    reachingPastTheLeg.set("A|0.70", {
+      ...columnOf(world, "A|0.45"),
+      key: "A|0.70",
+      x: 0.7,
+      w: 0.6,
+      regions: [[1.5, 2.6]],
+    });
+    const firstOnWallB = firstColumnAfterCorner(world, "B");
+    const fromWallB = moveColumn({
+      design: world.design,
+      catalog: world.catalog,
+      columns: reachingPastTheLeg,
+      target: { kind: "placement", id: firstOnWallB },
+      towards: "lower",
+      occurredAt: MOVE_OCCURRED_AT,
+    });
+
+    if (!fromWallB.ok)
+      throw new Error(`${firstOnWallB} was refused: ${fromWallB.reason.code}`);
+    expect(placementOf(fromWallB.design, firstOnWallB)).toMatchObject({
+      wall: "A",
+      alongMm: 1800,
+    });
   });
 });
 
@@ -553,7 +584,7 @@ function nearestToCorner(world: MoveWorld, record: PlacementRecord): boolean {
   return first !== undefined && first.col === record.col;
 }
 
-describe("AC-M6: nothing to swap with is a refusal, and never a move across a corner", () => {
+describe("AC-M6: nothing to swap with is a refusal (a corner side jumps over the corner instead, ADR 0196)", () => {
   it("refuses at the wall's start and at its far end", () => {
     const world = fixtureWorld([
       { id: "S", alongMm: 300, widthMm: 600 },
@@ -1050,6 +1081,23 @@ describe("AC-M15: a hood may not be carried over a neighbour's frame", () => {
     });
     expect(refusal(world, "H-hood", "lower")).toMatchObject({
       code: "MOVE_HOOD_OVERLAPS",
+    });
+  });
+
+  it("does not say the refused side faces a corner: a hood overlap is not a corner's refusal", () => {
+    const world = hoodBesideBareBases();
+
+    const verdict = positionActionsFor({
+      design: world.design,
+      catalog: world.catalog,
+      columns: world.recordedColumns,
+      target: { kind: "placement", id: "H-base" },
+    })?.move.lower;
+
+    expect(verdict).toMatchObject({
+      status: "refused",
+      reason: { code: "MOVE_HOOD_OVERLAPS" },
+      towardCorner: false,
     });
   });
 });

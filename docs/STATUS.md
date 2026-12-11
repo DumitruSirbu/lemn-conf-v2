@@ -18,20 +18,21 @@ scribe; no test counts are restated.
   open-fronts view are merged and archived. Merged PRs after #17: #18 M13 (2026-11-29), #19 M14 (2026-12-01), #20
   `perf/admin-round-trips` (2026-12-02), #21 `claude/kitchen-configurator-1c-screens-9add43` (2026-12-04), #22
   `claude/editor-room-card-start-over` (2026-12-05), #23 M15 (2026-12-07), #24 M16 (2026-12-08), #25
-  `feat/open-fronts-mode` (open-fronts view, ADR 0195, 2026-12-11). Earlier: #14 M8B accounts (2026-10-25); #11 to
+  `feat/open-fronts-mode` (open-fronts view, ADR 0195, 2026-12-11), #26 M17 (move over the corner, ADR 0196,
+  2026-12-11). Earlier: #14 M8B accounts (2026-10-25); #11 to
   #13 M8 review/contact/success, the mail work and the empty-space fixes (2026-10-15 to 2026-10-19). M12 was pushed
   straight to main by the owner (no PR).
-- **M17 (move over the corner) is in progress on branch `m17-move-over-the-corner`, not merged**: 12 commits ahead of
-  main, "built, audited and gated on the branch; the close waits on push and merge" [git, coordinator]. Its plan and
-  ADR are on that branch and were not read here. Its ADR is numbered 0195, which collides with main's 0195
-  (open-fronts): backlog 340.
+- **M17 (move over the corner) merged as PR #26 on 2026-12-11 and is archived** [git]. Its ADR was renumbered 0195 →
+  0196 at its merge (backlog 340, resolved). Its two open backlog entries were renumbered 333/334 → 378/379 when main
+  was merged into the platform branch, because that branch had already used 333 to 377.
 - **Next phase: the platform expansion**, program in [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) (phases P1 to P9).
   **M18, multi-tenant foundation (P1), is Planned**: [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md);
   nothing built, no branch. Its records are ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**); 0196 is reserved for M17
   (backlog 340). Later phases are backlog 342 to 377. Research: `research/2026-12-platform/` [doc-quoted, 2026-12-11].
 - Two small unmerged docs items: `feat/login-register` has 3 docs-only commits not on main (a Lot 3 staff test audit;
   backlog 341); `claude/m14-translations` has 1 (a dependency pin; backlog 337) [git, coordinator].
-- Gates (`pnpm check`, `pnpm ci:local`) at `1c0bad70` were not run by this page's author. Run them and quote the
+- Gates (`pnpm check`, `pnpm ci:local`) at main's tip `494aa893` were not run by this page's author; M17's branch ran
+  `pnpm ci:local` before its PR (two failures, both handled: PR #26's description). Run them and quote the
   result before claiming either.
 
 ## 2. Phase table
@@ -55,7 +56,7 @@ Read column: **No** = do not open. Every shipped row is archived in `milestones/
 | M15 Cabinet move and extend | Done, archived (PR #23); backlog 338 | git |
 | M16 Selection corner marks and tall tops | Done, archived (PR #24); backlog 339 | git |
 | Open-fronts view (ADR 0195) | Merged (PR #25, 2026-12-11); ADR 0195 still reads **Proposed** (owner acceptance not recorded) | git; doc-quoted (the ADR header) |
-| M17 Move over the corner | **In progress on its branch, not merged**; ADR number collision (backlog 340) | git, coordinator |
+| M17 Move over the corner | Done, archived (PR #26, merged 2026-12-11); ADR renumbered to 0196 at the merge (backlog 340 resolved); open items backlog 378, 379 | git |
 | M9 Delivery preparation | Proposed stub; no plan, no waves; inherits 8R, 8S and the launch gate | doc-quoted; [`milestones/M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) |
 | M8B login back-off | Planned, nothing built (no back-off code) | source-verified (coordinator); [`milestones/M8B-login-backoff-design.md`](milestones/M8B-login-backoff-design.md) |
 | M8B `@lemnaria.md` mail sender | Planned, nothing built (the only SMTP sender is Gmail) | source-verified (coordinator); [`milestones/M8B-mail-sender-lemnaria-md.md`](milestones/M8B-mail-sender-lemnaria-md.md) |
@@ -75,7 +76,8 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   consent text version (backlog 155) and privacy-notice wording; the shop's real number (`pnpm gate:launch-placeholders`
   stays red by design); replace the ungated save-as-preset policy with `preset.create` (backlog 334); the hosting
   migration off Vercel must re-home the 5 crons (backlog 306). M9 owns the gate and is a stub.
-- **M17 merge:** push and merge `m17-move-over-the-corner`; renumber its ADR (backlog 340).
+- **M17 follow-ups:** backlog 378 (phone refusal text clamped to one line, an owner decision) and 379 (seeded-L reload
+  float noise); the M17 audit's near-duplicates D1 to D4 are deferred.
 - **Docs on branches:** 3 on `feat/login-register` (backlog 341), 1 on `claude/m14-translations` (backlog 337).
 - **Migrations and grants:** per the last records, `0031` to `0033` and the `presets` `DELETE` grant were applied on
   preview and production on 2026-11-28, `0034` and `0035` plus 4 grants on test, preview and production (M13 and M14

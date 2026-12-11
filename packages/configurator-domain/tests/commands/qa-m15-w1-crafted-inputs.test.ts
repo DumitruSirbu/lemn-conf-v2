@@ -6,8 +6,12 @@ import { describe, expect, it } from "vitest";
 
 import { positionActionsFor } from "../../src/queries/position-actions.js";
 import type { Column } from "../../src/void-engine.js";
+import {
+  isACornerSide,
+  judgeMoveTowardCorner,
+} from "../support/corner-jump-oracle.js";
 import type { FixtureColumn } from "../support/move-fixtures.js";
-import { moveOf } from "../support/move-properties.js";
+import { movedAcrossACorner, moveOf } from "../support/move-properties.js";
 import { SAMPLE_KITCHENS } from "../support/move-sequences.js";
 import { advancedBy, type MoveWorld } from "../support/move-world.js";
 import { L_ROOM, moveInWorld, worldOf } from "../support/move-room-worlds.js";
@@ -331,8 +335,18 @@ describe("positionActionsFor reads and never writes", () => {
             `${label}: ${record.id} ${towards}`,
           ).toEqual(
             result.ok
-              ? { status: "available" }
-              : { status: "refused", reason: result.reason },
+              ? {
+                  status: "available",
+                  acrossCorner: movedAcrossACorner(kitchen.design, result),
+                }
+              : {
+                  status: "refused",
+                  reason: result.reason,
+                  towardCorner:
+                    isACornerSide(
+                      judgeMoveTowardCorner(kitchen, record, towards),
+                    ) || result.reason.code === "MOVE_TOWARD_CORNER",
+                },
           );
         }
       }

@@ -26,6 +26,25 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 379. Reloading the seeded L leaves float noise below 1e-12 in re-derived coordinates — RECORDED 2026-12-09 (M17 W1b QA); PRE-EXISTING; NO OWNER, NO PHASE
+
+**What.** On reloading the seeded L, the coordinates the loader re-derives carry float noise below 1e-12. It predates
+M17 and was observed during W1b QA; M17 neither introduced nor changed it. **Not investigated:** the source and whether
+any consumer is sensitive to it are unknown. **Owner:** unassigned.
+
+**Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 334; renumbered to 379 because the platform branch had already used 333 to 377.
+
+## 378. On a phone a refused *Poziție* button clamps its reason to one line, so the new width sentence shows no reason — RECORDED 2026-12-09 (M17 W2 visual pass); NEEDS AN OWNER DESIGN DECISION; NO OWNER, NO PHASE
+
+**What.** `apps/web/src/panel/editor-panel.module.css`, `.positionButton .chipReason`, clamps a refused button's reason to
+one line on a phone. That is a deliberate M15 rule. M17's `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` sentence begins with the
+cabinet's name, so the visible text reads „Dulap pentru chiuvetă" poat… and carries no reason. The full sentence reaches
+only the accessible name. **Wanted:** an owner decision on how a long refusal shows on a phone (a wider clamp, a
+sentence that leads with the reason, or an expandable line). Changing the clamp reopens an M15 rule. **Owner:**
+unassigned.
+
+**Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 333; renumbered to 378 because the platform branch had already used 333 to 377.
+
 ## 377. Per-organization limit overrides and custom-limit packages — RECORDED 2026-12-11 (owner ruling on M18 Q1; platform roadmap, P2 and P3)
 
 **What.** The owner, 2026-12-11 (relayed): *"why not in future provide packages with custom limits"*, and *"we need to add an override table that will take priority over default limits and on this table to have only organization id. So by default each organization gets the default, but if there is an override it uses the override."* Limit figures stay global defaults with no organization (`limit-policy.ts` today); an `organization_limit_overrides` table (`organization_id`, the policy, the figure) takes priority where a row exists. **A figure only:** a policy's name carries its window (`limit-policy.ts:25-49` [src]), so a different window is a different policy. The table is tenant data under [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md) d2 (scoped, policed). **What M18 already gives it:** the one seam every judge reads a figure through, `effectiveFigureOf(policy, organization)`, answering the default (M18 plan §5.2, W1b T-3); this item replaces the seam's inside with a read of the table, cached per organization (an M-6 cache). **P2:** the table, its reader, and an editing screen for the platform administrator (it needs backlog 342; nothing else can write it). **P3:** packages with custom limits sold as entitlements (backlog 351). Open for the owner: whether an override may only raise a figure, or also lower it. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4; ADR 0197 d13. **Owner:** unassigned.
@@ -179,6 +198,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 **What.** Main holds [ADR 0195](../decisions/0195-the-open-fronts-view-opens-cabinets-by-their-own-mechanism-and-never-touches-the-design.md) (open-fronts view, PR #25). The branch `m17-move-over-the-corner` (12 commits ahead of main; "built, audited and gated on the branch; the close waits on push and merge", coordinator, relayed) carries its own ADR numbered 0195. **Wanted.** Whoever merges M17 renumbers its ADR (next free number is 0196 at this date), repoints every citation in that branch's code comments, tests and plan, and adds its row to `decisions/README.md`. Main's 0195 keeps its number: it is already merged. M17's plan is not on this branch and was not read. **Owner:** the person who merges M17.
 
 **Dated note, 2026-12-11 (platform planning): 0196 is reserved for M17.** The platform records written on branch `claude/white-label-multi-org-eab8d1` start at **0197** ([ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md), [ADR 0198](../decisions/0198-a-marketplace-send-copies-the-design-into-the-manufacturers-organization-and-the-consumer-keeps-only-an-estimate-that-names-what-is-unpriced.md)), so M17's renumbered record takes **0196** whichever branch merges first. Nothing else may take 0196.
+
+**Resolved 2026-12-11:** M17 merged as PR #26 with its record renumbered to 0196 (merge commit `17d0235d` on its branch); main's 0195 (open-fronts) is unchanged. Move to `resolved.md` at the next backlog sweep.
 
 ## 339. M16 §12 item 8: stored preset rows get no rewrite by default — RECORDED 2026-12-11 (carried from the archived M16 plan)
 

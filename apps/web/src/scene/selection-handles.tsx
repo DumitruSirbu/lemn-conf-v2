@@ -31,6 +31,13 @@ import {
 import { describeEditability } from "@/store/editability";
 
 import {
+  boxAround,
+  clearOfCovers,
+  type HalfExtents,
+  type HandleClearance,
+} from "./handle-clearance";
+import { useHandleClearance } from "./handle-clearance-region";
+import {
   clearPositionOutline,
   clearPositionPreview,
   showPositionPreview,
@@ -128,6 +135,7 @@ function useHandleLayout(
     (state) => state.design.room.widthMm,
   );
   const selection = useConfiguratorStore((state) => state.selection);
+  const clearance = useHandleClearance();
 
   return useMemo(() => {
     if (!section || !project || selection?.kind !== "placement") return [];
@@ -139,8 +147,18 @@ function useHandleLayout(
       roomWidthM: roomWidthMm / MM_PER_M,
       section,
       project,
+      clearance,
     });
-  }, [section, project, viewRevision, records, voids, roomWidthMm, selection]);
+  }, [
+    section,
+    project,
+    viewRevision,
+    records,
+    voids,
+    roomWidthMm,
+    selection,
+    clearance,
+  ]);
 }
 
 const MM_PER_M = 1000;
@@ -154,6 +172,8 @@ export interface HandleLayoutInput {
   readonly roomWidthM: number;
   readonly section: PositionSection;
   readonly project: ProjectRoomPoint;
+  /** Chrome drawn over the canvas that a move handle must not stand under; absent where none is drawn. */
+  readonly clearance?: HandleClearance | undefined;
 }
 
 /**
@@ -162,7 +182,8 @@ export interface HandleLayoutInput {
  * ‹ and › are anchored on the selected frame's own along-wall edges (§3.1: the opening, never a mesh), at mid-height
  * on its front plane, and bound to the side of the wall each edge is on. Which glyph a handle wears is decided by
  * where its edge lands relative to the other's, so a wall that reads reversed on screen swaps the glyphs and leaves
- * the bindings alone. A handle whose anchor is off the canvas is left out.
+ * the bindings alone. A handle whose anchor is off the canvas is left out. One that would stand under chrome drawn over
+ * the canvas is lifted clear of it (`clearOfCovers`) and keeps its side and glyph, which are read off the edges.
  */
 export function layoutHandles(input: HandleLayoutInput): HandleLayout[] {
   const edges = edgePoints(input);
@@ -174,18 +195,26 @@ export function layoutHandles(input: HandleLayoutInput): HandleLayout[] {
         kind: "move" as const,
         side: button.domainSide,
         glyph: glyphAt(button.domainSide, edges),
-        point,
+        point: clearOfCovers({
+          point,
+          half: MOVE_HANDLE_HALF,
+          clearance: input.clearance,
+        }),
         button,
       },
     ];
   });
   const moveTargets = handles.map(({ point }) => point);
   for (const button of input.section.extensions) {
-    const point = clearOfMoveTargets({
-      anchor: extendAnchor(input, button),
-      floorM: input.selected.frame.y0,
-      project: input.project,
+    const point = clearOfCoversAndMoveHandles({
+      stepped: clearOfMoveTargets({
+        anchor: extendAnchor(input, button),
+        floorM: input.selected.frame.y0,
+        project: input.project,
+        moveTargets,
+      }),
       moveTargets,
+      clearance: input.clearance,
     });
     if (point.isOnCanvas)
       handles.push({ kind: "extend", side: button.domainSide, point, button });
@@ -198,9 +227,50 @@ export function layoutHandles(input: HandleLayoutInput): HandleLayout[] {
 const MOVE_HANDLE_HALF_PX = 22;
 const EXTEND_HALF_WIDTH_PX = 31;
 const EXTEND_HALF_HEIGHT_PX = 36;
+const MOVE_HANDLE_HALF: HalfExtents = {
+  widthPx: MOVE_HANDLE_HALF_PX,
+  heightPx: MOVE_HANDLE_HALF_PX,
+};
+const EXTEND_HALF: HalfExtents = {
+  widthPx: EXTEND_HALF_WIDTH_PX,
+  heightPx: EXTEND_HALF_HEIGHT_PX,
+};
 const CLEARANCE_PX = 6;
 /** How far *+N* steps down its centre line for each test against the handles. */
 const DESCENT_STEP_M = 0.02;
+
+interface CoversAndMoveHandles {
+  /** Where *+N* stands once it has stepped clear of the move handles. */
+  readonly stepped: CanvasPoint;
+  readonly moveTargets: readonly CanvasPoint[];
+  readonly clearance: HandleClearance | undefined;
+}
+
+/**
+ * *+N* is lifted off chrome over the canvas as a move handle is. A pill that stayed where it was is left as the
+ * stepping put it. One that was lifted may now stand where a lifted move handle does, so it is cleared of the handles'
+ * boxes in turn, which lifts it above them; that lift is upward, so it cannot return under what it was lifted off.
+ */
+function clearOfCoversAndMoveHandles({
+  stepped,
+  moveTargets,
+  clearance,
+}: CoversAndMoveHandles): CanvasPoint {
+  const lifted = clearOfCovers({
+    point: stepped,
+    half: EXTEND_HALF,
+    clearance,
+  });
+  if (lifted === stepped || !clearance) return lifted;
+  return clearOfCovers({
+    point: lifted,
+    half: EXTEND_HALF,
+    clearance: {
+      canvas: clearance.canvas,
+      covers: moveTargets.map((target) => boxAround(target, MOVE_HANDLE_HALF)),
+    },
+  });
+}
 
 interface ExtendClearance {
   readonly anchor: RoomPoint;

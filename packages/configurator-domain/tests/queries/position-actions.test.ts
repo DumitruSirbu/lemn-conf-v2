@@ -14,14 +14,38 @@ import {
   hoodBesideBareBases,
   hoodBetweenBareBases,
 } from "../support/move-fixtures.js";
-import { moveOf } from "../support/move-properties.js";
+import {
+  isACornerSide,
+  judgeMoveTowardCorner,
+} from "../support/corner-jump-oracle.js";
+import {
+  columnFrom,
+  craftedWorld,
+  CRAFTED_L_ROOM,
+} from "../support/corner-jump-worlds.js";
+import { movedAcrossACorner, moveOf } from "../support/move-properties.js";
 import {
   applyEditorStep,
   chosen,
   editorStepArb,
   SAMPLE_KITCHENS,
 } from "../support/move-sequences.js";
-import { type MoveWorld } from "../support/move-world.js";
+import { generatedWorld, type MoveWorld } from "../support/move-world.js";
+
+const FAR_LEG_ID = "FAR-LEG";
+
+/** The generated L's wall-A corner leg, copied to stand 2100 mm along the wall: an L's one corner is always the
+ *  left one, so this piece still belongs to it though it is at the far end. */
+function farCornerLeg() {
+  const base = generatedWorld(CRAFTED_L_ROOM, 600);
+  const leg = base.design.placements.find(
+    (placement) =>
+      placement.wall === "A" &&
+      base.records.find(({ id }) => id === placement.id)?.corner,
+  );
+  if (!leg) throw new Error("no corner piece on wall A");
+  return { ...leg, id: FAR_LEG_ID, alongMm: 2100 + leg.body.widthMm / 2 };
+}
 
 const SIDES: readonly MoveSide[] = ["lower", "higher"];
 
@@ -48,9 +72,33 @@ function commandsVerdict(
     towards,
     occurredAt: DISCARDED_OCCURRED_AT,
   });
-  return result.ok
-    ? { status: "available" }
-    : { status: "refused", reason: result.reason };
+  if (!result.ok) {
+    return {
+      status: "refused",
+      reason: result.reason,
+      towardCorner: facesACornerByTheDocument(world, placementId, towards),
+    };
+  }
+  return {
+    status: "available",
+    acrossCorner: movedAcrossACorner(world.design, result),
+  };
+}
+
+/** Read from the stored document by the oracle, never by the command's own helpers: a corner beside the column, or
+ *  the command's own refusal for a corner piece abutting. */
+function facesACornerByTheDocument(
+  world: MoveWorld,
+  placementId: string,
+  towards: MoveSide,
+): boolean {
+  const record = world.records.find(({ id }) => id === placementId);
+  if (!record) throw new Error(`no record ${placementId}`);
+  const result = moveOf(world, placementId, towards);
+  return (
+    isACornerSide(judgeMoveTowardCorner(world, record, towards)) ||
+    (!result.ok && result.reason.code === "MOVE_TOWARD_CORNER")
+  );
 }
 
 function expectEveryVerdictIsTheCommands(world: MoveWorld): number {
@@ -122,6 +170,69 @@ describe("AC-M13: offered if and only if the command accepts", () => {
     );
     expect(actionsOf(hoodBetweenBareBases(), "H-base")?.move.higher).toEqual({
       status: "available",
+      acrossCorner: false,
+    });
+  });
+
+  it("says a refusal faces no corner when nothing there is a corner: no neighbour, or the column is itself structural", () => {
+    const codesWithoutACorner = [
+      "MOVE_NO_NEIGHBOUR",
+      "MOVE_CORNER_IS_STRUCTURAL",
+    ];
+    const seen = new Set<string>();
+    for (const { world } of SAMPLE_KITCHENS) {
+      for (const record of world.records) {
+        for (const towards of SIDES) {
+          const verdict = actionsOf(world, record.id)?.move[towards];
+          if (verdict?.status !== "refused") continue;
+          if (!codesWithoutACorner.includes(verdict.reason.code)) continue;
+          seen.add(verdict.reason.code);
+          expect(verdict.towardCorner, `${record.id} ${towards}`).toBe(false);
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual([...codesWithoutACorner].sort());
+  });
+
+  // Fails if: the flag drops the column abutting on the side that holds a corner piece, which the swap refuses as
+  // `MOVE_TOWARD_CORNER` though no corner stands beside the selected column on that side (an L's one corner is
+  // always the left one, so a corner piece at the far end of wall A is never "beside" a column moving higher).
+  it("says a side faces a corner when the column abutting it is a corner piece, though no corner is beside it", () => {
+    const world = craftedWorld({
+      room: CRAFTED_L_ROOM,
+      columns: [columnFrom("S", "A", 1500, 600)],
+      extra: [farCornerLeg()],
+    });
+    const selected = world.records.find(({ id }) => id === "S-base");
+    if (!selected) throw new Error("no selected record");
+
+    const higher = actionsOf(world, "S-base")?.move.higher;
+
+    expect(
+      isACornerSide(judgeMoveTowardCorner(world, selected, "higher")),
+    ).toBe(false);
+    expect(higher).toMatchObject({
+      status: "refused",
+      reason: { code: "MOVE_TOWARD_CORNER" },
+      towardCorner: true,
+    });
+  });
+
+  // Fails if: the flag is answered for a selected column that holds a corner piece, which never moves and is
+  // refused as structural before any corner is looked for, so it faces no corner whichever way it is pressed.
+  it("says a corner piece's own refusal faces no corner, though a corner stands beside it", () => {
+    const world = craftedWorld({
+      room: CRAFTED_L_ROOM,
+      columns: [],
+      extra: [farCornerLeg()],
+    });
+
+    const lower = actionsOf(world, FAR_LEG_ID)?.move.lower;
+
+    expect(lower).toMatchObject({
+      status: "refused",
+      reason: { code: "MOVE_CORNER_IS_STRUCTURAL" },
+      towardCorner: false,
     });
   });
 
@@ -139,6 +250,7 @@ describe("AC-M13: offered if and only if the command accepts", () => {
       expect(actions?.move[towards]).toEqual({
         status: "refused",
         reason: result.ok ? undefined : result.reason,
+        towardCorner: false,
       });
     }
   });

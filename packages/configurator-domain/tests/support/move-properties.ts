@@ -12,7 +12,11 @@ import { moveColumn } from "../../src/commands/move-column.js";
 import type { MoveSide } from "../../src/commands/rejection.js";
 import { mergeAdjacentEmptyColumns } from "../../src/merge-empty-columns.js";
 import { alongWallM } from "../../src/commands/along-wall.js";
-import { cabinetDepthMmOf, type DesignWall } from "../../src/design.js";
+import {
+  cabinetDepthMmOf,
+  type Design,
+  type DesignWall,
+} from "../../src/design.js";
 import { MILLIMETRES_PER_METRE } from "../../src/millimetres.js";
 import { validateDesignForCatalog } from "../../src/validate-design.js";
 import {
@@ -59,7 +63,27 @@ export function moveOf(
   });
 }
 
-/** Every claim an accepted move makes. `before` is the world the move was asked of. */
+/** The wall a placement of `design` stands on. */
+export function wallOf(
+  design: Design,
+  placementId: string,
+): DesignWall | undefined {
+  return design.placements.find((placement) => placement.id === placementId)
+    ?.wall;
+}
+
+/** Whether an accepted move stood any placement it moved on another wall: a jump over a corner. */
+export function movedAcrossACorner(
+  before: Design,
+  success: CommandSuccess<ColumnsMovedEffect>,
+): boolean {
+  return success.effect.movedPlacementIds.some(
+    (id) => wallOf(success.design, id) !== wallOf(before, id),
+  );
+}
+
+/** Every claim an accepted move makes. `before` is the world the move was asked of. A jump over a corner is held
+ *  to what holds of any move; what it leaves behind, column by column, is `move-across-corner.*.test.ts`'s. */
 export function expectAcceptedMoveSound(
   before: MoveWorld,
   record: PlacementRecord,
@@ -71,9 +95,14 @@ export function expectAcceptedMoveSound(
   const after = advancedBy(before, success);
   const verdict = classifyMove(before, record, towards);
   expect(
-    ["occupied", "empty"],
+    ["occupied", "empty", "jump"],
     `${label} was classed ${verdict.kind}`,
   ).toContain(verdict.kind);
+  expectSoundWhateverTheMove(before, after, success, label);
+  if (verdict.kind === "jump") {
+    tally.hit("jump");
+    return;
+  }
   const { selected, neighbour } = verdict;
   if (!neighbour) throw new Error(`${label} has no neighbour to check against`);
 
@@ -84,20 +113,6 @@ export function expectAcceptedMoveSound(
     tally,
     label,
   );
-  expectNoBodyNewlyUnderAnOpening(before, after, label);
-  expectNoFrameNewlyOverlapped(before, after, label);
-  expectCornerBodiesUntouched(before, after, label);
-  expectNoNewValidationIssue(before, after, label);
-
-  const effectColumns = success.effect.columns;
-  expect(mergeAdjacentEmptyColumns(effectColumns, after.records), label).toBe(
-    effectColumns,
-  );
-  expect(
-    effectColumns,
-    `${label}: the published flags are not a fresh derivation`,
-  ).toEqual(withCurrentFullHeightMembers(effectColumns, after.records));
-
   tally.hit(`wall-${record.wall}@${String(cabinetDepthMmOf(before.design))}`);
   tally.hit(
     neighbour.ids.length === 0 ? "gap-neighbour" : "occupied-neighbour",
@@ -112,10 +127,40 @@ export function expectAcceptedMoveSound(
   if (record.kind === EXTRACTOR_HOOD_KIND || hasAHood(before, selected.ids)) {
     tally.hit("hood-travelled");
   }
-  const mergeFired = effectColumns.size < before.recordedColumns.size;
+  const mergeFired = success.effect.columns.size < before.recordedColumns.size;
   tally.hit(mergeFired ? "merge-fired" : "no-merge");
   if (!mergeFired)
     expectMoveBackIsAnInverse(before, after, record, towards, label, tally);
+}
+
+/** What no move may break, a swap or a jump: nothing newly under an opening or overlapped, the corner pieces
+ *  untouched, no new validation issue, and the published map merged and its flags fresh. */
+function expectSoundWhateverTheMove(
+  before: MoveWorld,
+  after: MoveWorld,
+  success: CommandSuccess<ColumnsMovedEffect>,
+  label: string,
+): void {
+  expectNoBodyNewlyUnderAnOpening(before, after, label);
+  expectNoFrameNewlyOverlapped(before, after, label);
+  expectCornerBodiesUntouched(before, after, label);
+  expectNoNewValidationIssue(before, after, label);
+  expectMergedOrFresh(success, after, label);
+}
+
+function expectMergedOrFresh(
+  success: CommandSuccess<ColumnsMovedEffect>,
+  after: MoveWorld,
+  label: string,
+): void {
+  const effectColumns = success.effect.columns;
+  expect(mergeAdjacentEmptyColumns(effectColumns, after.records), label).toBe(
+    effectColumns,
+  );
+  expect(
+    effectColumns,
+    `${label}: the published flags are not a fresh derivation`,
+  ).toEqual(withCurrentFullHeightMembers(effectColumns, after.records));
 }
 
 function hasAHood(world: MoveWorld, ids: readonly string[]): boolean {

@@ -32,7 +32,7 @@ interface Case {
   readonly positionActions?: PositionActions;
 }
 
-const AVAILABLE: MoveVerdict = { status: "available" };
+const AVAILABLE: MoveVerdict = { status: "available", acrossCorner: false };
 const BOTH_SIDES_FREE: PositionActions = {
   move: { lower: AVAILABLE, higher: AVAILABLE },
 };

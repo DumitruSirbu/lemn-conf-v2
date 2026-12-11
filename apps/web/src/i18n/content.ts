@@ -619,6 +619,13 @@ export function resolveRejection(
       return translate("rejection.MOVE_TOWARD_CORNER", {
         label: resolveBodyLabel(translate, detail.params.label),
       });
+    case "MOVE_ACROSS_CORNER_WIDTH_DIFFERS":
+      return translate("rejection.MOVE_ACROSS_CORNER_WIDTH_DIFFERS", {
+        label: resolveBodyLabel(translate, detail.params.label),
+        widthMm: detail.params.widthMm,
+        partnerWidthMm: detail.params.partnerWidthMm,
+        partnerKind: detail.params.isPartnerEmpty ? "empty" : "occupied",
+      });
     case "MOVE_CORNER_IS_STRUCTURAL":
       return translate("rejection.MOVE_CORNER_IS_STRUCTURAL", {
         label: resolveBodyLabel(translate, detail.params.label),
@@ -2714,6 +2721,12 @@ export function resolveContent(translate: ContentTranslator) {
         ),
         confirmMovedRightBesideCorner: translate(
           "panel.position.confirmMovedRightBesideCorner",
+        ),
+        confirmMovedLeftAcrossCorner: translate(
+          "panel.position.confirmMovedLeftAcrossCorner",
+        ),
+        confirmMovedRightAcrossCorner: translate(
+          "panel.position.confirmMovedRightAcrossCorner",
         ),
         confirmExtended: (widthMm: number) =>
           translate("panel.position.confirmExtended", { widthMm }),

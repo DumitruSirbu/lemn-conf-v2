@@ -556,3 +556,11 @@ Preserved here verbatim from that column so nothing is lost by the table's slimm
   takes **one owner exception**: the added tops are never mentioned. **ADR 0194** supersedes **ADR 0107** decision 5's
   selection line and rim, and supplies the reason **ADR 0091** decision 5 said did not exist for moving `0xff2d2d`.
   N3 revised 11, O4 and ADR 0167 D7 are unchanged.
+- **Annotated 2026-12-08, M17, nothing struck in place; dated pointers appended.** **ADR 0196** (owner-accepted
+  2026-12-08) supersedes, on a corner side only: **ADR 0191** decision 3's *"No neighbour … or the neighbour is on
+  another wall"* clause and its *"Corner on this side"* bullet (`MOVE_TOWARD_CORNER`), and the sweep-table sentence *"A
+  swap stays on one wall, never crosses a corner, and conserves the union of the two extents"*. Its reason for keeping
+  **ADR 0003** §2's cross-wall occupancy scan retired is replaced by ADR 0196 decision 9; the scan stays retired.
+  **DEVELOPMENT-SPEC** §11 row 29 (*"never a move across a corner"*) and §13.1's M15 note, and **M15** AC-M6 and its §2
+  non-goal *"Moving across a corner or between walls"*, carry dated pointers. A wall end with no corner still refuses
+  `MOVE_NO_NEIGHBOUR`, and a corner's own column still refuses both ways (`MOVE_CORNER_IS_STRUCTURAL`).

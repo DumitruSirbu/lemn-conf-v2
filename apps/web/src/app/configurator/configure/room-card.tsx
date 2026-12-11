@@ -18,6 +18,7 @@ import {
   roomShapePicture,
 } from "@/room/room-shape-pictures";
 import { parsedRoomLengthsOf } from "@/room/room-url-state";
+import { registerHandleClearanceRegion } from "@/scene/handle-clearance-region";
 
 import styles from "./room-card.module.css";
 
@@ -43,6 +44,7 @@ export function RoomCardOverScene({
 
   return (
     <div
+      ref={registerHandleClearanceRegion}
       className={styles.overScene}
       data-collapsed={isCollapsed}
       data-over-scene="true"

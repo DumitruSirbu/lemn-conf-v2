@@ -25,6 +25,7 @@ import {
   isSheetSection,
   noticeWithConfirmation,
   sectionIndexOf,
+  type ConfirmedPositionOutcome,
   type FinishChip,
   type FinishSection,
   type FollowTheKitchenChip,
@@ -39,7 +40,6 @@ import {
   type PaletteSwatchSection,
   type PositionExtendButton,
   type PositionMoveButton,
-  type PositionOutcome,
   type PositionSection,
   type RalPickerSection,
   type ReplaceSection,
@@ -210,7 +210,7 @@ function SectionNav({
 
 /** What the last *Poziție* action did, from whichever control applied it: the row, its keys or a canvas handle. The
  *  one apply path records it and drops it when it stops being true (`applyPositionAction`). */
-function usePositionConfirmation(): PositionOutcome | undefined {
+function usePositionConfirmation(): ConfirmedPositionOutcome | undefined {
   return usePositionOutcome((state) => state.outcome) ?? undefined;
 }
 

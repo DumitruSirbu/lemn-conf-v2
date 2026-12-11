@@ -155,6 +155,11 @@
  * The same ruling then retired the top-down plan, so `room.planCaption` and `room.planWallLabel` are removed with it.
  * **Shrunk by two more; no hash moved.**
  *
+ * **Grown by 2, none moved, by ADR 0196** — `rejection.move-across-corner-width-differs-occupied` and `-empty`, the two
+ * forms of the sentence a move over a corner is refused with when the two columns differ in width. The Romanian was
+ * approved as drafted by the owner on 2026-12-08; the Russian is an agent's draft the owner has not read (ADR 0095
+ * decision 2). The hashes were read off the failing manifest assertion's diff, which showed two added keys and no
+ * changed value. **No existing hash moved.**
  * **Grown, never rebaselined, by the open-fronts view (2026-12-10).** Four `configure.openFronts.*` entries are
  * added for the scene's open-the-cabinets switch; no existing hash moved.
  */
@@ -935,6 +940,10 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "e62cc87fee76b41d3b969a58dd9be360bc971dabebf5a225c13abf62a20a8f60",
   "content.static.panel.position.confirmMovedRightBesideCorner":
     "77a808d465b073160481906d4b47d7408213adc80cc8b0348aacd432103a1018",
+  "content.static.panel.position.confirmMovedLeftAcrossCorner":
+    "8c072652f71119eabd72af9814600061775a8879567d41f6591eff0fb4af420a",
+  "content.static.panel.position.confirmMovedRightAcrossCorner":
+    "bfcfb99610e5ae5af5c915ada77b5144f8f080e5b6749af5d509f7d0da147bf8",
   "content.static.panel.sectionNavLabel":
     "edfc2bb2d7bdda588850ba73b0c54ca3f759efed4670e2f4605d35e84eaaf148",
   "content.static.panel.widthStepAriaLabels.narrower":
@@ -1159,6 +1168,10 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "df6586642a67d1a4e1a163e3230d0c57f28449b1fc7d326af7ad97ffc7b29463",
   "rejection.measurement-unusable":
     "8fef33c34773c37650a92197e2c02e8f930e2907bf86b5a5fca966c10c41bb5d",
+  "rejection.move-across-corner-width-differs-empty":
+    "4d677bfe60e99193830ef67ae2a0db25760c0042ac9f219abe9f074567700d6f",
+  "rejection.move-across-corner-width-differs-occupied":
+    "c64d1391aff63d7e76b4a1a5629839ccb17b90685994917d76f4bad7da566f22",
   "rejection.move-columns-not-aligned":
     "54b380ff0c4fd267b6d80084b2c1479bb4d4f6b94a81d454da3e1828445c584a",
   "rejection.move-corner-is-structural":
