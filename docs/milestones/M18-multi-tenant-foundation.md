@@ -8,6 +8,10 @@
 > [`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md). Governing record:
 > [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
 > (Proposed). Every wave follows [`../WORKFLOW.md`](../WORKFLOW.md); QA gates review.
+>
+> **Amended 2026-12-11 (W0 finding):** W0 is done
+> ([report](../research/2026-12-platform/m18-w0/REPORT.md); decision in ADR 0197's note of this date): the executor
+> keeps the Neon HTTP driver. Its plan changes are marked with this phrase in §5.4, §5.5, §6, §7 and §8.
 
 **Evidence tiers.** **[owner]** the owner, 2026-12-11, relayed by the coordinator. **[src]** read at `8c977f4b`.
 **[doc]** a research report in `docs/research/2026-12-platform/`. **[inf]** the architect's reasoning, with what would
@@ -286,6 +290,7 @@ soon as the deploy is verified live. The split between steps 3, 4 and 5 no longe
 | --- | --- | --- | --- |
 | 0. Restore point, **kept** (and made explicit in this revision) | — | — | — |
 | 1. Expand, **before the merge commit lands** (merging deploys production) | 0036–0047 (`m18-expand`) | **Yes**: additive; inserts take default 2; every old key still exists; with one organization each new unique index is implied by the old key [inf: falsified by a pre-M18 live suite failing against an expanded database, which W7-5 runs] | Yes |
+| 1b. Column grants, owner-run, **after step 1 and before step 2**. *Amended 2026-12-11 (W0 finding).* | none: the runbook statements of W4b, W5, W6a and W6b (§7, *Column grants*) | Yes: they only widen `app_designs` | **Needs them**: without them M18 code's contact upsert and every insert on a column-`INSERT` table answer 42501 |
 | 2. Merge: M18 code deployed and verified live (the deployed commit read back) | — | — | — |
 | *Last point where rolling the code back to pre-M18 is safe.* | | | |
 | 3. Contract and foreign keys, immediately after step 2 | 0048–0053 (merge commit, one invocation with 4 and 5) | 0048 yes (targetless `on conflict`, `neon-account-store.ts:269`); 0049, 0050 yes for conflict targets (no statement names those keys in `on conflict` [src: grep, 2026-12-11]; W8a QA re-checks); 0051 yes (old inserts take org 2, whose parents exist) [inf]; **0052 no** (`on conflict (day_key)`, `(day_key, design_id)`, `(client_request_id)` lose their unique index [src]); **0053 no** (`on conflict (slot)` loses its index, `neon-csp-report-store.ts:60` [src]) | Yes |
@@ -324,6 +329,12 @@ Interactive transactions also unblock P4's credit ledger (`FOR UPDATE`) [doc: 02
 on a Vercel-only runtime feature**: the executor, the resolver and the jobs run the same under `next start` on any
 Node host [owner, 2026-12-11, relayed: *"need to see if there is a better alternative to Vercel in the EU"*].
 
+**Amended 2026-12-11 (W0 finding).** The HTTP form scoped and isolated (S0.2, S0.3), so W3 builds the executor over
+HTTP `sql.transaction` and the `pg`-shaped form is not built. **If `pg` (or the WebSocket `Pool`) is ever adopted**,
+for instance for P4's `FOR UPDATE`: every exit path either rolls back or calls `release(true)` — S0.2 measured that a
+JS throw after `set_config` followed by a plain `release()` hands the next borrower the abandoned transaction and its
+organization ([report](../research/2026-12-platform/m18-w0/REPORT.md), S0.2).
+
 ## 6. Waves
 
 At most five must-fix items each. Where a wave exceeds about five production files the excess is named and a
@@ -335,18 +346,18 @@ it needs. 13 waves.
 
 | Wave | Items | Production files | Reading | Tier | Depends |
 | --- | --- | --- | --- | --- | --- |
-| **W0 Spike** | S0.1–S0.7 (§7). A measurement, not an implementation dispatch, so the five-item limit does not apply; the probe schema and role stay for the owner to keep or remove (agents delete no resource) | None committed; the probe lives in the session scratchpad and its outputs are quoted | ADR 0197 d2, d7, d8, d12; ADR 0008; ADR 0006; ADR 0145; ADR 0146; research 01 §3.1–3.2, §3.5; research 07 §6; `open-database.ts`; `retry-on-transient-failure.ts`; `migrate.ts:155-180`; `environments-and-resources.md` | Coordinator re-runs the probe; architect adjudicates | E3 |
+| **W0 Spike** — **Done 2026-12-11** (*Amended 2026-12-11 (W0 finding)*: HTTP driver kept; [report](../research/2026-12-platform/m18-w0/REPORT.md), ADR 0197 note of this date) | S0.1–S0.7 (§7). A measurement, not an implementation dispatch, so the five-item limit does not apply; the probe schema and role stay for the owner to keep or remove (agents delete no resource) | None committed; the probe lives in the session scratchpad and its outputs are quoted | ADR 0197 d2, d7, d8, d12; ADR 0008; ADR 0006; ADR 0145; ADR 0146; research 01 §3.1–3.2, §3.5; research 07 §6; `open-database.ts`; `retry-on-transient-failure.ts`; `migrate.ts:155-180`; `environments-and-resources.md` | Coordinator re-runs the probe; architect adjudicates | E3 |
 | **W1 Organizations and columns** | (1) `ci.yml` jobs read the M18 secrets on M18's branch; (2) 0036 and 0037–0042 with their migration-text tests; (3) `OrganizationId`; (4) `OrganizationDirectory` Neon + fake; (5) the grants runbook section and the privilege test extended | `ci.yml`, 7 migrations, directory port, Neon directory, fake directory, `index.ts` (excess: migrations, declared) | ADR 0197 d1, d3, d6, d9, d10, d11; ADR 0008; ADR 0020, 0042, 0096; ADR 0054; ADR 0162 (the ring's keys); §3, §4; `migration-safety.ts` (`ADDITIVE_STATEMENT_SHAPES`, `isSafeAddColumnClause`, `isConstraintGuardedDoBlock`); `migrate.ts:155-180`; `0004_add_design_revision.sql`; `0007`, `0009`; runbook; `application-role-privileges.test.ts`; `best-practices/ci-and-local-gates.md` | Full + mini-review | W0, E1, E4 |
 | **W3 Executor and resolver** | the scoped executor and its statement rule; the census test; `TRUSTED_HOST_SOURCE` and `resolveRequestOrganization`; `proxy.ts` unknown host and header strip; pilot: the thumbnail store and its getter converted end to end | executor, `neon-design-thumbnail-store.ts`, `design-thumbnail-statements.ts`, `request-organization.ts` and `host-source.ts` (new), `proxy.ts`, thumbnail instance + its callers (excess: callers) | ADR 0197 d6, d7; ADR 0155 (`network-source.ts` as the pattern); W0 findings; ADR 0145, 0146, 0181; research 01 §1.1, §3.2; research 07 §3.6; `proxy.ts`; `open-application-database.ts`; Next proxy docs under `apps/web/node_modules/next/dist/docs/` | Full (security reviewer added) | W1 |
 | **W1b Rate limits and CSP per organization** | (1) the rate-limit store under the executor: the organization in the upsert, its `do update` guard, `totalsOfWindow` and the prune; the test helpers (`delete-rate-limit-counters-for-tests.ts`, `staff-fixtures-for-tests.ts`) name the organization; (2) `keyOf` digests the organization, and `effectiveFigureOf` (the seam, default only) is the one place a judge reads a figure; (3) every limiter call site passes the request's organization, `proxy.ts`'s page limiter included (resolver first); (4) the CSP store and route per organization (cursor `where organization_id`, insert names it, `on conflict (organization_id, slot)`); (5) `prune-rate-limits` iterates every organization | rate-limit store, CSP store, `proxy.ts`, the CSP route, and in `apps/web/src/lib/server/rate-limit/` (22 files at `18651cd0`) at least `enforce-rate-limit.ts`, `limit-policy.ts` (the seam), the `judge-*` modules, `limits-unless-exempt.ts`, `page-limit-*` and `prune-rate-limits.ts`; the two process-wide instance modules `rate-limit-store-instance.ts` and `csp-report-store-instance.ts` (F-2, M-6). Excess, declared: those modules plus the 16 call-site files outside `rate-limit/` | ADR 0197 d9, d11, d13; ADR 0019 d3, d5; ADR 0147, 0149, 0155, 0156, 0157, 0161, 0162, 0172 (limits), 0187; ADR 0151; §5.2 *Rate limits*, §5.3; `enforce-rate-limit.ts:126-170`; `bucket-subject.ts`; `limit-policy.ts`; `neon-rate-limit-store.ts:75-150`; `neon-csp-report-store.ts`; `security-headers.ts:27,172`; `proxy.ts` | Full + mini-review (security reviewer added) | W3 |
 | **W4a Designs** | 0043; configuration repository, share links, design row source, sent-kitchen view; their fakes and contracts; getters and call sites; `backup-designs` iterates organizations through the port's prefix | 0043 + 4 stores + `repository.ts`, `design-claim-instance.ts`, `backup-designs.ts` (excess: call sites) | ADR 0197 d4, d10; ADR 0002, 0012, 0114, 0158; `neon-configuration-repository.ts`; `share-link-repository.ts`; `backup-designs.ts:58`; contracts in `tests/support/` | Full + mini-review | W1b |
-| **W4b Accounts** | 0044; account store, session store, e-mail change, account kitchen store; fakes and contracts; getters and call sites | 0044 + 4 stores (excess: 32 + 11 + 9 call sites) | ADR 0197 d4; ADR 0172 (sessions, roles, e-mail), 0179, 0187; `neon-account-store.ts` (`:239-269`); `neon-session-store.ts`; `session-cookie.ts` | Full + mini-review | W4a |
-| **W5 Contact and staff** | 0045; contact submission store, staff kitchen reader, staff kitchen actions, kitchen change store, staff audit store; fakes, contracts, call sites; the digest job iterates manufacturers; `changed-count-cache.ts` per organization | 0045 + 5 stores + the cache (excess: call sites) | ADR 0197 d10; ADR 0150, 0153, 0157, 0173, 0178 A-12, 0180, 0185; W0 S0.4 finding; `neon-contact-submission-store.ts:201`; `kitchen-change-statements.ts:73,111,217`; `staff-kitchen-actions-statements.ts:150`; `0010`, `0027` | Full + mini-review | W4b |
-| **W6a Price dashboard** | 0046; price book, availability, defaults, notices, usage reader, dashboard row source, seed; `price-stores.ts`; `deletion-facts.ts` keyed by organization; `backup-price-dashboard` iterates manufacturers | 0046 + 7 stores + `price-stores.ts`, `deletion-facts.ts` (excess declared) | ADR 0197 d10; ADR 0062, 0148, 0178, 0188 (*Final state*, `globalThis`); `price-book-statements.ts:395-415`; `price-notice-statements.ts:77`; `price-dashboard-row-source.ts:285-296`; `deletion-facts.ts:165-180` | Full + mini-review | W5 |
-| **W6b Presets and translations** | 0047; preset repository, staff preset store, preset row source, translation store; `effective-messages.ts` and `translation-created-rows.ts` keyed by organization; `backup-presets` iterates organizations | 0047 + 4 stores + 2 caches (excess declared) | ADR 0112, 0186, 0188; `staff-preset-statements.ts`; `translation-statements.ts`; `0031`, `0034:76`, `0035`; `effective-messages.ts:203`; `translation-created-rows.ts:38` | Full + mini-review | W6a |
+| **W4b Accounts** | 0044; account store, session store, e-mail change, account kitchen store; fakes and contracts; getters and call sites; *Amended 2026-12-11 (W0 finding):* the `accounts` `INSERT (organization_id)` grant (§7, *Column grants*) | 0044 + 4 stores (excess: 32 + 11 + 9 call sites) | ADR 0197 d4; ADR 0172 (sessions, roles, e-mail), 0179, 0187; `neon-account-store.ts` (`:239-269`); `neon-session-store.ts`; `session-cookie.ts`; this plan §7 *Column grants* (2026-12-11); the grants runbook; `application-role-privileges.test.ts` | Full + mini-review | W4a |
+| **W5 Contact and staff** | 0045; contact submission store, staff kitchen reader, staff kitchen actions, kitchen change store, staff audit store; fakes, contracts, call sites; the digest job iterates manufacturers; `changed-count-cache.ts` per organization; *Amended 2026-12-11 (W0 finding):* `GRANT SELECT (organization_id) ON contact_submissions` (moved from W8b) and the family's `INSERT (organization_id)` grants, as a runbook section and the privilege test (§7, *Column grants*) | 0045 + 5 stores + the cache (excess: call sites) | ADR 0197 d10; ADR 0150, 0153, 0157, 0173, 0178 A-12, 0180, 0185; W0 S0.4 finding; this plan §7 *Column grants* (2026-12-11); the grants runbook; `application-role-privileges.test.ts`; `neon-contact-submission-store.ts:201`; `kitchen-change-statements.ts:73,111,217`; `staff-kitchen-actions-statements.ts:150`; `0010`, `0027` | Full + mini-review | W4b |
+| **W6a Price dashboard** | 0046; price book, availability, defaults, notices, usage reader, dashboard row source, seed; `price-stores.ts`; `deletion-facts.ts` keyed by organization; `backup-price-dashboard` iterates manufacturers; *Amended 2026-12-11 (W0 finding):* the family's `INSERT (organization_id)` grants (§7, *Column grants*) | 0046 + 7 stores + `price-stores.ts`, `deletion-facts.ts` (excess declared) | ADR 0197 d10; ADR 0062, 0148, 0178, 0188 (*Final state*, `globalThis`); `price-book-statements.ts:395-415`; `price-notice-statements.ts:77`; `price-dashboard-row-source.ts:285-296`; `deletion-facts.ts:165-180`; this plan §7 *Column grants* (2026-12-11); the grants runbook; `application-role-privileges.test.ts` | Full + mini-review | W5 |
+| **W6b Presets and translations** | 0047; preset repository, staff preset store, preset row source, translation store; `effective-messages.ts` and `translation-created-rows.ts` keyed by organization; `backup-presets` iterates organizations; *Amended 2026-12-11 (W0 finding):* the family's `INSERT (organization_id)` grants (§7, *Column grants*) | 0047 + 4 stores + 2 caches (excess declared) | ADR 0112, 0186, 0188; `staff-preset-statements.ts`; `translation-statements.ts`; `0031`, `0034:76`, `0035`; `effective-messages.ts:203`; `translation-created-rows.ts:38`; this plan §7 *Column grants* (2026-12-11); the grants runbook; `application-role-privileges.test.ts` | Full + mini-review | W6a |
 | **W7 Cross-check** | (1) the five iterating crons' per-organization counts against owner-read counts, then under the W8b dry run; (2) the cache census test (M-6); (3) organization id on every structured failure log line (`design-failure-log.ts`, `price-book-log.ts` and the rest a census finds); (4) the per-organization backup prefix and its restore drill into a fresh **database** on the staging branch; (5) pre-M18 live suites run against an expanded-only database (§5.4 step 1) | Only what the checks find; otherwise tests, the runbook and the log modules | ADR 0197 d11; ADR 0012, 0013, 0009; ADR 0149 (the prune); backlog 306; `backup-designs.ts`; `prune-rate-limits.ts`; `cron-auth.ts`; §5.3, §5.4 | Full | W6b |
-| **W8a Contract and foreign keys** | (1) 0048 + F-3; (2) 0049 + F-6 and F-1 re-run with a second organization's singletons planted; (3) 0050 + F-7; (4) 0051 + W8-1; (5) 0052 + F-5's same-key cases, and 0053 + T-5 (both intolerable to pre-M18 code). Each item also fixes what its tests reveal in the family's statements | 6 migrations + whatever the tests find (declared at close) | ADR 0197 d10, d11; ADR 0008, 0096, 0162; research 01 §3.3; §5.1, §5.4; `migration-plan.ts`; `0006`–`0010`, `0013`, `0014`, `0023`–`0025`, `0027`, `0029`–`0031`, `0034`, `0035` | Full + mini-review | W7 |
-| **W8b Policies and break-glass** | 0054; grants from W0 S0.4; `application-role-privileges.test.ts`; the deploy-order runbook section (§5.4, with step 0); the break-glass runbook (per tenant table `no force` + `disable row level security` + `set default 2`, generated from the catalogue), **drilled on `lemn_conf_m18_test` and timed** | 1 migration + 2 runbook sections | ADR 0197 d2, d8, d11; ADR 0008, 0153; W0 findings; research 01 §3.1, §3.3, §7; `runbooks/design-db-restore.md` (Path 1) | Full (security reviewer added) | W8a, E4 |
+| **W8a Contract and foreign keys** | (1) 0048 + F-3; (2) 0049 + F-6 and F-1 re-run with a second organization's singletons planted; (3) 0050 + F-7; (4) 0051 + W8-1; (5) 0052 + F-5's same-key cases (*Amended 2026-12-11 (W0 finding):* replacing W5's Neon expand-window digest arm with its success arm, and running W7-1/W7-2's deferred Neon arms), and 0053 + T-5 (both intolerable to pre-M18 code). Each item also fixes what its tests reveal in the family's statements | 6 migrations + whatever the tests find (declared at close) | ADR 0197 d10, d11; ADR 0008, 0096, 0162; research 01 §3.3; §5.1, §5.4; `migration-plan.ts`; `0006`–`0010`, `0013`, `0014`, `0023`–`0025`, `0027`, `0029`–`0031`, `0034`, `0035` | Full + mini-review | W7 |
+| **W8b Policies and break-glass** | 0054; ~~grants from W0 S0.4~~ no new grant (*Amended 2026-12-11 (W0 finding)*: S0.4 shows the policy needs none; `SELECT (organization_id)` moved to W5); `application-role-privileges.test.ts`; the deploy-order runbook section (§5.4, with step 0); the break-glass runbook (per tenant table `no force` + `disable row level security` + `set default 2`, generated from the catalogue), **drilled on `lemn_conf_m18_test` and timed** | 1 migration + 2 runbook sections | ADR 0197 d2, d8, d11; ADR 0008, 0153; W0 findings; research 01 §3.1, §3.3, §7; `runbooks/design-db-restore.md` (Path 1) | Full (security reviewer added) | W8a, E4 |
 | **W9 No default and proof** | 0055; the RLS isolation suite (W9-1); the catalogue CI check; the static migration check (W9-4); web host-swap tests | 0055 + test files only | ADR 0197 d2, d12; ADR 0006, 0151, 0128; research 01 §3.5; `live-suite-census.test.ts` | Full (security reviewer added) | W8b |
 
 **QA reading, every wave:** this plan §2 *Must not happen*, §5.2's statement rule, §5.4, §7 for the wave; ADR 0197;
@@ -415,6 +426,13 @@ until W9 and so fails every two-organization test.
 - **S0.7** A scoped write re-sent by the existing retry after an injected transient failure leaves one row (ADR 0145).
 - **Exit.** S0.2 or S0.3 failing for the HTTP driver selects §5.5's `pg`-shaped implementation. The decision, both
   drivers' evidence and S0.1's attributes are a dated note on ADR 0197 before W1 is dispatched.
+- **Result — Done 2026-12-11. *Amended 2026-12-11 (W0 finding).*** S0.2 and S0.3 pass for HTTP, array and function
+  forms, both hosts, so §5.5's `pg`-shaped form is not selected; S0.4 to S0.7 measured; the coordinator re-ran S0.2 and
+  S0.3 with the same results. Evidence: [`research/2026-12-platform/m18-w0/REPORT.md`](../research/2026-12-platform/m18-w0/REPORT.md)
+  and its logs; the decision is ADR 0197's note of this date. **S0.1 is measured on staging only**; preview and
+  production (application and migration roles) are owner-run and still owed. That blocks nothing in W1 to W8a; it is
+  owed **before W8b closes** (I2, and W8-4's "no `BYPASSRLS`" on production). Still owed at this wave's close (§6,
+  scribe): the ADR 0006 and 0007 notes.
 
 ### W1 Organizations and columns
 
@@ -516,6 +534,59 @@ organization's context — so it still sees the rows if S0.1 shows the owner is 
 - **F-8 (every `do update`)** With B's row planted under a global key (`design_id`), A's upsert naming that key leaves
   B's row byte-identical and reports A's ordinary "not found" or "conflict" answer.
 
+**Column grants. *Amended 2026-12-11 (W0 finding).*** A table-level `SELECT` or `INSERT` covers a column added later;
+a column grant does not. S0.4 measured that, without `SELECT (organization_id)`, an upsert whose conflict target lists
+`(organization_id, client_request_id)` is refused 42501 on a policy table and on a table with no RLS, and `on conflict
+on constraint <name>` is refused 42501 on the policy table; a targetless `on conflict do nothing` succeeds [doc: report
+S0.4]. A targeted `do nothing` was not measured [inf: it needs the grant too]. The statement
+rule also puts `organization_id` in every `where` (which needs `SELECT` on it) and in every `insert`'s column list
+(which needs `INSERT` on it) [inf: PostgreSQL's column privileges; W0 measured only the select list and the conflict
+target; the privilege test's planned statements falsify it]. Grants by family, from the grants runbook and
+`application-role-privileges.test.ts` [src]:
+
+- **`SELECT (organization_id)`**: only `contact_submissions`, the one tenant table whose `SELECT` is granted by column
+  (runbook `GRANT SELECT (…)` and `SELECT (priced)`; test, `columnsHolding(…, "SELECT")` on it). Owned by **W5**, moved
+  from W8b. Every other tenant table, including every one whose W4a–W6b expand adds a composite conflict target
+  (rounds, entries, the price singletons and versions, presets, translations; `csp_reports` in W1b), holds table-level
+  `SELECT`, so the same does not apply to them.
+- **`INSERT (organization_id)`**, for tables whose `INSERT` is granted by column: **W4b** `accounts`; **W5**
+  `staff_audit_events` (also written by W6a's and W6b's statements, so W5's grant serves them), `design_notes`,
+  `design_request_states`, `design_staff_seen`, `staff_change_digest_rounds`, `staff_change_digest_entries`; **W6a**
+  `design_price_notices`, `price_book_versions`, `catalogue_availability_changes`; **W6b** `presets`,
+  `preset_working_copies`, `translation_versions`. The other tenant tables (W3's, W1b's and W4a's, `contact_submissions`,
+  `contact_submission_views`, `account_sessions`, `account_email_tokens`) hold table-level `INSERT`, or no `INSERT` (the
+  singletons and the CSP cursor). For `account_sessions` the runbook's issued grant is table-level (`GRANT SELECT,
+  INSERT ON TABLE public.account_sessions`) though its staff checklist lists columns; W4b's privilege test confirms.
+
+Each owning wave writes the statements into the grants runbook as an owner-run section (step 1b of §5.4: after the
+expand, before the merge deploys), applies them to `app_m18` on M18's databases, and extends the privilege test so it
+asserts the exact new set and **plans the converted statements as the application role** (a missing grant is then a
+42501 in a test, not in production). Nothing else is granted: no `UPDATE (organization_id)`, no table-wide grant.
+
+**The expand window. *Amended 2026-12-11 (W0 finding).*** From a family's expand until W8a's contract, the old global
+key and the per-organization key both exist and **no policy does** (0052 precedes 0054 on M18's databases and in the
+one step-3–5 invocation). S0.4's measured 42501 for a second organization reusing a key is the policy-plus-old-target
+case, which M18's order never produces. In the state that does occur, a second organization reusing a value of a
+still-global key fails on the old key: 23505 for a converted statement whose conflict target is the composite (the old
+key is not the arbiter), and a silent "nothing inserted" for a targetless `on conflict do nothing` (the account insert
+reads as "e-mail taken") [inf: not measured; falsified by a W4b or W5 test that plants the reuse]. **Ruling: accepted,
+not fixed before the contracts.** Only organization 2 is reachable in P1, production holds this state only between
+steps 2 and 3 of one attended session, and organization 2 is the only manufacturer there. Consequences:
+
+- Contact `client_request_id` and `reference` (random or client-chosen) and the account e-mail: no new criterion. F-1
+  already plants B with distinct values of still-global keys; F-3 and F-5's same-key cases stay in W8a. A test that
+  plants a reused value before the contract is the wrong test (§8).
+- **The digest `day_key` is derived from the run's instant**, so every manufacturer in one run claims the same key
+  (`kitchen-change-statements.ts:111` today [src]). On M18's databases organization 2 is a manufacturer too (0036's
+  seed), so a job run that lists organizations from the Neon directory would claim a round for organization 2 (ADR
+  0151) and collide with it. Therefore: **the job receives its `OrganizationDirectory` (§5.2), and every Neon test
+  hands it a directory listing only that test's organizations, in a fixed order; no job run in a test writes into
+  organization 2.** On the fakes (no old key) W5 asserts the success arm: two test manufacturers each get their own
+  round. On Neon, before 0052, W5 asserts the expand-window behaviour: with test manufacturers A then B, A's digest is
+  done, B's claim fails loudly as B's own failure, and the run answers failure — **never a silent "day already
+  claimed" skip**. W8a item (5) replaces that Neon arm with the success arm once 0052 applies (it turns red then, by
+  design), beside F-5's "claimed once per organization".
+
 ### W7 Cross-check
 
 - **W7-1** `backup-designs`, `backup-presets`, `backup-price-dashboard`, `staff-change-digest` and `prune-rate-limits`
@@ -526,7 +597,12 @@ organization's context — so it still sees the rows if S0.1 shows the owner is 
   the job's organization. On `lemn_conf_m18_test`, with rows planted for at least two organizations, each job's
   per-organization count per table equals the non-zero count the test reads as owner under X's context
   `where organization_id = X`; the same holds after 0054 is applied (the W8b dry run). A job that
-  reads fewer rows than the owner count fails its own run.
+  reads fewer rows than the owner count fails its own run. *Amended 2026-12-11 (W0 finding):* every job
+  run on Neon gets a directory listing only the test's organizations (§7 *The expand window*), never organization 2.
+  Two jobs cannot pass on Neon before the contracts: `staff-change-digest` (one `day_key` per run, so the second
+  manufacturer fails until 0052) and `backup-price-dashboard` (no test organization can hold the singletons before
+  0049, F-1, and the job throws on any count but one). For those two, W7-1 and W7-2 run on the fakes in W7, and their
+  Neon arms run first after W8a's contracts and again at the W8b dry run; W7's QA lists the deferred arms.
 - **W7-3** Backup names carry the organization through the port's prefix; restoring Lemnaria's export into a fresh
   database on the staging branch restores only organization 2's rows (owner-run drill, quoted).
 - **W7-4** M-6's census passes.
@@ -546,6 +622,8 @@ organization's context — so it still sees the rows if S0.1 shows the owner is 
   M18's. Steps 3–5 are one runner invocation from the merge commit (§5.4).
 - **W8-4** `application-role-privileges.test.ts` asserts `app_designs` owns no table and has no `BYPASSRLS`, the exact
   grant set including any W0-decided `SELECT (organization_id)`, and no grant on any schema other than `public`.
+  *Amended 2026-12-11 (W0 finding):* the exact set includes W5's `SELECT (organization_id)` on `contact_submissions`
+  and the family waves' `INSERT (organization_id)` grants (§7, *Column grants*); W8b adds none.
 - **W8-5** The break-glass runbook, run on `lemn_conf_m18_test`, returns every tenant table to `relrowsecurity` false
   with a default of 2, and F-1 still passes afterwards; its time is quoted. Re-applying 0054 afterwards restores W8-2.
   The drill is repeated once after 0055 (W9), when restoring the default matters.
@@ -579,7 +657,12 @@ organization's context — so it still sees the rows if S0.1 shows the owner is 
   organizations' CSP reports meeting in one slot; a bucket shared across organizations for the same e-mail.
 - **W4–W6:** a whole-table `exists`, `update` or `count` that still assumes one row; a conflict target without the
   organization; a `do update` without its guard; a cache answering across organizations; Lemnaria's flows unchanged.
-- **W7:** a cron that silently reads fewer rows than exist.
+  *Amended 2026-12-11 (W0 finding):* a converted statement whose column grant is missing but whose test runs only as
+  owner (the privilege test must plan it as the application role); before 0052, a test planting B with A's value of a
+  still-global key (it fails on the old key and proves nothing); in W5, a digest that skips the second manufacturer
+  silently.
+- **W7:** a cron that silently reads fewer rows than exist. *Amended 2026-12-11 (W0 finding):* a two-organization arm
+  quietly dropped rather than listed as deferred to the W8b dry run.
 - **W8a–W9:** the anti-invariants: the owner role passing a test the application role must fail; a test that cannot
   fail because its table list and the catalogue come from the same source (`engineering-conventions.md`, *Three guards
   that look thorough and cannot fail*); a break-glass that leaves one table forced.
