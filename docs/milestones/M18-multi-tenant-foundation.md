@@ -455,6 +455,24 @@ until W9 and so fails every two-organization test.
   their old key. Before and after counts per table are equal; no row has an organization other
   than 2. No TypeScript production file changes in W1 except the directory and `index.ts`.
 
+**Amended 2026-12-11 (coordinator, W1 implementation findings):**
+- **W1-0** is met by a CI guard rather than a log read: on M18's branch, each job that reads the test database runs a
+  step that fails unless the target database is `lemn_conf_m18_test` and prints `reached database "lemn_conf_m18_test"`.
+  The plan's "push the wiring before any migration" order cannot hold: the database's ledger already holds 0036–0042, so
+  a wiring-only checkout is refused by the runner, and `ci.yml` runs only on a pull request into main. W1 therefore
+  lands as one draft pull request whose first CI run carries the guard's line.
+- **W1 also adds `lemn_conf_m18_test` to `ALLOWED_TEST_DATABASE_NAMES`** (`test-database-url.ts`, ADR 0006's guard), a
+  TypeScript production change outside W1-7's list; without it no live suite can reach M18's database.
+  `lemn_conf_m18_dev` is not added.
+- **W1-1** asserts the identity starts at 3 and an inserted test organization's id is ≥ 3 (an inserted-then-deleted row
+  consumes an identity value, so "gets id 3" is not repeatable).
+- **W1-7's "no row has an organization other than 2"** is not asserted in the suite (it would race later waves' test
+  organizations); M-3 covers it owner-side.
+- `parseOrganizationId` is exported (a boundary needs to parse an id); §5.2's "only the directory mints" now reads "only
+  the directory and this parser mint". `status` and the domain `kind` are shape checks with default status `'active'`;
+  organization 1's slug is `platform`. `listOrganizations` moves to W1b (its prune is the first caller).
+- `app_m18` receives the full production grant set on `lemn_conf_m18_test` (gate E3's intent), not only W1's.
+
 ### W3 Executor and resolver
 
 - **W3-1** Property (fast-check, seeded): for any list of statements a store builds, the executor sends exactly one
