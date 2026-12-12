@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCspReportStore } from "@/lib/server/csp/csp-report-store-instance";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import { CSP_REPORT_PATH } from "@/lib/security-headers";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * The two causes the route cannot reach with a real secret, because the limiter judges with the same secret and
@@ -76,7 +77,10 @@ describe.each([
     const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    const store = vi.spyOn(getCspReportStore(), "recordReport");
+    const store = vi.spyOn(
+      getCspReportStore(LEMNARIA_ORGANIZATION_ID),
+      "recordReport",
+    );
 
     const response = await (await freshRoute())(reportRequest());
 

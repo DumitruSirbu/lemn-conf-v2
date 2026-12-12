@@ -198,7 +198,7 @@ Each wave follows `docs/WORKFLOW.md`: plan, implement, adversarial QA, review, v
 
 The owner will produce the dashboard screens in Claude Design, in the style of the existing screens, and hand them
 over as was done for the 3D and the five screens. This section is the requirements list for that brief and for the
-plan. It extends [`M8B-customer-profiles.md`](../milestones/M8B-customer-profiles.md) (planned, not started) and
+plan. It extends [`M8B-customer-profiles.md`](../milestones/done/M8B-customer-profiles.md) (planned, not started) and
 [ADR 0115](../decisions/0115-customer-profiles-replace-the-pin-and-arrive-in-m8-and-m7-ships-the-browser-cookie-and-share-links.md);
 it does not replace either. The new rulings below need ADR 0115 amended and M8B revised before any wave is planned.
 

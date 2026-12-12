@@ -19,6 +19,12 @@ import { contentFor } from "../../../support/catalogues";
 import roMessages from "../../../../src/messages/ro.json";
 import ruMessages from "../../../../src/messages/ru.json";
 import type { Catalogue } from "../../../support/catalogues";
+import { directoryWithoutFallback } from "../../../lib/server/organization/directory-for-tests";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import {
+  serveRequestsFrom,
+  useOrganizationDirectory,
+} from "../../../support/request-world";
 
 /**
  * The route's own work and nothing past it: the orchestration is a spy that answers a sentinel, so what is asserted is
@@ -158,7 +164,10 @@ async function codeOf(answer: Response): Promise<unknown> {
 }
 
 async function recordedHits(act: () => Promise<unknown>): Promise<number> {
-  const recording = vi.spyOn(getRateLimitStore(), "recordHits");
+  const recording = vi.spyOn(
+    getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+    "recordHits",
+  );
   await act();
   return recording.mock.calls.length;
 }
@@ -371,6 +380,7 @@ describe("the route parses nothing and asks no judgement", () => {
 
     expect(spies.makeContactJudge).toHaveBeenCalledTimes(1);
     expect(spies.makeContactJudge).toHaveBeenCalledWith({
+      organization: LEMNARIA_ORGANIZATION_ID,
       environment: process.env,
       headers: request.headers,
       instant: expect.any(Date) as unknown,
@@ -592,5 +602,29 @@ describe("what the route composes, and what it leaves to lib/server", () => {
     expect(spies.makeContactJudge).toHaveBeenCalledWith(
       expect.objectContaining({ headers: request.headers }),
     );
+  });
+});
+
+describe("a host that resolves to no organization", () => {
+  const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
+
+  it("is the framework's 404, not the unavailable answer, with nothing judged, counted or stored", async () => {
+    useOrganizationDirectory(directoryWithoutFallback());
+    serveRequestsFrom("unmapped.example");
+    let failure: unknown;
+
+    const hits = await recordedHits(async () => {
+      failure = await POST(contactRequest("{}")).catch(
+        (thrown: unknown) => thrown,
+      );
+    });
+
+    expect(failure).toMatchObject({ digest: NOT_FOUND_DIGEST });
+    expect(hits).toBe(0);
+    expect(spies.makeContactJudge).not.toHaveBeenCalled();
+    expect(spies.everyRequest).not.toHaveBeenCalled();
+    expect(spies.submitContact).not.toHaveBeenCalled();
+    expect(spies.getContactSubmissionStore).not.toHaveBeenCalled();
+    expect(spies.reportContactUnavailable).not.toHaveBeenCalled();
   });
 });

@@ -7,7 +7,7 @@ import {
   validateRegistration,
   type RegistrationFields,
 } from "@lemnaria/configurator-domain";
-import type { NewAccount } from "@lemnaria/persistence";
+import type { NewAccount, OrganizationId } from "@lemnaria/persistence";
 
 import {
   parseJsonObject,
@@ -52,6 +52,7 @@ const PASSWORD_MEMBER = "password";
 const TURNSTILE_ACTION = "register";
 
 export interface RegisterRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
   readonly headers: HeaderReader;
 }
@@ -76,6 +77,7 @@ type AddressRegistration =
   | { readonly kind: "reserved" };
 
 export async function registerAccount({
+  organization,
   bodyText,
   headers,
 }: RegisterRequest): Promise<NextResponse> {
@@ -92,6 +94,7 @@ export async function registerAccount({
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "register",
       headers,
       address: input.registration.emailNormalForm,

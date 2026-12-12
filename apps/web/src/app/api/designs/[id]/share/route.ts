@@ -10,6 +10,7 @@ import {
   type DesignOperation,
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import {
   refusalOfReadLimitUnlessExempt,
   refusalOfShareWriteLimitUnlessExempt,
@@ -54,7 +55,11 @@ export async function POST(
   if (refused) return refused;
   const credential = await shareCredentialFor(request, id);
   if (!credential) return designNotFoundResponse(id);
+  const requested = await readDesignRouteOrganization("share-issue");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const limited = await refusalOfShareWriteLimitUnlessExempt(
+    organization,
     request,
     "share-issue",
   );
@@ -89,7 +94,11 @@ export async function DELETE(
   if (refused) return refused;
   const credential = await shareCredentialFor(request, id);
   if (!credential) return designNotFoundResponse(id);
+  const requested = await readDesignRouteOrganization("share-revoke");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const limited = await refusalOfShareWriteLimitUnlessExempt(
+    organization,
     request,
     "share-revoke",
   );
@@ -121,7 +130,10 @@ export async function GET(
   const { id } = await params;
   const refused = refusedShareRequest(request, id, "share-status");
   if (refused) return refused;
-  const limited = await refusalOfReadLimitUnlessExempt(request);
+  const requested = await readDesignRouteOrganization("share-status");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfReadLimitUnlessExempt(organization, request);
   if (limited) return limited;
   const credential = await shareCredentialFor(request, id);
   if (!credential) return designNotFoundResponse(id);

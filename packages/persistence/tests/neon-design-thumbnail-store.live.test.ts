@@ -1,9 +1,5 @@
-import { randomBytes } from "node:crypto";
-
 import {
-  CURRENT_SCHEMA_VERSION,
   DESIGN_THUMBNAIL_TYPES,
-  KITCHEN_L_DESIGN,
   MAX_DESIGN_THUMBNAIL_BYTES,
 } from "@lemnaria/configurator-domain";
 import { Client, neon } from "@neondatabase/serverless";
@@ -11,17 +7,20 @@ import { nanoid } from "nanoid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
-import { NeonDesignThumbnailStore } from "../src/neon-design-thumbnail-store.js";
 import { describeDesignThumbnailStoreContract } from "./support/design-thumbnail-store-contract.js";
-import type {
-  PlantedDesign,
-  ThumbnailWorld,
-} from "./support/design-thumbnail-store-contract.js";
+import type { ThumbnailWorld } from "./support/design-thumbnail-store-contract.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  newNeonThumbnailWorld,
+  plantThumbnailDesign,
+  removeThumbnailSuiteRows,
+} from "./support/neon-thumbnail-world.js";
+import type { ThumbnailSuiteRows } from "./support/neon-thumbnail-world.js";
+import { createTestOrganizations } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 import { taggedWebp } from "./support/valid-thumbnail-bytes.js";
 
@@ -38,9 +37,11 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * flight and then writes nothing. The store runs over the test database's **owner** credential, which holds every
  * privilege; the privilege test reads what the application role is granted from the catalog.
  *
- * Every row names a design id this file minted at random, and `afterAll` deletes by those ids only (ADR 0151). The
+ * Every row names a design id this file minted at random and one of two organizations this file creates (ids from 3,
+ * never organization 2), and `afterAll` deletes by those ids and removes those two organizations (ADR 0151). The
  * database is shared, so no assertion reads a whole-table figure.
  */
+const SLUG_MARKER = "w3-thumbnail-live-";
 const PROPERTY_RUNS = 6;
 const TABLE_BACKSTOP_BYTES = 262_144;
 const POLL_INTERVAL_MS = 50;
@@ -55,82 +56,29 @@ interface DriverFailure {
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const designIds: string[] = [];
+  let rows: ThumbnailSuiteRows;
+  const organizationA = () => String(rows.organizations.a);
+  const newWorld = (): Promise<ThumbnailWorld> =>
+    Promise.resolve(newNeonThumbnailWorld(rows, rows.organizations.a));
+  const plantDesign = () => plantThumbnailDesign(rows, rows.organizations.a);
 
-  // The table of 0030 must exist: nothing else in a run of this file migrates the test database first.
+  // The tables of 0030 and the columns of 0037 must exist: nothing else in a run of this file migrates the test database.
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    rows = {
+      connectionUrl: liveTestDatabaseUrl,
+      organizations: await createTestOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+      ),
+      designIds: [],
+    };
   });
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
-    await sql()`delete from design_thumbnails where design_id = any(${designIds})`;
-    await sql()`delete from designs where id = any(${designIds})`;
+    await removeThumbnailSuiteRows(rows, SLUG_MARKER);
   });
-
-  async function plantDesign({
-    isClaimed = true,
-    revision = "1",
-    isHidden = false,
-    isDeletedByClient = false,
-  }: Parameters<ThumbnailWorld["aDesign"]>[0] = {}): Promise<PlantedDesign> {
-    const design: PlantedDesign = {
-      id: nanoid(),
-      tokenHash: randomBytes(32).toString("hex"),
-      accountId: isClaimed ? nanoid() : undefined,
-    };
-    designIds.push(design.id);
-    await sql()`
-      insert into designs (id, schema_version, document, write_token_hash, account_id, revision,
-        hidden_by_client_at, deleted_by_client_at)
-      values (${design.id}, ${CURRENT_SCHEMA_VERSION}, ${JSON.stringify(KITCHEN_L_DESIGN)}::jsonb, ${design.tokenHash},
-        ${design.accountId ?? null}, ${revision}::bigint,
-        case when ${isHidden}::boolean then now() end, case when ${isDeletedByClient}::boolean then now() end)
-    `;
-    return design;
-  }
-
-  function newWorld(): Promise<ThumbnailWorld> {
-    return Promise.resolve({
-      store: new NeonDesignThumbnailStore(liveTestDatabaseUrl),
-      aDesign: plantDesign,
-      async setRevision(designId, revision) {
-        await sql()`update designs set revision = ${revision}::bigint where id = ${designId}`;
-      },
-      async mark(designId, { isHidden, isDeletedByClient }) {
-        await sql()`
-          update designs set
-            hidden_by_client_at = case when ${isHidden ?? null}::boolean then now() else hidden_by_client_at end,
-            deleted_by_client_at = case when ${isDeletedByClient ?? null}::boolean then now() else deleted_by_client_at end
-          where id = ${designId}
-        `;
-      },
-      async plantThumbnail(designId, revision) {
-        await sql()`
-          insert into design_thumbnails (design_id, revision, image, image_type)
-          values (${designId}, ${revision}::bigint, decode('00', 'hex'), 'image/webp')
-          on conflict (design_id) do update set revision = excluded.revision
-        `;
-      },
-      async heldThumbnail(designId) {
-        const [row] = (await sql()`
-          select revision::text as revision, image_type, get_byte(image, length(image) - 1) as tag_byte
-          from design_thumbnails where design_id = ${designId}
-        `) as {
-          revision: string;
-          image_type: (typeof DESIGN_THUMBNAIL_TYPES)[number];
-          tag_byte: number;
-        }[];
-        return row === undefined
-          ? undefined
-          : {
-              revision: row.revision,
-              type: row.image_type,
-              tagByte: row.tag_byte,
-            };
-      },
-    });
-  }
 
   describeDesignThumbnailStoreContract("NeonDesignThumbnailStore", newWorld, {
     propertyRuns: PROPERTY_RUNS,
@@ -161,8 +109,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       async (_name, constraint, hex) => {
         const failure = await failureOfInsert((designId) =>
           sql().query(
-            `insert into design_thumbnails (design_id, revision, image, image_type)
-           values ($1, 1, decode(${hex}, 'hex'), 'image/webp')`,
+            `insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+           values (${organizationA()}, $1, 1, decode(${hex}, 'hex'), 'image/webp')`,
             [designId],
           ),
         );
@@ -175,8 +123,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       for (const type of ["image/gif", "IMAGE/PNG", "image/png "]) {
         const failure = await failureOfInsert((designId) =>
           sql().query(
-            `insert into design_thumbnails (design_id, revision, image, image_type)
-             values ($1, 1, decode('00', 'hex'), $2)`,
+            `insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+             values (${organizationA()}, $1, 1, decode('00', 'hex'), $2)`,
             [designId, type],
           ),
         );
@@ -192,8 +140,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       for (const revision of ["-1", "0"]) {
         const failure = await failureOfInsert((designId) =>
           sql().query(
-            `insert into design_thumbnails (design_id, revision, image, image_type)
-             values ($1, $2::bigint, decode('00', 'hex'), 'image/webp')`,
+            `insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+             values (${organizationA()}, $1, $2::bigint, decode('00', 'hex'), 'image/webp')`,
             [designId, revision],
           ),
         );
@@ -209,8 +157,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const failure = await failureOfInsert(
         () =>
           sql()`
-          insert into design_thumbnails (design_id, revision, image, image_type)
-          values (${nanoid()}, 1, decode('00', 'hex'), 'image/webp')
+          insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+          values (${rows.organizations.a}::bigint, ${nanoid()}, 1, decode('00', 'hex'), 'image/webp')
         `,
       );
 
@@ -224,16 +172,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       for (const type of DESIGN_THUMBNAIL_TYPES) {
         const design = await plantDesign();
         await sql().query(
-          `insert into design_thumbnails (design_id, revision, image, image_type)
-           values ($1, 1, decode('00', 'hex'), $2)`,
+          `insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+           values (${organizationA()}, $1, 1, decode('00', 'hex'), $2)`,
           [design.id, type],
         );
       }
       for (const bytes of [MAX_DESIGN_THUMBNAIL_BYTES, TABLE_BACKSTOP_BYTES]) {
         const design = await plantDesign();
         await sql().query(
-          `insert into design_thumbnails (design_id, revision, image, image_type)
-           values ($1, 1, decode(repeat('00', $2::int), 'hex'), 'image/png')`,
+          `insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+           values (${organizationA()}, $1, 1, decode(repeat('00', $2::int), 'hex'), 'image/png')`,
           [design.id, bytes],
         );
       }
@@ -244,8 +192,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("removes the picture with the design row it belongs to", async () => {
       const design = await plantDesign();
       await sql()`
-        insert into design_thumbnails (design_id, revision, image, image_type)
-        values (${design.id}, 1, decode('00', 'hex'), 'image/webp')
+        insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+        values (${rows.organizations.a}::bigint, ${design.id}, 1, decode('00', 'hex'), 'image/webp')
       `;
 
       await sql()`delete from designs where id = ${design.id}`;

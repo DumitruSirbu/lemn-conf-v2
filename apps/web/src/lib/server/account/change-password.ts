@@ -4,6 +4,7 @@ import type { NextResponse } from "next/server";
 
 import { validatePasswordChange } from "@lemnaria/configurator-domain";
 import type {
+  OrganizationId,
   PasswordChange,
   PasswordChangeOutcome,
 } from "@lemnaria/persistence";
@@ -49,6 +50,7 @@ const CURRENT_PASSWORD_MEMBER = "currentPassword";
 const NEW_PASSWORD_MEMBER = "newPassword";
 
 export interface OwnPasswordChange {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   readonly bodyText: string;
   readonly headers: HeaderReader;
@@ -65,6 +67,7 @@ interface JudgedPasswords {
 }
 
 export async function changeOwnPassword({
+  organization,
   session,
   bodyText,
   headers,
@@ -80,6 +83,7 @@ export async function changeOwnPassword({
   if (!validation.ok) return invalidInputResponse([validation.issue]);
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "password-check",
       headers,
       accountId: session.accountId,

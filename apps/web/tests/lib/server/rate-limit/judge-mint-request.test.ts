@@ -14,17 +14,18 @@ import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 
 import { readSource } from "../server-source-support";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
 /** What `openssl dgst -sha256 -mac HMAC -macopt hexkey:<the fake secret>` gave for the mint's two buckets, over
- *  `17:rate-limit-bucket,28:design-mint-per-chisinau-day,10:ipv4-block,7:192.0.2,` and `...,6:shared,0:,`. These are
- *  what the mint counted under before it took a subject, and what it must keep counting under. */
+ *  `17:rate-limit-bucket,1:2,28:design-mint-per-chisinau-day,10:ipv4-block,7:192.0.2,` and `...,6:shared,0:,`: the
+ *  digest's encoding with organization 2's `1:2,` after the purpose (M18 W1b; every key changed once, then). */
 const PINNED_KEY_OF_192_0_2 =
-  "a46dd85e1cf9159fef421d085e37caebb57532ef9559b120d504ab0c4d5a7342";
+  "626207161a374fc5b960dde756d932e375c48632f34cddd25d48dd7aae36fc05";
 const PINNED_KEY_OF_THE_SHARED_BLOCK =
-  "159ec356b492ef38c5e04c7e22dffabdaa1663a51c4e038afda9224f0540a8c3";
+  "f3dcc2e6ed2481a1aba7e85509666b5edfc6ebe63e057536974a8dc3d16e3b0b";
 
 const NOON_ORDINARY = new Date("2026-07-15T12:00:00Z");
 
@@ -58,14 +59,14 @@ function silenceTheConsole(): void {
 }
 
 function recordedBuckets() {
-  return vi.spyOn(getRateLimitStore(), "recordHits");
+  return vi.spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION), "recordHits");
 }
 
 describe("judgeMintRequest: the mint's bucket, held to the keys it counted under before it took a subject", () => {
   it("counts a request from 192.0.2.77 under the pinned key of 192.0.2 in the Chisinau day", async () => {
     const recorded = recordedBuckets();
 
-    await judgeMintRequest(FROM_192_0_2);
+    await judgeMintRequest(LEMNARIA_ORGANIZATION, FROM_192_0_2);
 
     expect(recorded).toHaveBeenCalledTimes(1);
     expect(recorded.mock.calls[0]?.[0]).toEqual([
@@ -76,8 +77,14 @@ describe("judgeMintRequest: the mint's bucket, held to the keys it counted under
   it("counts every host of that /24 under that one key", async () => {
     const recorded = recordedBuckets();
 
-    await judgeMintRequest(new Headers({ "x-forwarded-for": "192.0.2.1" }));
-    await judgeMintRequest(new Headers({ "x-forwarded-for": "192.0.2.254" }));
+    await judgeMintRequest(
+      LEMNARIA_ORGANIZATION,
+      new Headers({ "x-forwarded-for": "192.0.2.1" }),
+    );
+    await judgeMintRequest(
+      LEMNARIA_ORGANIZATION,
+      new Headers({ "x-forwarded-for": "192.0.2.254" }),
+    );
 
     expect(recorded.mock.calls.map(([buckets]) => buckets[0]?.key)).toEqual([
       PINNED_KEY_OF_192_0_2,
@@ -100,7 +107,7 @@ describe("judgeMintRequest: the mint's bucket, held to the keys it counted under
     async (_label, headers) => {
       const recorded = recordedBuckets();
 
-      await judgeMintRequest(headers);
+      await judgeMintRequest(LEMNARIA_ORGANIZATION, headers);
 
       expect(recorded.mock.calls[0]?.[0][0]?.key).toBe(
         PINNED_KEY_OF_THE_SHARED_BLOCK,
@@ -112,7 +119,7 @@ describe("judgeMintRequest: the mint's bucket, held to the keys it counted under
     vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, undefined);
     const recorded = recordedBuckets();
 
-    await judgeMintRequest(FROM_192_0_2);
+    await judgeMintRequest(LEMNARIA_ORGANIZATION, FROM_192_0_2);
 
     expect(recorded.mock.calls[0]?.[0][0]?.key).toBe(
       PINNED_KEY_OF_THE_SHARED_BLOCK,
@@ -123,9 +130,11 @@ describe("judgeMintRequest: the mint's bucket, held to the keys it counted under
     const recorded = recordedBuckets();
 
     const v6 = await judgeMintRequest(
+      LEMNARIA_ORGANIZATION,
       new Headers({ "x-forwarded-for": "2001:db8:0:42::1" }),
     );
     const mapped = await judgeMintRequest(
+      LEMNARIA_ORGANIZATION,
       new Headers({ "x-forwarded-for": "::ffff:192.0.2.77" }),
     );
 
@@ -140,7 +149,10 @@ describe("judgeMintRequest: what the mint answers, as it did", () => {
   it("allows the first twenty from one block and refuses the twenty-first with the wait to the day's end", async () => {
     const answers: string[] = [];
     for (let hit = 1; hit <= MINT_DAILY_FIGURE + 1; hit += 1) {
-      answers.push((await judgeMintRequest(FROM_192_0_2)).decision.kind);
+      answers.push(
+        (await judgeMintRequest(LEMNARIA_ORGANIZATION, FROM_192_0_2)).decision
+          .kind,
+      );
     }
 
     expect(answers.slice(0, MINT_DAILY_FIGURE)).toEqual(
@@ -150,7 +162,10 @@ describe("judgeMintRequest: what the mint answers, as it did", () => {
   });
 
   it("answers the chosen policy beside the decision, as the route logs its name", async () => {
-    const judgement = await judgeMintRequest(FROM_192_0_2);
+    const judgement = await judgeMintRequest(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+    );
 
     expect(judgement.policy).toEqual({ status: "chosen", policy: MINT_POLICY });
   });
@@ -160,11 +175,11 @@ describe("judgeMintRequest: what the mint answers, as it did", () => {
     vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, undefined);
     vi.stubEnv(E2E_RATE_LIMIT_POLICY_FLAG, "1");
 
-    const first = await judgeMintRequest(FROM_192_0_2);
+    const first = await judgeMintRequest(LEMNARIA_ORGANIZATION, FROM_192_0_2);
     for (let hit = 2; hit <= E2E_MINT_DAILY_FIGURE; hit += 1) {
-      await judgeMintRequest(FROM_192_0_2);
+      await judgeMintRequest(LEMNARIA_ORGANIZATION, FROM_192_0_2);
     }
-    const past = await judgeMintRequest(FROM_192_0_2);
+    const past = await judgeMintRequest(LEMNARIA_ORGANIZATION, FROM_192_0_2);
 
     expect(first.policy).toEqual({ status: "chosen", policy: E2E_MINT_POLICY });
     expect(first.decision).toEqual({ kind: "allow" });
@@ -172,14 +187,17 @@ describe("judgeMintRequest: what the mint answers, as it did", () => {
   });
 
   it("waits for the store no longer than the write's deadline", async () => {
-    vi.spyOn(getRateLimitStore(), "recordHits").mockReturnValue(
-      new Promise<readonly number[]>(() => undefined),
-    );
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    ).mockReturnValue(new Promise<readonly number[]>(() => undefined));
     let decided: string | undefined;
-    const pending = judgeMintRequest(FROM_192_0_2).then(({ decision }) => {
-      decided =
-        decision.kind === "unavailable" ? decision.cause : decision.kind;
-    });
+    const pending = judgeMintRequest(LEMNARIA_ORGANIZATION, FROM_192_0_2).then(
+      ({ decision }) => {
+        decided =
+          decision.kind === "unavailable" ? decision.cause : decision.kind;
+      },
+    );
 
     await vi.advanceTimersByTimeAsync(RATE_LIMIT_DEADLINE_MS - 1);
     expect(decided).toBeUndefined();
@@ -232,7 +250,10 @@ describe("judgeMintRequest: what is unavailable before the store is asked, the s
       vi.stubEnv("DIGEST_SECRET", unusable.secret ?? FAKE_SECRET);
       const recorded = recordedBuckets();
 
-      const { decision } = await judgeMintRequest(FROM_192_0_2);
+      const { decision } = await judgeMintRequest(
+        LEMNARIA_ORGANIZATION,
+        FROM_192_0_2,
+      );
 
       expect(decision).toEqual({ kind: "unavailable", cause });
       expect(recorded).not.toHaveBeenCalled();
@@ -240,11 +261,15 @@ describe("judgeMintRequest: what is unavailable before the store is asked, the s
   );
 
   it("answers a store that cannot be made as unavailable, keeping nothing", async () => {
-    vi.spyOn(getRateLimitStore(), "recordHits").mockRejectedValue(
-      new Error("STORE-MARKER-3108"),
-    );
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    ).mockRejectedValue(new Error("STORE-MARKER-3108"));
 
-    const { decision } = await judgeMintRequest(FROM_192_0_2);
+    const { decision } = await judgeMintRequest(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+    );
 
     expect(decision).toEqual({ kind: "unavailable", cause: "store-failed" });
     expect(JSON.stringify(decision)).not.toContain("MARKER");

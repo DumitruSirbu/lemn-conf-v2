@@ -137,13 +137,23 @@ function submissionOfCaller(
   };
 }
 
-/** The columns a request fills, as `to_jsonb` shows them: every column but the reference and the two instants. */
+/** The organization every row takes from the column default M18's migration 0039 added: the Lemnaria organization. */
+const BACKFILLED_ORGANIZATION_ID = 2;
+
+/** Every column of the table as its owner holds it: the ones the contact feature declared and the tenant key. */
+const EVERY_COLUMN_OF_THE_TABLE = [...ALL_COLUMNS, "organization_id"].sort();
+
+/**
+ * The columns a request fills, as `to_jsonb` shows them: every column but the reference and the two instants, the
+ * tenant key included (the database fills it from its default, so a row stored with none lands in organization 2).
+ */
 function columnsFilledBy(submission: ContactSubmissionToRecord): Held {
   const { contact, target, snapshot } = submission;
   const isDesign = target.kind === "design";
   return {
     client_request_id: submission.clientRequestId,
     payload_digest: submission.payloadDigest,
+    organization_id: BACKFILLED_ORGANIZATION_ID,
     design_id: isDesign ? target.design.id : null,
     design_revision: isDesign ? Number(target.design.revision) : null,
     intent: isDesign ? null : target.intent,
@@ -1329,7 +1339,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("answer every privilege and every column for the table's owner, so a wider grant is not read as the narrow one", async () => {
       const sql = neon(liveTestDatabaseUrl);
-      const everyColumn = [...ALL_COLUMNS].sort();
+      const everyColumn = EVERY_COLUMN_OF_THE_TABLE;
 
       const known = await tablePrivilegesTheServerKnows(sql);
 
@@ -1346,7 +1356,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("answer every privilege and every column as held with grant option for the table's owner, so the grant test's empty lists are not what any connection gets", async () => {
       const sql = neon(liveTestDatabaseUrl);
-      const everyColumn = [...ALL_COLUMNS].sort();
+      const everyColumn = EVERY_COLUMN_OF_THE_TABLE;
 
       const known = await tablePrivilegesTheServerKnows(sql);
 

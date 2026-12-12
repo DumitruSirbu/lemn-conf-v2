@@ -18,6 +18,7 @@ import {
   callbackBodyNamingTheSubmitter,
   wireOf,
 } from "../../../lib/server/contact/submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /** The route's refusals with and without a client's cookie, an expired session, the calls a request makes (ADR 0179 d2). */
 const fakes = vi.hoisted(() => ({
@@ -345,7 +346,10 @@ describe("every refusal answers a confirmed client's cookie as it answers no coo
   });
 
   it("the every-request bucket refusing (429)", async () => {
-    vi.spyOn(getRateLimitStore(), "recordHits").mockResolvedValue([1_000_000]);
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    ).mockResolvedValue([1_000_000]);
     const { account, session } = await signedInAs({ role: "client" });
     world.calls.length = 0;
 

@@ -210,3 +210,26 @@ nothing]. Nothing above is erased; the sentences these points correct are struck
    never in an `href` or `src`**. Every field is what someone claimed (decision 7).
 9. **`requireValidCspReportPlacement` stays internal.** Kept as an internal function; it and its three QA-owned cases
    could be deleted outright (backlog 231).
+
+## Amendment — 2026-12-12: one ring and one cursor per organization, in two steps (M18 W1b, W8a; the scribe; the earlier text is not edited)
+
+*"One site's CSP ring of at most 10,000 rows and one cursor"* is amended: each organization has its own ring and its own
+cursor, and the 10,000-row bound holds per organization
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d9; its table, row 0162) [doc-quoted].
+
+**W1b, as planned and reported** [doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b item
+4 and §7 criterion T-5; §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the scribe ran nothing, and the close record
+reports the slices and gates, not T-5's individual cases]: the CSP store and route work per organization. The cursor
+read is `where organization_id`, the insert names the organization, and the write is
+`on conflict (organization_id, slot)`. The route resolves the report's host to the organization.
+
+**What W1b did not change, and why it matters:** the cursor **keeps its singleton key until `0053` (W8a)**, and
+organization 2 holds the only cursor row, so on Neon no test organization can own a cursor before W8a. Per T-5, a test
+organization with no cursor stores nothing, and its route answers what a store failure answers today (the write is
+best effort, as this record's title says). After `0053`, W8a's T-5 cases cover two organizations that each own a cursor. A new
+organization's cursor is seeded by the platform path: P2 (backlog 343). A test that writes into organization 2's ring
+removes only its own rows, by writer mark (ADR 0151).
+
+W8a owes its own note on this record for the key after `0053` (plan §6, amendments owed). Nothing else here is
+superseded.

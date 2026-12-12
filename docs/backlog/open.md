@@ -26,13 +26,67 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
-## 334. Reloading the seeded L leaves float noise below 1e-12 in re-derived coordinates — RECORDED 2026-12-09 (M17 W1b QA); PRE-EXISTING; NO OWNER, NO PHASE
+## 391. One bad `kind` row fails `listOrganizations`, and with it the whole prune night — RECORDED 2026-12-12 (M18 W1b review; P2; low priority)
+
+**What.** [doc-quoted: coordinator's brief; not re-read in code by the scribe] One organization row with an unrecognised `kind` makes `listOrganizations` fail, so the prune answers failure for every organization that night. **Fix, in P2:** skip and report the bad row, or fail only that organization. **Owner:** P2.
+
+## 390. Five `apps/web` test files block the vitest worker for 10 to 17 s — RECORDED 2026-12-12 (M18 W1b QA)
+
+**What.** [doc-quoted: coordinator's brief; durations not re-measured by the scribe] `qa-m14-c1`, `position-actions-over-generated-kitchens`, `qa-7f2-s1-issue-model`, `qa-8c-submit-eligibility` and `qa-8c-parity-with-the-price-surfaces` each hold the worker for 10 to 17 s. That is the next risk for the 60 s vitest RPC timeout. W1b's QA already fixed three other blockers: `qa-8c-refusal-order`, `selection-handles.oracle` and `qa-6k-c-frozen-source`. **Option:** a global `afterEach` yield setup like the domain package's. **Owner:** unassigned.
+
+## 389. `qa-m14-c1-admission-and-merge.adversarial.test.ts:328` is a pre-existing flake — RECORDED 2026-12-12 (M18 W1b QA)
+
+**What.** [doc-quoted: coordinator's brief] An unseeded fast-check property in `apps/web/tests/translations`. It replays as failing with seed `640232854`, path `"88:0:1:2:2"`; the counterexample is an `é` at position 0 of `priceDashboard.publish.confirmBody`, stored under the key `__proto__`, locale `ro`. **Not caused by W1b:** the `src/translations` and `tests/translations` diff is empty [doc-quoted: coordinator's brief]. **Fix:** decide whether `__proto__` is a legal key in the property's generator, or seed the property. **Owner:** unassigned.
+
+## 388. The host resolver needs an in-memory snapshot of the directory before `TRUSTED_HOST_SOURCE` is set — RECORDED 2026-12-12 (M18 W3 security review S1, S3)
+
+**What.** Under the `host` source each distinct `Host` costs one directory query before the page limiter, and the 500-entry FIFO cache can be flushed by client-chosen hosts. **Fix:** the resolver answers from an in-memory snapshot of `organization_domains`, or otherwise bounds directory queries independent of client-chosen hosts. A suspended organization keeps resolving for up to 30 s (TTL). `/api/cron/*` passes the proxy's host check; W7 exempts it or maps the deployment host. **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off before this and the every-route census. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §2. **Owner:** P2, before the gate.
+
+**Second gate, 2026-12-12 (M18 W1b security review F2; coordinator ruling; also recorded at 349):** no second organization may become reachable (`TRUSTED_HOST_SOURCE=host` with two or more active mapped organizations) while accounts are still global, that is before W4b and W8a (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses against one global account. Mirrored in `best-practices/environments-and-resources.md`, *`TRUSTED_HOST_SOURCE`*.
+
+**Third gate, 2026-12-12 (M18 W1b web fix round; coordinator ruling):** under `TRUSTED_HOST_SOURCE=host` the proxy's W3 host pre-check (`answerUnlessHostIsRefused` / `refusalOfHostOrNothing` in `apps/web/src/proxy.ts`) resolves the host with no deadline, so a directory that never answers holds every request [source-verified by the fix-round developer, relayed]. The W1b 300 ms deadline covers only counted reads under an absent source. Bound the pre-check before the variable is set.
+
+**Fourth gate, 2026-12-12 (M18 W5 plan, R6; coordinator ruling):** the staff change digest runs per manufacturer from W5 on, but its mail still goes to the one shop inbox [doc-quoted: W5's plan, relayed]. No second manufacturer is deployed until digest recipients are per organization (P2).
+
+## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
+
+**What.** The M18 databases were created by the staging branch's owner role, and Postgres grants `CONNECT` to `PUBLIC` by default, so the M18 owner string can probably reach `lemn-conf-v2-staging` by changing its path [inf]. Only the name guards (ADR 0006) separate them. **Options (owner, a resource change):** a dedicated owner role for the M18 databases plus `revoke connect on database "lemn-conf-v2-staging" from public`, or accept and record. **Owner:** the owner.
+
+## 385. `deploy.yml` can be dispatched from any branch, M18's included — RECORDED 2026-12-11 (M18 W1 security review S2)
+
+**What.** `workflow_dispatch` accepts any ref and nothing pins it to main; the unattended screen accepts 0036–0042, so a dispatch from M18's branch to preview or production would apply them before §5.4. Real only if the environment holds `MIGRATION_DATABASE_URL` and has no deployment-branch rule (not visible from code). **Fix:** the owner restricts the `preview` and `production` environments to `main` with a required reviewer, or a job `if:` refuses non-main refs. **Owner:** the owner.
+
+## 384. Organization hosts and ids need the checks the directory assumes before any writer exists — RECORDED 2026-12-11 (M18 W1 logic review L1, L2; P2)
+
+**What.** `organization_domains` admits hosts `isStoredHostShape` refuses (non-ASCII lower case, spaces, `/`, `@`, a trailing newline), so such a row is stored but never matched; `organizations.id` admits 0 and negatives, which `parseOrganizationId` refuses (a fallback row with such an id would make every unmapped host throw). `0036` is applied and cannot change. **Fix, before P2's first writer of either table:** an unattended guarded-`DO` migration adding `check (host ~ '^[a-z0-9_.-]+$' and host !~ '[.]$')` and `check (id >= 1)`, and the writer validates with `isStoredHostShape`. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.1. **Owner:** P2.
+
+## 383. A mock payment adapter behind the payment port — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L5)
+
+**What.** The owner, 2026-12-11 (relayed): payments are prepared now and the provider is chosen last; *"replacing a payment provider should be easy"*. A mock adapter of the `PaymentGateway` port (roadmap §3) completes checkouts and emits signed provider events through the same intent row, event dedupe and ledger entry a real adapter uses, so staging and tests exercise the whole flow. It is refused in production configuration by a startup check. Packs and plans are configuration. **Depends on.** 351, 355. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
+**Note 2026-12-12: planned.** Decided in [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed), decision 6, and planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md): the mock in W1 (domain), the production refusal in W3a. Owner: M22.
+
+## 382. Premium cabinet types and the entitlement check — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L4)
+
+**What.** The owner, 2026-12-11 (relayed): basic cabinet types stay free; additional cabinet types are shown to everyone but usable only with credits or a subscription. One entitlement check ("may this account do X?") serves every gated action: premium cabinet types, generations beyond the daily free limit (356), renders (P6). The catalogue marks a cabinet type's tier; the domain package stays I/O-free, so the check's answer is passed in, never fetched by the domain. Which types are premium, and what unlocks them, is the owner's call after feedback. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
+## 381. Organization admin: the staff dashboard per organization, with a seeded price-book template — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L3)
+
+**What.** The owner, 2026-12-11 (relayed): an organization's administrators get the same admin dashboard Lemnaria has, showing the sent kitchens they own, their prices and their settings. Translations are not per organization (they are the platform's; see 380). M18 scopes every query; this item makes the dashboard usable by a new, empty organization: a price book seeded from a platform template, an empty-state for each screen, and no platform-only screen (translations) shown to an organization's staff. **Depends on.** M18, 343. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
+## 380. An organization chooses its supported languages at sign-up — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L2)
+
+**What.** The owner, 2026-12-11 (relayed): translations are platform-wide; at registration an organization checks which of the platform's languages its subdomain supports. Adding a language to the platform stays a platform-admin task (the translations screen, ADR 0188). The organization's set drives its locale routing and its language switcher; at least one language is required, and a design or account keeps working if its organization later drops a language. Today's locales are `ro` and `ru` (OD-12). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
+
+## 379. Reloading the seeded L leaves float noise below 1e-12 in re-derived coordinates — RECORDED 2026-12-09 (M17 W1b QA); PRE-EXISTING; NO OWNER, NO PHASE
 
 **What.** On reloading the seeded L, the coordinates the loader re-derives carry float noise below 1e-12. It predates
 M17 and was observed during W1b QA; M17 neither introduced nor changed it. **Not investigated:** the source and whether
 any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
-## 333. On a phone a refused *Poziție* button clamps its reason to one line, so the new width sentence shows no reason — RECORDED 2026-12-09 (M17 W2 visual pass); NEEDS AN OWNER DESIGN DECISION; NO OWNER, NO PHASE
+**Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 334; renumbered to 379 because the platform branch had already used 333 to 377.
+
+## 378. On a phone a refused *Poziție* button clamps its reason to one line, so the new width sentence shows no reason — RECORDED 2026-12-09 (M17 W2 visual pass); NEEDS AN OWNER DESIGN DECISION; NO OWNER, NO PHASE
 
 **What.** `apps/web/src/panel/editor-panel.module.css`, `.positionButton .chipReason`, clamps a refused button's reason to
 one line on a phone. That is a deliberate M15 rule. M17's `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` sentence begins with the
@@ -40,6 +94,200 @@ cabinet's name, so the visible text reads „Dulap pentru chiuvetă" poat… and
 only the accessible name. **Wanted:** an owner decision on how a long refusal shows on a phone (a wider clamp, a
 sentence that leads with the reason, or an expandable line). Changing the clamp reopens an M15 rule. **Owner:**
 unassigned.
+
+**Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 333; renumbered to 378 because the platform branch had already used 333 to 377.
+
+## 377. Per-organization limit overrides and custom-limit packages — RECORDED 2026-12-11 (owner ruling on M18 Q1; platform roadmap, P2 and P3)
+
+**What.** The owner, 2026-12-11 (relayed): *"why not in future provide packages with custom limits"*, and *"we need to add an override table that will take priority over default limits and on this table to have only organization id. So by default each organization gets the default, but if there is an override it uses the override."* Limit figures stay global defaults with no organization (`limit-policy.ts` today); an `organization_limit_overrides` table (`organization_id`, the policy, the figure) takes priority where a row exists. **A figure only:** a policy's name carries its window (`limit-policy.ts:25-49` [src]), so a different window is a different policy. The table is tenant data under [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md) d2 (scoped, policed). **What M18 already gives it:** the one seam every judge reads a figure through, `effectiveFigureOf(policy, organization)`, answering the default (M18 plan §5.2, W1b T-3); this item replaces the seam's inside with a read of the table, cached per organization (an M-6 cache). **P2:** the table, its reader, and an editing screen for the platform administrator (it needs backlog 342; nothing else can write it). **P3:** packages with custom limits sold as entitlements (backlog 351). Open for the owner: whether an override may only raise a figure, or also lower it. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4; ADR 0197 d13. **Owner:** unassigned.
+
+## 376. Foreign keys on the six tables that refer to designs or accounts by id without one — RECORDED 2026-12-11 (platform roadmap, P1 follow-up)
+
+**What.** `design_notes`, `design_request_states`, `design_staff_seen`, `design_price_notices`, `preset_working_copies` and `staff_audit_events` refer to a design or account by a shape-checked id with no foreign key [src: migrations `0020`–`0033`]. Under RLS their rows are isolated, but nothing stops a row naming another organization's id. Adding composite foreign keys is a behaviour change (it blocks or cascades deletes), so [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md) d10 leaves it undecided. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4. **Owner:** the architect, after M18.
+
+## 375. Ads and sponsored manufacturer cards — RECORDED 2026-12-11 (platform roadmap, P9)
+
+**What.** Intent C considers ads, ideally for local manufacturers. Report 02 §5.5 recommends no programmatic ads in the editor or on any white-label organization, and directly sold, labelled sponsored-manufacturer cards instead. Programmatic ads need gate G9 (a TCF CMP). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3, §6. **Blocked by.** OD-9. **Owner:** the owner.
+
+## 374. Affiliate links for appliances, sinks, taps and handles — RECORDED 2026-12-11 (platform roadmap, P9)
+
+**What.** Report 02 §6 idea 4: labelled affiliate links in organization 1, never shown as prices. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 373. 360° and 4K renders, and AR export — RECORDED 2026-12-11 (platform roadmap, P9)
+
+**What.** Report 02 §6 ideas 3 and 9; the same render pipeline as P6 with other cameras; a USDZ/GLB export. **Depends on.** P6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 372. Build-pack PDF (dimensioned plan, elevations, cut list) — RECORDED 2026-12-11 (platform roadmap, P9)
+
+**What.** Report 02 §6 idea 1, ranked first for fit; priced in credits. **Depends on.** P4 (credits). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 371. The platform launch gate — RECORDED 2026-12-11 (platform roadmap, P8)
+
+**What.** Pen test scoped to tenancy, auth, domains, payments and webhooks; Neon PITR raised to 7 days (a paid plan; ties to M18 Q5 and OD-6, since report 07 §6 puts the database provider itself in question); encrypted EU backups and a timed restore drill; secret scanning and dependency audit; error monitoring in the EU with PII scrubbing; edge limits and bot protection on forms; SEC-001; `pnpm gate:launch-placeholders` (report 03 §8). M9 already owns a single-shop launch gate; the architect recommends re-planning M9 as this gate (OD-13). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** the owner (OD-13).
+
+## 370. Gate G5, before the marketplace opens — RECORDED 2026-12-11 (platform roadmap, P8)
+
+**What.** Per-recipient consent receipts, controller-to-controller terms for manufacturers, a lightweight DPIA, a DSA platform-duty check (report 03 §2.3, §3.4, §4). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** unassigned.
+
+## 369. Gate G4, before organization 1 opens to the public — RECORDED 2026-12-11 (platform roadmap, P8)
+
+**What.** Consumer privacy policy and B2C terms, the 14-day withdrawal flow for credits, an age gate, cookie consent if any non-essential cookie, self-serve export and delete (backlog 335's GDPR waves), retention jobs, an Art. 27 representative if the entity stays Moldovan (report 03 §4, §8). **Blocked by.** OD-1. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** unassigned.
+
+## 368. Gate G2, before the first organization other than Lemnaria goes live — RECORDED 2026-12-11 (platform roadmap, P8)
+
+**What.** Art. 28 DPA, B2B terms and a sub-processor page; a mail provider with a DPA; the host's DPA plan and EU function region; MFA for staff and super-admins; the route-level IDOR suite; the audit log covering impersonation; hardened logo uploads; custom-domain verification and removal; records of processing; the breach runbook (report 03 §2, §6, §8). **Blocked by.** OD-1, OD-3, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3 *Gates*. **Owner:** unassigned.
+
+## 367. Platform domain: registrar price, trademark clearance, DNS — RECORDED 2026-12-11 (platform roadmap, P7)
+
+**What.** Report 05's top three (spaziro.com, korpika.com, dulapo.com) were registry-free on 2026-12-11; trademark registers could not be queried, so nothing is cleared; registrar premium status is unchecked. Then DNS for the apex, the tenant wildcard and the app host. **Blocked by.** OD-4, OD-5. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** the owner.
+
+## 366. Marketing site on the apex — RECORDED 2026-12-11 (platform roadmap, P7)
+
+**What.** Intent D: explain the tool with short videos and examples, link to the configurator on a subdomain, legal pages. Can run beside P1/P2 once the domain is chosen. **Blocked by.** OD-4. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 365. Render jobs, credit hold, capture and release, B2B quotas, camera and lighting presets — RECORDED 2026-12-11 (platform roadmap, P6)
+
+**What.** Report 04 §5–§7: jobs keyed by a full render hash, a hold in the same transaction as the job, capture on success, release on failure or a watchdog timeout; four automatic camera presets and day lighting for the MVP; B2B render quotas per tier. **Depends on.** P4 ledger (355), P3 tiers. **Blocked by.** OD-7. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 364. GPU render worker (Blender Cycles) and EU object storage — RECORDED 2026-12-11 (platform roadmap, P6)
+
+**What.** Report 04 §2.1, §7.1: headless Cycles on serverless GPU with a CUDA + OIDN fallback (OptiX in containers unverified), a material library keyed by stable material names, outputs in an EU bucket. **Blocked by.** OD-14. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 363. Server-side glTF export and the render manifest — RECORDED 2026-12-11 (platform roadmap, P6)
+
+**What.** Report 04 §2.1 step 1: run the deterministic builders in Node from the stored revision and export `.glb`; never accept a client-uploaded scene. Whether the builders and `GLTFExporter` run in Node without a canvas is unverified. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 362. Render benchmark spike — RECORDED 2026-12-11 (platform roadmap, P6)
+
+**What.** Report 04 §8: export three designs, time Cycles on two GPU classes cold and warm, and the in-browser tracer; no render time in report 04 was measured. Depends on nothing; settles OD-7's cost side. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 361. Featured placement and lead fees — RECORDED 2026-12-11 (platform roadmap, P5)
+
+**What.** Intent C: featured promotion as a subscription perk, labelled "Sponsored" (report 02 §5.2); lead fees or lead credits invoiced outside a merchant of record, which prohibits marketplaces (report 02 §0) — maib PayByLink or bank transfer (report 06 §7.1). **Blocked by.** OD-2, OD-11. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+
+## 360. Lead inbox in the manufacturer's organization; consumer withdrawal — RECORDED 2026-12-11 (platform roadmap, P5)
+
+**What.** A marketplace lead appears on the manufacturer's existing staff kitchen pages (ADR 0198 d3); the consumer can withdraw and the recipient is told (report 03 §2.3). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §5. **Owner:** unassigned.
+
+## 359. Cross-organization send with per-recipient consent and the estimate — RECORDED 2026-12-11 (platform roadmap, P5)
+
+**What.** [ADR 0198](../decisions/0198-a-marketplace-send-copies-the-design-into-the-manufacturers-organization-and-the-consumer-keeps-only-an-estimate-that-names-what-is-unpriced.md) (Proposed): the snapshot written into the manufacturer's organization, the narrow read-back in organization 1, an estimate that lists what is unpriced instead of refusing; its §*Open* lists the owner questions. Revised after the review: the writes alone may share a transaction and a send id makes a retry safe (d2); the recipient is minted only from an enrolment row and exactly one file may hold two contexts (d7); the before-send estimate is recommended as a second named read-only operation with the control on the send (Open 8, owner's call); erasing the consumer's data does not erase the manufacturer's copy. **Blocked by.** ADR 0198 acceptance, OD-11. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §5. **Owner:** the owner, then the P5 plan.
+
+## 358. Manufacturer directory, service areas, marketplace opt-in — RECORDED 2026-12-11 (platform roadmap, P5)
+
+**What.** A public listing per manufacturer that opts in: display name, service areas (country and region or postal prefixes to start; PostGIS availability on Neon unverified), featured flag; the consumer gives a city at send time (report 02 §5.4). A platform table, readable from organization 1. Its marketplace-enrolment row (manufacturer, active, opted in) is the **only** source from which the send port may mint a recipient's organization id (ADR 0198 d7). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 357. Credit packs, withdrawal flow, unused-pack refunds, regional tiers — RECORDED 2026-12-11 (platform roadmap, P4)
+
+**What.** Packs through a merchant of record; the CRD Art. 16(m) acknowledgement; a self-serve 14-day refund of an unused pack; three regional price tiers by billing country (report 02 §2.3, §2.7, §3.3). **Blocked by.** OD-1, OD-2, OD-7. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner (pricing).
+
+## 356. Free daily allowance and abuse controls — RECORDED 2026-12-11 (platform roadmap, P4)
+
+**What.** Intent B's free allowance (e.g. one new kitchen a day) as a quota table, not daily ledger grants; verified e-mail first, disposable-domain list, per-device and per-IP velocity (report 02 §2.4, §2.5). It sits beside ADR 0147's mint limit, which needs a dated amendment. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 355. Credit ledger — RECORDED 2026-12-11 (platform roadmap, P4)
+
+**What.** Append-only entries, credit lots, a cached balance and a debt state, idempotent webhook grants, nightly reconciliation (report 02 §2.1, §2.2). Spending needs `FOR UPDATE`, which the Neon HTTP driver cannot hold: depends on the executor's interactive form, which M18 W0 measures (a `pg`-shaped pool over Neon's WebSocket driver or any Postgres). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+**Note 2026-12-12: the `FOR UPDATE` premise above is overtaken.** M18 W0 kept the Neon HTTP `sql.transaction` (ADR 0197, note of 2026-12-11), so the interactive form this entry depends on was not built. [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) decision 4 makes each ledger write **one SQL statement** that locks the balance row inside the statement, inserts only when the balance covers the entry, and returns a row naming its outcome; `judgeCreditEntry` is the precheck and the statement re-asserts it. This is an inference, and M22 W2's live concurrency cases (W2-3, W2-4, W2-8) are its falsifiers. Credit lots stay deferred (backlog 357). Planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) W1 (domain rules) and W2 (tables). Owner: M22.
+
+## 354. Consumer editor without prices, consumer accounts, English — RECORDED 2026-12-11 (platform roadmap, P4)
+
+**What.** Organization 1's editor hides every price surface; consumers register in organization 1; a worldwide product needs at least English (locales are `ro` and `ru` [src]; ADR 0095 amendment). **Blocked by.** OD-12; gate G4 before launch. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 353. B2B billing through maib: v1 recurring, PayByLink and bank invoices — RECORDED 2026-12-11 (platform roadmap, P3)
+
+**What.** maib e-commerce v1 (report 06): saved-card recurring for B2B subscriptions in MDL, and in EUR once maib confirms EUR recurring and the settlement FX; PayByLink (1.3 / 1.8 / 2.5 %) and bank transfer for invoices, lead fees and featured placement, which a merchant of record prohibits. Fees 1.9 / 2.5 / 3.0 % by card origin, 200 MDL connection, 450 MDL per chargeback (tariff of 17.03.2026). **Corrected 2026-12-11:** report 02's "no monthly fee", "10 MDL minimum" and "1 MDL per authorization" are not confirmed by report 06 (row labels lost; the 06.04.2026 annex unread). Onboarding needs a Moldovan maib-client entity and **registered server IPs**, so it depends on OD-6. Questions for maib: report 06 §8. **Blocked by.** OD-1, OD-2, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+
+## 352. Merchant-of-record rail for worldwide B2C packs, with verified, idempotent webhooks — RECORDED 2026-12-11 (platform roadmap, P3)
+
+**What.** A merchant of record for worldwide B2C credit packs and for B2B abroad — **Polar primary; Dodo Payments the (a) fallback, Paddle the (b) hedge** (report 08 §0, §4; owner ruling 2026-12-11: maib stays the default provider; roadmap OD-2) — subject to written approval under its acceptable-use policy; the three questions to put to Polar in writing are in OD-2 (item 19(a) credits, the lead side and physical goods, the payout currency). Lead fees and featured placement never go through a merchant of record (report 08 §3). Packs are never sold through maib or any processor to consumers outside Moldova: that would make the owner seller of record (non-Union OSS VAT, UK VAT, 450 MDL per chargeback; report 06 §5; report 08 §0); Moldovan consumers in MDL through maib stay an option for later (report 08 §4(a)). The rail needs a raw-body signature check, an event table with `on conflict do nothing`, outbox for side effects. **Blocked by.** OD-2. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** the owner.
+
+## 351. Billing port, subscription state and entitlements — RECORDED 2026-12-11 (platform roadmap, P3)
+
+**What.** A provider-neutral port so one revenue line can move between providers (report 02 §0); subscription state mapped into the organization lifecycle; entitlements (seats, custom domain, branding removal, render quota). The port's shape is the roadmap's §3 *P3's payment port* (report 06 §7.2–§7.5): a charge outcome of `Succeeded | Declined | Unknown`, no automatic retry of maib's `execute-recurring` (no idempotency key, no lookup by `orderId`), the intent row written before the call, a provider-event dedupe table, and a reconciliation job. **Blocked by.** OD-2, OD-8. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+**Note 2026-12-12: the port is decided.** [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed) decides the port, the three-way outcome, the intent row first, per-provider dedupe and the routing table. [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) builds it for consumer credits with a mock provider. Subscription state, B2B entitlements and the real providers stay here, for P3.
+
+## 350. One platform mail sender with per-organization identity — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** The shop's notice and account mail leave through a consumer Gmail account (ADR 0164) with no processor agreement; it cannot send for other organizations. One provider with a DPA, the organization's display name and reply-to, links built from the organization's canonical host (ADR 0165). Overlaps the planned `@lemnaria.md` sender (backlog 335). **Blocked by.** OD-3. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** the owner.
+
+## 349. Per-organization rate limits; whether an `[org]` route segment is needed — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** **Narrowed 2026-12-11 by the owner's ruling on M18 Q1:** counting per organization, and with it the login and registration buckets as `(organization, e-mail)` (review M4), moved into M18 (W1b; ADR 0197 d13); per-organization figures are backlog 377. What remains here: day windows per organization (Chisinau today; ADR 0147, 0155, 0156 amendments); **the platform-wide ceiling** — M18 Q7, owner-ruled 2026-12-11 ("Yes, add the ceiling"), required before a second organization is reachable (gate G2, backlog 368): a second, higher bucket with no organization, in a platform table of its own, for the mail-sending buckets, preset creation, the mint and the save, and P2's organization sign-up; and whether static caching per organization needs report 01's `/[org]/[locale]` rewrite (ADR 0197 d6 defers it). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4. **Owner:** unassigned.
+
+**Note 2026-12-12 (M18 W1b security review F2): gate with 388.** No second organization may be reachable (`TRUSTED_HOST_SOURCE=host`, two or more active mapped organizations) while accounts are global, i.e. before W4b and W8a (`0048`): the lockouts are per organization, so N hosts give N times the guesses against one global account. Full text at 388.
+
+## 348. Organization lifecycle: states, suspension, export, deletion — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** States from pending to purged; a suspended organization's public pages answer a neutral `503` with `noindex` and refuse leads, staff keep read-only and billing access; an export under the organization's own context; purge with a tombstone and backup-window disclosure (report 01 §6). **Jobs resumable per organization:** M18 makes one organization each job's unit of work; P2 adds resuming a partly done run (a per-job, per-organization, per-day mark) so a long run survives a host's time limit (review I7d). The organization is never taken from a request parameter (ADR 0197 d6). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+**Note 2026-12-12 (M18 W1b review; relevant from P2 sign-up) [doc-quoted: coordinator's brief; not re-read in code]:** (1) **The rate-limit prune at many organizations** runs about 27 serial transactions per organization, in id order, with no `maxDuration`, so high-id organizations can starve; the per-organization resumption above should cover it, and `maxDuration` is to be set with it. (2) **No foreign key on `organization_id` yet** for the rate-limit tables (migration `0042`), so rows of a deleted organization would never be pruned; the planned foreign keys land in `0051` ([M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.1 migration table, row `0051`) [doc-quoted]. Until then, [inference; falsified if the purge design deletes by organization id] the purge has to delete these rows itself. Related: 391 (one bad `kind` row fails the prune night).
+
+## 347. Staff invitations and seats per organization — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** An organization's administrator invites operators; seats limited by tier (P3). Roles stay ADR 0172's, per organization. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 346. Branding and organization settings — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** Logo (PNG/JPEG/WebP re-encoded, SVG refused), validated colours with a contrast check, allow-listed fonts, display name; per-organization currency and rounding (ADR 0175 is MDL and 10 lei), time zone, notice address (`LEAD_NOTIFICATION_ADDRESS` today), canonical origin for links (`LEMNARIA_PUBLIC_ORIGIN` today); the Turnstile check's expected hostname, pinned today to `LEMNARIA_PUBLIC_ORIGIN`'s host (`account/turnstile-verification.ts:203`, ADR 0172), which refuses every challenge on another organization's host. **Also, moved from M18 (was W10):** Lemnaria's shop number (`SHOP_PHONE_E164`, ADR 0163 d1) becomes organization data with byte-identical call and WhatsApp links and the launch gate still refusing the placeholder; owes ADR 0163's supersession of decision 1. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 345. Custom domains — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** The platform's own TXT challenge before attaching a host (squatting), the host provider's domain API, a CNAME subdomain preferred over an apex, queued additions, one canonical host per organization with a redirect, removal on churn (dangling CNAME takeover) (report 01 §1.4, §2 item 5). Built provider-neutral: a pending/verified domain table, DNS verification in the app, the certificate provider (Vercel Domains API, Caddy's `ask` list, or Cloudflare for SaaS) behind one port (report 07 §3, §7). **Blocked by.** OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
+
+## 344. Tenant subdomains — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** `*.<tenant-apex>` wildcard with its certificate, a Public Suffix List entry for the tenant apex, `*.localhost` for tests; M18's fallback organization turned off on production (ADR 0197 d6), which needs `TRUSTED_HOST_SOURCE` set on every deployment (absent resolves everything to the fallback). If an edge rewrites `Host` (report 07 §3.6), a forwarded-header source is added only with proof that the origin is reachable solely through that edge (shared secret, IP allowlist or private network). **Blocked by.** OD-4, OD-5, OD-6. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §6. **Owner:** unassigned.
+
+## 343. Organization sign-up and onboarding — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** Verified e-mail; organization and owner account created in one platform transaction; slug with reserved words and DNS-label rules; the per-organization singleton rows seeded (ADR 0178 amendment), the CSP report cursor among them (ADR 0197 d9, ADR 0162), every seed statement naming its organization (after M18 the column has no default, ADR 0197 d2); a default price book copied; catalogue availability; trial state; share link and QR code (report 01 §6). **Depends on.** 342. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+## 342. Platform super-admin, impersonation, the platform role — RECORDED 2026-12-11 (platform roadmap, P2)
+
+**What.** A separate principal and host with MFA; support work inside a named organization's context, time-boxed and visible to it; a `BYPASSRLS` role, owner-provisioned, only for creation, billing reconciliation and purge ([ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md) d5). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §2. **Owner:** unassigned.
+
+## 341. Three docs-only commits on `feat/login-register` are not on main (a Lot 3 staff test audit) — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** `git log` on `refs/remotes/origin/main` shows PR #14 (`feat/login-register`, M8B accounts) merged 2026-10-25, but the branch has 3 commits that are not on main, all docs-only: a Lot 3 staff test audit. **Source:** coordinator, `rtk proxy git log`, 2026-12-11 [relayed]; the commits were not read. **Wanted.** Cherry-pick or merge the audit into a docs PR, or decide it is dropped. **Owner:** coordinator.
+
+## 340. ADR number 0195 is used twice: main's open-fronts record and the unmerged M17 branch's record — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** Main holds [ADR 0195](../decisions/0195-the-open-fronts-view-opens-cabinets-by-their-own-mechanism-and-never-touches-the-design.md) (open-fronts view, PR #25). The branch `m17-move-over-the-corner` (12 commits ahead of main; "built, audited and gated on the branch; the close waits on push and merge", coordinator, relayed) carries its own ADR numbered 0195. **Wanted.** Whoever merges M17 renumbers its ADR (next free number is 0196 at this date), repoints every citation in that branch's code comments, tests and plan, and adds its row to `decisions/README.md`. Main's 0195 keeps its number: it is already merged. M17's plan is not on this branch and was not read. **Owner:** the person who merges M17.
+
+**Dated note, 2026-12-11 (platform planning): 0196 is reserved for M17.** The platform records written on branch `claude/white-label-multi-org-eab8d1` start at **0197** ([ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md), [ADR 0198](../decisions/0198-a-marketplace-send-copies-the-design-into-the-manufacturers-organization-and-the-consumer-keeps-only-an-estimate-that-names-what-is-unpriced.md)), so M17's renumbered record takes **0196** whichever branch merges first. Nothing else may take 0196.
+
+**Resolved 2026-12-11:** M17 merged as PR #26 with its record renumbered to 0196 (merge commit `17d0235d` on its branch); main's 0195 (open-fronts) is unchanged. Move to `resolved.md` at the next backlog sweep.
+
+## 339. M16 §12 item 8: stored preset rows get no rewrite by default — RECORDED 2026-12-11 (carried from the archived M16 plan)
+
+**What.** The M16 plan ([`done/M16-selection-restyle-and-tops-over-tall-columns.md`](../milestones/done/M16-selection-restyle-and-tops-over-tall-columns.md), §12 item 8, shipped as PR #24) leaves stored preset rows untouched: only presets applied after the change get the tops. Whether to rewrite the stored rows was an owner question with the default "no rewrite"; the old STATUS listed it as owner-owed and records no answer. **Owner:** the owner; default stands until answered.
+
+## 338. M15 §14 items 4 and 6 were still with the owner when M15 merged — RECORDED 2026-12-11 (carried from the archived M15 plan)
+
+**What.** [`done/M15-cabinet-move-and-extend.md`](../milestones/done/M15-cabinet-move-and-extend.md) §14 items 4 and 6 (owner sign-off on copy and rulings; shipped as PR #23) were listed as unanswered in the last STATUS that mentioned them (2026-12-07). No record read states an answer. The phone-sheet follow-ups are already entries 325 to 327. **Owner:** the owner.
+
+## 337. M14 (translations) owed items: restore drill, 1440x900 visual pass, F3, large components, e-mail preview — RECORDED 2026-12-11 (carried from the archived M14 plan)
+
+**What.** At the last STATUS record (2026-11-30, relayed) these were **not done**: the **A2-7 restore drill**; the **visual pass at 1440x900**; the e-mail preview as a sandboxed `iframe` (it is React text); splitting the large React components (no owner or wave). Residual F3 (the audit cross-check can be forged by a holder of the leaked application credential; remedy a `SECURITY DEFINER` publish path or a separate role), nit 4 and the `price-stores.ts` `globalThis` hazard are in ADR 0188, *Final state*. M14 merged as PR #19 (2026-12-01); no record read says any of these was done afterwards. Also: branch `claude/m14-translations` has 1 commit not on main (a dependency pin; source: coordinator, relayed, not read). Plan: [`done/M14-translations-management.md`](../milestones/done/M14-translations-management.md). **Owner:** the owner (drill, visual pass); unassigned (the rest).
+
+## 336. M13 (staff presets) residuals — RECORDED 2026-12-11 (carried from the archived M13 plan)
+
+**What.** The last STATUS record (M13 entry) says the `app_designs` privilege test was **not run** after migrations `0031`-`0033` and the `DELETE` grant were applied on preview and production on 2026-11-28 (grants verified by `has_*_privilege`). The consent residual (T-5) is an accepted risk by owner ruling; the unaudited M11/M12 range `d3cb086b..c48992e8` is an accepted gap. M13 merged as PR #18 (2026-11-29). Plan: [`done/M13-staff-presets-screen.md`](../milestones/done/M13-staff-presets-screen.md); audit: `test-audits/m13-close-audit.md`. **Wanted.** Run the privilege test as `app_designs` on each environment and quote it, or record that it ran. **Owner:** the owner (credentials).
+
+## 335. M8B accounts: unbuilt follow-ups and owner items carried from the archived plans — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** M8B shipped as PR #14 (2026-10-25). The plans in `milestones/done/` ([login-register](../milestones/done/M8B-login-register-plan.md), [lot1](../milestones/done/M8B-account-screens-lot1-review.md), [lot2](../milestones/done/M8B-account-screens-lot2-plan.md), [lot3](../milestones/done/M8B-account-screens-lot3-plan.md), [customer profiles](../milestones/done/M8B-customer-profiles.md)) still name items no record shows done: (1) **GDPR, retention and erasure waves** of the customer-profiles plan (erasure must also remove thumbnails, entry 311); (2) the **login back-off** (plan [`M8B-login-backoff-design.md`](../milestones/M8B-login-backoff-design.md), Planned, no code: source-verified by the coordinator) and the **`@lemnaria.md` mail sender** ([`M8B-mail-sender-lemnaria-md.md`](../milestones/M8B-mail-sender-lemnaria-md.md), Planned; the only SMTP sender is Gmail), both still in `milestones/`; (3) the e-mail change is gated by `EMAIL_CHANGE_ENABLED = false` (Lot 2 S13e, enablement, was blocked on grant 4b, a preview SQL check and a visual pass; whether it was enabled is not recorded); (4) owner questions O19 to O27 of Lot 2 and the Lot 3 retention and erasure question for notes, audit rows and invitations. **Wanted.** Confirm each against code and the runbook before treating it as open or closed. **Owner:** the owner and the architect.
+
+## 334. M8C and M8D owner obligations carried from the archived plans — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** [`done/M8C-generation-fill-and-preset-authoring.md`](../milestones/done/M8C-generation-fill-and-preset-authoring.md) listed 12 owner obligations at its 2026-10-18 banner (none recorded as done since): migrations `0009`/`0010`/`0011` and grants on preview and production (later records say production grants for `0023`-`0029` were run; none says `0009`-`0011` were confirmed); the Vercel cron plan limit (approved by the owner 2026-11-11 for the 5 crons); copy approval (ro approved 2026-10-18; Russian leaves an agent draft, ADR 0095 d2); provisional figures (1,200 preset reads an hour, 50 a day); the Back-history question (entry 262); the image CSP and deployment-protection check on the first deploy; hand-check that a preset row stays byte-identical after its copy is edited; the real-phone 1D and evaluation cost; real thumbnails in a browser; before public launch replace the launch gate and the ungated save button with `preset.create`. [`done/M8D-preset-screens-to-mockup.md`](../milestones/done/M8D-preset-screens-to-mockup.md): Russian preset copy unapproved; whether `presetChooser.selectFailed` is in the copy lock was not checked. **Wanted.** Verify each against the environments and the records before the launch review. **Owner:** the owner.
+
+## 333. M8 owner-side items and wave 8T carried from the archived M8 plan — RECORDED 2026-12-11 (documentation cleanup)
+
+**What.** [`done/M8-review-contact-success.md`](../milestones/done/M8-review-contact-success.md) shipped (PRs #11 to #13, 2026-10-15 to 2026-10-19) but its header and the last STATUS section 3 name open items with no later closing record: (1) **wave 8T**, which needs the owner and a real phone on a TLS host; (2) the owed live persistence run of `findSentReference`, alone (ADR 0155); (3) `pnpm gate:launch-placeholders` red by design until the shop's real number (Q3); (4) dated notes owed from 8M2's close on ADRs 0159, 0114 G, 0148, 0156, 0095; (5) owner-side steps: `LEMNARIA_PUBLIC_ORIGIN` and the three mail variables on Vercel Preview and Production, one real send from Preview opened in Gmail web, Gmail Android and iOS Mail, copy approvals, Q61 to Q63; (6) the M8 test audit (`test-audits/2026-10-13-m8-review-contact-success.md` exists; whether backlog 249 was retitled is not recorded here); (7) 8U S5 is entry 255. **Wanted.** Re-check each against code and the environments; do not trust this list as current. **Owner:** the owner (1, 5); the coordinator (2, 4, 6).
 
 ## 332. `room-card.desktop` "the room card stands bottom-left over the scene" measures the canvas before it is laid out — RECORDED 2026-12-07 (M16 full e2e)
 
@@ -1308,9 +1556,9 @@ p13/hood      band=wall  w=600  h=700  seat=900        frame.d=900  fixedWidth=f
 ```
 
 **Half of that is correct and must not be "fixed".** The seat moving 700 → 900 is right: a front-hung
-500 mm hood at a 700 mm kitchen centres 450 mm from the wall ([ADR 0039](../decisions/0039-the-hood-is-front-hung-and-standard-depth.md)
+500 mm hood at a 700 mm kitchen centres 450 mm from the wall ([ADR 0039](../decisions/0039-the-hood-is-a-standard-depth-hung-at-the-front.md)
 decision 2), and `2 × 450 = 900`. The height is unchanged at 700, which is
-[ADR 0039](../decisions/0039-the-hood-is-front-hung-and-standard-depth.md) decision 5 holding since
+[ADR 0039](../decisions/0039-the-hood-is-a-standard-depth-hung-at-the-front.md) decision 5 holding since
 wave 5F. **The `fixedWidth` flip is the defect**, and it is the one half nothing checks.
 
 **What is actually true in the code.** `rebuildEveryBodyAt`
@@ -2062,7 +2310,7 @@ covered only by the component-level DOM test that asserts the gate directly. No 
 ## 88. SEC-7E3b.1 — an attacker's rows planted under a fixated value move into the victim's identity on rotation, and can surface as the victim's newest design — FOUND 2026-09-23, OWNER TO DECIDE
 
 **Found by M7 wave 7E3b's security review** (R4 in the plan; SEC-7E3b.1 at the
-[7E3b close-out](../milestones/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Rotation (ADR 0114
+[7E3b close-out](../milestones/done/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Rotation (ADR 0114
 H1/H6) moves **every** row under a carried value `P` into the mint's new identity, including rows an
 attacker created while `P` was planted in the victim's browser. Resume lands on the most recently
 updated design, so the attacker's planted design can surface ahead of the victim's own on the next
@@ -2109,7 +2357,7 @@ cannot be ticked unless the owner accepts the residual. [ADR 0155](../decisions/
 ## 90. SEC-7E3b.3 — the rotation `UPDATE` has no rate limit — FOUND 2026-09-23, DEFERRED TO M8
 
 **Found by M7 wave 7E3b's security review** (SEC-7E3b.3 at the
-[7E3b close-out](../milestones/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Every mint issues
+[7E3b close-out](../milestones/done/M7-room-and-presets.md#7e3b-close-out--2026-09-23)). Every mint issues
 one `UPDATE designs SET visitor_hash = …` unconditionally; nothing bounds how often one caller can
 trigger it. ADR 0114 decision 7 already names M8's limiter and WAF scope as the control for mint
 abuse generally; this is that same gap, named for the rotation write specifically rather than built

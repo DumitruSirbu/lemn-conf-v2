@@ -3,6 +3,7 @@ import "server-only";
 import type { NextResponse } from "next/server";
 
 import { isDesignId, judgeKitchenName } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import { getAccountKitchenStore } from "@/lib/server/account/account-kitchen-store-instance";
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -35,6 +36,7 @@ type MarkEvent = "kitchen-hide" | "kitchen-delete";
 type ChangeEvent = MarkEvent | "kitchen-rename" | "kitchen-duplicate";
 
 export interface KitchenChange {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   /** The URL segment as it arrived: its shape is judged here. */
   readonly designId: string;
@@ -154,10 +156,11 @@ function refusalOfIdShape(
 /** Rename, hide and delete are counted in the account's saves bucket, once, before the store is asked. */
 async function refusalOfChangeLimit(
   purpose: MarkEvent | "kitchen-rename",
-  { session, headers }: KitchenChange,
+  { organization, session, headers }: KitchenChange,
 ): Promise<NextResponse | undefined> {
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose,
       headers,
       accountId: session.accountId,
@@ -168,15 +171,21 @@ async function refusalOfChangeLimit(
 /** A copy is a mint (ADR 0147's intent): the network's mint bucket first, and only a request it passed is counted for
  *  the account, as the save judge orders its two. */
 async function refusalOfCopyLimit({
+  organization,
   session,
   headers,
 }: KitchenChange): Promise<NextResponse | undefined> {
   const blocked = answerOfJudgement(
-    await judgeAccountBlock({ purpose: "kitchen-duplicate", headers }),
+    await judgeAccountBlock({
+      organization,
+      purpose: "kitchen-duplicate",
+      headers,
+    }),
   );
   if (blocked !== undefined) return blocked;
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "kitchen-duplicate",
       headers,
       accountId: session.accountId,

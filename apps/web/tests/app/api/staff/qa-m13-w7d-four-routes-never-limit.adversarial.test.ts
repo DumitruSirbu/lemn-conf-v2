@@ -26,6 +26,7 @@ import {
   type WriteRoute,
 } from "../../../support/staff-write-routes";
 import { freshStaffWorld, type StaffWorld } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -124,7 +125,7 @@ const STORE_BEHAVIOURS: readonly (readonly [
 ];
 
 function spiesOnTheLimiterStore(): StoreSpies {
-  const store = getRateLimitStore();
+  const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
   return {
     recordHits: vi.spyOn(store, "recordHits") as never,
     totalsOfWindow: vi.spyOn(store, "totalsOfWindow") as never,

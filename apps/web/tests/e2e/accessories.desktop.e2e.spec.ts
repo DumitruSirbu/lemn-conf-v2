@@ -76,6 +76,7 @@ import {
   type SignedInAdministrator,
 } from "./support/staff-world";
 import { formatLei } from "../../src/price-dashboard/format-lei";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const DESKTOP = { width: 1440, height: 900 } as const;
 const LOCALES = ["ro", "ru"] as const;
@@ -103,7 +104,10 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   releasePriceDraft();
-  const scope = { rateLimitKeys };
+  const scope = {
+    rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   const removed = await removeStaffFixturesForTests(signedIn.marker, scope);
   const left = await countStaffFixturesForTests(signedIn.marker, scope);
   expect(

@@ -1,0 +1,443 @@
+import { fc, test as propertyTest } from "@fast-check/vitest";
+import { describe, expect, it } from "vitest";
+
+import { FakeOrganizationDirectory } from "../src/fake-organization-directory.js";
+import type { FakeOrganization } from "../src/fake-organization-directory.js";
+import {
+  EVERY,
+  InvalidOrganizationIdError,
+  UNMAPPED_HOST,
+  isStoredHostShape,
+  isUnmappedHost,
+  parseOrganizationId,
+} from "../src/organization-directory.js";
+import type { HostResolution } from "../src/organization-directory.js";
+
+/** Test organizations carry ids of 3 and above, never 2 (ADR 0151): a statement that forgets its organization lands in 2. */
+const CONSUMER = anOrganization({ id: 1, slug: "platform", kind: "consumer" });
+const FALLBACK = anOrganization({
+  id: 2,
+  slug: "lemnaria",
+  kind: "manufacturer",
+  isFallback: true,
+});
+const NORTH = anOrganization({ id: 3, slug: "north", kind: "manufacturer" });
+const SOUTH = anOrganization({ id: 4, slug: "south", kind: "manufacturer" });
+
+function anOrganization(fields: {
+  readonly id: number;
+  readonly slug: string;
+  readonly kind: FakeOrganization["kind"];
+  readonly isFallback?: boolean;
+}): FakeOrganization {
+  return {
+    id: parseOrganizationId(fields.id),
+    slug: fields.slug,
+    kind: fields.kind,
+    displayName: fields.slug,
+    status: "active",
+    isFallbackForUnmappedHosts: fields.isFallback ?? false,
+  };
+}
+
+function publicFields(organization: FakeOrganization) {
+  const { id, slug, kind, displayName, status } = organization;
+  return { id, slug, kind, displayName, status };
+}
+
+function directoryOf(
+  organizations: readonly FakeOrganization[],
+  domains: readonly (readonly [string, FakeOrganization])[] = [],
+): FakeOrganizationDirectory {
+  return new FakeOrganizationDirectory({
+    organizations,
+    domains: domains.map(([host, organization]) => ({
+      host,
+      organizationId: organization.id,
+    })),
+  });
+}
+
+describe("parseOrganizationId", () => {
+  it.each([
+    ["the consumer platform's id", 1, 1],
+    ["a whole number", 42, 42],
+    [
+      "the largest safe integer",
+      Number.MAX_SAFE_INTEGER,
+      Number.MAX_SAFE_INTEGER,
+    ],
+    ["the decimal text a bigint column comes back as", "3", 3],
+    ["a long decimal text", "9007199254740991", Number.MAX_SAFE_INTEGER],
+  ])("accepts %s", (_name, value, expected) => {
+    expect(parseOrganizationId(value)).toBe(expected);
+  });
+
+  it.each([
+    ["zero", 0],
+    ["a negative number", -1],
+    ["a fraction", 1.5],
+    ["NaN", Number.NaN],
+    ["infinity", Number.POSITIVE_INFINITY],
+    ["an integer beyond the safe range", Number.MAX_SAFE_INTEGER + 1],
+    ["the text zero", "0"],
+    ["text with a leading zero", "01"],
+    ["the empty text", ""],
+    ["text with a leading space", " 1"],
+    ["text with a trailing line feed", "1\n"],
+    ["exponent text", "1e3"],
+    ["signed text", "-1"],
+    ["decimal text beyond the safe range", "9007199254740993"],
+    ["negative zero", -0],
+    ["a plus sign", "+1"],
+    ["a full-width digit", "１"],
+    ["an Arabic-Indic digit", "٣"],
+    ["a Number object", new Number(3)],
+    ["a String object", new String("3")],
+    ["a symbol", Symbol("3")],
+    ["a function", () => 3],
+    ["digit separators", "1_000"],
+    ["hexadecimal text", "0x10"],
+    ["a decimal point", "1.0"],
+    ["text with a trailing space", "1 "],
+    ["text with a trailing NUL", "1\0"],
+    ["the smallest positive double", Number.MIN_VALUE],
+    ["just under one", 0.9999999999999999],
+    ["four hundred digits", "9".repeat(400)],
+    ["a one followed by four hundred zeros", `1${"0".repeat(400)}`],
+    ["a Date", new Date(3)],
+    ["null", null],
+    ["undefined", undefined],
+    ["an object", {}],
+    ["an array", [1]],
+    ["a boolean", true],
+    ["a bigint", BigInt(1)],
+  ])("throws a domain error for %s, never answering null", (_name, value) => {
+    expect(() => parseOrganizationId(value)).toThrow(
+      InvalidOrganizationIdError,
+    );
+  });
+
+  propertyTest.prop([fc.anything()])(
+    "answers a safe integer of at least 1 or throws the domain error, for any value",
+    (value) => {
+      const outcome = (() => {
+        try {
+          return parseOrganizationId(value);
+        } catch (error) {
+          return error;
+        }
+      })();
+
+      if (outcome instanceof InvalidOrganizationIdError) return;
+      expect(Number.isSafeInteger(outcome)).toBe(true);
+      expect(outcome as number).toBeGreaterThanOrEqual(1);
+    },
+  );
+
+  propertyTest.prop([fc.string()])(
+    "accepts a string only as its own decimal text",
+    (text) => {
+      try {
+        expect(String(parseOrganizationId(text))).toBe(text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(InvalidOrganizationIdError);
+      }
+    },
+  );
+});
+
+describe("isStoredHostShape", () => {
+  it.each([
+    "localhost",
+    "lemnaria.example",
+    "shop.north.example.com",
+    "xn--caf-dma.example",
+    "a",
+    "a".repeat(253),
+    "under_score.example",
+    "-",
+    ".example",
+    "a..b",
+    "127.0.0.1",
+  ])("admits %s", (host) => {
+    expect(isStoredHostShape(host)).toBe(true);
+  });
+
+  it.each([
+    ["the empty host", ""],
+    ["upper case", "Lemnaria.example"],
+    ["a port", "localhost:4320"],
+    ["a trailing dot", "lemnaria.example."],
+    ["254 characters", "a".repeat(254)],
+    ["a NUL", "lemnaria\0.example"],
+    ["a lone surrogate", "lemnaria\ud800.example"],
+    ["a space", "lemnaria .example"],
+    ["a path", "lemnaria.example/x"],
+    ["user-info", "user@lemnaria.example"],
+    ["an IPv6 literal", "[::1]"],
+    ["a lone dot", "."],
+    ["253 characters ending in a dot", `${"a".repeat(252)}.`],
+    ["253 two-byte characters", "é".repeat(253)],
+    ["a trailing line feed", "lemnaria.example\n"],
+  ])("refuses %s", (_name, host) => {
+    expect(isStoredHostShape(host)).toBe(false);
+  });
+
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["a number", 1],
+    ["an array of one host", ["localhost"]],
+    ["a String object", new String("localhost")],
+  ])("refuses %s without throwing", (_name, value) => {
+    expect(isStoredHostShape(value)).toBe(false);
+  });
+
+  propertyTest.prop([fc.string({ unit: "binary" })])(
+    "admits nothing that the table's checks (lower case, no port, no trailing dot, 1 to 253 characters) would refuse",
+    (host) => {
+      if (!isStoredHostShape(host)) return;
+      expect(host).toBe(host.toLowerCase());
+      expect(host).not.toContain(":");
+      expect(host.endsWith(".")).toBe(false);
+      expect(Array.from(host).length).toBeGreaterThanOrEqual(1);
+      expect(Array.from(host).length).toBeLessThanOrEqual(253);
+    },
+  );
+});
+
+describe("UNMAPPED_HOST", () => {
+  it("is a frozen value that says so, and is told apart from an organization", () => {
+    expect(Object.isFrozen(UNMAPPED_HOST)).toBe(true);
+    expect(isUnmappedHost(UNMAPPED_HOST)).toBe(true);
+    expect(isUnmappedHost(publicFields(NORTH))).toBe(false);
+  });
+});
+
+describe("FakeOrganizationDirectory.resolveHost", () => {
+  it("answers the organization a mapped host belongs to", async () => {
+    const directory = directoryOf(
+      [CONSUMER, FALLBACK, NORTH, SOUTH],
+      [
+        ["north.example", NORTH],
+        ["south.example", SOUTH],
+      ],
+    );
+
+    expect(await directory.resolveHost("north.example")).toEqual(
+      publicFields(NORTH),
+    );
+    expect(await directory.resolveHost("south.example")).toEqual(
+      publicFields(SOUTH),
+    );
+  });
+
+  it("answers the fallback organization for a host that is not mapped", async () => {
+    const directory = directoryOf(
+      [CONSUMER, FALLBACK, NORTH],
+      [["north.example", NORTH]],
+    );
+
+    expect(await directory.resolveHost("localhost")).toEqual(
+      publicFields(FALLBACK),
+    );
+  });
+
+  it("answers UNMAPPED_HOST, never null, when the host is not mapped and no organization is the fallback", async () => {
+    const directory = directoryOf(
+      [CONSUMER, NORTH],
+      [["north.example", NORTH]],
+    );
+
+    expect(await directory.resolveHost("localhost")).toBe(UNMAPPED_HOST);
+    expect(await directory.resolveHost("north.example")).toEqual(
+      publicFields(NORTH),
+    );
+  });
+
+  it("answers the mapped organization before the fallback when a host is both", async () => {
+    const directory = directoryOf(
+      [FALLBACK, NORTH],
+      [["lemnaria.example", NORTH]],
+    );
+
+    expect(await directory.resolveHost("lemnaria.example")).toEqual(
+      publicFields(NORTH),
+    );
+  });
+
+  it("does not map a host that is not of the stored shape, even when its lower case is mapped", async () => {
+    const directory = directoryOf(
+      [FALLBACK, NORTH],
+      [["north.example", NORTH]],
+    );
+
+    for (const host of [
+      "North.Example",
+      "north.example:443",
+      "north.example.",
+    ]) {
+      expect(await directory.resolveHost(host), host).toEqual(
+        publicFields(FALLBACK),
+      );
+    }
+  });
+
+  it.each([
+    [
+      "two fallback organizations",
+      [
+        FALLBACK,
+        anOrganization({
+          id: 5,
+          slug: "other",
+          kind: "manufacturer",
+          isFallback: true,
+        }),
+      ],
+      [],
+      /at most one fallback for unmapped hosts is allowed/,
+    ],
+    [
+      "two consumer organizations",
+      [CONSUMER, anOrganization({ id: 5, slug: "other", kind: "consumer" })],
+      [],
+      /at most one consumer organization is allowed/,
+    ],
+    [
+      "two organizations with one id",
+      [NORTH, anOrganization({ id: 3, slug: "other", kind: "manufacturer" })],
+      [],
+      /organization id may appear only once/,
+    ],
+    [
+      "two organizations with one slug",
+      [NORTH, anOrganization({ id: 5, slug: "north", kind: "manufacturer" })],
+      [],
+      /organization slug may appear only once/,
+    ],
+    [
+      "a host mapped twice",
+      [NORTH, SOUTH],
+      [
+        ["north.example", NORTH],
+        ["north.example", SOUTH],
+      ],
+      /host may appear only once/,
+    ],
+    [
+      "a host mapped to an organization that does not exist",
+      [NORTH],
+      [["south.example", SOUTH]],
+      /only be mapped to an organization that exists/,
+    ],
+  ] as const)(
+    "refuses to be made with %s, as the tables would",
+    (_name, organizations, domains, reason) => {
+      expect(() => directoryOf(organizations, domains)).toThrow(reason);
+    },
+  );
+
+  describe.each([
+    ["with a fallback", [CONSUMER, FALLBACK, NORTH]],
+    ["without a fallback", [CONSUMER, NORTH]],
+  ] as const)("for any string, %s", (_name, organizations) => {
+    const directory = directoryOf(organizations, [["north.example", NORTH]]);
+    const answerable: readonly HostResolution[] = [
+      ...organizations.map(publicFields),
+      UNMAPPED_HOST,
+    ];
+
+    propertyTest.prop([fc.string({ unit: "binary", maxLength: 300 })])(
+      "answers an organization or UNMAPPED_HOST, never null, and never throws",
+      async (host) => {
+        const answer = await directory.resolveHost(host);
+
+        expect(answer).not.toBeNull();
+        expect(answerable).toContainEqual(answer);
+      },
+    );
+
+    propertyTest.prop([fc.string({ unit: "binary", maxLength: 300 })])(
+      "answers a host that is not of the stored shape as it answers an unmapped one",
+      async (host) => {
+        fc.pre(!isStoredHostShape(host));
+
+        expect(await directory.resolveHost(host)).toEqual(
+          await directory.resolveHost("unmapped.invalid"),
+        );
+      },
+    );
+  });
+
+  it("answers a malformed host rather than rejecting", async () => {
+    const directory = directoryOf([FALLBACK]);
+
+    await expect(directory.resolveHost("\0")).resolves.toEqual(
+      publicFields(FALLBACK),
+    );
+  });
+});
+
+describe("FakeOrganizationDirectory.listOrganizations", () => {
+  const SUSPENDED = { ...SOUTH, status: "suspended" };
+  const everything = [CONSUMER, FALLBACK, NORTH, SUSPENDED];
+
+  it("lists every organization, whatever its kind or status, in id order, when both dimensions are EVERY", async () => {
+    const directory = directoryOf([...everything].reverse());
+
+    const listed = await directory.listOrganizations({
+      kinds: EVERY,
+      statuses: EVERY,
+    });
+
+    expect(listed).toEqual(everything.map(publicFields));
+  });
+
+  it("names kinds: manufacturers exclude the consumer platform", async () => {
+    const listed = await directoryOf(everything).listOrganizations({
+      kinds: ["manufacturer"],
+      statuses: EVERY,
+    });
+
+    expect(listed.map(({ id }) => id)).toEqual([2, 3, 4]);
+  });
+
+  it("names statuses: a suspended organization is listed only when its status is named", async () => {
+    const directory = directoryOf(everything);
+
+    const active = await directory.listOrganizations({
+      kinds: EVERY,
+      statuses: ["active"],
+    });
+    const suspended = await directory.listOrganizations({
+      kinds: EVERY,
+      statuses: ["suspended"],
+    });
+
+    expect(active.map(({ id }) => id)).toEqual([1, 2, 3]);
+    expect(suspended.map(({ id }) => id)).toEqual([4]);
+  });
+
+  it("treats an empty list as admitting nothing, never everything", async () => {
+    const directory = directoryOf(everything);
+
+    expect(
+      await directory.listOrganizations({ kinds: [], statuses: EVERY }),
+    ).toEqual([]);
+    expect(
+      await directory.listOrganizations({ kinds: EVERY, statuses: [] }),
+    ).toEqual([]);
+  });
+
+  it("answers public fields only, never the fallback flag", async () => {
+    const [first] = await directoryOf([FALLBACK]).listOrganizations({
+      kinds: EVERY,
+      statuses: EVERY,
+    });
+
+    expect(first).toEqual(publicFields(FALLBACK));
+    expect(first).not.toHaveProperty("isFallbackForUnmappedHosts");
+  });
+});

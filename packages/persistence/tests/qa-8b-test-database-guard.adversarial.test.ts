@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { findDesignIdsForTests } from "../src/delete-designs-for-tests.js";
 import { InvalidConnectionUrlError } from "../src/open-database.js";
 import { markersFoundOn } from "./support/leaked-connection-markers.js";
+import { LISTED_TEST_DATABASE } from "./support/listed-test-database.js";
 import {
   assertSafeTestDatabaseUrl,
   resolveTestDatabaseUrl,
@@ -124,6 +125,12 @@ describe("the guard admits an allowlisted name exactly, and nothing near one", (
     "lemnaria_test%20",
     "%6Cemnaria_test",
     "lemn-conf-v2",
+    "lemnaria_test",
+    "lemn-conf-v2-staging",
+    "lemn_conf_m18_dev",
+    "LEMN_CONF_M18_TEST",
+    "lemn_conf_m18_test2",
+    "lemn_conf_m18_test/",
     "",
   ])("refuses the database name %j", (databaseName) => {
     stubTestVariable(urlNaming(databaseName));
@@ -136,7 +143,7 @@ describe("the guard admits an allowlisted name exactly, and nothing near one", (
     );
   });
 
-  it.each(["lemnaria_test", "lemn-conf-v2-staging"])(
+  it.each(["lemn_conf_m18_test"])(
     "accepts the allowlisted name %s",
     (databaseName) => {
       stubTestVariable(urlNaming(databaseName));
@@ -211,23 +218,23 @@ describe("the guard allows a test URL only if both entry points would open it", 
   it.each([
     [
       "a pooled endpoint with sslmode and channel binding",
-      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b-pooler.eu-central-1.aws.neon.invalid/lemn-conf-v2-staging?sslmode=require&channel_binding=require`,
+      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b-pooler.eu-central-1.aws.neon.invalid/${LISTED_TEST_DATABASE}?sslmode=require&channel_binding=require`,
     ],
     [
       "a direct endpoint",
-      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemnaria_test?sslmode=require`,
+      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid/${LISTED_TEST_DATABASE}?sslmode=require`,
     ],
     [
       "an endpoint option and a port",
-      `postgres://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid:5432/lemnaria_test?sslmode=require&options=endpoint%3Dep-fake-qa8b`,
+      `postgres://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid:5432/${LISTED_TEST_DATABASE}?sslmode=require&options=endpoint%3Dep-fake-qa8b`,
     ],
     [
       "a percent-encoded password",
-      `postgresql://neondb_owner:p%40ss%2Fw0rd%3A@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemnaria_test`,
+      `postgresql://neondb_owner:p%40ss%2Fw0rd%3A@ep-fake-qa8b.eu-central-1.aws.neon.invalid/${LISTED_TEST_DATABASE}`,
     ],
     [
       "a trailing newline",
-      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid/lemnaria_test\n`,
+      `postgresql://neondb_owner:npg_FAKEqa8b@ep-fake-qa8b.eu-central-1.aws.neon.invalid/${LISTED_TEST_DATABASE}\n`,
     ],
   ])("still allows a real-shaped test URL: %s", (_shape, testUrl) => {
     stubTestVariable(testUrl);
@@ -260,28 +267,37 @@ describe("the guard allows a test URL only if both entry points would open it", 
     }).toThrow(/it is the database name DATABASE_URL points at/);
   });
 
-  it("names DATABASE_URL when the URL it refuses was derived from it", () => {
+  it("fails closed on a DATABASE_URL the opener would refuse: the derived name is refused first", () => {
     vi.stubEnv("TEST_DATABASE_URL", "");
     vi.stubEnv(
       "DATABASE_URL",
       `postgres://${QA_CREDENTIALS}@${QA_HOST}/appdb?sslrootcert=/qa-8b-no-such-directory/root.pem`,
     );
 
-    const refusal = refusalOf(() => resolveTestDatabaseUrl());
-
-    expect(refusal.variableName).toBe("DATABASE_URL");
-    expect(refusal.message).toMatch(/^DATABASE_URL /);
+    expect(() => resolveTestDatabaseUrl()).toThrow(
+      /not one of the databases this repository allows/,
+    );
   });
 
-  it("derives, from a DATABASE_URL whose password was wrapped, a test URL without the line break, which both entry points open", () => {
+  it("refuses to derive a test URL from a DATABASE_URL, whose derived name is not on the allowlist, and shows nothing of it", () => {
     vi.stubEnv("TEST_DATABASE_URL", "");
     vi.stubEnv(
       "DATABASE_URL",
       `postgresql://${QA_USER}:${PASSWORD_HEAD}\n${PASSWORD_TAIL}@${QA_HOST}/appdb`,
     );
 
-    expect(resolveTestDatabaseUrl()).toBe(
-      `postgresql://${QA_USER}:${PASSWORD_HEAD}${PASSWORD_TAIL}@${QA_HOST}/lemnaria_test`,
+    const refusal = (() => {
+      try {
+        return resolveTestDatabaseUrl();
+      } catch (error) {
+        return error as Error;
+      }
+    })();
+
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toMatch(
+      /not one of the databases this repository allows/,
     );
+    expect(markersFoundOn((refusal as Error).message, MARKERS)).toEqual([]);
   });
 });

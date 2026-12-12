@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { NextRequest, NextResponse } from "next/server";
 
 import {
@@ -20,6 +21,7 @@ export const STAFF_CHANGED_COUNT_EVENT =
   "staff-changed-count" as const satisfies AccountEvent;
 
 export interface StaffChangedCountRequest {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
 }
 
@@ -28,9 +30,13 @@ export interface StaffChangedCountRequest {
  * `contact.read`. A poll is no person's action, so it does not keep the session alive.
  */
 export async function readChangedCountForStaff({
+  organization,
   request,
 }: StaffChangedCountRequest): Promise<NextResponse> {
-  const limited = await refusalOfChangedCountLimitUnlessExempt(request);
+  const limited = await refusalOfChangedCountLimitUnlessExempt(
+    organization,
+    request,
+  );
   if (limited !== undefined) return limited;
   const admission = await admitStaffWithoutKeepAlive({
     cookies: request.cookies,

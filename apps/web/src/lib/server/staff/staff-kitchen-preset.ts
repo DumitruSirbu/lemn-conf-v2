@@ -23,6 +23,7 @@ import {
 import {
   isWithinPresetDesignBound,
   PresetLibraryFullError,
+  type OrganizationId,
   type PresetToRecord,
   type RecordPresetFromKitchenRequest,
   type StaffKitchenDetail,
@@ -83,6 +84,7 @@ export const STAFF_PRESET_FROM_KITCHEN_EVENT =
   "staff-preset-from-kitchen" as const satisfies AccountEvent;
 
 export interface StaffPresetFromKitchenRequest {
+  readonly organization: OrganizationId;
   /** Read for its cookies, headers and body. The route has checked the origin. */
   readonly request: NextRequest;
   /** The URL segment as it arrived: its shape is judged here. */
@@ -106,10 +108,10 @@ const DEFAULT_VERSION: KitchenViewed3dVersion = "sent";
  * session that is no longer live at the batch included (it was live at admission, so that is the route's own race, not
  * a caller's refusal).
  */
-export async function makePresetFromKitchenAsStaff({
-  request,
-  designId,
-}: StaffPresetFromKitchenRequest): Promise<NextResponse> {
+export async function makePresetFromKitchenAsStaff(
+  fromKitchen: StaffPresetFromKitchenRequest,
+): Promise<NextResponse> {
+  const { organization, request, designId } = fromKitchen;
   const admission = await admitStaff({
     cookies: request.cookies,
     event: STAFF_PRESET_FROM_KITCHEN_EVENT,
@@ -121,6 +123,7 @@ export async function makePresetFromKitchenAsStaff({
   }
   if (!isDesignId(designId)) return refused(designNotFoundResponse(designId));
   const limited = await refusalOfBucket(
+    organization,
     "staff-preset-from-kitchen",
     admission.session,
     request.headers,
@@ -128,7 +131,7 @@ export async function makePresetFromKitchenAsStaff({
   if (limited !== undefined) return limited;
   const body = await readBody(request);
   if (body.kind === "refused") return refused(body.response);
-  return makeFromKitchen(request, designId, body.value);
+  return makeFromKitchen(fromKitchen, body.value);
 }
 
 type BodyReading =
@@ -166,10 +169,10 @@ function refusedBody(response: NextResponse): BodyReading {
 }
 
 async function makeFromKitchen(
-  request: NextRequest,
-  designId: string,
+  fromKitchen: StaffPresetFromKitchenRequest,
   body: KitchenPresetBody,
 ): Promise<NextResponse> {
+  const { designId } = fromKitchen;
   const reading = await getStaffKitchenReader().readOne(designId);
   if (reading.kind === "none") return refused(designNotFoundResponse(designId));
   const { kitchen } = reading;
@@ -177,7 +180,7 @@ async function makeFromKitchen(
   if (shown === undefined) return refused(staffKitchenUnreadableResponse());
   const projected = await projectedPresetDesign(shown.design);
   if (projected.kind === "refused") return refused(projected.response);
-  return recordWithAudit(request, kitchen, projected.design, body.image);
+  return recordWithAudit(fromKitchen, kitchen, projected.design, body.image);
 }
 
 type Projection =
@@ -281,12 +284,12 @@ function refusalOfUnkeepable(
 }
 
 async function recordWithAudit(
-  request: NextRequest,
+  { organization, request }: StaffPresetFromKitchenRequest,
   kitchen: StaffKitchenDetail,
   design: Design,
   { image, imageType }: CheckedPresetImage,
 ): Promise<NextResponse> {
-  const capped = await refusalOfPresetCreationCap();
+  const capped = await refusalOfPresetCreationCap(organization);
   if (capped !== undefined) return refused(capped);
   const recording = await recordPreset({
     session: actingSessionOf(request.cookies),

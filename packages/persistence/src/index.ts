@@ -127,7 +127,10 @@ export type {
   ThumbnailToStore,
 } from "./design-thumbnail-store.js";
 export { NeonDesignThumbnailStore } from "./neon-design-thumbnail-store.js";
-export { FakeDesignThumbnailStore } from "./fake-design-thumbnail-store.js";
+export {
+  FakeDesignThumbnailStore,
+  FakeDesignThumbnailTables,
+} from "./fake-design-thumbnail-store.js";
 export type {
   HeldThumbnail,
   SeededThumbnailDesign,
@@ -144,7 +147,10 @@ export type {
   RateLimitWindow,
   WindowTotals,
 } from "./rate-limit-store.js";
-export { FakeRateLimitStore } from "./fake-rate-limit-store.js";
+export {
+  FakeRateLimitStore,
+  FakeRateLimitTables,
+} from "./fake-rate-limit-store.js";
 export {
   CSP_REPORT_CAPACITY,
   CspReportStoreError,
@@ -157,8 +163,14 @@ export type {
   CspReportStore,
 } from "./csp-report-store.js";
 export { NeonCspReportStore } from "./neon-csp-report-store.js";
-export { FakeCspReportStore } from "./fake-csp-report-store.js";
-export type { HeldCspReport } from "./fake-csp-report-store.js";
+export {
+  FakeCspReportStore,
+  FakeCspReportTables,
+} from "./fake-csp-report-store.js";
+export type {
+  FakeCspReportTablesOptions,
+  HeldCspReport,
+} from "./fake-csp-report-store.js";
 export {
   ContactSubmissionStoreError,
   isSubmissionReference,
@@ -642,6 +654,43 @@ export type {
 export { NeonTranslationStore } from "./neon-translation-store.js";
 export { appendTranslationVersionForTests } from "./append-translation-version-for-tests.js";
 export type { AppendedTranslationVersion } from "./append-translation-version-for-tests.js";
+export {
+  EVERY,
+  InvalidOrganizationIdError,
+  ORGANIZATION_KINDS,
+  OrganizationDirectoryError,
+  UNMAPPED_HOST,
+  isOrganizationKind,
+  isStoredHostShape,
+  isUnmappedHost,
+} from "./organization-directory.js";
+export type {
+  HostResolution,
+  Organization,
+  OrganizationDirectory,
+  OrganizationDirectoryFailure,
+  OrganizationFilter,
+  OrganizationId,
+  OrganizationKind,
+  UnmappedHost,
+} from "./organization-directory.js";
+export { NeonOrganizationDirectory } from "./neon-organization-directory.js";
+export { FakeOrganizationDirectory } from "./fake-organization-directory.js";
+export type {
+  FakeDomain,
+  FakeOrganization,
+  FakeOrganizationDirectoryContents,
+} from "./fake-organization-directory.js";
+export { ScopedExecutorError, openScopedExecutor } from "./scoped-executor.js";
+export type {
+  ExecutionOptions,
+  NeonStatement,
+  ScopedExecutionFailure,
+  ScopedExecutor,
+  StatementScope,
+  TransactionIsolation,
+} from "./scoped-executor.js";
+export type { RepeatPolicy } from "./repeat-policy.js";
 export { loadEnvLocal } from "./load-env.js";
 export {
   assertSafeTestDatabaseUrl,

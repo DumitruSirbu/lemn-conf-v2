@@ -15,6 +15,7 @@
 // server's by reading the counter back at the end: it must hold the 99 seeded hits and every real one.
 import {
   NeonRateLimitStore,
+  openScopedExecutor,
   resolveTestDatabaseUrl,
   countStaffFixturesForTests,
   removeStaffFixturesForTests,
@@ -29,6 +30,7 @@ import {
   PRESET_CREATION_POLICY,
   PRESET_CREATIONS_PER_DAY_FIGURE,
 } from "../../../src/lib/server/rate-limit/limit-policy";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 import { ro } from "../../support/romanian-content.e2e";
 import {
   bucketKeyOfTheRun,
@@ -213,7 +215,9 @@ export async function mintOnTheSuitesOwnServer(
 async function seedTheDaysCountToOneBelowTheFigure(
   server: ProductionPolicyServer,
 ): Promise<void> {
-  const store = new NeonRateLimitStore(resolveTestDatabaseUrl());
+  const store = new NeonRateLimitStore(
+    openScopedExecutor(LEMNARIA_ORGANIZATION_ID, resolveTestDatabaseUrl()),
+  );
   const bucket = {
     key: bucketKeyOfTheRun(server.secret, PRESET_CREATION_POLICY.name),
     window: chisinauDayOf(new Date()),

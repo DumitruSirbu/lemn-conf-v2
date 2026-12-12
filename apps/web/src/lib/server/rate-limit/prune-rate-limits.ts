@@ -1,4 +1,8 @@
+import { EVERY } from "@lemnaria/persistence";
 import type {
+  OrganizationDirectory,
+  OrganizationFilter,
+  OrganizationId,
   RateLimitStore,
   RateLimitWindow,
   WindowTotals,
@@ -9,7 +13,10 @@ import {
   chisinauDayOf,
   LONGEST_DAY_SECONDS,
 } from "@/lib/server/rate-limit/chisinau-day";
-import { MINT_DAILY_FIGURE } from "@/lib/server/rate-limit/limit-policy";
+import {
+  effectiveFigureOf,
+  MINT_POLICY,
+} from "@/lib/server/rate-limit/limit-policy";
 
 const MS_PER_HOUR = 3_600_000;
 const SECONDS_PER_HOUR = 3600;
@@ -21,9 +28,10 @@ const OLDEST_CUTOFF_HOURS_BEFORE_NOW = LONGEST_DAY_SECONDS / SECONDS_PER_HOUR;
 /** The newest cutoff. A window that ended less than this long ago is never removed, whatever the clock says. */
 const NEWEST_CUTOFF_HOURS_BEFORE_NOW = 1;
 
-/** What the prune is handed: the store, the server's own clock as an instant, and where its lines go. It reads no
- *  clock and no environment, and no value a request carried can reach it. */
+/** What the prune is handed: whose buckets it prunes, their store, the server's own clock as an instant, and where its
+ *  lines go. It reads no clock and no environment, and no value a request carried can reach it. */
 export interface PruneRequest {
+  readonly organization: OrganizationId;
   readonly store: Pick<RateLimitStore, "pruneExpired" | "totalsOfWindow">;
   readonly instant: Date;
   readonly report: (line: PruneLine) => void;
@@ -59,6 +67,122 @@ interface PruneStep {
 }
 
 const NONE_REMOVED = 0;
+
+/** The prune's predicate, named: every organization, whatever its kind or status, since a suspended organization's
+ *  counters still expire (ADR 0197 decision 6). Not an omitted filter and not an empty list. */
+const EVERY_ORGANIZATION: OrganizationFilter = {
+  kinds: EVERY,
+  statuses: EVERY,
+};
+
+/** What a night is handed: who to prune, the store of each, the server's clock and where the lines go. The
+ *  organizations are listed here and never taken from a request: a cron's host is the deployment's. */
+export interface PruneEveryOrganizationRequest {
+  readonly directory: Pick<OrganizationDirectory, "listOrganizations">;
+  readonly storeOf: (organization: OrganizationId) => PruneRequest["store"];
+  readonly instant: Date;
+  readonly report: (line: OrganizationPruneLine) => void;
+}
+
+/** A line of one organization's prune carries its id, or says the night could not name its organizations. */
+export type OrganizationPruneLine =
+  | (PruneLine & { readonly organizationId: OrganizationId })
+  | {
+      readonly event: "rate-limit-prune-organizations-unavailable";
+      readonly cause: "none-listed" | "list-failed";
+    };
+
+export interface OrganizationPruneOutcome {
+  readonly organizationId: OrganizationId;
+  readonly status: PruneOutcome["status"];
+  readonly removedAtLeast: number;
+}
+
+/** The night's answer: `pruned` only when at least one organization was listed and every one was pruned. */
+export interface EveryOrganizationPruneOutcome {
+  readonly status: PruneOutcome["status"];
+  readonly removedAtLeast: number;
+  readonly organizations: readonly OrganizationPruneOutcome[];
+}
+
+/**
+ * Runs `pruneRateLimits` once for each organization, whatever its kind or status, each under its own store. One
+ * organization's failure, a store that cannot be made included, does not skip the rest; it makes the night `failed`. A
+ * night that lists no organization, or cannot list them, has pruned nothing and so answers `failed`, never `pruned`.
+ */
+export async function pruneEveryOrganization(
+  request: PruneEveryOrganizationRequest,
+): Promise<EveryOrganizationPruneOutcome> {
+  const listed = await listedOrganizations(request);
+  const organizations: OrganizationPruneOutcome[] = [];
+  for (const { id } of listed) {
+    organizations.push(await pruneOrganization(request, id));
+  }
+  const hasFailed =
+    organizations.length === 0 ||
+    organizations.some(({ status }) => status === "failed");
+  return {
+    status: hasFailed ? "failed" : "pruned",
+    removedAtLeast: organizations.reduce(
+      (total, { removedAtLeast }) => total + removedAtLeast,
+      NONE_REMOVED,
+    ),
+    organizations,
+  };
+}
+
+async function listedOrganizations({
+  directory,
+  report,
+}: PruneEveryOrganizationRequest): Promise<readonly { id: OrganizationId }[]> {
+  try {
+    const listed = await directory.listOrganizations(EVERY_ORGANIZATION);
+    if (listed.length === 0) {
+      report({
+        event: "rate-limit-prune-organizations-unavailable",
+        cause: "none-listed",
+      });
+    }
+    return listed;
+  } catch {
+    report({
+      event: "rate-limit-prune-organizations-unavailable",
+      cause: "list-failed",
+    });
+    return [];
+  }
+}
+
+async function pruneOrganization(
+  { storeOf, instant, report }: PruneEveryOrganizationRequest,
+  organizationId: OrganizationId,
+): Promise<OrganizationPruneOutcome> {
+  try {
+    const outcome = await pruneRateLimits({
+      organization: organizationId,
+      store: lazyStoreOf(storeOf, organizationId),
+      instant,
+      report: (line) => {
+        report({ ...line, organizationId });
+      },
+    });
+    return { organizationId, ...outcome };
+  } catch {
+    return { organizationId, status: "failed", removedAtLeast: NONE_REMOVED };
+  }
+}
+
+/** The store is asked for inside each step, so a store that cannot be made fails that step and nothing else. */
+function lazyStoreOf(
+  storeOf: PruneEveryOrganizationRequest["storeOf"],
+  organizationId: OrganizationId,
+): PruneRequest["store"] {
+  return {
+    pruneExpired: (cutoff) => storeOf(organizationId).pruneExpired(cutoff),
+    totalsOfWindow: (window, figure) =>
+      storeOf(organizationId).totalsOfWindow(window, figure),
+  };
+}
 
 /**
  * Reads the totals of the two Chișinău days that ended last, oldest first, and removes expired windows with the
@@ -147,12 +271,12 @@ function cutoffsOf(instant: Date): Date[] {
 
 async function readTotalsOf(
   daysAgo: number,
-  { store, instant, report }: PruneRequest,
+  { organization, store, instant, report }: PruneRequest,
 ): Promise<number> {
   const day = endedDayOf(instant, daysAgo);
   const totals: WindowTotals = await store.totalsOfWindow(
     day,
-    MINT_DAILY_FIGURE,
+    effectiveFigureOf(MINT_POLICY, organization),
   );
   if (totals.buckets === 0) return NONE_REMOVED;
   report({

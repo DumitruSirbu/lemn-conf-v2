@@ -647,3 +647,13 @@ Romanian in both locales until the deferred translation feature supplies Russian
 from its first draft: the name and description of a Catalog-created row, **in both languages, Romanian included**, are
 edited in Traduceri; Catalog keeps the row's data and its text fields become read-only with a link there. Creating a
 row still asks for the Romanian name, which becomes the row's base text.
+
+## Dated note — 2026-12-12: the price-notice limiter buckets count per organization (M18 W1b; the scribe; the earlier text is not edited)
+
+The limiter amendment of 2026-10-27 and the notice routes' buckets of 2026-11-08 count per organization, and each figure
+is the global default an override may replace
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; table, row 0178 (limiter amendment)) [doc-quoted]. As built: the digest leads with the organization and the figure
+is read through `effectiveFigureOf(policy, organization)` [doc-quoted: [M18
+plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. The
+one-row-per-organization singletons are W6a's amendment on this record.

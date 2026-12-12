@@ -259,6 +259,14 @@ not share a file" would have found nothing and concluded the rule was unwritten.
 
 ## Rule — the whole CI gate set runs locally before every push
 
+**Owner ruling, 2026-12-11 (relayed): "run only new tests between small waves and leave the entire CI run for the
+end."** Inside a milestone, a wave is verified by its own paired tests and the suites its diff touches (named in the
+wave's close), not by `pnpm ci:local`; the full `pnpm ci:local` runs once at the milestone's end, before its pull
+request is marked ready, and that run is the one quoted at the close. An intermediate push may therefore skip the hook
+(`git push --no-verify`), and says so in its commit or PR text. Independent work runs in parallel where its files do
+not overlap (`agent-coordination.md`). This narrows the rule below; it does not remove it: every push still triggers
+GitHub's CI, so intermediate pushes stay few.
+
 **Nothing is pushed to GitHub until every CI gate passes locally.** GitHub Actions minutes on a
 private repository are a limited monthly allowance (2,000 on Free, 3,000 on Pro); local minutes are
 free. A push that would fail CI must fail on this machine instead.

@@ -185,6 +185,15 @@ export function readLimitReachedResponse(
   });
 }
 
+/** `503` for a read, or a route that could not tell its organization, which has no limiter answer of its own: no body, no
+ *  `Retry-After`, never kept. */
+export function readUnavailableResponse(): NextResponse {
+  return new NextResponse(null, {
+    status: UNAVAILABLE_STATUS,
+    headers: limitedAnswerHeaders(),
+  });
+}
+
 /** `503` for a share write that could not be judged, so nothing was changed. No `Retry-After`, and no cause. */
 export function shareUnavailableResponse(): NextResponse {
   return unavailableResponse(

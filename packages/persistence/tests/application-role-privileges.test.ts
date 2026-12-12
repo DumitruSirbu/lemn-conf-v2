@@ -48,6 +48,7 @@ import {
   recordAcknowledgedStatement,
   recordIfAbsentStatement,
 } from "../src/price-notice-statements.js";
+import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
 import {
   PREPARED_RECORD,
@@ -80,9 +81,18 @@ import {
   madeFromKitchenEntryOf,
   planReplacement,
 } from "../src/staff-preset-store.js";
-import type { StatementTag } from "../src/preset-statements.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
+import {
+  RECORD_REPORT_WRITE_POSITION,
+  recordReportStatements,
+} from "../src/csp-report-statements.js";
+import {
+  pruneExpiredStatement,
+  totalsOfWindowStatement,
+  upsertHitsStatement,
+} from "../src/rate-limit-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   staffChangedCountStatement,
   staffKitchenListStatement,
@@ -90,6 +100,11 @@ import {
   staffKitchenStatement,
 } from "../src/staff-kitchen-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
+import {
+  recordedStatement,
+  statementsBuiltUnder,
+} from "./support/recording-scoped-executor.js";
+import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
   READABLE_COLUMNS_WITH_0026,
@@ -103,7 +118,6 @@ import {
 import type { ConnectionFacts } from "./support/connection-facts.js";
 import { aFullRow, markOf } from "./support/csp-report-fixtures.js";
 import {
-  RECORD_REPORT_STATEMENT_TEXT,
   placeholderCountOf,
   withNumberedPlaceholders,
 } from "./support/csp-report-statement.js";
@@ -326,6 +340,13 @@ const PRESETS_INSERTABLE_COLUMNS = [
   "thumbnail",
   "thumbnail_type",
 ];
+/** Added to every tenant table by `0037` to `0042`. It is readable wherever `SELECT` is granted on the whole table and
+ *  writable wherever `INSERT` or `UPDATE` is, until the family waves narrow the grants; a table granted by column does
+ *  not expose it. */
+const ORGANIZATION_ID = "organization_id";
+
+/** The organization the planned statements are built under: a plan reads the catalogue, never a row. */
+const PROBE_ORGANIZATION = parseOrganizationId(3);
 /** Left out of the grant on purpose: with `INSERT` on `created_at` a leaked credential could stamp a row with a
  *  far-future time and keep it first in every listing, and with it on `status` it could insert a row already hidden. */
 const PRESETS_COLUMNS_THE_ROLE_CANNOT_INSERT = ["created_at", "status"];
@@ -539,25 +560,6 @@ async function columnsGrantedToPublic(
   return rows.map((row) => row.column_name);
 }
 
-/** A statement and its values as a tagged template gives them, to be handed to `explain`. */
-interface RecordedStatement {
-  readonly text: string;
-  /** The text with each interpolation numbered; a `?` the statement itself holds (a jsonpath filter) stays as written. */
-  readonly numberedText: string;
-  readonly values: readonly unknown[];
-}
-
-const recordedStatement: StatementTag<RecordedStatement> = (
-  strings,
-  ...values
-) => ({
-  text: strings.join("?"),
-  numberedText: strings.reduce(
-    (joined, part, index) => `${joined}$${String(index)}${part}`,
-  ),
-  values,
-});
-
 /** A kitchen of the shape the repository's `record` takes, with the room of its own design. */
 function aPresetToRecord(): PresetToRecord {
   const { room } = KITCHEN_L_DESIGN;
@@ -696,27 +698,31 @@ function failureOf(statement: string): Promise<unknown> {
     );
 }
 
-/** The store's own statement with its values, in the form `explain` takes: the same text, numbered placeholders. */
-function explainOfTheStoresStatement(): Promise<unknown> {
-  const row = aFullRow(markOf("a"));
-  const values = [
-    row.writerMark,
-    row.directive,
-    row.blocked,
-    row.source ?? null,
-    row.line ?? null,
-    row.column ?? null,
-    row.page,
-    row.locale,
-    row.origin,
-    row.disposition,
-    row.status ?? null,
-  ];
-  expect(values).toHaveLength(placeholderCountOf(RECORD_REPORT_STATEMENT_TEXT));
-  return neon(readDatabaseUrl()).query(
-    `explain ${withNumberedPlaceholders(RECORD_REPORT_STATEMENT_TEXT)}`,
-    values,
+/** The store's own write, built by the store's own builder under the probe organization, planned and never run. */
+async function explainOfTheStoresStatement(): Promise<unknown> {
+  const statements = await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) =>
+    recordReportStatements(scope, aFullRow(markOf("a"))),
   );
+  const write = statements[RECORD_REPORT_WRITE_POSITION];
+  if (write === undefined) throw new Error("the round trip held no write");
+  return explainOfThePresetStatement(write);
+}
+
+/** The three statements of the rate-limit store, built by its own builders under the probe organization. */
+function rateLimitStatementsUnderProbe(): Promise<RecordedStatement[]> {
+  const window = {
+    startsAt: "2001-01-01T00:00:00.000Z",
+    endsAt: "2001-01-01T01:00:00.000Z",
+  };
+  return statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+    upsertHitsStatement(scope, {
+      keys: ["a".repeat(64)],
+      starts: [window.startsAt],
+      ends: [window.endsAt],
+    }),
+    pruneExpiredStatement(scope, window.endsAt),
+    totalsOfWindowStatement(scope, { ...window, figure: 3 }),
+  ]);
 }
 
 /**
@@ -757,6 +763,7 @@ const DESIGN_THUMBNAILS_COLUMNS = [
   "design_id",
   "image",
   "image_type",
+  "organization_id",
   "revision",
 ];
 /** The columns of the `UPDATE` grant. `design_id` is left out so a picture can never be moved to another design. */
@@ -775,10 +782,46 @@ const PRESET_WORKING_COPIES_INSERTABLE_COLUMNS = [
   "preset_id",
 ];
 
+/** The two platform tables of `0036` and the columns the grant names, sorted, written out here and not read from the
+ *  migration: a column added to a table is unreadable until someone names it in a grant and here. */
+const ORGANIZATION_TABLES: readonly {
+  readonly table: string;
+  readonly columns: readonly string[];
+  readonly refusedWrites: readonly string[];
+}[] = [
+  {
+    table: "public.organizations",
+    columns: [
+      "created_at",
+      "display_name",
+      "id",
+      "is_fallback_for_unmapped_hosts",
+      "kind",
+      "slug",
+      "status",
+    ],
+    refusedWrites: [
+      "explain insert into public.organizations (slug, kind, display_name) values ('probe', 'consumer', 'probe')",
+      "explain update public.organizations set slug = slug",
+      "explain delete from public.organizations where id = 0",
+    ],
+  },
+  {
+    table: "public.organization_domains",
+    columns: ["host", "is_canonical", "kind", "organization_id", "verified_at"],
+    refusedWrites: [
+      "explain insert into public.organization_domains (host, organization_id, kind) values ('probe', 0, 'probe')",
+      "explain update public.organization_domains set kind = kind",
+      "explain delete from public.organization_domains where host = 'probe'",
+    ],
+  },
+];
+
 const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.staff_audit_events",
     columns: [
+      "organization_id",
       "id",
       "occurred_at",
       "actor_account_id",
@@ -803,7 +846,14 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   },
   {
     table: "public.design_notes",
-    columns: ["id", "design_id", "author_account_id", "body", "created_at"],
+    columns: [
+      "organization_id",
+      "id",
+      "design_id",
+      "author_account_id",
+      "body",
+      "created_at",
+    ],
     insertable: ["id", "design_id", "author_account_id", "body"],
     updatable: [],
     refusedInsertTail: "(created_at) values (now())",
@@ -813,7 +863,13 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   },
   {
     table: "public.design_request_states",
-    columns: ["design_id", "status", "changed_by_account_id", "changed_at"],
+    columns: [
+      "organization_id",
+      "design_id",
+      "status",
+      "changed_by_account_id",
+      "changed_at",
+    ],
     insertable: ["design_id", "status", "changed_by_account_id"],
     updatable: ["status", "changed_by_account_id", "changed_at"],
     refusedInsertTail: "(changed_at) values (now())",
@@ -827,6 +883,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.price_book_versions",
     columns: [
+      "organization_id",
       "id",
       "sequence_number",
       "label",
@@ -856,6 +913,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.price_book_draft",
     columns: [
+      "organization_id",
       "singleton",
       "revision",
       "changes",
@@ -882,6 +940,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
     // the table's own).
     table: "public.translation_versions",
     columns: [
+      "organization_id",
       "id",
       "sequence_number",
       "texts",
@@ -908,6 +967,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
     // M14 `0035`: the translation draft, a seeded singleton the application updates and never inserts into.
     table: "public.translation_draft",
     columns: [
+      "organization_id",
       "singleton",
       "revision",
       "changes",
@@ -932,6 +992,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.kitchen_defaults",
     columns: [
+      "organization_id",
       "singleton",
       "revision",
       "defaults",
@@ -948,7 +1009,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   },
   {
     table: "public.catalogue_availability_head",
-    columns: ["singleton", "revision"],
+    columns: ["organization_id", "singleton", "revision"],
     insertable: [],
     updatable: ["revision"],
     refusedInsertTail: "(revision) values (1)",
@@ -959,6 +1020,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.catalogue_availability_changes",
     columns: [
+      "organization_id",
       "revision",
       "item_kind",
       "item_id",
@@ -981,7 +1043,13 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   },
   {
     table: "public.design_staff_seen",
-    columns: ["design_id", "seen_revision", "seen_by_account_id", "seen_at"],
+    columns: [
+      "organization_id",
+      "design_id",
+      "seen_revision",
+      "seen_by_account_id",
+      "seen_at",
+    ],
     insertable: ["design_id", "seen_revision", "seen_by_account_id"],
     updatable: ["seen_revision", "seen_by_account_id", "seen_at"],
     refusedInsertTail: "(seen_at) values (now())",
@@ -994,7 +1062,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   },
   {
     table: "public.staff_change_digest_rounds",
-    columns: ["day_key", "claimed_at", "sent_count"],
+    columns: ["organization_id", "day_key", "claimed_at", "sent_count"],
     insertable: ["day_key"],
     updatable: ["sent_count"],
     refusedInsertTail: "(day_key, claimed_at) values ('2000-01-01', now())",
@@ -1005,7 +1073,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   },
   {
     table: "public.staff_change_digest_entries",
-    columns: ["day_key", "design_id", "revision"],
+    columns: ["organization_id", "day_key", "design_id", "revision"],
     insertable: ["day_key", "design_id", "revision"],
     updatable: [],
     // Every column is insertable and the table stamps none, so no insert names a column the grant leaves out; the
@@ -1018,6 +1086,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.design_price_notices",
     columns: [
+      "organization_id",
       "design_id",
       "acknowledged_version_id",
       "acknowledged_availability_revision",
@@ -1043,7 +1112,13 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   },
   {
     table: "public.preset_working_copies",
-    columns: ["design_id", "preset_id", "created_by_account_id", "created_at"],
+    columns: [
+      "organization_id",
+      "design_id",
+      "preset_id",
+      "created_by_account_id",
+      "created_at",
+    ],
     insertable: ["design_id", "preset_id", "created_by_account_id"],
     updatable: [],
     refusedInsertTail: "(created_at) values (now())",
@@ -1403,6 +1478,22 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
+  // The rate-limit store's three statements, built by its own builders and planned as the role: the organization column
+  // the upsert inserts and the prune and the totals filter on is covered by the table-level grant, and a column grant
+  // added later would answer 42501 here and not at the first hit. Plain `explain`, which writes and deletes nothing.
+  guardedTest(
+    "can have the rate-limit store's upsert, prune and totals planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.rate_limit_counters");
+
+      for (const statement of await rateLimitStatementsUnderProbe()) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
   // 8V criterion 13. The table comes from migration `0010`; the grant is the owner's, so these skip with the reason
   // until both exist. Asked of the catalog, `PUBLIC` and inherited roles included.
   guardedTest(
@@ -1538,6 +1629,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         [
           ...PRESETS_INSERTABLE_COLUMNS,
           ...PRESETS_COLUMNS_THE_ROLE_CANNOT_INSERT,
+          ORGANIZATION_ID,
           ...(hasSortPosition ? [PRESETS_SORT_POSITION] : []),
           ...(hasContentColumns
             ? [PRESETS_CONTENT_REVISION, PRESETS_FINISH]
@@ -2308,20 +2400,24 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         imageType: "image/webp",
       };
 
-      for (const statement of [
-        storeThumbnailStatement(recordedStatement, {
-          ...write,
-          credential: { kind: "write-token", hash: "a".repeat(64) },
-        }),
-        storeThumbnailStatement(recordedStatement, {
-          ...write,
-          credential: { kind: "account", accountId: A_PROBE_ID },
-        }),
-        loadOwnThumbnailStatement(recordedStatement, {
-          accountId: A_PROBE_ID,
-          designId: A_PROBE_ID,
-        }),
-      ]) {
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          storeThumbnailStatement(scope, {
+            ...write,
+            credential: { kind: "write-token", hash: "a".repeat(64) },
+          }),
+          storeThumbnailStatement(scope, {
+            ...write,
+            credential: { kind: "account", accountId: A_PROBE_ID },
+          }),
+          loadOwnThumbnailStatement(scope, {
+            accountId: A_PROBE_ID,
+            designId: A_PROBE_ID,
+          }),
+        ],
+      );
+      for (const statement of statements) {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
@@ -2426,6 +2522,60 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       ]) {
         expect(await failureOf(refused), refused).toMatchObject({
           code: INSUFFICIENT_PRIVILEGE,
+        });
+      }
+    },
+  );
+
+  // The platform tables of `0036` are read by column and written by nobody. `has_table_privilege` is false for a
+  // grant made column by column, so the table-level list is empty and the columns are read apart.
+  guardedTest(
+    "holds exactly select on the granted columns of public.organizations and public.organization_domains, and no insert, update, delete, truncate, references, column privilege to PUBLIC or grant option, once 0036 is applied",
+    async (context) => {
+      for (const { table } of ORGANIZATION_TABLES) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const sql = neon(readDatabaseUrl());
+      const known = await tablePrivilegesTheServerKnows(sql);
+
+      for (const { table, columns, refusedWrites } of ORGANIZATION_TABLES) {
+        expect(await privilegesHeldOn(sql, table, known), table).toEqual([]);
+        expect(
+          sorted(await columnsHolding(sql, table, "SELECT")),
+          table,
+        ).toEqual(columns);
+        for (const privilege of ["INSERT", "UPDATE", "REFERENCES"]) {
+          expect(
+            await columnsHolding(sql, table, privilege),
+            `${table} ${privilege}`,
+          ).toEqual([]);
+        }
+        await expectNothingHeldWithGrantOption(sql, table, known);
+        expect(await grantsToPublicOn(sql, table), table).toBe(0);
+        expect(await columnsGrantedToPublic(sql, table), table).toEqual([]);
+        for (const refused of refusedWrites) {
+          expect(await failureOf(refused), refused).toMatchObject({
+            code: INSUFFICIENT_PRIVILEGE,
+          });
+        }
+      }
+    },
+  );
+
+  // The directory's own statements, run: a column they read and the grant lacks fails here, which a catalog read of the
+  // grant would not show. The statements are read-only.
+  guardedTest(
+    "resolves the fallback organization through the directory's own statement as the application role, once 0036 is applied",
+    async (context) => {
+      for (const { table } of ORGANIZATION_TABLES) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const directory = new NeonOrganizationDirectory(readDatabaseUrl());
+
+      for (const host of ["no-host-maps-to-this.invalid", "NOT A HOST"]) {
+        expect(await directory.resolveHost(host), host).toMatchObject({
+          slug: "lemnaria",
+          kind: "manufacturer",
         });
       }
     },

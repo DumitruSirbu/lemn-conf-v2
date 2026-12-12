@@ -299,7 +299,7 @@ set status` is refused" is replaced there. `0011`'s own grant and checks are unc
 The steps above stand; the table is `presets`, the version is **11**. It holds the kitchens the owner saves as presets:
 the room each was saved in, a copy of the design at the schema version it was written in, an optional typed name, one
 image, a status and a time. It holds no design id and nothing personal. The decision and its reasons: [ADR 0112](../decisions/0112-the-preset-library-is-owner-authored-data-behind-a-server-side-gate.md)
-decision 1 and its Amendment A; the plan: `docs/milestones/M8C-generation-fill-and-preset-authoring.md`, section 3.2. The
+decision 1 and its Amendment A; the plan: `docs/milestones/done/M8C-generation-fill-and-preset-authoring.md`, section 3.2. The
 privilege-test arm is one of the four tests the owner's option C keeps ([ADR 0168](../decisions/0168-the-owners-no-new-tests-is-option-c-for-m8c-the-existing-suites-are-updated-and-four-places-keep-a-committed-test.md),
 exception 1). These steps were written by the P1 developer and **have not been executed anywhere** [src: written from the
 migration and the test; nothing was run against a database]. **Order of environments: preview first, then production**,
@@ -512,7 +512,7 @@ server's clock and not the attacker's.
 
 The steps above stand. The tables are `accounts`, `account_sessions` and `account_email_tokens`; `0015` adds the column
 `designs.account_id`. The ledger goes from **11 to 15**. The decision and its reasons: [ADR 0172](../decisions/0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md)
-(**Proposed** at the time of writing) and the plan `docs/milestones/M8B-login-register-plan.md`, §4. **Nothing in this
+(**Proposed** at the time of writing) and the plan `docs/milestones/done/M8B-login-register-plan.md`, §4. **Nothing in this
 section has been executed anywhere** [written in wave L1 by its developer; written, not run]. **Order of environments: preview first, then
 production**, every step on one database before the next.
 
@@ -748,7 +748,7 @@ decision 10). The accounts backup is a later wave.
 The steps above stand. No table is created: `0016` adds four columns to `designs`, `0017` adds two to `accounts`, and
 `0018` adds two to `account_email_tokens`, and `0019` adds one partial index to the same table (the lookup of a reserved
 address, security review finding F3 of wave S13b; **no grant**, an index is not a privilege). The ledger goes from **15 to 19**. The decision and its reasons: ADR 0172
-Amendment F (P6, P8, P12) and the plan `docs/milestones/M8B-account-screens-lot2-plan.md`, section 2.4 step 2.
+Amendment F (P6, P8, P12) and the plan `docs/milestones/done/M8B-account-screens-lot2-plan.md`, section 2.4 step 2.
 **Nothing in this section has been executed anywhere** [written in wave S1 by its developer; the SQL and the grants
 below have not been run against any database, and the privilege test has no arms for them: no tests this round,
 ADR 0172 D12]. **The numbers `0016`–`0019` are provisional** until the M8C merge settles which migration numbers the
@@ -934,7 +934,7 @@ new migration, never by editing a file that has been applied.
 
 The steps above stand. Three tables are created, in this order: `staff_audit_events` (`0020`), `design_notes` (`0021`) and
 `design_request_states` (`0022`). The ledger goes from **19 to 22**. The decision and its reasons: the plan
-`docs/milestones/M8B-account-screens-lot3-plan.md`, section 2.3, and ADR 0173 (**Proposed**, not Accepted) and ADR 0174
+`docs/milestones/done/M8B-account-screens-lot3-plan.md`, section 2.3, and ADR 0173 (**Proposed**, not Accepted) and ADR 0174
 (Accepted, decision 4 for the notes). **Nothing in this section has been executed anywhere** [written in wave L3-S1 by its
 implementer; no SQL and no grant below has been run against any database, and no agent applies a migration or a grant].
 **The numbers `0020`–`0022` are provisional until Lot 3 merges**: they were re-listed on 2026-10-21 [run: `ls
@@ -1428,7 +1428,7 @@ so its passing arm for this table runs only where steps 5 to 7 are run.
 
 The steps above stand; the table is `presets`, the version is **31**. It adds one column, `sort_position`: the place the
 administrator gives a preset, which is the order Step 1 shows presets in. The decision and its reasons: [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
-decisions 1 to 3, and the plan, `docs/milestones/M13-staff-presets-screen.md`, section 3. This section was written by the
+decisions 1 to 3, and the plan, `docs/milestones/done/M13-staff-presets-screen.md`, section 3. This section was written by the
 W1a developer **and has not been executed anywhere** [src: written from the migration and the privilege test; nothing was
 run against a database]. **Order of environments: preview first, then production**, every step on one database before the
 next. Applying it, to any database, is asked of the owner first.
@@ -1596,7 +1596,7 @@ number an update must still hold (it starts at 1 and moves up by one with each c
 silently overwrite each other), and `finish`, the colour the preset's generated name carries (`jsonb`, null for no finish),
 which lets the staff list render the same name as Step 1 without reading the document. The decision and its reasons:
 [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
-decisions 2 and 7, and the plan, `docs/milestones/M13-staff-presets-screen.md`, section 3 and owner ruling F5-1. This
+decisions 2 and 7, and the plan, `docs/milestones/done/M13-staff-presets-screen.md`, section 3 and owner ruling F5-1. This
 section was written by the W5a developer **and has not been executed anywhere** [src: written from the migration and the
 privilege test; nothing was run against a database]. **Order of environments: preview first, then production**, every step
 on one database before the next. Applying it, to any database, is asked of the owner first.
@@ -1776,7 +1776,7 @@ so its passing arms for these columns run only where steps 5 to 7 are run.
 The steps at the top stand; the table is `preset_working_copies`, the version is **33**. It records, for a working copy the
 server mints so an administrator can edit a preset in 3D, which preset the copy was made from: one row per design, written
 once. The decision and its reasons: [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
-decisions 2 and 7, and the plan, `docs/milestones/M13-staff-presets-screen.md`, section 3 and wave W5c. This section was
+decisions 2 and 7, and the plan, `docs/milestones/done/M13-staff-presets-screen.md`, section 3 and wave W5c. This section was
 written by the W5c developer **and has not been executed anywhere** [src: written from the migration and the privilege test;
 nothing was run against a database]. **Order of environments: preview first, then production**, every step on one database
 before the next. Applying it, to any database, is asked of the owner first.
@@ -1917,7 +1917,7 @@ its passing arms for this table run only where steps 5 to 7 are run.
 The steps at the top stand; the tables are `translation_versions` (migration **34**) and `translation_draft` (migration
 **35**), applied in that order. They hold the translations the administrator publishes from the panel: every published
 version, append-only, with the newest live, and the one draft of pending changes. The decision and its reasons: [ADR 0188](../decisions/0188-translations-are-edited-for-every-language-in-the-administration-panel-and-go-live-on-publish-as-an-overlay-over-the-deployed-files.md)
-(D2, R4, and the security read of 2026-11-30) and the plan, `docs/milestones/M14-translations-management.md`, section 8 wave
+(D2, R4, and the security read of 2026-11-30) and the plan, `docs/milestones/done/M14-translations-management.md`, section 8 wave
 W2. This section was written by the W2 developer **and has not been executed anywhere** [src: written from the two migrations
 and the privilege test; nothing was run against a database]. **Order of environments: the test database, then preview, then
 production**, every step on one database before the next. Applying any of it, to any database, is asked of the owner first.
@@ -2128,7 +2128,7 @@ what a later reader renders, and by emptying the draft through the store's own w
 The steps at the top stand, except that **there is no migration**: steps 1 and 2 do not apply. The table is `presets`
 (created by `0011`, with `sort_position` from `0031`), and the one privilege is table-level `DELETE`. The decision and its
 reasons: [ADR 0186](../decisions/0186-the-administrator-orders-hides-edits-and-deletes-presets-from-the-staff-screen-and-step-1-follows-that-order.md)
-decision 11 and the owner's ruling O-11 (b), hard delete; the plan, `docs/milestones/M13-staff-presets-screen.md`, section
+decision 11 and the owner's ruling O-11 (b), hard delete; the plan, `docs/milestones/done/M13-staff-presets-screen.md`, section
 7.6 and wave W6a. This section was written by the W6a developer **and has not been executed anywhere** [src: written
 from the statements and the privilege test; nothing was run against a database]. **Order of environments: preview first,
 then production**, every step on one database before the next. Issuing it, on any database, is asked of the owner first.
@@ -2262,6 +2262,118 @@ The `TRUNCATE`, column-`UPDATE` and column-`INSERT` lines of those sections stan
 **The test database.** The live persistence suite runs as the database owner, which holds `DELETE`, so no grant is needed
 there. The privilege test needs the application role, which the test database does not hold, so its arms for this grant
 run only where steps 5 to 7 are run.
+
+## For `0036_create_organizations.sql` (M18 wave W1, added 2026-12-11)
+
+The steps at the top stand; the tables are `organizations` and `organization_domains`, the version is **36**. They are the two
+platform tables of [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+decision 9: they carry no organization and no policy, because they are read before any organization is known. The plan is
+`docs/milestones/M18-multi-tenant-foundation.md`, section 5.1 and wave W1. This section was written by the W1 developer
+**and has been executed only on M18's own test database, as `app_m18`** [src: W1's report quotes the run]. **Nothing of M18
+reaches preview, staging or production before the merge-time sequence of that plan's section 5.4**: apply `0036` to those
+databases only as part of that sequence, never on its own, and never from this section alone.
+
+**On M18's branch the test database is `lemn_conf_m18_test`**; the shared test database (`lemn-conf-v2-staging`) receives
+`0036` only in section 5.4's sequence. **On M18's own databases** (`lemn_conf_m18_test`, `lemn_conf_m18_dev`, inside the
+`lemn-conf-v2-staging` branch) the application
+role is **`app_m18`**, not `app_designs`: read `app_designs` below as `app_m18` there. The label the migrate CLI takes for
+`lemn_conf_m18_test` is **`test`** (on M18's branch the guard's allowlist is narrowed to it, so it is the one listed test database), and
+`MIGRATION_DATABASE_URL` is the owner string for that database. `lemn_conf_m18_dev` is not listed and is its own label.
+
+**The unattended screen accepts `0036`** [src: `migrate:unattended-check`; asserted by `qa-m18-w1-directory.adversarial.test.ts`]. The
+grant below is still the owner's separate step, because a `GRANT` is not a shape the screen recognises. `0037` to `0042` add
+a column and two indexes and need no grant.
+
+- **Step 1:** `pnpm --filter @lemnaria/persistence run migrate <environment>`, then
+  `pnpm --filter @lemnaria/persistence run migrate:status <environment>`. The ledger reads **36** after `0036` (1 to 35
+  before) and **42** after `0042`.
+- **Step 2, for `0036`:** `create table if not exists` passes over a table of the same name, so confirm they are the ones
+  `0036` describes. Read-only, in the database console, with the migration credential:
+
+  ```sql
+  -- Expect organizations = 7 and organization_domains = 5.
+  select table_name, count(*) as columns
+  from information_schema.columns
+  where table_schema = 'public' and table_name in ('organizations', 'organization_domains')
+  group by table_name order by table_name;
+
+  -- Expect organization_domains: c = 5, f = 1, p = 1; organizations: c = 4, p = 1, u = 1.
+  select conrelid::regclass::text as table_name, contype, count(*) as constraints
+  from pg_constraint
+  where conrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
+    and contype in ('c', 'f', 'p', 'u')
+  group by 1, 2 order by 1, 2;
+
+  -- Expect exactly two rows: 1 / platform / consumer / false and 2 / lemnaria / manufacturer / true.
+  select id, slug, kind, is_fallback_for_unmapped_hosts from public.organizations order by id;
+
+  -- Expect 0 rows: no host is mapped until P2.
+  select host from public.organization_domains;
+  ```
+
+  Any other answer means stop and report. [src: these four queries were run as the owner on `lemn_conf_m18_test` on 2026-12-11 and
+  returned exactly these counts and rows; on the other databases they are not yet run.]
+- **Before step 4, on each database, read `pg_default_acl`** with the query in the `0009` section. Any row that would reach
+  either table for `app_designs` or `PUBLIC` means stop and report, as in step 3.
+- **Before step 4, on each database: the pre-grant probes.** Read-only, with the migration credential. **Expect `held =
+  false` on every row before step 4**; a `true` there came through `PUBLIC`, a default privilege or a role membership, and is
+  a stop-and-report.
+
+  ```sql
+  select 'organizations select' as probe, has_column_privilege('app_designs', 'public.organizations', 'slug', 'SELECT') as held
+  union all select 'organizations insert', has_any_column_privilege('app_designs', 'public.organizations', 'INSERT')
+  union all select 'organizations update', has_any_column_privilege('app_designs', 'public.organizations', 'UPDATE')
+  union all select 'organizations delete', has_table_privilege('app_designs', 'public.organizations', 'DELETE')
+  union all select 'organization_domains select', has_column_privilege('app_designs', 'public.organization_domains', 'host', 'SELECT')
+  union all select 'organization_domains insert', has_any_column_privilege('app_designs', 'public.organization_domains', 'INSERT')
+  union all select 'organization_domains update', has_any_column_privilege('app_designs', 'public.organization_domains', 'UPDATE')
+  union all select 'organization_domains delete', has_table_privilege('app_designs', 'public.organization_domains', 'DELETE');
+  ```
+
+  Run the same query again after step 4. Exactly the two `select` rows then read true and every other row still reads false;
+  any other `true` is a stop-and-report. Then run `0031`'s column-level `PUBLIC` check with each table in place of
+  `public.presets`: **expect no rows**, before and after step 4.
+- **Step 3:** with the tables present and the grant not yet issued, the privilege test's arms for `public.organizations` and
+  `public.organization_domains` are **red**, not skipped. A skip, *"public.organizations does not exist yet on this
+  database"*, means `0036` is not on the database reached.
+- **Step 4: issue exactly these two statements, preview first, as the owner (migration) role of that environment** (its
+  connection value supplied for that one invocation and never printed or written into a file):
+
+  ```sql
+  GRANT SELECT (id, slug, kind, display_name, status, is_fallback_for_unmapped_hosts, created_at) ON TABLE public.organizations TO app_designs;
+  GRANT SELECT (host, organization_id, kind, verified_at, is_canonical) ON TABLE public.organization_domains TO app_designs;
+  ```
+
+  The grant is by column and lists every column the table has today, so a column added later (a billing address, say) is not
+  readable until a migration's grant names it. Never grant `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`,
+  `TRIGGER` or `ALL`. Do not add `WITH GRANT OPTION`. Grant nothing to `PUBLIC` and nothing on `ALL TABLES IN SCHEMA`. Writes
+  to these tables go through the platform's own path, which P2 builds.
+- **Steps 5 to 7, as `app_designs` on each database** (`app_m18` on M18's). Run the privilege test file with `DATABASE_URL`
+  set to that environment's application-role URL, for that one invocation. Quote the run's own line `reached database "…" as
+  role "…"` with the outcome. These tests must have **run and passed, not skipped**:
+  - *The grant arm*, named *holds exactly select on the granted columns of public.organizations and public.organization_domains,
+    and no insert, update, delete, truncate, references, column privilege to PUBLIC or grant option, once 0036 is applied*: no
+    table-level privilege on either table; column `SELECT` on exactly the columns above; no column `INSERT`, `UPDATE` or
+    `REFERENCES`; nothing with grant option; nothing through `PUBLIC`, at table or column level; and an `explain insert`,
+    `explain update` and `explain delete` on each table refused with SQLSTATE **`42501`**.
+  - *The directory arm*, named *resolves the fallback organization through the directory's own statement as the application
+    role, once 0036 is applied*: it runs `NeonOrganizationDirectory.resolveHost`, so a column the statement reads and the role
+    lacks fails it.
+- **Step 8:** `designs` is unchanged. On production, read it with `has_table_privilege`, not by attempting a delete.
+
+**What `0036` does not bound.**
+- **Nothing writes these tables yet.** The application role cannot insert an organization or map a host, and nothing else in
+  M18 does: organization 2 is the only organization a request can reach, through the fallback flag.
+- **A mistyped host row cannot be corrected by the application.** The owner corrects it in the console, with the migration
+  role; the table's checks refuse upper case, a port and a trailing dot.
+- **`0037` to `0042` reach every tenant table.** They add `organization_id bigint not null default 2`, which assigns every
+  existing row to Lemnaria. They change no grant, but `organization_id` is readable wherever `SELECT` is granted on the whole
+  table and writable wherever `INSERT` or `UPDATE` is, until the family waves narrow it; a column-granted table such as
+  `contact_submissions` does not expose it. The privilege test's per-table column lists name it for that reason.
+
+**The test database.** The live persistence suite runs as the database owner and applies `0036` to the test database on its next
+run, as it does every migration. The privilege test needs the application role, which the shared test database does not hold,
+so its arms for these tables run only where steps 5 to 7 are run.
 
 ## Why step 5 names the application role
 

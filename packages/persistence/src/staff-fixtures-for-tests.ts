@@ -18,6 +18,7 @@ import { customAlphabet, nanoid } from "nanoid";
 import { requireAccountIdShape } from "./account-id-shape.js";
 import { deleteRateLimitCountersForTests } from "./delete-rate-limit-counters-for-tests.js";
 import { isDesignRevision } from "./design-revision.js";
+import type { OrganizationId } from "./organization-directory.js";
 import { requirePasswordHashShape } from "./password-hash-shape.js";
 import { requireTestRunner } from "./require-test-runner.js";
 import { requireSha256Digest } from "./sha256-digest.js";
@@ -386,13 +387,18 @@ export interface StaffFixtureCounts {
   readonly rateLimitCounters: number;
 }
 
-export interface StaffFixtureScope {
-  /**
-   * Bucket keys the spec computed for the planted accounts. The key is a digest of an encoding the web app owns, so it
-   * is the caller's to derive; persistence only deletes and counts the rows of exactly these keys.
-   */
-  readonly rateLimitKeys?: readonly string[];
-}
+/** No counters are named, or the counters are named with the organization that holds them: never keys alone. */
+export type StaffFixtureScope =
+  | { readonly rateLimitKeys?: undefined; readonly organizationId?: undefined }
+  | {
+      /**
+       * Bucket keys the spec computed for the planted accounts. The key is a digest of an encoding the web app owns, so
+       * it is the caller's to derive; persistence only deletes and counts the rows of exactly these keys.
+       */
+      readonly rateLimitKeys: readonly string[];
+      /** The organization whose counters those are: a key is one organization's, and so is a row. */
+      readonly organizationId: OrganizationId;
+    };
 
 type MarkedTable = Exclude<keyof StaffFixtureCounts, "rateLimitCounters">;
 
@@ -492,8 +498,8 @@ export async function removeStaffFixturesForTests(
       [marker],
     );
   }
-  const counters = await deleteRateLimitCountersForTests(rateLimitKeys);
-  return withRateLimitCounters(removed, counters.rowsRemoved);
+  const counters = await removeCounters(scope);
+  return withRateLimitCounters(removed, counters);
 }
 
 /**
@@ -521,7 +527,7 @@ export async function countStaffFixturesForTests(
       [marker],
     );
   }
-  return withRateLimitCounters(stored, await countCounters(sql, rateLimitKeys));
+  return withRateLimitCounters(stored, await countCounters(sql, scope));
 }
 
 type TestDatabase = ReturnType<typeof openTestDatabase>;
@@ -548,15 +554,27 @@ async function countRows(
   );
 }
 
+async function removeCounters(scope: StaffFixtureScope): Promise<number> {
+  if (scope.rateLimitKeys === undefined) return 0;
+  const removed = await deleteRateLimitCountersForTests(
+    scope.organizationId,
+    scope.rateLimitKeys,
+  );
+  return removed.rowsRemoved;
+}
+
 async function countCounters(
   sql: TestDatabase,
-  keys: readonly string[],
+  scope: StaffFixtureScope,
 ): Promise<number> {
-  if (keys.length === 0) return 0;
+  if (scope.rateLimitKeys === undefined || scope.rateLimitKeys.length === 0) {
+    return 0;
+  }
   return countRows(
     sql,
-    "select count(*)::int as stored from rate_limit_counters where bucket_key = any($1)",
-    [keys],
+    `select count(*)::int as stored from rate_limit_counters
+     where organization_id = $1::bigint and bucket_key = any($2)`,
+    [scope.organizationId, scope.rateLimitKeys],
   );
 }
 

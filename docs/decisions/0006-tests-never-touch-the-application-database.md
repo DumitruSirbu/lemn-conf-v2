@@ -167,3 +167,16 @@ by either entry point. Comparison still reads the name; only the display changed
 makes about which database a test run touches is unchanged: the allowlist and the application-database
 refusal above stand as written. Against the pre-wave guard, 1,482 of 18,980 compared cases went from allowed
 to refused and 0 from refused to allowed [QA-run, at `4b2a4bb`]; ADR 0146 states the one qualification.
+
+## Note, 2026-12-11 — M18 W0 measured on the destructive-test side only
+
+Appended to an Accepted record; nothing above changes. The M18 W0 probes ran on `lemn_conf_m18_test`, on the Neon branch
+`lemn-conf-v2-staging`, as the SQL-created role `app_m18`; none touched the application database. W0 left one schema
+(`m18_w0_probe`, seven tables, grants to `app_m18`) in place for the owner to keep or drop, and created no role. W0 found
+nothing that changes this record's decision or guard. W0's probe scripts used their own connections, not the
+guarded test helpers. At this note, `ALLOWED_TEST_DATABASE_NAMES` (`test-database-url.ts`) lists `lemnaria_test` and
+`lemn-conf-v2-staging` only (source-verified, branch `m18-multi-tenant-foundation` at `32bf4c08`); M18 W1 adds
+`lemn_conf_m18_test` as a deliberate one-line change, so M18's live suites pass this guard. `lemn_conf_m18_dev` is
+not added. Evidence: the report
+[`research/2026-12-platform/m18-w0/REPORT.md`](../research/2026-12-platform/m18-w0/REPORT.md) and the W0 note on
+[ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md).

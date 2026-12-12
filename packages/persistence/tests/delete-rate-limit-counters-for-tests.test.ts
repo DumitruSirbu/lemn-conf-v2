@@ -3,11 +3,13 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deleteRateLimitCountersForTests } from "../src/delete-rate-limit-counters-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   answerWith,
   driver,
   resetDriver,
 } from "./support/mocked-neon-driver.js";
+import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-driver.js")).withMockedDriver(
@@ -17,8 +19,9 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
-const TEST_URL = "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+const TEST_URL = LISTED_TEST_URL;
 
+const AN_ORGANIZATION = parseOrganizationId(3);
 const KEY_ONE = "a".repeat(64);
 const KEY_TWO = "0123456789abcdef".repeat(4);
 
@@ -37,9 +40,9 @@ describe("deleteRateLimitCountersForTests", () => {
     it("sends no statement when the test URL is the application database", async () => {
       vi.stubEnv("TEST_DATABASE_URL", APPLICATION_URL);
 
-      await expect(deleteRateLimitCountersForTests([KEY_ONE])).rejects.toThrow(
-        /Refusing to run live database tests/,
-      );
+      await expect(
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, [KEY_ONE]),
+      ).rejects.toThrow(/Refusing to run live database tests/);
       expect(driver.statements).toEqual([]);
     });
 
@@ -49,9 +52,9 @@ describe("deleteRateLimitCountersForTests", () => {
         "postgresql://owner:secret@isolated.neon.tech/some_other_db",
       );
 
-      await expect(deleteRateLimitCountersForTests([KEY_ONE])).rejects.toThrow(
-        /not one of the databases this repository allows/,
-      );
+      await expect(
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, [KEY_ONE]),
+      ).rejects.toThrow(/not one of the databases this repository allows/);
       expect(driver.statements).toEqual([]);
     });
 
@@ -65,9 +68,9 @@ describe("deleteRateLimitCountersForTests", () => {
         "postgresql://owner:secret@ep-cool-1234.eu-central-1.aws.neon.tech/lemn-conf-v2",
       );
 
-      await expect(deleteRateLimitCountersForTests([KEY_ONE])).rejects.toThrow(
-        /Refusing to run live database tests/,
-      );
+      await expect(
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, [KEY_ONE]),
+      ).rejects.toThrow(/Refusing to run live database tests/);
       expect(driver.statements).toEqual([]);
     });
   });
@@ -84,7 +87,7 @@ describe("deleteRateLimitCountersForTests", () => {
       ["a key with a trailing line break", `${"a".repeat(64)}\n`],
     ])("refuses %s before it opens a connection", async (_label, key) => {
       await expect(
-        deleteRateLimitCountersForTests([KEY_ONE, key]),
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, [KEY_ONE, key]),
       ).rejects.toThrow(/64-character lowercase hex SHA-256 digest/);
       expect(driver.statements).toEqual([]);
     });
@@ -92,28 +95,33 @@ describe("deleteRateLimitCountersForTests", () => {
     it("refuses a list in place of a key, as it refuses any non-text", async () => {
       const notText = [KEY_ONE] as unknown as string;
 
-      await expect(deleteRateLimitCountersForTests([notText])).rejects.toThrow(
-        /64-character lowercase hex SHA-256 digest/,
-      );
+      await expect(
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, [notText]),
+      ).rejects.toThrow(/64-character lowercase hex SHA-256 digest/);
       expect(driver.statements).toEqual([]);
     });
 
     it("sends one delete naming the table once, with the keys as its one bound value and no pattern", async () => {
       answerWith([{ hits: 3 }, { hits: 1 }]);
 
-      await deleteRateLimitCountersForTests([KEY_ONE, KEY_TWO]);
+      await deleteRateLimitCountersForTests(AN_ORGANIZATION, [
+        KEY_ONE,
+        KEY_TWO,
+      ]);
 
       expect(driver.statements).toHaveLength(1);
       const [statement] = driver.statements;
-      expect(statement?.values).toEqual([[KEY_ONE, KEY_TWO]]);
+      expect(statement?.values).toEqual([AN_ORGANIZATION, [KEY_ONE, KEY_TWO]]);
       expect(statement?.text).toMatch(
-        /^\s*delete from rate_limit_counters where bucket_key = any\(\?\) returning hits\s*$/,
+        /^\s*delete from rate_limit_counters\s+where organization_id = \?::bigint and bucket_key = any\(\?\)\s+returning hits\s*$/,
       );
       expect(statement?.text).not.toMatch(/\blike\b|\bwindow\b|truncate|drop/i);
     });
 
     it("sends no statement for an empty list and answers none removed", async () => {
-      await expect(deleteRateLimitCountersForTests([])).resolves.toEqual({
+      await expect(
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, []),
+      ).resolves.toEqual({
         rowsRemoved: 0,
         counts: [],
       });
@@ -126,9 +134,9 @@ describe("deleteRateLimitCountersForTests", () => {
       );
       answerWith([]);
 
-      await deleteRateLimitCountersForTests(keys);
+      await deleteRateLimitCountersForTests(AN_ORGANIZATION, keys);
 
-      expect(driver.statements[0]?.values).toEqual([keys]);
+      expect(driver.statements[0]?.values).toEqual([AN_ORGANIZATION, keys]);
     });
   });
 
@@ -137,16 +145,16 @@ describe("deleteRateLimitCountersForTests", () => {
       answerWith([{ hits: 3 }, { hits: 7 }]);
 
       await expect(
-        deleteRateLimitCountersForTests([KEY_ONE, KEY_TWO]),
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, [KEY_ONE, KEY_TWO]),
       ).resolves.toEqual({ rowsRemoved: 2, counts: [3, 7] });
     });
 
     it("answers none removed when no row held a handed key", async () => {
       answerWith([]);
 
-      await expect(deleteRateLimitCountersForTests([KEY_ONE])).resolves.toEqual(
-        { rowsRemoved: 0, counts: [] },
-      );
+      await expect(
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, [KEY_ONE]),
+      ).resolves.toEqual({ rowsRemoved: 0, counts: [] });
     });
 
     it.each([
@@ -157,9 +165,9 @@ describe("deleteRateLimitCountersForTests", () => {
     ])("refuses a row whose count is %s", async (_label, hits) => {
       answerWith([{ hits }]);
 
-      await expect(deleteRateLimitCountersForTests([KEY_ONE])).rejects.toThrow(
-        /not a count/,
-      );
+      await expect(
+        deleteRateLimitCountersForTests(AN_ORGANIZATION, [KEY_ONE]),
+      ).rejects.toThrow(/not a count/);
     });
   });
 });

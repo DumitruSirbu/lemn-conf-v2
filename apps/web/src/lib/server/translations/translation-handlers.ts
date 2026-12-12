@@ -21,6 +21,7 @@ import {
   judgeAccountSubject,
   type AccountKeyedPurpose,
 } from "@/lib/server/rate-limit/judge-account-request";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 import {
@@ -382,14 +383,16 @@ function notFoundJudgement(): Judged<never> {
 // ---------------------------------------------------------------------------------------------------------------------
 // The limiter, the store's failures, and the answers
 
-/** One request counted in the account's own bucket before the store is asked; a bucket that cannot be counted is `503`. */
+/** One request counted in the account's own bucket, in the organization of its host, before the store is asked; a bucket that cannot be counted is `503`. */
 async function refusalOfBucket(
   event: TranslationEvent,
   session: SignedInSession,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
+  const { id: organization } = await resolveRequestOrganization();
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: BUCKET_OF_EVENT[event],
       headers,
       accountId: session.accountId,

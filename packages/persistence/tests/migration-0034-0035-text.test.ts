@@ -53,9 +53,10 @@ const FOUR_MIB = "4194304";
 describe("0034 and 0035 are the next versions of the ledger", () => {
   it("follow 0033 without a gap, under the name of what they create", () => {
     expect([VERSIONS.version, DRAFT.version]).toEqual([34, 35]);
-    expect(migrations.map((migration) => migration.version).slice(32)).toEqual([
-      33, 34, 35,
-    ]);
+    // Three entries from 0033's position: later migrations may follow 0035, so the slice is not open-ended.
+    expect(
+      migrations.map((migration) => migration.version).slice(32, 35),
+    ).toEqual([33, 34, 35]);
     expect(VERSIONS.fileName).toBe("0034_create_translation_versions.sql");
     expect(DRAFT.fileName).toBe("0035_create_translation_draft.sql");
   });

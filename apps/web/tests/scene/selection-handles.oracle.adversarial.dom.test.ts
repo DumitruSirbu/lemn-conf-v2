@@ -48,6 +48,7 @@ import { SelectionHandles } from "@/scene/selection-handles";
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import { createFakeProbeFactory } from "../support/fake-body-probe";
+import { yieldToTheEventLoop } from "../support/yield-to-the-event-loop";
 
 const CANVAS_WIDTH_PX = 1440;
 const CANVAS_HEIGHT_PX = 900;
@@ -385,7 +386,9 @@ beforeEach(() => {
   unregisterScene = () => undefined;
 });
 
-afterEach(() => {
+// Back-to-back synchronous tests are one block for their sum (the runner steps from one to the next on microtasks), and
+// this file's add up to 13 s: past a loaded runner's 60 s RPC timeout the run ends with an unhandled error.
+afterEach(async () => {
   act(() => {
     root.unmount();
   });
@@ -397,6 +400,7 @@ afterEach(() => {
   useConfiguratorStore.getState().detachBodyProbe();
   useConfiguratorStore.getState().deselect();
   vi.unstubAllGlobals();
+  await yieldToTheEventLoop();
 });
 
 /** Whether a corner piece of one corner stands on each of the two walls: the two walls meet there. */

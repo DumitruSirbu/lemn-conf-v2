@@ -29,6 +29,7 @@ import {
   type PresetAuthorWorld,
   type SeededPresetSession,
 } from "../../../support/preset-author-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * The preset authoring gate through the real save route and the real `GET /api/designs/{id}`, and above all that it is
@@ -233,7 +234,10 @@ const REFUSED_CALLERS: readonly RefusedCaller[] = [
 describe("the gate is asked before anything a refused caller could learn from", () => {
   it("the administrator control: the same request is loaded, counted against the limiter and stored", async () => {
     const administrator = await world.signIn({ role: "administrator" });
-    const recordHits = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recordHits = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    );
 
     const response = await save({ cookie: withSession(administrator) });
 
@@ -265,7 +269,10 @@ describe("the gate is asked before anything a refused caller could learn from", 
 
     it("spends nothing of the write credential's, the network's or the day's limiter", async () => {
       const cookie = await cookieFor(world);
-      const recordHits = vi.spyOn(getRateLimitStore(), "recordHits");
+      const recordHits = vi.spyOn(
+        getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+        "recordHits",
+      );
 
       await save({ cookie });
 

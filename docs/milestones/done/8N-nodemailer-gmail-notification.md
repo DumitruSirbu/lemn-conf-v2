@@ -13,7 +13,7 @@
 > record is [ADR 0164](../../decisions/0164-the-shops-notice-leaves-through-gmail-smtp-by-nodemailer-behind-the-unchanged-port-and-the-stored-mark-is-the-only-guard-against-a-second-notice.md),
 > **Proposed**.
 >
-> **The wave id collides.** `8N` is still a reserved name. [`M8B-customer-profiles.md:22`](../M8B-customer-profiles.md)
+> **The wave id collides.** `8N` is still a reserved name. [`M8B-customer-profiles.md:22`](M8B-customer-profiles.md)
 > says: *"Wave names 8N and 8P1–8P9 are kept so the M8 plan's references still resolve"* [doc], and 8N appears there
 > and in the M8 plan as the profiles design record. This file sits at the path the dispatch named. **The architect
 > recommends the id `8J2`.** It is a follow-on of 8J, the mail wave, in the pattern of 8K2, 8M2 and 8Q2, and no

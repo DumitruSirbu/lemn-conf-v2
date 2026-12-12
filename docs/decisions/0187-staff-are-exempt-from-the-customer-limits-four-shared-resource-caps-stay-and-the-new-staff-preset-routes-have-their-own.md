@@ -267,3 +267,22 @@ Appended; nothing above is changed. [ADR 0188](0188-translations-are-edited-for-
 (Proposed; it takes effect on acceptance) applies d5's pattern, per-account buckets that fail closed against a stolen
 session, to the new translation routes. The figures the owner ruled as O-10 are: read 300/h, draft 300/h, publish
 10/h, restore 10/h, preview 120/h (ADR 0188 R7; M14 §10.1).
+
+## Amendment — 2026-12-12: the four shared-resource caps count per organization (M18 W1b; the scribe; the earlier text is not edited)
+
+d6's four caps, among them the preset-creation cap *"counted once over every caller"*, now count **per organization**
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; its table, row 0187) [doc-quoted]. As built in W1b: the cap buckets' digests lead with the organization and their
+figures are read through `effectiveFigureOf(policy, organization)`, the seam, which answers the default for every
+organization in M18 [doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit
+`cd7fffb1`; the scribe ran nothing].
+
+**The consequence this amendment names:** the resources the caps guard (one mail sender, one database, one Blob quota)
+are no longer bounded platform-wide by these caps. Plan §5.2 records owner question Q7, a platform-wide ceiling as a
+second, higher bucket, as answered yes on 2026-12-11. The W1b close record does not report such a ceiling as shipped, so
+it is **not built as far as this record can tell [inference; falsified by a ceiling bucket in the W1b diff]**. In P1
+only organization 2 resolves, so the number of organizations a client can reach is one (plan §5.2). The security
+reviewer for W1b was told to read this record's d6 (plan §6).
+
+**Not done here:** d5's staff exemption becomes "only on their own organization's hosts" in W4b, which owes its own
+amendment. Nothing else here is superseded.

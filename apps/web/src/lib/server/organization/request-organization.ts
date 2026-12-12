@@ -1,0 +1,41 @@
+import "server-only";
+
+import type { Organization } from "@lemnaria/persistence";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+
+import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
+import { resolveOrganizationOfRequest } from "@/lib/server/organization/organization-of-request";
+import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
+
+/** A deployment whose `TRUSTED_HOST_SOURCE` holds anything but a known source name: the request is refused as a
+ *  server error, never resolved to the fallback. Its message names the variable and never its value. */
+export class HostSourceMisconfiguredError extends Error {
+  constructor() {
+    super("TRUSTED_HOST_SOURCE is set to a value that names no host source.");
+    this.name = "HostSourceMisconfiguredError";
+  }
+}
+
+/**
+ * The organization of the request being served: what every route and page calls itself, so nothing relies on the
+ * proxy alone (ADR 0197 decision 6). An unmapped host with no fallback, a missing host and an inactive organization
+ * are `notFound()`; a misconfigured source throws `HostSourceMisconfiguredError`.
+ */
+export async function resolveRequestOrganization(): Promise<Organization> {
+  return organizationOfHeaders(await headers());
+}
+
+/** The same answer for headers already in hand: the one place the outcome becomes an organization, a `404` or a throw. */
+export async function organizationOfHeaders(
+  requestHeaders: HeaderReader,
+): Promise<Organization> {
+  const outcome = await resolveOrganizationOfRequest(requestHeaders, {
+    environment: process.env,
+    directory: getOrganizationDirectory(),
+  });
+  if (outcome.status === "resolved") return outcome.organization;
+  if (outcome.status === "misconfigured")
+    throw new HostSourceMisconfiguredError();
+  return notFound();
+}

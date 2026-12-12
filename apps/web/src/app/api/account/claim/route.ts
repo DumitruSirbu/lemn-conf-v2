@@ -1,3 +1,4 @@
+import type { OrganizationId } from "@lemnaria/persistence";
 import { type NextRequest, type NextResponse } from "next/server";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -23,6 +24,7 @@ import {
   requireCapability,
   type CapabilityRefusal,
 } from "@/lib/server/account/require-capability";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 
@@ -64,8 +66,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const claiming = await sessionThatMayClaim(request);
   if (claiming.kind === "refused") return claiming.response;
+  const requested = await readRouteOrganization("claim");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   return answerUnavailableOnFailure("claim", () =>
-    claimForSession(claiming.session, request),
+    claimForSession({ organization, session: claiming.session, request }),
   );
 }
 
@@ -84,10 +89,15 @@ async function sessionThatMayClaim(
   return { kind: "may-claim", session };
 }
 
-async function claimForSession(
-  session: SignedInSession,
-  request: NextRequest,
-): Promise<NextResponse> {
+async function claimForSession({
+  organization,
+  session,
+  request,
+}: {
+  organization: OrganizationId;
+  session: SignedInSession;
+  request: NextRequest;
+}): Promise<NextResponse> {
   const visitorHash = claimableVisitorHashOf({
     holder: session,
     cookies: request.cookies,
@@ -95,6 +105,7 @@ async function claimForSession(
   if (visitorHash === undefined) return claimedResponse(NO_DESIGNS);
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "claim",
       headers: request.headers,
       accountId: session.accountId,

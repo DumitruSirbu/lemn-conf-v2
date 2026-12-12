@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/account/account-request";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import { completeEmailRevert } from "@/lib/server/account/revert-email-change";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { judgeAccountBlock } from "@/lib/server/rate-limit/judge-account-request";
 
 // Pinned, not defaulted: the Postgres driver and `node:crypto` cannot run on Edge.
@@ -24,8 +25,12 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("email-change-revert");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const blocked = answerOfJudgement(
     await judgeAccountBlock({
+      organization,
       purpose: "email-change-revert",
       headers: request.headers,
     }),

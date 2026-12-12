@@ -170,7 +170,7 @@ variable, deliberately and with no fallback — the application role cannot run 
 been migrated when it had not. This runbook said `DATABASE_URL` until 2026-08-25; see ADR 0013.
 
 **`migrate` now requires the `<environment>` argument and refuses a mismatch before connecting**
-(`docs/milestones/migration-environment-safety-check.md`). `production` and `preview` are checked
+(`docs/milestones/done/migration-environment-safety-check.md`). `production` and `preview` are checked
 against their own database names, so a throwaway restore target must be declared by its **own exact
 database name** — for example `restore_drill_2026_08_25` — which passes because no listed
 environment claims that name. Declaring it `production` or `preview` is refused even though the

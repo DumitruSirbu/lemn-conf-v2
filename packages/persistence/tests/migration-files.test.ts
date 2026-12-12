@@ -22,7 +22,8 @@ describe("readMigrationFiles", () => {
 
     expect(migrations.map((migration) => migration.version)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-      22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+      22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+      40, 41, 42, 43, 44, 45, 46, 47,
     ]);
     expect(migrations.map((migration) => migration.fileName)).toEqual([
       "0001_create_designs.sql",
@@ -60,6 +61,18 @@ describe("readMigrationFiles", () => {
       "0033_create_preset_working_copies.sql",
       "0034_create_translation_versions.sql",
       "0035_create_translation_draft.sql",
+      "0036_create_organizations.sql",
+      "0037_add_organization_to_designs.sql",
+      "0038_add_organization_to_accounts.sql",
+      "0039_add_organization_to_contact_and_staff.sql",
+      "0040_add_organization_to_price_dashboard.sql",
+      "0041_add_organization_to_presets_and_translations.sql",
+      "0042_add_organization_to_telemetry.sql",
+      "0043_designs_keys_expand.sql",
+      "0044_accounts_keys_expand.sql",
+      "0045_contact_and_digest_keys_expand.sql",
+      "0046_price_dashboard_keys_expand.sql",
+      "0047_presets_and_translations_keys_expand.sql",
     ]);
   });
 

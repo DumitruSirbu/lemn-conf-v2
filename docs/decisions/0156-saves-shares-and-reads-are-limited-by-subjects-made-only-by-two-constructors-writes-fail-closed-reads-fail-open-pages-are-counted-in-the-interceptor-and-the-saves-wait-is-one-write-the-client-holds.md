@@ -131,3 +131,11 @@ Written by the documentation scribe at 8K2's close; nothing above was edited. **
 (**Accepted** 2026-10-18) *extends* this record's subjects with one kind, an account id, for the account-scoped purposes (claim,
 and session saves of a claimed design); the rules are unchanged: subjects come only from constructors, writes fail closed.
 Nothing here is superseded. Built but unexercised (ADR 0172 D12).
+
+## Dated note — 2026-12-12: counted page reads now resolve the organization first, under the same 300 ms deadline (M18 W1b; the scribe; this record's text is not edited)
+
+Counting is per organization ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md) d13), so the interceptor resolves the organization
+before the limiter, for counted page reads only. Decision 4's 300 ms deadline now covers resolution and the limiter
+**together**; a resolution timeout or a directory failure serves the page uncounted, as a limiter failure already does.
+Nothing else here is superseded. Record: the amendment to W3 ruling (a) in the
+[M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 (coordinator ruling, from the W1b logic and security reviews).

@@ -697,7 +697,7 @@ describe("0006's design_share_links table, read back live", () => {
   }
 
   it.skipIf(!hasLiveDatabase)(
-    "carries token_hash as the primary key, design_id, created_at and revoked_at",
+    "carries token_hash as the primary key, design_id, created_at, revoked_at and the organization_id tenant key",
     async () => {
       const columns = (await neon(testDatabaseUrl)`
         select column_name, data_type, is_nullable
@@ -713,6 +713,12 @@ describe("0006's design_share_links table, read back live", () => {
           is_nullable: "NO",
         },
         { column_name: "design_id", data_type: "text", is_nullable: "NO" },
+        // The tenant key M18's migration 0037 added (ADR 0197); not part of the share link's own data.
+        {
+          column_name: "organization_id",
+          data_type: "bigint",
+          is_nullable: "NO",
+        },
         {
           column_name: "revoked_at",
           data_type: "timestamp with time zone",

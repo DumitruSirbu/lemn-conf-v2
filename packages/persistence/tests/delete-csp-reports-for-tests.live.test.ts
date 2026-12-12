@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteCspReportsForTests } from "../src/delete-csp-reports-for-tests.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonCspReportStore } from "../src/neon-csp-report-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { aBareRow } from "./support/csp-report-fixtures.js";
 import {
   announceSkippedLiveSuite,
@@ -18,6 +20,8 @@ import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 // the cursor forward by a handful of reports and asserts on no whole-table figure.
 holdSharedTestSchemaLock();
 
+/** The one organization that owns a cursor row until `0053`. */
+const ORGANIZATION_WITH_CURSOR = parseOrganizationId(2);
 const SUITE_NAME = "deleteCspReportsForTests (live test database)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -33,7 +37,10 @@ function newMark(): string {
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   /** Opened where used: a skipped suite has no URL, and the driver refuses an empty one even at collection. */
   const sql = () => neon(liveTestDatabaseUrl);
-  const store = () => new NeonCspReportStore(liveTestDatabaseUrl);
+  const store = () =>
+    new NeonCspReportStore(
+      openScopedExecutor(ORGANIZATION_WITH_CURSOR, liveTestDatabaseUrl),
+    );
 
   /** The slots among `marks` that still hold a row, read with the test database's owner credential. */
   async function slotsHeldUnder(marks: readonly string[]): Promise<number[]> {

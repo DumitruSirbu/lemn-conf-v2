@@ -17,6 +17,7 @@ import {
   consoleCallsOf,
   spyOnEveryConsoleMethod,
 } from "../../../lib/server/mail/mail-test-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const SOURCE_VARIABLE = "CLIENT_NETWORK_SOURCE";
 const FLAG_VARIABLE = "LEMNARIA_E2E_RATE_LIMIT_POLICY";
@@ -114,7 +115,7 @@ function page(path: string, headers: Record<string, string> = {}) {
 }
 
 function hitsRecorded() {
-  return vi.spyOn(getRateLimitStore(), "recordHits");
+  return vi.spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits");
 }
 
 function standAt(instantMs: number): void {
@@ -134,7 +135,7 @@ async function fillTheBucketOf(
   spy.mockRestore();
   if (bucket === undefined) throw new Error("the request was not counted");
   for (let hit = 1; hit < hits; hit += 1) {
-    await getRateLimitStore().recordHits([bucket]);
+    await getRateLimitStore(LEMNARIA_ORGANIZATION_ID).recordHits([bucket]);
   }
   asked.calls.length = 0;
 }

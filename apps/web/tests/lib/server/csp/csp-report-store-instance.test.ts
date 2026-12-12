@@ -1,15 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { ACME } from "../organization/directory-for-tests";
 import { readSource } from "../server-source-support";
 
 // The setup puts a fake in place of this module for every other file; this file is about the module itself.
 vi.unmock("@/lib/server/csp/csp-report-store-instance");
 
-const constructed = vi.hoisted(() => ({ cspReportStores: 0 }));
+const constructed = vi.hoisted(() => ({
+  organizationsOfStores: [] as unknown[],
+}));
 
 vi.mock("@lemnaria/persistence", () => ({
-  NeonCspReportStore: vi.fn(function CspReportStore() {
-    constructed.cspReportStores += 1;
+  openScopedExecutor: vi.fn((organization: unknown) => ({ organization })),
+  NeonCspReportStore: vi.fn(function Store(executor: {
+    organization: unknown;
+  }) {
+    constructed.organizationsOfStores.push(executor.organization);
   }),
 }));
 
@@ -19,15 +26,28 @@ const { getCspReportStore } = await import(
 
 describe("getCspReportStore", () => {
   it("makes no store when the module is imported, so a build opens no connection", () => {
-    expect(constructed.cspReportStores).toBe(0);
+    expect(constructed.organizationsOfStores).toEqual([]);
   });
 
-  it("makes the store on first use, and the same one for every use after", () => {
-    const first = getCspReportStore();
-    const second = getCspReportStore();
+  it("makes an organization's store on first use over an executor bound to it, and the same one for every use after", () => {
+    const first = getCspReportStore(LEMNARIA_ORGANIZATION_ID);
+    const second = getCspReportStore(LEMNARIA_ORGANIZATION_ID);
 
     expect(second).toBe(first);
-    expect(constructed.cspReportStores).toBe(1);
+    expect(constructed.organizationsOfStores).toEqual([
+      LEMNARIA_ORGANIZATION_ID,
+    ]);
+  });
+
+  it("makes another store for another organization, each over its own executor", () => {
+    const lemnaria = getCspReportStore(LEMNARIA_ORGANIZATION_ID);
+    const acme = getCspReportStore(ACME.id);
+
+    expect(acme).not.toBe(lemnaria);
+    expect(constructed.organizationsOfStores).toEqual([
+      LEMNARIA_ORGANIZATION_ID,
+      ACME.id,
+    ]);
   });
 });
 
@@ -38,7 +58,7 @@ describe("csp-report-store-instance.ts", () => {
     expect(source.startsWith('import "server-only";\n')).toBe(true);
     expect(source.match(/new NeonCspReportStore\(/g)).toHaveLength(1);
     expect(source).toMatch(
-      /export function getCspReportStore\(\)[\s\S]*cspReportStore \?\?= new NeonCspReportStore\(\)/,
+      /export function getCspReportStore\(\s*organization: OrganizationId,?\s*\)[\s\S]*new NeonCspReportStore\(openScopedExecutor\(organization\)\)/,
     );
   });
 

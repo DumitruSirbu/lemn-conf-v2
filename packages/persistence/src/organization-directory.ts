@@ -1,0 +1,151 @@
+declare const organizationIdBrand: unique symbol;
+
+/** A whole number of at least 1 that names a row of `organizations`: the one type a tenant store is built from. */
+export type OrganizationId = number & { readonly [organizationIdBrand]: true };
+
+/** Its message is fixed text and never holds the value it refused, which may have come from a request or a driver. */
+export class InvalidOrganizationIdError extends Error {
+  constructor() {
+    super(
+      "Refusing an organization id: it must be a whole number of at least 1.",
+    );
+    this.name = "InvalidOrganizationIdError";
+  }
+}
+
+const DECIMAL_TEXT_WITHOUT_LEADING_ZERO = /^[1-9][0-9]*$/;
+
+/**
+ * An organization id from a number or from the decimal text a `bigint` column comes back as. Throws on anything else
+ * rather than answering null; `bigint` ids beyond `Number.MAX_SAFE_INTEGER` are refused, not rounded.
+ */
+export function parseOrganizationId(value: unknown): OrganizationId {
+  return assertOrganizationId(numberOf(value));
+}
+
+/**
+ * Narrows a value to an `OrganizationId` and refuses everything else, text included: a cast makes any value an
+ * `OrganizationId`, so the door every tenant store goes through checks the id itself.
+ */
+export function assertOrganizationId(value: unknown): OrganizationId {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
+    throw new InvalidOrganizationIdError();
+  }
+  return value as OrganizationId;
+}
+
+function numberOf(value: unknown): number | undefined {
+  if (typeof value === "number") return value;
+  if (
+    typeof value === "string" &&
+    DECIMAL_TEXT_WITHOUT_LEADING_ZERO.test(value)
+  ) {
+    return Number(value);
+  }
+  return undefined;
+}
+
+export const ORGANIZATION_KINDS = ["consumer", "manufacturer"] as const;
+
+export type OrganizationKind = (typeof ORGANIZATION_KINDS)[number];
+
+export function isOrganizationKind(value: unknown): value is OrganizationKind {
+  return ORGANIZATION_KINDS.some((kind) => kind === value);
+}
+
+/** An organization as the bootstrap table holds it. `status` is a shape the table checks, not a list: P2 owns the names. */
+export interface Organization {
+  readonly id: OrganizationId;
+  readonly slug: string;
+  readonly kind: OrganizationKind;
+  readonly displayName: string;
+  readonly status: string;
+}
+
+/** The answer for a host that maps to no organization when none is the fallback: a value, never `null`. */
+export const UNMAPPED_HOST = Object.freeze({ kind: "unmapped-host" } as const);
+
+export type UnmappedHost = typeof UNMAPPED_HOST;
+
+export type HostResolution = Organization | UnmappedHost;
+
+export function isUnmappedHost(
+  resolution: HostResolution,
+): resolution is UnmappedHost {
+  return resolution.kind === UNMAPPED_HOST.kind;
+}
+
+/**
+ * Which organization a host belongs to (ADR 0197 decision 6). `host` is what the caller's resolver has already
+ * lower-cased and stripped of its port and trailing dot; a host that is not of that stored shape maps nothing, so it
+ * resolves like any unmapped one and is never sent to the database. A mapped host answers its organization; an unmapped
+ * one the single fallback organization; with no fallback, {@link UNMAPPED_HOST}. Only a failure to ask throws.
+ */
+export interface OrganizationDirectory {
+  resolveHost(host: string): Promise<HostResolution>;
+  listOrganizations(
+    filter: OrganizationFilter,
+  ): Promise<readonly Organization[]>;
+}
+
+/** A dimension of a filter that admits every value. A list is never "every": an empty list admits nothing. */
+export const EVERY = "every" as const;
+
+/**
+ * Which organizations a job runs for (ADR 0197 decision 6, I1). Both dimensions are named, so a job that wants every
+ * organization says `EVERY` and one that wants only manufacturers says so; no omission and no empty list stands for
+ * "all". `statuses` is a list of the table's own texts: P2 owns their names.
+ */
+export interface OrganizationFilter {
+  readonly kinds: typeof EVERY | readonly OrganizationKind[];
+  readonly statuses: typeof EVERY | readonly string[];
+}
+
+/** Whether `organization` passes the filter; the fake's rule, and the one the Neon statement states in SQL. */
+export function isAdmittedBy(
+  { kinds, statuses }: OrganizationFilter,
+  { kind, status }: Pick<Organization, "kind" | "status">,
+): boolean {
+  return (
+    (kinds === EVERY || kinds.includes(kind)) &&
+    (statuses === EVERY || statuses.includes(status))
+  );
+}
+
+const LONGEST_HOST_LENGTH = 253;
+const STORED_HOST_ALPHABET_AND_LENGTH = new RegExp(
+  `^[a-z0-9_.-]{1,${String(LONGEST_HOST_LENGTH)}}$`,
+);
+
+/**
+ * Whether `host` is a string that could be a row of `organization_domains`. Deliberately narrower than that table's checks (lower case,
+ * no `:`, no trailing dot, 1 to 253 characters): it admits only the characters of a stored host name, so a NUL, a lone
+ * surrogate or a control character never becomes a statement parameter.
+ */
+export function isStoredHostShape(host: unknown): boolean {
+  return (
+    typeof host === "string" &&
+    STORED_HOST_ALPHABET_AND_LENGTH.test(host) &&
+    !host.endsWith(".")
+  );
+}
+
+/** The failures a directory can raise: `unavailable` (table or grant missing), `unexpected-answer`, `database`. */
+export type OrganizationDirectoryFailure =
+  | "unavailable"
+  | "unexpected-answer"
+  | "database";
+
+/** Its message is fixed text and holds no host or driver text; its `cause`, when present, is a `ReducedCause`. */
+export class OrganizationDirectoryError extends Error {
+  readonly failure: OrganizationDirectoryFailure;
+
+  constructor(failure: OrganizationDirectoryFailure, options?: ErrorOptions) {
+    super(
+      `The organization directory could not resolve a host: ${failure}.`,
+      options,
+    );
+    this.name = "OrganizationDirectoryError";
+    this.failure = failure;
+  }
+}

@@ -134,7 +134,7 @@ describe("the exemption is asked through one guarded check", () => {
     const body = bodyOf(helper);
 
     const asked = body.indexOf("isExemptFromTheCustomerLimits(request)");
-    const judged = body.indexOf(`${judge}(request.headers)`);
+    const judged = body.indexOf(`${judge}(organization, request.headers)`);
 
     expect(asked).toBeGreaterThan(-1);
     expect(judged).toBeGreaterThan(asked);

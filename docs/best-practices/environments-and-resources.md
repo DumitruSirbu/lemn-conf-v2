@@ -106,6 +106,10 @@ To actually reach preview, pass `PREVIEW_OWNER_DATABASE_URL` (from `.env.prod.lo
 `MIGRATION_DATABASE_URL` for that one invocation, with the argument `preview` — never edit
 `.env.migration.local` to do it.
 
+### M18 databases (created 2026-12-11)
+
+Inside the `lemn-conf-v2-staging` branch, at the owner's request: databases `lemn_conf_m18_test` (M18 live suites) and `lemn_conf_m18_dev` (M18 dev server and e2e), and the SQL-created role `app_m18` (no `BYPASSRLS`, `CONNECT` on both). Strings live only in the main checkout's gitignored `.env.m18.local` (names: `M18_TEST_DATABASE_URL`, `M18_TEST_APPLICATION_DATABASE_URL`, `M18_DEV_DATABASE_URL`, `M18_DEV_APPLICATION_DATABASE_URL`). Add-only like every resource here: when M18 is archived, retiring them is the owner's decision. The two test strings are also GitHub repository secrets of the same names (added 2026-12-11). See the M18 plan, gates E3 and E4.
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database
@@ -185,6 +189,28 @@ has the rules; ~~`apps/web/.env.example`~~ the repo-root `.env.example` names bo
   refused.** It is never a variable a host sets for you.
 - **`LEMNARIA_E2E_RATE_LIMIT_POLICY`:** test instrumentation, **unset on every deployment**; the phase gate checks that the name is defined
   on none, by name only. Beside `CLIENT_NETWORK_SOURCE` every mint is refused.
+
+### `TRUSTED_HOST_SOURCE` (M18 wave W3, 2026-12-12; names only; the owner's variable)
+
+No agent sets, reads or prints it. It follows the selection pattern of `CLIENT_NETWORK_SOURCE` above
+([ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md),
+[M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 W3).
+
+- **Absent:** every request resolves to the fallback organization (Lemnaria) and no header is read; the proxy asks no
+  directory. This is the only supported state today.
+  **Amended 2026-12-12 (M18 W1b review; [M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 W3 ruling (a)):**
+  for **counted page reads only**, the proxy resolves the organization (the limiter needs it, T-6) under one 300 ms
+  deadline shared with the limiter; a timeout or directory failure serves the page uncounted. Every other request
+  still asks no directory. With no fallback, counted reads answer `404`.
+- **`host`:** the `Host` header decides the organization.
+- **Anything else, the empty string included:** misconfigured; the whole site answers `503`.
+- **Must not be set in any environment** until every route, page and API handler calls `resolveRequestOrganization()`
+  with a census proving it, and the resolver is bounded against client-chosen hosts (backlog 388). The same gate applies
+  to turning the fallback off.
+- **`host` with two or more active mapped organizations is a second gate (2026-12-12, M18 W1b security F2; backlog
+  349):** do not make a second organization reachable while accounts are still global, that is before W4b and W8a
+  (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses
+  against one global account.
 
 ### The three mail variables and the e2e flag (wave 8J, 2026-10-09; names only; the owner's, and none is set by an agent)
 

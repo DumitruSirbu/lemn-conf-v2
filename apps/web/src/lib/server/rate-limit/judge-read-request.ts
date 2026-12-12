@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { NextResponse } from "next/server";
 
 import { reportReadLimitOnce } from "@/lib/server/design-failure-log";
@@ -41,43 +42,56 @@ type ReadPurpose = Extract<
  * cause is written, never one for a request.
  */
 export function judgeReadRequest(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Promise<ReadJudgement> {
-  return judgeReadOf("read", headers);
+  return judgeReadOf({ organization, purpose: "read", headers });
 }
 
 /** The same judgement under the presets' own bucket, so the listing and the images cannot spend the pages' figure. */
 export function judgePresetReadRequest(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Promise<ReadJudgement> {
-  return judgeReadOf("preset-read", headers);
+  return judgeReadOf({ organization, purpose: "preset-read", headers });
 }
 
 /** The same judgement under the poll's own bucket, so a timer cannot spend the pages' figure. */
 export function judgeChangedCountRequest(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Promise<ReadJudgement> {
-  return judgeReadOf("staff-changed-count", headers);
+  return judgeReadOf({
+    organization,
+    purpose: "staff-changed-count",
+    headers,
+  });
 }
 
-async function judgeReadOf(
-  purpose: ReadPurpose,
-  headers: HeaderReader,
-): Promise<ReadJudgement> {
+/** What one read is judged from: whose bucket it is counted in, which bucket, and the request's own headers. */
+interface ReadAsk {
+  readonly organization: OrganizationId;
+  readonly purpose: ReadPurpose;
+  readonly headers: HeaderReader;
+}
+
+async function judgeReadOf(ask: ReadAsk): Promise<ReadJudgement> {
   try {
-    return await judgeUnlessNoSourceIsNamed(purpose, headers);
+    return await judgeUnlessNoSourceIsNamed(ask);
   } catch {
     return servedUnjudged("judgement-failed");
   }
 }
 
-async function judgeUnlessNoSourceIsNamed(
-  purpose: ReadPurpose,
-  headers: HeaderReader,
-): Promise<ReadJudgement> {
+async function judgeUnlessNoSourceIsNamed({
+  organization,
+  purpose,
+  headers,
+}: ReadAsk): Promise<ReadJudgement> {
   const environment = process.env;
   if (selectNetworkSource(environment).kind === "none") return SERVE;
   const request = blockBucketRequestFor({
+    organization,
     environment,
     headers,
     purpose,
@@ -105,17 +119,19 @@ function servedUnjudged(cause: UnavailableCause): ReadJudgement {
  * nothing of whether a design or a link exists.
  */
 export async function refusalOfReadLimit(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
-  return refusalOf(await judgeReadRequest(headers));
+  return refusalOf(await judgeReadRequest(organization, headers));
 }
 
 /** The same `429` for a preset read, from the presets' own bucket. The two windows are one length, so the wait is the one
  *  the read refusal already bounds. */
 export async function refusalOfPresetReadLimit(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
-  return refusalOf(await judgePresetReadRequest(headers));
+  return refusalOf(await judgePresetReadRequest(organization, headers));
 }
 
 function refusalOf(judgement: ReadJudgement): NextResponse | undefined {

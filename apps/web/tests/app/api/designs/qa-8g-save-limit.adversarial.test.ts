@@ -18,6 +18,7 @@ import {
   consoleCallsOf,
   spyOnEveryConsoleMethod,
 } from "../../../lib/server/mail/mail-test-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const SOURCE_VARIABLE = "CLIENT_NETWORK_SOURCE";
 const FLAG_VARIABLE = "LEMNARIA_E2E_RATE_LIMIT_POLICY";
@@ -82,7 +83,7 @@ function requestOf(method: "PUT" | "PATCH", save: Save): NextRequest {
 }
 
 function hitsRecorded() {
-  return vi.spyOn(getRateLimitStore(), "recordHits");
+  return vi.spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits");
 }
 
 type HitsSpy = ReturnType<typeof hitsRecorded>;
@@ -137,7 +138,7 @@ describe.each(["PUT", "PATCH"] as const)(
       count: number,
     ): Promise<void> {
       for (let hit = 1; hit < count; hit += 1) {
-        await getRateLimitStore().recordHits([bucket]);
+        await getRateLimitStore(LEMNARIA_ORGANIZATION_ID).recordHits([bucket]);
       }
     }
 
@@ -376,7 +377,7 @@ describe.each(["PUT", "PATCH"] as const)(
 
       it("counts both buckets in the hour the save arrived in, though the hour turns between the counts", async () => {
         standAt(AN_HOUR_STARTS + HOUR_MS - 5);
-        const store = getRateLimitStore();
+        const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
         const count = store.recordHits.bind(store);
         const hits = hitsRecorded().mockImplementation((buckets) => {
           vi.setSystemTime(new Date(AN_HOUR_STARTS + HOUR_MS + 5));
@@ -537,7 +538,7 @@ describe("the lines a flood of refused saves can buy", () => {
     const fresh = await import("../../../../src/app/api/designs/[id]/route");
     const store = (
       await import("@/lib/server/rate-limit/rate-limit-store-instance")
-    ).getRateLimitStore();
+    ).getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
     const send = () =>
       fresh.PUT(requestOf("PUT", {}), {
         params: Promise.resolve({ id: A_DESIGN }),

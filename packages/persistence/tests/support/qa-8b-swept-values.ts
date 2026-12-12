@@ -1,6 +1,7 @@
 import { fc } from "@fast-check/vitest";
 
 import { DATABASE_NAMES_BY_ENVIRONMENT } from "../../src/migration-target.js";
+import { ALLOWED_TEST_DATABASE_NAMES } from "../../src/test-database-url.js";
 import {
   FAKE_DATABASE,
   QA_HOST,
@@ -129,36 +130,51 @@ const QUERIES: readonly string[] = [
  * A well-formed string with one or two odd characters put at any place its grammar has: before it, after it, on every
  * boundary between two parts, and inside every part.
  */
-const valueWithOddCharacters = fc
-  .record({
-    name: fc.constantFrom(FAKE_DATABASE, ...LISTED_NAMES),
-    query: fc.constantFrom(...QUERIES),
-    insertions: fc.array(
-      fc.record({
-        place: fc.nat(),
-        character: fc.constantFrom(...ODD_CHARACTERS),
-      }),
-      { minLength: 1, maxLength: 2 },
-    ),
-  })
-  .map(({ name, query, insertions }) => {
-    const parts = [
-      "postgresql",
-      "://",
-      QA_USER,
-      ":",
-      QA_PASSWORD,
-      "@",
-      QA_HOST,
-      ":5432",
-      "/",
-      name,
-      query,
-    ];
-    for (const { place, character } of insertions)
-      insertAt(parts, place, character);
-    return parts.join("");
-  });
+function wellFormedValueWithOddCharactersAround(names: readonly string[]) {
+  return fc
+    .record({
+      name: fc.constantFrom(...names),
+      query: fc.constantFrom(...QUERIES),
+      insertions: fc.array(
+        fc.record({
+          place: fc.nat(),
+          character: fc.constantFrom(...ODD_CHARACTERS),
+        }),
+        { minLength: 1, maxLength: 2 },
+      ),
+    })
+    .map(({ name, query, insertions }) => {
+      const parts = [
+        "postgresql",
+        "://",
+        QA_USER,
+        ":",
+        QA_PASSWORD,
+        "@",
+        QA_HOST,
+        ":5432",
+        "/",
+        name,
+        query,
+      ];
+      for (const { place, character } of insertions)
+        insertAt(parts, place, character);
+      return parts.join("");
+    });
+}
+
+const valueWithOddCharacters = wellFormedValueWithOddCharactersAround([
+  FAKE_DATABASE,
+  ...LISTED_NAMES,
+]);
+
+/**
+ * The same, around only the names the isolation guard allows. The guard's list is one name on M18's branch (plan
+ * section 11 restores the others), and a sweep that draws a name from every listed one would reach the allowed name too
+ * rarely for the guard's tests to see enough of it.
+ */
+const valueWithOddCharactersAroundAllowedNames =
+  wellFormedValueWithOddCharactersAround(ALLOWED_TEST_DATABASE_NAMES);
 
 /** Even places are the boundaries (the last is the end of the string); odd places are the middles of the parts. */
 function insertAt(parts: string[], place: number, character: string): void {
@@ -177,6 +193,7 @@ export const anyValue = fc.oneof(
   assembledValue,
   nearlyWellFormedValue,
   valueWithOddCharacters,
+  valueWithOddCharactersAroundAllowedNames,
 );
 
 export const SWEEP = { seed: 20261007, numRuns: 4000 };

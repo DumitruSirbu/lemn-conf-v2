@@ -33,6 +33,7 @@ import {
   sessionCookieOf,
   sessionTokenHashOf,
 } from "./staff-session";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // A staff scenario on the test database for a spec to sign in to: accounts of each role holding a live session, and the
 // kitchens, requests, statuses, notes and audit rows the staff screens read. Every row is planted and removed by
@@ -180,7 +181,10 @@ export async function removeStaffWorld(world: StaffWorld): Promise<{
   readonly removed: StaffFixtureCounts;
   readonly left: StaffFixtureCounts;
 }> {
-  const scope = { rateLimitKeys: world.rateLimitKeys };
+  const scope = {
+    rateLimitKeys: world.rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   const removed = await removeStaffFixturesForTests(world.marker, scope);
   const left = await countStaffFixturesForTests(world.marker, scope);
   console.log(
@@ -306,6 +310,7 @@ export function plantAuditRow(
 export function countOf(world: StaffWorld): Promise<StaffFixtureCounts> {
   return countStaffFixturesForTests(world.marker, {
     rateLimitKeys: world.rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
   });
 }
 

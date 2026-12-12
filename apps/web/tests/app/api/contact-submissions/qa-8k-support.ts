@@ -16,6 +16,7 @@ import type { MailOutcome, MailSender } from "@/lib/server/mail/mail-sender";
 import type { OwnedDesignLoad } from "@/lib/server/load-owned-design";
 import { PRICE_STORES_GLOBAL_KEY } from "@/lib/server/price-stores";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 // What the adversarial files of the contact route share: a request whose every value is invented and recognisable, the
 // three things that reach outside the process as fakes a test can script, and the route loaded on a module graph of
@@ -232,7 +233,10 @@ export function nameNoNetworkSource(): void {
 
 /** Every bucket the limiter was asked to count, in order, as the length of its window in minutes. */
 export function watchCountedWindows(): () => number[] {
-  const recording = vi.spyOn(getRateLimitStore(), "recordHits");
+  const recording = vi.spyOn(
+    getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+    "recordHits",
+  );
   return () =>
     recording.mock.calls.flatMap(([buckets]) =>
       buckets.map(
@@ -244,7 +248,7 @@ export function watchCountedWindows(): () => number[] {
 
 /** The counter store refuses from its `failingFrom`-th call on (counted from one). */
 export function failCountersFrom(failingFrom: number): void {
-  const store = getRateLimitStore();
+  const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
   const record = store.recordHits.bind(store);
   let calls = 0;
   vi.spyOn(store, "recordHits").mockImplementation((buckets) => {

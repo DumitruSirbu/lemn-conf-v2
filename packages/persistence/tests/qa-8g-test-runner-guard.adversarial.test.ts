@@ -8,8 +8,10 @@ import {
   findDesignIdsForTests,
 } from "../src/delete-designs-for-tests.js";
 import { deleteRateLimitCountersForTests } from "../src/delete-rate-limit-counters-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { findWriteTokenHashesForTests } from "../src/find-write-token-hashes-for-tests.js";
 import { driver, resetDriver } from "./support/mocked-neon-driver.js";
+import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-driver.js")).withMockedDriver(
@@ -17,7 +19,8 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
   ),
 );
 
-const TEST_URL = "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+const TEST_URL = LISTED_TEST_URL;
+const AN_ORGANIZATION = parseOrganizationId(3);
 const A_KEY = "a".repeat(64);
 const EVERY_MARKER = ["VITEST", "TEST_WORKER_INDEX", "PLAYWRIGHT_TEST"];
 const BLANKS = ["", " ", "\t\n"];
@@ -27,7 +30,7 @@ const TEST_ONLY_CALLS: readonly [string, () => Promise<unknown>][] = [
   ["findDesignIdsForTests", () => findDesignIdsForTests(["design-1"])],
   [
     "deleteRateLimitCountersForTests",
-    () => deleteRateLimitCountersForTests([A_KEY]),
+    () => deleteRateLimitCountersForTests(AN_ORGANIZATION, [A_KEY]),
   ],
   [
     "findWriteTokenHashesForTests",

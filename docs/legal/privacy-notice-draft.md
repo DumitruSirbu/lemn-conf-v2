@@ -14,7 +14,7 @@ research agent. Nothing in this file is in force.
 > provider (ADR 0172 Amendment E; direction, nothing built; Gmail stays the working sender during development and the
 > no-processor-contract blocker below stands until cutover). Where the draft names Google/Gmail as the mail processor
 > (§5, §6, §(d)), read it as the domain provider (name PLACEHOLDER) once Gmail is retired; the text below is not yet
-> changed. Launch gates: `docs/milestones/M8B-login-register-plan.md` §10.
+> changed. Launch gates: `docs/milestones/done/M8B-login-register-plan.md` §10.
 
 Evidence labels used throughout:
 

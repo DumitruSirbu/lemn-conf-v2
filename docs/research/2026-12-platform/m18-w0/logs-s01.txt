@@ -1,0 +1,10 @@
+S0.1 app_m18 identity OK: [{"current_user":"app_m18","session_user":"app_m18","db":"lemn_conf_m18_test","server_version":"18.7 (1a43115)"}]
+S0.1 app_m18 role attributes OK: [{"rolname":"app_m18","rolsuper":false,"rolbypassrls":false,"rolcreaterole":false,"rolcreatedb":false,"rolinherit":false,"direct_member_of_neon_superuser":false,"has_neon_superuser_membership":false}]
+S0.1 app_m18 tables owned in public OK: [{"owned_tables_in_public":0,"names":"{}"}]
+S0.1 owner identity OK: [{"current_user":"staging-boss","session_user":"staging-boss","db":"lemn_conf_m18_test","server_version":"18.7 (1a43115)"}]
+S0.1 owner role attributes OK: [{"rolname":"staging-boss","rolsuper":false,"rolbypassrls":true,"rolcreaterole":true,"rolcreatedb":true,"rolinherit":true,"direct_member_of_neon_superuser":true,"has_neon_superuser_membership":true}]
+S0.1 owner tables owned in public OK: [{"owned_tables_in_public":0,"names":"{}"}]
+setup statements run: 34
+probe tables (owner view) OK: [{"relname":"probe_contact","rls_enabled":true,"rls_forced":true,"policies":1},{"relname":"probe_contact_composite","rls_enabled":true,"rls_forced":true,"policies":1},{"relname":"probe_idempotent","rls_enabled":true,"rls_forced":true,"policies":1},{"relname":"probe_rows","rls_enabled":true,"rls_forced":true,"policies":1},{"relname":"probe_unkeyed","rls_enabled":true,"rls_forced":true,"policies":1}]
+policy text on probe_rows OK: [{"polname":"organization_scope","polcmd":"*","using_expr":"(organization_id = ( SELECT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::bigint AS \"nullif\"))","check_expr":"(organization_id = ( SELECT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::bigint AS \"nullif\"))"}]
+app_m18 column privileges on probe_contact OK: [{"privilege_type":"INSERT","columns":"client_request_id,created_at,id,name,notified_at,organization_id,payload_digest,reference"},{"privilege_type":"SELECT","columns":"client_request_id,created_at,id,notified_at,payload_digest,reference"},{"privilege_type":"UPDATE","columns":"notified_at"}]

@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/account/account-request";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import { requestPasswordReset } from "@/lib/server/account/reset-password";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { judgeAccountBlock } from "@/lib/server/rate-limit/judge-account-request";
 
 // Pinned, not defaulted: the Postgres driver, `node:crypto` and nodemailer's socket cannot run on Edge.
@@ -20,14 +21,22 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("password-reset-request");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const blocked = answerOfJudgement(
     await judgeAccountBlock({
+      organization,
       purpose: "password-reset-request",
       headers: request.headers,
     }),
   );
   if (blocked !== undefined) return blocked;
   return answerUnavailableOnFailure("password-reset-request", () =>
-    requestPasswordReset({ bodyText: body.text, headers: request.headers }),
+    requestPasswordReset({
+      organization,
+      bodyText: body.text,
+      headers: request.headers,
+    }),
   );
 }

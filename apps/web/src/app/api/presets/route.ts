@@ -5,6 +5,7 @@ import {
   reportPresetReadFailureOnce,
   reportUnlistedPresetsOnce,
 } from "@/lib/server/design-failure-log";
+import { readPresetRouteOrganization } from "@/lib/server/design-route-organization";
 import { parsePresetListQuery } from "@/lib/server/preset/preset-list-query";
 import { summariesOf } from "@/lib/server/preset/preset-summary";
 import { refusalOfPresetReadLimit } from "@/lib/server/rate-limit/judge-read-request";
@@ -41,7 +42,13 @@ const PRESETS_UNAVAILABLE_CODE = "PRESETS_UNAVAILABLE";
  * list, which Step 1 reads as "no presets" and goes on to composition; it is logged by the error's name alone.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const limited = await refusalOfPresetReadLimit(request.headers);
+  const requested = await readPresetRouteOrganization(
+    "preset-list",
+    unavailableResponse,
+  );
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfPresetReadLimit(organization, request.headers);
   if (limited) return limited;
   const query = parsePresetListQuery(request.nextUrl.searchParams);
   if (query.kind === "invalid") return invalidQueryResponse();

@@ -2,6 +2,7 @@ import { isDesignId } from "@lemnaria/configurator-domain";
 import { type NextRequest, type NextResponse } from "next/server";
 
 import { designNotFoundResponse } from "@/lib/server/design-errors";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import { acknowledgePrices } from "@/lib/server/price-notice";
 import {
   acknowledgementResponse,
@@ -34,7 +35,14 @@ export async function POST(
   if (!isDesignId(id)) return designNotFoundResponse(id);
   const credential = await editCredentialOf(request, id);
   if (credential === undefined) return designNotFoundResponse(id);
-  const limited = await refusalOfSaveLimitUnlessExempt(request, credential);
+  const requested = await readDesignRouteOrganization("save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfSaveLimitUnlessExempt(
+    organization,
+    request,
+    credential,
+  );
   if (limited) return limited;
   const reading = await readAcknowledgedPair(request);
   if (reading.kind === "refused") return reading.response;

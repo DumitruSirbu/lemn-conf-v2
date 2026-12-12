@@ -1,0 +1,24 @@
+identity check (app) OK: [{"current_user":"app_m18"}]
+S0.5 http-array/pooled set 41, read, set 42, read OK: [{"org":"41","labels":"a"},{"org":"42","labels":"b"}]
+S0.5 http-array/direct set 41, read, set 42, read OK: [{"org":"41","labels":"a"},{"org":"42","labels":"b"}]
+S0.6 http-array/pooled bare read (one statement): {"n":100,"p50Ms":53.3,"p95Ms":58.2}
+S0.6 http-array/pooled scoped read (set_config + read in one tx): {"n":100,"p50Ms":57.3,"p95Ms":65.1}
+S0.6 http-function/pooled bare read (one statement): {"n":100,"p50Ms":54.3,"p95Ms":84.6}
+S0.6 http-function/pooled scoped read (set_config + read in one tx): {"n":100,"p50Ms":57.6,"p95Ms":69.6}
+S0.6 pg/pooled bare read (one statement): {"n":100,"p50Ms":44.1,"p95Ms":51.8}
+S0.6 pg/pooled scoped read (set_config + read in one tx): {"n":100,"p50Ms":180.2,"p95Ms":206}
+S0.6 http-array/direct bare read (one statement): {"n":100,"p50Ms":54.3,"p95Ms":59.6}
+S0.6 http-array/direct scoped read (set_config + read in one tx): {"n":100,"p50Ms":57.4,"p95Ms":81}
+S0.6 http-function/direct bare read (one statement): {"n":100,"p50Ms":54.4,"p95Ms":69.9}
+S0.6 http-function/direct scoped read (set_config + read in one tx): {"n":100,"p50Ms":56.6,"p95Ms":71.4}
+S0.6 pg/direct bare read (one statement): {"n":100,"p50Ms":46.2,"p95Ms":65.1}
+S0.6 pg/direct scoped read (set_config + read in one tx): {"n":100,"p50Ms":186.9,"p95Ms":207.5}
+S0.7 http-array/pooled keyed (unique (organization_id, client_request_id), on conflict do nothing) OK: {"attempts":[{"isRetry":false,"rowCount":1},{"isRetry":true,"rowCount":0}],"rowsAfter":1}
+S0.7 http-array/pooled CONTROL unkeyed plain insert OK: {"attempts":[{"isRetry":false,"rowCount":1},{"isRetry":true,"rowCount":1}],"rowsAfter":2}
+S0.7 http-array/direct keyed (unique (organization_id, client_request_id), on conflict do nothing) OK: {"attempts":[{"isRetry":false,"rowCount":1},{"isRetry":true,"rowCount":0}],"rowsAfter":1}
+S0.7 http-array/direct CONTROL unkeyed plain insert OK: {"attempts":[{"isRetry":false,"rowCount":1},{"isRetry":true,"rowCount":1}],"rowsAfter":2}
+S0.7 pg/pooled keyed (unique (organization_id, client_request_id), on conflict do nothing) OK: {"attempts":[{"isRetry":false,"rowCount":1},{"isRetry":true,"rowCount":0}],"rowsAfter":1}
+S0.7 pg/pooled CONTROL unkeyed plain insert OK: {"attempts":[{"isRetry":false,"rowCount":1},{"isRetry":true,"rowCount":1}],"rowsAfter":2}
+S0.7 pg/direct keyed (unique (organization_id, client_request_id), on conflict do nothing) OK: {"attempts":[{"isRetry":false,"rowCount":1},{"isRetry":true,"rowCount":0}],"rowsAfter":1}
+S0.7 pg/direct CONTROL unkeyed plain insert OK: {"attempts":[{"isRetry":false,"rowCount":1},{"isRetry":true,"rowCount":1}],"rowsAfter":2}
+S0.7 owner totals: [{"t":"probe_idempotent","rows":4},{"t":"probe_unkeyed","rows":8}]

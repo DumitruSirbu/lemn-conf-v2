@@ -41,6 +41,7 @@ const IMAGE_EVENT = "staff-preset-image" as const satisfies AccountEvent;
  * `503` and a log line of its own, never part of a list.
  */
 export async function listPresetsForStaff({
+  organization,
   cookies,
   headers,
 }: StaffPresetRequest): Promise<NextResponse> {
@@ -51,6 +52,7 @@ export async function listPresetsForStaff({
   });
   if (admission.kind === "refused") return admission.response;
   const limited = await refusalOfBucket(
+    organization,
     "staff-presets-list",
     admission.session,
     headers,
@@ -65,6 +67,7 @@ export async function listPresetsForStaff({
  * list get the same `404`.
  */
 export async function loadPresetImageForStaff({
+  organization,
   cookies,
   headers,
   presetId,
@@ -77,6 +80,7 @@ export async function loadPresetImageForStaff({
   if (admission.kind === "refused") return admission.response;
   if (!isDesignId(presetId)) return presetNotFoundResponse();
   const limited = await refusalOfBucket(
+    organization,
     "staff-preset-image",
     admission.session,
     headers,

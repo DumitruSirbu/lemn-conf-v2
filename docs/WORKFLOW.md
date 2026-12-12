@@ -61,6 +61,9 @@ If none of those rows matches, the spine below is all that applies to you.
    half-finished code, and waiting on that buys nothing. What must never be skipped is the
    pre-push run — a red build still must not reach GitHub.
 
+   **Narrowed 2026-12-11 (owner):** inside a milestone, waves run only their own and affected tests; the full
+   `pnpm ci:local` runs at the milestone's end. Detail: `best-practices/ci-and-local-gates.md`, *the whole CI gate set*.
+
    Two things this does **not** license. It is not permission to skip the gate on the commit that
    closes a wave, and it is not a reason to stop reporting: a commit made with `--no-verify` is a
    commit whose lint and format state you have **not** observed, so it may not be described as

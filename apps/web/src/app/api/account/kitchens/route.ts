@@ -13,6 +13,7 @@ import { listKitchensOf } from "@/lib/server/account/account-kitchens";
 import { readCurrentSessionOrThrow } from "@/lib/server/account/current-session";
 import { readCursorParameter } from "@/lib/server/account/kitchen-cursor";
 import { requireCapability } from "@/lib/server/account/require-capability";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { judgeReadRequest } from "@/lib/server/rate-limit/judge-read-request";
 
@@ -29,8 +30,11 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
+  const requested = await readRouteOrganization("kitchens");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const limited = answerOfReadJudgement(
-    await judgeReadRequest(request.headers),
+    await judgeReadRequest(organization, request.headers),
   );
   if (limited !== undefined) return limited;
   return answerUnavailableOnFailure("kitchens", () => listForSession(request));

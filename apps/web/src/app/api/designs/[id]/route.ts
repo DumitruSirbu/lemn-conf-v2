@@ -41,6 +41,7 @@ import {
   mayAuthorPresetsAs,
   readSessionFailingClosed,
 } from "@/lib/server/preset/preset-authoring-policy";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import { presetToUpdateOf } from "@/lib/server/preset/preset-update-target";
 import {
   refusalOfReadLimitUnlessExempt,
@@ -110,7 +111,10 @@ export async function GET(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   const { id } = await params;
-  const limited = await refusalOfReadLimitUnlessExempt(request);
+  const requested = await readDesignRouteOrganization("load");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfReadLimitUnlessExempt(organization, request);
   if (limited) return limited;
   const { accessor, accountMayEdit } = await readRequestDesignAccess(
     request.cookies,
@@ -184,7 +188,14 @@ async function saveDesign(
   // Counted after the two refusals that are not, and before the body is read: a refusal reads no body, writes no row
   // and touches no cookie, and nothing of the limiter runs between the write and its answer. An exempt session is not
   // counted.
-  const limited = await refusalOfSaveLimitUnlessExempt(request, credential);
+  const requested = await readDesignRouteOrganization("save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfSaveLimitUnlessExempt(
+    organization,
+    request,
+    credential,
+  );
   if (limited) return limited;
   // The account arm is the session's, and `saveCredentialOf` already answered a cross-site request as no credential.
   // After the limiter, so a refusal writes no row; bookkeeping that fails never fails the save.

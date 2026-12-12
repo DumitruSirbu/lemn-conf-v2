@@ -9,6 +9,7 @@ import ContactPage from "../../src/app/[locale]/d/[id]/contact/page";
 
 import { readSource } from "../lib/server/server-source-support";
 import { withoutPriceBook } from "../support/price-book-wrapper";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 /**
  * What the contact page reads of a sent request, and where (ADR 0163 A2 to A4 and A8; 8M2 criteria 10, 25 and 26): only
@@ -251,7 +252,9 @@ describe("no answer is kept across requests", () => {
 
 describe("the page's costs", () => {
   it("control: the limiter's store getter in this file is the recording one", () => {
-    expect(() => getRateLimitStore()).toThrow("the contact page asked");
+    expect(() => getRateLimitStore(LEMNARIA_ORGANIZATION_ID)).toThrow(
+      "the contact page asked",
+    );
     expect(rateLimitStoreRequested).toHaveBeenCalledTimes(1);
   });
 

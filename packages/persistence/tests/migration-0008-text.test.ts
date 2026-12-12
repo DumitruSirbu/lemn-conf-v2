@@ -34,6 +34,7 @@ const LATER_MIGRATIONS_READ_AGAINST_THE_RULE: readonly string[] = [
   "0010_create_contact_submission_views.sql",
   "0015_add_design_account_id.sql",
   "0026_create_design_staff_seen.sql",
+  "0039_add_organization_to_contact_and_staff.sql",
 ];
 
 const ALLOWED_NAMES_BEFORE_A_PARENTHESIS = [
@@ -221,6 +222,29 @@ describe("migration 0008's text", () => {
     expect(PERSONAL_COLUMNS).not.toContain("priced");
     expect(UPDATABLE_COLUMNS).not.toContain("priced");
     expect(ALL_COLUMNS).toContain("priced");
+  });
+
+  it("is named by 0039 only in the statement that adds organization_id with a constant default, which reads no column and no constraint, trigger or generated column", () => {
+    const tenantKey = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === LATER_MIGRATIONS_READ_AGAINST_THE_RULE[3],
+    );
+    const statements = executableStatementsOf(tenantKey?.sql ?? "");
+    const namingTheTable = statements.filter((statement) =>
+      /\bcontact_submissions\b/.test(statement),
+    );
+
+    expect(tenantKey).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "alter table contact_submissions add column if not exists organization_id bigint not null default 2",
+    ]);
+    const [addColumn = ""] = namingTheTable;
+    expect(addColumn).not.toMatch(
+      /\bcheck\b|\bconstraint\b|\bgenerated\b|\btrigger\b|\breferences\b|\bunique\b|\bprimary key\b|\bidentity\b|\bnow\b|\(/,
+    );
+    expect(
+      ALL_COLUMNS.filter((column) => wordsOf(addColumn).has(column)),
+    ).toEqual([]);
   });
 
   it("is the last migration to name the table, or its author has read the rule that no constraint reads a column the role may update", () => {

@@ -28,6 +28,7 @@ import {
   type AuditPageWorld,
 } from "../../../support/staff-audit-world";
 import { signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -63,7 +64,7 @@ beforeEach(() => {
   freshAccountWorld();
   auditWorld = freshAuditPageWorld();
   ledgerCounting = vi
-    .spyOn(getRateLimitStore(), "recordHits")
+    .spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits")
     .getMockImplementation();
   captureConsole();
   vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, "vercel");
@@ -147,6 +148,7 @@ describe("the figure is exact and the refusal is the whole of the wait", () => {
     const headers = new Headers({ "x-forwarded-for": "192.0.2.10" });
     for (let listed = 0; listed < PAGES_PER_HOUR; listed += 1) {
       const judgement = await judgeAccountSubject({
+        organization: LEMNARIA_ORGANIZATION_ID,
         purpose: "staff-kitchens-list",
         headers,
         accountId: account.id,
@@ -154,6 +156,7 @@ describe("the figure is exact and the refusal is the whole of the wait", () => {
       expect(judgement.decision.kind).not.toBe("refuse");
     }
     const listRefused = await judgeAccountSubject({
+      organization: LEMNARIA_ORGANIZATION_ID,
       purpose: "staff-kitchens-list",
       headers,
       accountId: account.id,
@@ -293,7 +296,7 @@ describe("the hour", () => {
 describe("a limiter store that cannot give a trustworthy count serves no page", () => {
   /** The audit bucket's `recordHits` is answered by `answerWith`; every other bucket is counted as the ledger counts. */
   function answerTheAuditBucketWith(answerWith: () => unknown): void {
-    const store = getRateLimitStore();
+    const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
     const counting = ledgerCounting;
     if (counting === undefined) throw new Error("the limiter is not watched");
     vi.spyOn(store, "recordHits").mockImplementation((buckets) => {

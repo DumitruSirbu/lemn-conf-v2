@@ -21,6 +21,7 @@ import {
   startStaffReadWorld,
 } from "../../../support/staff-read-routes";
 import { signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -97,8 +98,14 @@ describe("a cross-site request to the two account-style read helpers", () => {
         const request = () =>
           staffGet("/api/staff/audit", { cookie, secFetchSite });
 
-        const read = await refusalOfNetworkReadBlockUnlessExempt(request());
-        const poll = await refusalOfChangedCountLimitUnlessExempt(request());
+        const read = await refusalOfNetworkReadBlockUnlessExempt(
+          LEMNARIA_ORGANIZATION_ID,
+          request(),
+        );
+        const poll = await refusalOfChangedCountLimitUnlessExempt(
+          LEMNARIA_ORGANIZATION_ID,
+          request(),
+        );
 
         expect([read?.status, poll?.status]).toEqual([429, 429]);
         expect(sessionCallsMade()).toEqual([]);
@@ -122,8 +129,14 @@ describe("a cross-site request to the two account-style read helpers", () => {
           headers: { origin },
         });
 
-      const read = await refusalOfNetworkReadBlockUnlessExempt(request());
-      const poll = await refusalOfChangedCountLimitUnlessExempt(request());
+      const read = await refusalOfNetworkReadBlockUnlessExempt(
+        LEMNARIA_ORGANIZATION_ID,
+        request(),
+      );
+      const poll = await refusalOfChangedCountLimitUnlessExempt(
+        LEMNARIA_ORGANIZATION_ID,
+        request(),
+      );
 
       expect([read?.status, poll?.status]).toEqual([429, 429]);
       expect(sessionCallsMade()).toEqual([]);
@@ -152,8 +165,14 @@ describe("a cross-site request to the two account-style read helpers", () => {
         ...(origin === undefined ? {} : { headers: { origin } }),
       });
 
-    const read = await refusalOfNetworkReadBlockUnlessExempt(request());
-    const poll = await refusalOfChangedCountLimitUnlessExempt(request());
+    const read = await refusalOfNetworkReadBlockUnlessExempt(
+      LEMNARIA_ORGANIZATION_ID,
+      request(),
+    );
+    const poll = await refusalOfChangedCountLimitUnlessExempt(
+      LEMNARIA_ORGANIZATION_ID,
+      request(),
+    );
 
     expect([read, poll]).toEqual([undefined, undefined]);
   });

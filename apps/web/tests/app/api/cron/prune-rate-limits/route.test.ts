@@ -9,6 +9,10 @@ import { chisinauDayOf } from "@/lib/server/rate-limit/chisinau-day";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
 
+import { directoryOfLemnariaAlone } from "../../../../lib/server/organization/directory-for-tests";
+import { useOrganizationDirectory } from "../../../../support/request-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../../support/lemnaria-organization";
+
 /** A runtime that cannot name the zone, made on demand: the real days otherwise. */
 const zone = vi.hoisted(() => ({ isNameable: true }));
 
@@ -48,12 +52,16 @@ function authorizedRequest(
 
 async function plantEndedHoursAgo(hoursAgo: number): Promise<void> {
   const window = utcWindowOf(new Date(NOW.getTime() - hoursAgo * HOUR_MS), 60);
-  await getRateLimitStore().recordHits([{ key: newKey(), window }]);
+  await getRateLimitStore(LEMNARIA_ORGANIZATION_ID).recordHits([
+    { key: newKey(), window },
+  ]);
 }
 
 async function plantInTheDayOf(date: string): Promise<void> {
   const window = chisinauDayOf(new Date(`${date}T12:00:00Z`));
-  await getRateLimitStore().recordHits([{ key: newKey(), window }]);
+  await getRateLimitStore(LEMNARIA_ORGANIZATION_ID).recordHits([
+    { key: newKey(), window },
+  ]);
 }
 
 function spiesOnTheConsole() {
@@ -65,7 +73,30 @@ function spiesOnTheConsole() {
   };
 }
 
+/** The night's answer for the one organization these tests list. */
+function resultOf(status: "pruned" | "failed", removedAtLeast: number) {
+  return [{ organizationId: LEMNARIA_ORGANIZATION_ID, status, removedAtLeast }];
+}
+
+function okOf(removedAtLeast: number) {
+  return {
+    status: "ok",
+    removedAtLeast,
+    organizations: resultOf("pruned", removedAtLeast),
+  };
+}
+
+function failedOf(removedAtLeast: number) {
+  return {
+    status: "failed",
+    errorCode: "RATE_LIMIT_PRUNE_FAILED",
+    removedAtLeast,
+    organizations: resultOf("failed", removedAtLeast),
+  };
+}
+
 beforeEach(() => {
+  useOrganizationDirectory(directoryOfLemnariaAlone());
   zone.isNameable = true;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -85,7 +116,7 @@ describe("GET /api/cron/prune-rate-limits: who may call it", () => {
     ["the secret without its scheme", { authorization: CRON_SECRET }],
     ["an empty header", { authorization: "" }],
   ])("answers 401 for %s and touches nothing", async (_label, headers) => {
-    const store = getRateLimitStore();
+    const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
     const pruned = vi.spyOn(store, "pruneExpired");
     const totalled = vi.spyOn(store, "totalsOfWindow");
 
@@ -99,7 +130,10 @@ describe("GET /api/cron/prune-rate-limits: who may call it", () => {
 
   it("answers 401 for every caller when no secret is configured, even one that sends a bearer token", async () => {
     vi.stubEnv("CRON_SECRET", "");
-    const pruned = vi.spyOn(getRateLimitStore(), "pruneExpired");
+    const pruned = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "pruneExpired",
+    );
 
     const response = await GET(authorizedRequest());
 
@@ -118,21 +152,25 @@ describe("GET /api/cron/prune-rate-limits: the night's answer", () => {
     const response = await GET(authorizedRequest());
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "ok", removedAtLeast: 3 });
+    expect(await response.json()).toEqual(okOf(3));
   });
 
   it("keeps a window that ended less than an hour ago and a live one", async () => {
     await plantEndedHoursAgo(0.5);
     const live = utcWindowOf(NOW, 60);
     const liveKey = newKey();
-    await getRateLimitStore().recordHits([{ key: liveKey, window: live }]);
+    await getRateLimitStore(LEMNARIA_ORGANIZATION_ID).recordHits([
+      { key: liveKey, window: live },
+    ]);
     spiesOnTheConsole();
 
     const response = await GET(authorizedRequest());
 
-    expect(await response.json()).toEqual({ status: "ok", removedAtLeast: 0 });
+    expect(await response.json()).toEqual(okOf(0));
     expect(
-      await getRateLimitStore().recordHits([{ key: liveKey, window: live }]),
+      await getRateLimitStore(LEMNARIA_ORGANIZATION_ID).recordHits([
+        { key: liveKey, window: live },
+      ]),
     ).toEqual([2]);
   });
 
@@ -141,11 +179,14 @@ describe("GET /api/cron/prune-rate-limits: the night's answer", () => {
 
     const response = await GET(authorizedRequest());
 
-    expect(await response.json()).toEqual({ status: "ok", removedAtLeast: 0 });
+    expect(await response.json()).toEqual(okOf(0));
   });
 
   it("steps from the server's clock and from nothing the request carries, however it is dressed", async () => {
-    const pruned = vi.spyOn(getRateLimitStore(), "pruneExpired");
+    const pruned = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "pruneExpired",
+    );
     spiesOnTheConsole();
 
     await GET(
@@ -169,7 +210,7 @@ describe("GET /api/cron/prune-rate-limits: the night's answer", () => {
 describe("GET /api/cron/prune-rate-limits: a step that fails", () => {
   it("answers 503 with a code and the rows already removed, and keeps what the steps before removed", async () => {
     await plantEndedHoursAgo(40);
-    const store = getRateLimitStore();
+    const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
     const realPrune = store.pruneExpired.bind(store);
     let calls = 0;
     vi.spyOn(store, "pruneExpired").mockImplementation((cutoff) => {
@@ -183,17 +224,14 @@ describe("GET /api/cron/prune-rate-limits: a step that fails", () => {
     const response = await GET(authorizedRequest());
 
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({
-      status: "failed",
-      errorCode: "RATE_LIMIT_PRUNE_FAILED",
-      removedAtLeast: 1,
-    });
+    expect(await response.json()).toEqual(failedOf(1));
     expect(calls).toBe(3);
     expect(console_.error).toHaveBeenCalledTimes(1);
     expect(console_.error.mock.calls[0]).toEqual([
       "[rate-limit]",
       {
         event: "rate-limit-prune-failed",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         step: 5,
         stepCount: 27,
         removedAtLeast: 1,
@@ -203,19 +241,16 @@ describe("GET /api/cron/prune-rate-limits: a step that fails", () => {
 
   it("answers 503 and still removes the expired rows when a day's totals cannot be read", async () => {
     await plantEndedHoursAgo(40);
-    vi.spyOn(getRateLimitStore(), "totalsOfWindow").mockRejectedValue(
-      new Error("postgres://user:ROUTE-MARKER-7702@host/db"),
-    );
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "totalsOfWindow",
+    ).mockRejectedValue(new Error("postgres://user:ROUTE-MARKER-7702@host/db"));
     const console_ = spiesOnTheConsole();
 
     const response = await GET(authorizedRequest());
 
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({
-      status: "failed",
-      errorCode: "RATE_LIMIT_PRUNE_FAILED",
-      removedAtLeast: 1,
-    });
+    expect(await response.json()).toEqual(failedOf(1));
     expect(
       console_.error.mock.calls.map(
         ([, line]) => (line as { step: number }).step,
@@ -231,16 +266,15 @@ describe("GET /api/cron/prune-rate-limits: a step that fails", () => {
     const response = await GET(authorizedRequest());
 
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({
-      status: "failed",
-      errorCode: "RATE_LIMIT_PRUNE_FAILED",
-      removedAtLeast: 1,
-    });
+    expect(await response.json()).toEqual(failedOf(1));
     expect(console_.error).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the failure out of the answer and the line when a day's totals cannot be read", async () => {
-    vi.spyOn(getRateLimitStore(), "totalsOfWindow").mockRejectedValue(
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "totalsOfWindow",
+    ).mockRejectedValue(
       new Error("DATABASE_URL=postgres://user:ROUTE-MARKER-7702@host/db"),
     );
     const console_ = spiesOnTheConsole();
@@ -278,6 +312,7 @@ describe("GET /api/cron/prune-rate-limits: what it writes", () => {
         "[rate-limit]",
         {
           event: "rate-limit-day-totals",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           date: "2026-10-07",
           buckets: 1,
           aboveFigure: 0,
@@ -288,6 +323,7 @@ describe("GET /api/cron/prune-rate-limits: what it writes", () => {
         "[rate-limit]",
         {
           event: "rate-limit-day-totals",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           date: "2026-10-08",
           buckets: 1,
           aboveFigure: 0,

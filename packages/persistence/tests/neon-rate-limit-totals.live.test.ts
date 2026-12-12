@@ -6,12 +6,18 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteRateLimitCountersForTests } from "../src/delete-rate-limit-counters-for-tests.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonRateLimitStore } from "../src/neon-rate-limit-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { TOTALS_SUITE_ERA } from "./support/rate-limit-test-eras.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes counter rows under random keys and needs the schema intact while it does.
@@ -20,6 +26,7 @@ holdSharedTestSchemaLock();
 const SUITE_NAME = "NeonRateLimitStore.totalsOfWindow (live test database)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
+const SLUG_MARKER = "w1b-totals-live-";
 const HOUR_MS = 3_600_000;
 const FIGURE = 3;
 const FIRST_HOUR = {
@@ -50,6 +57,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   // Opened in `beforeAll`: a skipped suite's body still runs, and with no database configured the URL is empty.
   let sql: NeonQueryFunction<false, false>;
   let store: NeonRateLimitStore;
+  let organizations: TestOrganizationPair;
 
   async function plant(
     window: typeof FIRST_HOUR,
@@ -78,12 +86,24 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     sql = neon(liveTestDatabaseUrl);
-    store = new NeonRateLimitStore(liveTestDatabaseUrl);
     await runMigrations(liveTestDatabaseUrl);
+    organizations = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    );
+    store = new NeonRateLimitStore(
+      openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+    );
   });
 
   afterAll(async () => {
-    const removed = await deleteRateLimitCountersForTests(keysWritten);
+    const removed = await deleteRateLimitCountersForTests(
+      organizations.a,
+      keysWritten,
+    );
+    await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+      "rate_limit_counters",
+    ]);
 
     expect(removed.rowsRemoved).toBe(rowsPlanted - rowsRemovedByATest);
   });
@@ -145,7 +165,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const bystander = await plant(SECOND_HOUR, 1);
     const before = await readingOf(FIRST_HOUR);
 
-    const removed = await deleteRateLimitCountersForTests(planted);
+    const removed = await deleteRateLimitCountersForTests(
+      organizations.a,
+      planted,
+    );
 
     rowsRemovedByATest += removed.rowsRemoved;
     expect(removed.rowsRemoved).toBe(2);

@@ -37,6 +37,7 @@ import {
   seedRevokedOperatorSession,
   seedUnconfirmedSession,
 } from "../../../support/exemption-sessions";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const flag = vi.hoisted(() => ({ on: false }));
 
@@ -455,7 +456,7 @@ describe("a client's refusal is what the limiter alone would answer, byte for by
     limiterLedger.refusing.set(READ_POLICY_NAME, 1);
     const request = accountRequest("/api/account/profile", { cookie });
     const limiterAlone = answerOfReadJudgement(
-      await judgeReadRequest(request.headers),
+      await judgeReadRequest(LEMNARIA_ORGANIZATION_ID, request.headers),
     );
 
     const answer = await readProfile(
@@ -478,6 +479,7 @@ describe("a client's refusal is what the limiter alone would answer, byte for by
     });
     const limiterAlone = answerOfJudgement(
       await judgeAccountSubject({
+        organization: LEMNARIA_ORGANIZATION_ID,
         purpose: "export",
         headers: request.headers,
         accountId: account.id,

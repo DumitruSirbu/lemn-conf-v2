@@ -5,6 +5,7 @@ import { READS_PER_BLOCK_FIGURE } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import { currentAccountWorld, freshAccountWorld } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 /**
  * The page interceptor (`src/proxy.ts`) under test with the account world behind its exemption and the limiter's
@@ -60,7 +61,13 @@ export async function freshInterceptor() {
   const { getRateLimitStore } = await import(
     "@/lib/server/rate-limit/rate-limit-store-instance"
   );
-  return { proxy, recorded: vi.spyOn(getRateLimitStore(), "recordHits") };
+  return {
+    proxy,
+    recorded: vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    ),
+  };
 }
 
 export async function interceptorOverTheFigure() {
