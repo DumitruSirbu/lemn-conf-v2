@@ -6,7 +6,7 @@ import type { RecordedStatement } from "./recording-scoped-executor.js";
  * `tables` names `organization_id`, with the executor's id. A reference is a `from`, a `join`, an `update` or an `insert
  * into` of the table. A `from`, `join`, `update` or `delete` reference needs `<alias or table>.organization_id = $n`,
  * where `$n` is a parameter whose value is `organizationId`. An insert needs `organization_id` in its column list, and
- * the value in that position must be such a parameter. A count of parameters alone would pass a statement that drops one
+ * the value in that position, in its `values` row or its `select` list, must be such a parameter. A count of parameters alone would pass a statement that drops one
  * join's predicate and binds the id twice elsewhere.
  */
 export interface OrganizationRuleReading {
@@ -112,8 +112,17 @@ function insertNamesOrganization(
   const names = columns.split(",").map((name) => name.trim());
   const slot = names.indexOf("organization_id");
   if (slot < 0) return false;
-  const [, valueList = ""] = /^\s*values\s*\(([^)]*)\)/.exec(tail) ?? [];
   const [, position = ""] =
-    /^\s*\$(\d+)(?:::bigint)?\s*$/.exec(valueList.split(",")[slot] ?? "") ?? [];
+    /^\s*\$(\d+)(?:::bigint)?\s*$/.exec(
+      insertedValuesOf(tail).split(",")[slot] ?? "",
+    ) ?? [];
   return statement.values[Number(position) - 1] === organizationId;
+}
+
+/** What an insert puts into its columns, as a comma list: its `values (...)` row, or the select list of an `insert ...
+ *  select`, which is how a credentialed insert takes its design's id from the row it authorises. */
+function insertedValuesOf(tail: string): string {
+  const [, valueList] = /^\s*values\s*\(([^)]*)\)/.exec(tail) ?? [];
+  const [, selectList] = /^\s*select\s+(.*?)\s+from\b/.exec(tail) ?? [];
+  return valueList ?? selectList ?? "";
 }

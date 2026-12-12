@@ -128,7 +128,9 @@ describe(SUITE_NAME, () => {
   }
 
   function shareLinks(): NeonShareLinkRepository {
-    return new NeonShareLinkRepository(testDatabaseUrl);
+    return new NeonShareLinkRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   function newVisitorHash(): string {

@@ -396,7 +396,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("is untouched by issuing and revoking the customer's share link, and touches no share link itself", async () => {
       const design = await mintDesign();
       const shares = flatShareRepository(
-        new NeonShareLinkRepository(liveTestDatabaseUrl),
+        new NeonShareLinkRepository(
+          openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+        ),
       );
       const shareTokenHash = newTokenHash();
       expect(await shares.issue({ ...design, tokenHash: shareTokenHash })).toBe(

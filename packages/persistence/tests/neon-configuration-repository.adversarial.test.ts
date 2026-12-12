@@ -828,8 +828,8 @@ describe("0006's design_share_links table, read back live", () => {
         for (const hash of DEGENERATE_TOKEN_HASHES) {
           await expect(
             sql`
-              insert into design_share_links (token_hash, design_id)
-              values (${hash}, ${designId})
+              insert into design_share_links (organization_id, token_hash, design_id)
+              values (${organization}, ${hash}, ${designId})
             `,
             `hash of length ${String(hash.length)}`,
           ).rejects.toThrow(/design_share_links_token_hash_is_sha256/);
@@ -866,14 +866,14 @@ describe("0006's design_share_links table, read back live", () => {
       const secondHash = "2".repeat(64);
       try {
         await sql`
-          insert into design_share_links (token_hash, design_id)
-          values (${firstHash}, ${designId})
+          insert into design_share_links (organization_id, token_hash, design_id)
+          values (${organization}, ${firstHash}, ${designId})
         `;
 
         await expect(
           sql`
-            insert into design_share_links (token_hash, design_id)
-            values (${secondHash}, ${designId})
+            insert into design_share_links (organization_id, token_hash, design_id)
+            values (${organization}, ${secondHash}, ${designId})
           `,
         ).rejects.toThrow(/design_share_links_one_active_per_design/);
 
@@ -881,8 +881,8 @@ describe("0006's design_share_links table, read back live", () => {
           update design_share_links set revoked_at = now() where token_hash = ${firstHash}
         `;
         await sql`
-          insert into design_share_links (token_hash, design_id)
-          values (${secondHash}, ${designId})
+          insert into design_share_links (organization_id, token_hash, design_id)
+          values (${organization}, ${secondHash}, ${designId})
         `;
 
         const rows = (await sql`
@@ -909,8 +909,8 @@ describe("0006's design_share_links table, read back live", () => {
       const designId = await insertDesignForShareLinks();
       const tokenHash = "3".repeat(64);
       await sql`
-        insert into design_share_links (token_hash, design_id)
-        values (${tokenHash}, ${designId})
+        insert into design_share_links (organization_id, token_hash, design_id)
+        values (${organization}, ${tokenHash}, ${designId})
       `;
 
       await sql`delete from designs where id = ${designId}`;
@@ -1362,7 +1362,9 @@ describe("7E3b QA — rotation over a sequence, the gate's predicate, and the R3
           const hashes = Array.from({ length: mintCount + 1 }, (_, index) =>
             hashNumbered(seed, index),
           );
-          const shareLinks = new NeonShareLinkRepository(testDatabaseUrl);
+          const shareLinks = new NeonShareLinkRepository(
+            openScopedExecutor(organization, testDatabaseUrl),
+          );
           const firstId = (
             await repository().mint({
               design: KITCHEN_L_DESIGN,

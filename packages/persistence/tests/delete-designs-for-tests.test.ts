@@ -4,8 +4,11 @@ import {
   deleteDesignsForTests,
   findDesignIdsForTests,
 } from "../src/delete-designs-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
+const AN_ORGANIZATION = parseOrganizationId(3);
+const ANOTHER_ORGANIZATION = parseOrganizationId(4);
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
 
@@ -18,18 +21,20 @@ const APPLICATION_URL =
 const driver = vi.hoisted(() => {
   const connectionUrls: string[] = [];
   const statements: string[][] = [];
+  const valuesOfStatements: unknown[][] = [];
   // What the next query resolves with — `findDesignIdsForTests`'s own `select` reads this back;
   // every other statement here ignores it, the way the real driver's `delete` result is ignored.
   const nextResult: { current: readonly unknown[] } = { current: [] };
-  return { connectionUrls, statements, nextResult };
+  return { connectionUrls, statements, valuesOfStatements, nextResult };
 });
 
 vi.mock("@neondatabase/serverless", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   neon: (connectionUrl: string) => {
     driver.connectionUrls.push(connectionUrl);
-    return (fragments: TemplateStringsArray) => {
+    return (fragments: TemplateStringsArray, ...values: unknown[]) => {
       driver.statements.push([...fragments]);
+      driver.valuesOfStatements.push(values);
       return Promise.resolve(driver.nextResult.current);
     };
   },
@@ -42,6 +47,7 @@ describe("deleteDesignsForTests", () => {
   beforeEach(() => {
     driver.connectionUrls.length = 0;
     driver.statements.length = 0;
+    driver.valuesOfStatements.length = 0;
     driver.nextResult.current = [];
     process.env["DATABASE_URL"] = APPLICATION_URL;
   });
@@ -54,9 +60,9 @@ describe("deleteDesignsForTests", () => {
   it("issues no statement and opens no connection when the test URL is the application database", async () => {
     process.env["TEST_DATABASE_URL"] = APPLICATION_URL;
 
-    await expect(deleteDesignsForTests(["design-1"])).rejects.toThrow(
-      /Refusing to run live database tests/,
-    );
+    await expect(
+      deleteDesignsForTests(AN_ORGANIZATION, ["design-1"]),
+    ).rejects.toThrow(/Refusing to run live database tests/);
     expect(driver.connectionUrls).toEqual([]);
     expect(driver.statements).toEqual([]);
   });
@@ -69,9 +75,9 @@ describe("deleteDesignsForTests", () => {
     process.env["TEST_DATABASE_URL"] =
       "postgresql://owner:secret@ep-cool-1234.eu-central-1.aws.neon.tech/lemn-conf-v2";
 
-    await expect(deleteDesignsForTests(["design-1"])).rejects.toThrow(
-      /Refusing to run live database tests/,
-    );
+    await expect(
+      deleteDesignsForTests(AN_ORGANIZATION, ["design-1"]),
+    ).rejects.toThrow(/Refusing to run live database tests/);
     expect(driver.connectionUrls).toEqual([]);
     expect(driver.statements).toEqual([]);
   });
@@ -81,9 +87,9 @@ describe("deleteDesignsForTests", () => {
     delete process.env["DATABASE_URL"];
     process.env["TEST_DATABASE_URL"] = APPLICATION_URL;
 
-    await expect(deleteDesignsForTests(["design-1"])).rejects.toThrow(
-      /not one of the databases this repository allows/,
-    );
+    await expect(
+      deleteDesignsForTests(AN_ORGANIZATION, ["design-1"]),
+    ).rejects.toThrow(/not one of the databases this repository allows/);
     expect(driver.connectionUrls).toEqual([]);
     expect(driver.statements).toEqual([]);
   });
@@ -91,27 +97,46 @@ describe("deleteDesignsForTests", () => {
   it("deletes one row per id against an allowlisted test database", async () => {
     process.env["TEST_DATABASE_URL"] = LISTED_TEST_URL;
 
-    await deleteDesignsForTests(["design-1", "design-2"]);
+    await deleteDesignsForTests(AN_ORGANIZATION, ["design-1", "design-2"]);
 
     expect(new Set(driver.connectionUrls)).toEqual(new Set([LISTED_TEST_URL]));
     expect(driver.statements).toHaveLength(2);
     expect(driver.statements[0]?.[0]).toContain("delete from designs");
   });
 
+  it("names the organization in every delete, so a design of another organization under the same id is not removed", async () => {
+    process.env["TEST_DATABASE_URL"] = LISTED_TEST_URL;
+
+    await deleteDesignsForTests(ANOTHER_ORGANIZATION, ["design-1", "design-2"]);
+
+    expect(driver.statements).toHaveLength(2);
+    for (const fragments of driver.statements) {
+      expect(fragments.join("?")).toContain(
+        "where organization_id = ?::bigint and id = ?",
+      );
+    }
+    expect(driver.valuesOfStatements).toEqual([
+      [ANOTHER_ORGANIZATION, "design-1"],
+      [ANOTHER_ORGANIZATION, "design-2"],
+    ]);
+  });
+
   it("refuses a database whose name is not on the test allowlist, whatever its host", async () => {
     process.env["TEST_DATABASE_URL"] =
       "postgresql://owner:secret@isolated.neon.tech/some_other_db";
 
-    await expect(deleteDesignsForTests(["design-1"])).rejects.toThrow(
-      /not one of the databases this repository allows/,
-    );
+    await expect(
+      deleteDesignsForTests(AN_ORGANIZATION, ["design-1"]),
+    ).rejects.toThrow(/not one of the databases this repository allows/);
     expect(driver.statements).toEqual([]);
   });
 
   it("touches the database at all only when there is something to delete", async () => {
     process.env["TEST_DATABASE_URL"] = APPLICATION_URL;
 
-    await expect(deleteDesignsForTests([])).resolves.toBeUndefined();
+    await expect(
+      deleteDesignsForTests(AN_ORGANIZATION, []),
+    ).resolves.toBeUndefined();
     expect(driver.connectionUrls).toEqual([]);
   });
 });

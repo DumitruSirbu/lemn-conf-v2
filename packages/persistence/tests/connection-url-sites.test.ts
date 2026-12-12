@@ -29,7 +29,7 @@ const RUNTIME_SITES: readonly RuntimeSite[] = [
   },
   {
     name: "NeonShareLinkRepository",
-    open: () => new NeonShareLinkRepository(),
+    open: () => new NeonShareLinkRepository(openScopedExecutor(ORGANIZATION)),
   },
   {
     name: "createNeonDesignRowSource",
@@ -53,7 +53,10 @@ const HANDED_IN_SITES: readonly {
   },
   {
     name: "NeonShareLinkRepository",
-    openWith: (connectionUrl) => new NeonShareLinkRepository(connectionUrl),
+    openWith: (connectionUrl) =>
+      new NeonShareLinkRepository(
+        openScopedExecutor(ORGANIZATION, connectionUrl),
+      ),
   },
   {
     name: "createNeonDesignRowSource",

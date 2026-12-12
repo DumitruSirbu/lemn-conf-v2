@@ -125,7 +125,9 @@ const SITES: readonly Site[] = [
     mustRaiseForEveryValue: true,
     run: (value) => {
       vi.stubEnv("DATABASE_URL", value);
-      return new NeonShareLinkRepository().loadShared("0".repeat(64));
+      return new NeonShareLinkRepository(
+        openScopedExecutor(ORGANIZATION),
+      ).loadShared("0".repeat(64));
     },
   },
   {

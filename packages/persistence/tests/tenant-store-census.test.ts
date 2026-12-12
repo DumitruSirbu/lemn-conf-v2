@@ -47,7 +47,7 @@ const ALLOWLIST: readonly Opener[] = [
     "test-database-url.ts",
   ),
   // Tenant stores still on a connection, each with the wave of the M18 plan (section 6) that converts it.
-  ...owedTo("W4a", "share-link-repository.ts", "design-row-source.ts"),
+  ...owedTo("W4a", "design-row-source.ts"),
   ...owedTo(
     "W4b",
     "neon-account-store.ts",

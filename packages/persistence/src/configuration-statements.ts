@@ -27,7 +27,7 @@ export interface MintedRow {
 
 /**
  * The statements one mint submits as one transaction, in order. Retry-safe under identical arguments: the insert is
- * `on conflict (id) do nothing` and the final `select` reads by id and by the value being minted, so a repeat after a
+ * `on conflict do nothing` and the final `select` reads by id and by the value being minted, so a repeat after a
  * lost acknowledgement moves and inserts nothing twice. The rotate branch's `update` touches only `visitor_hash`, in
  * this organization, leaving `updated_at` for resume order; the fresh branch issues no `update`.
  */
@@ -62,12 +62,12 @@ function mintInsertStatement<Statement>(
     return scope.sql`
       insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash)
       values (${organizationId}::bigint, ${id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${writeTokenHash}, ${visitor.visitorHash})
-      on conflict (id) do nothing
+      on conflict do nothing
     `;
   return scope.sql`
     insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash, account_id)
     values (${organizationId}::bigint, ${id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${writeTokenHash}, ${visitor.visitorHash}, ${accountId})
-    on conflict (id) do nothing
+    on conflict do nothing
   `;
 }
 

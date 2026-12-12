@@ -311,6 +311,22 @@ describe("the configuration statements, under one organization", () => {
     );
   });
 
+  it("skips a conflicting mint insert on every unique index: targetless `on conflict do nothing`, with and without an account", async () => {
+    const statements = await builtUnderTheOrganization((scope) => [
+      ...mintStatements(scope, MINTED),
+      ...mintStatements(scope, { ...MINTED, accountId: ACCOUNT }),
+    ]);
+
+    const inserts = statements.filter(({ text }) =>
+      text.includes("insert into designs"),
+    );
+    expect(inserts).toHaveLength(2);
+    for (const { text } of inserts) {
+      expect(text).toContain("on conflict do nothing");
+      expect(text).not.toMatch(/on conflict\s*\(/);
+    }
+  });
+
   it("names no table but designs", async () => {
     const statements = await builtUnderTheOrganization((scope) => [
       ...mintStatements(scope, MINTED),

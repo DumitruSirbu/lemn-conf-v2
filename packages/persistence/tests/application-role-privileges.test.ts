@@ -106,6 +106,15 @@ import {
 } from "../src/configuration-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import {
+  issueStatementsByAccount,
+  issueStatementsByWriteToken,
+  loadSharedStatement,
+  revokeByAccountStatement,
+  revokeByWriteTokenStatement,
+  statusByAccountStatement,
+  statusByWriteTokenStatement,
+} from "../src/share-link-statements.js";
+import {
   loadViewStatement,
   recordViewStatement,
 } from "../src/sent-kitchen-view-statements.js";
@@ -2720,6 +2729,50 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
       // Three mints of 2, 2 and 3 statements, then ten single ones: a builder that silently built none would plan nothing.
       expect(statements).toHaveLength(17);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The share-link repository's statements, built by its own builders under the probe organization, planned and never
+  // run (R13: no grant is added, so a column or table a statement names that the role lacks is a 42501 here and not at
+  // the first share). Both credential arms of the four-statement issue, the revoke and the status, and the public read.
+  guardedTest(
+    "can have the share-link repository's statements planned, once the share-link table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.design_share_links");
+      const tokenHash = "c".repeat(64);
+      const byWriteToken = {
+        designId: A_PROBE_ID,
+        credential: {
+          kind: "write-token",
+          writeTokenHash: "a".repeat(64),
+          visitorHash: "b".repeat(64),
+        },
+      } as const;
+      const byAccount = {
+        designId: A_PROBE_ID,
+        credential: { kind: "account", accountId: A_PROBE_ID },
+      } as const;
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          ...issueStatementsByWriteToken(scope, { ...byWriteToken, tokenHash }),
+          ...issueStatementsByAccount(scope, { ...byAccount, tokenHash }),
+          revokeByWriteTokenStatement(scope, byWriteToken),
+          revokeByAccountStatement(scope, byAccount),
+          statusByWriteTokenStatement(scope, byWriteToken),
+          statusByAccountStatement(scope, byAccount),
+          loadSharedStatement(scope, tokenHash),
+        ],
+      );
+
+      // Two issues of four statements, then five single ones: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(13);
       for (const statement of statements) {
         await expect(
           explainOfThePresetStatement(statement),

@@ -1,7 +1,10 @@
+import { randomBytes } from "node:crypto";
+
 import { fc } from "@fast-check/vitest";
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import type { DesignId } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
+import { nanoid } from "nanoid";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
@@ -9,6 +12,7 @@ import { NeonConfigurationRepository } from "../src/neon-configuration-repositor
 import type { OrganizationId } from "../src/organization-directory.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
+import type { ShareCredential } from "../src/share-link-repository.js";
 import {
   flatShareRepository,
   type FlatShareCredentials,
@@ -45,6 +49,10 @@ const ORGANIZATION_TABLES = [
   "designs",
 ] as const;
 let organization: OrganizationId;
+let anotherOrganization: OrganizationId;
+
+const sharesOf = (of: OrganizationId) =>
+  new NeonShareLinkRepository(openScopedExecutor(of, testDatabaseUrl));
 
 beforeAll(async () => {
   if (!hasLiveDatabase) return;
@@ -54,7 +62,7 @@ beforeAll(async () => {
     SLUG_MARKER,
     ORGANIZATION_TABLES,
   );
-  ({ a: organization } = await createTestOrganizations(
+  ({ a: organization, b: anotherOrganization } = await createTestOrganizations(
     testDatabaseUrl,
     SLUG_MARKER,
   ));
@@ -68,6 +76,10 @@ afterAll(async () => {
     ORGANIZATION_TABLES,
   );
 });
+
+function randomDigest(): string {
+  return randomBytes(32).toString("hex");
+}
 
 const WRITE_TOKEN_HASH = "1".repeat(64);
 const VISITOR_HASH = "2".repeat(64);
@@ -106,7 +118,7 @@ describe(SUITE_NAME, () => {
   }
 
   function repository(): FlatShareRepository {
-    return flatShareRepository(new NeonShareLinkRepository(testDatabaseUrl));
+    return flatShareRepository(sharesOf(organization));
   }
 
   /** Rows fetched and counted in JS rather than with SQL's own aggregate: the census's destructive
@@ -403,7 +415,7 @@ describe(`${SUITE_NAME} — adversarial QA (M7 wave 7E3c)`, () => {
   }
 
   function repository(): FlatShareRepository {
-    return flatShareRepository(new NeonShareLinkRepository(testDatabaseUrl));
+    return flatShareRepository(sharesOf(organization));
   }
 
   async function activeHashesOf(designId: DesignId): Promise<string[]> {
@@ -549,6 +561,207 @@ describe(`${SUITE_NAME} — adversarial QA (M7 wave 7E3c)`, () => {
         "none",
       );
       expect((await repository().loadShared("")).kind).toBe("none");
+    },
+  );
+});
+
+describe(`${SUITE_NAME} — two organizations (M18 W4a F-1, A-8, A-9, A-11)`, () => {
+  const mintedIds: DesignId[] = [];
+
+  interface MintedDesign {
+    readonly designId: DesignId;
+    readonly writeTokenHash: string;
+    readonly visitorHash: string;
+    readonly accountId: string;
+  }
+
+  /** A design of `of`, with credentials of its own that no other design holds. */
+  async function mintDesignOf(of: OrganizationId): Promise<MintedDesign> {
+    const writeTokenHash = randomDigest();
+    const visitorHash = randomDigest();
+    const accountId = nanoid();
+    const { id } = await new NeonConfigurationRepository(
+      openScopedExecutor(of, testDatabaseUrl),
+    ).mint({
+      design: KITCHEN_L_DESIGN,
+      writeTokenHash,
+      visitor: { kind: "fresh", visitorHash },
+      accountId,
+    });
+    mintedIds.push(id);
+    return { designId: id, writeTokenHash, visitorHash, accountId };
+  }
+
+  const writeTokenOf = (design: MintedDesign): ShareCredential => ({
+    kind: "write-token",
+    writeTokenHash: design.writeTokenHash,
+    visitorHash: design.visitorHash,
+  });
+  const accountOf = (design: MintedDesign): ShareCredential => ({
+    kind: "account",
+    accountId: design.accountId,
+  });
+  /** Both credentials of a design, which authorise the same design by two different statements. */
+  const credentialsOf = (design: MintedDesign) =>
+    [writeTokenOf(design), accountOf(design)] as const;
+
+  /** Every link row naming the design, whole, whichever organization stamped it. */
+  async function linkRowsOf(designId: DesignId): Promise<unknown[]> {
+    const rows = (await neon(testDatabaseUrl)`
+      select to_jsonb(l) as held from design_share_links l
+      where l.design_id = ${designId} order by l.token_hash
+    `) as { held: unknown }[];
+    return rows.map(({ held }) => held);
+  }
+
+  async function organizationsOfLinksOf(designId: DesignId): Promise<string[]> {
+    const rows = (await neon(testDatabaseUrl)`
+      select l.organization_id::text as organization_id from design_share_links l
+      where l.design_id = ${designId}
+    `) as { organization_id: string }[];
+    return rows.map((row) => row.organization_id);
+  }
+
+  afterEach(async () => {
+    if (!hasLiveDatabase || mintedIds.length === 0) return;
+    const ids = mintedIds.splice(0, mintedIds.length);
+    await neon(testDatabaseUrl)`delete from designs where id = any(${ids})`;
+  });
+
+  /** B's design with B's link, and the rows as the owner holds them, asserted non-empty before anything is compared. */
+  async function designOfBWithItsLink() {
+    const designOfB = await mintDesignOf(anotherOrganization);
+    const tokenHashOfB = nextTokenHash();
+    expect(
+      await sharesOf(anotherOrganization).issue({
+        designId: designOfB.designId,
+        credential: writeTokenOf(designOfB),
+        tokenHash: tokenHashOfB,
+      }),
+    ).toBe("issued");
+    const rowsOfB = await linkRowsOf(designOfB.designId);
+    expect(rowsOfB, "B's planted link is held").toHaveLength(1);
+    return { designOfB, tokenHashOfB, rowsOfB };
+  }
+
+  it.skipIf(!hasLiveDatabase)(
+    "answers A's issue, revoke and status on B's design id, with B's own credentials, as for an unknown id, and leaves B's link byte-identical (A-8)",
+    async () => {
+      const { designOfB, tokenHashOfB, rowsOfB } = await designOfBWithItsLink();
+      const ofA = sharesOf(organization);
+
+      for (const credential of credentialsOf(designOfB)) {
+        const aimedAtB = { designId: designOfB.designId, credential };
+        const aimedAtNobody = { ...aimedAtB, designId: UNKNOWN_DESIGN_ID };
+
+        expect(
+          await ofA.issue({ ...aimedAtB, tokenHash: nextTokenHash() }),
+        ).toBe("refused");
+        expect(await ofA.revoke(aimedAtB)).toBe("refused");
+        expect(await ofA.status(aimedAtB)).toBe("refused");
+        expect(
+          await ofA.issue({ ...aimedAtNobody, tokenHash: nextTokenHash() }),
+        ).toBe("refused");
+        expect(await ofA.revoke(aimedAtNobody)).toBe("refused");
+        expect(await ofA.status(aimedAtNobody)).toBe("refused");
+      }
+
+      expect(await linkRowsOf(designOfB.designId)).toEqual(rowsOfB);
+      // The discriminating control: the credentials A presented are B's own, and B's repository accepts every one.
+      const ofB = sharesOf(anotherOrganization);
+      for (const credential of credentialsOf(designOfB)) {
+        expect(
+          await ofB.status({ designId: designOfB.designId, credential }),
+        ).toEqual({ active: true });
+      }
+      expect((await ofB.loadShared(tokenHashOfB)).kind).toBe("found");
+    },
+  );
+
+  it.skipIf(!hasLiveDatabase)(
+    "still revokes A's previous link and mints one under A's id when A issues over its own design (A-8)",
+    async () => {
+      const { designOfB, rowsOfB } = await designOfBWithItsLink();
+      const designOfA = await mintDesignOf(organization);
+      const ofA = sharesOf(organization);
+      const first = nextTokenHash();
+      const second = nextTokenHash();
+
+      for (const tokenHash of [first, second]) {
+        expect(
+          await ofA.issue({
+            designId: designOfA.designId,
+            credential: writeTokenOf(designOfA),
+            tokenHash,
+          }),
+        ).toBe("issued");
+      }
+
+      expect((await ofA.loadShared(first)).kind).toBe("none");
+      expect((await ofA.loadShared(second)).kind).toBe("found");
+      expect(await organizationsOfLinksOf(designOfA.designId)).toEqual([
+        String(organization),
+        String(organization),
+      ]);
+      expect(await linkRowsOf(designOfB.designId)).toEqual(rowsOfB);
+    },
+  );
+
+  it.skipIf(!hasLiveDatabase)(
+    "revokes A's own active link and answers refused when A issues B's token hash on A's design, leaving B's row byte-identical (A-9, R5)",
+    async () => {
+      const { designOfB, tokenHashOfB, rowsOfB } = await designOfBWithItsLink();
+      const designOfA = await mintDesignOf(organization);
+      const ofA = sharesOf(organization);
+      const ownLink = nextTokenHash();
+      expect(
+        await ofA.issue({
+          designId: designOfA.designId,
+          credential: writeTokenOf(designOfA),
+          tokenHash: ownLink,
+        }),
+      ).toBe("issued");
+
+      const outcome = await ofA.issue({
+        designId: designOfA.designId,
+        credential: writeTokenOf(designOfA),
+        tokenHash: tokenHashOfB,
+      });
+
+      expect(outcome).toBe("refused");
+      expect((await ofA.loadShared(ownLink)).kind).toBe("none");
+      expect(
+        await ofA.status({
+          designId: designOfA.designId,
+          credential: writeTokenOf(designOfA),
+        }),
+      ).toEqual({ active: false });
+      expect(await linkRowsOf(designOfB.designId)).toEqual(rowsOfB);
+      expect(
+        (await sharesOf(anotherOrganization).loadShared(tokenHashOfB)).kind,
+      ).toBe("found");
+    },
+  );
+
+  it.skipIf(!hasLiveDatabase)(
+    "opens a token A issued on A's side only: found in A, none in B (A-11, R8)",
+    async () => {
+      const designOfA = await mintDesignOf(organization);
+      const tokenHash = nextTokenHash();
+      await sharesOf(organization).issue({
+        designId: designOfA.designId,
+        credential: writeTokenOf(designOfA),
+        tokenHash,
+      });
+
+      const inA = await sharesOf(organization).loadShared(tokenHash);
+      const inB = await sharesOf(anotherOrganization).loadShared(tokenHash);
+      const ofNobody =
+        await sharesOf(anotherOrganization).loadShared(nextTokenHash());
+
+      expect(inA).toEqual({ kind: "found", design: KITCHEN_L_DESIGN });
+      expect(inB).toEqual({ kind: "none" });
+      expect(inB).toEqual(ofNobody);
     },
   );
 });

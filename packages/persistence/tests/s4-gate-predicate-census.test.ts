@@ -29,8 +29,8 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * `hidden_by_client_at is null and deleted_by_client_at is null` in each statement's own predicate.
  *
  * Two readings of the same fact, so that neither can drift from the other. The SOURCE census reads every `this.sql`
- * or `scope.sql` template of the statement sources (the configuration statements module and the share-link
- * repository), names the method or function that holds it, and pins how many pairs it carries: a statement
+ * or `scope.sql` template of the statement sources (the configuration and share-link statements modules),
+ * names the method or function that holds it, and pins how many pairs it carries: a statement
  * added without the gate, a gate dropped from one half, or a gate moved into another statement changes a number here.
  * The SENT census runs each public method against a recording driver and reads the text that actually leaves.
  */
@@ -106,11 +106,11 @@ const EXEMPT_CONFIGURATION_METHODS = {
 const GATED_SHARE_LINK_METHODS = {
   issueStatementsByWriteToken: [1, 1, 1, 1],
   issueStatementsByAccount: [1, 1, 1, 1],
-  revokeByWriteToken: [1],
-  revokeByAccount: [1],
-  statusByWriteToken: [2],
-  statusByAccount: [2],
-  loadShared: [1],
+  revokeByWriteTokenStatement: [1],
+  revokeByAccountStatement: [1],
+  statusByWriteTokenStatement: [2],
+  statusByAccountStatement: [2],
+  loadSharedStatement: [1],
 };
 
 describe("S4: the source census of every statement that reaches `designs`", () => {
@@ -160,8 +160,8 @@ describe("S4: the source census of every statement that reaches `designs`", () =
     });
   });
 
-  describe("share-link-repository.ts", () => {
-    const templates = templatesOf("share-link-repository.ts");
+  describe("share-link-statements.ts", () => {
+    const templates = templatesOf("share-link-statements.ts");
 
     it("classifies every template: each is gated, and the gated methods are all of them", () => {
       expect(pairsByMethod(templates)).toEqual(GATED_SHARE_LINK_METHODS);
@@ -187,7 +187,7 @@ describe("S4: the source census of every statement that reaches `designs`", () =
   it("pins the total: twenty-seven gate pairs across the two repositories", () => {
     const total = [
       ...templatesOf("configuration-statements.ts"),
-      ...templatesOf("share-link-repository.ts"),
+      ...templatesOf("share-link-statements.ts"),
     ].reduce((sum, { pairs }) => sum + pairs, 0);
 
     expect(total).toBe(27);
@@ -209,7 +209,9 @@ const configuration = () =>
     openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
   );
 const shareLinks = () =>
-  new NeonShareLinkRepository(WELL_FORMED_UNREACHABLE_VALUE);
+  new NeonShareLinkRepository(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 
 function pairsIn(statements: readonly SentQuery[]): number {
   return statements.reduce(

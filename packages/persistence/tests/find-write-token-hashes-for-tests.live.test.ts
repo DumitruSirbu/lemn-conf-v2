@@ -42,13 +42,18 @@ function newHash(): string {
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let organization: OrganizationId;
-  const repository = () =>
+  let anotherOrganization: OrganizationId;
+  const repositoryOf = (of: OrganizationId) =>
     new NeonConfigurationRepository(
-      openScopedExecutor(organization, liveTestDatabaseUrl),
+      openScopedExecutor(of, liveTestDatabaseUrl),
     );
+  const repository = () => repositoryOf(organization);
 
-  async function mintUnder(writeTokenHash: string): Promise<string> {
-    const minted = await repository().mint({
+  async function mintUnder(
+    writeTokenHash: string,
+    of: OrganizationId = organization,
+  ): Promise<string> {
+    const minted = await repositoryOf(of).mint({
       design: KITCHEN_L_DESIGN,
       writeTokenHash,
       visitor: { kind: "fresh", visitorHash: newHash() },
@@ -64,14 +69,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       SLUG_MARKER,
       ORGANIZATION_TABLES,
     );
-    ({ a: organization } = await createTestOrganizations(
-      liveTestDatabaseUrl,
-      SLUG_MARKER,
-    ));
+    ({ a: organization, b: anotherOrganization } =
+      await createTestOrganizations(liveTestDatabaseUrl, SLUG_MARKER));
   });
 
   afterAll(async () => {
-    await deleteDesignsForTests(mintedIds);
+    await deleteDesignsForTests(organization, mintedIds);
+    await deleteDesignsForTests(anotherOrganization, mintedIds);
     await removeMarkedOrganizations(
       liveTestDatabaseUrl,
       SLUG_MARKER,
@@ -89,7 +93,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const otherHanded = await mintUnder(otherHandedHash);
     await mintUnder(bystanderHash);
 
-    const answered = await findWriteTokenHashesForTests([handed, otherHanded]);
+    const answered = await findWriteTokenHashesForTests(organization, [
+      handed,
+      otherHanded,
+    ]);
 
     expect([...answered].sort()).toEqual([handedHash, otherHandedHash].sort());
     expect(answered).not.toContain(bystanderHash);
@@ -97,9 +104,28 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   it("answers nothing for an id that has no design", async () => {
     expect(
-      await findWriteTokenHashesForTests([
+      await findWriteTokenHashesForTests(organization, [
         `no-such-design-${newHash().slice(0, 8)}`,
       ]),
+    ).toEqual([]);
+  });
+
+  it("answers nothing for another organization's design and deletes none, until it is handed that organization", async () => {
+    const hash = newHash();
+    const idOfAnother = await mintUnder(hash, anotherOrganization);
+
+    const asked = await findWriteTokenHashesForTests(organization, [
+      idOfAnother,
+    ]);
+    await deleteDesignsForTests(organization, [idOfAnother]);
+
+    expect(asked).toEqual([]);
+    expect(
+      await findWriteTokenHashesForTests(anotherOrganization, [idOfAnother]),
+    ).toEqual([hash]);
+    await deleteDesignsForTests(anotherOrganization, [idOfAnother]);
+    expect(
+      await findWriteTokenHashesForTests(anotherOrganization, [idOfAnother]),
     ).toEqual([]);
   });
 
@@ -107,8 +133,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const hash = newHash();
     const id = await mintUnder(hash);
 
-    const first = await findWriteTokenHashesForTests([id]);
-    const second = await findWriteTokenHashesForTests([id]);
+    const first = await findWriteTokenHashesForTests(organization, [id]);
+    const second = await findWriteTokenHashesForTests(organization, [id]);
     const loaded = await repository().load(id);
 
     expect([first, second]).toEqual([[hash], [hash]]);

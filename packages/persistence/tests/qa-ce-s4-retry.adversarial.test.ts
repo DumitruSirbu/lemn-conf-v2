@@ -164,7 +164,11 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       openScopedExecutor(organization, testDatabaseUrl),
     );
   const shareLinks = () =>
-    flatShareRepository(new NeonShareLinkRepository(testDatabaseUrl));
+    flatShareRepository(
+      new NeonShareLinkRepository(
+        openScopedExecutor(organization, testDatabaseUrl),
+      ),
+    );
 
   function newVisitorHash(): string {
     const visitorHash = randomDigest();
