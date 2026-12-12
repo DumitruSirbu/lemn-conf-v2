@@ -1465,7 +1465,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   });
 
   describe("criterion 8: the table holds a digest and a count, and knows nothing of designs", () => {
-    it("has exactly the four columns of a counter", async () => {
+    it("has exactly the four columns of a counter and the organization_id tenant key", async () => {
       if (sql === undefined) throw new Error("no live test database");
 
       const columns = (await sql`
@@ -1478,6 +1478,8 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       expect(columns).toEqual([
         { column_name: "bucket_key", data_type: "text" },
         { column_name: "hits", data_type: "integer" },
+        // The tenant key M18's migration 0042 added (ADR 0197), not part of a counter's own data.
+        { column_name: "organization_id", data_type: "bigint" },
         { column_name: "window_end", data_type: "timestamp with time zone" },
         { column_name: "window_start", data_type: "timestamp with time zone" },
       ]);
