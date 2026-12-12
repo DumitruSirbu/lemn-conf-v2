@@ -240,6 +240,42 @@ const aKitchenOfSomePlacements = fc
 
 const aSuppliedRow = fc.constantFrom(...SUPPLIED_ROW_IDS);
 
+const ROWS_THE_SHIPPED_KITCHEN_PRICES = SUPPLIED_ROW_IDS.filter((row) =>
+  KITCHEN_L_DESIGN.placements.some(
+    (placement) => pricedAsRow(placement.body.buildId) === row,
+  ),
+);
+
+/** A subset that keeps at least one placement priced as the row. A free subset and a free row land on the used arm
+ *  so rarely that a hundred runs sometimes fell short of the floor; half the runs now come from here instead. */
+const aKitchenAndARowItPrices = fc
+  .constantFrom(...ROWS_THE_SHIPPED_KITCHEN_PRICES)
+  .chain((row) =>
+    fc
+      .tuple(
+        fc.constantFrom(
+          ...KITCHEN_L_DESIGN.placements.filter(
+            (placement) => pricedAsRow(placement.body.buildId) === row,
+          ),
+        ),
+        fc.subarray([...KITCHEN_L_DESIGN.placements]),
+      )
+      .map(([kept, others]): [Design, string] => [
+        {
+          ...KITCHEN_L_DESIGN,
+          placements: KITCHEN_L_DESIGN.placements.filter(
+            (placement) => placement === kept || others.includes(placement),
+          ),
+        },
+        row,
+      ]),
+  );
+
+const aKitchenAndARow = fc.oneof(
+  fc.tuple(aKitchenOfSomePlacements, aSuppliedRow),
+  aKitchenAndARowItPrices,
+);
+
 /** Runs a sweep must land on each side of an iff before it certifies the side that did not move. */
 const ARM_FLOOR = 10;
 
@@ -248,7 +284,7 @@ describe("a linked accessory is used if and only if a placement is priced as its
     const arms = { used: 0, unused: 0 };
 
     fc.assert(
-      fc.property(aKitchenOfSomePlacements, aSuppliedRow, (design, row) => {
+      fc.property(aKitchenAndARow, ([design, row]) => {
         const book = bookWithLinked([
           linkedRule("linked", { linkedBuildId: row }),
         ]);
@@ -315,7 +351,7 @@ describe("buildIdsPricedAs is the set the usage reader's SQL is given", () => {
     const arms = { used: 0, unused: 0 };
 
     fc.assert(
-      fc.property(aKitchenOfSomePlacements, aSuppliedRow, (design, row) => {
+      fc.property(aKitchenAndARow, ([design, row]) => {
         const book = bookWithLinked([
           linkedRule("linked", { linkedBuildId: row }),
         ]);
