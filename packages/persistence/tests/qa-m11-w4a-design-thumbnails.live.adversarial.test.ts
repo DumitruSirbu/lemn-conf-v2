@@ -53,13 +53,15 @@ const RESTAMP_GAP_MS = 40;
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
   let rows: ThumbnailSuiteRows;
-  // Bound to the test organization A, whose designs these tests plant. The kitchen store is not converted yet (W4b):
-  // it still names no organization, so a kitchen it duplicates lands in organization 2.
+  // Bound to the test organization A, whose designs these tests plant.
   const thumbnails = () =>
     new NeonDesignThumbnailStore(
       openScopedExecutor(rows.organizations.a, liveTestDatabaseUrl),
     );
-  const kitchens = () => new NeonAccountKitchenStore(liveTestDatabaseUrl);
+  const kitchens = () =>
+    new NeonAccountKitchenStore(
+      openScopedExecutor(rows.organizations.a, liveTestDatabaseUrl),
+    );
   const newWorld = (): Promise<ThumbnailWorld> =>
     Promise.resolve(newNeonThumbnailWorld(rows, rows.organizations.a));
   const plantDesign = (spec?: PlantableDesignSpec) =>

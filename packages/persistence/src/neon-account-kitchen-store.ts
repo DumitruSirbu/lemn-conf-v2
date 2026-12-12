@@ -1,8 +1,21 @@
 import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import { migrateDesign } from "@lemnaria/configurator-domain";
-import type { NeonQueryPromise } from "@neondatabase/serverless";
 
 import { requireAccountIdShape } from "./account-id-shape.js";
+import {
+  countListedStatement,
+  deleteKitchenStatement,
+  duplicateStatement,
+  exportAllStatement,
+  hideKitchenStatement,
+  listFirstPageStatement,
+  listPageAfterStatement,
+  lockKitchenStatement,
+  markSentStatement,
+  measureExportStatement,
+  renameStatement,
+} from "./account-kitchen-statements.js";
+import type { MarkInput } from "./account-kitchen-statements.js";
 import {
   AccountKitchenStoreError,
   MAX_EXPORTED_KITCHENS,
@@ -40,10 +53,14 @@ import {
 } from "./account-kitchen-notes-statement.js";
 import { generateDesignId } from "./generate-design-id.js";
 import { reducedCauseOf } from "./migration-errors.js";
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
-
-type Row = Record<string, unknown>;
+import type { Row } from "./neon-row-guards.js";
+import { ScopedExecutorError } from "./scoped-executor.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementBuilder,
+  StatementScope,
+} from "./scoped-executor.js";
 
 /** What a mark statement reports. `isSent` is `null` when the account has no listed kitchen under that id. */
 interface MarkReport {
@@ -56,8 +73,9 @@ type MarkVerdict = "marked" | "conflict" | "none";
 
 /**
  * `AccountKitchenStore` on Neon Postgres, over `designs` and `design_share_links` (migrations `0001`, `0006`, `0015`,
- * `0016`). Every query is a tagged-template `sql`, which parameterises values. Every statement names `account_id` in
- * its own predicate, and a listed kitchen is one whose `hidden_by_client_at` and `deleted_by_client_at` are both null.
+ * `0016`), for the one organization its executor is bound to. Every statement names that organization and
+ * `account_id` in its own predicate (`account-kitchen-statements.ts`), and a listed kitchen is one whose
+ * `hidden_by_client_at` and `deleted_by_client_at` are both null.
  *
  * `exportAll` reads, and also lists a hidden kitchen, which every other read leaves out. The statements write only
  * `name` (rename), the two marks, `design_share_links.revoked_at`, and a new row
@@ -65,148 +83,54 @@ type MarkVerdict = "marked" | "conflict" | "none";
  * an existing row. Only `markDeleted` deletes, and only the deleted kitchen's `design_thumbnails` row.
  */
 export class NeonAccountKitchenStore implements AccountKitchenStore {
-  private readonly sql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
-  /**
-   * One statement carries the page and the count, so `total` and the kitchens come from one snapshot, and a page that
-   * is empty still reports the total (`left join lateral … on true` always yields a row). It asks for one kitchen more
-   * than `limit`; that extra row only decides whether a next page exists, so its `document` is selected as null (a
-   * `row_number()` beyond `limit`). The keyset walk is `designs_account_id_updated_at_idx` (`0015`).
-   */
+  /** The keyset walk is `designs_account_id_updated_at_idx` (`0015`). */
   async listPage(request: KitchenPageRequest): Promise<KitchenPage> {
     requireValidKitchenPageRequest(request);
     const { accountId, limit, after } = request;
-    const rows = await queryRows("list kitchens", () =>
-      retryOnTransientFailure(() =>
-        after === undefined
-          ? this.firstPageRows(accountId, limit)
-          : this.pageRowsAfter(accountId, limit, after),
-      ),
+    const rows = await this.rowsOf("list kitchens", (scope) =>
+      after === undefined
+        ? listFirstPageStatement(scope, { accountId, limit })
+        : listPageAfterStatement(scope, { accountId, limit, after }),
     );
     return kitchenPageFrom(rows, limit);
   }
 
-  private firstPageRows(accountId: string, limit: number) {
-    const fetchCount = limit + 1;
-    return this.sql`
-      select t.total, p.id, p.name, p.is_sent, p.cursor_updated_at, p.schema_version, p.document
-      from (
-        select count(*)::int as total from designs
-        where account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-      ) t
-      left join lateral (
-        select id, name, (sent_at is not null) as is_sent, schema_version,
-          case when row_number() over (order by updated_at desc, id desc) <= ${limit}::int then document end as document,
-          to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_updated_at
-        from designs
-        where account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-        order by updated_at desc, id desc
-        limit ${fetchCount}
-      ) p on true
-      order by p.cursor_updated_at desc nulls last, p.id desc
-    `;
-  }
-
-  private pageRowsAfter(
-    accountId: string,
-    limit: number,
-    after: KitchenCursor,
-  ) {
-    const fetchCount = limit + 1;
-    return this.sql`
-      select t.total, p.id, p.name, p.is_sent, p.cursor_updated_at, p.schema_version, p.document
-      from (
-        select count(*)::int as total from designs
-        where account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-      ) t
-      left join lateral (
-        select id, name, (sent_at is not null) as is_sent, schema_version,
-          case when row_number() over (order by updated_at desc, id desc) <= ${limit}::int then document end as document,
-          to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_updated_at
-        from designs
-        where account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-          and (updated_at, id) < (${after.updatedAt}::timestamptz, ${after.id}::text)
-        order by updated_at desc, id desc
-        limit ${fetchCount}
-      ) p on true
-      order by p.cursor_updated_at desc nulls last, p.id desc
-    `;
-  }
-
   async countListed(accountId: string): Promise<number> {
     requireAccountIdShape(accountId, "count kitchens");
-    const rows = await queryRows("count kitchens", () =>
-      retryOnTransientFailure(
-        () => this.sql`
-          select count(*)::int as total from designs
-          where account_id = ${accountId}
-            and hidden_by_client_at is null and deleted_by_client_at is null
-        `,
-      ),
+    const rows = await this.rowsOf("count kitchens", (scope) =>
+      countListedStatement(scope, { accountId }),
     );
     return totalOf(rows, "count kitchens");
   }
 
-  /** The count `exportAll` bounds, over the same predicate and with no document selected. */
   async measureExport(accountId: string): Promise<ExportSize> {
     requireAccountIdShape(accountId, "measure an export");
-    const rows = await queryRows("measure an export", () =>
-      retryOnTransientFailure(
-        () => this.sql`
-          select count(*)::int as total from designs
-          where account_id = ${accountId} and deleted_by_client_at is null
-        `,
-      ),
+    const rows = await this.rowsOf("measure an export", (scope) =>
+      measureExportStatement(scope, { accountId }),
     );
     return totalOf(rows, "measure an export") > MAX_EXPORTED_KITCHENS
       ? { kind: "too-many" }
       : { kind: "within-bound" };
   }
 
-  /**
-   * One read in one snapshot: the count and the rows. The rows are selected only while the count is within
-   * `MAX_EXPORTED_KITCHENS` (the lateral's `where`), so an account over the bound costs a count and no documents. Hidden
-   * kitchens are included, deleted ones are not. Columns are named: no hash, token or visitor is selected. A document
-   * this build cannot read is exported as `null` with the rest of its row.
-   */
   async exportAll(accountId: string): Promise<KitchenExport> {
     requireAccountIdShape(accountId, "export kitchens");
-    const rows = await queryRows("export kitchens", () =>
-      retryOnTransientFailure(
-        () => this.sql`
-          select t.total, p.id, p.name, p.is_sent, p.is_hidden, p.cursor_updated_at, p.schema_version, p.document
-          from (
-            select count(*)::int as total from designs
-            where account_id = ${accountId} and deleted_by_client_at is null
-          ) t
-          left join lateral (
-            select id, name, (sent_at is not null) as is_sent, (hidden_by_client_at is not null) as is_hidden,
-              schema_version, document,
-              to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_updated_at
-            from designs
-            where account_id = ${accountId} and deleted_by_client_at is null
-              and t.total <= ${MAX_EXPORTED_KITCHENS}::int
-          ) p on true
-          order by p.cursor_updated_at desc nulls last, p.id desc
-        `,
-      ),
+    const rows = await this.rowsOf("export kitchens", (scope) =>
+      exportAllStatement(scope, { accountId }),
     );
     return kitchenExportFrom(rows);
   }
 
   /**
-   * One statement for all the export's kitchens (`exportedKitchenNotesStatement`): ownership by the account's own
-   * predicate, no author or account column read. A reply that is not that statement's (a kitchen not asked for, more
-   * rows than its windows yield, a row of the wrong shape) is the store error, never a download.
+   * One statement for all the export's kitchens (`exportedKitchenNotesStatement`): ownership by the organization and
+   * the account's own predicate, no author or account column read. A reply that is not that statement's (a kitchen not
+   * asked for, more rows than its windows yield, a row of the wrong shape) is the store error, never a download.
    */
   async exportNotes(
     accountId: string,
@@ -217,10 +141,8 @@ export class NeonAccountKitchenStore implements AccountKitchenStore {
     const kitchenIds = [...new Set(designIds)];
     if (kitchenIds.length === 0) return new Map();
     const rowBound = exportedKitchenNotesRowBound(kitchenIds);
-    const rows = await queryRows("export kitchen notes", () =>
-      retryOnTransientFailure(() =>
-        exportedKitchenNotesStatement(this.sql, { accountId, kitchenIds }),
-      ),
+    const rows = await this.rowsOf("export kitchen notes", (scope) =>
+      exportedKitchenNotesStatement(scope, { accountId, kitchenIds }),
     );
     return kitchenNotesExportFrom(rows, { kitchenIds, rowBound });
   }
@@ -233,28 +155,15 @@ export class NeonAccountKitchenStore implements AccountKitchenStore {
   }: KitchenRename): Promise<KitchenRenameOutcome> {
     requireAccountIdShape(accountId, "rename a kitchen");
     requireValidKitchenName(name, "rename a kitchen");
-    const rows = await queryRows("rename a kitchen", () =>
-      retryOnTransientFailure(
-        () => this.sql`
-          update designs set name = ${name}
-          where id = ${designId} and account_id = ${accountId}
-            and hidden_by_client_at is null and deleted_by_client_at is null
-          returning id
-        `,
-      ),
+    const rows = await this.rowsOf("rename a kitchen", (scope) =>
+      renameStatement(scope, { accountId, designId, name }),
     );
     return rows.length > 0 ? { kind: "renamed" } : { kind: "none" };
   }
 
   /**
-   * One statement: the copy is inserted from a `select` of the source under the account's listed predicate, so another
-   * account's kitchen, a missing one, a hidden one and a deleted one insert nothing. `schema_version` and `document`
-   * are copied as stored, so the copy owes the same normalisations as its source. `write_token_hash`, `visitor_hash`,
-   * `sent_at` and both marks take their null defaults, `revision` starts at 1, and the source row is only read.
-   *
-   * The id is drawn before the retried callback, as `mint` does it. The final `union` arm finds a row this call's own
-   * earlier attempt inserted (`on conflict do nothing` then inserts nothing); that id is unguessable and the arm also
-   * names the account, so it matches no row but this call's own.
+   * One statement (`duplicateStatement`). The id is drawn before the executor's retried callback, as `mint` does it, so
+   * a repeat after a transient failure finds the row its own earlier attempt inserted.
    */
   async duplicate({
     accountId,
@@ -264,23 +173,8 @@ export class NeonAccountKitchenStore implements AccountKitchenStore {
     requireAccountIdShape(accountId, "duplicate a kitchen");
     requireValidKitchenName(name, "duplicate a kitchen");
     const copyId = generateDesignId();
-    const rows = await queryRows("duplicate a kitchen", () =>
-      retryOnTransientFailure(
-        () => this.sql`
-          with copied as (
-            insert into designs (id, schema_version, document, account_id, name)
-            select ${copyId}::text, schema_version, document, account_id, ${name}::text
-            from designs
-            where id = ${designId} and account_id = ${accountId}
-              and hidden_by_client_at is null and deleted_by_client_at is null
-            on conflict (id) do nothing
-            returning id
-          )
-          select id from copied
-          union
-          select id from designs where id = ${copyId} and account_id = ${accountId}
-        `,
-      ),
+    const rows = await this.rowsOf("duplicate a kitchen", (scope) =>
+      duplicateStatement(scope, { accountId, designId, name, copyId }),
     );
     return rows.length > 0
       ? { kind: "duplicated", id: copyId }
@@ -298,27 +192,7 @@ export class NeonAccountKitchenStore implements AccountKitchenStore {
     requireAccountIdShape(accountId, "hide a kitchen");
     const report = await this.markAndRevoke("hide a kitchen", {
       mark: { accountId, designId },
-      markStatement: (isRetry) => this.sql`
-        with marked as (
-          update designs set hidden_by_client_at = now()
-          where id = ${designId} and account_id = ${accountId}
-            and sent_at is not null
-            and hidden_by_client_at is null and deleted_by_client_at is null
-          returning id
-        ), revoked as (
-          update design_share_links set revoked_at = now()
-          where design_id in (select id from marked) and revoked_at is null
-          returning token_hash
-        )
-        select
-          exists (select 1 from marked) as is_marked,
-          (select d.sent_at is not null from designs d
-            where d.id = ${designId} and d.account_id = ${accountId}
-              and d.hidden_by_client_at is null and d.deleted_by_client_at is null) as is_sent,
-          exists (select 1 from designs d
-            where ${isRetry} and d.id = ${designId} and d.account_id = ${accountId}
-              and d.hidden_by_client_at is not null and d.deleted_by_client_at is null) as is_already_marked
-      `,
+      markStatement: hideKitchenStatement,
     });
     const verdict = verdictOf(report, "hide a kitchen", {
       conflictingSentState: false,
@@ -341,31 +215,7 @@ export class NeonAccountKitchenStore implements AccountKitchenStore {
     requireAccountIdShape(accountId, "delete a kitchen");
     const report = await this.markAndRevoke("delete a kitchen", {
       mark: { accountId, designId },
-      markStatement: (isRetry) => this.sql`
-        with marked as (
-          update designs set deleted_by_client_at = now()
-          where id = ${designId} and account_id = ${accountId}
-            and sent_at is null
-            and hidden_by_client_at is null and deleted_by_client_at is null
-          returning id
-        ), revoked as (
-          update design_share_links set revoked_at = now()
-          where design_id in (select id from marked) and revoked_at is null
-          returning token_hash
-        ), removed as (
-          delete from design_thumbnails
-          where design_id in (select id from marked)
-          returning design_id
-        )
-        select
-          exists (select 1 from marked) as is_marked,
-          (select d.sent_at is not null from designs d
-            where d.id = ${designId} and d.account_id = ${accountId}
-              and d.hidden_by_client_at is null and d.deleted_by_client_at is null) as is_sent,
-          exists (select 1 from designs d
-            where ${isRetry} and d.id = ${designId} and d.account_id = ${accountId}
-              and d.deleted_by_client_at is not null) as is_already_marked
-      `,
+      markStatement: deleteKitchenStatement,
     });
     const verdict = verdictOf(report, "delete a kitchen", {
       conflictingSentState: true,
@@ -383,50 +233,61 @@ export class NeonAccountKitchenStore implements AccountKitchenStore {
    * A refused mark therefore revokes nothing, and a link minted just before the lock was granted is revoked with the
    * rest. A one-statement version would revoke from a snapshot older than the lock wait and miss that link.
    *
-   * READ COMMITTED is pinned for the reason `NeonShareLinkRepository.issue` pins it.
+   * READ COMMITTED is named through the executor's `isolation` option, for the reason `NeonShareLinkRepository.issue`
+   * pins it: the driver sends no level of its own, and a snapshot taken before the lock wait is the race above.
    *
-   * A repeat after a lost acknowledgement finds the mark already set: `is_already_marked` reads it on a retry only, so
-   * a first attempt that finds an already-marked row still gets the refusal every other caller gets.
+   * A repeat after a lost acknowledgement finds the mark already set: `is_already_marked` reads it on a retry only
+   * (`scope.isRetry`), so a first attempt that finds an already-marked row still gets the refusal every other caller
+   * gets.
    */
   private async markAndRevoke(
     operation: AccountKitchenStoreOperation,
     {
-      mark: { accountId, designId },
+      mark,
       markStatement,
     }: {
-      mark: KitchenMark;
-      markStatement: (isRetry: boolean) => NeonQueryPromise<false, false>;
+      mark: MarkInput;
+      markStatement: MarkStatementBuilder;
     },
   ): Promise<MarkReport> {
     const results = await guarded(operation, () =>
-      retryOnTransientFailure(({ isRetry }) =>
-        this.sql.transaction(
-          [
-            this.sql`
-              select 1 from designs
-              where id = ${designId} and account_id = ${accountId}
-              for update
-            `,
-            markStatement(isRetry),
-          ],
-          { isolationLevel: "ReadCommitted" },
-        ),
+      this.executor.queryAll(
+        (scope) => [
+          lockKitchenStatement(scope, mark),
+          markStatement(scope, mark),
+        ],
+        { isolation: "ReadCommitted" },
       ),
     );
-    return markReportFrom(plainRowsOf(results[1], operation), operation);
+    const [, markRows] = results;
+    if (markRows === undefined) throw new AccountKitchenStoreError(operation);
+    return markReportFrom(markRows, operation);
+  }
+
+  private rowsOf(
+    operation: AccountKitchenStoreOperation,
+    build: StatementBuilder<NeonStatement>,
+  ): Promise<readonly Row[]> {
+    return guarded(operation, () => this.executor.queryOne(build));
   }
 }
 
+/** A mark's second statement: built from the scope and the mark it is for. */
+type MarkStatementBuilder = (
+  scope: StatementScope<NeonStatement>,
+  mark: MarkInput,
+) => NeonStatement;
+
 /**
- * `SentMarkStore` on Neon Postgres, over `designs` (`0016`). The one statement names no account, because the contact
- * flow also sends designs no account owns; it is for a route that has already verified the id.
+ * `SentMarkStore` on Neon Postgres, over `designs` (`0016`), for the one organization its executor is bound to. The one
+ * statement names no account, because the contact flow also sends designs no account owns; it is for a route that has
+ * already verified the id.
  */
 export class NeonSentMarkStore implements SentMarkStore {
-  private readonly sql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   /**
@@ -436,26 +297,13 @@ export class NeonSentMarkStore implements SentMarkStore {
    */
   async markSent(designId: DesignId): Promise<void> {
     await guarded("mark a kitchen sent", () =>
-      retryOnTransientFailure(
-        () => this.sql`
-          update designs set sent_at = now()
-          where id = ${designId} and sent_at is null
-            and hidden_by_client_at is null and deleted_by_client_at is null
-        `,
-      ),
+      this.executor.queryOne((scope) => markSentStatement(scope, designId)),
     );
   }
 }
 
 /** The rows of a statement, or the store error. A failure leaves as a store error holding a built cause (ADR 0146 B3),
  *  and the driver's own error is thrown by nothing here. */
-async function queryRows(
-  operation: AccountKitchenStoreOperation,
-  runQuery: () => PromiseLike<unknown>,
-): Promise<readonly Row[]> {
-  return plainRowsOf(await guarded(operation, runQuery), operation);
-}
-
 async function guarded<Reply>(
   operation: AccountKitchenStoreOperation,
   runQuery: () => PromiseLike<Reply>,
@@ -463,27 +311,21 @@ async function guarded<Reply>(
   try {
     return await runQuery();
   } catch (failure) {
-    throw new AccountKitchenStoreError(operation, reducedCauseOf(failure));
+    throw storeErrorOf(operation, failure);
   }
 }
 
-/** Each row is copied in one guarded step, so a row that throws when read is the store error with no cause. */
-function plainRowsOf(
-  reply: unknown,
+/** The executor's failure keeps its built cause; any other failure gets one built here (ADR 0146 B3). The driver's own
+ *  error is thrown by nothing here. */
+function storeErrorOf(
   operation: AccountKitchenStoreOperation,
-): readonly Row[] {
-  try {
-    if (!Array.isArray(reply) || !reply.every(isRecord)) {
-      throw new AccountKitchenStoreError(operation);
-    }
-    return Array.from(reply, (row) => ({ ...row }));
-  } catch {
-    throw new AccountKitchenStoreError(operation);
+  failure: unknown,
+): AccountKitchenStoreError {
+  if (failure instanceof ScopedExecutorError) {
+    const options = failure.cause === undefined ? {} : { cause: failure.cause };
+    return new AccountKitchenStoreError(operation, options);
   }
-}
-
-function isRecord(value: unknown): value is Row {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return new AccountKitchenStoreError(operation, reducedCauseOf(failure));
 }
 
 function totalOf(

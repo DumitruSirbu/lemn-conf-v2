@@ -12,12 +12,12 @@ import {
 } from "../src/m10-ports.js";
 import type { DashboardStoreFailure } from "../src/m10-ports.js";
 import { NeonKitchenChangeStore } from "../src/neon-kitchen-change-store.js";
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import {
   EFFECTIVE_SEEN_REVISION,
   STAFF_VISIBLE_PREDICATE,
 } from "../src/staff-kitchen-statements.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { findLiveReference } from "./support/session-liveness-reference.js";
 import {
   answerQueryWith,
   failQueryWith,
@@ -214,12 +214,12 @@ describe("a seen mark", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word, and takes the actor of a staff role only", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const { statement } = await markAndCapture();
 
     expect(livenessPredicateOf(statement)).toBe(liveness);

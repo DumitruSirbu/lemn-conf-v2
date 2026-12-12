@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { NewAccount } from "../src/account-store.js";
-import { createFakeAccountAndSessionStores } from "../src/fake-session-store.js";
 import type { FakeAccountStore } from "../src/fake-account-store.js";
+import { createFakeAccountAndSessionStores } from "../src/fake-session-store.js";
 import type { FakeSessionStore } from "../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 
 /**
  * The account store's contract as the in-memory fake models it: the semantics Lot 2 added (a signed-in password change,
@@ -27,6 +28,7 @@ let sessions: FakeSessionStore;
 beforeEach(() => {
   currentTime = new Date(FIRST_INSTANT);
   ({ accounts, sessions } = createFakeAccountAndSessionStores(
+    FAKE_ORGANIZATION_A,
     () => new Date(currentTime),
   ));
 });
@@ -612,6 +614,7 @@ describe("FakeAccountStore: the undo link written by confirmEmailChange (ADR 017
 
     expect(revertRows()).toEqual([
       {
+        organizationId: FAKE_ORGANIZATION_A,
         tokenHash: revertHashOf(token),
         accountId: account.accountId,
         purpose: "email-change-revert",

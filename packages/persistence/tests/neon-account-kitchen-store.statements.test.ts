@@ -18,6 +18,8 @@ import {
   NeonAccountKitchenStore,
   NeonSentMarkStore,
 } from "../src/neon-account-kitchen-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
@@ -38,9 +40,15 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 
 /**
  * The text of every statement `NeonAccountKitchenStore` and `NeonSentMarkStore` send, read as the driver receives it,
- * with no database. Each predicate that makes a statement safe is pinned as text: the account, the listed pair, the
- * `for update` before a mark, the revoke in the same statement as the mark, and `sent_at is null` on `markSent`.
+ * with no database. Each predicate that makes a statement safe is pinned as text: the organization at every place the
+ * statement reads or writes a tenant row, the account, the listed pair, the `for update` before a mark, the revoke in
+ * the same statement as the mark, and `sent_at is null` on `markSent`. What a statement does with a row is the live
+ * files' to show.
  */
+const ORGANIZATION = parseOrganizationId(3);
+const ORGANIZATION_PREDICATE = "organization_id = ?::bigint";
+/** The failure the executor's default policy repeats: a body the server cut short (ADR 0145). */
+const TRANSIENT_FAILURE = new SyntaxError("Unexpected end of JSON input");
 const ACCOUNT_ID = "A".repeat(21);
 const DESIGN_ID = "design-under-test";
 const CURSOR = { updatedAt: "2026-10-19T09:30:00.123456Z", id: "cursor-id" };
@@ -64,6 +72,7 @@ const WRITABLE_COLUMNS = [
   "revoked_at",
 ];
 const NO_KITCHEN_ROW = { total: 0, id: null };
+const NO_STATEMENT: SentQuery = { text: "", values: [] };
 const NOTE_ROW = {
   design_id: DESIGN_ID,
   has_more: false,
@@ -79,33 +88,35 @@ function normalised(statement: SentQuery): string {
 }
 
 function newStore(): NeonAccountKitchenStore {
-  return new NeonAccountKitchenStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonAccountKitchenStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+function newSentMarkStore(): NeonSentMarkStore {
+  return new NeonSentMarkStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
 function occurrencesOf(text: string, needle: string): number {
   return text.split(needle).length - 1;
 }
 
-/** Plays `reply`, runs one call, and answers the one lone statement it sent. */
-async function loneStatementOf(
-  call: () => Promise<unknown>,
-  reply: unknown,
-): Promise<SentQuery> {
-  resetQueryDriver();
-  answerQueryWith(reply);
-  await call();
-  const [statement, ...others] = queryDriver.statements;
-  if (
-    statement === undefined ||
-    others.length > 0 ||
-    queryDriver.transactions.length > 0
-  ) {
-    throw new Error("the call did not send exactly one lone statement");
-  }
-  return statement;
+/** The statements of the one transaction a call sent, after the executor's context statement, which is checked here. */
+function statementsOfTheOneTransaction(
+  transaction: SentTransaction,
+): SentTransaction {
+  const [context, ...statements] = transaction.statements;
+  if (context === undefined) throw new Error("the transaction held nothing");
+  expect(normalised(context)).toBe(
+    "select set_config('app.org_id', ?::text, true)",
+  );
+  expect(context.values).toEqual([ORGANIZATION]);
+  return { statements, options: transaction.options };
 }
 
-/** Plays `reply`, runs one call, and answers the one transaction it sent. */
+/** Plays `reply`, runs one call, and answers the one transaction it sent, without the context statement. */
 async function transactionOf(
   call: () => Promise<unknown>,
   reply: unknown,
@@ -121,7 +132,20 @@ async function transactionOf(
   ) {
     throw new Error("the call did not send exactly one transaction");
   }
-  return transaction;
+  return statementsOfTheOneTransaction(transaction);
+}
+
+/** Plays `reply`, runs one call, and answers the one statement it sent after the context statement. */
+async function loneStatementOf(
+  call: () => Promise<unknown>,
+  reply: unknown,
+): Promise<SentQuery> {
+  const { statements } = await transactionOf(call, reply);
+  const [statement, ...others] = statements;
+  if (statement === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one statement");
+  }
+  return statement;
 }
 
 interface EveryStatement {
@@ -193,10 +217,7 @@ async function everyStatementTheStoresSend(): Promise<EveryStatement> {
       [{ is_marked: true, is_sent: false, is_already_marked: false }],
     ),
     markSent: await loneStatementOf(
-      () =>
-        new NeonSentMarkStore(WELL_FORMED_UNREACHABLE_VALUE).markSent(
-          DESIGN_ID,
-        ),
+      () => newSentMarkStore().markSent(DESIGN_ID),
       [],
     ),
   };
@@ -222,7 +243,7 @@ beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
 describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () => {
-  it("sends one lone statement per read and rename and duplicate, two per mark, and one for the sent mark", async () => {
+  it("sends one statement per read and rename and duplicate, two per mark, and one for the sent mark, each after the context statement", async () => {
     const sent = await everyStatementTheStoresSend();
 
     expect(sent.hide.statements).toHaveLength(2);
@@ -256,14 +277,14 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
     const sent = await everyStatementTheStoresSend();
 
     const written = [
-      "neon-account-kitchen-store.ts",
+      "account-kitchen-statements.ts",
       "account-kitchen-notes-statement.ts",
     ].flatMap(
       (file) =>
         readFileSync(
           join(import.meta.dirname, "..", "src", file),
           "utf8",
-        ).match(/(?:this\.|return )sql`/g) ?? [],
+        ).match(/scope\.sql`/g) ?? [],
     );
     const distinctTexts = new Set(sent.all.map(normalised));
 
@@ -291,7 +312,61 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
         expect(statement.text).not.toContain(secret);
       }
     }
-    expect(sent.rename.values).toEqual(["Nou", DESIGN_ID, ACCOUNT_ID]);
+    expect(sent.rename.values).toEqual([
+      "Nou",
+      ORGANIZATION,
+      DESIGN_ID,
+      ACCOUNT_ID,
+    ]);
+  });
+
+  it("names the organization at every place a statement reads or writes a tenant row, and binds it from the executor alone", async () => {
+    const sent = await everyStatementTheStoresSend();
+    const hideMark = sent.hide.statements[1] ?? NO_STATEMENT;
+    const deleteMark = sent.markDeleted.statements[1] ?? NO_STATEMENT;
+    const expectedPredicates: readonly [string, SentQuery, number][] = [
+      ["the first page", sent.firstPage, 2],
+      ["the page after a cursor", sent.pageAfter, 2],
+      ["the count", sent.count, 1],
+      ["the export's measure", sent.measure, 1],
+      ["the export", sent.exportAll, 2],
+      ["the export's notes", sent.exportNotes, 2],
+      ["the rename", sent.rename, 1],
+      ["the duplicate (source and union arm)", sent.duplicate, 2],
+      ["the hide's lock", sent.hide.statements[0] ?? NO_STATEMENT, 1],
+      ["the hide's mark (mark, revoke, sent, repeat)", hideMark, 4],
+      [
+        "the delete's mark (mark, revoke, thumbnail, sent, repeat)",
+        deleteMark,
+        5,
+      ],
+      ["the sent mark", sent.markSent, 1],
+    ];
+
+    for (const [label, statement, predicates] of expectedPredicates) {
+      const bound = statement.values.filter(
+        (value) => value === ORGANIZATION,
+      ).length;
+      const insertedColumn = label.startsWith("the duplicate") ? 1 : 0;
+      expect(
+        occurrencesOf(normalised(statement), ORGANIZATION_PREDICATE),
+        label,
+      ).toBe(predicates);
+      expect(bound, label).toBe(predicates + insertedColumn);
+    }
+  });
+
+  it("holds no `do update` and one conflict clause only, on the copy's global random key", async () => {
+    const { all } = await everyStatementTheStoresSend();
+
+    const conflicts = all.flatMap(
+      (statement) =>
+        normalised(statement).match(/on conflict[^)]*\) do \w+/g) ?? [],
+    );
+    for (const statement of all) {
+      expect(normalised(statement)).not.toContain("do update");
+    }
+    expect(conflicts).toEqual(["on conflict (id) do nothing"]);
   });
 
   describe("the list", () => {
@@ -300,10 +375,18 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
 
       for (const page of [firstPage, pageAfter]) {
         const text = normalised(page);
-        expect(occurrencesOf(text, "where account_id = ?")).toBe(2);
+        expect(
+          occurrencesOf(
+            text,
+            `where ${ORGANIZATION_PREDICATE} and account_id = ?`,
+          ),
+        ).toBe(2);
         expect(occurrencesOf(text, LISTED_PAIR)).toBe(2);
         expect(
           page.values.filter((value) => value === ACCOUNT_ID),
+        ).toHaveLength(2);
+        expect(
+          page.values.filter((value) => value === ORGANIZATION),
         ).toHaveLength(2);
       }
     });
@@ -324,7 +407,14 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
     it("asks for one kitchen more than the page, and the extra one's document is not selected", async () => {
       const { firstPage } = await everyStatementTheStoresSend();
 
-      expect(firstPage.values).toEqual([ACCOUNT_ID, 12, ACCOUNT_ID, 13]);
+      expect(firstPage.values).toEqual([
+        ORGANIZATION,
+        ACCOUNT_ID,
+        12,
+        ORGANIZATION,
+        ACCOUNT_ID,
+        13,
+      ]);
       expect(normalised(firstPage)).toContain("case when row_number() over");
       expect(normalised(firstPage)).toContain("then document end as document");
     });
@@ -333,8 +423,10 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       const { pageAfter } = await everyStatementTheStoresSend();
 
       expect(pageAfter.values).toEqual([
+        ORGANIZATION,
         ACCOUNT_ID,
         12,
+        ORGANIZATION,
         ACCOUNT_ID,
         CURSOR.updatedAt,
         CURSOR.id,
@@ -369,9 +461,9 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       const { count } = await everyStatementTheStoresSend();
 
       expect(normalised(count)).toBe(
-        `select count(*)::int as total from designs where account_id = ? and ${LISTED_PAIR}`,
+        `select count(*)::int as total from designs where ${ORGANIZATION_PREDICATE} and account_id = ? and ${LISTED_PAIR}`,
       );
-      expect(count.values).toEqual([ACCOUNT_ID]);
+      expect(count.values).toEqual([ORGANIZATION, ACCOUNT_ID]);
     });
   });
 
@@ -382,7 +474,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       for (const statement of [measure, exportAll]) {
         const text = normalised(statement);
         expect(text).toContain(
-          "where account_id = ? and deleted_by_client_at is null",
+          `where ${ORGANIZATION_PREDICATE} and account_id = ? and deleted_by_client_at is null`,
         );
         expect(text).not.toContain("hidden_by_client_at is null");
       }
@@ -395,7 +487,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       const { measure } = await everyStatementTheStoresSend();
 
       expect(normalised(measure)).toBe(
-        "select count(*)::int as total from designs where account_id = ? and deleted_by_client_at is null",
+        `select count(*)::int as total from designs where ${ORGANIZATION_PREDICATE} and account_id = ? and deleted_by_client_at is null`,
       );
     });
 
@@ -404,7 +496,9 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
 
       expect(normalised(exportAll)).toContain("and t.total <= ?::int");
       expect(exportAll.values).toEqual([
+        ORGANIZATION,
         ACCOUNT_ID,
+        ORGANIZATION,
         ACCOUNT_ID,
         MAX_EXPORTED_KITCHENS,
       ]);
@@ -436,9 +530,11 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       const text = normalised(exportNotes);
 
       expect(text).toContain(
-        "from unnest(?::text[]) as wanted(id) join designs d on d.id = wanted.id where d.account_id = ? and d.deleted_by_client_at is null",
+        `from unnest(?::text[]) as wanted(id) join designs d on d.id = wanted.id where d.${ORGANIZATION_PREDICATE} and d.account_id = ? and d.deleted_by_client_at is null`,
       );
-      expect(text).toContain("from design_notes n where n.design_id = a.id");
+      expect(text).toContain(
+        `from design_notes n where n.${ORGANIZATION_PREDICATE} and n.design_id = a.id`,
+      );
       expect(text).not.toContain("hidden_by_client_at");
     });
 
@@ -448,7 +544,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
 
       expect(text).toContain("cross join lateral (");
       expect(text).toContain(
-        "where n.design_id = a.id order by n.created_at desc, n.id desc limit ?::int ) w",
+        `where n.${ORGANIZATION_PREDICATE} and n.design_id = a.id order by n.created_at desc, n.id desc limit ?::int ) w`,
       );
     });
 
@@ -457,7 +553,9 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
 
       expect(exportNotes.values).toEqual([
         [DESIGN_ID],
+        ORGANIZATION,
         ACCOUNT_ID,
+        ORGANIZATION,
         BOUND + 1,
         BOUND,
         BOUND,
@@ -548,8 +646,9 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
 
       await newStore().exportNotes(ACCOUNT_ID, [DESIGN_ID, DESIGN_ID]);
 
-      expect(queryDriver.statements[0]?.values[0]).toEqual([DESIGN_ID]);
-      expect(queryDriver.statements[0]?.values.at(-1)).toBe(BOUND);
+      const sentNotes = queryDriver.transactions[0]?.statements[1];
+      expect(sentNotes?.values[0]).toEqual([DESIGN_ID]);
+      expect(sentNotes?.values.at(-1)).toBe(BOUND);
     });
 
     it("reads a note as its text and its instant, grouped under its kitchen", async () => {
@@ -679,7 +778,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       const { rename } = await everyStatementTheStoresSend();
 
       expect(normalised(rename)).toBe(
-        `update designs set name = ? where id = ? and account_id = ? and ${LISTED_PAIR} returning id`,
+        `update designs set name = ? where ${ORGANIZATION_PREDICATE} and id = ? and account_id = ? and ${LISTED_PAIR} returning id`,
       );
     });
   });
@@ -690,13 +789,13 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       const text = normalised(duplicate);
 
       expect(text).toContain(
-        "insert into designs (id, schema_version, document, account_id, name)",
+        "insert into designs (organization_id, id, schema_version, document, account_id, name)",
       );
       expect(text).toContain(
-        "select ?::text, schema_version, document, account_id, ?::text from designs",
+        "select ?::bigint, ?::text, schema_version, document, account_id, ?::text from designs",
       );
       expect(text).toContain(
-        `where id = ? and account_id = ? and ${LISTED_PAIR}`,
+        `where ${ORGANIZATION_PREDICATE} and id = ? and account_id = ? and ${LISTED_PAIR}`,
       );
       expect(text).toContain("on conflict (id) do nothing");
     });
@@ -708,19 +807,36 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
         "";
 
       expect(insertedColumns.split(",").map((column) => column.trim())).toEqual(
-        ["id", "schema_version", "document", "account_id", "name"],
+        [
+          "organization_id",
+          "id",
+          "schema_version",
+          "document",
+          "account_id",
+          "name",
+        ],
       );
     });
 
-    it("finds a row its own earlier attempt inserted only under the same id and the same account", async () => {
+    it("gives the copy the executor's organization, not the source row's column", async () => {
+      const { duplicate } = await everyStatementTheStoresSend();
+
+      expect(normalised(duplicate)).toContain(
+        "select ?::bigint, ?::text, schema_version, document, account_id, ?::text from designs",
+      );
+      expect(normalised(duplicate)).not.toContain("select organization_id");
+      expect(duplicate.values[0]).toBe(ORGANIZATION);
+    });
+
+    it("finds a row its own earlier attempt inserted only under the same organization, id and account", async () => {
       const { duplicate } = await everyStatementTheStoresSend();
 
       expect(normalised(duplicate)).toMatch(
-        /union select id from designs where id = \? and account_id = \?$/,
+        /union select id from designs where organization_id = \?::bigint and id = \? and account_id = \?$/,
       );
     });
 
-    it("draws the copy's id before the statement, binds it twice and answers it", async () => {
+    it("draws the copy's id before the statement, binds it twice and answers it, under the organization each time", async () => {
       const store = newStore();
       resetQueryDriver();
       answerQueryWith([{ id: "x" }]);
@@ -731,19 +847,41 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
         name: "Copie",
       });
 
-      const [statement] = queryDriver.statements;
+      const [, statement] = queryDriver.transactions[0]?.statements ?? [];
       expect(outcome.kind).toBe("duplicated");
-      const copyId = statement?.values[0];
+      const copyId = statement?.values[1];
       expect(copyId).toMatch(/^[A-Za-z0-9_-]{21}$/);
       expect(statement?.values).toEqual([
+        ORGANIZATION,
         copyId,
         "Copie",
+        ORGANIZATION,
         DESIGN_ID,
         ACCOUNT_ID,
+        ORGANIZATION,
         copyId,
         ACCOUNT_ID,
       ]);
       expect(outcome).toEqual({ kind: "duplicated", id: copyId });
+    });
+
+    it("sends the same copy id again after a transient failure, so the union arm finds the row its first attempt inserted", async () => {
+      resetQueryDriver();
+      failQueryWith(TRANSIENT_FAILURE);
+      answerQueryWith([{ id: "x" }]);
+
+      const outcome = await newStore().duplicate({
+        accountId: ACCOUNT_ID,
+        designId: DESIGN_ID,
+        name: "Copie",
+      });
+
+      const sentCopyIds = queryDriver.transactions.map(
+        ({ statements }) => statements[1]?.values[1],
+      );
+      expect(sentCopyIds).toHaveLength(2);
+      expect(sentCopyIds[1]).toBe(sentCopyIds[0]);
+      expect(outcome).toEqual({ kind: "duplicated", id: sentCopyIds[0] });
     });
 
     it("answers none when the statement inserted and found nothing", async () => {
@@ -786,7 +924,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
 
       expect(transaction.options).toEqual({ isolationLevel: "ReadCommitted" });
       expect(normalised(lock ?? { text: "", values: [] })).toBe(
-        "select 1 from designs where id = ? and account_id = ? for update",
+        `select 1 from designs where ${ORGANIZATION_PREDICATE} and id = ? and account_id = ? for update`,
       );
       expect(normalised(mark ?? { text: "", values: [] })).toMatch(
         /^with marked as \(/,
@@ -796,7 +934,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
     it("locks the row under the account alone, without the marks, so a refused mark still waits its turn", async () => {
       const [lock] = (await theTransaction()).statements;
 
-      expect(lock?.values).toEqual([DESIGN_ID, ACCOUNT_ID]);
+      expect(lock?.values).toEqual([ORGANIZATION, DESIGN_ID, ACCOUNT_ID]);
       expect(normalised(lock ?? { text: "", values: [] })).not.toContain(
         "by_client_at",
       );
@@ -806,7 +944,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       const mark = (await theTransaction()).statements[1];
 
       expect(normalised(mark ?? { text: "", values: [] })).toContain(
-        `update designs set ${markColumn} = now() where id = ? and account_id = ? and ${sentPredicate} and ${LISTED_PAIR} returning id`,
+        `update designs set ${markColumn} = now() where ${ORGANIZATION_PREDICATE} and id = ? and account_id = ? and ${sentPredicate} and ${LISTED_PAIR} returning id`,
       );
     });
 
@@ -816,7 +954,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       );
 
       expect(text).toContain(
-        "revoked as ( update design_share_links set revoked_at = now() where design_id in (select id from marked) and revoked_at is null returning token_hash )",
+        `revoked as ( update design_share_links set revoked_at = now() where ${ORGANIZATION_PREDICATE} and design_id in (select id from marked) and revoked_at is null returning token_hash )`,
       );
       expect(occurrencesOf(text, "update ")).toBe(2);
     });
@@ -827,25 +965,50 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       );
 
       expect(text).toContain(
-        `(select d.sent_at is not null from designs d where d.id = ? and d.account_id = ? and d.${LISTED_PAIR.replace(" and ", " and d.")}) as is_sent`,
+        `(select d.sent_at is not null from designs d where d.${ORGANIZATION_PREDICATE} and d.id = ? and d.account_id = ? and d.${LISTED_PAIR.replace(" and ", " and d.")}) as is_sent`,
       );
       expect(text).toContain(
-        `exists (select 1 from designs d where ? and d.id = ? and d.account_id = ? and d.${alreadyMarked.replace(" and ", " and d.")}) as is_already_marked`,
+        `exists (select 1 from designs d where ? and d.${ORGANIZATION_PREDICATE} and d.id = ? and d.account_id = ? and d.${alreadyMarked.replace(" and ", " and d.")}) as is_already_marked`,
       );
     });
 
-    it("binds the retry flag false on a first attempt", async () => {
+    /** The values of the mark statement, in the order its text binds them, for a build with the given retry flag. */
+    function markValues(isRetry: boolean): unknown[] {
+      const own = [ORGANIZATION, DESIGN_ID, ACCOUNT_ID];
+      const thumbnail = operation === "markDeleted" ? [ORGANIZATION] : [];
+      return [...own, ORGANIZATION, ...thumbnail, ...own, isRetry, ...own];
+    }
+
+    it("binds the retry flag false on a first attempt, and the organization at every reference", async () => {
       const mark = (await theTransaction()).statements[1];
 
-      expect(mark?.values).toEqual([
-        DESIGN_ID,
-        ACCOUNT_ID,
-        DESIGN_ID,
-        ACCOUNT_ID,
-        false,
-        DESIGN_ID,
-        ACCOUNT_ID,
-      ]);
+      expect(mark?.values).toEqual(markValues(false));
+    });
+
+    it("builds the whole transaction again after a transient failure, with the retry flag true, ReadCommitted and the same organization", async () => {
+      resetQueryDriver();
+      failQueryWith(TRANSIENT_FAILURE);
+      answerQueryWith(MARKED_REPORT);
+
+      await (operation === "hide"
+        ? newStore().hide({ accountId: ACCOUNT_ID, designId: DESIGN_ID })
+        : newStore().markDeleted({
+            accountId: ACCOUNT_ID,
+            designId: DESIGN_ID,
+          }));
+
+      const [first, second, ...others] = queryDriver.transactions.map(
+        statementsOfTheOneTransaction,
+      );
+      expect(others).toEqual([]);
+      expect(first?.options).toEqual({ isolationLevel: "ReadCommitted" });
+      expect(second?.options).toEqual({ isolationLevel: "ReadCommitted" });
+      expect(first?.statements[1]?.values).toEqual(markValues(false));
+      expect(second?.statements[1]?.values).toEqual(markValues(true));
+      expect(second?.statements[0]).toEqual(first?.statements[0]);
+      expect(normalised(second?.statements[1] ?? NO_STATEMENT)).toBe(
+        normalised(first?.statements[1] ?? NO_STATEMENT),
+      );
     });
 
     it("writes nothing the mark does not mean: no document, no revision, no updated_at, no sent_at", async () => {
@@ -865,9 +1028,9 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       const { markSent } = await everyStatementTheStoresSend();
 
       expect(normalised(markSent)).toBe(
-        `update designs set sent_at = now() where id = ? and sent_at is null and ${LISTED_PAIR}`,
+        `update designs set sent_at = now() where ${ORGANIZATION_PREDICATE} and id = ? and sent_at is null and ${LISTED_PAIR}`,
       );
-      expect(markSent.values).toEqual([DESIGN_ID]);
+      expect(markSent.values).toEqual([ORGANIZATION, DESIGN_ID]);
       expect(normalised(markSent)).not.toContain("account_id");
       expect(normalised(markSent)).not.toContain("updated_at");
     });
@@ -1269,10 +1432,7 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       ],
       [
         "a sent mark",
-        () =>
-          new NeonSentMarkStore(WELL_FORMED_UNREACHABLE_VALUE).markSent(
-            DESIGN_ID,
-          ),
+        () => newSentMarkStore().markSent(DESIGN_ID),
         "mark a kitchen sent",
       ],
     ])("%s", async (_label, call, operation) => {
@@ -1295,32 +1455,39 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
 });
 
 describe("the card thumbnail in the mark statements", () => {
-  const NO_STATEMENT: SentQuery = { text: "", values: [] };
-
   it("deletes the thumbnail row of the rows markDeleted marked, in the same statement as the mark", async () => {
     const { markDeleted } = await everyStatementTheStoresSend();
 
     const text = normalised(markDeleted.statements[1] ?? NO_STATEMENT);
 
     expect(text).toContain(
-      "removed as ( delete from design_thumbnails where design_id in (select id from marked) returning design_id )",
+      `removed as ( delete from design_thumbnails where ${ORGANIZATION_PREDICATE} and design_id in (select id from marked) returning design_id )`,
     );
     expect(occurrencesOf(text, "delete from")).toBe(1);
   });
 
-  it("deletes only through the marked set, never by the design id it was handed", async () => {
+  it("deletes only through the marked set, never by the design id it was handed: the organization is the only value its predicate binds", async () => {
     const { markDeleted } = await everyStatementTheStoresSend();
 
     const text = normalised(markDeleted.statements[1] ?? NO_STATEMENT);
     const [, removal = ""] = text.split("removed as (");
+    const removalPredicate = (removal.split(")")[0] ?? "").trim();
 
-    expect(removal.split(")")[0]).not.toContain("= ?");
+    expect(removalPredicate).toBe(
+      `delete from design_thumbnails where ${ORGANIZATION_PREDICATE} and design_id in (select id from marked`,
+    );
+    expect(removalPredicate).not.toMatch(/design_id\s*=\s*\?/);
     expect(markDeleted.statements[1]?.values).toEqual([
+      ORGANIZATION,
       DESIGN_ID,
       ACCOUNT_ID,
+      ORGANIZATION,
+      ORGANIZATION,
+      ORGANIZATION,
       DESIGN_ID,
       ACCOUNT_ID,
       false,
+      ORGANIZATION,
       DESIGN_ID,
       ACCOUNT_ID,
     ]);

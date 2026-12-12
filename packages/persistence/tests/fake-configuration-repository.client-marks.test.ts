@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { FakeConfigurationRepository } from "../src/fake-configuration-repository.js";
 import { FakeAccountKitchenStore } from "../src/fake-account-kitchen-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 
 /**
  * S4 on the fake (ADR 0172 D9): a design its client hid or deleted answers as an unknown id does, on load and on save,
@@ -89,7 +90,9 @@ describe("FakeConfigurationRepository.markByClient", () => {
   });
 
   it("takes the marks of another store as they are held, so one clock-stamped fact serves both", async () => {
-    const kitchens = new FakeAccountKitchenStore({ now: () => MARKED_AT });
+    const kitchens = new FakeAccountKitchenStore(FAKE_ORGANIZATION_A, {
+      now: () => MARKED_AT,
+    });
     const { repository, id } = await repositoryHolding();
     kitchens.seed({
       id,

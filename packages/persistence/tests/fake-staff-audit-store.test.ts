@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import { describe, expect, it } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
 import type {
   StaffAuditDirectory,
@@ -50,7 +51,7 @@ function newFakeWorld(): AuditWorld & {
   const accounts = new Map<string, HeldAccount>();
   const designs = new Map<string, HeldDesign>();
   const presets = new Map<string, StaffAuditDirectoryPreset>();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now,
     accountOf: (accountId) => {
       const held = accounts.get(accountId);

@@ -50,6 +50,8 @@ export interface SomeNotesSpec {
 /** What one arm (the fake, or the database) provides: a store, and the rows around it. */
 export interface NotesWorld {
   readonly store: AccountKitchenStore;
+  /** The world of the other organization over the same database: its rows are planted under that organization. */
+  rival(): Promise<NotesWorld>;
   aClient(): Promise<string>;
   aStaffWriter(): Promise<StaffWriter>;
   aKitchen(spec: NotesKitchenSpec): Promise<DesignId>;
@@ -694,6 +696,91 @@ export function describeAccountKitchenNotesContract(
           ),
           { numRuns: propertyRuns },
         );
+      },
+      LIVE_TEST_TIMEOUT_MS,
+    );
+  });
+
+  describe(`${name}: exportNotes across two organizations`, () => {
+    it("reads nothing of another organization's kitchen when handed its account id and its kitchen id, and leaves its notes as they were", async () => {
+      const mine = await newWorld();
+      const theirs = await mine.rival();
+      const theirOwner = await theirs.aClient();
+      const staff = await theirs.aStaffWriter();
+      const theirKitchen = await theirs.aKitchen({ accountId: theirOwner });
+      await theirs.aNote({
+        designId: theirKitchen,
+        author: staff,
+        text: "theirs",
+        createdAt: instantAt(1),
+      });
+      const before = await theirs.store.exportNotes(theirOwner, [theirKitchen]);
+      expect(textsOf(before.get(theirKitchen))).toEqual(["theirs"]);
+
+      const answered = await mine.store.exportNotes(theirOwner, [theirKitchen]);
+
+      expect(answered.size).toBe(0);
+      expect(
+        await theirs.store.exportNotes(theirOwner, [theirKitchen]),
+      ).toEqual(before);
+    });
+
+    it("reads no note of another organization that names this organization's kitchen, whoever wrote it", async () => {
+      const mine = await newWorld();
+      const theirs = await mine.rival();
+      const owner = await mine.aClient();
+      const myStaff = await mine.aStaffWriter();
+      const theirStaff = await theirs.aStaffWriter();
+      const kitchen = await mine.aKitchen({ accountId: owner });
+      await mine.aNote({
+        designId: kitchen,
+        author: myStaff,
+        text: "ours",
+        createdAt: instantAt(1),
+      });
+      await theirs.aNote({
+        designId: kitchen,
+        author: theirStaff,
+        text: "a note of the other organization on our kitchen",
+        createdAt: instantAt(2),
+      });
+
+      const notes = await mine.store.exportNotes(owner, [kitchen]);
+
+      expect(notes.get(kitchen)).toEqual({
+        notes: [{ text: "ours", createdAt: instantAt(1) }],
+        isTruncated: false,
+      });
+    });
+
+    it(
+      "counts only its own organization's notes toward a kitchen's cap",
+      async () => {
+        const mine = await newWorld();
+        const theirs = await mine.rival();
+        const owner = await mine.aClient();
+        const myStaff = await mine.aStaffWriter();
+        const theirStaff = await theirs.aStaffWriter();
+        const kitchen = await mine.aKitchen({ accountId: owner });
+        await mine.aNote({
+          designId: kitchen,
+          author: myStaff,
+          text: "ours",
+          createdAt: instantAt(0),
+        });
+        await theirs.someNotes({
+          designId: kitchen,
+          author: theirStaff,
+          count: MAX_EXPORTED_NOTES_PER_KITCHEN + 1,
+          firstAt: instantAt(1),
+        });
+
+        const notes = await mine.store.exportNotes(owner, [kitchen]);
+
+        expect(notes.get(kitchen)).toEqual({
+          notes: [{ text: "ours", createdAt: instantAt(0) }],
+          isTruncated: false,
+        });
       },
       LIVE_TEST_TIMEOUT_MS,
     );
