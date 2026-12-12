@@ -269,3 +269,13 @@ Appended; nothing above is changed. [ADR 0188](0188-translations-are-edited-for-
 fail closed) and departs from it for **reads**: viewing the translation panel writes no audit row, because it shows
 public copy, not customer data. The owner ruled this as O-9 on 2026-11-29 (relayed; M14 §10.1). See ADR 0188's sweep
 table, row ADR 0173 P-L3-3.
+
+## Dated note — 2026-12-12: the staff-area buckets count per organization (M18 W1b; the scribe; the earlier text is not edited)
+
+The staff-area buckets defined here count per organization, and each figure is the global default an override may
+replace ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; table, row 0173) [doc-quoted]. As built: the digest leads with the organization and the figure is read through
+`effectiveFigureOf(policy, organization)`, the default for every organization in M18 [doc-quoted: [M18
+plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. W1b's
+staff-fixture helper (`staff-fixtures-for-tests.ts`) names the organization. That staff see their organization's
+kitchens is W5's note on this record.

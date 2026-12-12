@@ -48,6 +48,32 @@ function w1Files(): MigrationFile[] {
   );
 }
 
+/** The two per-organization unique indexes of 0042, on the telemetry tables that have a key to widen. */
+const INDEXES_OF_0042: readonly string[] = [
+  "csp_report_cursor_organization_unique",
+  "csp_reports_organization_slot_unique",
+];
+
+/** The expand indexes of 0043 to 0047, written out and not read from the files, so that a renamed or dropped one fails here. */
+const INDEXES_OF_THE_0043_TO_0047_EXPANDS: readonly string[] = [
+  "designs_organization_id_unique",
+  "accounts_organization_email_normal_form_unique",
+  "accounts_organization_id_unique",
+  "contact_submissions_organization_client_request_id_unique",
+  "contact_submissions_organization_reference_unique",
+  "staff_change_digest_rounds_organization_day_key_unique",
+  "staff_change_digest_entries_organization_day_design_unique",
+  "price_book_draft_organization_unique",
+  "catalogue_availability_head_organization_unique",
+  "kitchen_defaults_organization_unique",
+  "price_book_versions_organization_sequence_number_unique",
+  "catalogue_availability_changes_organization_revision_unique",
+  "presets_organization_sort_position_unique",
+  "translation_versions_organization_sequence_number_unique",
+  "translation_versions_organization_id_unique",
+  "translation_draft_organization_unique",
+];
+
 function fileOf(version: number): MigrationFile {
   const file = w1Files().find((found) => found.version === version);
   if (file === undefined) throw new Error(`no migration ${String(version)}`);
@@ -169,7 +195,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(stray).toEqual([]);
     });
 
-    it("has no index touching organization_id other than the two of 0042 (rate_limit_counters in particular has none)", async () => {
+    it("has no index touching organization_id other than the two of 0042 and the sixteen expand indexes of 0043 to 0047 (rate_limit_counters in particular has none)", async () => {
       const indexes = (await sql.query(
         `select i.indexrelid::regclass::text as name
          from pg_index i
@@ -180,10 +206,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
          order by 1`,
       )) as { name: string }[];
 
-      expect(indexes.map(({ name }) => name)).toEqual([
-        "csp_report_cursor_organization_unique",
-        "csp_reports_organization_slot_unique",
-      ]);
+      expect(indexes.map(({ name }) => name).sort()).toEqual(
+        [...INDEXES_OF_0042, ...INDEXES_OF_THE_0043_TO_0047_EXPANDS].sort(),
+      );
     });
 
     it("makes both new unique indexes valid, ready, unconditional, over the plan's columns in order, and keeps the old primary keys", async () => {

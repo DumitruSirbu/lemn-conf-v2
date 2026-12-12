@@ -1135,3 +1135,17 @@ G item 5's matching line, except as marked. Earlier text is kept.
 - **O17: «de» from twenty up** ("20 de bucătării"; standard Romanian: «de» when the last two digits are 20-99 or 00).
   This **overrides** the owner's own 2026-09-10 ruling "without «de» on plural" (`docs/i18n/ro-catalogue-notes.md`, dated
   note added there). A developer is implementing it [relayed; not verified].
+
+## Dated note — 2026-12-12: the sign-in, registration and mail buckets count per `(organization, address)` (M18 W1b; the scribe; this record's text is not edited)
+
+D5's limits, amendments A and H included, are unchanged in figure and now count per organization: the digest leads with
+the organization, so an address locked out of sign-in in organization A is not locked out in B. This discharges the
+M18 review's M4 ([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; table, row 0172 (limits)) [doc-quoted]. The figures are read through `effectiveFigureOf(policy, organization)`,
+which answers the default for every organization in M18. The named M4 case is the plan's criterion T-1 [doc-quoted:
+[M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 *W1b*; §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the
+scribe ran nothing and did not read the test]. In P1 only organization 2 resolves, so no second organization can yet
+exercise it on a live host.
+
+**Not done here:** per-organization e-mail uniqueness, roles and the claimed design's hosts are W4b's amendment to this
+record. The Turnstile hostname check is P2's.

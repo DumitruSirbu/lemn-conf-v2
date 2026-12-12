@@ -210,3 +210,29 @@ The limit *"The digest is unkeyed"* (and *"unkeyed for 8E and 8F"*) is overtaken
 under the thirty-two bytes of `DIGEST_SECRET`, with length-marked parts and a closed set of purposes. The evaluator judges one bucket (two are
 8G's). A test-only delete of counters by key sits beside the fake in the persistence package (`delete-rate-limit-counters-for-tests.ts`).
 [ADR 0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md) decisions 1, 5 and 10.
+
+## Amendment — 2026-12-12: rows carry an organization, the digest leads with it, and the prune visits every organization (M18 W1b; the scribe; the earlier text is not edited)
+
+"One row per bucket per window in a platform-wide table" is amended in three places
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d9, d13; its table, row 0149) [doc-quoted]. Sources for what follows: the [M18 plan](../milestones/M18-multi-tenant-foundation.md)
+§5.2, §6 W1b row, §7 *W1b* criteria and *W1b status, 2026-12-12*; commit `cd7fffb1` [doc-quoted; the scribe ran nothing].
+
+1. **Rows carry `organization_id`.** The upsert names it, and its `do update` carries
+   `where counter.organization_id = excluded.organization_id`; `totalsOfWindow` filters on it. The key stays
+   `(bucket_key, window_start)`. The test-only counter delete and the staff fixtures name the organization (plan §6
+   W1b item 1).
+2. **The keyed digest leads with the organization.** Amendment (2026-10-08) keys the digest by `DIGEST_SECRET`; its
+   fields now begin with the organization, so one subject has a distinct `bucket_key` in each organization. Plan §5.2
+   names the field order `organizationId` beside `policyName`, `subjectKind`, `subject`; that the shipped digest
+   *leads* with it is the coordinator's statement for this task [relayed, not read by the scribe in code]. **Accepted
+   cost:** every key changes once, so every counter restarts at the deploy: at most one extra window's allowance per
+   bucket on that day (plan §5.2, marked inference there).
+3. **The prune iterates every organization**, each under its own context, because an unscoped prune deletes nothing
+   under `FORCE` (ADR 0197 table). The plan's criterion T-4: one organization's failure leaves the others done and the
+   run answers failure; an empty organization list answers failure, not success.
+
+**Deviations and residuals recorded at W1b's close** [doc-quoted, plan §7 *W1b status*]: backlog 391 (one bad `kind`
+row fails the organization listing, and so the whole prune night); the prune at many organizations is a note on backlog
+348. `listOrganizations`, the first caller of which is this prune, moved to W1b (plan §7 W1). Nothing else here is
+superseded.

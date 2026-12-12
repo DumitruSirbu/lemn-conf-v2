@@ -349,3 +349,15 @@ D11 widens the policy on three paths, and decision 1's *"`frame-src 'none'`"* is
    kitchens, profile, password, export and delete. Both changes tighten policy. The signed-in pages stay out of
    the Turnstile set (`frame-src 'none'`). The basis is P3, a coordinator-accepted default pending owner
    confirmation. The original text of item 4 is left as written.
+
+## Dated note — 2026-12-12: the report endpoint's bucket counts per organization (M18 W1b; the scribe; this record's text is not edited)
+
+The report endpoint's bucket counts per organization, and its figure is the global default an override may replace
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; table, row 0161) [doc-quoted]. The route itself now works per organization too: it resolves the request's host to
+an organization before it limits or stores, and the stored ring and cursor are that organization's (see
+[ADR 0162](0162-csp-reports-are-kept-in-a-fixed-size-table-of-our-own-marked-by-the-server-that-wrote-them-and-written-best-effort-after-the-limiter-allows-them.md)'s
+amendment of the same date). Sources: [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b items 3 and 4, §7
+*W1b status, 2026-12-12*; commit `cd7fffb1`; the scribe ran nothing. That resolution precedes the limiter in this route
+is **inference** from item 3's "resolver first" for the proxy's page limiter; falsified by the route's source. The mode
+constant and the policy are unchanged.
