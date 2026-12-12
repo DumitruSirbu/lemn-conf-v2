@@ -592,7 +592,7 @@ cannot see it. W4b converts it, and the census gains a `NeonQueryFunction`-param
 - **Deferred, recorded in the backlog:** 389 (pre-existing flaky property), 390 (slow `apps/web` test files), 391 (one bad
   `kind` row fails the prune night); the prune at many organizations and the missing foreign key on `organization_id`
   (migration `0042`; planned in `0051`) are notes on 348.
-- **Commit: pending** (the coordinator fills this in).
+- **Commit: `cd7fffb1`** (2026-12-12). Coordinator-run before it: apps/web vitest `Test Files 1528 passed (1528)`, `Tests 38403 passed | 2 skipped`, exit 0; persistence exclusive-lock `1041 passed`, shared-lock `9152 passed | 85 skipped`, app role `81 passed`; tsc, eslint and prettier clean on all changed files.
 
 ### W4a, W4b, W5, W6a, W6b (store families; each criterion applies to the family's tables), and W8a
 
