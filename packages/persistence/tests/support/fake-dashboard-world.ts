@@ -57,6 +57,8 @@ type DashboardRole = "administrator" | "operator" | "client";
 export interface FakeDashboardDatabase {
   readonly now: () => Date;
   readonly roleByAccountId: Map<string, DashboardRole>;
+  /** The organization each account was signed in under, which the ledger's actor test reads. */
+  readonly organizationByAccountId: Map<string, OrganizationId>;
   readonly sessions: FakeSessionStore;
   readonly ledger: FakeDashboardAuditLedger;
   readonly availability: FakeCatalogueAvailabilityTables;
@@ -95,7 +97,8 @@ export function newFakeDashboardWorld(
   organizationId: OrganizationId = FAKE_ORGANIZATION_A,
   database: FakeDashboardDatabase = newFakeDashboardDatabase(),
 ): FakeDashboardWorld {
-  const { now, roleByAccountId, sessions, ledger } = database;
+  const { now, roleByAccountId, organizationByAccountId, sessions, ledger } =
+    database;
   const availability = new FakeCatalogueAvailabilityStore(organizationId, {
     ledger,
     tables: database.availability,
@@ -127,6 +130,7 @@ export function newFakeDashboardWorld(
   ): Promise<DashboardStaffMember> {
     const accountId = nanoid();
     roleByAccountId.set(accountId, role);
+    organizationByAccountId.set(accountId, organizationId);
     const sessionTokenHash = randomBytes(32).toString("hex");
     await sessions.create({
       tokenHash: sessionTokenHash,
@@ -199,6 +203,7 @@ export function newFakeDashboardDatabase(): FakeDashboardDatabase {
   const now = () =>
     new Date(STORE_CLOCK_START_MS + STORE_CLOCK_STEP_MS * tick++);
   const roleByAccountId = new Map<string, DashboardRole>();
+  const organizationByAccountId = new Map<string, OrganizationId>();
   const sessions = new FakeSessionStore({
     now: () => new Date(SESSIONS_NOW_MS),
     accountOf: (accountId) =>
@@ -220,8 +225,14 @@ export function newFakeDashboardDatabase(): FakeDashboardDatabase {
   return {
     now,
     roleByAccountId,
+    organizationByAccountId,
     sessions,
-    ledger: new FakeDashboardAuditLedger({ now, sessions }),
+    ledger: new FakeDashboardAuditLedger({
+      now,
+      sessions,
+      organizationOfAccount: (accountId) =>
+        organizationByAccountId.get(accountId),
+    }),
     availability: new FakeCatalogueAvailabilityTables(),
     priceBook: new FakePriceBookTables(),
     defaults: new FakeKitchenDefaultsTables(),

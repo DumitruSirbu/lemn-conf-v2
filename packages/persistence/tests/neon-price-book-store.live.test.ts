@@ -23,6 +23,8 @@ import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
 import { SEQUENCE_NUMBER_IS_UNIQUE } from "../src/price-book-statements.js";
 import { seedPriceBook } from "../src/seed-price-book.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   A_BOOK,
   DRAFT_CHANGED,
@@ -103,7 +105,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       ...staff.world,
       ...designs.world,
       store: new NeonPriceBookStore(liveTestDatabaseUrl),
-      availability: new NeonCatalogueAvailabilityStore(liveTestDatabaseUrl),
+      availability: new NeonCatalogueAvailabilityStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
     });
   }
 
@@ -645,7 +649,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("lets exactly one of a publish and a defaults save racing at one availability revision succeed", async () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
-      const defaults = new NeonKitchenDefaultsStore(liveTestDatabaseUrl);
+      const defaults = new NeonKitchenDefaultsStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      );
       const head = (await world.availability.readCurrent()).revision;
       const saved = await defaults.read();
       const request = await publishRequestFor(

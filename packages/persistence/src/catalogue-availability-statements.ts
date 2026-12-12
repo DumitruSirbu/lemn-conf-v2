@@ -1,10 +1,12 @@
-import type { StatementTag } from "./preset-statements.js";
+import type { StatementScope } from "./scoped-executor.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 /**
  * `NeonCatalogueAvailabilityStore`'s statements (ADR 0178 A-17). The head row numbers the log: a write moves it with
- * `where revision = <the one the writer read>`, and the log row it inserts carries the revision that update returned,
- * inside the same statement. The actor test (`NeonSessionStore.findLive`'s, administrators only) is repeated per write.
+ * `where organization_id = <the executor's> and revision = <the one the writer read>`, and the log row it inserts carries
+ * the revision that update returned, inside the same statement. The actor test (`NeonSessionStore.findLive`'s,
+ * administrators only, and both the session and the account of this organization) is repeated per write. Every builder
+ * takes its organization from the scope alone (ADR 0197 decision 7).
  */
 
 /**
@@ -14,9 +16,10 @@ import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
  * `0025`) is not part of any state.
  */
 export function readCurrentAvailabilityStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     select h.revision::text as revision, c.item_kind, c.item_id
     from catalogue_availability_head h
     left join lateral (
@@ -24,11 +27,12 @@ export function readCurrentAvailabilityStatement<Statement>(
       from (
         select distinct on (l.item_kind, l.item_id) l.item_kind, l.item_id, l.active
         from catalogue_availability_changes l
-        where l.revision <= h.revision
+        where l.organization_id = ${organizationId}::bigint and l.revision <= h.revision
         order by l.item_kind, l.item_id, l.revision desc
       ) latest
       where not latest.active
     ) c on true
+    where h.organization_id = ${organizationId}::bigint
     order by c.item_kind, c.item_id
   `;
 }
@@ -38,10 +42,11 @@ export function readCurrentAvailabilityStatement<Statement>(
  * is "the revision names no state". The revision is echoed through `bigint` so the caller reads back the canonical text.
  */
 export function readAvailabilityAtStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   revision: string,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     select ${revision}::bigint::text as revision, c.item_kind, c.item_id
     from catalogue_availability_head h
     left join lateral (
@@ -49,12 +54,12 @@ export function readAvailabilityAtStatement<Statement>(
       from (
         select distinct on (l.item_kind, l.item_id) l.item_kind, l.item_id, l.active
         from catalogue_availability_changes l
-        where l.revision <= ${revision}::bigint
+        where l.organization_id = ${organizationId}::bigint and l.revision <= ${revision}::bigint
         order by l.item_kind, l.item_id, l.revision desc
       ) latest
       where not latest.active
     ) c on true
-    where ${revision}::bigint <= h.revision
+    where h.organization_id = ${organizationId}::bigint and ${revision}::bigint <= h.revision
     order by c.item_kind, c.item_id
   `;
 }
@@ -75,12 +80,13 @@ export interface SetItemActiveStatementInput {
  * no longer at `expectedRevision` is not updated, and then nothing else is written: the reply has a null `revision`.
  */
 export function setItemActiveStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: SetItemActiveStatementInput,
 ): Statement {
   const { audit } = input;
+  const { organizationId } = scope;
   const lifetimes = JSON.stringify(audit.idleLifetimeSeconds);
-  return sql`
+  return scope.sql`
     with actor as (
       select s.account_id
       from account_sessions s
@@ -91,25 +97,31 @@ export function setItemActiveStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+          and s.organization_id = ${organizationId}::bigint
+          and a.organization_id = ${organizationId}::bigint
         and a.role = 'administrator'
     ),
     moved_head as (
       update catalogue_availability_head
       set revision = revision + 1
-      where revision = ${input.expectedRevision}::bigint
+      where organization_id = ${organizationId}::bigint
+        and revision = ${input.expectedRevision}::bigint
         and exists (select 1 from actor)
       returning revision
     ),
     logged as (
-      insert into catalogue_availability_changes (revision, item_kind, item_id, active, changed_by_account_id)
-      select h.revision, ${input.itemKind}::text, ${input.itemId}::text, ${input.active}::boolean, a.account_id
+      insert into catalogue_availability_changes
+        (organization_id, revision, item_kind, item_id, active, changed_by_account_id)
+      select ${organizationId}::bigint, h.revision, ${input.itemKind}::text, ${input.itemId}::text,
+        ${input.active}::boolean, a.account_id
       from moved_head h
       cross join actor a
       returning revision
     ),
     audited as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.id}::text, a.account_id, ${audit.entry.action}::text, null, null,
+      insert into staff_audit_events
+        (organization_id, id, actor_account_id, action, design_id, subject_account_id, detail)
+      select ${organizationId}::bigint, ${audit.id}::text, a.account_id, ${audit.entry.action}::text, null, null,
         ${input.detailJson}::jsonb || jsonb_build_object('availabilityRevision', h.revision::text)
       from moved_head h
       cross join actor a

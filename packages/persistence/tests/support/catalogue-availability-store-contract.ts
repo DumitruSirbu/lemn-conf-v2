@@ -624,17 +624,23 @@ function describeTwoOrganizations(
       const worldA = await newWorld();
       const worldB = await rivalOf(worldA, context);
       const before = await worldA.store.readCurrent();
+      const itemOfB = aNewItem("material");
 
       const revisionOfB = await switchOff(
         worldB,
         await worldB.aStaffMember(),
-        aNewItem("material"),
+        itemOfB,
       );
 
       expect(await worldA.store.readCurrent()).toEqual(before);
-      expect(await worldA.store.readAt(revisionOfB)).toBe(
-        AVAILABILITY_REVISION_NOT_FOUND,
-      );
+      // A revision number is each organization's own, so A's head may already be past B's revision: what A reads at it
+      // is A's own state then, which never holds B's item.
+      const atRevisionOfB = await worldA.store.readAt(revisionOfB);
+      const disabledForA =
+        atRevisionOfB.kind === "found"
+          ? atRevisionOfB.availability.disabled
+          : [];
+      expect(disabledForA).not.toContainEqual(itemOfB);
     });
 
     it("keeps B's log and head as they were when A switches the same item off", async (context) => {
@@ -654,7 +660,7 @@ function describeTwoOrganizations(
       expect(await worldA.store.readAt(revisionOfA)).toMatchObject({
         kind: "found",
       });
-      expect((await worldA.store.readCurrent()).disabled).toEqual([item]);
+      expect((await worldA.store.readCurrent()).disabled).toContainEqual(item);
     });
   });
 }

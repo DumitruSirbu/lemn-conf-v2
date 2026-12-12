@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { readMigrationFiles } from "../src/migration-files.js";
 import { saveKitchenDefaultsStatement } from "../src/kitchen-defaults-statements.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { prepareStaffAuditRecord } from "../src/staff-audit-store.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 
 /**
  * The grants the owner is told to issue for `0029` are the ones its header prescribes, and the one table the code
@@ -77,7 +79,9 @@ describe("the owner's runbook for 0029", () => {
 });
 
 describe("the columns the save writes and the columns the grant lets the role update", () => {
-  const SAVE_STATEMENT = (() => {
+  let saveStatementText = "";
+
+  beforeAll(async () => {
     const audit = prepareStaffAuditRecord({
       sessionTokenHash: "a".repeat(64),
       idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
@@ -88,22 +92,20 @@ describe("the columns the save writes and the columns the grant lets the role up
       designId: null,
       subjectAccountId: null,
     });
-    const text: string[] = [];
-    saveKitchenDefaultsStatement(
-      (strings: TemplateStringsArray) => {
-        text.push(strings.join("?"));
-        return text;
-      },
-      {
-        expectedRevision: "0",
-        expectedAvailabilityRevision: "0",
-        defaultsJson: "{}",
-        detailJson: "{}",
-        audit,
-      },
+    const [save] = await statementsBuiltUnder(
+      parseOrganizationId(3),
+      (scope) => [
+        saveKitchenDefaultsStatement(scope, {
+          expectedRevision: "0",
+          expectedAvailabilityRevision: "0",
+          defaultsJson: "{}",
+          detailJson: "{}",
+          audit,
+        }),
+      ],
     );
-    return text.join("").replace(/\s+/g, " ");
-  })();
+    saveStatementText = (save?.text ?? "").replace(/\s+/g, " ");
+  });
 
   const grantedUpdateColumns = (() => {
     const grant = headerGrants.find((line) => line.startsWith("GRANT UPDATE"));
@@ -113,7 +115,7 @@ describe("the columns the save writes and the columns the grant lets the role up
 
   it("are the same four, so the save needs no column the grant leaves out and the grant holds none the save never writes", () => {
     const setClause = /update kitchen_defaults set (.*?) from actor/.exec(
-      SAVE_STATEMENT,
+      saveStatementText,
     )?.[1];
     const written = (setClause ?? "")
       .split(/, (?=\w+ =)/)
@@ -130,7 +132,7 @@ describe("the columns the save writes and the columns the grant lets the role up
 
   it("leave the singleton key out of the grant and out of the save's assignments", () => {
     expect(grantedUpdateColumns).not.toContain("singleton");
-    expect(SAVE_STATEMENT).not.toMatch(
+    expect(saveStatementText).not.toMatch(
       /update kitchen_defaults set[^)]*\bsingleton\b/,
     );
   });

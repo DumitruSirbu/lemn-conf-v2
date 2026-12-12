@@ -71,8 +71,6 @@ const ALLOWLIST: readonly Opener[] = [
   ...owedTo(
     "W6a",
     "neon-price-book-store.ts",
-    "neon-catalogue-availability-store.ts",
-    "neon-kitchen-defaults-store.ts",
     "neon-price-notice-store.ts",
     "neon-kitchen-usage-reader.ts",
     "price-dashboard-row-source.ts",

@@ -197,6 +197,14 @@ export interface FakeDashboardAuditLedgerOptions {
   readonly now?: () => Date;
   /** The session table the actor is taken from, by the liveness test the real statement repeats. */
   readonly sessions: SessionStore;
+  /**
+   * The organization an account belongs to, as `a.organization_id` is in the actor test. A ledger given it refuses an
+   * actor of another organization (and one it does not know) for any write that names its organization; a ledger given
+   * none judges the session alone, as before.
+   */
+  readonly organizationOfAccount?: (
+    accountId: string,
+  ) => OrganizationId | undefined;
 }
 
 /**
@@ -208,13 +216,18 @@ export class FakeDashboardAuditLedger {
   private readonly events: HeldDashboardAuditEvent[] = [];
   private readonly now: () => Date;
   private readonly sessions: SessionStore;
+  private readonly organizationOfAccount:
+    | ((accountId: string) => OrganizationId | undefined)
+    | undefined;
 
   constructor({
     now = () => new Date(),
     sessions,
+    organizationOfAccount,
   }: FakeDashboardAuditLedgerOptions) {
     this.now = now;
     this.sessions = sessions;
+    this.organizationOfAccount = organizationOfAccount;
   }
 
   async stage(
@@ -275,14 +288,26 @@ export class FakeDashboardAuditLedger {
     record,
     onlyAdministrators = false,
     onlyStaff = false,
+    organizationId,
   }: StageDashboardAuditRequest): Promise<string> {
     const lookup = await this.findLive(operation, record);
     const isActor =
       lookup.kind !== "none" &&
       (!onlyAdministrators || lookup.account.role === "administrator") &&
-      (!onlyStaff || lookup.account.role !== "client");
+      (!onlyStaff || lookup.account.role !== "client") &&
+      this.isAccountOf(organizationId, lookup.account.id);
     if (!isActor) throw new DashboardStoreError(operation, "not-recorded");
     return lookup.account.id;
+  }
+
+  /** The actor test's `a.organization_id = $org`: true where the write names no organization or the ledger has no lookup. */
+  private isAccountOf(
+    organizationId: OrganizationId | undefined,
+    accountId: string,
+  ): boolean {
+    if (organizationId === undefined) return true;
+    if (this.organizationOfAccount === undefined) return true;
+    return this.organizationOfAccount(accountId) === organizationId;
   }
 
   private async findLive(

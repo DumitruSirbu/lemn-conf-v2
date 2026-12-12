@@ -2027,25 +2027,27 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
             changeCount: 0,
           }),
         }),
-        readCurrentAvailabilityStatement(recordedStatement),
-        readAvailabilityAtStatement(recordedStatement, "0"),
-        setItemActiveStatement(recordedStatement, {
-          expectedRevision: "0",
-          itemKind: "material",
-          itemId: "a-probe",
-          active: false,
-          detailJson: JSON.stringify({
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          readCurrentAvailabilityStatement(scope),
+          readAvailabilityAtStatement(scope, "0"),
+          setItemActiveStatement(scope, {
+            expectedRevision: "0",
             itemKind: "material",
             itemId: "a-probe",
             active: false,
+            detailJson: JSON.stringify({
+              itemKind: "material",
+              itemId: "a-probe",
+              active: false,
+            }),
+            audit: auditOf("catalogue-item-active-changed", {
+              itemKind: "material",
+              itemId: "a-probe",
+              active: false,
+              availabilityRevision: "0",
+            }),
           }),
-          audit: auditOf("catalogue-item-active-changed", {
-            itemKind: "material",
-            itemId: "a-probe",
-            active: false,
-            availabilityRevision: "0",
-          }),
-        }),
+        ])),
       ]) {
         await expect(
           explainOfThePresetStatement(statement),
@@ -2464,14 +2466,16 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       });
 
       for (const statement of [
-        readKitchenDefaultsStatement(recordedStatement),
-        saveKitchenDefaultsStatement(recordedStatement, {
-          expectedRevision: "0",
-          expectedAvailabilityRevision: "0",
-          defaultsJson: "{}",
-          detailJson: JSON.stringify({ changedFields: ["handle"] }),
-          audit,
-        }),
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          readKitchenDefaultsStatement(scope),
+          saveKitchenDefaultsStatement(scope, {
+            expectedRevision: "0",
+            expectedAvailabilityRevision: "0",
+            defaultsJson: "{}",
+            detailJson: JSON.stringify({ changedFields: ["handle"] }),
+            audit,
+          }),
+        ])),
         countDesignsChoosingTierStatement(recordedStatement, {
           settingKey: "materialTierId",
           tierId: "a-probe",

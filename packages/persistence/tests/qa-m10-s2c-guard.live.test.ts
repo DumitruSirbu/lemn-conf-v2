@@ -8,6 +8,8 @@ import { runMigrations } from "../src/migrate.js";
 import { NeonCatalogueAvailabilityStore } from "../src/neon-catalogue-availability-store.js";
 import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   A_BOOK,
   aBookLinking,
@@ -64,7 +66,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       ...staff.world,
       ...designs.world,
       store: new NeonPriceBookStore(liveTestDatabaseUrl),
-      availability: new NeonCatalogueAvailabilityStore(liveTestDatabaseUrl),
+      availability: new NeonCatalogueAvailabilityStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
     });
   }
 
