@@ -505,3 +505,109 @@ export function describeContactSubmissionStoreContract({
     );
   });
 }
+
+export interface TwoOrganizationContactStores {
+  readonly a: ContactSubmissionStore & SentReferenceReader;
+  readonly b: ContactSubmissionStore & SentReferenceReader;
+}
+
+/**
+ * The two-organization arm of the contract (M18 W5 plan, F-1 and F-5): one database, two organizations, each with its
+ * own store. A request id is unique across organizations until `0052` drops the old primary key, and the real table then
+ * refuses a second organization's use of an id the first holds, where a store keyed by `(organization, id)` accepts it.
+ * So no case here records one id in both organizations; each asserts what both stores answer alike: another
+ * organization's request is not found, not marked and not sent, and a retry in one organization creates or updates
+ * only that organization's row.
+ */
+export function describeContactSubmissionStoreTwoOrganizationContract(
+  suiteName: string,
+  newStores: () => Promise<TwoOrganizationContactStores>,
+  newClientRequestId: () => string,
+): void {
+  describe(`${suiteName}: two organizations`, () => {
+    it("finds no request of the other organization, and does not mark one", async () => {
+      const { a, b } = await newStores();
+      const id = newClientRequestId();
+      await a.record(aDesignSubmission(id));
+
+      const lookedUpInB = await b.lookUp({
+        clientRequestId: id,
+        payloadDigest: DIGEST_A,
+      });
+      const failure = await rejectionOf(b.markNotified(id));
+      const lookedUpInA = await a.lookUp({
+        clientRequestId: id,
+        payloadDigest: DIGEST_A,
+      });
+
+      expect(lookedUpInB).toEqual({ kind: "absent" });
+      expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
+      expect(lookedUpInA).toMatchObject({ kind: "stored", isNotified: false });
+    });
+
+    it("reads a sent reference only from its own organization's requests", async () => {
+      const { a, b } = await newStores();
+      const design = { id: aDesignIdOfItsOwn(), revision: "7" };
+      const idInA = newClientRequestId();
+      const idInB = newClientRequestId();
+      const recordedInA = await a.record(
+        aDesignSubmissionNaming(idInA, design),
+      );
+      await a.markNotified(idInA);
+      const asked = { designId: design.id, revision: design.revision };
+
+      const beforeB = await b.findSentReference(asked);
+      const recordedInB = await b.record(
+        aDesignSubmissionNaming(idInB, design),
+      );
+      const unmarkedInB = await b.findSentReference(asked);
+      await b.markNotified(idInB);
+      const sentInA = await a.findSentReference(asked);
+      const sentInB = await b.findSentReference(asked);
+
+      expectStored(recordedInA);
+      expectStored(recordedInB);
+      expect([beforeB, unmarkedInB]).toEqual([
+        { kind: "none" },
+        { kind: "none" },
+      ]);
+      expect(sentInA).toEqual({
+        kind: "sent",
+        reference: recordedInA.reference,
+      });
+      expect(sentInB).toEqual({
+        kind: "sent",
+        reference: recordedInB.reference,
+      });
+    });
+
+    it("answers a retry from its own row and creates or updates nothing in the other organization", async () => {
+      const { a, b } = await newStores();
+      const idInA = newClientRequestId();
+      const idInB = newClientRequestId();
+      const first = await a.record(aDesignSubmission(idInA));
+      await b.record(aDesignSubmission(idInB));
+      await a.markNotified(idInA);
+
+      const retry = await a.record(aDesignSubmission(idInA));
+      const lookedUpInB = await b.lookUp({
+        clientRequestId: idInB,
+        payloadDigest: DIGEST_A,
+      });
+      const foreignRetry = await b.lookUp({
+        clientRequestId: idInA,
+        payloadDigest: DIGEST_A,
+      });
+
+      expectStored(first);
+      expectStored(retry);
+      expect([retry.reference, retry.isNew, retry.isNotified]).toEqual([
+        first.reference,
+        false,
+        true,
+      ]);
+      expect(lookedUpInB).toMatchObject({ kind: "stored", isNotified: false });
+      expect(foreignRetry).toEqual({ kind: "absent" });
+    });
+  });
+}

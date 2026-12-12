@@ -14,6 +14,8 @@ import type { DesignRevision } from "../src/design-revision.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   NeonSentKitchenViewRepository,
   SentKitchenViewRepositoryError,
@@ -37,6 +39,10 @@ import {
   describeSentKitchenViewRepositoryContract,
   newTokenHash,
 } from "./support/sent-kitchen-view-repository-contract.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
@@ -51,6 +57,8 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * requests by the table's cascade, and its designs by the ids it minted, on the test database alone (ADR 0151).
  */
 const TEST_ID_MARKER = "contact-view-live-";
+/** The organization the contact requests belong to is one this file makes (id from 3, never organization 2). */
+const SLUG_MARKER = "w5-sent-view-live-";
 const WRITE_TOKEN_HASH = "5".repeat(64);
 const VISITOR_HASH = "6".repeat(64);
 const CHECK_VIOLATION = "23514";
@@ -83,8 +91,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const mintedDesignIds: DesignId[] = [];
   const repository = () =>
     new NeonSentKitchenViewRepository(liveTestDatabaseUrl);
+  let organization: OrganizationId;
   const contactStore = () =>
-    new NeonContactSubmissionStore(liveTestDatabaseUrl);
+    new NeonContactSubmissionStore(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
 
   async function newStoredClientRequestId(): Promise<string> {
     const id = newClientRequestId();
@@ -161,6 +172,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    ({ a: organization } = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    ));
     const strays = await removeRequestsCarryingTheTestMarker();
     console.info(
       `[sent-kitchen-view-repository] removed ${String(strays)} stray test requests before the run`,
@@ -171,6 +186,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const removed = await removeRequestsCarryingTheTestMarker();
     const designIds = mintedDesignIds.splice(0, mintedDesignIds.length);
     await sql()`delete from designs where id = any(${designIds})`;
+    await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER);
     console.info(
       `[sent-kitchen-view-repository] removed ${String(removed)} test requests and ${String(designIds.length)} ` +
         `minted designs after the run`,
@@ -270,7 +286,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await repository().record(keptView);
       expect(await viewsHeldFor(deleted)).toHaveLength(2);
 
-      expect(await deleteContactSubmissionsForTests([deleted])).toBe(1);
+      expect(
+        await deleteContactSubmissionsForTests(organization, [deleted]),
+      ).toBe(1);
 
       expect(await viewsHeldFor(deleted)).toEqual([]);
       expect(await repository().load(keptView.tokenHash)).toEqual({

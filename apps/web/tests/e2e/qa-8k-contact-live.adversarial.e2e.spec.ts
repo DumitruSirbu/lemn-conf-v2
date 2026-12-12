@@ -23,6 +23,7 @@ import {
   startContactRun,
   type ContactRun,
 } from "./support/contact-run";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 import { test } from "./support/seeded-design";
 
 const CONTACT_ROUTE = "/api/contact-submissions";
@@ -173,7 +174,9 @@ test("a method that is not POST has no answer of the route's and stores nothing"
   }
 
   expect(statuses).toEqual(OTHER_METHODS.map(() => METHOD_NOT_ALLOWED));
-  expect(await countContactSubmissionsForTests([id])).toBe(0);
+  expect(
+    await countContactSubmissionsForTests(LEMNARIA_ORGANIZATION_ID, [id]),
+  ).toBe(0);
 });
 
 test("a body of exactly the bound is read and judged by the schema, and one byte more is refused unread", async ({
@@ -201,7 +204,9 @@ test("a body of exactly the bound is read and judged by the schema, and one byte
     issues: [{ field: "request", code: "UNKNOWN_FIELD" }],
   });
   expect(pastIt.status()).toBe(413);
-  expect(await countContactSubmissionsForTests([id])).toBe(0);
+  expect(
+    await countContactSubmissionsForTests(LEMNARIA_ORGANIZATION_ID, [id]),
+  ).toBe(0);
   expectNothingKeptByTheCaller(atTheBound);
   expectNothingKeptByTheCaller(pastIt);
 });

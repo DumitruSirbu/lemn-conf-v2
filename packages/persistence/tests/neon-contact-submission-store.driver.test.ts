@@ -7,6 +7,8 @@ import {
 } from "../src/contact-submission-store.js";
 import type { ContactSubmissionOperation } from "../src/contact-submission-store.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   DIGEST_A,
   DIGEST_B,
@@ -29,15 +31,15 @@ import {
 } from "./support/leaked-connection-markers.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import {
-  answerWith,
-  driver,
-  failWith,
-  resetDriver,
-  throwSynchronously,
-} from "./support/mocked-neon-driver.js";
+  answerQueryWith,
+  failQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
+import type { SentQuery } from "./support/mocked-neon-query-driver.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
-  (await import("./support/mocked-neon-driver.js")).withMockedDriver(
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
     await importOriginal<object>(),
   ),
 );
@@ -60,6 +62,11 @@ const REFERENCES = [
   FOURTH_REFERENCE,
 ];
 const REFERENCE_UNIQUENESS = "contact_submissions_reference_is_unique";
+const ORGANIZATION_REFERENCE_UNIQUENESS =
+  "contact_submissions_organization_reference_unique";
+const NON_ARBITER_INDEX =
+  "contact_submissions_organization_client_request_id_unique";
+const ORGANIZATION = parseOrganizationId(4242);
 const STORED_REVISION = "7";
 const LONGER_THAN_EVERY_BACKOFF_MS = 5_000;
 const ATTEMPTS_IN_THE_RETRY_BUDGET = 3;
@@ -87,13 +94,27 @@ const recordedRow = (reference: string, changes: object = {}): object => ({
 });
 
 function newStore(...proposals: string[]): NeonContactSubmissionStore {
-  return new NeonContactSubmissionStore(WELL_FORMED_UNREACHABLE_VALUE, {
-    proposeReference: proposing(...proposals),
-  });
+  return new NeonContactSubmissionStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+    { proposeReference: proposing(...proposals) },
+  );
 }
 
-function referenceSentIn(statementIndex: number): unknown {
-  return driver.statements[statementIndex]?.values[1];
+/** The statement of each transaction the store sent, after the executor's context statement. */
+function statementsSent(): readonly (SentQuery | undefined)[] {
+  return queryDriver.transactions.map(({ statements }) => statements[1]);
+}
+
+/** The reference of the upsert in each transaction: the organization, the request id, then the reference. */
+function referenceSentIn(transactionIndex: number): unknown {
+  return statementsSent()[transactionIndex]?.values[2];
+}
+
+/** A reply that throws before the driver has returned a promise, as a driver that cannot build its request does. */
+function throwSynchronously(error: unknown): void {
+  queryDriver.replies.push(() => {
+    throw error;
+  });
 }
 
 function databaseRefusal(
@@ -136,7 +157,7 @@ async function settleThroughEveryBackoff(
 }
 
 beforeEach(() => {
-  resetDriver();
+  resetQueryDriver();
   vi.useFakeTimers();
 });
 
@@ -147,8 +168,8 @@ afterEach(() => {
 
 describe("a reference that is another request's", () => {
   it("is drawn again with a new proposal, and the answer is the second one's row", async () => {
-    failWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
-    answerWith([recordedRow(SECOND_REFERENCE)]);
+    failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
+    answerQueryWith([recordedRow(SECOND_REFERENCE)]);
 
     const recording = await newStore(...REFERENCES).record(
       aDesignSubmission(CLIENT_REQUEST_ID),
@@ -166,9 +187,129 @@ describe("a reference that is another request's", () => {
     ]);
   });
 
+  it.each([
+    ["the global index, which stays until 0052", REFERENCE_UNIQUENESS],
+    ["the per-organization index of 0045", ORGANIZATION_REFERENCE_UNIQUENESS],
+  ])("is drawn again when %s is the one met", async (_name, constraint) => {
+    failQueryWith(databaseRefusal("23505", constraint));
+    answerQueryWith([recordedRow(SECOND_REFERENCE)]);
+
+    const recording = await newStore(...REFERENCES).record(
+      aDesignSubmission(CLIENT_REQUEST_ID),
+    );
+
+    expect(recording).toMatchObject({
+      kind: "stored",
+      reference: SECOND_REFERENCE,
+    });
+    expect(statementsSent().map((statement) => statement?.values[0])).toEqual([
+      ORGANIZATION,
+      ORGANIZATION,
+    ]);
+  });
+
+  it("is sent again, once, when the per-organization request id index is the one met by a concurrent record of the same id, and answers the replay", async () => {
+    failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
+    answerQueryWith([recordedRow(FIRST_REFERENCE, { is_new: false })]);
+
+    const recording = await newStore(...REFERENCES).record(
+      aDesignSubmission(CLIENT_REQUEST_ID),
+    );
+
+    expect(recording).toEqual({
+      kind: "stored",
+      reference: FIRST_REFERENCE,
+      isNew: false,
+      isNotified: false,
+    });
+    expect(queryDriver.transactions).toHaveLength(2);
+    expect([referenceSentIn(0), referenceSentIn(1)]).toEqual([
+      FIRST_REFERENCE,
+      FIRST_REFERENCE,
+    ]);
+  });
+
+  it("is given up on when the re-send meets the same index again: the store error after two sends in all", async () => {
+    for (let send = 0; send < 3; send += 1) {
+      failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
+    }
+
+    const failure = await rejectionOf(
+      newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
+    );
+
+    expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
+    expect((failure as Error).cause).toBeUndefined();
+    expect(queryDriver.transactions).toHaveLength(2);
+  });
+
+  it("counts the race's re-send apart from the reference's draws: a collision, then a race, still gets all three draws", async () => {
+    failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
+    failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
+    failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
+    answerQueryWith([recordedRow(THIRD_REFERENCE)]);
+
+    const recording = await newStore(...REFERENCES).record(
+      aDesignSubmission(CLIENT_REQUEST_ID),
+    );
+
+    expect(recording).toMatchObject({
+      kind: "stored",
+      reference: THIRD_REFERENCE,
+    });
+    expect(queryDriver.transactions).toHaveLength(4);
+  });
+
+  it("does not send a look-up or a mark again for the per-organization index", async () => {
+    const store = newStore(...REFERENCES);
+    failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
+    failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
+
+    const failures = [
+      await rejectionOf(
+        store.lookUp({
+          clientRequestId: CLIENT_REQUEST_ID,
+          payloadDigest: DIGEST_A,
+        }),
+      ),
+      await rejectionOf(store.markNotified(CLIENT_REQUEST_ID)),
+    ];
+
+    for (const failure of failures) {
+      expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
+    }
+    expect(queryDriver.transactions).toHaveLength(2);
+  });
+
+  it("answers a store error and no replay when the upsert returns no row, as it does for another organization's request id", async () => {
+    answerQueryWith([]);
+
+    const failure = await rejectionOf(
+      newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
+    );
+
+    expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
+    expect(queryDriver.transactions).toHaveLength(1);
+  });
+
+  it("is given up on after three proposals when each one met the per-organization index, and no more are drawn", async () => {
+    for (let draw = 0; draw < MAX_REFERENCE_PROPOSALS + 1; draw += 1) {
+      failQueryWith(
+        databaseRefusal("23505", ORGANIZATION_REFERENCE_UNIQUENESS),
+      );
+    }
+
+    const failure = await rejectionOf(
+      newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
+    );
+
+    expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
+    expect(queryDriver.transactions).toHaveLength(MAX_REFERENCE_PROPOSALS);
+  });
+
   it("is given up on after three proposals: the store error, no cause, three distinct proposals sent", async () => {
     for (let draw = 0; draw < MAX_REFERENCE_PROPOSALS; draw += 1) {
-      failWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
+      failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
     }
 
     const failure = await rejectionOf(
@@ -181,13 +322,19 @@ describe("a reference that is another request's", () => {
     );
     expect((failure as Error).cause).toBeUndefined();
     expect(
-      driver.statements.map((_statement, index) => referenceSentIn(index)),
+      queryDriver.transactions.map((_transaction, index) =>
+        referenceSentIn(index),
+      ),
     ).toEqual(REFERENCES.slice(0, MAX_REFERENCE_PROPOSALS));
   });
 
   it.each([
-    ["another constraint", "23505", "contact_submissions_pkey"],
-    ["no constraint named", "23505", undefined],
+    ["another constraint", "23505", "contact_submissions_some_other_key"],
+    [
+      "the old primary key, which is the arbiter and so never met by a race",
+      "23505",
+      "contact_submissions_pkey",
+    ],
     [
       "the reference's constraint under another code",
       "23514",
@@ -196,7 +343,7 @@ describe("a reference that is another request's", () => {
   ])(
     "is not the collision when the refusal is %s: one statement, the store error with the code only",
     async (_name, code, constraint) => {
-      failWith(databaseRefusal(code, constraint));
+      failQueryWith(databaseRefusal(code, constraint));
 
       const failure = await rejectionOf(
         newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
@@ -204,7 +351,7 @@ describe("a reference that is another request's", () => {
 
       expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
       expect((failure as Error).cause).toEqual({ name: "NeonDbError", code });
-      expect(driver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 });
@@ -216,8 +363,8 @@ describe("a statement repeated after a lost reply", () => {
   ])(
     "re-sends the same proposal after %s, and answers what the database then says",
     async (_name, lostReply) => {
-      failWith(lostReply());
-      answerWith([recordedRow(FIRST_REFERENCE)]);
+      failQueryWith(lostReply());
+      answerQueryWith([recordedRow(FIRST_REFERENCE)]);
 
       const settled = await settleThroughEveryBackoff(
         newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
@@ -240,21 +387,21 @@ describe("a statement repeated after a lost reply", () => {
 
   it("gives up after the retry budget with the store error, never the driver's", async () => {
     for (let attempt = 0; attempt < ATTEMPTS_IN_THE_RETRY_BUDGET; attempt += 1)
-      failWith(coldStartRefusal());
+      failQueryWith(coldStartRefusal());
 
     const settled = await settleThroughEveryBackoff(
       newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
     );
 
     expect(settled).toBeInstanceOf(ContactSubmissionStoreError);
-    expect(driver.statements).toHaveLength(ATTEMPTS_IN_THE_RETRY_BUDGET);
+    expect(queryDriver.transactions).toHaveLength(ATTEMPTS_IN_THE_RETRY_BUDGET);
   });
 
   it("repeats a look-up and a mark too, which are safe to repeat", async () => {
-    failWith(emptyReply());
-    answerWith([]);
-    failWith(emptyReply());
-    answerWith([{ reference: FIRST_REFERENCE }]);
+    failQueryWith(emptyReply());
+    answerQueryWith([]);
+    failQueryWith(emptyReply());
+    answerQueryWith([{ reference: FIRST_REFERENCE }]);
     const store = newStore();
 
     const lookedUp = await settleThroughEveryBackoff(
@@ -274,7 +421,7 @@ describe("a statement repeated after a lost reply", () => {
 
 describe("what the rows answer", () => {
   it("is a conflict when the stored digest is another, and the row's reference is not given out", async () => {
-    answerWith([
+    answerQueryWith([
       recordedRow(THIRD_REFERENCE, {
         is_new: false,
         is_same_payload: false,
@@ -290,7 +437,7 @@ describe("what the rows answer", () => {
   });
 
   it("is a replay, not new, with the stored reference and whether it was notified", async () => {
-    answerWith([
+    answerQueryWith([
       recordedRow(THIRD_REFERENCE, {
         is_new: false,
         is_notified: true,
@@ -320,9 +467,9 @@ describe("what the rows answer", () => {
       is_same_payload: true,
       is_notified: true,
     };
-    answerWith([]);
-    answerWith([lookedUpRow]);
-    answerWith([{ ...lookedUpRow, is_same_payload: false }]);
+    answerQueryWith([]);
+    answerQueryWith([lookedUpRow]);
+    answerQueryWith([{ ...lookedUpRow, is_same_payload: false }]);
 
     expect([
       await store.lookUp(request),
@@ -367,7 +514,7 @@ describe("a reply that is not exactly the rows the statement names", () => {
   it.each(UNEXPECTED_REPLIES)(
     "is the store error with no cause for a record answered with %s",
     async (_name, reply) => {
-      answerWith(reply);
+      answerQueryWith(reply);
 
       const failure = await rejectionOf(
         newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
@@ -389,8 +536,8 @@ describe("a reply that is not exactly the rows the statement names", () => {
       is_same_payload: true,
       is_notified: false,
     };
-    answerWith([row, row]);
-    answerWith([recordedRow(FIRST_REFERENCE)]);
+    answerQueryWith([row, row]);
+    answerQueryWith([recordedRow(FIRST_REFERENCE)]);
 
     const failures = [
       await rejectionOf(store.lookUp(request)),
@@ -405,8 +552,8 @@ describe("a reply that is not exactly the rows the statement names", () => {
 
   it("is the store error for a mark that finds no row, or more than one", async () => {
     const store = newStore();
-    answerWith([]);
-    answerWith([
+    answerQueryWith([]);
+    answerQueryWith([
       { reference: FIRST_REFERENCE },
       { reference: SECOND_REFERENCE },
     ]);
@@ -533,7 +680,7 @@ describe("every failure of the driver", () => {
       it.each(FAILURE_SHAPES)(
         "leaves as the store error holding no marker, for %s",
         async (_name, shape) => {
-          failWith(shape());
+          failQueryWith(shape());
 
           const failure = await rejectionOf(run(newStore(...REFERENCES)));
 
@@ -586,7 +733,7 @@ describe("every failure of the driver", () => {
   ])(
     "does not pass the reference's collision through when it is raised while the store tries to %s: it leaves as the store error",
     async (_operation, run) => {
-      failWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
+      failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
 
       const failure = await rejectionOf(run(newStore(...REFERENCES)));
 
@@ -600,8 +747,8 @@ describe("every failure of the driver", () => {
   );
 
   it("is classified once: a record meets an error that reads as the collision only at first as one collision, and draws again", async () => {
-    failWith(errorWhoseReadingChanges(true));
-    answerWith([recordedRow(SECOND_REFERENCE)]);
+    failQueryWith(errorWhoseReadingChanges(true));
+    answerQueryWith([recordedRow(SECOND_REFERENCE)]);
 
     const recording = await newStore(...REFERENCES).record(
       aDesignSubmission(CLIENT_REQUEST_ID),
@@ -611,11 +758,11 @@ describe("every failure of the driver", () => {
       kind: "stored",
       reference: SECOND_REFERENCE,
     });
-    expect(driver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it("keeps the type name and the SQLSTATE of a refusal as its whole cause", async () => {
-    failWith(
+    failQueryWith(
       databaseRefusal("23514", "contact_submissions_payload_digest_is_sha256"),
     );
 
@@ -636,7 +783,7 @@ describe("every failure of the driver", () => {
       vi.spyOn(console, "warn"),
       vi.spyOn(console, "error"),
     ];
-    failWith(
+    failQueryWith(
       databaseRefusal("23514", "contact_submissions_payload_digest_is_sha256"),
     );
 
@@ -678,7 +825,7 @@ describe("a reply whose rows throw when they are read", () => {
     "is the store error with no cause and no marker for every operation: %s",
     async (_name, reply) => {
       for (const [, run] of OPERATIONS) {
-        answerWith(reply());
+        answerQueryWith(reply());
 
         const failure = await rejectionOf(run(newStore(...REFERENCES)));
 
@@ -707,17 +854,16 @@ class ListWhoseSpeciesThrowsWhenRead extends Array<object> {
   }
 }
 
+/**
+ * Before the executor, this store copied a reply with `Array.from`, so a list whose species answers a throwing proxy was
+ * read as the plain list it held. The executor now copies each statement's rows with `Array.prototype.map` before this
+ * store sees them (`scoped-executor.ts`, `rowsOf`), and `map` consults the species, so the list it hands over is the
+ * throwing proxy. That is the executor's property, not this store's: the store answers its error with no cause, and no
+ * word of the list, which is the safe reading of a reply it cannot read. If the executor copies with `Array.from`, the
+ * old pin (the answer from the plain list) holds again.
+ */
 describe("a reply that is a list whose species answers a proxy", () => {
-  const stored = {
-    kind: "stored",
-    reference: FIRST_REFERENCE,
-    isNotified: false,
-  };
-  const CASES: readonly (readonly [
-    ContactSubmissionOperation,
-    object,
-    unknown,
-  ])[] = [
+  const CASES: readonly (readonly [ContactSubmissionOperation, object])[] = [
     [
       "record a request",
       {
@@ -726,31 +872,30 @@ describe("a reply that is a list whose species answers a proxy", () => {
         is_same_payload: true,
         is_notified: false,
       },
-      { ...stored, isNew: true },
     ],
     [
       "look up a request",
       { reference: FIRST_REFERENCE, is_same_payload: true, is_notified: false },
-      stored,
     ],
-    ["mark a request notified", { reference: FIRST_REFERENCE }, undefined],
-    [
-      "find a sent reference",
-      { reference: FIRST_REFERENCE },
-      { kind: "sent", reference: FIRST_REFERENCE },
-    ],
+    ["mark a request notified", { reference: FIRST_REFERENCE }],
+    ["find a sent reference", { reference: FIRST_REFERENCE }],
   ];
 
   it.each(CASES)(
-    "is read as the plain list it holds, and nothing raw leaves, for the store trying to %s",
-    async (operation, row, answer) => {
+    "is the store error with no cause and no marker, for the store trying to %s",
+    async (operation, row) => {
       const run = OPERATIONS.find(([name]) => name === operation)?.[1];
       if (run === undefined) throw new Error("no such operation");
-      answerWith(ListWhoseSpeciesThrowsWhenRead.from([row]));
+      answerQueryWith(ListWhoseSpeciesThrowsWhenRead.from([row]));
 
-      const outcome = await outcomeOf(run(newStore(...REFERENCES)));
+      const failure = await rejectionOf(run(newStore(...REFERENCES)));
 
-      expect(outcome).toEqual({ resolvedWith: answer });
+      expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
+      expect((failure as ContactSubmissionStoreError).operation).toBe(
+        operation,
+      );
+      expect((failure as Error).cause).toBeUndefined();
+      expect(markersFoundOn(failure, ALL_MARKERS)).toEqual([]);
     },
   );
 });
@@ -760,8 +905,8 @@ describe("the read of a design's sent reference", () => {
 
   it("answers none when no row is returned, and the reference of the row returned otherwise", async () => {
     const store = newStore();
-    answerWith([]);
-    answerWith([{ reference: SECOND_REFERENCE }]);
+    answerQueryWith([]);
+    answerQueryWith([{ reference: SECOND_REFERENCE }]);
 
     expect([
       await store.findSentReference(request),
@@ -773,12 +918,16 @@ describe("the read of a design's sent reference", () => {
   });
 
   it("sends the design id and the revision as parameters, and in no other part of the statement", async () => {
-    answerWith([]);
+    answerQueryWith([]);
 
     await newStore().findSentReference(request);
 
-    const [statement] = driver.statements;
-    expect(statement?.values).toEqual([FAKE_DESIGN_ID, STORED_REVISION]);
+    const [statement] = statementsSent();
+    expect(statement?.values).toEqual([
+      ORGANIZATION,
+      FAKE_DESIGN_ID,
+      STORED_REVISION,
+    ]);
     expect(statement?.text).not.toContain(FAKE_DESIGN_ID);
   });
 
@@ -805,7 +954,7 @@ describe("the read of a design's sent reference", () => {
   ])(
     "is the store error with its own operation and no cause for a reply of %s",
     async (_name, reply) => {
-      answerWith(reply);
+      answerQueryWith(reply);
 
       const failure = await rejectionOf(newStore().findSentReference(request));
 
@@ -818,8 +967,8 @@ describe("the read of a design's sent reference", () => {
   );
 
   it("is repeated after a lost reply, which is safe for a read", async () => {
-    failWith(emptyReply());
-    answerWith([{ reference: FIRST_REFERENCE }]);
+    failQueryWith(emptyReply());
+    answerQueryWith([{ reference: FIRST_REFERENCE }]);
 
     const settled = await settleThroughEveryBackoff(
       newStore().findSentReference(request),
@@ -828,7 +977,7 @@ describe("the read of a design's sent reference", () => {
     expect(settled).toEqual({
       resolvedWith: { kind: "sent", reference: FIRST_REFERENCE },
     });
-    expect(driver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 
   it.each([
@@ -844,6 +993,6 @@ describe("the read of a design's sent reference", () => {
 
     expect(failure).toBeInstanceOf(Error);
     expect(failure).not.toBeInstanceOf(ContactSubmissionStoreError);
-    expect(driver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 });
