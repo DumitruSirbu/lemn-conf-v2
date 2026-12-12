@@ -17,22 +17,21 @@ export const DEFAULT_REPEAT_POLICY: RepeatPolicy = "any-transient";
 
 /** Runs `send` and repeats it as `policy` allows; a failure that is not repeated leaves exactly as `send` raised it. */
 export function sendRepeatedUnder<Result>(
-  policy: RepeatPolicy,
+  { policy, signal }: RepeatRules,
   send: () => Promise<Result>,
 ): Promise<Result> {
   switch (policy) {
     case "never":
       return send();
     case "cold-start-only":
-      return sendRepeatingAColdStartOnly(send);
+      return retryOnTransientFailure(send, signal, isNeonDbError);
     case "any-transient":
-      return retryOnTransientFailure(send);
+      return retryOnTransientFailure(send, signal);
   }
 }
 
-// The cold-start refusal is a `NeonDbError`; the empty reply escapes the driver as a bare `SyntaxError`.
-function sendRepeatingAColdStartOnly<Result>(
-  send: () => Promise<Result>,
-): Promise<Result> {
-  return retryOnTransientFailure(send, undefined, isNeonDbError);
+/** The policy, and the signal that ends a wait between sends so an aborted call is never sent again. */
+export interface RepeatRules {
+  readonly policy: RepeatPolicy;
+  readonly signal: AbortSignal | undefined;
 }

@@ -688,6 +688,7 @@ export type {
   ScopedExecutionFailure,
   ScopedExecutor,
   StatementScope,
+  TransactionIsolation,
 } from "./scoped-executor.js";
 export type { RepeatPolicy } from "./repeat-policy.js";
 export { loadEnvLocal } from "./load-env.js";
