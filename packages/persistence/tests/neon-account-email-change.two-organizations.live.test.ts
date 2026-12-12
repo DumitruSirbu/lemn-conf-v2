@@ -92,7 +92,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       });
 
       const live = (await neon(liveTestDatabaseUrl)`
-        select account_id, count(*)::int as live from account_sessions
+        select account_id, count(account_id)::int as live from account_sessions
         where account_id = any(${[a.accountId, b.accountId]}) and revoked_at is null
         group by account_id
       `) as { account_id: string; live: number }[];

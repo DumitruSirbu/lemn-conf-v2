@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
+  filesNamingNeonQueryFunction,
   filesOpeningRawConnections,
+  namesNeonQueryFunction,
   rawOpenersIn,
 } from "./support/raw-opener-scanner.js";
 
@@ -53,12 +55,6 @@ const ALLOWLIST: readonly Opener[] = [
     "share-link-repository.ts",
     "design-row-source.ts",
     "sent-kitchen-view-repository.ts",
-  ),
-  ...owedTo(
-    "W4b",
-    "neon-account-store.ts",
-    "neon-session-store.ts",
-    "neon-account-kitchen-store.ts",
   ),
   ...owedTo(
     "W5",
@@ -146,14 +142,7 @@ describe("the tenant store census: no store opens its own connection", () => {
   it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
     const owners = new Set(ALLOWLIST.map(({ owner }) => owner));
 
-    expect([...owners].sort()).toEqual([
-      "W4a",
-      "W4b",
-      "W5",
-      "W6a",
-      "W6b",
-      PLATFORM,
-    ]);
+    expect([...owners].sort()).toEqual(["W4a", "W5", "W6a", "W6b", PLATFORM]);
   });
 });
 
@@ -217,3 +206,150 @@ describe("the tenant store census, proved on planted fixtures", () => {
 function readSource(directory: string, file: string): string {
   return readFileSync(join(directory, file), "utf8");
 }
+
+/**
+ * W4b-14 (M18 plan section 7, W3 "W4b note"): a file that opens nothing can still be handed the driver's query function,
+ * and the opener census above cannot see it. A tenant store is handed a scoped executor, so a file naming
+ * `NeonQueryFunction` is red unless it is listed here with its owner. Same shape as the opener census: a file not
+ * listed turns it red at once, and converting a store turns it red until the entry is deleted.
+ */
+const QUERY_FUNCTION_ALLOWLIST: readonly Opener[] = [
+  // Not tenant stores: the openers and the test-database guard return the type, the status reader and the host
+  // directory take it as a parameter.
+  ...owedTo(
+    PLATFORM,
+    "open-database.ts",
+    "open-application-database.ts",
+    "test-database-url.ts",
+    "migrate-status.ts",
+    "neon-organization-directory.ts",
+  ),
+  ...owedTo(
+    "W5",
+    "neon-staff-kitchen-reader.ts",
+    "neon-staff-kitchen-actions-store.ts",
+    "neon-kitchen-change-store.ts",
+    "neon-staff-audit-store.ts",
+  ),
+  ...owedTo(
+    "W6a",
+    "neon-price-book-store.ts",
+    "neon-catalogue-availability-store.ts",
+    "neon-kitchen-defaults-store.ts",
+    "neon-price-notice-store.ts",
+    "neon-kitchen-usage-reader.ts",
+  ),
+  ...owedTo("W6b", "neon-staff-preset-store.ts", "neon-translation-store.ts"),
+];
+
+function unlistedQueryFunctionFiles(
+  directory: string,
+  allowlist: readonly Opener[],
+): string[] {
+  const listed = new Set(allowlist.map(({ file }) => file));
+  return filesNamingNeonQueryFunction(directory).filter(
+    (file) => !listed.has(file),
+  );
+}
+
+function listedButNotNamingQueryFunction(
+  directory: string,
+  allowlist: readonly Opener[],
+): string[] {
+  const naming = new Set(filesNamingNeonQueryFunction(directory));
+  return allowlist.map(({ file }) => file).filter((file) => !naming.has(file));
+}
+
+describe("the tenant store census: no store is handed the driver's query function", () => {
+  it("finds the files already in the source that name it, so the scan reads real code", () => {
+    const found = filesNamingNeonQueryFunction(SOURCE_DIRECTORY);
+
+    expect(found).toContain("neon-organization-directory.ts");
+    expect(found).toContain("migrate-status.ts");
+  });
+
+  it("finds no file naming it that is not on the allowlist", () => {
+    expect(
+      unlistedQueryFunctionFiles(SOURCE_DIRECTORY, QUERY_FUNCTION_ALLOWLIST),
+    ).toEqual([]);
+  });
+
+  it("finds no allowlist entry for a file that no longer names it, so a converted store leaves the list", () => {
+    expect(
+      listedButNotNamingQueryFunction(
+        SOURCE_DIRECTORY,
+        QUERY_FUNCTION_ALLOWLIST,
+      ),
+    ).toEqual([]);
+  });
+
+  it("no longer finds the converted W4b stores, among them the e-mail change store that opened nothing", () => {
+    const found = filesNamingNeonQueryFunction(SOURCE_DIRECTORY);
+
+    expect(found).not.toContain("neon-account-email-change.ts");
+    expect(found).not.toContain("neon-account-store.ts");
+    expect(found).not.toContain("neon-session-store.ts");
+    expect(found).not.toContain("neon-account-kitchen-store.ts");
+  });
+
+  it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
+    const owners = new Set(QUERY_FUNCTION_ALLOWLIST.map(({ owner }) => owner));
+
+    expect([...owners].sort()).toEqual(["W5", "W6a", "W6b", PLATFORM]);
+  });
+});
+
+describe("the query function census, proved on planted fixtures", () => {
+  const IMPORT =
+    'import type { NeonQueryFunction } from "@neondatabase/serverless";';
+  const PLANTED = {
+    "neon-planted-parameter-store.ts": `${IMPORT}\nexport function read(sql: NeonQueryFunction<false, false>) {\n  return sql;\n}\n`,
+    "neon-planted-alias-store.ts": `${IMPORT}\ntype Sql = NeonQueryFunction<false, false>;\nexport const read = (sql: Sql) => sql;\n`,
+    "neon-planted-constructor-store.ts": `${IMPORT}\nexport class Store {\n  constructor(private readonly sql: NeonQueryFunction<false, false>) {}\n}\n`,
+    "neon-planted-field-store.ts": `${IMPORT}\nexport class Store {\n  private sql!: NeonQueryFunction<false, false>;\n}\n`,
+    "neon-planted-method-store.ts": `${IMPORT}\nexport class Store {\n  read(sql: NeonQueryFunction<false, false>) {\n    return sql;\n  }\n}\n`,
+    "neon-planted-renamed-store.ts":
+      'import type { NeonQueryFunction as Sql } from "@neondatabase/serverless";\nexport const read = (sql: Sql<false, false>) => sql;\n',
+    "neon-planted-namespace-store.ts":
+      'import type * as driver from "@neondatabase/serverless";\nexport const read = (sql: driver.NeonQueryFunction<false, false>) => sql;\n',
+    "neon-planted-inline-import-store.ts":
+      'export const read = (sql: import("@neondatabase/serverless").NeonQueryFunction<false, false>) => sql;\n',
+  };
+
+  it("fails when a store takes it, as a parameter, a field, a constructor parameter or through a local alias", () => {
+    const directory = plantedSource(PLANTED);
+
+    expect(
+      unlistedQueryFunctionFiles(directory, QUERY_FUNCTION_ALLOWLIST).sort(),
+    ).toEqual(Object.keys(PLANTED).sort());
+  });
+
+  it("passes a store that only mentions it in a comment, a string or an unused type import", () => {
+    const source = [
+      IMPORT,
+      "// takes no NeonQueryFunction<false, false>",
+      'export const note = "NeonQueryFunction<false, false>";',
+      "export const template = `a ${note} NeonQueryFunction`;",
+    ].join("\n");
+
+    expect(namesNeonQueryFunction(source)).toBe(false);
+    expect(
+      unlistedQueryFunctionFiles(
+        plantedSource({ "neon-clean-store.ts": source }),
+        QUERY_FUNCTION_ALLOWLIST,
+      ),
+    ).toEqual([]);
+  });
+
+  it("reports an allowlisted file that stopped naming it", () => {
+    const directory = plantedSource({
+      "neon-converted-store.ts": "export {};\n",
+    });
+
+    expect(
+      listedButNotNamingQueryFunction(directory, [
+        { file: "neon-converted-store.ts", owner: "W9" },
+      ]),
+    ).toEqual(["neon-converted-store.ts"]);
+  });
+});
