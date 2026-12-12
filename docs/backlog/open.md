@@ -46,6 +46,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 **Third gate, 2026-12-12 (M18 W1b web fix round; coordinator ruling):** under `TRUSTED_HOST_SOURCE=host` the proxy's W3 host pre-check (`answerUnlessHostIsRefused` / `refusalOfHostOrNothing` in `apps/web/src/proxy.ts`) resolves the host with no deadline, so a directory that never answers holds every request [source-verified by the fix-round developer, relayed]. The W1b 300 ms deadline covers only counted reads under an absent source. Bound the pre-check before the variable is set.
 
+**Fourth gate, 2026-12-12 (M18 W5 plan, R6; coordinator ruling):** the staff change digest runs per manufacturer from W5 on, but its mail still goes to the one shop inbox [doc-quoted: W5's plan, relayed]. No second manufacturer is deployed until digest recipients are per organization (P2).
+
 ## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
 
 **What.** The M18 databases were created by the staging branch's owner role, and Postgres grants `CONNECT` to `PUBLIC` by default, so the M18 owner string can probably reach `lemn-conf-v2-staging` by changing its path [inf]. Only the name guards (ADR 0006) separate them. **Options (owner, a resource change):** a dedicated owner role for the M18 databases plus `revoke connect on database "lemn-conf-v2-staging" from public`, or accept and record. **Owner:** the owner.

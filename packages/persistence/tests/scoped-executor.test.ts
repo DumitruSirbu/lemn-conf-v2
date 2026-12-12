@@ -9,7 +9,12 @@ import {
 } from "../src/design-thumbnail-statements.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import { ScopedExecutor, ScopedExecutorError } from "../src/scoped-executor.js";
-import type { ScopedDriver, StatementScope } from "../src/scoped-executor.js";
+import type {
+  ScopedDriver,
+  StatementListBuilder,
+  StatementScope,
+} from "../src/scoped-executor.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import {
   newRecordingExecutor,
@@ -340,5 +345,53 @@ describe("the scoped executor's constraint name", () => {
 
     expect(error.constraint).toBeUndefined();
     expect(JSON.stringify([error.message, error.cause])).not.toContain(SECRET);
+  });
+});
+
+describe("the isolation level a call names", () => {
+  const ORGANIZATION = 2 as OrganizationId;
+  const read: StatementListBuilder<RecordedStatement> = (scope) => [
+    scope.sql`select 1 where organization_id = ${scope.organizationId}`,
+  ];
+
+  it("reaches the driver as Neon's isolationLevel, for every level", async () => {
+    for (const isolation of [
+      "ReadCommitted",
+      "RepeatableRead",
+      "Serializable",
+    ] as const) {
+      const { executor, transactions } = newRecordingExecutor(ORGANIZATION);
+
+      await executor.queryAll(read, { isolation });
+
+      expect(transactions[0]?.mode).toEqual({ isolationLevel: isolation });
+    }
+  });
+
+  it("sends no mode when the call names none, so the database's default applies", async () => {
+    const { executor, transactions } = newRecordingExecutor(ORGANIZATION);
+
+    await executor.queryAll(read, { repeat: "never" });
+
+    expect(transactions[0]?.mode).toBeUndefined();
+  });
+
+  it("keeps the level on a repeated send", async () => {
+    let sends = 0;
+    const { executor, transactions } = newRecordingExecutor(
+      ORGANIZATION,
+      (statements) => {
+        sends += 1;
+        if (sends === 1) throw new SyntaxError("Unexpected end of JSON input");
+        return statements.map(() => []);
+      },
+    );
+
+    await executor.queryAll(read, { isolation: "ReadCommitted" });
+
+    expect(transactions.map((transaction) => transaction.mode)).toEqual([
+      { isolationLevel: "ReadCommitted" },
+      { isolationLevel: "ReadCommitted" },
+    ]);
   });
 });

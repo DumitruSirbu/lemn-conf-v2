@@ -18,7 +18,21 @@ export type NeonStatement = NeonQueryPromise<false, false>;
 /** The inside of an executor: the tag that builds a statement and the one call that runs a list of them atomically. */
 export interface ScopedDriver<Statement> {
   readonly sql: StatementTag<Statement>;
-  transaction(statements: Statement[]): PromiseLike<unknown>;
+  transaction(
+    statements: Statement[],
+    mode?: TransactionMode,
+  ): PromiseLike<unknown>;
+}
+
+/** The isolation levels a call may ask for; Neon's names, so the mode passes to its driver unchanged. */
+export type TransactionIsolation =
+  | "ReadCommitted"
+  | "RepeatableRead"
+  | "Serializable";
+
+/** What the driver is told about one transaction: only an isolation level a call named, so none means the default. */
+export interface TransactionMode {
+  readonly isolationLevel?: TransactionIsolation;
 }
 
 /**
@@ -92,6 +106,18 @@ export class ScopedExecutorError extends Error {
 /** How one call is sent. `repeat` defaults to ADR 0145's retry; a write that must not land twice names a narrower one. */
 export interface ExecutionOptions {
   readonly repeat?: RepeatPolicy;
+  /** A store that asked an isolation level before M18 names it here, so moving under the executor keeps it. */
+  readonly isolation?: TransactionIsolation;
+}
+
+interface SendingRules {
+  readonly policy: RepeatPolicy;
+  readonly mode: TransactionMode | undefined;
+}
+
+interface OneSend {
+  readonly organizationId: OrganizationId;
+  readonly mode: TransactionMode | undefined;
 }
 
 interface SentTransaction {
@@ -129,21 +155,21 @@ export class ScopedExecutor<Statement> {
     build: StatementListBuilder<Statement>,
     options?: ExecutionOptions,
   ): Promise<readonly (readonly Row[])[]> {
-    const { statementCount, reply } = await this.sendUnderPolicy(
-      build,
-      options?.repeat ?? DEFAULT_REPEAT_POLICY,
-    );
+    const { statementCount, reply } = await this.sendUnderPolicy(build, {
+      policy: options?.repeat ?? DEFAULT_REPEAT_POLICY,
+      mode: modeOf(options),
+    });
     return resultsOf(reply, statementCount);
   }
 
   private async sendUnderPolicy(
     build: StatementListBuilder<Statement>,
-    policy: RepeatPolicy,
+    { policy, mode }: SendingRules,
   ): Promise<SentTransaction> {
     const organizationId = this.organizationId;
     try {
       return await sendRepeatedUnder(policy, () =>
-        this.send(organizationId, build),
+        this.send({ organizationId, mode }, build),
       );
     } catch (failure) {
       throw failureFrom(failure);
@@ -152,16 +178,16 @@ export class ScopedExecutor<Statement> {
 
   /** The id is read once per call, so the context and the builder's statements cannot name different organizations. */
   private async send(
-    organizationId: OrganizationId,
+    { organizationId, mode }: OneSend,
     build: StatementListBuilder<Statement>,
   ): Promise<SentTransaction> {
     const statements = build(
       new StatementScope(organizationId, this.driver.sql),
     );
-    const reply = await this.driver.transaction([
-      this.setOrganizationStatement(organizationId),
-      ...statements,
-    ]);
+    const reply = await this.driver.transaction(
+      [this.setOrganizationStatement(organizationId), ...statements],
+      mode,
+    );
     return { statementCount: statements.length, reply };
   }
 
@@ -179,7 +205,7 @@ export function openScopedExecutor(
   const sql = openApplicationDatabase(connectionUrl);
   return new ScopedExecutor(organizationId, {
     sql: (strings, ...values) => sql(strings, ...values),
-    transaction: (statements) => sql.transaction(statements),
+    transaction: (statements, mode) => sql.transaction(statements, mode),
   });
 }
 
@@ -218,4 +244,12 @@ function constraintOf(failure: unknown): string | undefined {
     CONSTRAINT_NAME_PATTERN.test(constraint)
     ? constraint
     : undefined;
+}
+
+function modeOf(
+  options: ExecutionOptions | undefined,
+): TransactionMode | undefined {
+  return options?.isolation === undefined
+    ? undefined
+    : { isolationLevel: options.isolation };
 }
