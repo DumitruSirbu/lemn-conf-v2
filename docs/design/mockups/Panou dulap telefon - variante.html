@@ -17,6 +17,7 @@
   --touch-target: 44px; --radius-chip: 22px; --radius-card: 12px;
   --font-ui: Helvetica, Arial, sans-serif;
   --kitchen: #e3b54f;
+  --confirm: #3f7a45; /* proposed new token: the only green on the site */
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: #e9e6df; color: var(--ink); font-family: var(--font-ui); }
@@ -161,8 +162,9 @@ body { margin: 0; background: #e9e6df; color: var(--ink); font-family: var(--fon
 .dock-item.on { color: var(--accent-strong); background: #f6efe5; }
 .dock-item.on::before { content: ""; position: absolute; top: 0; left: 18%; right: 18%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
 .hdr-actions { display: flex; gap: 8px; align-items: center; }
-/* C, revised after the owner's pick: Gata as a ✓ in the accent; no green, which the palette does not have. */
-.icon-btn.confirm { border: 0; background: var(--accent); color: #fff; }
+/* C, revised after the owner's pick: Gata as a green ✓. The green is new to the palette — a muted, warm one
+ * so it sits with the browns; white on it measures 5.15:1. */
+.icon-btn.confirm { border: 0; background: var(--confirm); color: #fff; }
 .icon-btn.confirm svg { width: 22px; height: 22px; }
 .alt[data-alt=C] { border: 2px solid var(--accent); }
 .chosen { font-size: 12px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 10px; padding: 3px 9px; }
@@ -314,7 +316,7 @@ const ALTERNATIVES = [
     notes: ["Collapsed: header with price, Gata and trash; Poziție; the dock of four groups with icons.",
       "Open: the selected dock item lights up; content fills the space between Poziție and the dock.",
       "Departs from §10.1's \"pinned footer carrying price + Șterge + Gata\": that line would need amending.",
-      "Revised after the owner's pick: Gata is a round ✓ in the brown accent (its accessible name stays \"Gata\"); the trash stays the pale red of today's Elimină button."] },
+      "Revised after the owner's pick: Gata is a round green ✓ (its accessible name stays \"Gata\"; the green #3f7a45 is a new token); the trash stays the pale red of today's Elimină button."] },
 ];
 
 const FRAMES = [
