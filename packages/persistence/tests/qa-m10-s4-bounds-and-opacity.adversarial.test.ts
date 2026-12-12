@@ -10,10 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardStoreError } from "../src/m10-ports.js";
 import { NeonKitchenChangeStore } from "../src/neon-kitchen-change-store.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { EFFECTIVE_SEEN_REVISION } from "../src/staff-kitchen-statements.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
+  answerTransactionWith,
+  everySentQuery,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
@@ -248,7 +252,9 @@ describe("the effective seen revision is one text in the four statements that ju
   }
 
   async function everyStatementThatJudgesIt(): Promise<Record<string, string>> {
-    const reader = new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE);
+    const reader = new NeonStaffKitchenReader(
+      openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+    );
     answerQueryWith([{ total: 0, changed_count: 0, id: null }]);
     await reader.listPage({
       segment: "sent",
@@ -256,8 +262,7 @@ describe("the effective seen revision is one text in the four statements that ju
       search: null,
       page: 1,
     });
-    answerQueryWith([]);
-    answerQueryWith([]);
+    answerTransactionWith([[], [], []]);
     await reader.readOne(DESIGN_ID);
     answerQueryWith([
       {
@@ -281,8 +286,17 @@ describe("the effective seen revision is one text in the four statements that ju
     await newStore().listDigestEligible(new Date("2026-11-10T08:00:00.000Z"));
     answerQueryWith([{ changed_count: 0 }]);
     await reader.countChanged();
-    const [list, kitchen, , mark, digest, count] = queryDriver.statements.map(
-      (s) => squashed(s.text),
+    const sent = everySentQuery()
+      .map(({ text }) => squashed(text))
+      .filter((text) => !text.startsWith("select set_config"));
+    const statementWith = (fragment: string) =>
+      sent.find((text) => text.includes(fragment));
+    const list = statementWith("matching as (");
+    const kitchen = statementWith("sent_copy");
+    const mark = statementWith("marked as (");
+    const digest = statementWith("staff_change_digest_entries");
+    const count = sent.find((text) =>
+      text.endsWith("select count(*)::int as changed_count from changed"),
     );
     if (
       list === undefined ||

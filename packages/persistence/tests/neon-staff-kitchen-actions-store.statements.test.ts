@@ -89,6 +89,12 @@ function normalised(statement: SentQuery): string {
   return statement.text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+function newReader(): NeonStaffKitchenReader {
+  return new NeonStaffKitchenReader(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
 function newStore(): NeonStaffKitchenActionsStore {
   return new NeonStaffKitchenActionsStore(
     openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
@@ -857,26 +863,31 @@ describe("the reader's visibility test, repeated", () => {
 
   it("ends the reader's readOne where clause, and is the other form in its list, so a one-sided change to the reader fails", async () => {
     resetQueryDriver();
-    answerQueryWith([]);
-    answerQueryWith([]);
-    await new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE).readOne(
-      DESIGN_ID,
-    );
-    const [kitchenStatement] = queryDriver.statements;
+    answerTransactionWith([[], [], []]);
+    await newReader().readOne(DESIGN_ID);
+    const [kitchenStatement] = (
+      queryDriver.transactions[0]?.statements ?? []
+    ).slice(1);
     if (kitchenStatement === undefined) throw new Error("no statement sent");
     const readOne = normalised(kitchenStatement);
     resetQueryDriver();
     answerQueryWith([{ total: 0, changed_count: 0, id: null }]);
-    await new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE).listPage({
+    await newReader().listPage({
       segment: "all",
       status: null,
       search: null,
       page: 1,
     });
-    const list = normalised(loneStatement());
+    const [listStatement] = (
+      queryDriver.transactions[0]?.statements ?? []
+    ).slice(1);
+    if (listStatement === undefined) throw new Error("no statement sent");
+    const list = normalised(listStatement);
 
     expect(readOne.endsWith(VISIBLE_TO_STAFF)).toBe(true);
-    expect(list).toContain(`where ${VISIBLE_DELETED_TEST} and (case`);
+    expect(list).toContain(
+      `where d.organization_id = ?::bigint and ${VISIBLE_DELETED_TEST} and (case`,
+    );
     expect(list).toContain(`when 'all' then ${VISIBLE_SENT_OR_OWNED} end)`);
   });
 

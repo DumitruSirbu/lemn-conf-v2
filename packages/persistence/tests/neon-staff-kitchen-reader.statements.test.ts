@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COLUMNS_ADDED_BY_0026 } from "./support/contact-submission-columns.js";
 import { EFFECTIVE_SEEN_REVISION } from "../src/staff-kitchen-statements.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   NOTES_READ_LIMIT,
   ROMANIAN_CEDILLA_LETTERS,
@@ -25,6 +27,7 @@ import type { StaffKitchenReaderFailure } from "../src/staff-kitchen-reader.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
+  answerTransactionWith,
   everySentQuery,
   failQueryWith,
   queryDriver,
@@ -54,6 +57,12 @@ const OPERATIONS = ["listPage", "countChanged", "readOne"] as const;
 const NOTHING_FOUND = [{ total: 0, changed_count: 0, id: null }];
 const LEAK = "LEAK-MARKER-w6d";
 const READABLE_ACCOUNT_COLUMNS = ["id", "email", "name", "phone"];
+/** The column every statement now names beside its keys; M18 W5's grant lets the application role select it. */
+const ORGANIZATION_COLUMN = "organization_id";
+/** An id no other value of these statements can equal (a page size, an offset, a limit), so a value found is the organization. */
+const ORGANIZATION = parseOrganizationId(4242);
+const CONTEXT_STATEMENT = "select set_config('app.org_id', ?::text, true)";
+const ORGANIZATION_CONJUNCT = "organization_id = ?::bigint";
 
 function squashedEffectiveSeenRevision(): string {
   return EFFECTIVE_SEEN_REVISION.replace(/\s+/g, " ").trim().toLowerCase();
@@ -64,23 +73,60 @@ function normalised(statement: SentQuery): string {
 }
 
 function newReader(): NeonStaffKitchenReader {
-  return new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonStaffKitchenReader(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/** What `value` is once the organization's own values are set aside: the reader's other values, in order. */
+function valuesBesidesOrganization(statement: SentQuery): readonly unknown[] {
+  return statement.values.filter((value) => value !== ORGANIZATION);
+}
+
+/** How many times the statement names the organization: in its text and among its values, which must agree. */
+function organizationConjunctsOf(statement: SentQuery): number {
+  const inText = normalised(statement).split(ORGANIZATION_CONJUNCT).length - 1;
+  const inValues = statement.values.filter(
+    (value) => value === ORGANIZATION,
+  ).length;
+  expect(inValues).toBe(inText);
+  return inText;
 }
 
 function aQuery(overrides: Partial<StaffKitchenQuery> = {}): StaffKitchenQuery {
   return { segment: "sent", status: null, search: null, page: 1, ...overrides };
 }
 
-function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
+/**
+ * The statements one call sent after its context statement, from the one transaction it sent: every read is one
+ * executor transaction, with the context statement first and no statement sent on its own.
+ */
+function sentAfterContext(): readonly SentQuery[] {
+  const [transaction, ...others] = queryDriver.transactions;
   if (
-    statement === undefined ||
+    transaction === undefined ||
     others.length > 0 ||
-    queryDriver.transactions.length > 0
+    queryDriver.statements.length > 0
   ) {
-    throw new Error("the call did not send exactly one lone statement");
+    throw new Error("the call did not send exactly one transaction");
+  }
+  const [context, ...statements] = transaction.statements;
+  expect(context && normalised(context)).toBe(CONTEXT_STATEMENT);
+  expect(context?.values).toEqual([ORGANIZATION]);
+  return statements;
+}
+
+function loneStatement(): SentQuery {
+  const [statement, ...others] = sentAfterContext();
+  if (statement === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one statement");
   }
   return statement;
+}
+
+/** The reply of `readOne`'s one transaction: the context statement's, the kitchen's, then the notes'. */
+function answerReadOneWith(kitchenRows: unknown, noteRows: unknown = []) {
+  answerTransactionWith([[], kitchenRows, noteRows]);
 }
 
 async function sentByList(
@@ -99,10 +145,9 @@ async function sentByFoundReadOne(): Promise<{
   readonly notes: SentQuery;
 }> {
   resetQueryDriver();
-  answerQueryWith([aKitchenRow()]);
-  answerQueryWith([]);
+  answerReadOneWith([aKitchenRow()]);
   await newReader().readOne(DESIGN_ID);
-  const [kitchen, notes, ...others] = queryDriver.statements;
+  const [kitchen, notes, ...others] = sentAfterContext();
   if (kitchen === undefined || notes === undefined || others.length > 0) {
     throw new Error("readOne did not send exactly two statements");
   }
@@ -203,17 +248,20 @@ beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
 describe("the list statement", () => {
-  it("is one lone select and not a transaction", async () => {
+  it("is one select, sent in the one transaction of the call and under the organization's context statement", async () => {
     await sentByList(aQuery());
 
-    expect(queryDriver.transactions).toHaveLength(0);
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(1);
+    expect(loneStatement()).toBeDefined();
   });
 
   it("excludes a kitchen its client deleted and does not exclude one its client hid", async () => {
     const text = normalised(await sentByList(aQuery()));
 
-    expect(text).toContain("where d.deleted_by_client_at is null");
+    expect(text).toContain(
+      "where d.organization_id = ?::bigint and d.deleted_by_client_at is null",
+    );
     expect(text).not.toContain("hidden_by_client_at is null");
     expect(text).toContain("(m.hidden_by_client_at is not null) as is_hidden");
   });
@@ -263,7 +311,7 @@ describe("the list statement", () => {
       "case when seen.seen_revision <= d.revision then seen.seen_at end as seen_at",
     );
     expect(text).toContain(
-      "left join design_staff_seen seen on seen.design_id = d.id left join changed c on c.id = d.id",
+      "left join design_staff_seen seen on seen.organization_id = ?::bigint and seen.design_id = d.id left join changed c on c.id = d.id",
     );
     expect(text).toContain("case when m.seen_at is null then null");
     expect(text).toContain("as seen_ms");
@@ -274,14 +322,16 @@ describe("the list statement", () => {
     const text = normalised(await sentByList(aQuery()));
 
     expect(text).toContain(
-      "changed as ( select d.id from designs d left join design_staff_seen seen on seen.design_id = d.id " +
+      "changed as ( select d.id from designs d " +
+        "left join design_staff_seen seen on seen.organization_id = ?::bigint and seen.design_id = d.id " +
         "left join latest_submission latest on latest.design_id = d.id " +
-        "where d.deleted_by_client_at is null and d.sent_at is not null " +
+        "where d.organization_id = ?::bigint and d.deleted_by_client_at is null and d.sent_at is not null " +
         `and d.revision <> ${EFFECTIVE_SEEN_REVISION} )`,
     );
     expect(text).toContain(
       "latest_submission as ( select distinct on (cs.design_id) cs.design_id, cs.design_revision from contact_submissions cs " +
-        "where cs.design_id is not null order by cs.design_id, cs.created_at desc, cs.client_request_id desc )",
+        "where cs.organization_id = ?::bigint and cs.design_id is not null " +
+        "order by cs.design_id, cs.created_at desc, cs.client_request_id desc )",
     );
   });
 
@@ -306,7 +356,7 @@ describe("the list statement", () => {
         aQuery(onlyChanged === undefined ? {} : { onlyChanged }),
       );
 
-      expect(statement.values.at(-3)).toBe(sent);
+      expect(valuesBesidesOrganization(statement).at(-3)).toBe(sent);
       expect(statement.text).not.toContain("onlyChanged");
     },
   );
@@ -323,9 +373,11 @@ describe("the list statement", () => {
 
     const joins = text.match(/\b\w+ join\b/g) ?? [];
     expect(joins.every((join) => join === "left join")).toBe(true);
-    expect(text).toContain("left join accounts a on a.id = d.account_id");
     expect(text).toContain(
-      "left join design_request_states s on s.design_id = d.id",
+      "left join accounts a on a.organization_id = ?::bigint and a.id = d.account_id",
+    );
+    expect(text).toContain(
+      "left join design_request_states s on s.organization_id = ?::bigint and s.design_id = d.id",
     );
     expect(text).not.toMatch(/\b(inner|right|full|cross) join\b/);
   });
@@ -358,7 +410,9 @@ describe("the list statement", () => {
   ])(
     "passes %s in the search as an escaped literal",
     async (_label, search, pattern) => {
-      const { values } = await sentByList(aQuery({ search }));
+      const values = valuesBesidesOrganization(
+        await sentByList(aQuery({ search })),
+      );
 
       const [emailPattern, namePattern] = [values[5], values[9]];
 
@@ -370,7 +424,9 @@ describe("the list statement", () => {
   );
 
   it("passes a search of none as nulls so no pattern is applied", async () => {
-    const { values } = await sentByList(aQuery({ search: null }));
+    const values = valuesBesidesOrganization(
+      await sentByList(aQuery({ search: null })),
+    );
 
     expect(values).toEqual([
       "sent",
@@ -394,7 +450,7 @@ describe("the list statement", () => {
       aQuery({ segment: "sent", status: "closed", search: "ana", page: 3 }),
     );
 
-    expect(statement.values).toEqual([
+    expect(valuesBesidesOrganization(statement)).toEqual([
       "sent",
       "sent",
       "closed",
@@ -427,11 +483,10 @@ describe("the list statement", () => {
   it("folds the cedilla letters of the typed search and of the stored name by parameters, not literals", async () => {
     const search = `${CEDILLA_S}erban ${CEDILLA_T}aru`;
     const statement = await sentByList(aQuery({ search }));
+    const values = valuesBesidesOrganization(statement);
 
-    expect(statement.values[9]).toBe(
-      `%${COMMA_BELOW_S}erban ${COMMA_BELOW_T}aru%`,
-    );
-    expect(statement.values.slice(7, 9)).toEqual([
+    expect(values[9]).toBe(`%${COMMA_BELOW_S}erban ${COMMA_BELOW_T}aru%`);
+    expect(values.slice(7, 9)).toEqual([
       ROMANIAN_CEDILLA_LETTERS,
       ROMANIAN_COMMA_BELOW_LETTERS,
     ]);
@@ -440,13 +495,15 @@ describe("the list statement", () => {
         `[${ROMANIAN_CEDILLA_LETTERS}${ROMANIAN_COMMA_BELOW_LETTERS}]`,
       ),
     );
-    expect(statement.values[5]).toBe(`%${search}%`);
+    expect(values[5]).toBe(`%${search}%`);
   });
 
   it("reads each kitchen's document for the page only, joined back after the count", async () => {
     const text = normalised(await sentByList(aQuery()));
 
-    expect(text).toContain("left join designs kitchen on kitchen.id = m.id");
+    expect(text).toContain(
+      "left join designs kitchen on kitchen.organization_id = ?::bigint and kitchen.id = m.id",
+    );
     expect(text).toContain("kitchen.schema_version, kitchen.document");
     expect(text).not.toContain("d.document");
   });
@@ -466,7 +523,11 @@ describe("the list statement", () => {
     const text = normalised(await sentByList(aQuery({ search: "ana" })));
 
     expect(columnsReferencedThrough("a", text)).toEqual(
-      new Set([...READABLE_ACCOUNT_COLUMNS, "email_normal_form"]),
+      new Set([
+        ...READABLE_ACCOUNT_COLUMNS,
+        "email_normal_form",
+        ORGANIZATION_COLUMN,
+      ]),
     );
     for (const forbidden of [
       "address",
@@ -501,47 +562,39 @@ describe("the statements for one kitchen", () => {
 
       expect(reading).toStrictEqual({ kind: "none" });
     }
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it("answers none, and returns no note it was sent, for a kitchen it does not find", async () => {
-    answerQueryWith([]);
-    answerQueryWith([aNoteRow()]);
+    answerReadOneWith([], [aNoteRow()]);
 
     const reading = await newReader().readOne(DESIGN_ID);
 
     expect(reading).toStrictEqual({ kind: "none" });
   });
 
-  it("sends the notes statement before the kitchen's answer arrives, so the two share one round trip", async () => {
-    let answerKitchen: (rows: unknown) => void = () => undefined;
-    queryDriver.replies.push(
-      () =>
-        new Promise((resolve) => {
-          answerKitchen = resolve;
-        }),
-    );
-    answerQueryWith([]);
+  it("sends the kitchen's statement and the notes' in one transaction, so the two share one round trip", async () => {
+    answerReadOneWith([aKitchenRow()]);
 
-    const reading = newReader().readOne(DESIGN_ID);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const sentWhileKitchenPending = queryDriver.statements.length;
-    answerKitchen([aKitchenRow()]);
-    await reading;
+    await newReader().readOne(DESIGN_ID);
 
-    expect(sentWhileKitchenPending).toBe(2);
+    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(1);
+    expect(queryDriver.transactions[0]?.statements).toHaveLength(3);
   });
 
   it("refuses a kitchen its client deleted and a visitor's unsent draft, and reads one its client hid", async () => {
     const { kitchen } = await sentByFoundReadOne();
     const text = normalised(kitchen);
 
-    expect(text).toContain("where d.id = ? and d.deleted_by_client_at is null");
+    expect(text).toContain(
+      "where d.id = ? and d.organization_id = ?::bigint and d.deleted_by_client_at is null",
+    );
     expect(text).toContain(
       "and (d.sent_at is not null or d.account_id is not null)",
     );
     expect(text).not.toContain("hidden_by_client_at is null");
-    expect(kitchen.values).toEqual([
+    expect(valuesBesidesOrganization(kitchen)).toEqual([
       MAX_IDENTIFIER_LENGTH,
       MAX_PLACEMENTS,
       DESIGN_ID,
@@ -552,11 +605,16 @@ describe("the statements for one kitchen", () => {
     const { notes } = await sentByFoundReadOne();
     const text = normalised(notes);
 
-    expect(text).toContain("where n.design_id = ?");
+    expect(text).toContain(
+      "where n.organization_id = ?::bigint and n.design_id = ?",
+    );
     expect(text).toContain(
       "order by n.created_at desc, n.id desc limit ?::int",
     );
-    expect(notes.values).toEqual([DESIGN_ID, NOTES_READ_LIMIT + 1]);
+    expect(valuesBesidesOrganization(notes)).toEqual([
+      DESIGN_ID,
+      NOTES_READ_LIMIT + 1,
+    ]);
   });
 
   it("names only columns of contact_submissions that the application role may select", async () => {
@@ -568,7 +626,11 @@ describe("the statements for one kitchen", () => {
     const referenced = columnsReferencedThrough("cs", text);
     expect(referenced.size).toBeGreaterThan(0);
     for (const column of referenced) {
-      expect([...granted, ...COLUMNS_ADDED_BY_0026]).toContain(column);
+      expect([
+        ...granted,
+        ...COLUMNS_ADDED_BY_0026,
+        ORGANIZATION_COLUMN,
+      ]).toContain(column);
     }
   });
 
@@ -605,7 +667,7 @@ describe("the statements for one kitchen", () => {
     );
     expect(text).toContain("where entry.line ->> 'kind' = 'cabinet'");
     expect(text).toContain("order by entry.item_number limit ?::int");
-    expect(kitchen.values.slice(0, 2)).toEqual([
+    expect(valuesBesidesOrganization(kitchen).slice(0, 2)).toEqual([
       MAX_IDENTIFIER_LENGTH,
       MAX_PLACEMENTS,
     ]);
@@ -626,7 +688,7 @@ describe("the statements for one kitchen", () => {
       `(d.sent_at is not null and coalesce(d.revision <> ${EFFECTIVE_SEEN_REVISION}, false)) as is_changed_since_seen`,
     );
     expect(text).toContain(
-      "left join design_staff_seen seen on seen.design_id = d.id",
+      "left join design_staff_seen seen on seen.organization_id = ?::bigint and seen.design_id = d.id",
     );
   });
 
@@ -664,10 +726,10 @@ describe("the statements for one kitchen", () => {
     const text = normalised(kitchen);
 
     expect(text).toContain(
-      "from contact_submissions cs where cs.design_id = d.id order by cs.created_at desc, cs.client_request_id desc limit 1",
+      "from contact_submissions cs where cs.organization_id = ?::bigint and cs.design_id = d.id order by cs.created_at desc, cs.client_request_id desc limit 1",
     );
     expect(text).toContain(
-      "from contact_submission_views csv where csv.client_request_id = latest.client_request_id and csv.revoked_at is null order by csv.created_at desc, csv.token_hash desc limit 1",
+      "from contact_submission_views csv where csv.organization_id = ?::bigint and csv.client_request_id = latest.client_request_id and csv.revoked_at is null order by csv.created_at desc, csv.token_hash desc limit 1",
     );
   });
 
@@ -683,6 +745,7 @@ describe("the statements for one kitchen", () => {
         "revoked_at",
         "created_at",
         "token_hash",
+        ORGANIZATION_COLUMN,
       ]),
     );
     const selectList = text.slice(0, text.indexOf(" from designs d "));
@@ -694,9 +757,13 @@ describe("the statements for one kitchen", () => {
     const { kitchen, notes } = await sentByFoundReadOne();
 
     for (const [alias, statement, expected] of [
-      ["a", kitchen, [...READABLE_ACCOUNT_COLUMNS, "address"]],
-      ["changer", kitchen, ["id", "email", "name"]],
-      ["author", notes, ["id", "email", "name"]],
+      [
+        "a",
+        kitchen,
+        [...READABLE_ACCOUNT_COLUMNS, "address", ORGANIZATION_COLUMN],
+      ],
+      ["changer", kitchen, ["id", "email", "name", ORGANIZATION_COLUMN]],
+      ["author", notes, ["id", "email", "name", ORGANIZATION_COLUMN]],
     ] as const) {
       expect(columnsReferencedThrough(alias, normalised(statement))).toEqual(
         new Set(expected),
@@ -711,21 +778,23 @@ describe("the statements for one kitchen", () => {
 });
 
 describe("every statement is a read", () => {
-  it("sends only selects, in no transaction, for every operation", async () => {
+  it("sends only selects, after the context statement, one transaction per operation", async () => {
     resetQueryDriver();
     answerQueryWith(NOTHING_FOUND);
     answerQueryWith([{ changed_count: 0 }]);
-    answerQueryWith([aKitchenRow()]);
-    answerQueryWith([]);
+    answerReadOneWith([aKitchenRow()]);
 
     await newReader().listPage(aQuery());
     await newReader().countChanged();
     await newReader().readOne(DESIGN_ID);
 
-    expect(queryDriver.transactions).toHaveLength(0);
-    const statements = everySentQuery();
-    expect(statements).toHaveLength(4);
-    for (const statement of statements) {
+    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(OPERATIONS.length);
+    const sent = queryDriver.transactions.flatMap(({ statements }) =>
+      statements.slice(1),
+    );
+    expect(sent).toHaveLength(4);
+    for (const statement of sent) {
       const text = normalised(statement);
       expect(text).toMatch(/^(with .*)?select /);
       expect(text).not.toMatch(
@@ -733,6 +802,163 @@ describe("every statement is a read", () => {
       );
       expect(text).not.toMatch(/\bfor (update|share|no key update)\b/);
     }
+  });
+
+  it("asks for no isolation level and no signal, and the executor's default repeat is the policy of every operation", async () => {
+    resetQueryDriver();
+    answerQueryWith(NOTHING_FOUND);
+    answerQueryWith([{ changed_count: 0 }]);
+    answerReadOneWith([aKitchenRow()]);
+
+    await newReader().listPage(aQuery());
+    await newReader().countChanged();
+    await newReader().readOne(DESIGN_ID);
+
+    expect(queryDriver.transactions.map(({ options }) => options)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
+describe("the organization every statement names", () => {
+  /** Every alias of a table the statement joins on the left, with the table's key the join states beside the organization. */
+  const LEFT_JOINED_BY_STATEMENT = {
+    list: [
+      ["a", "id"],
+      ["s", "design_id"],
+      ["seen", "design_id"],
+      ["kitchen", "id"],
+    ],
+    kitchen: [
+      ["a", "id"],
+      ["s", "design_id"],
+      ["seen", "design_id"],
+      ["changer", "id"],
+    ],
+    notes: [["author", "id"]],
+  } as const;
+
+  function expectOrganizationOnlyInOnClauses(
+    text: string,
+    joined: readonly (readonly [string, string])[],
+  ) {
+    for (const [alias, key] of joined) {
+      expect(text, alias).toContain(
+        `on ${alias}.organization_id = ?::bigint and ${alias}.${key} = `,
+      );
+      const everywhere = (
+        text.match(new RegExp(`\\b${alias}\\.organization_id`, "g")) ?? []
+      ).length;
+      expect(everywhere, `${alias} outside its on clause`).toBe(1);
+    }
+  }
+
+  it("is named by every table the list reads: the requests, the kitchens, and each join's on, eight times in all", async () => {
+    const statement = await sentByList(aQuery());
+    const text = normalised(statement);
+
+    expect(organizationConjunctsOf(statement)).toBe(8);
+    expect(text).toContain("where cs.organization_id = ?::bigint");
+    expect(text).toContain("where d.organization_id = ?::bigint");
+    expect(text.split("where d.organization_id = ?::bigint")).toHaveLength(3);
+    expectOrganizationOnlyInOnClauses(
+      text,
+      LEFT_JOINED_BY_STATEMENT.list.filter(([alias]) => alias !== "seen"),
+    );
+  });
+
+  it("is named by the seen mark's join of both the changed CTE and the list, so a mark of another organization is never read", async () => {
+    const text = normalised(await sentByList(aQuery()));
+
+    const seenJoins = text.split(
+      "left join design_staff_seen seen on seen.organization_id = ?::bigint and seen.design_id = d.id",
+    );
+    expect(seenJoins).toHaveLength(3);
+  });
+
+  it("is named by the count's requests, kitchens and seen marks, three times in all", async () => {
+    resetQueryDriver();
+    answerQueryWith([{ changed_count: 0 }]);
+    await newReader().countChanged();
+    const statement = loneStatement();
+    const text = normalised(statement);
+
+    expect(organizationConjunctsOf(statement)).toBe(3);
+    expect(text).toContain("where cs.organization_id = ?::bigint");
+    expect(text).toContain("where d.organization_id = ?::bigint");
+    expect(text).toContain(
+      "left join design_staff_seen seen on seen.organization_id = ?::bigint and seen.design_id = d.id",
+    );
+  });
+
+  it("is named by every table a kitchen's reading touches, seven times in all, each left join's on and not its where", async () => {
+    const { kitchen } = await sentByFoundReadOne();
+    const text = normalised(kitchen);
+
+    expect(organizationConjunctsOf(kitchen)).toBe(7);
+    expect(text).toContain("and d.organization_id = ?::bigint and");
+    expect(text).toContain(
+      "from contact_submissions cs where cs.organization_id = ?::bigint",
+    );
+    expect(text).toContain(
+      "from contact_submission_views csv where csv.organization_id = ?::bigint",
+    );
+    expectOrganizationOnlyInOnClauses(text, LEFT_JOINED_BY_STATEMENT.kitchen);
+  });
+
+  it("is named by the notes and by their authors' join, twice in all", async () => {
+    const { notes } = await sentByFoundReadOne();
+
+    expect(organizationConjunctsOf(notes)).toBe(2);
+    expectOrganizationOnlyInOnClauses(
+      normalised(notes),
+      LEFT_JOINED_BY_STATEMENT.notes,
+    );
+  });
+
+  it("is the executor's, set in the context statement that precedes every call's own statements", async () => {
+    resetQueryDriver();
+    answerQueryWith(NOTHING_FOUND);
+    await newReader().listPage(aQuery());
+
+    const [context] = queryDriver.transactions[0]?.statements ?? [];
+
+    expect(context && normalised(context)).toBe(CONTEXT_STATEMENT);
+    expect(context?.values).toEqual([ORGANIZATION]);
+  });
+});
+
+describe("a transient failure of a read", () => {
+  const EMPTY_REPLY = "Unexpected end of JSON input";
+
+  async function afterRepeat<Result>(call: () => Promise<Result>) {
+    vi.useFakeTimers();
+    try {
+      const pending = call();
+      await vi.advanceTimersByTimeAsync(500);
+      return await pending;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("is repeated by the executor's default for the list, the count and a kitchen, each answered by the second send", async () => {
+    resetQueryDriver();
+    failQueryWith(new SyntaxError(EMPTY_REPLY));
+    answerQueryWith(NOTHING_FOUND);
+    failQueryWith(new SyntaxError(EMPTY_REPLY));
+    answerQueryWith([{ changed_count: 4 }]);
+    failQueryWith(new SyntaxError(EMPTY_REPLY));
+    answerReadOneWith([aKitchenRow()]);
+
+    const page = await afterRepeat(() => newReader().listPage(aQuery()));
+    const count = await afterRepeat(() => newReader().countChanged());
+    const reading = await afterRepeat(() => newReader().readOne(DESIGN_ID));
+
+    expect([page.total, count, reading.kind]).toEqual([0, 4, "found"]);
+    expect(queryDriver.transactions).toHaveLength(6);
   });
 });
 
@@ -764,7 +990,7 @@ describe("a query the reader refuses before any statement", () => {
     const failure = await failureOf(() => newReader().listPage(query));
 
     expect(failure.failure).toBe("invalid-query");
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it("accepts a search of exactly 100 code points, counted in code points and not code units", async () => {
@@ -772,7 +998,7 @@ describe("a query the reader refuses before any statement", () => {
 
     await newReader().listPage(aQuery({ search: "\u{1F373}".repeat(100) }));
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(everySentQuery()).toHaveLength(2);
   });
 });
 
@@ -828,8 +1054,7 @@ describe("a reply that is not what the statements name", () => {
     "reads %s as an unexpected answer on one kitchen",
     async (_label, rows) => {
       const failure = await failureOf(async () => {
-        answerQueryWith(rows);
-        answerQueryWith([]);
+        answerReadOneWith(rows);
         return newReader().readOne(DESIGN_ID);
       });
 
@@ -838,10 +1063,10 @@ describe("a reply that is not what the statements name", () => {
   );
 
   it("reads a note without an author id as an unexpected answer", async () => {
-    answerQueryWith([aKitchenRow()]);
-    answerQueryWith([
-      { id: DESIGN_ID, body: "x", created_ms: "1", author_account_id: null },
-    ]);
+    answerReadOneWith(
+      [aKitchenRow()],
+      [{ id: DESIGN_ID, body: "x", created_ms: "1", author_account_id: null }],
+    );
 
     const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
 
@@ -882,22 +1107,34 @@ describe("a failure of the database", () => {
       failQueryWith(
         Object.assign(new Error("driver text with a secret"), { code }),
       );
-      answerQueryWith([]);
 
       const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
 
       expect(failure.failure).toBe(kind);
+      expect(failure.operation).toBe("read a staff kitchen");
     },
   );
 
-  it("reads a note statement that fails as the same error, after the kitchen was found", async () => {
-    answerQueryWith([aKitchenRow()]);
-    failQueryWith(Object.assign(new Error("driver text"), { code: "42P01" }));
+  it("reads a reply that holds the kitchen's rows and not the notes' as an unexpected answer, never as a kitchen with no notes", async () => {
+    answerTransactionWith([[], [aKitchenRow()]]);
 
     const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
 
-    expect(failure.failure).toBe("unavailable");
+    expect(failure.failure).toBe("unexpected-answer");
     expect(failure.operation).toBe("read a staff kitchen");
+  });
+
+  it("reads the violated constraint's name nowhere: the cause holds a type name and a SQLSTATE only", async () => {
+    failQueryWith(
+      Object.assign(new Error("driver text"), {
+        code: "23505",
+        constraint: "designs_pkey",
+      }),
+    );
+
+    const failure = await failureOf(() => newReader().listPage(aQuery()));
+
+    expect(failure.cause).toEqual({ name: "Error", code: "23505" });
   });
 
   it("holds no driver text, id or search in the message or the cause", async () => {
@@ -961,6 +1198,7 @@ describe("the changed count a poll reads", () => {
       expect([
         ...readableSubmissionColumns(),
         ...COLUMNS_ADDED_BY_0026,
+        ORGANIZATION_COLUMN,
       ]).toContain(column);
     }
   });
@@ -1033,8 +1271,7 @@ describe("the notes a kitchen reads", () => {
   }
 
   async function readWithNotes(count: number) {
-    answerQueryWith([aKitchenRow()]);
-    answerQueryWith(notesRows(count));
+    answerReadOneWith([aKitchenRow()], notesRows(count));
     const reading = await newReader().readOne(DESIGN_ID);
     if (reading.kind !== "found") throw new Error("not found");
     return reading.kitchen;
@@ -1074,8 +1311,7 @@ describe("the instants a row can hold", () => {
     "reads an instant %s on the list and on one kitchen",
     async (_label, text, milliseconds) => {
       answerQueryWith([aListedRow({ sent_ms: text, updated_ms: text })]);
-      answerQueryWith([aKitchenRow({ sent_ms: text, updated_ms: text })]);
-      answerQueryWith([]);
+      answerReadOneWith([aKitchenRow({ sent_ms: text, updated_ms: text })]);
 
       const page = await newReader().listPage(aQuery());
       const reading = await newReader().readOne(DESIGN_ID);
@@ -1203,13 +1439,12 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
   );
 
   it("reads the revision the page displays as the text it was printed in, and the kitchen's own flag", async () => {
-    answerQueryWith([
+    answerReadOneWith([
       aKitchenRow({
         revision: "9223372036854775807",
         is_changed_since_seen: true,
       }),
     ]);
-    answerQueryWith([]);
 
     const reading = await newReader().readOne(DESIGN_ID);
 
@@ -1230,8 +1465,7 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
   ])(
     "refuses a revision that is %s as an unexpected answer",
     async (_label, revision) => {
-      answerQueryWith([aKitchenRow({ revision })]);
-      answerQueryWith([]);
+      answerReadOneWith([aKitchenRow({ revision })]);
 
       const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
 
@@ -1246,8 +1480,7 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
   ])(
     "refuses a kitchen's flag that is %s as an unexpected answer",
     async (_label, isChanged) => {
-      answerQueryWith([aKitchenRow({ is_changed_since_seen: isChanged })]);
-      answerQueryWith([]);
+      answerReadOneWith([aKitchenRow({ is_changed_since_seen: isChanged })]);
 
       const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
 
@@ -1258,8 +1491,7 @@ describe("what a kitchen changed after seen reads as (ADR 0178 A-12)", () => {
 
 describe("the total a request was sent at", () => {
   async function sentTotalOf(overrides: Record<string, unknown>) {
-    answerQueryWith([aKitchenRow(overrides)]);
-    answerQueryWith([]);
+    answerReadOneWith([aKitchenRow(overrides)]);
     const reading = await newReader().readOne(DESIGN_ID);
     return reading.kind === "found" ? reading.kitchen.sentTotal : "not found";
   }
@@ -1319,8 +1551,7 @@ describe("the total a request was sent at", () => {
 
 describe("the cabinet lines a request was sent with, as the kitchen's statement answers them", () => {
   async function sentLinesOf(storedLines: unknown) {
-    answerQueryWith([aKitchenRow({ priced_cabinet_lines: storedLines })]);
-    answerQueryWith([]);
+    answerReadOneWith([aKitchenRow({ priced_cabinet_lines: storedLines })]);
     const reading = await newReader().readOne(DESIGN_ID);
     return reading.kind === "found"
       ? reading.kitchen.sentCabinetLines
@@ -1417,8 +1648,7 @@ describe("the cabinet lines a request was sent with, as the kitchen's statement 
 
 describe("the postal address, as the kitchen's statement answers it", () => {
   async function clientOfKitchen(overrides: Record<string, unknown>) {
-    answerQueryWith([aKitchenRow(overrides)]);
-    answerQueryWith([]);
+    answerReadOneWith([aKitchenRow(overrides)]);
     const reading = await newReader().readOne(DESIGN_ID);
     return reading.kind === "found" ? reading.kitchen.client : "not found";
   }
@@ -1446,8 +1676,7 @@ describe("the postal address, as the kitchen's statement answers it", () => {
   });
 
   it("is refused as an unexpected answer when it is not text", async () => {
-    answerQueryWith([aKitchenRow({ ...CLIENT, client_address: 12 })]);
-    answerQueryWith([]);
+    answerReadOneWith([aKitchenRow({ ...CLIENT, client_address: 12 })]);
 
     const failure = await failureOf(() => newReader().readOne(DESIGN_ID));
 

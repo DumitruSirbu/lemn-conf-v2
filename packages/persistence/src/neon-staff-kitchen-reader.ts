@@ -4,7 +4,6 @@ import {
   migrateDesign,
 } from "@lemnaria/configurator-domain";
 import type { Design, StaffKitchenQuery } from "@lemnaria/configurator-domain";
-import type { NeonQueryFunction } from "@neondatabase/serverless";
 
 import { isDesignRevision } from "./design-revision.js";
 import type { DesignRevision } from "./design-revision.js";
@@ -14,12 +13,15 @@ import {
   instantFromEpochMilliseconds,
   isCount,
   isMissingGrantOrTable,
-  isRecord,
   pagedRowsFrom,
 } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import { ScopedExecutorError } from "./scoped-executor.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementListBuilder,
+} from "./scoped-executor.js";
 import type { StaffAuditAccountRef } from "./staff-audit-store.js";
 import {
   NOTES_READ_LIMIT,
@@ -51,8 +53,6 @@ import {
   staffKitchenStatement,
 } from "./staff-kitchen-statements.js";
 
-type ApplicationSql = NeonQueryFunction<false, false>;
-
 const LIST_OPERATION = "list staff kitchens";
 const COUNT_OPERATION = "count changed staff kitchens";
 const READ_OPERATION = "read a staff kitchen";
@@ -64,7 +64,12 @@ const WHOLE_NUMBER_TEXT = /^(0|[1-9][0-9]*)$/;
  * `StaffKitchenReader` on Neon Postgres, over `designs`, joined to `accounts`, `design_request_states`,
  * `design_staff_seen`, `contact_submissions` and `contact_submission_views`, and reading `design_notes` (migrations
  * `0008`, `0010`, `0012`, `0015`-`0017`, `0021`, `0022`, `0026`). Every statement is a read, written in
- * `staff-kitchen-statements.ts`.
+ * `staff-kitchen-statements.ts`, and each reads only the organization its executor is bound to: the kitchens, requests,
+ * statuses, notes and seen marks of another organization are not found, listed or counted.
+ *
+ * Every call is one executor transaction with the executor's default repeat policy: a read is safe to send again, and a
+ * transient failure is repeated by the executor and not here. The reader asks for no isolation level, as it asked for
+ * none before the executor.
  *
  * A kitchen its client deleted is excluded by every statement; one it hid is not. The `contact_submissions` clause
  * names only the seven columns the application role may select (the reader uses `client_request_id`, `design_id`,
@@ -74,73 +79,89 @@ const WHOLE_NUMBER_TEXT = /^(0|[1-9][0-9]*)$/;
  * staff saw it is judged in SQL, and the revision stays opaque here.
  */
 export class NeonStaffKitchenReader implements StaffKitchenReader {
-  private readonly sql: ApplicationSql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   /** One statement carries the page and the count, so `total` and the kitchens come from one snapshot. */
   async listPage(query: StaffKitchenQuery): Promise<StaffKitchenPage> {
     requireValidStaffKitchenQuery(query);
-    const rows = await queryRows(LIST_OPERATION, () =>
-      retryOnTransientFailure(() => staffKitchenListStatement(this.sql, query)),
-    );
-    return pageFrom(rows, query.page);
+    const [rows] = await this.readStatements(LIST_OPERATION, (scope) => [
+      staffKitchenListStatement(scope, query),
+    ]);
+    return pageFrom(rowsOf(rows, LIST_OPERATION), query.page);
   }
 
   async countChanged(): Promise<number> {
-    const rows = await queryRows(COUNT_OPERATION, () =>
-      retryOnTransientFailure(() => staffChangedCountStatement(this.sql)),
-    );
-    return changedCountFrom(rows);
+    const [rows] = await this.readStatements(COUNT_OPERATION, (scope) => [
+      staffChangedCountStatement(scope),
+    ]);
+    return changedCountFrom(rowsOf(rows, COUNT_OPERATION));
   }
 
   /**
-   * The kitchen and its notes are asked together, so a read is one round trip long; the notes of an id that finds no kitchen
-   * are dropped unread. A malformed id sends no statement.
+   * The kitchen and its notes are asked in one transaction, so a read is one round trip long (the two statements take
+   * their own snapshots under READ COMMITTED, as the two reads did before the executor); the notes of an id that finds no
+   * kitchen are dropped unread. A malformed id sends no statement.
    */
   async readOne(designId: string): Promise<StaffKitchenReading> {
     if (!isWellFormedDesignId(designId)) return { kind: "none" };
-    const [kitchenRows, noteRows] = await Promise.all([
-      queryRows(READ_OPERATION, () =>
-        retryOnTransientFailure(() =>
-          staffKitchenStatement(this.sql, designId),
-        ),
-      ),
-      queryRows(READ_OPERATION, () =>
-        retryOnTransientFailure(() =>
-          staffKitchenNotesStatement(this.sql, designId),
-        ),
-      ),
-    ]);
-    const row = oneRowOrNone(kitchenRows);
+    const [kitchenRows, noteRows] = await this.readStatements(
+      READ_OPERATION,
+      (scope) => [
+        staffKitchenStatement(scope, designId),
+        staffKitchenNotesStatement(scope, designId),
+      ],
+    );
+    const row = oneRowOrNone(rowsOf(kitchenRows, READ_OPERATION));
     if (row === undefined) return { kind: "none" };
-    return { kind: "found", kitchen: detailFrom(row, noteRows) };
+    return {
+      kind: "found",
+      kitchen: detailFrom(row, rowsOf(noteRows, READ_OPERATION)),
+    };
+  }
+
+  /** The rows of each statement, or the store error holding a built cause: nothing the driver threw or answered leaves
+   *  this module (ADR 0146 B3). */
+  private async readStatements(
+    operation: StaffKitchenReaderOperation,
+    build: StatementListBuilder<NeonStatement>,
+  ): Promise<readonly (readonly Row[])[]> {
+    try {
+      return await this.executor.queryAll(build);
+    } catch (failure) {
+      throw readerErrorFrom(operation, failure);
+    }
   }
 }
 
-/** The rows of a statement, or the store error holding a built cause: nothing the driver threw or answered leaves this
- *  module (ADR 0146 B3). */
-async function queryRows(
+/** An executor that answers fewer statements than were sent is a reply this reader cannot read. */
+function rowsOf(
+  rows: readonly Row[] | undefined,
   operation: StaffKitchenReaderOperation,
-  runQuery: () => PromiseLike<unknown>,
-): Promise<readonly Row[]> {
-  let reply: unknown;
-  try {
-    reply = await runQuery();
-  } catch (failure) {
-    throw readerErrorFrom(operation, failure);
-  }
-  return plainRowsOf(reply, operation);
+): readonly Row[] {
+  if (rows === undefined) throw unexpectedAnswer(operation);
+  return rows;
 }
 
+/**
+ * A failure the executor wrapped holds the driver's SQLSTATE in its `cause` (ADR 0146). Anything else was thrown while a
+ * reply was read (a row whose field throws), so it is a reply this reader cannot read, and no word of it is kept.
+ */
 function readerErrorFrom(
   operation: StaffKitchenReaderOperation,
   failure: unknown,
 ): StaffKitchenReaderError {
-  const { cause } = reducedCauseOf(failure) as { cause: ReducedCause };
+  if (!(failure instanceof ScopedExecutorError)) {
+    return unexpectedAnswer(operation);
+  }
+  if (failure.failure === "unexpected-answer")
+    return unexpectedAnswer(operation);
+  const cause =
+    (failure.cause as ReducedCause | undefined) ??
+    (reducedCauseOf(failure).cause as ReducedCause);
   return new StaffKitchenReaderError(operation, failureKindOf(cause.code), {
     cause,
   });
@@ -150,21 +171,6 @@ function failureKindOf(
   sqlState: string | undefined,
 ): StaffKitchenReaderFailure {
   return isMissingGrantOrTable(sqlState) ? "unavailable" : "database";
-}
-
-/** Each row is copied in one guarded step, so a row that throws when read is the store error with no cause. */
-function plainRowsOf(
-  reply: unknown,
-  operation: StaffKitchenReaderOperation,
-): readonly Row[] {
-  try {
-    if (!Array.isArray(reply) || !reply.every(isRecord)) {
-      throw unexpectedAnswer(operation);
-    }
-    return Array.from(reply, (row) => ({ ...row }));
-  } catch {
-    throw unexpectedAnswer(operation);
-  }
 }
 
 function unexpectedAnswer(

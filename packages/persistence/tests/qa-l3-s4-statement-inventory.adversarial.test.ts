@@ -16,6 +16,8 @@ import type { StaffKitchenQuery } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   NOTES_READ_LIMIT,
   StaffKitchenReaderError,
@@ -29,7 +31,9 @@ import {
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
+  answerTransactionWith,
   failQueryWith,
+  everySentQuery,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
@@ -56,6 +60,10 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * grant dependence is checked against the headers' wording only.
  */
 const DESIGN_ID = "D".repeat(21);
+/** An id no other value of these statements can equal, so a value found is the organization. */
+const ORGANIZATION = parseOrganizationId(4242);
+/** The column every statement now names beside its keys; M18 W5's column grant lets the application role select it. */
+const ORGANIZATION_COLUMN = "organization_id";
 const NOTHING_FOUND = [{ total: 0, changed_count: 0, id: null }];
 const LAST_COUNTABLE_PAGE = Math.floor(
   Number.MAX_SAFE_INTEGER / STAFF_KITCHEN_PAGE_SIZE,
@@ -70,7 +78,26 @@ const REPO_ROOT = join(import.meta.dirname, "../../..");
 const MIGRATIONS = join(import.meta.dirname, "../src/migrations");
 
 function newReader(): NeonStaffKitchenReader {
-  return new NeonStaffKitchenReader(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonStaffKitchenReader(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/** What the calls sent after each transaction's context statement: the reader's own statements, in order. */
+function sentStatements(): SentQuery[] {
+  return queryDriver.transactions.flatMap(({ statements }) =>
+    statements.slice(1),
+  );
+}
+
+/** The values of a statement besides the organization's own, which are the ones the reader passes. */
+function valuesOf(statement: SentQuery | undefined): readonly unknown[] {
+  return (statement?.values ?? []).filter((value) => value !== ORGANIZATION);
+}
+
+/** The reply of `readOne`'s one transaction: the context statement's, the kitchen's, then the notes'. */
+function answerReadOneWith(kitchenRows: unknown, noteRows: unknown = []) {
+  answerTransactionWith([[], kitchenRows, noteRows]);
 }
 
 function aQuery(overrides: Partial<StaffKitchenQuery> = {}): StaffKitchenQuery {
@@ -162,11 +189,10 @@ async function theThreeStatements(): Promise<{
 }> {
   resetQueryDriver();
   answerQueryWith(NOTHING_FOUND);
-  answerQueryWith([aKitchenRow()]);
-  answerQueryWith([]);
+  answerReadOneWith([aKitchenRow()]);
   await newReader().listPage(aQuery({ search: "ana" }));
   await newReader().readOne(DESIGN_ID);
-  const [list, kitchen, notes] = queryDriver.statements.map(analysedText);
+  const [list, kitchen, notes] = sentStatements().map(analysedText);
   if (list === undefined || kitchen === undefined || notes === undefined) {
     throw new Error("the reader did not send its three statements");
   }
@@ -360,7 +386,10 @@ describe("the tables and columns the three statements name", () => {
     }
 
     for (const table of TABLES_THE_READER_MAY_READ) {
-      const intended = INTENDED_COLUMNS[table] ?? [];
+      const intended = [
+        ...(INTENDED_COLUMNS[table] ?? []),
+        ORGANIZATION_COLUMN,
+      ];
       const actual = [...(named.get(table) ?? [])];
       expect(
         actual.filter((column) => !intended.includes(column)),
@@ -420,8 +449,7 @@ describe("the tables and columns the three statements name", () => {
   it("passes every value as a parameter: no search, status, segment, page or id appears in a statement's text", async () => {
     resetQueryDriver();
     answerQueryWith(NOTHING_FOUND);
-    answerQueryWith([]);
-    answerQueryWith([]);
+    answerReadOneWith([]);
     const probe = "zq9x7";
 
     await newReader().listPage(
@@ -429,7 +457,7 @@ describe("the tables and columns the three statements name", () => {
     );
     await newReader().readOne(`${probe}${DESIGN_ID}`.slice(0, 21));
 
-    for (const statement of queryDriver.statements) {
+    for (const statement of sentStatements()) {
       expect(statement.text).not.toContain(probe);
       expect(statement.text).not.toContain("offer-sent");
       expect(statement.text).not.toMatch(/\b120\b|\b7\b/);
@@ -639,9 +667,10 @@ describe("the grants the references need, as the headers and the ADR word them (
     expect(
       [...(named ?? [])].filter(
         (column) =>
-          !READABLE_COLUMNS_WITH_0026.includes(column) ||
-          (!granted.includes(column) &&
-            !COLUMNS_ADDED_BY_0026.includes(column)),
+          column !== ORGANIZATION_COLUMN &&
+          (!READABLE_COLUMNS_WITH_0026.includes(column) ||
+            (!granted.includes(column) &&
+              !COLUMNS_ADDED_BY_0026.includes(column))),
       ),
     ).toEqual([]);
     expect(named?.size).toBeGreaterThan(0);
@@ -660,6 +689,7 @@ describe("the grants the references need, as the headers and the ADR word them (
       "created_at",
       "design_id",
       "design_revision",
+      ORGANIZATION_COLUMN,
     ]);
   });
 });
@@ -696,7 +726,7 @@ describe("a list statement that is the same text for every query", () => {
     resetQueryDriver();
     answerQueryWith(NOTHING_FOUND);
     await newReader().listPage(aQuery());
-    const baseline = queryDriver.statements[0]?.text ?? "";
+    const baseline = sentStatements()[0]?.text ?? "";
 
     await fc.assert(
       fc.asyncProperty(queryArbitrary, async (raw) => {
@@ -709,19 +739,20 @@ describe("a list statement that is the same text for every query", () => {
 
         await newReader().listPage(query);
 
-        const [statement, ...others] = queryDriver.statements;
+        const [statement, ...others] = sentStatements();
+        const values = valuesOf(statement);
         expect(others).toEqual([]);
         expect(statement?.text).toBe(baseline);
-        expect(statement?.values).toHaveLength(13);
-        expect(statement?.values.at(-1)).toBe(staffKitchenOffsetOf(query.page));
-        expect(
-          statement?.values.filter((value) => typeof value === "boolean"),
-        ).toEqual([query.onlyChanged]);
+        expect(values).toHaveLength(13);
+        expect(values.at(-1)).toBe(staffKitchenOffsetOf(query.page));
+        expect(values.filter((value) => typeof value === "boolean")).toEqual([
+          query.onlyChanged,
+        ]);
         if (query.search !== null) {
-          expect(statement?.values.slice(5, 7)).toEqual(
+          expect(values.slice(5, 7)).toEqual(
             Array<string>(2).fill(likePatternContaining(query.search)),
           );
-          expect(statement?.values[9]).toBe(
+          expect(values[9]).toBe(
             likePatternContaining(foldRomanianSearchText(query.search)),
           );
         }
@@ -768,7 +799,7 @@ describe("what is refused before any statement", () => {
     const failure = await failureOf(() => newReader().listPage(query));
 
     expect(failure.failure).toBe("invalid-query");
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it("accepts the last countable page and sends its exact offset as a number a bigint can hold", async () => {
@@ -776,7 +807,7 @@ describe("what is refused before any statement", () => {
 
     await newReader().listPage(aQuery({ page: LAST_COUNTABLE_PAGE }));
 
-    const offset = queryDriver.statements[0]?.values.at(-1);
+    const offset = valuesOf(sentStatements()[0]).at(-1);
     expect(offset).toBe(9_007_199_254_740_960);
     expect(Number.isSafeInteger(offset)).toBe(true);
   });
@@ -799,18 +830,17 @@ describe("what is refused before any statement", () => {
     const reading = await newReader().readOne(id);
 
     expect(reading).toStrictEqual({ kind: "none" });
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it("sends an id of 64 characters, and of one, as the one value of the kitchen statement and of the notes statement", async () => {
     for (const id of ["x".repeat(64), "-", "_"]) {
       resetQueryDriver();
-      answerQueryWith([]);
-      answerQueryWith([]);
+      answerReadOneWith([]);
 
       await newReader().readOne(id);
 
-      expect(queryDriver.statements.map(({ values }) => values)).toEqual([
+      expect(sentStatements().map((statement) => valuesOf(statement))).toEqual([
         [MAX_IDENTIFIER_LENGTH, MAX_PLACEMENTS, id],
         [id, NOTES_READ_LIMIT + 1],
       ]);
@@ -829,7 +859,7 @@ describe("a search typed in decomposed form reaches the statement composed", () 
     await newReader().listPage(reading.query);
 
     expect(reading.query.search).toBe(S_COMMA_BELOW_LOWER.repeat(100));
-    expect(queryDriver.statements[0]?.values[5]).toBe(
+    expect(valuesOf(sentStatements()[0])[5]).toBe(
       `%${S_COMMA_BELOW_LOWER.repeat(100)}%`,
     );
   });
@@ -844,7 +874,7 @@ describe("a search typed in decomposed form reaches the statement composed", () 
 
     expect(reading.ok).toBe(false);
     expect(failure.failure).toBe("invalid-query");
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 });
 
@@ -932,7 +962,7 @@ describe("a row that holds more than the statement names", () => {
     answerQueryWith([
       aListedRow({ ...client, ...extras, client_address: LEAK }),
     ]);
-    answerQueryWith([
+    answerReadOneWith([
       aKitchenRow({
         ...client,
         ...extras,
@@ -943,7 +973,6 @@ describe("a row that holds more than the statement names", () => {
         request_ms: "1790000000000",
       }),
     ]);
-    answerQueryWith([]);
 
     const page = await newReader().listPage(aQuery());
     const reading = await newReader().readOne(DESIGN_ID);
@@ -1028,7 +1057,6 @@ describe("a driver or a reply that cannot be trusted", () => {
       ]) {
         resetQueryDriver();
         failQueryWith(thrown);
-        answerQueryWith([]);
 
         const failure = await failureOf(call);
 

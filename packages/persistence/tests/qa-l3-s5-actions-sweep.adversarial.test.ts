@@ -1158,7 +1158,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           designId,
           text: "newest",
         });
-        const reader = new NeonStaffKitchenReader(liveTestDatabaseUrl);
+        const reader = new NeonStaffKitchenReader(
+          openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+        );
         const orderOf = async () => {
           const reading = await reader.readOne(designId);
           if (reading.kind !== "found") throw new Error("kitchen not read");
@@ -1195,7 +1197,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       });
 
       const reading = await new NeonStaffKitchenReader(
-        liveTestDatabaseUrl,
+        openScopedExecutor(organizations.a, liveTestDatabaseUrl),
       ).readOne(designId);
       expect(reading).toMatchObject({
         kind: "found",

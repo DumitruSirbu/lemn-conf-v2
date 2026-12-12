@@ -8,6 +8,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { NeonKitchenChangeStore } from "../src/neon-kitchen-change-store.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   KITCHEN_SEEN,
   auditRecordOf,
@@ -36,6 +38,14 @@ const ERA_START = Date.UTC(2020, 0, 1);
 const ONE_DAY_MS = 86_400_000;
 const ONE_MINUTE_MS = 60_000;
 const SETTLE_MS = 30;
+
+/**
+ * Owed to the slice that converts `NeonKitchenChangeStore` (M18 W5 S5): this file commits its rows, and the change store
+ * and the dashboard's staff world still write them without naming an organization, so they land in the column's default,
+ * organization 2. The reader is bound to where the rows are until that slice plants them under an organization of this
+ * file's own, as `neon-staff-kitchen-reader.live.test.ts` does.
+ */
+const ORGANIZATION_OF_THE_UNCONVERTED_WRITERS = parseOrganizationId(2);
 
 function marker(): string {
   return randomBytes(6).toString("hex");
@@ -69,7 +79,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     `;
     const era = new Date(ERA_START + ONE_DAY_MS * nextEraDay++);
     const store = new NeonKitchenChangeStore(liveTestDatabaseUrl);
-    const reader = new NeonStaffKitchenReader(liveTestDatabaseUrl);
+    const reader = new NeonStaffKitchenReader(
+      openScopedExecutor(
+        ORGANIZATION_OF_THE_UNCONVERTED_WRITERS,
+        liveTestDatabaseUrl,
+      ),
+    );
     const staffMember = await staff.world.aStaffMember();
 
     async function aKitchen(isSent: boolean): Promise<string> {
