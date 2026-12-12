@@ -5,6 +5,16 @@ past decision. See `docs/BACKLOG.md` for the index and `docs/backlog/open.md` fo
 
 ---
 
+## 326. The open phone sheet is 78 dvh against frame M3's about 62 % — RECORDED 2026-12-05 (M15 W5 visual check), CLOSED 2026-12-12 (M19, ADR 0199 OQ-3)
+
+**CLOSED 2026-12-12.** The design call this entry asked for was made: the owner confirmed the open sheet stays 78 dvh as
+frame C of `docs/design/mockups/Panou dulap telefon - variante.html` draws it (ADR 0199 OQ-3, an option the owner selected
+on a drawing, relayed by the coordinator). No code changes for it. **Original entry (2026-12-05):** an open section takes
+78 dvh (`apps/web/src/panel/editor-panel.module.css`, the sheet's `height: 78dvh`); frame M3 of
+`docs/design/mockups/Configurare actiuni dulap.dc.html` draws about 62 %. The scene shows less above the open sheet than
+the frame does. It interacted with entry 325 (the footer's height) and with the short-screen rule that makes the *Poziție*
+block scroll below 640 px of height.
+
 ## 324. `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels, and did before M15 — RECORDED 2026-12-05 (M15 W6), CLOSED 2026-12-07 (M16 W2)
 
 **CLOSED 2026-12-07 (M16 W5 docs).** The entry's trigger (*"the next wave that touches void highlighting"*) fired in

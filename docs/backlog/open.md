@@ -41,6 +41,13 @@ only the accessible name. **Wanted:** an owner decision on how a long refusal sh
 sentence that leads with the reason, or an expandable line). Changing the clamp reopens an M15 rule. **Owner:**
 unassigned.
 
+**Note 2026-12-12 (M19, [ADR 0199](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)
+decision 7; owner answer relayed by the coordinator).** The owner ruled OQ-2 (ii): on the phone the reason is a full-width
+line under the Poziție row, up to 2 lines, and the pills stay 44 px. That is the owner decision this entry asked for. **It
+stays open, not closed:** the M17 sentence is about 150 characters *[inf, from ADR 0199's text; not measured]*, and two
+lines may still cut it. M19 W1 builds the line and measures the longest real refusal at 390 and 320 px. It closes if two
+lines hold it; if not, this entry stays with that measurement.
+
 ## 332. `room-card.desktop` "the room card stands bottom-left over the scene" measures the canvas before it is laid out — RECORDED 2026-12-07 (M16 full e2e)
 
 **What.** `apps/web/tests/e2e/room-card.desktop.e2e.spec.ts:34` reads the canvas box right after the card is visible and
@@ -94,18 +101,23 @@ Three items the audit let be deferred ("may be deferred"), none a "cannot fail" 
 the W5 visual check and relayed; the scribe did not re-run it.] Related
 to entries 16 and 318 (camera presets that do not frame a wall run at the mobile viewport). **Owner:** unassigned.
 
-## 326. The open phone sheet is 78 dvh against frame M3's about 62 % — RECORDED 2026-12-05 (M15 W5 visual check)
+**Note 2026-12-12 (M19, [ADR 0199](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)).**
+Touched, **not closed**. M19 shrinks the collapsed sheet (no footer, frame C's about 198 px by the page's own measurement),
+which helps, but the cause is camera framing (entries 16 and 318). M19's AC-S1 records the collapsed height at 320 × 568.
 
-**What.** An open section takes 78 dvh (`apps/web/src/panel/editor-panel.module.css`, the sheet's `height: 78dvh`);
-frame M3 of `docs/design/mockups/Configurare actiuni dulap.dc.html` draws about 62 %. The scene shows less above the open sheet
-than the frame does. Shortening it interacts with entry 325 (the footer's height) and with the short-screen rule that makes the
-*Poziție* block scroll below 640 px of height. **Owner:** unassigned; a design call.
+## 326. (moved) The open phone sheet is 78 dvh — CLOSED 2026-12-12
+
+Closed by the owner's confirmation of 78 dvh (ADR 0199 OQ-3). The entry is in `resolved.md`.
 
 ## 325. The phone footer wraps to two rows at 390 px, so the collapsed sheet is taller than frame M1 — RECORDED 2026-12-05 (M15 W5 visual check)
 
 **What.** At 390 px the footer (price, *Elimină*, *Gata*) needs 371 px against 354 px available and wraps to two rows. The
 collapsed sheet measures about 378–436 px against frame M1's about 211 px. [Measured by the W5 visual check and relayed to the
 scribe; the scribe did not re-measure.] **Owner:** unassigned.
+
+**Note 2026-12-12 (M19, [ADR 0199](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)).**
+Owned by M19. The footer is removed (price, remove and done move to the header), so the row that wrapped no longer exists.
+**Not closed yet:** it closes when M19 W2 measures the collapsed sheet in the app (plan AC-C1, ≤ 215 px).
 
 ## 323. A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps — RECORDED 2026-12-05 (M15 W3a QA)
 
