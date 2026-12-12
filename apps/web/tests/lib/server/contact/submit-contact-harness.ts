@@ -187,7 +187,7 @@ export function aHarness(options: HarnessOptions = {}): Harness {
   const store = (options.store ?? ((inner) => inner))(innerStore);
   const views = (options.views ?? ((inner) => inner))(innerViews);
   const kitchens = new FakeAccountKitchenStore(LEMNARIA_ORGANIZATION_ID);
-  const accounts = new FakeAccountStore();
+  const accounts = new FakeAccountStore(LEMNARIA_ORGANIZATION_ID);
   const readSession = options.readSession ?? readAnonymousSession;
   const ports: SubmitContactPorts = {
     store: loggedStore(store, calls),
