@@ -6,7 +6,11 @@ import type {
   OrganizationId,
 } from "@lemnaria/persistence";
 
-export const LEMNARIA = organization(2, "lemnaria", { isFallback: true });
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+
+export const LEMNARIA = organization(LEMNARIA_ORGANIZATION_ID, "lemnaria", {
+  isFallback: true,
+});
 export const ACME = organization(3, "acme");
 export const BETA = organization(4, "beta");
 export const SUSPENDED = organization(5, "suspended", { status: "suspended" });
@@ -49,6 +53,14 @@ export function directoryWithFallback(): OrganizationDirectory {
   });
 }
 
+/** Lemnaria alone, as the fallback: a suite that is about one organization's night or request. */
+export function directoryOfLemnariaAlone(): OrganizationDirectory {
+  return new FakeOrganizationDirectory({
+    organizations: [LEMNARIA],
+    domains: [],
+  });
+}
+
 /** The same mapping with no fallback: an unmapped host maps nothing. */
 export function directoryWithoutFallback(): OrganizationDirectory {
   const withoutFallback = { ...LEMNARIA, isFallbackForUnmappedHosts: false };
@@ -76,6 +88,7 @@ export function countingDirectory(
       askedHosts.push(host);
       return inner.resolveHost(host);
     },
+    listOrganizations: (filter) => inner.listOrganizations(filter),
   };
 }
 

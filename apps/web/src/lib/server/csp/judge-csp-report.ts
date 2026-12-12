@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import { NextResponse } from "next/server";
 
 import {
@@ -22,13 +23,15 @@ const REFUSED_STATUS = 429;
 const UNAVAILABLE_STATUS = 503;
 
 /**
- * Counts one report in the network block's bucket, under the `csp-report` policy. The environment is read here, inside
+ * Counts one report in the network block's bucket of the organization that received it, under the `csp-report` policy. The environment is read here, inside
  * the request. Whatever cannot be judged is unavailable and refused: the sink fails closed (ADR 0156).
  */
 export async function judgeCspReport(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Promise<WriteJudgement> {
   const request = blockBucketRequestFor({
+    organization,
     environment: process.env,
     headers,
     purpose: "csp-report",
@@ -43,9 +46,10 @@ export async function judgeCspReport(
  * Nothing thrown here is kept: it answers as unavailable.
  */
 export function refusalOfCspReportLimit(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
-  return refusalOfWriteLimit(() => judgeCspReport(headers), {
+  return refusalOfWriteLimit(() => judgeCspReport(organization, headers), {
     refused: (retryAfterSeconds) =>
       new NextResponse(null, {
         status: REFUSED_STATUS,

@@ -6,7 +6,7 @@ import {
   judgeAccountEmail,
   readExistingPassword,
 } from "@lemnaria/configurator-domain";
-import type { StoredAccount } from "@lemnaria/persistence";
+import type { OrganizationId, StoredAccount } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -60,6 +60,7 @@ const TURNSTILE_ACTION = "login";
 const PASSWORD_MEMBER = "password";
 
 export interface SignInRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
   readonly headers: HeaderReader;
   /** The request's cookies: a live session they carry is revoked when the new one starts. */
@@ -90,6 +91,7 @@ export async function signIn(request: SignInRequest): Promise<NextResponse> {
   if (!judgement.ok) return invalidInputResponse(judgement.issues);
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization: request.organization,
       purpose: "login",
       headers: request.headers,
       address: judgement.attempt.emailNormalForm,
@@ -151,6 +153,7 @@ async function answerAttempt({
     scheduleConfirmationResend({
       account: claim.account,
       emailNormalForm: attempt.emailNormalForm,
+      organization: request.organization,
       headers: request.headers,
     });
     return answerFailedSignIn();
@@ -242,6 +245,7 @@ async function passwordHashAfterRehash({
 }
 
 interface ConfirmationResend {
+  readonly organization: OrganizationId;
   readonly account: StoredAccount;
   readonly emailNormalForm: string;
   readonly headers: HeaderReader;
@@ -262,12 +266,14 @@ function scheduleConfirmationResend(resend: ConfirmationResend): void {
 }
 
 async function resendConfirmation({
+  organization,
   account,
   emailNormalForm,
   headers,
 }: ConfirmationResend): Promise<void> {
   try {
     const judgement = await judgeAccountSubject({
+      organization,
       purpose: "mail",
       headers,
       address: emailNormalForm,

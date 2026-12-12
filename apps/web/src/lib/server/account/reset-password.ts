@@ -4,6 +4,7 @@ import { after, type NextResponse } from "next/server";
 
 import { judgeAccountEmail } from "@lemnaria/configurator-domain";
 import type {
+  OrganizationId,
   PasswordResetOutcome,
   StoredAccount,
 } from "@lemnaria/persistence";
@@ -57,6 +58,7 @@ const NEW_PASSWORD_MEMBER = "newPassword";
 const PASSWORD_FIELD = "password";
 
 export interface ResetLinkRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
   readonly headers: HeaderReader;
 }
@@ -66,6 +68,7 @@ export interface ResetCompletionRequest {
 }
 
 export async function requestPasswordReset({
+  organization,
   bodyText,
   headers,
 }: ResetLinkRequest): Promise<NextResponse> {
@@ -82,6 +85,7 @@ export async function requestPasswordReset({
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "password-reset-request",
       headers,
       address: address.emailNormalForm,

@@ -516,6 +516,13 @@ clean-code and security reviews found no blockers.
 - **(a)** `TRUSTED_HOST_SOURCE` absent: the proxy stays synchronous and asks no directory; routes resolve through
   `resolveRequestOrganization` (the fallback, else `notFound`). The proxy's early 404 under absent-plus-no-fallback,
   which W3-5 asked for, is **not provided**.
+  **Amended 2026-12-12 (W1b review; coordinator ruling; raised by logic S1 and security F1; [doc-quoted: coordinator's
+  brief]):** with `TRUSTED_HOST_SOURCE` absent the proxy **still resolves the organization, but only for counted page
+  reads**, because T-6 requires resolution before the limiter. **One deadline (ADR 0156 decision 4, 300 ms) covers
+  resolution and the limiter together.** A resolution timeout or a directory failure serves the page **uncounted**, as a
+  limiter failure already does. The 404 for an absent host source with no fallback **is now provided on counted
+  reads** (only there). "The proxy stays synchronous and asks no directory" no longer holds for counted page reads;
+  it still holds for every other request. The ruling above is kept as written.
 - **(b)** A `Host` that is absent, or not a string under the `host` source, is `404` without asking the directory. An
   empty or non-stored-shape `Host` normalizes to the lookup host `""` and resolves to the fallback.
 - **(c)** A directory failure in the proxy lets the request continue, with one warning per process and error name.
@@ -574,6 +581,18 @@ cannot see it. W4b converts it, and the census gains a `NeonQueryFunction`-param
   removes only its own rows, by writer mark (ADR 0151, ADR 0162).
 - **T-6 (proxy).** A page read on A's host spends A's page bucket only (web test, two mapped hosts, fakes); an unmapped
   host with no fallback answers `404` before any limiter hit (no row written).
+
+**W1b status, 2026-12-12 (fix round in progress; not committed) [doc-quoted: coordinator's close-out brief; test output not re-run by the scribe].**
+- **Implemented in slices** A, B, C1, C2a and C2b.
+- **QA found one red:** the executor did not refuse invalid organization ids. Fixed with a constructor guard; its 34
+  tests pass.
+- **Reviews:** logic and clean-code found no blockers; security found nothing exploitable in P1.
+- **Rulings from the reviews:** the amendment to W3 ruling (a) (§7 W3, logic S1 and security F1); the gate on a second
+  reachable organization while accounts are global (security F2; backlog 388 and 349; `environments-and-resources.md`).
+- **Deferred, recorded in the backlog:** 389 (pre-existing flaky property), 390 (slow `apps/web` test files), 391 (one bad
+  `kind` row fails the prune night); the prune at many organizations and the missing foreign key on `organization_id`
+  (migration `0042`; planned in `0051`) are notes on 348.
+- **Commit: pending** (the coordinator fills this in).
 
 ### W4a, W4b, W5, W6a, W6b (store families; each criterion applies to the family's tables), and W8a
 

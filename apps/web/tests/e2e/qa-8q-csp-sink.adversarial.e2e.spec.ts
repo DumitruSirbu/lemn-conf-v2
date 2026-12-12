@@ -35,6 +35,7 @@ import {
   startProductionPolicyServer,
   type ProductionPolicyServer,
 } from "./support/production-policy-server";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const RUN_UNDER_CI =
   "It starts the production build the first server makes under CI. Run it with: " +
@@ -783,7 +784,10 @@ function keyOf(secret: string): string {
 async function countersOf(
   secret: string,
 ): Promise<{ rows: number; hits: number }> {
-  const removed = await deleteRateLimitCountersForTests([keyOf(secret)]);
+  const removed = await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    [keyOf(secret)],
+  );
   return {
     rows: removed.rowsRemoved,
     hits: removed.counts.reduce((sum, count) => sum + count, 0),
@@ -792,6 +796,7 @@ async function countersOf(
 
 async function removeEveryCounterOf(secret: string): Promise<void> {
   await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
     ALL_LIMIT_POLICIES.map((policy) =>
       bucketKeyOfBlock(secret, policy.name, SHARED_BLOCK),
     ),

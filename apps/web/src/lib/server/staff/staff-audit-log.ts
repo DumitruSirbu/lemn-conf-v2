@@ -4,6 +4,7 @@ import type { NextRequest, NextResponse } from "next/server";
 
 import type { StaffAuditEntry } from "@lemnaria/configurator-domain";
 import type {
+  OrganizationId,
   StaffAuditPage,
   StaffAuditPageRequest,
 } from "@lemnaria/persistence";
@@ -35,6 +36,7 @@ import {
 // Everything here runs inside the route's `answerUnavailableOnFailure`, so anything thrown is a `503` with no cause.
 
 export interface StaffAuditReadRequest {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
   readonly searchParams: URLSearchParams;
 }
@@ -48,10 +50,14 @@ const AUDIT_EVENT = "staff-audit" as const;
  * after its audit row commits.
  */
 export async function readAuditLogForStaff({
+  organization,
   request,
   searchParams,
 }: StaffAuditReadRequest): Promise<NextResponse> {
-  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(
+    organization,
+    request,
+  );
   if (limited !== undefined) return limited;
   const admission = await admitStaff({
     cookies: request.cookies,
@@ -63,6 +69,7 @@ export async function readAuditLogForStaff({
   if (!reading.ok) return refusedQuery(reading.issues);
   const refusal = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "staff-audit-page",
       headers: request.headers,
       accountId: admission.session.accountId,

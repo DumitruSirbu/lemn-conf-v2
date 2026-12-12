@@ -7,6 +7,9 @@ import { CSP_REPORT_CAPACITY } from "../src/csp-report-store.js";
 import { deleteCspReportsForTests } from "../src/delete-csp-reports-for-tests.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonCspReportStore } from "../src/neon-csp-report-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   CSP_REPORT_CASES,
   columnsOf,
@@ -19,6 +22,11 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive: the wrap test moves the one shared cursor and the suite asserts a whole-table row count, and neither may
@@ -31,12 +39,31 @@ const hasLiveDatabase = isLiveTestDatabaseConfigured;
 const testDatabaseUrl = liveTestDatabaseUrl;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
 
+/** The one organization that owns a cursor row until `0053`: a test organization cannot own one before then. */
+const ORGANIZATION_WITH_CURSOR = parseOrganizationId(2);
+const SLUG_MARKER = "w1b-csp-live-";
 const CONCURRENT_WRITES = 20;
 const CAPACITY = CSP_REPORT_CAPACITY;
 const THIRD_SLOT = 2;
 
 /** Rows this file writes carry marks no deployment and no other run has; the table has no delete for the application
  *  role, so they stay until the guarded test helper removes them by these marks (below), or the ring overwrites them. */
+function storeOf(organizationId: OrganizationId): NeonCspReportStore {
+  return new NeonCspReportStore(
+    openScopedExecutor(organizationId, testDatabaseUrl),
+  );
+}
+
+/** Every cursor and every ring row of the database, as owner reads them: one text, equal exactly when none moved. */
+async function readRingsAndCursors(): Promise<string> {
+  const [row] = (await neon(testDatabaseUrl)`
+    select
+      (select coalesce(string_agg(c::text, '|' order by c.organization_id), '') from csp_report_cursor c) as cursors,
+      (select md5(coalesce(string_agg(r::text, '|' order by r.organization_id, r.slot), '')) from csp_reports r) as rings
+  `) as { cursors: string; rings: string }[];
+  return JSON.stringify(row);
+}
+
 function newMark(): string {
   return randomBytes(32).toString("hex");
 }
@@ -149,11 +176,18 @@ async function moveCursorToTwoBeforeTheWrap(): Promise<number> {
 }
 
 describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
+  let organizations: TestOrganizationPair;
+
   beforeAll(async () => {
     await runMigrations(testDatabaseUrl);
+    organizations = await createTestOrganizations(testDatabaseUrl, SLUG_MARKER);
   });
 
   afterAll(async () => {
+    if (!hasLiveDatabase) return;
+    await removeMarkedOrganizations(testDatabaseUrl, SLUG_MARKER, [
+      "csp_reports",
+    ]);
     // The file's own cleanup, through the guarded helper and by the marks it wrote, and by nothing else.
     await deleteCspReportsForTests([
       CONTRACT_MARK,
@@ -167,7 +201,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   });
 
   describeCspReportStoreContract({
-    createStore: () => new NeonCspReportStore(testDatabaseUrl),
+    createStore: () => storeOf(ORGANIZATION_WITH_CURSOR),
+    createStoreWithoutCursor: () => storeOf(organizations.a),
+    readRingsAndCursors,
     mark: CONTRACT_MARK,
   });
 
@@ -198,7 +234,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       expect(await storedRowsUnder(FOREIGN_MARK)).toMatchObject([
         { slot: THIRD_SLOT },
       ]);
-      const store = new NeonCspReportStore(testDatabaseUrl);
+      const store = storeOf(ORGANIZATION_WITH_CURSOR);
       const cursor = await moveCursorToTwoBeforeTheWrap();
 
       for (let report = 1; report <= 3; report += 1) {
@@ -222,7 +258,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
 
   describe("an overwrite keeps nothing of the old report (criterion 5)", () => {
     it("reads null in every optional column of a slot whose old report had them all, and the new report's own values", async () => {
-      const store = new NeonCspReportStore(testDatabaseUrl);
+      const store = storeOf(ORGANIZATION_WITH_CURSOR);
       await store.recordReport(aFullRow(OVERWRITTEN_MARK));
       const [oldReport] = await storedColumnsUnder(OVERWRITTEN_MARK);
       expect(oldReport).toMatchObject({
@@ -255,7 +291,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
 
   describe("under concurrency (criterion 6b)", () => {
     it("gives 20 concurrent writes 20 distinct report numbers in 20 distinct slots, and never more than N rows", async () => {
-      const store = new NeonCspReportStore(testDatabaseUrl);
+      const store = storeOf(ORGANIZATION_WITH_CURSOR);
 
       await Promise.all(
         Array.from({ length: CONCURRENT_WRITES }, () =>

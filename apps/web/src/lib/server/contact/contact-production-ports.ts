@@ -1,6 +1,7 @@
 import "server-only";
 
 import type {
+  OrganizationId,
   SentKitchenViewRepository,
   SentMarkStore,
 } from "@lemnaria/persistence";
@@ -30,6 +31,7 @@ import { readDigester } from "@/lib/server/digest/digest-secret";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
 import { createMailSender } from "@/lib/server/mail/create-mail-sender";
 import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { readPublicOrigin } from "@/lib/server/public-origin";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { getSentKitchenViewRepository } from "@/lib/server/repository";
@@ -45,7 +47,10 @@ import { loadEffectiveMessages } from "@/lib/server/translations/effective-messa
 export async function makeContactProductionPorts(
   headers: HeaderReader,
 ): Promise<PricedContactPorts> {
-  const ports = await withNoticeContent(makeContactPortsWithoutBook(headers));
+  const { id } = await resolveRequestOrganization();
+  const ports = await withNoticeContent(
+    makeContactPortsWithoutBook(id, headers),
+  );
   return { ...ports, ...(await readTheRequestsBook()) };
 }
 
@@ -75,6 +80,7 @@ export type PricedContactPorts = SubmitContactPorts & {
  * added only to a request the limiter has admitted (`withNoticeContent`).
  */
 function makeContactPortsWithoutBook(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Omit<SubmitContactPorts, "noticeContent"> {
   return {
@@ -89,7 +95,12 @@ function makeContactPortsWithoutBook(
     servedLocales: routing.locales,
     loadOwned: loadOwnedDesign,
     makeJudge: (instant) =>
-      makeContactJudge({ environment: process.env, headers, instant }),
+      makeContactJudge({
+        organization,
+        environment: process.env,
+        headers,
+        instant,
+      }),
     now: () => new Date(),
     readPublicOrigin: () => readPublicOrigin(process.env),
     sentKitchenViews: sentKitchenViewsOnFirstUse(),
@@ -114,7 +125,8 @@ export async function admitContactRequest(
   headers: HeaderReader,
   text: string,
 ): Promise<AdmittedContactRequest> {
-  const ports = makeContactPortsWithoutBook(headers);
+  const { id } = await resolveRequestOrganization();
+  const ports = makeContactPortsWithoutBook(id, headers);
   const judge = ports.makeJudge(ports.now());
   const limited = await judge.everyRequest();
   if (limited !== undefined) return { kind: "limited", answer: limited };

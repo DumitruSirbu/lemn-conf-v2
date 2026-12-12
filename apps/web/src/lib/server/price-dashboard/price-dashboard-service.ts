@@ -10,6 +10,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import {
   DashboardStoreError,
+  type OrganizationId,
   type PublishPriceBookResult,
   type WriteDraftRequest,
 } from "@lemnaria/persistence";
@@ -99,6 +100,7 @@ import {
   versionListWireOf,
   versionWireOf,
 } from "@/lib/server/price-dashboard/version-wire";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
 import {
   judgeAccountSubject,
@@ -285,7 +287,11 @@ type ReaderAdmission =
 
 /** The network's read limit (which fails open; an exempt session skips it), then the session and `price.edit`. */
 async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
-  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
+  const { id: organization } = await resolveRequestOrganization();
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(
+    organization,
+    request,
+  );
   if (limited !== undefined) return { kind: "refused", response: limited };
   const admission = await admitStaff({
     cookies: request.cookies,
@@ -502,43 +508,58 @@ export function runStaffRequest<Input>(
 ): Promise<NextResponse> {
   return runAdmittedStaffRequest(write, request, {
     event,
-    beforeWork: (accountId) =>
-      refusalOfAccountBucket(purpose, request.headers, accountId),
+    beforeWork: ({ organization, accountId }) =>
+      refusalOfAccountBucket({
+        organization,
+        purpose,
+        headers: request.headers,
+        accountId,
+      }),
   });
+}
+
+/** Whose request is being served: the organization of the host and the account of the session. */
+interface StaffCaller {
+  readonly organization: OrganizationId;
+  readonly accountId: string;
 }
 
 interface StaffPipeline {
   readonly event: AccountEvent;
   /** What may stop the work once the body is read: a refusal, or `undefined` to go on. */
-  readonly beforeWork: (accountId: string) => Promise<NextResponse | undefined>;
+  readonly beforeWork: (
+    caller: StaffCaller,
+  ) => Promise<NextResponse | undefined>;
 }
 
 function noLimit(): Promise<undefined> {
   return Promise.resolve(undefined);
 }
 
+/** What one account's bucket is counted from: the organization it is counted in, the bucket and the account. */
+interface AccountBucketAsk extends StaffCaller {
+  readonly purpose: StaffLane["purpose"];
+  readonly headers: HeaderReader;
+}
+
 async function refusalOfAccountBucket(
-  purpose: StaffLane["purpose"],
-  headers: HeaderReader,
-  accountId: string,
+  ask: AccountBucketAsk,
 ): Promise<NextResponse | undefined> {
-  return answerOfJudgement(
-    await judgeAccountSubject({ purpose, headers, accountId }),
-  );
+  return answerOfJudgement(await judgeAccountSubject(ask));
 }
 
 /** Refusals the account's bucket has already reported under its own event, so `refused` writes no second line. */
 const REPORTED_BY_THE_BUCKET = new WeakSet<NextResponse>();
 
 async function refusalOfUsageCharge(
+  caller: StaffCaller,
   headers: HeaderReader,
-  accountId: string,
 ): Promise<NextResponse | undefined> {
-  const refusal = await refusalOfAccountBucket(
-    "staff-price-usage",
+  const refusal = await refusalOfAccountBucket({
+    ...caller,
+    purpose: "staff-price-usage",
     headers,
-    accountId,
-  );
+  });
   if (refusal !== undefined) REPORTED_BY_THE_BUCKET.add(refusal);
   return refusal;
 }
@@ -553,6 +574,7 @@ async function runAdmittedStaffRequest<Input>(
   { cookies, headers, bodyText }: DashboardWriteRequest,
   { event, beforeWork }: StaffPipeline,
 ): Promise<NextResponse> {
+  const { id: organization } = await resolveRequestOrganization();
   const admission = await admitStaff({
     cookies,
     event,
@@ -561,13 +583,16 @@ async function runAdmittedStaffRequest<Input>(
   if (admission.kind === "refused") return admission.response;
   const reading = write.judge(bodyText);
   if (!reading.ok) return refused(event, answerOfRefusal(reading.refusal));
-  const { accountId } = admission.session;
-  const limited = await beforeWork(accountId);
+  const caller: StaffCaller = {
+    organization,
+    accountId: admission.session.accountId,
+  };
+  const limited = await beforeWork(caller);
   if (limited !== undefined) return limited;
   try {
     return await write.perform(reading.value, cookies, {
-      accountId,
-      chargeUsageCount: () => refusalOfUsageCharge(headers, accountId),
+      accountId: caller.accountId,
+      chargeUsageCount: () => refusalOfUsageCharge(caller, headers),
     });
   } catch (failure) {
     return answerOfStoreFailure(failure, event);

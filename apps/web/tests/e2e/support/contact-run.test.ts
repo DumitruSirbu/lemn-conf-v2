@@ -11,6 +11,7 @@ import {
 } from "@/lib/server/rate-limit/limit-policy";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import { sha256Hex } from "@/lib/server/sha256-hex";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 const persistence = vi.hoisted(() => ({
   deletedCounterKeys: [] as (readonly string[])[],
@@ -19,9 +20,16 @@ const persistence = vi.hoisted(() => ({
   rowsLeft: 0,
 }));
 
+/** The organization each deletion was made under, in order. */
+const deletedUnder = vi.hoisted(() => [] as unknown[]);
+
 vi.mock("@lemnaria/persistence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lemnaria/persistence")>()),
-  deleteRateLimitCountersForTests: (keys: readonly string[]) => {
+  deleteRateLimitCountersForTests: (
+    organization: unknown,
+    keys: readonly string[],
+  ) => {
+    deletedUnder.push(organization);
     persistence.deletedCounterKeys.push(keys);
     return Promise.resolve({ rowsRemoved: keys.length, counts: [] });
   },
@@ -81,9 +89,13 @@ async function keysTheServerCounted(subjects: {
   visitorHash: string;
   countedAddress: string;
 }): Promise<readonly string[]> {
-  const recording = vi.spyOn(getRateLimitStore(), "recordHits");
+  const recording = vi.spyOn(
+    getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+    "recordHits",
+  );
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   const judge = makeContactJudge({
+    organization: LEMNARIA_ORGANIZATION_ID,
     environment: {
       DIGEST_SECRET: FAKE_SECRET,
       [E2E_RATE_LIMIT_POLICY_FLAG]: "1",

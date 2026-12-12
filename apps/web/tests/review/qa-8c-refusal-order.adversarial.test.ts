@@ -19,7 +19,7 @@ import {
   type PriceBook,
   type PricingFailureCode,
 } from "@lemnaria/configurator-domain";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Content } from "@/i18n/content";
 import { describePriceBar } from "@/price/price-bar-model";
@@ -45,6 +45,13 @@ import {
 } from "../support/varied-kitchens";
 import { MEASURED_DEEPENING_ROWS } from "../support/deepening-rows";
 import { NOTHING_DISABLED } from "../support/availability";
+import {
+  flatMapYielding,
+  yieldToTheEventLoop,
+} from "../support/yield-to-the-event-loop";
+
+/** A hook that builds a sweep, and so waits for as long as the sweep takes on a slow runner. */
+const SWEEP_HOOK_TIMEOUT_MS = 120_000;
 
 const KITCHEN_FLOOR_PER_ARM = 80;
 const OVERFLOWING_FLOOR_PER_ARM = 400;
@@ -310,18 +317,31 @@ function fits(kitchen: PricedKitchen): boolean {
 }
 
 describe.each(VARIED_ARMS)("over varied $name kitchens", (arm) => {
-  const fitting = variedKitchensOf(arm);
-  const overflowing = overflowingKitchensOf(arm);
+  // Built in hooks that let the event loop run, not while the suite is collected: priced in a describe body, the whole
+  // sweep was one block of 16 s that a loaded runner stretches past vitest's 60 s RPC timeout.
+  let fitting: readonly PricedKitchen[] = [];
+  let overflowing: readonly PricedKitchen[] = [];
+  beforeAll(async () => {
+    fitting = variedKitchensOf(arm);
+    await yieldToTheEventLoop();
+    overflowing = overflowingKitchensOf(arm);
+    await yieldToTheEventLoop();
+  }, SWEEP_HOOK_TIMEOUT_MS);
 
   describe.each(UNPRICEABLE)("priced under $name", (unpriceable) => {
-    const unpricedFitting = fitting.flatMap((kitchen) => {
-      const unpriced = unpriceable.price(kitchen.design);
-      return unpriced === undefined ? [] : [unpriced];
-    });
-    const pairs = everyOther(overflowing).flatMap((priced) => {
-      const unpriced = unpriceable.price(priced.design);
-      return unpriced === undefined ? [] : [{ priced, unpriced }];
-    });
+    let unpricedFitting: readonly PricedKitchen[] = [];
+    let pairs: readonly { priced: PricedKitchen; unpriced: PricedKitchen }[] =
+      [];
+    beforeAll(async () => {
+      unpricedFitting = await flatMapYielding(fitting, (kitchen) => {
+        const unpriced = unpriceable.price(kitchen.design);
+        return unpriced === undefined ? [] : [unpriced];
+      });
+      pairs = await flatMapYielding(everyOther(overflowing), (priced) => {
+        const unpriced = unpriceable.price(priced.design);
+        return unpriced === undefined ? [] : [{ priced, unpriced }];
+      });
+    }, SWEEP_HOOK_TIMEOUT_MS);
 
     it("is refused by the pricing query itself, for that reason, on enough kitchens", () => {
       expect(unpricedFitting.length).toBeGreaterThanOrEqual(
@@ -391,9 +411,12 @@ describe.each(VARIED_ARMS)("over varied $name kitchens", (arm) => {
   });
 
   describe("holding only bodies the customer supplies, some on every wall", () => {
-    const supplied = fitting.map((kitchen) =>
-      priceAndProject(onlySuppliedBodiesOnEveryWall(kitchen)),
-    );
+    let supplied: readonly PricedKitchen[] = [];
+    beforeAll(async () => {
+      supplied = await flatMapYielding(fitting, (kitchen) => [
+        priceAndProject(onlySuppliedBodiesOnEveryWall(kitchen)),
+      ]);
+    }, SWEEP_HOOK_TIMEOUT_MS);
 
     it("builds enough such kitchens, of several bodies, each priced with no line Lemnaria supplies", () => {
       expect(supplied.length).toBeGreaterThanOrEqual(KITCHEN_FLOOR_PER_ARM);

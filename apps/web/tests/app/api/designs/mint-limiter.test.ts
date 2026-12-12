@@ -1,11 +1,12 @@
 import type { RateLimitBucket } from "@lemnaria/persistence";
-import { FakeRateLimitStore, NeonRateLimitStore } from "@lemnaria/persistence";
+import { FakeRateLimitStore, openScopedExecutor } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { E2E_MINT_POLICY_NOTICE } from "@/lib/server/design-failure-log";
 
 import { UNUSED_STORE_READS } from "../../../support/unused-store-reads";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * `POST /api/designs` asks the limiter after the cross-site guard and before the visitor is read or anything is
@@ -301,10 +302,13 @@ describe("POST /api/designs: a mint the limiter cannot judge", () => {
   });
 
   it("answers 503 as judgement-failed when the judgement itself throws, keeping nothing of what it threw", async () => {
+    // The request's organization is resolved before the limiter, from the variable that names the host source; the
+    // environment is unreadable for every other variable, so it is the limiter's own judgement that throws.
     const hostileEnvironment = new Proxy(
       {},
       {
-        getOwnPropertyDescriptor: () => {
+        getOwnPropertyDescriptor: (_target, variable) => {
+          if (variable === "TRUSTED_HOST_SOURCE") return undefined;
           throw new Error("ENVIRONMENT-MARKER");
         },
       },
@@ -332,7 +336,9 @@ describe("POST /api/designs: a mint the limiter cannot judge", () => {
 
   it("answers 503 when no store can be made, as the real constructor fails without a database", async () => {
     vi.stubEnv("DATABASE_URL", "");
-    rateLimitStore.failure = thrownBy(() => new NeonRateLimitStore());
+    rateLimitStore.failure = thrownBy(() =>
+      openScopedExecutor(LEMNARIA_ORGANIZATION_ID),
+    );
 
     await expectUnavailable(await POST(mintRequest()), []);
   });
@@ -385,7 +391,7 @@ describe("POST /api/designs: what the limiter asks, and when", () => {
   });
 
   it("puts a real store's count through the route: mint 20 is made and mint 21 is refused", async () => {
-    rateLimitStore.current = new FakeRateLimitStore();
+    rateLimitStore.current = new FakeRateLimitStore(LEMNARIA_ORGANIZATION_ID);
     const statuses: number[] = [];
     for (let mint = 0; mint < 21; mint += 1) {
       statuses.push((await POST(mintRequest())).status);

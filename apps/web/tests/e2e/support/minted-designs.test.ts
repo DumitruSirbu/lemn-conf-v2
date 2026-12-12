@@ -23,12 +23,19 @@ vi.mock("./mint-ledger", () => ({
   }),
 }));
 
+/** The organization each deletion was made under, in order. */
+const deletedUnder = vi.hoisted(() => [] as unknown[]);
+
 vi.mock("@lemnaria/persistence", () => ({
   findWriteTokenHashesForTests: (ids: readonly string[]) => {
     calls.order.push(`find-hashes:${ids.join(",")}`);
     return Promise.resolve(calls.hashesToFind);
   },
-  deleteRateLimitCountersForTests: (keys: readonly string[]) => {
+  deleteRateLimitCountersForTests: (
+    organization: unknown,
+    keys: readonly string[],
+  ) => {
+    deletedUnder.push(organization);
     calls.order.push("delete-counters");
     calls.keys.push(keys);
     return Promise.resolve({

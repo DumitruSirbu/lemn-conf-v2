@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { RateLimitStore } from "@lemnaria/persistence";
+import type { OrganizationId, RateLimitStore } from "@lemnaria/persistence";
 
 import {
   readDigester,
@@ -32,6 +32,7 @@ import {
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 
 export interface BlockBucketRequest {
+  readonly organization: OrganizationId;
   readonly network: ClientNetwork;
   readonly policy: PolicyChoice;
   readonly digester: DigesterOutcome;
@@ -40,9 +41,10 @@ export interface BlockBucketRequest {
   readonly deadlineMs: number;
 }
 
-/** What a judge hands over: the environment and the clock, read inside its request, the request's own headers, and the
- *  purpose and the deadline that are its own. */
+/** What a judge hands over: the request's organization, the environment and the clock, read inside its request, the
+ *  request's own headers, and the purpose and the deadline that are its own. */
 export interface BlockBucketAsk {
+  readonly organization: OrganizationId;
   readonly environment: NetworkEnvironment;
   readonly headers: HeaderReader;
   readonly purpose: PolicyPurpose;
@@ -53,6 +55,7 @@ export interface BlockBucketAsk {
 /** The one maker of a block judge's request, so that the mint, a share write and a read ask the same way. The store is
  *  made when the first hit is counted and not before. */
 export function blockBucketRequestFor({
+  organization,
   environment,
   headers,
   purpose,
@@ -60,10 +63,14 @@ export function blockBucketRequestFor({
   instant,
 }: BlockBucketAsk): BlockBucketRequest {
   return {
+    organization,
     network: identifyClientNetwork(selectNetworkSource(environment), headers),
     policy: choosePolicy(environment, purpose),
     digester: readDigester(environment),
-    store: { recordHits: (buckets) => getRateLimitStore().recordHits(buckets) },
+    store: {
+      recordHits: (buckets) =>
+        getRateLimitStore(organization).recordHits(buckets),
+    },
     instant,
     deadlineMs,
   };
@@ -95,7 +102,14 @@ export async function judgeBlockBucket(
  * a text a constructor refuses is a judgement that failed and nothing is counted for it.
  */
 export async function judgeSubjectBucket(
-  { policy, digester, store, instant, deadlineMs }: BlockBucketRequest,
+  {
+    organization,
+    policy,
+    digester,
+    store,
+    instant,
+    deadlineMs,
+  }: BlockBucketRequest,
   makeSubject: () => BucketSubject,
 ): Promise<RateLimitDecision> {
   if (policy.status === "unavailable") {
@@ -103,6 +117,7 @@ export async function judgeSubjectBucket(
   }
   if (isE2eTwin(policy.policy)) reportE2ePolicyInUse();
   return enforceRateLimit({
+    organization,
     subject: makeSubject(),
     digester,
     policy: policy.policy,

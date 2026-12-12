@@ -92,12 +92,24 @@ describe("the sink's source: it reads no cookie, sets none and stores nothing bu
   });
 
   it("imports no cookies API in the route, in the csp modules, or in anything either reaches", () => {
-    const cookieApis =
-      /next\/headers|\bcookies\b|["']set-cookie["']|["']cookie["']/i;
+    const cookieApis = /\bcookies\b|["']set-cookie["']|["']cookie["']/i;
 
     const offenders = closure.filter((path) => cookieApis.test(codeOf(path)));
 
     expect(offenders).toEqual([]);
+  });
+
+  it("reads the request's host through `headers()` of next/headers in the organization resolver alone, and nothing else of it", () => {
+    const importersOfNextHeaders = closure.filter((path) =>
+      codeOf(path).includes("next/headers"),
+    );
+
+    expect(importersOfNextHeaders).toEqual([
+      "lib/server/organization/request-organization.ts",
+    ]);
+    expect(codeOf(importersOfNextHeaders[0] ?? "")).toMatch(
+      /import \{ headers \} from "next\/headers";/,
+    );
   });
 
   it("reaches no module that reads a visitor's or a write token's cookie, and no store but the counters' and the report table's", () => {

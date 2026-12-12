@@ -1,5 +1,6 @@
 import { fc } from "@fast-check/vitest";
 import { DESIGN_THUMBNAIL_TYPES } from "@lemnaria/configurator-domain";
+import { NeonDbError } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -229,5 +230,115 @@ describe("the scoped executor's failures (ADR 0146)", () => {
     const error = await failureOf(reply);
 
     expect(error.failure).toBe("unexpected-answer");
+  });
+});
+
+describe("the scoped executor's repeat policy (ADR 0145, 0149, 0162)", () => {
+  const COLD_START = new NeonDbError(
+    '{"message":"endpoint is suspended","neon:retryable":true}',
+  );
+  const EMPTY_REPLY = new SyntaxError("Unexpected end of JSON input");
+
+  /** A driver that fails with each of `failures` in turn and then answers; the sends it saw are counted. */
+  function driverFailing(failures: readonly Error[]) {
+    let sent = 0;
+    const driver: ScopedDriver<RecordedStatement> = {
+      sql: recordedStatement,
+      transaction(statements) {
+        const failure = failures[sent];
+        sent += 1;
+        return failure === undefined
+          ? Promise.resolve(statements.map(() => []))
+          : Promise.reject(failure);
+      },
+    };
+    return { driver, sends: () => sent };
+  }
+
+  async function sendsAfter(
+    failures: readonly Error[],
+    repeat: "any-transient" | "cold-start-only" | "never",
+  ): Promise<{ sends: number; failure: unknown }> {
+    const { driver, sends } = driverFailing(failures);
+    const failure = await new ScopedExecutor(ORGANIZATION, driver)
+      .queryOne(() => recordedStatement`select 1`, { repeat })
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    return { sends: sends(), failure };
+  }
+
+  it("repeats a cold start and an empty reply under the default, and under any-transient", async () => {
+    for (const failure of [COLD_START, EMPTY_REPLY]) {
+      expect(
+        (await sendsAfter([failure], "any-transient")).failure,
+      ).toBeUndefined();
+    }
+  });
+
+  it("repeats a cold start and never an empty reply under cold-start-only", async () => {
+    const afterColdStart = await sendsAfter([COLD_START], "cold-start-only");
+    const afterEmptyReply = await sendsAfter([EMPTY_REPLY], "cold-start-only");
+
+    expect(afterColdStart).toEqual({ sends: 2, failure: undefined });
+    expect(afterEmptyReply.sends).toBe(1);
+    expect(afterEmptyReply.failure).toBeInstanceOf(ScopedExecutorError);
+    expect((afterEmptyReply.failure as ScopedExecutorError).cause).toEqual({
+      name: "SyntaxError",
+    });
+  });
+
+  it("sends once under never, whatever failed", async () => {
+    for (const failure of [COLD_START, EMPTY_REPLY]) {
+      const outcome = await sendsAfter([failure], "never");
+
+      expect(outcome.sends).toBe(1);
+      expect(outcome.failure).toBeInstanceOf(ScopedExecutorError);
+    }
+  });
+});
+
+describe("the scoped executor's constraint name", () => {
+  async function failureWith(
+    driverFailure: Error,
+  ): Promise<ScopedExecutorError> {
+    const driver: ScopedDriver<RecordedStatement> = {
+      sql: recordedStatement,
+      transaction: () => Promise.reject(driverFailure),
+    };
+    const rejection = await rejectionOf(
+      new ScopedExecutor(ORGANIZATION, driver).queryOne(
+        () => recordedStatement`select 1`,
+      ),
+    );
+    return rejection as ScopedExecutorError;
+  }
+
+  const violation = (constraint: unknown) =>
+    Object.assign(new NeonDbError(`driver text ${SECRET}`), {
+      code: "23514",
+      constraint,
+    });
+
+  it("keeps the name of a constraint a statement violated, beside the reduced cause", async () => {
+    const error = await failureWith(
+      violation("rate_limit_counters_window_is_not_empty"),
+    );
+
+    expect(error.constraint).toBe("rate_limit_counters_window_is_not_empty");
+    expect(error.cause).toEqual({ name: "NeonDbError", code: "23514" });
+  });
+
+  it.each([
+    ["free text", `a constraint ${SECRET}`],
+    ["a name with a quote", 'x"; drop table y; --'],
+    ["a name over 63 characters", "a".repeat(64)],
+    ["not text", 42],
+  ])("keeps no constraint name that is %s", async (_label, constraint) => {
+    const error = await failureWith(violation(constraint));
+
+    expect(error.constraint).toBeUndefined();
+    expect(JSON.stringify([error.message, error.cause])).not.toContain(SECRET);
   });
 });

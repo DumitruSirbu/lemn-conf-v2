@@ -26,9 +26,25 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 391. One bad `kind` row fails `listOrganizations`, and with it the whole prune night — RECORDED 2026-12-12 (M18 W1b review; P2; low priority)
+
+**What.** [doc-quoted: coordinator's brief; not re-read in code by the scribe] One organization row with an unrecognised `kind` makes `listOrganizations` fail, so the prune answers failure for every organization that night. **Fix, in P2:** skip and report the bad row, or fail only that organization. **Owner:** P2.
+
+## 390. Five `apps/web` test files block the vitest worker for 10 to 17 s — RECORDED 2026-12-12 (M18 W1b QA)
+
+**What.** [doc-quoted: coordinator's brief; durations not re-measured by the scribe] `qa-m14-c1`, `position-actions-over-generated-kitchens`, `qa-7f2-s1-issue-model`, `qa-8c-submit-eligibility` and `qa-8c-parity-with-the-price-surfaces` each hold the worker for 10 to 17 s. That is the next risk for the 60 s vitest RPC timeout. W1b's QA already fixed three other blockers: `qa-8c-refusal-order`, `selection-handles.oracle` and `qa-6k-c-frozen-source`. **Option:** a global `afterEach` yield setup like the domain package's. **Owner:** unassigned.
+
+## 389. `qa-m14-c1-admission-and-merge.adversarial.test.ts:328` is a pre-existing flake — RECORDED 2026-12-12 (M18 W1b QA)
+
+**What.** [doc-quoted: coordinator's brief] An unseeded fast-check property in `apps/web/tests/translations`. It replays as failing with seed `640232854`, path `"88:0:1:2:2"`; the counterexample is an `é` at position 0 of `priceDashboard.publish.confirmBody`, stored under the key `__proto__`, locale `ro`. **Not caused by W1b:** the `src/translations` and `tests/translations` diff is empty [doc-quoted: coordinator's brief]. **Fix:** decide whether `__proto__` is a legal key in the property's generator, or seed the property. **Owner:** unassigned.
+
 ## 388. The host resolver needs an in-memory snapshot of the directory before `TRUSTED_HOST_SOURCE` is set — RECORDED 2026-12-12 (M18 W3 security review S1, S3)
 
 **What.** Under the `host` source each distinct `Host` costs one directory query before the page limiter, and the 500-entry FIFO cache can be flushed by client-chosen hosts. **Fix:** the resolver answers from an in-memory snapshot of `organization_domains`, or otherwise bounds directory queries independent of client-chosen hosts. A suspended organization keeps resolving for up to 30 s (TTL). `/api/cron/*` passes the proxy's host check; W7 exempts it or maps the deployment host. **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off before this and the every-route census. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §2. **Owner:** P2, before the gate.
+
+**Second gate, 2026-12-12 (M18 W1b security review F2; coordinator ruling; also recorded at 349):** no second organization may become reachable (`TRUSTED_HOST_SOURCE=host` with two or more active mapped organizations) while accounts are still global, that is before W4b and W8a (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses against one global account. Mirrored in `best-practices/environments-and-resources.md`, *`TRUSTED_HOST_SOURCE`*.
+
+**Third gate, 2026-12-12 (M18 W1b web fix round; coordinator ruling):** under `TRUSTED_HOST_SOURCE=host` the proxy's W3 host pre-check (`answerUnlessHostIsRefused` / `refusalOfHostOrNothing` in `apps/web/src/proxy.ts`) resolves the host with no deadline, so a directory that never answers holds every request [source-verified by the fix-round developer, relayed]. The W1b 300 ms deadline covers only counted reads under an absent source. Bound the pre-check before the variable is set.
 
 ## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
 
@@ -199,9 +215,13 @@ unassigned.
 
 **What.** **Narrowed 2026-12-11 by the owner's ruling on M18 Q1:** counting per organization, and with it the login and registration buckets as `(organization, e-mail)` (review M4), moved into M18 (W1b; ADR 0197 d13); per-organization figures are backlog 377. What remains here: day windows per organization (Chisinau today; ADR 0147, 0155, 0156 amendments); **the platform-wide ceiling** — M18 Q7, owner-ruled 2026-12-11 ("Yes, add the ceiling"), required before a second organization is reachable (gate G2, backlog 368): a second, higher bucket with no organization, in a platform table of its own, for the mail-sending buckets, preset creation, the mint and the save, and P2's organization sign-up; and whether static caching per organization needs report 01's `/[org]/[locale]` rewrite (ADR 0197 d6 defers it). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4. **Owner:** unassigned.
 
+**Note 2026-12-12 (M18 W1b security review F2): gate with 388.** No second organization may be reachable (`TRUSTED_HOST_SOURCE=host`, two or more active mapped organizations) while accounts are global, i.e. before W4b and W8a (`0048`): the lockouts are per organization, so N hosts give N times the guesses against one global account. Full text at 388.
+
 ## 348. Organization lifecycle: states, suspension, export, deletion — RECORDED 2026-12-11 (platform roadmap, P2)
 
 **What.** States from pending to purged; a suspended organization's public pages answer a neutral `503` with `noindex` and refuse leads, staff keep read-only and billing access; an export under the organization's own context; purge with a tombstone and backup-window disclosure (report 01 §6). **Jobs resumable per organization:** M18 makes one organization each job's unit of work; P2 adds resuming a partly done run (a per-job, per-organization, per-day mark) so a long run survives a host's time limit (review I7d). The organization is never taken from a request parameter (ADR 0197 d6). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+**Note 2026-12-12 (M18 W1b review; relevant from P2 sign-up) [doc-quoted: coordinator's brief; not re-read in code]:** (1) **The rate-limit prune at many organizations** runs about 27 serial transactions per organization, in id order, with no `maxDuration`, so high-id organizations can starve; the per-organization resumption above should cover it, and `maxDuration` is to be set with it. (2) **No foreign key on `organization_id` yet** for the rate-limit tables (migration `0042`), so rows of a deleted organization would never be pruned; the planned foreign keys land in `0051` ([M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.1 migration table, row `0051`) [doc-quoted]. Until then, [inference; falsified if the purge design deletes by organization id] the purge has to delete these rows itself. Related: 391 (one bad `kind` row fails the prune night).
 
 ## 347. Staff invitations and seats per organization — RECORDED 2026-12-11 (platform roadmap, P2)
 

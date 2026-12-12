@@ -5,6 +5,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contentFor } from "../../../support/catalogues";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
 import {
   SAMPLE_PRICE_ROOT,
@@ -159,6 +160,7 @@ describe("the contact's production ports, made for one request", () => {
     ports.makeJudge(instant);
 
     expect(spies.makeContactJudge).toHaveBeenCalledWith({
+      organization: LEMNARIA_ORGANIZATION_ID,
       environment: process.env,
       headers,
       instant,

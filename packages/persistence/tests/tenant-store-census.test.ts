@@ -47,7 +47,6 @@ const ALLOWLIST: readonly Opener[] = [
     "test-database-url.ts",
   ),
   // Tenant stores still on a connection, each with the wave of the M18 plan (section 6) that converts it.
-  ...owedTo("W1b", "neon-rate-limit-store.ts", "neon-csp-report-store.ts"),
   ...owedTo(
     "W4a",
     "neon-configuration-repository.ts",
@@ -148,7 +147,6 @@ describe("the tenant store census: no store opens its own connection", () => {
     const owners = new Set(ALLOWLIST.map(({ owner }) => owner));
 
     expect([...owners].sort()).toEqual([
-      "W1b",
       "W4a",
       "W4b",
       "W5",

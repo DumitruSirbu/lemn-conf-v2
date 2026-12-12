@@ -1,3 +1,5 @@
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { LONGEST_DAY_SECONDS } from "@/lib/server/rate-limit/chisinau-day";
 import {
   CLIENT_NETWORK_SOURCE_VARIABLE,
@@ -998,6 +1000,32 @@ export function isE2eTwin(policy: LimitPolicy): boolean {
 /** Whether `candidate` is one of the closed set's own, by identity: an object with the same name and figure is not. */
 export function isOwnPolicy(candidate: unknown): candidate is LimitPolicy {
   return ALL_LIMIT_POLICIES.some((policy) => policy === candidate);
+}
+
+/**
+ * What an organization's override of a policy may say: a figure and nothing else. A policy's name carries its window,
+ * so another window is another policy and not an override; this answers a number, and a number names no window.
+ */
+type FigureOverrideReader = (
+  policy: LimitPolicy,
+  organization: OrganizationId,
+) => number | undefined;
+
+/** M18 has no override: the table, its reader and its screen are P2/P3 (ADR 0197 decision 13), so every organization
+ *  gets the default. The one line that changes when an override can exist. */
+const readFigureOverride: FigureOverrideReader = () => undefined;
+
+/**
+ * The most hits one organization's bucket of `policy` may count in its window: the one place a judge reads a figure,
+ * and the only file that reads `LimitPolicy.figure` (a census test holds it). The policy is already chosen, an e2e twin
+ * included, so the override of an organization is asked about the policy the request is judged under. In M18 it answers
+ * the policy's own figure for every organization.
+ */
+export function effectiveFigureOf(
+  policy: LimitPolicy,
+  organization: OrganizationId,
+): number {
+  return readFigureOverride(policy, organization) ?? policy.figure;
 }
 
 export const E2E_RATE_LIMIT_POLICY_FLAG = "LEMNARIA_E2E_RATE_LIMIT_POLICY";

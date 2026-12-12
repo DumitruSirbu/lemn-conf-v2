@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
 import {
+  EVERY,
   OrganizationDirectoryError,
   UNMAPPED_HOST,
 } from "../src/organization-directory.js";
@@ -181,6 +182,96 @@ describe("a failure to ask", () => {
 
     await failureOf(
       () => newDirectory().resolveHost("north.example"),
+      "unexpected-answer",
+    );
+  });
+});
+
+describe("listing organizations", () => {
+  const LIST_STATEMENT =
+    "select id::text as id, slug, kind, display_name, status from organizations " +
+    "where (?::boolean or kind = any(?::text[])) and (?::boolean or status = any(?::text[])) order by id";
+
+  it("is one read of `organizations` alone, in id order, whose predicates are the filter's", async () => {
+    answerQueryWith([NORTH_ROW]);
+
+    await newDirectory().listOrganizations({
+      kinds: ["manufacturer"],
+      statuses: ["active", "suspended"],
+    });
+
+    const statement = loneStatement();
+    expect(normalised(statement)).toBe(LIST_STATEMENT);
+    expect(statement.values).toEqual([
+      false,
+      ["manufacturer"],
+      false,
+      ["active", "suspended"],
+    ]);
+  });
+
+  it("sends no list for a dimension that is EVERY, and says so as a flag the statement tests first", async () => {
+    answerQueryWith([]);
+
+    await newDirectory().listOrganizations({ kinds: EVERY, statuses: EVERY });
+
+    expect(loneStatement().values).toEqual([true, [], true, []]);
+  });
+
+  it("sends an empty list as written, so that it admits nothing and never everything", async () => {
+    answerQueryWith([]);
+
+    await newDirectory().listOrganizations({ kinds: [], statuses: EVERY });
+
+    expect(loneStatement().values).toEqual([false, [], true, []]);
+  });
+
+  it("answers every row as an organization with its id read as a number, and an empty answer as an empty list", async () => {
+    answerQueryWith([NORTH_ROW, { ...NORTH_ROW, id: "4", slug: "south" }]);
+    const listed = await newDirectory().listOrganizations({
+      kinds: EVERY,
+      statuses: EVERY,
+    });
+    expect(listed).toEqual([NORTH, { ...NORTH, id: 4, slug: "south" }]);
+
+    resetQueryDriver();
+    answerQueryWith([]);
+    expect(
+      await newDirectory().listOrganizations({ kinds: EVERY, statuses: EVERY }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["a missing table", "42P01", "unavailable"],
+    ["any other database error", "XX000", "database"],
+  ] as const)(
+    "is the directory error for %s, with no driver text",
+    async (_name, code, failure) => {
+      failQueryWith(aDriverError(code));
+
+      const error = await failureOf(
+        () =>
+          newDirectory().listOrganizations({ kinds: EVERY, statuses: EVERY }),
+        failure,
+      );
+
+      expect(error.message).not.toContain(SECRET);
+      expect(JSON.stringify(error.cause)).not.toContain(SECRET);
+    },
+  );
+
+  it.each([
+    ["a reply that is not rows", { rows: [] }],
+    [
+      "a row with a kind the table does not allow",
+      [{ ...NORTH_ROW, kind: "tenant" }],
+    ],
+    ["an id of zero", [{ ...NORTH_ROW, id: "0" }]],
+  ])("is unexpected-answer for %s", async (_name, reply) => {
+    answerQueryWith(reply);
+
+    await failureOf(
+      () => newDirectory().listOrganizations({ kinds: EVERY, statuses: EVERY }),
       "unexpected-answer",
     );
   });

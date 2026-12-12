@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
 import { resolveOrganizationOfRequest } from "@/lib/server/organization/organization-of-request";
+import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 
 /** A deployment whose `TRUSTED_HOST_SOURCE` holds anything but a known source name: the request is refused as a
  *  server error, never resolved to the fallback. Its message names the variable and never its value. */
@@ -22,7 +23,14 @@ export class HostSourceMisconfiguredError extends Error {
  * are `notFound()`; a misconfigured source throws `HostSourceMisconfiguredError`.
  */
 export async function resolveRequestOrganization(): Promise<Organization> {
-  const outcome = await resolveOrganizationOfRequest(await headers(), {
+  return organizationOfHeaders(await headers());
+}
+
+/** The same answer for headers already in hand: the one place the outcome becomes an organization, a `404` or a throw. */
+export async function organizationOfHeaders(
+  requestHeaders: HeaderReader,
+): Promise<Organization> {
+  const outcome = await resolveOrganizationOfRequest(requestHeaders, {
     environment: process.env,
     directory: getOrganizationDirectory(),
   });

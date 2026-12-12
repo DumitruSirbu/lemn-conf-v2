@@ -1,5 +1,6 @@
 import {
   CSP_REPORT_CAPACITY,
+  CspReportStoreError,
   requireValidCspReportRow,
   slotOf,
 } from "./csp-report-store.js";
@@ -8,6 +9,7 @@ import type {
   CspReportRow,
   CspReportStore,
 } from "./csp-report-store.js";
+import type { OrganizationId } from "./organization-directory.js";
 
 /** A slot as the table holds it: every column, an absent optional one as `null`. */
 export interface HeldCspReport extends CspReportPlacement {
@@ -24,43 +26,108 @@ export interface HeldCspReport extends CspReportPlacement {
   readonly status: number | null;
 }
 
-/** In-memory `CspReportStore`: the same ring as `NeonCspReportStore`, with the capacity a constructor argument so a
- *  test can wrap it in a few writes. */
-export class FakeCspReportStore implements CspReportStore {
-  private readonly slots = new Map<number, HeldCspReport>();
-  private lastNumber = 0;
-  private readonly capacity: number;
+export interface FakeCspReportTablesOptions {
+  /** How many reports the ring keeps; a test passes a few to wrap it in a few writes. */
+  readonly capacity?: number | undefined;
+  /** The organizations that own a cursor row. Any other organization stores nothing, as on the database before `0053`. */
+  readonly cursorsOf?: readonly OrganizationId[];
+}
 
-  constructor(capacity: number = CSP_REPORT_CAPACITY) {
+/** `csp_reports` and `csp_report_cursor`: stores over one instance share one database. */
+export class FakeCspReportTables {
+  readonly capacity: number;
+  private readonly lastNumbers = new Map<OrganizationId, number>();
+  private readonly slotsByKey = new Map<string, HeldCspReport>();
+
+  constructor({
+    capacity = CSP_REPORT_CAPACITY,
+    cursorsOf = [],
+  }: FakeCspReportTablesOptions = {}) {
     if (!Number.isSafeInteger(capacity) || capacity < 1) {
       throw new Error(
         "Refusing to make a fake CSP report store: its capacity must be a whole number of at least 1.",
       );
     }
     this.capacity = capacity;
+    cursorsOf.forEach((organizationId) => {
+      this.lastNumbers.set(organizationId, 0);
+    });
+  }
+
+  /** Test setup: gives the organization a cursor row, at nought, unless it holds one. */
+  seedCursor(organizationId: OrganizationId): void {
+    if (!this.lastNumbers.has(organizationId)) {
+      this.lastNumbers.set(organizationId, 0);
+    }
+  }
+
+  /** The cursor's number, or `undefined` for an organization with no cursor row. */
+  lastNumberOf(organizationId: OrganizationId): number | undefined {
+    return this.lastNumbers.get(organizationId);
+  }
+
+  /** The next number of the organization's ring and the slot it maps to, or `undefined` with no cursor row. */
+  advance(organizationId: OrganizationId): CspReportPlacement | undefined {
+    const held = this.lastNumbers.get(organizationId);
+    if (held === undefined) return undefined;
+    const reportNumber = held + 1;
+    this.lastNumbers.set(organizationId, reportNumber);
+    return { slot: slotOf(reportNumber, this.capacity), reportNumber };
+  }
+
+  place(organizationId: OrganizationId, report: HeldCspReport): void {
+    this.slotsByKey.set(`${String(organizationId)}:${String(report.slot)}`, {
+      ...report,
+    });
+  }
+
+  /** The rows the organization's ring holds, by slot. */
+  heldBy(organizationId: OrganizationId): readonly HeldCspReport[] {
+    const prefix = `${String(organizationId)}:`;
+    return [...this.slotsByKey]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([, report]) => report)
+      .sort((left, right) => left.slot - right.slot);
+  }
+}
+
+/**
+ * In-memory `CspReportStore`: the same ring as `NeonCspReportStore`, for one organization. An organization with no
+ * cursor in the shared tables stores nothing and fails as the Neon store does.
+ */
+export class FakeCspReportStore implements CspReportStore {
+  readonly organizationId: OrganizationId;
+  readonly tables: FakeCspReportTables;
+
+  /** Pass another store's `tables` to be a second organization of the same database; by default the tables hold this
+   *  organization's cursor alone. */
+  constructor(
+    organizationId: OrganizationId,
+    tables: FakeCspReportTables = new FakeCspReportTables({
+      cursorsOf: [organizationId],
+    }),
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- a rejected promise for a refusal, as the Neon store gives.
   async recordReport(row: CspReportRow): Promise<void> {
     requireValidCspReportRow(row);
-    this.lastNumber += 1;
-    const placement = {
-      slot: slotOf(this.lastNumber, this.capacity),
-      reportNumber: this.lastNumber,
-    };
-    this.slots.set(placement.slot, heldFrom(row, placement));
+    const placement = this.tables.advance(this.organizationId);
+    if (placement === undefined)
+      throw new CspReportStoreError("record a report");
+    this.tables.place(this.organizationId, heldFrom(row, placement));
   }
 
-  /** The rows the table would hold, by slot. */
+  /** The rows the table would hold for this organization, by slot. */
   heldReports(): readonly HeldCspReport[] {
-    return [...this.slots.values()].sort(
-      (left, right) => left.slot - right.slot,
-    );
+    return this.tables.heldBy(this.organizationId);
   }
 
-  /** The cursor: how many reports were ever stored. */
+  /** The cursor: how many reports were ever stored for this organization. */
   reportsEverStored(): number {
-    return this.lastNumber;
+    return this.tables.lastNumberOf(this.organizationId) ?? 0;
   }
 }
 

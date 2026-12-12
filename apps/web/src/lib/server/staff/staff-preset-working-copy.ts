@@ -6,6 +6,7 @@ import { isDesignId, type Design } from "@lemnaria/configurator-domain";
 import {
   StaffPresetStoreError,
   type BindWorkingCopyResult,
+  type OrganizationId,
 } from "@lemnaria/persistence";
 
 import { answerUnavailableOnFailure } from "@/lib/server/account/account-request";
@@ -35,6 +36,7 @@ export const STAFF_PRESET_WORKING_COPY_EVENT =
   "staff-preset-working-copy" as const satisfies AccountEvent;
 
 export interface StaffPresetWorkingCopyRequest {
+  readonly organization: OrganizationId;
   /** Read for its cookies and headers only, never its body. */
   readonly request: NextRequest;
   /** The URL segment as it arrived: its shape is judged here. */
@@ -50,6 +52,7 @@ interface MintedWorkingCopy {
 
 /** The visitor cookie goes out after every committed mint, the write token only on a bind; see the M13 W5d rulings. */
 export async function startWorkingCopyAsStaff({
+  organization,
   request,
   presetId,
 }: StaffPresetWorkingCopyRequest): Promise<NextResponse> {
@@ -62,6 +65,7 @@ export async function startWorkingCopyAsStaff({
   if (admission.kind === "refused") return admission.response;
   if (!isDesignId(presetId)) return refusal(presetNotFoundResponse());
   const limited = await refusalOfBucket(
+    organization,
     "staff-preset-working-copy",
     admission.session,
     request.headers,

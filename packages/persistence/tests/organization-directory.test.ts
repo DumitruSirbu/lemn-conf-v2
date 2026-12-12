@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FakeOrganizationDirectory } from "../src/fake-organization-directory.js";
 import type { FakeOrganization } from "../src/fake-organization-directory.js";
 import {
+  EVERY,
   InvalidOrganizationIdError,
   UNMAPPED_HOST,
   isStoredHostShape,
@@ -376,5 +377,67 @@ describe("FakeOrganizationDirectory.resolveHost", () => {
     await expect(directory.resolveHost("\0")).resolves.toEqual(
       publicFields(FALLBACK),
     );
+  });
+});
+
+describe("FakeOrganizationDirectory.listOrganizations", () => {
+  const SUSPENDED = { ...SOUTH, status: "suspended" };
+  const everything = [CONSUMER, FALLBACK, NORTH, SUSPENDED];
+
+  it("lists every organization, whatever its kind or status, in id order, when both dimensions are EVERY", async () => {
+    const directory = directoryOf([...everything].reverse());
+
+    const listed = await directory.listOrganizations({
+      kinds: EVERY,
+      statuses: EVERY,
+    });
+
+    expect(listed).toEqual(everything.map(publicFields));
+  });
+
+  it("names kinds: manufacturers exclude the consumer platform", async () => {
+    const listed = await directoryOf(everything).listOrganizations({
+      kinds: ["manufacturer"],
+      statuses: EVERY,
+    });
+
+    expect(listed.map(({ id }) => id)).toEqual([2, 3, 4]);
+  });
+
+  it("names statuses: a suspended organization is listed only when its status is named", async () => {
+    const directory = directoryOf(everything);
+
+    const active = await directory.listOrganizations({
+      kinds: EVERY,
+      statuses: ["active"],
+    });
+    const suspended = await directory.listOrganizations({
+      kinds: EVERY,
+      statuses: ["suspended"],
+    });
+
+    expect(active.map(({ id }) => id)).toEqual([1, 2, 3]);
+    expect(suspended.map(({ id }) => id)).toEqual([4]);
+  });
+
+  it("treats an empty list as admitting nothing, never everything", async () => {
+    const directory = directoryOf(everything);
+
+    expect(
+      await directory.listOrganizations({ kinds: [], statuses: EVERY }),
+    ).toEqual([]);
+    expect(
+      await directory.listOrganizations({ kinds: EVERY, statuses: [] }),
+    ).toEqual([]);
+  });
+
+  it("answers public fields only, never the fallback flag", async () => {
+    const [first] = await directoryOf([FALLBACK]).listOrganizations({
+      kinds: EVERY,
+      statuses: EVERY,
+    });
+
+    expect(first).toEqual(publicFields(FALLBACK));
+    expect(first).not.toHaveProperty("isFallbackForUnmappedHosts");
   });
 });

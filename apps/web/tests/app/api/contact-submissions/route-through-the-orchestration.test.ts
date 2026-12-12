@@ -17,6 +17,7 @@ import {
   DESIGN_ID,
   requestOf,
 } from "../../../lib/server/contact/submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * The route with the real orchestration behind it, the real judge, the real digest and the real book: only what
@@ -139,7 +140,10 @@ describe("a request through the route", () => {
 
 describe("what the route lets be counted, and when", () => {
   it("counts a body that does not parse against every request's bucket, once, before it is read", async () => {
-    const recording = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recording = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    );
 
     const answer = await post("{{{ not json");
 
@@ -149,7 +153,10 @@ describe("what the route lets be counted, and when", () => {
   });
 
   it("counts nothing for a refusal the route makes before the body is read", async () => {
-    const recording = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recording = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    );
 
     await post("{}", { "content-type": "text/plain" });
     await post("{}", { "sec-fetch-site": "cross-site" });

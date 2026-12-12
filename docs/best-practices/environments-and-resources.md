@@ -198,11 +198,19 @@ No agent sets, reads or prints it. It follows the selection pattern of `CLIENT_N
 
 - **Absent:** every request resolves to the fallback organization (Lemnaria) and no header is read; the proxy asks no
   directory. This is the only supported state today.
+  **Amended 2026-12-12 (M18 W1b review; [M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 W3 ruling (a)):**
+  for **counted page reads only**, the proxy resolves the organization (the limiter needs it, T-6) under one 300 ms
+  deadline shared with the limiter; a timeout or directory failure serves the page uncounted. Every other request
+  still asks no directory. With no fallback, counted reads answer `404`.
 - **`host`:** the `Host` header decides the organization.
 - **Anything else, the empty string included:** misconfigured; the whole site answers `503`.
 - **Must not be set in any environment** until every route, page and API handler calls `resolveRequestOrganization()`
   with a census proving it, and the resolver is bounded against client-chosen hosts (backlog 388). The same gate applies
   to turning the fallback off.
+- **`host` with two or more active mapped organizations is a second gate (2026-12-12, M18 W1b security F2; backlog
+  349):** do not make a second organization reachable while accounts are still global, that is before W4b and W8a
+  (migration `0048`). The login, register and reset lockouts count per organization, so N hosts give N times the guesses
+  against one global account.
 
 ### The three mail variables and the e2e flag (wave 8J, 2026-10-09; names only; the owner's, and none is set by an agent)
 

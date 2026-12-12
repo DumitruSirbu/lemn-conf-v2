@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import {
   reportAccountEvent,
   type AccountEvent,
@@ -55,6 +57,7 @@ export type AddressedPurpose =
   | "mail";
 
 export interface AccountBlockAsk {
+  readonly organization: OrganizationId;
   readonly purpose: AccountBlockPurpose;
   readonly headers: HeaderReader;
 }
@@ -97,11 +100,13 @@ export type AccountKeyedPurpose =
  */
 export type AccountSubjectAsk =
   | {
+      readonly organization: OrganizationId;
       readonly purpose: AddressedPurpose;
       readonly headers: HeaderReader;
       readonly address: string;
     }
   | {
+      readonly organization: OrganizationId;
       readonly purpose: AccountKeyedPurpose;
       readonly headers: HeaderReader;
       readonly accountId: string;
@@ -282,13 +287,14 @@ const UNJUDGED: WriteJudgement = Object.freeze({
  * only a cast reaches, is unavailable and unreported, since the line has no event to name it by.
  */
 export async function judgeAccountBlock({
+  organization,
   purpose,
   headers,
 }: AccountBlockAsk): Promise<WriteJudgement> {
   if (!Object.hasOwn(BLOCK_PLAN_OF_PURPOSE, purpose)) return UNJUDGED;
   const plan = BLOCK_PLAN_OF_PURPOSE[purpose];
   return judgeStage(plan.event, () => {
-    const requestFor = requestMakerFor(headers);
+    const requestFor = requestMakerFor(organization, headers);
     return plan.buckets.map((bucket) => blockStep(requestFor(bucket)));
   });
 }
@@ -307,7 +313,7 @@ export async function judgeAccountSubject(
   const plan = SUBJECT_PLAN_OF_PURPOSE[ask.purpose];
   const makeSubject = subjectMakerOf(ask);
   return judgeStage(eventOf(ask, plan), () => {
-    const requestFor = requestMakerFor(ask.headers);
+    const requestFor = requestMakerFor(ask.organization, ask.headers);
     return plan.buckets.map((bucket) =>
       subjectStep(requestFor(bucket), makeSubject),
     );
@@ -350,12 +356,14 @@ async function judgementOf(
 
 /** One instant and one environment for every step, so a request judged across a window's turn tells one wait. */
 function requestMakerFor(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): (purpose: PolicyPurpose) => BlockBucketRequest {
   const environment = process.env;
   const instant = new Date();
   return (purpose) =>
     blockBucketRequestFor({
+      organization,
       environment,
       headers,
       purpose,

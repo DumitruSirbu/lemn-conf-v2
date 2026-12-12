@@ -418,7 +418,10 @@ status corrections, in one of these two files:
 | 385 | `deploy.yml` can be dispatched from any branch | open.md — recorded 2026-12-11 (M18 W1 security review); owner |
 | 386 | M18's databases are separated from the shared test database by name only | open.md — recorded 2026-12-11 (M18 W1 security review); owner |
 | 387 | M18's migrations 0036–0042 applied to the shared test database by mistake | resolved.md — reverted 2026-12-12 |
-| 388 | The host resolver needs an in-memory directory snapshot before `TRUSTED_HOST_SOURCE` is set | open.md — recorded 2026-12-12 (M18 W3 security review); P2, before the gate |
+| 388 | The host resolver needs an in-memory directory snapshot before `TRUSTED_HOST_SOURCE` is set | open.md — recorded 2026-12-12 (M18 W3 security review); P2, before the gate; second gate added 2026-12-12 (no second reachable organization while accounts are global) |
+| 389 | `qa-m14-c1-admission-and-merge.adversarial.test.ts:328` is a pre-existing flake | open.md — recorded 2026-12-12 (M18 W1b QA) |
+| 390 | Five `apps/web` test files block the vitest worker for 10 to 17 s | open.md — recorded 2026-12-12 (M18 W1b QA) |
+| 391 | One bad `kind` row fails `listOrganizations` and the whole prune night | open.md — recorded 2026-12-12 (M18 W1b review); P2, low |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

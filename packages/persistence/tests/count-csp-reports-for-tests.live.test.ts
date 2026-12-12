@@ -7,6 +7,8 @@ import { countCspReportsForTests } from "../src/count-csp-reports-for-tests.js";
 import { deleteCspReportsForTests } from "../src/delete-csp-reports-for-tests.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonCspReportStore } from "../src/neon-csp-report-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { aBareRow } from "./support/csp-report-fixtures.js";
 import {
   announceSkippedLiveSuite,
@@ -18,6 +20,8 @@ import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 // Shared: this file writes report rows under marks only it makes and needs the schema intact while it does.
 holdSharedTestSchemaLock();
 
+/** The one organization that owns a cursor row until `0053`. */
+const ORGANIZATION_WITH_CURSOR = parseOrganizationId(2);
 const SUITE_NAME = "countCspReportsForTests (live test database)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -35,9 +39,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   async function plant(mark: string, reports: number): Promise<void> {
     for (let report = 0; report < reports; report += 1) {
-      await new NeonCspReportStore(liveTestDatabaseUrl).recordReport(
-        aBareRow(mark),
-      );
+      await new NeonCspReportStore(
+        openScopedExecutor(ORGANIZATION_WITH_CURSOR, liveTestDatabaseUrl),
+      ).recordReport(aBareRow(mark));
     }
   }
 

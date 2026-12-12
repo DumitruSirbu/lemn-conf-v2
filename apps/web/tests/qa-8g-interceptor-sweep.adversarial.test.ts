@@ -14,6 +14,7 @@ import {
   consoleCallsOf,
   spyOnEveryConsoleMethod,
 } from "./lib/server/mail/mail-test-support";
+import { LEMNARIA_ORGANIZATION_ID } from "./support/lemnaria-organization";
 
 const { proxy } = await import("../src/proxy");
 
@@ -123,7 +124,7 @@ async function heldOfEach(
 }
 
 function hitsRecorded() {
-  return vi.spyOn(getRateLimitStore(), "recordHits");
+  return vi.spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits");
 }
 
 beforeEach(() => {
@@ -380,9 +381,10 @@ describe("what the interceptor writes for reads it serves unjudged", () => {
       );
     const consoleSpies = spyOnEveryConsoleMethod();
     under(NAMED_HOST, undefined);
-    vi.spyOn(freshStore.getRateLimitStore(), "recordHits").mockRejectedValue(
-      new Error("the store is down"),
-    );
+    vi.spyOn(
+      freshStore.getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    ).mockRejectedValue(new Error("the store is down"));
     for (let sent = 0; sent < 40; sent += 1) await askFresh(`/ro/d/${AN_ID}`);
     vi.stubEnv("DIGEST_SECRET", "");
     for (let sent = 0; sent < 40; sent += 1) await askFresh("/ro");

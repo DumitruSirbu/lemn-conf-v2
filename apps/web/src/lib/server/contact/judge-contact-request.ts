@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { NextResponse } from "next/server";
 
 import {
@@ -43,9 +44,10 @@ import {
   type WriteAnswers,
 } from "@/lib/server/rate-limit/refusal-of-write-limit";
 
-/** What a request is judged from: the environment and the request's own headers, handed in, and one instant, so that
- *  every judgement of one request counts in the same window. */
+/** What a request is judged from: its organization, the environment and the request's own headers, handed in, and one
+ *  instant, so that every judgement of one request counts in the same window. */
 export interface ContactJudgeAsk {
+  readonly organization: OrganizationId;
   readonly environment: NetworkEnvironment;
   readonly headers: HeaderReader;
   readonly instant: Date;
@@ -148,10 +150,11 @@ function judgeNewRequest(
 
 /** The network's bucket of one purpose, asked with this request's own secret, store, instant and deadline. */
 function blockRequestFor(
-  { environment, headers, instant }: ContactJudgeAsk,
+  { organization, environment, headers, instant }: ContactJudgeAsk,
   purpose: PolicyPurpose,
 ): BlockBucketRequest {
   return blockBucketRequestFor({
+    organization,
     environment,
     headers,
     purpose,

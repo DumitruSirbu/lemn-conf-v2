@@ -12,6 +12,7 @@ import {
   plantStaffRequestStateForTests,
   removeStaffFixturesForTests,
 } from "../src/staff-fixtures-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { driver, resetDriver } from "./support/mocked-neon-driver.js";
 import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
@@ -27,6 +28,7 @@ const TEST_URL = LISTED_TEST_URL;
 const MARKER = "abcd1234";
 const AN_ID = "A".repeat(21);
 const A_DIGEST = "a".repeat(64);
+const AN_ORGANIZATION = parseOrganizationId(2);
 const THE_RUNNER_MARKERS = [
   "VITEST",
   "TEST_WORKER_INDEX",
@@ -222,7 +224,11 @@ describe("what the helpers refuse before any statement", () => {
     ],
     [
       "a rate-limit key that is not a digest, on removal",
-      () => removeStaffFixturesForTests(MARKER, { rateLimitKeys: ["%"] }),
+      () =>
+        removeStaffFixturesForTests(MARKER, {
+          rateLimitKeys: ["%"],
+          organizationId: AN_ORGANIZATION,
+        }),
       /rate-limit bucket key must be a 64-character/,
     ],
     [
@@ -230,6 +236,7 @@ describe("what the helpers refuse before any statement", () => {
       () =>
         countStaffFixturesForTests(MARKER, {
           rateLimitKeys: [A_DIGEST, "%"],
+          organizationId: AN_ORGANIZATION,
         }),
       /rate-limit bucket key must be a 64-character/,
     ],

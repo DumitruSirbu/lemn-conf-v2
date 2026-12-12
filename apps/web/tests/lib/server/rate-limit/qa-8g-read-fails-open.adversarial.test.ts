@@ -8,6 +8,7 @@ import {
   consoleCallsOf,
   spyOnEveryConsoleMethod,
 } from "../mail/mail-test-support";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const THROWN_MARKER = "QA-THROWN-5d81c0";
 const USABLE_SECRET = "5d81c0".repeat(10) + "0a1b";
@@ -31,7 +32,10 @@ async function freshReaders() {
     judgeReadRequest: judge.judgeReadRequest,
     refusalOfReadLimit: judge.refusalOfReadLimit,
     refusalOfPageRead: page.refusalOfPageRead,
-    hits: vi.spyOn(store.getRateLimitStore(), "recordHits"),
+    hits: vi.spyOn(
+      store.getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    ),
   };
 }
 
@@ -51,9 +55,19 @@ describe("a read whose judgement throws before anything is counted", () => {
     spyOnEveryConsoleMethod();
     const readers = await freshReaders();
 
-    const judged = await readers.judgeReadRequest(UNREADABLE_HEADERS);
-    const forARoute = await readers.refusalOfReadLimit(UNREADABLE_HEADERS);
-    const forAPage = await readers.refusalOfPageRead(UNREADABLE_HEADERS, "/ro");
+    const judged = await readers.judgeReadRequest(
+      LEMNARIA_ORGANIZATION,
+      UNREADABLE_HEADERS,
+    );
+    const forARoute = await readers.refusalOfReadLimit(
+      LEMNARIA_ORGANIZATION,
+      UNREADABLE_HEADERS,
+    );
+    const forAPage = await readers.refusalOfPageRead(
+      LEMNARIA_ORGANIZATION,
+      UNREADABLE_HEADERS,
+      "/ro",
+    );
 
     expect(judged).toEqual({ kind: "serve" });
     expect(forARoute).toBeUndefined();
@@ -66,7 +80,7 @@ describe("a read whose judgement throws before anything is counted", () => {
     const readers = await freshReaders();
 
     for (let asked = 0; asked < 25; asked += 1) {
-      await readers.judgeReadRequest(UNREADABLE_HEADERS);
+      await readers.judgeReadRequest(LEMNARIA_ORGANIZATION, UNREADABLE_HEADERS);
     }
 
     const lines = consoleCallsOf(consoleSpies);
@@ -98,7 +112,10 @@ describe("a read whose store answers what is no count, or throws at once", () =>
     const readers = await freshReaders();
     readers.hits.mockImplementation(answer as never);
 
-    const judged = await readers.judgeReadRequest(AN_ADDRESS);
+    const judged = await readers.judgeReadRequest(
+      LEMNARIA_ORGANIZATION,
+      AN_ADDRESS,
+    );
 
     expect(judged).toEqual({ kind: "serve" });
     expect(readers.hits).toHaveBeenCalledTimes(1);

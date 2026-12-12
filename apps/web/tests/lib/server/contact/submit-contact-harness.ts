@@ -35,6 +35,7 @@ import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-inst
 
 import { ro } from "../../../support/romanian-content";
 import { NOTHING_DISABLED } from "../../../support/availability";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 export const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -214,7 +215,15 @@ export function aHarness(options: HarnessOptions = {}): Harness {
         });
       }),
     makeJudge: (instant) =>
-      loggedJudge(makeContactJudge({ environment, headers, instant }), calls),
+      loggedJudge(
+        makeContactJudge({
+          organization: LEMNARIA_ORGANIZATION_ID,
+          environment,
+          headers,
+          instant,
+        }),
+        calls,
+      ),
     now: () => NOON,
     readPublicOrigin: options.readPublicOrigin ?? (() => CONFIGURED_ORIGIN),
     sentKitchenViews: loggedViews(views, calls),
@@ -237,7 +246,7 @@ export function aHarness(options: HarnessOptions = {}): Harness {
 }
 
 function spyOnCounters() {
-  return vi.spyOn(getRateLimitStore(), "recordHits");
+  return vi.spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits");
 }
 
 function loggedStore(

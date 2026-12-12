@@ -1,8 +1,13 @@
-import { UNMAPPED_HOST, isStoredHostShape } from "./organization-directory.js";
+import {
+  UNMAPPED_HOST,
+  isAdmittedBy,
+  isStoredHostShape,
+} from "./organization-directory.js";
 import type {
   HostResolution,
   Organization,
   OrganizationDirectory,
+  OrganizationFilter,
 } from "./organization-directory.js";
 
 /** What a fake directory is told: the organizations, and which host names which of them by id. */
@@ -49,6 +54,16 @@ export class FakeOrganizationDirectory implements OrganizationDirectory {
       ? this.organizationMappedTo(host)
       : undefined;
     return mapped ?? this.fallbackOrganization() ?? UNMAPPED_HOST;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- the Neon directory's promise, with nothing to wait for.
+  async listOrganizations(
+    filter: OrganizationFilter,
+  ): Promise<readonly Organization[]> {
+    return this.organizations
+      .filter((organization) => isAdmittedBy(filter, organization))
+      .map(publicFieldsOf)
+      .sort((left, right) => left.id - right.id);
   }
 
   private organizationMappedTo(host: string): Organization | undefined {

@@ -12,10 +12,12 @@ import {
   isStoredHostShape,
   parseOrganizationId,
 } from "./organization-directory.js";
+import { EVERY } from "./organization-directory.js";
 import type {
   HostResolution,
   Organization,
   OrganizationDirectory,
+  OrganizationFilter,
 } from "./organization-directory.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
 
@@ -46,6 +48,14 @@ export class NeonOrganizationDirectory implements OrganizationDirectory {
       throw new OrganizationDirectoryError("unexpected-answer");
     }
     return organizationFrom(row);
+  }
+
+  /** Every organization the filter admits, in id order: one read of `organizations` alone. */
+  async listOrganizations(
+    filter: OrganizationFilter,
+  ): Promise<readonly Organization[]> {
+    const rows = await this.rowsOf(() => listStatement(this.sql, filter));
+    return rows.map(organizationFrom);
   }
 
   private async rowsOf(
@@ -88,6 +98,22 @@ function fallbackStatement(sql: ApplicationSql) {
     select id::text as id, slug, kind, display_name, status
     from organizations
     where is_fallback_for_unmapped_hosts
+  `;
+}
+
+/** A dimension that is `EVERY` sends no list and its predicate passes; a list, empty or not, is matched as written. */
+function listStatement(
+  sql: ApplicationSql,
+  { kinds, statuses }: OrganizationFilter,
+) {
+  const isEveryKind = kinds === EVERY;
+  const isEveryStatus = statuses === EVERY;
+  return sql`
+    select id::text as id, slug, kind, display_name, status
+    from organizations
+    where (${isEveryKind}::boolean or kind = any(${isEveryKind ? [] : kinds}::text[]))
+      and (${isEveryStatus}::boolean or status = any(${isEveryStatus ? [] : statuses}::text[]))
+    order by id
   `;
 }
 

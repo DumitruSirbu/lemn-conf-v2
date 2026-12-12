@@ -1,6 +1,5 @@
 import { reducedCauseOf } from "./migration-errors.js";
-import { openApplicationDatabase } from "./open-application-database.js";
-import { isNeonDbError } from "./open-database.js";
+import type { Row } from "./neon-row-guards.js";
 import {
   RateLimitStoreError,
   RateLimitWindowConflictError,
@@ -18,39 +17,26 @@ import type {
   WindowTotals,
 } from "./rate-limit-store.js";
 import {
-  isTransientFailure,
-  retryOnTransientFailure,
-} from "./retry-on-transient-failure.js";
+  pruneExpiredStatement,
+  totalsOfWindowStatement,
+  upsertHitsStatement,
+} from "./rate-limit-statements.js";
+import type { HitColumns } from "./rate-limit-statements.js";
+import { ScopedExecutorError } from "./scoped-executor.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 
-interface HitRow {
-  bucket_key: string;
-  window_start: Date | string;
-  hits: unknown;
-}
+const WINDOW_CHECK_VIOLATION = "23514";
+const WINDOW_CHECK_NAME = "rate_limit_counters_window_is_not_empty";
 
-interface RemovedRow {
-  removed: unknown;
-}
-
-interface TotalsRow {
-  buckets: unknown;
-  above_figure: unknown;
-  largest_count: unknown;
-}
-
-interface HitColumns {
-  readonly keys: string[];
-  readonly starts: string[];
-  readonly ends: string[];
-}
-
-/** `RateLimitStore` on Neon Postgres, counting in `rate_limit_counters` (migration `0007`). */
+/**
+ * `RateLimitStore` on Neon Postgres, counting in `rate_limit_counters` (migration `0007`) for the one organization its
+ * executor is bound to: its hits, its totals and its prune never read or change another organization's row.
+ */
 export class NeonRateLimitStore implements RateLimitStore {
-  private readonly sql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   /**
@@ -60,7 +46,11 @@ export class NeonRateLimitStore implements RateLimitStore {
    * is what keeps a hit and a prune from waiting on each other in a cycle.
    *
    * A hit stating a different end than the stored row sets that row's end to its start, which the table's own window
-   * check refuses: the whole statement fails and no bucket of the request is counted.
+   * check refuses: the whole statement fails and no bucket of the request is counted. A hit on a key another
+   * organization holds updates nothing and gets no count back, so the request is refused as having no trustworthy one.
+   *
+   * Repeated after a cold-start refusal and never after an empty reply, which follows a reply that began well, so the
+   * hit most likely landed (ADR 0149).
    */
   async recordHits(
     buckets: readonly RateLimitBucket[],
@@ -68,31 +58,13 @@ export class NeonRateLimitStore implements RateLimitStore {
     requireValidBuckets(buckets);
     const columns = columnsOf(buckets);
 
-    const rows = await queryRows<HitRow>("record hits", () =>
-      retryOnTransientFailure(() =>
-        refusingToRepeatAnEmptyReply(() => this.upsertHits(columns)),
-      ),
+    const rows = await this.rowsOf("record hits", () =>
+      this.executor.queryOne((scope) => upsertHitsStatement(scope, columns), {
+        repeat: "cold-start-only",
+      }),
     );
 
     return countsInRequestOrder(buckets, rows);
-  }
-
-  private upsertHits({ keys, starts, ends }: HitColumns) {
-    return this.sql`
-            insert into rate_limit_counters as counter (bucket_key, window_start, window_end, hits)
-            select hit.bucket_key, hit.window_start, hit.window_end, 1
-            from unnest(${keys}::text[], ${starts}::timestamptz[], ${ends}::timestamptz[])
-              as hit (bucket_key, window_start, window_end)
-            order by hit.bucket_key, hit.window_start
-            on conflict (bucket_key, window_start)
-            do update set
-              hits = counter.hits + 1,
-              window_end = case
-                when counter.window_end = excluded.window_end then counter.window_end
-                else counter.window_start
-              end
-            returning counter.bucket_key, counter.window_start, counter.hits
-          `;
   }
 
   /** Locks the expired rows by key, then start, as a hit does: two statements locking shared rows in different orders
@@ -100,23 +72,9 @@ export class NeonRateLimitStore implements RateLimitStore {
   async pruneExpired(now: Date): Promise<number> {
     requireValidInstant(now);
 
-    const rows = await queryRows<RemovedRow>("prune expired windows", () =>
-      retryOnTransientFailure(
-        () => this.sql`
-            with expired as (
-              select bucket_key, window_start from rate_limit_counters
-              where window_end <= ${now.toISOString()}::timestamptz
-              order by bucket_key, window_start
-              for update
-            ), removed as (
-              delete from rate_limit_counters as counter
-              using expired
-              where counter.bucket_key = expired.bucket_key
-                and counter.window_start = expired.window_start
-              returning 1
-            )
-            select count(*)::int as removed from removed
-          `,
+    const rows = await this.rowsOf("prune expired windows", () =>
+      this.executor.queryOne((scope) =>
+        pruneExpiredStatement(scope, now.toISOString()),
       ),
     );
 
@@ -133,21 +91,29 @@ export class NeonRateLimitStore implements RateLimitStore {
   ): Promise<WindowTotals> {
     requireValidTotalsRequest(window, figure);
 
-    const rows = await queryRows<TotalsRow>("total a window", () =>
-      retryOnTransientFailure(
-        () => this.sql`
-            select
-              count(*)::int as buckets,
-              (count(*) filter (where hits > ${figure}))::int as above_figure,
-              coalesce(max(hits), 0)::int as largest_count
-            from rate_limit_counters
-            where window_start = ${window.startsAt.toISOString()}::timestamptz
-              and window_end = ${window.endsAt.toISOString()}::timestamptz
-          `,
+    const rows = await this.rowsOf("total a window", () =>
+      this.executor.queryOne((scope) =>
+        totalsOfWindowStatement(scope, {
+          startsAt: window.startsAt.toISOString(),
+          endsAt: window.endsAt.toISOString(),
+          figure,
+        }),
       ),
     );
 
     return totalsFrom(rows);
+  }
+
+  /** The rows of a statement, or the typed error: every failure leaves as a store error holding a built cause (ADR 0146). */
+  private async rowsOf(
+    operation: RateLimitOperation,
+    send: () => Promise<readonly Row[]>,
+  ): Promise<readonly Row[]> {
+    try {
+      return await send();
+    } catch (failure) {
+      throw storeFailureFrom(operation, failure);
+    }
   }
 }
 
@@ -159,93 +125,38 @@ function columnsOf(buckets: readonly RateLimitBucket[]): HitColumns {
   };
 }
 
-/**
- * A repeated hit can be counted twice, so a count may err high (see ADR 0149). The repeat is accepted after a
- * cold-start refusal, so the first request after the database slept is not refused. It is not made after an empty
- * reply, which follows a reply that began well, so the hit most likely landed.
- */
-async function refusingToRepeatAnEmptyReply<Result>(
-  query: () => PromiseLike<Result>,
-): Promise<Result> {
-  try {
-    return await query();
-  } catch (error) {
-    if (isTransientFailure(error) && !isNeonDbError(error)) {
-      throw new UnrepeatableFailure(error);
-    }
-    throw error;
-  }
-}
-
-/** Carries a failure past `retryOnTransientFailure`, which would otherwise repeat it. Never leaves this module. */
-class UnrepeatableFailure extends Error {
-  readonly original: unknown;
-
-  constructor(original: unknown) {
-    super("A failure that must not be repeated.");
-    this.original = original;
-  }
-}
-
-/** The rows of a statement, or the typed error: a failure, or a reply that is not a list of rows, never leaves as
- *  anything else. */
-async function queryRows<Row>(
-  operation: RateLimitOperation,
-  runQuery: () => PromiseLike<unknown>,
-): Promise<Row[]> {
-  const reply = await runTranslatingFailures(operation, runQuery);
-  if (!Array.isArray(reply) || !reply.every(isObject)) {
-    throw new RateLimitStoreError(operation);
-  }
-  return reply as Row[];
-}
-
-/** Every driver failure leaves as a store error holding a built cause, as ADR 0146 B3 requires. */
-async function runTranslatingFailures(
-  operation: RateLimitOperation,
-  runQuery: () => PromiseLike<unknown>,
-): Promise<unknown> {
-  try {
-    return await runQuery();
-  } catch (error) {
-    const failure =
-      error instanceof UnrepeatableFailure ? error.original : error;
-    throw storeFailureFrom(operation, failure);
-  }
-}
-
 function storeFailureFrom(
   operation: RateLimitOperation,
   failure: unknown,
 ): Error {
-  return isWindowEndConflict(failure)
-    ? new RateLimitWindowConflictError()
-    : new RateLimitStoreError(operation, reducedCauseOf(failure));
+  if (isWindowEndConflict(failure)) return new RateLimitWindowConflictError();
+  if (failure instanceof ScopedExecutorError) {
+    const options = failure.cause === undefined ? {} : { cause: failure.cause };
+    return new RateLimitStoreError(operation, options);
+  }
+  return new RateLimitStoreError(operation, reducedCauseOf(failure));
 }
-
-const WINDOW_CHECK_VIOLATION = "23514";
-const WINDOW_CHECK_NAME = "rate_limit_counters_window_is_not_empty";
 
 function isWindowEndConflict(failure: unknown): boolean {
   return (
-    isNeonDbError(failure) &&
-    failure.code === WINDOW_CHECK_VIOLATION &&
-    failure.constraint === WINDOW_CHECK_NAME
+    failure instanceof ScopedExecutorError &&
+    failure.constraint === WINDOW_CHECK_NAME &&
+    (failure.cause as { code?: unknown } | undefined)?.code ===
+      WINDOW_CHECK_VIOLATION
   );
-}
-
-function isObject(value: unknown): value is object {
-  return typeof value === "object" && value !== null;
 }
 
 function countsInRequestOrder(
   buckets: readonly RateLimitBucket[],
-  rows: readonly HitRow[],
+  rows: readonly Row[],
 ): number[] {
   const hitsByIdentity = new Map(
     rows.map((row) => [
-      identityFor(row.bucket_key, new Date(row.window_start).getTime()),
-      row.hits,
+      identityFor(
+        String(row["bucket_key"]),
+        new Date(row["window_start"] as Date | string).getTime(),
+      ),
+      row["hits"],
     ]),
   );
   return buckets.map((bucket) => {
@@ -257,19 +168,19 @@ function countsInRequestOrder(
   });
 }
 
-function removedCountOf(rows: readonly RemovedRow[]): number {
-  const removed = rows[0]?.removed;
+function removedCountOf(rows: readonly Row[]): number {
+  const removed = rows[0]?.["removed"];
   if (!isCountOfAtLeast(NONE_REMOVED, removed)) {
     throw new RateLimitStoreError("prune expired windows");
   }
   return removed;
 }
 
-function totalsFrom(rows: readonly TotalsRow[]): WindowTotals {
+function totalsFrom(rows: readonly Row[]): WindowTotals {
   const row = rows[0];
-  const buckets = row?.buckets;
-  const aboveFigure = row?.above_figure;
-  const largestCount = row?.largest_count;
+  const buckets = row?.["buckets"];
+  const aboveFigure = row?.["above_figure"];
+  const largestCount = row?.["largest_count"];
   if (
     rows.length !== 1 ||
     !isCountOfAtLeast(NONE_REMOVED, buckets) ||

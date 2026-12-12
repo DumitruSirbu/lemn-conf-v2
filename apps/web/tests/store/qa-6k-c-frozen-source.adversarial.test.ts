@@ -12,7 +12,12 @@ import {
   type EmptyColumn,
   type PlacementRecord,
 } from "@lemnaria/configurator-domain";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import {
+  ROWS_PER_YIELD,
+  yieldToTheEventLoop,
+} from "../support/yield-to-the-event-loop";
 
 import { createConfiguratorStore } from "@/store/configurator-store";
 
@@ -660,20 +665,27 @@ describe("over sequences of commands rather than single transitions", () => {
     return { violations, refusals };
   }
 
-  /** The four-step sweep (4 096 sequences), run once and read by both assertions below. */
-  const FOUR_STEP_SWEEP: SweepResult = (() => {
+  /** The four-step sweep (4 096 sequences), run once in a hook that lets the event loop run between chunks, and read by
+   *  both assertions below. Run while the suite was collected it was one block of 14 s: past a loaded runner's 60 s RPC
+   *  timeout the run ends with an unhandled error. */
+  let fourStepSweep: SweepResult = { violations: [], refusals: [] };
+
+  beforeAll(async () => {
     const violations = new Set<string>();
     const refusals = new Set<string>();
+    let swept = 0;
     for (const sequence of sequences(4)) {
       const result = sweep(sequence);
       for (const violation of result.violations) violations.add(violation);
       for (const refusal of result.refusals) refusals.add(refusal);
+      swept += 1;
+      if (swept % ROWS_PER_YIELD === 0) await yieldToTheEventLoop();
     }
-    return {
+    fourStepSweep = {
       violations: [...violations].sort(),
       refusals: [...refusals].sort(),
     };
-  })();
+  }, 120_000);
 
   it("has a sweep wide enough to contain the repeated-setting shape", () => {
     const names = [...sequences(3)].map((sequence) =>
@@ -687,11 +699,14 @@ describe("over sequences of commands rather than single transitions", () => {
   // Starts from the fixture with every `depthFromBuildId` stripped, the population ADR 0080 decision 5 says the
   // fallback governs; depth changes only, since deletes would re-source the columns. Red without
   // `followsTheFallbackDown`: `A|0.30` shrinks 400 → 330 with no source and no member to explain it.
-  it("holds over every sequence of three depth changes on a legacy document", () => {
+  it("holds over every sequence of three depth changes on a legacy document", async () => {
     const violations: string[] = [];
+    let swept = 0;
     for (const sequence of sequences(3)) {
       if (sequence.some((step) => !step[0].startsWith("depth"))) continue;
       violations.push(...sweep(sequence, openLegacyStore).violations);
+      swept += 1;
+      if (swept % ROWS_PER_YIELD === 0) await yieldToTheEventLoop();
     }
 
     // Non-vacuous: the legacy store really publishes sourceless columns, the only state the fallback arm fires in.
@@ -703,24 +718,27 @@ describe("over sequences of commands rather than single transitions", () => {
     expect(violations).toStrictEqual([]);
   });
 
-  it("holds over every sequence of five depth changes", () => {
+  it("holds over every sequence of five depth changes", async () => {
     const violations: string[] = [];
+    let swept = 0;
     for (const sequence of sequences(5)) {
       if (sequence.some((step) => !step[0].startsWith("depth"))) continue;
       violations.push(...sweep(sequence).violations);
+      swept += 1;
+      if (swept % ROWS_PER_YIELD === 0) await yieldToTheEventLoop();
     }
 
     expect(violations).toStrictEqual([]);
   });
 
   it("holds over every sequence of four commands, deletes included", () => {
-    expect(FOUR_STEP_SWEEP.violations.slice(0, 4)).toStrictEqual([]);
+    expect(fourStepSweep.violations.slice(0, 4)).toStrictEqual([]);
   });
 
   // Zero refusals, of any code: a whole-kitchen command every body adapts to has no ordinary trail that
   // refuses it (ADR 0055).
   it("refuses nothing, over every sequence of four commands", () => {
-    expect(FOUR_STEP_SWEEP.refusals).toStrictEqual([]);
+    expect(fourStepSweep.refusals).toStrictEqual([]);
   });
 });
 

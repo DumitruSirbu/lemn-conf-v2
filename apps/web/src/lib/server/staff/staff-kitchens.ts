@@ -12,6 +12,7 @@ import {
   type StaffKitchenQueryIssue,
 } from "@lemnaria/configurator-domain";
 import type {
+  OrganizationId,
   StaffKitchenDetail,
   StaffKitchenPage,
 } from "@lemnaria/persistence";
@@ -50,6 +51,7 @@ import { shownDesignOf, type ShownDesign } from "@/staff/shown-design";
 // `503` with no cause and no kitchen data.
 
 interface StaffReadRequest {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
 }
 
@@ -86,12 +88,13 @@ const ONE_EVENT = "staff-kitchen" as const satisfies AccountEvent;
 export async function listKitchensForStaff(
   staffRequest: StaffListRequest,
 ): Promise<NextResponse> {
-  const { request, searchParams } = staffRequest;
+  const { organization, request, searchParams } = staffRequest;
   const admission = await admitReader(staffRequest, LIST_EVENT);
   if (admission.kind === "refused") return admission.response;
   const reading = readStaffKitchenQuery(queryMembersOf(searchParams));
   if (!reading.ok) return refusedQuery(reading.issues);
   const limited = await refusalOfBucket(
+    organization,
     "staff-kitchens-list",
     admission.session,
     request.headers,
@@ -110,11 +113,12 @@ export async function listKitchensForStaff(
 export async function openKitchenForStaff(
   staffRequest: StaffOpenRequest,
 ): Promise<NextResponse> {
-  const { request, designId } = staffRequest;
+  const { organization, request, designId } = staffRequest;
   const admission = await admitReader(staffRequest, ONE_EVENT);
   if (admission.kind === "refused") return admission.response;
   if (!isDesignId(designId)) return notFound(designId);
   const limited = await refusalOfBucket(
+    organization,
     "staff-kitchen-open",
     admission.session,
     request.headers,
@@ -134,13 +138,14 @@ export async function openKitchenForStaff(
 export async function openKitchenIn3dForStaff(
   staffRequest: StaffOpen3dRequest,
 ): Promise<NextResponse> {
-  const { request, searchParams, designId } = staffRequest;
+  const { organization, request, searchParams, designId } = staffRequest;
   const admission = await admitReader(staffRequest, ONE_EVENT);
   if (admission.kind === "refused") return admission.response;
   const requested = readRequestedVersion(searchParams);
   if (!requested.ok) return refusedVersion();
   if (!isDesignId(designId)) return notFound(designId);
   const limited = await refusalOfBucket(
+    organization,
     "staff-kitchen-open",
     admission.session,
     request.headers,
@@ -208,10 +213,13 @@ async function serveKitchenIn3d(
  * `design.read.any`.
  */
 async function admitReader(
-  { request }: StaffReadRequest,
+  { organization, request }: StaffReadRequest,
   event: AccountEvent,
 ): Promise<StaffAdmission> {
-  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(
+    organization,
+    request,
+  );
   if (limited !== undefined) return { kind: "refused", response: limited };
   return admitStaff({
     cookies: request.cookies,
@@ -252,12 +260,14 @@ function queryMembersOf(
 /** One request counted in the account's own bucket, once, before the reader is asked. A bucket that cannot be counted is
  *  `503` and serves nothing: these two reads fail closed, where every other read fails open. */
 async function refusalOfBucket(
+  organization: OrganizationId,
   purpose: "staff-kitchens-list" | "staff-kitchen-open",
   session: SignedInSession,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose,
       headers,
       accountId: session.accountId,

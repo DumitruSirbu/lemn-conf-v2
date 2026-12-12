@@ -70,17 +70,21 @@ function sleep(milliseconds: number, signal?: AbortSignal): Promise<void> {
  *
  * An aborted `signal` ends the repeating: no statement is reissued once it has aborted, and the call rejects with the
  * signal's reason, so a caller that gave up is never answered with rows.
+ *
+ * `isRepeatable` narrows which transient failures are repeated: a failure it refuses leaves as raised, at once. It
+ * defaults to repeating every transient failure.
  */
 export async function retryOnTransientFailure<T>(
   runQuery: (attempt: Attempt) => Promise<T>,
   signal?: AbortSignal,
+  isRepeatable: (error: unknown) => boolean = isTransientFailure,
 ): Promise<T> {
   let isRetry = false;
   for (const backoff of BACKOFF_MS) {
     try {
       return await runQuery({ isRetry });
     } catch (error) {
-      if (!isTransientFailure(error)) throw error;
+      if (!isTransientFailure(error) || !isRepeatable(error)) throw error;
       signal?.throwIfAborted();
       await sleep(backoff, signal);
       signal?.throwIfAborted();

@@ -29,6 +29,12 @@ import {
 } from "@/lib/server/rate-limit/limit-policy";
 import type { RateLimitStore } from "@lemnaria/persistence";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
+import {
+  ACME,
+  BETA,
+  LEMNARIA,
+} from "../lib/server/organization/directory-for-tests";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 // The account routes' world for a test: the persistence package's own fakes joined as the database joins them, the
 // ports a route reaches beyond them (mail, the breach check, the challenge), and a ledger of what the limiter was asked.
@@ -297,16 +303,27 @@ export const limiterLedger = {
   },
 };
 
+/** The organizations a bucket key may have been made under: a key digests its organization, so the ledger names a key by
+ *  trying each. */
+const LEDGER_ORGANIZATIONS = [LEMNARIA, ACME, BETA];
+
 function nameOfBucketKey(key: string): string {
   const digester = readDigester(process.env);
   if (digester.status !== "usable") return `unknown:${key.slice(0, 8)}`;
-  for (const policy of ALL_LIMIT_POLICIES) {
-    for (const { kind, subject } of limiterLedger.subjects) {
-      const made = digester.digest({
-        purpose: "rate-limit-bucket",
-        fields: { policyName: policy.name, subjectKind: kind, subject },
-      });
-      if (made === key) return policy.name;
+  for (const { id } of LEDGER_ORGANIZATIONS) {
+    for (const policy of ALL_LIMIT_POLICIES) {
+      for (const { kind, subject } of limiterLedger.subjects) {
+        const made = digester.digest({
+          purpose: "rate-limit-bucket",
+          fields: {
+            organizationId: String(id),
+            policyName: policy.name,
+            subjectKind: kind,
+            subject,
+          },
+        });
+        if (made === key) return policy.name;
+      }
     }
   }
   return `unknown:${key.slice(0, 8)}`;
@@ -317,7 +334,7 @@ function nameOfBucketKey(key: string): string {
 const countingOf = new WeakMap<object, RateLimitStore["recordHits"]>();
 
 export function watchTheLimiter(): void {
-  const store = getRateLimitStore();
+  const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
   // watched again within one test (a test that makes several worlds): the first, unwatched `recordHits` is kept
   const real = countingOf.get(store) ?? store.recordHits.bind(store);
   countingOf.set(store, real);

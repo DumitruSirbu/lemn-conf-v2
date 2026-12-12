@@ -82,6 +82,15 @@ import {
   planReplacement,
 } from "../src/staff-preset-store.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
+import {
+  RECORD_REPORT_WRITE_POSITION,
+  recordReportStatements,
+} from "../src/csp-report-statements.js";
+import {
+  pruneExpiredStatement,
+  totalsOfWindowStatement,
+  upsertHitsStatement,
+} from "../src/rate-limit-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import {
@@ -109,7 +118,6 @@ import {
 import type { ConnectionFacts } from "./support/connection-facts.js";
 import { aFullRow, markOf } from "./support/csp-report-fixtures.js";
 import {
-  RECORD_REPORT_STATEMENT_TEXT,
   placeholderCountOf,
   withNumberedPlaceholders,
 } from "./support/csp-report-statement.js";
@@ -690,27 +698,31 @@ function failureOf(statement: string): Promise<unknown> {
     );
 }
 
-/** The store's own statement with its values, in the form `explain` takes: the same text, numbered placeholders. */
-function explainOfTheStoresStatement(): Promise<unknown> {
-  const row = aFullRow(markOf("a"));
-  const values = [
-    row.writerMark,
-    row.directive,
-    row.blocked,
-    row.source ?? null,
-    row.line ?? null,
-    row.column ?? null,
-    row.page,
-    row.locale,
-    row.origin,
-    row.disposition,
-    row.status ?? null,
-  ];
-  expect(values).toHaveLength(placeholderCountOf(RECORD_REPORT_STATEMENT_TEXT));
-  return neon(readDatabaseUrl()).query(
-    `explain ${withNumberedPlaceholders(RECORD_REPORT_STATEMENT_TEXT)}`,
-    values,
+/** The store's own write, built by the store's own builder under the probe organization, planned and never run. */
+async function explainOfTheStoresStatement(): Promise<unknown> {
+  const statements = await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) =>
+    recordReportStatements(scope, aFullRow(markOf("a"))),
   );
+  const write = statements[RECORD_REPORT_WRITE_POSITION];
+  if (write === undefined) throw new Error("the round trip held no write");
+  return explainOfThePresetStatement(write);
+}
+
+/** The three statements of the rate-limit store, built by its own builders under the probe organization. */
+function rateLimitStatementsUnderProbe(): Promise<RecordedStatement[]> {
+  const window = {
+    startsAt: "2001-01-01T00:00:00.000Z",
+    endsAt: "2001-01-01T01:00:00.000Z",
+  };
+  return statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+    upsertHitsStatement(scope, {
+      keys: ["a".repeat(64)],
+      starts: [window.startsAt],
+      ends: [window.endsAt],
+    }),
+    pruneExpiredStatement(scope, window.endsAt),
+    totalsOfWindowStatement(scope, { ...window, figure: 3 }),
+  ]);
 }
 
 /**
@@ -1463,6 +1475,22 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       expect(
         await failureOf(`explain delete from ${CSP_REPORT_CURSOR}`),
       ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+    },
+  );
+
+  // The rate-limit store's three statements, built by its own builders and planned as the role: the organization column
+  // the upsert inserts and the prune and the totals filter on is covered by the table-level grant, and a column grant
+  // added later would answer 42501 here and not at the first hit. Plain `explain`, which writes and deletes nothing.
+  guardedTest(
+    "can have the rate-limit store's upsert, prune and totals planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.rate_limit_counters");
+
+      for (const statement of await rateLimitStatementsUnderProbe()) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
     },
   );
 

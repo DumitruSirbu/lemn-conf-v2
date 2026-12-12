@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { FakeRateLimitStore } from "../src/fake-rate-limit-store.js";
+import {
+  FakeRateLimitStore,
+  FakeRateLimitTables,
+} from "../src/fake-rate-limit-store.js";
+import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./support/fake-organizations.js";
 import {
   describeRateLimitStoreContract,
   hourWindowContaining,
@@ -12,15 +19,21 @@ function newKey(): string {
   return keyCounter.toString(16).padStart(64, "0");
 }
 
+const PROPERTY_RUNS = 100;
+
 describe("FakeRateLimitStore", () => {
+  const tables = new FakeRateLimitTables();
+
   describeRateLimitStoreContract({
-    createStore: () => new FakeRateLimitStore(),
+    createStore: () => new FakeRateLimitStore(FAKE_ORGANIZATION_A, tables),
+    createRivalStore: () => new FakeRateLimitStore(FAKE_ORGANIZATION_B, tables),
+    propertyRuns: PROPERTY_RUNS,
     newKey,
   });
 
   describe("beyond the contract the Neon store can only meet at least", () => {
     it("prunes exactly the expired windows and reports how many", async () => {
-      const store = new FakeRateLimitStore();
+      const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
       const window = hourWindowContaining(Date.UTC(2001, 0, 1));
       const next = hourWindowContaining(window.endsAt.getTime());
       await store.recordHits([
@@ -36,7 +49,7 @@ describe("FakeRateLimitStore", () => {
     });
 
     it("totals exactly the window's own buckets, in three numbers and no key", async () => {
-      const store = new FakeRateLimitStore();
+      const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
       const window = hourWindowContaining(Date.UTC(2001, 0, 1));
       const other = hourWindowContaining(window.endsAt.getTime());
       const busy = { key: newKey(), window };
@@ -58,11 +71,13 @@ describe("FakeRateLimitStore", () => {
     it("keeps one store's counts out of another's", async () => {
       const key = newKey();
       const window = hourWindowContaining(Date.UTC(2001, 0, 1));
-      await new FakeRateLimitStore().recordHits([{ key, window }]);
-
-      const counts = await new FakeRateLimitStore().recordHits([
+      await new FakeRateLimitStore(FAKE_ORGANIZATION_A).recordHits([
         { key, window },
       ]);
+
+      const counts = await new FakeRateLimitStore(
+        FAKE_ORGANIZATION_A,
+      ).recordHits([{ key, window }]);
 
       expect(counts).toEqual([1]);
     });

@@ -1,6 +1,10 @@
+import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
-import { RateLimitWindowConflictError } from "../../src/rate-limit-store.js";
+import {
+  RateLimitStoreError,
+  RateLimitWindowConflictError,
+} from "../../src/rate-limit-store.js";
 import type {
   RateLimitBucket,
   RateLimitStore,
@@ -14,7 +18,12 @@ const FIRST_WINDOW_START_MS = Date.UTC(2001, 0, 1);
 const UPPERCASE_DIGEST = "A".repeat(64);
 
 export interface RateLimitStoreContractSubject {
+  /** A store bound to one organization, over the database the rival's store shares. */
   readonly createStore: () => RateLimitStore;
+  /** A store bound to another organization of the same database. */
+  readonly createRivalStore: () => RateLimitStore;
+  /** How many runs the two-organization property takes: a database run is a round trip per hit. */
+  readonly propertyRuns: number;
   /** A digest no earlier test used, so a test's counts never start from another's. */
   readonly newKey: () => string;
 }
@@ -34,10 +43,10 @@ function hourWindowNumber(index: number): RateLimitWindow {
 }
 
 /** What a `RateLimitStore` promises, asserted once and run against the fake and against the Neon store. */
-export function describeRateLimitStoreContract({
-  createStore,
-  newKey,
-}: RateLimitStoreContractSubject): void {
+export function describeRateLimitStoreContract(
+  subject: RateLimitStoreContractSubject,
+): void {
+  const { createStore, newKey } = subject;
   const bucket = (window: RateLimitWindow): RateLimitBucket => ({
     key: newKey(),
     window,
@@ -329,6 +338,150 @@ export function describeRateLimitStoreContract({
       await expect(
         store.totalsOfWindow(hourWindowNumber(0), -1),
       ).rejects.toThrow(/Refusing/);
+    });
+  });
+
+  describeTwoOrganizations(subject);
+}
+
+/** The window the two-organization cases use, in the same fixed era as the others. */
+const TWO_ORGANIZATION_WINDOW = hourWindowNumber(30);
+const SEED = 20261212;
+const FAR_FUTURE = new Date(Date.UTC(2100, 0, 1));
+
+/** What two stores of two organizations over one table promise (M18 plan, T-1 and T-4, the store half). */
+function describeTwoOrganizations({
+  createStore,
+  createRivalStore,
+  newKey,
+  propertyRuns,
+}: RateLimitStoreContractSubject): void {
+  const bucketIn = (window: RateLimitWindow): RateLimitBucket => ({
+    key: newKey(),
+    window,
+  });
+
+  /** Removes every row of the organization that this era's windows can hold, so a count after it is exact. */
+  async function clearOf(store: RateLimitStore): Promise<void> {
+    await store.pruneExpired(FAR_FUTURE);
+  }
+
+  describe("two organizations", () => {
+    it("counts one organization's hits without ever changing the other's, for any order of hits", async () => {
+      const hitOrders = fc.array(
+        fc.record({
+          isRival: fc.boolean(),
+          keyIndex: fc.integer({ min: 0, max: 2 }),
+        }),
+        { minLength: 1, maxLength: 6 },
+      );
+
+      await fc.assert(
+        fc.asyncProperty(hitOrders, async (hits) => {
+          const stores = { own: createStore(), rival: createRivalStore() };
+          const keys = {
+            own: [newKey(), newKey(), newKey()],
+            rival: [newKey(), newKey(), newKey()],
+          };
+          const model = new Map<string, number>();
+
+          for (const { isRival, keyIndex } of hits) {
+            const side = isRival ? "rival" : "own";
+            const key = keys[side][keyIndex] ?? newKey();
+            const expected = (model.get(key) ?? 0) + 1;
+            model.set(key, expected);
+
+            const [count] = await stores[side].recordHits([
+              { key, window: TWO_ORGANIZATION_WINDOW },
+            ]);
+
+            expect(count).toBe(expected);
+          }
+        }),
+        { seed: SEED, numRuns: propertyRuns },
+      );
+    });
+
+    it("counts the other organization's first hit as 1 however many hits this one has had", async () => {
+      const [own, rival] = [createStore(), createRivalStore()];
+      const ownBucket = bucketIn(hourWindowNumber(31));
+      const rivalBucket = bucketIn(hourWindowNumber(31));
+      for (let hit = 0; hit < 5; hit += 1) await own.recordHits([ownBucket]);
+
+      const rivalCount = await rival.recordHits([rivalBucket]);
+
+      expect(rivalCount).toEqual([1]);
+      expect(await own.recordHits([ownBucket])).toEqual([6]);
+    });
+
+    it("totals only its own organization's rows of a window", async () => {
+      const [own, rival] = [createStore(), createRivalStore()];
+      const window = hourWindowNumber(32);
+      const [ownBefore, rivalBefore] = await Promise.all([
+        own.totalsOfWindow(window, 1),
+        rival.totalsOfWindow(window, 1),
+      ]);
+
+      await own.recordHits([bucketIn(window)]);
+      await own.recordHits([bucketIn(window)]);
+      const rivalBucket = bucketIn(window);
+      for (let hit = 0; hit < 3; hit += 1)
+        await rival.recordHits([rivalBucket]);
+      const [ownAfter, rivalAfter] = await Promise.all([
+        own.totalsOfWindow(window, 1),
+        rival.totalsOfWindow(window, 1),
+      ]);
+
+      expect(ownAfter.buckets - ownBefore.buckets).toBe(2);
+      expect(rivalAfter.buckets - rivalBefore.buckets).toBe(1);
+      expect(rivalAfter.aboveFigure - rivalBefore.aboveFigure).toBe(1);
+      expect(ownAfter.aboveFigure).toBe(ownBefore.aboveFigure);
+    });
+
+    it("refuses a hit on a bucket key another organization holds, counts nothing for it and leaves that row as it was", async () => {
+      const [own, rival] = [createStore(), createRivalStore()];
+      const held = bucketIn(hourWindowNumber(33));
+      await own.recordHits([held]);
+      await own.recordHits([held]);
+
+      const refusal = await rival
+        .recordHits([held])
+        .catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(RateLimitStoreError);
+      expect((refusal as RateLimitStoreError).operation).toBe("record hits");
+      expect(await own.recordHits([held])).toEqual([3]);
+      expect((await rival.totalsOfWindow(held.window, 0)).buckets).toBe(0);
+    });
+
+    it("prunes exactly the expired rows of its own organization and no unexpired row of either", async () => {
+      const [own, rival] = [createStore(), createRivalStore()];
+      await clearOf(own);
+      await clearOf(rival);
+      const expired = hourWindowNumber(34);
+      const live = hourWindowNumber(35);
+      const ownExpired = [
+        bucketIn(expired),
+        bucketIn(expired),
+        bucketIn(expired),
+      ];
+      const ownLive = bucketIn(live);
+      const rivalExpired = [bucketIn(expired), bucketIn(expired)];
+      const rivalLive = bucketIn(live);
+      await own.recordHits([...ownExpired, ownLive]);
+      await rival.recordHits([...rivalExpired, rivalLive]);
+
+      const ownRemoved = await own.pruneExpired(expired.endsAt);
+
+      expect(ownRemoved).toBe(3);
+      expect((await rival.totalsOfWindow(expired, 0)).buckets).toBe(2);
+      expect((await own.totalsOfWindow(expired, 0)).buckets).toBe(0);
+      expect((await own.totalsOfWindow(live, 0)).buckets).toBe(1);
+      expect((await rival.totalsOfWindow(live, 0)).buckets).toBe(1);
+      expect(await rival.pruneExpired(expired.endsAt)).toBe(2);
+      expect(await own.pruneExpired(expired.endsAt)).toBe(0);
+      expect(await rival.recordHits([rivalLive])).toEqual([2]);
+      expect(await own.recordHits([ownLive])).toEqual([2]);
     });
   });
 }

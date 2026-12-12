@@ -7,6 +7,7 @@ import {
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import { completeEmailChange } from "@/lib/server/account/confirm-email-change";
 import { refuseWhileEmailChangeIsOff } from "@/lib/server/account/email-change-gate";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { judgeAccountBlock } from "@/lib/server/rate-limit/judge-account-request";
 
 // Pinned, not defaulted: the Postgres driver cannot run on Edge.
@@ -23,8 +24,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (disabled !== undefined) return disabled;
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("email-change-confirm");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const blocked = answerOfJudgement(
     await judgeAccountBlock({
+      organization,
       purpose: "email-change-confirm",
       headers: request.headers,
     }),

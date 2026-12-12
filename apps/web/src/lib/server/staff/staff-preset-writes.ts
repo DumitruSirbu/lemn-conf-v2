@@ -176,22 +176,32 @@ async function runStaffPresetWrite<Input, Result>(
 
 async function countedThenJudged<Input, Result>(
   write: StaffPresetWrite<Input, Result>,
-  { headers, bodyText }: StaffPresetWriteRequest,
+  { organization, headers, bodyText }: StaffPresetWriteRequest,
   session: SignedInSession,
 ): Promise<Judged<Input>> {
-  const limited = await refusalOfBucket(write.purpose, session, headers);
+  const limited = await refusalOfBucket(
+    organization,
+    write.purpose,
+    session,
+    headers,
+  );
   if (limited !== undefined) return { kind: "refused", response: limited };
   return judgedBody(write, bodyText);
 }
 
 async function judgedThenCounted<Input, Result>(
   write: StaffPresetWrite<Input, Result>,
-  { headers, bodyText }: StaffPresetWriteRequest,
+  { organization, headers, bodyText }: StaffPresetWriteRequest,
   session: SignedInSession,
 ): Promise<Judged<Input>> {
   const judged = judgedBody(write, bodyText);
   if (judged.kind === "refused") return judged;
-  const limited = await refusalOfBucket(write.purpose, session, headers);
+  const limited = await refusalOfBucket(
+    organization,
+    write.purpose,
+    session,
+    headers,
+  );
   return limited === undefined
     ? judged
     : { kind: "refused", response: limited };

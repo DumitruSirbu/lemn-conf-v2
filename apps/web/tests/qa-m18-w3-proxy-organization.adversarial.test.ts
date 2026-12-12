@@ -1,3 +1,4 @@
+import type { OrganizationFilter } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -303,6 +304,7 @@ describe("a directory that fails (ruling (c))", () => {
     return {
       askedHosts: [],
       resolveHost: () => Promise.reject(error),
+      listOrganizations: () => Promise.reject(error),
     };
   }
 
@@ -369,6 +371,10 @@ describe("a directory that fails (ruling (c))", () => {
     world.directory = {
       resolveHost: (host: string) =>
         isUp ? healthy.resolveHost(host) : failing.resolveHost(host),
+      listOrganizations: (filter: OrganizationFilter) =>
+        isUp
+          ? healthy.listOrganizations(filter)
+          : failing.listOrganizations(filter),
     };
     const proxy = await freshProxy();
     const unmapped = new Headers({ host: "unmapped.example" });

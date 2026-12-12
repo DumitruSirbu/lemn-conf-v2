@@ -10,6 +10,9 @@ import {
   directoryWithoutFallback,
 } from "./directory-for-tests";
 
+// The setup answers `resolveRequestOrganization` from its own world; this file is about the real one, over `headers()`.
+vi.unmock("@/lib/server/organization/request-organization");
+
 const request = vi.hoisted(() => ({
   headers: new Headers(),
   directory: undefined as unknown,

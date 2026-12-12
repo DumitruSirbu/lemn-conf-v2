@@ -7,6 +7,7 @@ import {
 import { requestEmailChange } from "@/lib/server/account/change-email";
 import { refuseWhileEmailChangeIsOff } from "@/lib/server/account/email-change-gate";
 import { sessionThatMayManageOwnAccount } from "@/lib/server/account/own-account-session";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 
 // Pinned, not defaulted: the Postgres driver and `node:crypto` cannot run on Edge.
 export const runtime = "nodejs";
@@ -23,6 +24,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (disabled !== undefined) return disabled;
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("email-change");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   return answerUnavailableOnFailure("email-change", async () => {
     const own = await sessionThatMayManageOwnAccount({
       cookies: request.cookies,
@@ -30,6 +34,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     if (own.kind === "refused") return own.response;
     return requestEmailChange({
+      organization,
       session: own.session,
       bodyText: body.text,
       headers: request.headers,

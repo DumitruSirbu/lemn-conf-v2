@@ -8,6 +8,7 @@ import { RATE_LIMIT_DEADLINE_MS } from "@/lib/server/rate-limit/enforce-rate-lim
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import { CSP_REPORT_PATH } from "@/lib/security-headers";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * Wave 8Q2, QA's attack on the sink's write (criteria 8 to 11, 14), through the real route and the real limiter with the
@@ -74,7 +75,7 @@ function recordConsole() {
 
 function theStoreDoes(behaviour: (row: unknown) => unknown) {
   return vi
-    .spyOn(getCspReportStore(), "recordReport")
+    .spyOn(getCspReportStore(LEMNARIA_ORGANIZATION_ID), "recordReport")
     .mockImplementation((row) => behaviour(row) as Promise<void>);
 }
 
@@ -436,7 +437,7 @@ describe("whatever a store does, the browser is told the same thing (criterion 1
 describe("a burst of reports (criterion 9)", () => {
   it("stores each accepted report once, under distinct numbers, and writes one violation line for each", async () => {
     const calls = recordConsole();
-    const fake = getCspReportStore() as unknown as {
+    const fake = getCspReportStore(LEMNARIA_ORGANIZATION_ID) as unknown as {
       heldReports(): readonly { reportNumber: number; writerMark: string }[];
       reportsEverStored(): number;
     };
@@ -691,7 +692,10 @@ describe("the limiter's count is made before the report is read and the store is
   it("does not count a second time for the store: one counter write for one accepted report", async () => {
     recordConsole();
     theStoreDoes(() => Promise.resolve());
-    const counting = vi.spyOn(getRateLimitStore(), "recordHits");
+    const counting = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    );
 
     await (
       await freshRoute()

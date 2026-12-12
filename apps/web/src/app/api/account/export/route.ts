@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/account/account-request";
 import { exportOwnAccount } from "@/lib/server/account/export-account";
 import { sessionThatMayManageOwnAccount } from "@/lib/server/account/own-account-session";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 
 // Pinned, not defaulted: the Postgres driver cannot run on Edge. Dynamic, since the answer is the cookies'.
 export const runtime = "nodejs";
@@ -20,6 +21,9 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("export");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   return answerUnavailableOnFailure("export", async () => {
     const own = await sessionThatMayManageOwnAccount({
       cookies: request.cookies,
@@ -27,6 +31,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     if (own.kind === "refused") return own.response;
     return exportOwnAccount({
+      organization,
       session: own.session,
       request,
     });

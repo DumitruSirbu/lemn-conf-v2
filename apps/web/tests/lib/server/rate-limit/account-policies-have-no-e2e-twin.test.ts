@@ -9,6 +9,7 @@ import {
   type PolicyPurpose,
 } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 /**
  * No account purpose has an e2e twin (limit-policy.ts: "Nor has any account purpose: the e2e round decides whether one
@@ -164,7 +165,11 @@ describe("the e2e notice and the account judges", () => {
       "email-change-confirm",
       "email-change-revert",
     ] as const) {
-      await judgeAccountBlock({ purpose, headers: HEADERS });
+      await judgeAccountBlock({
+        purpose,
+        organization: LEMNARIA_ORGANIZATION,
+        headers: HEADERS,
+      });
     }
     for (const purpose of [
       "claim",
@@ -179,6 +184,7 @@ describe("the e2e notice and the account judges", () => {
     ] as const) {
       await judgeAccountSubject({
         purpose,
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
         accountId: ACCOUNT_ID,
       });
@@ -192,6 +198,7 @@ describe("the e2e notice and the account judges", () => {
     ] as const) {
       await judgeAccountSubject({
         purpose,
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
         address: ADDRESS,
       });
@@ -204,8 +211,16 @@ describe("the e2e notice and the account judges", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { judgeAccountBlock } = await freshAccountJudges();
 
-    await judgeAccountBlock({ purpose: "kitchen-duplicate", headers: HEADERS });
-    await judgeAccountBlock({ purpose: "kitchen-duplicate", headers: HEADERS });
+    await judgeAccountBlock({
+      purpose: "kitchen-duplicate",
+      organization: LEMNARIA_ORGANIZATION,
+      headers: HEADERS,
+    });
+    await judgeAccountBlock({
+      purpose: "kitchen-duplicate",
+      organization: LEMNARIA_ORGANIZATION,
+      headers: HEADERS,
+    });
 
     expect(noticesWritten(warn)).toBe(1);
   });
@@ -219,17 +234,26 @@ describe("the e2e notice and the account judges", () => {
     const { getRateLimitStore } = await import(
       "@/lib/server/rate-limit/rate-limit-store-instance"
     );
-    const recorded = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recorded = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    );
 
     const decisions = [
-      await judgeAccountBlock({ purpose: "login", headers: HEADERS }),
+      await judgeAccountBlock({
+        purpose: "login",
+        organization: LEMNARIA_ORGANIZATION,
+        headers: HEADERS,
+      }),
       await judgeAccountSubject({
         purpose: "profile",
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
         accountId: ACCOUNT_ID,
       }),
       await judgeAccountSubject({
         purpose: "mail",
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
         address: ADDRESS,
       }),

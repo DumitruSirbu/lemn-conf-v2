@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { deleteRateLimitCountersForTests } from "@lemnaria/persistence";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 import {
   DIGEST_KEY_BYTES,
   keyedDigest,
@@ -101,7 +102,8 @@ export interface SubjectOfAKey {
 }
 
 /** The same key for any subject: a server that names a network source counts each request under its own block, and a
- *  save is also counted under its write credential's hash. */
+ *  save is also counted under its write credential's hash. The server under test resolves every request to
+ *  organization 2 (Lemnaria, the fallback), so the key is made under it. */
 export function bucketKeyOfBlock(
   secretHex: string,
   policyName: PolicyName,
@@ -110,6 +112,7 @@ export function bucketKeyOfBlock(
   return keyedDigest(Buffer.from(secretHex, "hex"), {
     purpose: "rate-limit-bucket",
     fields: {
+      organizationId: String(LEMNARIA_ORGANIZATION_ID),
       policyName,
       subjectKind: subject.kind,
       subject: subject.subject,
@@ -190,9 +193,10 @@ export async function removeCountersOf(
   secretHex: string,
   policyName: PolicyName,
 ): Promise<CountersOfTheRun> {
-  const removed = await deleteRateLimitCountersForTests([
-    bucketKeyOfTheRun(secretHex, policyName),
-  ]);
+  const removed = await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    [bucketKeyOfTheRun(secretHex, policyName)],
+  );
   return {
     rowsRemoved: removed.rowsRemoved,
     hitsCounted: removed.counts.reduce((sum, count) => sum + count, 0),
@@ -220,6 +224,7 @@ export async function removeCredentialCountersOf(
   writeTokenHashes: readonly string[],
 ): Promise<CountersOfTheRun> {
   const removed = await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
     writeTokenHashes.map((hash) => bucketKeyOfCredential(secretHex, hash)),
   );
   return {

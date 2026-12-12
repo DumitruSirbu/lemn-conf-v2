@@ -3,6 +3,7 @@ import {
   stampedDesignOf,
   type Design,
 } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { accountIdToOwnNewDesign } from "@/lib/server/account/design-owner";
@@ -13,6 +14,7 @@ import {
   reportMintLimit,
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import { judgeMintRequest } from "@/lib/server/rate-limit/judge-mint-request";
 import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
 import { refusalOfWriteLimit } from "@/lib/server/rate-limit/refusal-of-write-limit";
@@ -41,8 +43,12 @@ const CROSS_SITE_MINT_REFUSED: DesignRefusal = {
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteMintRefusedResponse();
+  // Outside the `try`: a host that resolves to nothing is the framework's `404`, not a mint that failed.
+  const requested = await readDesignRouteOrganization("mint");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   try {
-    const refusal = await refusalOfTheLimiter(request);
+    const refusal = await refusalOfTheLimiter(organization, request);
     if (refusal !== undefined) return refusal;
     return await mintDesignRow(request);
   } catch (error) {
@@ -61,19 +67,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
  * who owns the design, stays after this and is not affected by it.
  */
 async function refusalOfTheLimiter(
+  organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
   if (await limitExemptionOf(request.cookies)) return undefined;
-  return refusalOfWriteLimit(() => judgeMintRequest(request.headers), {
-    refused: mintLimitReachedResponse,
-    unavailable: mintUnavailableResponse,
-    reportRefused: (policy) => {
-      reportMintLimit({ kind: "refused", policy });
+  return refusalOfWriteLimit(
+    () => judgeMintRequest(organization, request.headers),
+    {
+      refused: mintLimitReachedResponse,
+      unavailable: mintUnavailableResponse,
+      reportRefused: (policy) => {
+        reportMintLimit({ kind: "refused", policy });
+      },
+      reportUnavailable: (cause) => {
+        reportMintLimit({ kind: "unavailable", cause });
+      },
     },
-    reportUnavailable: (cause) => {
-      reportMintLimit({ kind: "unavailable", cause });
-    },
-  });
+  );
 }
 
 function crossSiteMintRefusedResponse(): NextResponse {

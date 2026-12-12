@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { FakeRateLimitStore } from "../src/fake-rate-limit-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { RateLimitWindowConflictError } from "../src/rate-limit-store.js";
 import { markersFoundOn } from "./support/leaked-connection-markers.js";
 
@@ -37,7 +38,7 @@ function expectAConflictNamingNothing(refusal: unknown): void {
 
 describe("QA 8E: FakeRateLimitStore beyond the shared contract", () => {
   it("refuses a shorter end than the stored one, counts no bucket of the request, and a prune at the shorter end removes nothing", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
     const stored = { key: KEY, window: DAY };
     const bystander = { key: BYSTANDER_KEY, window: HOUR };
     await store.recordHits([stored]);
@@ -55,7 +56,7 @@ describe("QA 8E: FakeRateLimitStore beyond the shared contract", () => {
   });
 
   it("refuses a longer end than the stored one, counts no bucket of the request, and the stored window still expires at its own end", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
     const stored = { key: KEY, window: HOUR };
     const bystander = { key: BYSTANDER_KEY, window: DAY };
     await store.recordHits([stored]);
@@ -80,7 +81,7 @@ describe("QA 8E: FakeRateLimitStore beyond the shared contract", () => {
   it.each([-1, 1, HOUR_MS, 1 - HOUR_MS, 365 * DAY_MS])(
     "refuses an end %i ms from the stored one, and counts on from the stored count afterwards",
     async (differenceMs) => {
-      const store = new FakeRateLimitStore();
+      const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
       await store.recordHits([{ key: KEY, window: HOUR }]);
       const other = {
         startsAt: STARTS_AT,
@@ -97,7 +98,7 @@ describe("QA 8E: FakeRateLimitStore beyond the shared contract", () => {
   );
 
   it("gives the same error class and message as the Neon store's conflict, so a caller cannot tell the two apart", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
     await store.recordHits([{ key: KEY, window: HOUR }]);
 
     const refusal = await store
@@ -111,7 +112,7 @@ describe("QA 8E: FakeRateLimitStore beyond the shared contract", () => {
   });
 
   it("refuses an empty list as a plain refusal, and goes on counting from where it was", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
     await store.recordHits([{ key: KEY, window: HOUR }]);
 
     const refusal = await store.recordHits([]).catch((error: unknown) => error);
@@ -123,7 +124,7 @@ describe("QA 8E: FakeRateLimitStore beyond the shared contract", () => {
   });
 
   it("reads a window's instants when the hit is recorded, not when the caller's dates change later", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
     const window = {
       startsAt: new Date(STARTS_AT),
       endsAt: new Date(HOUR.endsAt),
@@ -139,7 +140,7 @@ describe("QA 8E: FakeRateLimitStore beyond the shared contract", () => {
   });
 
   it("counts nothing of a request it refuses for its last bucket", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
     const good = { key: KEY, window: HOUR };
 
     await expect(
@@ -151,7 +152,7 @@ describe("QA 8E: FakeRateLimitStore beyond the shared contract", () => {
 
   it("removes a window at its end and at no instant before, for every millisecond of the last ten", async () => {
     for (let early = 10; early >= 1; early -= 1) {
-      const store = new FakeRateLimitStore();
+      const store = new FakeRateLimitStore(FAKE_ORGANIZATION_A);
       await store.recordHits([{ key: KEY, window: HOUR }]);
 
       const removedEarly = await store.pruneExpired(

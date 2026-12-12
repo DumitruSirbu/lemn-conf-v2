@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { readCurrentSession } from "@/lib/server/account/current-session";
@@ -85,7 +86,8 @@ function refusalOfUnreadableBody(failure: BoundedBodyFailure): NextResponse {
 }
 
 /** Nothing is held at module level. A request the every-request bucket refuses is that answer, before the price store is
- *  read; one that cannot be given its ports is answered as unavailable; and no later request inherits what failed. */
+ *  read; one that cannot be given its ports is answered as unavailable; and no later request inherits what failed. The
+ *  framework's own answer for a host that resolves to nothing (`404`) is let through, not made one more unavailable. */
 async function madeProductionPorts(
   request: NextRequest,
   text: string,
@@ -96,6 +98,7 @@ async function madeProductionPorts(
       ? { kind: "answer", answer: admitted.answer }
       : admitted;
   } catch (thrown) {
+    unstable_rethrow(thrown);
     reportContactUnavailable(causeOf(thrown));
     return { kind: "answer", answer: contactUnavailableResponse() };
   }

@@ -20,6 +20,7 @@ import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
 
 import { readSource } from "../server-source-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -49,7 +50,7 @@ async function freshJudge() {
   const { getRateLimitStore } = await import(
     "@/lib/server/rate-limit/rate-limit-store-instance"
   );
-  const store = getRateLimitStore();
+  const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
   return {
     makeContactJudge,
     recorded: vi.spyOn(store, "recordHits"),
@@ -72,7 +73,12 @@ function judgeOf(
     instant?: Date;
   } = {},
 ) {
-  return makeContactJudge({ environment, headers, instant });
+  return makeContactJudge({
+    organization: LEMNARIA_ORGANIZATION_ID,
+    environment,
+    headers,
+    instant,
+  });
 }
 
 function headersOfBlock(blockNumber: number): Headers {

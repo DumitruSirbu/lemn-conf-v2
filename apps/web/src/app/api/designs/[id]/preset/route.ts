@@ -10,6 +10,7 @@ import {
   PresetLibraryFullError,
   PresetRepositoryError,
   StaffPresetStoreError,
+  type OrganizationId,
   type PresetToRecord,
   type ReplacePresetContentRequest,
   type ReplacePresetContentResult,
@@ -59,6 +60,7 @@ import {
   presetManagerSessionOf,
   type PresetUpdateTarget,
 } from "@/lib/server/preset/preset-update-target";
+import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
 import { refusalOfPresetCreationCap } from "@/lib/server/rate-limit/judge-preset-creation";
 import { refusalOfSaveLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { presetUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
@@ -109,14 +111,18 @@ export async function POST(
     reportDesignRefusal("preset-save", PRESET_AUTHORING_REFUSED);
     return designNotFoundResponse(id);
   }
-  const limited = await refusalOfSaveLimitUnlessExempt(request, {
+  // Outside the `try`: a host that resolves to nothing is the framework's `404`, not a save that failed.
+  const requested = await readDesignRouteOrganization("preset-save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfSaveLimitUnlessExempt(organization, request, {
     kind: "write-token",
     hash: credentials.writeTokenHash,
   });
   if (limited) return limited;
 
   try {
-    return await saveAsPreset(request, id, credentials);
+    return await saveAsPreset({ organization, request, id, credentials });
   } catch (error) {
     return failureResponseFor(error);
   }
@@ -136,11 +142,19 @@ function authorCredentialsFor(
   return { writeTokenHash, visitorHash };
 }
 
-async function saveAsPreset(
-  request: NextRequest,
-  id: string,
-  credentials: AuthorCredentials,
-): Promise<NextResponse> {
+interface PresetSave {
+  readonly organization: OrganizationId;
+  readonly request: NextRequest;
+  readonly id: string;
+  readonly credentials: AuthorCredentials;
+}
+
+async function saveAsPreset({
+  organization,
+  request,
+  id,
+  credentials,
+}: PresetSave): Promise<NextResponse> {
   const read = await readPresetSaveBody(request);
   if (!read.ok) return read.response;
 
@@ -157,7 +171,7 @@ async function saveAsPreset(
   const checked = checkPresetSubmission(read.body);
   if (!checked.ok) return checked.response;
 
-  const capped = await refusalOfPresetCreationCap();
+  const capped = await refusalOfPresetCreationCap(organization);
   if (capped) return capped;
 
   const recorded = await getPresetRepository().record(
@@ -232,7 +246,11 @@ export async function PUT(
   if (session === undefined) {
     return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NOT_PERMITTED);
   }
+  const requested = await readDesignRouteOrganization("preset-save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const limited = await refusalOfBucket(
+    organization,
     "staff-preset-update",
     session,
     request.headers,

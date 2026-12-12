@@ -15,6 +15,7 @@ import {
   type PolicyPurpose,
 } from "@/lib/server/rate-limit/limit-policy";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -27,6 +28,7 @@ function askFor(
   environment: Record<string, string | undefined>,
 ) {
   return blockBucketRequestFor({
+    organization: LEMNARIA_ORGANIZATION,
     environment,
     headers: FROM_192_0_2,
     purpose,
@@ -83,7 +85,10 @@ describe("blockBucketRequestFor: the one maker of a block judge's request", () =
   });
 
   it("makes the store when the first hit is counted and not before", async () => {
-    const recorded = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recorded = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    );
     const request = askFor("mint", NAMED);
 
     expect(recorded).not.toHaveBeenCalled();
@@ -125,7 +130,10 @@ describe("judgeBlockBucket: what is answered before the store is asked, the sour
   ])(
     "answers %s as unavailable without a call to the store",
     async (_label, environment, cause) => {
-      const recorded = vi.spyOn(getRateLimitStore(), "recordHits");
+      const recorded = vi.spyOn(
+        getRateLimitStore(LEMNARIA_ORGANIZATION),
+        "recordHits",
+      );
 
       const decision = await judgeBlockBucket(askFor("mint", environment));
 

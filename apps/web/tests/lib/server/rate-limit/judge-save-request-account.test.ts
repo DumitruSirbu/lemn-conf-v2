@@ -7,6 +7,7 @@ import {
 } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 /**
  * The save judge's account arm (ADR 0172 D9, L12b): a session's save is counted in the block's bucket and then in the
@@ -38,12 +39,19 @@ function countsOf(spy: {
 
 describe("judgeSaveRequest with a session's account", () => {
   it("counts the block's bucket, then the account's, and allows a save under both figures", async () => {
-    const recorded = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recorded = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    );
 
-    const judgement = await judgeSaveRequest(FROM_192_0_2, {
-      kind: "account",
-      accountId: ACCOUNT_ID,
-    });
+    const judgement = await judgeSaveRequest(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+      {
+        kind: "account",
+        accountId: ACCOUNT_ID,
+      },
+    );
 
     expect(judgement.decision).toEqual({ kind: "allow" });
     expect(recorded).toHaveBeenCalledTimes(2);
@@ -57,7 +65,10 @@ describe("judgeSaveRequest with a session's account", () => {
   });
 
   it("counts an account's saves apart from a write token's, and one account's apart from another's", async () => {
-    const recorded = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recorded = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    );
     const asks = [
       { kind: "account", accountId: ACCOUNT_ID },
       { kind: "account", accountId: ACCOUNT_ID },
@@ -67,7 +78,7 @@ describe("judgeSaveRequest with a session's account", () => {
     ] as const;
 
     for (const credential of asks)
-      await judgeSaveRequest(FROM_192_0_2, credential);
+      await judgeSaveRequest(LEMNARIA_ORGANIZATION, FROM_192_0_2, credential);
 
     const counts = (await countsOf(recorded)).map(([count]) => count);
     // each save counts the block first and its credential second: the block's one bucket counts all five saves, an
@@ -80,7 +91,7 @@ describe("judgeSaveRequest with a session's account", () => {
   });
 
   it("refuses at the account's figure with a wait, and counts the account's bucket only after the block allowed", async () => {
-    const real = getRateLimitStore();
+    const real = getRateLimitStore(LEMNARIA_ORGANIZATION);
     const recorded = vi.spyOn(real, "recordHits");
     let calls = 0;
     recorded.mockImplementation(() => {
@@ -90,10 +101,14 @@ describe("judgeSaveRequest with a session's account", () => {
       ]);
     });
 
-    const judgement = await judgeSaveRequest(FROM_192_0_2, {
-      kind: "account",
-      accountId: ACCOUNT_ID,
-    });
+    const judgement = await judgeSaveRequest(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+      {
+        kind: "account",
+        accountId: ACCOUNT_ID,
+      },
+    );
 
     expect(judgement.decision.kind).toBe("refuse");
     expect(calls).toBe(2);
@@ -101,25 +116,36 @@ describe("judgeSaveRequest with a session's account", () => {
 
   it("stops at the block when it refuses: the account's bucket is not counted, so a flood writes no row for an id it invents", async () => {
     const recorded = vi
-      .spyOn(getRateLimitStore(), "recordHits")
+      .spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION), "recordHits")
       .mockImplementation(() => Promise.resolve([100_000]));
 
-    const judgement = await judgeSaveRequest(FROM_192_0_2, {
-      kind: "account",
-      accountId: ACCOUNT_ID,
-    });
+    const judgement = await judgeSaveRequest(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+      {
+        kind: "account",
+        accountId: ACCOUNT_ID,
+      },
+    );
 
     expect(judgement.decision.kind).toBe("refuse");
     expect(recorded).toHaveBeenCalledTimes(1);
   });
 
   it("is a judgement that failed, with nothing counted for the account, when the id is not an account's", async () => {
-    const recorded = vi.spyOn(getRateLimitStore(), "recordHits");
+    const recorded = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION),
+      "recordHits",
+    );
 
-    const judgement = await judgeSaveRequest(FROM_192_0_2, {
-      kind: "account",
-      accountId: "not an id",
-    });
+    const judgement = await judgeSaveRequest(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+      {
+        kind: "account",
+        accountId: "not an id",
+      },
+    );
 
     expect(judgement.decision).toMatchObject({
       kind: "unavailable",

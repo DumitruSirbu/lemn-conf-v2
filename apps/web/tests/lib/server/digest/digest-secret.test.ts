@@ -27,6 +27,7 @@ const FAKE_SECRET =
 const BUCKET: DigestInput = {
   purpose: "rate-limit-bucket",
   fields: {
+    organizationId: "2",
     policyName: "test-policy-day",
     subjectKind: "ipv4-block",
     subject: "192.0.2",
@@ -35,7 +36,7 @@ const BUCKET: DigestInput = {
 
 /** The same answer the second tool gave for the same encoding under the same key. */
 const KNOWN_DIGEST =
-  "1bba7acd899444786ab88d855f9cd8b6101746bb902a8903a074159b704c9c52";
+  "659b28afd7956a8e6049c77cf89a2858421b4aca0a0bd2b5681d14defa4461d6";
 
 const UNAVAILABLE_ANSWER = {
   status: "unavailable",

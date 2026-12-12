@@ -50,6 +50,7 @@ import {
   signIn,
   type SignedInAdministrator,
 } from "./staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // The lifecycle of an item against the server, in a browser: the page's switch goes to the availability route and what it
 // wrote is there after a reload, and a view counts the items it shows in one request to the usage route. Run on a
@@ -92,7 +93,10 @@ export function describeLifecycleAgainstTheServer(viewport: Viewport): void {
 
   test.afterAll(async () => {
     releasePriceDraft();
-    const scope = { rateLimitKeys };
+    const scope = {
+      rateLimitKeys,
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+    };
     const removed = await removeStaffFixturesForTests(signedIn.marker, scope);
     const left = await countStaffFixturesForTests(signedIn.marker, scope);
     expect(

@@ -19,6 +19,7 @@ import {
 
 import { runMigrations } from "../src/migrate.js";
 import { NeonRateLimitStore } from "../src/neon-rate-limit-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import {
   RateLimitStoreError,
   RateLimitWindowConflictError,
@@ -27,6 +28,7 @@ import type {
   RateLimitBucket,
   RateLimitWindow,
 } from "../src/rate-limit-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   describeWhereTheRunIs,
   readConnectionFacts,
@@ -51,6 +53,10 @@ import {
   privilegesHeldOn,
   tablePrivilegesTheServerKnows,
 } from "./support/table-privileges.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes counter rows under random keys and needs the schema intact while it does.
@@ -63,6 +69,7 @@ holdSharedTestSchemaLock();
  * instant in 1990. A prune therefore reaches only rows this file wrote, and its returned count can be asserted exactly.
  */
 const SUITE_NAME = "QA 8E: NeonRateLimitStore (live test database)";
+const SLUG_MARKER = "w1b-qa-8e-live-";
 
 const hasLiveDatabase = isLiveTestDatabaseConfigured;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
@@ -220,8 +227,12 @@ async function outcomeOf(pending: Promise<unknown>): Promise<unknown> {
 
 describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   const sql = hasLiveDatabase ? neon(liveTestDatabaseUrl) : undefined;
+  // The one test organization this file's rows belong to (never organization 2), made in `beforeAll`.
+  let organization: OrganizationId;
   const store = (): NeonRateLimitStore =>
-    new NeonRateLimitStore(liveTestDatabaseUrl);
+    new NeonRateLimitStore(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
 
   async function storedRowsOf(keys: readonly string[]): Promise<StoredRow[]> {
     if (sql === undefined) throw new Error("no live test database");
@@ -245,8 +256,8 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   }): Promise<unknown> {
     if (sql === undefined) throw new Error("no live test database");
     return sql`
-      insert into rate_limit_counters (bucket_key, window_start, window_end, hits)
-      values (${row.key}, ${row.window.startsAt.toISOString()}, ${row.window.endsAt.toISOString()}, ${row.hits})
+      insert into rate_limit_counters (organization_id, bucket_key, window_start, window_end, hits)
+      values (${organization}::bigint, ${row.key}, ${row.window.startsAt.toISOString()}, ${row.window.endsAt.toISOString()}, ${row.hits})
     `;
   }
 
@@ -282,8 +293,8 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
     const starts = buckets.map(({ window }) => window.startsAt.toISOString());
     const ends = buckets.map(({ window }) => window.endsAt.toISOString());
     await sql`
-      insert into rate_limit_counters (bucket_key, window_start, window_end, hits)
-      select seed.bucket_key, seed.window_start, seed.window_end, 1
+      insert into rate_limit_counters (organization_id, bucket_key, window_start, window_end, hits)
+      select ${organization}::bigint, seed.bucket_key, seed.window_start, seed.window_end, 1
       from unnest(${keys}::text[], ${starts}::timestamptz[], ${ends}::timestamptz[])
         as seed (bucket_key, window_start, window_end)
       order by seed.bucket_key desc
@@ -292,6 +303,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    organization = (
+      await createTestOrganizations(liveTestDatabaseUrl, SLUG_MARKER)
+    ).a;
     const removed = await deleteRowsAnInterruptedRunLeft();
     console.info(
       `[qa-8e] rows an interrupted run left in this file's era, removed before this run: ${String(removed)}`,
@@ -304,6 +318,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
 
   afterAll(async () => {
     await deleteIssuedRows();
+    await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+      "rate_limit_counters",
+    ]);
     const left = await storedRowsOf(keysIssued);
     console.info(
       `[qa-8e] rows left in rate_limit_counters for the ${String(keysIssued.length)} keys this file issued: ${String(left.length)}`,

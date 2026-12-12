@@ -18,6 +18,7 @@ import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-inst
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
 
 import { readSource } from "../server-source-support";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -25,11 +26,11 @@ const FAKE_SECRET =
 /** What `openssl dgst -sha256 -mac HMAC -macopt hexkey:<the fake secret>` gave over the encodings of a share write's
  *  bucket for the block 192.0.2, for the shared block, and for the e2e twin's shared block. */
 const PINNED_KEY_FOR_192_0_2 =
-  "6e37b79171628e2fbd6aae7786a3beeac80c5a177b4569dc556e1ccd9e5859b7";
+  "3ed8e55997c3fd332500d08a97fd3b172bd3e86ea3a7a4cd404090042665fe9b";
 const PINNED_KEY_FOR_THE_SHARED_BLOCK =
-  "40a92136cbdb99ad6d8444040072cf9646a224576c1f3e8a8594c38784b6f595";
+  "098a1c686924e25e0c31542b103dc79d7d360ff2e3d5716c566475bcad02ca30";
 const PINNED_KEY_OF_THE_E2E_TWIN_FOR_THE_SHARED_BLOCK =
-  "57d56c30de932ea4fa0cd7cfb8c5445d9db88d3f1624bbc7908c9ba92dc534d4";
+  "c85bf5b6f1468a37ef4452c691a4b49a5df55d60c4bbb97d0ff430b0f56e518a";
 
 const NOON = new Date("2026-07-15T12:20:00Z");
 const FROM_192_0_2 = new Headers({ "x-forwarded-for": "192.0.2.77" });
@@ -57,14 +58,14 @@ function theConsole() {
 }
 
 function recordedBuckets() {
-  return vi.spyOn(getRateLimitStore(), "recordHits");
+  return vi.spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION), "recordHits");
 }
 
 describe("judgeShareWrite: the share write's bucket, by the block, in the clock hour", () => {
   it("counts a write from 192.0.2.77 under the pinned key of its block", async () => {
     const recorded = recordedBuckets();
 
-    await judgeShareWrite(FROM_192_0_2);
+    await judgeShareWrite(LEMNARIA_ORGANIZATION, FROM_192_0_2);
 
     expect(recorded.mock.calls[0]?.[0]).toEqual([
       { key: PINNED_KEY_FOR_192_0_2, window: utcWindowOf(NOON, 60) },
@@ -75,7 +76,7 @@ describe("judgeShareWrite: the share write's bucket, by the block, in the clock 
     vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, undefined);
     const recorded = recordedBuckets();
 
-    await judgeShareWrite(FROM_192_0_2);
+    await judgeShareWrite(LEMNARIA_ORGANIZATION, FROM_192_0_2);
 
     expect(recorded.mock.calls[0]?.[0][0]?.key).toBe(
       PINNED_KEY_FOR_THE_SHARED_BLOCK,
@@ -87,7 +88,7 @@ describe("judgeShareWrite: the share write's bucket, by the block, in the clock 
     vi.stubEnv(E2E_RATE_LIMIT_POLICY_FLAG, "1");
     const recorded = recordedBuckets();
 
-    await judgeShareWrite(FROM_192_0_2);
+    await judgeShareWrite(LEMNARIA_ORGANIZATION, FROM_192_0_2);
 
     expect(recorded.mock.calls[0]?.[0][0]?.key).toBe(
       PINNED_KEY_OF_THE_E2E_TWIN_FOR_THE_SHARED_BLOCK,
@@ -101,7 +102,9 @@ describe("judgeShareWrite: the share write's bucket, by the block, in the clock 
       write <= SHARE_WRITES_PER_BLOCK_FIGURE + 1;
       write += 1
     ) {
-      decisions.push((await judgeShareWrite(FROM_192_0_2)).decision);
+      decisions.push(
+        (await judgeShareWrite(LEMNARIA_ORGANIZATION, FROM_192_0_2)).decision,
+      );
     }
 
     expect(
@@ -124,7 +127,10 @@ describe("judgeShareWrite: the share write's bucket, by the block, in the clock 
       write <= E2E_SHARE_WRITES_PER_BLOCK_FIGURE + 1;
       write += 1
     ) {
-      kinds.push((await judgeShareWrite(FROM_192_0_2)).decision.kind);
+      kinds.push(
+        (await judgeShareWrite(LEMNARIA_ORGANIZATION, FROM_192_0_2)).decision
+          .kind,
+      );
     }
 
     expect(
@@ -171,7 +177,10 @@ describe("judgeShareWrite: a write that cannot be judged is unavailable, the sou
       vi.stubEnv("DIGEST_SECRET", unusable.secret ?? FAKE_SECRET);
       const recorded = recordedBuckets();
 
-      const { decision } = await judgeShareWrite(FROM_192_0_2);
+      const { decision } = await judgeShareWrite(
+        LEMNARIA_ORGANIZATION,
+        FROM_192_0_2,
+      );
 
       expect(decision).toEqual({ kind: "unavailable", cause });
       expect(recorded).not.toHaveBeenCalled();
@@ -181,13 +190,15 @@ describe("judgeShareWrite: a write that cannot be judged is unavailable, the sou
   it("answers a store that fails as unavailable, and one that never answers at three seconds", async () => {
     const recorded = recordedBuckets();
     recorded.mockRejectedValueOnce(new Error("down"));
-    const failed = await judgeShareWrite(FROM_192_0_2);
+    const failed = await judgeShareWrite(LEMNARIA_ORGANIZATION, FROM_192_0_2);
     recorded.mockReturnValue(new Promise<readonly number[]>(() => undefined));
     let answered: string | undefined;
-    const pending = judgeShareWrite(FROM_192_0_2).then(({ decision }) => {
-      answered =
-        decision.kind === "unavailable" ? decision.cause : decision.kind;
-    });
+    const pending = judgeShareWrite(LEMNARIA_ORGANIZATION, FROM_192_0_2).then(
+      ({ decision }) => {
+        answered =
+          decision.kind === "unavailable" ? decision.cause : decision.kind;
+      },
+    );
 
     await vi.advanceTimersByTimeAsync(RATE_LIMIT_DEADLINE_MS - 1);
     expect(answered).toBeUndefined();
@@ -207,7 +218,11 @@ describe("refusalOfShareWriteLimit: the answer that stops a share write", () => 
     const { warn, error } = theConsole();
 
     expect(
-      await refusalOfShareWriteLimit(FROM_192_0_2, "share-issue"),
+      await refusalOfShareWriteLimit(
+        LEMNARIA_ORGANIZATION,
+        FROM_192_0_2,
+        "share-issue",
+      ),
     ).toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
@@ -216,12 +231,28 @@ describe("refusalOfShareWriteLimit: the answer that stops a share write", () => 
   it("is a 429 with the wait and its code past the figure, with one line for each refusal", async () => {
     const { warn } = theConsole();
     for (let write = 0; write < SHARE_WRITES_PER_BLOCK_FIGURE; write += 1) {
-      await refusalOfShareWriteLimit(FROM_192_0_2, "share-issue");
+      await refusalOfShareWriteLimit(
+        LEMNARIA_ORGANIZATION,
+        FROM_192_0_2,
+        "share-issue",
+      );
     }
 
-    const first = await refusalOfShareWriteLimit(FROM_192_0_2, "share-issue");
-    await refusalOfShareWriteLimit(FROM_192_0_2, "share-revoke");
-    await refusalOfShareWriteLimit(FROM_192_0_2, "share-revoke");
+    const first = await refusalOfShareWriteLimit(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+      "share-issue",
+    );
+    await refusalOfShareWriteLimit(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+      "share-revoke",
+    );
+    await refusalOfShareWriteLimit(
+      LEMNARIA_ORGANIZATION,
+      FROM_192_0_2,
+      "share-revoke",
+    );
 
     expect(first?.status).toBe(429);
     expect(first?.headers.get("Retry-After")).toBe(
@@ -254,6 +285,7 @@ describe("refusalOfShareWriteLimit: the answer that stops a share write", () => 
     const { error } = theConsole();
 
     const response = await refusalOfShareWriteLimit(
+      LEMNARIA_ORGANIZATION,
       FROM_192_0_2,
       "share-revoke",
     );
@@ -281,10 +313,15 @@ describe("refusalOfShareWriteLimit: the answer that stops a share write", () => 
   it("holds no address, block, key, count or secret in an answer or a line", async () => {
     const { warn, error } = theConsole();
     for (let write = 0; write <= SHARE_WRITES_PER_BLOCK_FIGURE; write += 1) {
-      await refusalOfShareWriteLimit(FROM_192_0_2, "share-issue");
+      await refusalOfShareWriteLimit(
+        LEMNARIA_ORGANIZATION,
+        FROM_192_0_2,
+        "share-issue",
+      );
     }
     vi.stubEnv("DIGEST_SECRET", "short");
     const unavailable = await refusalOfShareWriteLimit(
+      LEMNARIA_ORGANIZATION,
       FROM_192_0_2,
       "share-issue",
     );
@@ -306,7 +343,11 @@ describe("refusalOfShareWriteLimit: the answer that stops a share write", () => 
       },
     });
 
-    const response = await refusalOfShareWriteLimit(hostile, "share-issue");
+    const response = await refusalOfShareWriteLimit(
+      LEMNARIA_ORGANIZATION,
+      hostile,
+      "share-issue",
+    );
 
     expect(response?.status).toBe(503);
     expect(JSON.stringify(error.mock.calls)).not.toContain("MARKER");

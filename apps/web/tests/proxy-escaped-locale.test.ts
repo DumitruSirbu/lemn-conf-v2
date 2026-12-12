@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "../src/lib/server/rate-limit/network-source";
+import { LEMNARIA_ORGANIZATION_ID } from "./support/lemnaria-organization";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -47,7 +48,13 @@ async function freshInterceptor() {
   const { getRateLimitStore } = await import(
     "../src/lib/server/rate-limit/rate-limit-store-instance"
   );
-  return { proxy, recorded: vi.spyOn(getRateLimitStore(), "recordHits") };
+  return {
+    proxy,
+    recorded: vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    ),
+  };
 }
 
 function requestTo(path: string): NextRequest {

@@ -5,6 +5,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import type {
   ExportedKitchen,
   ExportedKitchenNotes,
+  OrganizationId,
 } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -49,17 +50,20 @@ const EXPORT_FORMAT_VERSION = 2;
 const NO_NOTES: ExportedKitchenNotes = { notes: [], isTruncated: false };
 
 export interface AccountExportRequest {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   readonly request: NextRequest;
 }
 
 export async function exportOwnAccount({
+  organization,
   session,
   request,
 }: AccountExportRequest): Promise<NextResponse> {
   const size = await getAccountKitchenStore().measureExport(session.accountId);
   if (size.kind === "too-many") return answerTooLarge();
   const limited = await refusalOfAccountBucketUnlessExempt(request, {
+    organization,
     purpose: "export",
     accountId: session.accountId,
   });

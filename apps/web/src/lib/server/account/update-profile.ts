@@ -3,6 +3,7 @@ import "server-only";
 import type { NextRequest, NextResponse } from "next/server";
 
 import { validateProfileText } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { parseJsonObject } from "@/lib/server/account/account-request";
@@ -23,6 +24,7 @@ import { refusalOfAccountBucketUnlessExempt } from "@/lib/server/rate-limit/limi
 // name `email`, a role or another account.
 
 export interface ProfileSaveRequest {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   readonly bodyText: string;
   readonly request: NextRequest;
@@ -43,6 +45,7 @@ export async function readOwnProfile(
  * exempt from the customer limits (ADR 0187). A member that is absent leaves its column as it is, and `""` clears it.
  */
 export async function saveOwnProfile({
+  organization,
   session,
   bodyText,
   request,
@@ -52,6 +55,7 @@ export async function saveOwnProfile({
   const validation = validateProfileText(body);
   if (!validation.ok) return invalidInputResponse(validation.issues);
   const limited = await refusalOfAccountBucketUnlessExempt(request, {
+    organization,
     purpose: "profile",
     accountId: session.accountId,
   });

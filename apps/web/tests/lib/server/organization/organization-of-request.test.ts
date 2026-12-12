@@ -308,6 +308,7 @@ describe("the in-process cache", () => {
         isFailing
           ? Promise.reject(new Error("the directory is down"))
           : answers.resolveHost(host),
+      listOrganizations: answers.listOrganizations.bind(answers),
     };
     const context = contextOf(UNDER_HOST_SOURCE, directory);
 
@@ -359,6 +360,7 @@ describe("the in-process cache", () => {
           ? Promise.reject(new Error("the directory is down"))
           : answers.resolveHost(host);
       },
+      listOrganizations: answers.listOrganizations.bind(answers),
     };
     const context = contextOf(UNDER_HOST_SOURCE, directory);
 

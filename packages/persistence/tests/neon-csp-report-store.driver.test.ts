@@ -1,3 +1,4 @@
+import { NeonDbError } from "@neondatabase/serverless";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -5,23 +6,27 @@ import {
   CspReportStoreError,
 } from "../src/csp-report-store.js";
 import { NeonCspReportStore } from "../src/neon-csp-report-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   FAKE_MARKERS,
   markersFoundOn,
 } from "./support/leaked-connection-markers.js";
 import { aBareRow, aFullRow, markOf } from "./support/csp-report-fixtures.js";
-import { RECORD_REPORT_ROUND_TRIP_TEXT } from "./support/csp-report-statement.js";
 import {
-  answerWith,
-  driver,
-  failWith,
-  resetDriver,
-  throwSynchronously,
-} from "./support/mocked-neon-driver.js";
+  RECORD_REPORT_LIMITS_TEXT,
+  RECORD_REPORT_STATEMENT_TEXT,
+} from "./support/csp-report-statement.js";
+import {
+  answerTransactionWith,
+  failQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
-  (await import("./support/mocked-neon-driver.js")).withMockedDriver(
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
     await importOriginal<object>(),
   ),
 );
@@ -31,17 +36,46 @@ const UNREACHED_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
 const MARK = markOf("e");
 const WRITTEN = [{ report_number: "1" }];
+const ORGANIZATION = parseOrganizationId(2);
+const SET_CONFIG_TEXT = "select set_config('app.org_id', ?::text, true)";
 
 function aStore(): NeonCspReportStore {
-  return new NeonCspReportStore(UNREACHED_URL);
+  return new NeonCspReportStore(
+    openScopedExecutor(ORGANIZATION, UNREACHED_URL),
+  );
 }
 
-function sentText(): string {
-  return (driver.statements[0]?.text ?? "").replace(/\s+/g, " ").trim();
+/** The reply of the round trip: an empty result for the context and each limit, then the write's rows. */
+function answerWith(written: unknown): void {
+  answerTransactionWith([[], [], [], written]);
+}
+
+function throwSynchronously(error: unknown): void {
+  queryDriver.replies.push(() => {
+    throw error;
+  });
+}
+
+/** The one transaction a call sent, as `[text, values]` per statement, whitespace collapsed. */
+function sentRoundTrip(): [string, readonly unknown[]][] {
+  const [transaction, ...others] = queryDriver.transactions;
+  if (transaction === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one transaction");
+  }
+  return transaction.statements.map(({ text, values }) => [
+    text.replace(/\s+/g, " ").trim(),
+    values,
+  ]);
+}
+
+function sentWrite(): [string, readonly unknown[]] {
+  const write = sentRoundTrip()[3];
+  if (write === undefined) throw new Error("the round trip held no write");
+  return write;
 }
 
 describe("NeonCspReportStore with the driver replaced", () => {
-  beforeEach(resetDriver);
+  beforeEach(resetQueryDriver);
 
   describe("the one statement", () => {
     it("advances the cursor and upserts into the slot the number maps to, in one round trip and nothing else", async () => {
@@ -49,8 +83,13 @@ describe("NeonCspReportStore with the driver replaced", () => {
 
       await aStore().recordReport(aFullRow(MARK));
 
-      expect(driver.statements).toHaveLength(1);
-      expect(sentText()).toBe(RECORD_REPORT_ROUND_TRIP_TEXT);
+      expect(queryDriver.transactions).toHaveLength(1);
+      expect(queryDriver.statements).toEqual([]);
+      expect(sentRoundTrip().map(([text]) => text)).toEqual([
+        SET_CONFIG_TEXT,
+        ...RECORD_REPORT_LIMITS_TEXT,
+        RECORD_REPORT_STATEMENT_TEXT,
+      ]);
     });
 
     it("bounds the wait for the cursor's lock and the statement before the write, in the same transaction", async () => {
@@ -58,19 +97,22 @@ describe("NeonCspReportStore with the driver replaced", () => {
 
       await aStore().recordReport(aBareRow(MARK));
 
-      expect(sentText()).toMatch(
-        /^set local lock_timeout = '1000ms'; set local statement_timeout = '2500ms'; with advanced/,
-      );
+      expect(sentRoundTrip().map(([text]) => text.slice(0, 24))).toEqual([
+        "select set_config('app.o",
+        "set local lock_timeout =",
+        "set local statement_time",
+        "with advanced as ( updat",
+      ]);
     });
 
-    it("takes the capacity from the constant the table's text is tested against", async () => {
+    it("binds the capacity, from the constant the table's text is tested against, as an integer parameter", async () => {
       answerWith(WRITTEN);
 
       await aStore().recordReport(aBareRow(MARK));
 
-      expect(sentText()).toContain(
-        `(last_number % ${String(CSP_REPORT_CAPACITY)})::integer`,
-      );
+      const [text, values] = sentWrite();
+      expect(text).toContain("(last_number % ?::integer)::integer");
+      expect(values[2]).toBe(CSP_REPORT_CAPACITY);
     });
 
     it("sends the row's values in the table's order, an absent optional one as null", async () => {
@@ -78,7 +120,10 @@ describe("NeonCspReportStore with the driver replaced", () => {
 
       await aStore().recordReport(aBareRow(MARK));
 
-      expect(driver.statements[0]?.values).toEqual([
+      expect(sentWrite()[1]).toEqual([
+        ORGANIZATION,
+        ORGANIZATION,
+        CSP_REPORT_CAPACITY,
         MARK,
         "other",
         "inline",
@@ -98,7 +143,7 @@ describe("NeonCspReportStore with the driver replaced", () => {
 
       await aStore().recordReport(aFullRow(MARK));
 
-      expect(sentText()).not.toMatch(/\b(delete|truncate|drop)\b/);
+      expect(sentWrite()[0]).not.toMatch(/\b(delete|truncate|drop)\b/);
     });
   });
 
@@ -113,13 +158,13 @@ describe("NeonCspReportStore with the driver replaced", () => {
 
       expect(refusal).toBeInstanceOf(Error);
       expect(refusal).not.toBeInstanceOf(CspReportStoreError);
-      expect(driver.statements).toEqual([]);
+      expect(queryDriver.transactions).toEqual([]);
     });
   });
 
   describe("a failure of the database", () => {
     it("is not repeated, whatever it was", async () => {
-      failWith(
+      failQueryWith(
         Object.assign(new Error("fetch failed"), { code: "ECONNRESET" }),
       );
       answerWith(WRITTEN);
@@ -127,8 +172,29 @@ describe("NeonCspReportStore with the driver replaced", () => {
       const failure = await rejectionOf(aStore().recordReport(aBareRow(MARK)));
 
       expect(failure).toBeInstanceOf(CspReportStoreError);
-      expect(driver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     });
+
+    it.each([
+      [
+        "a cold-start refusal",
+        new NeonDbError('{"message":"suspended","neon:retryable":true}'),
+      ],
+      ["an empty reply", new SyntaxError("Unexpected end of JSON input")],
+    ])(
+      "is not repeated after %s, which ADR 0145 repeats elsewhere",
+      async (_label, failure) => {
+        failQueryWith(failure);
+        answerWith(WRITTEN);
+
+        const refusal = await rejectionOf(
+          aStore().recordReport(aBareRow(MARK)),
+        );
+
+        expect(refusal).toBeInstanceOf(CspReportStoreError);
+        expect(queryDriver.transactions).toHaveLength(1);
+      },
+    );
 
     it("leaves as a store error naming the operation, carrying the driver's type and code and nothing it said", async () => {
       const planted = `postgres://${FAKE_MARKERS.join("/")}`;
@@ -139,7 +205,7 @@ describe("NeonCspReportStore with the driver replaced", () => {
         where: planted,
         constraint: planted,
       });
-      failWith(leaking);
+      failQueryWith(leaking);
 
       const failure = (await rejectionOf(
         aStore().recordReport(aBareRow(MARK)),

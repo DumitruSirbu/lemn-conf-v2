@@ -5,9 +5,12 @@ import type { ReducedCause } from "./migration-errors.js";
 import { isMissingGrantOrTable, isRecord } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
 import { openApplicationDatabase } from "./open-application-database.js";
+import { isNeonDbError } from "./open-database.js";
+import { assertOrganizationId } from "./organization-directory.js";
 import type { OrganizationId } from "./organization-directory.js";
 import type { StatementTag } from "./preset-statements.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import { DEFAULT_REPEAT_POLICY, sendRepeatedUnder } from "./repeat-policy.js";
+import type { RepeatPolicy } from "./repeat-policy.js";
 
 /** A statement built and not yet sent: Neon's lazy query, which runs only when a transaction carries it. */
 export type NeonStatement = NeonQueryPromise<false, false>;
@@ -56,18 +59,39 @@ export type ScopedExecutionFailure =
   | "unexpected-answer"
   | "database";
 
-/** Its message is fixed text and holds no driver text; its `cause`, when present, is a `ReducedCause` (ADR 0146). */
+/** A constraint's name as Postgres spells one of ours: an identifier of at most 63 characters, never free text. */
+const CONSTRAINT_NAME_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
+
+export interface ScopedFailureOptions extends ErrorOptions {
+  readonly constraint?: string | undefined;
+}
+
+/**
+ * Its message is fixed text and holds no driver text; its `cause`, when present, is a `ReducedCause` (ADR 0146). The
+ * `constraint` is the name of the constraint a statement violated, kept only when it has the shape of an identifier, so
+ * a store can tell one check of its table from another.
+ */
 export class ScopedExecutorError extends Error {
   readonly failure: ScopedExecutionFailure;
+  readonly constraint: string | undefined;
 
-  constructor(failure: ScopedExecutionFailure, options?: ErrorOptions) {
+  constructor(
+    failure: ScopedExecutionFailure,
+    { constraint, ...options }: ScopedFailureOptions = {},
+  ) {
     super(
       `The scoped executor could not run its statements: ${failure}.`,
       options,
     );
     this.name = "ScopedExecutorError";
     this.failure = failure;
+    this.constraint = constraint;
   }
+}
+
+/** How one call is sent. `repeat` defaults to ADR 0145's retry; a write that must not land twice names a narrower one. */
+export interface ExecutionOptions {
+  readonly repeat?: RepeatPolicy;
 }
 
 interface SentTransaction {
@@ -77,20 +101,24 @@ interface SentTransaction {
 
 /**
  * One transaction per call, under this organization (ADR 0197 decision 7): `set_config('app.org_id', …)` first, then
- * the statements. A transient failure re-sends the whole transaction, so what a caller sends must be safe to repeat.
+ * the statements. A transient failure re-sends the whole transaction, so what a caller sends must be safe to repeat,
+ * or the call names a narrower `repeat` policy.
  */
 export class ScopedExecutor<Statement> {
   readonly organizationId: OrganizationId;
   private readonly driver: ScopedDriver<Statement>;
 
   constructor(organizationId: OrganizationId, driver: ScopedDriver<Statement>) {
-    this.organizationId = organizationId;
+    this.organizationId = assertOrganizationId(organizationId);
     this.driver = driver;
   }
 
   /** The rows of the one statement `build` returns. */
-  async queryOne(build: StatementBuilder<Statement>): Promise<readonly Row[]> {
-    const [rows] = await this.queryAll((scope) => [build(scope)]);
+  async queryOne(
+    build: StatementBuilder<Statement>,
+    options?: ExecutionOptions,
+  ): Promise<readonly Row[]> {
+    const [rows] = await this.queryAll((scope) => [build(scope)], options);
     // One statement was sent, so `rows` is present; the check narrows it under noUncheckedIndexedAccess.
     if (rows === undefined) throw new ScopedExecutorError("unexpected-answer");
     return rows;
@@ -99,17 +127,22 @@ export class ScopedExecutor<Statement> {
   /** The rows of each statement `build` returns, in order, without the context statement's. */
   async queryAll(
     build: StatementListBuilder<Statement>,
+    options?: ExecutionOptions,
   ): Promise<readonly (readonly Row[])[]> {
-    const { statementCount, reply } = await this.sendWithRetry(build);
+    const { statementCount, reply } = await this.sendUnderPolicy(
+      build,
+      options?.repeat ?? DEFAULT_REPEAT_POLICY,
+    );
     return resultsOf(reply, statementCount);
   }
 
-  private async sendWithRetry(
+  private async sendUnderPolicy(
     build: StatementListBuilder<Statement>,
+    policy: RepeatPolicy,
   ): Promise<SentTransaction> {
     const organizationId = this.organizationId;
     try {
-      return await retryOnTransientFailure(() =>
+      return await sendRepeatedUnder(policy, () =>
         this.send(organizationId, build),
       );
     } catch (failure) {
@@ -172,5 +205,17 @@ function failureFrom(failure: unknown): ScopedExecutorError {
   const options = reducedCauseOf(failure);
   const code = (options.cause as ReducedCause | undefined)?.code;
   const kind = isMissingGrantOrTable(code) ? "unavailable" : "database";
-  return new ScopedExecutorError(kind, options);
+  return new ScopedExecutorError(kind, {
+    ...options,
+    constraint: constraintOf(failure),
+  });
+}
+
+function constraintOf(failure: unknown): string | undefined {
+  if (!isNeonDbError(failure)) return undefined;
+  const { constraint } = failure;
+  return typeof constraint === "string" &&
+    CONSTRAINT_NAME_PATTERN.test(constraint)
+    ? constraint
+    : undefined;
 }

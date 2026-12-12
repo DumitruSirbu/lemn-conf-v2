@@ -10,6 +10,7 @@ import {
   renameOwnKitchen,
 } from "@/lib/server/account/kitchen-mutations";
 import { sessionThatMayEditOwnKitchens } from "@/lib/server/account/own-kitchen-session";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 
 // Pinned, not defaulted: the Postgres driver cannot run on Edge. Dynamic, since the answer is the cookie's.
@@ -31,6 +32,9 @@ export async function PATCH(
 ): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("kitchen-rename");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const { id } = await params;
   return answerUnavailableOnFailure("kitchen-rename", async () => {
     const own = await sessionThatMayEditOwnKitchens({
@@ -39,6 +43,7 @@ export async function PATCH(
     });
     if (own.kind === "refused") return own.response;
     return renameOwnKitchen({
+      organization,
       session: own.session,
       designId: id,
       bodyText: body.text,
@@ -57,6 +62,9 @@ export async function DELETE(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
+  const requested = await readRouteOrganization("kitchen-delete");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const { id } = await params;
   return answerUnavailableOnFailure("kitchen-delete", async () => {
     const own = await sessionThatMayEditOwnKitchens({
@@ -65,6 +73,7 @@ export async function DELETE(
     });
     if (own.kind === "refused") return own.response;
     return deleteOwnKitchen({
+      organization,
       session: own.session,
       designId: id,
       headers: request.headers,

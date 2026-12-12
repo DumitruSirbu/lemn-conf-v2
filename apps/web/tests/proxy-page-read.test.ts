@@ -1,3 +1,4 @@
+import type { OrganizationDirectory } from "@lemnaria/persistence";
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +12,10 @@ import {
 } from "../src/lib/security-headers";
 import roMessages from "../src/messages/ro.json";
 import ruMessages from "../src/messages/ru.json";
+import { directoryWithFallback } from "./lib/server/organization/directory-for-tests";
 import { readSource } from "./lib/server/server-source-support";
+import { LEMNARIA_ORGANIZATION_ID } from "./support/lemnaria-organization";
+import { useOrganizationDirectory } from "./support/request-world";
 
 const LIVE_POLICY_HEADER = cspResponseHeaderName(CONTENT_SECURITY_POLICY_MODE);
 
@@ -21,9 +25,10 @@ const FROM_192_0_2 = { "x-forwarded-for": "192.0.2.77" };
 const A_DESIGN = "V1StGXR8Z5jdHi6BmyT_a";
 const HOUR_SECONDS = 3600;
 
-/** What `openssl dgst -sha256 -mac HMAC -macopt hexkey:<the fake secret>` gave for a read's bucket for 192.0.2. */
+/** What `openssl dgst -sha256 -mac HMAC -macopt hexkey:<the fake secret>` gave for the text
+ *  `17:rate-limit-bucket,1:2,<policy name>,10:ipv4-block,7:192.0.2,`: a read's bucket for 192.0.2 under organization 2. */
 const PINNED_KEY_OF_A_READ_FROM_192_0_2 =
-  "6cf8d1034dfdb1c1cabd3dcba28628a218f096163470839aff962bfdd4b819c7";
+  "671b4e5e18c0ef1329c3d8fd12b21ef651fde5fd15af22b542f8b9244db886dc";
 
 /** The interceptor and the store it counts in, from a module graph of their own, so what the interceptor announces
  *  for a process is announced afresh. */
@@ -33,7 +38,13 @@ async function freshInterceptor() {
   const { getRateLimitStore } = await import(
     "../src/lib/server/rate-limit/rate-limit-store-instance"
   );
-  return { proxy, recorded: vi.spyOn(getRateLimitStore(), "recordHits") };
+  return {
+    proxy,
+    recorded: vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    ),
+  };
 }
 
 function requestTo(path: string, headers: Record<string, string> = {}) {
@@ -284,6 +295,113 @@ describe("proxy: a read that cannot be judged, or is late, is served", () => {
     const response = await proxy(requestTo(`/ro/d/${A_DESIGN}`, FROM_192_0_2));
 
     expect(response.status).toBe(200);
+  });
+});
+
+describe("proxy: a counted read waits for its resolution and its limiter together, no longer than the read deadline", () => {
+  const NEVER_SETTLES = new Promise<never>(() => undefined);
+  const RESOLUTION_MS = 250;
+
+  /** The resolver's directory after `delayMs` (never, for `undefined`), over the usual fake. Installed after a first
+   *  read has loaded the chains, which a faked clock cannot do, and so a directory of its own, asked afresh. */
+  function directoryAnsweringAfter(
+    delayMs: number | undefined,
+  ): OrganizationDirectory {
+    const inner = directoryWithFallback();
+    return {
+      listOrganizations: (filter) => inner.listOrganizations(filter),
+      resolveHost: (host) =>
+        delayMs === undefined
+          ? NEVER_SETTLES
+          : new Promise((resolve) => {
+              setTimeout(() => {
+                resolve(inner.resolveHost(host));
+              }, delayMs);
+            }),
+    };
+  }
+
+  async function warmedInterceptor() {
+    const warn = theConsole().warn;
+    const { proxy, recorded } = await freshInterceptor();
+    await proxy(requestTo(`/ro/d/${A_DESIGN}`, FROM_192_0_2));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    recorded.mockClear();
+    warn.mockClear();
+    recorded.mockReturnValue(new Promise<readonly number[]>(() => undefined));
+    return { proxy, recorded, warn };
+  }
+
+  function servedStatusOf(
+    answer: NextResponse | Promise<NextResponse>,
+  ): () => number | undefined {
+    let status: number | undefined;
+    void Promise.resolve(answer).then((response) => {
+      status = response.status;
+    });
+    return () => status;
+  }
+
+  it("serves the page uncounted at the read deadline when the resolver never settles, with one line and no host", async () => {
+    const { proxy, recorded, warn } = await warmedInterceptor();
+    useOrganizationDirectory(directoryAnsweringAfter(undefined));
+
+    const status = servedStatusOf(
+      proxy(requestTo(`/ro/d/${A_DESIGN}`, FROM_192_0_2)),
+    );
+    await vi.advanceTimersByTimeAsync(RATE_LIMIT_READ_DEADLINE_MS - 1);
+    expect(status()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(status()).toBe(200);
+    expect(recorded).not.toHaveBeenCalled();
+    expect(warn.mock.calls).toEqual([
+      [
+        "[organization]",
+        {
+          event: "host-resolution-unavailable",
+          errorName: "ReadDeadlinePassedError",
+        },
+      ],
+    ]);
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(
+      /lemnaria\.test|192\.0\.2|within its deadline/,
+    );
+  });
+
+  it("leaves the limiter what the resolver left: a resolver of 250 ms is followed by a limiter that has 50 ms", async () => {
+    const { proxy, recorded, warn } = await warmedInterceptor();
+    useOrganizationDirectory(directoryAnsweringAfter(RESOLUTION_MS));
+
+    const status = servedStatusOf(
+      proxy(requestTo(`/ro/d/${A_DESIGN}`, FROM_192_0_2)),
+    );
+    await vi.advanceTimersByTimeAsync(RESOLUTION_MS - 1);
+    expect(recorded).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(recorded).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(
+      RATE_LIMIT_READ_DEADLINE_MS - RESOLUTION_MS - 1,
+    );
+    expect(status()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(status()).toBe(200);
+    expect(warn.mock.calls).toEqual([
+      [
+        "[designs]",
+        {
+          event: "design-read-limiter-unavailable",
+          errorName: "ReadDeadlinePassedError",
+        },
+      ],
+    ]);
+  });
+
+  it("holds its own deadline equal to the limiter's, which this file may not import", () => {
+    expect(readSource("proxy.ts")).toContain(
+      `COUNTED_READ_DEADLINE_MS = ${String(RATE_LIMIT_READ_DEADLINE_MS)};`,
+    );
   });
 });
 

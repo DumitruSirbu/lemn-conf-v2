@@ -20,11 +20,18 @@ const DECIMAL_TEXT_WITHOUT_LEADING_ZERO = /^[1-9][0-9]*$/;
  * rather than answering null; `bigint` ids beyond `Number.MAX_SAFE_INTEGER` are refused, not rounded.
  */
 export function parseOrganizationId(value: unknown): OrganizationId {
-  const number = numberOf(value);
-  if (number === undefined || !Number.isSafeInteger(number) || number < 1) {
+  return assertOrganizationId(numberOf(value));
+}
+
+/**
+ * Narrows a value to an `OrganizationId` and refuses everything else, text included: a cast makes any value an
+ * `OrganizationId`, so the door every tenant store goes through checks the id itself.
+ */
+export function assertOrganizationId(value: unknown): OrganizationId {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
     throw new InvalidOrganizationIdError();
   }
-  return number as OrganizationId;
+  return value as OrganizationId;
 }
 
 function numberOf(value: unknown): number | undefined {
@@ -76,6 +83,33 @@ export function isUnmappedHost(
  */
 export interface OrganizationDirectory {
   resolveHost(host: string): Promise<HostResolution>;
+  listOrganizations(
+    filter: OrganizationFilter,
+  ): Promise<readonly Organization[]>;
+}
+
+/** A dimension of a filter that admits every value. A list is never "every": an empty list admits nothing. */
+export const EVERY = "every" as const;
+
+/**
+ * Which organizations a job runs for (ADR 0197 decision 6, I1). Both dimensions are named, so a job that wants every
+ * organization says `EVERY` and one that wants only manufacturers says so; no omission and no empty list stands for
+ * "all". `statuses` is a list of the table's own texts: P2 owns their names.
+ */
+export interface OrganizationFilter {
+  readonly kinds: typeof EVERY | readonly OrganizationKind[];
+  readonly statuses: typeof EVERY | readonly string[];
+}
+
+/** Whether `organization` passes the filter; the fake's rule, and the one the Neon statement states in SQL. */
+export function isAdmittedBy(
+  { kinds, statuses }: OrganizationFilter,
+  { kind, status }: Pick<Organization, "kind" | "status">,
+): boolean {
+  return (
+    (kinds === EVERY || kinds.includes(kind)) &&
+    (statuses === EVERY || statuses.includes(status))
+  );
 }
 
 const LONGEST_HOST_LENGTH = 253;

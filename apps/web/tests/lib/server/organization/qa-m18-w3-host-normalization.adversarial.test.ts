@@ -314,6 +314,8 @@ describe("the answer cache against an uncached oracle", () => {
     };
     const directory: OrganizationDirectory = {
       resolveHost: (host) => answers[mappedTo].resolveHost(host),
+      listOrganizations: (filter) =>
+        answers[mappedTo].listOrganizations(filter),
     };
 
     expect(await idOfHost(ACME_HOST, directory)).toBe(ACME.id);
