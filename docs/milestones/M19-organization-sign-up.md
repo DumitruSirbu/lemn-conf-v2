@@ -128,7 +128,15 @@ which keeps its current values byte for byte.
 - **The sign-up host resolves no organization.** A new owner variable, `PLATFORM_SIGNUP_HOST` (absent: sign-up is
   off, which is production's state until G2), names one host. `proxy.ts` sends that host only to `/[locale]/signup/**`
   and `/api/signup/**`; every other path there answers `404`. Those handlers never call `resolveRequestOrganization()`,
-  and the every-route census (W1) lists them as the one allowlisted exception. Why not organization 1's host: organization
+  and the every-route census (W1) lists them as the one allowlisted exception.
+- **The sign-up page has its own route group and root layout** (`app/(platform)/[locale]/signup/**`), outside
+  `app/[locale]/layout.tsx`. That layout becomes organization-aware in W2 (the locale rule, the per-organization
+  overlay), and with the fallback off its resolution is a `404`. The sign-up layout renders the **deployed message files
+  only, with no overlay**, and offers every locale in `routing.locales`. `proxy.ts` gets a branch for the sign-up host
+  that runs before the resolver: it counts page reads in the platform table (§5.5, `signup.page` per network) instead of
+  the per-organization page limiter (M18 W1b), and skips the next-intl middleware's organization-dependent parts [inf:
+  W0 item 3 reads the installed next-intl and Next sources to confirm a second root layout under one `[locale]` segment
+  name is supported; if it is not, the sign-up routes take a non-localized path with the locale as a query parameter]. Why not organization 1's host: organization
   1 becomes the consumer product in L4, and sign-up must not depend on organization 1's settings, limits or overlay
   (§9 Q2) [inf].
 - **A tenant's host** is `<slug>.<TENANT_APEX>`. Provisioning inserts it into `organization_domains` with
@@ -218,6 +226,10 @@ state, a cleanup job and a pending-organization page for every host.
 3. On commit, the store answers the new `Organization`. The in-memory directory snapshot (W1) is refreshed before the
    redirect, so the new host resolves on the next request (`invalidate` on this process; other processes catch up
    within the snapshot's refresh interval, quoted in W1).
+4. **A host the snapshot does not hold yet** (another process, before its refresh) must not `404` a brand-new
+   organization. The directory has one bounded miss path: a host that ends in `.<TENANT_APEX>` and whose first label
+   passes the subdomain rules (§5.3) is looked up once, counted per network in the platform table, and on a hit merged
+   into the snapshot. Every other unknown host answers from the snapshot alone (backlog 388's bound holds).
 
 **What W0 must measure first** [inf until measured]:
 - that `nextval` on the identity sequence works over Neon HTTP for `app_provisioning` with `USAGE` on the sequence;
@@ -244,6 +256,7 @@ state, a cleanup job and a pending-organization page for every host.
   - `signup.submit` per network block and per e-mail normal form;
   - `signup.availability` per network;
   - `signup.verify` per network;
+  - `signup.page` per network (page reads on the sign-up host, §5.1);
   - **the mail-sending ceiling**: every account and notice mail across organizations, because one sender serves them
     all (ADR 0187 d6; M18 Q7 (a)).
   The preset-creation, mint and save ceilings (Q7 (b)) are added in the same table in M20 W7, because a second
@@ -261,12 +274,12 @@ lists every read of these and fails on a new unlisted one.
 
 | Value | Today [src] | In M19 |
 | --- | --- | --- |
-| Lead notification address | `LEAD_NOTIFICATION_ADDRESS` (`mail-configuration.ts:10`) | `organization_settings.notification_address`. **A null in Lemnaria's row means "the deployment's `LEAD_NOTIFICATION_ADDRESS`"**, so no address is copied into the database. New organizations get the administrator's e-mail. **A contact submission in organization N is never mailed to another organization's address** (W2's blocker test) |
+| Lead notification address | `LEAD_NOTIFICATION_ADDRESS` (`mail-configuration.ts:10`) | `organization_settings.notification_address`, plus a boolean `uses_deployment_notification_address` that only Lemnaria's seed row sets: then the deployment's `LEAD_NOTIFICATION_ADDRESS` is used, so no address is copied into the database and no code names Lemnaria (ADR 0197 d3). New organizations get the administrator's e-mail and the flag false. **A contact submission in organization N is never mailed to another organization's address** (W2's blocker test) |
 | Origin of every link in mail and every share link | `LEMNARIA_PUBLIC_ORIGIN` (`public-origin.ts`) | The organization's canonical `organization_domains` row, as an `https` origin; Lemnaria keeps `LEMNARIA_PUBLIC_ORIGIN` while it has no canonical row (M18 W3 S6: never the request host). The `PublicOrigin` brand gains a per-organization constructor |
 | Turnstile expected hostname | Host of `LEMNARIA_PUBLIC_ORIGIN` (`turnstile-verification.ts:204-210`) | The requesting organization's canonical host (the same origin as above); the sign-up host for sign-up |
 | Mail identity (From display name, Reply-To) | The configured sender | From display name = the organization's `display_name`; Reply-To = its notification address. The sending mailbox stays the deployment's (OD-3: the hosting provider's mail once chosen, OD-6; staging uses the existing SMTP sender port) |
-| Shop phone | `SHOP_PHONE_E164`, a constant (`shop-phone.ts:8`) | **Refused for other organizations in M19**: the call and WhatsApp links render only where the organization is Lemnaria by slug check in one function; M20 W4 makes it a setting (ADR 0163 d1's supersession, backlog 346) |
-| "Lemnaria" in message files | 22 occurrences in each of `ro.json` and `ru.json` (`grep -c`, 2026-12-12) | W2 lists each key. Shop-name occurrences become an ICU argument fed by `display_name`; legal-controller occurrences in the privacy notice stay Lemnaria's and that page is refused for other organizations until G2's texts exist (§9 Q8) |
+| Shop phone | `SHOP_PHONE_E164`, a constant (`shop-phone.ts:8`) | **Refused for other organizations in M19**: the call and WhatsApp links render only where `organization_settings.uses_deployment_shop_phone` is true, a flag only Lemnaria's seed row sets (no slug check); M20 W4 makes it a setting (ADR 0163 d1's supersession, backlog 346) |
+| "Lemnaria" in message files | 22 matching lines in each of `ro.json` and `ru.json` (`grep -c`, 2026-12-12) | W2 lists each key. Shop-name occurrences become an ICU argument fed by `display_name`; legal-controller occurrences in the privacy notice stay Lemnaria's and that page is refused for other organizations until G2's texts exist (§9 Q8) |
 
 ## 6. Waves
 
@@ -276,7 +289,7 @@ At most five must-fix items each (WORKFLOW, *Scope discipline*). Excess files ar
 | --- | --- | --- | --- | --- | --- |
 | **W0 Measurements** (coordinator, not an implementation dispatch) | (1) §5.4's five provisioning probes on `lemn_conf_m18_test` with a probe role and quoted output; (2) Cloudflare Universal SSL coverage of `*.sirbu.xyz` and Turnstile subdomain hostnames, read from current docs (Context7) and quoted; (3) next-intl's behaviour for a locale outside an organization's list (redirect from the layout, no `domains`), read from the installed `next-intl` source; (4) the census of §5.6's values (`rtk proxy grep`), quoted | None committed; probe in the scratchpad | This plan §5.0, §5.4, §5.6; M18 W0 report (method); ADR 0197 d2, d5, d7, d9; ADR 0172 d7; ADR 0008; `scoped-executor.ts`; `0036`; `seed-price-book.ts`; `turnstile-verification.ts`; `i18n/routing.ts` | Coordinator; architect adjudicates | E1, E2 |
 | **W1 The host gate** | (1) backlog 388: the directory answers from an in-memory snapshot of `organization_domains` joined to `organizations`, refreshed on an interval and on `invalidate`, so a client-chosen host costs no query; (2) the every-route census: every page, route handler and API under `apps/web/src/app` calls `resolveRequestOrganization()` or is allowlisted with a reason (the sign-up routes, `/api/cron/*`, `internal/*`); (3) backlog 384's guarded `DO` migration (`check (host ~ '^[a-z0-9_.-]+$' and host !~ '[.]$')`, `check (id >= 1)`); (4) a suspended organization (`status = 'suspended'`) answers a neutral `503` with `noindex` on every page and refuses every write (backlog 348's suspension half), with no lead accepted; (5) the runbook step that maps Lemnaria's hosts before any fallback is turned off | `neon-organization-directory.ts`, `organization-directory.ts`, `organization-of-request.ts`, `proxy.ts`, migration `0056`, census test (excess: the census's allowlist file) | M18 §2 (the 2026-12-12 gate), §5.3; backlog 384, 388; ADR 0197 d6; ADR 0155; ADR 0156 (proxy limiter order); `host-resolution-cache.ts`; `request-organization.ts`; Next proxy docs in `apps/web/node_modules/next/dist/docs/` | Full (security reviewer added) | E1, W0 |
-| **W2 Settings and languages** | (1) `0057_create_organization_settings` (tenant table; `enable`, `force` and the policy in the same file, attended, per M18 W9-4) with Lemnaria's and organization 1's rows seeded; (2) a settings store (Neon + fake + contract with F-1's two-organization case) and a per-organization cached reader (an M-6 cache); (3) the locale rule of §5.2 in the `[locale]` layout, the route handlers that render mail, and the language switcher; (4) the notification address per organization (§5.6), with the blocker test; (5) the message-file census of "Lemnaria" with the shop-name keys turned into an argument | migration, settings store, its Neon form, the reader, `[locale]/layout.tsx`, the switcher, `lead-notification.ts` (excess declared: message files) | §5.2, §5.6; backlog 380; ADR 0095, 0188 (locales, overlay); ADR 0164, 0165 (mail); M18 §5.2 (statement rule), M-6; `i18n/routing.ts`; `mail-configuration.ts`; `lead-notification.ts` | Full + mini-review | W1 |
+| **W2 Settings and languages** | (1) `0057_create_organization_settings` (tenant table; attended; in this order: create, seed Lemnaria's and organization 1's rows naming their ids, then `enable`, `force` and the policy, so the seed is not refused by `WITH CHECK` whatever S0.1 shows of the migration role; M18 W9-4's static check and M-4's literal allowlist amended to name `0057`); (2) a settings store (Neon + fake + contract with F-1's two-organization case) and a per-organization cached reader (an M-6 cache); (3) the locale rule of §5.2 in the `[locale]` layout, the route handlers that render mail, and the language switcher; (4) the notification address per organization (§5.6), with the blocker test; (5) the message-file census of "Lemnaria" with the shop-name keys turned into an argument | migration, settings store, its Neon form, the reader, `[locale]/layout.tsx`, the switcher, `lead-notification.ts` (excess declared: message files) | §5.2, §5.6; backlog 380; ADR 0095, 0188 (locales, overlay); ADR 0164, 0165 (mail); M18 §5.2 (statement rule), M-6; `i18n/routing.ts`; `mail-configuration.ts`; `lead-notification.ts` | Full + mini-review | W1 |
 | **W3 Platform ceiling** | (1) `0058_create_platform_rate_limit_counters` (platform table, no policy; W9-4's allowlist extended); (2) its store (Neon + fake + contract) and a `judgePlatformCeiling` beside the organization judges; (3) the four ceiling policies of §5.5 with their figures; (4) the mail-sending ceiling wired at the one queue every mail passes; (5) the prune extended to the platform table | migration, store, Neon store, `limit-policy.ts` (ceiling constants), `queue-account-mail.ts`, `prune-rate-limits.ts` (excess declared) | §5.5; M18 Q7, §5.2 *Rate limits*; ADR 0197 d13; ADR 0019 d3, d5; ADR 0147, 0149, 0155, 0187 d6; `enforce-rate-limit.ts`; `neon-rate-limit-store.ts` | Full | W1 |
 | **W4 Provisioning** | (1) `0059_create_organization_signups` (platform table); (2) the provisioning store: `allocateOrganizationId` and `provisionOrganization(signup)` as one scoped transaction (§5.4), the only importer of `PROVISIONING_DATABASE_URL`, with a census test; (3) the seed builders, reusing each migration's literal row and `seedPriceBookStatement`; (4) the runbook section for `app_provisioning` and the privilege test asserting its exact grant set **as that role**; (5) the directory snapshot refreshed on provision | migration, provisioning store, its Neon form, seed builders, `index.ts` | §5.0, §5.4; E3, E6; ADR 0197 d2, d3, d5, d7, d9, d10; ADR 0172 d7; ADR 0178, 0162, 0188; ADR 0008; M18 §5.1, F-6; `price-book-statements.ts:385-419`; `0009`, `0024`, `0025`, `0029`, `0034`, `0035`; the grants runbook; `application-role-privileges.test.ts` | Full (security reviewer added) | W2, W3, E3, E6 |
 | **W5 Sign-up surface** | (1) the subdomain rules and reserved list (domain, pure) and the availability endpoint; (2) the sign-up page, submit route and verification mail (`/[locale]/signup`, `/api/signup/*`), on the sign-up host only; (3) the verify route: provision, consume, `303` to the subdomain's login; (4) the per-organization `PublicOrigin` and Turnstile expected hostname (§5.6) for every existing caller; (5) the mail identity per organization | domain module, 3 routes, the page, `public-origin.ts`, `turnstile-verification.ts`, `create-mail-sender.ts` (excess declared: page components) | §5.1, §5.3, §5.6; mockup `platform/Main.dc.html` (trimmed per §9 Q6); ADR 0172 (registration, tokens, Turnstile, Amendment E); ADR 0114; ADR 0165; `register-account.ts`; `email-token.ts`; `turnstile-verification.ts`; `public-origin.ts` | Full (security reviewer added) + visual at 390×844 | W4, E4, E5 |
@@ -315,7 +328,7 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
   mail and a share link created on organization A's host, the recipient, every link's origin and the From display name
   are A's, never Lemnaria's (web tests with two mapped hosts).
 - **M-4 (provisioning confined).** A census test fails if any file other than the provisioning store reads
-  `PROVISIONING_DATABASE_URL`, and if `app_designs`' grant set includes `role` (privilege test).
+  `PROVISIONING_DATABASE_URL` (M20's invitation acceptance is a method of that store, not a second importer), and if `app_designs`' grant set includes `role` (privilege test).
 - **M-5 (no BYPASSRLS).** `app_provisioning` has `rolbypassrls`, `rolsuper` and `rolcreaterole` false and owns no
   table (privilege test, on M19's databases).
 
@@ -332,6 +345,9 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 - **W1-4** A suspended organization's every page answers `503` with `X-Robots-Tag: noindex`. Its contact, save and
   sign-in endpoints refuse. Its cron work still runs (backups, prune). Reactivating restores it within the snapshot's
   refresh interval.
+- **W1-6** Across two processes sharing one database (two directory instances in one test, or two `next start`
+  servers in e2e): an organization provisioned through process A resolves on process B on the first request, through
+  the miss path of §5.4 step 4. A non-slug-shaped unknown host on B costs no query.
 - **W1-5** With `TRUSTED_HOST_SOURCE=host` and no fallback (test configuration), an unmapped host is `404` from the
   proxy and from a route handler; `/api/cron/*` still authenticates by `cron-auth.ts` and is not refused by the host
   check.
@@ -346,8 +362,9 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 - **W2-3** An account whose stored locale its organization no longer offers receives mail in the default locale; its
   design opens.
 - **W2-4 (blocker).** A contact submission on organization A's host is mailed to A's notification address. With A's
-  row null and A not Lemnaria, the submission is stored and **no mail is sent**, and that is logged; it never falls back
-  to `LEAD_NOTIFICATION_ADDRESS`. Lemnaria's null still means the deployment's address.
+  address null and its `uses_deployment_notification_address` false, the submission is stored and **no mail is sent**,
+  and that is logged; it never falls back to `LEAD_NOTIFICATION_ADDRESS`. Only a row with the flag true uses the
+  deployment's address.
 - **W2-5** No Romanian or Russian message key changes for Lemnaria's rendered text (a snapshot of every rendered
   string that carried "Lemnaria" is identical under organization 2).
 
@@ -390,7 +407,9 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
   characters, refuses every reserved word in any case, and answers `taken` for an existing slug, an unexpired
   sign-up's slug and an existing host.
 - **W5-2** The sign-up routes answer `404` on any host other than `PLATFORM_SIGNUP_HOST`, and every other path on that
-  host answers `404`. With the variable absent, sign-up is off everywhere.
+  host answers `404`. With the variable absent, sign-up is off everywhere. Rendering the sign-up page, the inbox page and
+  the verify outcome makes **zero directory calls** and reads no overlay (counted on the fake directory and store), and
+  its page reads count in the platform table only.
 - **W5-3** Submit with a valid Turnstile answer stores one sign-up row and queues one mail whose link's origin is
   `https://<PLATFORM_SIGNUP_HOST>`. The answer is identical whether or not the e-mail already has a pending sign-up or
   an account anywhere.
@@ -447,7 +466,7 @@ at the milestone's close. Test organizations have ids ≥ 3 and a test marker (A
 | A value of Lemnaria's reaches another organization | §5.6's census (M-3), W2-4's blocker test, two-host web tests |
 | A partly created organization | One transaction (M-2); verify-first means nothing exists before it |
 | Sign-up abuse | Turnstile, the platform ceiling, the suspend command, expiry; Cloudflare in front (owner, OD-15) |
-| A new host does not resolve right after creation (snapshot lag across processes) | `invalidate` on the creating process; the redirect lands on the login page, which tolerates one refresh interval; the interval is quoted (W1-1) |
+| A new host does not resolve right after creation (snapshot lag across processes) | `invalidate` on the creating process; the bounded miss path for slug-shaped hosts under `TENANT_APEX` (§5.4 step 4, W1-6) |
 | Turning the fallback off strands Lemnaria's hosts | W1's runbook maps them first; production keeps the fallback (Q4) |
 | M21/M22 migrations collide with M19's numbers | Numbers re-assigned at each branch cut; the shared notes folder records the claims |
 

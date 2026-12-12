@@ -27,7 +27,7 @@ what belongs to the platform:
 - the dashboard works from the first empty day;
 - the settings that were Lemnaria's constants become each organization's own.
 
-**Lemnaria sees one visible change, which the owner ruled:** its administrators no longer edit translations from
+**Lemnaria sees one visible change, which follows from the owner's ruling (backlog 380, 381):** its administrators no longer edit translations from
 Lemnaria's dashboard. The owner (or whoever the owner names) edits them as staff of the platform organization (§5.2,
 §9 Q1). Everything else for Lemnaria is unchanged.
 
@@ -86,8 +86,10 @@ Lemnaria's dashboard. The owner (or whoever the owner names) edits them as staff
 | # | Gate | Blocks | Who |
 | --- | --- | --- | --- |
 | E1 | M19 merged (provisioning role, settings, the host gate, the ceiling) | Branch cut | Coordinator |
+| E1a | **M18 waves this plan builds on** (all merged before M19, so met through E1): W4a (designs and share links per organization: the kitchens' 3D view and share links), W4b and `0048` (accounts per organization: the team page, sign-in on each host), W5 (staff kitchens, contact submissions, audit and the digest per organization: the kitchens list and the audit page), W6a (price stores, `deletion-facts` and the dashboard per organization: the catalog pages), W6b (presets, translations and their caches keyed by organization: the presets page and W2), W8a (per-organization singletons: the settings revision pattern), W8b (policies: every new tenant table here is enabled and forced), W9-5 (the host-swap tests that W7 extends) | All waves | — |
 | E2 | Owner ruling on §9 Q1 (where translations are edited) and Q2 (Lemnaria's overlay moved to organization 1) | W2 | Owner |
 | E3 | **Platform staff accounts.** At least one administrator of organization 1, seeded by the owner per the grants runbook (the promotion step). This is the account that edits translations after W2 | W2's close | Owner |
+| E5 | **A platform host mapped to organization 1 on every environment, production included, before W2 deploys.** M18 M-2 leaves organization 1 with no `organization_domains` row, M19's sign-up host resolves no organization, and production keeps the Lemnaria fallback (M19 Q4), so without this no host serves organization 1's staff area and Lemnaria's administrators lose translations with nowhere to go. A runbook step (owner-run, attended) inserts a canonical `organization_domains` row for organization 1 (for example `platform.sirbu.xyz` on the test deployment and a host the owner chooses on production; §9 Q9). **Coordinate with M21** (L4, the consumer organization), which also maps organization 1: the shared notes folder records which host each plan uses, and the second plan adds a row rather than replacing one | W2 deploy | Owner |
 | E4 | ADR owed: platform translations (§5.2), amending ADR 0188 | W2 dispatch | Owner accepts |
 
 ## 5. Design
@@ -121,11 +123,18 @@ Lemnaria's dashboard. The owner (or whoever the owner names) edits them as staff
   requesting organization's own overlay, keyed by its own price version (`translation-created-rows.ts` is already per
   price version; M18 W6b keys it by organization). Its staff edit them where they create the row, in the price
   dashboard, not on the translations screen (§9 Q3).
-- **Lemnaria's existing overlay** belongs to organization 2 after M18. An attended data step, run once per environment
-  by the owner from a runbook, copies organization 2's latest published translation version into organization 1 as
-  organization 1's next version. The step is attended, idempotent by a source-version mark, and prints counts before
-  and after. Organization 2's rows stay, dormant (nothing deleted). After it, Lemnaria's rendered text is identical
-  (W2-2).
+- **Organization 1 has no translation rows yet**: M18 §5.3 gives it no singleton rows, so it has no `translation_draft`
+  and no `translationVersion001`. The copy step below seeds both first, with the migrations' literal values
+  (`0034:76`, `0035:56`), under organization 1's context.
+- **Lemnaria's existing overlay** belongs to organization 2 after M18. **Owner-run SQL in a runbook, under the
+  migration credential, outside `apps/web`**, run once per environment: it copies organization 2's latest published
+  translation version into organization 1 as organization 1's next version, **excluding every entry in the
+  `createdRow` namespace**. Created-row texts are stored in the same `texts` document under `CREATED_ROW_NAMESPACE`
+  (`apps/web/src/translations/created-row-overlay.ts`, `created-row-keys.ts` [src]), and they are Lemnaria's own
+  accessory names, which must not become platform text. It is idempotent by a source-version mark, prints counts
+  before and after, and leaves organization 2's rows in place (nothing deleted; Lemnaria's created-row texts keep being
+  read from there). Because it runs outside the application, it is not one of M-3's application cross-organization
+  reads; the runbook names it. After it, Lemnaria's rendered text is identical (W2-2).
 - **Languages:** the platform overlay covers every platform locale. An organization's locale set (M19) only filters
   which of them it serves.
 
@@ -148,7 +157,8 @@ error or a blank.
   `routing.locales`; at least one; a default among them), notification address (a plain mailbox, as
   `mail-configuration.ts` checks it), shop phone in E.164 (the existing normaliser). Each save is a compare-and-set on
   the settings row's revision with an audit row (the pattern of ADR 0178).
-- **Lemnaria's shop phone** moves into its row with the same value. The call and WhatsApp links are byte-identical. The
+- **Lemnaria's shop phone** moves into its row with the same value, and M19's `uses_deployment_shop_phone` flag is
+  retired (every organization then reads its own column). The call and WhatsApp links are byte-identical. The
   launch-placeholder gate reads every manufacturer organization's phone and stays red while any is the placeholder
   (§9 Q5).
 - **Logo (W5):** a PNG, JPEG or WebP up to 1 MiB, decoded and re-encoded server-side to WebP at most 512 px on its
@@ -167,7 +177,8 @@ error or a blank.
   token_hash, invited_by_account_id, expires_at 7 d, accepted_at, revoked_at)`, a tenant table, enabled and forced. The
   mail links to the organization's canonical origin (M19 §5.6). Accepting on that host sets a password and creates the
   account with that role and `email_verified_at`, **through M19's provisioning role**, which is the only role that can
-  insert `role`. The accept route is the second and last importer allowed by M19's census.
+  insert `role`. Acceptance is a method of M19's provisioning store, so the store stays the only importer of
+  `PROVISIONING_DATABASE_URL` (M19 M-4).
 - **An e-mail that already has an account in this organization** (a client) is refused with "this address already has
   an account; ask the platform to change its role". That keeps ADR 0172's residual (promotion strands claimed designs)
   out of the application (§9 Q6).
@@ -187,7 +198,7 @@ because a second organization can now create presets and kitchens.
 | Wave | Items | Production files | Reading | Tier | Depends |
 | --- | --- | --- | --- | --- | --- |
 | **W1 Navigation per organization** | (1) `staffPagesFor(capabilities, organization)` and the navigation built from it; (2) translations page and every `api/staff/translations/*` handler refused (`404`) unless the organization is the platform's; (3) `organization.manage` capability (administrator) and the `settings` and `team` page names; (4) the staff-area census: every `api/staff/*` and `[locale]/staff/*` handler resolves the organization and judges a capability (extends M19 W1's census); (5) `proxy.ts`'s staff path list updated | `staff-paths.ts`, `staff-shell.tsx`, `staff-page.ts`, `capabilities.ts`, the translations page and 6 handlers (excess declared: handlers) | §5.1; ADR 0172 (role table), 0173 (staff routes fail closed), 0188; M19 §5.0; `staff-admission.ts`; `require-capability.ts` | Full | E1 |
-| **W2 Platform translations** | (1) `organizationOfKind('consumer')` in the directory (snapshot-backed); (2) `effective-messages.ts` reads the platform overlay for message keys, cached once with the M-6 allowlist entry; (3) created-row texts from the requesting organization's own overlay; (4) the attended copy step (runbook and an owner-run command printing counts); (5) the translations screen on the platform host writes organization 1's draft and publishes there | `organization-directory.ts`, its Neon form, `effective-messages.ts`, `translation-created-rows.ts`, the command module (excess: runbook) | §5.0, §5.2; E2, E4; ADR 0188 (whole; *Final state*), 0197 d3, d9, 0198 d1, d7; M18 W6b; `effective-messages.ts:15-203`; `translation-created-rows.ts:30-45`; mockup `Traduceri.dc.html` | Full (security reviewer added: the named cross-organization read) | W1, E2, E3 |
+| **W2 Platform translations** | (1) `organizationOfKind('consumer')` in the directory (snapshot-backed); (2) `effective-messages.ts` reads the platform overlay for message keys (outside the `createdRow` namespace), cached once with the M-6 allowlist entry; (3) created-row texts from the requesting organization's own overlay; (4) the runbook's owner-run SQL: seed organization 1's translation rows, then copy organization 2's published overlay without the `createdRow` namespace, printing counts; (5) the translations screen on the platform host writes organization 1's draft and publishes there, refusing any entry in the `createdRow` namespace (those are edited per organization in the price dashboard) | `organization-directory.ts`, its Neon form, `effective-messages.ts`, `translation-created-rows.ts`, the translations draft route (excess: runbook) | §5.0, §5.2; E2, E4; ADR 0188 (whole; *Final state*), 0197 d3, d9, 0198 d1, d7; M18 W6b; `effective-messages.ts:15-203`; `translation-created-rows.ts:30-45`; mockup `Traduceri.dc.html` | Full (security reviewer added: the named cross-organization read) | W1, E2, E3 |
 | **W3 Empty states** | (1) kitchens list and audit empty states; (2) presets screen empty state; (3) publish history with version 1 only; (4) the getting-started panel (stateless conditions); (5) customer-side check: step 1, review and contact on a fresh organization | the staff screens for kitchens, audit, presets and publish, and the panel component | §5.3; ADR 0185, 0186, 0178; `preset-offers.ts`; `active-price-book.ts`; mockups `Bucatarii clienti.dc.html`, `Presete administrare.dc.html`, `Lemnaria Dashboard.dc.html` | Light + visual at 390×844 and 1440×900 | W1 |
 | **W4 Settings** | (1) `organization_settings` gains `shop_phone_e164` and a `revision` (an additive migration) with Lemnaria's value seeded; (2) the settings store's compare-and-set writes with audit rows; (3) the settings page and its API; (4) the shop phone read from settings everywhere `SHOP_PHONE_E164` is read today (ADR 0163 d1 superseded) and the launch-placeholder gate over every manufacturer; (5) changing languages respects M19 W2's rules (at least one; drop keeps designs working) | migration, settings store, its Neon form, page, API route, `shop-phone.ts` (excess declared: call sites of the phone) | §5.4; backlog 346; ADR 0163, 0178 (CAS and audit), 0164; M19 §5.2, §5.6; mockup `platform/OrgBranding.dc.html` ("where requests go") | Full + visual | W1 |
 | **W5 Logo** | (1) the lockfile check and, if needed, the re-encoder dependency decision; (2) `organization_logos` (tenant table, enabled, forced, policy) and its store; (3) the upload API: size, decode, re-encode to WebP at most 512 px, SVG refused, metadata stripped; (4) the public logo route cached by revision; (5) the logo in the staff frame and the customer header (Lemnaria unchanged) | migration, logo store, its Neon form, 2 routes, header components | §5.4; ADR 0181 (pattern); roadmap G2 ("logo uploads re-encoded, SVG refused"); research 03 §6.2; mockup `platform/OrgBranding.dc.html` | Full (security reviewer added; dependency change if any) + visual | W4 |
@@ -233,8 +244,9 @@ because a second organization can now create presets and kitchens.
 - **W2-1** Under organizations A and B, the message-key overlay is organization 1's published version (one process
   cache entry, counted). A's created-row text never appears under B (two organizations, each with a created row of the
   same id).
-- **W2-2** After the copy step, Lemnaria's effective messages are identical to before (M-1's snapshot). The step's
-  second run copies nothing and says so.
+- **W2-2** After the copy step, Lemnaria's effective messages are identical to before (M-1's snapshot), its created-row
+  texts included. Organization 1's copied version holds no key in the `createdRow` namespace. The step's second run
+  copies nothing and says so.
 - **W2-3** A publish on the platform host changes the rendered text on A's and on Lemnaria's hosts within the overlay's
   existing cache bound (ADR 0188), and on no other path.
 - **W2-4** With organization 1's overlay unavailable, every organization renders the deployed files (ADR 0188's
@@ -312,6 +324,7 @@ because a second organization can now create presets and kitchens.
 | Q6 | Inviting an address that already has a client account | Refuse in M20 and ask the platform. Converting a client to staff strands its claimed designs (ADR 0172 residual), which needs its own decision |
 | Q7 | Removing a member: disable, or delete? | Disable (`disabled_at`), with every session ended. Deletion would orphan audit rows and notes that name the account |
 | Q8 | Should operators see the price dashboard read-only? | No change in M20: operators keep today's capability set (ADR 0172). Revisit with the testers |
+| Q9 | Which host serves organization 1's staff area (and so the translations screen) on production? | A dedicated `platform.<production apex>` host mapped to organization 1 (E5). On the test deployment, `platform.sirbu.xyz`. M21 decides whether the consumer product shares it |
 
 ## 10. Risks
 
