@@ -1,0 +1,105 @@
+import { TENANT_TABLES } from "./tenant-tables.js";
+
+/**
+ * The statement rule, read from a statement's text (M18 W6a plan section 8, W6a-2): every reference to a tenant table
+ * carries an `organization_id` predicate through its own alias, and every `insert` lists `organization_id` first. The text
+ * is the one a recording tag gives, with each interpolation as `?`, so a predicate is `organization_id = ?::bigint`; that
+ * the `?` is the executor's organization is pinned by the values a test reads beside this census.
+ *
+ * A heuristic over text, not a parser: it knows the shapes the family writes (`from t`, `from t alias`, `join t alias`,
+ * `update t`, `insert into t (organization_id, …)`), and a test proves it can fail on a planted statement.
+ */
+const NOT_AN_ALIAS = new Set([
+  "set",
+  "where",
+  "on",
+  "join",
+  "cross",
+  "left",
+  "inner",
+  "order",
+  "limit",
+  "for",
+  "group",
+  "returning",
+  "select",
+  "using",
+  "values",
+]);
+
+interface TableReference {
+  readonly table: string;
+  /** What the predicate is qualified by: the alias, or nothing for a table named bare. */
+  readonly qualifier: string | undefined;
+  readonly isInsert: boolean;
+  readonly listsOrganizationFirst: boolean;
+}
+
+/** The tenant tables the text names and finds no predicate for, one entry per reference left unfiltered. */
+export function referencesWithoutAnOrganizationPredicate(
+  statement: string,
+): string[] {
+  const text = normalised(statement);
+  const references = tenantTableReferencesIn(text);
+  const unfiltered = references
+    .filter((reference) => reference.isInsert)
+    .filter((reference) => !reference.listsOrganizationFirst)
+    .map(({ table }) => `insert into ${table}`);
+  const selected = references.filter((reference) => !reference.isInsert);
+  for (const key of new Set(selected.map(qualifierKey))) {
+    const needed = selected.filter((r) => qualifierKey(r) === key);
+    const found = predicateCount(text, needed[0]?.qualifier);
+    for (const reference of needed.slice(found)) {
+      unfiltered.push(describe(reference));
+    }
+  }
+  return unfiltered;
+}
+
+/** How many `organization_id` values a statement over tenant tables binds: one per predicate and one per insert. */
+export function organizationValuesNeededBy(statement: string): number {
+  return tenantTableReferencesIn(normalised(statement)).length;
+}
+
+function normalised(statement: string): string {
+  return statement
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/\( /g, "(")
+    .replace(/ \)/g, ")");
+}
+
+function tenantTableReferencesIn(text: string): TableReference[] {
+  const tables = TENANT_TABLES.join("|");
+  const pattern = new RegExp(
+    `\\b(from|join|update|into)\\s+(${tables})\\b(?:\\s+([a-z_][a-z0-9_]*))?`,
+    "g",
+  );
+  return [...text.matchAll(pattern)].map((match) => {
+    const [whole, keyword, table, next] = match;
+    const rest = text.slice(match.index + whole.length);
+    const isAlias = next !== undefined && !NOT_AN_ALIAS.has(next);
+    return {
+      table: table ?? "",
+      qualifier: isAlias ? next : undefined,
+      isInsert: keyword === "into",
+      listsOrganizationFirst: /^\s*\(organization_id,/.test(rest),
+    };
+  });
+}
+
+function qualifierKey({ qualifier }: TableReference): string {
+  return qualifier ?? "";
+}
+
+function predicateCount(text: string, qualifier: string | undefined): number {
+  const column =
+    qualifier === undefined
+      ? "(?<![.\\w])organization_id"
+      : `\\b${qualifier}\\.organization_id`;
+  return [...text.matchAll(new RegExp(`${column} = \\?::bigint`, "g"))].length;
+}
+
+function describe({ table, qualifier }: TableReference): string {
+  return qualifier === undefined ? table : `${table} ${qualifier}`;
+}

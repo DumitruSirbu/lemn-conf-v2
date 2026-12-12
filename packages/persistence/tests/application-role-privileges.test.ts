@@ -1991,43 +1991,45 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         });
 
       for (const statement of [
-        readActiveVersionStatement(recordedStatement),
-        readVersionStatement(recordedStatement, A_PROBE_ID),
-        listVersionsStatement(recordedStatement, { offset: 0, limit: 20 }),
-        readDraftStatement(recordedStatement),
-        writeDraftStatement(recordedStatement, {
-          expectedRevision: "0",
-          changesJson: "[]",
-          detailJson: JSON.stringify({ changeKind: "depth-rule" }),
-          audit: auditOf("price-draft-changed", { changeKind: "depth-rule" }),
-        }),
-        publishStatement(recordedStatement, {
-          expectedDraftRevision: "0",
-          expectedActiveSequence: "0",
-          expectedAvailabilityRevision: "0",
-          versionId: A_PROBE_ID,
-          label: "a probe",
-          note: "",
-          bookJson: "{}",
-          changeSummaryJson: "[]",
-          changeCount: 0,
-          createdItemKinds: ["hardware"],
-          createdItemIds: ["a-probe"],
-          deletedItemsJson: deletedItemsJsonOf([
-            { item: { kind: "material", tierId: "a-probe" } },
-            {
-              item: { kind: "accessory", accessoryId: "a-probe" },
-              buildIds: ["a-probe"],
-            },
-          ]),
-          detailJson: JSON.stringify({ provisional: true }),
-          audit: auditOf("price-published", {
-            provisional: true,
-            sequenceNumber: 1,
-            changeCount: 0,
-          }),
-        }),
         ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          readActiveVersionStatement(scope),
+          readVersionStatement(scope, A_PROBE_ID),
+          listVersionsStatement(scope, { offset: 0, limit: 20 }),
+          readDraftStatement(scope),
+          writeDraftStatement(scope, {
+            expectedRevision: "0",
+            changesJson: "[]",
+            detailJson: JSON.stringify({ changeKind: "depth-rule" }),
+            audit: auditOf("price-draft-changed", {
+              changeKind: "depth-rule",
+            }),
+          }),
+          publishStatement(scope, {
+            expectedDraftRevision: "0",
+            expectedActiveSequence: "0",
+            expectedAvailabilityRevision: "0",
+            versionId: A_PROBE_ID,
+            label: "a probe",
+            note: "",
+            bookJson: "{}",
+            changeSummaryJson: "[]",
+            changeCount: 0,
+            createdItemKinds: ["hardware"],
+            createdItemIds: ["a-probe"],
+            deletedItemsJson: deletedItemsJsonOf([
+              { item: { kind: "material", tierId: "a-probe" } },
+              {
+                item: { kind: "accessory", accessoryId: "a-probe" },
+                buildIds: ["a-probe"],
+              },
+            ]),
+            detailJson: JSON.stringify({ provisional: true }),
+            audit: auditOf("price-published", {
+              provisional: true,
+              sequenceNumber: 1,
+              changeCount: 0,
+            }),
+          }),
           readCurrentAvailabilityStatement(scope),
           readAvailabilityAtStatement(scope, "0"),
           setItemActiveStatement(scope, {
@@ -2476,16 +2478,15 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
             audit,
           }),
         ])),
-        countDesignsChoosingTierStatement(recordedStatement, {
-          settingKey: "materialTierId",
-          tierId: "a-probe",
-          isFallback: true,
-        }),
-        countDesignsPlacingBodiesStatement(recordedStatement, ["a-probe"]),
-        readDesignPageStatement(recordedStatement, {
-          afterId: "",
-          pageSize: 100,
-        }),
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          countDesignsChoosingTierStatement(scope, {
+            settingKey: "materialTierId",
+            tierId: "a-probe",
+            isFallback: true,
+          }),
+          countDesignsPlacingBodiesStatement(scope, ["a-probe"]),
+          readDesignPageStatement(scope, { afterId: "", pageSize: 100 }),
+        ])),
       ]) {
         await expect(
           explainOfThePresetStatement(statement),

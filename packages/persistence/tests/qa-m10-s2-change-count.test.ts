@@ -13,6 +13,7 @@ import type {
   PublishAuditRecord,
   PublishPriceBookRequest,
 } from "../src/m10-ports.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { listVersionsStatement } from "../src/price-book-statements.js";
 import {
   ACCESSORY_IDS,
@@ -27,6 +28,7 @@ import {
   publishRequestFor,
 } from "./support/dashboard-contract-support.js";
 import { newFakeDashboardWorld } from "./support/fake-dashboard-world.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 
 const PROPERTY_RUNS = 300;
 
@@ -172,10 +174,12 @@ describe("a publish request names no count", () => {
 });
 
 describe("the count is never derived again from the stored summary", () => {
-  it("names change_summary in no part of the listing statement", () => {
-    const textOf = (strings: TemplateStringsArray) => strings.join("?");
-
-    const text = listVersionsStatement(textOf, { offset: 0, limit: 10 });
+  it("names change_summary in no part of the listing statement", async () => {
+    const [statement] = await statementsBuiltUnder(
+      parseOrganizationId(5),
+      (scope) => [listVersionsStatement(scope, { offset: 0, limit: 10 })],
+    );
+    const text = statement?.text ?? "";
 
     expect(text).toContain("change_count");
     expect(text).not.toContain("change_summary");

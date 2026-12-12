@@ -81,17 +81,20 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
   }
 
-  // The Lemnaria arm: the single-organization contract keeps running as organization 2, with no expectation edited. The
-  // usage reader and the price book are still on a connection until their own slice.
+  // The Lemnaria arm: the single-organization contract keeps running as organization 2, with no expectation edited.
   function newWorld(): Promise<DefaultsWorld> {
     return Promise.resolve({
       ...staff.world,
       store: defaultsStoreOf(LEMNARIA_ORGANIZATION),
-      usage: new NeonKitchenUsageReader(liveTestDatabaseUrl),
+      usage: new NeonKitchenUsageReader(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
       availability: new NeonCatalogueAvailabilityStore(
         openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
       ),
-      priceBook: new NeonPriceBookStore(liveTestDatabaseUrl),
+      priceBook: new NeonPriceBookStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
       probeFor: (item) => usage.probeFor(item),
       aDesignUsing: (spec) => usage.aDesignUsing(spec),
       anUnreadableDesign: (spec) => usage.anUnreadableDesign(spec),

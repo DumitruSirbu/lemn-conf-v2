@@ -65,7 +65,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return Promise.resolve({
       ...staff.world,
       ...designs.world,
-      store: new NeonPriceBookStore(liveTestDatabaseUrl),
+      store: new NeonPriceBookStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
       availability: new NeonCatalogueAvailabilityStore(
         openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
       ),
@@ -109,7 +111,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       item.kind === "accessory"
         ? { via: "placed-bodies", item, buildIds }
         : { via: "settings-tier", item, isFallback };
-    return new NeonKitchenUsageReader(liveTestDatabaseUrl)
+    return new NeonKitchenUsageReader(
+      openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+    )
       .countEach([probe])
       .then(({ counts }) => counts[0]?.designCount ?? NaN);
   }

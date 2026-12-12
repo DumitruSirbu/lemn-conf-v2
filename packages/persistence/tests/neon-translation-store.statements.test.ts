@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { NeonTranslationStore } from "../src/neon-translation-store.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
@@ -20,10 +28,12 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   orderByNamesOfAnOutputColumn,
   statementText,
 } from "./support/order-by-output-aliases.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { translationAuditOf } from "./support/translation-store-contract.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
@@ -252,14 +262,32 @@ describe("a document over 2 MiB is refused before any statement (A2-6)", () => {
 });
 
 describe("the writes: one statement each, whose actor is the session's own (S9)", () => {
-  const PRICE_ACTOR = livenessPredicateOf(
-    priceWriteDraftStatement(statementText, {
-      expectedRevision: "0",
-      changesJson: "[]",
-      detailJson: "{}",
-      audit: DRAFT_AUDIT,
-    }),
-  );
+  // The price book's actor now also names the organization of the session and of the account (M18 W6a, ADR 0197
+  // decision 7); the translation store takes that pair with its own conversion (W6b), so until then the two are compared
+  // without it.
+  let PRICE_ACTOR = "";
+
+  beforeAll(async () => {
+    const [statement] = await statementsBuiltUnder(
+      parseOrganizationId(5),
+      (scope) => [
+        priceWriteDraftStatement(scope, {
+          expectedRevision: "0",
+          changesJson: "[]",
+          detailJson: "{}",
+          audit: DRAFT_AUDIT,
+        }),
+      ],
+    );
+    PRICE_ACTOR = livenessPredicateOf(
+      (statement?.text ?? "")
+        .replace(/\s+/g, " ")
+        .replace(
+          / and s\.organization_id = \?::bigint and a\.organization_id = \?::bigint/,
+          "",
+        ),
+    );
+  });
 
   it("sends the draft write as one lone statement that repeats the price book's actor test verbatim", async () => {
     answerQueryWith([

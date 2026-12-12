@@ -2,28 +2,33 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MigrationExecutionError } from "../src/migration-errors.js";
+import { ScopedExecutorError } from "../src/scoped-executor.js";
 import {
   SEED_VERSION_LABEL,
   SEED_VERSION_NOTE,
   describeSeedFailure,
   describeSeedResult,
+  readOrganizationSlug,
   readOwnerAccountId,
   seedPriceBook,
 } from "../src/seed-price-book.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
-  answerWith,
-  driver,
-  resetDriver,
-} from "./support/mocked-neon-driver.js";
+  answerQueryWith,
+  failQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
 import { spawnPersistenceCli } from "./support/spawn-persistence-cli.js";
 
 vi.mock("nanoid", () => ({ nanoid: () => "000000000000000000001" }));
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
-  (await import("./support/mocked-neon-driver.js")).withMockedDriver(
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
     await importOriginal<object>(),
   ),
 );
@@ -34,6 +39,24 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * the statement's text here and on a real table in `neon-price-book-store.live.test.ts`.
  */
 const OWNER = "O".repeat(21);
+const SLUG = "acme-kitchens";
+const ORGANIZATION = 7;
+const MANUFACTURERS = [
+  {
+    id: "2",
+    slug: "lemnaria",
+    kind: "manufacturer",
+    display_name: "Lemnaria",
+    status: "active",
+  },
+  {
+    id: String(ORGANIZATION),
+    slug: SLUG,
+    kind: "manufacturer",
+    display_name: "Acme",
+    status: "active",
+  },
+];
 const BOOK = { version: "sample", amountsProvisional: true };
 const URL_FOR_THE_DRIVER =
   "postgres://owner:secret@db.example.invalid/lemn-conf-test";
@@ -45,10 +68,16 @@ const SEEDED_ROW = {
   is_owner_account: true,
 };
 
+/** Queues the directory's answer, then the seed statement's: the seed asks which organization has the slug first. */
+function answerSeedWith(reply: unknown): void {
+  answerQueryWith(MANUFACTURERS);
+  answerQueryWith(reply);
+}
+
 function seed(overrides: Record<string, unknown> = {}) {
   return seedPriceBook({
     connectionUrl: URL_FOR_THE_DRIVER,
-    readFrom: "MIGRATION_DATABASE_URL",
+    organizationSlug: SLUG,
     ownerAccountId: OWNER,
     book: BOOK,
     ...overrides,
@@ -59,12 +88,21 @@ function normalised(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-beforeEach(resetDriver);
-afterEach(resetDriver);
+/** The one statement the seed sent through its executor, after the transaction's context statement. */
+function seedStatement() {
+  const [statement, ...others] = statementsSentThroughTheExecutor();
+  if (statement === undefined || others.length > 0) {
+    throw new Error("the seed did not send exactly one statement");
+  }
+  return statement;
+}
+
+beforeEach(resetQueryDriver);
+afterEach(resetQueryDriver);
 
 describe("the seed statement", () => {
   it("is one statement that inserts version 1 only while no version exists and the owner's account does", async () => {
-    answerWith([SEEDED_ROW]);
+    answerSeedWith([SEEDED_ROW]);
 
     const result = await seed();
 
@@ -72,42 +110,48 @@ describe("the seed statement", () => {
       kind: "seeded",
       versionId: "000000000000000000001",
     });
-    expect(driver.statements).toHaveLength(1);
-    const text = normalised(driver.statements[0]?.text ?? "");
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
+    const text = normalised(seedStatement().text);
     expect(text).toContain(
-      "insert into price_book_versions ( id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id )",
+      "insert into price_book_versions ( organization_id, id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id )",
     );
     expect(text).toContain(
-      "where not exists (select 1 from price_book_versions) and exists (select 1 from accounts where id = ?::text)",
+      "where not exists (select 1 from price_book_versions where organization_id = ?::bigint) and exists ( select 1 from accounts where organization_id = ?::bigint and id = ?::text )",
     );
     expect(text).toContain(
-      "select ?::text, 1, ?::text, ?::text, ?::jsonb, '[]'::jsonb, 0, ?::text",
+      "select ?::bigint, ?::text, 1, ?::text, ?::text, ?::jsonb, '[]'::jsonb, 0, ?::text",
     );
   });
 
   it("records the owner's account id it was given as the publisher, and the book whole", async () => {
-    answerWith([SEEDED_ROW]);
+    answerSeedWith([SEEDED_ROW]);
 
     await seed();
 
-    expect(driver.statements[0]?.values).toEqual([
+    expect(seedStatement().values).toEqual([
+      ORGANIZATION,
       "000000000000000000001",
       SEED_VERSION_LABEL,
       SEED_VERSION_NOTE,
       JSON.stringify({ ...BOOK, version: "000000000000000000001" }),
       OWNER,
+      ORGANIZATION,
+      ORGANIZATION,
       OWNER,
       "000000000000000000001",
+      ORGANIZATION,
+      ORGANIZATION,
+      ORGANIZATION,
       OWNER,
     ]);
   });
 
   it("stores the book with its version set to the minted version id, whatever version it carried (R1-Q2)", async () => {
-    answerWith([SEEDED_ROW]);
+    answerSeedWith([SEEDED_ROW]);
 
     await seed({ book: { ...BOOK, version: "sample-2026-09", extra: 1 } });
 
-    const stored: unknown = JSON.parse(String(driver.statements[0]?.values[3]));
+    const stored: unknown = JSON.parse(String(seedStatement().values[4]));
     expect(stored).toEqual({
       ...BOOK,
       extra: 1,
@@ -116,7 +160,7 @@ describe("the seed statement", () => {
   });
 
   it("does not change the book it was handed", async () => {
-    answerWith([SEEDED_ROW]);
+    answerSeedWith([SEEDED_ROW]);
     const handed = { ...BOOK, version: "sample-2026-09" };
 
     await seed({ book: handed });
@@ -125,24 +169,24 @@ describe("the seed statement", () => {
   });
 
   it("writes no staff audit row and no availability row, and deletes nothing", async () => {
-    answerWith([SEEDED_ROW]);
+    answerSeedWith([SEEDED_ROW]);
 
     await seed();
 
-    const text = normalised(driver.statements[0]?.text ?? "");
+    const text = normalised(seedStatement().text);
     expect(text).not.toMatch(
       /staff_audit_events|catalogue_availability|\bdelete\b|\btruncate\b|\bon conflict\b/,
     );
   });
 
   it("points the draft at the seeded version and changes nothing else of the draft, and only when it seeded", async () => {
-    answerWith([SEEDED_ROW]);
+    answerSeedWith([SEEDED_ROW]);
 
     await seed();
 
-    const text = normalised(driver.statements[0]?.text ?? "");
+    const text = normalised(seedStatement().text);
     expect(text).toContain(
-      "based as ( update price_book_draft set base_version_id = ?::text where exists (select 1 from seeded) returning singleton )",
+      "based as ( update price_book_draft set base_version_id = ?::text where organization_id = ?::bigint and exists (select 1 from seeded) returning singleton )",
     );
     expect(text.match(/\bupdate\b/g)).toHaveLength(1);
   });
@@ -156,7 +200,7 @@ describe("the seed statement", () => {
 
 describe("what the seed makes of the reply", () => {
   it("refuses, writing nothing, when a version exists", async () => {
-    answerWith([
+    answerSeedWith([
       { seeded_id: null, are_versions_present: true, is_owner_account: true },
     ]);
 
@@ -164,7 +208,7 @@ describe("what the seed makes of the reply", () => {
   });
 
   it("refuses when the owner's account is unknown", async () => {
-    answerWith([
+    answerSeedWith([
       { seeded_id: null, are_versions_present: false, is_owner_account: false },
     ]);
 
@@ -174,14 +218,82 @@ describe("what the seed makes of the reply", () => {
     });
   });
 
-  it.each([[[]], [[SEEDED_ROW, SEEDED_ROW]], ["rows"]])(
+  it("refuses, writing nothing and asking nothing of the book, when no manufacturer has the slug", async () => {
+    answerQueryWith(MANUFACTURERS);
+
+    expect(await seed({ organizationSlug: "no-such-slug" })).toEqual({
+      kind: "refused",
+      reason: "unknown-organization",
+    });
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
+  });
+
+  it("finds the organization among the manufacturers of every status, and asks the directory for nothing else", async () => {
+    answerSeedWith([SEEDED_ROW]);
+
+    await seed();
+
+    const [listing] = queryDriver.statements;
+    expect(normalised(listing?.text ?? "")).toContain(
+      "from organizations where (?::boolean or kind = any(?::text[])) and (?::boolean or status = any(?::text[]))",
+    );
+    expect(listing?.values).toEqual([false, ["manufacturer"], true, []]);
+  });
+
+  it("names the organization the slug belongs to in the transaction's context and in the statement, and no other", async () => {
+    answerSeedWith([SEEDED_ROW]);
+
+    await seed();
+
+    const [transaction] = queryDriver.transactions;
+    expect(transaction?.statements[0]?.values).toEqual([ORGANIZATION]);
+    expect(
+      seedStatement().values.filter((value) => value === ORGANIZATION),
+    ).toHaveLength(6);
+  });
+
+  it("sends the seed once and never repeats it after an empty reply, which would seed twice", async () => {
+    answerQueryWith(MANUFACTURERS);
+    failQueryWith(new SyntaxError("Unexpected end of JSON input"));
+
+    await expect(seed()).rejects.toBeInstanceOf(ScopedExecutorError);
+
+    expect(queryDriver.transactions).toHaveLength(1);
+  });
+
+  it("passes the executor's failure on, which carries the constraint that refused the insert and no driver text", async () => {
+    answerQueryWith(MANUFACTURERS);
+    failQueryWith(
+      Object.assign(new NeonDbError("driver text SECRET-9c1"), {
+        code: "23505",
+        constraint: "price_book_versions_sequence_number_is_unique",
+      }),
+    );
+
+    const failure: unknown = await seed().catch((caught: unknown) => caught);
+
+    expect(failure).toBeInstanceOf(ScopedExecutorError);
+    expect(failure).toMatchObject({
+      failure: "database",
+      constraint: "price_book_versions_sequence_number_is_unique",
+    });
+    expect(describeSeedFailure(failure)).not.toContain("SECRET-9c1");
+  });
+
+  it.each([[[]], [[SEEDED_ROW, SEEDED_ROW]]])(
     "does not take %j for its reply",
     async (reply) => {
-      answerWith(reply);
+      answerSeedWith(reply);
 
       await expect(seed()).rejects.toBeInstanceOf(MigrationExecutionError);
     },
   );
+
+  it("does not take a reply that is not rows for its reply", async () => {
+    answerSeedWith("rows");
+
+    await expect(seed()).rejects.toBeInstanceOf(ScopedExecutorError);
+  });
 
   it.each([
     ["an owner id of the wrong length", { ownerAccountId: "short" }],
@@ -193,7 +305,8 @@ describe("what the seed makes of the reply", () => {
       MigrationExecutionError,
     );
 
-    expect(driver.statements).toHaveLength(0);
+    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 });
 
@@ -207,7 +320,15 @@ describe("what the command prints", () => {
         { kind: "refused", reason: "versions-exist" },
         "preview",
       ),
-    ).toContain("already exists, so the seed wrote nothing");
+    ).toContain(
+      "already exists in that organization, so the seed wrote nothing",
+    );
+    expect(
+      describeSeedResult(
+        { kind: "refused", reason: "unknown-organization" },
+        "preview",
+      ),
+    ).toContain("no manufacturer has the slug given");
   });
 
   it("prints a failure by its name and message when it is this package's own, and by its type when it is not", () => {
@@ -222,16 +343,28 @@ describe("what the command prints", () => {
     );
   });
 
-  it("needs the owner's account id as the second argument", () => {
-    expect(readOwnerAccountId(["node", "seed", "preview", ` ${OWNER} `])).toBe(
-      OWNER,
-    );
-    expect(() => readOwnerAccountId(["node", "seed", "preview"])).toThrow(
-      MigrationExecutionError,
-    );
-    expect(() => readOwnerAccountId(["node", "seed", "preview", "  "])).toThrow(
-      MigrationExecutionError,
-    );
+  it("needs the organization's slug as the second argument and the owner's account id as the third", () => {
+    const given = ["node", "seed", "preview", ` ${SLUG} `, ` ${OWNER} `];
+
+    expect(readOrganizationSlug(given)).toBe(SLUG);
+    expect(readOwnerAccountId(given)).toBe(OWNER);
+    for (const missing of [
+      ["node", "seed", "preview"],
+      ["node", "seed", "preview", "  "],
+    ]) {
+      expect(() => readOrganizationSlug(missing)).toThrow(
+        MigrationExecutionError,
+      );
+    }
+    for (const missing of [
+      ["node", "seed", "preview", SLUG],
+      ["node", "seed", "preview", SLUG, "  "],
+      ["node", "seed", "preview", OWNER],
+    ]) {
+      expect(() => readOwnerAccountId(missing)).toThrow(
+        MigrationExecutionError,
+      );
+    }
   });
 });
 
@@ -265,7 +398,8 @@ describe("the command's wiring, as migrate.ts wires its own", () => {
 
   it.each([
     ["no environment at all", []],
-    ["an environment and no owner", ["preview"]],
+    ["an environment and no slug", ["preview"]],
+    ["an environment and a slug and no owner", ["preview", SLUG]],
   ])("sends nothing for %s", async (_name, args) => {
     const result = await spawnPersistenceCli("src/seed-price-book.ts", args, {
       MIGRATION_DATABASE_URL: MISMATCH_URL,
@@ -280,7 +414,7 @@ describe("the command's wiring, as migrate.ts wires its own", () => {
   it("refuses an environment the database it would reach does not belong to, before it connects", async () => {
     const result = await spawnPersistenceCli(
       "src/seed-price-book.ts",
-      ["preview", OWNER],
+      ["preview", SLUG, OWNER],
       { MIGRATION_DATABASE_URL: MISMATCH_URL },
     );
 

@@ -4,13 +4,16 @@ import { nanoid } from "nanoid";
 
 import type { ItemUsageProbe } from "../../src/m10-ports.js";
 import { NeonKitchenUsageReader } from "../../src/neon-kitchen-usage-reader.js";
+import { openScopedExecutor } from "../../src/scoped-executor.js";
 import type { SavedDesignsWorld } from "./dashboard-contract-support.js";
+import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 
 /**
  * Saved designs on the live test database, for the contracts that check the publish's guard: a design that names an item,
  * written to `designs` as the stored document the usage SQL reads, and the usage reader's count of the designs using it. Every row
  * names an id this world minted at random, and `removeTheRowsItPlanted` deletes by those ids alone, on the test database
- * alone. The connection is the test database's owner, which may delete from `designs`.
+ * alone. The connection is the test database's owner, which may delete from `designs`. A row names no organization, so it
+ * is Lemnaria's (the column's default while the expand window lasts), and the reader counts as Lemnaria.
  */
 export interface NeonSavedDesigns {
   readonly world: SavedDesignsWorld;
@@ -85,9 +88,10 @@ export function createNeonSavedDesigns(
           isDeletedByClient,
         }),
       async countDesignsUsing(item, buildIds) {
-        const { counts } = await new NeonKitchenUsageReader(
-          connectionUrl,
-        ).countEach([probeFor(item, buildIds)]);
+        const reader = new NeonKitchenUsageReader(
+          openScopedExecutor(LEMNARIA_ORGANIZATION, connectionUrl),
+        );
+        const { counts } = await reader.countEach([probeFor(item, buildIds)]);
         return counts[0]?.designCount ?? NaN;
       },
     },

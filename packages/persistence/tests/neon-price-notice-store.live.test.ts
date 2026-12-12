@@ -62,7 +62,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return Promise.resolve({
       ...staff.world,
       store: new NeonPriceNoticeStore(liveTestDatabaseUrl),
-      priceBook: new NeonPriceBookStore(liveTestDatabaseUrl),
+      priceBook: new NeonPriceBookStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
       availability: new NeonCatalogueAvailabilityStore(
         openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
       ),

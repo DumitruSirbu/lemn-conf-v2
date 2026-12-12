@@ -3,12 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DashboardStoreError } from "../src/m10-ports.js";
 import type { ItemUsageProbe } from "../src/m10-ports.js";
-import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
+import { newMockedUsageReader } from "./support/mocked-usage-reader.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 const SECRET = "DOCUMENT-TEXT-SECRET-5d2a";
@@ -61,9 +60,7 @@ describe("a migration that fails while the walk reads a stored design", () => {
   it("leaves out a design the domain refuses, as the product cannot open it, and counts it as unreadable", async () => {
     answerQueryWith([row("refused", 0), row("fine", 1)]);
 
-    const result = await new NeonKitchenUsageReader(
-      WELL_FORMED_UNREACHABLE_VALUE,
-    ).countEach([EVERY_DESIGN]);
+    const result = await newMockedUsageReader().countEach([EVERY_DESIGN]);
 
     expect(result).toEqual({
       counts: [{ item: COLOUR, designCount: 1 }],
@@ -75,9 +72,7 @@ describe("a migration that fails while the walk reads a stored design", () => {
     answerQueryWith([row("fine", 0), row("defect", 1)]);
 
     const rejection = await rejectionOf(
-      new NeonKitchenUsageReader(WELL_FORMED_UNREACHABLE_VALUE).countEach([
-        EVERY_DESIGN,
-      ]),
+      newMockedUsageReader().countEach([EVERY_DESIGN]),
     );
 
     expect(rejection).toBeInstanceOf(DashboardStoreError);

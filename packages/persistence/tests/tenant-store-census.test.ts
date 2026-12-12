@@ -70,11 +70,8 @@ const ALLOWLIST: readonly Opener[] = [
   ),
   ...owedTo(
     "W6a",
-    "neon-price-book-store.ts",
     "neon-price-notice-store.ts",
-    "neon-kitchen-usage-reader.ts",
     "price-dashboard-row-source.ts",
-    "seed-price-book.ts",
   ),
   ...owedTo(
     "W6b",
