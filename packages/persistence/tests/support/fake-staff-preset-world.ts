@@ -8,6 +8,7 @@ import { FakeStaffPresetStore } from "../../src/fake-staff-preset-store.js";
 import type { HeldStaffPreset } from "../../src/fake-staff-preset-store.js";
 import { wallsInColumnOrder } from "../../src/staff-audit-store.js";
 import type { StoredPresetNameColumns } from "../../src/staff-audit-store.js";
+import { FAKE_ORGANIZATION_A } from "./fake-organizations.js";
 import type { DeadSessionKind } from "./qa-m13-w1b-attack-contract.js";
 import {
   A_PNG,
@@ -77,7 +78,7 @@ export function newFakeStaffPresetWorld(): FakeStaffPresetWorld {
           new Date("2026-01-01T00:00:00.000Z"))
         : undefined,
   });
-  const audit = new FakeStaffAuditStore({
+  const audit = new FakeStaffAuditStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(FAKE_CLOCK_MS),
     sessions,
     directory: {

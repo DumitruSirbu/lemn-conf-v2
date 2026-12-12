@@ -956,3 +956,193 @@ function describeUnhide(
     });
   });
 }
+
+/** One organization's side of a two-organization database: the contract's world, plus a read of everything it holds. */
+export interface OrganizationActionsWorld extends ActionsWorld {
+  /**
+   * Every row the organization holds in `designs`, `design_notes`, `design_request_states` and `staff_audit_events`,
+   * read around the store, in a stable order, so a before and an after compare byte for byte.
+   */
+  everyStoredRow(): Promise<unknown>;
+}
+
+async function snapshotOf(world: OrganizationActionsWorld): Promise<string> {
+  return JSON.stringify(await world.everyStoredRow());
+}
+
+/**
+ * The two-organization arm of the contract (M18 W5 plan, F-1 and F-8): one database, two organizations, each with its
+ * own store. Every case plants rows of both and compares what each organization holds before and after, so a write that
+ * leaked into the other organization, or an audit row stamped for the wrong one, is a failing comparison. B's
+ * `design_request_states` row for a design of A's is what the upsert's `do update` guard exists for.
+ */
+export function describeStaffKitchenActionsStoreTwoOrganizationContract(
+  suiteName: string,
+  newWorlds: () => Promise<{
+    readonly a: OrganizationActionsWorld;
+    readonly b: OrganizationActionsWorld;
+  }>,
+): void {
+  describe(`${suiteName}: two organizations`, () => {
+    it("finds no kitchen of the other organization for a note, a status or an unhide, and changes nothing in either", async () => {
+      const { a, b } = await newWorlds();
+      const staffA = await a.aStaffMember();
+      const staffB = await b.aStaffMember();
+      const hiddenOfB = await b.aKitchen({
+        client: await b.aClient(),
+        isSent: true,
+        isHidden: true,
+      });
+      await a.aKitchen({ client: await a.aClient(), isSent: true });
+      const before = [await snapshotOf(a), await snapshotOf(b)];
+
+      const results = [
+        await a.store.addNote({
+          session: staffA.session,
+          designId: hiddenOfB,
+          text: A_NOTE,
+        }),
+        await a.store.setStatus({
+          session: staffA.session,
+          designId: hiddenOfB,
+          status: "contacted",
+          seenStatus: "new",
+        }),
+        await a.store.unhide({ session: staffA.session, designId: hiddenOfB }),
+      ];
+
+      expect(results).toEqual(
+        Array.from({ length: 3 }, () => ({ kind: "kitchen-not-found" })),
+      );
+      expect([await snapshotOf(a), await snapshotOf(b)]).toEqual(before);
+      expect(await b.isHidden(hiddenOfB)).toBe(true);
+      expect(await b.auditEventsOf(staffB.accountId)).toEqual([]);
+    });
+
+    it("does not take a session of the other organization as live, for a note, a status or an unhide", async () => {
+      const { a, b } = await newWorlds();
+      const staffB = await b.aStaffMember();
+      const kitchenOfA = await a.aKitchen({
+        client: await a.aClient(),
+        isSent: true,
+        isHidden: true,
+      });
+      const before = [await snapshotOf(a), await snapshotOf(b)];
+
+      const failures = [
+        await failureOf(
+          a.store.addNote({
+            session: staffB.session,
+            designId: kitchenOfA,
+            text: A_NOTE,
+          }),
+        ),
+        await failureOf(
+          a.store.setStatus({
+            session: staffB.session,
+            designId: kitchenOfA,
+            status: "contacted",
+            seenStatus: "new",
+          }),
+        ),
+        await failureOf(
+          a.store.unhide({ session: staffB.session, designId: kitchenOfA }),
+        ),
+      ];
+
+      expect(failures.map(({ failure }) => failure)).toEqual(
+        Array.from({ length: 3 }, () => "not-recorded"),
+      );
+      expect([await snapshotOf(a), await snapshotOf(b)]).toEqual(before);
+    });
+
+    it("acts on a kitchen of its own organization and leaves every row of the other byte-identical", async () => {
+      const { a, b } = await newWorlds();
+      const staffA = await a.aStaffMember();
+      const staffB = await b.aStaffMember();
+      const clientB = await b.aClient();
+      const kitchenOfB = await b.aKitchen({
+        client: clientB,
+        isSent: true,
+        isHidden: true,
+      });
+      await b.store.addNote({
+        session: staffB.session,
+        designId: kitchenOfB,
+        text: "note of B",
+      });
+      await b.aStoredStatus({
+        designId: kitchenOfB,
+        status: "new",
+        changedBy: staffB,
+      });
+      const kitchenOfA = await a.aKitchen({
+        client: await a.aClient(),
+        isSent: true,
+        isHidden: true,
+      });
+      const rowsOfBBefore = await snapshotOf(b);
+
+      const noted = await a.store.addNote({
+        session: staffA.session,
+        designId: kitchenOfA,
+        text: A_NOTE,
+      });
+      const saved = await a.store.setStatus({
+        session: staffA.session,
+        designId: kitchenOfA,
+        status: "contacted",
+        seenStatus: "new",
+      });
+      const unhidden = await a.store.unhide({
+        session: staffA.session,
+        designId: kitchenOfA,
+      });
+
+      expect([noted.kind, saved.kind, unhidden.kind]).toEqual([
+        "added",
+        "saved",
+        "unhidden",
+      ]);
+      expect(
+        (await a.auditEventsOf(staffA.accountId)).map((e) => e.action),
+      ).toEqual(["note-added", "status-changed", "kitchen-unhidden"]);
+      expect(await a.notesOf(kitchenOfA)).toHaveLength(1);
+      expect(await a.isHidden(kitchenOfA)).toBe(false);
+      expect(await snapshotOf(b)).toBe(rowsOfBBefore);
+      expect(await b.isHidden(kitchenOfB)).toBe(true);
+    });
+
+    it("does not overwrite a status row the other organization holds for the design: the save finds the status moved", async () => {
+      const { a, b } = await newWorlds();
+      const staffA = await a.aStaffMember();
+      const staffB = await b.aStaffMember();
+      const kitchenOfA = await a.aKitchen({
+        client: await a.aClient(),
+        isSent: true,
+      });
+      await b.aStoredStatus({
+        designId: kitchenOfA,
+        status: "closed",
+        changedBy: staffB,
+      });
+      const before = [await snapshotOf(a), await snapshotOf(b)];
+
+      const result = await a.store.setStatus({
+        session: staffA.session,
+        designId: kitchenOfA,
+        status: "contacted",
+        seenStatus: "new",
+      });
+
+      expect(result).toEqual({ kind: "changed-meanwhile" });
+      expect([await snapshotOf(a), await snapshotOf(b)]).toEqual(before);
+      expect(await a.statusRowOf(kitchenOfA)).toBeNull();
+      expect(await b.statusRowOf(kitchenOfA)).toMatchObject({
+        status: "closed",
+        changedByAccountId: staffB.accountId,
+      });
+      expect(await a.auditEventsOf(staffA.accountId)).toEqual([]);
+    });
+  });
+}

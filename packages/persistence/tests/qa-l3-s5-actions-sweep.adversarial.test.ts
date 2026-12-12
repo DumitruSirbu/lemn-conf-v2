@@ -1,16 +1,12 @@
 import { randomBytes } from "node:crypto";
 
-import {
-  CURRENT_SCHEMA_VERSION,
-  REQUEST_STATUSES,
-  judgeNoteText,
-} from "@lemnaria/configurator-domain";
+import { REQUEST_STATUSES, judgeNoteText } from "@lemnaria/configurator-domain";
 import type { RequestStatus } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 import fc from "fast-check";
 import { nanoid } from "nanoid";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
@@ -22,6 +18,8 @@ import {
   saveStatusStatement,
 } from "../src/staff-kitchen-actions-statements.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import type { NeonStatement, StatementScope } from "../src/scoped-executor.js";
 import { prepareStaffAuditRecord } from "../src/staff-audit-store.js";
 import type { PreparedStaffAuditRecord } from "../src/staff-audit-store.js";
 import { StaffKitchenActionError } from "../src/staff-kitchen-actions-store.js";
@@ -30,6 +28,14 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  ACTIONS_ROW_TABLES,
+  plantAccountIn,
+  plantKitchenIn,
+  plantRequestStateIn,
+  plantSessionIn,
+  plantShareLinkIn,
+} from "./support/contact-and-staff-organization-rows.js";
 import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import type {
@@ -38,6 +44,11 @@ import type {
   StaffMember,
 } from "./support/staff-kitchen-actions-store-contract.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 
 // Shared: the live arm writes rows under ids only it mints and deletes them by those ids, and needs the schema intact.
 holdSharedTestSchemaLock();
@@ -50,8 +61,9 @@ holdSharedTestSchemaLock();
  *
  * The live arm runs over the test database's owner credential, so what it shows is what the statements do with rows
  * and not what the application role is granted. A Neon HTTP statement commits, so every row names an account, a kitchen
- * or a note this file minted at random (accounts carry the e-mail prefix `qa-l3-s5-`), and `afterAll` deletes by those
- * ids only.
+ * or a note this file minted at random and belongs to one of the two organizations the file makes for itself (ids from 3,
+ * never organization 2), and `afterAll` deletes those organizations' rows and the organizations, on the test database
+ * alone.
  */
 const SUITE_NAME = "staff kitchen actions store, second sweep (fake and live)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
@@ -66,6 +78,7 @@ const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 const FAKE_SESSIONS_NOW_MS = Date.parse("2026-10-21T09:00:00.000Z");
 const UPDATED_AT = "2026-10-01T09:00:00.000Z";
 const SENT_AT = "2026-10-02T09:00:00.000Z";
+const SLUG_MARKER = "w5-actions-sweep-";
 const NOTE_MAX = 2000;
 const LIVE_TIMEOUT_MS = 120_000;
 const EMAIL_PREFIX = "qa-l3-s5-";
@@ -112,7 +125,7 @@ function newFakeWorld(): ActionsWorld {
     now,
     sessions,
   });
-  const fake = new FakeStaffKitchenActionsStore({
+  const fake = new FakeStaffKitchenActionsStore(FAKE_ORGANIZATION_A, {
     now,
     sessions,
     audit,
@@ -225,36 +238,42 @@ function newFakeWorld(): ActionsWorld {
 // The live arm
 // ---------------------------------------------------------------------------------------------------------------------
 
-const accountIds: string[] = [];
-const designIds: string[] = [];
-const shareTokenHashes: string[] = [];
+let organizations: TestOrganizationPair;
 
 function liveSql() {
   return neon(liveTestDatabaseUrl);
 }
 
+beforeAll(async () => {
+  if (!isLiveTestDatabaseConfigured) return;
+  organizations = await createTestOrganizations(
+    liveTestDatabaseUrl,
+    SLUG_MARKER,
+  );
+});
+
 async function insertAccount(
   role: "client" | "operator" | "administrator",
 ): Promise<{ accountId: string; email: string }> {
-  const accountId = nanoid();
-  const email = `${EMAIL_PREFIX}${accountId.toLowerCase()}@example.invalid`;
-  accountIds.push(accountId);
-  await liveSql()`
-    insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version)
-    values (${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, ${role}, 'ro', '1')
-  `;
-  return { accountId, email };
+  const planted = await plantAccountIn(liveTestDatabaseUrl, organizations.a, {
+    role: role === "administrator" ? "operator" : role,
+    name: null,
+  });
+  if (role === "administrator") {
+    await liveSql()`update accounts set role = 'administrator' where id = ${planted.accountId}`;
+  }
+  return planted;
 }
 
 async function signInWithRole(
   role: "client" | "operator" | "administrator",
 ): Promise<StaffMember> {
   const { accountId, email } = await insertAccount(role);
-  const sessionTokenHash = randomBytes(32).toString("hex");
-  await liveSql()`
-    insert into account_sessions (token_hash, account_id, absolute_expires_at)
-    values (${sessionTokenHash}, ${accountId}, now() + interval '30 days')
-  `;
+  const sessionTokenHash = await plantSessionIn(
+    liveTestDatabaseUrl,
+    organizations.a,
+    accountId,
+  );
   return {
     accountId,
     email,
@@ -262,29 +281,26 @@ async function signInWithRole(
   };
 }
 
-async function insertKitchen(spec: {
+function insertKitchen(spec: {
   readonly client: ClientAccount | null;
   readonly isSent?: boolean;
   readonly isHidden?: boolean;
   readonly isDeletedByClient?: boolean;
 }): Promise<string> {
-  const designId = nanoid();
-  designIds.push(designId);
-  await liveSql()`
-    insert into designs (id, schema_version, document, account_id, sent_at, updated_at, hidden_by_client_at,
-      deleted_by_client_at)
-    values (${designId}, ${CURRENT_SCHEMA_VERSION}, '{}'::jsonb, ${spec.client?.accountId ?? null},
-      case when ${spec.isSent ?? false}::boolean then ${SENT_AT}::timestamptz end, ${UPDATED_AT}::timestamptz,
-      case when ${spec.isHidden ?? false}::boolean then now() end,
-      case when ${spec.isDeletedByClient ?? false}::boolean then now() end)
-  `;
-  return designId;
+  return plantKitchenIn(liveTestDatabaseUrl, organizations.a, {
+    accountId: spec.client?.accountId ?? null,
+    isSent: spec.isSent ?? false,
+    isHidden: spec.isHidden ?? false,
+    isDeletedByClient: spec.isDeletedByClient ?? false,
+  });
 }
 
 function newLiveWorld(): Promise<LiveWorld> {
   const world: LiveWorld = {
     sql: liveSql,
-    store: new NeonStaffKitchenActionsStore(liveTestDatabaseUrl),
+    store: new NeonStaffKitchenActionsStore(
+      openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+    ),
     aStaffMember: () => signInWithRole("operator"),
     aStaffMemberWithRole: signInWithRole,
     async aStaffMemberWhoseSessionIsRevoked() {
@@ -295,10 +311,11 @@ function newLiveWorld(): Promise<LiveWorld> {
     aClient: () => insertAccount("client"),
     aKitchen: insertKitchen,
     async aStoredStatus({ designId, status, changedBy }) {
-      await liveSql()`
-        insert into design_request_states (design_id, status, changed_by_account_id)
-        values (${designId}, ${status}, ${changedBy.accountId})
-      `;
+      await plantRequestStateIn(liveTestDatabaseUrl, organizations.a, {
+        designId,
+        status,
+        changedByAccountId: changedBy.accountId,
+      });
     },
     async aHiddenSentKitchenWithStatus({ status, changedBy }) {
       const designId = await insertKitchen({
@@ -376,14 +393,11 @@ async function snapshotOf(designId: string): Promise<unknown> {
 
 afterAll(async () => {
   if (!isLiveTestDatabaseConfigured) return;
-  const sql = liveSql();
-  await sql`delete from staff_audit_events where actor_account_id = any(${accountIds}) or design_id = any(${designIds})`;
-  await sql`delete from design_notes where design_id = any(${designIds})`;
-  await sql`delete from design_request_states where design_id = any(${designIds})`;
-  await sql`delete from design_share_links where token_hash = any(${shareTokenHashes}) or design_id = any(${designIds})`;
-  await sql`delete from designs where id = any(${designIds})`;
-  await sql`delete from account_sessions where account_id = any(${accountIds})`;
-  await sql`delete from accounts where id = any(${accountIds})`;
+  await removeMarkedOrganizations(
+    liveTestDatabaseUrl,
+    SLUG_MARKER,
+    ACTIONS_ROW_TABLES,
+  );
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -704,12 +718,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         isSent: true,
         isHidden: true,
       });
-      const tokenHash = randomBytes(32).toString("hex");
-      shareTokenHashes.push(tokenHash);
-      await world.sql()`
-        insert into design_share_links (token_hash, design_id, created_at, revoked_at)
-        values (${tokenHash}, ${designId}, now() - interval '1 hour', now() - interval '30 minutes')
-      `;
+      const tokenHash = await plantShareLinkIn(
+        liveTestDatabaseUrl,
+        organizations.a,
+        designId,
+      );
+      await world.sql()`update design_share_links set revoked_at = now() - interval '30 minutes' where token_hash = ${tokenHash}`;
       await world.aStoredStatus({
         designId,
         status: "contacted",
@@ -1037,36 +1051,39 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         });
         await kill(world.sql(), dead);
         const before = await snapshotOf(designId);
-        const connection = world.sql();
-        const liveAudit = () =>
-          staffAuditInsertStatement(connection, preparedFor(live, designId));
+        const executor = openScopedExecutor(
+          organizations.a,
+          liveTestDatabaseUrl,
+        );
+        const liveAudit = (scope: StatementScope<NeonStatement>) =>
+          staffAuditInsertStatement(scope, preparedFor(live, designId));
 
         const noteCode = (
           (await rejectionOf(
-            connection.transaction([
-              liveAudit(),
-              addNoteStatement(connection, {
+            executor.queryAll((scope) => [
+              liveAudit(scope),
+              addNoteStatement(scope, {
                 noteId: nanoid(),
                 designId,
                 text: "orphan",
                 session: preparedFor(dead, designId),
               }),
             ]),
-          )) as { code?: unknown }
-        ).code;
+          )) as { cause?: { code?: unknown } }
+        ).cause?.code;
         const statusCode = (
           (await rejectionOf(
-            connection.transaction([
-              liveAudit(),
-              saveStatusStatement(connection, {
+            executor.queryAll((scope) => [
+              liveAudit(scope),
+              saveStatusStatement(scope, {
                 designId,
                 status: "closed",
                 expectedStored: "contacted",
                 session: preparedFor(dead, designId),
               }),
             ]),
-          )) as { code?: unknown }
-        ).code;
+          )) as { cause?: { code?: unknown } }
+        ).cause?.code;
 
         expect([noteCode, statusCode]).toEqual([
           DIVISION_BY_ZERO,
@@ -1131,8 +1148,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         );
         for (const id of tiedIds) {
           await world.sql()`
-          insert into design_notes (id, design_id, author_account_id, body, created_at)
-          values (${id}, ${designId}, ${staff.accountId}, ${`tied ${id}`}, '2026-10-05T10:00:00.000Z')
+          insert into design_notes (id, design_id, author_account_id, body, created_at, organization_id)
+          values (${id}, ${designId}, ${staff.accountId}, ${`tied ${id}`}, '2026-10-05T10:00:00.000Z',
+            ${organizations.a}::bigint)
         `;
         }
         const added = await world.store.addNote({

@@ -1,6 +1,6 @@
 import type { RequestStatus } from "@lemnaria/configurator-domain";
 
-import type { StatementTag } from "./preset-statements.js";
+import type { StatementScope } from "./scoped-executor.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 
 /**
@@ -9,6 +9,14 @@ import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
  * write statement repeats the reader's visibility test (`STAFF_VISIBLE_PREDICATE`), and the note write, the status write
  * and the status read repeat `NeonSessionStore.findLive`'s liveness test (the unhide names no account and needs none),
  * because a tagged template cannot be interpolated into another; statements tests compare each copy word for word.
+ *
+ * Every builder is handed the executor's scope and writes for its organization alone (ADR 0197 decision 7). The
+ * organization is a conjunct beside the shared texts, never inside them: the kitchen is looked up with it in `where`, a
+ * session counts as live only when it and its account belong to it, and a join to `accounts` or
+ * `design_request_states` carries it in its `on` so the join stays a left join and another organization's row of the
+ * same id resolves to nothing. The two inserts stamp it, and the status upsert's `do update` is guarded by it: the
+ * conflict target is `design_id`, which is unique across organizations, so a row of another organization is left alone
+ * and the save finds the status moved.
  */
 
 /**
@@ -48,7 +56,7 @@ export function sessionStatementInputOf(
  * A statement that found no live session writes nothing and raises 22012 in `session_live`.
  */
 export function addNoteStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: {
     readonly noteId: string;
     readonly designId: string;
@@ -57,10 +65,11 @@ export function addNoteStatement<Statement>(
   },
 ): Statement {
   const { noteId, designId, text } = input;
+  const { organizationId } = scope;
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
   );
-  return sql`
+  return scope.sql`
     with actor as (
       select s.account_id
       from account_sessions s
@@ -71,17 +80,19 @@ export function addNoteStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     kitchen as (
       select d.id
       from designs d
       where d.id = ${designId}
+        and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
     ),
     inserted as (
-      insert into design_notes (id, design_id, author_account_id, body)
-      select ${noteId}::text, k.id, a.account_id, ${text}::text
+      insert into design_notes (id, design_id, author_account_id, body, organization_id)
+      select ${noteId}::text, k.id, a.account_id, ${text}::text, ${organizationId}::bigint
       from kitchen k
       cross join actor a
       returning id, body, author_account_id, created_at
@@ -100,6 +111,7 @@ export function addNoteStatement<Statement>(
     from (select 1) one
     left join inserted n on true
     left join accounts author on author.id = n.author_account_id
+      and author.organization_id = ${organizationId}::bigint
   `;
 }
 
@@ -110,7 +122,7 @@ export function addNoteStatement<Statement>(
  * 2201F in `status_unmoved`.
  */
 export function saveStatusStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: {
     readonly designId: string;
     readonly status: RequestStatus;
@@ -119,10 +131,11 @@ export function saveStatusStatement<Statement>(
   },
 ): Statement {
   const { designId, status, expectedStored } = input;
+  const { organizationId } = scope;
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
   );
-  return sql`
+  return scope.sql`
     with actor as (
       select s.account_id
       from account_sessions s
@@ -133,17 +146,19 @@ export function saveStatusStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ),
     kitchen as (
       select d.id, (d.sent_at is not null) as is_sent
       from designs d
       where d.id = ${designId}
+        and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
     ),
     upserted as (
-      insert into design_request_states (design_id, status, changed_by_account_id)
-      select k.id, ${status}::text, a.account_id
+      insert into design_request_states (design_id, status, changed_by_account_id, organization_id)
+      select k.id, ${status}::text, a.account_id, ${organizationId}::bigint
       from kitchen k
       cross join actor a
       where k.is_sent
@@ -152,6 +167,7 @@ export function saveStatusStatement<Statement>(
           changed_by_account_id = excluded.changed_by_account_id,
           changed_at = now()
         where design_request_states.status = ${expectedStored}::text
+          and design_request_states.organization_id = excluded.organization_id
       returning design_id, status, changed_by_account_id, changed_at
     ),
     refusal as (
@@ -172,6 +188,7 @@ export function saveStatusStatement<Statement>(
     from (select 1) one
     left join upserted u on true
     left join accounts changer on changer.id = u.changed_by_account_id
+      and changer.organization_id = ${organizationId}::bigint
   `;
 }
 
@@ -182,14 +199,16 @@ export function saveStatusStatement<Statement>(
  * it is visible but not hidden (a second call).
  */
 export function unhideStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   designId: string,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     with kitchen as (
       select d.id
       from designs d
       where d.id = ${designId}
+        and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
     ),
@@ -197,6 +216,7 @@ export function unhideStatement<Statement>(
       update designs
       set hidden_by_client_at = null
       where id = ${designId}
+        and organization_id = ${organizationId}::bigint
         and hidden_by_client_at is not null
         and deleted_by_client_at is null
         and (sent_at is not null or account_id is not null)
@@ -223,11 +243,12 @@ export function unhideStatement<Statement>(
  * residual F1) and a save on that kitchen must still answer.
  */
 export function statusFactsStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   designId: string,
   { sessionTokenHash, lifetimes }: SessionStatementInput,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     select exists (
       select 1
       from account_sessions s
@@ -238,6 +259,7 @@ export function statusFactsStatement<Statement>(
         and s.created_at >= a.password_changed_at
         and s.last_seen_at
           + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
+        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
     ) as is_session_live,
     k.is_sent, k.stored_status, k.changed_by_account_id, k.changed_ms, k.changed_by_email, k.changed_by_name
     from (select 1) one
@@ -251,8 +273,11 @@ export function statusFactsStatement<Statement>(
         changer.email as changed_by_email, changer.name as changed_by_name
       from designs d
       left join design_request_states s on s.design_id = d.id
+        and s.organization_id = ${organizationId}::bigint
       left join accounts changer on changer.id = s.changed_by_account_id
+        and changer.organization_id = ${organizationId}::bigint
       where d.id = ${designId}
+        and d.organization_id = ${organizationId}::bigint
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
     ) k on true

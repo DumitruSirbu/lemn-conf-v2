@@ -130,3 +130,91 @@ export async function readAuditEventsIn(
   `;
   return rows as readonly Record<string, unknown>[];
 }
+
+/** The tables the staff actions' live arms write, children before parents, for `removeMarkedOrganizations`. */
+export const ACTIONS_ROW_TABLES: readonly string[] = [
+  "staff_audit_events",
+  "design_notes",
+  "design_request_states",
+  "design_share_links",
+  "account_sessions",
+  "designs",
+  "presets",
+  "accounts",
+];
+
+const KITCHEN_SENT_AT = "2026-10-02T09:00:00.000Z";
+const KITCHEN_UPDATED_AT = "2026-10-01T09:00:00.000Z";
+
+/** A kitchen with the sent, hidden and client-deleted marks a staff action tests, written at insert. */
+export async function plantKitchenIn(
+  connectionUrl: string,
+  organizationId: OrganizationId,
+  spec: {
+    readonly accountId: string | null;
+    readonly isSent: boolean;
+    readonly isHidden: boolean;
+    readonly isDeletedByClient: boolean;
+  },
+): Promise<string> {
+  const designId = nanoid();
+  await neon(connectionUrl)`
+    insert into designs (id, schema_version, document, account_id, sent_at, updated_at, hidden_by_client_at,
+      deleted_by_client_at, organization_id)
+    values (${designId}, 1, '{}'::jsonb, ${spec.accountId},
+      case when ${spec.isSent}::boolean then ${KITCHEN_SENT_AT}::timestamptz end, ${KITCHEN_UPDATED_AT}::timestamptz,
+      case when ${spec.isHidden}::boolean then now() end,
+      case when ${spec.isDeletedByClient}::boolean then now() end, ${organizationId}::bigint)
+  `;
+  return designId;
+}
+
+/** A status row written the way a script around the store would: any stored text, in the organization named. */
+export async function plantRequestStateIn(
+  connectionUrl: string,
+  organizationId: OrganizationId,
+  spec: {
+    readonly designId: string;
+    readonly status: string;
+    readonly changedByAccountId: string;
+  },
+): Promise<void> {
+  await neon(connectionUrl)`
+    insert into design_request_states (design_id, status, changed_by_account_id, organization_id)
+    values (${spec.designId}, ${spec.status}, ${spec.changedByAccountId}, ${organizationId}::bigint)
+  `;
+}
+
+/** A live share link on the design, in the organization. Answers its token hash. */
+export async function plantShareLinkIn(
+  connectionUrl: string,
+  organizationId: OrganizationId,
+  designId: string,
+): Promise<string> {
+  const tokenHash = randomBytes(SESSION_TOKEN_BYTES).toString("hex");
+  await neon(connectionUrl)`
+    insert into design_share_links (token_hash, design_id, created_at, organization_id)
+    values (${tokenHash}, ${designId}, now() - interval '1 hour', ${organizationId}::bigint)
+  `;
+  return tokenHash;
+}
+
+/** What the organization holds in the four tables a staff action writes or reads, as the owner reads it, stably. */
+export async function readActionRowsIn(
+  connectionUrl: string,
+  organizationId: OrganizationId,
+): Promise<readonly Record<string, unknown>[]> {
+  const rows = await neon(connectionUrl)`
+    select * from (
+    select 'designs' as source, to_jsonb(t) as row from designs t where t.organization_id = ${organizationId}::bigint
+    union all
+    select 'design_notes', to_jsonb(t) from design_notes t where t.organization_id = ${organizationId}::bigint
+    union all
+    select 'design_request_states', to_jsonb(t) from design_request_states t
+      where t.organization_id = ${organizationId}::bigint
+    union all
+    select 'staff_audit_events', to_jsonb(t) from staff_audit_events t where t.organization_id = ${organizationId}::bigint
+    ) rows order by source, row::text
+  `;
+  return rows as readonly Record<string, unknown>[];
+}
