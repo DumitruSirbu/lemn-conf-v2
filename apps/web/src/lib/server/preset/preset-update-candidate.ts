@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { reportDesignFailure } from "@/lib/server/design-failure-log";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   liveBindingOf,
   presetManagerSessionOf,
@@ -14,7 +15,8 @@ import {
  *
  * Advisory and narrower than `presetToUpdateOf`, which this page cannot call: the write-token cookie is scoped
  * `Path=/api/designs/{id}` and never reaches `/[locale]/d/{id}`, and the room is left to `GET /api/designs/{id}`, whose
- * `presetToUpdate` stays the only decision. No binding is read unless the session holds `preset.manage`.
+ * `presetToUpdate` stays the only decision. No binding is read unless the session holds `preset.manage`. The
+ * organization is the request's own, resolved here.
  */
 export async function presetUpdateCandidateOf(
   designId: string,
@@ -27,7 +29,8 @@ export async function presetUpdateCandidateOf(
 
 async function isBound(designId: string): Promise<boolean> {
   try {
-    return (await liveBindingOf(designId)) !== undefined;
+    const { id: organization } = await resolveRequestOrganization();
+    return (await liveBindingOf(organization, designId)) !== undefined;
   } catch (error) {
     reportDesignFailure("load", error);
     return false;

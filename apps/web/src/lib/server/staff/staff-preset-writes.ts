@@ -236,12 +236,13 @@ async function admittedToPreset(
 
 function askedOfStore<Input, Result>(
   write: StaffPresetWrite<Input, Result>,
-  { cookies, presetId }: StaffPresetTargetRequest,
+  { organization, cookies, presetId }: StaffPresetTargetRequest,
   input: Input,
 ): Promise<NextResponse> {
   return answeringStaffPresetStoreErrors(write.event, async () => {
     const target = { session: actingSessionOf(cookies), presetId };
-    const result = await write.call(getStaffPresetStore(), target, input);
+    const store = getStaffPresetStore(organization);
+    const result = await write.call(store, target, input);
     return write.answer(result, input, presetId);
   });
 }

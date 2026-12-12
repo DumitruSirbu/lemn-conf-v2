@@ -6,6 +6,7 @@ import {
   isDesignId,
   isPresetThumbnailType,
 } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import {
   reportAccountEvent,
@@ -58,7 +59,9 @@ export async function listPresetsForStaff({
     headers,
   );
   if (limited !== undefined) return limited;
-  return answeringStaffPresetStoreErrors(LIST_EVENT, serveList);
+  return answeringStaffPresetStoreErrors(LIST_EVENT, () =>
+    serveList(organization),
+  );
 }
 
 /**
@@ -87,12 +90,12 @@ export async function loadPresetImageForStaff({
   );
   if (limited !== undefined) return limited;
   return answeringStaffPresetStoreErrors(IMAGE_EVENT, () =>
-    serveImage(presetId),
+    serveImage(organization, presetId),
   );
 }
 
-async function serveList(): Promise<NextResponse> {
-  const listing = await getStaffPresetStore().listLive();
+async function serveList(organization: OrganizationId): Promise<NextResponse> {
+  const listing = await getStaffPresetStore(organization).listLive();
   if (listing.kind === "too-many") {
     reportStaffPresetListTooManyOnce();
     reportAccountEvent({ event: LIST_EVENT, outcome: "unavailable" });
@@ -108,8 +111,11 @@ async function serveList(): Promise<NextResponse> {
   });
 }
 
-async function serveImage(presetId: string): Promise<NextResponse> {
-  const lookup = await getStaffPresetStore().loadImage(presetId);
+async function serveImage(
+  organization: OrganizationId,
+  presetId: string,
+): Promise<NextResponse> {
+  const lookup = await getStaffPresetStore(organization).loadImage(presetId);
   // A stored type outside the closed list, however it got there, is never sent as another `Content-Type`.
   if (lookup.kind === "none" || !isPresetThumbnailType(lookup.type)) {
     return presetNotFoundResponse();

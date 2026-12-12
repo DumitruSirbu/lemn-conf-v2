@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { PRESET_CREATIONS_PER_DAY_FIGURE } from "@/lib/server/rate-limit/limit-policy";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { base64Of, pngOf } from "../../../support/png-fixture";
 import {
   AUTHOR_CREDENTIALS_COOKIE,
@@ -71,6 +72,9 @@ const authorizedDesigns = {
 
 vi.mock("@/lib/server/repository", () => ({
   getAuthorizedDesignRepository: () => authorizedDesigns,
+}));
+
+vi.mock("@/lib/server/preset/preset-repository-instance", () => ({
   getPresetRepository: () => presets.current,
 }));
 
@@ -89,7 +93,7 @@ let world: PresetAuthorWorld;
 let administrator: SeededPresetSession;
 
 beforeEach(async () => {
-  fakePresets = new FakePresetRepository();
+  fakePresets = new FakePresetRepository(LEMNARIA_ORGANIZATION_ID);
   presets.current = fakePresets;
   storedDesign.current = KITCHEN_L_DESIGN;
   world = freshPresetAuthorWorld();

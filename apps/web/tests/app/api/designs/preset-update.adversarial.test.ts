@@ -27,6 +27,7 @@ import {
   limiterLedger,
   wireOf,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   EDITED_DESIGN,
   PRESET_DESIGN,
@@ -63,13 +64,14 @@ vi.mock("@/lib/server/staff/staff-preset-store-instance", () =>
 
 const createdPresets = vi.hoisted(() => ({ current: undefined as unknown }));
 
-vi.mock("@/lib/server/repository", async () => {
-  const world = await import("../../../support/preset-update-world");
-  return {
-    ...world.presetUpdateRepositoryModule(),
-    getPresetRepository: () => createdPresets.current,
-  };
-});
+vi.mock("@/lib/server/repository", () =>
+  import("../../../support/preset-update-world").then((world) =>
+    world.presetUpdateRepositoryModule(),
+  ),
+);
+vi.mock("@/lib/server/preset/preset-repository-instance", () => ({
+  getPresetRepository: () => createdPresets.current,
+}));
 
 const { PUT, POST } = await import("@/app/api/designs/[id]/preset/route");
 const { GET } = await import("@/app/api/designs/[id]/route");
@@ -99,7 +101,7 @@ beforeEach(() => {
   freshAccountWorld();
   presetWorld = freshStaffPresetWorld();
   freshDesignTable();
-  createdPresets.current = new FakePresetRepository();
+  createdPresets.current = new FakePresetRepository(LEMNARIA_ORGANIZATION_ID);
   console_ = captureConsole();
   vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, "vercel");
 });
@@ -936,7 +938,7 @@ describe("the account's update bucket", () => {
 
 describe("the save a design makes as a new preset is unchanged by the update's body", () => {
   async function savedPresetOf(extraFields: Record<string, unknown>) {
-    createdPresets.current = new FakePresetRepository();
+    createdPresets.current = new FakePresetRepository(LEMNARIA_ORGANIZATION_ID);
     const record = vi.spyOn(
       createdPresets.current as FakePresetRepository,
       "record",
@@ -1200,7 +1202,11 @@ describe("the whole room is compared as the preset's own, whatever shape it has"
           );
           const design: Design = { ...EDITED_DESIGN, room: roomOf(proposed) };
 
-          const judgement = await judgeUpdateTarget(preset.id, design);
+          const judgement = await judgeUpdateTarget(
+            LEMNARIA_ORGANIZATION_ID,
+            preset.id,
+            design,
+          );
 
           expect(judgement.kind === "target").toBe(
             isTheSameRoom(stored, proposed),

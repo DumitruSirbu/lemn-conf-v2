@@ -2,6 +2,7 @@ import { deflateSync } from "node:zlib";
 
 import {
   NeonStaffPresetStore,
+  openScopedExecutor,
   resolveTestDatabaseUrl,
   countStaffFixturesForTests,
   removeStaffFixturesForTests,
@@ -127,7 +128,9 @@ async function failureOf(
  * delete reads the order again and a lost race reads it once more.
  */
 async function deletePresetsOf(world: PresetsWorld): Promise<void> {
-  const store = new NeonStaffPresetStore(resolveTestDatabaseUrl());
+  const store = new NeonStaffPresetStore(
+    openScopedExecutor(LEMNARIA_ORGANIZATION_ID, resolveTestDatabaseUrl()),
+  );
   const session = {
     sessionTokenHash: sessionTokenHashOf(
       world.signedIn.administrator.cookieValue,

@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { base64Of, pngOf } from "../../../support/png-fixture";
 import {
   ADMINISTRATOR_IDLE_LIFETIME_MS,
@@ -29,7 +30,6 @@ import {
   type PresetAuthorWorld,
   type SeededPresetSession,
 } from "../../../support/preset-author-world";
-import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * The preset authoring gate through the real save route and the real `GET /api/designs/{id}`, and above all that it is
@@ -49,7 +49,6 @@ const loadAuthorized = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/server/repository", () => ({
   getAuthorizedDesignRepository: () => ({ loadAuthorized }),
-  getPresetRepository: () => presets.current,
   getRepository: () => ({
     loadOwned: () =>
       Promise.resolve({
@@ -58,6 +57,10 @@ vi.mock("@/lib/server/repository", () => ({
         revision: STORED_REVISION,
       }),
   }),
+}));
+
+vi.mock("@/lib/server/preset/preset-repository-instance", () => ({
+  getPresetRepository: () => presets.current,
 }));
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
@@ -77,7 +80,7 @@ let fakePresets: FakePresetRepository;
 let world: PresetAuthorWorld;
 
 beforeEach(() => {
-  fakePresets = new FakePresetRepository();
+  fakePresets = new FakePresetRepository(LEMNARIA_ORGANIZATION_ID);
   presets.current = fakePresets;
   world = freshPresetAuthorWorld();
   loadAuthorized.mockReset();

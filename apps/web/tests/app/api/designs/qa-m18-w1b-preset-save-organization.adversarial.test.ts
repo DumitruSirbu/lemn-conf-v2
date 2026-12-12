@@ -36,6 +36,11 @@ vi.mock("@/lib/server/repository", () =>
     world.presetRepositoriesModule(),
   ),
 );
+vi.mock("@/lib/server/preset/preset-repository-instance", () =>
+  import("../../../support/preset-exemption-world").then((world) =>
+    world.presetRepositoryInstanceModule(),
+  ),
+);
 
 const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
 const RESOLVER_TEXT_CANARY = "PRESET-RESOLVER-TEXT-CANARY-7a90";

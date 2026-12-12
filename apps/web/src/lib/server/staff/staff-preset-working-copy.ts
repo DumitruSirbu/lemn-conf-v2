@@ -72,15 +72,16 @@ export async function startWorkingCopyAsStaff({
   );
   if (limited !== undefined) return limited;
   return answeringStaffPresetStoreErrors(event, () =>
-    mintAndBind(request, presetId),
+    mintAndBind(organization, request, presetId),
   );
 }
 
 async function mintAndBind(
+  organization: OrganizationId,
   request: NextRequest,
   presetId: string,
 ): Promise<NextResponse> {
-  const store = getStaffPresetStore();
+  const store = getStaffPresetStore(organization);
   const lookup = await store.loadLiveContent(presetId);
   if (lookup.kind === "none") return refusal(presetNotFoundResponse());
   const minted = await mintPrivateDesign(request, lookup.content.design);
@@ -88,7 +89,7 @@ async function mintAndBind(
     STAFF_PRESET_WORKING_COPY_EVENT,
     () =>
       answeringStaffPresetStoreErrors(STAFF_PRESET_WORKING_COPY_EVENT, () =>
-        bindAndAnswer(request, presetId, minted),
+        bindAndAnswer(organization, request, presetId, minted),
       ),
   );
   // A rotating mint has already moved this browser's designs to the new hash: without the cookie a failed bind would
@@ -98,12 +99,13 @@ async function mintAndBind(
 }
 
 async function bindAndAnswer(
+  organization: OrganizationId,
   request: NextRequest,
   presetId: string,
   minted: MintedWorkingCopy,
 ): Promise<NextResponse> {
   try {
-    const result = await getStaffPresetStore().bindWorkingCopy({
+    const result = await getStaffPresetStore(organization).bindWorkingCopy({
       session: actingSessionOf(request.cookies),
       designId: minted.designId,
       presetId,

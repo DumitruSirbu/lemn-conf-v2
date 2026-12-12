@@ -291,7 +291,7 @@ async function recordWithAudit(
 ): Promise<NextResponse> {
   const capped = await refusalOfPresetCreationCap(organization);
   if (capped !== undefined) return refused(capped);
-  const recording = await recordPreset({
+  const recording = await recordPreset(organization, {
     session: actingSessionOf(request.cookies),
     preset: presetToRecord(design, image, imageType),
     kitchen: {
@@ -317,10 +317,12 @@ type Recording =
  *  it was live at admission, so that is this route's own race) is rethrown to the route's wrapper, which answers `503`
  *  with no detail. */
 async function recordPreset(
+  organization: OrganizationId,
   request: RecordPresetFromKitchenRequest,
 ): Promise<Recording> {
   try {
-    const { id } = await getStaffPresetStore().recordPresetFromKitchen(request);
+    const { id } =
+      await getStaffPresetStore(organization).recordPresetFromKitchen(request);
     return { kind: "recorded", id };
   } catch (error) {
     if (error instanceof PresetLibraryFullError) return { kind: "full" };
