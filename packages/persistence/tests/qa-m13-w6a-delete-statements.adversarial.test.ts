@@ -1,19 +1,19 @@
 import { fc } from "@fast-check/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
-import type { StatementTag } from "../src/preset-statements.js";
 import {
   deleteAndClearStatement,
   moveSettleStatement,
 } from "../src/staff-preset-statements.js";
 import type { DeleteStatementInput } from "../src/staff-preset-statements.js";
+import { recordingScopeOf } from "./support/captured-scope.js";
 import {
   answerTransactionWith,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { staffStoreOnMockedDriver } from "./support/staff-store-on-mocked-driver.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
 
@@ -44,10 +44,7 @@ const REMAINING = [idOf(1), idOf(2), idOf(4)];
 const EVENT_ID = "000000000000000000001";
 const DETAIL = { presetId: TARGET, from: 3 };
 
-const recordingTag: StatementTag<SentQuery> = (strings, ...values) => ({
-  text: strings.join("?"),
-  values,
-});
+const SCOPE = await recordingScopeOf();
 
 function normalised(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
@@ -96,7 +93,7 @@ function valuesAfter(query: SentQuery, textBeforeTheSlot: string): unknown[] {
 }
 
 const AUDIT_INSERT_HEAD =
-  "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail) select";
+  "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id) select";
 
 function expectDeleteSlots(query: SentQuery): void {
   expect(valuesAfter(query, "where s.token_hash =")).toEqual([SESSION_HASH]);
@@ -111,9 +108,9 @@ function expectDeleteSlots(query: SentQuery): void {
     ),
   ).toEqual([REMAINING]);
   expect(valuesAfter(query, AUDIT_INSERT_HEAD)).toEqual([EVENT_ID]);
-  expect(
-    valuesAfter(query, "exists (select 1 from presets where id ="),
-  ).toEqual([TARGET]);
+  expect(valuesAfter(query, "select 1 from presets where id =")).toEqual([
+    TARGET,
+  ]);
   expect(valuesAfter(query, "then cardinality(")).toEqual([REMAINING]);
 }
 
@@ -131,12 +128,12 @@ function expectSettleSlots(query: SentQuery): void {
 
 describe("which value is bound where, in the delete statements", () => {
   it("binds the order seen to the verdict, the order that remains to the clear and to the count check, and the preset to both its slots", () => {
-    expectDeleteSlots(deleteAndClearStatement(recordingTag, deleteInput()));
+    expectDeleteSlots(deleteAndClearStatement(SCOPE, deleteInput()));
   });
 
   it("binds the order that remains, and not the order seen, to every slot of the settle statement a delete sends", () => {
     expectSettleSlots(
-      moveSettleStatement(recordingTag, {
+      moveSettleStatement(SCOPE, {
         session: SESSION,
         nextOrder: REMAINING,
         eventId: EVENT_ID,
@@ -148,6 +145,7 @@ describe("which value is bound where, in the delete statements", () => {
 describe("the batch a delete sends, slot by slot", () => {
   const sentBatch = async () => {
     answerTransactionWith([
+      [],
       [{ id: SEEN[0] }],
       [
         {
@@ -160,15 +158,14 @@ describe("the batch a delete sends, slot by slot", () => {
       ],
       [{ settled_count: 3 }],
     ]);
-    const result = await new NeonStaffPresetStore(
-      "postgres://user:pw@host/db",
-    ).deletePreset({
+    const result = await staffStoreOnMockedDriver().deletePreset({
       session: SESSION,
       presetId: TARGET,
       expectedOrder: SEEN,
     });
     const [transaction] = queryDriver.transactions;
-    return { result, statements: transaction?.statements ?? [] };
+    const [, ...statements] = transaction?.statements ?? [];
+    return { result, statements };
   };
 
   beforeEach(() => {
@@ -189,10 +186,8 @@ describe("the batch a delete sends, slot by slot", () => {
   it("derives `remaining` from the order seen with the preset left out, in the order seen, and no other id", async () => {
     await sentBatch();
 
-    const deletion = statementAt(
-      queryDriver.transactions[0]?.statements ?? [],
-      1,
-    );
+    const [, ...sent] = queryDriver.transactions[0]?.statements ?? [];
+    const deletion = statementAt(sent, 1);
     const [seen, remaining] = [
       valuesAfter(deletion, "select l.ids =")[0] as string[],
       valuesAfter(
@@ -207,7 +202,7 @@ describe("the batch a delete sends, slot by slot", () => {
 
 describe("the delete statement's text does not depend on any value it is given", () => {
   const baseline = normalised(
-    deleteAndClearStatement(recordingTag, deleteInput()).text,
+    deleteAndClearStatement(SCOPE, deleteInput()).text,
   );
   const anyId = fc.string({ maxLength: 30 });
   const hostile = fc.oneof(
@@ -233,7 +228,7 @@ describe("the delete statement's text does not depend on any value it is given",
         hostile,
         hostile,
         (presetId, expectedOrder, remaining, eventId, action) => {
-          const query = deleteAndClearStatement(recordingTag, {
+          const query = deleteAndClearStatement(SCOPE, {
             session: SESSION,
             presetId,
             expectedOrder,
@@ -257,7 +252,7 @@ describe("the delete statement's text does not depend on any value it is given",
 
   it("keeps the count check, and binds an empty list to it, when nothing remains (n = 1)", () => {
     const query = deleteAndClearStatement(
-      recordingTag,
+      SCOPE,
       deleteInput({ expectedOrder: [TARGET], remaining: [] }),
     );
 

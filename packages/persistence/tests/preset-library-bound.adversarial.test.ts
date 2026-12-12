@@ -18,13 +18,14 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import {
+  RECORDED_ID_VALUE_INDEX,
   aPresetToRecord,
+  builtStatement,
   fakeLibraryOf,
   neonRepository,
   normalised,
-  recorder,
 } from "./support/preset-library-bound-support.js";
-import type { Recorded } from "./support/preset-library-bound-support.js";
+import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
@@ -33,13 +34,25 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
   ),
 );
 
-function insertStatementFor(preset: PresetToRecord, id: string): Recorded {
-  return insertUnlessHeldStatement(recorder, {
-    id,
-    preset,
-    documentJson: "{}",
-    finishJson: null,
-  });
+function insertStatementFor(
+  preset: PresetToRecord,
+  id: string,
+): Promise<RecordedStatement> {
+  return builtStatement((scope) =>
+    insertUnlessHeldStatement(scope, {
+      id,
+      preset,
+      documentJson: "{}",
+      finishJson: null,
+    }),
+  );
+}
+
+/** The id the first transaction's statement (after the context statement) carries. */
+function idOfFirstSend(): unknown {
+  return queryDriver.transactions[0]?.statements[1]?.values[
+    RECORDED_ID_VALUE_INDEX
+  ];
 }
 
 beforeEach(resetQueryDriver);
@@ -49,14 +62,14 @@ afterEach(() => {
 });
 
 describe("the insert statement, apart from its values", () => {
-  it("keeps the bound the first value even when the room's own numbers equal it", () => {
+  it("keeps the bound the first value even when the room's own numbers equal it", async () => {
     const preset: PresetToRecord = {
       ...aPresetToRecord(),
       walls: { aMm: PRESET_LIBRARY_BOUND },
       heightMm: PRESET_LIBRARY_BOUND,
     };
 
-    const { text, values } = insertStatementFor(preset, "B".repeat(21));
+    const { text, values } = await insertStatementFor(preset, "B".repeat(21));
 
     expect(values[0]).toBe(PRESET_LIBRARY_BOUND);
     expect(normalised(text)).toContain(
@@ -64,9 +77,9 @@ describe("the insert statement, apart from its values", () => {
     );
   });
 
-  it("has the same text for every preset and id, so what is counted never depends on the row", () => {
-    const first = insertStatementFor(aPresetToRecord(), "C".repeat(21));
-    const second = insertStatementFor(
+  it("has the same text for every preset and id, so what is counted never depends on the row", async () => {
+    const first = await insertStatementFor(aPresetToRecord(), "C".repeat(21));
+    const second = await insertStatementFor(
       { ...aPresetToRecord(), typedName: "Alta", thumbnailType: "image/webp" },
       "D".repeat(21),
     );
@@ -74,9 +87,9 @@ describe("the insert statement, apart from its values", () => {
     expect(second.text).toBe(first.text);
   });
 
-  it("is a single statement with one count and one insert", () => {
+  it("is a single statement with one count and one insert", async () => {
     const text = normalised(
-      insertStatementFor(aPresetToRecord(), "E".repeat(21)).text,
+      (await insertStatementFor(aPresetToRecord(), "E".repeat(21))).text,
     );
 
     expect(text).not.toContain(";");
@@ -84,9 +97,9 @@ describe("the insert statement, apart from its values", () => {
     expect(text.match(/insert into presets/g)).toHaveLength(1);
   });
 
-  it("takes no lock", () => {
+  it("takes no lock", async () => {
     const text = normalised(
-      insertStatementFor(aPresetToRecord(), "F".repeat(21)).text,
+      (await insertStatementFor(aPresetToRecord(), "F".repeat(21))).text,
     );
 
     expect(text).not.toMatch(/for update|for share|lock table|pg_advisory/);
@@ -200,7 +213,7 @@ describe("a save the table would refuse, in a full library", () => {
     const fromFake = await rejectionOf(presets.record(invalidHeight));
     const fromNeon = await rejectionOf(neonRepository().record(invalidHeight));
 
-    expect(queryDriver.statements).toEqual([]);
+    expect(queryDriver.transactions).toEqual([]);
     expect(fromFake).not.toBeInstanceOf(PresetLibraryFullError);
     expect((fromNeon as Error).constructor).toBe(
       (fromFake as Error).constructor,
@@ -221,9 +234,9 @@ describe("the Neon repository's retries", () => {
     );
 
     expect(refusal).toBeInstanceOf(PresetLibraryFullError);
-    expect(queryDriver.statements).toHaveLength(2);
-    expect(queryDriver.statements[1]?.values).toEqual(
-      queryDriver.statements[0]?.values,
+    expect(queryDriver.transactions).toHaveLength(2);
+    expect(queryDriver.transactions[1]?.statements).toEqual(
+      queryDriver.transactions[0]?.statements,
     );
   });
 
@@ -237,7 +250,7 @@ describe("the Neon repository's retries", () => {
     await vi.advanceTimersByTimeAsync(2_500);
     const failure = await settled;
 
-    expect(queryDriver.statements).toHaveLength(3);
+    expect(queryDriver.transactions).toHaveLength(3);
     expect(failure).toBeInstanceOf(PresetRepositoryError);
     expect(failure).not.toBeInstanceOf(PresetLibraryFullError);
   });
@@ -251,7 +264,7 @@ describe("the Neon repository's retries", () => {
 
     expect(failure).toBeInstanceOf(PresetRepositoryError);
     expect(failure).not.toBeInstanceOf(PresetLibraryFullError);
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 });
 
@@ -307,7 +320,7 @@ describe("a reply that must never read as full", () => {
 
     const recorded = await neonRepository().record(aPresetToRecord());
 
-    expect(recorded.id).toBe(queryDriver.statements[0]?.values[1]);
+    expect(recorded.id).toBe(idOfFirstSend());
   });
 });
 
@@ -349,7 +362,8 @@ describe("the full refusal as a class", () => {
 
     const refusal = await rejectionOf(neonRepository().record(named));
 
-    const generatedId = String(queryDriver.statements[0]?.values[1]);
+    const generatedId = String(idOfFirstSend());
+    expect(generatedId).toHaveLength(21);
     expect((refusal as Error).message).not.toContain(generatedId);
     expect((refusal as Error).message).not.toContain("Dawn");
   });

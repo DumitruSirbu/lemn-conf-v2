@@ -12,14 +12,12 @@ import {
 
 import { runMigrations } from "../src/migrate.js";
 import { NeonPresetRepository } from "../src/neon-preset-repository.js";
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
 import {
   PRESET_IS_LIVE_SQL,
   deleteAndClearStatement,
   lockLivePresetsStatement,
   moveSettleStatement,
 } from "../src/staff-preset-statements.js";
-import type { StatementTag } from "../src/preset-statements.js";
 import {
   StaffPresetStoreError,
   deletedEntryOf,
@@ -30,6 +28,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { lemnariaPresetExecutor } from "./support/preset-library-live-library.js";
 import { neighbourhoodOf } from "./support/preset-order-model.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import {
@@ -38,13 +37,16 @@ import {
   designInRoomOf,
 } from "./support/staff-preset-fixtures.js";
 import {
+  LEMNARIA_ORGANIZATION_ID,
   LIVE_TEST_TIMEOUT_MS,
+  lemnariaStaffPresetStore,
   liveIdsInTheDatabasesOrder,
   newLivePresetsWorld,
   positionsHeldBy,
   restorePositions,
   waitForBlockedWriters,
 } from "./support/staff-preset-live-world.js";
+import { recordingScopeOf } from "./support/captured-scope.js";
 import type { LivePresetsWorld } from "./support/staff-preset-live-world.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -71,17 +73,6 @@ const UNTIMED_EDIT_AND_HIDE_ROUNDS = 8;
 const STEP_ONE_WALL_A_MM = 4313;
 const STEP_ONE_LIST_LIMIT = 100;
 
-/** A statement tag that numbers its placeholders, to send a statement of the module on a client of our own. */
-const numberedTag: StatementTag<{
-  readonly text: string;
-  readonly values: readonly unknown[];
-}> = (strings, ...values) => ({
-  text: strings.reduce(
-    (joined, part, index) => `${joined}$${String(index)}${part}`,
-  ),
-  values,
-});
-
 /**
  * Hard delete against the test database over the owner credential (the privilege test reads what the application role
  * holds). The store contract's delete cases run in `neon-staff-preset-store.live.test.ts`; this file holds what only a
@@ -89,7 +80,7 @@ const numberedTag: StatementTag<{
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const store = () => new NeonStaffPresetStore(liveTestDatabaseUrl);
+  const store = lemnariaStaffPresetStore;
   const madeWorlds: LivePresetsWorld[] = [];
   let positionsBeforeTheFile = {
     ids: [] as string[],
@@ -200,7 +191,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           thumbnailType: "image/webp",
         }),
       ).toEqual({ kind: "replaced", revision: 2 });
-      const stepOne = new NeonPresetRepository(liveTestDatabaseUrl);
+      const stepOne = new NeonPresetRepository(lemnariaPresetExecutor());
       const room = neighbourhoodOf(
         {
           shape: "L",
@@ -237,29 +228,30 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const eventId = nanoid();
       const session = staff.session;
       const probe = new Client(liveTestDatabaseUrl);
+      const numberedScope = await recordingScopeOf(LEMNARIA_ORGANIZATION_ID);
       await probe.connect();
       try {
         await probe.query("begin isolation level read committed");
         // Every other preset is removed inside this transaction, which is rolled back: only the target is left to see.
         await probe.query("delete from presets where id <> $1", [presetId]);
         const sent = [
-          lockLivePresetsStatement(numberedTag),
-          deleteAndClearStatement(numberedTag, {
+          lockLivePresetsStatement(numberedScope),
+          deleteAndClearStatement(numberedScope, {
             session,
             presetId,
             expectedOrder: [presetId],
             remaining: [],
             audit: { eventId, entry: deletedEntryOf(presetId, 1) },
           }),
-          moveSettleStatement(numberedTag, {
+          moveSettleStatement(numberedScope, {
             session,
             nextOrder: [],
             eventId,
           }),
         ];
         const replies = [];
-        for (const { text, values } of sent) {
-          replies.push(await probe.query(text, [...values]));
+        for (const { numberedText, values } of sent) {
+          replies.push(await probe.query(numberedText, [...values]));
         }
 
         expect(replies[1]?.rows).toEqual([

@@ -9,6 +9,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { lemnariaPresetExecutor } from "./support/preset-library-live-library.js";
 import {
   MAX_PRESETS,
   aPresetIn,
@@ -59,7 +60,7 @@ const PRIVATE_ROOM: Room = {
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const repository = () => new NeonPresetRepository(liveTestDatabaseUrl);
+  const repository = () => new NeonPresetRepository(lemnariaPresetExecutor());
   const madeIds: string[] = [];
 
   // The column of 0031 must exist: nothing else in a run of this file migrates the test database first.

@@ -304,6 +304,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "runs the scoped executor's transactions over two organizations it creates (ids from 3) and one design it mints and removes by id, asserts no whole-table figure and needs the schema intact (M18 wave W3)",
   },
+  "neon-preset-repository.cross-organization.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "writes presets under two organizations it creates (ids from 3), at null positions only, deletes them by organization and removes the organizations, asserts no whole-table figure and needs the schema intact (M18 wave W6b)",
+  },
   "neon-preset-order.live.test.ts": {
     gate: "live test database",
     lock: "shared",
@@ -333,6 +339,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "exclusive",
     reason:
       "a move renumbers every live preset in the table and the list answers every one, so no other file may write a preset while it runs; writes presets, accounts, sessions, audit rows and working-copy bindings under random ids it mints and deletes them by those ids when each test ends, and holds a row lock on every live preset from a second connection in one test",
+  },
+  "neon-staff-preset-store.cross-organization.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "moves and deletes renumber positions 1..n under the still-global presets_sort_position_unique until 0050, so no other file may write a positioned preset while it runs; writes presets, accounts, sessions, audit rows and working-copy bindings under two organizations it creates (ids from 3), deletes them by the ids it made and removes the organizations, and holds a row lock on every live preset of one organization from a second connection in one test (M18 wave W6b)",
   },
   "qa-m13-w1b-neon-staff-preset-store.live.test.ts": {
     gate: "live test database",

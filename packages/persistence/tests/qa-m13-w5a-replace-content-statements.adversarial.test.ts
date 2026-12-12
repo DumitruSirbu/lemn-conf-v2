@@ -3,12 +3,11 @@ import type { Design, Finish } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readMigrationFiles } from "../src/migration-files.js";
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
-import type { StatementTag } from "../src/preset-statements.js";
 import { replaceContentStatement } from "../src/staff-preset-statements.js";
 import { planReplacement } from "../src/staff-preset-store.js";
 import type { ReplacePresetContentRequest } from "../src/staff-preset-store.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { recordingScopeOf } from "./support/captured-scope.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
   answerTransactionWith,
   failQueryWith,
@@ -16,6 +15,7 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { staffStoreOnMockedDriver } from "./support/staff-store-on-mocked-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("nanoid", () => ({ nanoid: () => "0".repeat(21) }));
@@ -71,13 +71,10 @@ function aReplacement(
   };
 }
 
-const recordingTag: StatementTag<SentQuery> = (strings, ...values) => ({
-  text: strings.join("?"),
-  values,
-});
+const SCOPE = await recordingScopeOf();
 
 function statementOf(request: ReplacePresetContentRequest): SentQuery {
-  return replaceContentStatement(recordingTag, {
+  return replaceContentStatement(SCOPE, {
     plan: planReplacement(request),
     audit: {
       eventId: EVENT_ID,
@@ -328,9 +325,9 @@ describe("replaceContentStatement: nothing but the granted columns is written, a
     expect(text).not.toContain(";");
   });
 
-  it("writes the audit row with the six columns the grant gives, never occurred_at, and design_id and subject_account_id as null", () => {
+  it("writes the audit row with the six columns the grant gives and then the organization, never occurred_at, and design_id and subject_account_id as null", () => {
     expect(text).toContain(
-      "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)",
+      "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id)",
     );
     expect(text).toContain("null::text, null::text, ");
   });
@@ -395,9 +392,7 @@ describe("replaceContentStatement: what a failure of the database becomes for a 
       );
 
       const failure = (await rejectionOf(
-        new NeonStaffPresetStore(WELL_FORMED_UNREACHABLE_VALUE).replaceContent(
-          aReplacement(),
-        ),
+        staffStoreOnMockedDriver().replaceContent(aReplacement()),
       )) as Error & { failure: string };
 
       expect(failure.failure).toBe(kind);
@@ -410,6 +405,7 @@ describe("replaceContentStatement: what a failure of the database becomes for a 
 
   it("sends the one statement in READ COMMITTED, whose text is the one the module builds", async () => {
     answerTransactionWith([
+      [],
       [
         {
           changed_count: 1,
@@ -423,9 +419,8 @@ describe("replaceContentStatement: what a failure of the database becomes for a 
       ],
     ]);
 
-    const result = await new NeonStaffPresetStore(
-      WELL_FORMED_UNREACHABLE_VALUE,
-    ).replaceContent(aReplacement());
+    const result =
+      await staffStoreOnMockedDriver().replaceContent(aReplacement());
 
     const [batch] = queryDriver.transactions;
     expect(result).toEqual({
@@ -433,8 +428,9 @@ describe("replaceContentStatement: what a failure of the database becomes for a 
       revision: EXPECTED_REVISION + 1,
     });
     expect(batch?.options).toEqual({ isolationLevel: "ReadCommitted" });
-    expect(batch?.statements).toHaveLength(1);
-    expect(normalised(batch?.statements[0]?.text ?? "")).toBe(
+    expect(batch?.statements).toHaveLength(2);
+    expect(batch?.statements[0]?.values).toEqual([FAKE_ORGANIZATION_A]);
+    expect(normalised(batch?.statements[1]?.text ?? "")).toBe(
       normalised(statementOf(aReplacement()).text),
     );
   });
@@ -448,6 +444,7 @@ describe("replaceContentStatement: what a failure of the database becomes for a 
     "refuses a reply with %s as an unexpected answer",
     async (_name, change) => {
       answerTransactionWith([
+        [],
         [
           {
             changed_count: 1,
@@ -461,9 +458,7 @@ describe("replaceContentStatement: what a failure of the database becomes for a 
       ]);
 
       const failure = (await rejectionOf(
-        new NeonStaffPresetStore(WELL_FORMED_UNREACHABLE_VALUE).replaceContent(
-          aReplacement(),
-        ),
+        staffStoreOnMockedDriver().replaceContent(aReplacement()),
       )) as Error & { failure: string };
 
       expect(failure.failure).toBe("unexpected-answer");

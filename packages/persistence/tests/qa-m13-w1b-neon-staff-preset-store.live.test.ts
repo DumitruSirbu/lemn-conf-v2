@@ -12,7 +12,7 @@ import {
 } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
+import type { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
 import {
   PRESET_IS_LIVE_SQL,
   lockLivePresetsStatement,
@@ -42,6 +42,8 @@ import {
 import {
   LIVE_TEST_TIMEOUT_MS,
   aLibraryInTheDatabase,
+  lemnariaStaffPresetStore,
+  liveScope,
   liveIdsInTheDatabasesOrder,
   movedAudit,
   newLivePresetsWorld,
@@ -75,7 +77,7 @@ const COMPETING_MOVERS_BEHIND_A_LOCK = 4;
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const store = () => new NeonStaffPresetStore(liveTestDatabaseUrl);
+  const store = lemnariaStaffPresetStore;
   const madeWorlds: LivePresetsWorld[] = [];
   let positionsBeforeTheFile = {
     ids: [] as string[],
@@ -321,17 +323,18 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           const next = [mover, ...order.filter((id) => id !== mover)];
           const eventId = nanoid();
           const connection = sql();
+          const scope = await liveScope();
           const versionsBefore = await rowVersions();
           const positionsBefore = await world.storedPositions();
           const statements = [
-            lockLivePresetsStatement(connection),
-            moveShiftStatement(connection, {
+            lockLivePresetsStatement(scope),
+            moveShiftStatement(scope, {
               session: staff.session,
               expectedOrder: order,
               nextOrder: next,
               audit: movedAudit(eventId, mover, order.indexOf(mover) + 1, 1),
             }),
-            moveSettleStatement(connection, {
+            moveSettleStatement(scope, {
               session: staff.session,
               nextOrder: next,
               eventId,
@@ -366,9 +369,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const next = [ids[0] ?? "", ...order.filter((id) => id !== ids[0])];
         const versionsBefore = await rowVersions();
         const connection = sql();
+        const scope = await liveScope();
 
         const [reply] = (await connection.transaction([
-          moveSettleStatement(connection, {
+          moveSettleStatement(scope, {
             session: staff.session,
             nextOrder: next,
             eventId: nanoid(),

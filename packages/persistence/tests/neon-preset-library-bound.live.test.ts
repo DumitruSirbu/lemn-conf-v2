@@ -17,12 +17,16 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { loseTheFirstReply } from "./support/lose-the-first-reply.js";
-import { livePresetLibrary } from "./support/preset-library-live-library.js";
+import {
+  lemnariaPresetExecutor,
+  livePresetLibrary,
+} from "./support/preset-library-live-library.js";
 import { aPresetIn } from "./support/preset-order-model.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
-// Exclusive: the bound counts every live preset in the table, so no other file may write a preset while this one runs.
+// Exclusive: the bound counts organization 2's live presets, which the planted fillers share with every other
+// pre-M18 preset file, so no other file may write one of its presets while this one runs.
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonPresetRepository library bound (live test database)";
@@ -141,12 +145,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       );
       const preset = aPresetIn(A_ROOM);
 
-      const reply = await insertUnlessHeldStatement(sql(), {
-        id: fillerIds[0] ?? "",
-        preset,
-        documentJson: requireValidPresetToRecord(preset),
-        finishJson: storedFinishJsonOf(preset.design),
-      });
+      const reply = await lemnariaPresetExecutor().queryOne((scope) =>
+        insertUnlessHeldStatement(scope, {
+          id: fillerIds[0] ?? "",
+          preset,
+          documentJson: requireValidPresetToRecord(preset),
+          finishJson: storedFinishJsonOf(preset.design),
+        }),
+      );
 
       expect(reply).toEqual([{ is_recorded: false, is_library_full: false }]);
     },

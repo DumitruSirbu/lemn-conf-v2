@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createNeonPresetRowSource } from "../src/preset-row-source.js";
+import type { PresetRowSource } from "../src/preset-row-source.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
@@ -83,22 +86,45 @@ function selectedColumnsOf(statement: SentQuery): string[] {
   return columns;
 }
 
+function newRowSource(): PresetRowSource {
+  return createNeonPresetRowSource(
+    openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/** The page's own statement: the one a call sent after the executor's context statement, in its one transaction. */
+function loneStatement(): SentQuery {
+  expect(queryDriver.statements).toHaveLength(0);
+  const [transaction, ...others] = queryDriver.transactions;
+  if (transaction === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one transaction");
+  }
+  const [context, statement, ...rest] = transaction.statements;
+  if (context === undefined || statement === undefined || rest.length > 0) {
+    throw new Error("the transaction did not hold a context and one statement");
+  }
+  expect(normalised(context)).toBe(
+    "select set_config('app.org_id', ?::text, true)",
+  );
+  expect(context.values).toEqual([FAKE_ORGANIZATION_A]);
+  return statement;
+}
+
 async function firstPageStatement(): Promise<SentQuery> {
   resetQueryDriver();
   answerQueryWith([]);
-  await createNeonPresetRowSource(
-    WELL_FORMED_UNREACHABLE_VALUE,
-  ).fetchPresetPage({ pageSize: PAGE_SIZE });
-  return queryDriver.statements[0] ?? { text: "", values: [] };
+  await newRowSource().fetchPresetPage({ pageSize: PAGE_SIZE });
+  return loneStatement();
 }
 
 async function laterPageStatement(): Promise<SentQuery> {
   resetQueryDriver();
   answerQueryWith([]);
-  await createNeonPresetRowSource(
-    WELL_FORMED_UNREACHABLE_VALUE,
-  ).fetchPresetPage({ afterId: AFTER_ID, pageSize: PAGE_SIZE });
-  return queryDriver.statements[0] ?? { text: "", values: [] };
+  await newRowSource().fetchPresetPage({
+    afterId: AFTER_ID,
+    pageSize: PAGE_SIZE,
+  });
+  return loneStatement();
 }
 
 function restoreSection(): string {
@@ -123,12 +149,18 @@ describe("the presets backup row source's statements", () => {
     );
   });
 
-  it("still reads every row, hidden ones included, paged by keyset on id", async () => {
-    const first = normalised(await firstPageStatement());
-    const later = normalised(await laterPageStatement());
+  it("still reads every row of its organization, hidden ones included, paged by keyset on id", async () => {
+    const first = await firstPageStatement();
+    const later = await laterPageStatement();
 
-    expect(first).toMatch(/ from presets order by id limit \?$/);
-    expect(later).toMatch(/ from presets where id > \? order by id limit \?$/);
+    expect(normalised(first)).toMatch(
+      / from presets where organization_id = \?::bigint order by id limit \?$/,
+    );
+    expect(first.values).toEqual([FAKE_ORGANIZATION_A, PAGE_SIZE]);
+    expect(normalised(later)).toMatch(
+      / from presets where organization_id = \?::bigint and id > \? order by id limit \?$/,
+    );
+    expect(later.values).toEqual([FAKE_ORGANIZATION_A, AFTER_ID, PAGE_SIZE]);
   });
 
   it("hands the rows back as the database gave them, a null position included", async () => {
@@ -137,9 +169,7 @@ describe("the presets backup row source's statements", () => {
     resetQueryDriver();
     answerQueryWith([placed, unplaced]);
 
-    const page = await createNeonPresetRowSource(
-      WELL_FORMED_UNREACHABLE_VALUE,
-    ).fetchPresetPage({ pageSize: PAGE_SIZE });
+    const page = await newRowSource().fetchPresetPage({ pageSize: PAGE_SIZE });
 
     expect(page).toEqual([placed, unplaced]);
   });

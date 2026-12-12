@@ -3,7 +3,6 @@ import { nanoid } from "nanoid";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
 import {
   PRESET_IS_LIVE_SQL,
   lockLivePresetsStatement,
@@ -26,6 +25,8 @@ import {
 import {
   LIVE_TEST_TIMEOUT_MS,
   aLibraryInTheDatabase,
+  lemnariaStaffPresetStore,
+  liveScope,
   liveIdsInTheDatabasesOrder,
   movedAudit,
   newLivePresetsWorld,
@@ -56,7 +57,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   /** Opened per use: a skipped describe still runs this body. */
   const sql = () => neon(liveTestDatabaseUrl);
-  const store = () => new NeonStaffPresetStore(liveTestDatabaseUrl);
+  const store = lemnariaStaffPresetStore;
   const madeWorlds: LivePresetsWorld[] = [];
   let positionsBeforeTheFile = {
     ids: [] as string[],
@@ -124,10 +125,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         `;
         const before = await world.statusOf(presetId);
         const connection = sql();
+        const scope = await liveScope();
 
         const code = await sqlstateOf(
           connection.transaction([
-            recordFromKitchenStatement(connection, {
+            recordFromKitchenStatement(scope, {
               session: staff.session,
               presetId,
               preset: {
@@ -290,10 +292,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           values (${takenEventId}, ${staff.accountId}, 'preset-shown', ${JSON.stringify({ presetId })}::jsonb)
         `;
         const connection = sql();
+        const scope = await liveScope();
 
         const code = await sqlstateOf(
           connection.transaction([
-            setVisibilityStatement(connection, {
+            setVisibilityStatement(scope, {
               session: staff.session,
               presetId,
               status: "hidden",
@@ -327,11 +330,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         `;
         const positionsBefore = await world.storedPositions();
         const connection = sql();
+        const scope = await liveScope();
 
         const code = await sqlstateOf(
           connection.transaction([
-            lockLivePresetsStatement(connection),
-            moveShiftStatement(connection, {
+            lockLivePresetsStatement(scope),
+            moveShiftStatement(scope, {
               session: staff.session,
               expectedOrder: order,
               nextOrder: next,
@@ -342,7 +346,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
                 1,
               ),
             }),
-            moveSettleStatement(connection, {
+            moveSettleStatement(scope, {
               session: staff.session,
               nextOrder: next,
               eventId: takenEventId,
@@ -368,18 +372,19 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const eventId = nanoid();
         const positionsBefore = await world.storedPositions();
         const connection = sql();
+        const scope = await liveScope();
 
         const code = await sqlstateOf(
           connection.transaction([
-            lockLivePresetsStatement(connection),
-            moveShiftStatement(connection, {
+            lockLivePresetsStatement(scope),
+            moveShiftStatement(scope, {
               session: staff.session,
               expectedOrder: order,
               nextOrder: next,
               audit: movedAudit(eventId, mover, order.indexOf(mover) + 1, 1),
             }),
             connection`update account_sessions set revoked_at = now() where token_hash = ${staff.session.sessionTokenHash}`,
-            moveSettleStatement(connection, {
+            moveSettleStatement(scope, {
               session: staff.session,
               nextOrder: next,
               eventId,
@@ -402,11 +407,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const revoked = await world.aStaffMemberWhoseSessionIsRevoked();
         const [first = "", second = ""] = ids;
         const connection = sql();
+        const scope = await liveScope();
         const positionsBefore = await world.storedPositions();
 
         const visibility = await sqlstateOf(
           connection.transaction([
-            setVisibilityStatement(connection, {
+            setVisibilityStatement(scope, {
               session: revoked.session,
               presetId: first,
               status: "hidden",
@@ -424,7 +430,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         ];
         const shift = await sqlstateOf(
           connection.transaction([
-            moveShiftStatement(connection, {
+            moveShiftStatement(scope, {
               session: revoked.session,
               expectedOrder: order,
               nextOrder: swapped,
