@@ -52,7 +52,6 @@ const ALLOWLIST: readonly Opener[] = [
     "neon-configuration-repository.ts",
     "share-link-repository.ts",
     "design-row-source.ts",
-    "sent-kitchen-view-repository.ts",
   ),
   ...owedTo(
     "W4b",

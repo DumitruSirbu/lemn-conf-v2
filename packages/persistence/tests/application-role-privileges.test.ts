@@ -92,6 +92,10 @@ import {
   upsertHitsStatement,
 } from "../src/rate-limit-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
+import {
+  loadViewStatement,
+  recordViewStatement,
+} from "../src/sent-kitchen-view-statements.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   staffChangedCountStatement,
@@ -117,14 +121,6 @@ import {
 } from "./support/connection-facts.js";
 import type { ConnectionFacts } from "./support/connection-facts.js";
 import { aFullRow, markOf } from "./support/csp-report-fixtures.js";
-import {
-  placeholderCountOf,
-  withNumberedPlaceholders,
-} from "./support/csp-report-statement.js";
-import {
-  LOAD_VIEW_STATEMENT_TEXT,
-  RECORD_VIEW_STATEMENT_TEXT,
-} from "./support/sent-kitchen-view-statements.js";
 import {
   DELETE_NOT_GRANTED_SKIP_REASON,
   presetsDeleteGrantStateOf,
@@ -516,18 +512,6 @@ function deleteStatementUnderProbe(): RecordedStatement {
       entry: { action: "preset-deleted", detail: { presetId, from: 1 } },
     },
   });
-}
-
-/** One of the repository's statements, planned and never run, with values of the shape it sends. */
-function explainOfTheViewStatement(
-  text: string,
-  values: readonly unknown[],
-): Promise<unknown> {
-  expect(values).toHaveLength(placeholderCountOf(text));
-  return neon(readDatabaseUrl()).query(
-    `explain ${withNumberedPlaceholders(text)}`,
-    [...values],
-  );
 }
 
 /** How many grants to `PUBLIC` (grantee 0) the table's access list holds. A null list holds none. */
@@ -1545,19 +1529,23 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       await skipUnlessTheViewsTableExists(context);
       const tokenHash = "0".repeat(64);
 
-      await expect(
-        explainOfTheViewStatement(RECORD_VIEW_STATEMENT_TEXT, [
-          tokenHash,
-          NO_SUCH_REQUEST_ID,
-          CURRENT_SCHEMA_VERSION,
-          "{}",
-          tokenHash,
-          NO_SUCH_REQUEST_ID,
-        ]),
-      ).resolves.toBeDefined();
-      await expect(
-        explainOfTheViewStatement(LOAD_VIEW_STATEMENT_TEXT, [tokenHash]),
-      ).resolves.toBeDefined();
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          recordViewStatement(scope, {
+            tokenHash,
+            clientRequestId: NO_SUCH_REQUEST_ID,
+            schemaVersion: CURRENT_SCHEMA_VERSION,
+            document: "{}",
+          }),
+          loadViewStatement(scope, tokenHash),
+        ],
+      );
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
 
       expect(
         await failureOf(`explain delete from ${CONTACT_SUBMISSION_VIEWS}`),
