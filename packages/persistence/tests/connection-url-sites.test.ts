@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNeonDesignRowSource } from "../src/design-row-source.js";
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
 import { InvalidConnectionUrlError } from "../src/open-database.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
 import {
   ACCEPTED_VALUES,
@@ -10,6 +12,9 @@ import {
   WELL_FORMED_UNREACHABLE_VALUE,
   markersFoundOn,
 } from "./support/leaked-connection-markers.js";
+
+/** Nothing is sent: each site is opened over a value that reaches no database. */
+const ORGANIZATION = parseOrganizationId(3);
 
 interface RuntimeSite {
   readonly name: string;
@@ -19,7 +24,8 @@ interface RuntimeSite {
 const RUNTIME_SITES: readonly RuntimeSite[] = [
   {
     name: "NeonConfigurationRepository",
-    open: () => new NeonConfigurationRepository(),
+    open: () =>
+      new NeonConfigurationRepository(openScopedExecutor(ORGANIZATION)),
   },
   {
     name: "NeonShareLinkRepository",
@@ -40,7 +46,10 @@ const HANDED_IN_SITES: readonly {
 }[] = [
   {
     name: "NeonConfigurationRepository",
-    openWith: (connectionUrl) => new NeonConfigurationRepository(connectionUrl),
+    openWith: (connectionUrl) =>
+      new NeonConfigurationRepository(
+        openScopedExecutor(ORGANIZATION, connectionUrl),
+      ),
   },
   {
     name: "NeonShareLinkRepository",

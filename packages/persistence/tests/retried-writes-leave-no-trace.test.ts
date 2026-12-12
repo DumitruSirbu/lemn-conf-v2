@@ -6,7 +6,15 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
 import {
@@ -14,7 +22,9 @@ import {
   NeonConfigurationRepository,
 } from "../src/neon-configuration-repository.js";
 import type { MintVisitor } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import { retryOnTransientFailure } from "../src/retry-on-transient-failure.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
 import type { ShareLinkCredentials } from "../src/share-link-repository.js";
 import {
@@ -24,6 +34,10 @@ import {
 } from "./support/live-test-database.js";
 import { loseTheFirstReply } from "./support/lose-the-first-reply.js";
 import type { LossPoint, LostReply } from "./support/lose-the-first-reply.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: rows are per visitor and the schema must stay intact, as in `share-link-repository.test.ts`.
@@ -34,6 +48,14 @@ const SUITE_NAME = "retried writes leave no trace (live test database)";
 const hasLiveDatabase = isLiveTestDatabaseConfigured;
 const testDatabaseUrl = liveTestDatabaseUrl;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
+
+const SLUG_MARKER = "w4a-retried-writes-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
 
 const LOST_REPLIES: readonly LostReply[] = [
   "empty-reply",
@@ -77,8 +99,12 @@ describe(SUITE_NAME, () => {
   const mintedIds: DesignId[] = [];
   const visitorHashes: string[] = [];
 
+  let organization: OrganizationId;
+
   function configurations(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   /** The flat bag of a minted design's own credentials, kept as the suite always held it. */
@@ -196,7 +222,26 @@ describe(SUITE_NAME, () => {
   }
 
   beforeAll(async () => {
-    if (hasLiveDatabase) await runMigrations(testDatabaseUrl);
+    if (!hasLiveDatabase) return;
+    await runMigrations(testDatabaseUrl);
+    await removeMarkedOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
+    ({ a: organization } = await createTestOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+    ));
+  });
+
+  afterAll(async () => {
+    if (!hasLiveDatabase) return;
+    await removeMarkedOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
   });
 
   afterEach(async () => {
@@ -234,6 +279,31 @@ describe(SUITE_NAME, () => {
 
         expect(retried).toEqual(clean);
         expect(retried.rows).toHaveLength(1);
+      },
+    );
+
+    // M18 W4a A-4: the id is drawn before the call and the builder only uses it, so a repeat cannot insert a second
+    // row. The one row is the one the answer names, at the revision the answer carries, in the minting organization.
+    it.skipIf(!hasLiveDatabase).each(LOST_REPLIES)(
+      "a mint whose acknowledgement is lost after it committed (%s) leaves one row, and answers that row's id and revision",
+      async (reply) => {
+        const visitorHash = newVisitorHash();
+
+        const minted = await withLostFirstReply(afterTheWriteLands(reply), () =>
+          mintDesign({ kind: "fresh", visitorHash }),
+        );
+
+        const rows = (await neon(testDatabaseUrl)`
+          select id, revision::text as revision, organization_id::text as organization_id
+          from designs where visitor_hash = ${visitorHash}
+        `) as { id: string; revision: string; organization_id: string }[];
+        expect(rows).toEqual([
+          {
+            id: minted.id,
+            revision: minted.revision,
+            organization_id: String(organization),
+          },
+        ]);
       },
     );
 
@@ -663,8 +733,8 @@ describe(SUITE_NAME, () => {
         const { credentials } = await mintFreshDesign();
         const insertTakenId = vi.fn(
           () => neon(testDatabaseUrl)`
-            insert into designs (id, schema_version, document, write_token_hash, visitor_hash)
-            values (${credentials.designId}, 1, ${KITCHEN_L_DESIGN}, ${randomDigest()}, ${randomDigest()})
+            insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash)
+            values (${organization}, ${credentials.designId}, 1, ${KITCHEN_L_DESIGN}, ${randomDigest()}, ${randomDigest()})
           `,
         );
 

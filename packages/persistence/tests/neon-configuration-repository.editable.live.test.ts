@@ -6,7 +6,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { DesignId } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { generateDesignId } from "../src/generate-design-id.js";
 import {
@@ -18,11 +18,17 @@ import {
   NeonConfigurationRepository,
 } from "../src/neon-configuration-repository.js";
 import type { SaveCredential } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
@@ -42,6 +48,13 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * no assertion reads a whole-table figure. The connection is the test database's owner, which may plant a row with a
  * mark or a sent instant that the application role would reach only through its own statements.
  */
+const SLUG_MARKER = "w4a-config-editable-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
 const FIRST_REVISION = "1";
 const DUPLICATE_NAME = "Copie";
 
@@ -198,12 +211,33 @@ const HOSTILE_SHAPES = [
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const plantedIds: DesignId[] = [];
-  const repository = () => new NeonConfigurationRepository(liveTestDatabaseUrl);
+  let organization: OrganizationId;
+  const repository = () =>
+    new NeonConfigurationRepository(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
   const owner = () => neon(liveTestDatabaseUrl);
+
+  beforeAll(async () => {
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
+    ({ a: organization } = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    ));
+  });
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
     await owner()`delete from designs where id = any(${plantedIds})`;
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
   });
 
   async function plant(spec: RowSpec = {}): Promise<PlantedRow> {
@@ -212,9 +246,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const accountId = spec.accountId ?? null;
     plantedIds.push(id);
     await owner()`
-      insert into designs (id, schema_version, document, write_token_hash, visitor_hash, account_id,
+      insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash, account_id,
         hidden_by_client_at, deleted_by_client_at, sent_at)
-      values (${id}, ${CURRENT_SCHEMA_VERSION}, ${JSON.stringify(KITCHEN_L_DESIGN)}::jsonb, ${writeTokenHash},
+      values (${organization}, ${id}, ${CURRENT_SCHEMA_VERSION}, ${JSON.stringify(KITCHEN_L_DESIGN)}::jsonb, ${writeTokenHash},
         ${spec.visitorHash === undefined ? randomHash() : spec.visitorHash}, ${accountId},
         case when ${spec.isHidden ?? false}::boolean then now() end,
         case when ${spec.isDeleted ?? false}::boolean then now() end,
@@ -404,6 +438,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       if (duplication.kind !== "duplicated")
         throw new Error("the sent kitchen was not duplicated");
       plantedIds.push(duplication.id);
+      // `NeonAccountKitchenStore` (W4b) still inserts the copy without an organization, so the column's default takes it.
+      // Stamping it as its source's organization is a no-op once that store names the organization itself.
+      await owner()`
+        update designs set organization_id = ${organization} where id = ${duplication.id}
+      `;
 
       const copy = await repository().loadEditable({
         id: duplication.id,

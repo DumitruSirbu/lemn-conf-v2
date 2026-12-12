@@ -17,6 +17,8 @@ import {
   InvalidConnectionUrlError,
   databaseNameOf,
 } from "../src/open-database.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
 import { markersFoundOn } from "./support/leaked-connection-markers.js";
 import {
@@ -100,6 +102,8 @@ describe("the leak detector the connection tests rely on can itself fail", () =>
 });
 
 const NO_SUCH_DESIGN = "qa-8b-no-such-design" as DesignId;
+/** Nothing here is sent: the executor is opened over a value that reaches no database. */
+const ORGANIZATION = parseOrganizationId(3);
 
 const SITES: readonly Site[] = [
   {
@@ -109,7 +113,9 @@ const SITES: readonly Site[] = [
     mustRaiseForEveryValue: true,
     run: (value) => {
       vi.stubEnv("DATABASE_URL", value);
-      return new NeonConfigurationRepository().load(NO_SUCH_DESIGN);
+      return new NeonConfigurationRepository(
+        openScopedExecutor(ORGANIZATION),
+      ).load(NO_SUCH_DESIGN);
     },
   },
   {

@@ -8,7 +8,15 @@ import { randomBytes } from "node:crypto";
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import { NeonDbError, neon, neonConfig } from "@neondatabase/serverless";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
 import {
@@ -20,10 +28,12 @@ import type {
   AuthorizedSave,
   MintVisitor,
 } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import {
   isTransientFailure,
   retryOnTransientFailure,
 } from "../src/retry-on-transient-failure.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
 import { flatShareRepository } from "./support/flat-share-repository.js";
 import {
@@ -31,6 +41,10 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 holdSharedTestSchemaLock();
@@ -39,6 +53,14 @@ const SUITE_NAME = "QA CE S4: a retry leaves no trace (live test database)";
 const hasLiveDatabase = isLiveTestDatabaseConfigured;
 const testDatabaseUrl = liveTestDatabaseUrl;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
+
+const SLUG_MARKER = "w4a-qa-ce-s4-retry-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
 
 const EMPTY_REPLY_MESSAGE = "Unexpected end of JSON input";
 const COLD_START_BODY = JSON.stringify({
@@ -136,7 +158,11 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   const mintedIds: DesignId[] = [];
   const visitorHashes: string[] = [];
 
-  const configurations = () => new NeonConfigurationRepository(testDatabaseUrl);
+  let organization: OrganizationId;
+  const configurations = () =>
+    new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   const shareLinks = () =>
     flatShareRepository(new NeonShareLinkRepository(testDatabaseUrl));
 
@@ -214,6 +240,23 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(testDatabaseUrl);
+    await removeMarkedOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
+    ({ a: organization } = await createTestOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+    ));
+  });
+
+  afterAll(async () => {
+    await removeMarkedOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
   });
 
   afterEach(async () => {

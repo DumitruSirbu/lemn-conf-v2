@@ -7,11 +7,17 @@ import { deleteDesignsForTests } from "../src/delete-designs-for-tests.js";
 import { findWriteTokenHashesForTests } from "../src/find-write-token-hashes-for-tests.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file mints designs under hashes of its own and needs the schema intact while it does.
@@ -20,6 +26,14 @@ holdSharedTestSchemaLock();
 const SUITE_NAME = "findWriteTokenHashesForTests (live test database)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
+const SLUG_MARKER = "w4a-find-hashes-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
+
 const mintedIds: string[] = [];
 
 function newHash(): string {
@@ -27,7 +41,11 @@ function newHash(): string {
 }
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
-  const repository = () => new NeonConfigurationRepository(liveTestDatabaseUrl);
+  let organization: OrganizationId;
+  const repository = () =>
+    new NeonConfigurationRepository(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
 
   async function mintUnder(writeTokenHash: string): Promise<string> {
     const minted = await repository().mint({
@@ -41,10 +59,24 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
+    ({ a: organization } = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    ));
   });
 
   afterAll(async () => {
     await deleteDesignsForTests(mintedIds);
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
   });
 
   it("answers the hash of each design it is handed, and of no design it is not", async () => {

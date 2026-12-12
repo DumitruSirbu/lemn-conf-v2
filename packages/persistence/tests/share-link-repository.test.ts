@@ -2,10 +2,12 @@ import { fc } from "@fast-check/vitest";
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import type { DesignId } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
 import {
   flatShareRepository,
@@ -17,6 +19,10 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes share-link rows through a fresh design per test, and needs the schema
@@ -28,6 +34,40 @@ const SUITE_NAME = "NeonShareLinkRepository (live test database)";
 const hasLiveDatabase = isLiveTestDatabaseConfigured;
 const testDatabaseUrl = liveTestDatabaseUrl;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
+
+// The organization this file mints its designs under (ids from 3, never organization 2; ADR 0151). Each describe still
+// deletes the ids it minted; the sweep after the run removes anything an interrupted run left.
+const SLUG_MARKER = "w4a-share-link-repo-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
+let organization: OrganizationId;
+
+beforeAll(async () => {
+  if (!hasLiveDatabase) return;
+  await runMigrations(testDatabaseUrl);
+  await removeMarkedOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+    ORGANIZATION_TABLES,
+  );
+  ({ a: organization } = await createTestOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+  ));
+});
+
+afterAll(async () => {
+  if (!hasLiveDatabase) return;
+  await removeMarkedOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+    ORGANIZATION_TABLES,
+  );
+});
 
 const WRITE_TOKEN_HASH = "1".repeat(64);
 const VISITOR_HASH = "2".repeat(64);
@@ -50,7 +90,9 @@ describe(SUITE_NAME, () => {
   const mintedIds: DesignId[] = [];
 
   async function mintDesign(): Promise<FlatShareCredentials> {
-    const { id } = await new NeonConfigurationRepository(testDatabaseUrl).mint({
+    const { id } = await new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    ).mint({
       design: KITCHEN_L_DESIGN,
       writeTokenHash: WRITE_TOKEN_HASH,
       visitor: { kind: "fresh", visitorHash: VISITOR_HASH },
@@ -349,7 +391,9 @@ describe(`${SUITE_NAME} — adversarial QA (M7 wave 7E3c)`, () => {
       visitorHash: VISITOR_HASH,
     },
   ): Promise<FlatShareCredentials> {
-    const { id } = await new NeonConfigurationRepository(testDatabaseUrl).mint({
+    const { id } = await new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    ).mint({
       design: KITCHEN_L_DESIGN,
       writeTokenHash: hashes.writeTokenHash,
       visitor: { kind: "fresh", visitorHash: hashes.visitorHash },

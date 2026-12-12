@@ -108,6 +108,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       openScopedExecutor(organization, liveTestDatabaseUrl),
     );
   const repository = () => repositoryOf(organizations.a);
+  const configurations = () =>
+    new NeonConfigurationRepository(
+      openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+    );
   const contactStore = () =>
     new NeonContactSubmissionStore(liveTestDatabaseUrl);
 
@@ -195,9 +199,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   }
 
   async function mintDesign(): Promise<MintedDesign> {
-    const { id, revision } = await new NeonConfigurationRepository(
-      liveTestDatabaseUrl,
-    ).mint({
+    const { id, revision } = await configurations().mint({
       design: KITCHEN_L_DESIGN,
       writeTokenHash: WRITE_TOKEN_HASH,
       visitor: { kind: "fresh", visitorHash: VISITOR_HASH },
@@ -374,19 +376,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const view = { ...aViewOf(clientRequestId), document: snapshotDocument };
       await repository().record(view);
 
-      await new NeonConfigurationRepository(liveTestDatabaseUrl).saveAuthorized(
-        {
-          id: design.designId,
-          design: ANOTHER_KITCHEN,
-          credential: { kind: "write-token", hash: design.writeTokenHash },
-          expectedRevision: design.revision,
-          requestVisitor: { kind: "present", visitorHash: design.visitorHash },
-        },
-      );
+      await configurations().saveAuthorized({
+        id: design.designId,
+        design: ANOTHER_KITCHEN,
+        credential: { kind: "write-token", hash: design.writeTokenHash },
+        expectedRevision: design.revision,
+        requestVisitor: { kind: "present", visitorHash: design.visitorHash },
+      });
 
-      const edited = await new NeonConfigurationRepository(
-        liveTestDatabaseUrl,
-      ).load(design.designId);
+      const edited = await configurations().load(design.designId);
       expect(edited.design).toEqual(ANOTHER_KITCHEN);
       const loaded = await repository().load(view.tokenHash);
       expect(loaded.kind).toBe("found");

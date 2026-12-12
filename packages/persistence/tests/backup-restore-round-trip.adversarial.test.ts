@@ -18,7 +18,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createNeonDesignRowSource } from "../src/design-row-source.js";
 import type { DesignBackupRow } from "../src/design-row-source.js";
@@ -27,12 +27,18 @@ import {
   DesignWriteForbiddenError,
   NeonConfigurationRepository,
 } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { readAllDesignRows } from "./support/read-all-design-rows.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file mints rows and needs the schema intact, but tolerates other shared runs
@@ -46,6 +52,14 @@ const RESTORED_REVISION = "1";
 /** This file is about write-token edit access, not visitor identity, so every mint that is not
  *  itself the visitor_hash round-trip below needs one well-formed visitor hash and nothing more. */
 const VISITOR_HASH = "c".repeat(64);
+
+const SLUG_MARKER = "w4a-backup-round-trip-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
 
 const SUITE_NAME =
   "a backup round trip preserves edit access (live test database)";
@@ -69,14 +83,20 @@ describe(SUITE_NAME, () => {
   const mintedIds: DesignId[] = [];
   const sql = hasLiveDatabase ? neon(testDatabaseUrl) : undefined;
 
+  let organization: OrganizationId;
+
   function repository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   /**
    * The runbook's restore statement (`docs/runbooks/design-db-restore.md`, "Restore"), marks, owner link and name included. Not verbatim in
    * two respects: the runbook script migrates each row with `migrateDesign` and stores `CURRENT_SCHEMA_VERSION`, where
    * this stores the dump's document at version 1 as the earlier copy did; and it runs inside the script's own loop.
+   * The restored row is stamped with the suite's organization: the export does not carry one yet (the backup row source
+   * is S5's), and the column's default would put the row in organization 2.
    * The statement text itself, columns and conflict clause, is the runbook's, and
    * `design-row-source.statements.test.ts` pins that the runbook's text restores every column the backup exports.
    */
@@ -97,9 +117,9 @@ describe(SUITE_NAME, () => {
       name?: string | null;
     };
     await sql`
-      insert into designs (id, schema_version, document, created_at, updated_at, write_token_hash,
+      insert into designs (organization_id, id, schema_version, document, created_at, updated_at, write_token_hash,
                             visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name)
-      values (${row.id}, 1, ${row.document as Design}, ${row.created_at}, ${row.updated_at},
+      values (${organization}, ${row.id}, 1, ${row.document as Design}, ${row.created_at}, ${row.updated_at},
               ${row.write_token_hash ?? null}, ${row.visitor_hash ?? null}, ${row.sent_at ?? null},
               ${row.hidden_by_client_at ?? null}, ${row.deleted_by_client_at ?? null},
               ${row.account_id ?? null}, ${row.name ?? null})
@@ -126,7 +146,26 @@ describe(SUITE_NAME, () => {
   }
 
   beforeAll(async () => {
-    if (hasLiveDatabase) await runMigrations(testDatabaseUrl);
+    if (!hasLiveDatabase) return;
+    await runMigrations(testDatabaseUrl);
+    await removeMarkedOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
+    ({ a: organization } = await createTestOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+    ));
+  });
+
+  afterAll(async () => {
+    if (!hasLiveDatabase) return;
+    await removeMarkedOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
   });
 
   afterEach(async () => {
