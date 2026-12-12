@@ -553,6 +553,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "adversarial QA of 8B: fake values only, every host ends in .invalid or does not parse (M8 8B QA)",
   },
+  "neon-configuration-repository.two-organizations.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "plants designs under random ids it mints for two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, plants no share link, asserts no whole-table figure and needs the schema intact (M18 wave W4a S2b)",
+  },
 };
 
 /** Every module `vitest.config.ts` lists in `setupFiles`, as written there. Vitest runs each before

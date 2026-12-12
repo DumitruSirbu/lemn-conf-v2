@@ -91,6 +91,19 @@ import {
   totalsOfWindowStatement,
   upsertHitsStatement,
 } from "../src/rate-limit-statements.js";
+import {
+  claimVisitorDesignsStatement,
+  countClaimableStatement,
+  loadAuthorizedStatement,
+  loadDesignStatement,
+  loadEditableByAccountStatement,
+  loadEditableByWriteTokenStatement,
+  loadOwnedStatement,
+  mintStatements,
+  resumeStatement,
+  saveByAccountStatement,
+  saveByWriteTokenStatement,
+} from "../src/configuration-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import {
   loadViewStatement,
@@ -2636,6 +2649,82 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           }),
         ),
       ).resolves.toBeDefined();
+    },
+  );
+
+  // The configuration repository's statements, built by its own builders under the probe organization, planned and never
+  // run (R13: no grant is added, so a column or table a statement names that the role lacks is a 42501 here and not at
+  // the first design). The mint is built in all three shapes and the save in both credential arms.
+  guardedTest(
+    "can have the configuration repository's statements planned, once the designs table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.designs");
+      const mint = {
+        id: A_PROBE_ID,
+        design: KITCHEN_L_DESIGN,
+        writeTokenHash: "a".repeat(64),
+        visitor: { kind: "fresh", visitorHash: "b".repeat(64) },
+        accountId: undefined,
+      } as const;
+      const rotating = {
+        ...mint,
+        visitor: {
+          kind: "rotate",
+          visitorHash: "b".repeat(64),
+          fromVisitorHash: "c".repeat(64),
+        },
+      } as const;
+      const save = {
+        id: A_PROBE_ID,
+        design: KITCHEN_L_DESIGN,
+        credential: { kind: "write-token", hash: "a".repeat(64) },
+        expectedRevision: "1",
+        requestVisitor: { kind: "present", visitorHash: "b".repeat(64) },
+      } as const;
+      const probe = { id: A_PROBE_ID, visitorHash: "b".repeat(64) };
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          ...mintStatements(scope, mint),
+          ...mintStatements(scope, { ...mint, accountId: A_PROBE_ID }),
+          ...mintStatements(scope, rotating),
+          saveByWriteTokenStatement(scope, save, "a".repeat(64)),
+          saveByAccountStatement(scope, save, A_PROBE_ID),
+          loadDesignStatement(scope, A_PROBE_ID),
+          loadOwnedStatement(scope, { ...probe, accountId: A_PROBE_ID }),
+          loadAuthorizedStatement(scope, {
+            id: A_PROBE_ID,
+            writeTokenHash: "a".repeat(64),
+            visitorHash: probe.visitorHash,
+          }),
+          loadEditableByWriteTokenStatement(scope, {
+            id: A_PROBE_ID,
+            writeTokenHash: "a".repeat(64),
+          }),
+          loadEditableByAccountStatement(scope, {
+            id: A_PROBE_ID,
+            accountId: A_PROBE_ID,
+          }),
+          resumeStatement(scope, {
+            visitorHash: probe.visitorHash,
+            accountId: A_PROBE_ID,
+          }),
+          countClaimableStatement(scope, probe.visitorHash),
+          claimVisitorDesignsStatement(scope, {
+            visitorHash: probe.visitorHash,
+            accountId: A_PROBE_ID,
+          }),
+        ],
+      );
+
+      // Three mints of 2, 2 and 3 statements, then ten single ones: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(17);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
     },
   );
 });
