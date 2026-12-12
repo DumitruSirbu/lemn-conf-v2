@@ -97,10 +97,11 @@ allowance — disposable-domain lists, per-device velocity (backlog 356's remain
   (`scoped-executor.ts:79-82`, `:128-137`) over `driver.transaction(statements)` (`:16-18`): no interactive
   transaction (ADR 0197, note of 2026-12-11).
 - **Locales.** `routing.ts:4`: `["ro", "ru"]`.
-- **W1 draft [draft].** `src/entitlement/` holds `cabinet-tier.ts` (`CABINET_TIERS`, `CABINET_TIER_BY_BUILD_ID`,
-  `cabinetTierOf`, `UnknownCabinetTypeError`) and `entitlements.ts` (`UNRESTRICTED_ENTITLEMENTS`,
-  `FREE_CONSUMER_ENTITLEMENTS`, `canUse`, `canUseTier`, `EntitlementSubject`, `CabinetTypeSubject`), re-exported from
-  the package index.
+- **W1 draft [draft].** `src/entitlement/` holds `cabinet-tier.ts` (`CABINET_TIERS`, `cabinetTierOf`,
+  `tieredBuildIds`, `UnknownCabinetTypeError`; the tier map itself is a non-exported frozen record) and
+  `entitlements.ts` (`UNRESTRICTED_ENTITLEMENTS`, `FREE_CONSUMER_ENTITLEMENTS`, `canUse`, `canUseTier`,
+  `EntitlementSubject`, `CabinetTypeSubject`), re-exported from the package index. *Corrected 2026-12-12 after W1's QA
+  and reviews (coordinator rulings): the first draft exported the map as `CABINET_TIER_BY_BUILD_ID`; it no longer does.*
 
 ## 4. Decision sweep (WORKFLOW, *Sweep the decision records before deciding*)
 
@@ -143,9 +144,15 @@ premium placement.
 
 ### 6.2 Entitlements and how they are resolved
 
-`Entitlements { unlockedTiers }`; `UNRESTRICTED_ENTITLEMENTS` (every tier) and `FREE_CONSUMER_ENTITLEMENTS` (basic
-only); `canUse(entitlements, subject)` with `subject` a discriminated union whose one member today is
-`{ kind: "cabinet-type", buildId }`, and `canUseTier` the inner check tests drive with an injected tier [draft, W1].
+`Entitlements { unlockedTiers }`, where `unlockedTiers` is a frozen `readonly CabinetTier[]`;
+`UNRESTRICTED_ENTITLEMENTS` (every tier) and `FREE_CONSUMER_ENTITLEMENTS` (basic only); `canUse(entitlements,
+subject)` with `subject` a discriminated union whose one member today is `{ kind: "cabinet-type", buildId }`, and
+`canUseTier` the inner check tests drive with an injected tier [draft, W1]. The tier map is private: its surface is
+`cabinetTierOf(buildId)` and `tieredBuildIds()`, which answers a fresh copy of the declared ids.
+
+**Basic can never be locked** (coordinator ruling, 2026-12-12, after W1's QA): `canUseTier` answers `true` for
+`basic` before it reads `unlockedTiers`, so no `Entitlements` value — exported, constructed by a caller, or with an
+empty list — can lock a basic type. Only premium is ever gated.
 W2 adds the resolution, pure: `resolveEntitlements({ organizationKind, premiumPassExpiresAt, now })` answers
 `UNRESTRICTED_ENTITLEMENTS` for `manufacturer` whatever else is passed; for `consumer`, basic plus premium exactly
 while `now < premiumPassExpiresAt`. The caller (W4, `apps/web`) supplies the kind from the resolved organization, the
@@ -227,8 +234,8 @@ At most five must-fix items each; production files counted without their paired 
 
 | Wave | Items | Production files | Reading | Tier | Depends |
 | --- | --- | --- | --- | --- | --- |
-| **W1 Tiers and the entitlement check** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) `CABINET_TIERS`, the per-id tier map, `cabinetTierOf` with `UnknownCabinetTypeError`, own keys only; (2) `Entitlements`, `UNRESTRICTED_ENTITLEMENTS`, `FREE_CONSUMER_ENTITLEMENTS`; (3) `EntitlementSubject` (one member) and `canUse`, exhaustive with a `never` check; (4) `canUseTier`, the injectable inner check; (5) the folder index | `src/entitlement/cabinet-tier.ts`, `entitlements.ts`, `index.ts` | This plan §2 *Must not happen*, §6.1, §6.2; the coordinator's design spec (W1 section); `catalog.ts:512-834`; `account/capabilities.ts` (the own-key pattern, `isRole`); ADR 0197 d3; backlog 382 | Full | Nothing |
-| **W2 Domain rules the server and editor need** | (1) the placement-tier rule over a `BodyCatalog` (insertable → own; equivalent → equivalent's; none → `basic`); (2) `resolveEntitlements` from kind, pass expiry and `now`; (3) `addedPremiumPlacements(stored, candidate, catalog)` and a judgement naming each added type; (4) the `new-kitchen` subject and `allowanceDayOf(instant)` (UTC day key); (5) the generator-is-basic property test (test only) | `src/entitlement/placement-tier.ts`, `resolve-entitlements.ts`, `added-premium-placements.ts`, `daily-allowance.ts`, `entitlements.ts` (the new member) | §6.2–§6.5; `catalog.ts:1033-1053`; `design.ts:58`; `generation/generate-kitchen.ts` (entry only); `fixtures/kitchen-l-design.ts:340,511,531`; ADR 0022; ADR 0110 (the corner is structural data); W1's files | Full | W1 |
+| **W1 Tiers and the entitlement check** (dispatched 2026-12-12 from the coordinator's design, concurrently with this plan) | (1) `CABINET_TIERS`, the private frozen per-id tier record, `cabinetTierOf` with `UnknownCabinetTypeError` (own keys only), `tieredBuildIds()`; (2) `Entitlements` (frozen `readonly CabinetTier[]`), `UNRESTRICTED_ENTITLEMENTS`, `FREE_CONSUMER_ENTITLEMENTS`; (3) `EntitlementSubject` (one member) and `canUse`, exhaustive with a `never` check; (4) `canUseTier`, the injectable inner check, basic short-circuited; (5) the folder index | `src/entitlement/cabinet-tier.ts`, `entitlements.ts`, `index.ts` | This plan §2 *Must not happen*, §6.1, §6.2; the coordinator's design spec (W1 section); `catalog.ts:512-834`; `account/capabilities.ts` (the own-key pattern, `isRole`); ADR 0197 d3; backlog 382 | Full | Nothing |
+| **W2 Domain rules the server and editor need** | (1) the placement-tier rule over a `BodyCatalog` and a tier lookup passed in as a parameter (production passes `cabinetTierOf`; tests pass a lookup that makes a type premium, since the tier record is private): insertable → own; equivalent → equivalent's; none → `basic`; (2) `resolveEntitlements` from kind, pass expiry and `now`; (3) `addedPremiumPlacements({ stored, candidate }, tiering)`, where `tiering` groups the catalogue and the tier lookup, and a judgement naming each added type; (4) the `new-kitchen` subject and `allowanceDayOf(instant)` (UTC day key); (5) the generator-is-basic property test (test only) | `src/entitlement/placement-tier.ts`, `resolve-entitlements.ts`, `added-premium-placements.ts`, `daily-allowance.ts`, `entitlements.ts` (the new member) | §6.2–§6.5; `catalog.ts:1033-1053`; `design.ts:58`; `generation/generate-kitchen.ts` (entry only); `fixtures/kitchen-l-design.ts:340,511,531`; ADR 0022; ADR 0110 (the corner is structural data); W1's files | Full | W1 |
 | **W3 The two tables** | (1) the pass table: migration, store under the executor, fake, contract with the two-organization case; (2) the allowance table: same, with the one-statement judge-and-count upsert; (3) the column grants and the privilege test; (4) the prune job, iterating consumer organizations; (5) the live falsifiers of §8 W3 on M18's test database | 2 migrations, 2 Neon stores, 2 statement modules, the prune module (excess: migrations, declared) | §6.5, §6.7; M18 §5.2 (statement rule), §7 W1b T-4 (prune shape), W8b, W9; ADR 0197 d2, d9–d12 and its W0 note (S0.4 grants); ADR 0006, 0151; `scoped-executor.ts`; `application-role-privileges.test.ts`; the grants runbook | Full (security reviewer added) | M18 W3, W4b; M18's migrations through `0055` in the tree |
 | **W4 The server checks** | (1) the entitlement resolver in `apps/web` (resolved organization's kind + the account's pass → `Entitlements`); (2) the mint: organization 1 requires a verified account and spends one allowance after ADR 0147's bucket; (3) the account copy route counts the same allowance; (4) the save check on `PUT`/`PATCH /api/designs/[id]` refuses added premium placements, organization 1 only; (5) ADR 0147's dated amendment (scribe) | `lib/server/entitlement/request-entitlements.ts` (new), `app/api/designs/route.ts`, `app/api/designs/[id]/route.ts`, `lib/server/account/kitchen-mutations.ts`, `rate-limit/rate-limited-response.ts` (the new refusal) | §2, §6.3, §6.5; ADR 0147 (with Amendment A), 0155, 0172 d7–D8, 0187 (staff exemption), 0197 d4, d6; M18 §7 W3 rulings (a)–(h); `route.ts:42-111`; `[id]/route.ts:152,159`; `duplicate/route.ts`; `limit-policy.ts:34,58,289-306,728-735` | Full (security reviewer added) | W2, W3, M18 W1b, W4a, W4b |
 | **W5 The editor** | (1) insert and swap offers show a premium type locked, disabled with its reason; (2) presets with a locked type shown locked, Select disabled; (3) organization 1's editor, review and contact form show no price; (4) the `limited` hand-off names the daily allowance in organization 1; (5) mobile capture at the agreed viewport | the offer-list query or panel section, the preset card, the price bar and review sections, `generation-steps.tsx`, message files (excess declared at dispatch) | §6.3, §6.4, §6.6; DEVELOPMENT-SPEC §9, §10.1, §13.1; ADR 0109; `milestones/README.md` *Rules every phase inherits*, *Mobile gate*; `docs/design/mockups/platform/`; `best-practices/browser-and-visual-qa.md` | Light + visual review | W4, M18 W6b |
@@ -249,20 +256,23 @@ narrowed 2026-12-11).
 
 ### W1 Tiers and the entitlement check
 
-- **W1-1 (sweep both ways).** Every id of `INSERTABLE_BODY_DEFINITIONS` has a tier in the map, and every key of the
-  map is an insertable id; deleting one map entry, or adding a key that is not a row, turns the sweep red (sabotage
-  both ways, R6).
+- **W1-1 (sweep both ways).** Every id of `INSERTABLE_BODY_DEFINITIONS` is in `tieredBuildIds()`, and every id it
+  answers is an insertable id; deleting one entry from the private record, or adding a key that is not a row, turns
+  the sweep red (sabotage both ways, R6). `tieredBuildIds()` answers a fresh copy: mutating one answer leaves the next
+  unchanged.
 - **W1-2 (unknown ids).** `cabinetTierOf` throws `UnknownCabinetTypeError` whose message names the id, for any string
   that is not a map key (fast-check), and named cases `"constructor"`, `"__proto__"`, `"toString"`, `""`.
-- **W1-3 (basic always usable).** For every exported `Entitlements` value, `canUseTier(value, "basic")` is true.
+- **W1-3 (basic always usable).** `canUseTier(value, "basic")` is true for every exported `Entitlements` value **and**
+  for a caller-built value whose `unlockedTiers` is empty or omits `basic` (the short-circuit of §6.2).
 - **W1-4 (premium, with an injected tier).** `canUseTier(FREE_CONSUMER_ENTITLEMENTS, "premium")` is false and
   `canUseTier(UNRESTRICTED_ENTITLEMENTS, "premium")` is true. A test against the live map alone cannot fail for a
   premium case (no row is premium today), so this criterion is met only by the injected form.
 - **W1-4b (`canUse` delegates).** For every insertable id and every exported `Entitlements` value E,
   `canUse(E, { kind: "cabinet-type", buildId })` equals `canUseTier(E, cabinetTierOf(buildId))`; for an unknown
   `buildId`, `canUse` throws `UnknownCabinetTypeError` rather than answering either way.
-- **W1-5 (frozen).** The exported values and their sets cannot be mutated (an attempt throws in strict mode or leaves
-  the value unchanged; `unlockedTiers` exposes no `add`).
+- **W1-5 (frozen).** The exported values and their `unlockedTiers` arrays are frozen: a `push`, an index write or a
+  property write throws in strict mode and the value is unchanged; the tier record is not exported and cannot be
+  reached through the package index.
 - **W1-6 (I/O-free).** No new file under `src/entitlement/` imports a `node:` module, reads `Date`, `Math.random` or
   `process`.
 
@@ -270,8 +280,9 @@ narrowed 2026-12-11).
 
 - **W2-1 (placement tier).** For every body the catalogue at each declared depth knows: an insertable id answers its
   own tier; a body with an equivalent answers the equivalent's; each of the six corner bodies answers `basic` and does
-  not throw (a corner fixture names them). With an injected tier map making `base-cabinet` premium, a seeded body
-  whose equivalent is `base-cabinet` answers `premium`.
+  not throw (a corner fixture names them). With an injected tier lookup (the rule's parameter; the tier record is
+  private and `cabinetTierOf` takes no map) making `base-cabinet` premium, a seeded body whose equivalent is
+  `base-cabinet` answers `premium`. W2-4, W2-5 and W4-4's "injected premium type" use the same parameter.
 - **W2-2 (manufacturer unrestricted).** For any `premiumPassExpiresAt` (absent, past, future) and any `now`,
   `resolveEntitlements` with kind `manufacturer` answers `UNRESTRICTED_ENTITLEMENTS` (property).
 - **W2-3 (pass boundary).** For kind `consumer`: no pass → `FREE_CONSUMER_ENTITLEMENTS`; `now` one millisecond before
@@ -281,7 +292,7 @@ narrowed 2026-12-11).
   removing a P and inserting a different premium Q adds one Q. Property: for any stored design and any candidate whose
   premium multiset is a sub-multiset of the stored one, nothing is added.
 - **W2-5 (the generator is basic).** For seeded random rooms (fast-check, seed recorded), every placement of every
-  successful `generateKitchen` result has tier `basic`. Sabotage: marking `base-cabinet` premium in an injected map
+  successful `generateKitchen` result has tier `basic`. Sabotage: marking `base-cabinet` premium in an injected lookup
   turns it red.
 - **W2-6 (day key).** `allowanceDayOf` answers one key for `T00:00:00.000Z` and `T23:59:59.999Z` of the same date,
   a different key one millisecond later, and the same answers whatever the host process's time zone (run under two

@@ -78,7 +78,9 @@ reconciliation (P2, backlog 342), the legal pages and gate G4 (backlog 369).
   (`judgeCreditEntry`, `CreditEntryJudgement`, `CreditEntryRefusalCode`), `payment-gateway.ts` (`Money`,
   `ProviderCapabilities`, `PaymentGateway`, `ChargeOutcome`, `RefundOutcome`, `PaymentReading`,
   `ProviderEventVerifier`, `ProviderEventRejectedError`), `mock-payment-gateway.ts` (`createMockPaymentProvider`,
-  `MOCK_PROVIDER`, `MOCK_SIGNATURE_HEADER`, `UnknownPaymentError`).
+  `MOCK_PROVIDER`, `MOCK_SIGNATURE_HEADER`, `UnknownPaymentError`, `InvalidMoneyError`). *Corrected 2026-12-12 after
+  W1's QA and reviews (coordinator rulings): `isSameCreditEntry` is exported for W2's `existing` outcome; the rulings
+  that shape the W1 criteria are in §5.1 and §7 W1.*
 
 ## 4. What each piece waits on
 
@@ -101,8 +103,22 @@ amount (≤ `MAX_CREDITS_PER_ENTRY` = 1,000,000) and an idempotency key of 1–2
 candidate)` is the precheck: `append` with the balance after; `replay` when the same key already holds an identical
 entry; or a refusal coded `INVALID_CREDITS`, `INVALID_IDEMPOTENCY_KEY`, `IDEMPOTENCY_CONFLICT` (same key, different
 entry — never success), `INSUFFICIENT_CREDIT` (spend > balance; exactly the balance succeeds; any spend in debt is
-refused), `UNKNOWN_GRANT`, `ALREADY_REVERSED`, `REVERSAL_EXCEEDS_GRANT`. A grant always appends and pays debt first by
-arithmetic.
+refused), `UNKNOWN_GRANT`, `ALREADY_REVERSED`, `REVERSAL_EXCEEDS_GRANT`, `INVALID_KIND` (an entry kind outside the
+three). A grant always appends and pays debt first by arithmetic.
+
+**Rulings after W1's QA and reviews (coordinator, 2026-12-12).**
+
+- **`judgeCreditEntry` needs the account's full ledger.** Replay, conflict, the named grant of a reversal and the
+  balance are all judged from it; a partial ledger (say, the last N entries) can answer `append` where the full one
+  answers `IDEMPOTENCY_CONFLICT` or `UNKNOWN_GRANT`. W2 therefore uses it as a precheck over a full read, and the
+  statement re-asserts (§5.2).
+- **Malformed input is refused, not thrown.** A key or credit amount that is not a string or a number (input from an
+  untyped boundary) answers `INVALID_IDEMPOTENCY_KEY` or `INVALID_CREDITS`; an unknown kind answers `INVALID_KIND`.
+- **`isSameCreditEntry(a, b)` is exported**: the one definition of "identical" (kind, credits, `reversesKey`) that
+  `judgeCreditEntry` uses for `replay`, so W2's `existing` outcome is judged by the same rule.
+- **Balance overflow is W2's.** The domain sums JavaScript numbers; each entry is bounded by
+  `MAX_CREDITS_PER_ENTRY`, but an unbounded count of entries is not. The stored balance and amounts are `bigint`
+  (int8), and W2 states how an overflow is refused.
 
 ### 5.2 Persistence (W2)
 
@@ -119,8 +135,8 @@ key, forced RLS with ADR 0197 d2's policy, keys led by `organization_id`, stores
 - `payment_intents (organization_id, account_id, order_ref, provider, pack_id, credits, amount_minor, currency,
   status, provider_payment_id, created_at, updated_at)`, unique `(organization_id, order_ref)` and
   `(provider, provider_payment_id)` once known; written **before** the provider call; `status` moves only forward
-  (`pending → succeeded | declined | unknown`, `succeeded → refunded`; `unknown → succeeded | declined` by
-  reconciliation).
+  (`pending → succeeded | declined | unknown`, `succeeded → refunded`; `unknown → succeeded | declined` only by a
+  person's manual reconciliation, since an `unknown` charge has no provider id to fetch, §5.5).
 - `provider_events (organization_id, provider, dedupe_key, received_at, outcome)`, unique `(provider, dedupe_key)`,
   inserted `on conflict do nothing`.
 
@@ -168,14 +184,17 @@ The port is ADR 0199 d1–d3: `startCheckout`, `registerCardForRecurring`, `char
 `ChargeOutcome` = `succeeded | declined | unknown`; a verifier that throws `ProviderEventRejectedError` or returns a
 whole event with a per-provider `dedupeKey`. Money is integer minor units with an ISO 4217 code; credits are integers
 (d8). **The routing table is configuration**: (revenue line, customer country) → provider, each adapter declaring its
-capabilities; a domain function picks the adapter and **refuses a lead fee or featured placement routed to a merchant
+capabilities (W1's port has `recurring` and `merchantOfRecord`; W3a adds the allowed revenue lines, ADR 0199 d5); a domain function picks the adapter and **refuses a lead fee or featured placement routed to a merchant
 of record** (roadmap §3, OD-2 (c)); during L5 every row routes to `mock`. **Packs are configuration**: id, credits,
 amount and currency, validated at startup; their figures are placeholders until OD-7 (Q2).
 
 The mock is a full adapter [draft; ADR 0199 d6]: injected `sign` and `nextPaymentId`; `completeCheckout` simulates the
 hosted page and returns the signed callback; `scriptNextCharge` scripts `succeeded`, `declined` or `unknown` (an
-`unknown` charge is recorded as made, so `fetchPayment` later reads `succeeded` — the case reconciliation exists for);
-one refund per payment. On staging the signer is an HMAC over a staging-only secret, injected from `apps/web`.
+`unknown` charge is recorded as made at the mock "provider" — the timed-out-but-charged case — while the caller holds
+no id for it, which is why reconciliation flags rather than fetches it); one refund per payment. A saved card is
+chargeable only if it was created by `registerCardForRecurring` and that registration succeeded: a pending or
+declined registration, or a plain checkout, answers `declined` to `chargeSavedCard`. An empty `orderRef` is refused
+with a named error, and a payment id the injected source repeats throws rather than overwriting a payment. On staging the signer is an HMAC over a staging-only secret, injected from `apps/web`.
 **Refused in production** by a startup check (W3a) in the shape of `price-stores.ts:55-64`; host-neutral wording is owed
 when hosting moves (roadmap OD-6) and is recorded in ADR 0199 d6.
 
@@ -188,10 +207,13 @@ context. An `order_ref` not found under the resolved organization grants nothing
 
 ### 5.5 Reconciliation (W4)
 
-A job iterating consumer organizations (ADR 0197 d11): intents `pending` for more than 15 minutes, and every
-`unknown`, are read through `fetchPayment` and moved by the **same** transition and grant code the callback uses; an
-`unknown` charge is flagged for a person and never re-charged; a run whose organization list is empty, or whose
-context check fails, answers failure. It also compares each account's cached balance with its ledger sum and reports
+A job iterating consumer organizations (ADR 0197 d11): **`pending` intents** older than 15 minutes that carry a
+provider payment id are read through `fetchPayment` and moved by the **same** transition and grant code the callback
+uses. **An `unknown` charge carries no provider payment id** (the outcome has none, and maib has no lookup by
+`orderId` [doc: 06 §2]), so `fetchPayment` cannot read it: the job flags it for manual reconciliation (a person checks
+the provider's portal) and **never re-charges it**. A run whose organization list is empty, or whose context check
+fails, answers failure. *Corrected 2026-12-12 (W1 review R1.6): the first text said every `unknown` was read through
+`fetchPayment`.* It also compares each account's cached balance with its ledger sum and reports
 any difference without correcting it.
 
 ### 5.6 Spends that buy something (W5) [inf]
@@ -233,6 +255,11 @@ W3a, W3b, W5):** ADR 0199 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
 - **W1-1 (amounts and keys).** `isValidCreditAmount` is true exactly for integers 1 to 1,000,000 (property; named
   cases 0, −1, 1.5, `NaN`, `Infinity`, 1,000,001, `Number.MAX_SAFE_INTEGER + 1`); `isValidIdempotencyKey` is true
   exactly for 1–200 characters of `[A-Za-z0-9:_-]` (empty, 201 characters, a space, a non-ASCII letter refused).
+  Non-string keys and non-number credits (`null`, `undefined`, an object, `"5"`) answer `false`; neither function
+  throws for any input (property over `fc.anything()`).
+- **W1-1b (refused, never thrown).** `judgeCreditEntry` answers `INVALID_IDEMPOTENCY_KEY`, `INVALID_CREDITS` or
+  `INVALID_KIND` for a candidate with a non-string key, non-number credits, or a kind outside `grant`, `spend`,
+  `reversal`; it never throws on such a candidate.
 - **W1-2 (balance).** For any ledger of judged entries (fast-check, built by appending only what `judgeCreditEntry`
   answers `append` for), `balanceOf` equals grants − spends − reversals, and is negative only if some reversal
   appended while the balance was below its credits.
@@ -241,13 +268,23 @@ W3a, W3b, W5):** ADR 0199 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
   appends and the balance rises by its credits.
 - **W1-4 (idempotency).** The same key with an identical entry is `replay` and the balance is unchanged; the same key
   with a different kind, amount or `reversesKey` is `IDEMPOTENCY_CONFLICT`, for every pair of differing fields.
+  `isSameCreditEntry(a, b)` is true exactly when kind, credits and `reversesKey` agree, and `replay` is answered
+  exactly when it is true for the stored entry (one rule, used by both). A replay or conflict is detected only over
+  the account's full ledger: a test shows that judging over a ledger with the earlier entry removed answers `append`,
+  which is why W2 reads the whole ledger.
 - **W1-5 (reversals).** `UNKNOWN_GRANT` for a key that names no grant (or names a spend); `ALREADY_REVERSED` for a
   second reversal of one grant under a new key; `REVERSAL_EXCEEDS_GRANT` above the grant's credits; a reversal of
   exactly the grant appends.
 - **W1-6 (mock).** `completeCheckout` twice for one payment yields the same `dedupeKey`; the verifier accepts the
   returned event and throws `ProviderEventRejectedError` for a tampered body, a missing header and a wrong signature;
-  a scripted `unknown` charge reads `succeeded` through `fetchPayment`; a second refund is `ALREADY_REFUNDED`; refunding
-  a declined payment is `NOT_REFUNDABLE`; `fetchPayment` of an unknown id throws `UnknownPaymentError`.
+  a scripted `unknown` charge returns `{ kind: "unknown" }` with no id while the mock records the charge as made; a
+  second refund is `ALREADY_REFUNDED`; refunding a declined payment is `NOT_REFUNDABLE`; `fetchPayment` of an unknown
+  id throws `UnknownPaymentError`.
+- **W1-6b (chargeable cards).** `chargeSavedCard` succeeds (as scripted) only for a card from
+  `registerCardForRecurring` whose registration was completed `succeeded`; a pending or declined registration, and a
+  payment from plain `startCheckout`, answer `declined`.
+- **W1-6c (mock inputs).** An empty `orderRef` is refused with a named error and records nothing; a payment id the
+  injected source repeats throws and leaves the first payment unchanged.
 - **W1-7 (I/O-free).** No file under `src/billing/` imports a `node:` module or reads `Date`, `Math.random`,
   `crypto` or `process`.
 - **W1-8 (debt).** `isInDebt` is true exactly when `balanceOf` is negative (property over judged ledgers); a ledger
@@ -255,6 +292,8 @@ W3a, W3b, W5):** ADR 0199 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
 - **W1-9 (money).** The draft's money check (`isValidMoney` [draft]) accepts exactly a positive safe integer
   `amountMinor` and a currency matching `/^[A-Z]{3}$/` (refused: 0, −1, 1.5, `MAX_SAFE_INTEGER + 1`, `"usd"`, `"EU"`,
   `"EURO"`); the mock refuses invalid money on checkout with its named error (`InvalidMoneyError` [draft]).
+- **Deferred to W2 (ruling):** balance overflow. W1 bounds each entry; the sum over many entries is bounded by W2's
+  `bigint` columns and its refusal (§5.1).
 
 ### W2 Ledger and payment tables
 
@@ -305,8 +344,8 @@ W3a, W3b, W5):** ADR 0199 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
 ### W4 Reconciliation
 
 - **W4-1** A `pending` intent older than 15 minutes whose provider reading is `succeeded` is granted once through the
-  shared path; one younger than 15 minutes is untouched; an `unknown` charge is flagged and no `chargeSavedCard` call
-  is made (gateway double counts calls: zero).
+  shared path; one younger than 15 minutes is untouched; an `unknown` charge is flagged for manual reconciliation, and
+  neither `chargeSavedCard` nor `fetchPayment` is called for it (gateway double counts calls: zero each).
 - **W4-2** A balance row planted out of step with its ledger is reported, not corrected; an empty organization list
   and a context mismatch each answer failure.
 
@@ -360,6 +399,7 @@ W3a, W3b, W5):** ADR 0199 d2–d6; ADR 0197 d2, d6–d8; M18 §2 (the host gate)
 Per wave: paired suites run by QA and re-run by the coordinator with `rtk proxy`; the sabotage pairs (R6) — e.g.
 removing the balance predicate from the spend statement must turn W2-3 red, removing the dedupe insert must leave
 W3b-2 green only because the grant key holds (and removing both must turn it red). Live cases on M18's test database
-only (ADR 0006). At the close: `pnpm ci:local`, the test audit, and the scribe's updates to STATUS, ADR 0199's status,
-and a dated note on **backlog 355** (its `FOR UPDATE` premise is overtaken by §5.2's one-statement design, ADR 0199
-d4) and 351, 383.
+only (ADR 0006). At the close: `pnpm ci:local`, the test audit, and the scribe's updates to STATUS, ADR 0199's status
+and backlog 351, 355 and 383. Each of the three already carries a dated note of 2026-12-12 pointing here, 355's saying
+that its `FOR UPDATE` premise is overtaken by ADR 0199 d4. At the close each is resolved or narrowed to what M22 left
+open.

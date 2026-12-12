@@ -46,6 +46,8 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 **What.** The owner, 2026-12-11 (relayed): payments are prepared now and the provider is chosen last; *"replacing a payment provider should be easy"*. A mock adapter of the `PaymentGateway` port (roadmap §3) completes checkouts and emits signed provider events through the same intent row, event dedupe and ledger entry a real adapter uses, so staging and tests exercise the whole flow. It is refused in production configuration by a startup check. Packs and plans are configuration. **Depends on.** 351, 355. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
 
+**Note 2026-12-12: planned.** Decided in [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed), decision 6, and planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md): the mock in W1 (domain), the production refusal in W3a. Owner: M22.
+
 ## 382. Premium cabinet types and the entitlement check — RECORDED 2026-12-11 (owner launch-first ruling; platform roadmap §0, L4)
 
 **What.** The owner, 2026-12-11 (relayed): basic cabinet types stay free; additional cabinet types are shown to everyone but usable only with credits or a subscription. One entitlement check ("may this account do X?") serves every gated action: premium cabinet types, generations beyond the daily free limit (356), renders (P6). The catalogue marks a cabinet type's tier; the domain package stays I/O-free, so the check's answer is passed in, never fetched by the domain. Which types are premium, and what unlocks them, is the owner's call after feedback. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §0. **Owner:** unassigned.
@@ -169,6 +171,8 @@ unassigned.
 
 **What.** Append-only entries, credit lots, a cached balance and a debt state, idempotent webhook grants, nightly reconciliation (report 02 §2.1, §2.2). Spending needs `FOR UPDATE`, which the Neon HTTP driver cannot hold: depends on the executor's interactive form, which M18 W0 measures (a `pg`-shaped pool over Neon's WebSocket driver or any Postgres). **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
 
+**Note 2026-12-12: the `FOR UPDATE` premise above is overtaken.** M18 W0 kept the Neon HTTP `sql.transaction` (ADR 0197, note of 2026-12-11), so the interactive form this entry depends on was not built. [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) decision 4 makes each ledger write **one SQL statement** that locks the balance row inside the statement, inserts only when the balance covers the entry, and returns a row naming its outcome; `judgeCreditEntry` is the precheck and the statement re-asserts it. This is an inference, and M22 W2's live concurrency cases (W2-3, W2-4, W2-8) are its falsifiers. Credit lots stay deferred (backlog 357). Planned as [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) W1 (domain rules) and W2 (tables). Owner: M22.
+
 ## 354. Consumer editor without prices, consumer accounts, English — RECORDED 2026-12-11 (platform roadmap, P4)
 
 **What.** Organization 1's editor hides every price surface; consumers register in organization 1; a worldwide product needs at least English (locales are `ro` and `ru` [src]; ADR 0095 amendment). **Blocked by.** OD-12; gate G4 before launch. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
@@ -184,6 +188,8 @@ unassigned.
 ## 351. Billing port, subscription state and entitlements — RECORDED 2026-12-11 (platform roadmap, P3)
 
 **What.** A provider-neutral port so one revenue line can move between providers (report 02 §0); subscription state mapped into the organization lifecycle; entitlements (seats, custom domain, branding removal, render quota). The port's shape is the roadmap's §3 *P3's payment port* (report 06 §7.2–§7.5): a charge outcome of `Succeeded | Declined | Unknown`, no automatic retry of maib's `execute-recurring` (no idempotency key, no lookup by `orderId`), the intent row written before the call, a provider-event dedupe table, and a reconciliation job. **Blocked by.** OD-2, OD-8. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §3. **Owner:** unassigned.
+
+**Note 2026-12-12: the port is decided.** [ADR 0199](../decisions/0199-payments-go-through-one-provider-neutral-payment-gateway-port-and-a-mock-adapter-stands-in-until-the-real-provider.md) (Proposed) decides the port, the three-way outcome, the intent row first, per-provider dedupe and the routing table. [M22](../milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) builds it for consumer credits with a mock provider. Subscription state, B2B entitlements and the real providers stay here, for P3.
 
 ## 350. One platform mail sender with per-organization identity — RECORDED 2026-12-11 (platform roadmap, P2)
 

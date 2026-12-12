@@ -37,9 +37,13 @@ from entitlements (M21 §4).
    (P6) alike. Card data never reaches us: checkout and card registration are hosted pages only (PCI SAQ A [doc: 06
    §1.1, §4.4]).
 2. **A charge has three outcomes, and the intent row comes first.** `ChargeOutcome` is `succeeded | declined |
-   unknown`. A timeout or `5xx` is `unknown` and is **never retried automatically**; the caller records it and the
-   reconciliation job resolves it through `fetchPayment`. Every call that can move money is preceded by a
-   `payment_intents` row with a unique `order_ref`, which is what makes `unknown` recoverable [doc: roadmap §3].
+   unknown`. A timeout or `5xx` is `unknown` and is **never retried automatically**. Every call that can move money is
+   preceded by a `payment_intents` row with a unique `order_ref`, which is what makes `unknown` recoverable [doc:
+   roadmap §3]. The reconciliation job reads **pending intents** that carry a provider payment id through
+   `fetchPayment`. An `unknown` charge carries **no** provider payment id (the outcome has none, and maib v1 has no
+   lookup by `orderId` [doc: 06 §2]), so it is flagged for manual reconciliation, where a person checks the
+   provider's records, and never re-charged. *Corrected 2026-12-12 (M22 W1 review R1.6): this decision first said
+   reconciliation resolves `unknown` through `fetchPayment`, which no id makes possible.*
 3. **A verifier throws or returns a whole event; each provider has its dedupe key.** `verify(raw)` throws
    `ProviderEventRejectedError` on a missing or bad signature or an unreadable body and never returns a partial
    event. Each event carries a `dedupeKey`, inserted into `provider_events` on `(provider, dedupe_key)` with `on
@@ -62,12 +66,15 @@ from entitlements (M21 §4).
    `spend:<purpose>:`); a client-sent key is only ever the suffix of a spend key, so it cannot occupy a grant's key.
    A spend that buys something records what it bought, and one spend key authorises at most one effect (M22 §5.6).
 5. **Adapters are chosen by a routing table in configuration.** (revenue line, customer country) → provider; each
-   adapter declares its capabilities (`recurring`, `merchantOfRecord`, allowed lines). A domain function picks the
-   adapter and refuses to route a lead fee or featured placement to a merchant of record (roadmap §3, OD-2 (c)).
-   Packs and plans are configuration, not code.
+   adapter declares its capabilities. M22 W1's port declares two, `recurring` and `merchantOfRecord`; the third, the
+   revenue lines an adapter allows, is added with the routing table in M22 W3a (*Corrected 2026-12-12, M22 W1 review
+   R1.9*). A domain function picks the adapter and refuses to route a lead fee or featured placement to a merchant of
+   record (roadmap §3, OD-2 (c)). Packs and plans are configuration, not code.
 6. **The mock is a full adapter, refused in production.** `createMockPaymentProvider` implements the port and the
    verifier with an injected signer and payment-id source, completes simulated checkouts with signed callbacks, and
-   scripts `succeeded`, `declined` and `unknown` charges (an `unknown` charge is recorded as made) [draft]. It goes
+   scripts `succeeded`, `declined` and `unknown` charges (an `unknown` charge is recorded as made while the caller
+   gets no id). A saved card is chargeable only if `registerCardForRecurring` created it and its registration
+   succeeded [draft]. It goes
    through the same intent row, dedupe, ledger and entitlement check as a real adapter (roadmap §0). A startup check
    in `apps/web` refuses any routing row naming `mock` in production, after the shape of the fake price stores' veto
    (`apps/web/src/lib/server/price-stores.ts:55-64` [src]); that veto reads a Vercel variable today, so the check must
@@ -106,7 +113,7 @@ from entitlements (M21 §4).
 - The ledger is append-only by privilege, which meets G4's self-serve delete: M22 Q7 recommends keeping ledger rows
   under the opaque account id, with no foreign key to `accounts` and no cascade.
 - A real adapter is added by implementing the port, passing the mock's contract suite, and adding one routing row.
-- **Owed by the scribe:** a dated note on backlog 355 (its `FOR UPDATE` premise overtaken by decision 4), and on 351
-  and 383 pointing here; this record's status moves to Accepted on the owner's acceptance.
+- Backlog 355 carries a dated note (2026-12-12) that its `FOR UPDATE` premise is overtaken by decision 4; 351 and 383
+  carry notes pointing here. This record's status moves to Accepted on the owner's acceptance.
 - Open, deferred by roadmap §0: which provider (OD-2 beyond the maib default), prices (OD-7, OD-8), credit lots and
   expiry (backlog 357).
