@@ -3,7 +3,7 @@
 Running list of owner feedback, recorded as given. Each item is fixed in a wave that follows `docs/WORKFLOW.md`. **Round
 2026-11-14: all seven items built, pushed to `main` at `09bf9089` on 2026-11-15 (by the owner, directly, no PR); not yet closed:
 the gate is owed because of the shared test database, see "What is open right now" in [`STATUS.md`](STATUS.md)** (plan
-[`milestones/M12-owner-feedback-2026-11-14.md`](milestones/M12-owner-feedback-2026-11-14.md); each item below carries a
+[`milestones/done/M12-owner-feedback-2026-11-14.md`](milestones/done/M12-owner-feedback-2026-11-14.md); each item below carries a
 *Built* line, with commit hashes relayed by the coordinator). The owner's text is unchanged. Evidence tier of every entry:
 **[owner]** unless noted. The previous round
 (2026-11-07, M11) is archived: [`archive/OWNER_FEEDBACK-2026-11-07.md`](archive/OWNER_FEEDBACK-2026-11-07.md), so is

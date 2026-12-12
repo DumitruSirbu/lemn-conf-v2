@@ -556,7 +556,7 @@ the configuration or browser repository.
 
 > **Dated pointer, 2026-10-07:** the screen 3–5 route list above and the `/configurator/review`,
 > `/contact`, `/success` paths are still **undecided**: they are owner question Q2 in
-> `milestones/M8-review-contact-success.md` and nothing here records an answer. The pricing engine this
+> `milestones/done/M8-review-contact-success.md` and nothing here records an answer. The pricing engine this
 > section's "same pricing call" and the client-reviewed price depend on was deleted by
 > [ADR 0004](decisions/0004-m2-pricing-engine-deletion.md); see the pointer under §9.
 

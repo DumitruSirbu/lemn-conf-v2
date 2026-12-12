@@ -47,7 +47,7 @@ Same rule: do not read these except for a historical question.
 
 ## Closed sub-wave plans of M8 (archived 2026-10-17)
 
-The M8 parent plan, `../M8-review-contact-success.md`, stays open and is not archived. These four plans are its closed
+The M8 parent plan, `M8-review-contact-success.md`, was archived on 2026-12-11 (see below). These four plans are its closed
 sub-waves; their close evidence is in the parent plan (*8Q2 as closed*, *8M2 as closed*) and in `docs/STATUS.md`. The same
 rule applies: do not read them except for a historical question.
 
@@ -65,6 +65,33 @@ Same rule: do not read it except for a historical question.
 | Phase | Closed | What it delivered | Live knowledge now in |
 | --- | --- | --- | --- |
 | [M10 — Manufacturer price dashboard](M10-price-dashboard.md) | 2026-11-11; `pnpm check` exit 0 and `pnpm ci:local` PASSED on `1857809d` (figures in the plan's close block and `docs/STATUS.md`) | The pricing model (anchor plus steps, round-up rules, hardware and lift pricing, material percentages), the versioned price book with a draft and publish, availability, defaults, the desktop price dashboard, the customer-side price notice and forced replacement, the staff-change digest and kitchens nav badge, and the nightly price-dashboard export. | `docs/STATUS.md` (M10 row); ADRs 0062, 0068, 0070, 0072, 0081, 0092, 0099, 0100, 0106, 0173-0178; `docs/release-notes/m10-price-dashboard.md`; `docs/test-audits/m10-close-audit.md` |
+
+## Shipped to main and archived, 2026-12-11
+
+Same rule: do not read these except for a historical question. PR numbers and dates are from
+`git log refs/remotes/origin/main --merges` (coordinator, 2026-12-11). Each plan carries a one-line "Dated status,
+2026-12-11" under its title. Items these plans left open are carried to `docs/backlog/open.md` (entries 333 to 339).
+
+| Plan | Shipped | What it delivered | Open items now in |
+| --- | --- | --- | --- |
+| [M8 — Review, contact, success](M8-review-contact-success.md) | PRs #11 to #13, 2026-10-15 to 2026-10-19 | Screens 3, 4 and 5; the mail work. | backlog 333 |
+| [8U — Merge adjacent empty spaces](8U-merge-adjacent-empty-spaces.md) | PR #12 | Adjacent empty spaces merge anywhere in a run; ADR 0166. | backlog 255 (S5 never built) |
+| [8q-s0-measurements](8q-s0-measurements.md) | with M8 | Measurement record for wave 8Q. | none |
+| [M8B — Login and register](M8B-login-register-plan.md), [Lot 1 review](M8B-account-screens-lot1-review.md), [Lot 2](M8B-account-screens-lot2-plan.md), [Lot 3](M8B-account-screens-lot3-plan.md), [customer profiles](M8B-customer-profiles.md) | PR #14, 2026-10-25 | Accounts, the client dashboard, the staff area; ADRs 0172 to 0174. The profiles plan is superseded by the shipped accounts. | backlog 335 |
+| [M8C — Generation fill and preset authoring](M8C-generation-fill-and-preset-authoring.md) | merged to main before #14 | Fill every wall-run end; save, list and use presets; ADRs 0167, 0168. | backlog 334 |
+| [M8D — Preset screens to the v2 mockup](M8D-preset-screens-to-mockup.md) | merged to main (PR number not verified) | Preset list, preview carousel and save dialog; ADR 0104 Amendment G. | backlog 334 |
+| [M10 reports: C4 sheet message](m10-c4-sheet-message-plan.md), [hydration 418 diagnosis](m10-hydration-418-diagnosis.md), [Z1 visual pass](m10-z1-visual-pass-report.md) | with M10 | Records that belong to M10. | none |
+| [M11 — Owner feedback of 2026-11-07](M11-owner-feedback-2026-11-07.md) | PR #17 | Account header, share sheet, card thumbnails, contact prefill, staff 3D view; ADRs 0179 to 0181. | backlog 311 |
+| [M12 — Owner feedback of 2026-11-14](M12-owner-feedback-2026-11-14.md) | pushed straight to main by the owner | Corner handles, the cabinet over the fridge, availability, the staff kitchen page; ADRs 0182 to 0185. | backlog 313, 316, 320 |
+| [M13 — Staff presets screen](M13-staff-presets-screen.md) | PR #18, 2026-11-29 | Order, hide, edit in 3D, delete presets; ADRs 0186, 0187. | backlog 336 |
+| [M14 — Translations management](M14-translations-management.md) | PR #19, 2026-12-01 | Edit both languages in the panel, live on publish; ADR 0188. | backlog 337 |
+| [M15 — Cabinet move and extend](M15-cabinet-move-and-extend.md) | PR #23, 2026-12-07 | Move a cabinet, extend into a gap; ADRs 0191, 0192. | backlog 338, 325 to 331 |
+| [M16 — Selection corner marks and tall tops](M16-selection-restyle-and-tops-over-tall-columns.md) | PR #24, 2026-12-08 | Corner-mark selection, tops over tall columns, width label; ADRs 0193, 0194. | backlog 339, 332 |
+| [M17 — A move toward a corner jumps over it](M17-move-over-the-corner.md) | PR #26, 2026-12-11 | A move toward a corner jumps over it and swaps with the same-width column past it; handles lifted above the room card; ADR 0196. | backlog 378, 379 |
+| [migration-environment-safety-check](migration-environment-safety-check.md) | commit `c3ee58af` | `migrate` refuses an environment/database mismatch; ADR 0169. | none |
+
+Not archived because still planned and unbuilt: `../M9-delivery-preparation.md`, `../M8B-login-backoff-design.md`,
+`../M8B-mail-sender-lemnaria-md.md`.
 
 ## What still binds from these phases
 

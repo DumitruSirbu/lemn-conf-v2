@@ -16,8 +16,10 @@ reasoning is `docs/decisions/`.
 
 | `milestones-README-history.md` | The full `docs/milestones/README.md` as it stood before the 2026-10-18 rewrite (frozen; its relative links resolve from `docs/milestones/`). | `docs/milestones/README.md` (short index) and `docs/STATUS.md`. |
 
-| `OWNER_FIXES.md` | The owner's request of 2026-10-17 (Fix 1 generation fill, Fix 2 save-as-preset, Fix 3 accounts and dashboard) with its rulings. Built as M8C and M8B. Relative links resolve from `docs/archive/`. | `docs/milestones/M8C-generation-fill-and-preset-authoring.md`, `docs/milestones/M8B-*.md` and ADRs 0112, 0167, 0172. |
+| `OWNER_FIXES.md` | The owner's request of 2026-10-17 (Fix 1 generation fill, Fix 2 save-as-preset, Fix 3 accounts and dashboard) with its rulings. Built as M8C and M8B. Relative links resolve from `docs/archive/`. | `docs/milestones/done/M8C-generation-fill-and-preset-authoring.md`, `docs/milestones/done/M8B-*.md` and ADRs 0112, 0167, 0172. |
 
-| `OWNER_FEEDBACK-2026-11-07.md` | The owner's feedback inbox of 2026-11-07 (items 1-5) with three rulings rounds. Items 1, 2, 4 and 5.1 are built; item 3 (thumbnails, W4b/W4c) and 5.2 (staff cabinet list, W5) were still open when it was archived. | `docs/milestones/M11-owner-feedback-2026-11-07.md` and ADRs 0179-0181. |
+| `OWNER_FEEDBACK-2026-11-07.md` | The owner's feedback inbox of 2026-11-07 (items 1-5) with three rulings rounds. Items 1, 2, 4 and 5.1 are built; item 3 (thumbnails, W4b/W4c) and 5.2 (staff cabinet list, W5) were still open when it was archived. | `docs/milestones/done/M11-owner-feedback-2026-11-07.md` and ADRs 0179-0181. |
+
+| `STATUS-history.md` (2026-12-11 addition) | Gained a heading "Moved from STATUS.md on 2026-12-11": the per-wave entries and long phase table of the old STATUS, recoverable from `git show 1c0bad70:docs/STATUS.md`. | `docs/STATUS.md` (short current-state page). |
 
 New owner feedback goes into `docs/OWNER_FEEDBACK.md`.

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Marketing site</title>
+<script src="../support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased}
+a{color:#7c5c3d}a:hover{color:#5a3e25}
+</style>
+</helmet>
+<div style="width:100%;background:#fafaf8;font-family:Helvetica,Arial,sans-serif;color:#1c1814">
+  <div style="max-width:1200px;margin:0 auto;padding:20px 32px;display:flex;flex-wrap:wrap;align-items:center;gap:24px">
+    <span style="font:700 15px/1 Helvetica,Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase">[PLATFORM]</span>
+    <nav style="display:flex;flex-wrap:wrap;gap:24px;font:400 15px Helvetica,Arial,sans-serif;margin-left:auto;align-items:center">
+      <a href="#how" style="color:#1c1814;text-decoration:none">How it works</a>
+      <a href="#examples" style="color:#1c1814;text-decoration:none">Examples</a>
+      <a href="#pricing" style="color:#1c1814;text-decoration:none">Pricing</a>
+      <a href="#makers" style="color:#1c1814;text-decoration:none">For manufacturers</a>
+      <a href="#" style="color:#1c1814;text-decoration:none">Sign in</a>
+      <a href="#" style="display:inline-flex;align-items:center;height:44px;padding:0 18px;border-radius:10px;background:#7c5c3d;color:#fff;font-weight:700;text-decoration:none">Design my kitchen</a>
+    </nav>
+  </div>
+
+  <div style="max-width:1200px;margin:0 auto;padding:56px 32px 72px;display:flex;flex-wrap:wrap;gap:48px;align-items:center">
+    <div style="flex:1 1 420px;display:flex;flex-direction:column;gap:22px">
+      <h1 style="margin:0;font:700 56px/1.05 Helvetica,Arial,sans-serif;letter-spacing:-.03em;max-width:13ch">Design your kitchen in 3D. Free.</h1>
+      <p style="margin:0;font:400 19px/1.55 Helvetica,Arial,sans-serif;color:#6b5e52;max-width:46ch">Enter your room's sizes, get a full kitchen in seconds, then change every cabinet on your phone. When you like it, show it to a workshop near you.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:12px">
+        <a href="#" style="display:inline-flex;align-items:center;height:56px;padding:0 26px;border-radius:12px;background:#7c5c3d;color:#fff;font:700 17px Helvetica,Arial,sans-serif;text-decoration:none">Start designing</a>
+        <a href="#how" style="display:inline-flex;align-items:center;height:56px;padding:0 22px;border-radius:12px;border:1px solid #ddd6cc;color:#1c1814;font:700 17px Helvetica,Arial,sans-serif;text-decoration:none">Watch 30-second demo</a>
+      </div>
+      <span style="font:400 14px Helvetica,Arial,sans-serif;color:#6b5e52">No card. One new kitchen a day free, forever.</span>
+    </div>
+    <div data-picture-slot style="flex:1 1 480px;aspect-ratio:4 / 3;border-radius:18px;background:#e7e3da;display:flex;align-items:center;justify-content:center;font:700 14px Helvetica,Arial,sans-serif;color:#6b5e52">Hero video: room sizes → kitchen → swap a cabinet (loop, 12 s)</div>
+  </div>
+
+  <div id="how" style="background:#f5f3f0;padding:72px 32px">
+    <div style="max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:36px">
+      <h2 style="margin:0;font:700 36px/1.15 Helvetica,Arial,sans-serif;letter-spacing:-.02em">Three steps, about ten minutes</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px">
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div data-picture-slot style="width:100%;aspect-ratio:4 / 3;border-radius:14px;background:#e7e3da;display:flex;align-items:center;justify-content:center;font:700 13px Helvetica,Arial,sans-serif;color:#6b5e52">GIF: choose shape, type lengths</div>
+          <b style="font:700 19px Helvetica,Arial,sans-serif">1 · Measure your room</b>
+          <span style="font:400 15px/1.55 Helvetica,Arial,sans-serif;color:#6b5e52">Straight, L or U. Type the wall lengths and the height.</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div data-picture-slot style="width:100%;aspect-ratio:4 / 3;border-radius:14px;background:#e7e3da;display:flex;align-items:center;justify-content:center;font:700 13px Helvetica,Arial,sans-serif;color:#6b5e52">GIF: tap a cabinet, swap it</div>
+          <b style="font:700 19px Helvetica,Arial,sans-serif">2 · Change anything</b>
+          <span style="font:400 15px/1.55 Helvetica,Arial,sans-serif;color:#6b5e52">Swap cabinets, widths, colours and handles. Open the doors to see inside.</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div data-picture-slot style="width:100%;aspect-ratio:4 / 3;border-radius:14px;background:#e7e3da;display:flex;align-items:center;justify-content:center;font:700 13px Helvetica,Arial,sans-serif;color:#6b5e52">GIF: photoreal image, send to workshop</div>
+          <b style="font:700 19px Helvetica,Arial,sans-serif">3 · See it real, get it built</b>
+          <span style="font:400 15px/1.55 Helvetica,Arial,sans-serif;color:#6b5e52">Order photoreal images, then send your kitchen to workshops near you for a price.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="examples" style="max-width:1200px;margin:0 auto;padding:72px 32px;display:flex;flex-direction:column;gap:28px">
+    <h2 style="margin:0;font:700 36px/1.15 Helvetica,Arial,sans-serif;letter-spacing:-.02em">Made with [PLATFORM]</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px">
+      <div data-picture-slot style="aspect-ratio:3 / 2;border-radius:14px;background:#e7e3da;display:flex;align-items:center;justify-content:center;font:700 13px Helvetica,Arial,sans-serif;color:#6b5e52">Render: L kitchen, oak</div>
+      <div data-picture-slot style="aspect-ratio:3 / 2;border-radius:14px;background:#e7e3da;display:flex;align-items:center;justify-content:center;font:700 13px Helvetica,Arial,sans-serif;color:#6b5e52">Render: U kitchen, white matt</div>
+      <div data-picture-slot style="aspect-ratio:3 / 2;border-radius:14px;background:#e7e3da;display:flex;align-items:center;justify-content:center;font:700 13px Helvetica,Arial,sans-serif;color:#6b5e52">Render: straight, graphite</div>
+    </div>
+  </div>
+
+  <div id="pricing" style="background:#1c1814;color:#fafaf8;padding:72px 32px">
+    <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start">
+      <div style="flex:1 1 360px;display:flex;flex-direction:column;gap:14px">
+        <h2 style="margin:0;font:700 36px/1.15 Helvetica,Arial,sans-serif;letter-spacing:-.02em">Free to design. Pay only for extras.</h2>
+        <p style="margin:0;font:400 17px/1.55 Helvetica,Arial,sans-serif;color:#cfc6ba">Every day you get one new kitchen free. Credits buy more kitchens, photoreal images and build plans. Credits you buy never expire.</p>
+      </div>
+      <div style="flex:1 1 420px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+        <div style="padding:20px;border-radius:14px;border:1px solid #4a4038;display:flex;flex-direction:column;gap:6px"><b style="font:700 28px Helvetica,Arial,sans-serif" class="num">$5</b><span style="font:400 14px Helvetica,Arial,sans-serif;color:#cfc6ba">10 credits</span></div>
+        <div style="padding:20px;border-radius:14px;border:2px solid #a07850;display:flex;flex-direction:column;gap:6px"><b style="font:700 28px Helvetica,Arial,sans-serif" class="num">$12</b><span style="font:400 14px Helvetica,Arial,sans-serif;color:#cfc6ba">30 credits</span></div>
+        <div style="padding:20px;border-radius:14px;border:1px solid #4a4038;display:flex;flex-direction:column;gap:6px"><b style="font:700 28px Helvetica,Arial,sans-serif" class="num">$25</b><span style="font:400 14px Helvetica,Arial,sans-serif;color:#cfc6ba">75 credits</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="makers" style="max-width:1200px;margin:0 auto;padding:72px 32px;display:flex;flex-wrap:wrap;gap:40px;align-items:center">
+    <div style="flex:1 1 420px;display:flex;flex-direction:column;gap:16px">
+      <span style="font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7c5c3d">For furniture manufacturers</span>
+      <h2 style="margin:0;font:700 36px/1.15 Helvetica,Arial,sans-serif;letter-spacing:-.02em">Your own configurator, with your prices</h2>
+      <p style="margin:0;font:400 17px/1.55 Helvetica,Arial,sans-serif;color:#6b5e52">Put it on your website or your Instagram bio. Customers design, see your price, and send you a ready request. You also appear to [PLATFORM] users in your area.</p>
+      <a href="Main.dc.html" style="align-self:flex-start;display:inline-flex;align-items:center;height:52px;padding:0 22px;border-radius:12px;background:#7c5c3d;color:#fff;font:700 16px Helvetica,Arial,sans-serif;text-decoration:none">Try 14 days free</a>
+    </div>
+    <div data-picture-slot style="flex:1 1 420px;aspect-ratio:16 / 10;border-radius:18px;background:#e7e3da;display:flex;align-items:center;justify-content:center;font:700 14px Helvetica,Arial,sans-serif;color:#6b5e52">Screenshot: a manufacturer's branded configurator + requests inbox</div>
+  </div>
+
+  <div style="border-top:1px solid #ddd6cc;padding:32px">
+    <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;gap:24px;font:400 14px Helvetica,Arial,sans-serif;color:#6b5e52">
+      <span>© 2027 [PLATFORM]</span>
+      <a href="#" style="color:#6b5e52">Privacy</a><a href="#" style="color:#6b5e52">Terms</a><a href="#" style="color:#6b5e52">Cookies</a><a href="#" style="color:#6b5e52">Sub-processors</a>
+      <span style="margin-left:auto">English · Română · Русский</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

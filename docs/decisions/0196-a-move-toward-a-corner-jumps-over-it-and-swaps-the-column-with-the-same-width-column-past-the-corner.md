@@ -25,7 +25,7 @@ superseded on the same ground. The dated pointers they need are owed to M17's W0
 not edit them.
 Date: 2026-12-08
 Type: Decision. It extends a feature by owner request.
-Milestone: M17 ([`milestones/M17-move-over-the-corner.md`](../milestones/M17-move-over-the-corner.md))
+Milestone: M17 ([`milestones/done/M17-move-over-the-corner.md`](../milestones/done/M17-move-over-the-corner.md))
 
 **Evidence tiers.**
 - *[doc]*: a quotation from this repository, with its location.

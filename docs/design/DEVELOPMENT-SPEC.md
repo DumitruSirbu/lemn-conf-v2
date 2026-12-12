@@ -526,11 +526,11 @@ Practical rules:
 Every row is a bug that shipped and was fixed. Treat as acceptance tests.
 
 **Rows 28 onward (added 2026-12-05, M15)** are drawn from the acceptance criteria in §9 of
-[`milestones/M15-cabinet-move-and-extend.md`](../milestones/M15-cabinet-move-and-extend.md), not from a bug
+[`milestones/done/M15-cabinet-move-and-extend.md`](../milestones/done/M15-cabinet-move-and-extend.md), not from a bug
 that shipped; row 36 is the one that names a defect found by measurement (ADR 0192). Each row names its criterion.
 
 **Rows 44 onward (added 2026-12-07, M16)** are drawn from the acceptance criteria in §9 of
-[`milestones/M16-selection-restyle-and-tops-over-tall-columns.md`](../milestones/M16-selection-restyle-and-tops-over-tall-columns.md)
+[`milestones/done/M16-selection-restyle-and-tops-over-tall-columns.md`](../milestones/done/M16-selection-restyle-and-tops-over-tall-columns.md)
 (AC-T1, T2, T5, H2, H5 and L1), not from a bug that shipped. Each row names its criterion.
 
 Rows marked **SUPERSEDED** state behaviour a later product decision replaced. The original

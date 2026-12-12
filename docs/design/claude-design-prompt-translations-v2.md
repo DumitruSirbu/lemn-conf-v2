@@ -5,7 +5,7 @@ notices, dialogs, badges, „Paletă provizorie”), `ContBlocks.dc.html` (do no
 go here only), and the existing `Traduceri.dc.html` (the old Lot 3 sketch, which this prompt **replaces**). Also attach
 `docs/design/claude-design-brief-translations.md` (the first brief; this prompt overrides it where they differ).
 
-Sources: owner rulings O-1 to O-13 in `docs/milestones/M14-translations-management.md`; ADR 0188 (Proposed).
+Sources: owner rulings O-1 to O-13 in `docs/milestones/done/M14-translations-management.md`; ADR 0188 (Proposed).
 
 ---
 
