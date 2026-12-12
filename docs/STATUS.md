@@ -110,8 +110,8 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   acceptance of ADR 0195; M8B owner questions O19 to O27 (backlog 335); drafted Russian copy under ADR 0095 d2.
   Platform: acceptance of ADR 0198; M18 Q2, Q3, Q4 answered yes and Q7 answered 2026-12-11: a platform-wide limit ceiling, yes
   before G2); the roadmap's OD-1 to OD-14 (OD-10 answered; OD-2's default ruled: maib).
-- **L4 and L5 (M21, M22, 2026-12-12):** W1 of each (domain only) implemented, unmerged, on branch
-  `claude/payments-premium-l4-l5-775efe`, commit `b5f2d9fc` (plans and ADR 0199: `7964ca7f`). Cycle run: implement,
+- **L4 and L5 (M21, M22, 2026-12-12):** W1 of each (domain only) implemented, merged into
+  `m18-multi-tenant-foundation` 2026-12-12 (merge `a59e5d14`), commit `b5f2d9fc` (plans and ADR 0199: `7964ca7f`). Cycle run: implement,
   adversarial QA (15 red, then 1 more after review fixes, all fixed), logic and clean-code review (no blockers;
   should-fix items fixed), verify. Coordinator ran from `packages/configurator-domain`: `vitest run tests/entitlement
   tests/billing tests/index.test.ts tests/dist-module-graph.test.ts
