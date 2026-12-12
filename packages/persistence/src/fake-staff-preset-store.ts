@@ -398,7 +398,7 @@ export class FakeStaffPresetStore implements StaffPresetStore {
       throw new PresetLibraryFullError();
     }
     if (this.tables.rows.has(id)) {
-      // `on conflict (id) do nothing` on a key every organization shares: nothing written, and no answer to give.
+      // `on conflict do nothing` (no target) on a key every organization shares: nothing written, and no answer to give.
       throw new StaffPresetStoreError(
         RECORD_PRESET_FROM_KITCHEN,
         "unexpected-answer",

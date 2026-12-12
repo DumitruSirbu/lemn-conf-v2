@@ -78,13 +78,7 @@ const ALLOWLIST: readonly Opener[] = [
     "price-dashboard-row-source.ts",
     "seed-price-book.ts",
   ),
-  ...owedTo(
-    "W6b",
-    "neon-preset-repository.ts",
-    "neon-staff-preset-store.ts",
-    "preset-row-source.ts",
-    "neon-translation-store.ts",
-  ),
+  ...owedTo("W6b", "neon-translation-store.ts"),
 ];
 
 function unlistedOpeners(

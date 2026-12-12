@@ -1859,7 +1859,7 @@ describe("the working-copy statements", () => {
   });
 
   it("leaves a design's first binding alone, with on conflict do nothing and never an update of it", () => {
-    expect(bind()).toContain("on conflict (design_id) do nothing");
+    expect(bind()).toContain("on conflict do nothing");
     expect(bind()).not.toMatch(/do update/);
   });
 
@@ -2103,7 +2103,7 @@ describe("the statement of a preset made from a kitchen", () => {
     expect(text()).toContain(
       "where room.has_room and exists (select 1 from actor)",
     );
-    expect(text()).toContain("on conflict (id) do nothing");
+    expect(text()).toContain("on conflict do nothing");
     expect(text()).toContain(
       "from actor a where exists (select 1 from inserted)",
     );

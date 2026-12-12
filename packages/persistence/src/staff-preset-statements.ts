@@ -24,8 +24,9 @@ import type {
  * scope's organization on every tenant table it reads or writes: the presets and bindings, the audit rows, and the
  * session and account the actor is taken from (the liveness test is `NeonSessionStore.findLive`'s, then `and
  * s.organization_id = $org and a.organization_id = $org`, so a session of another organization is not live here). An
- * audit row names it as its last column. `id` and `design_id` are still global keys until the contract migration, so an
- * `on conflict` on either reads, as before, as a row that was not written.
+ * audit row names it as its last column. `id` and `design_id` are still global keys until the contract migration. Both
+ * inserts say `on conflict do nothing` with no target, so a collision on any unique key reads as a row that was not
+ * written, and what they read back names the organization, so another organization's row is never read as this one's.
  */
 export const PRESET_IS_LIVE_SQL = "status in ('published','hidden')";
 
@@ -292,7 +293,7 @@ export function recordFromKitchenStatement<Statement>(
         ${finishJson}::jsonb
       from room
       where room.has_room and exists (select 1 from actor)
-      on conflict (id) do nothing
+      on conflict do nothing
       returning id
     ),
     audited as (
@@ -327,7 +328,7 @@ export interface BindWorkingCopyStatementInput {
 
 /**
  * Binds a design to a live preset, under the account of the live session the hash names (the input has no account).
- * `on conflict (design_id) do nothing` leaves a design's first binding. `is_preset_live` is read as of the statement's
+ * `on conflict do nothing` (no target) leaves a design's first binding. `is_preset_live` is read as of the statement's
  * start and `bound_count` is what the insert wrote, so a binding another call committed while this one waited on the key
  * reads as a count of zero with a live preset: already bound. The final select raises 22012 with no live session.
  */
@@ -359,7 +360,7 @@ export function bindWorkingCopyStatement<Statement>(
       from actor a
       join presets p on p.id = ${presetId} and p.status in ('published','hidden')
         and p.organization_id = ${organizationId}::bigint
-      on conflict (design_id) do nothing
+      on conflict do nothing
       returning design_id
     )
     select

@@ -69,7 +69,7 @@ export function insertUnlessHeldStatement<Statement>(
         ${finishJson}::jsonb
       from room
       where room.has_room
-      on conflict (id) do nothing
+      on conflict do nothing
       returning id
     ),
     recorded as (

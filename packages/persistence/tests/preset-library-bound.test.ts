@@ -76,7 +76,7 @@ describe("the insert statement's bound", () => {
 
   it("inserts only from a room that has space, and still does nothing on a held id", async () => {
     expect(normalised((await insertStatement()).text)).toContain(
-      "from room where room.has_room on conflict (id) do nothing returning id",
+      "from room where room.has_room on conflict do nothing returning id",
     );
   });
 
