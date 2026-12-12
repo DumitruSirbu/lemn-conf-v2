@@ -226,3 +226,20 @@ Nothing else in this record changes.
 The limit is built: 20 a Chișinău day per block, the mint's one bucket, refused above the figure. **The count is of attempts, not of designs
 made** (FL-R1.3, the architect's ruling, **open to the owner**): a hit is counted before it is judged and cannot be given back, so a mint that
 fails after an allowed hit has spent one. Whether a failed try counts was not ruled here. [ADR 0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), *Limits*.
+
+## Amendment — 2026-12-12: twenty a day per IP block, per organization, the figure a default (M18 W1b; the scribe; the earlier text is not edited)
+
+*"For everyone"* is amended: the twenty-a-day limit counts **per organization**. The same IP block has a separate mint
+bucket in each organization, and the figure is the global default that an organization's override may later replace
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; its table of ADRs affected, row 0147) [doc-quoted].
+
+**As built in W1b** [doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b row, §5.2 *Rate
+limits* and §7 *W1b status, 2026-12-12*, commit `cd7fffb1`; the scribe ran nothing]: the bucket's digest leads with the
+organization, and the figure reaches the judge through `effectiveFigureOf(policy, organization)`, the seam, which in M18
+answers `policy.figure` for every organization. There is no override table before P2/P3 (backlog 377), so the figure is
+still twenty. Lemnaria's own figure and window are unchanged (the plan's criterion T-2) [doc-quoted; not re-run by the
+scribe].
+
+**Not done here:** organization 1's free daily allowance, which ADR 0197's table says sits beside this limit, belongs to
+P4. Nothing else in this record changes.

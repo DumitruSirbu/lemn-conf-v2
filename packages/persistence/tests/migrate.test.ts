@@ -101,6 +101,11 @@ const ALL_MIGRATION_FILE_NAMES = [
   "0040_add_organization_to_price_dashboard.sql",
   "0041_add_organization_to_presets_and_translations.sql",
   "0042_add_organization_to_telemetry.sql",
+  "0043_designs_keys_expand.sql",
+  "0044_accounts_keys_expand.sql",
+  "0045_contact_and_digest_keys_expand.sql",
+  "0046_price_dashboard_keys_expand.sql",
+  "0047_presets_and_translations_keys_expand.sql",
 ];
 
 /** Every version after the first, read from disk. Forgetting a *suffix* of the ledger is the only

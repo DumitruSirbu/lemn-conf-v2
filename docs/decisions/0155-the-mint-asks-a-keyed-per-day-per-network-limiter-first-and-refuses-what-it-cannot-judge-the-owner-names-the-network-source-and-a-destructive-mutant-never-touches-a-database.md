@@ -320,3 +320,22 @@ M18's `TRUSTED_HOST_SOURCE` copies the pattern of `CLIENT_NETWORK_SOURCE`: absen
 fallback organization), one named value (`host`) trusts the header, and any other value, the empty string included, is
 refused (`503` for the site). Nothing in this record is superseded. Owner-side rules:
 [`environments-and-resources.md`](../best-practices/environments-and-resources.md), *`TRUSTED_HOST_SOURCE`*.
+
+## Amendment — 2026-12-12: the digest gains the organization, and one deadline covers resolution and the limiter (M18 W1b; the scribe; the earlier text is not edited)
+
+*"A keyed digest of policy, kind and subject"* is amended: the digest also carries the **organization**, and the
+organization leads the fields, so the same network block has a separate bucket in each organization
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+d13; its table, row 0155). The network source (`CLIENT_NETWORK_SOURCE`, `HEADER_OF_SOURCE`) is **unchanged**.
+[doc-quoted: the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2 and §6 W1b item 2; "leads" is the
+coordinator's statement for this task, [relayed]; commit `cd7fffb1`.]
+
+**Where W1b differs from what ADR 0197's table anticipated** [doc-quoted: plan §7 W3 ruling (a), *Amended 2026-12-12
+(W1b review; coordinator ruling; raised by logic S1 and security F1)*]: the table said only that the proxy resolves the
+organization before it counts a page. The ruling adds that **one 300 ms deadline covers resolution and the limiter
+together**, that a resolution timeout or directory failure serves the page uncounted (as a limiter failure already
+does), and that, with `TRUSTED_HOST_SOURCE` absent, the proxy resolves only for counted page reads. The 404 for an
+absent host source with no fallback is provided on counted reads only. See [ADR 0156](0156-saves-shares-and-reads-are-limited-by-subjects-made-only-by-two-constructors-writes-fail-closed-reads-fail-open-pages-are-counted-in-the-interceptor-and-the-saves-wait-is-one-write-the-client-holds.md)'s
+note of the same date.
+
+The destructive-mutant rule in *Incident* is unaffected. Nothing else here is superseded.
