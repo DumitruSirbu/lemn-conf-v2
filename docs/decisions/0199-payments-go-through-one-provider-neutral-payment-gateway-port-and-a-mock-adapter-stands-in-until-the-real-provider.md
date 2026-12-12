@@ -1,0 +1,112 @@
+# ADR 0199 — Payments go through one provider-neutral payment gateway port, and a mock adapter stands in until the real provider
+
+Status: Proposed
+Date: 2026-12-12
+Type: Decision
+Milestone: M22 (roadmap §0, L5); consumed by M21 (L4) and, later, P3 (B2B billing) and P6 (renders)
+
+**Evidence tiers.** **[owner]** the owner in chat, relayed by the coordinator. **[doc]** a repository document or
+research report, by section. **[src]** read at `35c64aa5`. **[draft]** M22 W1's concurrent draft, untracked when this
+record was written. **[inf]** the architect's reasoning, with what would falsify it.
+
+## Context
+
+The owner ruled on 2026-12-11 to launch first and build payments behind a port with a mock provider, the real provider
+last: *"replacing a payment provider should be easy"*; credits stay the consumer currency [owner, roadmap §0]. The
+roadmap's §3 *P3's payment port* sets out the port's shape from research 06 §7.2–§7.5 and 08 §6, and backlog 351
+(the port), 355 (the ledger) and 383 (the mock) record the work. This record makes those points one decision, so
+M21, M22 and P3 build against the same thing.
+
+Two facts change the research's starting point:
+
+- **The executor has no interactive transaction.** ADR 0197's note of 2026-12-11 records that M18 keeps the Neon HTTP
+  `sql.transaction`, one batch per call (`persistence/src/scoped-executor.ts:16-18`, `:79-82` [src]). Research 02
+  §2.1's ledger spend, and backlog 355, assume `FOR UPDATE` held across round trips (roadmap §7 item 12 flagged it).
+- **maib v1's recurring charge has no idempotency key and no lookup by order id** [doc: 06 §2]; a timeout cannot be
+  told from a decline, so the port must have a third outcome.
+
+No earlier record decides payments, credits or entitlements (a sweep of `docs/decisions/` on 2026-12-12 for
+*payment*, *credit*, *entitlement*, *quota*: M21 plan §4). ADR 0172's capabilities are role-bound and stay separate
+from entitlements (M21 §4).
+
+## Decision
+
+1. **One provider-neutral port, in the domain package.** `PaymentGateway` (`startCheckout`,
+   `registerCardForRecurring`, `chargeSavedCard`, `refund`, `fetchPayment`) and `ProviderEventVerifier` are interfaces
+   in `packages/configurator-domain/src/billing/`, used by consumer credits (L5), B2B subscriptions (P3) and renders
+   (P6) alike. Card data never reaches us: checkout and card registration are hosted pages only (PCI SAQ A [doc: 06
+   §1.1, §4.4]).
+2. **A charge has three outcomes, and the intent row comes first.** `ChargeOutcome` is `succeeded | declined |
+   unknown`. A timeout or `5xx` is `unknown` and is **never retried automatically**; the caller records it and the
+   reconciliation job resolves it through `fetchPayment`. Every call that can move money is preceded by a
+   `payment_intents` row with a unique `order_ref`, which is what makes `unknown` recoverable [doc: roadmap §3].
+3. **A verifier throws or returns a whole event; each provider has its dedupe key.** `verify(raw)` throws
+   `ProviderEventRejectedError` on a missing or bad signature or an unreadable body and never returns a partial
+   event. Each event carries a `dedupeKey`, inserted into `provider_events` on `(provider, dedupe_key)` with `on
+   conflict do nothing`: maib v1 `payId + status + statusCode` [inf: 06 §7.3]; Standard Webhooks providers (Polar,
+   Dodo) the `webhook-id` [doc: 08 §6]; the mock its own, the same for one payment and status (payment id and status
+   joined, [draft]). Two keys are therefore global per provider rather than led by `organization_id`
+   (`provider_events (provider, dedupe_key)`, `payment_intents (provider, provider_payment_id)`), extending ADR 0197
+   d10's rule for server-generated random ids to provider-generated ones, which no client chooses either [inf].
+4. **Our append-only ledger is the only balance.** Credits live in `credit_ledger_entries` (grant, spend, reversal)
+   with a cached `credit_balances` row per account; a provider's credit or meter feature is at most a mirror [doc:
+   roadmap §3; 08 §6]. Grants follow a verified *succeeded* event or a reconciliation reading, never a checkout's
+   start, and are idempotent by `grant:<provider>:<providerPaymentId>`; their credits come from the intent row, not
+   the event. A reversal (refund or dispute of a grant) may make a balance negative; a spend is refused while the
+   balance does not cover it, so never in debt; a grant pays debt first by arithmetic. **Each ledger write is one SQL
+   statement** that locks the balance row inside the statement, inserts only when the balance covers the entry, updates
+   the balance from the inserted row, and returns a row naming its outcome (M22 §5.2); the domain's
+   `judgeCreditEntry` is the precheck and the statement re-asserts it [inf; falsified by M22 W2-3 and W2-4, two live
+   concurrency cases]. **This overtakes backlog 355's premise** that spending needs an interactive `FOR UPDATE`.
+   Every idempotency key is composed by the server with a prefix naming its source (`grant:`, `reversal:`,
+   `spend:<purpose>:`); a client-sent key is only ever the suffix of a spend key, so it cannot occupy a grant's key.
+   A spend that buys something records what it bought, and one spend key authorises at most one effect (M22 §5.6).
+5. **Adapters are chosen by a routing table in configuration.** (revenue line, customer country) → provider; each
+   adapter declares its capabilities (`recurring`, `merchantOfRecord`, allowed lines). A domain function picks the
+   adapter and refuses to route a lead fee or featured placement to a merchant of record (roadmap §3, OD-2 (c)).
+   Packs and plans are configuration, not code.
+6. **The mock is a full adapter, refused in production.** `createMockPaymentProvider` implements the port and the
+   verifier with an injected signer and payment-id source, completes simulated checkouts with signed callbacks, and
+   scripts `succeeded`, `declined` and `unknown` charges (an `unknown` charge is recorded as made) [draft]. It goes
+   through the same intent row, dedupe, ledger and entitlement check as a real adapter (roadmap §0). A startup check
+   in `apps/web` refuses any routing row naming `mock` in production, after the shape of the fake price stores' veto
+   (`apps/web/src/lib/server/price-stores.ts:55-64` [src]); that veto reads a Vercel variable today, so the check must
+   take a host-neutral form or record the debt when hosting moves (roadmap OD-6; M18's host-neutral criterion). The
+   mock never reads, and nothing in L4 or L5 reads, a provider's own balance or plan state.
+7. **Where adapters live.** The domain package holds the port, the ledger rules, the routing rule and the pure mock,
+   all I/O-free (signing, clocks and ids injected). Adapters that need `fetch` or `crypto` — maib v1, Polar, the
+   staging HMAC signer — live in `apps/web/src/lib/server/payments/` until a second consumer needs them, then move to
+   a `packages/payments-*` package.
+8. **Money is integer minor units with an ISO 4217 code; credits are integers.** `Money { amountMinor, currency }`
+   with a positive safe integer and `/^[A-Z]{3}$/`; a credit amount is a positive integer up to 1,000,000 per entry.
+   No floating-point money anywhere.
+
+## Alternatives considered
+
+1. **Provider-native credits (Polar meter credits, Dodo entitlements).** Rejected: a switch of provider strands every
+   customer's balance, and roadmap §3 already rules the ledger the only balance; Polar's AUP item 19(a) also bears on
+   customer balances [doc: 08 §0 item 2].
+2. **Calling a provider's SDK from routes directly.** Rejected: the provider is the owner's last decision (roadmap
+   §0), and every route would change with it; the port is the seam *"replacing a payment provider should be easy"*
+   asks for.
+3. **A "payments disabled" flag instead of a mock.** Rejected: it leaves the intent, dedupe, grant and reconciliation
+   paths untested until a real provider arrives, which is exactly when a defect costs money.
+4. **A new `packages/payments` now.** Rejected for L5: nothing in it would need I/O yet, and a package costs a
+   lockfile entry, CI wiring and an export surface; decision 7 names the trigger for creating one.
+5. **Spending under an interactive transaction (a `pg`-shaped executor).** Not chosen: M18 W0 kept the HTTP driver,
+   and a one-statement write meets the same invariant; it stays the fallback if M22 W2's live cases falsify decision 4
+   (ADR 0197 d7 keeps the executor's inside replaceable).
+6. **Daily ledger grants for the free allowance.** Rejected (backlog 356): a free allowance is a quota, not money;
+   granting it daily would mix free and paid credits and complicate refunds. M21 counts it in its own table.
+
+## Consequences
+
+- M22 W1 builds decisions 1–4's domain half, 6's mock and 8 [draft]; W2 the tables and the one-statement writes; W3a
+  decision 5 and 6's refusal; W3b the routes; W4 reconciliation; W5 the spends M21 gates.
+- The ledger is append-only by privilege, which meets G4's self-serve delete: M22 Q7 recommends keeping ledger rows
+  under the opaque account id, with no foreign key to `accounts` and no cascade.
+- A real adapter is added by implementing the port, passing the mock's contract suite, and adding one routing row.
+- **Owed by the scribe:** a dated note on backlog 355 (its `FOR UPDATE` premise overtaken by decision 4), and on 351
+  and 383 pointing here; this record's status moves to Accepted on the owner's acceptance.
+- Open, deferred by roadmap §0: which provider (OD-2 beyond the maib default), prices (OD-7, OD-8), credit lots and
+  expiry (backlog 357).
