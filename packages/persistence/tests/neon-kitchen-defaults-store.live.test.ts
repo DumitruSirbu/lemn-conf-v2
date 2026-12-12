@@ -229,7 +229,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     // No test organization can hold a defaults row or a head before 0049, so B holds what an owner can plant: availability
     // log rows at free revisions at or below Lemnaria's head.
+    // An interrupted run of this suite may have left rows under its marked organizations: they go before new ones are made.
     beforeAll(async () => {
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+        CHANGES,
+        "staff_audit_events",
+        "account_sessions",
+        "accounts",
+      ]);
       organizations = await createTestOrganizations(
         liveTestDatabaseUrl,
         SLUG_MARKER,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { FakeDashboardAuditLedger } from "../src/fake-dashboard-support.js";
 import { DashboardStoreError } from "../src/m10-ports.js";
 import {
   DRAFT_CHANGED,
@@ -141,6 +142,29 @@ describe("the ledger's actor belongs to the organization of the write (W6a-12)",
     expect(await worldA.defaults.read()).toEqual(defaultsBefore);
     expect(await worldA.priceBook.readDraft()).toEqual(draftBefore);
     expect(worldA.ledger.heldEvents()).toEqual([]);
+  });
+
+  it("fails closed: a ledger with no account lookup refuses every write that names an organization, and judges one that names none on the session alone", async () => {
+    const world = newFakeDashboardWorld();
+    const staff = await world.aStaffMember();
+    const ledgerWithNoLookup = new FakeDashboardAuditLedger({
+      sessions: world.sessions,
+    });
+
+    await expectNotRecorded(
+      ledgerWithNoLookup.stage({
+        operation: "write the price draft",
+        record: auditRecordOf(staff, DRAFT_CHANGED),
+        accepts: ["price-draft-changed"],
+        organizationId: FAKE_ORGANIZATION_A,
+      }),
+    );
+    const staged = await ledgerWithNoLookup.stage({
+      operation: "write the price draft",
+      record: auditRecordOf(staff, DRAFT_CHANGED),
+      accepts: ["price-draft-changed"],
+    });
+    expect(staged.actorAccountId).toBe(staff.accountId);
   });
 
   it("still lets A's own administrator write through A's availability, so the refusal is the organization and not the session", async () => {

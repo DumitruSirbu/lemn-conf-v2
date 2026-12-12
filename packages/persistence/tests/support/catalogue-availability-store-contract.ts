@@ -633,22 +633,33 @@ function describeTwoOrganizations(
       );
 
       expect(await worldA.store.readCurrent()).toEqual(before);
-      // A revision number is each organization's own, so A's head may already be past B's revision: what A reads at it
-      // is A's own state then, which never holds B's item.
       const atRevisionOfB = await worldA.store.readAt(revisionOfB);
-      const disabledForA =
-        atRevisionOfB.kind === "found"
-          ? atRevisionOfB.availability.disabled
-          : [];
-      expect(disabledForA).not.toContainEqual(itemOfB);
+      // A revision number is each organization's own. Beyond A's head the revision names no state for A; at or below it,
+      // what A reads is A's own state then, which never holds B's item. Both are canonical digit texts, compared only.
+      const isBeyondAsHead = BigInt(revisionOfB) > BigInt(before.revision);
+      if (isBeyondAsHead) {
+        expect(atRevisionOfB).toBe(AVAILABILITY_REVISION_NOT_FOUND);
+      } else {
+        expect(atRevisionOfB).toMatchObject({ kind: "found" });
+        const disabledForA =
+          atRevisionOfB.kind === "found"
+            ? atRevisionOfB.availability.disabled
+            : [];
+        expect(disabledForA).not.toContainEqual(itemOfB);
+      }
     });
 
-    it("keeps B's log and head as they were when A switches the same item off", async (context) => {
+    it("keeps B's log and head as they were when A switches an item off, and holds only A's item as the one A added", async (context) => {
       const worldA = await newWorld();
       const worldB = await rivalOf(worldA, context);
       const item = aNewItem("hardware");
-      await switchOff(worldB, await worldB.aStaffMember(), item);
+      await switchOff(
+        worldB,
+        await worldB.aStaffMember(),
+        aNewItem("hardware"),
+      );
       const logOfB = await worldB.store.readCurrent();
+      const logOfABefore = await worldA.store.readCurrent();
 
       const revisionOfA = await switchOff(
         worldA,
@@ -660,7 +671,12 @@ function describeTwoOrganizations(
       expect(await worldA.store.readAt(revisionOfA)).toMatchObject({
         kind: "found",
       });
-      expect((await worldA.store.readCurrent()).disabled).toContainEqual(item);
+      expect(
+        itemsSwitchedOffBetween(
+          logOfABefore.disabled,
+          (await worldA.store.readCurrent()).disabled,
+        ),
+      ).toEqual([item]);
     });
   });
 }

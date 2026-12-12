@@ -234,7 +234,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     // B has no head before 0049, so B holds what an owner can plant: log rows at revisions no row holds, at or below
     // Lemnaria's head, which an unscoped read of Lemnaria's log would show as switched off.
+    // An interrupted run of this suite may have left rows under its marked organizations: they go before new ones are made.
     beforeAll(async () => {
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+        CHANGES,
+        "staff_audit_events",
+        "account_sessions",
+        "accounts",
+      ]);
       organizations = await createTestOrganizations(
         liveTestDatabaseUrl,
         SLUG_MARKER,

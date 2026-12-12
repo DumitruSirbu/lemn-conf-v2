@@ -14,12 +14,6 @@ import type { ScopedExecutor, StatementBuilder } from "./scoped-executor.js";
 // `cause.code`, its constraint in `.constraint` and its kind in `.failure`, so `neon-dashboard-store-support.ts`'s
 // readings of a driver error cannot see them. Nothing here is a statement.
 
-/** The SQLSTATE and constraint name a scoped executor's error carries, and nothing else of the failure. */
-export interface ScopedSqlFacts {
-  readonly code?: string;
-  readonly constraint?: string;
-}
-
 /**
  * A read, repeated on a transient failure (ADR 0145). A read whose `signal` has aborted rejects with the signal's reason,
  * not with a store error. The signal reaches the executor only when there is one, so a call with none sends no mode.
@@ -43,20 +37,22 @@ export async function readScoped<Statement>(
 
 /**
  * A write, sent once and never repeated: a repeat after a lost acknowledgement could write twice. A failure is the store
- * error with a built cause, unless `refusalOf` reads it as a refusal the caller answers (it returns the refusal, or
- * throws the error to raise), which is returned in place of rows.
+ * error with a built cause, unless `refusalOf` reads it as a refusal the caller answers, which is returned in place of
+ * rows. `refusalOf` answers `undefined` for every failure that is not one of its refusals, and that failure is the store
+ * error too, so a missing grant (42501) is `unavailable` whichever store sent the write.
  */
 export async function writeScoped<Statement, Refusal = never>(
   operation: DashboardStoreOperation,
   executor: ScopedExecutor<Statement>,
   build: StatementBuilder<Statement>,
-  refusalOf?: (failure: unknown) => Refusal,
+  refusalOf?: (failure: unknown) => Refusal | undefined,
 ): Promise<readonly Row[] | Refusal> {
   try {
     return await executor.queryOne(build, { repeat: "never" });
   } catch (failure) {
-    if (refusalOf === undefined) throw scopedFailureOf(operation, failure);
-    return refusalOf(failure);
+    const refusal = refusalOf?.(failure);
+    if (refusal === undefined) throw scopedFailureOf(operation, failure);
+    return refusal;
   }
 }
 
@@ -77,18 +73,6 @@ export function scopedFailureOf(
     kindOf(failure),
     cause === undefined ? undefined : { cause },
   );
-}
-
-/** The SQLSTATE and constraint name of what the executor raised; none of a value that is not its error. */
-export function scopedSqlFactsOf(failure: unknown): ScopedSqlFacts {
-  if (!(failure instanceof ScopedExecutorError)) return {};
-  const code = (failure.cause as ReducedCause | undefined)?.code;
-  return {
-    ...(code === undefined ? {} : { code }),
-    ...(failure.constraint === undefined
-      ? {}
-      : { constraint: failure.constraint }),
-  };
 }
 
 function kindOf(failure: unknown): DashboardStoreFailure {

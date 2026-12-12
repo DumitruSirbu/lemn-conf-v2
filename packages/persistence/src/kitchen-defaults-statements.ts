@@ -1,4 +1,6 @@
+import { dashboardActorBranch } from "./dashboard-actor-statement.js";
 import type { StatementScope } from "./scoped-executor.js";
+import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 /**
@@ -47,22 +49,10 @@ export function saveKitchenDefaultsStatement<Statement>(
 ): Statement {
   const { audit } = input;
   const { organizationId } = scope;
-  const lifetimes = JSON.stringify(audit.idleLifetimeSeconds);
-  return scope.sql`
-    with actor as (
-      select s.account_id
-      from account_sessions s
-      join accounts a on a.id = s.account_id
-      where s.token_hash = ${audit.sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-          and s.organization_id = ${organizationId}::bigint
-          and a.organization_id = ${organizationId}::bigint
-        and a.role = 'administrator'
-    ),
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
+    with ${dashboardActorBranch(organizationId, audit)},
     moved_head as (
       update catalogue_availability_head
       set revision = revision + 1
@@ -101,5 +91,6 @@ export function saveKitchenDefaultsStatement<Statement>(
         select 1 from kitchen_defaults k
         where k.organization_id = ${organizationId}::bigint and k.revision = ${input.expectedRevision}::bigint
       ) as is_revision_current
-  `;
+  `,
+  );
 }

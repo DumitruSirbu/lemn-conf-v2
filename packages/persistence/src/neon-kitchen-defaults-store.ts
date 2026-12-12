@@ -40,10 +40,10 @@ const SAVE_DEFAULTS = "save the kitchen defaults";
 
 /**
  * `KitchenDefaultsStore` on Neon Postgres (migration `0029`, ADR 0178 A-9), for the one organization its executor is
- * bound to. A save is one statement, so the availability
- * head's compare-and-set, the defaults row and the audit row commit together or not at all, and it is never retried. A
- * revision is opaque text: both compare-and-sets are in SQL. The defaults are `unknown` here, so whether an item may be
- * the default is the domain's judgement, made before the call under the same head.
+ * bound to. A save is one statement, so the availability head's compare-and-set, the defaults row and the audit row
+ * commit together or not at all, and it is never retried. A revision is opaque text: both compare-and-sets are in SQL.
+ * The defaults are `unknown` here, so whether an item may be the default is the domain's judgement, made before the
+ * call under the same head.
  */
 export class NeonKitchenDefaultsStore implements KitchenDefaultsStore {
   private readonly executor: ScopedExecutor<NeonStatement>;

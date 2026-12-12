@@ -198,9 +198,9 @@ export interface FakeDashboardAuditLedgerOptions {
   /** The session table the actor is taken from, by the liveness test the real statement repeats. */
   readonly sessions: SessionStore;
   /**
-   * The organization an account belongs to, as `a.organization_id` is in the actor test. A ledger given it refuses an
-   * actor of another organization (and one it does not know) for any write that names its organization; a ledger given
-   * none judges the session alone, as before.
+   * The organization an account belongs to, as `a.organization_id` is in the actor test. A write that names its
+   * organization is refused an actor of another organization, one the lookup does not know, and every actor when the
+   * ledger has no lookup (it fails closed); a write that names none is judged on the session alone.
    */
   readonly organizationOfAccount?: (
     accountId: string,
@@ -300,13 +300,13 @@ export class FakeDashboardAuditLedger {
     return lookup.account.id;
   }
 
-  /** The actor test's `a.organization_id = $org`: true where the write names no organization or the ledger has no lookup. */
+  /** The actor test's `a.organization_id = $org`: true where the write names no organization, false with no lookup to ask. */
   private isAccountOf(
     organizationId: OrganizationId | undefined,
     accountId: string,
   ): boolean {
     if (organizationId === undefined) return true;
-    if (this.organizationOfAccount === undefined) return true;
+    if (this.organizationOfAccount === undefined) return false;
     return this.organizationOfAccount(accountId) === organizationId;
   }
 
