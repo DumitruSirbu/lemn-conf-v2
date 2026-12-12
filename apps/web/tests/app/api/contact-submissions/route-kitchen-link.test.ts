@@ -16,6 +16,7 @@ import { createFakeMailSender } from "@/lib/server/mail/fake-mail-sender";
 
 import { bodyOf } from "../../../lib/server/contact/submit-contact-harness";
 import { parseNotice } from "../../../lib/server/mail/notice-html-dom-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { withoutPriceBook } from "../../../support/price-book-wrapper";
 
 /**
@@ -78,7 +79,7 @@ let views: FakeSentKitchenViewRepository;
 beforeEach(() => {
   store = new FakeContactSubmissionStore();
   sender = createFakeMailSender();
-  views = new FakeSentKitchenViewRepository();
+  views = new FakeSentKitchenViewRepository(LEMNARIA_ORGANIZATION_ID);
   fakes.store = store;
   fakes.sender = sender;
   fakes.views = views;

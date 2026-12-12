@@ -5,7 +5,7 @@ import {
   isDesignId,
   type Design,
 } from "@lemnaria/configurator-domain";
-import type { DesignRevision } from "@lemnaria/persistence";
+import type { DesignRevision, OrganizationId } from "@lemnaria/persistence";
 import { cookies } from "next/headers";
 
 import { readRequestDesignAccess } from "./account/design-reader";
@@ -36,16 +36,23 @@ export type OwnedDesignLoad =
  *
  * `loadOwned` performs parse, migrate and validate as one step for a matched row, so `found` is a fully-formed
  * `Design`, and a stored row the load seam refuses (an unknown body, say) is `"invalid"` for its owner alone. Any
- * other failure is a driver failure and is rethrown.
+ * other failure is a driver failure and is rethrown. The organization is the page's, resolved once from the request: a
+ * design of another organization is an unknown id here.
  */
-export async function loadOwnedDesign(id: string): Promise<OwnedDesignLoad> {
+export async function loadOwnedDesign(
+  organization: OrganizationId,
+  id: string,
+): Promise<OwnedDesignLoad> {
   const cookieJar = await cookies();
   if (!isDesignId(id)) return { kind: "refused", reason: "unavailable" };
   const { accessor } = await readRequestDesignAccess(cookieJar);
   if (accessor === undefined) return { kind: "refused", reason: "unavailable" };
 
   try {
-    const outcome = await getRepository().loadOwned({ id, accessor });
+    const outcome = await getRepository(organization).loadOwned({
+      id,
+      accessor,
+    });
     if (outcome.kind === "none")
       return { kind: "refused", reason: "unavailable" };
     return {

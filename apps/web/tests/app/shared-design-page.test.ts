@@ -7,25 +7,54 @@ import {
   canonicalSerializeDesign,
   type Design,
 } from "@lemnaria/configurator-domain";
-import { FakeSentKitchenViewRepository } from "@lemnaria/persistence";
+import {
+  FakeSentKitchenViewRepository,
+  FakeSentKitchenViewTables,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 import { isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PRICE_STORES_GLOBAL_KEY } from "@/lib/server/price-stores";
 
+import {
+  ACME,
+  ACME_HOST,
+  BETA,
+  BETA_HOST,
+  directoryWithoutFallback,
+} from "../lib/server/organization/directory-for-tests";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 import { withoutPriceBook } from "../support/price-book-wrapper";
+import {
+  serveRequestsFrom,
+  useOrganizationDirectory,
+} from "../support/request-world";
 
 const loadShared = vi.hoisted(() => vi.fn());
 const reportDesignFailure = vi.hoisted(() => vi.fn());
 const designLoadError = vi.hoisted(() => vi.fn(() => null));
 const sharedDesignView = vi.hoisted(() => vi.fn(() => null));
+/** What each getter was asked for, in order: the organization is what the page resolved from the request. */
+const asked = vi.hoisted(() => ({
+  shareLink: [] as unknown[],
+  sentKitchen: [] as unknown[],
+}));
 const sentKitchenViews = vi.hoisted(() => ({
-  repository: undefined as FakeSentKitchenViewRepository | undefined,
+  repositoryOf: undefined as
+    | ((organization: OrganizationId) => FakeSentKitchenViewRepository)
+    | undefined,
 }));
 
 vi.mock("@/lib/server/repository", () => ({
-  getShareLinkRepository: () => ({ loadShared }),
-  getSentKitchenViewRepository: () => sentKitchenViews.repository,
+  getShareLinkRepository: (organization: unknown) => {
+    asked.shareLink.push(organization);
+    return { loadShared };
+  },
+  getSentKitchenViewRepository: (organization: OrganizationId) => {
+    asked.sentKitchen.push(organization);
+    return sentKitchenViews.repositoryOf?.(organization);
+  },
 }));
 vi.mock("@/lib/server/design-failure-log", () => ({
   reportDesignFailure,
@@ -51,13 +80,32 @@ function resetDoubles(): void {
   reportDesignFailure.mockReset();
   designLoadError.mockClear();
   sharedDesignView.mockClear();
-  sentKitchenViews.repository = new FakeSentKitchenViewRepository();
+  asked.shareLink.length = 0;
+  asked.sentKitchen.length = 0;
+  sentKitchenViews.repositoryOf = partitionedViews();
 }
 
-function sentKitchenViewsOf(): FakeSentKitchenViewRepository {
-  if (sentKitchenViews.repository === undefined)
+/** One database of frozen copies, one repository per organization over it. */
+function partitionedViews(): (
+  organization: OrganizationId,
+) => FakeSentKitchenViewRepository {
+  const tables = new FakeSentKitchenViewTables();
+  const repositories = new Map<OrganizationId, FakeSentKitchenViewRepository>();
+  return (organization) => {
+    const existing = repositories.get(organization);
+    if (existing !== undefined) return existing;
+    const created = new FakeSentKitchenViewRepository(organization, { tables });
+    repositories.set(organization, created);
+    return created;
+  };
+}
+
+function sentKitchenViewsOf(
+  organization: OrganizationId = LEMNARIA_ORGANIZATION_ID,
+): FakeSentKitchenViewRepository {
+  if (sentKitchenViews.repositoryOf === undefined)
     throw new Error("the frozen views' fake is made before each test");
-  return sentKitchenViews.repository;
+  return sentKitchenViews.repositoryOf(organization);
 }
 
 describe("the share view's page component (M7 wave 7E3c D6)", () => {
@@ -217,8 +265,9 @@ function digestOf(token: string): string {
 async function recordSentKitchen(
   token: string,
   document = canonicalSerializeDesign(KITCHEN_L_DESIGN),
+  organization: OrganizationId = LEMNARIA_ORGANIZATION_ID,
 ): Promise<void> {
-  await sentKitchenViewsOf().record({
+  await sentKitchenViewsOf(organization).record({
     tokenHash: digestOf(token),
     clientRequestId: CLIENT_REQUEST_ID,
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -327,3 +376,82 @@ describe("the share view's page: the frozen copy sent to the shop", () => {
     expect(reportDesignFailure.mock.calls).toEqual([["share-read", failure]]);
   });
 });
+
+describe("the share view's page: a token opens only on its organization's host (R8, A-19)", () => {
+  beforeEach(resetDoubles);
+
+  it("asks both lookups under the one organization the request resolves to", async () => {
+    serveRequestsFrom(ACME_HOST);
+    loadShared.mockResolvedValue({ kind: "none" });
+
+    await renderPageFor(WELL_FORMED_TOKEN);
+
+    expect(asked.shareLink).toEqual([ACME.id]);
+    expect(asked.sentKitchen).toEqual([ACME.id]);
+  });
+
+  it("asks under Lemnaria's organization when the request is served on no mapped host", async () => {
+    loadShared.mockResolvedValue({ kind: "none" });
+
+    await renderPageFor(WELL_FORMED_TOKEN);
+
+    expect(asked.shareLink).toEqual([LEMNARIA_ORGANIZATION_ID]);
+    expect(asked.sentKitchen).toEqual([LEMNARIA_ORGANIZATION_ID]);
+  });
+
+  it("lets the framework's not-found through for an unmapped host, as no share-read failure and with no lookup", async () => {
+    useOrganizationDirectory(directoryWithoutFallback());
+    serveRequestsFrom("unmapped.example");
+
+    await expect(renderPageFor(WELL_FORMED_TOKEN)).rejects.toMatchObject({
+      digest: expect.stringContaining("404") as unknown,
+    });
+
+    expect(reportDesignFailure).not.toHaveBeenCalled();
+    expect(loadShared).not.toHaveBeenCalled();
+    expect(asked.sentKitchen).toEqual([]);
+  });
+
+  it("opens a share link on its own organization's host and renders another's as an unknown token", async () => {
+    loadShared.mockImplementation(() =>
+      Promise.resolve(
+        asked.shareLink.at(-1) === ACME.id
+          ? { kind: "found", design: KITCHEN_L_DESIGN }
+          : { kind: "none" },
+      ),
+    );
+
+    serveRequestsFrom(ACME_HOST);
+    const onItsOwnHost = await renderPageFor(WELL_FORMED_TOKEN);
+    serveRequestsFrom(BETA_HOST);
+    const onAnotherHost = await renderPageFor(WELL_FORMED_TOKEN);
+    const unknown = await renderPageFor(OTHER_WELL_FORMED_TOKEN);
+
+    expect(onItsOwnHost.type).toBe(sharedDesignView);
+    expectSameNotFound(onAnotherHost, unknown);
+  });
+
+  it("opens a frozen copy on its own organization's host and renders another's as an unknown token", async () => {
+    loadShared.mockResolvedValue({ kind: "none" });
+    await recordSentKitchen(WELL_FORMED_TOKEN, undefined, ACME.id);
+
+    serveRequestsFrom(ACME_HOST);
+    const onItsOwnHost = await renderPageFor(WELL_FORMED_TOKEN);
+    serveRequestsFrom(BETA_HOST);
+    const onAnotherHost = await renderPageFor(WELL_FORMED_TOKEN);
+    const unknown = await renderPageFor(OTHER_WELL_FORMED_TOKEN);
+
+    expect(onItsOwnHost.type).toBe(sharedDesignView);
+    expect(onItsOwnHost.props).toEqual({ design: KITCHEN_L_DESIGN });
+    expectSameNotFound(onAnotherHost, unknown);
+    expect(BETA.id).not.toBe(ACME.id);
+  });
+});
+
+function expectSameNotFound(page: ReactElement, unknown: ReactElement): void {
+  expect(page.type).toBe(designLoadError);
+  expect(page.props).toEqual({ reason: "not-found" });
+  expect(page.type).toBe(unknown.type);
+  expect(page.props).toEqual(unknown.props);
+  expect(page.key).toBe(unknown.key);
+}

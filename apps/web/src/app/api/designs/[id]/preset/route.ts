@@ -158,7 +158,9 @@ async function saveAsPreset({
   const read = await readPresetSaveBody(request);
   if (!read.ok) return read.response;
 
-  const stored = await getAuthorizedDesignRepository().loadAuthorized({
+  const stored = await getAuthorizedDesignRepository(
+    organization,
+  ).loadAuthorized({
     id,
     ...credentials,
   });
@@ -258,24 +260,28 @@ export async function PUT(
   if (limited) return limited;
 
   try {
-    return await updatePreset({ request, id, credentials });
+    return await updatePreset({ organization, request, id, credentials });
   } catch (error) {
     return updateFailureResponseFor(error, id);
   }
 }
 
 interface PresetUpdate {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
   readonly id: string;
   readonly credentials: AuthorCredentials;
 }
 
 async function updatePreset({
+  organization,
   request,
   id,
   credentials,
 }: PresetUpdate): Promise<NextResponse> {
-  const stored = await getAuthorizedDesignRepository().loadAuthorized({
+  const stored = await getAuthorizedDesignRepository(
+    organization,
+  ).loadAuthorized({
     id,
     ...credentials,
   });

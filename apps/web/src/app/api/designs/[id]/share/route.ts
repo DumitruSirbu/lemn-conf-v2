@@ -67,7 +67,7 @@ export async function POST(
 
   try {
     const { token, hash } = createShareToken();
-    const outcome = await getShareLinkRepository().issue({
+    const outcome = await getShareLinkRepository(organization).issue({
       designId: id,
       credential,
       tokenHash: hash,
@@ -105,7 +105,7 @@ export async function DELETE(
   if (limited) return limited;
 
   try {
-    const outcome = await getShareLinkRepository().revoke({
+    const outcome = await getShareLinkRepository(organization).revoke({
       designId: id,
       credential,
     });
@@ -139,7 +139,7 @@ export async function GET(
   if (!credential) return designNotFoundResponse(id);
 
   try {
-    const outcome = await getShareLinkRepository().status({
+    const outcome = await getShareLinkRepository(organization).status({
       designId: id,
       credential,
     });

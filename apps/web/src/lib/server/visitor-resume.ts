@@ -2,6 +2,7 @@ import "server-only";
 
 import type {
   DesignAccessor,
+  OrganizationId,
   VisitorResumeLookup,
 } from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
@@ -12,6 +13,7 @@ import { routing, type AppLocale } from "@/i18n/routing";
 
 import { designAccessorOf, readingAccountOf } from "./account/design-reader";
 import { reportDesignFailure } from "./design-failure-log";
+import { readDesignRouteOrganization } from "./design-route-organization";
 import { getRepository } from "./repository";
 import {
   clearVisitorCookie,
@@ -50,18 +52,24 @@ export async function resumeVisitorRoute(
  * like "this browser has no design". Signed in as a client, the account is asked as well, and a malformed cookie is
  * still cleared whatever the lookup finds. A stale visitor cookie is cleared only when neither credential finds a
  * design, since one answer cannot say which of the two matched. Every branch is a redirect.
+ *
+ * The organization is resolved once, first. The framework's own answer for a host that resolves to nothing passes
+ * through; any other failure of the resolver is a lookup failure, so it goes to Step 1 and leaves the cookie as it was.
  */
 export async function resumeVisitor(
   request: NextRequest,
   locale: AppLocale,
 ): Promise<NextResponse> {
+  const organization = await organizationOfRequest();
+  if (organization === undefined) return toRoom(locale);
+
   const carried = readVisitorCookieForResume(request.cookies);
   const account = await readingAccountOf(request.cookies);
   const accessor = designAccessorOf(visitorHashOf(carried), account);
 
   if (accessor === undefined) return toRoomClearingIfMalformed(locale, carried);
 
-  const lookup = await resumeLookup(accessor);
+  const lookup = await resumeLookup(organization, accessor);
   if (lookup === undefined) return toRoomClearingIfMalformed(locale, carried);
   if (lookup.kind === "found")
     return toDesignClearingIfMalformed(locale, lookup.id, carried);
@@ -72,13 +80,21 @@ function visitorHashOf(carried: CarriedVisitorCookie): string | undefined {
   return carried.kind === "well-formed" ? carried.hash : undefined;
 }
 
+/** `undefined` when the resolver fails with anything but the framework's own answer. The route's `503` is not used:
+ *  this one's every branch is a redirect. The failure is written down by operation and a fixed code alone. */
+async function organizationOfRequest(): Promise<OrganizationId | undefined> {
+  const requested = await readDesignRouteOrganization("resume");
+  return requested.kind === "organization" ? requested.organization : undefined;
+}
+
 /** `undefined` on a driver failure, distinct from the repository's own `{ kind: "none" }`: both redirect to
  *  Step 1, but only a real "no row" answer clears a well-formed cookie. */
 async function resumeLookup(
+  organization: OrganizationId,
   accessor: DesignAccessor,
 ): Promise<VisitorResumeLookup | undefined> {
   try {
-    return await getRepository().resume(accessor);
+    return await getRepository(organization).resume(accessor);
   } catch (error) {
     // Carries no value, hash or id: `reportDesignFailure` is handed only the operation and the thrown value,
     // the same guarantee `mint`'s failures rely on.

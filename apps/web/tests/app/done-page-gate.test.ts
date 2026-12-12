@@ -350,9 +350,11 @@ describe("the confirmation page's own source", () => {
   it("reads source: the page asks for the owned design before it reads the contact store", () => {
     const source = readSource("app/[locale]/d/[id]/done/page.tsx");
 
-    expect(source.indexOf("loadOwnedDesign(id)")).toBeGreaterThan(-1);
+    expect(source.indexOf("loadOwnedDesign(organization, id)")).toBeGreaterThan(
+      -1,
+    );
     expect(source.indexOf("readSentReference(")).toBeGreaterThan(
-      source.indexOf("loadOwnedDesign(id)"),
+      source.indexOf("loadOwnedDesign(organization, id)"),
     );
     expect(source.indexOf("readSentReference(")).toBeGreaterThan(
       source.indexOf('load.kind === "refused"'),
