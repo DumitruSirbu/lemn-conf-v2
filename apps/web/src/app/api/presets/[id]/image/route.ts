@@ -6,10 +6,10 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { reportPresetReadFailureOnce } from "@/lib/server/design-failure-log";
 import { readPresetRouteOrganization } from "@/lib/server/design-route-organization";
+import { getPresetRepository } from "@/lib/server/preset/preset-repository-instance";
 import { presetImageResponse } from "@/lib/server/preset/preset-image-response";
 import { refusalOfPresetReadLimit } from "@/lib/server/rate-limit/judge-read-request";
 import { readUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
-import { getPresetRepository } from "@/lib/server/repository";
 
 // Talks to Postgres with the application role and decides per request what to count; never prerendered.
 export const runtime = "nodejs";
@@ -49,7 +49,8 @@ export async function GET(
   if (limited) return limited;
 
   try {
-    const lookup = await getPresetRepository().loadPublishedImage(id);
+    const lookup =
+      await getPresetRepository(organization).loadPublishedImage(id);
     // A stored type outside the closed list, however it got there, is never sent as another `Content-Type`.
     if (lookup.kind === "none" || !isPresetThumbnailType(lookup.type)) {
       return notFoundResponse();

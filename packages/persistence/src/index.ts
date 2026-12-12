@@ -115,6 +115,8 @@ export type {
 export { NeonPresetRepository } from "./neon-preset-repository.js";
 export { FakePresetRepository } from "./fake-preset-repository.js";
 export type { HeldPreset } from "./fake-preset-repository.js";
+export { FakePresetTables } from "./fake-preset-repository.js";
+export type { RawPresetRow } from "./fake-preset-repository.js";
 // The pictures on kitchen cards (ADR 0181, migration `0030`).
 export { DesignThumbnailStoreError } from "./design-thumbnail-store.js";
 export type {

@@ -5,14 +5,12 @@ import type {
   AuthorizedDesignRepository,
   EditableDesignRepository,
   OwnedDesignRepository,
-  PresetRepository,
   SentKitchenViewRepository,
   ShareLinkRepository,
   VisitorResumeRepository,
 } from "@lemnaria/persistence";
 import {
   NeonConfigurationRepository,
-  NeonPresetRepository,
   NeonSentKitchenViewRepository,
   NeonShareLinkRepository,
 } from "@lemnaria/persistence";
@@ -38,7 +36,6 @@ let repository:
   | undefined;
 let shareLinkRepository: ShareLinkRepository | undefined;
 let sentKitchenViewRepository: SentKitchenViewRepository | undefined;
-let presetRepository: PresetRepository | undefined;
 
 /** The single repository instance route handlers and server components share — the server-side
  *  port, whose update path takes a write credential (ADR 0019 decision 1), plus the visitor-resume
@@ -83,10 +80,4 @@ export function getShareLinkRepository(): ShareLinkRepository {
 export function getSentKitchenViewRepository(): SentKitchenViewRepository {
   sentKitchenViewRepository ??= new NeonSentKitchenViewRepository();
   return sentKitchenViewRepository;
-}
-
-/** The owner's saved kitchens, in a port of its own: `INSERT` and `SELECT` on `presets` are all its role holds. */
-export function getPresetRepository(): PresetRepository {
-  presetRepository ??= new NeonPresetRepository();
-  return presetRepository;
 }
