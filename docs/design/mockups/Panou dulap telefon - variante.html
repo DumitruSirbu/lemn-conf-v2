@@ -161,6 +161,11 @@ body { margin: 0; background: #e9e6df; color: var(--ink); font-family: var(--fon
 .dock-item.on { color: var(--accent-strong); background: #f6efe5; }
 .dock-item.on::before { content: ""; position: absolute; top: 0; left: 18%; right: 18%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
 .hdr-actions { display: flex; gap: 8px; align-items: center; }
+/* C, revised after the owner's pick: Gata as a ✓ in the accent; no green, which the palette does not have. */
+.icon-btn.confirm { border: 0; background: var(--accent); color: #fff; }
+.icon-btn.confirm svg { width: 22px; height: 22px; }
+.alt[data-alt=C] { border: 2px solid var(--accent); }
+.chosen { font-size: 12px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 10px; padding: 3px 9px; }
 </style>
 </head>
 <body>
@@ -182,6 +187,7 @@ body { margin: 0; background: #e9e6df; color: var(--ink); font-family: var(--fon
 
 <script>
 const ICONS = {
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>',
   replace: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>',
   finish: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5c3.5 4.2 6 7.4 6 10.5a6 6 0 0 1-12 0c0-3.1 2.5-6.3 6-10.5z"/></svg>',
@@ -285,7 +291,7 @@ function altB(open) {
 /* ---------- C: actions in the header, groups as a bottom dock ---------- */
 function altC(open) {
   const dock = GROUPS.map((g) => `<span class="dock-item${g.key === open ? " on" : ""}">${ICONS[g.key]}${g.label}${g.count ? `<span class="n">${g.count}</span>` : ""}</span>`).join("");
-  const actions = `<div class="hdr-actions"><span class="icon-btn" aria-label="Elimină dulapul">${ICONS.trash}</span><span class="done">Gata</span></div>`;
+  const actions = `<div class="hdr-actions"><span class="icon-btn" aria-label="Elimină dulapul">${ICONS.trash}</span><span class="icon-btn confirm" aria-label="Gata">${ICONS.check}</span></div>`;
   const hdr = `<div class="hdr"><div class="hdr-text"><div class="hdr-title">${title}</div><div class="hdr-meta">${meta}</div>
     <div class="hdr-price">de la <b>157 000 MDL</b></div></div>${actions}</div>`;
   return `<div class="sheet${open ? " is-open" : ""}">${grab}${hdr}${positionRow()}${open ? content(open) : ""}<div class="dock">${dock}</div></div>`;
@@ -303,10 +309,12 @@ const ALTERNATIVES = [
       "Open: the group takes the whole sheet; the header and Poziție hide behind Înapoi, the footer stays.",
       "Moving the cabinet needs Înapoi first while a group is open."] },
   { letter: "C", name: "Groups in a bottom dock, actions in the header", build: altC,
+    isChosen: true,
     tradeoff: "No footer at all and the groups sit under the thumb like an app tab bar, but Gata and the trash move to the top, away from the thumb.",
     notes: ["Collapsed: header with price, Gata and trash; Poziție; the dock of four groups with icons.",
       "Open: the selected dock item lights up; content fills the space between Poziție and the dock.",
-      "Departs from §10.1's \"pinned footer carrying price + Șterge + Gata\": that line would need amending."] },
+      "Departs from §10.1's \"pinned footer carrying price + Șterge + Gata\": that line would need amending.",
+      "Revised after the owner's pick: Gata is a round ✓ in the brown accent (its accessible name stays \"Gata\"); the trash stays the pale red of today's Elimină button."] },
 ];
 
 const FRAMES = [
@@ -320,7 +328,7 @@ function render() {
   document.documentElement.style.setProperty("--s", scale.toFixed(3));
   document.getElementById("alts").innerHTML = ALTERNATIVES.map((alt) => `
     <section class="alt" data-alt="${alt.letter}">
-      <div class="alt-head"><span class="alt-letter">${alt.letter}</span><h2>${alt.name}</h2></div>
+      <div class="alt-head"><span class="alt-letter">${alt.letter}</span><h2>${alt.name}</h2>${alt.isChosen ? '<span class="chosen">Ales de proprietar</span>' : ""}</div>
       <p class="tradeoff">${alt.tradeoff}</p>
       <ul>${alt.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
       <span class="measure" data-measure></span>
