@@ -26,6 +26,10 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 388. The host resolver needs an in-memory snapshot of the directory before `TRUSTED_HOST_SOURCE` is set — RECORDED 2026-12-12 (M18 W3 security review S1, S3)
+
+**What.** Under the `host` source each distinct `Host` costs one directory query before the page limiter, and the 500-entry FIFO cache can be flushed by client-chosen hosts. **Fix:** the resolver answers from an in-memory snapshot of `organization_domains`, or otherwise bounds directory queries independent of client-chosen hosts. A suspended organization keeps resolving for up to 30 s (TTL). `/api/cron/*` passes the proxy's host check; W7 exempts it or maps the deployment host. **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off before this and the every-route census. **Where.** [M18 plan](../milestones/M18-multi-tenant-foundation.md) §2. **Owner:** P2, before the gate.
+
 ## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
 
 **What.** The M18 databases were created by the staging branch's owner role, and Postgres grants `CONNECT` to `PUBLIC` by default, so the M18 owner string can probably reach `lemn-conf-v2-staging` by changing its path [inf]. Only the name guards (ADR 0006) separate them. **Options (owner, a resource change):** a dedicated owner role for the M18 databases plus `revoke connect on database "lemn-conf-v2-staging" from public`, or accept and record. **Owner:** the owner.

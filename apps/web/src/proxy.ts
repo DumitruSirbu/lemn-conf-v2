@@ -3,6 +3,7 @@ import { hasLocale } from "next-intl";
 import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "@/i18n/routing";
+import { selectHostSource } from "@/lib/server/organization/host-source";
 import { selectNetworkSource } from "@/lib/server/rate-limit/network-source";
 import {
   ACCOUNT_PAGE_HEADERS,
@@ -76,12 +77,21 @@ const STAFF_CATALOG_SECTIONS: readonly string[] = [
 /** The one status of a response the interceptor passes on to its page: not the locale's redirect and not a `404`. */
 const PASSED_ON_STATUS = 200;
 
+const UNMAPPED_HOST_STATUS = 404;
+const MISCONFIGURED_HOST_STATUS = 503;
+
 /** Written here and not through the design log, whose module holds the limiter's chain: this file may import none of
  *  that statically, so a limiter that cannot load can still say so. */
 const LIMITER_LOG_LABEL = "[designs]";
 const LIMITER_UNAVAILABLE_EVENT = "design-read-limiter-unavailable";
 const EXEMPTION_LOG_LABEL = "[page-limit-exemption]";
 const EXEMPTION_UNAVAILABLE_EVENT = "page-read-exemption-unavailable";
+const HOST_LOG_LABEL = "[organization]";
+const HOST_UNAVAILABLE_EVENT = "host-resolution-unavailable";
+
+/** No part of the application reads an organization from a request header (ADR 0197 decision 6), so every header with
+ *  this prefix is removed, whatever its suffix. */
+const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
 
 /** A failure is announced once per event and error name for the life of the process. */
 const announcedFailures = new Set<string>();
@@ -104,12 +114,65 @@ export const config = {
   ],
 };
 
+/** Answers the request, after the host's organization is resolved where the owner names a host source. */
+export function proxy(
+  request: NextRequest,
+): NextResponse | Promise<NextResponse> {
+  const hostSource = selectHostSource(process.env);
+  if (hostSource.kind === "misconfigured") return refusalOfMisconfiguredHost();
+  if (hostSource.kind === "none") return answerRequest(request);
+  return answerUnlessHostIsRefused(request);
+}
+
+/** The resolver runs ahead of the page limiter, so a refused host is answered before any page read is counted. */
+async function answerUnlessHostIsRefused(
+  request: NextRequest,
+): Promise<NextResponse> {
+  const refusal = await refusalOfHostOrNothing(request);
+  return refusal ?? answerRequest(request);
+}
+
+/** The owner's variable is wrong: `503`, as the limiter answers a misconfigured network source. */
+function refusalOfMisconfiguredHost(): NextResponse {
+  return new NextResponse(null, { status: MISCONFIGURED_HOST_STATUS });
+}
+
+/**
+ * The resolver loads by dynamic import, as the limiter does, so its persistence chain loads only under a host source.
+ * A chain that cannot load or run is announced once per error name and the request goes on: the proxy is never the
+ * only check, so each route resolves the organization itself and fails there.
+ */
+async function refusalOfHostOrNothing(
+  request: NextRequest,
+): Promise<NextResponse | undefined> {
+  try {
+    const [{ resolveOrganizationOfRequest }, { getOrganizationDirectory }] =
+      await Promise.all([
+        import("@/lib/server/organization/organization-of-request"),
+        import("@/lib/server/organization/organization-directory-instance"),
+      ]);
+    const outcome = await resolveOrganizationOfRequest(request.headers, {
+      environment: process.env,
+      directory: getOrganizationDirectory(),
+    });
+    if (outcome.status === "resolved") return undefined;
+    // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
+    return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
+  } catch (failure) {
+    announceUnavailable(
+      { label: HOST_LOG_LABEL, event: HOST_UNAVAILABLE_EVENT },
+      failure,
+    );
+    return undefined;
+  }
+}
+
 /**
  * A request is handed back as the response itself, never as a promise, unless it is a counted page read under a named
  * network source: only that one waits, for the limiter's judgement. Everything else, every request under no source
  * included, answers as it did before pages were counted.
  */
-export function proxy(
+function answerRequest(
   request: NextRequest,
 ): NextResponse | Promise<NextResponse> {
   const nonce = createNonce();
@@ -120,7 +183,11 @@ export function proxy(
       ? TURNSTILE_FRAME_SOURCES
       : [],
   });
-  const requestHeaders = withNonce(request.headers, nonce, policy);
+  const requestHeaders = withNonce(
+    withoutOrganizationHeaders(request.headers),
+    nonce,
+    policy,
+  );
   const securedRequest = new NextRequest(request, { headers: requestHeaders });
 
   const response = hasMisspelledLocalePrefix(request.nextUrl.pathname)
@@ -459,6 +526,18 @@ function withNonce(
   const headers = new Headers(requestHeaders);
   headers.set(NONCE_HEADER, nonce);
   headers.set(CSP_ENFORCED_HEADER, policy);
+  return headers;
+}
+
+/** A copy without any `x-lemnaria-organization*` header. Next drops from the forwarded request every header the
+ *  override list lacks, so nothing downstream sees what the client sent. */
+function withoutOrganizationHeaders(requestHeaders: Headers): Headers {
+  const headers = new Headers(requestHeaders);
+  for (const name of [...headers.keys()]) {
+    if (name.toLowerCase().startsWith(ORGANIZATION_HEADER_PREFIX)) {
+      headers.delete(name);
+    }
+  }
   return headers;
 }
 

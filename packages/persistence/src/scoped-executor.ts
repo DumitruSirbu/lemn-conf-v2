@@ -1,0 +1,176 @@
+import type { NeonQueryPromise } from "@neondatabase/serverless";
+
+import { reducedCauseOf } from "./migration-errors.js";
+import type { ReducedCause } from "./migration-errors.js";
+import { isMissingGrantOrTable, isRecord } from "./neon-row-guards.js";
+import type { Row } from "./neon-row-guards.js";
+import { openApplicationDatabase } from "./open-application-database.js";
+import type { OrganizationId } from "./organization-directory.js";
+import type { StatementTag } from "./preset-statements.js";
+import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+
+/** A statement built and not yet sent: Neon's lazy query, which runs only when a transaction carries it. */
+export type NeonStatement = NeonQueryPromise<false, false>;
+
+/** The inside of an executor: the tag that builds a statement and the one call that runs a list of them atomically. */
+export interface ScopedDriver<Statement> {
+  readonly sql: StatementTag<Statement>;
+  transaction(statements: Statement[]): PromiseLike<unknown>;
+}
+
+/**
+ * What a statement builder is handed: the executor's organization and the tag that builds the statement (ADR 0197
+ * decision 7). Exported as a type alone, with `#` fields, so no caller can construct or forge one.
+ */
+class StatementScope<Statement> {
+  readonly #organizationId: OrganizationId;
+  readonly #sql: StatementTag<Statement>;
+
+  constructor(organizationId: OrganizationId, sql: StatementTag<Statement>) {
+    this.#organizationId = organizationId;
+    this.#sql = sql;
+  }
+
+  get organizationId(): OrganizationId {
+    return this.#organizationId;
+  }
+
+  get sql(): StatementTag<Statement> {
+    return this.#sql;
+  }
+}
+
+export type { StatementScope };
+
+export type StatementBuilder<Statement> = (
+  scope: StatementScope<Statement>,
+) => Statement;
+
+export type StatementListBuilder<Statement> = (
+  scope: StatementScope<Statement>,
+) => readonly Statement[];
+
+/** `unavailable`: table or grant missing (42P01, 42501). `unexpected-answer`: the reply is not the shape asked for. */
+export type ScopedExecutionFailure =
+  | "unavailable"
+  | "unexpected-answer"
+  | "database";
+
+/** Its message is fixed text and holds no driver text; its `cause`, when present, is a `ReducedCause` (ADR 0146). */
+export class ScopedExecutorError extends Error {
+  readonly failure: ScopedExecutionFailure;
+
+  constructor(failure: ScopedExecutionFailure, options?: ErrorOptions) {
+    super(
+      `The scoped executor could not run its statements: ${failure}.`,
+      options,
+    );
+    this.name = "ScopedExecutorError";
+    this.failure = failure;
+  }
+}
+
+interface SentTransaction {
+  readonly statementCount: number;
+  readonly reply: unknown;
+}
+
+/**
+ * One transaction per call, under this organization (ADR 0197 decision 7): `set_config('app.org_id', …)` first, then
+ * the statements. A transient failure re-sends the whole transaction, so what a caller sends must be safe to repeat.
+ */
+export class ScopedExecutor<Statement> {
+  readonly organizationId: OrganizationId;
+  private readonly driver: ScopedDriver<Statement>;
+
+  constructor(organizationId: OrganizationId, driver: ScopedDriver<Statement>) {
+    this.organizationId = organizationId;
+    this.driver = driver;
+  }
+
+  /** The rows of the one statement `build` returns. */
+  async queryOne(build: StatementBuilder<Statement>): Promise<readonly Row[]> {
+    const [rows] = await this.queryAll((scope) => [build(scope)]);
+    // One statement was sent, so `rows` is present; the check narrows it under noUncheckedIndexedAccess.
+    if (rows === undefined) throw new ScopedExecutorError("unexpected-answer");
+    return rows;
+  }
+
+  /** The rows of each statement `build` returns, in order, without the context statement's. */
+  async queryAll(
+    build: StatementListBuilder<Statement>,
+  ): Promise<readonly (readonly Row[])[]> {
+    const { statementCount, reply } = await this.sendWithRetry(build);
+    return resultsOf(reply, statementCount);
+  }
+
+  private async sendWithRetry(
+    build: StatementListBuilder<Statement>,
+  ): Promise<SentTransaction> {
+    const organizationId = this.organizationId;
+    try {
+      return await retryOnTransientFailure(() =>
+        this.send(organizationId, build),
+      );
+    } catch (failure) {
+      throw failureFrom(failure);
+    }
+  }
+
+  /** The id is read once per call, so the context and the builder's statements cannot name different organizations. */
+  private async send(
+    organizationId: OrganizationId,
+    build: StatementListBuilder<Statement>,
+  ): Promise<SentTransaction> {
+    const statements = build(
+      new StatementScope(organizationId, this.driver.sql),
+    );
+    const reply = await this.driver.transaction([
+      this.setOrganizationStatement(organizationId),
+      ...statements,
+    ]);
+    return { statementCount: statements.length, reply };
+  }
+
+  private setOrganizationStatement(organizationId: OrganizationId): Statement {
+    return this.driver
+      .sql`select set_config('app.org_id', ${organizationId}::text, true)`;
+  }
+}
+
+/** The executor for one organization over the application's connection; a live test passes its own `connectionUrl`. */
+export function openScopedExecutor(
+  organizationId: OrganizationId,
+  connectionUrl?: string,
+): ScopedExecutor<NeonStatement> {
+  const sql = openApplicationDatabase(connectionUrl);
+  return new ScopedExecutor(organizationId, {
+    sql: (strings, ...values) => sql(strings, ...values),
+    transaction: (statements) => sql.transaction(statements),
+  });
+}
+
+function resultsOf(
+  reply: unknown,
+  statementCount: number,
+): readonly (readonly Row[])[] {
+  if (!Array.isArray(reply) || reply.length !== statementCount + 1) {
+    throw new ScopedExecutorError("unexpected-answer");
+  }
+  const [, ...results] = reply as unknown[];
+  return results.map(rowsOf);
+}
+
+function rowsOf(result: unknown): readonly Row[] {
+  if (!Array.isArray(result) || !result.every(isRecord)) {
+    throw new ScopedExecutorError("unexpected-answer");
+  }
+  return result.map((row) => ({ ...row }));
+}
+
+function failureFrom(failure: unknown): ScopedExecutorError {
+  const options = reducedCauseOf(failure);
+  const code = (options.cause as ReducedCause | undefined)?.code;
+  const kind = isMissingGrantOrTable(code) ? "unavailable" : "database";
+  return new ScopedExecutorError(kind, options);
+}

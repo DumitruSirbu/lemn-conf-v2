@@ -2,6 +2,7 @@ import type { DesignThumbnailType } from "@lemnaria/configurator-domain";
 
 import { isMintedId } from "./dashboard-store-shapes.js";
 import type { DesignRevision } from "./design-revision.js";
+import type { OrganizationId } from "./organization-directory.js";
 import {
   isWellFormedCredential,
   requireStorableThumbnail,
@@ -33,7 +34,8 @@ export interface HeldThumbnail {
   readonly type: DesignThumbnailType;
 }
 
-interface HeldDesign {
+export interface HeldDesign {
+  readonly organizationId: OrganizationId;
   revision: DesignRevision;
   readonly accountId: string | undefined;
   readonly writeTokenHash: string | undefined;
@@ -41,20 +43,58 @@ interface HeldDesign {
   isDeleted: boolean;
 }
 
+/** A `design_thumbnails` row as the owner credential reads it. */
+export interface RawThumbnailRow extends HeldThumbnail {
+  readonly organizationId: OrganizationId;
+  /** A logical clock advanced by every write: two reads are equal exactly when nothing wrote the row between them. */
+  readonly capturedAt: number;
+}
+
+/** `designs` and `design_thumbnails`, one row per global `design_id`: stores over one instance share one database. */
+export class FakeDesignThumbnailTables {
+  readonly designs = new Map<string, HeldDesign>();
+  readonly thumbnails = new Map<string, RawThumbnailRow>();
+  private clock = 0;
+
+  tick(): number {
+    this.clock += 1;
+    return this.clock;
+  }
+
+  /** Test reading, as the owner credential could read it: the row under `designId`, whichever organization holds it. */
+  rawRow(designId: string): RawThumbnailRow | undefined {
+    const row = this.thumbnails.get(designId);
+    return row === undefined
+      ? undefined
+      : { ...row, image: Uint8Array.from(row.image) };
+  }
+}
+
 /**
- * In-memory `DesignThumbnailStore` with `NeonDesignThumbnailStore`'s contract: one row per design; a write only for a
- * design that has an account and is neither hidden nor deleted, to a credential that matches it, at the revision the
- * design is at; `stale` told only to a matched credential; an existing row replaced only by a greater revision. The
- * Neon statement is one atomic statement and each method here finishes before the next starts. It cannot stand for a
- * write racing a delete. `deleteFor` is what the client's delete statement does to the row in the same statement.
+ * In-memory `DesignThumbnailStore` with `NeonDesignThumbnailStore`'s contract, for one organization. Each method
+ * finishes before the next starts, so it cannot stand for a write racing a delete.
  */
 export class FakeDesignThumbnailStore implements DesignThumbnailStore {
-  private readonly designs = new Map<string, HeldDesign>();
-  private readonly thumbnails = new Map<string, HeldThumbnail>();
+  readonly organizationId: OrganizationId;
+  readonly tables: FakeDesignThumbnailTables;
 
-  /** Test setup: plants a design, replacing any with the same id. */
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  constructor(
+    organizationId: OrganizationId,
+    tables: FakeDesignThumbnailTables = new FakeDesignThumbnailTables(),
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
+  }
+
+  /** Test setup: plants a design of this organization; an id another organization holds is refused, as the key is. */
   seedDesign(design: SeededThumbnailDesign): void {
-    this.designs.set(design.id, {
+    const held = this.tables.designs.get(design.id);
+    if (held !== undefined && held.organizationId !== this.organizationId) {
+      throw new Error("Another organization holds a design under that id.");
+    }
+    this.tables.designs.set(design.id, {
+      organizationId: this.organizationId,
       revision: design.revision ?? "1",
       accountId: design.accountId,
       writeTokenHash: design.writeTokenHash,
@@ -78,27 +118,29 @@ export class FakeDesignThumbnailStore implements DesignThumbnailStore {
     design.isDeleted = marks.isDeleted ?? design.isDeleted;
   }
 
-  /** Test setup: a row written around the store, as the owner credential could. */
+  /** Test setup: a row naming this organization, written around the store as the owner credential could. */
   plant(designId: string, thumbnail: HeldThumbnail): void {
-    this.thumbnails.set(designId, copyOf(thumbnail));
+    this.tables.thumbnails.set(designId, {
+      ...copyOf(thumbnail),
+      organizationId: this.organizationId,
+      capturedAt: this.tables.tick(),
+    });
   }
 
-  /** Test reading: the row as held, whatever the design's marks. */
+  /** Test reading: this organization's row as held, whatever the design's marks. */
   held(designId: string): HeldThumbnail | undefined {
-    const thumbnail = this.thumbnails.get(designId);
+    const thumbnail = this.ownThumbnail(designId);
     return thumbnail === undefined ? undefined : copyOf(thumbnail);
   }
 
-  /**
-   * What the client's delete statement does to the design it marks, in the same step: the design is marked deleted and
-   * its picture removed. For `FakeAccountKitchenStore`'s `deleteThumbnailOf`; `hideThumbnailOf` is `mark(id, { isHidden:
-   * true })`, which keeps the picture.
-   */
+  /** What the client's delete does in one step: marks the design deleted and removes its picture. `mark` keeps it. */
   deleteFor(designId: string): void {
-    const design = this.designs.get(designId);
+    const design = this.ownDesign(designId);
     // markDeleted may run on a kitchen this fake was never seeded with, so an unknown id is not an error here.
     if (design !== undefined) design.isDeleted = true;
-    this.thumbnails.delete(designId);
+    if (this.ownThumbnail(designId) !== undefined) {
+      this.tables.thumbnails.delete(designId);
+    }
   }
 
   storeThumbnail(thumbnail: ThumbnailToStore): Promise<ThumbnailStoreOutcome> {
@@ -126,26 +168,28 @@ export class FakeDesignThumbnailStore implements DesignThumbnailStore {
     designId: string,
     credential: ThumbnailToStore["credential"],
   ): HeldDesign | undefined {
-    const design = this.designs.get(designId);
+    const design = this.ownDesign(designId);
     if (design?.accountId === undefined) return undefined;
     if (isMarkedAway(design)) return undefined;
     return matchesCredential(design, credential) ? design : undefined;
   }
 
   private replaceIfNewer(designId: string, thumbnail: ThumbnailToStore): void {
-    const held = this.thumbnails.get(designId);
-    const isNewer =
-      held === undefined ||
-      isGreaterRevision(thumbnail.revision, held.revision);
-    if (!isNewer) return;
-    this.thumbnails.set(
-      designId,
-      copyOf({
+    const own = this.ownThumbnail(designId);
+    const isReplaceable =
+      this.tables.thumbnails.get(designId) === undefined ||
+      (own !== undefined &&
+        isGreaterRevision(thumbnail.revision, own.revision));
+    if (!isReplaceable) return;
+    this.tables.thumbnails.set(designId, {
+      ...copyOf({
         revision: thumbnail.revision,
         image: thumbnail.image,
         type: thumbnail.type,
       }),
-    );
+      organizationId: this.organizationId,
+      capturedAt: this.tables.tick(),
+    });
   }
 
   private loadOwn({
@@ -153,16 +197,28 @@ export class FakeDesignThumbnailStore implements DesignThumbnailStore {
     designId,
   }: OwnThumbnailRequest): OwnThumbnailLookup {
     if (!isMintedId(accountId) || !isMintedId(designId)) return NONE;
-    const design = this.designs.get(designId);
-    const thumbnail = this.thumbnails.get(designId);
+    const design = this.ownDesign(designId);
+    const thumbnail = this.ownThumbnail(designId);
     const isOwnAndListed =
       design?.accountId === accountId && !isMarkedAway(design);
     if (thumbnail === undefined || !isOwnAndListed) return NONE;
     return { kind: "found", ...copyOf(thumbnail) };
   }
 
+  private ownThumbnail(designId: string): RawThumbnailRow | undefined {
+    const thumbnail = this.tables.thumbnails.get(designId);
+    return thumbnail?.organizationId === this.organizationId
+      ? thumbnail
+      : undefined;
+  }
+
+  private ownDesign(designId: string): HeldDesign | undefined {
+    const design = this.tables.designs.get(designId);
+    return design?.organizationId === this.organizationId ? design : undefined;
+  }
+
   private designOf(designId: string): HeldDesign {
-    const design = this.designs.get(designId);
+    const design = this.ownDesign(designId);
     if (design === undefined) {
       throw new Error("The test seeded no design under that id.");
     }
@@ -191,7 +247,11 @@ function matchesCredential(
 }
 
 function copyOf(thumbnail: HeldThumbnail): HeldThumbnail {
-  return { ...thumbnail, image: Uint8Array.from(thumbnail.image) };
+  return {
+    revision: thumbnail.revision,
+    type: thumbnail.type,
+    image: Uint8Array.from(thumbnail.image),
+  };
 }
 
 function settle<Outcome>(compute: () => Outcome): Promise<Outcome> {

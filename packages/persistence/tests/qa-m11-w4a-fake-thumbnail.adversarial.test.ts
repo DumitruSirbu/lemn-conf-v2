@@ -6,12 +6,12 @@ import { describe, expect, it } from "vitest";
 
 import { FakeAccountKitchenStore } from "../src/fake-account-kitchen-store.js";
 import { FakeDesignThumbnailStore } from "../src/fake-design-thumbnail-store.js";
-import type {
-  PlantedDesign,
-  ThumbnailWorld,
-} from "./support/design-thumbnail-store-contract.js";
+import {
+  FAKE_ORGANIZATION_A,
+  newFakeThumbnailWorld,
+} from "./support/fake-thumbnail-world.js";
 import { describeThumbnailAdversarialExtras } from "./support/qa-m11-w4a-thumbnail-extras.js";
-import { tagOf, taggedWebp } from "./support/valid-thumbnail-bytes.js";
+import { taggedWebp } from "./support/valid-thumbnail-bytes.js";
 
 /**
  * Adversarial QA of M11 wave W4a against the fakes: the same extras the Neon store is asked (see
@@ -19,69 +19,15 @@ import { tagOf, taggedWebp } from "./support/valid-thumbnail-bytes.js";
  * wire together, which must answer as the two Neon stores over one `designs` table do.
  */
 
-function newFakeWorld(): ThumbnailWorld {
-  const fake = new FakeDesignThumbnailStore();
-  return {
-    store: fake,
-    aDesign(spec = {}) {
-      const design: PlantedDesign = {
-        id: nanoid(),
-        tokenHash: randomBytes(32).toString("hex"),
-        accountId: spec.isClaimed === false ? undefined : nanoid(),
-      };
-      fake.seedDesign({
-        id: design.id,
-        revision: spec.revision,
-        accountId: design.accountId,
-        writeTokenHash: design.tokenHash,
-        isHidden: spec.isHidden,
-        isDeleted: spec.isDeletedByClient,
-      });
-      return Promise.resolve(design);
-    },
-    setRevision(designId, revision) {
-      fake.setRevision(designId, revision);
-      return Promise.resolve();
-    },
-    mark(designId, marks) {
-      fake.mark(designId, {
-        isHidden: marks.isHidden,
-        isDeleted: marks.isDeletedByClient,
-      });
-      return Promise.resolve();
-    },
-    plantThumbnail(designId, revision) {
-      fake.plant(designId, {
-        revision,
-        image: Uint8Array.of(0),
-        type: "image/webp",
-      });
-      return Promise.resolve();
-    },
-    heldThumbnail(designId) {
-      const held = fake.held(designId);
-      return Promise.resolve(
-        held === undefined
-          ? undefined
-          : {
-              revision: held.revision,
-              type: held.type,
-              tagByte: tagOf(held.image),
-            },
-      );
-    },
-  };
-}
-
 describeThumbnailAdversarialExtras("FakeDesignThumbnailStore", () =>
-  Promise.resolve(newFakeWorld()),
+  Promise.resolve(newFakeThumbnailWorld()),
 );
 
 describe("the two fakes a route test composes, over one kitchen", () => {
   const OWNER = "O".repeat(21);
 
   function composedKitchen(options: { isSent: boolean }) {
-    const thumbnails = new FakeDesignThumbnailStore();
+    const thumbnails = new FakeDesignThumbnailStore(FAKE_ORGANIZATION_A);
     const kitchens = new FakeAccountKitchenStore({
       deleteThumbnailOf: (designId) => {
         thumbnails.deleteFor(designId);

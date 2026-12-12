@@ -400,3 +400,13 @@ environment's migration role, are owner-run and not measured.** By the plan they
 blocks nothing in W1 to W8a. It matters for I2 (whether a migration's DML after `0054` sees every organization's rows,
 as the staging owner's would) and for W8-4's "no `BYPASSRLS`" on production's `app_designs`: the owner's preview and
 production S0.1 rows are owed **before W8b closes**, and W8b's close is the gate.
+
+## Note 2026-12-12 — M18 W3 close (the scribe)
+
+- **Raw opener** means the connection-opening exports `openApplicationDatabase`, `openDatabase`, `openDatabaseSession`
+  and the driver's `neon`; the census fails a tenant store that imports one.
+- **`parseOrganizationId` is removed from the persistence public index** (supersedes W1's ruling that exported it): an
+  `OrganizationId` is minted only from a directory row.
+- **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off until every route, page and API handler
+  calls `resolveRequestOrganization()` with a census proving it, and the resolver is bounded against client-chosen hosts
+  (backlog 388). Rulings (a) to (h) and the Next 16.4.6 source check: M18 plan §7 W3.

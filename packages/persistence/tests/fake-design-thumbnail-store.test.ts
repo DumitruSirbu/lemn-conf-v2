@@ -7,11 +7,11 @@ import { describe, expect, it } from "vitest";
 import { FakeAccountKitchenStore } from "../src/fake-account-kitchen-store.js";
 import { FakeDesignThumbnailStore } from "../src/fake-design-thumbnail-store.js";
 import { describeDesignThumbnailStoreContract } from "./support/design-thumbnail-store-contract.js";
-import { tagOf, taggedWebp } from "./support/valid-thumbnail-bytes.js";
-import type {
-  PlantedDesign,
-  ThumbnailWorld,
-} from "./support/design-thumbnail-store-contract.js";
+import {
+  FAKE_ORGANIZATION_A,
+  newFakeThumbnailWorld,
+} from "./support/fake-thumbnail-world.js";
+import { taggedWebp } from "./support/valid-thumbnail-bytes.js";
 
 const PROPERTY_RUNS = 100;
 
@@ -19,63 +19,9 @@ function aTokenHash(): string {
   return randomBytes(32).toString("hex");
 }
 
-function newFakeWorld(): ThumbnailWorld {
-  const fake = new FakeDesignThumbnailStore();
-  return {
-    store: fake,
-    aDesign(spec = {}) {
-      const design: PlantedDesign = {
-        id: nanoid(),
-        tokenHash: aTokenHash(),
-        accountId: spec.isClaimed === false ? undefined : nanoid(),
-      };
-      fake.seedDesign({
-        id: design.id,
-        revision: spec.revision,
-        accountId: design.accountId,
-        writeTokenHash: design.tokenHash,
-        isHidden: spec.isHidden,
-        isDeleted: spec.isDeletedByClient,
-      });
-      return Promise.resolve(design);
-    },
-    setRevision(designId, revision) {
-      fake.setRevision(designId, revision);
-      return Promise.resolve();
-    },
-    mark(designId, marks) {
-      fake.mark(designId, {
-        isHidden: marks.isHidden,
-        isDeleted: marks.isDeletedByClient,
-      });
-      return Promise.resolve();
-    },
-    plantThumbnail(designId, revision) {
-      fake.plant(designId, {
-        revision,
-        image: Uint8Array.of(0),
-        type: "image/webp",
-      });
-      return Promise.resolve();
-    },
-    heldThumbnail(designId) {
-      const held = fake.held(designId);
-      return Promise.resolve(
-        held === undefined
-          ? undefined
-          : {
-              revision: held.revision,
-              type: held.type,
-              tagByte: tagOf(held.image),
-            },
-      );
-    },
-  };
-}
-
 describeDesignThumbnailStoreContract(
   "FakeDesignThumbnailStore",
-  () => Promise.resolve(newFakeWorld()),
+  () => Promise.resolve(newFakeThumbnailWorld()),
   { propertyRuns: PROPERTY_RUNS },
 );
 
@@ -83,7 +29,7 @@ describe("FakeAccountKitchenStore deletes a kitchen's thumbnail with the kitchen
   const OWNER = "O".repeat(21);
 
   async function aKitchenWithAPicture(options: { isSent: boolean }) {
-    const thumbnails = new FakeDesignThumbnailStore();
+    const thumbnails = new FakeDesignThumbnailStore(FAKE_ORGANIZATION_A);
     const kitchens = new FakeAccountKitchenStore({
       deleteThumbnailOf: (designId) => {
         thumbnails.deleteFor(designId);

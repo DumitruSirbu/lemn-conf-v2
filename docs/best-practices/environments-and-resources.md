@@ -190,6 +190,20 @@ has the rules; ~~`apps/web/.env.example`~~ the repo-root `.env.example` names bo
 - **`LEMNARIA_E2E_RATE_LIMIT_POLICY`:** test instrumentation, **unset on every deployment**; the phase gate checks that the name is defined
   on none, by name only. Beside `CLIENT_NETWORK_SOURCE` every mint is refused.
 
+### `TRUSTED_HOST_SOURCE` (M18 wave W3, 2026-12-12; names only; the owner's variable)
+
+No agent sets, reads or prints it. It follows the selection pattern of `CLIENT_NETWORK_SOURCE` above
+([ADR 0155](../decisions/0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md),
+[M18 plan](../milestones/M18-multi-tenant-foundation.md) §7 W3).
+
+- **Absent:** every request resolves to the fallback organization (Lemnaria) and no header is read; the proxy asks no
+  directory. This is the only supported state today.
+- **`host`:** the `Host` header decides the organization.
+- **Anything else, the empty string included:** misconfigured; the whole site answers `503`.
+- **Must not be set in any environment** until every route, page and API handler calls `resolveRequestOrganization()`
+  with a census proving it, and the resolver is bounded against client-chosen hosts (backlog 388). The same gate applies
+  to turning the fallback off.
+
 ### The three mail variables and the e2e flag (wave 8J, 2026-10-09; names only; the owner's, and none is set by an agent)
 
 > **Superseded in part, 2026-10-17 (wave 8J2, [ADR 0164](../decisions/0164-the-shops-notice-leaves-through-gmail-smtp-by-nodemailer-behind-the-unchanged-port-and-the-stored-mark-is-the-only-guard-against-a-second-notice.md)).**

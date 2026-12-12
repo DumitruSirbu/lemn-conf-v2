@@ -1,0 +1,90 @@
+import { FakeOrganizationDirectory } from "@lemnaria/persistence";
+import type {
+  FakeOrganization,
+  HostResolution,
+  OrganizationDirectory,
+  OrganizationId,
+} from "@lemnaria/persistence";
+
+export const LEMNARIA = organization(2, "lemnaria", { isFallback: true });
+export const ACME = organization(3, "acme");
+export const BETA = organization(4, "beta");
+export const SUSPENDED = organization(5, "suspended", { status: "suspended" });
+
+export const ACME_HOST = "acme.example";
+export const BETA_HOST = "beta.example";
+export const SUSPENDED_HOST = "suspended.example";
+export const IDN_HOST_AS_WRITTEN = "bücher.example";
+export const IDN_HOST_STORED = "xn--bcher-kva.example";
+
+function organization(
+  id: number,
+  slug: string,
+  { isFallback = false, status = "active" } = {},
+): FakeOrganization {
+  return {
+    id: id as OrganizationId,
+    slug,
+    kind: "manufacturer",
+    displayName: slug,
+    status,
+    isFallbackForUnmappedHosts: isFallback,
+  };
+}
+
+function domain(host: string, { id }: FakeOrganization) {
+  return { host, organizationId: id };
+}
+
+/** Lemnaria is the fallback; acme, beta, suspended and one internationalized host are mapped. */
+export function directoryWithFallback(): OrganizationDirectory {
+  return new FakeOrganizationDirectory({
+    organizations: [LEMNARIA, ACME, BETA, SUSPENDED],
+    domains: [
+      domain(ACME_HOST, ACME),
+      domain(BETA_HOST, BETA),
+      domain(SUSPENDED_HOST, SUSPENDED),
+      domain(IDN_HOST_STORED, BETA),
+    ],
+  });
+}
+
+/** The same mapping with no fallback: an unmapped host maps nothing. */
+export function directoryWithoutFallback(): OrganizationDirectory {
+  const withoutFallback = { ...LEMNARIA, isFallbackForUnmappedHosts: false };
+  return new FakeOrganizationDirectory({
+    organizations: [withoutFallback, ACME, BETA, SUSPENDED],
+    domains: [
+      domain(ACME_HOST, ACME),
+      domain(BETA_HOST, BETA),
+      domain(SUSPENDED_HOST, SUSPENDED),
+    ],
+  });
+}
+
+export interface CountingDirectory extends OrganizationDirectory {
+  readonly askedHosts: readonly string[];
+}
+
+export function countingDirectory(
+  inner: OrganizationDirectory,
+): CountingDirectory {
+  const askedHosts: string[] = [];
+  return {
+    askedHosts,
+    resolveHost(host: string): Promise<HostResolution> {
+      askedHosts.push(host);
+      return inner.resolveHost(host);
+    },
+  };
+}
+
+export function publicFieldsOf({
+  id,
+  slug,
+  kind,
+  displayName,
+  status,
+}: FakeOrganization) {
+  return { id, slug, kind, displayName, status };
+}

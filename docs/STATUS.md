@@ -29,6 +29,16 @@ scribe; no test counts are restated.
   **M18, multi-tenant foundation (P1), is Planned**: [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md);
   nothing built, no branch. Its records are ADR 0197 (**Accepted** 2026-12-11) and ADR 0198 (**Proposed**). Later
   phases are backlog 342 to 377 and 380 to 383. Research: `research/2026-12-platform/` [doc-quoted, 2026-12-11].
+- **M18 W3 (executor and resolver) closed 2026-12-12 on branch `m18-multi-tenant-foundation`**: implemented, QA green
+  after one fix round, reviews (logic, clean-code, security) found no blockers [doc-quoted: coordinator's close-out
+  brief; test output not re-run by the scribe]. W1's full-suite fix round is committed as `6c07f2d9`. Backlog 387 is
+  closed (the shared test database was reverted 2026-12-12; PR #27's CI was green after a re-run). No `apps/web` code
+  uses the thumbnail store or calls `resolveRequestOrganization` yet, so W3-6's e2e clause is vacuous.
+  **GATE (security S1, S3): no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off** until every route,
+  page and API handler calls `resolveRequestOrganization()` with a census proving it, and the resolver answers from an
+  in-memory snapshot of `organization_domains` or is otherwise bounded against client-chosen hosts (backlog 388, owner
+  P2). W7 must exempt `/api/cron/*` or map the deployment host first. Rulings and the Next source check:
+  [M18 §7 W3](milestones/M18-multi-tenant-foundation.md).
 - **Owner ruling 2026-12-11: launch first, payments mocked** ([roadmap §0](PLATFORM_ROADMAP.md)). After M18: organization
   sign-up with language choice (L2), the organization admin (L3), consumer organization 1 with free limits and premium
   cabinet types behind one entitlement check (L4), payments built behind the port with a mock provider (L5), then a

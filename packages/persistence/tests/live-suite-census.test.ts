@@ -286,6 +286,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "writes kitchens and their thumbnails under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact; its one blocked-write test holds a row lock on a kitchen of its own (M11 wave W4a)",
   },
+  "qa-m18-w3-thumbnail-cross-stamp.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W3: plants one organization's thumbnail under another organization's design id, with kitchens it mints under two organizations it creates (ids from 3), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "scoped-executor.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the scoped executor's transactions over two organizations it creates (ids from 3) and one design it mints and removes by id, asserts no whole-table figure and needs the schema intact (M18 wave W3)",
+  },
   "neon-preset-order.live.test.ts": {
     gate: "live test database",
     lock: "shared",

@@ -483,7 +483,7 @@ describe("reads source: what the interceptor's own module graph reaches without 
     ).toEqual([]);
   });
 
-  it("has two dynamic imports in the interceptor: the refused page's module, then the exemption's helpers", () => {
+  it("has four dynamic imports in the interceptor: the host resolver and its directory, the refused page's module, then the exemption's helpers", () => {
     const source = readFileSync(join(SOURCE_ROOT, "proxy.ts"), "utf8");
 
     expect(
@@ -491,6 +491,8 @@ describe("reads source: what the interceptor's own module graph reaches without 
         ([, target]) => target,
       ),
     ).toEqual([
+      "@/lib/server/organization/organization-of-request",
+      "@/lib/server/organization/organization-directory-instance",
       "@/lib/server/rate-limit/page-limit-response",
       "@/lib/server/rate-limit/limits-unless-exempt",
     ]);

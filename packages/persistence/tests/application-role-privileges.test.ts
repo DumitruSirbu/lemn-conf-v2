@@ -81,9 +81,9 @@ import {
   madeFromKitchenEntryOf,
   planReplacement,
 } from "../src/staff-preset-store.js";
-import type { StatementTag } from "../src/preset-statements.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   staffChangedCountStatement,
   staffKitchenListStatement,
@@ -91,6 +91,11 @@ import {
   staffKitchenStatement,
 } from "../src/staff-kitchen-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
+import {
+  recordedStatement,
+  statementsBuiltUnder,
+} from "./support/recording-scoped-executor.js";
+import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
   READABLE_COLUMNS_WITH_0026,
@@ -331,6 +336,9 @@ const PRESETS_INSERTABLE_COLUMNS = [
  *  writable wherever `INSERT` or `UPDATE` is, until the family waves narrow the grants; a table granted by column does
  *  not expose it. */
 const ORGANIZATION_ID = "organization_id";
+
+/** The organization the planned statements are built under: a plan reads the catalogue, never a row. */
+const PROBE_ORGANIZATION = parseOrganizationId(3);
 /** Left out of the grant on purpose: with `INSERT` on `created_at` a leaked credential could stamp a row with a
  *  far-future time and keep it first in every listing, and with it on `status` it could insert a row already hidden. */
 const PRESETS_COLUMNS_THE_ROLE_CANNOT_INSERT = ["created_at", "status"];
@@ -543,25 +551,6 @@ async function columnsGrantedToPublic(
   `) as { column_name: string }[];
   return rows.map((row) => row.column_name);
 }
-
-/** A statement and its values as a tagged template gives them, to be handed to `explain`. */
-interface RecordedStatement {
-  readonly text: string;
-  /** The text with each interpolation numbered; a `?` the statement itself holds (a jsonpath filter) stays as written. */
-  readonly numberedText: string;
-  readonly values: readonly unknown[];
-}
-
-const recordedStatement: StatementTag<RecordedStatement> = (
-  strings,
-  ...values
-) => ({
-  text: strings.join("?"),
-  numberedText: strings.reduce(
-    (joined, part, index) => `${joined}$${String(index)}${part}`,
-  ),
-  values,
-});
 
 /** A kitchen of the shape the repository's `record` takes, with the room of its own design. */
 function aPresetToRecord(): PresetToRecord {
@@ -2383,20 +2372,24 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         imageType: "image/webp",
       };
 
-      for (const statement of [
-        storeThumbnailStatement(recordedStatement, {
-          ...write,
-          credential: { kind: "write-token", hash: "a".repeat(64) },
-        }),
-        storeThumbnailStatement(recordedStatement, {
-          ...write,
-          credential: { kind: "account", accountId: A_PROBE_ID },
-        }),
-        loadOwnThumbnailStatement(recordedStatement, {
-          accountId: A_PROBE_ID,
-          designId: A_PROBE_ID,
-        }),
-      ]) {
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          storeThumbnailStatement(scope, {
+            ...write,
+            credential: { kind: "write-token", hash: "a".repeat(64) },
+          }),
+          storeThumbnailStatement(scope, {
+            ...write,
+            credential: { kind: "account", accountId: A_PROBE_ID },
+          }),
+          loadOwnThumbnailStatement(scope, {
+            accountId: A_PROBE_ID,
+            designId: A_PROBE_ID,
+          }),
+        ],
+      );
+      for (const statement of statements) {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();

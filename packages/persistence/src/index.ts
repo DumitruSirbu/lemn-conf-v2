@@ -127,7 +127,10 @@ export type {
   ThumbnailToStore,
 } from "./design-thumbnail-store.js";
 export { NeonDesignThumbnailStore } from "./neon-design-thumbnail-store.js";
-export { FakeDesignThumbnailStore } from "./fake-design-thumbnail-store.js";
+export {
+  FakeDesignThumbnailStore,
+  FakeDesignThumbnailTables,
+} from "./fake-design-thumbnail-store.js";
 export type {
   HeldThumbnail,
   SeededThumbnailDesign,
@@ -650,7 +653,6 @@ export {
   isOrganizationKind,
   isStoredHostShape,
   isUnmappedHost,
-  parseOrganizationId,
 } from "./organization-directory.js";
 export type {
   HostResolution,
@@ -668,6 +670,13 @@ export type {
   FakeOrganization,
   FakeOrganizationDirectoryContents,
 } from "./fake-organization-directory.js";
+export { ScopedExecutorError, openScopedExecutor } from "./scoped-executor.js";
+export type {
+  NeonStatement,
+  ScopedExecutionFailure,
+  ScopedExecutor,
+  StatementScope,
+} from "./scoped-executor.js";
 export { loadEnvLocal } from "./load-env.js";
 export {
   assertSafeTestDatabaseUrl,

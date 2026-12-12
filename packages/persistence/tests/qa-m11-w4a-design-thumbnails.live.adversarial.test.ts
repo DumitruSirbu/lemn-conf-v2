@@ -1,19 +1,12 @@
-import { randomBytes } from "node:crypto";
-
-import {
-  CURRENT_SCHEMA_VERSION,
-  KITCHEN_L_DESIGN,
-} from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
-import { nanoid } from "nanoid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
 import { NeonAccountKitchenStore } from "../src/neon-account-kitchen-store.js";
 import { NeonDesignThumbnailStore } from "../src/neon-design-thumbnail-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import type {
   HeldRow,
-  PlantedDesign,
   ThumbnailWorld,
 } from "./support/design-thumbnail-store-contract.js";
 import {
@@ -21,7 +14,17 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  newNeonThumbnailWorld,
+  plantThumbnailDesign,
+  removeThumbnailSuiteRows,
+} from "./support/neon-thumbnail-world.js";
+import type {
+  PlantableDesignSpec,
+  ThumbnailSuiteRows,
+} from "./support/neon-thumbnail-world.js";
 import { describeThumbnailAdversarialExtras } from "./support/qa-m11-w4a-thumbnail-extras.js";
+import { createTestOrganizations } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 import { taggedWebp, thumbnailBytes } from "./support/valid-thumbnail-bytes.js";
 
@@ -37,8 +40,10 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * Adversarial QA of M11 wave W4a against the test database: the extras asked of both arms, a write racing the client's
  * delete in both orders, a delete of a kitchen that has no picture, hiding, the instant a replacement restamps, and the
  * table's remaining refusals. Every row names a design id this file minted, pushed to `designIds` before it is
- * inserted, and `afterAll` deletes by those ids only (ADR 0151). Every race is awaited to its end before cleanup.
+ * inserted, and one of two organizations this file creates (ids from 3); `afterAll` deletes by those ids and removes
+ * the two organizations (ADR 0151). Every race is awaited to its end before cleanup.
  */
+const SLUG_MARKER = "w3-thumbnail-qa-";
 const NOT_NULL_VIOLATION = "23502";
 const UNIQUE_VIOLATION = "23505";
 const RACE_ROUNDS = 24;
@@ -47,49 +52,35 @@ const RESTAMP_GAP_MS = 40;
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const designIds: string[] = [];
-  const thumbnails = () => new NeonDesignThumbnailStore(liveTestDatabaseUrl);
+  let rows: ThumbnailSuiteRows;
+  // Bound to the test organization A, whose designs these tests plant. The kitchen store is not converted yet (W4b):
+  // it still names no organization, so a kitchen it duplicates lands in organization 2.
+  const thumbnails = () =>
+    new NeonDesignThumbnailStore(
+      openScopedExecutor(rows.organizations.a, liveTestDatabaseUrl),
+    );
   const kitchens = () => new NeonAccountKitchenStore(liveTestDatabaseUrl);
+  const newWorld = (): Promise<ThumbnailWorld> =>
+    Promise.resolve(newNeonThumbnailWorld(rows, rows.organizations.a));
+  const plantDesign = (spec?: PlantableDesignSpec) =>
+    plantThumbnailDesign(rows, rows.organizations.a, spec);
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    rows = {
+      connectionUrl: liveTestDatabaseUrl,
+      organizations: await createTestOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+      ),
+      designIds: [],
+    };
   });
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
-    await sql()`delete from design_thumbnails where design_id = any(${designIds})`;
-    await sql()`delete from designs where id = any(${designIds})`;
+    await removeThumbnailSuiteRows(rows, SLUG_MARKER);
   });
-
-  async function plantDesign({
-    isClaimed = true,
-    revision = "1",
-    isHidden = false,
-    isDeletedByClient = false,
-    isSent = false,
-  }: {
-    isClaimed?: boolean;
-    revision?: string;
-    isHidden?: boolean;
-    isDeletedByClient?: boolean;
-    isSent?: boolean;
-  } = {}): Promise<PlantedDesign> {
-    const design: PlantedDesign = {
-      id: nanoid(),
-      tokenHash: randomBytes(32).toString("hex"),
-      accountId: isClaimed ? nanoid() : undefined,
-    };
-    designIds.push(design.id);
-    await sql()`
-      insert into designs (id, schema_version, document, write_token_hash, account_id, revision,
-        hidden_by_client_at, deleted_by_client_at, sent_at)
-      values (${design.id}, ${CURRENT_SCHEMA_VERSION}, ${JSON.stringify(KITCHEN_L_DESIGN)}::jsonb, ${design.tokenHash},
-        ${design.accountId ?? null}, ${revision}::bigint,
-        case when ${isHidden}::boolean then now() end, case when ${isDeletedByClient}::boolean then now() end,
-        case when ${isSent}::boolean then now() end)
-    `;
-    return design;
-  }
 
   async function heldRow(designId: string): Promise<HeldRow | undefined> {
     const [row] = (await sql()`
@@ -107,32 +98,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           type: row.image_type,
           tagByte: row.tag_byte,
         };
-  }
-
-  function newWorld(): Promise<ThumbnailWorld> {
-    return Promise.resolve({
-      store: thumbnails(),
-      aDesign: plantDesign,
-      async setRevision(designId, revision) {
-        await sql()`update designs set revision = ${revision}::bigint where id = ${designId}`;
-      },
-      async mark(designId, { isHidden, isDeletedByClient }) {
-        await sql()`
-          update designs set
-            hidden_by_client_at = case when ${isHidden ?? null}::boolean then now() else hidden_by_client_at end,
-            deleted_by_client_at = case when ${isDeletedByClient ?? null}::boolean then now() else deleted_by_client_at end
-          where id = ${designId}
-        `;
-      },
-      async plantThumbnail(designId, revision) {
-        await sql()`
-          insert into design_thumbnails (design_id, revision, image, image_type)
-          values (${designId}, ${revision}::bigint, decode('00', 'hex'), 'image/webp')
-          on conflict (design_id) do update set revision = excluded.revision
-        `;
-      },
-      heldThumbnail: heldRow,
-    });
   }
 
   describeThumbnailAdversarialExtras("NeonDesignThumbnailStore", newWorld);
@@ -327,7 +292,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       expect(outcome.kind).toBe("duplicated");
       if (outcome.kind === "duplicated") {
-        designIds.push(outcome.id);
+        rows.designIds.push(outcome.id);
         expect(await heldRow(outcome.id)).toBeUndefined();
         expect(
           await thumbnails().loadOwnThumbnail({
@@ -403,8 +368,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     ])("refuses %s as a null", async (_name, image, revision, type) => {
       const failure = await failureOf((designId) =>
         sql().query(
-          `insert into design_thumbnails (design_id, revision, image, image_type)
-           values ($1, ${revision}, ${image}, ${type})`,
+          `insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+           values (${String(rows.organizations.a)}, $1, ${revision}, ${image}, ${type})`,
           [designId],
         ),
       );
@@ -414,10 +379,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("holds one row per design: a second plain insert for the same design is refused", async () => {
       const failure = await failureOf(async (designId) => {
-        await sql()`insert into design_thumbnails (design_id, revision, image, image_type)
-          values (${designId}, 1, decode('00', 'hex'), 'image/png')`;
-        await sql()`insert into design_thumbnails (design_id, revision, image, image_type)
-          values (${designId}, 2, decode('00', 'hex'), 'image/png')`;
+        await sql()`insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+          values (${rows.organizations.a}::bigint, ${designId}, 1, decode('00', 'hex'), 'image/png')`;
+        await sql()`insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+          values (${rows.organizations.a}::bigint, ${designId}, 2, decode('00', 'hex'), 'image/png')`;
       });
 
       expect(failure.code).toBe(UNIQUE_VIOLATION);
@@ -425,8 +390,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("stamps captured_at itself when an insert does not name it", async () => {
       const design = await plantDesign();
-      await sql()`insert into design_thumbnails (design_id, revision, image, image_type)
-        values (${design.id}, 1, decode('00', 'hex'), 'image/png')`;
+      await sql()`insert into design_thumbnails (organization_id, design_id, revision, image, image_type)
+        values (${rows.organizations.a}::bigint, ${design.id}, 1, decode('00', 'hex'), 'image/png')`;
 
       const [row] = await sql()`
         select captured_at is not null as is_stamped from design_thumbnails where design_id = ${design.id}

@@ -313,3 +313,10 @@ by network block; login by address; three per-address mail buckets; claim and se
 kind, an account id, under the same rules: they fail closed, and every figure is provisional. The login's per-address day
 figure is an interim 100; the failure-only back-off the owner approved is not built (ADR 0172 D5, *IMPLEMENTATION STATE*).
 Nothing in this record is superseded. Built but unexercised (ADR 0172 D12).
+
+## Dated note — 2026-12-12: the host source reuses this record's selection pattern (M18 W3; the scribe; this record's text is not edited)
+
+M18's `TRUSTED_HOST_SOURCE` copies the pattern of `CLIENT_NETWORK_SOURCE`: absent selects the safe default (the
+fallback organization), one named value (`host`) trusts the header, and any other value, the empty string included, is
+refused (`503` for the site). Nothing in this record is superseded. Owner-side rules:
+[`environments-and-resources.md`](../best-practices/environments-and-resources.md), *`TRUSTED_HOST_SOURCE`*.

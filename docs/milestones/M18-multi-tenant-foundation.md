@@ -60,6 +60,14 @@ whose deployed code does not send the organization; a feature only Vercel provid
 environment variable or resource removed or overwritten (`best-practices/environments-and-resources.md`); a secret
 printed; a Neon branch requested (the free tier's child-branch limit is reached, ADR 0054 [src: lines 80–83]).
 
+**Amended 2026-12-12 (W3 close, security S1 and S3): a gate on `TRUSTED_HOST_SOURCE` and the fallback.** No environment
+sets `TRUSTED_HOST_SOURCE` or turns the fallback off until (1) every route, page and API handler calls
+`resolveRequestOrganization()` and a census proves it, and (2) the resolver answers from an in-memory snapshot of
+`organization_domains`, or otherwise bounds directory queries independent of client-chosen hosts (today each distinct
+`Host` costs one directory query before the page limiter, and the 500-entry FIFO cache can be flushed; backlog 388).
+Also: `/api/cron/*` passes the proxy's host check, so W7 exempts those paths or maps the deployment host before the
+fallback is turned off; a suspended organization keeps resolving for up to 30 s (the TTL).
+
 ## 3. What the code is today [src]
 
 27 tables, by family (the families are the wave slices of §6). **Platform** = no organization (ADR 0197 decision 9).
@@ -473,6 +481,11 @@ until W9 and so fails every two-organization test.
   organization 1's slug is `platform`. `listOrganizations` moves to W1b (its prune is the first caller).
 - `app_m18` receives the full production grant set on `lemn_conf_m18_test` (gate E3's intent), not only W1's.
 
+**Amended 2026-12-12 (W3 close; W1 notes).** (1) W1's full-suite fix round is committed as `6c07f2d9`. (2) The ruling
+above that `parseOrganizationId` is exported is **superseded by W3 ruling (h)** below: it is removed from the persistence
+public index, and an `OrganizationId` is minted only from a directory row. (3) Backlog 387 (0036–0042 applied to the
+shared test database) is closed: the database was reverted 2026-12-12 and PR #27's CI was green after a re-run.
+
 ### W3 Executor and resolver
 
 **Amended 2026-12-11 (W1 security review S6): requirements W3 must meet.** Every absolute URL (magic links, password and
@@ -496,6 +509,43 @@ forged `Host` resolves to the fallback (Lemnaria), so a link built from it would
   directly (the proxy is not the only check). An inbound `x-lemnaria-organization` or `x-forwarded-host` header never
   changes the resolved organization under the `host` source.
 - **W3-6** The thumbnail store passes F-1 and F-8; Lemnaria's e2e thumbnail flow is unchanged.
+
+**Amended 2026-12-12 (W3 close): coordinator rulings.** W3 is implemented; QA is green after one fix round; the logic,
+clean-code and security reviews found no blockers.
+
+- **(a)** `TRUSTED_HOST_SOURCE` absent: the proxy stays synchronous and asks no directory; routes resolve through
+  `resolveRequestOrganization` (the fallback, else `notFound`). The proxy's early 404 under absent-plus-no-fallback,
+  which W3-5 asked for, is **not provided**.
+- **(b)** A `Host` that is absent, or not a string under the `host` source, is `404` without asking the directory. An
+  empty or non-stored-shape `Host` normalizes to the lookup host `""` and resolves to the fallback.
+- **(c)** A directory failure in the proxy lets the request continue, with one warning per process and error name.
+- **(d)** A misconfigured source answers `503`.
+- **(e)** A thumbnail write by organization A over A's design whose thumbnail row is stamped B (possible only before
+  `0051`) answers `stored` and leaves B's row unchanged; W8a's `0051` closes it.
+- **(f)** A statement builder that throws is wrapped as `ScopedExecutorError` `'database'` with a reduced cause
+  (pinned by QA).
+- **(g)** "Raw opener" means the connection-opening exports: `openApplicationDatabase`, `openDatabase`,
+  `openDatabaseSession` and the driver's `neon` (W3-3's census).
+- **(h)** `parseOrganizationId` is removed from the persistence public index (supersedes W1's ruling that exported it):
+  an `OrganizationId` is minted only from a directory row.
+
+**Next 16.4.6 source check (asked of W3 by §5.3), [src]:**
+- `base-server.js:601` does `req.headers['x-forwarded-host'] ??= req.headers['host'] ?? this.hostname`, so a client's
+  `x-forwarded-host` survives; the resolver never reads it.
+- `resolve-routes.js:366` invokes the proxy with the raw `req.headers`, so `host` is the client's `Host`.
+  `request.nextUrl.host` is not the `Host` header unless `experimental.trustHostHeader` is set (it is not).
+- `resolve-routes.js:415-440` deletes request headers not listed in `x-middleware-override-headers`, which is how the
+  `x-lemnaria-organization*` strip takes effect.
+- next-intl reads `x-forwarded-host` only when `routing.domains` is set (it is not): a tripwire. Its invalid-URI
+  branch returns `NextResponse.next()` without the override list, so the strip is skipped there; nothing reads the
+  header on that path.
+
+**Declared deferrals.** No `apps/web` code uses the thumbnail store or calls `resolveRequestOrganization` yet. **W3-6's
+e2e clause is vacuous (not evidence)**, and W3-5's route arm is proved on a harness; the first real getter and route
+arrive with W1b and W4a. The gate in §2 (above) holds until then.
+
+**W4b note (logic S2).** `neon-account-email-change.ts` takes a `NeonQueryFunction` and opens nothing, so W3's census
+cannot see it. W4b converts it, and the census gains a `NeonQueryFunction`-parameter check.
 
 ### W1b Rate limits and CSP per organization
 
