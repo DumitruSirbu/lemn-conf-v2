@@ -37,7 +37,8 @@ export async function refusalOfReadLimitUnlessExempt(
   organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
-  if (await isExemptFromTheCustomerLimits(request)) return undefined;
+  if (await isExemptFromTheCustomerLimits(organization, request))
+    return undefined;
   return refusalOfReadLimit(organization, request.headers);
 }
 
@@ -47,7 +48,8 @@ export async function refusalOfSaveLimitUnlessExempt(
   request: NextRequest,
   credential: SaveCredential,
 ): Promise<NextResponse | undefined> {
-  if (await isExemptFromTheCustomerLimits(request)) return undefined;
+  if (await isExemptFromTheCustomerLimits(organization, request))
+    return undefined;
   return refusalOfSaveLimit(organization, request.headers, credential);
 }
 
@@ -57,7 +59,8 @@ export async function refusalOfShareWriteLimitUnlessExempt(
   request: NextRequest,
   operation: ShareWriteOperation,
 ): Promise<NextResponse | undefined> {
-  if (await isExemptFromTheCustomerLimits(request)) return undefined;
+  if (await isExemptFromTheCustomerLimits(organization, request))
+    return undefined;
   return refusalOfShareWriteLimit(organization, request.headers, operation);
 }
 
@@ -71,7 +74,8 @@ export async function refusalOfNetworkReadBlockUnlessExempt(
   organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
-  if (await isExemptFromTheCustomerLimits(request)) return undefined;
+  if (await isExemptFromTheCustomerLimits(organization, request))
+    return undefined;
   return answerOfReadJudgement(
     await judgeReadRequest(organization, request.headers),
   );
@@ -82,7 +86,8 @@ export async function refusalOfChangedCountLimitUnlessExempt(
   organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
-  if (await isExemptFromTheCustomerLimits(request)) return undefined;
+  if (await isExemptFromTheCustomerLimits(organization, request))
+    return undefined;
   return answerOfReadJudgement(
     await judgeChangedCountRequest(organization, request.headers),
   );
@@ -104,7 +109,8 @@ export async function refusalOfAccountBucketUnlessExempt(
   request: NextRequest,
   { organization, purpose, accountId }: OwnAccountLimit,
 ): Promise<NextResponse | undefined> {
-  if (await isExemptFromTheCustomerLimits(request)) return undefined;
+  if (await isExemptFromTheCustomerLimits(organization, request))
+    return undefined;
   return answerOfJudgement(
     await judgeAccountSubject({
       organization,
@@ -118,13 +124,16 @@ export async function refusalOfAccountBucketUnlessExempt(
 /**
  * Whether the request is from a session exempt from the customer limits. The one check every helper here asks, and the
  * one a caller outside them (an interceptor, a page) asks instead of `limitExemptionOf`: a cross-site request is never
- * exempt, and its session cookie is never read, because the guard comes first. The design mint asks `limitExemptionOf`
- * itself, after its own cross-site refusal.
+ * exempt, and its session cookie is never read, because the guard comes first. The session is read under the
+ * organization of the request's host: a staff session of another organization is counted (ADR 0187, amendment
+ * 2026-12-12). The design mint asks `limitExemptionOf` itself, after its own cross-site refusal.
  */
 export async function isExemptFromTheCustomerLimits(
+  organization: OrganizationId,
   request: NextRequest,
 ): Promise<boolean> {
   return (
-    !isCrossSiteRequest(request) && (await limitExemptionOf(request.cookies))
+    !isCrossSiteRequest(request) &&
+    (await limitExemptionOf(organization, request.cookies))
   );
 }

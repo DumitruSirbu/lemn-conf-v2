@@ -9,6 +9,7 @@ import type { DesignRevision } from "@lemnaria/persistence";
 import { cookies } from "next/headers";
 
 import { readRequestDesignAccess } from "./account/design-reader";
+import { resolveRequestOrganization } from "./organization/request-organization";
 import { getRepository } from "./repository";
 
 /** Why a design page shows the load-error page instead of a design. */
@@ -31,17 +32,19 @@ export type OwnedDesignLoad =
  * session). A request with neither credential, a segment that is not a design id's shape (the domain's `isDesignId`;
  * this file states no shape of its own, 8L.13), a foreign credential (another browser's cookie, another account's
  * session) and an unknown id are one outcome, `"unavailable"`; the no-credential and malformed-id cases never reach the
- * repository (a malformed id is refused before the session is looked up). The cookies are read first on purpose: it is
- * what makes a page that calls this one per-request, whatever the segment.
+ * repository (a malformed id is refused before the session is looked up). The request's organization is resolved before
+ * any credential is read (ADR 0197 decision 6): a host that maps to nothing is the framework's `404`, and the cookies
+ * are read next on purpose, which makes a page that calls this one per-request, whatever the segment.
  *
  * `loadOwned` performs parse, migrate and validate as one step for a matched row, so `found` is a fully-formed
  * `Design`, and a stored row the load seam refuses (an unknown body, say) is `"invalid"` for its owner alone. Any
  * other failure is a driver failure and is rethrown.
  */
 export async function loadOwnedDesign(id: string): Promise<OwnedDesignLoad> {
+  const { id: organization } = await resolveRequestOrganization();
   const cookieJar = await cookies();
   if (!isDesignId(id)) return { kind: "refused", reason: "unavailable" };
-  const { accessor } = await readRequestDesignAccess(cookieJar);
+  const { accessor } = await readRequestDesignAccess(organization, cookieJar);
   if (accessor === undefined) return { kind: "refused", reason: "unavailable" };
 
   try {
