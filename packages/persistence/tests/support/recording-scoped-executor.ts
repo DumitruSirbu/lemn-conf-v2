@@ -2,6 +2,7 @@ import { ScopedExecutor } from "../../src/scoped-executor.js";
 import type {
   ScopedDriver,
   StatementListBuilder,
+  TransactionMode,
 } from "../../src/scoped-executor.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
 import type { StatementTag } from "../../src/preset-statements.js";
@@ -28,6 +29,7 @@ export const recordedStatement: StatementTag<RecordedStatement> = (
 /** One transaction a recording driver was asked to run: every statement it carried, the context statement first. */
 export interface RecordedTransaction {
   readonly statements: readonly RecordedStatement[];
+  readonly mode: TransactionMode | undefined;
 }
 
 export interface RecordingExecutor {
@@ -49,8 +51,8 @@ export function newRecordingExecutor(
   const transactions: RecordedTransaction[] = [];
   const driver: ScopedDriver<RecordedStatement> = {
     sql: recordedStatement,
-    transaction(statements) {
-      transactions.push({ statements: [...statements] });
+    transaction(statements, mode) {
+      transactions.push({ statements: [...statements], mode });
       return Promise.resolve(replyTo(statements));
     },
   };
