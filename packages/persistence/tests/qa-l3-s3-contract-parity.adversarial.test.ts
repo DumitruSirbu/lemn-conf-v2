@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
@@ -12,6 +12,13 @@ import {
   staffAuditInsertStatement,
   staffAuditStoreErrorFrom,
 } from "../src/neon-staff-audit-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import {
+  ScopedExecutor,
+  ScopedExecutorError,
+  openScopedExecutor,
+} from "../src/scoped-executor.js";
+import type { NeonStatement, StatementScope } from "../src/scoped-executor.js";
 import {
   MAX_STAFF_AUDIT_PAGE,
   StaffAuditStoreError,
@@ -22,6 +29,8 @@ import type {
   StaffAuditPageRequest,
   StaffAuditRecord,
 } from "../src/staff-audit-store.js";
+import { ORGANIZATION_ROW_TABLES } from "./support/contact-and-staff-organization-rows.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -35,6 +44,10 @@ import type {
   StaffMember,
 } from "./support/staff-audit-store-contract.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 
 // Shared: the live arm writes rows under ids only it mints and deletes them by those ids, and needs the schema intact.
 holdSharedTestSchemaLock();
@@ -46,8 +59,9 @@ holdSharedTestSchemaLock();
  * as the developer's two files build theirs.
  *
  * The live arm runs over the test database's owner credential (what the statements do with rows, not what the
- * application role is granted). A Neon HTTP statement commits, so each row written names an account, kitchen or event
- * id this file minted, and `afterAll` deletes by those ids only.
+ * application role is granted). A Neon HTTP statement commits, so each row written belongs to one of the two
+ * organizations this file makes for itself (ids from 3, never organization 2) and `afterAll` removes those
+ * organizations' rows and the organizations.
  */
 const SUITE_NAME = "staff audit store contract, second sweep (fake and live)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
@@ -108,7 +122,11 @@ function newFakeWorld(): AuditWorld {
     designOf: (designId) => designs.get(designId),
     presetOf: () => undefined,
   };
-  const fake = new FakeStaffAuditStore({ now, sessions, directory });
+  const fake = new FakeStaffAuditStore(FAKE_ORGANIZATION_A, {
+    now,
+    sessions,
+    directory,
+  });
 
   async function signedIn(): Promise<StaffMember> {
     const accountId = nanoid();
@@ -190,17 +208,47 @@ function newFakeWorld(): AuditWorld {
 }
 
 const sql = () => neon(liveTestDatabaseUrl);
-const mintedAccountIds: string[] = [];
-const mintedDesignIds: string[] = [];
-const mintedEventIds: string[] = [];
+const SLUG_MARKER = "w5-audit-parity-";
+let liveOrganization: OrganizationId;
+
+beforeAll(async () => {
+  if (!isLiveTestDatabaseConfigured) return;
+  const { a } = await createTestOrganizations(liveTestDatabaseUrl, SLUG_MARKER);
+  liveOrganization = a;
+});
+
+const executor = () =>
+  openScopedExecutor(liveOrganization, liveTestDatabaseUrl);
+
+/**
+ * `build`'s statement over the live connection, built but not sent, so a test can send it by itself and read the
+ * driver's own error: the executor's driver here sends nothing. The statement is held in an object because a thenable
+ * returned from an async function is awaited, which would send it.
+ */
+async function builtOverTheLiveConnection(
+  build: (scope: StatementScope<NeonStatement>) => NeonStatement,
+): Promise<{ readonly statement: NeonStatement }> {
+  const connection = sql();
+  let built: NeonStatement | undefined;
+  const unsent = new ScopedExecutor(liveOrganization, {
+    sql: (strings, ...values) => connection(strings, ...values),
+    transaction: () => Promise.resolve([[], []]),
+  });
+  await unsent.queryOne((scope) => {
+    built = build(scope);
+    return built;
+  });
+  if (built === undefined) throw new Error("the builder built nothing");
+  return { statement: built };
+}
 
 async function insertAccount(role: "client" | "operator", name: string | null) {
   const accountId = nanoid();
   const email = `${MARKER}-${accountId.toLowerCase()}@example.invalid`;
-  mintedAccountIds.push(accountId);
   await sql()`
-    insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version, name)
-    values (${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, ${role}, 'ro', '1', ${name})
+    insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version, name,
+      organization_id)
+    values (${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, ${role}, 'ro', '1', ${name}, ${liveOrganization}::bigint)
   `;
   return { accountId, email };
 }
@@ -210,8 +258,8 @@ function newLiveWorld(): AuditWorld {
     const { accountId, email } = await insertAccount("operator", "Staff Name");
     const sessionTokenHash = randomBytes(32).toString("hex");
     await sql()`
-      insert into account_sessions (token_hash, account_id, absolute_expires_at)
-      values (${sessionTokenHash}, ${accountId}, now() + interval '30 days')
+      insert into account_sessions (token_hash, account_id, absolute_expires_at, organization_id)
+      values (${sessionTokenHash}, ${accountId}, now() + interval '30 days', ${liveOrganization}::bigint)
     `;
     return {
       accountId,
@@ -222,7 +270,7 @@ function newLiveWorld(): AuditWorld {
     };
   }
   return {
-    store: new NeonStaffAuditStore(liveTestDatabaseUrl),
+    store: new NeonStaffAuditStore(executor()),
     aStaffMember: signIn,
     async aStaffMemberWhoseSessionIsRevoked() {
       const member = await signIn();
@@ -236,22 +284,22 @@ function newLiveWorld(): AuditWorld {
       isDeletedByClient = false,
     }): Promise<Kitchen> {
       const designId = nanoid();
-      mintedDesignIds.push(designId);
       await sql()`
-        insert into designs (id, schema_version, document, account_id, name, deleted_by_client_at)
+        insert into designs (id, schema_version, document, account_id, name, deleted_by_client_at, organization_id)
         values (${designId}, 1, '{}'::jsonb, ${client?.accountId ?? null}, ${name},
-          case when ${isDeletedByClient}::boolean then now() end)
+          case when ${isDeletedByClient}::boolean then now() end, ${liveOrganization}::bigint)
       `;
       return { designId, name, client };
     },
     async plantEvent(event) {
       const id = event.id ?? nanoid();
-      mintedEventIds.push(id);
       await sql()`
-        insert into staff_audit_events (id, occurred_at, actor_account_id, action, design_id, subject_account_id, detail)
+        insert into staff_audit_events (id, occurred_at, actor_account_id, action, design_id, subject_account_id, detail,
+          organization_id)
         values (${id}, ${event.occurredAt.toISOString()}::timestamptz, ${event.actorAccountId}, ${event.action},
           ${event.designId ?? null}, ${event.subjectAccountId ?? null},
-          ${event.detail === null || event.detail === undefined ? null : JSON.stringify(event.detail)}::jsonb)
+          ${event.detail === null || event.detail === undefined ? null : JSON.stringify(event.detail)}::jsonb,
+          ${liveOrganization}::bigint)
       `;
       return id;
     },
@@ -278,9 +326,11 @@ function newLiveWorld(): AuditWorld {
 
 afterAll(async () => {
   if (!isLiveTestDatabaseConfigured) return;
-  await sql()`delete from staff_audit_events where actor_account_id = any(${mintedAccountIds}) or id = any(${mintedEventIds})`;
-  await sql()`delete from designs where id = any(${mintedDesignIds})`;
-  await sql()`delete from accounts where id = any(${mintedAccountIds})`;
+  await removeMarkedOrganizations(
+    liveTestDatabaseUrl,
+    SLUG_MARKER,
+    ORGANIZATION_ROW_TABLES,
+  );
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -920,7 +970,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         overrides: Partial<PreparedStaffAuditRecord> = {},
       ) {
         const id = `${LEAK_ID_MARKER}${nanoid(15)}`;
-        mintedEventIds.push(id);
         return {
           ...prepareStaffAuditRecord(recordFor(member)),
           id,
@@ -947,7 +996,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         const prepared = preparedFor(member, { designId: "design-LEAKMARK!!" });
 
         const raw = await rejectionOf(
-          staffAuditInsertStatement(sql(), prepared),
+          (
+            await builtOverTheLiveConnection((scope) =>
+              staffAuditInsertStatement(scope, prepared),
+            )
+          ).statement,
         );
         const reduced = staffAuditStoreErrorFrom(
           "record a staff audit event",
@@ -977,10 +1030,18 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       it("keeps the id and the session out of the error of a real 23505 (a collision), and names the primary key", async () => {
         const { member } = await liveSession();
         const prepared = preparedFor(member);
-        await staffAuditInsertStatement(sql(), prepared);
+        await (
+          await builtOverTheLiveConnection((scope) =>
+            staffAuditInsertStatement(scope, prepared),
+          )
+        ).statement;
 
         const raw = await rejectionOf(
-          staffAuditInsertStatement(sql(), prepared),
+          (
+            await builtOverTheLiveConnection((scope) =>
+              staffAuditInsertStatement(scope, prepared),
+            )
+          ).statement,
         );
         const reduced = staffAuditStoreErrorFrom(
           "record a staff audit event",
@@ -1006,18 +1067,22 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           action: "note-added",
           designId: nanoid(),
         });
-        const connection = sql();
         const prepared = preparedFor(member);
 
         const failure = await rejectionOf(
-          connection.transaction([
-            staffAuditInsertStatement(connection, prepared),
-            connection`insert into staff_audit_events (id, actor_account_id, action, design_id)
-            values (${existingId}, ${member.accountId}, 'note-added', ${nanoid()})`,
-          ]),
+          executor().queryAll(
+            (scope) => [
+              staffAuditInsertStatement(scope, prepared),
+              scope.sql`insert into staff_audit_events (id, actor_account_id, action, design_id, organization_id)
+            values (${existingId}, ${member.accountId}, 'note-added', ${nanoid()}, ${scope.organizationId}::bigint)`,
+            ],
+            { repeat: "never" },
+          ),
         );
 
-        expect((failure as { code?: string }).code).toBe("23505");
+        expect((failure as ScopedExecutorError).cause).toMatchObject({
+          code: "23505",
+        });
         const stored = await world.storedEventsOf(member.accountId);
         expect(stored.map(({ id }) => id)).toEqual([existingId]);
       });

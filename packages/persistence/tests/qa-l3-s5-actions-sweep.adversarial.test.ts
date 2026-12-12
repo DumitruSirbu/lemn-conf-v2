@@ -30,6 +30,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import type {
   ActionsWorld,
@@ -107,7 +108,10 @@ function newFakeWorld(): ActionsWorld {
         ? new Date("2026-01-01T00:00:00.000Z")
         : undefined,
   });
-  const audit = new FakeStaffAuditStore({ now, sessions });
+  const audit = new FakeStaffAuditStore(FAKE_ORGANIZATION_A, {
+    now,
+    sessions,
+  });
   const fake = new FakeStaffKitchenActionsStore({
     now,
     sessions,

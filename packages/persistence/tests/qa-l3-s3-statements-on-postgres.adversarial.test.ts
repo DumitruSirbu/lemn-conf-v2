@@ -20,6 +20,11 @@ import {
 } from "../src/neon-staff-audit-store.js";
 import { NeonSessionStore } from "../src/neon-session-store.js";
 import { openDatabaseSession } from "../src/open-database.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { ScopedExecutor } from "../src/scoped-executor.js";
+import type { ScopedExecutorError } from "../src/scoped-executor.js";
+import type { NeonStatement } from "../src/scoped-executor.js";
+import { staffAuditPageStatement } from "../src/staff-audit-statements.js";
 import {
   STAFF_AUDIT_PAGE_SIZE,
   prepareStaffAuditRecord,
@@ -93,13 +98,29 @@ function tagOverTransaction(
     .then((reply) => reply.rows as Row[]);
 }
 
-type ApplicationSql = Parameters<typeof staffAuditInsertStatement>[0];
-const SQL_OVER_TRANSACTION = tagOverTransaction as unknown as ApplicationSql;
+/**
+ * Organization 2 is what the rows below belong to (the column's default), and every write of this file is rolled
+ * back, so nothing of it survives in any organization.
+ */
+const ROLLED_BACK_ORGANIZATION = parseOrganizationId(2);
+
+/**
+ * An executor whose statements are the open transaction's: each is sent as it is built, so the driver's `transaction`
+ * only waits for them. The context statement is sent after the builder's own; the owner connection holds no policy to
+ * read it.
+ */
+const EXECUTOR_OVER_TRANSACTION = new ScopedExecutor<Promise<Row[]>>(
+  ROLLED_BACK_ORGANIZATION,
+  {
+    sql: tagOverTransaction,
+    transaction: (statements) => Promise.all(statements),
+  },
+);
 
 function auditStoreOverTransaction(): NeonStaffAuditStore {
-  const store = new NeonStaffAuditStore(liveTestDatabaseUrl);
-  Object.assign(store, { sql: tagOverTransaction });
-  return store;
+  return new NeonStaffAuditStore(
+    EXECUTOR_OVER_TRANSACTION as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
 function sessionStoreOverTransaction(): NeonSessionStore {
@@ -205,7 +226,9 @@ async function attemptAudit(
 ): Promise<Attempt> {
   await run("savepoint attempt");
   try {
-    await staffAuditInsertStatement(SQL_OVER_TRANSACTION, prepared);
+    await EXECUTOR_OVER_TRANSACTION.queryOne((scope) =>
+      staffAuditInsertStatement(scope, prepared),
+    );
     const [stored] = await run(
       "select actor_account_id from staff_audit_events where id = $1",
       [prepared.id],
@@ -216,7 +239,11 @@ async function attemptAudit(
     };
   } catch (failure) {
     await run("rollback to savepoint attempt");
-    return { kind: "refused", sqlState: (failure as { code?: string }).code };
+    return {
+      kind: "refused",
+      sqlState: ((failure as ScopedExecutorError).cause as { code?: string })
+        .code,
+    };
   }
 }
 
@@ -504,18 +531,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const actorId = await insertAccount({ role: "operator" });
         const canaryId = await plantCanary(actorId);
 
-        const page = await (
-          auditStoreOverTransaction() as unknown as {
-            pageRows(request: StaffAuditPageRequest): Promise<Row[]>;
-          }
-        ).pageRows({
-          actorAccountId: null,
-          action: null,
-          occurredFrom: null,
-          occurredBefore: null,
-          page: 1,
-          ...overrides,
-        });
+        const page = await EXECUTOR_OVER_TRANSACTION.queryOne((scope) =>
+          staffAuditPageStatement(scope, {
+            actorAccountId: null,
+            action: null,
+            occurredFrom: null,
+            occurredBefore: null,
+            page: 1,
+            ...overrides,
+          }),
+        );
 
         expect(page.map((row) => row["total"])).toEqual([0]);
         expect(await isRowAlive(canaryId)).toBe(true);
@@ -750,7 +775,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await run("set local search_path to pg_catalog");
 
       const failure = await rejectionOf(
-        staffAuditInsertStatement(SQL_OVER_TRANSACTION, preparedFor(tokenHash)),
+        EXECUTOR_OVER_TRANSACTION.queryOne((scope) =>
+          staffAuditInsertStatement(scope, preparedFor(tokenHash)),
+        ),
       );
       await run("rollback to savepoint failing");
 
