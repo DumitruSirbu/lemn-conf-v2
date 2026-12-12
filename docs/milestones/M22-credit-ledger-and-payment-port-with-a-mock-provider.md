@@ -1,5 +1,9 @@
 # M22 — Credit ledger and payment port, with a mock provider (roadmap §0, L5)
 
+> **W1 update (2026-12-12): implemented, unmerged** on branch `claude/payments-premium-l4-l5-775efe`, commit
+> `b5f2d9fc` (this plan and ADR 0199 are `7964ca7f`) [git, coordinator]. Evidence: `docs/STATUS.md` §2, M22 row. The
+> sentence below about an untracked draft describes the moment of writing.
+>
 > **STATUS: PLANNED — 2026-12-12.** Roadmap row L5 ([`../PLATFORM_ROADMAP.md`](../PLATFORM_ROADMAP.md) §0). **W1 is
 > domain-only and was dispatched from the coordinator's design concurrently with this plan's writing (2026-12-12)**,
 > on branch `claude/payments-premium-l4-l5-775efe`; at the time of writing its files were an untracked draft, so
