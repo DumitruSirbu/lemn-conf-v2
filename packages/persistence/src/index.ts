@@ -239,7 +239,7 @@ export type {
 } from "./account-store.js";
 export { generateAccountId } from "./generate-account-id.js";
 export { NeonAccountStore } from "./neon-account-store.js";
-export { FakeAccountStore } from "./fake-account-store.js";
+export { FakeAccountStore, FakeAccountTables } from "./fake-account-store.js";
 export type {
   FakeAccountStoreOptions,
   HeldEmailToken,
@@ -262,9 +262,12 @@ export type {
 export { NeonSessionStore } from "./neon-session-store.js";
 export {
   FakeSessionStore,
+  FakeSessionTables,
   createFakeAccountAndSessionStores,
+  newFakeAccountAndSessionTables,
 } from "./fake-session-store.js";
 export type {
+  FakeAccountAndSessionTables,
   FakeSessionStoreOptions,
   HeldSession,
 } from "./fake-session-store.js";
@@ -305,6 +308,7 @@ export {
 } from "./neon-account-kitchen-store.js";
 export {
   FakeAccountKitchenStore,
+  FakeAccountKitchenTables,
   FakeSentMarkStore,
 } from "./fake-account-kitchen-store.js";
 export type {
