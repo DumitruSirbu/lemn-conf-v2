@@ -6,6 +6,7 @@ import {
 import {
   FakeRevisionHead,
   isRevisionShape,
+  requireSameOrganization,
   settle,
 } from "./fake-dashboard-support.js";
 import type { FakeDashboardAuditLedger } from "./fake-dashboard-support.js";
@@ -26,14 +27,48 @@ import type {
   SaveKitchenDefaultsRequest,
   SaveKitchenDefaultsResult,
 } from "./m10-ports.js";
+import type { OrganizationId } from "./organization-directory.js";
+
+/** The one `kitchen_defaults` row an organization holds. A row saved with `{}` is saved, and `savedAt` is its mark. */
+interface HeldDefaultsRow {
+  readonly revision: FakeRevisionHead;
+  defaults: unknown;
+  savedAt: Date | undefined;
+}
+
+/** `kitchen_defaults`, one row per organization: stores over one instance share one database. */
+export class FakeKitchenDefaultsTables {
+  private readonly rowByOrganization = new Map<
+    OrganizationId,
+    HeldDefaultsRow
+  >();
+
+  /** The organization's row, which exists from the first time anything asks for it. */
+  rowOf(organizationId: OrganizationId): HeldDefaultsRow {
+    const held = this.rowByOrganization.get(organizationId);
+    if (held !== undefined) return held;
+    const created = {
+      revision: new FakeRevisionHead(),
+      defaults: {},
+      savedAt: undefined,
+    };
+    this.rowByOrganization.set(organizationId, created);
+    return created;
+  }
+}
 
 export interface FakeKitchenDefaultsStoreOptions {
   readonly now?: () => Date;
   readonly ledger: FakeDashboardAuditLedger;
-  /** The head the defaults save advances with the availability write; the same table the availability fake holds. */
+  /** The head the defaults save advances with the availability write: the availability fake of the same organization. */
   readonly availability: FakeCatalogueAvailabilityStore;
-  /** The saved designs usage counts. A world that also holds a price book passes the table the book's guard reads. */
+  /**
+   * The saved designs usage counts, of the same organization. A world that also holds a price book passes the table the
+   * book's guard reads.
+   */
   readonly designs?: FakeHeldDesigns;
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  readonly tables?: FakeKitchenDefaultsTables;
 }
 
 /**
@@ -47,20 +82,31 @@ export interface FakeKitchenDefaultsStoreOptions {
 export class FakeKitchenDefaultsStore
   implements KitchenDefaultsStore, KitchenUsageReader
 {
-  private readonly revision = new FakeRevisionHead();
-  private defaults: unknown = {};
-  private savedAt: Date | undefined;
+  readonly organizationId: OrganizationId;
+  private readonly row: HeldDefaultsRow;
   private readonly designs: FakeHeldDesigns;
   private readonly now: () => Date;
   private readonly ledger: FakeDashboardAuditLedger;
   private readonly availability: FakeCatalogueAvailabilityStore;
 
-  constructor({
-    now = () => new Date(),
-    ledger,
-    availability,
-    designs = new FakeHeldDesigns(),
-  }: FakeKitchenDefaultsStoreOptions) {
+  constructor(
+    organizationId: OrganizationId,
+    {
+      now = () => new Date(),
+      ledger,
+      availability,
+      designs = new FakeHeldDesigns(organizationId),
+      tables = new FakeKitchenDefaultsTables(),
+    }: FakeKitchenDefaultsStoreOptions,
+  ) {
+    requireSameOrganization(
+      organizationId,
+      availability,
+      "an availability log",
+    );
+    requireSameOrganization(organizationId, designs, "saved designs");
+    this.organizationId = organizationId;
+    this.row = tables.rowOf(organizationId);
     this.designs = designs;
     this.now = now;
     this.ledger = ledger;
@@ -73,13 +119,13 @@ export class FakeKitchenDefaultsStore
 
   read(): Promise<ReadKitchenDefaultsResult> {
     return settle("read the kitchen defaults", () => {
-      if (this.savedAt === undefined) return NONE_SAVED;
+      if (this.row.savedAt === undefined) return NONE_SAVED;
       return {
         kind: "saved",
         saved: {
-          revision: this.revision.current(),
-          defaults: structuredClone(this.defaults),
-          savedAt: new Date(this.savedAt),
+          revision: this.row.revision.current(),
+          defaults: structuredClone(this.row.defaults),
+          savedAt: new Date(this.row.savedAt),
         },
       };
     });
@@ -93,8 +139,9 @@ export class FakeKitchenDefaultsStore
       operation: "save the kitchen defaults",
       record: request.audit,
       accepts: ["kitchen-defaults-saved"],
+      organizationId: this.organizationId,
     });
-    if (request.expectedRevision !== this.revision.current()) {
+    if (request.expectedRevision !== this.row.revision.current()) {
       return CHANGED_MEANWHILE;
     }
     if (
@@ -102,9 +149,9 @@ export class FakeKitchenDefaultsStore
     ) {
       return AVAILABILITY_CHANGED_MEANWHILE;
     }
-    this.defaults = structuredClone(request.defaults);
-    this.savedAt = this.now();
-    const revision = this.revision.advance();
+    this.row.defaults = structuredClone(request.defaults);
+    this.row.savedAt = this.now();
+    const revision = this.row.revision.advance();
     const availabilityRevision = this.availability.head.advance();
     staged.commit();
     return { kind: "ok", revision, availabilityRevision };

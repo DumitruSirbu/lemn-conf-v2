@@ -9,6 +9,7 @@ import type {
   DashboardStoreOperation,
   PublishAuditRecord,
 } from "./m10-ports.js";
+import type { OrganizationId } from "./organization-directory.js";
 import { SessionStoreError } from "./session-store.js";
 import type { SessionStore } from "./session-store.js";
 import { STORED_ACTION_SHAPE } from "./staff-audit-store.js";
@@ -119,6 +120,17 @@ export function isChangedAfterSeen(facts: ChangedAfterSeenFacts): boolean {
   );
 }
 
+/** Refuses a fake wired to another fake of a different organization: the pair would judge across two shops. */
+export function requireSameOrganization(
+  own: OrganizationId,
+  other: { readonly organizationId: OrganizationId },
+  wiredTo: string,
+): void {
+  if (other.organizationId !== own) {
+    throw new Error(`A fake is wired to ${wiredTo} of another organization.`);
+  }
+}
+
 /**
  * A revision that only a successful write advances, as `revision = revision + 1` is in SQL. The count is private and
  * is only ever shown as text.
@@ -149,6 +161,8 @@ export interface HeldDashboardAuditEvent {
   readonly action: DashboardAuditAction;
   readonly designId: string | undefined;
   readonly detail: Readonly<Record<string, unknown>>;
+  /** The organization the writing store is bound to. Absent for a write whose store does not name one yet. */
+  readonly organizationId?: OrganizationId;
 }
 
 /** A prepared row that has passed every refusal and is not yet written. `commit` writes it, once. */
@@ -175,6 +189,8 @@ export interface StageDashboardAuditRequest {
   readonly onlyAdministrators?: boolean;
   /** A write only an operator's or an administrator's live session may make, as Neon's actor test for the seen mark. */
   readonly onlyStaff?: boolean;
+  /** The organization the row is stamped with, as `organization_id` is in the audit insert. */
+  readonly organizationId?: OrganizationId;
 }
 
 export interface FakeDashboardAuditLedgerOptions {
@@ -204,7 +220,7 @@ export class FakeDashboardAuditLedger {
   async stage(
     request: StageDashboardAuditRequest,
   ): Promise<StagedDashboardAudit> {
-    const { designId } = request;
+    const { designId, organizationId } = request;
     const entry = this.requireAcceptedEntry(request);
     const actorAccountId = await this.liveActorOf(request);
     let isCommitted = false;
@@ -220,6 +236,7 @@ export class FakeDashboardAuditLedger {
           action: entry.action,
           designId,
           detail: { ...entry.detail, ...stamped },
+          ...(organizationId === undefined ? {} : { organizationId }),
         });
       },
     };

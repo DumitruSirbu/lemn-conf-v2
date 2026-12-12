@@ -28,11 +28,13 @@ import {
   publishNextVersion,
   publishRequestFor,
   publishedEntry,
+  rivalOf,
 } from "./dashboard-contract-support.js";
 import type {
   DashboardStaffMember,
   DashboardStaffWorld,
   SavedDesignsWorld,
+  SecondOrganizationWorld,
 } from "./dashboard-contract-support.js";
 import { describeDeletionGuardContract } from "./price-book-deletion-guard-contract.js";
 
@@ -40,7 +42,10 @@ import { describeDeletionGuardContract } from "./price-book-deletion-guard-contr
 // assert what a step changed, from a read taken before it, and never what the table held to begin with. What only a
 // table with no rows can promise is asserted in the fake's own test file.
 
-export interface PriceBookWorld extends DashboardStaffWorld, SavedDesignsWorld {
+export interface PriceBookWorld
+  extends DashboardStaffWorld,
+    SavedDesignsWorld,
+    SecondOrganizationWorld<PriceBookWorld> {
   readonly store: PriceBookStore;
   /** The log whose head a publish takes its compare-and-set on and writes its created items to. */
   readonly availability: CatalogueAvailabilityStore;
@@ -78,6 +83,7 @@ export function describePriceBookStoreContract(
   describeHistory(suiteName, newWorld);
   describeWhatNoTableCanHold(suiteName, newWorld);
   describeWhoMayWrite(suiteName, newWorld);
+  describeTwoOrganizations(suiteName, newWorld);
 }
 
 async function writeDraft(
@@ -1256,6 +1262,80 @@ function describeWhoMayWrite(
 
       expect(await stateOf(world, admin)).toEqual(before);
       expect(await world.auditEventsOf(demoted.accountId)).toEqual([]);
+    });
+  });
+}
+
+/**
+ * M18 F-1: organization B's versions and draft are planted first, then organization A reads and writes, and B's rows are
+ * read back as they were. The stores run with no policy present, so this passes by the statement rule alone.
+ */
+function describeTwoOrganizations(
+  suiteName: string,
+  newWorld: () => Promise<PriceBookWorld>,
+): void {
+  describe(`${suiteName}: two organizations (F-1)`, () => {
+    it("shows A none of the versions B publishes: not the active one, not the history, not one by its id", async (context) => {
+      const worldA = await newWorld();
+      const worldB = await rivalOf(worldA, context);
+      const readsOfA = async () => ({
+        active: await worldA.store.readActive(),
+        versions: await worldA.store.listVersions({ page: 1 }),
+      });
+      const before = await readsOfA();
+
+      const published = await publishNextVersion(
+        worldB.store,
+        worldB.availability,
+        await worldB.aStaffMember(),
+      );
+
+      expect(await readsOfA()).toEqual(before);
+      expect(await worldA.store.readVersion(published.versionId)).toBe(
+        VERSION_NOT_FOUND,
+      );
+    });
+
+    it("numbers A's version from A's own sequence and leaves B's rows as they were", async (context) => {
+      const worldA = await newWorld();
+      const worldB = await rivalOf(worldA, context);
+      const staffB = await worldB.aStaffMember();
+      await publishNextVersion(worldB.store, worldB.availability, staffB);
+      await writeDraft(worldB, staffB, [DEPTH_TO_40]);
+      const rowsOfB = await stateOf(worldB, staffB);
+      const sequenceBefore = await newestSequenceOf(worldA.store);
+
+      const result = await publish(worldA, await worldA.aStaffMember());
+
+      expect(result).toMatchObject({
+        kind: "ok",
+        sequenceNumber: sequenceBefore + 1,
+      });
+      expect(await stateOf(worldB, staffB)).toEqual(rowsOfB);
+      if (result.kind !== "ok") throw new Error("A's publish was refused");
+      expect(await worldB.store.readVersion(result.versionId)).toBe(
+        VERSION_NOT_FOUND,
+      );
+    });
+
+    it("keeps A's draft and B's apart: a write of one moves only its own draft", async (context) => {
+      const worldA = await newWorld();
+      const worldB = await rivalOf(worldA, context);
+
+      const writtenByB = await writeDraft(worldB, await worldB.aStaffMember(), [
+        DEPTH_TO_40,
+      ]);
+      const draftOfB = await worldB.store.readDraft();
+      const writtenByA = await writeDraft(worldA, await worldA.aStaffMember(), [
+        ANCHOR_TO_5000,
+      ]);
+
+      expect([writtenByB.kind, writtenByA.kind]).toEqual(["ok", "ok"]);
+      expect(await worldB.store.readDraft()).toEqual(draftOfB);
+      expect((await worldA.store.readDraft()).changes).toEqual([
+        ANCHOR_TO_5000,
+      ]);
+      expect(draftOfB.changes).toEqual([DEPTH_TO_40]);
     });
   });
 }
