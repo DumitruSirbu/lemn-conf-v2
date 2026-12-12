@@ -419,7 +419,9 @@ describe("the abort signal a call names", () => {
     const { executor, transactions } = newRecordingExecutor(
       ORGANIZATION,
       () => {
-        queueMicrotask(() => controller.abort());
+        queueMicrotask(() => {
+          controller.abort();
+        });
         throw new SyntaxError("Unexpected end of JSON input");
       },
     );
@@ -435,7 +437,9 @@ describe("the abort signal a call names", () => {
     const { executor, transactions } = newRecordingExecutor(
       ORGANIZATION,
       () => {
-        queueMicrotask(() => controller.abort());
+        queueMicrotask(() => {
+          controller.abort();
+        });
         throw new NeonDbError('{"neon:retryable": true}');
       },
     );
