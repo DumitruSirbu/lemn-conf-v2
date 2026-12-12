@@ -78,6 +78,8 @@ Read column: **No** = do not open. Every shipped row is archived in `milestones/
 | M18 Multi-tenant foundation (platform P1) | **In progress** on branch `m18-multi-tenant-foundation`: **W0 done** 2026-12-11 (the executor keeps the Neon HTTP `sql.transaction`; [report](research/2026-12-platform/m18-w0/REPORT.md), ADR 0197 note of that date; preview and production S0.1 owner-run, owed before W8b closes); **W1 in progress**. Planned 2026-12-11, revised after review and for the owner's rulings on Q1, Q5 and Q6 (13 waves); entry gates: E1 ADR 0197 accepted (met 2026-12-11); E2 M17 merged (met, PR #26) and the branch cut (the branch contains `494aa893` [git, 2026-12-11]); E3 databases in the staging branch (met 2026-12-11); E4 CI secrets added (met 2026-12-11; wiring is W1's); E5 retired | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) |
 | M19 Organization sign-up (launch L2) | **Planned** 2026-12-12, nothing built, no branch; 7 waves; waits on M18 merged and its §5.4 applied; proposes amending ADR 0197 d5 and ADR 0172 d7 (a provisioning role); owner questions Q1 to Q10 recorded with recommendations | doc-quoted; [`milestones/M19-organization-sign-up.md`](milestones/M19-organization-sign-up.md) |
 | M20 Organization admin (launch L3) | **Planned** 2026-12-12, nothing built, no branch; 7 waves; waits on M19; translations move to the platform organization (owner questions Q1, Q2) | doc-quoted; [`milestones/M20-organization-admin.md`](milestones/M20-organization-admin.md) |
+| M21 Consumer organization 1: free limits and premium cabinet types (roadmap L4) | **Planned** 2026-12-12; W1 domain-only, **implemented**, commit `b5f2d9fc`, merged into `m18-multi-tenant-foundation` 2026-12-12; later waves wait on M18 (W3, W1b, W4a, W4b; its migrations through `0055`) | W1: commit [git], verification in the Open list below (coordinator-run, relayed); plan doc-quoted, [`milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md) |
+| M22 Credit ledger and payment port with a mock provider (roadmap L5) | **Planned** 2026-12-12; W1 domain-only, **implemented**, commit `b5f2d9fc`, merged into `m18-multi-tenant-foundation` 2026-12-12; later waves wait on M18 (W3, W4b; its migrations through `0055`) and M21; ADR 0199 **Proposed** | W1: commit [git], verification in the Open list below (coordinator-run, relayed); plan doc-quoted, [`milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md`](milestones/M22-credit-ledger-and-payment-port-with-a-mock-provider.md) |
 | Platform after M18 | Launch-first order L2 to L6 (owner, 2026-12-11; roadmap §0); backlog 342 to 377 and 380 to 383; owner decisions in roadmap §6 (OD-3, OD-4 in part, OD-12 and OD-15 answered 2026-12-11) | doc-quoted; [`PLATFORM_ROADMAP.md`](PLATFORM_ROADMAP.md) |
 | Adversarial review remediation, dom-003, chrome parity | Done, archived; only SEC-001 stays open | doc-quoted |
 
@@ -108,6 +110,16 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   acceptance of ADR 0195; M8B owner questions O19 to O27 (backlog 335); drafted Russian copy under ADR 0095 d2.
   Platform: acceptance of ADR 0198; M18 Q2, Q3, Q4 answered yes and Q7 answered 2026-12-11: a platform-wide limit ceiling, yes
   before G2); the roadmap's OD-1 to OD-14 (OD-10 answered; OD-2's default ruled: maib).
+- **L4 and L5 (M21, M22, 2026-12-12):** W1 of each (domain only) implemented, unmerged, on branch
+  `claude/payments-premium-l4-l5-775efe`, commit `b5f2d9fc` (plans and ADR 0199: `7964ca7f`). Cycle run: implement,
+  adversarial QA (15 red, then 1 more after review fixes, all fixed), logic and clean-code review (no blockers;
+  should-fix items fixed), verify. Coordinator ran from `packages/configurator-domain`: `vitest run tests/entitlement
+  tests/billing tests/index.test.ts tests/dist-module-graph.test.ts
+  tests/contact/qa-8h-package-purity.adversarial.test.ts` gave `Test Files 13 passed (13)`, `Tests 437 passed (437)`;
+  `tsc --noEmit` clean; eslint and prettier clean on touched files; pre-commit hook passed (relayed, not re-run by the
+  scribe). Not run: full `pnpm ci:local` (milestone end, per the 2026-12-11 narrowing). Later waves wait on M18. Owner
+  questions M21 Q1 to Q9 and M22 Q1 to Q7, work proceeding on
+  the recommendations (owner, 2026-12-12); acceptance of ADR 0199.
 - **Test hygiene:** the shared test database is used by parallel branches (backlog 320); M12's edited e2e specs were
   never recorded as run green (backlog 313); known e2e flakes (backlog 293, 332); unseeded property test (331).
 - **Unbuilt, planned:** login back-off, the `@lemnaria.md` mail sender, GDPR and retention waves (backlog 335); 8U S5
