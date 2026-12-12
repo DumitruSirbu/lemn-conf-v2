@@ -10,6 +10,7 @@ import {
   type PresetBackupRow,
   type PresetRowSource,
 } from "../../../src/lib/server/backup-presets";
+import { ACME } from "./organization/directory-for-tests";
 
 /**
  * M13 W5b, adversarial: a row backed up and restored keeps its content revision and finish, and an export from before
@@ -101,7 +102,12 @@ async function exportedLine(row: object): Promise<LineOfAnExport> {
     delete: () => Promise.resolve(),
   };
 
-  await backupPresets({ rowSource, blobClient, now: NOW });
+  await backupPresets({
+    organizationId: ACME.id,
+    rowSource,
+    blobClient,
+    now: NOW,
+  });
 
   const [line] = (bodies[0] ?? "").split("\n").filter(Boolean);
   return JSON.parse(line ?? "null") as LineOfAnExport;

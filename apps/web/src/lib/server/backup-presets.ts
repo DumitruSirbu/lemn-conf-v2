@@ -2,8 +2,15 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { createNeonPresetRowSource } from "@lemnaria/persistence";
+import {
+  createNeonPresetRowSource,
+  EVERY,
+  openScopedExecutor,
+} from "@lemnaria/persistence";
 import type {
+  OrganizationDirectory,
+  OrganizationFilter,
+  OrganizationId,
   PresetBackupRow,
   PresetRowPageQuery,
   PresetRowSource,
@@ -17,6 +24,7 @@ import type {
   BackupStatus,
   PublishedBackupErrorCode,
 } from "./backup-designs";
+import { getOrganizationDirectory } from "./organization/organization-directory-instance";
 
 /**
  * The presets export, a second and separately scoped export beside `backup-designs.ts` (ADR 0012: a new table needs
@@ -24,10 +32,15 @@ import type {
  * purpose: `backup-designs.ts` guards the customers' designs and is not touched to share code with it. If a third
  * export is ever added, consolidate the three into one engine then.
  *
- * The trailing slash is load-bearing: `list({ prefix })` is a string-prefix match, and `backups/presets/` can never
- * match a `backups/designs/` object, so this rotation can never reach a design backup.
+ * Each organization exports to its own prefix, `backups/organizations/<id>/presets/` (M18 W6b decision D8, beside
+ * W4a's `backups/organizations/<id>/designs/`). The trailing slash is load-bearing: `list({ prefix })` is a
+ * string-prefix match, so organization 3's rotation can never list organization 30's files, nor a `designs/` object.
+ * The pre-M18 root `backups/presets/` is the restore point of the multi-tenant migration: no code here names it, so no
+ * run can list or delete a file under it.
  */
-const PRESETS_BACKUP_BLOB_PREFIX = "backups/presets/";
+function presetsBackupPrefixOf(organizationId: OrganizationId): string {
+  return `backups/organizations/${String(organizationId)}/presets/`;
+}
 
 /** Same age rule as the designs export (`BACKUP_RETENTION_DAYS` in `backup-designs.ts`), restated rather than shared. */
 const BACKUP_RETENTION_DAYS = 14;
@@ -70,6 +83,8 @@ export type {
 };
 
 export interface BackupPresetsDeps {
+  /** Whose presets these are: it names the export's prefix, and never comes from a request. */
+  organizationId: OrganizationId;
   rowSource: PresetRowSource;
   blobClient: BackupBlobClient;
   now?: Date;
@@ -89,18 +104,19 @@ class IncompletePresetBackupWalkError extends Error {
   }
 }
 
-/** Exports every `presets` row (hidden ones too) to a timestamped ndjson file in Blob, then rotates out old exports.
- *  Rotation runs only after a successful export, so a failed backup never leaves fewer recovery points. Never throws:
- *  problems are returned and logged. */
+/** Exports one organization's `presets` rows (hidden ones too) to a timestamped ndjson file under its own prefix, then
+ *  rotates out that prefix's old exports. Rotation runs only after a successful export, so a failed backup never leaves
+ *  fewer recovery points. Never throws: problems are returned and logged. */
 export async function backupPresets(
   deps: BackupPresetsDeps,
 ): Promise<BackupResult> {
   const now = deps.now ?? new Date();
+  const prefix = presetsBackupPrefixOf(deps.organizationId);
+  const failures = failureLoggerOf(deps.organizationId);
 
   const exportOutcome = await tryExportPresets(
-    deps.rowSource,
-    deps.blobClient,
-    now,
+    { rowSource: deps.rowSource, blobClient: deps.blobClient, prefix, now },
+    failures,
   );
   if (!exportOutcome.ok) {
     return {
@@ -110,7 +126,10 @@ export async function backupPresets(
     };
   }
 
-  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, now);
+  const rotationOutcome = await tryRotateOldBackups(
+    { blobClient: deps.blobClient, prefix, now },
+    failures,
+  );
   return {
     status: rotationOutcome.errorCode ? "rotation-failed" : "ok",
     backupPathname: exportOutcome.pathname,
@@ -126,23 +145,29 @@ type ExportOutcome =
   | { ok: true; pathname: string; rowCount: number }
   | { ok: false; errorCode: PublishedBackupErrorCode };
 
+interface ExportRequest {
+  rowSource: PresetRowSource;
+  blobClient: BackupBlobClient;
+  prefix: string;
+  now: Date;
+}
+
 async function tryExportPresets(
-  rowSource: PresetRowSource,
-  blobClient: BackupBlobClient,
-  now: Date,
+  { rowSource, blobClient, prefix, now }: ExportRequest,
+  failures: FailureLogger,
 ): Promise<ExportOutcome> {
   try {
     const ndjson = streamRowsAsNdjson(rowSource);
-    const pathname = buildBackupPathname(now);
+    const pathname = buildBackupPathname(prefix, now);
     await blobClient.upload(pathname, ndjson.body);
     const rowCount = ndjson.writtenRowCount();
     if (!ndjson.isWalkComplete()) {
-      await discardTruncatedBackup(blobClient, pathname);
+      await discardTruncatedBackup(blobClient, pathname, failures);
       throw new IncompletePresetBackupWalkError(rowCount);
     }
     return { ok: true, pathname, rowCount };
   } catch (error) {
-    logFailure("export", error);
+    failures("export", error);
     return { ok: false, errorCode: EXPORT_FAILED };
   }
 }
@@ -152,25 +177,32 @@ async function tryExportPresets(
 async function discardTruncatedBackup(
   blobClient: BackupBlobClient,
   pathname: string,
+  failures: FailureLogger,
 ): Promise<void> {
   try {
     await blobClient.delete([pathname]);
   } catch (error) {
-    logFailure("cleanup", error);
+    failures("cleanup", error);
   }
 }
 
+interface RotationRequest {
+  blobClient: BackupBlobClient;
+  prefix: string;
+  now: Date;
+}
+
 async function tryRotateOldBackups(
-  blobClient: BackupBlobClient,
-  now: Date,
+  request: RotationRequest,
+  failures: FailureLogger,
 ): Promise<{
   deletedPathnames: string[];
   errorCode?: PublishedBackupErrorCode;
 }> {
   try {
-    return { deletedPathnames: await rotateOldBackups(blobClient, now) };
+    return { deletedPathnames: await rotateOldBackups(request) };
   } catch (error) {
-    logFailure("rotation", error);
+    failures("rotation", error);
     return { deletedPathnames: [], errorCode: ROTATION_FAILED };
   }
 }
@@ -247,23 +279,23 @@ function toNdjson(rows: readonly PresetBackupRow[]): string {
 }
 
 /** A pathname unique to this invocation, sorting by a fixed-width ISO timestamp first (see `backup-designs.ts`). */
-function buildBackupPathname(now: Date): string {
+function buildBackupPathname(prefix: string, now: Date): string {
   const invocationSuffix = randomUUID().slice(0, INVOCATION_SUFFIX_LENGTH);
-  return `${PRESETS_BACKUP_BLOB_PREFIX}${now.toISOString()}-${invocationSuffix}.ndjson`;
+  return `${prefix}${now.toISOString()}-${invocationSuffix}.ndjson`;
 }
 
 /**
- * Deletes every export past `BACKUP_RETENTION_DAYS`, plus any beyond `MAX_RETAINED_BACKUPS` among the survivors. Only
- * pathnames under this export's own prefix are ever deleted, even if the listing returned others.
+ * Deletes every export past `BACKUP_RETENTION_DAYS`, plus any beyond `MAX_RETAINED_BACKUPS` among the survivors,
+ * counted within this one organization's prefix. Only pathnames under that prefix are ever deleted, even if the
+ * listing returned others.
  */
-async function rotateOldBackups(
-  blobClient: BackupBlobClient,
-  now: Date,
-): Promise<string[]> {
-  const listed = await blobClient.list(PRESETS_BACKUP_BLOB_PREFIX);
-  const blobs = listed.filter((blob) =>
-    blob.pathname.startsWith(PRESETS_BACKUP_BLOB_PREFIX),
-  );
+async function rotateOldBackups({
+  blobClient,
+  prefix,
+  now,
+}: RotationRequest): Promise<string[]> {
+  const listed = await blobClient.list(prefix);
+  const blobs = listed.filter((blob) => blob.pathname.startsWith(prefix));
   const expired = expiredBackups(blobs, now);
   const surplus = surplusBackups(blobs.filter((blob) => !expired.has(blob)));
 
@@ -302,23 +334,145 @@ function clampErrorName(cause: unknown): string {
   return ERROR_NAME_PATTERN.test(name) ? name : UNKNOWN_ERROR_NAME;
 }
 
-function logFailure(
-  stage: "export" | "rotation" | "cleanup",
-  cause: unknown,
-): void {
-  console.error(
-    JSON.stringify({
-      operation: LOG_OPERATION,
+type FailureStage = "export" | "rotation" | "cleanup";
+
+type FailureLogger = (stage: FailureStage, cause: unknown) => void;
+
+function failureLoggerOf(organizationId: OrganizationId): FailureLogger {
+  return (stage, cause) => {
+    writeFailureLine({
       stage,
+      organizationId,
       errorName: clampErrorName(cause),
-    }),
-  );
+    });
+  };
 }
 
-/** Wires the production dependencies and runs a backup. The route handler calls only this. */
-export async function runPresetsBackup(now?: Date): Promise<BackupResult> {
-  return backupPresets({
-    rowSource: createNeonPresetRowSource(),
+function writeFailureLine(line: object): void {
+  console.error(JSON.stringify({ operation: LOG_OPERATION, ...line }));
+}
+
+/** The one organization's answer inside a run: a `BackupResult` that names whose it is. */
+export interface OrganizationBackupResult extends BackupResult {
+  organizationId: OrganizationId;
+}
+
+/** The run's answer: `ok` only when at least one organization was listed and every export and rotation worked. A run
+ *  that lists no organization, or cannot list them, backed up nothing and answers `export-failed`, never `ok`. */
+export interface EveryOrganizationBackupResult {
+  status: BackupStatus;
+  errorCode?: PublishedBackupErrorCode;
+  organizations: OrganizationBackupResult[];
+}
+
+export interface BackupEveryOrganizationDeps {
+  directory: Pick<OrganizationDirectory, "listOrganizations">;
+  /** May throw (a scoped executor cannot be opened without its connection string): that is one organization's failure. */
+  rowSourceOf: (organization: OrganizationId) => PresetRowSource;
+  blobClient: BackupBlobClient;
+  now?: Date;
+}
+
+/** The backup's predicate, named: every organization, whatever its kind or status. Organization 1's empty export is a
+ *  legitimate snapshot (M18 §5.3 *Jobs*). Not an omitted filter and not an empty list. */
+const EVERY_ORGANIZATION: OrganizationFilter = {
+  kinds: EVERY,
+  statuses: EVERY,
+};
+
+/**
+ * Runs `backupPresets` once for each organization the directory lists, each under its own row source and prefix. The
+ * organizations are listed here and never taken from a request. One organization's failure, a row source that cannot
+ * be made included, does not skip the rest; it makes the run answer `export-failed`. Never throws.
+ */
+export async function backupEveryOrganization(
+  deps: BackupEveryOrganizationDeps,
+): Promise<EveryOrganizationBackupResult> {
+  const now = deps.now ?? new Date();
+  const listed = await listedOrganizations(deps.directory);
+  const organizations: OrganizationBackupResult[] = [];
+  for (const { id } of listed) {
+    organizations.push(await backupOrganization(deps, id, now));
+  }
+  return answerOf(organizations);
+}
+
+async function listedOrganizations(
+  directory: BackupEveryOrganizationDeps["directory"],
+): Promise<readonly { id: OrganizationId }[]> {
+  try {
+    const listed = await directory.listOrganizations(EVERY_ORGANIZATION);
+    if (listed.length === 0) {
+      writeFailureLine({ stage: "directory", cause: "none-listed" });
+    }
+    return listed;
+  } catch (error) {
+    writeFailureLine({
+      stage: "directory",
+      cause: "list-failed",
+      errorName: clampErrorName(error),
+    });
+    return [];
+  }
+}
+
+async function backupOrganization(
+  { rowSourceOf, blobClient }: BackupEveryOrganizationDeps,
+  organizationId: OrganizationId,
+  now: Date,
+): Promise<OrganizationBackupResult> {
+  try {
+    const result = await backupPresets({
+      organizationId,
+      rowSource: rowSourceOf(organizationId),
+      blobClient,
+      now,
+    });
+    return { organizationId, ...result };
+  } catch (error) {
+    failureLoggerOf(organizationId)("export", error);
+    return {
+      organizationId,
+      status: "export-failed",
+      deletedPathnames: [],
+      errorCode: EXPORT_FAILED,
+    };
+  }
+}
+
+function answerOf(
+  organizations: OrganizationBackupResult[],
+): EveryOrganizationBackupResult {
+  const hasExportFailed =
+    organizations.length === 0 ||
+    organizations.some(({ status }) => status === "export-failed");
+  if (hasExportFailed) {
+    return { status: "export-failed", errorCode: EXPORT_FAILED, organizations };
+  }
+  const hasRotationFailed = organizations.some(
+    ({ status }) => status === "rotation-failed",
+  );
+  if (hasRotationFailed) {
+    return {
+      status: "rotation-failed",
+      errorCode: ROTATION_FAILED,
+      organizations,
+    };
+  }
+  return { status: "ok", organizations };
+}
+
+/** Wires the production dependencies and runs a backup of every organization. The route handler calls only this. */
+export async function runPresetsBackup(
+  now?: Date,
+): Promise<EveryOrganizationBackupResult> {
+  return backupEveryOrganization({
+    directory: {
+      listOrganizations: (filter) =>
+        getOrganizationDirectory().listOrganizations(filter),
+    },
+    rowSourceOf: (organization) =>
+      createNeonPresetRowSource(openScopedExecutor(organization)),
     blobClient: createVercelBlobClient(),
     ...(now ? { now } : {}),
   });
