@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panoul dulapului pe telefon — 3 variante</title>
+<meta name="claude:search" content="A design comparison page showing three alternative layouts for a kitchen configurator's phone bottom sheet that opens when a cabinet is selected. Each alternative is drawn as phone mockups in collapsed and open states, with measured content-area heights and a one-line trade-off. UI mockup, bottom sheet redesign, mobile panel options.">
+
+<style>
+/* Tokens copied from apps/web/src/app/globals.css (2026-12-12). */
+:root {
+  --paper: #faf8f4; --stage: #f2f0ea; --surface: #f5f3f0; --line: #dcd8ce; --line-soft: #e4dfd5;
+  --ink: #1c1814; --ink-muted: #6b5e52; --ink-faint: #6b6860;
+  --accent: #7c5c3d; --accent-strong: #5a3e25; --accent-pale: #a07850;
+  --refusal: #dc2626; --remove-ink: #8f2d2d; --remove-bg: #fdf3f2; --remove-line: #e3b9b5;
+  --selection-amber: #d9822b;
+  --touch-target: 44px; --radius-chip: 22px; --radius-card: 12px;
+  --font-ui: Helvetica, Arial, sans-serif;
+  --kitchen: #e3b54f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9e6df; color: var(--ink); font-family: var(--font-ui); }
+.page { max-width: 1320px; margin: 0 auto; padding: 28px 20px 60px; }
+.page h1 { font-size: 24px; margin: 0 0 8px; }
+.lede { color: var(--ink-muted); font-size: 14.5px; line-height: 1.5; max-width: 920px; margin: 0 0 6px; }
+.lede b { color: var(--ink); }
+.alt { margin-top: 34px; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+.alt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.alt-head h2 { font-size: 20px; margin: 0; }
+.alt-letter { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: 15px; font-weight: 700; }
+.tradeoff { margin: 8px 0 4px; font-size: 15px; line-height: 1.45; }
+.alt ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--ink-muted); }
+.measure { display: inline-block; margin-top: 10px; font-size: 13px; padding: 5px 10px; border-radius: 8px;
+  background: #eef4ea; color: #2f5a22; border: 1px solid #cfe0c6; }
+.measure.fail { background: #fbeceb; color: #8f2d2d; border-color: #e3b9b5; }
+.frames { display: flex; gap: 18px; overflow-x: auto; padding: 16px 2px 6px; scroll-snap-type: x mandatory; }
+.frame { flex: none; scroll-snap-align: start; }
+.frame-cap { font-size: 12.5px; color: var(--ink-muted); margin: 0 0 6px; font-weight: 600; }
+.scaler { width: calc(390px * var(--s)); height: calc(844px * var(--s)); }
+
+/* ---------- phone ---------- */
+.phone { width: 390px; height: 844px; transform: scale(var(--s)); transform-origin: 0 0; position: relative;
+  overflow: hidden; background: var(--paper); border-radius: 34px; box-shadow: 0 0 0 8px #1c1814, 0 16px 40px rgb(0 0 0 / 25%);
+  font-family: var(--font-ui); }
+.topbar { height: 60px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line);
+  background: var(--paper); }
+.topbar .back { font-size: 20px; color: var(--ink-muted); width: 18px; }
+.topbar .step { background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; padding: 5px 7px; border-radius: 7px; }
+.topbar .ttl { font-weight: 700; font-size: 16px; }
+.topbar .mat { margin-left: auto; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 12px;
+  padding: 7px 9px; font-size: 12.5px; font-weight: 700; color: var(--ink-muted); }
+.topbar .mat i { width: 14px; height: 14px; border-radius: 4px; background: var(--kitchen); }
+.topbar .avatar { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ink-muted); }
+.topbar .lang { font-size: 12px; font-weight: 700; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 7px; }
+.scene { position: absolute; top: 60px; left: 0; right: 0; bottom: 0; background: linear-gradient(#ecebe7, #dedcd6); overflow: hidden; }
+.cab-row { position: absolute; left: -10px; right: -10px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.cab-row.top { top: 70px; height: 105px; }
+.cab-row.mid { top: 178px; height: 165px; }
+.cab-row.base { top: 430px; height: 210px; }
+.cab { background: linear-gradient(160deg, #e8c063, #d8a63e); position: relative; }
+.cab::after { content: ""; position: absolute; left: 50%; top: 40%; width: 3px; height: 28px; margin-left: -8px;
+  background: #cfcac0; box-shadow: 14px 0 0 #cfcac0; border-radius: 2px; }
+.cab-row.top .cab::after { display: none; }
+.cab.sel { outline: 3px solid var(--selection-amber); outline-offset: -3px; }
+.counter { position: absolute; top: 370px; left: 0; right: 0; height: 14px; background: #f1efe9; }
+.scene-pill { position: absolute; top: 12px; height: 44px; border-radius: 22px; background: rgb(250 248 244 / 92%);
+  border: 1px solid var(--line); display: flex; align-items: center; padding: 0 14px; font-size: 13.5px; font-weight: 700; color: var(--accent-strong); gap: 8px; }
+.scene-pill.wall { left: 12px; }
+.scene-pill.open { right: 12px; font-weight: 500; color: var(--ink-muted); }
+.toggle { width: 34px; height: 20px; border-radius: 10px; background: #e4e1da; border: 1px solid var(--line); position: relative; }
+.toggle::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 30%); }
+
+/* ---------- sheet (shared) ---------- */
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--paper); border-top: 1px solid var(--line);
+  border-radius: 22px 22px 0 0; box-shadow: 0 -16px 36px rgb(28 24 20 / 18%); display: flex; flex-direction: column; }
+.sheet.is-open { height: 658px; /* 78 dvh of 844, today's open height */ }
+.grab { height: 16px; flex: none; display: grid; place-items: center; }
+.grab::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: #cfc9bd; }
+.hdr { display: flex; align-items: center; gap: 8px; padding: 2px 16px 8px; flex: none; }
+.hdr-text { min-width: 0; flex: 1; }
+.hdr-title { font-size: 17px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hdr-meta { font-size: 12.5px; color: var(--ink-muted); margin-top: 2px; white-space: nowrap; }
+.hdr-price { font-size: 13.5px; margin-top: 2px; white-space: nowrap; }
+.hdr-price b { font-size: 14.5px; }
+
+/* Poziție: one row, arrow and word together, 44 px tall (the --touch-target floor). */
+.pos { display: flex; gap: 8px; padding: 0 16px 8px; flex: none; overflow-x: auto; }
+.pos-label { align-self: center; font-size: 11px; letter-spacing: .08em; font-weight: 700; color: var(--ink-faint); text-transform: uppercase; margin-right: 2px; }
+.pill { height: var(--touch-target); border-radius: var(--radius-chip); border: 1px solid var(--line); background: #fff;
+  display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap; flex: none; }
+.pill .ar { font-size: 18px; line-height: 1; color: var(--accent); margin-top: -2px; }
+.pill.grow { flex: 1; justify-content: center; }
+.pill.ext { border-style: dashed; color: var(--accent-strong); font-weight: 700; padding: 0 10px; }
+.pill.ext svg { width: 16px; height: 16px; }
+
+/* footer: one row, 56 px */
+.ftr { flex: none; height: 56px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; background: var(--paper); }
+.ftr-price { flex: 1; font-size: 13px; color: var(--ink-muted); white-space: nowrap; }
+.ftr-price b { color: var(--ink); font-size: 16px; }
+.icon-btn { width: var(--touch-target); height: var(--touch-target); border-radius: 50%; display: grid; place-items: center; flex: none;
+  border: 1px solid var(--remove-line); background: var(--remove-bg); color: var(--remove-ink); }
+.icon-btn svg { width: 20px; height: 20px; }
+.done { height: var(--touch-target); border-radius: var(--radius-chip); background: var(--accent); color: #fff; font-weight: 700;
+  font-size: 15px; padding: 0 22px; display: grid; place-items: center; flex: none; }
+
+/* content */
+.content { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 12px; background: var(--paper); }
+.count-line { font-size: 13px; color: var(--ink-muted); margin: 0 0 10px; }
+.row { display: flex; align-items: center; gap: 12px; height: 72px; padding: 0 12px; border: 1px solid var(--line);
+  border-radius: var(--radius-card); background: #fff; margin-bottom: 8px; }
+.row.cur { border: 2px solid var(--accent); background: #fbf6ef; }
+.thumb { width: 50px; height: 50px; border-radius: 8px; background: var(--surface); display: grid; place-items: center; flex: none; }
+.thumb svg { width: 36px; height: 36px; }
+.row-text { flex: 1; min-width: 0; }
+.row-name { font-size: 14.5px; font-weight: 600; }
+.row-size { font-size: 12.5px; color: var(--ink-muted); margin-top: 2px; }
+.badge { font-size: 11.5px; font-weight: 700; color: var(--accent-strong); background: #efe3d3; border-radius: 10px; padding: 4px 8px; }
+.radio { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+.picker { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff; }
+.picker i { width: 40px; height: 40px; border-radius: 10px; background: var(--kitchen); border: 1px solid rgb(0 0 0 / 10%); }
+.picker span { font-weight: 600; font-size: 15px; flex: 1; }
+.picker code { font-size: 12.5px; color: var(--ink-muted); }
+.follow { margin-top: 10px; display: flex; flex-direction: column; justify-content: center; min-height: 56px; padding: 8px 14px;
+  border: 2px solid var(--accent); border-radius: var(--radius-card); background: #fbf6ef; }
+.follow b { font-size: 14.5px; }
+.follow span { font-size: 12.5px; color: var(--ink-muted); margin-top: 2px; }
+.note { font-size: 12.5px; color: var(--ink-muted); line-height: 1.45; margin: 12px 0 0; }
+.sec-title { font-size: 11px; letter-spacing: .08em; font-weight: 700; color: var(--ink-faint); text-transform: uppercase; margin: 2px 0 10px; }
+
+/* ---------- A: tab strip ---------- */
+.tabs { flex: none; display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); padding: 0 8px; }
+.tab { height: 46px; display: flex; align-items: center; gap: 5px; padding: 0 12px; font-size: 14.5px; font-weight: 600; color: var(--ink-muted);
+  border-bottom: 3px solid transparent; white-space: nowrap; flex: none; }
+.tab .n { font-size: 11.5px; font-weight: 700; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 1px 6px; }
+.tab.on { color: var(--accent-strong); border-bottom-color: var(--accent); }
+.tab-hint { margin-left: auto; align-self: center; font-size: 11.5px; color: var(--ink-faint); padding-right: 8px; white-space: nowrap; }
+
+/* ---------- B: drill-in ---------- */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 10px; flex: none; }
+.tile { height: 56px; border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff; display: flex;
+  align-items: center; padding: 0 10px 0 12px; gap: 6px; }
+.tile-text { flex: 1; min-width: 0; }
+.tile-name { font-size: 14px; font-weight: 700; }
+.tile-val { font-size: 12px; color: var(--ink-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .chev { color: var(--accent); font-size: 20px; }
+.nav { display: flex; align-items: center; gap: 6px; padding: 0 12px 8px 6px; flex: none; border-bottom: 1px solid var(--line); }
+.nav-back { height: var(--touch-target); display: flex; align-items: center; gap: 2px; padding: 0 8px; color: var(--accent-strong); font-weight: 600; font-size: 14px; }
+.nav-back .ar { font-size: 22px; margin-top: -2px; }
+.nav-title { flex: 1; min-width: 0; text-align: center; padding-right: 60px; }
+.nav-title b { font-size: 16.5px; display: block; }
+.nav-title span { font-size: 12px; color: var(--ink-muted); }
+.dots { display: flex; justify-content: center; gap: 6px; padding: 8px 0 0; }
+
+/* ---------- C: bottom dock ---------- */
+.dock { flex: none; height: 64px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; }
+.dock-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 600;
+  color: var(--ink-muted); position: relative; }
+.dock-item svg { width: 22px; height: 22px; }
+.dock-item .n { position: absolute; top: 6px; left: calc(50% + 8px); font-size: 10.5px; font-weight: 700; background: var(--accent); color: #fff; border-radius: 8px; padding: 1px 5px; }
+.dock-item.on { color: var(--accent-strong); background: #f6efe5; }
+.dock-item.on::before { content: ""; position: absolute; top: 0; left: 18%; right: 18%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
+.hdr-actions { display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Panoul dulapului pe telefon — 3 variante</h1>
+  <p class="lede">Each alternative is drawn at <b>390 × 844</b> with the project's colours and type, in three states:
+    <b>collapsed</b> (just after a tap on a cabinet), <b>Înlocuiește open</b> (the group with the most content) and
+    <b>Finisaje open</b> (real content for MDF vopsit mat: the colour picker, "Ca restul bucătăriei", the note).
+    The open sheet keeps today's height, 78&nbsp;dvh (658&nbsp;px). The green label under each title is
+    <b>measured in this page</b> from the content area of the open frames, against the target of 422&nbsp;px (50&nbsp;% of 844).</p>
+  <p class="lede">Shared to all three: <b>every button stays 44&nbsp;px tall</b> (the project's <code>--touch-target</code> floor,
+    DEVELOPMENT-SPEC §10.1), so "small pills" are short in width, not in height. The footer becomes one 56&nbsp;px row
+    (today it wraps to two rows, BACKLOG 325). The <b>×</b> in the header is dropped: it calls the same deselect as <b>Gata</b>.
+    "Elimină dulapul" becomes a trash icon with that text as its accessible label. The dashed
+    <b>↔ +50</b> pill is today's "Extinde +50 mm" (full text as its accessible label); it appears only when the cabinet can grow, as today. The list contents are illustrative.
+    Whichever is chosen amends the mobile mockup's sheet frames (ADR 0104: the mockups are the chrome specification).</p>
+  <div id="alts"></div>
+</div>
+
+<script>
+const ICONS = {
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>',
+  replace: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>',
+  finish: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5c3.5 4.2 6 7.4 6 10.5a6 6 0 0 1-12 0c0-3.1 2.5-6.3 6-10.5z"/></svg>',
+  handle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M15 8v8"/></svg>',
+  width: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M6.5 8.5 3 12l3.5 3.5M17.5 8.5 21 12l-3.5 3.5M3 5v14M21 5v14"/></svg>',
+};
+
+const GROUPS = [
+  { key: "replace", label: "Înlocuiește", count: 4, value: "4 variante de 600 mm" },
+  { key: "finish", label: "Finisaje", value: "Ca restul bucătăriei" },
+  { key: "handle", label: "Mâner", value: "Bară inox" },
+  { key: "width", label: "Lățime", value: "600 mm" },
+];
+
+const OFFERS = [
+  { name: "Dulap suspendat 2 uși", size: "600 × 700 mm", doors: 2, isCurrent: true },
+  { name: "Dulap suspendat 1 ușă", size: "600 × 700 mm", doors: 1 },
+  { name: "Dulap suspendat cu ușă rabatabilă", size: "600 × 700 mm", lift: true },
+  { name: "Dulap suspendat cu uscător de vase", size: "600 × 700 mm", doors: 2, rack: true },
+  { name: "Dulap suspendat deschis", size: "600 × 700 mm", open: true },
+];
+
+function cabinetThumb(offer) {
+  const body = '<rect x="4" y="3" width="28" height="30" rx="1.5" fill="#f0d68f" stroke="#7c5c3d" stroke-width="1.4"/>';
+  if (offer.open) return svg(body + '<path d="M5 14h26M5 23h26" stroke="#7c5c3d" stroke-width="1.2"/>');
+  if (offer.lift) return svg(body + '<path d="M15 26h6" stroke="#7c5c3d" stroke-width="1.6" stroke-linecap="round"/>');
+  const split = offer.doors === 2 ? '<path d="M18 3v30" stroke="#7c5c3d" stroke-width="1.2"/><path d="M15 15v6M21 15v6" stroke="#7c5c3d" stroke-width="1.6" stroke-linecap="round"/>'
+    : '<path d="M27 15v6" stroke="#7c5c3d" stroke-width="1.6" stroke-linecap="round"/>';
+  const rack = offer.rack ? '<path d="M7 9h22" stroke="#7c5c3d" stroke-width="1" stroke-dasharray="2 2"/>' : "";
+  return svg(body + split + rack);
+}
+function svg(inner) { return `<svg viewBox="0 0 36 36">${inner}</svg>`; }
+
+/* ---------- shared pieces ---------- */
+function phone(sheetHtml) {
+  const cabs = (n, sel) => Array.from({ length: n }, (_, i) => `<div class="cab${i === sel ? " sel" : ""}"></div>`).join("");
+  return `<div class="phone">
+    <div class="topbar"><span class="back">‹</span><span class="step">2/4</span><span class="ttl">Co…</span>
+      <span class="mat"><i></i>MDF vopsit mat <b>+2</b></span><span class="avatar"></span><span class="lang">RO ▾</span></div>
+    <div class="scene">
+      <div class="cab-row top">${cabs(5)}</div>
+      <div class="cab-row mid">${cabs(5, 2)}</div>
+      <div class="counter"></div>
+      <div class="cab-row base">${cabs(5)}</div>
+      <div class="scene-pill wall">Perete B <span style="color:var(--ink-muted)">›</span></div>
+      <div class="scene-pill open">Deschide dulapurile <span class="toggle"></span></div>
+    </div>
+    ${sheetHtml}
+  </div>`;
+}
+const grab = '<div class="grab"></div>';
+const title = "Dulap suspendat 2 uși";
+const meta = "Perete B · suspendat · 600 × 700 mm";
+function header(extra = "") {
+  return `<div class="hdr"><div class="hdr-text"><div class="hdr-title">${title}</div><div class="hdr-meta">${meta}</div></div>${extra}</div>`;
+}
+function positionRow(withLabel = false) {
+  return `<div class="pos">${withLabel ? '<span class="pos-label">Poziție</span>' : ""}
+    <span class="pill grow"><span class="ar">‹</span>Mută la stânga</span>
+    <span class="pill grow">Mută la dreapta<span class="ar">›</span></span>
+    <span class="pill ext" aria-label="Extinde dulapul cu 50 mm">${ICONS.width}+50</span></div>`;
+}
+function footer() {
+  return `<div class="ftr"><div class="ftr-price">de la <b>157 000 MDL</b></div>
+    <span class="icon-btn" aria-label="Elimină dulapul">${ICONS.trash}</span><span class="done">Gata</span></div>`;
+}
+function replaceContent() {
+  const rows = OFFERS.map((o) => `<div class="row${o.isCurrent ? " cur" : ""}"><div class="thumb">${cabinetThumb(o)}</div>
+    <div class="row-text"><div class="row-name">${o.name}</div><div class="row-size">${o.size}</div></div>
+    ${o.isCurrent ? '<span class="badge">Actual</span>' : '<span class="radio"></span>'}</div>`).join("");
+  return `<p class="count-line">4 dulapuri suspendate de 600</p>${rows}`;
+}
+function finishContent() {
+  return `<div class="picker"><i></i><span>Alege culoarea</span><code>#e3b54f</code></div>
+    <div class="follow"><b>Ca restul bucătăriei</b><span>MDF vopsit mat · aceeași culoare ca toate fronturile</span></div>
+    <p class="note">Culoarea de pe ecran și cea din vizualizare sunt orientative — nuanța finală se alege pe mostra fizică.</p>`;
+}
+const CONTENT = { replace: replaceContent, finish: finishContent };
+function content(key) { return `<div class="content" data-content>${CONTENT[key]()}</div>`; }
+
+/* ---------- A: tab strip under Poziție ---------- */
+function altA(open) {
+  const tabs = GROUPS.map((g) => `<span class="tab${g.key === open ? " on" : ""}">${g.label}${g.count ? `<span class="n">${g.count}</span>` : ""}</span>`).join("");
+  return `<div class="sheet${open ? " is-open" : ""}">${grab}${header()}${positionRow()}
+    <div class="tabs">${tabs}</div>${open ? content(open) : ""}${footer()}</div>`;
+}
+
+/* ---------- B: menu, then a full page per group ---------- */
+function altB(open) {
+  if (!open) {
+    const tiles = GROUPS.map((g) => `<div class="tile"><div class="tile-text"><div class="tile-name">${g.label}</div>
+      <div class="tile-val">${g.value}</div></div><span class="chev">›</span></div>`).join("");
+    return `<div class="sheet">${grab}${header()}${positionRow()}<div class="tiles">${tiles}</div>${footer()}</div>`;
+  }
+  const group = GROUPS.find((g) => g.key === open);
+  return `<div class="sheet is-open">${grab}<div class="nav"><span class="nav-back"><span class="ar">‹</span>Înapoi</span>
+    <div class="nav-title"><b>${group.label}</b><span>${title} · 600 × 700</span></div></div>
+    ${content(open)}${footer()}</div>`;
+}
+
+/* ---------- C: actions in the header, groups as a bottom dock ---------- */
+function altC(open) {
+  const dock = GROUPS.map((g) => `<span class="dock-item${g.key === open ? " on" : ""}">${ICONS[g.key]}${g.label}${g.count ? `<span class="n">${g.count}</span>` : ""}</span>`).join("");
+  const actions = `<div class="hdr-actions"><span class="icon-btn" aria-label="Elimină dulapul">${ICONS.trash}</span><span class="done">Gata</span></div>`;
+  const hdr = `<div class="hdr"><div class="hdr-text"><div class="hdr-title">${title}</div><div class="hdr-meta">${meta}</div>
+    <div class="hdr-price">de la <b>157 000 MDL</b></div></div>${actions}</div>`;
+  return `<div class="sheet${open ? " is-open" : ""}">${grab}${hdr}${positionRow()}${open ? content(open) : ""}<div class="dock">${dock}</div></div>`;
+}
+
+const ALTERNATIVES = [
+  { letter: "A", name: "Tab strip", build: altA,
+    tradeoff: "Smallest change from today: the pills become one scrolling tab row and the footer one row — content just clears half the screen, and switching groups is one tap.",
+    notes: ["Collapsed: header, Poziție, tabs, footer. Tapping a tab opens the sheet on that tab; the active tab is underlined.",
+      "Tabs never wrap: a fifth group scrolls sideways instead of adding a line.",
+      "Tightest of the three on content: header, Poziție and footer stay visible while a group is open."] },
+  { letter: "B", name: "Menu, then a page per group", build: altB,
+    tradeoff: "Most room for options and each group shows its current value up front, at the cost of one extra tap (Înapoi) to switch groups.",
+    notes: ["Collapsed: a 2 × 2 grid of groups, each with what is chosen now (\"Bară inox\", \"600 mm\").",
+      "Open: the group takes the whole sheet; the header and Poziție hide behind Înapoi, the footer stays.",
+      "Moving the cabinet needs Înapoi first while a group is open."] },
+  { letter: "C", name: "Groups in a bottom dock, actions in the header", build: altC,
+    tradeoff: "No footer at all and the groups sit under the thumb like an app tab bar, but Gata and the trash move to the top, away from the thumb.",
+    notes: ["Collapsed: header with price, Gata and trash; Poziție; the dock of four groups with icons.",
+      "Open: the selected dock item lights up; content fills the space between Poziție and the dock.",
+      "Departs from §10.1's \"pinned footer carrying price + Șterge + Gata\": that line would need amending."] },
+];
+
+const FRAMES = [
+  { open: undefined, caption: "Collapsed — after tapping a cabinet" },
+  { open: "replace", caption: "Înlocuiește open" },
+  { open: "finish", caption: "Finisaje open (MDF)" },
+];
+
+function render() {
+  const scale = Math.min(0.66, (window.innerWidth - 56) / 390);
+  document.documentElement.style.setProperty("--s", scale.toFixed(3));
+  document.getElementById("alts").innerHTML = ALTERNATIVES.map((alt) => `
+    <section class="alt" data-alt="${alt.letter}">
+      <div class="alt-head"><span class="alt-letter">${alt.letter}</span><h2>${alt.name}</h2></div>
+      <p class="tradeoff">${alt.tradeoff}</p>
+      <ul>${alt.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
+      <span class="measure" data-measure></span>
+      <div class="frames">${FRAMES.map((f) => `<div class="frame"><p class="frame-cap">${f.caption}</p>
+        <div class="scaler">${phone(alt.build(f.open))}</div></div>`).join("")}</div>
+    </section>`).join("");
+  measure();
+}
+
+const CONTENT_TARGET_PX = 422;
+function measure() {
+  document.querySelectorAll(".alt").forEach((section) => {
+    const heights = [...section.querySelectorAll("[data-content]")].map((el) => el.offsetHeight);
+    const smallest = Math.min(...heights);
+    const label = section.querySelector("[data-measure]");
+    const collapsedPx = section.querySelector(".sheet:not(.is-open)").offsetHeight;
+    label.textContent = `Content area when a group is open: ${smallest} px = ${Math.round((smallest / 844) * 100)} % of the screen (target ≥ ${CONTENT_TARGET_PX} px) · collapsed sheet: ${collapsedPx} px (today about 378–436 px)`;
+    label.classList.toggle("fail", smallest < CONTENT_TARGET_PX);
+    section.dataset.contentPx = smallest;
+  });
+}
+render();
+window.addEventListener("resize", render);
+</script>
+</body>
+</html>
