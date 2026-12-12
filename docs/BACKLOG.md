@@ -417,7 +417,7 @@ status corrections, in one of these two files:
 | 384 | Organization hosts and ids need the checks the directory assumes, before P2's first writer | open.md — recorded 2026-12-11 (M18 W1 logic review); P2 |
 | 385 | `deploy.yml` can be dispatched from any branch | open.md — recorded 2026-12-11 (M18 W1 security review); owner |
 | 386 | M18's databases are separated from the shared test database by name only | open.md — recorded 2026-12-11 (M18 W1 security review); owner |
-| 387 | M18's migrations 0036–0042 applied to the shared test database by mistake | open.md — recorded 2026-12-11; owner decision |
+| 387 | M18's migrations 0036–0042 applied to the shared test database by mistake | resolved.md — reverted 2026-12-12 |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

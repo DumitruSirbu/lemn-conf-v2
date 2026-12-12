@@ -26,10 +26,6 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
-## 387. M18's migrations 0036–0042 were applied to the shared test database by mistake — RECORDED 2026-12-11; NEEDS AN OWNER DECISION
-
-**What.** A QA agent's local test run on M18's branch loaded the worktree's `.env.test.local`, which then pointed at the shared test database `lemn-conf-v2-staging`, and `migrate.test.ts` applied 0036–0042 there (ledger read 2026-12-11: max 42, `organizations` exists). Every other branch's runner now refuses that database ("This checkout is older than the database"); PR #27's persistence jobs failed for that reason. **Prevention landed:** the worktree's file points at `lemn_conf_m18_test`, and M18's branch allowlists only that database (plan §11). **Owed:** the owner's decision to revert (drop `organizations`, `organization_domains`, the `organization_id` columns, ledger rows 36–42) or restore the database. **Owner:** the owner.
-
 ## 386. M18's databases are separated from the shared test database by name, not by credential — RECORDED 2026-12-11 (M18 W1 security review S5)
 
 **What.** The M18 databases were created by the staging branch's owner role, and Postgres grants `CONNECT` to `PUBLIC` by default, so the M18 owner string can probably reach `lemn-conf-v2-staging` by changing its path [inf]. Only the name guards (ADR 0006) separate them. **Options (owner, a resource change):** a dedicated owner role for the M18 databases plus `revoke connect on database "lemn-conf-v2-staging" from public`, or accept and record. **Owner:** the owner.

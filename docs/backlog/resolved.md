@@ -5,6 +5,12 @@ past decision. See `docs/BACKLOG.md` for the index and `docs/backlog/open.md` fo
 
 ---
 
+## 387. M18's migrations 0036–0042 were applied to the shared test database by mistake — RECORDED 2026-12-11, CLOSED 2026-12-12 (reverted)
+
+**What.** A QA agent's local test run on M18's branch loaded the worktree's `.env.test.local`, which then pointed at the shared test database `lemn-conf-v2-staging`, and `migrate.test.ts` applied 0036–0042 there (ledger read 2026-12-11: max 42, `organizations` exists). Every other branch's runner now refuses that database ("This checkout is older than the database"); PR #27's persistence jobs failed for that reason. **Prevention landed:** the worktree's file points at `lemn_conf_m18_test`, and M18's branch allowlists only that database (plan §11). **Owed:** the owner's decision to revert (drop `organizations`, `organization_domains`, the `organization_id` columns, ledger rows 36–42) or restore the database. **Owner:** the owner.
+
+**Resolved 2026-12-12: reverted on the owner's go-ahead.** A read-only check first: ledger 36–42 present, `organizations` held only rows 1 and 2, `organization_domains` was empty, and every row of the 27 tables carried `organization_id = 2` (0 others). Then one HTTP `sql.transaction` that re-checked each table for a non-2 row and the ledger for a version above 42 (raising either aborts it), dropped `organization_id` from the 27 tables (the two telemetry indexes went with their columns), dropped `organization_domains` and `organizations`, and deleted ledger rows 36–42. Read back after commit: ledger max 35, 35 rows; no `organization_id` column left; `organizations` gone [source-verified: the script's output, 2026-12-12]. PR #27's failed jobs were re-run.
+
 ## 324. `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels, and did before M15 — RECORDED 2026-12-05 (M15 W6), CLOSED 2026-12-07 (M16 W2)
 
 **CLOSED 2026-12-07 (M16 W5 docs).** The entry's trigger (*"the next wave that touches void highlighting"*) fired in
