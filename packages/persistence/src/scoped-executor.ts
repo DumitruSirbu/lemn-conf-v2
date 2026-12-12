@@ -34,6 +34,7 @@ export type TransactionIsolation =
 /** What the driver is told about one transaction: only an isolation level a call named, so none means the default. */
 export interface TransactionMode {
   readonly isolationLevel?: TransactionIsolation;
+  readonly fetchOptions?: { readonly signal: AbortSignal };
 }
 
 /**
@@ -120,10 +121,13 @@ export interface ExecutionOptions {
   readonly repeat?: RepeatPolicy;
   /** A store that asked an isolation level before M18 names it here, so moving under the executor keeps it. */
   readonly isolation?: TransactionIsolation;
+  /** Aborts the request in flight and any wait before a repeat; an aborted call is never sent again. */
+  readonly signal?: AbortSignal;
 }
 
 interface SendingRules {
   readonly policy: RepeatPolicy;
+  readonly signal: AbortSignal | undefined;
   readonly mode: TransactionMode | undefined;
 }
 
@@ -169,6 +173,7 @@ export class ScopedExecutor<Statement> {
   ): Promise<readonly (readonly Row[])[]> {
     const { statementCount, reply } = await this.sendUnderPolicy(build, {
       policy: options?.repeat ?? DEFAULT_REPEAT_POLICY,
+      signal: options?.signal,
       mode: modeOf(options),
     });
     return resultsOf(reply, statementCount);
@@ -176,11 +181,11 @@ export class ScopedExecutor<Statement> {
 
   private async sendUnderPolicy(
     build: StatementListBuilder<Statement>,
-    { policy, mode }: SendingRules,
+    { policy, signal, mode }: SendingRules,
   ): Promise<SentTransaction> {
     const organizationId = this.organizationId;
     try {
-      return await sendRepeatedUnder(policy, (attempt) =>
+      return await sendRepeatedUnder({ policy, signal }, (attempt) =>
         this.send({ organizationId, mode }, build, attempt),
       );
     } catch (failure) {
@@ -262,7 +267,11 @@ function constraintOf(failure: unknown): string | undefined {
 function modeOf(
   options: ExecutionOptions | undefined,
 ): TransactionMode | undefined {
-  return options?.isolation === undefined
-    ? undefined
-    : { isolationLevel: options.isolation };
+  const isolation = options?.isolation;
+  const signal = options?.signal;
+  if (isolation === undefined && signal === undefined) return undefined;
+  return {
+    ...(isolation === undefined ? {} : { isolationLevel: isolation }),
+    ...(signal === undefined ? {} : { fetchOptions: { signal } }),
+  };
 }
