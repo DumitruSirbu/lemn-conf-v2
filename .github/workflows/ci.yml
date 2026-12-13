@@ -190,12 +190,30 @@ jobs:
   # **Which file is which is not listed here.** `tests/support/run-lock-partition.ts` reads each
   # file's registration with the census scanner, the reading `live-suite-census.test.ts` checks
   # against its table. The exclusive files are a serial floor that sharding cannot shorten.
+  #
+  # **Two CI runs take turns on the database, job by job.** The run-level `concurrency` above is per
+  # ref, so a pull request's run and a `main` push overlapped on the one test database in run
+  # 49036030545: the exclusive job waited out the lock bound behind the other runs' exclusive files
+  # and hit its 45 minutes, and a shared file running in both runs at once pruned and listed the
+  # other run's rows, because a file's rows are kept apart per file, not per run. The groups below are
+  # repository-wide (no ref in the name): one exclusive job at a time, and one shard *i* at a time,
+  # which keeps a shared file out of two runs at once because a file stays on its shard number from
+  # run to run. `queue: max` makes a third run wait rather than cancel the one already waiting, and
+  # time spent pending does not count toward `timeout-minutes`.
+  #
+  # **What this does not close:** one run's exclusive job may still run beside another run's shards
+  # (different groups), so an exclusive hold can make a shared file wait toward the 180 s bound; a
+  # pull request that adds files can move another file to a different shard number for that run; and
+  # a developer's local gate shares the database with no group at all.
   persistence-exclusive-lock:
     name: test package (persistence, exclusive lock)
     if: github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: install
+    concurrency:
+      group: persistence-test-database-exclusive
+      queue: max
     env:
       # Points at the dedicated Neon test database and nothing else, and it
       # is what the live persistence suites gate on — they ran on
@@ -265,6 +283,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: persistence-exclusive-lock
+    # Repository-wide, one per shard number: see `persistence-exclusive-lock`.
+    concurrency:
+      group: persistence-test-database-shard-${{ matrix.shard }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
