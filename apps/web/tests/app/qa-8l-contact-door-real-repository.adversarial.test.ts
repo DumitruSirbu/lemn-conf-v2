@@ -3,7 +3,9 @@
 // test stands at the global `fetch`, where the driver sends, and sorts every request. A `POST` to the driver's SQL
 // endpoint for this test's own unroutable host is a query and is counted; anything else is a request past the driver
 // and is refused. So a query is seen whichever repository method, module or copy of the driver sent it, which a mock
-// of one repository method cannot do, and the driver itself is never named here.
+// of one repository method cannot do, and the driver itself is never named here. The design's load is one statement
+// sent alone; the contact store's read goes through the scoped executor (ADR 0197 decision 7), one transaction whose
+// first statement sets the organization: that one is recorded apart, and the read after it is counted as a query.
 import { createHash } from "node:crypto";
 
 import {
@@ -26,6 +28,7 @@ import DesignPage from "../../src/app/[locale]/d/[id]/page";
 import ContactPage from "../../src/app/[locale]/d/[id]/contact/page";
 import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 import { DesignLoadError } from "../../src/app/d/[id]/design-load-error";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 import { withoutPriceBook } from "../support/price-book-wrapper";
 
 const VISITOR_COOKIE_NAME = "__Host-lemnaria_visitor";
@@ -40,6 +43,9 @@ const SQL_ENDPOINT = "https://api.invalid/sql";
 /** A browser with no session reads as its visitor alone: `loadOwned` binds the account arm as `null` (ADR 0172 D9),
  *  twice (the owner flag and the `where`), and `account_id = null` matches no row. */
 const NO_ACCOUNT = null;
+
+/** The fallback organization every request in these tests resolves to (`vitest.setup.ts`): Lemnaria, organization 2. */
+const FALLBACK_ORGANIZATION_PARAM = String(LEMNARIA_ORGANIZATION_ID);
 
 const DOORS = ["editor", "review", "contact"] as const;
 type Door = (typeof DOORS)[number];
@@ -75,11 +81,18 @@ interface SentQuery {
   readonly params: readonly unknown[];
 }
 
+/** What the driver posts: one statement alone, or `queries` when a transaction carries several. */
+interface SentBody extends Partial<SentQuery> {
+  readonly queries?: readonly SentQuery[];
+}
+
 type SocketAnswer =
   | { readonly kind: "rows"; readonly rows: readonly (readonly string[])[] }
   | { readonly kind: "failure"; readonly message: string };
 
 const sentQueries: SentQuery[] = [];
+/** The first statement of each transaction, the one that sets the organization the rest run under. */
+const contextStatements: SentQuery[] = [];
 const requestsPastTheDriver: string[] = [];
 let socketAnswer: SocketAnswer = { kind: "rows", rows: [] };
 /** What the contact store's sent-reference read is answered, when it is asked: the references of notified rows. */
@@ -93,6 +106,7 @@ const DESIGN_ROW_FIELDS = [
   { name: "revision", dataTypeID: 25 },
 ];
 const SENT_REFERENCE_ROW_FIELDS = [{ name: "reference", dataTypeID: 25 }];
+const CONTEXT_ROW_FIELDS = [{ name: "set_config", dataTypeID: 25 }];
 const CONTACT_TABLE = "contact_submissions";
 
 function addressOf(input: unknown): string {
@@ -109,33 +123,67 @@ function isAQuery(input: unknown, init: RequestInit | undefined): boolean {
 }
 
 function answerTheQuery(init: RequestInit | undefined): Promise<Response> {
-  const sent = JSON.parse(
+  const body = JSON.parse(
     typeof init?.body === "string" ? init.body : "{}",
-  ) as SentQuery;
+  ) as SentBody;
+  if (body.queries !== undefined) return answerTheTransaction(body.queries);
+  const sent = body as SentQuery;
   sentQueries.push(sent);
   if (socketAnswer.kind === "failure")
     return Promise.reject(new TypeError(socketAnswer.message));
-  if (sent.query.includes(CONTACT_TABLE) && sentReferenceFailure !== undefined)
+  return resolveWith(resultOf(sent));
+}
+
+/** The first statement is the organization context: recorded apart and answered, never counted as a query. */
+function answerTheTransaction(
+  statements: readonly SentQuery[],
+): Promise<Response> {
+  const [context, ...sent] = statements;
+  if (context !== undefined) contextStatements.push(context);
+  sentQueries.push(...sent);
+  if (socketAnswer.kind === "failure")
+    return Promise.reject(new TypeError(socketAnswer.message));
+  if (
+    sentReferenceFailure !== undefined &&
+    sent.some((statement) => statement.query.includes(CONTACT_TABLE))
+  )
     return Promise.reject(new TypeError(sentReferenceFailure));
-  if (sent.query.includes(CONTACT_TABLE))
-    return Promise.resolve(
-      Response.json({
-        fields: SENT_REFERENCE_ROW_FIELDS,
-        rows: sentReferenceRows,
+  return resolveWith({
+    results: [
+      {
+        fields: CONTEXT_ROW_FIELDS,
+        rows: [[FALLBACK_ORGANIZATION_PARAM]],
         command: "SELECT",
-        rowCount: sentReferenceRows.length,
+        rowCount: 1,
         rowAsArray: true,
-      }),
-    );
-  return Promise.resolve(
-    Response.json({
-      fields: DESIGN_ROW_FIELDS,
-      rows: socketAnswer.rows,
-      command: "SELECT",
-      rowCount: socketAnswer.rows.length,
-      rowAsArray: true,
-    }),
-  );
+      },
+      ...sent.map(resultOf),
+    ],
+  });
+}
+
+function resultOf(sent: SentQuery): object {
+  const isForContact = sent.query.includes(CONTACT_TABLE);
+  const rows = isForContact
+    ? sentReferenceRows
+    : socketAnswerRows(socketAnswer);
+  return {
+    fields: isForContact ? SENT_REFERENCE_ROW_FIELDS : DESIGN_ROW_FIELDS,
+    rows,
+    command: "SELECT",
+    rowCount: rows.length,
+    rowAsArray: true,
+  };
+}
+
+function socketAnswerRows(
+  answer: SocketAnswer,
+): readonly (readonly string[])[] {
+  return answer.kind === "rows" ? answer.rows : [];
+}
+
+function resolveWith(payload: object): Promise<Response> {
+  return Promise.resolve(Response.json(payload));
 }
 
 beforeAll(() => {
@@ -154,6 +202,7 @@ afterAll(() => {
 
 beforeEach(() => {
   sentQueries.length = 0;
+  contextStatements.length = 0;
   requestsPastTheDriver.length = 0;
   socketAnswer = { kind: "rows", rows: [] };
   sentReferenceRows = [];
@@ -363,7 +412,14 @@ describe("a visitor's request", () => {
     expect(sentQueries).toHaveLength(2);
     expect(sentQueries[0]?.query).not.toContain(CONTACT_TABLE);
     expect(sentQueries[1]?.query).toContain(CONTACT_TABLE);
-    expect(sentQueries[1]?.params).toEqual([OWNED_ID, "7"]);
+    expect(sentQueries[1]?.params).toEqual([
+      FALLBACK_ORGANIZATION_PARAM,
+      OWNED_ID,
+      "7",
+    ]);
+    expect(contextStatements).toHaveLength(1);
+    expect(contextStatements[0]?.query).toContain("set_config('app.org_id'");
+    expect(contextStatements[0]?.params).toEqual([FALLBACK_ORGANIZATION_PARAM]);
     if (!isValidElement<Record<string, unknown>>(contact))
       throw new Error("the contact door answered no element");
     expect(contact.props.sentReference).toEqual({
