@@ -855,12 +855,12 @@ class ListWhoseSpeciesThrowsWhenRead extends Array<object> {
 }
 
 /**
- * Before the executor, this store copied a reply with `Array.from`, so a list whose species answers a throwing proxy was
- * read as the plain list it held. The executor now copies each statement's rows with `Array.prototype.map` before this
- * store sees them (`scoped-executor.ts`, `rowsOf`), and `map` consults the species, so the list it hands over is the
- * throwing proxy. That is the executor's property, not this store's: the store answers its error with no cause, and no
- * word of the list, which is the safe reading of a reply it cannot read. If the executor copies with `Array.from`, the
- * old pin (the answer from the plain list) holds again.
+ * Before the executor, this store copied a reply with `Array.from`, so a list whose species answers a throwing proxy
+ * was read as the plain list it held. The executor now copies each statement's rows with `Array.prototype.map` before
+ * this store sees them (`scoped-executor.ts`, `rowsOf`), and `map` consults the species, so the list it hands over is
+ * the throwing proxy. That is the executor's property, not this store's: the store answers its error with no cause, and
+ * no word of the list, which is the safe reading of a reply it cannot read. If the executor copies with `Array.from`,
+ * the old pin (the answer from the plain list) holds again.
  */
 describe("a reply that is a list whose species answers a proxy", () => {
   const CASES: readonly (readonly [ContactSubmissionOperation, object])[] = [

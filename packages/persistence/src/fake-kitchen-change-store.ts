@@ -102,11 +102,11 @@ interface OfOrganization<Held> {
 
 /**
  * `designs`, `design_staff_seen`, `staff_change_digest_rounds` and `staff_change_digest_entries` across every
- * organization. A design id is unique across organizations, as the table's key has it, and so is a seen mark's: its key is
- * `design_id` alone, permanently, so one map holds every organization's marks, each stamped with its own. A round and an
- * entry are unique within an organization, as `0045`'s per-organization keys have them. The old global keys of the rounds
- * and the entries stay in the real tables until `0052`, and a test does not rely on the fake to refuse across
- * organizations what they refuse. Stores over one instance share one database, each as its own organization.
+ * organization. A design id is unique across organizations, as the table's key has it, and so is a seen mark's: its key
+ * is `design_id` alone, permanently, so one map holds every organization's marks, each stamped with its own. A round
+ * and an entry are unique within an organization, as `0045`'s per-organization keys have them. The old global keys of
+ * the rounds and the entries stay in the real tables until `0052`, and a test does not rely on the fake to refuse
+ * across organizations what they refuse. Stores over one instance share one database, each as its own organization.
  */
 export class FakeKitchenChangeTables {
   readonly kitchens = new Map<string, OfOrganization<HeldChangeKitchen>>();
@@ -116,14 +116,14 @@ export class FakeKitchenChangeTables {
 }
 
 /**
- * In-memory `KitchenChangeStore` (ADR 0178 A-12, A-13) for one organization: it marks, lists, claims and records its own
- * organization's rows only, as the real statements' `organization_id` conjuncts do, so two organizations each claim
- * their own round of the same day. A seen row another organization holds under the design id (its key is global for good)
- * is left as it is, and the mark answers `not-found` and writes no audit row. Judged on revisions, never instants: a seen mark records the
- * revision the page displayed and only ever rises, and a kitchen is held by a digest entry (not merely a claimed day)
- * above the effective seen revision, so a stale mark does not send a digested revision again. The customer is named by
- * `btrim`, which strips spaces only. Every call judges and writes in one turn of the event loop, so the fake cannot
- * stand for two claims racing at a unique index.
+ * In-memory `KitchenChangeStore` (ADR 0178 A-12, A-13) for one organization: it marks, lists, claims and records its
+ * own organization's rows only, as the real statements' `organization_id` conjuncts do, so two organizations each claim
+ * their own round of the same day. A seen row another organization holds under the design id (its key is global for
+ * good) is left as it is, and the mark answers `not-found` and writes no audit row. Judged on revisions, never
+ * instants: a seen mark records the revision the page displayed and only ever rises, and a kitchen is held by a digest
+ * entry (not merely a claimed day) above the effective seen revision, so a stale mark does not send a digested revision
+ * again. The customer is named by `btrim`, which strips spaces only. Every call judges and writes in one turn of the
+ * event loop, so the fake cannot stand for two claims racing at a unique index.
  */
 export class FakeKitchenChangeStore implements KitchenChangeStore {
   readonly organizationId: OrganizationId;

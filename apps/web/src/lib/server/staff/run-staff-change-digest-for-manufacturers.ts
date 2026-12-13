@@ -13,8 +13,10 @@ import {
   type StaffChangeDigestPorts,
 } from "@/lib/server/staff/run-staff-change-digest";
 
-/** The digest's predicate, named: every manufacturer, whatever its status, since a suspended manufacturer still gets its
- *  digest (M18 W5 plan, open question Q7, ruled by the coordinator). Not an omitted filter and not an empty list. */
+/**
+ * The digest's predicate, named: every manufacturer, whatever its status, since a suspended manufacturer still gets its
+ * digest (M18 W5 plan, open question Q7, ruled by the coordinator). Not an omitted filter and not an empty list.
+ */
 const EVERY_MANUFACTURER: OrganizationFilter = {
   kinds: ["manufacturer"],
   statuses: EVERY,
@@ -44,14 +46,15 @@ export interface EveryManufacturerDigestRequest {
   readonly portsOf: (organization: OrganizationId) => StaffChangeDigestPorts;
 }
 
-// The failure rule below (an empty or failing organization list answers failure; one organization's failure does not
-// skip the rest) is shared with `pruneEveryOrganization` in `rate-limit/prune-rate-limits.ts`: change it in both.
 /**
  * Runs `runStaffChangeDigest` once for each manufacturer, in the directory's order, each over the ports of its own
  * organization. One organization's failure, a store that cannot be made included, does not skip the rest; it makes the
  * run `failed`. A day that lists no manufacturer, or cannot list them, has sent nothing and so answers `failed`, never
  * `done`. `already-claimed` is the outcome of a second fire of the day, not a failure: a claim that is rejected is the
  * run's `DIGEST_CLAIM_FAILED`, whatever the rejection says.
+ *
+ * That failure rule (an empty or failing organization list answers failure; one organization's failure does not skip
+ * the rest) is shared with `pruneEveryOrganization` in `rate-limit/prune-rate-limits.ts`: change it in both.
  */
 export async function runStaffChangeDigestForEveryManufacturer(
   request: EveryManufacturerDigestRequest,

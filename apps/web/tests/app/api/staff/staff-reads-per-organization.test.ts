@@ -50,7 +50,8 @@ const { GET: AUDIT } = await import("@/app/api/staff/audit/route");
 /**
  * M18 W5 S7 (plan F-2, F-5.1, M-6): a staff read of the organization of the host is answered from that organization's
  * reader and written to its audit log, and nothing of another organization's is read, counted or written. Lemnaria and
- * Acme are two worlds over one database, so a read that asked the wrong organization's store would find the other's rows.
+ * Acme are two worlds over one database, so a read that asked the wrong organization's store would find the other's
+ * rows.
  */
 
 const NETWORK_HEADERS = { "x-forwarded-for": "192.0.2.10" };

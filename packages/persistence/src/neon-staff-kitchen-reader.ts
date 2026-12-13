@@ -102,8 +102,8 @@ export class NeonStaffKitchenReader implements StaffKitchenReader {
 
   /**
    * The kitchen and its notes are asked in one transaction, so a read is one round trip long (the two statements take
-   * their own snapshots under READ COMMITTED, as the two reads did before the executor); the notes of an id that finds no
-   * kitchen are dropped unread. A malformed id sends no statement.
+   * their own snapshots under READ COMMITTED, as the two reads did before the executor); the notes of an id that finds
+   * no kitchen are dropped unread. A malformed id sends no statement.
    */
   async readOne(designId: string): Promise<StaffKitchenReading> {
     if (!isWellFormedDesignId(designId)) return { kind: "none" };
@@ -146,8 +146,8 @@ function rowsOf(
 }
 
 /**
- * A failure the executor wrapped holds the driver's SQLSTATE in its `cause` (ADR 0146). Anything else was thrown while a
- * reply was read (a row whose field throws), so it is a reply this reader cannot read, and no word of it is kept.
+ * A failure the executor wrapped holds the driver's SQLSTATE in its `cause` (ADR 0146). Anything else was thrown while
+ * a reply was read (a row whose field throws), so it is a reply this reader cannot read, and no word of it is kept.
  */
 function readerErrorFrom(
   operation: StaffKitchenReaderOperation,

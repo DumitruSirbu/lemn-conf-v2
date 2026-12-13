@@ -407,6 +407,50 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       };
     }
 
+    /** Every store of the organization answers `not-recorded` to the mixed session. */
+    async function expectEveryStoreRefuses(
+      organization: OrganizationId,
+      designId: string,
+      mixed: Staff,
+    ): Promise<void> {
+      const seen = changeStoreOf(organization).markSeen({
+        designId,
+        displayedRevision: "3",
+        audit: auditRecordOf(mixed, KITCHEN_SEEN),
+      });
+      await dashboardFailureOf(seen, "not-recorded");
+      const note = await new NeonStaffKitchenActionsStore(
+        executorOf(organization),
+      )
+        .addNote({ session: mixed.session, designId, text: "a note" })
+        .catch((failure: unknown) => failure);
+      expect(note).toBeInstanceOf(StaffKitchenActionError);
+      expect((note as StaffKitchenActionError).failure).toBe("not-recorded");
+      const status = await new NeonStaffKitchenActionsStore(
+        executorOf(organization),
+      )
+        .setStatus({
+          session: mixed.session,
+          designId,
+          status: "contacted",
+          seenStatus: "new",
+        })
+        .catch((failure: unknown) => failure);
+      expect(status).toBeInstanceOf(StaffKitchenActionError);
+      expect((status as StaffKitchenActionError).failure).toBe("not-recorded");
+      const audit = await new NeonStaffAuditStore(executorOf(organization))
+        .record({
+          sessionTokenHash: mixed.session.sessionTokenHash,
+          idleLifetimeSeconds: LIFETIMES,
+          entry: { action: "kitchen-opened", detail: null },
+          designId,
+          subjectAccountId: null,
+        })
+        .catch((failure: unknown) => failure);
+      expect(audit).toBeInstanceOf(StaffAuditStoreError);
+      expect((audit as StaffAuditStoreError).failure).toBe("not-recorded");
+    }
+
     it.each([
       ["a session of A over an account of B", "a", "b"],
       ["a session of B over an account of A", "b", "a"],
@@ -416,43 +460,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const pair = await aFreshPair();
         const mixed = await aMixedSession(pair[sessionSide], pair[accountSide]);
         const { a, b } = pair;
-        const designId = await aKitchenIn(a, 3, 1);
+        const designOfA = await aKitchenIn(a, 3, 1);
+        const designOfB = await aKitchenIn(b, 3, 1);
         const before = [await auditRowCount(a), await auditRowCount(b)];
 
-        const seen = changeStoreOf(a).markSeen({
-          designId,
-          displayedRevision: "3",
-          audit: auditRecordOf(mixed, KITCHEN_SEEN),
-        });
-        await dashboardFailureOf(seen, "not-recorded");
-        const note = await new NeonStaffKitchenActionsStore(executorOf(a))
-          .addNote({ session: mixed.session, designId, text: "a note" })
-          .catch((failure: unknown) => failure);
-        expect(note).toBeInstanceOf(StaffKitchenActionError);
-        expect((note as StaffKitchenActionError).failure).toBe("not-recorded");
-        const status = await new NeonStaffKitchenActionsStore(executorOf(a))
-          .setStatus({
-            session: mixed.session,
-            designId,
-            status: "contacted",
-            seenStatus: "new",
-          })
-          .catch((failure: unknown) => failure);
-        expect(status).toBeInstanceOf(StaffKitchenActionError);
-        expect((status as StaffKitchenActionError).failure).toBe(
-          "not-recorded",
-        );
-        const audit = await new NeonStaffAuditStore(executorOf(a))
-          .record({
-            sessionTokenHash: mixed.session.sessionTokenHash,
-            idleLifetimeSeconds: LIFETIMES,
-            entry: { action: "kitchen-opened", detail: null },
-            designId,
-            subjectAccountId: null,
-          })
-          .catch((failure: unknown) => failure);
-        expect(audit).toBeInstanceOf(StaffAuditStoreError);
-        expect((audit as StaffAuditStoreError).failure).toBe("not-recorded");
+        await expectEveryStoreRefuses(a, designOfA, mixed);
+        await expectEveryStoreRefuses(b, designOfB, mixed);
+
         expect([await auditRowCount(a), await auditRowCount(b)]).toEqual(
           before,
         );
@@ -480,8 +494,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       }
     });
 
-    // EXPAND WINDOW: `staff_change_digest_rounds` is keyed by `day_key` alone until W8a's `0052`, which turns this arm red
-    // by design, as plan D-2 says of its own.
+    // EXPAND WINDOW: `staff_change_digest_rounds` is keyed by `day_key` alone until W8a's `0052`, which turns this arm
+    // red by design, as plan D-2 says of its own.
     it("lets one organization hold a day two organizations race for (expand window; turns red at W8a): every claim of the other rejects, none answers already-claimed or claimed", async () => {
       const { a, b } = organizations;
       const storeOfA = changeStoreOf(a);
@@ -586,6 +600,32 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(
         audit.map((row) => row["actor_account_id"] as string).sort(),
       ).toEqual([first.accountId, second.accountId].sort());
+      const seenRows = await sql()`
+        select seen_by_account_id, seen_revision::text as seen_revision from design_staff_seen
+        where design_id = ${designId} and organization_id = ${a}::bigint
+      `;
+      expect(seenRows).toHaveLength(1);
+      const [held] = seenRows as {
+        seen_by_account_id: string;
+        seen_revision: string;
+      }[];
+      expect(held?.seen_revision).toBe("4");
+      expect([first.accountId, second.accountId]).toContain(
+        held?.seen_by_account_id,
+      );
+      const other =
+        held?.seen_by_account_id === first.accountId ? second : first;
+      await store.markSeen({
+        designId,
+        displayedRevision: "4",
+        audit: auditRecordOf(other, KITCHEN_SEEN),
+      });
+      const afterOther = await sql()`
+        select seen_by_account_id from design_staff_seen where design_id = ${designId}
+      `;
+      expect(afterOther).toEqual([
+        { seen_by_account_id: held?.seen_by_account_id },
+      ]);
     });
   });
 

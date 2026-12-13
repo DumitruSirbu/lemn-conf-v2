@@ -61,9 +61,9 @@ holdSharedTestSchemaLock();
  *
  * The live arm runs over the test database's owner credential, so what it shows is what the statements do with rows
  * and not what the application role is granted. A Neon HTTP statement commits, so every row names an account, a kitchen
- * or a note this file minted at random and belongs to one of the two organizations the file makes for itself (ids from 3,
- * never organization 2), and `afterAll` deletes those organizations' rows and the organizations, on the test database
- * alone.
+ * or a note this file minted at random and belongs to one of the two organizations the file makes for itself (ids from
+ * 3, never organization 2), and `afterAll` deletes those organizations' rows and the organizations, on the test
+ * database alone.
  */
 const SUITE_NAME = "staff kitchen actions store, second sweep (fake and live)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);

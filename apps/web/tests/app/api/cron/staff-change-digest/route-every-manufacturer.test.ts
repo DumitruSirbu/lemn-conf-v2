@@ -1,3 +1,4 @@
+import { chisinauDayKey } from "@lemnaria/configurator-domain";
 import {
   EVERY,
   type KitchenChangeStore,
@@ -10,6 +11,7 @@ import {
   createFakeMailSender,
   type FakeMailSender,
 } from "@/lib/server/mail/fake-mail-sender";
+import { staffChangeDigestKeyOf } from "@/lib/server/mail/staff-change-digest";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
 import {
@@ -33,12 +35,14 @@ import {
 
 const mail = vi.hoisted(() => ({ sender: undefined as unknown }));
 const failingClaims = vi.hoisted(() => new Set<number>());
+const openedStores = vi.hoisted(() => [] as number[]);
 
 vi.mock("@/lib/server/mail/create-mail-sender", () => ({
   createMailSender: () => ({ kind: "sender", sender: mail.sender }),
 }));
 vi.mock("@/lib/server/staff/kitchen-change-store-instance", () => ({
   getKitchenChangeStore: (organization: OrganizationId): KitchenChangeStore => {
+    openedStores.push(organization);
     const port = seenWorldOf(organization).port;
     return {
       ...port,
@@ -70,6 +74,7 @@ beforeEach(() => {
   sender = createFakeMailSender();
   mail.sender = sender;
   failingClaims.clear();
+  openedStores.length = 0;
   vi.stubEnv("CRON_SECRET", CRON_SECRET);
   vi.stubEnv(PUBLIC_ORIGIN_VARIABLE, "https://lemnaria.example");
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -117,6 +122,30 @@ describe("GET /api/cron/staff-change-digest: every manufacturer, each under its 
     expect(sender.sent).toHaveLength(EVERY_LISTED.length);
     for (const { id } of EVERY_LISTED) {
       expect(seenWorldOf(id).store.heldRounds()).toHaveLength(1);
+    }
+  });
+
+  it("opens each manufacturer's store and names that same manufacturer in the key of the mail it sends from it", async () => {
+    useOrganizationDirectory(directoryWithFallback());
+    const customerOf = (organization: OrganizationId): string =>
+      `Customer of organization ${String(organization)}`;
+    for (const { id } of EVERY_LISTED) {
+      plantSeenKitchenIn(seenWorldOf(id), {
+        revision: "6",
+        customerName: customerOf(id),
+      });
+    }
+
+    await GET(nightRequest());
+
+    expect(openedStores).toEqual(EVERY_LISTED.map(({ id }) => id));
+    for (const { id } of EVERY_LISTED) {
+      const mailsOfItsCustomer = sender.sent.filter(({ text }) =>
+        text.includes(customerOf(id)),
+      );
+      expect(mailsOfItsCustomer.map(({ key }) => key)).toEqual([
+        staffChangeDigestKeyOf(id, chisinauDayKey(RUN_INSTANT.getTime())),
+      ]);
     }
   });
 

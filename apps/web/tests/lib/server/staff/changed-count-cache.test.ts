@@ -7,8 +7,8 @@ import { CHANGED_COUNT_POLL_INTERVAL_SECONDS } from "@/staff/changed-count-poll-
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
- * The changed count is read at most once per poll interval per organization, however many pollers ask, and a read that failed
- * is never kept. The clock is an argument, so no test waits.
+ * The changed count is read at most once per poll interval per organization, however many pollers ask, and a read that
+ * failed is never kept. The clock is an argument, so no test waits.
  */
 
 const ORGANIZATION_A = LEMNARIA_ORGANIZATION_ID;

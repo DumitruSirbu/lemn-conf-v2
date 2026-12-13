@@ -23,9 +23,9 @@ import { serveRequestsFrom } from "../../../support/request-world";
 
 /**
  * M18 W5 S10 (plan F-2, F-5.2): a contact request on the host of an organization is stored, retried and read back
- * through that organization's store alone. Lemnaria and Acme are two stores over one fake database, so a route or a read
- * that asked for the wrong organization's store would find or write the other's row. The two organizations never share a
- * request id here: the keys that `0052` makes per organization are planted apart (plan section 6).
+ * through that organization's store alone. Lemnaria and Acme are two stores over one fake database, so a route or a
+ * read that asked for the wrong organization's store would find or write the other's row. The two organizations never
+ * share a request id here: the keys that `0052` makes per organization are planted apart (plan section 6).
  */
 const LEMNARIA_REQUEST_ID = "req_lemnaria0000001";
 const ACME_REQUEST_ID = "req_acme00000000001";

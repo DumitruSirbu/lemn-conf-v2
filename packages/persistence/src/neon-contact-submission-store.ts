@@ -77,7 +77,8 @@ const REFERENCE_UNIQUENESS_NAMES: readonly string[] = [
  * the expand window: until `0052` the upsert's conflict target is the old primary key, so this index is not the
  * arbiter, and a concurrent record of the same id in the same organization meets it as a plain 23505 instead of the
  * do-update. The upsert is idempotent per (organization, id), so one send again answers the replay. W8a's `0052`
- * removes this constant and its use, and switches the statement's target back to `(organization_id, client_request_id)`.
+ * removes this constant and its use, and switches the statement's target back to
+ * `(organization_id, client_request_id)`.
  */
 const EXPAND_WINDOW_NON_ARBITER_NAME =
   "contact_submissions_organization_client_request_id_unique";
@@ -163,7 +164,9 @@ export class NeonContactSubmissionStore
     throw new ContactSubmissionStoreError("record a request");
   }
 
-  /** Sets the mark once: a second mark keeps the first instant, and the row is found by its organization and request id. */
+  /**
+   * Sets the mark once: a second mark keeps the first instant, and the row is found by its organization and request id.
+   */
   async markNotified(clientRequestId: string): Promise<void> {
     requireValidClientRequestId(clientRequestId);
     const rows = await this.queryRows("mark a request notified", (scope) =>
@@ -255,9 +258,9 @@ function isUniqueViolation(failure: unknown): failure is ScopedExecutorError {
 }
 
 /**
- * The store error for a failure of the executor, holding the `ReducedCause` it kept (ADR 0146 B3). A failure that is not
- * the executor's (a reply whose rows throw when read) or whose reply was not the shape asked for is a reply this store
- * cannot read, and no word of it is kept.
+ * The store error for a failure of the executor, holding the `ReducedCause` it kept (ADR 0146 B3). A failure that is
+ * not the executor's (a reply whose rows throw when read) or whose reply was not the shape asked for is a reply this
+ * store cannot read, and no word of it is kept.
  */
 function storeErrorFrom(
   operation: ContactSubmissionOperation,

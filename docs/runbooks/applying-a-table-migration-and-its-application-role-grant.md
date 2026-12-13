@@ -2410,7 +2410,7 @@ set is the contract, not the delta.
 `contact_submissions` and `ins` false on the other six, except `staff_audit_events` where the early grant already holds:
 
 ```sql
-select t.tbl,
+select t.tbl, 'organization_id' as column_name,
   has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'SELECT') as sel,
   has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'INSERT') as ins,
   has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'UPDATE') as upd

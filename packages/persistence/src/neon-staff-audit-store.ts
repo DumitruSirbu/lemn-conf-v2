@@ -86,7 +86,9 @@ export class NeonStaffAuditStore implements StaffAuditStore {
     requireOneAuditRowInserted(rows);
   }
 
-  /** A read, so a transient failure is repeated (the executor's default). The statement is `staffAuditPageStatement`. */
+  /**
+   * A read, so a transient failure is repeated (the executor's default). The statement is `staffAuditPageStatement`.
+   */
   async page(request: StaffAuditPageRequest): Promise<StaffAuditPage> {
     requireValidPageRequest(request);
     const rows = await guarded(READ_OPERATION, () =>

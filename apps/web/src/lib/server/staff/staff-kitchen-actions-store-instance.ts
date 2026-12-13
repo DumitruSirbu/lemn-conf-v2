@@ -9,7 +9,10 @@ import {
   openScopedExecutor,
 } from "@lemnaria/persistence";
 
-/** One store per organization, each over its own scoped executor; the ids are the directory's (I4). */
+/**
+ * One store per organization, each over its own scoped executor; the ids are the
+ * directory's (M18 plan §5.3, Caches).
+ */
 const storesByOrganization = new Map<
   OrganizationId,
   StaffKitchenActionsStore

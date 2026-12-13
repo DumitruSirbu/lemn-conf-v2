@@ -3,7 +3,10 @@ import "server-only";
 import type { OrganizationId, StaffAuditStore } from "@lemnaria/persistence";
 import { NeonStaffAuditStore, openScopedExecutor } from "@lemnaria/persistence";
 
-/** One store per organization, each over its own scoped executor; the ids are the directory's (I4). */
+/**
+ * One store per organization, each over its own scoped executor; the ids are the
+ * directory's (M18 plan §5.3, Caches).
+ */
 const storesByOrganization = new Map<OrganizationId, StaffAuditStore>();
 
 /**

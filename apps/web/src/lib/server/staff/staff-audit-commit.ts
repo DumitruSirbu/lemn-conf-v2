@@ -19,9 +19,9 @@ export interface AuditedRead {
 }
 
 /**
- * Writes the row, in the organization's log, and waits for its commit. The store takes the actor from the live session the cookie names, so no
- * caller can name another account. Any failure is thrown, and the route's wrapper answers `503` with no body: a read
- * that must be recorded is not served when its record cannot be written.
+ * Writes the row, in the organization's log, and waits for its commit. The store takes the actor from the live session
+ * the cookie names, so no caller can name another account. Any failure is thrown, and the route's wrapper answers `503`
+ * with no body: a read that must be recorded is not served when its record cannot be written.
  */
 export async function commitAuditRow(
   organization: OrganizationId,

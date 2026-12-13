@@ -43,9 +43,10 @@ vi.mock("@/lib/server/staff/staff-kitchen-actions-store-instance", () =>
 
 /**
  * M18 W5 S8 (plan F-2, F-5.1): a staff note, status or unhide on the host of an organization is written through that
- * organization's store and recorded in its audit log, and nothing of another organization's is read or written. Lemnaria
- * and Acme are two worlds over one database, so a write that asked the wrong organization's store would find the other's
- * kitchen, and one that was refused for the right reason answers the same not found as a kitchen that does not exist.
+ * organization's store and recorded in its audit log, and nothing of another organization's is read or written.
+ * Lemnaria and Acme are two worlds over one database, so a write that asked the wrong organization's store would find
+ * the other's kitchen, and one that was refused for the right reason answers the same not found as a kitchen that does
+ * not exist.
  */
 
 const LEMNARIA_HOST_ARRANGEMENT = "the host of Lemnaria, the fallback";

@@ -6,8 +6,8 @@ import {
 import type { StaffAuditPageRequest } from "./staff-audit-store.js";
 
 /**
- * The audit page as one statement over `staff_audit_events` (migration `0020`, `organization_id` from `0039`), joined to
- * `accounts`, `designs` and `presets`, for the one organization of the scope. The organization is a conjunct of the
+ * The audit page as one statement over `staff_audit_events` (migration `0020`, `organization_id` from `0039`), joined
+ * to `accounts`, `designs` and `presets`, for the one organization of the scope. The organization is a conjunct of the
  * `where` of the events and of the `on` of every join: a left join stays a left join, so a row whose actor, subject,
  * kitchen or preset no longer resolves in this organization stays, with nulls, and another organization's same-named
  * row is never resolved.
@@ -19,9 +19,10 @@ import type { StaffAuditPageRequest } from "./staff-audit-store.js";
  * (measured: an index scan of 25 rows against a scan and top-N sort of every row) while the count scans.
  *
  * A preset row names its preset in `detail`, so `presets` is left-joined on `detail ->> 'presetId'` for the columns of
- * its name only (`typed_name`, the room's shape and walls, `finish`), never its document or its image: a preset that was
- * deleted leaves the row, with a null name. A kitchen its client deleted is not resolved, as the staff area refuses it
- * everywhere. Whether a row is a preset action is the domain's reading, made after the statement (`presetIdNamedBy`).
+ * its name only (`typed_name`, the room's shape and walls, `finish`), never its document or its image: a preset that
+ * was deleted leaves the row, with a null name. A kitchen its client deleted is not resolved, as the staff area refuses
+ * it everywhere. Whether a row is a preset action is the domain's reading, made after the statement
+ * (`presetIdNamedBy`).
  */
 export function staffAuditPageStatement<Statement>(
   scope: StatementScope<Statement>,

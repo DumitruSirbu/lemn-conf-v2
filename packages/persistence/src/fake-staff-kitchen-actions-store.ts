@@ -99,15 +99,16 @@ export class FakeStaffKitchenActionsTables {
 
 /**
  * In-memory `StaffKitchenActionsStore` with `NeonStaffKitchenActionsStore`'s contract, for one organization: it sees,
- * writes and notes its own organization's kitchens only, so a kitchen of another organization is not found, and a status
- * row another organization holds for a design is never overwritten (the save finds the status moved), as the real
- * statements' `organization_id` conjuncts and `do update` guard require. The author and the changing
- * account are the account of the live session, a call with no live session writes nothing and throws `not-recorded`
- * before it learns anything of the kitchen, a client-deleted kitchen and a visitor's unsent draft are not found, a status
- * is saved only on a sent kitchen, a save of the status already shown and a second unhide write nothing and no audit row,
+ * writes and notes its own organization's kitchens only, so a kitchen of another organization is not found, and a
+ * status row another organization holds for a design is never overwritten (the save finds the status moved), as the
+ * real statements' `organization_id` conjuncts and `do update` guard require. The author and the changing account are
+ * the account of the live session, a call with no live session writes nothing and throws `not-recorded` before it
+ * learns anything of the kitchen, a client-deleted kitchen and a visitor's unsent draft are not found, a status is
+ * saved only on a sent kitchen, a save of the status already shown and a second unhide write nothing and no audit row,
  * and the audit row is committed only after the change is made, with the refusals decided first, so a refusal leaves
  * neither. A status save finds the status moved when another save lands between its read and its write. It cannot stand
- * for the database's microsecond clock, for a retry after a lost acknowledgement, or for a transaction that fails halfway.
+ * for the database's microsecond clock, for a retry after a lost acknowledgement, or for a transaction that fails
+ * halfway.
  */
 export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
   readonly organizationId: OrganizationId;

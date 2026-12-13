@@ -513,11 +513,11 @@ export interface TwoOrganizationContactStores {
 
 /**
  * The two-organization arm of the contract (M18 W5 plan, F-1 and F-5): one database, two organizations, each with its
- * own store. A request id is unique across organizations until `0052` drops the old primary key, and the real table then
- * refuses a second organization's use of an id the first holds, where a store keyed by `(organization, id)` accepts it.
- * So no case here records one id in both organizations; each asserts what both stores answer alike: another
- * organization's request is not found, not marked and not sent, and a retry in one organization creates or updates
- * only that organization's row.
+ * own store. A request id is unique across organizations until `0052` drops the old primary key, and the real table
+ * then refuses a second organization's use of an id the first holds, where a store keyed by `(organization, id)`
+ * accepts it. So no case here records one id in both organizations; each asserts what both stores answer alike: another
+ * organization's request is not found, not marked and not sent, and a retry in one organization creates or updates only
+ * that organization's row.
  */
 export function describeContactSubmissionStoreTwoOrganizationContract(
   suiteName: string,

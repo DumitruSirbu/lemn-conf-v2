@@ -83,9 +83,10 @@ export interface BoundedStaffChangeDigest {
 }
 
 /**
- * Pure. The subject holds the count of the rows listed and nothing a customer wrote, and the key holds the organization and the day. A
- * customer-typed value (kitchen name, account name, request reference) is made one line, stripped of its bidi controls,
- * isolated, and escaped in the HTML part; the only link is the staff kitchen address under the public origin.
+ * Pure. The subject holds the count of the rows listed and nothing a customer wrote, and the key holds the organization
+ * and the day. A customer-typed value (kitchen name, account name, request reference) is made one line, stripped of its
+ * bidi controls, isolated, and escaped in the HTML part; the only link is the staff kitchen address under the public
+ * origin.
  * @throws RangeError for a subject that cannot be one line, or when not even one row fits in `DIGEST_HTML_BUDGET`.
  */
 export function composeStaffChangeDigest(

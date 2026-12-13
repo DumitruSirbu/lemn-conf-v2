@@ -15,8 +15,10 @@ import type { StatementScope } from "./scoped-executor.js";
  *
  * **Every statement is for the one organization of its scope** (ADR 0197 decision 7). A request id and a reference
  * are unique across organizations until `0052`, so a row is found, marked and conflicted with only through the
- * organization: the `where` of each read and of the mark names it, the insert writes it, and the conflict target is
- * `(organization_id, client_request_id)`, which is `0045`'s unique index and not a constraint.
+ * organization: the `where` of each read and of the mark names it, and the insert writes it. The insert's conflict
+ * target is the old key `(client_request_id)` until W8a's `0052`, which switches it to
+ * `(organization_id, client_request_id)`, `0045`'s unique index and not a constraint (see
+ * `upsertContactSubmissionStatement`).
  */
 
 /** One draw of a reference for a request that passed the shared check, with the JSON its statement carries. */

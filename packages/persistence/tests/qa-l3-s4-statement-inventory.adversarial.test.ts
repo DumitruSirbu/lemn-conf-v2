@@ -26,7 +26,7 @@ import {
 } from "../src/staff-kitchen-reader.js";
 import {
   COLUMNS_ADDED_BY_0026,
-  READABLE_COLUMNS_WITH_0026,
+  READABLE_COLUMNS_GRANTED,
 } from "./support/contact-submission-columns.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
@@ -668,7 +668,7 @@ describe("the grants the references need, as the headers and the ADR word them (
       [...(named ?? [])].filter(
         (column) =>
           column !== ORGANIZATION_COLUMN &&
-          (!READABLE_COLUMNS_WITH_0026.includes(column) ||
+          (!READABLE_COLUMNS_GRANTED.includes(column) ||
             (!granted.includes(column) &&
               !COLUMNS_ADDED_BY_0026.includes(column))),
       ),

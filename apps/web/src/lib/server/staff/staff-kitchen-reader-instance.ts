@@ -6,7 +6,10 @@ import {
   openScopedExecutor,
 } from "@lemnaria/persistence";
 
-/** One reader per organization, each over its own scoped executor; the ids are the directory's (I4). */
+/**
+ * One reader per organization, each over its own scoped executor; the ids are the
+ * directory's (M18 plan §5.3, Caches).
+ */
 const readersByOrganization = new Map<OrganizationId, StaffKitchenReader>();
 
 /**

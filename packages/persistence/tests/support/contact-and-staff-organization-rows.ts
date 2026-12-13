@@ -8,8 +8,8 @@ import type { OrganizationId } from "../../src/organization-directory.js";
 /**
  * Rows of the contact and staff stores' neighbours, planted under an explicit organization through the owner URL, for
  * a live arm that needs the same tables filled for two test organizations (M18 W5 plan §8 Q5). Each planter names
- * `organization_id`, so no row lands in organization 2. `ORGANIZATION_ROW_TABLES` lists what these write, children before
- * parents, for `removeMarkedOrganizations`.
+ * `organization_id`, so no row lands in organization 2. `ORGANIZATION_ROW_TABLES` lists what these write, children
+ * before parents, for `removeMarkedOrganizations`.
  */
 
 /** The shape of an argon2id hash with a placeholder salt and digest: the column only checks the shape. */

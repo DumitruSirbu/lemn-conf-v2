@@ -41,11 +41,11 @@ import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 
 /**
  * M18 W5, QA: the statement rule of plan section 5.2, checked as a rule over every statement the five stores build and
- * not as a list of clauses. Each table that holds a tenant's rows, wherever a statement names it (a `from`, a `join`, an
- * `update`, an `insert`, in a sub-select, a CTE or a lateral), must be matched by one `organization_id = <the scope's>`
- * conjunct of its alias, and an `on conflict` must name its target and guard its `do update`. Counting the conjuncts
- * against the references makes a statement that scopes one `designs d` and forgets the other fail, which a search for
- * the word does not.
+ * not as a list of clauses. Each table that holds a tenant's rows, wherever a statement names it (a `from`, a `join`,
+ * an `update`, an `insert`, in a sub-select, a CTE or a lateral), must be matched by one
+ * `organization_id = <the scope's>` conjunct of its alias, and an `on conflict` must name its target and guard its
+ * `do update`. Counting the conjuncts against the references makes a statement that scopes one `designs d` and forgets
+ * the other fail, which a search for the word does not.
  */
 
 /** A value no other bound value of these statements can equal, so a placeholder holding it is the organization. */
@@ -100,6 +100,15 @@ const CONFLICT_TARGETS = [
   "organization_id, day_key, design_id",
 ];
 
+/**
+ * The floor under the tenant-table references the statements hold in all. A reading that stopped recognising the
+ * statements' syntax finds none or few, and a rule that checks each of nothing passes; the statements held well over
+ * this when it was set, so a drop below it means the reading broke, not that statements were removed.
+ */
+const MINIMUM_TENANT_REFERENCES = 50;
+/** The same floor under the `on conflict` targets read: the stores' upserts and claims are at least this many. */
+const MINIMUM_CONFLICT_TARGETS = 5;
+
 const SESSION = {
   sessionTokenHash: "a".repeat(64),
   idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
@@ -120,6 +129,7 @@ interface Reading {
   readonly conflictTargets: string[];
   readonly doUpdatesWithoutGuard: number;
   readonly unscopedAliases: string[];
+  readonly unanchoredAliases: string[];
   readonly organizationMentions: number;
 }
 
@@ -176,6 +186,65 @@ function predicateCount(text: string, alias: string, table: string): number {
   );
 }
 
+/** Whether the alias is compared to the scope's organization itself, and not only to another alias. */
+function isComparedToOrganization(
+  text: string,
+  alias: string,
+  table: string,
+): boolean {
+  const own = `${alias}\\.organization_id`;
+  const patterns = [
+    new RegExp(`\\b${own} = :org`),
+    new RegExp(`:org = ${own}`),
+    new RegExp(`\\b${own} <> :org`),
+  ];
+  if (alias === table) {
+    patterns.push(new RegExp(`(?<![\\w.])organization_id = :org`));
+  }
+  return patterns.some((pattern) => pattern.test(text));
+}
+
+/** The other aliases whose `organization_id` the alias is set equal to, in either order. */
+function correlatedAliasesOf(text: string, alias: string): string[] {
+  const written = [
+    ...text.matchAll(
+      new RegExp(
+        `\\b${alias}\\.organization_id = ([a-z_]+)\\.organization_id`,
+        "g",
+      ),
+    ),
+    ...text.matchAll(
+      new RegExp(
+        `\\b([a-z_]+)\\.organization_id = ${alias}\\.organization_id`,
+        "g",
+      ),
+    ),
+  ];
+  return written
+    .map(([, other = ""]) => other)
+    .filter((other) => other !== alias);
+}
+
+/** Whether the alias, or any alias reached through its correlations, is compared to the organization itself. */
+function reachesOrganization(
+  text: string,
+  alias: string,
+  tableOf: ReadonlyMap<string, string>,
+): boolean {
+  const visited = new Set<string>();
+  const pending = [alias];
+  while (pending.length > 0) {
+    const current = pending.pop() ?? "";
+    if (visited.has(current)) continue;
+    visited.add(current);
+    if (isComparedToOrganization(text, current, tableOf.get(current) ?? "")) {
+      return true;
+    }
+    pending.push(...correlatedAliasesOf(text, current));
+  }
+  return false;
+}
+
 /** The aliases a statement reads with `<> :org`: another organization's rows, on purpose. */
 function foreignReadsIn(statement: RecordedStatement): string[] {
   const text = organizationNormalised(statement);
@@ -203,6 +272,12 @@ function readingOf(statement: RecordedStatement): Reading {
       ([alias, { refs, table }]) => predicateCount(text, alias, table) < refs,
     )
     .map(([alias, { table }]) => `${table} ${alias}`);
+  const tableOf = new Map(
+    [...aliases.entries()].map(([alias, { table }]) => [alias, table]),
+  );
+  const unanchoredAliases = [...tableOf.entries()]
+    .filter(([alias]) => !reachesOrganization(text, alias, tableOf))
+    .map(([alias, table]) => `${table} ${alias}`);
   return {
     references,
     insertsWithoutOrganizationColumn: inserts
@@ -221,8 +296,18 @@ function readingOf(statement: RecordedStatement): Reading {
         !/do update .*organization_id = excluded\.organization_id/.test(text),
     ).length,
     unscopedAliases,
+    unanchoredAliases,
     organizationMentions: (text.match(/:org/g) ?? []).length,
   };
+}
+
+/** A statement of the given text whose first placeholder holds the organization, read as the rule reads the stores'. */
+function aStatementReading(numberedText: string): Reading {
+  return readingOf({
+    text: numberedText,
+    numberedText,
+    values: [ORGANIZATION],
+  });
 }
 
 const LIST_QUERIES: StaffKitchenQuery[] = [
@@ -400,26 +485,44 @@ describe("M18 W5 statement rule, over every statement the five stores build", ()
     expect(unscoped).toEqual([]);
   });
 
-  it("is not vacuous: every statement names at least one tenant table or inserts into one, and the references are many", async () => {
-    const readings = (await builtStatements()).map(
-      ([name, statement]) => [name, readingOf(statement)] as const,
+  it("ties every scoped alias to the organization itself: a chain of correlations from it ends at an `organization_id = :org` conjunct", async () => {
+    const unanchored = (await builtStatements()).flatMap(([name, statement]) =>
+      readingOf(statement).unanchoredAliases.map(
+        (alias) => `${name}: ${alias}`,
+      ),
     );
 
-    for (const [name, reading] of readings) {
-      expect(
-        reading.references.length + reading.insertCount,
-        `${name} names a tenant table`,
-      ).toBeGreaterThan(0);
-      expect(
-        reading.organizationMentions,
-        `${name} binds the organization`,
-      ).toBeGreaterThan(0);
-    }
-    const total = readings.reduce(
-      (sum, [, reading]) => sum + reading.references.length,
+    expect(unanchored).toEqual([]);
+  });
+
+  it("is not vacuous: every statement names at least one tenant table or inserts into one", async () => {
+    const namingNone = (await builtStatements())
+      .filter(([, statement]) => {
+        const reading = readingOf(statement);
+        return reading.references.length + reading.insertCount === 0;
+      })
+      .map(([name]) => name);
+
+    expect(namingNone).toEqual([]);
+  });
+
+  it("is not vacuous: every statement binds the organization at least once", async () => {
+    const bindingNone = (await builtStatements())
+      .filter(
+        ([, statement]) => readingOf(statement).organizationMentions === 0,
+      )
+      .map(([name]) => name);
+
+    expect(bindingNone).toEqual([]);
+  });
+
+  it("is not vacuous: the statements hold many references to tenant tables in all", async () => {
+    const total = (await builtStatements()).reduce(
+      (sum, [, statement]) => sum + readingOf(statement).references.length,
       0,
     );
-    expect(total).toBeGreaterThanOrEqual(50);
+
+    expect(total).toBeGreaterThanOrEqual(MINIMUM_TENANT_REFERENCES);
   });
 
   it("names organization_id in the column list of every insert, and binds the organization in the statement", async () => {
@@ -443,6 +546,8 @@ describe("M18 W5 statement rule, over every statement the five stores build", ()
       );
     }
 
+    // `x` is the alias `recordDigestedStatement` gives `staff_change_digest_entries` in its `foreign_entries` count,
+    // which reads the entries of another organization that hold the requested day and design.
     expect(foreign).toEqual(["change: record:x"]);
   });
 
@@ -457,7 +562,7 @@ describe("M18 W5 statement rule, over every statement the five stores build", ()
       ).toBe(0);
       targets.push(...reading.conflictTargets);
     }
-    expect(targets.length).toBeGreaterThanOrEqual(5);
+    expect(targets.length).toBeGreaterThanOrEqual(MINIMUM_CONFLICT_TARGETS);
     for (const target of targets) expect(CONFLICT_TARGETS).toContain(target);
   });
 
@@ -467,7 +572,6 @@ describe("M18 W5 statement rule, over every statement the five stores build", ()
     )?.[1];
     if (claim === undefined) throw new Error("no statement to mutate");
     const text = claim.numberedText;
-    const index = claim.values.indexOf(ORGANIZATION);
     const withoutFirstPredicate = text.replace(
       /(where\s+r\.organization_id = )\$\d+(::bigint)?/,
       "$1r.organization_id",
@@ -481,9 +585,23 @@ describe("M18 W5 statement rule, over every statement the five stores build", ()
       numberedText: text.replace(/on conflict \([^)]*\)/, "on conflict"),
     };
 
-    expect(index).toBeGreaterThanOrEqual(0);
     expect(readingOf(claim).unscopedAliases).toEqual([]);
     expect(readingOf(weakened).unscopedAliases.length).toBeGreaterThan(0);
     expect(readingOf(targetless).conflictsWithoutTarget).toBe(1);
+  });
+
+  it("can fail: two aliases correlated only to each other pass the count of conjuncts and are flagged by the chain to the organization", () => {
+    const circular = aStatementReading(
+      "select 1 from designs x join accounts y on x.organization_id = y.organization_id" +
+        " and y.organization_id = x.organization_id",
+    );
+    const anchored = aStatementReading(
+      "select 1 from designs x join accounts y on x.organization_id = $1::bigint" +
+        " and y.organization_id = x.organization_id",
+    );
+
+    expect(circular.unscopedAliases).toEqual([]);
+    expect(circular.unanchoredAliases).toEqual(["designs x", "accounts y"]);
+    expect(anchored.unanchoredAliases).toEqual([]);
   });
 });

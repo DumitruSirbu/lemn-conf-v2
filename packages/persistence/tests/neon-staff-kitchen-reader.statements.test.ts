@@ -59,7 +59,10 @@ const LEAK = "LEAK-MARKER-w6d";
 const READABLE_ACCOUNT_COLUMNS = ["id", "email", "name", "phone"];
 /** The column every statement now names beside its keys; M18 W5's grant lets the application role select it. */
 const ORGANIZATION_COLUMN = "organization_id";
-/** An id no other value of these statements can equal (a page size, an offset, a limit), so a value found is the organization. */
+/**
+ * An id no other value of these statements can equal (a page size, an offset, a limit), so a value found is the
+ * organization.
+ */
 const ORGANIZATION = parseOrganizationId(4242);
 const CONTEXT_STATEMENT = "select set_config('app.org_id', ?::text, true)";
 const ORGANIZATION_CONJUNCT = "organization_id = ?::bigint";
@@ -823,7 +826,10 @@ describe("every statement is a read", () => {
 });
 
 describe("the organization every statement names", () => {
-  /** Every alias of a table the statement joins on the left, with the table's key the join states beside the organization. */
+  /**
+   * Every alias of a table the statement joins on the left, with the table's key the join states beside the
+   * organization.
+   */
   const LEFT_JOINED_BY_STATEMENT = {
     list: [
       ["a", "id"],

@@ -124,7 +124,7 @@ import {
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
-  READABLE_COLUMNS_WITH_0026,
+  READABLE_COLUMNS_GRANTED,
   UPDATABLE_COLUMNS,
 } from "./support/contact-submission-columns.js";
 import {
@@ -708,8 +708,8 @@ type StatementBuilder = (
 
 /**
  * Builds each named statement under the probe organization, with its own builder, and plans it as the application role.
- * Every refusal is listed under the statement's name, with its SQLSTATE, so a grant that is missing names each statement
- * that needs it.
+ * Every refusal is listed under the statement's name, with its SQLSTATE, so a grant that is missing names each
+ * statement that needs it.
  */
 async function expectPlannedUnderProbeOrganization(
   builders: Readonly<Record<string, StatementBuilder>>,
@@ -1458,7 +1458,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         CONTACT_SUBMISSIONS,
         "UPDATE",
       );
-      expect(readable).toEqual([...READABLE_COLUMNS_WITH_0026].sort());
+      expect(readable).toEqual([...READABLE_COLUMNS_GRANTED].sort());
       expect(updatable).toEqual([...UPDATABLE_COLUMNS].sort());
       expect(
         await columnsHolding(sql, CONTACT_SUBMISSIONS, "REFERENCES"),
@@ -2245,12 +2245,12 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
-  // M18 wave W5: the staff kitchen reader's four statements (R1 to R4), the reader's own text built by the same functions
-  // under the probe organization, planned and never run. They read six tables, three of them through column grants, and
-  // now name `organization_id` on `contact_submissions`, so a column the reader names that the role was not granted is a
-  // 42501 here and not at the first staff request. Red until the owner has issued the `0021` and `0022` grants and
-  // M18 W5's. The control shows `explain` is what checks the columns: a column of a request the role may not select is
-  // refused.
+  // M18 wave W5: the staff kitchen reader's four statements (R1 to R4), the reader's own text built by the same
+  // functions under the probe organization, planned and never run. They read six tables, three of them through column
+  // grants, and now name `organization_id` on `contact_submissions`, so a column the reader names that the role was not
+  // granted is a 42501 here and not at the first staff request. Red until the owner has issued the `0021` and `0022`
+  // grants and M18 W5's. The control shows `explain` is what checks the columns: a column of a request the role may not
+  // select is refused.
   guardedTest(
     "can have the staff kitchen reader's list, count, kitchen and notes statements planned under an organization, and cannot have a personal column of a request planned, once the tables exist",
     async (context) => {

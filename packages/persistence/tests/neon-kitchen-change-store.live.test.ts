@@ -94,9 +94,9 @@ const newReferenceSuffix = customAlphabet(
 /**
  * `NeonKitchenChangeStore` against the test database, with the contract the fake also passes, and what only a database
  * can show: the seen mark and its audit row committing or failing together, the greatest of racing marks kept by the row
- * lock, the round's count following its entries, an entry never changed, and what the expand window's old global keys do
- * to a second organization. The store runs over the test database's **owner** credential, which holds every privilege;
- * the privilege test reads what the application role is granted from the catalog.
+ * lock, the round's count following its entries, an entry never changed, and what the expand window's old global keys
+ * do to a second organization. The store runs over the test database's **owner** credential, which holds every
+ * privilege; the privilege test reads what the application role is granted from the catalog.
  *
  * Every row belongs to one of the organizations this file makes for itself (ids from 3, never organization 2) and
  * carries that organization's id, staff and their sessions included, because the statements count a session as live
@@ -167,7 +167,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       };
     }
 
-    /** A request for the design at `revision`, stored at `createdAt`, or one second after the design's newest request. */
+    /**
+     * A request for the design at `revision`, stored at `createdAt`, or one second after the design's newest request.
+     */
     async function insertSubmission(
       designId: string,
       revision: string,

@@ -21,8 +21,8 @@ import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 // to the account world's sessions the way the database joins them (the actor is the account of the live session the
 // cookie names, and the `kitchen-seen` row commits with the mark or not at all). A test mocks the instance module with
 // `kitchenChangeStoreModule()` and calls `freshSeenWorld()` after `freshAccountWorld()`. Every store method the route
-// calls is recorded. That world is Lemnaria's; `freshSeenWorldOfOrganization` makes another organization's over the same
-// database, so a test can tell a store that saw only its own rows from one that saw both.
+// calls is recorded. That world is Lemnaria's; `freshSeenWorldOfOrganization` makes another organization's over the
+// same database, so a test can tell a store that saw only its own rows from one that saw both.
 
 export const SENT_AT = new Date("2026-10-18T09:00:00.000Z");
 const UPDATED_AT = new Date("2026-10-19T12:00:00.000Z");
