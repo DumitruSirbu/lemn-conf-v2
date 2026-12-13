@@ -450,7 +450,7 @@ const DEPLOYED_MESSAGES = {
  * may be resolved, so until it takes an organization it reads Lemnaria's created rows. M18 W6b deletes it when
  * `loadEffectiveMessages(organization, locale)` lands. It is the only organization literal allowed in `src` until then.
  */
-export const UNTHREADED_TRANSLATION_ORGANIZATION = 2 as OrganizationId;
+const UNTHREADED_TRANSLATION_ORGANIZATION = 2 as OrganizationId;
 
 const processLoader = createEffectiveMessagesLoader({
   store: getTranslationStore,

@@ -27,7 +27,7 @@ import type {
 } from "./backup-designs";
 
 /**
- * The price dashboard's export (M10 wave S6, OQ-13, RK-17): a third, separately scoped export beside
+ * The price dashboard's export: a third, separately scoped export beside
  * `backup-designs.ts` and `backup-presets.ts` (ADR 0012: another table is "a second, separately-scoped export", never a
  * broader query). It is a parallel module on purpose, so `backup-designs.ts`, which guards the customers' designs, is
  * not touched. `backup-presets.ts` says the exports are to be consolidated into one engine when a third is added; this
@@ -53,8 +53,8 @@ import type {
  * own sequence number and an equal change count, or when the check itself could not run. It never changes `status`, so the
  * route's HTTP answer is the export's.
  *
- * **One export per manufacturer (M18 W6a §5.7).** The job lists the manufacturers from the directory it is handed and
- * never resolves an organization from a host: a cron's host is the deployment's. Each organization is its own unit of
+ * **One export per manufacturer (ADR 0197 decision 11).** The job lists the manufacturers from the directory it is handed
+ * and never resolves an organization from a host: a cron's host is the deployment's. Each organization is its own unit of
  * work: its row source is made inside the unit (so one that cannot be made fails that organization alone), its file goes
  * under `backups/organizations/<id>/price-dashboard/`, and its rotation lists and deletes only under that prefix. The
  * trailing slash is load-bearing: `list({ prefix })` is a string-prefix match, so the slash keeps organization 3 from

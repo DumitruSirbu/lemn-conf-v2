@@ -1,7 +1,7 @@
 import type { StatementScope } from "./scoped-executor.js";
 
 /**
- * The statements of `price-dashboard-row-source.ts` (M10 wave S6, OQ-13; ADR 0012; M18 W6a plan section 5.1). Each
+ * The statements of `price-dashboard-row-source.ts` (ADR 0012; ADR 0197 decision 7). Each
  * reads the one table of the organization the scope names, every row of it, so a backup of one manufacturer holds
  * none of another's. Every builder takes its organization from the scope alone (ADR 0197 decision 7), and each side
  * of the one join names `organization_id`. They are builders, not inline templates, so the privilege test can plan

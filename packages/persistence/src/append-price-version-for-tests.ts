@@ -32,7 +32,7 @@ export interface AppendPriceVersionStatementInput {
 /**
  * The one insert, for the organization the scope names. **It keeps the whole-table `max(sequence_number) + 1`** while
  * the old key is global: that is what keeps every organization's numbers distinct, so it is the one read of the table
- * that names no organization (M18 W6a plan section 5.1; W8a narrows it after `0049`).
+ * that names no organization (ADR 0197 decision 10: it narrows when the key becomes per organization).
  */
 export function appendPriceVersionStatement<Statement>(
   scope: StatementScope<Statement>,

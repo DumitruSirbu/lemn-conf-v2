@@ -38,6 +38,7 @@ import {
 } from "./support/test-organizations.js";
 import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { removeEveryW6aVersionPlant } from "./support/w6a-version-plants.js";
 
 // Exclusive: a save moves the availability head and the one defaults row, which every other dashboard suite reads, and the
 // contract's publish arm appends a version that nothing can remove.
@@ -67,6 +68,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   // The table of 0029 must exist: nothing else in a run of this file migrates the test database first.
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
   });
 
   afterAll(async () => {

@@ -68,7 +68,7 @@ export function rivalOf<World>(
   context: TestContext,
 ): Promise<World> {
   if (world.rival === undefined) {
-    return context.skip("this arm supplies no second organization yet");
+    return context.skip("B's singleton rows cannot exist before W8a's 0049");
   }
   return world.rival();
 }

@@ -32,6 +32,7 @@ import { createNeonSavedDesigns } from "./support/neon-saved-designs.js";
 import type { PriceBookWorld } from "./support/price-book-store-contract.js";
 import { describeS2cGuardArms } from "./support/qa-m10-s2c-guard-arms.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { removeEveryW6aVersionPlant } from "./support/w6a-version-plants.js";
 
 // Exclusive: a publish appends a version no test can remove, and the arms below read the newest version and the head.
 holdExclusiveTestSchemaLock();
@@ -53,6 +54,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
   });
 
   afterAll(async () => {

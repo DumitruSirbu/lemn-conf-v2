@@ -32,6 +32,11 @@ import {
 } from "./support/test-organizations.js";
 import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { ROW_SOURCE_LIVE_MARKER } from "./support/w6a-planting-markers.js";
+import {
+  removeEveryW6aVersionPlant,
+  W6A_PLANTED_TABLES,
+} from "./support/w6a-version-plants.js";
 
 // Exclusive: the two-organization arm plants versions of a test organization far above Lemnaria's newest, and a whole-table
 // `max + 1` of another suite's append would take its next number there for good (plan W6a section 5.9).
@@ -303,11 +308,7 @@ describe.skipIf(!hasLiveDatabase)(
   },
 );
 
-const SLUG_MARKER = "w6a-row-source-live-";
-const PLANTED_TABLES = [
-  "price_book_versions",
-  "catalogue_availability_changes",
-] as const;
+const SLUG_MARKER = ROW_SOURCE_LIVE_MARKER;
 const PLANTED_VERSIONS = 2;
 /** More than any of Lemnaria's tables holds, so one page reads the whole table and a planted row has nowhere to hide. */
 const WHOLE_TABLE_PAGE = 100_000;
@@ -322,11 +323,7 @@ describe.skipIf(!hasLiveDatabase)(
     // B holds what an owner can plant before 0049: versions far above Lemnaria's newest, and log rows at free revisions at or
     // below Lemnaria's head. An unscoped read of either table would show them to A and to Lemnaria.
     beforeAll(async () => {
-      await removeMarkedOrganizations(
-        testDatabaseUrl,
-        SLUG_MARKER,
-        PLANTED_TABLES,
-      );
+      await removeEveryW6aVersionPlant(testDatabaseUrl);
       organizations = await createTestOrganizations(
         testDatabaseUrl,
         SLUG_MARKER,
@@ -352,7 +349,7 @@ describe.skipIf(!hasLiveDatabase)(
       await removeMarkedOrganizations(
         testDatabaseUrl,
         SLUG_MARKER,
-        PLANTED_TABLES,
+        W6A_PLANTED_TABLES,
       );
     });
 

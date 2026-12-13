@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 
 import type { OrganizationId } from "../../src/organization-directory.js";
+import { NOT_AN_ALIAS } from "./sql-alias-stop-words.js";
 import { TENANT_TABLES } from "./tenant-tables.js";
 
 /**
@@ -12,41 +13,6 @@ import { TENANT_TABLES } from "./tenant-tables.js";
  * A heuristic over text, not a parser: it knows the shapes the family writes (`from t`, `from t alias`, `join t alias`,
  * `update t`, `insert into t (organization_id, …)`), and a test proves it can fail on a planted statement.
  */
-/** Words that may follow a table's name and are never its alias. */
-const NOT_AN_ALIAS = new Set([
-  "as",
-  "set",
-  "where",
-  "on",
-  "join",
-  "cross",
-  "left",
-  "right",
-  "full",
-  "inner",
-  "outer",
-  "natural",
-  "lateral",
-  "order",
-  "limit",
-  "offset",
-  "for",
-  "group",
-  "having",
-  "returning",
-  "select",
-  "using",
-  "values",
-  "union",
-  "intersect",
-  "except",
-  "fetch",
-  "window",
-  "with",
-  "default",
-  "and",
-  "or",
-]);
 
 interface TableReference {
   readonly table: string;

@@ -12,12 +12,12 @@ import {
   FakePriceNoticeStore,
   generateAccountId,
   type ActivePriceVersion,
+  type LiveSessionLookup,
   type OrganizationId,
   type PriceBookStore,
   type SessionAccount,
   type SessionLookup,
   type SessionLookupRequest,
-  type SessionStore,
 } from "@lemnaria/persistence";
 
 import { getSessionStore } from "@/lib/server/account/session-store-instance";
@@ -136,8 +136,8 @@ function sessionsOfTheAppBeside({
   publisher: SessionAccount;
   sessionTokenHash: string;
   sessionExpiresAtMs: number;
-}): SessionStore {
-  const lookup = {
+}): LiveSessionLookup {
+  return {
     findLive: async (request: SessionLookupRequest): Promise<SessionLookup> => {
       if (request.tokenHash !== sessionTokenHash) {
         return getSessionStore(organization).findLive(request);
@@ -147,7 +147,6 @@ function sessionsOfTheAppBeside({
         : { kind: "none" };
     },
   };
-  return lookup as unknown as SessionStore;
 }
 
 /**

@@ -586,6 +586,7 @@ export {
 export type {
   FakeDashboardAuditLedgerOptions,
   HeldDashboardAuditEvent,
+  LiveSessionLookup,
   StageDashboardAuditRequest,
   StagedDashboardAudit,
 } from "./fake-dashboard-support.js";

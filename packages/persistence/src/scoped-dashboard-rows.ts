@@ -9,7 +9,7 @@ import type { Row } from "./neon-row-guards.js";
 import { ScopedExecutorError } from "./scoped-executor.js";
 import type { ScopedExecutor, StatementBuilder } from "./scoped-executor.js";
 
-// What the price-dashboard stores share once they run on a scoped executor (M18 W6a, plan section 5.3): sending one
+// What the price-dashboard stores share once they run on a scoped executor (ADR 0197 decision 7): sending one
 // statement, and reading what the executor raises. The executor's error has no top-level `code`: its SQLSTATE is in
 // `cause.code`, its constraint in `.constraint` and its kind in `.failure`, so `neon-dashboard-store-support.ts`'s
 // readings of a driver error cannot see them. Nothing here is a statement.

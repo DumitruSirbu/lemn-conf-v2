@@ -74,6 +74,11 @@ import {
 } from "./support/test-organizations.js";
 import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { PRICE_BOOK_LIVE_MARKER } from "./support/w6a-planting-markers.js";
+import {
+  removeEveryW6aVersionPlant,
+  W6A_PLANTED_TABLES,
+} from "./support/w6a-version-plants.js";
 import {
   USAGE_BASIS,
   USAGE_FIXTURES,
@@ -85,16 +90,8 @@ import {
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonPriceBookStore (live test database)";
-const SLUG_MARKER = "w6a-price-book-live-";
+const SLUG_MARKER = PRICE_BOOK_LIVE_MARKER;
 const LEMNARIA_SLUG = "lemnaria";
-/** What a marked organization's removal clears, child tables before the accounts they name. */
-const MARKED_ORGANIZATION_TABLES = [
-  "price_book_versions",
-  "designs",
-  "staff_audit_events",
-  "account_sessions",
-  "accounts",
-];
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -131,11 +128,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   // takes the whole-table `max + 1`, which a plant a billion above would carry for good.
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
-    await removeMarkedOrganizations(
-      liveTestDatabaseUrl,
-      SLUG_MARKER,
-      MARKED_ORGANIZATION_TABLES,
-    );
+    await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
   });
 
   afterAll(async () => {
@@ -809,7 +802,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await removeMarkedOrganizations(
         liveTestDatabaseUrl,
         SLUG_MARKER,
-        MARKED_ORGANIZATION_TABLES,
+        W6A_PLANTED_TABLES,
       );
     });
 

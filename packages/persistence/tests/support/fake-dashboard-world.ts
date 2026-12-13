@@ -8,6 +8,7 @@ import {
   FakeCatalogueAvailabilityTables,
 } from "../../src/fake-catalogue-availability-store.js";
 import { FakeDashboardAuditLedger } from "../../src/fake-dashboard-support.js";
+import type { LiveSessionLookup } from "../../src/fake-dashboard-support.js";
 import {
   FakeHeldDesignTables,
   FakeHeldDesigns,
@@ -34,7 +35,6 @@ import type { OrganizationId } from "../../src/organization-directory.js";
 import type {
   SessionLookup,
   SessionLookupRequest,
-  SessionStore,
 } from "../../src/session-store.js";
 import {
   FAKE_ORGANIZATION_A,
@@ -91,8 +91,10 @@ export interface FakeDashboardWorld
     SavedDesignsWorld {
   /** The organization every fake of this world is bound to. */
   readonly organizationId: OrganizationId;
-  /** The tables this world's fakes share with the world of the other organization, as the owner credential reads
-   * them. */
+  /** The tables this world's fakes share with the other organization's world: one set of rows for every organization,
+   * as one Postgres table holds them (ADR 0197 decision 1). A fake reads and writes the rows of its own organization;
+   * the audit log's session lookup (`sessionsOfEveryOrganization`) is the one read across them, as its actor test
+   * is. */
   readonly database: FakeDashboardDatabase;
   /** The session table every fake's actor is read from, for a fake (M14's) that keeps its own audit log. */
   readonly sessions: FakeSessionStore;
@@ -273,8 +275,8 @@ export function newFakeDashboardDatabase(): FakeDashboardDatabase {
  */
 function sessionsOfEveryOrganization(
   stores: ReadonlyMap<OrganizationId, FakeSessionStore>,
-): SessionStore {
-  const lookup = {
+): LiveSessionLookup {
+  return {
     findLive: async (request: SessionLookupRequest): Promise<SessionLookup> => {
       for (const store of stores.values()) {
         const found = await store.findLive(request);
@@ -283,7 +285,6 @@ function sessionsOfEveryOrganization(
       return { kind: "none" };
     },
   };
-  return lookup as unknown as SessionStore;
 }
 
 /**

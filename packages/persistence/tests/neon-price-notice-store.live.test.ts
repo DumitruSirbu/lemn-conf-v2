@@ -27,6 +27,7 @@ import {
 } from "./support/test-organizations.js";
 import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { removeEveryW6aVersionPlant } from "./support/w6a-version-plants.js";
 
 // Exclusive: the contract publishes versions and switches an item off, which moves the availability head, and a version
 // and a log row are append-only, so no other run may read the newest version or the head meanwhile.
@@ -54,6 +55,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   // The table of 0028 must exist: nothing else in a run of this file migrates the test database first.
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
   });
 
   afterAll(async () => {

@@ -134,9 +134,9 @@ export interface PriceDashboardRowSource {
 const READ_EXPORT = "read the price dashboard export";
 
 /**
- * Reads the price dashboard's tables of **one organization** for a scheduled backup (M10 wave S6, OQ-13; M18 W6a):
- * its price-book versions, its availability log with its head, its kitchen defaults and its translations. Each
- * statement names the organization's rows of one table (`price-dashboard-row-statements.ts`), and none names
+ * Reads the price dashboard's tables of **one organization** for a scheduled backup (ADR 0012; ADR 0197
+ * decisions 7 and 11): its price-book versions, its availability log with its head, its kitchen defaults and its
+ * translations. Each statement names the organization's rows of one table (`price-dashboard-row-statements.ts`), and none names
  * `designs` or a contact table: those are exported, or deliberately not, by their own scoped exports
  * (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). `price_book_draft` is not here: it is working
  * state, and a lost draft costs a re-edit, not history.

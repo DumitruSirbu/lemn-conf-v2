@@ -193,10 +193,13 @@ export interface StageDashboardAuditRequest {
   readonly organizationId?: OrganizationId;
 }
 
+/** The one question the ledger asks of its sessions, so a stand-in need not be a whole `SessionStore`. */
+export type LiveSessionLookup = Pick<SessionStore, "findLive">;
+
 export interface FakeDashboardAuditLedgerOptions {
   readonly now?: () => Date;
   /** The session table the actor is taken from, by the liveness test the real statement repeats. */
-  readonly sessions: SessionStore;
+  readonly sessions: LiveSessionLookup;
   /**
    * The organization an account belongs to, as `a.organization_id` is in the actor test. A write that names its
    * organization is refused an actor of another organization, one the lookup does not know, and every actor when the
@@ -215,7 +218,7 @@ export interface FakeDashboardAuditLedgerOptions {
 export class FakeDashboardAuditLedger {
   private readonly events: HeldDashboardAuditEvent[] = [];
   private readonly now: () => Date;
-  private readonly sessions: SessionStore;
+  private readonly sessions: LiveSessionLookup;
   private readonly organizationOfAccount:
     | ((accountId: string) => OrganizationId | undefined)
     | undefined;

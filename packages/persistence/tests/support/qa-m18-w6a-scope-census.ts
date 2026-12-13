@@ -1,5 +1,6 @@
 import type { OrganizationId } from "../../src/organization-directory.js";
 import type { RecordedStatement } from "./recording-scoped-executor.js";
+import { NOT_AN_ALIAS } from "./sql-alias-stop-words.js";
 import { TENANT_TABLES } from "./tenant-tables.js";
 
 /**
@@ -18,25 +19,6 @@ import { TENANT_TABLES } from "./tenant-tables.js";
  * It reads text, not a parse tree, and its own test proves it refuses each shape it was written for.
  */
 const TABLES = TENANT_TABLES.join("|");
-const NOT_AN_ALIAS = new Set([
-  "set",
-  "where",
-  "on",
-  "join",
-  "cross",
-  "left",
-  "inner",
-  "order",
-  "limit",
-  "for",
-  "group",
-  "returning",
-  "select",
-  "using",
-  "values",
-  "from",
-  "offset",
-]);
 
 interface Reference {
   readonly table: string;
