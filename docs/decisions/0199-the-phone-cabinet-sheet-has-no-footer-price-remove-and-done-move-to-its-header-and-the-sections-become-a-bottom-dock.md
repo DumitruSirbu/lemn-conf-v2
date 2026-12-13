@@ -11,7 +11,7 @@ two measured claims. The text below is kept as written.
 **Extended 2026-12-13 by Amendment A.9:** the rail uses the segmented control with the reason under the row (amends
 decision 11), and the Russian arrow-button names change.
 Type: Decision (owner choice, relayed) + architect decisions + adjudication of the spec text it contradicts
-Milestone: M19 phone cabinet sheet ([`milestones/M19-phone-cabinet-sheet.md`](../milestones/M19-phone-cabinet-sheet.md)).
+Milestone: M19 phone cabinet sheet ([`milestones/M19-phone-cabinet-sheet.md`](../milestones/done/M19-phone-cabinet-sheet.md)).
 **Numbering, read first.** Branch `m18-multi-tenant-foundation` (on `origin`) and two branches cut from it already hold
 `M18-multi-tenant-foundation.md`, ADR **0197** (owner-accepted) and ADR **0198**. So the next free decision number is
 **0199**, not 0197. The milestone was renamed M18 → M19 for the same reason (see the plan's *Numbering* note).
@@ -556,3 +556,14 @@ removed or renamed in a later cleanup; no owner and no wave is assigned.
 
 **Still open.** BACKLOG 333 is **not closed**: it closes once QA confirms the line counts above (A.3). The rail control
 is now ruled; a capture of the final rail remains part of milestone close.
+
+
+## Dated note, 2026-12-13 (owner rulings at the M19 close, relayed by the coordinator)
+
+- **AC-O1.** The ≥ 422 px open content area applies to the quiet sheet (measured 465.7 px at 390 × 844). While a
+  3-line refusal shows, it may drop below (sink cabinet 411.1 px); the owner accepted this ("Accept it").
+- **Compact phone price block on the configure screen** (outside this record's sheet, same aim): *"reduce the white
+  space between price and buttons, i want this block to take maximum less height from the screen"* / *"if needed
+  reduce the font size … of the price"*. Built as M19 W2b: 175 → 94 px at 390 px; price at 17 px on the phone only.
+- **Rail title** wraps as before; the one-line ellipsis is phone-only (coordinator, from OQ-1 (a)).
+- **AC-C5** counts the header grid's 10 px row gap above the flagged-total warning (coordinator).

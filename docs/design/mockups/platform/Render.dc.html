@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photoreal render</title>
+<script src="../support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased}
+a{color:#7c5c3d}a:hover{color:#5a3e25}
+@keyframes shimmer{0%{opacity:.45}50%{opacity:.9}100%{opacity:.45}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#fafaf8;font-family:Helvetica,Arial,sans-serif;color:#1c1814;display:flex;flex-direction:column">
+  <div style="padding:18px 20px 14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #ddd6cc">
+    <a href="#" aria-label="Back to editor" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:8px;color:#1c1814"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <span style="font:700 16px/1 Helvetica,Arial,sans-serif">Photoreal images</span>
+    <span style="margin-left:auto;height:28px;display:flex;align-items:center;padding:0 10px;border-radius:14px;background:#ede9e3;font:700 13px Helvetica,Arial,sans-serif" class="num">14 credits</span>
+  </div>
+  <div style="flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:14px;overflow:hidden">
+    <span style="font:700 12px/1 Helvetica,Arial,sans-serif;color:#6b5e52">Choose views</span>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+      <button style="padding:0;border-radius:10px;border:2px solid #7c5c3d;background:#fff;overflow:hidden;text-align:left;display:flex;flex-direction:column">
+        <span style="height:84px;background:linear-gradient(135deg,#d8cbb8,#b9a283);display:block"></span>
+        <span style="padding:8px 10px;font:700 13px Helvetica,Arial,sans-serif;color:#1c1814">Corner view ✓</span>
+      </button>
+      <button style="padding:0;border-radius:10px;border:2px solid #7c5c3d;background:#fff;overflow:hidden;text-align:left;display:flex;flex-direction:column">
+        <span style="height:84px;background:linear-gradient(180deg,#e2d8c9,#c9b59c);display:block"></span>
+        <span style="padding:8px 10px;font:700 13px Helvetica,Arial,sans-serif;color:#1c1814">Wall A front ✓</span>
+      </button>
+      <button style="padding:0;border-radius:10px;border:1px solid #ddd6cc;background:#fff;overflow:hidden;text-align:left;display:flex;flex-direction:column">
+        <span style="height:84px;background:linear-gradient(180deg,#e7e3da,#d3c6b2);display:block"></span>
+        <span style="padding:8px 10px;font:400 13px Helvetica,Arial,sans-serif;color:#1c1814">Wall B front</span>
+      </button>
+      <button style="padding:0;border-radius:10px;border:1px solid #ddd6cc;background:#fff;overflow:hidden;text-align:left;display:flex;flex-direction:column">
+        <span style="height:84px;background:radial-gradient(circle at 40% 50%,#cdbfa9,#a88f70);display:block"></span>
+        <span style="padding:8px 10px;font:400 13px Helvetica,Arial,sans-serif;color:#1c1814">Close-up: sink</span>
+      </button>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button style="flex:1;height:40px;border-radius:8px;border:1px solid #7c5c3d;background:#7c5c3d;color:#fff;font:700 13px Helvetica,Arial,sans-serif">Daylight</button>
+      <button style="flex:1;height:40px;border-radius:8px;border:1px solid #ddd6cc;background:#fff;color:#1c1814;font:400 13px Helvetica,Arial,sans-serif">Evening</button>
+      <button style="flex:1;height:40px;border-radius:8px;border:1px solid #ddd6cc;background:#fff;color:#1c1814;font:400 13px Helvetica,Arial,sans-serif">4K</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:10px;background:#f5f3f0;font:400 14px Helvetica,Arial,sans-serif">
+      <span>2 views · Full HD · daylight</span><span style="font-weight:700" class="num">4 credits</span>
+    </div>
+    <span style="font:700 12px/1 Helvetica,Arial,sans-serif;color:#6b5e52">Your images</span>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;gap:12px;align-items:center">
+        <span style="width:96px;height:54px;border-radius:6px;background:#d8cbb8;animation:shimmer 1.6s infinite"></span>
+        <span style="font:400 13px/1.4 Helvetica,Arial,sans-serif"><b>Corner view</b><br><span style="color:#6b5e52">Rendering · about 1 min</span></span>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center">
+        <span style="width:96px;height:54px;border-radius:6px;background:linear-gradient(135deg,#cdbfa9,#8c7458)"></span>
+        <span style="font:400 13px/1.4 Helvetica,Arial,sans-serif"><b>Wall A front</b> · yesterday<br><a href="#">Download</a> · <a href="#">Share</a></span>
+      </div>
+    </div>
+  </div>
+  <div style="padding:14px 20px 22px;border-top:1px solid #ddd6cc;display:flex;flex-direction:column;gap:8px">
+    <a href="#" style="display:flex;align-items:center;justify-content:center;height:52px;border-radius:10px;background:#7c5c3d;color:#fff;font:700 16px Helvetica,Arial,sans-serif;text-decoration:none">Render 2 images · 4 credits</a>
+    <span style="font:400 11.5px/1.4 Helvetica,Arial,sans-serif;color:#6b5e52;text-align:center">Credits are only taken if the image is delivered.</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

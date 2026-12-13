@@ -5,12 +5,17 @@
 // a hidden one would say it does not exist. Choosing a refused shape selects the row and *Continuă* then explains it.
 //
 // Nothing here asks whether a shape is buildable (`isShapeBuildable`, asked by the screen): this file draws the
-// choice, reports it, and draws the refusal under it when told which shape is refused. Pointing at a row reports a
-// preview (`onPeek`) the picture beside the form shows without choosing it. The control in each row is a native
-// radio, which carries the roving focus, arrow keys and checked state.
+// choice, reports it, and draws the refusal under it when told which shape is refused. Pointing at a row with a mouse
+// reports a preview (`onPeek`) the picture beside the form shows without choosing it; a touch only chooses. The
+// control in each row is a native radio, which carries the roving focus, arrow keys and checked state.
 import type { CornerDirection, RoomShape } from "@lemnaria/configurator-domain";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
 
 import { SHAPE_REFUSAL_MESSAGE_KEY } from "./room-issue-model";
 import {
@@ -63,6 +68,8 @@ const SHAPES_IN_FRAME_ORDER: readonly RoomShape[] = ["linear", "L", "U"];
 
 const SHAPE_GROUP_NAME = "room-shape";
 
+const HOVERING_POINTER_TYPE = "mouse";
+
 export function ShapePicker({
   chosenShape,
   cornerDirection,
@@ -92,8 +99,8 @@ export function ShapePicker({
           key={shape}
           className={styles.shapeCard}
           data-testid={`room-shape-card-${shape}`}
-          onPointerEnter={() => {
-            onPeek(shape);
+          onPointerEnter={(event) => {
+            if (isHoveringPointer(event)) onPeek(shape);
           }}
         >
           <input
@@ -134,6 +141,14 @@ export function ShapePicker({
       ))}
     </div>
   );
+}
+
+/**
+ * Only a mouse previews. A finger's tap also enters the row, and iOS Safari treats a tap whose enter changed the page
+ * as a hover: it swallows the click, so the row was never chosen. A phone chooses on tap and previews nothing.
+ */
+function isHoveringPointer(event: ReactPointerEvent): boolean {
+  return event.pointerType === HOVERING_POINTER_TYPE;
 }
 
 /**

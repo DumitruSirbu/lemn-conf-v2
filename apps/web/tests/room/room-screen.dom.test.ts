@@ -547,10 +547,18 @@ describe("pointing at a shape previews it in the picture and chooses nothing", (
   const ENTER = "pointerover";
   const LEAVE = "pointerout";
 
-  function point(type: typeof ENTER | typeof LEAVE, shape: RoomShape): void {
+  function point(
+    type: typeof ENTER | typeof LEAVE,
+    shape: RoomShape,
+    pointerType: "mouse" | "touch" = "mouse",
+  ): void {
     act(() => {
       elementAt(`room-shape-card-${shape}`).dispatchEvent(
-        new MouseEvent(type, { bubbles: true, relatedTarget: document.body }),
+        new PointerEvent(type, {
+          bubbles: true,
+          relatedTarget: document.body,
+          pointerType,
+        }),
       );
     });
   }
@@ -643,6 +651,30 @@ describe("pointing at a shape previews it in the picture and chooses nothing", (
       captionOf("room.picture.chosen", "L"),
     );
     expect(pinIds()).toEqual(["room-picture-pin-A", "room-picture-pin-B"]);
+  });
+
+  it("previews nothing when a finger enters a row, so iOS Safari does not swallow the tap as a hover", () => {
+    render({ shape: "L", direction: "left" });
+    const chosenPicture = pictureSource();
+
+    point(ENTER, "U", "touch");
+
+    expect(textAt("room-picture-caption")).toBe(
+      captionOf("room.picture.chosen", "L"),
+    );
+    expect(pictureSource()).toBe(chosenPicture);
+  });
+
+  it("chooses the tapped row and draws its picture when a finger taps it", () => {
+    render({ shape: "L", direction: "left" });
+
+    point(ENTER, "U", "touch");
+    choose("U");
+
+    expect(shapeControl("U").checked).toBe(true);
+    expect(textAt("room-picture-caption")).toBe(
+      captionOf("room.picture.chosen", "U"),
+    );
   });
 
   it("ends the preview when the pointed-at row is chosen, and shows that shape's pins", () => {
