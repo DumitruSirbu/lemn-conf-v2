@@ -53,6 +53,7 @@ function portsOfOrganization(
   instant: Date,
 ): StaffChangeDigestPorts {
   return {
+    organizationId: organization,
     openStore: () => getKitchenChangeStore(organization),
     now: () => instant,
     createSender: () => createMailSender(process.env),

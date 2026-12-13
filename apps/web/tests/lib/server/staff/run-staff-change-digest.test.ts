@@ -20,6 +20,7 @@ import {
   DRIVER_FAILURE_MARKER,
   freshAccountWorld,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   currentSeenWorld,
   freshSeenWorld,
@@ -47,6 +48,7 @@ beforeEach(() => {
 
 function portsOver(store: KitchenChangeStore): StaffChangeDigestPorts {
   return {
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     openStore: () => store,
     now: () => runAt,
     createSender: () =>
@@ -145,8 +147,8 @@ describe("the staff change digest run", () => {
     expect(nextDay).toEqual({ status: "sent", kitchenCount: 1 });
     expect(currentSeenWorld().store.heldDigestEntries()).toHaveLength(1);
     expect(sender.sent.map((message) => message.key)).toEqual([
-      "staff-change-digest/2026-10-20",
-      "staff-change-digest/2026-10-21",
+      "staff-change-digest/2/2026-10-20",
+      "staff-change-digest/2/2026-10-21",
     ]);
   });
 

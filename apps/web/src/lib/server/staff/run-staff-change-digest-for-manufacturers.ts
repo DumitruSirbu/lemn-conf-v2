@@ -44,6 +44,8 @@ export interface EveryManufacturerDigestRequest {
   readonly portsOf: (organization: OrganizationId) => StaffChangeDigestPorts;
 }
 
+// The failure rule below (an empty or failing organization list answers failure; one organization's failure does not
+// skip the rest) is shared with `pruneEveryOrganization` in `rate-limit/prune-rate-limits.ts`: change it in both.
 /**
  * Runs `runStaffChangeDigest` once for each manufacturer, in the directory's order, each over the ports of its own
  * organization. One organization's failure, a store that cannot be made included, does not skip the rest; it makes the

@@ -22,9 +22,10 @@ export interface ChangedCountSource {
 }
 
 /**
- * Keyed by the organization, so one organization's count never answers another's. A held count is also tied to the
- * reader that read it: production has one reader per organization, so that changes nothing there, and a test's own
- * world (a different reader) never answers from another's count.
+ * Keyed by the organization, so one organization's count never answers another's. The `held.reader === reader` match
+ * exists only for test worlds that build their own reader per organization, so a fresh world never answers from the
+ * last one's count. In production it is a no-op: the getter memoises one reader per organization, so the match always
+ * holds.
  */
 const sharedCounts = new Map<OrganizationId, SharedCount>();
 

@@ -89,6 +89,7 @@ function directoryOf(
 function portsOf(organization: OrganizationId): StaffChangeDigestPorts {
   portsMade.push(organization);
   return {
+    organizationId: organization,
     openStore: () => {
       if (unmakableStores.has(organization)) {
         throw new Error(DRIVER_FAILURE_MARKER);
@@ -147,7 +148,10 @@ describe("a day's digest for every manufacturer", () => {
           .map((round) => round.dayKey),
       ).toEqual([RUN_DAY]);
     }
-    expect(sender.sent).toHaveLength(2);
+    expect(sender.sent.map((message) => message.key)).toEqual([
+      `staff-change-digest/${String(A.id)}/${RUN_DAY}`,
+      `staff-change-digest/${String(B.id)}/${RUN_DAY}`,
+    ]);
   });
 
   it("answers nothing-to-send for a manufacturer with no changed kitchen, and the day is still done", async () => {
@@ -349,7 +353,10 @@ describe("over any list of manufacturers (seeded property)", () => {
           const outcome = await runStaffChangeDigestForEveryManufacturer({
             directory: directoryOf(...organizations),
             portsOf: (organization) =>
-              portsInjecting(injections[organization - FIRST_ID] ?? "nothing"),
+              portsInjecting(
+                injections[organization - FIRST_ID] ?? "nothing",
+                organization,
+              ),
           });
 
           const hasFailure = injections.some(
@@ -380,7 +387,10 @@ function manufacturerNumbered(index: number): FakeOrganization {
 }
 
 /** Ports whose store is a stub that does what `injected` says, with a sender that accepts. */
-function portsInjecting(injected: Injected): StaffChangeDigestPorts {
+function portsInjecting(
+  injected: Injected,
+  organization: OrganizationId,
+): StaffChangeDigestPorts {
   const eligible: DigestEligibleKitchen = {
     designId: aDesignId(),
     customerName: "Ana Popescu",
@@ -399,6 +409,7 @@ function portsInjecting(injected: Injected): StaffChangeDigestPorts {
     recordDigested: () => Promise.resolve(),
   };
   return {
+    organizationId: organization,
     openStore: () => {
       if (injected === "store-fails") throw new Error(DRIVER_FAILURE_MARKER);
       return store;
