@@ -8,6 +8,7 @@ import type { PriceStores } from "@/lib/server/price-stores";
 
 import { aDesignId, freshAccountWorld } from "../../support/account-world";
 import { signedInAs } from "../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // The seeded world's notice store judges an acknowledgement against the same price book and availability head the editor
 // prices under, so a version published later is known to it. See ADR 0178.
@@ -25,7 +26,7 @@ let designId: string;
 
 beforeEach(async () => {
   freshAccountWorld();
-  stores = await seedFakePriceStores();
+  stores = await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID);
   designId = aDesignId();
 });
 

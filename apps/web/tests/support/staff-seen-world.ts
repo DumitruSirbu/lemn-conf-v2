@@ -13,6 +13,7 @@ import {
   accountRequest,
   type AccountRequestInit,
 } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 // The seen mark's world for a test: the persistence package's kitchen change fake, behind the audit ledger that joins
 // to the account world's sessions the way the database joins them (the actor is the account of the live session the
@@ -54,6 +55,7 @@ export function freshSeenWorld(): SeenWorld {
     ledger: new FakeDashboardAuditLedger({
       now,
       sessions: sessionsFailingWhen(sessions, () => world.failAudit),
+      organizationOfAccount: () => LEMNARIA_ORGANIZATION_ID,
     }),
     store: undefined as never,
     port: undefined as never,

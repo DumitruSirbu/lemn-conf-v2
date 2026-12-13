@@ -1,6 +1,9 @@
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import {
-  PRICE_STORES_GLOBAL_KEY,
+  PRICE_STORES_BY_ORGANIZATION_KEY,
   type PriceStores,
+  type PriceStoresByOrganization,
 } from "@/lib/server/price-stores";
 
 // The process's price stores as a test sets and clears them: held under the key the module reads, so no environment is
@@ -11,11 +14,20 @@ import {
 export const AN_UNREACHABLE_DATABASE_URL =
   "postgres://user:pass@database.invalid/db";
 
-export function holdPriceStores(stores: PriceStores): void {
-  (globalThis as Record<symbol, unknown>)[PRICE_STORES_GLOBAL_KEY] =
-    Promise.resolve(stores);
+/** Holds `stores` as the organization's: no other organization's entry is read, written or cleared. */
+export function holdPriceStores(
+  stores: PriceStores,
+  organization: OrganizationId,
+): void {
+  const held = globalThis as Record<symbol, unknown>;
+  const byOrganization: PriceStoresByOrganization =
+    (held[PRICE_STORES_BY_ORGANIZATION_KEY] as
+      | PriceStoresByOrganization
+      | undefined) ?? new Map<OrganizationId, Promise<PriceStores>>();
+  byOrganization.set(organization, Promise.resolve(stores));
+  held[PRICE_STORES_BY_ORGANIZATION_KEY] = byOrganization;
 }
 
 export function forgetHeldPriceStores(): void {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  Reflect.deleteProperty(globalThis, PRICE_STORES_BY_ORGANIZATION_KEY);
 }

@@ -6,9 +6,11 @@ import {
   NeonKitchenUsageReader,
   NeonPriceBookStore,
   NeonPriceNoticeStore,
+  openScopedExecutor,
   type CatalogueAvailabilityStore,
   type KitchenDefaultsStore,
   type KitchenUsageReader,
+  type OrganizationId,
   type PriceBookStore,
   type PriceNoticeStore,
 } from "@lemnaria/persistence";
@@ -91,13 +93,17 @@ function isNamed(
 }
 
 /**
- * The stores production reads: the database's, made here on first use and never at import or build, as `repository.ts`
- * makes its own. With no `DATABASE_URL` there is no connection to make, which is not a defect of a request: production
- * then holds the stores that answer every call "unavailable", so every price surface renders no figure and the contact
- * route refuses (A-10), and each read writes its own line of the cause. A value the driver refuses is not that case: it
- * throws, to the request that met it, and is tried again by the next.
+ * The stores production reads for one organization: the database's, each over that organization's scoped executor, made
+ * here on first use and never at import or build, as `repository.ts` makes its own. With no `DATABASE_URL` there is no
+ * connection to make, which is not a defect of a request: production then holds the stores that answer every call
+ * "unavailable", so every price surface renders no figure and the contact route refuses (A-10), and each read writes its
+ * own line of the cause. Those hold no data, so the same five serve every organization. A value the driver refuses is
+ * not that case: it throws, to the request that met it, and is tried again by the next.
  */
-function productionPriceStores(databaseUrl: string | undefined): PriceStores {
+function productionPriceStores(
+  organization: OrganizationId,
+  databaseUrl: string | undefined,
+): PriceStores {
   if (!databaseUrl) {
     return {
       priceBook: UNAVAILABLE_PRICE_BOOK_STORE,
@@ -107,42 +113,63 @@ function productionPriceStores(databaseUrl: string | undefined): PriceStores {
       notices: UNAVAILABLE_PRICE_NOTICE_STORE,
     };
   }
+  const executor = openScopedExecutor(organization);
   return {
-    priceBook: new NeonPriceBookStore(),
-    availability: new NeonCatalogueAvailabilityStore(),
-    defaults: new NeonKitchenDefaultsStore(),
-    usage: new NeonKitchenUsageReader(),
-    notices: new NeonPriceNoticeStore(),
+    priceBook: new NeonPriceBookStore(executor),
+    availability: new NeonCatalogueAvailabilityStore(executor),
+    defaults: new NeonKitchenDefaultsStore(executor),
+    usage: new NeonKitchenUsageReader(executor),
+    notices: new NeonPriceNoticeStore(executor),
   };
 }
 
 /**
- * The key the process-wide stores are held under. On `globalThis`, not in module scope: a development server can load
- * this module more than once, and two seeded worlds would publish two different version ids, so the editor and the contact
- * route would price one request under two versions. Exported for the tests that need a fresh world.
+ * The key the process-wide stores are held under: a map from organization to its stores, on `globalThis`, not in module
+ * scope. A development server can load this module more than once, and two seeded worlds of one organization would
+ * publish two different version ids, so the editor and the contact route would price one request under two versions.
+ * Not the key of the single promise this module once held: a stale bare promise under that name is never read as a map.
+ * Exported for the tests that need a fresh world.
  */
-export const PRICE_STORES_GLOBAL_KEY: unique symbol = Symbol.for(
-  "lemnaria.priceStores",
+export const PRICE_STORES_BY_ORGANIZATION_KEY: unique symbol = Symbol.for(
+  "lemnaria.priceStoresByOrganization",
 );
 
+/** One entry per organization the directory has minted, so the map is bounded by their number (I4). */
+export type PriceStoresByOrganization = Map<
+  OrganizationId,
+  Promise<PriceStores>
+>;
+
 interface HoldsPriceStores {
-  [PRICE_STORES_GLOBAL_KEY]: Promise<PriceStores> | undefined;
+  [PRICE_STORES_BY_ORGANIZATION_KEY]: PriceStoresByOrganization | undefined;
+}
+
+/** Read from `globalThis` on every call, so a test that clears the key is not served a map it no longer holds. */
+function priceStoresByOrganization(): PriceStoresByOrganization {
+  const held = globalThis as unknown as HoldsPriceStores;
+  const existing = held[PRICE_STORES_BY_ORGANIZATION_KEY];
+  if (existing !== undefined) return existing;
+  const created: PriceStoresByOrganization = new Map();
+  held[PRICE_STORES_BY_ORGANIZATION_KEY] = created;
+  return created;
 }
 
 /**
- * The price stores of this process. The seeding is held as a promise, so two requests that arrive before it finishes await
- * one publish instead of racing two. A seeding that fails is not kept: the next request tries again, and only the
- * request that met the failure is told of it.
+ * The price stores of an organization. The seeding is held as a promise, so two requests that arrive before it finishes
+ * await one publish instead of racing two. A seeding that fails is not kept: the next request for that organization
+ * tries again, and only the request that met the failure is told of it. Another organization's entry is untouched.
  */
-export function getPriceStores(): Promise<PriceStores> {
-  const held = globalThis as unknown as HoldsPriceStores;
-  const existing = held[PRICE_STORES_GLOBAL_KEY];
+export function getPriceStores(
+  organization: OrganizationId,
+): Promise<PriceStores> {
+  const byOrganization = priceStoresByOrganization();
+  const existing = byOrganization.get(organization);
   if (existing !== undefined) return existing;
-  const made = makePriceStores(process.env);
-  held[PRICE_STORES_GLOBAL_KEY] = made;
+  const made = makePriceStores(organization, process.env);
+  byOrganization.set(organization, made);
   made.catch(() => {
-    if (held[PRICE_STORES_GLOBAL_KEY] === made) {
-      held[PRICE_STORES_GLOBAL_KEY] = undefined;
+    if (byOrganization.get(organization) === made) {
+      byOrganization.delete(organization);
     }
   });
   return made;
@@ -150,13 +177,14 @@ export function getPriceStores(): Promise<PriceStores> {
 
 /** The seeding helper is loaded only on the branch that seeds, so a production build's graph never reaches the sample. */
 async function makePriceStores(
+  organization: OrganizationId,
   environment: PriceStoreEnvironment,
 ): Promise<PriceStores> {
   if (selectPriceStores(environment) === "production") {
-    return productionPriceStores(process.env.DATABASE_URL);
+    return productionPriceStores(organization, process.env.DATABASE_URL);
   }
   const { seedFakePriceStores } = await import(
     "@/lib/server/price-book-test-seed"
   );
-  return seedFakePriceStores();
+  return seedFakePriceStores(organization);
 }

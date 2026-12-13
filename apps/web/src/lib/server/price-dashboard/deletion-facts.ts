@@ -14,8 +14,10 @@ import {
   usageProbesFor,
   type DeletedItem,
   type ItemUsageProbe,
+  type OrganizationId,
 } from "@lemnaria/persistence";
 
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   countUsageProbes,
   UsageReadDeadlineError,
@@ -161,12 +163,13 @@ interface RememberedFacts {
   readonly readAtMs: number;
 }
 
-/** The one latest answer, so the memory it holds is bounded whatever the pages ask. */
-let remembered: RememberedFacts | undefined;
+/** The one latest answer of each organization, so the memory it holds is bounded by the organizations whatever the pages
+ *  ask, and one organization's answer is never another's. */
+const rememberedByOrganization = new Map<OrganizationId, RememberedFacts>();
 
-/** For tests: forgets what the page's count remembers. */
+/** For tests: forgets what every organization's page count remembers. */
 export function forgetRememberedDeletionFacts(): void {
-  remembered = undefined;
+  rememberedByOrganization.clear();
 }
 
 function memoKeyText({
@@ -178,9 +181,11 @@ function memoKeyText({
 }
 
 function rememberedFactsFor(
+  organization: OrganizationId,
   key: string,
   stores: Pick<PriceStores, "defaults" | "usage">,
 ): DeletionFacts | undefined {
+  const remembered = rememberedByOrganization.get(organization);
   if (remembered === undefined) return undefined;
   const isSameRead =
     remembered.key === key &&
@@ -202,9 +207,10 @@ export async function readDeletionFactsOfPage({
   changes,
   memoKey,
 }: DraftDeletions): Promise<DeletionFacts | undefined> {
-  const stores = await getPriceStores();
+  const { id: organization } = await resolveRequestOrganization();
+  const stores = await getPriceStores(organization);
   const key = memoKeyText(memoKey);
-  const kept = rememberedFactsFor(key, stores);
+  const kept = rememberedFactsFor(organization, key, stores);
   if (kept !== undefined) return kept;
   const facts = await readFactsOrNothing({
     stores,
@@ -212,7 +218,12 @@ export async function readDeletionFactsOfPage({
     deleted: deletedItemsOf(changes, book),
   });
   if (facts !== undefined) {
-    remembered = { key, stores, facts, readAtMs: Date.now() };
+    rememberedByOrganization.set(organization, {
+      key,
+      stores,
+      facts,
+      readAtMs: Date.now(),
+    });
   }
   return facts;
 }

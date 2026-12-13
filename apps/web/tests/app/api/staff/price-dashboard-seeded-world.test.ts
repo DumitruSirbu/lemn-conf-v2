@@ -12,6 +12,7 @@ import {
   readState,
 } from "../../../support/price-dashboard-requests";
 import { freshStaffWorld, signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -31,7 +32,8 @@ const seeded = vi.hoisted(() => ({
 vi.mock("@/lib/server/price-stores", () => ({
   getPriceStores: () => {
     seeded.stores ??= import("@/lib/server/price-book-test-seed").then(
-      ({ seedFakePriceStores }) => seedFakePriceStores(),
+      ({ seedFakePriceStores }) =>
+        seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
     );
     return seeded.stores;
   },

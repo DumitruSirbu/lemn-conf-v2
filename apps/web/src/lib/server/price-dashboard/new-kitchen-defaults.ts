@@ -22,8 +22,13 @@ import {
   type TierGroup,
   type TierIdentity,
 } from "@lemnaria/configurator-domain";
-import { DashboardStoreError, INITIAL_REVISION } from "@lemnaria/persistence";
+import {
+  DashboardStoreError,
+  INITIAL_REVISION,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   DashboardStateUnreadableError,
   readDashboardAvailability,
@@ -134,7 +139,8 @@ function defaultFinishOf(materialTierId: string | undefined): Finish {
 export async function readKitchenDefaultsForAdmittedPage(): Promise<
   KitchenDefaultsPageInput | undefined
 > {
-  const stores = await getPriceStores();
+  const { id: organization } = await resolveRequestOrganization();
+  const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
   const book = await readActiveBook(stores);
   if (book === undefined) return undefined;
@@ -173,7 +179,9 @@ function tierOffersOf(group: TierGroup<TierIdentity>): readonly TierOffer[] {
  * a log line that names the cause and no value; with no active book the two tiers are absent. The last whole reading is
  * reused while the availability head's revision is unchanged (ADR 0178), and a fallback is never reused.
  */
-export async function readNewKitchenDefaults(): Promise<CompletedSettings> {
+export async function readNewKitchenDefaults(
+  organization: OrganizationId,
+): Promise<CompletedSettings> {
   const deadline = { isOver: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<CompletedSettings>((resolve) => {
@@ -184,23 +192,27 @@ export async function readNewKitchenDefaults(): Promise<CompletedSettings> {
     }, READ_DEADLINE_MS);
   });
   try {
-    return await Promise.race([readWithinTheDeadline(deadline), timedOut]);
+    return await Promise.race([
+      readWithinTheDeadline(organization, deadline),
+      timedOut,
+    ]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function readWithinTheDeadline(deadline: {
-  readonly isOver: boolean;
-}): Promise<CompletedSettings> {
-  const stores = await attempt(getPriceStores);
+async function readWithinTheDeadline(
+  organization: OrganizationId,
+  deadline: { readonly isOver: boolean },
+): Promise<CompletedSettings> {
+  const stores = await attempt(() => getPriceStores(organization));
   if (stores.kind === "failed") return completionOf({}, {});
   const head = await attempt(() => readDashboardAvailability(stores.value));
-  const remembered = rememberedFor(head);
+  const remembered = rememberedFor(organization, head);
   if (remembered !== undefined) return remembered;
   const reading = await readAgainstTheStores(stores.value, head);
   if (reading.isRememberable && head.kind === "read" && !deadline.isOver) {
-    remember(head.value.revision, reading.settings);
+    remember(organization, head.value.revision, reading.settings);
   }
   return reading.settings;
 }
@@ -256,29 +268,39 @@ async function bookOf(
 // What is remembered between renders
 
 /**
- * The six values of the last whole reading, under the head revision they were read at. A defaults save, a publish and a
- * switch move the head, so they end its reuse; the owner-run seed does not, which is why a reading with no book is never
- * kept.
+ * The six values of each organization's last whole reading, under the head revision they were read at: one entry per
+ * organization, since two organizations can share a revision. A defaults save, a publish and a switch move the head, so
+ * they end its reuse; the owner-run seed does not, which is why a reading with no book is never kept.
  */
-let rememberedReading:
-  | { revision: string; settings: CompletedSettings }
-  | undefined;
+const rememberedReadingByOrganization = new Map<
+  OrganizationId,
+  { revision: string; settings: CompletedSettings }
+>();
 
 function rememberedFor(
+  organization: OrganizationId,
   head: Attempt<CatalogueAvailability>,
 ): CompletedSettings | undefined {
   if (head.kind !== "read") return undefined;
-  if (rememberedReading?.revision !== head.value.revision) return undefined;
-  return structuredClone(rememberedReading.settings);
+  const reading = rememberedReadingByOrganization.get(organization);
+  if (reading?.revision !== head.value.revision) return undefined;
+  return structuredClone(reading.settings);
 }
 
-function remember(revision: string, settings: CompletedSettings): void {
-  rememberedReading = { revision, settings: structuredClone(settings) };
+function remember(
+  organization: OrganizationId,
+  revision: string,
+  settings: CompletedSettings,
+): void {
+  rememberedReadingByOrganization.set(organization, {
+    revision,
+    settings: structuredClone(settings),
+  });
 }
 
 /** For the tests that build a fresh world of stores: the head revision of one world is the head revision of another. */
 export function resetNewKitchenDefaultsBoundsForTests(): void {
-  rememberedReading = undefined;
+  rememberedReadingByOrganization.clear();
   windowByCause.clear();
 }
 

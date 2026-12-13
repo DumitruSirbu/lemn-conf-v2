@@ -11,9 +11,14 @@ import { FakeSentKitchenViewRepository } from "@lemnaria/persistence";
 import { isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PRICE_STORES_GLOBAL_KEY } from "@/lib/server/price-stores";
+import type { PriceStores } from "@/lib/server/price-stores";
 
 import { withoutPriceBook } from "../support/price-book-wrapper";
+import {
+  forgetHeldPriceStores,
+  holdPriceStores,
+} from "../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const loadShared = vi.hoisted(() => vi.fn());
 const reportDesignFailure = vi.hoisted(() => vi.fn());
@@ -150,15 +155,14 @@ describe("the share view's page component (M7 wave 7E3c D6)", () => {
     const written = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    Reflect.set(
-      globalThis,
-      PRICE_STORES_GLOBAL_KEY,
-      Promise.resolve({
+    holdPriceStores(
+      {
         priceBook: {
           readActive: () => Promise.reject(new TypeError("a defect")),
         },
         availability: {},
-      }),
+      } as unknown as PriceStores,
+      LEMNARIA_ORGANIZATION_ID,
     );
     try {
       await expect(
@@ -167,7 +171,7 @@ describe("the share view's page component (M7 wave 7E3c D6)", () => {
         }),
       ).rejects.toThrow("a defect");
     } finally {
-      Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+      forgetHeldPriceStores();
     }
 
     expect(reportDesignFailure).not.toHaveBeenCalled();

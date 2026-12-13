@@ -30,6 +30,7 @@ import {
 import { MEASURED_DEEPENING_ROWS } from "../support/deepening-rows";
 import { NOTHING_DISABLED } from "../support/availability";
 import { aHarness, bodyOf } from "../lib/server/contact/submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 function kitchenAt(depthMm: number): Design {
   return {
@@ -39,7 +40,9 @@ function kitchenAt(depthMm: number): Design {
 }
 
 async function readRoot(): Promise<ActivePriceBook> {
-  const root = await readActivePriceBook(await seedFakePriceStores());
+  const root = await readActivePriceBook(
+    await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
+  );
   if (root.kind !== "active") throw new Error("the seeded book was not read");
   return root;
 }
@@ -87,7 +90,9 @@ describe("the set every surface prices with is the one measured from the catalog
 
 describe("the seeded book reaches the root whole", () => {
   it("projects the percentage-form sample onto its declared members and drops none of it", async () => {
-    const root = await readActivePriceBook(await seedFakePriceStores());
+    const root = await readActivePriceBook(
+      await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
+    );
 
     expect(root.kind).toBe("active");
     if (root.kind !== "active") return;

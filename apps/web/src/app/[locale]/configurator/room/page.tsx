@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { routing } from "@/i18n/routing";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { readNewKitchenDefaults } from "@/lib/server/price-dashboard/new-kitchen-defaults";
 import { RoomScreen } from "@/room/room-screen";
 
@@ -31,6 +32,7 @@ export default async function RoomPage({
   await connection();
   // The settings a kitchen created from this load starts with. The read waits at most its deadline, then gives the fixed
   // fallbacks (ADR 0178).
-  const newKitchenSettings = await readNewKitchenDefaults();
+  const { id: organization } = await resolveRequestOrganization();
+  const newKitchenSettings = await readNewKitchenDefaults(organization);
   return <RoomScreen newKitchenSettings={newKitchenSettings} />;
 }

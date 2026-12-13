@@ -5,11 +5,7 @@ import {
   FAKE_PRICE_BOOK_FLAG,
   FAKE_PRICE_BOOK_FLAG_ENABLED,
 } from "@/lib/server/fake-price-book-flag";
-import {
-  PRICE_STORES_GLOBAL_KEY,
-  getPriceStores,
-  type PriceStores,
-} from "@/lib/server/price-stores";
+import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -29,6 +25,11 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import {
+  forgetHeldPriceStores,
+  holdPriceStores as holdForLemnaria,
+} from "../../../support/held-price-stores";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -69,7 +70,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -142,11 +143,7 @@ function pricesStoresThat(failWith: () => Error): PriceStores {
 }
 
 function holdPriceStores(stores: PriceStores): void {
-  Object.defineProperty(globalThis, PRICE_STORES_GLOBAL_KEY, {
-    value: Promise.resolve(stores),
-    configurable: true,
-    writable: true,
-  });
+  holdForLemnaria(stores, LEMNARIA_ORGANIZATION_ID);
 }
 
 describe("a price store that cannot answer", () => {
@@ -177,8 +174,8 @@ describe("a price store that cannot answer", () => {
 
   it("opens the kitchen when only the availability store cannot answer, and never prices from the book alone", async () => {
     vi.stubEnv(FAKE_PRICE_BOOK_FLAG, FAKE_PRICE_BOOK_FLAG_ENABLED);
-    Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
-    const seeded = await getPriceStores();
+    forgetHeldPriceStores();
+    const seeded = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
     const unavailable = pricesStoresThat(
       () =>
         new DashboardStoreError(

@@ -10,10 +10,10 @@ import {
   FakeHeldDesigns,
   FakePriceBookStore,
   FakePriceNoticeStore,
-  FakeRevisionHead,
   FakeSessionStore,
   generateAccountId,
   type ActivePriceVersion,
+  type OrganizationId,
   type PriceBookStore,
   type SessionLookupRequest,
   type SessionStore,
@@ -40,11 +40,14 @@ const INITIAL_REVISION = "0";
 const FIRST_SEQUENCE_EXPECTED = 0;
 
 /**
- * Fake stores holding the sample book as published version 1. One defaults fake serves both the defaults and the usage
- * ports, over the ledger and the availability head the seed holds. A publisher is a fake administrator with a live fake
- * session, because the fake store, like the real one, takes the actor of a write from a live session.
+ * One organization's fake stores holding the sample book as published version 1, each bound to it over tables of its own,
+ * so nothing is shared with another organization's world. One defaults fake serves both the defaults and the usage ports,
+ * over the ledger and the availability head the seed holds. A publisher is a fake administrator with a live fake session,
+ * because the fake store, like the real one, takes the actor of a write from a live session.
  */
-export async function seedFakePriceStores(): Promise<PriceStores> {
+export async function seedFakePriceStores(
+  organization: OrganizationId,
+): Promise<PriceStores> {
   const accountId = generateAccountId();
   const sessions = new FakeSessionStore({
     accountOf: (id) =>
@@ -67,16 +70,22 @@ export async function seedFakePriceStores(): Promise<PriceStores> {
     expectedPasswordHash: SEEDING_PUBLISHER_PASSWORD_HASH,
     absoluteExpiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
   });
+  // The app has one session store until W4b's `getSessionStore(organization)` (Q4), so this world takes any account whose
+  // session is live as its own: the actor test's `a.organization_id = $org`, on development, test and e2e paths only.
   const ledger = new FakeDashboardAuditLedger({
     sessions: sessionsOfTheAppBeside(sessions, sessionTokenHash),
+    organizationOfAccount: () => organization,
   });
-  const availability = new FakeCatalogueAvailabilityStore({
-    head: new FakeRevisionHead(),
+  const availability = new FakeCatalogueAvailabilityStore(organization, {
     ledger,
   });
-  const designs = new FakeHeldDesigns();
-  const priceBook = new FakePriceBookStore({ ledger, availability, designs });
-  const defaults = new FakeKitchenDefaultsStore({
+  const designs = new FakeHeldDesigns(organization);
+  const priceBook = new FakePriceBookStore(organization, {
+    ledger,
+    availability,
+    designs,
+  });
+  const defaults = new FakeKitchenDefaultsStore(organization, {
     ledger,
     availability,
     designs,
@@ -111,7 +120,10 @@ export async function seedFakePriceStores(): Promise<PriceStores> {
     defaults,
     usage: defaults,
     // Over the raw fakes, so an acknowledgement is judged against the versions and head the editor prices under.
-    notices: new FakePriceNoticeStore({ priceBook, availability }),
+    notices: new FakePriceNoticeStore(organization, {
+      priceBook,
+      availability,
+    }),
   };
 }
 

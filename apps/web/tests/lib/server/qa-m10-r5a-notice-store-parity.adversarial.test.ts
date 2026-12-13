@@ -2,6 +2,7 @@ import {
   DashboardStoreError,
   FakePriceNoticeStore,
   NeonPriceNoticeStore,
+  openScopedExecutor,
   type AcknowledgedPrices,
   type PriceNoticeStore,
 } from "@lemnaria/persistence";
@@ -11,6 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { UNAVAILABLE_PRICE_NOTICE_STORE } from "@/lib/server/unavailable-price-stores";
 
 import { AN_UNREACHABLE_DATABASE_URL } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Adds: the unavailable, fake and Neon notice stores refuse the same input with the same operation names.
 
@@ -24,10 +26,18 @@ let neon: PriceNoticeStore;
 let fake: PriceNoticeStore;
 
 beforeEach(() => {
-  neon = new NeonPriceNoticeStore(AN_UNREACHABLE_DATABASE_URL);
-  fake = new FakePriceNoticeStore({
-    priceBook: { hasHeldVersion: () => false } as never,
-    availability: { head: { current: () => "0" } } as never,
+  neon = new NeonPriceNoticeStore(
+    openScopedExecutor(LEMNARIA_ORGANIZATION_ID, AN_UNREACHABLE_DATABASE_URL),
+  );
+  fake = new FakePriceNoticeStore(LEMNARIA_ORGANIZATION_ID, {
+    priceBook: {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      hasHeldVersion: () => false,
+    } as never,
+    availability: {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      head: { current: () => "0" },
+    } as never,
   });
 });
 
