@@ -309,7 +309,7 @@ async function serveAudited(
     section,
   }: { response: NextResponse; section: PriceCatalogueSection },
 ): Promise<NextResponse> {
-  await commitAuditRow(cookies, {
+  await commitAuditRow((await resolveRequestOrganization()).id, cookies, {
     entry: catalogueViewedEntry(section),
     designId: null,
     subjectAccountId: null,

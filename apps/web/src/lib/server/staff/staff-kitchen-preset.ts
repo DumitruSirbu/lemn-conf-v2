@@ -172,8 +172,8 @@ async function makeFromKitchen(
   fromKitchen: StaffPresetFromKitchenRequest,
   body: KitchenPresetBody,
 ): Promise<NextResponse> {
-  const { designId } = fromKitchen;
-  const reading = await getStaffKitchenReader().readOne(designId);
+  const { designId, organization } = fromKitchen;
+  const reading = await getStaffKitchenReader(organization).readOne(designId);
   if (reading.kind === "none") return refused(designNotFoundResponse(designId));
   const { kitchen } = reading;
   const shown = shownDesignOf(kitchen, body.version);

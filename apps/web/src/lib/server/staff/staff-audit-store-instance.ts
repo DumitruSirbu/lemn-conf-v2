@@ -1,15 +1,21 @@
 import "server-only";
 
-import type { StaffAuditStore } from "@lemnaria/persistence";
-import { NeonStaffAuditStore } from "@lemnaria/persistence";
+import type { OrganizationId, StaffAuditStore } from "@lemnaria/persistence";
+import { NeonStaffAuditStore, openScopedExecutor } from "@lemnaria/persistence";
 
-let staffAuditStore: StaffAuditStore | undefined;
+/** One store per organization, each over its own scoped executor; the ids are the directory's (I4). */
+const storesByOrganization = new Map<OrganizationId, StaffAuditStore>();
 
 /**
- * The staff audit store's one instance, made on first use and never at import or build, so no connection is opened
+ * The staff audit store of an organization, made on first use and never at import or build, so no connection is opened
  * where no staff action is recorded.
  */
-export function getStaffAuditStore(): StaffAuditStore {
-  staffAuditStore ??= new NeonStaffAuditStore();
-  return staffAuditStore;
+export function getStaffAuditStore(
+  organization: OrganizationId,
+): StaffAuditStore {
+  const existing = storesByOrganization.get(organization);
+  if (existing !== undefined) return existing;
+  const created = new NeonStaffAuditStore(openScopedExecutor(organization));
+  storesByOrganization.set(organization, created);
+  return created;
 }

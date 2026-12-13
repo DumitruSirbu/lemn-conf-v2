@@ -1,34 +1,49 @@
 import "server-only";
 
-import type { StaffKitchenReader } from "@lemnaria/persistence";
+import type { OrganizationId, StaffKitchenReader } from "@lemnaria/persistence";
 
 import { CHANGED_COUNT_POLL_INTERVAL_SECONDS } from "@/staff/changed-count-poll-interval";
 
-// The count is global and ranks every submission, so one read serves every poll of a reader for one interval. The bound
-// is per server instance and the count can trail a seen mark by up to the interval (ADR 0178 A-12).
+// The count ranks every submission of one organization, so one read serves every poll of that organization for one
+// interval. The bound is per server instance and the count can trail a seen mark by up to the interval (ADR 0178 A-12).
 
 const INTERVAL_MS = CHANGED_COUNT_POLL_INTERVAL_SECONDS * 1000;
 
 interface SharedCount {
   readonly startedAtMs: number;
   readonly count: Promise<number>;
+  readonly reader: StaffKitchenReader;
 }
 
-/** Keyed by the reader, so a different reader (a test's own world) never answers from another's count. */
-const sharedCounts = new WeakMap<StaffKitchenReader, SharedCount>();
+/** What one poll is asked of: whose count, and the reader of that organization that reads it. */
+export interface ChangedCountSource {
+  readonly organization: OrganizationId;
+  readonly reader: StaffKitchenReader;
+}
 
-/** The reader's changed count, read at most once per poll interval. A failed read is never kept. */
+/**
+ * Keyed by the organization, so one organization's count never answers another's. A held count is also tied to the
+ * reader that read it: production has one reader per organization, so that changes nothing there, and a test's own
+ * world (a different reader) never answers from another's count.
+ */
+const sharedCounts = new Map<OrganizationId, SharedCount>();
+
+/** The organization's changed count, read at most once per poll interval. A failed read is never kept. */
 export function readSharedChangedCount(
-  reader: StaffKitchenReader,
+  { organization, reader }: ChangedCountSource,
   nowMs: number,
 ): Promise<number> {
-  const held = sharedCounts.get(reader);
-  if (held !== undefined && isFresh(held, nowMs)) return held.count;
+  const held = sharedCounts.get(organization);
+  if (held !== undefined && held.reader === reader && isFresh(held, nowMs)) {
+    return held.count;
+  }
   const count = reader.countChanged();
-  const shared: SharedCount = { startedAtMs: nowMs, count };
-  sharedCounts.set(reader, shared);
+  const shared: SharedCount = { startedAtMs: nowMs, count, reader };
+  sharedCounts.set(organization, shared);
   count.catch(() => {
-    if (sharedCounts.get(reader) === shared) sharedCounts.delete(reader);
+    if (sharedCounts.get(organization) === shared) {
+      sharedCounts.delete(organization);
+    }
   });
   return count;
 }

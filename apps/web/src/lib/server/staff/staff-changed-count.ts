@@ -45,7 +45,7 @@ export async function readChangedCountForStaff({
   });
   if (admission.kind === "refused") return admission.response;
   const count = await readSharedChangedCount(
-    getStaffKitchenReader(),
+    { organization, reader: getStaffKitchenReader(organization) },
     Date.now(),
   );
   reportAccountEvent({
