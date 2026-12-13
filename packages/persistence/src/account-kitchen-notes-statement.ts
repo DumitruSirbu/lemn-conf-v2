@@ -3,7 +3,7 @@ import {
   MAX_EXPORTED_NOTES_IN_TOTAL,
   MAX_EXPORTED_NOTES_PER_KITCHEN,
 } from "./account-kitchen-store.js";
-import type { StatementTag } from "./preset-statements.js";
+import type { StatementScope } from "./scoped-executor.js";
 
 /** What the export's notes statement asks for: the account, and the kitchens (already judged) to read the notes of. */
 export interface ExportedKitchenNotesRequest {
@@ -23,9 +23,11 @@ export function exportedKitchenNotesRowBound(
  * store sends it and the privilege test hands it to the server's `explain` as the application role, so the statement
  * the store sends is the one the role is shown able to plan.
  *
- * `asked` joins `designs` for ownership alone: the account's own predicate and `deleted_by_client_at is null` (a
- * hidden kitchen's notes are held, so they are read). `accounts` is not joined and the author column is not selected,
- * so no staff identity can reach the reply; only the design, the text and the instant are.
+ * `asked` joins `designs` for ownership alone: the organization, the account's own predicate and
+ * `deleted_by_client_at is null` (a hidden kitchen's notes are held, so they are read). The lateral reads
+ * `design_notes` under the organization too: that table has no foreign key, so a note of another organization could
+ * name this kitchen's id, and `d` alone would not keep it out. `accounts` is not joined and the author column is not
+ * selected, so no staff identity can reach the reply; only the design, the text and the instant are.
  *
  * Three steps. (1) `windowed`: for each owned kitchen a lateral subselect reads at most `MAX_EXPORTED_NOTES_PER_KITCHEN
  * + 1` of its newest notes through `design_notes_by_design_newest_idx`, so a kitchen's history is never scanned past
@@ -39,15 +41,17 @@ export function exportedKitchenNotesRowBound(
  * no notes, which is acceptable (the export is a copy of what the client held a moment ago).
  */
 export function exportedKitchenNotesStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   { accountId, kitchenIds }: ExportedKitchenNotesRequest,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     with asked as (
       select d.id
       from unnest(${kitchenIds}::text[]) as wanted(id)
       join designs d on d.id = wanted.id
-      where d.account_id = ${accountId} and d.deleted_by_client_at is null
+      where d.organization_id = ${organizationId}::bigint and d.account_id = ${accountId}
+        and d.deleted_by_client_at is null
     ), windowed as (
       select a.id as design_id, w.note_id, w.body, w.created_at,
         row_number() over (partition by a.id order by w.created_at desc, w.note_id desc) as in_kitchen,
@@ -56,7 +60,7 @@ export function exportedKitchenNotesStatement<Statement>(
       cross join lateral (
         select n.id as note_id, n.body, n.created_at
         from design_notes n
-        where n.design_id = a.id
+        where n.organization_id = ${organizationId}::bigint and n.design_id = a.id
         order by n.created_at desc, n.id desc
         limit ${MAX_EXPORTED_NOTES_PER_KITCHEN + 1}::int
       ) w

@@ -142,7 +142,10 @@ async function answerAttempt({
   attempt: Attempt;
   request: SignInRequest;
 }): Promise<NextResponse> {
-  const claim = await claimOf(attempt);
+  const claim = await claimOf({
+    attempt,
+    organization: request.organization,
+  });
   const check = await checkPassword({
     password: claim?.password ?? REFUSED_PASSWORD_STAND_IN,
     phc: claim?.account.passwordHash ?? DUMMY_PHC,
@@ -160,6 +163,7 @@ async function answerAttempt({
   }
   return signInVerifiedAccount({
     ...claim,
+    organization: request.organization,
     presentedCookies: request.presentedCookies,
   });
 }
@@ -167,10 +171,14 @@ async function answerAttempt({
 /** The one lookup. An unknown address and a refused password are both no claim, and are verified against the dummy
  *  hash. */
 async function claimOf({
-  emailNormalForm,
-  password,
-}: Attempt): Promise<Claim | undefined> {
-  const lookup = await getAccountStore().findByNormalForm(emailNormalForm);
+  attempt: { emailNormalForm, password },
+  organization,
+}: {
+  attempt: Attempt;
+  organization: OrganizationId;
+}): Promise<Claim | undefined> {
+  const lookup =
+    await getAccountStore(organization).findByNormalForm(emailNormalForm);
   return lookup.kind === "found" && password !== undefined
     ? { account: lookup.account, password }
     : undefined;
@@ -196,25 +204,33 @@ function answerFailedSignIn(): NextResponse {
  * vanished account (`refused`) alike.
  */
 async function signInVerifiedAccount({
+  organization,
   account,
   password,
   presentedCookies,
 }: {
+  organization: OrganizationId;
   account: StoredAccount;
   password: string;
   presentedCookies: SessionCookieReader;
 }): Promise<NextResponse> {
   const response = signedInResponse(
     await countClaimableDesignsAtSignIn({
+      organization,
       holder: { role: account.role, isEmailVerified: account.isEmailVerified },
       cookies: presentedCookies,
     }),
   );
   const outcome = await startSession({
+    organization,
     response,
     accountId: account.id,
     role: account.role,
-    expectedPasswordHash: await passwordHashAfterRehash({ account, password }),
+    expectedPasswordHash: await passwordHashAfterRehash({
+      organization,
+      account,
+      password,
+    }),
     presentedCookies,
   });
   if (outcome !== "started") return answerFailedSignIn();
@@ -228,15 +244,17 @@ async function signInVerifiedAccount({
  * replaced; on `stale` the verified hash is answered, and the session store then refuses to bind to it.
  */
 async function passwordHashAfterRehash({
+  organization,
   account,
   password,
 }: {
+  organization: OrganizationId;
   account: StoredAccount;
   password: string;
 }): Promise<string> {
   if (!needsRehash(account.passwordHash)) return account.passwordHash;
   const replacementHash = await hashPassword(password);
-  const rehash = await getAccountStore().replacePasswordHash({
+  const rehash = await getAccountStore(organization).replacePasswordHash({
     accountId: account.id,
     expectedPasswordHash: account.passwordHash,
     passwordHash: replacementHash,
@@ -282,7 +300,7 @@ async function resendConfirmation({
     const mail = prepareAccountMail();
     if (mail.kind === "unavailable") return;
     const token = mintEmailToken();
-    const issue = await getAccountStore().issueToken({
+    const issue = await getAccountStore(organization).issueToken({
       accountId: account.id,
       purpose: "verify-email",
       tokenHash: token.hash,

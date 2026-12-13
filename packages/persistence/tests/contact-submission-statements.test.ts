@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   ALL_COLUMNS,
   READABLE_COLUMNS,
@@ -21,15 +23,15 @@ import {
   aDesignSubmission,
 } from "./support/contact-submission-fixtures.js";
 import {
-  answerWith,
-  driver,
-  resetDriver,
-} from "./support/mocked-neon-driver.js";
-import type { SentStatement } from "./support/mocked-neon-driver.js";
+  answerQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
+import type { SentQuery } from "./support/mocked-neon-query-driver.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
-  (await import("./support/mocked-neon-driver.js")).withMockedDriver(
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
     await importOriginal<object>(),
   ),
 );
@@ -37,8 +39,16 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 /**
  * Every statement the store sends: the text is read as the driver receives it. The columns the
  * role may not read appear in the insert's column list and nowhere else, so none is read, returned, filtered on, sorted
- * by or set; every `on conflict` names its target, the client request id alone; and nothing is computed from a column.
+ * by or set; every `on conflict` names its target, the old request id key until 0052; every statement names
+ * the organization of its executor; and nothing is computed from a column. Each call is one executor transaction, sent
+ * with no isolation level (the store never asked for one) and the executor's default repeat policy.
  */
+/** An id no other value of these statements can equal, so a value found is the organization. */
+const ORGANIZATION = parseOrganizationId(4242);
+const CONTEXT_STATEMENT = "select set_config('app.org_id', ?::text, true)";
+/** The one column the role may select beside the seven: M18 W5's grant (S6) adds it. */
+const ORGANIZATION_COLUMN = "organization_id";
+const READABLE_WITH_ORGANIZATION = [...READABLE_COLUMNS, ORGANIZATION_COLUMN];
 const PROPOSED_REFERENCE = "LM-AAAAAAAA";
 const RECORDED_ROW = {
   reference: PROPOSED_REFERENCE,
@@ -54,10 +64,13 @@ const LOOKED_UP_ROW = {
 const CLIENT_REQUEST_ID = "statements-test-request-id";
 const STORED_REVISION = "7";
 
-/** Columns the insert writes: every one but the two the database fills. */
-const INSERTED_COLUMNS = ALL_COLUMNS.filter(
-  (column) => column !== "created_at" && column !== "notified_at",
-);
+/** Columns the insert writes: every one but the two the database fills, and the organization. */
+const INSERTED_COLUMNS = [
+  ORGANIZATION_COLUMN,
+  ...ALL_COLUMNS.filter(
+    (column) => column !== "created_at" && column !== "notified_at",
+  ),
+];
 
 /** Names that may stand before an opening parenthesis in a statement: the insert's alias, `values`, the conflict
  *  target and the two functions the statements call. */
@@ -69,23 +82,24 @@ const NAMES_BEFORE_A_PARENTHESIS = [
   "values",
 ];
 
-function normalised(statement: SentStatement): string {
+function normalised(statement: SentQuery): string {
   return statement.text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 function newStore(): NeonContactSubmissionStore {
-  return new NeonContactSubmissionStore(WELL_FORMED_UNREACHABLE_VALUE, {
-    proposeReference: () => PROPOSED_REFERENCE,
-  });
+  return new NeonContactSubmissionStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+    { proposeReference: () => PROPOSED_REFERENCE },
+  );
 }
 
 interface StatementsSent {
-  readonly designInsert: SentStatement;
-  readonly callbackInsert: SentStatement;
-  readonly lookup: SentStatement;
-  readonly mark: SentStatement;
-  readonly sentReference: SentStatement;
-  readonly all: readonly SentStatement[];
+  readonly designInsert: SentQuery;
+  readonly callbackInsert: SentQuery;
+  readonly lookup: SentQuery;
+  readonly mark: SentQuery;
+  readonly sentReference: SentQuery;
+  readonly all: readonly SentQuery[];
 }
 
 async function everyStatementTheStoreSends(): Promise<StatementsSent> {
@@ -128,17 +142,33 @@ async function everyStatementTheStoreSends(): Promise<StatementsSent> {
   };
 }
 
-/** Plays `reply`, runs one call and answers the one statement it sent. */
+/**
+ * Plays `reply`, runs one call and answers the one statement it sent after the context statement, from the one
+ * transaction it sent: no statement goes on its own, the context statement names the organization, and no isolation
+ * level is asked for.
+ */
 async function sent(
   call: () => Promise<unknown>,
   reply: unknown,
-): Promise<SentStatement> {
-  const before = driver.statements.length;
-  answerWith(reply);
+): Promise<SentQuery> {
+  resetQueryDriver();
+  answerQueryWith(reply);
   await call();
-  const [statement, ...others] = driver.statements.slice(before);
-  if (statement === undefined || others.length > 0)
+  const [transaction, ...others] = queryDriver.transactions;
+  if (
+    transaction === undefined ||
+    others.length > 0 ||
+    queryDriver.statements.length > 0
+  ) {
+    throw new Error("the call did not send exactly one transaction");
+  }
+  const [context, statement, ...rest] = transaction.statements;
+  expect(context && normalised(context)).toBe(CONTEXT_STATEMENT);
+  expect(context?.values).toEqual([ORGANIZATION]);
+  expect(transaction.options).toBeUndefined();
+  if (statement === undefined || rest.length > 0) {
     throw new Error("the call did not send exactly one statement");
+  }
   return statement;
 }
 
@@ -153,8 +183,8 @@ function wordsOf(text: string): Set<string> {
   return new Set(text.match(/[a-z_][a-z0-9_]*/g) ?? []);
 }
 
-beforeEach(resetDriver);
-afterEach(resetDriver);
+beforeEach(resetQueryDriver);
+afterEach(resetQueryDriver);
 
 describe("every statement the contact submission store sends", () => {
   it("sends five statements for the five calls, so every test below reads all of them", async () => {
@@ -179,7 +209,7 @@ describe("every statement the contact submission store sends", () => {
     }
   });
 
-  it("lists in the insert exactly the columns the application writes", async () => {
+  it("lists in the insert exactly the columns the application writes, and the organization first", async () => {
     const { designInsert, callbackInsert } =
       await everyStatementTheStoreSends();
 
@@ -188,16 +218,15 @@ describe("every statement the contact submission store sends", () => {
         /insert into contact_submissions as submission \(([^)]*)\)/.exec(
           normalised(insert),
         );
-      expect(
-        (listed?.[1] ?? "")
-          .split(",")
-          .map((column) => column.trim())
-          .sort(),
-      ).toEqual([...INSERTED_COLUMNS].sort());
+      const columns = (listed?.[1] ?? "")
+        .split(",")
+        .map((column) => column.trim());
+      expect(columns[0]).toBe(ORGANIZATION_COLUMN);
+      expect([...columns].sort()).toEqual([...INSERTED_COLUMNS].sort());
     }
   });
 
-  it("writes every `on conflict` with its target, the client request id alone, and updates nothing but the mark", async () => {
+  it("writes every `on conflict` with its target, the old request id key (expand window), updating nothing but the mark and only a row of the organization", async () => {
     const { all, designInsert } = await everyStatementTheStoreSends();
 
     for (const statement of all) {
@@ -205,13 +234,32 @@ describe("every statement the contact submission store sends", () => {
       const conflicts = text.match(/on conflict/g) ?? [];
       const targeted =
         text.match(
-          /on conflict \(client_request_id\) do update set notified_at = submission\.notified_at returning /g,
+          /on conflict \(client_request_id\) do update set notified_at = submission\.notified_at where submission\.organization_id = excluded\.organization_id returning /g,
         ) ?? [];
       expect(targeted).toHaveLength(conflicts.length);
     }
     expect(normalised(designInsert)).toContain(
       "on conflict (client_request_id)",
     );
+  });
+
+  it("names the organization in every statement, as a value of its own and in the text, and sends it once", async () => {
+    const { all, designInsert, callbackInsert, lookup, mark, sentReference } =
+      await everyStatementTheStoreSends();
+
+    for (const statement of all) {
+      expect(
+        statement.values.filter((value) => value === ORGANIZATION),
+      ).toHaveLength(1);
+      expect(normalised(statement)).toContain("organization_id");
+    }
+    for (const read of [lookup, mark, sentReference]) {
+      expect(normalised(read)).toContain("where organization_id = ?::bigint");
+    }
+    for (const insert of [designInsert, callbackInsert]) {
+      expect(insert.values[0]).toBe(ORGANIZATION);
+      expect(normalised(insert)).toContain("values ( ?::bigint, ?, ?,");
+    }
   });
 
   it("returns only the seven readable columns: every column name outside the insert's list is one", async () => {
@@ -223,15 +271,21 @@ describe("every statement the contact submission store sends", () => {
       expect(
         mentioned.filter((column) => !READABLE_COLUMNS.includes(column)),
       ).toEqual([]);
+      const named = [...words].filter((word) =>
+        READABLE_WITH_ORGANIZATION.includes(word),
+      );
+      expect(named).toContain(ORGANIZATION_COLUMN);
     }
   });
 
-  it("finds a row by its primary key alone, in the lookup and in the mark", async () => {
+  it("finds a row by its organization and its request id alone, in the lookup and in the mark", async () => {
     const { lookup, mark } = await everyStatementTheStoreSends();
 
-    expect(normalised(lookup)).toMatch(/ where client_request_id = \?$/);
+    expect(normalised(lookup)).toMatch(
+      / where organization_id = \?::bigint and client_request_id = \?$/,
+    );
     expect(normalised(mark)).toMatch(
-      / where client_request_id = \? returning reference$/,
+      / where organization_id = \?::bigint and client_request_id = \? returning reference$/,
     );
   });
 
@@ -333,10 +387,14 @@ describe("every statement the contact submission store sends", () => {
 
     expect(normalised(sentReference)).toBe(
       "select reference from contact_submissions " +
-        "where design_id = ? and design_revision = ?::bigint and notified_at is not null " +
+        "where organization_id = ?::bigint and design_id = ? and design_revision = ?::bigint and notified_at is not null " +
         "order by notified_at desc, reference limit 1",
     );
-    expect(sentReference.values).toEqual([FAKE_DESIGN_ID, STORED_REVISION]);
+    expect(sentReference.values).toEqual([
+      ORGANIZATION,
+      FAKE_DESIGN_ID,
+      STORED_REVISION,
+    ]);
   });
 
   it("holds no star anywhere in any statement", async () => {
@@ -355,10 +413,10 @@ describe("every statement the contact submission store sends", () => {
         import.meta.dirname,
         "..",
         "src",
-        "neon-contact-submission-store.ts",
+        "contact-submission-statements.ts",
       ),
       "utf8",
-    ).match(/this\.sql`/g);
+    ).match(/scope\.sql`/g);
     const distinctStatementsSent = new Set(all.map(normalised));
 
     expect(written).toHaveLength(distinctStatementsSent.size);

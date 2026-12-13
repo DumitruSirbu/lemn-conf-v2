@@ -149,11 +149,13 @@ describe("the one definition of a counted design", () => {
       "../src/kitchen-usage-statements.js"
     );
     const operands = {
+      organizationId: sqlFragment`${5}`,
       settingKey: sqlFragment`${"materialTierId"}`,
       tierId: sqlFragment`${"t"}`,
       isFallback: sqlFragment`${false}`,
     };
     const perRow = designChoosesTier({
+      organizationId: sqlFragment`row.organization`,
       settingKey: sqlFragment`row.key`,
       tierId: sqlFragment`row.id`,
       isFallback: sqlFragment`row.fallback`,
@@ -162,12 +164,23 @@ describe("the one definition of a counted design", () => {
     const bound = statementFrom(recording, designChoosesTier(operands));
     const column = statementFrom(recording, perRow);
 
-    expect(bound.values).toEqual(["materialTierId", false, "t", "t"]);
+    expect(bound.values).toEqual([5, "materialTierId", false, "t", "t"]);
     expect(column.values).toEqual([]);
     expect(column.text).toContain("d.deleted_by_client_at is null");
     expect(bound.text).toContain("d.deleted_by_client_at is null");
-    expect(
-      statementFrom(recording, designPlacesBodies(sqlFragment`${["a"]}`)).text,
-    ).toContain("d.deleted_by_client_at is null");
+    expect(column.text).toContain(
+      "d.organization_id = row.organization::bigint",
+    );
+    expect(bound.text).toContain("d.organization_id = \u0000SLOT::bigint");
+    const bodies = statementFrom(
+      recording,
+      designPlacesBodies({
+        organizationId: sqlFragment`${5}`,
+        buildIds: sqlFragment`${["a"]}`,
+      }),
+    );
+    expect(bodies.text).toContain("d.deleted_by_client_at is null");
+    expect(bodies.text).toContain("d.organization_id = \u0000SLOT::bigint");
+    expect(bodies.values).toEqual([5, ["a"]]);
   });
 });

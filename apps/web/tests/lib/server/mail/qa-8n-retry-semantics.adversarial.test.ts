@@ -27,6 +27,7 @@ import {
   EMAIL_MARKER,
   NAME_MARKER,
 } from "../contact/submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   forbidFetch,
   forbidNetwork,
@@ -88,7 +89,7 @@ let markAttempts: number;
 let failMarks: number;
 
 beforeEach(() => {
-  store = new FakeContactSubmissionStore();
+  store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   markAttempts = 0;
   failMarks = 0;
   fakes.store = storeThatMayFailItsMark(store);

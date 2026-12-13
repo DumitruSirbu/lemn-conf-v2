@@ -1,18 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createNeonDesignRowSource } from "../src/design-row-source.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
-  answerWith,
-  driver,
-  resetDriver,
-} from "./support/mocked-neon-driver.js";
+  answerQueryWith,
+  queryDriver,
+  resetQueryDriver,
+} from "./support/mocked-neon-query-driver.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
-  (await import("./support/mocked-neon-driver.js")).withMockedDriver(
+  (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
     await importOriginal<object>(),
   ),
 );
+
+const ORGANIZATION = parseOrganizationId(3);
 
 /**
  * The backup's export statement names `designs` alone. The contact table holds personal data and is not to
@@ -32,17 +36,22 @@ function tablesNamedIn(statementText: string): string[] {
   ];
 }
 
+/** The statements the export sends after the executor's context statement, the first page's and a later page's. */
 async function everyExportStatement(): Promise<string[]> {
-  const source = createNeonDesignRowSource(WELL_FORMED_UNREACHABLE_VALUE);
-  answerWith([]);
+  const source = createNeonDesignRowSource(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+  answerQueryWith([]);
   await source.fetchDesignPage({ pageSize: 10 });
-  answerWith([]);
+  answerQueryWith([]);
   await source.fetchDesignPage({ afterId: "an-id-already-seen", pageSize: 10 });
-  return driver.statements.map((statement) => statement.text);
+  return queryDriver.transactions.flatMap(({ statements }) =>
+    statements.slice(1).map(({ text }) => text),
+  );
 }
 
-beforeEach(resetDriver);
-afterEach(resetDriver);
+beforeEach(resetQueryDriver);
+afterEach(resetQueryDriver);
 
 describe("the design export's statements", () => {
   it("send two statements, the first page's and a later page's, so both are read", async () => {

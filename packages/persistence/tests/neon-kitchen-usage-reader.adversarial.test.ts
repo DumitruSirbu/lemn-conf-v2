@@ -11,12 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usageProbesFor } from "../src/item-usage-probes.js";
 import type { ItemUsageProbe } from "../src/m10-ports.js";
-import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
+import { newMockedUsageReader } from "./support/mocked-usage-reader.js";
 import {
   LINKED_TO_A_ROW_PLACED_MANY_TIMES,
   LINKED_TO_AN_UNPLACED_ROW,
@@ -58,10 +57,6 @@ const WALKED_ITEMS: readonly ItemRef[] = USAGE_ITEMS.filter(
 const SQL_ITEMS: readonly ItemRef[] = USAGE_ITEMS.filter(
   (item) => !WALKED_ITEMS.includes(item),
 );
-
-function newReader(): NeonKitchenUsageReader {
-  return new NeonKitchenUsageReader(WELL_FORMED_UNREACHABLE_VALUE);
-}
 
 function fixtureNamed(name: string): UsageFixtureDesign {
   const found = USAGE_FIXTURES.find((fixture) => fixture.name === name);
@@ -114,7 +109,9 @@ async function walkedCountsOfOneDesign(
     { id: "only-design", schema_version: schemaVersion, document },
   ]);
   const counts = (
-    await newReader().countEach(usageProbesFor(WALKED_ITEMS, USAGE_BASIS))
+    await newMockedUsageReader().countEach(
+      usageProbesFor(WALKED_ITEMS, USAGE_BASIS),
+    )
   ).counts;
   return new Map(
     counts.map(({ item, designCount }) => [JSON.stringify(item), designCount]),

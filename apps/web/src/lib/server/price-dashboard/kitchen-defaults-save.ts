@@ -50,6 +50,7 @@ import {
   runStaffWrite,
   succeeded,
   type DashboardWriteRequest,
+  type StaffAccount,
   type StaffWrite,
 } from "@/lib/server/price-dashboard/price-dashboard-service";
 import { isRevisionShape } from "@/lib/server/price-dashboard/revision-shape";
@@ -219,9 +220,9 @@ function wholeDefaultsOf(
 
 async function performSave(
   request: KitchenDefaultsSaveRequestWire,
-  cookies: SessionCookieReader,
+  { cookies, organization }: StaffAccount,
 ): Promise<NextResponse> {
-  const stores = await getPriceStores();
+  const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
   const book = await readActiveBook(stores);
   if (book === undefined) {

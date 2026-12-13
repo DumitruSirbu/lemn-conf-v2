@@ -206,6 +206,9 @@ export interface StaffFixtureRequestSpec {
   /** The kitchen as it was sent: stored as the request's view-only copy, which the staff page shows as the copy as sent.
    *  Left out, the request has no copy. */
   readonly sentDocument?: Design;
+  /** The organization the row belongs to. Left out, the insert names no `organization_id` and the column's default
+   *  applies, so a caller written before organizations exist is unchanged. */
+  readonly organizationId?: OrganizationId;
 }
 
 /** Plants the contact request a sent kitchen was sent with: the staff detail page shows the newest one for a design. */
@@ -233,22 +236,39 @@ export async function plantStaffRequestForTests(
           currency: PRICE_BOOK_CURRENCY,
         });
   const sql = openTestDatabase();
+  const { organizationId } = spec;
   await sql.transaction((transaction) => [
-    transaction`
+    organizationId === undefined
+      ? transaction`
       insert into contact_submissions (client_request_id, reference, design_id, design_revision, payload_digest,
         name, phone, phone_normal_form, locality, channel, email, consent_text_version, locale, design_document,
         priced)
       values (${clientRequestId}, ${reference}, ${spec.designId}, ${designRevision}::bigint, ${randomDigest()},
         'Fixture Client', ${FIXTURE_PHONE}, ${FIXTURE_PHONE}, ${FIXTURE_LOCALITY}, 'email', ${FIXTURE_REQUEST_EMAIL},
         '1', ${FIXTURE_LOCALE}, ${EMPTY_JSON_OBJECT}::jsonb, ${priced}::jsonb)
+    `
+      : transaction`
+      insert into contact_submissions (client_request_id, reference, design_id, design_revision, payload_digest,
+        name, phone, phone_normal_form, locality, channel, email, consent_text_version, locale, design_document,
+        priced, organization_id)
+      values (${clientRequestId}, ${reference}, ${spec.designId}, ${designRevision}::bigint, ${randomDigest()},
+        'Fixture Client', ${FIXTURE_PHONE}, ${FIXTURE_PHONE}, ${FIXTURE_LOCALITY}, 'email', ${FIXTURE_REQUEST_EMAIL},
+        '1', ${FIXTURE_LOCALE}, ${EMPTY_JSON_OBJECT}::jsonb, ${priced}::jsonb, ${organizationId}::bigint)
     `,
     ...(spec.sentDocument === undefined
       ? []
       : [
-          transaction`
+          organizationId === undefined
+            ? transaction`
             insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document)
             values (${randomDigest()}, ${clientRequestId}, ${CURRENT_SCHEMA_VERSION},
               ${JSON.stringify(spec.sentDocument)}::jsonb)
+          `
+            : transaction`
+            insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document,
+              organization_id)
+            values (${randomDigest()}, ${clientRequestId}, ${CURRENT_SCHEMA_VERSION},
+              ${JSON.stringify(spec.sentDocument)}::jsonb, ${organizationId}::bigint)
           `,
         ]),
   ]);
@@ -294,6 +314,9 @@ export interface StaffFixtureRequestStateSpec {
   readonly designId: string;
   readonly status: RequestStatus;
   readonly changedByAccountId: string;
+  /** The organization the row belongs to. Left out, the insert names no `organization_id` and the column's default
+   *  applies, so a caller written before organizations exist is unchanged. */
+  readonly organizationId?: OrganizationId;
 }
 
 /** Plants the saved status of a kitchen's request; a kitchen has at most one row, so a second plant for it fails. */
@@ -310,16 +333,26 @@ export async function plantStaffRequestStateForTests(
   requireAccountIdShape(spec.changedByAccountId, "plant a staff request state");
   requireListedStatus(spec.status);
 
-  await openTestDatabase()`
+  const sql = openTestDatabase();
+  const { organizationId } = spec;
+  await (organizationId === undefined
+    ? sql`
     insert into design_request_states (design_id, status, changed_by_account_id)
     values (${spec.designId}, ${spec.status}, ${spec.changedByAccountId})
-  `;
+  `
+    : sql`
+    insert into design_request_states (design_id, status, changed_by_account_id, organization_id)
+    values (${spec.designId}, ${spec.status}, ${spec.changedByAccountId}, ${organizationId}::bigint)
+  `);
 }
 
 export interface StaffFixtureNoteSpec {
   readonly designId: string;
   readonly authorAccountId: string;
   readonly body: string;
+  /** The organization the row belongs to. Left out, the insert names no `organization_id` and the column's default
+   *  applies, so a caller written before organizations exist is unchanged. */
+  readonly organizationId?: OrganizationId;
 }
 
 /** Plants a staff note on a kitchen. Answers the note's id. */
@@ -336,10 +369,17 @@ export async function plantStaffNoteForTests(
   requireAccountIdShape(spec.authorAccountId, "plant a staff note");
 
   const noteId = newMarkedId(marker);
-  await openTestDatabase()`
+  const sql = openTestDatabase();
+  const { organizationId } = spec;
+  await (organizationId === undefined
+    ? sql`
     insert into design_notes (id, design_id, author_account_id, body)
     values (${noteId}, ${spec.designId}, ${spec.authorAccountId}, ${spec.body})
-  `;
+  `
+    : sql`
+    insert into design_notes (id, design_id, author_account_id, body, organization_id)
+    values (${noteId}, ${spec.designId}, ${spec.authorAccountId}, ${spec.body}, ${organizationId}::bigint)
+  `);
   return noteId;
 }
 
@@ -349,6 +389,9 @@ export interface StaffFixtureAuditEventSpec {
   /** Required exactly for the actions that name a kitchen, as the audit store requires it. */
   readonly designId?: string;
   readonly subjectAccountId?: string;
+  /** The organization the row belongs to. Left out, the insert names no `organization_id` and the column's default
+   *  applies, so a caller written before organizations exist is unchanged. */
+  readonly organizationId?: OrganizationId;
 }
 
 /** Plants a staff audit row with no detail. Answers the event's id. */
@@ -364,11 +407,19 @@ export async function plantStaffAuditEventForTests(
   requireAuditSpec(spec);
 
   const eventId = newMarkedId(marker);
-  await openTestDatabase()`
+  const sql = openTestDatabase();
+  const { organizationId } = spec;
+  await (organizationId === undefined
+    ? sql`
     insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id)
     values (${eventId}, ${spec.actorAccountId}, ${spec.action}, ${spec.designId ?? null},
       ${spec.subjectAccountId ?? null})
-  `;
+  `
+    : sql`
+    insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, organization_id)
+    values (${eventId}, ${spec.actorAccountId}, ${spec.action}, ${spec.designId ?? null},
+      ${spec.subjectAccountId ?? null}, ${organizationId}::bigint)
+  `);
   return eventId;
 }
 

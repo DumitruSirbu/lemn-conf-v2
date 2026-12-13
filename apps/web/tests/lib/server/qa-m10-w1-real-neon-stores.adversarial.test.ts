@@ -11,6 +11,7 @@ import {
   AN_UNREACHABLE_DATABASE_URL,
   forgetHeldPriceStores,
 } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Adversarial QA with the persistence package's own Neon stores, never replaced: what making them costs, and what a
 // connection string the driver refuses does to a request. No request reaches a network.
@@ -40,7 +41,9 @@ describe("production's stores made by the persistence package", () => {
   it("are its two Neon stores, made without a request to the network", async () => {
     vi.stubEnv("DATABASE_URL", AN_UNREACHABLE_DATABASE_URL);
 
-    const { priceBook, availability } = await getPriceStores();
+    const { priceBook, availability } = await getPriceStores(
+      LEMNARIA_ORGANIZATION_ID,
+    );
 
     expect(priceBook).toBeInstanceOf(NeonPriceBookStore);
     expect(availability).toBeInstanceOf(NeonCatalogueAvailabilityStore);
@@ -59,7 +62,7 @@ describe("production's stores made by the persistence package", () => {
     async (_, value, leak) => {
       vi.stubEnv("DATABASE_URL", value);
 
-      const refusal = await getPriceStores().then(
+      const refusal = await getPriceStores(LEMNARIA_ORGANIZATION_ID).then(
         () => undefined,
         (failure: unknown) => failure,
       );
@@ -67,9 +70,9 @@ describe("production's stores made by the persistence package", () => {
       expect(refusal).toBeInstanceOf(Error);
       expect((refusal as Error).message).not.toContain(leak);
       vi.stubEnv("DATABASE_URL", AN_UNREACHABLE_DATABASE_URL);
-      const mended = await getPriceStores();
+      const mended = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
       expect(mended.priceBook).toBeInstanceOf(NeonPriceBookStore);
-      expect(await getPriceStores()).toBe(mended);
+      expect(await getPriceStores(LEMNARIA_ORGANIZATION_ID)).toBe(mended);
     },
   );
 

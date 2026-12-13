@@ -60,7 +60,9 @@ export async function exportOwnAccount({
   session,
   request,
 }: AccountExportRequest): Promise<NextResponse> {
-  const size = await getAccountKitchenStore().measureExport(session.accountId);
+  const accounts = getAccountStore(organization);
+  const kitchenStore = getAccountKitchenStore(organization);
+  const size = await kitchenStore.measureExport(session.accountId);
   if (size.kind === "too-many") return answerTooLarge();
   const limited = await refusalOfAccountBucketUnlessExempt(request, {
     organization,
@@ -69,15 +71,15 @@ export async function exportOwnAccount({
   });
   if (limited !== undefined) return limited;
   const [account, profile, kitchens] = await Promise.all([
-    getAccountStore().findById(session.accountId),
-    getAccountStore().findProfile(session.accountId),
-    getAccountKitchenStore().exportAll(session.accountId),
+    accounts.findById(session.accountId),
+    accounts.findProfile(session.accountId),
+    kitchenStore.exportAll(session.accountId),
   ]);
   if (account.kind === "none" || profile.kind === "none") {
     return unauthenticatedResponse();
   }
   if (kitchens.kind === "too-many") return answerTooLarge();
-  const notes = await getAccountKitchenStore().exportNotes(
+  const notes = await kitchenStore.exportNotes(
     session.accountId,
     kitchens.kitchens.map(({ id }) => id),
   );

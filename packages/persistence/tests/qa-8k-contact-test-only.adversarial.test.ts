@@ -11,6 +11,7 @@ import { countContactSubmissionsForTests } from "../src/count-contact-submission
 import { countCspReportsForTests } from "../src/count-csp-reports-for-tests.js";
 import { deleteContactSubmissionsForTests } from "../src/delete-contact-submissions-for-tests.js";
 import { deleteCspReportsForTests } from "../src/delete-csp-reports-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   answerWith,
   driver,
@@ -25,6 +26,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 );
 
 const TEST_URL = LISTED_TEST_URL;
+const AN_ORGANIZATION = parseOrganizationId(3);
 const EVERY_MARKER = ["VITEST", "TEST_WORKER_INDEX", "PLAYWRIGHT_TEST"];
 const BLANKS = ["", " ", "\t\n"];
 const GOOD_IDS = ["qa8k_request_0000000001", "qa8k_request_0000000002"];
@@ -42,8 +44,14 @@ const CONTACT_TEST_ONLY_CALLS: readonly [
   string,
   (ids: readonly string[]) => Promise<unknown>,
 ][] = [
-  ["deleteContactSubmissionsForTests", deleteContactSubmissionsForTests],
-  ["countContactSubmissionsForTests", countContactSubmissionsForTests],
+  [
+    "deleteContactSubmissionsForTests",
+    (ids) => deleteContactSubmissionsForTests(AN_ORGANIZATION, ids),
+  ],
+  [
+    "countContactSubmissionsForTests",
+    (ids) => countContactSubmissionsForTests(AN_ORGANIZATION, ids),
+  ],
 ];
 
 const ANOTHER_TEXT_THAT_IS_NO_ID = "!";

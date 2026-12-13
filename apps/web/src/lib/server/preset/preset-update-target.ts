@@ -16,7 +16,6 @@ import {
 } from "@/lib/server/account/current-session";
 import { isCapabilityHeld } from "@/lib/server/account/require-capability";
 import { reportDesignFailure } from "@/lib/server/design-failure-log";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   readSessionFailingClosed,
   type PresetAuthoringRequest,
@@ -41,6 +40,14 @@ export interface PresetToUpdateWire {
   readonly thumbnailUrl: string;
 }
 
+/** What `presetToUpdateOf` reads: the design, as loaded, in the organization its route resolved. */
+export interface PresetToUpdateRequest {
+  readonly organization: OrganizationId;
+  readonly designId: string;
+  readonly design: Design;
+  readonly session: CurrentSession;
+}
+
 export type PresetUpdateJudgement =
   | { readonly kind: "target"; readonly target: PresetUpdateTarget }
   | { readonly kind: "refused" };
@@ -54,11 +61,13 @@ export function presetManagerOf(
   return holdsCapability ? session : undefined;
 }
 
-/** The request's session when it holds `preset.manage`. A session store that is down is no session. */
+/** The request's session, read under the organization its route resolved, when it holds `preset.manage`. A session
+ *  store that is down is no session. */
 export async function presetManagerSessionOf(
   request: Pick<PresetAuthoringRequest, "cookies">,
+  organization: OrganizationId,
 ): Promise<SignedInSession | undefined> {
-  return presetManagerOf(await readSessionFailingClosed(request));
+  return presetManagerOf(await readSessionFailingClosed(request, organization));
 }
 
 /** The live preset a design is the working copy of in the organization's library, or `undefined` (no binding, or a
@@ -89,18 +98,16 @@ export async function judgeUpdateTarget(
 /**
  * `presetToUpdate` for `GET /api/designs/{id}`, or `null` on any doubt. `session` is the one the caller read for a
  * request carrying the design's write token cookie; "holds the write token" means the cookie is present, as for
- * `canWrite`, and the PUT proves the token in SQL. No binding is read unless the session holds `preset.manage`. The
- * organization is the request's own, resolved here: the callers pass none. A request whose organization cannot be told
- * is not a design failing to load, so it is resolved outside the `try` and the framework's `404` or the resolver's
- * own error reaches the caller.
+ * `canWrite`, and the PUT proves the token in SQL. No binding is read unless the session holds `preset.manage`, and
+ * every read is in the organization the route resolved.
  */
-export async function presetToUpdateOf(
-  designId: string,
-  design: Design,
-  session: CurrentSession,
-): Promise<PresetToUpdateWire | null> {
+export async function presetToUpdateOf({
+  organization,
+  designId,
+  design,
+  session,
+}: PresetToUpdateRequest): Promise<PresetToUpdateWire | null> {
   if (presetManagerOf(session) === undefined) return null;
-  const { id: organization } = await resolveRequestOrganization();
   try {
     const presetId = await liveBindingOf(organization, designId);
     if (presetId === undefined) return null;

@@ -107,7 +107,10 @@ export async function countAndNoteStored(
   run: ContactRun,
   clientRequestId: string,
 ): Promise<number> {
-  const stored = await countContactSubmissionsForTests([clientRequestId]);
+  const stored = await countContactSubmissionsForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    [clientRequestId],
+  );
   if (stored > 0) run.storedIds.push(clientRequestId);
   return stored;
 }
@@ -167,12 +170,18 @@ export async function removeContactRun(
     LEMNARIA_ORGANIZATION_ID,
     run.addresses.map(addressKeyOf),
   );
-  const requestRows = await deleteContactSubmissionsForTests(run.requestIds);
+  const requestRows = await deleteContactSubmissionsForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    run.requestIds,
+  );
   return {
     requestRows,
     triesRows: tries.rowsRemoved,
     visitorRows: visitors.rowsRemoved,
     addressRows: addresses.rowsRemoved,
-    requestRowsLeft: await countContactSubmissionsForTests(run.requestIds),
+    requestRowsLeft: await countContactSubmissionsForTests(
+      LEMNARIA_ORGANIZATION_ID,
+      run.requestIds,
+    ),
   };
 }

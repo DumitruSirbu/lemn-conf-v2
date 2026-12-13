@@ -15,6 +15,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -105,7 +106,7 @@ describe("a switch in production with no database", () => {
   });
 
   it("holds stores whose every new member says unavailable, and fabricates no saved defaults and no count", async () => {
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     await expect(stores.defaults.read()).rejects.toMatchObject({
       name: "DashboardStoreError",

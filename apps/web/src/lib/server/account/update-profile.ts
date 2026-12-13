@@ -31,10 +31,16 @@ export interface ProfileSaveRequest {
 }
 
 /** The account's own details. An account the session names but the table lost reads as no session. */
-export async function readOwnProfile(
-  session: SignedInSession,
-): Promise<NextResponse> {
-  const lookup = await getAccountStore().findProfile(session.accountId);
+export async function readOwnProfile({
+  organization,
+  session,
+}: {
+  organization: OrganizationId;
+  session: SignedInSession;
+}): Promise<NextResponse> {
+  const lookup = await getAccountStore(organization).findProfile(
+    session.accountId,
+  );
   return lookup.kind === "found"
     ? profileResponse(lookup.profile)
     : unauthenticatedResponse();
@@ -60,7 +66,7 @@ export async function saveOwnProfile({
     accountId: session.accountId,
   });
   if (limited !== undefined) return limited;
-  const outcome = await getAccountStore().updateProfile({
+  const outcome = await getAccountStore(organization).updateProfile({
     accountId: session.accountId,
     changes: validation.changes,
   });

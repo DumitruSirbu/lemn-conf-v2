@@ -17,6 +17,8 @@ import {
 } from "@/lib/server/mail/staff-change-digest";
 import type { PublicOrigin } from "@/lib/server/public-origin";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+
 import { parseNotice, tagSequenceOf } from "./notice-html-dom-support";
 
 // M10 K4, adversarial: what a customer-typed kitchen name, account name or request reference can do to the digest's
@@ -43,6 +45,7 @@ function compose(
   if (model.kind !== "digest") throw new Error("these kitchens make no digest");
   return composeStaffChangeDigest({
     model,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
     origin,
     dayKey: "2026-10-20",
     nowMs: NOW_MS,

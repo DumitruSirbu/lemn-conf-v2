@@ -177,33 +177,18 @@ function cookiesOf(pair: string) {
 }
 
 describe("presetToUpdateOf and presetUpdateCandidateOf", () => {
-  it("read the binding of the organization the request's host names", async () => {
+  it("read the binding of the organization their caller passes", async () => {
     const pair = await sessionCookieOfRole("administrator");
     expect(pair.startsWith(`${SESSION_COOKIE_NAME}=`)).toBe(true);
-    const session = await readSessionFailingClosed({
-      cookies: cookiesOf(pair),
-    });
+    const session = await readSessionFailingClosed(
+      { cookies: cookiesOf(pair) },
+      ACME_ID,
+    );
 
-    serveRequestsFrom(ACME_HOST);
-    const candidateOnAcme = await presetUpdateCandidateOf(
-      DESIGN_ID,
-      cookiesOf(pair),
-    );
-    const targetOnAcme = await presetToUpdateOf(
-      DESIGN_ID,
-      KITCHEN_L_DESIGN,
-      session,
-    );
-    serveRequestsFrom(BETA_HOST);
-    const candidateOnBeta = await presetUpdateCandidateOf(
-      DESIGN_ID,
-      cookiesOf(pair),
-    );
-    const targetOnBeta = await presetToUpdateOf(
-      DESIGN_ID,
-      KITCHEN_L_DESIGN,
-      session,
-    );
+    const candidateOnAcme = await candidateIn(ACME_ID, pair);
+    const targetOnAcme = await targetIn(ACME_ID, session);
+    const candidateOnBeta = await candidateIn(BETA_ID, pair);
+    const targetOnBeta = await targetIn(BETA_ID, session);
 
     expect(candidateOnAcme).toBe(true);
     expect(targetOnAcme).toMatchObject({ id: ACME_PRESET_ID });
@@ -213,18 +198,40 @@ describe("presetToUpdateOf and presetUpdateCandidateOf", () => {
 
   it("ask the store of that organization for every call, the binding and the content alike", async () => {
     const pair = await sessionCookieOfRole("administrator");
-    const session = await readSessionFailingClosed({
-      cookies: cookiesOf(pair),
-    });
+    const session = await readSessionFailingClosed(
+      { cookies: cookiesOf(pair) },
+      ACME_ID,
+    );
 
-    serveRequestsFrom(ACME_HOST);
-    await presetToUpdateOf(DESIGN_ID, KITCHEN_L_DESIGN, session);
+    await targetIn(ACME_ID, session);
     const askedOnAcme = [...staffStores.asked];
     staffStores.asked.length = 0;
-    serveRequestsFrom(BETA_HOST);
-    await presetToUpdateOf(DESIGN_ID, KITCHEN_L_DESIGN, session);
+    await targetIn(BETA_ID, session);
 
     expect(askedOnAcme).toEqual([ACME_ID, ACME_ID]);
     expect(staffStores.asked).toEqual([BETA_ID]);
   });
 });
+
+function candidateIn(
+  organization: OrganizationId,
+  pair: string,
+): Promise<boolean> {
+  return presetUpdateCandidateOf({
+    designId: DESIGN_ID,
+    organization,
+    cookies: cookiesOf(pair),
+  });
+}
+
+function targetIn(
+  organization: OrganizationId,
+  session: Awaited<ReturnType<typeof readSessionFailingClosed>>,
+): Promise<unknown> {
+  return presetToUpdateOf({
+    organization,
+    designId: DESIGN_ID,
+    design: KITCHEN_L_DESIGN,
+    session,
+  });
+}

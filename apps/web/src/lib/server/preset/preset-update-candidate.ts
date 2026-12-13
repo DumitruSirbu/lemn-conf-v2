@@ -1,8 +1,9 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { reportDesignFailure } from "@/lib/server/design-failure-log";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   liveBindingOf,
   presetManagerSessionOf,
@@ -10,26 +11,31 @@ import {
 
 /**
  * Whether the design page may draw update-mode chrome from the first frame: the session holds `preset.manage`
- * on a confirmed address and a binding names a live preset. A failure of the stores is `false`, so the page renders as
- * it does for everyone else; a request whose organization cannot be told is not one, and reaches the caller as the
- * resolver threw it.
+ * on a confirmed address and a binding in the caller's organization names a live preset. Any failure is `false`, so the
+ * page renders as it does for everyone else.
  *
  * Advisory and narrower than `presetToUpdateOf`, which this page cannot call: the write-token cookie is scoped
  * `Path=/api/designs/{id}` and never reaches `/[locale]/d/{id}`, and the room is left to `GET /api/designs/{id}`, whose
- * `presetToUpdate` stays the only decision. No binding is read unless the session holds `preset.manage`. The
- * organization is the request's own, resolved here.
+ * `presetToUpdate` stays the only decision. No binding is read unless the session holds `preset.manage`.
  */
-export async function presetUpdateCandidateOf(
-  designId: string,
-  cookies: SessionCookieReader,
-): Promise<boolean> {
-  const manager = await presetManagerSessionOf({ cookies });
+export async function presetUpdateCandidateOf({
+  designId,
+  organization,
+  cookies,
+}: {
+  readonly designId: string;
+  readonly organization: OrganizationId;
+  readonly cookies: SessionCookieReader;
+}): Promise<boolean> {
+  const manager = await presetManagerSessionOf({ cookies }, organization);
   if (manager === undefined) return false;
-  return isBound(designId);
+  return isBound(organization, designId);
 }
 
-async function isBound(designId: string): Promise<boolean> {
-  const { id: organization } = await resolveRequestOrganization();
+async function isBound(
+  organization: OrganizationId,
+  designId: string,
+): Promise<boolean> {
   try {
     return (await liveBindingOf(organization, designId)) !== undefined;
   } catch (error) {

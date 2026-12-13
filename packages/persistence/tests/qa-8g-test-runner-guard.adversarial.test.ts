@@ -26,7 +26,10 @@ const EVERY_MARKER = ["VITEST", "TEST_WORKER_INDEX", "PLAYWRIGHT_TEST"];
 const BLANKS = ["", " ", "\t\n"];
 
 const TEST_ONLY_CALLS: readonly [string, () => Promise<unknown>][] = [
-  ["deleteDesignsForTests", () => deleteDesignsForTests(["design-1"])],
+  [
+    "deleteDesignsForTests",
+    () => deleteDesignsForTests(AN_ORGANIZATION, ["design-1"]),
+  ],
   ["findDesignIdsForTests", () => findDesignIdsForTests(["design-1"])],
   [
     "deleteRateLimitCountersForTests",
@@ -34,7 +37,7 @@ const TEST_ONLY_CALLS: readonly [string, () => Promise<unknown>][] = [
   ],
   [
     "findWriteTokenHashesForTests",
-    () => findWriteTokenHashesForTests(["design-1"]),
+    () => findWriteTokenHashesForTests(AN_ORGANIZATION, ["design-1"]),
   ],
 ];
 

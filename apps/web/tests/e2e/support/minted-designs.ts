@@ -4,6 +4,7 @@ import {
   findWriteTokenHashesForTests,
 } from "@lemnaria/persistence";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 import { mintLedgerOfTheRun } from "./mint-ledger";
 import {
   removeCredentialCountersOf,
@@ -25,7 +26,9 @@ import {
  * deleted, so a failed delete still counts them.
  *
  * The connection is not passed in: `deleteDesignsForTests` resolves it through the same guard the
- * live suites use, which refuses the application's own database outright (finding DB-001).
+ * live suites use, which refuses the application's own database outright (finding DB-001). The
+ * designs are Lemnaria's, whose organization the helper is handed: e2e mints through the fallback,
+ * and a design of another organization under the same id is never touched.
  */
 export async function deleteMintedDesigns(
   designIds: readonly string[],
@@ -36,7 +39,7 @@ export async function deleteMintedDesigns(
   await removeSaveCountersOfDesigns(designIds);
   // The SQL lives in `packages/persistence`, the only package allowed to import a Postgres driver
   // (`scripts/gates/boundary.sh`).
-  await deleteDesignsForTests(designIds);
+  await deleteDesignsForTests(LEMNARIA_ORGANIZATION_ID, designIds);
 }
 
 /**
@@ -47,7 +50,10 @@ export async function deleteMintedDesigns(
 export async function removeSaveCountersOfDesigns(
   designIds: readonly string[],
 ): Promise<CountersOfTheRun> {
-  const hashes = await findWriteTokenHashesForTests(designIds);
+  const hashes = await findWriteTokenHashesForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    designIds,
+  );
   return removeCredentialCountersOf(secretOfThisRun(), hashes);
 }
 

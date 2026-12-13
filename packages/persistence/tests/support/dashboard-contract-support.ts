@@ -11,6 +11,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 import { expect } from "vitest";
+import type { TestContext } from "vitest";
 
 import { DashboardStoreError } from "../../src/m10-ports.js";
 import type {
@@ -48,6 +49,28 @@ export interface SavedDesignsWorld {
     item: ItemRef,
     buildIds: readonly string[],
   ): Promise<number>;
+}
+
+/**
+ * The world of a second organization over the same tables, which F-1's two-organization cases need (M18 §5.2). These
+ * cases are the fakes' arm (W6a-7): they plant B's rows through B's own store writes and expect A's singleton writes to
+ * succeed, which a Neon test organization cannot do until W8a drops the singleton keys. An arm that supplies no `rival`
+ * is skipped. A Neon arm (W6a-8) needs its own hook that plants B's rows as the owner, plus refusal assertions, and
+ * brings them with its store in S2-S4.
+ */
+export interface SecondOrganizationWorld<World> {
+  readonly rival?: () => Promise<World>;
+}
+
+/** The rival world, or the case skipped when the arm supplies none. */
+export function rivalOf<World>(
+  world: SecondOrganizationWorld<World>,
+  context: TestContext,
+): Promise<World> {
+  if (world.rival === undefined) {
+    return context.skip("B's singleton rows cannot exist before W8a's 0049");
+  }
+  return world.rival();
 }
 
 /** A staff member the world has signed in: the account, and the session a call acts for. */

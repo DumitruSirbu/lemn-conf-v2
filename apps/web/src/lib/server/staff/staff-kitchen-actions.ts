@@ -12,6 +12,7 @@ import {
 import {
   StaffKitchenActionError,
   type AddStaffNoteResult,
+  type OrganizationId,
   type SetRequestStatusResult,
   type StaffActingSession,
   type StaffKitchenActionRefusal,
@@ -60,6 +61,8 @@ type StaffWriteEvent =
   (typeof STAFF_WRITE_EVENTS)[keyof typeof STAFF_WRITE_EVENTS];
 
 interface StaffActionRequest {
+  /** The organization of the request's host, which the route resolved before it read anything else. */
+  readonly organization: OrganizationId;
   readonly cookies: SessionCookieReader;
   /** The URL segment as it arrived: its shape is judged here. */
   readonly designId: string;
@@ -187,14 +190,14 @@ async function runStaffWrite<Input, Result>(
 
 async function performWrite<Input, Result>(
   write: StaffWrite<Input, Result>,
-  { cookies, designId }: StaffActionRequest,
+  { organization, cookies, designId }: StaffActionRequest,
   bodyText: string,
 ): Promise<NextResponse> {
   const judged = write.judge(bodyText);
   if (judged.kind === "refused") return refusal(write.event, judged.response);
   const target = { session: actingSessionOf(cookies), designId };
   const result = await write.call(
-    getStaffKitchenActionsStore(),
+    getStaffKitchenActionsStore(organization),
     target,
     judged.value,
   );

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
 
 import { priceBookRootOf } from "../support/price-book-wrapper";
+import { forgetHeldPriceStores } from "../support/held-price-stores";
 
 // Adversarial QA of the surfaces with production's stores the database's and no version ever published: every surface that
 // prices a kitchen is handed no book (A-10). The stores are the ones `getPriceStores` makes for a production process, so
@@ -98,7 +99,6 @@ const { default: StaffKitchenPage } = await import(
 const { makeContactProductionPorts } = await import(
   "@/lib/server/contact/contact-production-ports"
 );
-const { PRICE_STORES_GLOBAL_KEY } = await import("@/lib/server/price-stores");
 
 const DESIGN_ID = "d".repeat(21);
 const locale = "ro";
@@ -133,7 +133,7 @@ const SURFACES: readonly (readonly [string, () => Promise<unknown>])[] = [
 ];
 
 function forgetTheProcessStores(): void {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
 }
 
 beforeEach(() => {

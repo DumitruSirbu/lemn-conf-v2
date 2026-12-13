@@ -1,6 +1,8 @@
 import type { DraftChange } from "@lemnaria/configurator-domain";
 import { describe, expect, it } from "vitest";
 
+import { FakeHeldDesigns } from "../src/fake-held-designs.js";
+import { FakePriceBookStore } from "../src/fake-price-book-store.js";
 import {
   INITIAL_REVISION,
   NO_ACTIVE_VERSION,
@@ -9,19 +11,27 @@ import {
 import {
   A_BOOK,
   DRAFT_CHANGED,
+  aNewItem,
   auditRecordOf,
+  newestSequenceOf,
   publishNextVersion,
+  publishRequestFor,
   publishedEntry,
 } from "./support/dashboard-contract-support.js";
+import type { FakeDashboardWorld } from "./support/fake-dashboard-world.js";
 import { newFakeDashboardWorld } from "./support/fake-dashboard-world.js";
 import { describePriceBookStoreContract } from "./support/price-book-store-contract.js";
 import type { PriceBookWorld } from "./support/price-book-store-contract.js";
 
-/** The fake with the shared audit log behind it, as the contract's world. */
-function newPriceBookWorld(): PriceBookWorld &
-  ReturnType<typeof newFakeDashboardWorld> {
-  const world = newFakeDashboardWorld();
-  return { ...world, store: world.priceBook };
+/** The fake with the shared audit log behind it, as the contract's world; its rival is the other organization's. */
+function newPriceBookWorld(
+  world: FakeDashboardWorld = newFakeDashboardWorld(),
+): PriceBookWorld & FakeDashboardWorld {
+  return {
+    ...world,
+    store: world.priceBook,
+    rival: () => Promise.resolve(newPriceBookWorld(world.secondOrganization())),
+  };
 }
 
 describePriceBookStoreContract("FakePriceBookStore", () =>
@@ -131,5 +141,121 @@ describe("FakePriceBookStore, beyond what the Neon store must also do", () => {
     (read.changes as unknown[]).length = 0;
 
     expect((await world.store.readDraft()).changes).toEqual([depthTo40]);
+  });
+});
+
+describe("FakePriceBookStore, partitioned by organization (F-1's success arm: the fakes hold the contracted state)", () => {
+  async function aPublishInEach(world: PriceBookWorld, times: number) {
+    const staff = await world.aStaffMember();
+    for (let version = 0; version < times; version += 1) {
+      await publishNextVersion(world.store, world.availability, staff);
+    }
+  }
+
+  it("numbers each organization's versions from 1, and stamps each version with its own organization", async () => {
+    const worldA = newPriceBookWorld();
+    const worldB = newPriceBookWorld(worldA.secondOrganization());
+
+    await aPublishInEach(worldB, 3);
+    await aPublishInEach(worldA, 1);
+
+    expect(await newestSequenceOf(worldA.store)).toBe(1);
+    expect(await newestSequenceOf(worldB.store)).toBe(3);
+    expect(
+      worldA.database.priceBook
+        .rawVersions()
+        .map(({ organizationId, sequenceNumber }) => [
+          organizationId,
+          sequenceNumber,
+        ]),
+    ).toEqual([
+      [worldB.organizationId, 1],
+      [worldB.organizationId, 2],
+      [worldB.organizationId, 3],
+      [worldA.organizationId, 1],
+    ]);
+  });
+
+  it("holds one draft per organization, each at its own revision", async () => {
+    const worldA = newPriceBookWorld();
+    const worldB = newPriceBookWorld(worldA.secondOrganization());
+    await aPublishInEach(worldB, 2);
+
+    expect((await worldA.store.readDraft()).draftRevision).toBe(
+      INITIAL_REVISION,
+    );
+    expect((await worldB.store.readDraft()).draftRevision).not.toBe(
+      INITIAL_REVISION,
+    );
+  });
+
+  it("knows only its own organization's versions, for the fakes that judge against them", async () => {
+    const worldA = newPriceBookWorld();
+    const worldB = newPriceBookWorld(worldA.secondOrganization());
+    const published = await publishNextVersion(
+      worldB.store,
+      worldB.availability,
+      await worldB.aStaffMember(),
+    );
+
+    expect(worldB.priceBook.hasHeldVersion(published.versionId)).toBe(true);
+    expect(worldA.priceBook.hasHeldVersion(published.versionId)).toBe(false);
+  });
+
+  it("takes a publish's created items and head from its own organization's availability log", async () => {
+    const worldA = newPriceBookWorld();
+    const worldB = newPriceBookWorld(worldA.secondOrganization());
+    const created = aNewItem("hardware");
+
+    const result = await worldA.store.publish(
+      await publishRequestFor(
+        worldA.store,
+        worldA.availability,
+        await worldA.aStaffMember(),
+        { createdItems: [created] },
+      ),
+    );
+
+    expect(result.kind).toBe("ok");
+    expect((await worldA.availability.readCurrent()).disabled).toEqual([
+      created,
+    ]);
+    expect(await worldB.availability.readCurrent()).toEqual({
+      revision: INITIAL_REVISION,
+      disabled: [],
+    });
+  });
+
+  it("stamps the audit row of a publish with its own organization", async () => {
+    const worldA = newPriceBookWorld();
+    const worldB = newPriceBookWorld(worldA.secondOrganization());
+
+    await aPublishInEach(worldB, 1);
+
+    expect(
+      worldA.ledger.heldEvents().map((event) => event.organizationId),
+    ).toEqual([worldB.organizationId]);
+  });
+
+  it("refuses to be wired to an availability log or designs of another organization", () => {
+    const worldA = newFakeDashboardWorld();
+    const worldB = worldA.secondOrganization();
+
+    expect(
+      () =>
+        new FakePriceBookStore(worldA.organizationId, {
+          ledger: worldA.ledger,
+          availability: worldB.availability,
+          designs: new FakeHeldDesigns(worldA.organizationId),
+        }),
+    ).toThrow("another organization");
+    expect(
+      () =>
+        new FakePriceBookStore(worldA.organizationId, {
+          ledger: worldA.ledger,
+          availability: worldA.availability,
+          designs: new FakeHeldDesigns(worldB.organizationId),
+        }),
+    ).toThrow("another organization");
   });
 });

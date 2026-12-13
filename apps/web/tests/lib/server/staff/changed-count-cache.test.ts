@@ -1,14 +1,18 @@
-import type { StaffKitchenReader } from "@lemnaria/persistence";
+import type { OrganizationId, StaffKitchenReader } from "@lemnaria/persistence";
 import { describe, expect, it, vi } from "vitest";
 
 import { readSharedChangedCount } from "@/lib/server/staff/changed-count-cache";
 import { CHANGED_COUNT_POLL_INTERVAL_SECONDS } from "@/staff/changed-count-poll-interval";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+
 /**
- * The changed count is read at most once per poll interval per reader, however many pollers ask, and a read that failed
- * is never kept. The clock is an argument, so no test waits.
+ * The changed count is read at most once per poll interval per organization, however many pollers ask, and a read that
+ * failed is never kept. The clock is an argument, so no test waits.
  */
 
+const ORGANIZATION_A = LEMNARIA_ORGANIZATION_ID;
+const ORGANIZATION_B = 3 as OrganizationId;
 const INTERVAL_MS = CHANGED_COUNT_POLL_INTERVAL_SECONDS * 1000;
 const START_MS = 1_800_000_000_000;
 
@@ -38,9 +42,12 @@ describe("the shared changed count", () => {
   it("answers every poll inside the interval from one read", async () => {
     const reader = aReaderCounting([4, 9]);
 
-    const first = await readSharedChangedCount(reader, START_MS);
+    const first = await readSharedChangedCount(
+      { organization: ORGANIZATION_A, reader: reader },
+      START_MS,
+    );
     const last = await readSharedChangedCount(
-      reader,
+      { organization: ORGANIZATION_A, reader: reader },
       START_MS + INTERVAL_MS - 1,
     );
 
@@ -50,10 +57,13 @@ describe("the shared changed count", () => {
 
   it("reads again at exactly the interval, and answers what that read found", async () => {
     const reader = aReaderCounting([4, 9]);
-    await readSharedChangedCount(reader, START_MS);
+    await readSharedChangedCount(
+      { organization: ORGANIZATION_A, reader: reader },
+      START_MS,
+    );
 
     const afterTheInterval = await readSharedChangedCount(
-      reader,
+      { organization: ORGANIZATION_A, reader: reader },
       START_MS + INTERVAL_MS,
     );
 
@@ -66,7 +76,10 @@ describe("the shared changed count", () => {
 
     const answers = await Promise.all(
       Array.from({ length: 25 }, () =>
-        readSharedChangedCount(reader, START_MS),
+        readSharedChangedCount(
+          { organization: ORGANIZATION_A, reader: reader },
+          START_MS,
+        ),
       ),
     );
 
@@ -77,12 +90,21 @@ describe("the shared changed count", () => {
   it("never keeps a failed read: the next poll reads again, and every poll that shared the failure sees it", async () => {
     const reader = aReaderCounting([new Error("down"), 5]);
     const sharing = [
-      readSharedChangedCount(reader, START_MS),
-      readSharedChangedCount(reader, START_MS),
+      readSharedChangedCount(
+        { organization: ORGANIZATION_A, reader: reader },
+        START_MS,
+      ),
+      readSharedChangedCount(
+        { organization: ORGANIZATION_A, reader: reader },
+        START_MS,
+      ),
     ];
 
     const outcomes = await Promise.allSettled(sharing);
-    const next = await readSharedChangedCount(reader, START_MS + 1);
+    const next = await readSharedChangedCount(
+      { organization: ORGANIZATION_A, reader: reader },
+      START_MS + 1,
+    );
 
     expect(outcomes.map(({ status }) => status)).toEqual([
       "rejected",
@@ -94,9 +116,15 @@ describe("the shared changed count", () => {
 
   it("does not let a clock that stepped back keep a count fresh", async () => {
     const reader = aReaderCounting([4, 9]);
-    await readSharedChangedCount(reader, START_MS);
+    await readSharedChangedCount(
+      { organization: ORGANIZATION_A, reader: reader },
+      START_MS,
+    );
 
-    const afterTheStepBack = await readSharedChangedCount(reader, START_MS - 1);
+    const afterTheStepBack = await readSharedChangedCount(
+      { organization: ORGANIZATION_A, reader: reader },
+      START_MS - 1,
+    );
 
     expect(afterTheStepBack).toBe(9);
   });
@@ -106,10 +134,66 @@ describe("the shared changed count", () => {
     const other = aReaderCounting([2]);
 
     const answers = [
-      await readSharedChangedCount(one, START_MS),
-      await readSharedChangedCount(other, START_MS),
+      await readSharedChangedCount(
+        { organization: ORGANIZATION_A, reader: one },
+        START_MS,
+      ),
+      await readSharedChangedCount(
+        { organization: ORGANIZATION_A, reader: other },
+        START_MS,
+      ),
     ];
 
     expect(answers).toEqual([1, 2]);
+  });
+
+  describe("for two organizations", () => {
+    function asked(
+      organization: OrganizationId,
+      reader: StaffKitchenReader,
+      nowMs: number,
+    ): Promise<number> {
+      return readSharedChangedCount({ organization, reader }, nowMs);
+    }
+
+    it("never answers one organization's poll from the other's held count, though one reader stands for both", async () => {
+      const reader = aReaderCounting([10, 20, 11]);
+
+      const forA = await asked(ORGANIZATION_A, reader, START_MS);
+      const forB = await asked(ORGANIZATION_B, reader, START_MS + 1);
+      const forAAgain = await asked(ORGANIZATION_A, reader, START_MS + 2);
+      const forBAgain = await asked(ORGANIZATION_B, reader, START_MS + 3);
+
+      expect([forA, forB, forAAgain, forBAgain]).toEqual([10, 20, 10, 20]);
+      expect(reader.countChanged).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps B's held count when A's read fails, and does not keep A's failure", async () => {
+      const reader = aReaderCounting([20, new Error("down"), 12]);
+      await asked(ORGANIZATION_B, reader, START_MS);
+
+      const failedForA = await Promise.allSettled([
+        asked(ORGANIZATION_A, reader, START_MS + 1),
+      ]);
+      const forB = await asked(ORGANIZATION_B, reader, START_MS + 2);
+      const forAAfter = await asked(ORGANIZATION_A, reader, START_MS + 3);
+
+      expect(failedForA[0].status).toBe("rejected");
+      expect(forB).toBe(20);
+      expect(forAAfter).toBe(12);
+      expect(reader.countChanged).toHaveBeenCalledTimes(3);
+    });
+
+    it("lets a clock that stepped back make only the organization it was read for stale", async () => {
+      const reader = aReaderCounting([1, 2, 3]);
+      await asked(ORGANIZATION_A, reader, START_MS);
+      await asked(ORGANIZATION_B, reader, START_MS - 10);
+
+      const forA = await asked(ORGANIZATION_A, reader, START_MS - 5);
+      const forB = await asked(ORGANIZATION_B, reader, START_MS - 10 + 1);
+
+      expect(forA).toBe(3);
+      expect(forB).toBe(2);
+    });
   });
 });

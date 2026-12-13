@@ -50,7 +50,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const refusal = await refusalOfTheLimiter(organization, request);
     if (refusal !== undefined) return refusal;
-    return await mintDesignRow(request);
+    return await mintDesignRow(organization, request);
   } catch (error) {
     reportDesignFailure("mint", error);
     throw error;
@@ -70,7 +70,7 @@ async function refusalOfTheLimiter(
   organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
-  if (await limitExemptionOf(request.cookies)) return undefined;
+  if (await limitExemptionOf(organization, request.cookies)) return undefined;
   return refusalOfWriteLimit(
     () => judgeMintRequest(organization, request.headers),
     {
@@ -98,8 +98,11 @@ function crossSiteMintRefusedResponse(): NextResponse {
  * The seeded L-kitchen stamped with the new-kitchen defaults, at the fixture's depth: only the browser can move a depth.
  * Read after the guard and the limiter, so a refused mint reads nothing.
  */
-async function seededKitchen(): Promise<Design> {
-  return stampedDesignOf(KITCHEN_L_DESIGN, await readNewKitchenDefaults());
+async function seededKitchen(organization: OrganizationId): Promise<Design> {
+  return stampedDesignOf(
+    KITCHEN_L_DESIGN,
+    await readNewKitchenDefaults(organization),
+  );
 }
 
 /** Mints the first design row and the credential that authorises writing to it (ADR 0019 decision 1): the creating
@@ -111,12 +114,18 @@ async function seededKitchen(): Promise<Design> {
  *  carried is rotated away from, never re-emitted, and the repository moves that browser's rows to the fresh value in
  *  the insert's transaction, so a mint leaves the browser with exactly one identity. A mint made while a verified
  *  account is signed in also stores that account (ADR 0172 D8); every other mint is exactly as it was. */
-async function mintDesignRow(request: NextRequest): Promise<NextResponse> {
+async function mintDesignRow(
+  organization: OrganizationId,
+  request: NextRequest,
+): Promise<NextResponse> {
   const writeToken = mintWriteToken();
   const visitor = resolveVisitorForMint(request);
-  const accountId = await accountIdToOwnNewDesign(request.cookies);
-  const { id, revision } = await getRepository().mint({
-    design: await seededKitchen(),
+  const accountId = await accountIdToOwnNewDesign(
+    organization,
+    request.cookies,
+  );
+  const { id, revision } = await getRepository(organization).mint({
+    design: await seededKitchen(organization),
     writeTokenHash: writeToken.hash,
     visitor: visitor.mintVisitor,
     ...(accountId === undefined ? {} : { accountId }),

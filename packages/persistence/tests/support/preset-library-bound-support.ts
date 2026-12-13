@@ -4,14 +4,15 @@ import { FakePresetRepository } from "../../src/fake-preset-repository.js";
 import { NeonPresetRepository } from "../../src/neon-preset-repository.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
 import type { PresetToRecord } from "../../src/preset-repository.js";
-import { openScopedExecutor } from "../../src/scoped-executor.js";
+import { ScopedExecutor } from "../../src/scoped-executor.js";
 import type { StatementBuilder } from "../../src/scoped-executor.js";
 import { FAKE_ORGANIZATION_A } from "./fake-organizations.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./leaked-connection-markers.js";
+import { mockedScopedDriver } from "./mocked-neon-query-driver.js";
 import { aPresetIn } from "./preset-order-model.js";
 import type { Room } from "./preset-order-model.js";
 import { statementsBuiltUnder } from "./recording-scoped-executor.js";
 import type { RecordedStatement } from "./recording-scoped-executor.js";
+import { asNeonExecutor } from "./recording-scoped-executor.js";
 
 /** Where `insertUnlessHeldStatement` binds the minted id: after the bound and the organization it is named under twice. */
 export const RECORDED_ID_VALUE_INDEX = 3;
@@ -55,7 +56,7 @@ export function neonRepository(
   organization: OrganizationId = FAKE_ORGANIZATION_A,
 ): NeonPresetRepository {
   return new NeonPresetRepository(
-    openScopedExecutor(organization, WELL_FORMED_UNREACHABLE_VALUE),
+    asNeonExecutor(new ScopedExecutor(organization, mockedScopedDriver)),
   );
 }
 

@@ -1,10 +1,14 @@
 import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   createNeonPriceDashboardRowSource,
   type PriceDashboardRowSource,
 } from "../src/price-dashboard-row-source.js";
+import { DashboardStoreError } from "../src/m10-ports.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
   REFUSED_VALUES,
   WELL_FORMED_UNREACHABLE_VALUE,
@@ -86,8 +90,16 @@ const READS: readonly Read[] = [
 const PAGED_READS = READS.filter((read) => !read.isSingleton);
 const SINGLETON_READS = READS.filter((read) => read.isSingleton);
 
+const ORGANIZATION = parseOrganizationId(11);
+
+/** The source over an executor of the organization, opened on the connection a test hands it (never a real one). */
 const sourceOf = (connectionUrl: string = WELL_FORMED_UNREACHABLE_VALUE) =>
-  createNeonPriceDashboardRowSource(connectionUrl);
+  createNeonPriceDashboardRowSource(
+    openScopedExecutor(ORGANIZATION, connectionUrl),
+  );
+
+/** The statements the source sent, each after the context statement its call starts with. */
+const sent = statementsSentThroughTheExecutor;
 
 function normalised(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
@@ -113,7 +125,7 @@ describe("the price dashboard export's text: what a mutation of the statement mu
   async function textOf(read: Read): Promise<string> {
     answerQueryWith([{ revision: "1" }]);
     await read.run(sourceOf()).catch(() => undefined);
-    return normalised(queryDriver.statements[0]?.text ?? "");
+    return normalised(sent()[0]?.text ?? "");
   }
 
   it.each(READS)(
@@ -136,7 +148,7 @@ describe("the price dashboard export's text: what a mutation of the statement mu
       const text = await textOf(read);
 
       expect(text).toMatch(/ order by [a-z]\.[a-z_]+ limit \?$/);
-      expect(queryDriver.statements[0]?.values.at(-1)).toBe(PAGE_SIZE);
+      expect(sent()[0]?.values.at(-1)).toBe(PAGE_SIZE);
     },
   );
 
@@ -148,15 +160,16 @@ describe("the price dashboard export's text: what a mutation of the statement mu
       expect(text).not.toMatch(
         /\b(?:limit|order by|group by|distinct|offset)\b/,
       );
-      expect(queryDriver.statements[0]?.values).toEqual([]);
+      expect(sent()[0]?.values).toEqual([ORGANIZATION]);
     },
   );
 
   it.each(READS)("$name sends exactly one statement", async (read) => {
     await textOf(read);
 
-    expect(queryDriver.statements).toHaveLength(1);
-    expect(queryDriver.transactions).toHaveLength(0);
+    expect(sent()).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
+    expect(queryDriver.statements).toHaveLength(0);
   });
 });
 
@@ -195,11 +208,41 @@ describe("empty tables", () => {
   );
 
   it.each(SINGLETON_READS)(
-    "$name refuses a reply that is not one row even when the driver gives an undefined first element",
+    "$name refuses a reply holding an undefined first element, as the executor's unexpected answer",
     async (read) => {
       answerQueryWith([undefined]);
 
-      await expect(read.run(sourceOf())).rejects.toThrow(/found 1 rows/);
+      // The executor refuses a reply whose row is not a record before the source counts rows.
+      await expect(read.run(sourceOf())).rejects.toMatchObject({
+        failure: "unexpected-answer",
+      });
+    },
+  );
+});
+
+describe("the cross-check's answer", () => {
+  it("reads the sequence numbers as the text the statement selects, a number as its digits", async () => {
+    answerQueryWith([{ sequence_number: "7" }, { sequence_number: 3 }]);
+
+    expect(await sourceOf().findUnauditedTranslationVersions()).toEqual([
+      "7",
+      "3",
+    ]);
+  });
+
+  it.each([
+    ["an object", {}],
+    ["null", null],
+    ["a boolean", true],
+    ["absent", undefined],
+  ])(
+    "refuses a row whose sequence number is %s, instead of writing its stringification into the answer",
+    async (_name, sequenceNumber) => {
+      answerQueryWith([{ sequence_number: sequenceNumber }]);
+
+      await expect(
+        sourceOf().findUnauditedTranslationVersions(),
+      ).rejects.toMatchObject({ failure: "unexpected-answer" });
     },
   );
 });
@@ -235,7 +278,7 @@ describe("boundaries of the page and of the bound", () => {
 
       await sourceOf().fetchVersionPage({ pageSize });
 
-      expect(queryDriver.statements[0]?.values).toEqual([pageSize]);
+      expect(sent()[0]?.values).toEqual([ORGANIZATION, pageSize]);
     },
   );
 
@@ -254,9 +297,9 @@ describe("boundaries of the page and of the bound", () => {
         pageSize: 2,
       });
 
-      expect(queryDriver.statements.map(({ values }) => values)).toEqual([
-        [bound, 2],
-        [bound, 2],
+      expect(sent().map(({ values }) => values)).toEqual([
+        [ORGANIZATION, bound, 2],
+        [ORGANIZATION, bound, 2],
       ]);
     },
   );
@@ -277,12 +320,17 @@ describe("boundaries of the page and of the bound", () => {
 
 describe("a driver failure", () => {
   it.each(READS)(
-    "$name rejects with the driver's own error, and is never answered with an empty export",
+    "$name rejects with the dashboard stores' error for it, and is never answered with an empty export",
     async (read) => {
-      const failure = new Error("driver refused");
-      failQueryWith(failure);
+      failQueryWith(new Error("driver refused"));
 
-      expect(await rejectionOf(read.run(sourceOf()))).toBe(failure);
+      const failure = await rejectionOf(read.run(sourceOf()));
+
+      expect(failure).toBeInstanceOf(DashboardStoreError);
+      expect((failure as DashboardStoreError).failure).toBe("database");
+      expect((failure as DashboardStoreError).operation).toBe(
+        "read the price dashboard export",
+      );
     },
   );
 
@@ -297,7 +345,7 @@ describe("a driver failure", () => {
 
       await rejectionOf(read.run(sourceOf()));
 
-      expect(queryDriver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 
@@ -311,8 +359,8 @@ describe("a driver failure", () => {
       await vi.runAllTimersAsync();
 
       await expect(pending).resolves.toBeDefined();
-      expect(queryDriver.statements).toHaveLength(2);
-      expect(queryDriver.statements[1]).toEqual(queryDriver.statements[0]);
+      expect(queryDriver.transactions).toHaveLength(2);
+      expect(queryDriver.transactions[1]).toEqual(queryDriver.transactions[0]);
     },
   );
 
@@ -335,19 +383,20 @@ describe("a driver failure", () => {
   )(
     "$read.name refused a connection string that is $value.label, with nothing of the value in the error",
     async ({ read, value }) => {
-      const failure = await rejectionOf(read.run(sourceOf(value.value)));
+      // The executor is opened with the string, so the refusal is raised where the source is made.
+      const failure = await rejectionOf(
+        Promise.resolve().then(() => read.run(sourceOf(value.value))),
+      );
 
       expect(markersFoundOn(failure)).toEqual([]);
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(queryDriver.transactions).toHaveLength(0);
     },
   );
 
-  it("builds the source without reading DATABASE_URL, and reports its absence on the first read instead", async () => {
+  it("is made over an executor, so a missing DATABASE_URL is reported where the executor is opened, which the caller does inside the organization's own unit of work (plan section 5.7)", () => {
     vi.stubEnv("DATABASE_URL", "");
 
-    const source = createNeonPriceDashboardRowSource();
-
-    await expect(source.fetchKitchenDefaults()).rejects.toThrow(/DATABASE_URL/);
+    expect(() => openScopedExecutor(ORGANIZATION)).toThrow(/DATABASE_URL/);
     vi.unstubAllEnvs();
   });
 });

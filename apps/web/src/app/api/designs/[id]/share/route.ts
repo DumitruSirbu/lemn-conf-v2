@@ -1,4 +1,4 @@
-import type { ShareCredential } from "@lemnaria/persistence";
+import type { OrganizationId, ShareCredential } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { editingAccountIdOf } from "@/lib/server/account/design-reader";
@@ -53,11 +53,11 @@ export async function POST(
   const { id } = await params;
   const refused = refusedShareRequest(request, id, "share-issue");
   if (refused) return refused;
-  const credential = await shareCredentialFor(request, id);
-  if (!credential) return designNotFoundResponse(id);
   const requested = await readDesignRouteOrganization("share-issue");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
+  const credential = await shareCredentialFor(organization, request, id);
+  if (!credential) return designNotFoundResponse(id);
   const limited = await refusalOfShareWriteLimitUnlessExempt(
     organization,
     request,
@@ -67,7 +67,7 @@ export async function POST(
 
   try {
     const { token, hash } = createShareToken();
-    const outcome = await getShareLinkRepository().issue({
+    const outcome = await getShareLinkRepository(organization).issue({
       designId: id,
       credential,
       tokenHash: hash,
@@ -92,11 +92,11 @@ export async function DELETE(
   const { id } = await params;
   const refused = refusedShareRequest(request, id, "share-revoke");
   if (refused) return refused;
-  const credential = await shareCredentialFor(request, id);
-  if (!credential) return designNotFoundResponse(id);
   const requested = await readDesignRouteOrganization("share-revoke");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
+  const credential = await shareCredentialFor(organization, request, id);
+  if (!credential) return designNotFoundResponse(id);
   const limited = await refusalOfShareWriteLimitUnlessExempt(
     organization,
     request,
@@ -105,7 +105,7 @@ export async function DELETE(
   if (limited) return limited;
 
   try {
-    const outcome = await getShareLinkRepository().revoke({
+    const outcome = await getShareLinkRepository(organization).revoke({
       designId: id,
       credential,
     });
@@ -135,11 +135,11 @@ export async function GET(
   const { organization } = requested;
   const limited = await refusalOfReadLimitUnlessExempt(organization, request);
   if (limited) return limited;
-  const credential = await shareCredentialFor(request, id);
+  const credential = await shareCredentialFor(organization, request, id);
   if (!credential) return designNotFoundResponse(id);
 
   try {
-    const outcome = await getShareLinkRepository().status({
+    const outcome = await getShareLinkRepository(organization).status({
       designId: id,
       credential,
     });
@@ -179,6 +179,7 @@ function refusedShareRequest(
  * repository's predicate to say, and its refusal is the one for a design that is unclaimed, another's, or unknown.
  */
 async function shareCredentialFor(
+  organization: OrganizationId,
   request: NextRequest,
   id: string,
 ): Promise<ShareCredential | undefined> {
@@ -187,6 +188,6 @@ async function shareCredentialFor(
   if (writeTokenHash !== undefined && visitorHash !== undefined) {
     return { kind: "write-token", writeTokenHash, visitorHash };
   }
-  const accountId = await editingAccountIdOf(request.cookies);
+  const accountId = await editingAccountIdOf(organization, request.cookies);
   return accountId === undefined ? undefined : { kind: "account", accountId };
 }

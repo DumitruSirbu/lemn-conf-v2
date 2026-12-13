@@ -39,6 +39,11 @@ scribe; no test counts are restated.
   in-memory snapshot of `organization_domains` or is otherwise bounded against client-chosen hosts (backlog 388, owner
   P2). W7 must exempt `/api/cron/*` or map the deployment host first. Rulings and the Next source check:
   [M18 §7 W3](milestones/M18-multi-tenant-foundation.md).
+- **M18 W4a (designs) is implemented, QA'd, reviewed and verified on branch `claude/m18-w4a-designs-33b152` (HEAD
+  `6a0d3042`), awaiting the coordinator's merge** [coord, relayed; test counts not copied by the scribe]. It is not
+  merged: no merge commit exists yet. Plan and as-shipped deviations: [`milestones/M18-W4a-designs-plan.md`](milestones/M18-W4a-designs-plan.md);
+  ADR amendments dated 2026-12-13 on 0002, 0012, 0114, 0145 and 0197. The coordinator records the merge and its gate
+  numbers.
 - **Owner ruling 2026-12-11: launch first, payments mocked** ([roadmap §0](PLATFORM_ROADMAP.md)). After M18: organization
   sign-up with language choice (L2), the organization admin (L3), consumer organization 1 with free limits and premium
   cabinet types behind one entitlement check (L4), payments built behind the port with a mock provider (L5), then a

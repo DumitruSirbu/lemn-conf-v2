@@ -1,3 +1,4 @@
+import type { OrganizationId } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
@@ -11,7 +12,7 @@ import {
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { dashboardConflictResponse } from "@/lib/server/price-dashboard/dashboard-responses";
 import { saveKitchenDefaultsAsStaff } from "@/lib/server/price-dashboard/kitchen-defaults-save";
-import { readKitchenDefaultsForAdmittedPage } from "@/lib/server/price-dashboard/new-kitchen-defaults";
+import { readKitchenDefaultsFor } from "@/lib/server/price-dashboard/new-kitchen-defaults";
 import {
   answerReadForStaff,
   PRICE_DRAFT_EVENT,
@@ -64,8 +65,10 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
 }
 
 /** With no published version there is no book to complete the defaults from: a state of the data, `409`, and no row. */
-async function readDefaultsAnswer(): Promise<StaffReadAnswer> {
-  const page = await readKitchenDefaultsForAdmittedPage();
+async function readDefaultsAnswer(
+  organization: OrganizationId,
+): Promise<StaffReadAnswer> {
+  const page = await readKitchenDefaultsFor(organization);
   if (page === undefined) {
     return {
       kind: "refused",

@@ -30,7 +30,7 @@ describe("FakeAccountKitchenStore deletes a kitchen's thumbnail with the kitchen
 
   async function aKitchenWithAPicture(options: { isSent: boolean }) {
     const thumbnails = new FakeDesignThumbnailStore(FAKE_ORGANIZATION_A);
-    const kitchens = new FakeAccountKitchenStore({
+    const kitchens = new FakeAccountKitchenStore(FAKE_ORGANIZATION_A, {
       deleteThumbnailOf: (designId) => {
         thumbnails.deleteFor(designId);
       },

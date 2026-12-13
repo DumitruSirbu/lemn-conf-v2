@@ -14,8 +14,8 @@ import {
 } from "@/lib/server/mail/fake-mail-sender";
 import type { MailOutcome, MailSender } from "@/lib/server/mail/mail-sender";
 import type { OwnedDesignLoad } from "@/lib/server/load-owned-design";
-import { PRICE_STORES_GLOBAL_KEY } from "@/lib/server/price-stores";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
+import { holdPriceStores } from "../../../support/held-price-stores";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 // What the adversarial files of the contact route share: a request whose every value is invented and recognisable, the
@@ -132,7 +132,7 @@ export function resetOutside(
   outside: Outside,
   outcomes: readonly MailOutcome[] = [],
 ): void {
-  outside.heldStore = new FakeContactSubmissionStore();
+  outside.heldStore = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   outside.store = outside.heldStore;
   outside.fakeSender = createFakeMailSender(outcomes);
   outside.sender = outside.fakeSender;
@@ -171,7 +171,10 @@ async function plantSeededPriceStores(): Promise<void> {
   const { seedFakePriceStores } = await import(
     "@/lib/server/price-book-test-seed"
   );
-  Reflect.set(globalThis, PRICE_STORES_GLOBAL_KEY, seedFakePriceStores());
+  holdPriceStores(
+    await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
+    LEMNARIA_ORGANIZATION_ID,
+  );
 }
 
 /** The route on a fresh module graph: nothing the process has "already written once" is carried into it. */

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
 
 import { forgetHeldPriceStores } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // A seeding that fails is not kept on `globalThis`: the next request tries again (development and test, where the fakes
 // are seeded). Only the request that met the failure is told of it.
@@ -28,8 +29,10 @@ describe("a failed seeding", () => {
       .mockRejectedValueOnce(new Error("the seed failed"))
       .mockResolvedValueOnce(A_WORLD);
 
-    await expect(getPriceStores()).rejects.toThrow("the seed failed");
-    const next = await getPriceStores();
+    await expect(getPriceStores(LEMNARIA_ORGANIZATION_ID)).rejects.toThrow(
+      "the seed failed",
+    );
+    const next = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(next).toBe(A_WORLD);
     expect(seeding.seed).toHaveBeenCalledTimes(2);
@@ -41,10 +44,10 @@ describe("a failed seeding", () => {
       .mockResolvedValueOnce(A_WORLD);
 
     const waiting = await Promise.allSettled([
-      getPriceStores(),
-      getPriceStores(),
+      getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      getPriceStores(LEMNARIA_ORGANIZATION_ID),
     ]);
-    const afterwards = await getPriceStores();
+    const afterwards = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(waiting.map(({ status }) => status)).toEqual([
       "rejected",
@@ -57,8 +60,8 @@ describe("a failed seeding", () => {
   it("keeps a world that was seeded, for every later request", async () => {
     seeding.seed.mockResolvedValue(A_WORLD);
 
-    await getPriceStores();
-    await getPriceStores();
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(seeding.seed).toHaveBeenCalledTimes(1);
   });

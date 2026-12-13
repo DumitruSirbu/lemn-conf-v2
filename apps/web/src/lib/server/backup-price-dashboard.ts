@@ -2,9 +2,16 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { createNeonPriceDashboardRowSource } from "@lemnaria/persistence";
+import {
+  EVERY,
+  createNeonPriceDashboardRowSource,
+  openScopedExecutor,
+} from "@lemnaria/persistence";
 import type {
   AvailabilityChangeBackupRow,
+  OrganizationDirectory,
+  OrganizationFilter,
+  OrganizationId,
   PriceBookVersionBackupRow,
   PriceDashboardRowSource,
   TranslationVersionBackupRow,
@@ -20,7 +27,7 @@ import type {
 } from "./backup-designs";
 
 /**
- * The price dashboard's export (M10 wave S6, OQ-13, RK-17): a third, separately scoped export beside
+ * The price dashboard's export: a third, separately scoped export beside
  * `backup-designs.ts` and `backup-presets.ts` (ADR 0012: another table is "a second, separately-scoped export", never a
  * broader query). It is a parallel module on purpose, so `backup-designs.ts`, which guards the customers' designs, is
  * not touched. `backup-presets.ts` says the exports are to be consolidated into one engine when a third is added; this
@@ -46,12 +53,25 @@ import type {
  * own sequence number and an equal change count, or when the check itself could not run. It never changes `status`, so the
  * route's HTTP answer is the export's.
  *
- * The trailing slash on the prefix is load-bearing: `list({ prefix })` is a string-prefix match, and
- * `backups/price-dashboard/` can never match a `backups/designs/` or `backups/presets/` object, so this rotation can
- * never reach those exports. The Blob calls name no token, so they use the project's one store like the other two:
- * no new store or variable is needed.
+ * **One export per manufacturer (ADR 0197 decision 11).** The job lists the manufacturers from the directory it is handed
+ * and never resolves an organization from a host: a cron's host is the deployment's. Each organization is its own unit of
+ * work: its row source is made inside the unit (so one that cannot be made fails that organization alone), its file goes
+ * under `backups/organizations/<id>/price-dashboard/`, and its rotation lists and deletes only under that prefix. The
+ * trailing slash is load-bearing: `list({ prefix })` is a string-prefix match, so the slash keeps organization 3 from
+ * matching `…/30/`, and the `backups/organizations/` root can never match a `backups/designs/` or `backups/presets/`
+ * object, nor the root-level `backups/price-dashboard/` files older code wrote, which no M18 code rotates or deletes.
+ * One organization's failure never skips the next, and the run answers `export-failed` when any one failed. The Blob
+ * calls name no token, so they use the project's one store like the other two: no new store or variable is needed.
  */
-const PRICE_DASHBOARD_BACKUP_BLOB_PREFIX = "backups/price-dashboard/";
+function priceDashboardPrefixOf(organization: OrganizationId): string {
+  return `backups/organizations/${String(organization)}/price-dashboard/`;
+}
+
+/** Every manufacturer, whatever its status: a suspended manufacturer's history still needs a recovery point (§5.7). */
+const EVERY_MANUFACTURER: OrganizationFilter = {
+  kinds: ["manufacturer"],
+  statuses: EVERY,
+};
 
 /** Same age rule as the designs export (`BACKUP_RETENTION_DAYS` in `backup-designs.ts`), restated rather than shared. */
 const BACKUP_RETENTION_DAYS = 14;
@@ -106,10 +126,33 @@ export interface PriceDashboardBackupResult extends BackupResult {
   translationAuditCode?: TranslationAuditCode;
 }
 
+/** What one organization's backup is handed: whose it is, that organization's own rows and the shared Blob store. */
 export interface BackupPriceDashboardDeps {
+  organization: OrganizationId;
   rowSource: PriceDashboardRowSource;
   blobClient: BackupBlobClient;
   now?: Date;
+}
+
+/** What a run is handed: who to back up, how to read each one's rows, and where the files go. */
+export interface BackupEveryManufacturerDeps {
+  directory: Pick<OrganizationDirectory, "listOrganizations">;
+  /** Called inside each organization's own unit of work, so a source that cannot be made fails that organization. */
+  rowSourceOf: (organization: OrganizationId) => PriceDashboardRowSource;
+  blobClient: BackupBlobClient;
+  now?: Date;
+}
+
+export interface OrganizationBackupResult extends PriceDashboardBackupResult {
+  organizationId: OrganizationId;
+}
+
+/** The run's answer: `export-failed` when no organization was listed or any one's export failed, then `rotation-failed`
+ *  when any one's rotation failed, else `ok`. `organizations` lists every one that was attempted, in id order. */
+export interface PriceDashboardBackupRun {
+  status: BackupStatus;
+  errorCode?: PublishedBackupErrorCode;
+  organizations: OrganizationBackupResult[];
 }
 
 interface TaggedRecord {
@@ -128,17 +171,21 @@ class IncompletePriceDashboardBackupWalkError extends Error {
   }
 }
 
-/** Exports the six tables to a timestamped ndjson file in Blob, then rotates out old exports. Rotation runs only after
- *  a successful export, so a failed backup never leaves fewer recovery points. Never throws: problems are returned and
+/** Exports one organization's six tables to a timestamped ndjson file in Blob, then rotates out its old exports.
+ *  Rotation runs only after a successful export, so a failed backup never leaves fewer recovery points. Never throws: problems are returned and
  *  logged. `rowCount` is the number of records in the file, across the six tables. The translation cross-check runs
  *  either way and is reported apart (`translationAuditCode`). */
 export async function backupPriceDashboard(
   deps: BackupPriceDashboardDeps,
 ): Promise<PriceDashboardBackupResult> {
   const now = deps.now ?? new Date();
+  const prefix = priceDashboardPrefixOf(deps.organization);
 
   const auditCode = await tryCrossCheckTranslations(deps.rowSource);
-  const exportOutcome = await tryExport(deps.rowSource, deps.blobClient, now);
+  const exportOutcome = await tryExport(deps.rowSource, deps.blobClient, {
+    prefix,
+    now,
+  });
   if (!exportOutcome.ok) {
     return {
       status: "export-failed",
@@ -148,7 +195,10 @@ export async function backupPriceDashboard(
     };
   }
 
-  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, now);
+  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, {
+    prefix,
+    now,
+  });
   return {
     status: rotationOutcome.errorCode ? "rotation-failed" : "ok",
     backupPathname: exportOutcome.pathname,
@@ -189,14 +239,20 @@ type ExportOutcome =
   | { ok: true; pathname: string; rowCount: number }
   | { ok: false; errorCode: PublishedBackupErrorCode };
 
+/** Where an organization's files go and the clock their names and ages are read from. */
+interface BackupPlace {
+  readonly prefix: string;
+  readonly now: Date;
+}
+
 async function tryExport(
   rowSource: PriceDashboardRowSource,
   blobClient: BackupBlobClient,
-  now: Date,
+  place: BackupPlace,
 ): Promise<ExportOutcome> {
   try {
     const ndjson = streamRecordsAsNdjson(rowSource);
-    const pathname = buildBackupPathname(now);
+    const pathname = buildBackupPathname(place);
     await blobClient.upload(pathname, ndjson.body);
     const rowCount = ndjson.writtenRecordCount();
     if (!ndjson.isWalkComplete()) {
@@ -225,13 +281,13 @@ async function discardTruncatedBackup(
 
 async function tryRotateOldBackups(
   blobClient: BackupBlobClient,
-  now: Date,
+  place: BackupPlace,
 ): Promise<{
   deletedPathnames: string[];
   errorCode?: PublishedBackupErrorCode;
 }> {
   try {
-    return { deletedPathnames: await rotateOldBackups(blobClient, now) };
+    return { deletedPathnames: await rotateOldBackups(blobClient, place) };
   } catch (error) {
     logFailure("rotation", error);
     return { deletedPathnames: [], errorCode: ROTATION_FAILED };
@@ -355,23 +411,21 @@ function toNdjson(records: readonly TaggedRecord[]): string {
 }
 
 /** A pathname unique to this invocation, sorting by a fixed-width ISO timestamp first (see `backup-designs.ts`). */
-function buildBackupPathname(now: Date): string {
+function buildBackupPathname({ prefix, now }: BackupPlace): string {
   const invocationSuffix = randomUUID().slice(0, INVOCATION_SUFFIX_LENGTH);
-  return `${PRICE_DASHBOARD_BACKUP_BLOB_PREFIX}${now.toISOString()}-${invocationSuffix}.ndjson`;
+  return `${prefix}${now.toISOString()}-${invocationSuffix}.ndjson`;
 }
 
 /**
  * Deletes every export past `BACKUP_RETENTION_DAYS`, plus any beyond `MAX_RETAINED_BACKUPS` among the survivors. Only
- * pathnames under this export's own prefix are ever deleted, even if the listing returned others.
+ * pathnames under this organization's own prefix are ever deleted, even if the listing returned others.
  */
 async function rotateOldBackups(
   blobClient: BackupBlobClient,
-  now: Date,
+  { prefix, now }: BackupPlace,
 ): Promise<string[]> {
-  const listed = await blobClient.list(PRICE_DASHBOARD_BACKUP_BLOB_PREFIX);
-  const blobs = listed.filter((blob) =>
-    blob.pathname.startsWith(PRICE_DASHBOARD_BACKUP_BLOB_PREFIX),
-  );
+  const listed = await blobClient.list(prefix);
+  const blobs = listed.filter((blob) => blob.pathname.startsWith(prefix));
   const expired = expiredBackups(blobs, now);
   const surplus = surplusBackups(blobs.filter((blob) => !expired.has(blob)));
 
@@ -434,12 +488,118 @@ function logFailure(
   );
 }
 
-/** Wires the production dependencies and runs a backup. The route handler calls only this. */
+/**
+ * Backs up every manufacturer's price dashboard, one organization after another in id order, each as its own unit of
+ * work. The directory is asked for every manufacturer whatever its status; a listing that fails or names none is
+ * `export-failed`, since nothing was backed up. One organization's failure is reported by its id and does not skip the
+ * rest. Never throws.
+ */
+export async function backupPriceDashboardOfEveryManufacturer(
+  deps: BackupEveryManufacturerDeps,
+): Promise<PriceDashboardBackupRun> {
+  const now = deps.now ?? new Date();
+  const organizations: OrganizationBackupResult[] = [];
+  for (const organization of await listedManufacturerIds(deps.directory)) {
+    const outcome = await backupOneManufacturer(deps, organization, now);
+    logOrganizationOutcome(outcome);
+    organizations.push(outcome);
+  }
+  return runOutcomeOf(organizations);
+}
+
+async function listedManufacturerIds(
+  directory: BackupEveryManufacturerDeps["directory"],
+): Promise<OrganizationId[]> {
+  try {
+    const listed = await directory.listOrganizations(EVERY_MANUFACTURER);
+    if (listed.length === 0) logOrganizationsUnavailable("none-listed");
+    return listed.map(({ id }) => id).sort((left, right) => left - right);
+  } catch {
+    logOrganizationsUnavailable("list-failed");
+    return [];
+  }
+}
+
+/** One organization's unit of work: its row source is made here, so one that cannot be made fails this organization
+ *  alone, and the cross-check it could not run is reported as not run, never as clean. */
+async function backupOneManufacturer(
+  deps: BackupEveryManufacturerDeps,
+  organization: OrganizationId,
+  now: Date,
+): Promise<OrganizationBackupResult> {
+  try {
+    const result = await backupPriceDashboard({
+      organization,
+      rowSource: deps.rowSourceOf(organization),
+      blobClient: deps.blobClient,
+      now,
+    });
+    return { organizationId: organization, ...result };
+  } catch (error) {
+    logFailure("export", error);
+    return {
+      organizationId: organization,
+      status: "export-failed",
+      deletedPathnames: [],
+      errorCode: EXPORT_FAILED,
+      translationAuditCode: TRANSLATION_AUDIT_CHECK_FAILED,
+    };
+  }
+}
+
+function runOutcomeOf(
+  organizations: OrganizationBackupResult[],
+): PriceDashboardBackupRun {
+  const hasFailedExport =
+    organizations.length === 0 ||
+    organizations.some(({ status }) => status === "export-failed");
+  if (hasFailedExport) {
+    return { status: "export-failed", errorCode: EXPORT_FAILED, organizations };
+  }
+  const hasFailedRotation = organizations.some(
+    ({ status }) => status === "rotation-failed",
+  );
+  return {
+    status: hasFailedRotation ? "rotation-failed" : "ok",
+    ...(hasFailedRotation ? { errorCode: ROTATION_FAILED } : {}),
+    organizations,
+  };
+}
+
+/** The stage lines carry no organization, so an organization whose run did not end `ok`, or whose cross-check found
+ *  something, writes one line naming it. */
+function logOrganizationOutcome(result: OrganizationBackupResult): void {
+  if (result.status === "ok" && result.translationAuditCode === undefined) {
+    return;
+  }
+  console.error(
+    JSON.stringify({
+      operation: LOG_OPERATION,
+      stage: "organization",
+      organizationId: result.organizationId,
+      status: result.status,
+      ...translationAuditPart(result.translationAuditCode),
+    }),
+  );
+}
+
+function logOrganizationsUnavailable(
+  cause: "none-listed" | "list-failed",
+): void {
+  console.error(
+    JSON.stringify({ operation: LOG_OPERATION, stage: "organizations", cause }),
+  );
+}
+
+/** Wires the production dependencies and runs a backup. The route handler calls only this, handing it the directory. */
 export async function runPriceDashboardBackup(
+  directory: BackupEveryManufacturerDeps["directory"],
   now?: Date,
-): Promise<PriceDashboardBackupResult> {
-  return backupPriceDashboard({
-    rowSource: createNeonPriceDashboardRowSource(),
+): Promise<PriceDashboardBackupRun> {
+  return backupPriceDashboardOfEveryManufacturer({
+    directory,
+    rowSourceOf: (organization) =>
+      createNeonPriceDashboardRowSource(openScopedExecutor(organization)),
     blobClient: createVercelBlobClient(),
     ...(now ? { now } : {}),
   });

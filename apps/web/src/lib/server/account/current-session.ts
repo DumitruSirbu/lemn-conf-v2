@@ -3,6 +3,7 @@ import "server-only";
 import type { Capability, Role } from "@lemnaria/configurator-domain";
 import {
   SESSION_TOUCH_INTERVAL_SECONDS,
+  type OrganizationId,
   type SessionAccount,
 } from "@lemnaria/persistence";
 
@@ -16,8 +17,10 @@ import {
 } from "@/lib/server/account/session-cookie";
 import { sha256Hex } from "@/lib/server/sha256-hex";
 
-// Who is asking (ADR 0172 decision 3). The only input is the session cookie. The role, the address and the verification
-// are the account's current ones, read on every request, so a demotion takes effect on the next one.
+// Who is asking (ADR 0172 decision 3). The inputs are the session cookie and the organization the request's host
+// resolved: a session is read under that organization alone, so a cookie issued by another organization reads as
+// anonymous here. The role, the address and the verification are the account's current ones, read on every request, so a
+// demotion takes effect on the next one.
 
 export interface SignedInSession {
   readonly kind: "signed-in";
@@ -47,10 +50,11 @@ export interface SeenSession {
  * anonymous is the *more* dangerous reading of a failure uses `readCurrentSessionOrThrow`.
  */
 export async function readCurrentSession(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
 ): Promise<CurrentSession> {
   try {
-    return await readCurrentSessionOrThrow(cookies);
+    return await readCurrentSessionOrThrow(organization, cookies);
   } catch {
     reportAccountEvent({ event: "session-read", outcome: "unavailable" });
     return ANONYMOUS_SESSION;
@@ -63,20 +67,22 @@ export async function readCurrentSession(
  * their session expired because the store was down. The caller answers the throw.
  */
 export async function readCurrentSessionOrThrow(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
 ): Promise<CurrentSession> {
-  return (await readSeenSessionOrThrow(cookies)).session;
+  return (await readSeenSessionOrThrow(organization, cookies)).session;
 }
 
 /** `readCurrentSessionOrThrow` with the lookup's own last-seen time, which a caller that touches the session uses. */
 export async function readSeenSessionOrThrow(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
 ): Promise<SeenSession> {
   const sessionValue = readSessionCookie(cookies);
   if (sessionValue === undefined) {
     return { session: ANONYMOUS_SESSION, lastSeenAt: undefined };
   }
-  const lookup = await getSessionStore().findLive({
+  const lookup = await getSessionStore(organization).findLive({
     tokenHash: sha256Hex(sessionValue),
     idleLifetimeSeconds: IDLE_LIFETIME_SECONDS_BY_ROLE,
   });
@@ -99,6 +105,7 @@ export async function readSeenSessionOrThrow(
  * `SESSION_TOUCH_INTERVAL_SECONDS` ago, so one seen within it is not sent.
  */
 export async function touchCurrentSession(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
   lastSeenAt?: Date,
 ): Promise<void> {
@@ -106,7 +113,7 @@ export async function touchCurrentSession(
   if (sessionValue === undefined) return;
   if (lastSeenAt !== undefined && isSeenWithinTouchInterval(lastSeenAt)) return;
   try {
-    await getSessionStore().touch({
+    await getSessionStore(organization).touch({
       tokenHash: sha256Hex(sessionValue),
       idleLifetimeSeconds: IDLE_LIFETIME_SECONDS_BY_ROLE,
     });

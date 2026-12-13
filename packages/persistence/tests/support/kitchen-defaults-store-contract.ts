@@ -20,17 +20,21 @@ import {
   auditRecordOf,
   dashboardFailureOf,
   publishRequestFor,
+  rivalOf,
 } from "./dashboard-contract-support.js";
 import type {
   DashboardStaffMember,
   DashboardStaffWorld,
+  SecondOrganizationWorld,
 } from "./dashboard-contract-support.js";
 
 // These suites also run against a shared test database that earlier runs have written to (ADR 0151). They therefore
 // assert what a step changed, from a read taken before it, and never what the tables held to begin with. What only
 // tables with no rows can promise (none saved yet) is asserted in the fake's own test file.
 
-export interface DefaultsWorld extends DashboardStaffWorld {
+export interface DefaultsWorld
+  extends DashboardStaffWorld,
+    SecondOrganizationWorld<DefaultsWorld> {
   readonly store: KitchenDefaultsStore;
   readonly usage: KitchenUsageReader;
   /** A saved design the product cannot read, which the walk for a colour, a handle or a built-in accessory leaves out. */
@@ -78,6 +82,7 @@ export function describeKitchenDefaultsStoreContract(
   describeSharedHead(suiteName, newWorld);
   describeSharedHeadWithPublish(suiteName, newWorld);
   describeUsage(suiteName, newWorld);
+  describeTwoOrganizations(suiteName, newWorld);
 }
 
 /** The revision the next save must expect: the saved row's, or the one a row never saved reads as. */
@@ -677,4 +682,51 @@ async function switchOff(
   if (result.kind !== "ok") {
     throw new Error("the availability write was refused");
   }
+}
+
+/** M18 F-1: organization B's defaults, head and designs are planted first, then organization A reads and writes. */
+function describeTwoOrganizations(
+  suiteName: string,
+  newWorld: () => Promise<DefaultsWorld>,
+): void {
+  describe(`${suiteName}: two organizations (F-1)`, () => {
+    it("keeps A's defaults and B's apart: B's save shows A none, and A's save leaves B's row and head as they were", async (context) => {
+      const worldA = await newWorld();
+      const worldB = await rivalOf(worldA, context);
+      const rowOfA = await worldA.store.read();
+      const headOfA = await worldA.availability.readCurrent();
+
+      const savedByB = await save(worldB, await worldB.aStaffMember());
+      const rowOfB = await worldB.store.read();
+      const headOfB = await worldB.availability.readCurrent();
+      expect(await worldA.store.read()).toEqual(rowOfA);
+      expect(await worldA.availability.readCurrent()).toEqual(headOfA);
+
+      const ownDefaults = { ...DEFAULTS, finish: "oak" };
+      const savedByA = await save(worldA, await worldA.aStaffMember(), {
+        defaults: ownDefaults,
+      });
+
+      expect([savedByB.kind, savedByA.kind]).toEqual(["ok", "ok"]);
+      expect(await worldB.store.read()).toEqual(rowOfB);
+      expect(await worldB.availability.readCurrent()).toEqual(headOfB);
+      expect(await worldA.store.read()).toMatchObject({
+        kind: "saved",
+        saved: { defaults: ownDefaults },
+      });
+    });
+
+    it("counts only A's designs for A's usage and only B's for B's", async (context) => {
+      const worldA = await newWorld();
+      const worldB = await rivalOf(worldA, context);
+      const item = aNewItem("material");
+      await worldB.aDesignUsing({ uses: [item] });
+      const countOf = async (world: DefaultsWorld) =>
+        (await world.usage.countEach([world.probeFor(item)])).counts[0]
+          ?.designCount;
+
+      expect(await countOf(worldA)).toBe(0);
+      expect(await countOf(worldB)).toBe(1);
+    });
+  });
 }

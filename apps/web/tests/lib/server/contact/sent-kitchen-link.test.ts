@@ -20,6 +20,7 @@ import {
   spyOnEveryConsoleMethod,
   type ConsoleSpy,
 } from "../mail/mail-test-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const ORIGIN = "https://lemnaria.example";
 const CONFIGURED: PublicOriginOutcome = {
@@ -84,7 +85,9 @@ afterEach(() => {
 describe("mintSentKitchenLink: a recorded link", () => {
   it("answers the origin, the notice's locale and the token, and records the token's hash with the kitchen", async () => {
     const { link, persistence } = await freshModules();
-    const repository = new persistence.FakeSentKitchenViewRepository();
+    const repository = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+    );
 
     const answer = await link.mintSentKitchenLink(KITCHEN, {
       origin: CONFIGURED,
@@ -103,7 +106,9 @@ describe("mintSentKitchenLink: a recorded link", () => {
 
   it("stores the hash, never the token, so the token appears nowhere in the row", async () => {
     const { link, persistence } = await freshModules();
-    const repository = new persistence.FakeSentKitchenViewRepository();
+    const repository = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+    );
 
     await link.mintSentKitchenLink(KITCHEN, {
       origin: CONFIGURED,
@@ -116,7 +121,9 @@ describe("mintSentKitchenLink: a recorded link", () => {
 
   it("mints a fresh token at each call, each well-formed and each loading the kitchen as sent", async () => {
     const { link, persistence } = await freshModules();
-    const repository = new persistence.FakeSentKitchenViewRepository();
+    const repository = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+    );
     const ports = { origin: CONFIGURED, repository };
 
     const first = await link.mintSentKitchenLink(KITCHEN, ports);
@@ -140,7 +147,9 @@ describe("mintSentKitchenLink: a recorded link", () => {
 
     await link.mintSentKitchenLink(KITCHEN, {
       origin: CONFIGURED,
-      repository: new persistence.FakeSentKitchenViewRepository(),
+      repository: new persistence.FakeSentKitchenViewRepository(
+        LEMNARIA_ORGANIZATION_ID,
+      ),
     });
 
     expect(consoleCallsOf(consoleSpies)).toEqual([]);
@@ -150,7 +159,9 @@ describe("mintSentKitchenLink: a recorded link", () => {
 describe("mintSentKitchenLink: no link, and the cause", () => {
   it("answers origin-unset and records nothing when the origin is unavailable", async () => {
     const { link, persistence } = await freshModules();
-    const repository = new persistence.FakeSentKitchenViewRepository();
+    const repository = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+    );
     const record = vi.spyOn(repository, "record");
 
     const answer = await link.mintSentKitchenLink(KITCHEN, {
@@ -164,9 +175,12 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
 
   it("answers record-failed when the repository gives no trustworthy answer", async () => {
     const { link, persistence } = await freshModules();
-    const repository = new persistence.FakeSentKitchenViewRepository({
-      isRequestStored: () => false,
-    });
+    const repository = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+      {
+        isRequestStored: () => false,
+      },
+    );
 
     await expect(
       link.mintSentKitchenLink(KITCHEN, { origin: CONFIGURED, repository }),
@@ -175,7 +189,9 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
 
   it("answers record-failed, never a link, when the hash is already another request's", async () => {
     const { link, persistence } = await freshModules();
-    const repository = new persistence.FakeSentKitchenViewRepository();
+    const repository = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+    );
     await repository.record({
       ...KITCHEN,
       clientRequestId: OTHER_CLIENT_REQUEST_ID,
@@ -198,7 +214,9 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
       { ...KITCHEN, document: "not the JSON text of an object" },
       {
         origin: CONFIGURED,
-        repository: new persistence.FakeSentKitchenViewRepository(),
+        repository: new persistence.FakeSentKitchenViewRepository(
+          LEMNARIA_ORGANIZATION_ID,
+        ),
       },
     );
 
@@ -225,7 +243,9 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
     await expect(
       link.mintSentKitchenLink(KITCHEN, {
         origin: CONFIGURED,
-        repository: new persistence.FakeSentKitchenViewRepository(),
+        repository: new persistence.FakeSentKitchenViewRepository(
+          LEMNARIA_ORGANIZATION_ID,
+        ),
         drawBytes: () => {
           throw new Error("no entropy");
         },
@@ -276,7 +296,9 @@ describe("mintSentKitchenLink: the deadline", () => {
   it("answers deadline at the deadline when the record has not answered, and the late row links nothing", async () => {
     vi.useFakeTimers();
     const { link, persistence } = await freshModules();
-    const inner = new persistence.FakeSentKitchenViewRepository();
+    const inner = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+    );
     let settled: unknown;
 
     void link
@@ -308,7 +330,9 @@ describe("mintSentKitchenLink: the deadline", () => {
         origin: CONFIGURED,
         repository: recordingAfter(
           link.KITCHEN_LINK_DEADLINE_MS - 1,
-          new persistence.FakeSentKitchenViewRepository(),
+          new persistence.FakeSentKitchenViewRepository(
+            LEMNARIA_ORGANIZATION_ID,
+          ),
         ),
         drawBytes: fixedBytes,
       })
@@ -334,7 +358,9 @@ describe("mintSentKitchenLink: the deadline", () => {
         origin: CONFIGURED,
         repository: recordingAfter(
           deadlineMs + 1,
-          new persistence.FakeSentKitchenViewRepository(),
+          new persistence.FakeSentKitchenViewRepository(
+            LEMNARIA_ORGANIZATION_ID,
+          ),
         ),
         deadlineMs,
       })
@@ -364,9 +390,12 @@ describe("mintSentKitchenLink: the log line", () => {
 
     await link.mintSentKitchenLink(KITCHEN, {
       origin: CONFIGURED,
-      repository: new persistence.FakeSentKitchenViewRepository({
-        isRequestStored: () => false,
-      }),
+      repository: new persistence.FakeSentKitchenViewRepository(
+        LEMNARIA_ORGANIZATION_ID,
+        {
+          isRequestStored: () => false,
+        },
+      ),
     });
 
     expect(consoleCallsOf(consoleSpies)).toEqual([
@@ -383,9 +412,12 @@ describe("mintSentKitchenLink: the log line", () => {
 
   it("writes one line per cause for a process, and none for a cause already written", async () => {
     const { link, persistence } = await freshModules();
-    const refusing = new persistence.FakeSentKitchenViewRepository({
-      isRequestStored: () => false,
-    });
+    const refusing = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+      {
+        isRequestStored: () => false,
+      },
+    );
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await link.mintSentKitchenLink(KITCHEN, {
@@ -416,7 +448,9 @@ describe("mintSentKitchenLink: the log line", () => {
     vi.useFakeTimers();
     const { link, persistence } = await freshModules();
     const ports = { origin: CONFIGURED, drawBytes: fixedBytes };
-    const taken = new persistence.FakeSentKitchenViewRepository();
+    const taken = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+    );
     await taken.record({
       ...KITCHEN,
       clientRequestId: OTHER_CLIENT_REQUEST_ID,
@@ -428,14 +462,16 @@ describe("mintSentKitchenLink: the log line", () => {
       { ...KITCHEN, document: "[]" },
       {
         ...ports,
-        repository: new persistence.FakeSentKitchenViewRepository(),
+        repository: new persistence.FakeSentKitchenViewRepository(
+          LEMNARIA_ORGANIZATION_ID,
+        ),
       },
     );
     const late = link.mintSentKitchenLink(KITCHEN, {
       ...ports,
       repository: recordingAfter(
         link.KITCHEN_LINK_DEADLINE_MS + 1,
-        new persistence.FakeSentKitchenViewRepository(),
+        new persistence.FakeSentKitchenViewRepository(LEMNARIA_ORGANIZATION_ID),
       ),
     });
     await vi.advanceTimersByTimeAsync(link.KITCHEN_LINK_DEADLINE_MS + 1);

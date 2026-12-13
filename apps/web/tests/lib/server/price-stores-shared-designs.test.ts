@@ -12,6 +12,7 @@ import type { PriceStores } from "@/lib/server/price-stores";
 import { freshAccountWorld } from "../../support/account-world";
 import { freshPriceDashboardWorld } from "../../support/price-dashboard-world";
 import { freshStaffWorld, signedInAs } from "../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../support/account-world").then((world) =>
@@ -88,7 +89,7 @@ describe.each([
     "the dashboard world",
     async () => (await freshPriceDashboardWorld()).stores,
   ],
-  ["the seeded world", () => seedFakePriceStores()],
+  ["the seeded world", () => seedFakePriceStores(LEMNARIA_ORGANIZATION_ID)],
 ])("in %s", (_name, makeStores) => {
   it("a publish that deletes an item a planted design uses answers item-in-use and writes nothing", async () => {
     const stores = await makeStores();

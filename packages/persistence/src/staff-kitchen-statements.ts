@@ -7,7 +7,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { StaffKitchenQuery } from "@lemnaria/configurator-domain";
 
-import type { StatementTag } from "./preset-statements.js";
+import type { StatementScope } from "./scoped-executor.js";
 import {
   NOTES_READ_LIMIT,
   ROMANIAN_CEDILLA_LETTERS,
@@ -33,6 +33,12 @@ import {
  * read `contact_submissions.priced`, of which it takes the total, the currency and the cabinet lines (`placementId` and
  * `amountMinor` of each, at most `MAX_PLACEMENTS`), never the snapshot whole. Only the kitchen's statement reads
  * `accounts.address`; the list's selects and searches the e-mail and the name alone.
+ *
+ * **Every statement is for the one organization of its scope** (ADR 0197 decision 7). The organization is a conjunct of
+ * the `where` of each table the statement reads (the kitchens, the requests and their copies, the notes) and of the
+ * `on` of every join to another table, never of a `where` on a left-joined table: a kitchen with no account, status or
+ * seen mark stays in the list, the count and the reading. It is a conjunct beside the constants below, never inside
+ * them, so each constant is still the one text every copy of it is compared with.
  */
 
 /**
@@ -63,28 +69,31 @@ export const EFFECTIVE_SEEN_REVISION = `greatest(case when seen.seen_revision <=
  * carry none. The lateral join promises no order, so the outer query repeats it.
  */
 export function staffKitchenListStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   { segment, status, search, page, onlyChanged }: StaffKitchenQuery,
 ): Statement {
+  const { organizationId } = scope;
   const pattern = search === null ? null : likePatternContaining(search);
   const foldedPattern =
     search === null
       ? null
       : likePatternContaining(foldRomanianSearchText(search));
   const isOnlyChanged = onlyChanged === true;
-  return sql`
+  return scope.sql`
     with latest_submission as (
       select distinct on (cs.design_id) cs.design_id, cs.design_revision
       from contact_submissions cs
-      where cs.design_id is not null
+      where cs.organization_id = ${organizationId}::bigint and cs.design_id is not null
       order by cs.design_id, cs.created_at desc, cs.client_request_id desc
     ),
     changed as (
       select d.id
       from designs d
-      left join design_staff_seen seen on seen.design_id = d.id
+      left join design_staff_seen seen
+        on seen.organization_id = ${organizationId}::bigint and seen.design_id = d.id
       left join latest_submission latest on latest.design_id = d.id
-      where d.deleted_by_client_at is null and d.sent_at is not null
+      where d.organization_id = ${organizationId}::bigint
+        and d.deleted_by_client_at is null and d.sent_at is not null
         and d.revision <> greatest(case when seen.seen_revision <= d.revision then seen.seen_revision end, latest.design_revision)
     ),
     matching as (
@@ -94,11 +103,12 @@ export function staffKitchenListStatement<Statement>(
         s.status as stored_status, (c.id is not null) as is_changed,
         case when seen.seen_revision <= d.revision then seen.seen_at end as seen_at
       from designs d
-      left join accounts a on a.id = d.account_id
-      left join design_request_states s on s.design_id = d.id
-      left join design_staff_seen seen on seen.design_id = d.id
+      left join accounts a on a.organization_id = ${organizationId}::bigint and a.id = d.account_id
+      left join design_request_states s on s.organization_id = ${organizationId}::bigint and s.design_id = d.id
+      left join design_staff_seen seen on seen.organization_id = ${organizationId}::bigint and seen.design_id = d.id
       left join changed c on c.id = d.id
-      where d.deleted_by_client_at is null
+      where d.organization_id = ${organizationId}::bigint
+        and d.deleted_by_client_at is null
         and (case ${segment}::text
           when 'sent' then d.sent_at is not null
           when 'drafts' then d.sent_at is null and d.account_id is not null
@@ -136,7 +146,7 @@ export function staffKitchenListStatement<Statement>(
         m.sorted_at, m.client_id, m.client_email, m.client_name, m.client_phone, m.stored_status,
         kitchen.schema_version, kitchen.document
       from matching m
-      left join designs kitchen on kitchen.id = m.id
+      left join designs kitchen on kitchen.organization_id = ${organizationId}::bigint and kitchen.id = m.id
       order by m.is_changed desc, m.sorted_at desc, m.id desc
       limit ${STAFF_KITCHEN_PAGE_SIZE}::int offset ${staffKitchenOffsetOf(page)}::bigint
     ) p on true
@@ -149,21 +159,24 @@ export function staffKitchenListStatement<Statement>(
  * submission once per call, so the caller bounds how often it asks.
  */
 export function staffChangedCountStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     with latest_submission as (
       select distinct on (cs.design_id) cs.design_id, cs.design_revision
       from contact_submissions cs
-      where cs.design_id is not null
+      where cs.organization_id = ${organizationId}::bigint and cs.design_id is not null
       order by cs.design_id, cs.created_at desc, cs.client_request_id desc
     ),
     changed as (
       select d.id
       from designs d
-      left join design_staff_seen seen on seen.design_id = d.id
+      left join design_staff_seen seen
+        on seen.organization_id = ${organizationId}::bigint and seen.design_id = d.id
       left join latest_submission latest on latest.design_id = d.id
-      where d.deleted_by_client_at is null and d.sent_at is not null
+      where d.organization_id = ${organizationId}::bigint
+        and d.deleted_by_client_at is null and d.sent_at is not null
         and d.revision <> greatest(case when seen.seen_revision <= d.revision then seen.seen_revision end, latest.design_revision)
     )
     select count(*)::int as changed_count from changed
@@ -177,10 +190,11 @@ export function staffChangedCountStatement<Statement>(
  * unrevoked view of that request; the view's token hash only breaks a tie and is never returned.
  */
 export function staffKitchenStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   designId: string,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     select d.id, d.name, d.schema_version, d.document,
       d.revision::text as revision,
       (d.sent_at is not null
@@ -207,7 +221,7 @@ export function staffKitchenStatement<Statement>(
       ))::bigint::text as changed_ms,
       changer.email as changed_by_email, changer.name as changed_by_name
     from designs d
-    left join accounts a on a.id = d.account_id
+    left join accounts a on a.organization_id = ${organizationId}::bigint and a.id = d.account_id
     left join lateral (
       select cs.client_request_id, cs.design_revision,
         floor(least(
@@ -233,21 +247,24 @@ export function staffKitchenStatement<Statement>(
             limit ${MAX_PLACEMENTS}::int
           ) stored) as priced_cabinet_lines
       from contact_submissions cs
-      where cs.design_id = d.id
+      where cs.organization_id = ${organizationId}::bigint and cs.design_id = d.id
       order by cs.created_at desc, cs.client_request_id desc
       limit 1
     ) latest on true
     left join lateral (
       select csv.schema_version, csv.design_document
       from contact_submission_views csv
-      where csv.client_request_id = latest.client_request_id and csv.revoked_at is null
+      where csv.organization_id = ${organizationId}::bigint
+        and csv.client_request_id = latest.client_request_id and csv.revoked_at is null
       order by csv.created_at desc, csv.token_hash desc
       limit 1
     ) sent_copy on true
-    left join design_request_states s on s.design_id = d.id
-    left join design_staff_seen seen on seen.design_id = d.id
-    left join accounts changer on changer.id = s.changed_by_account_id
+    left join design_request_states s on s.organization_id = ${organizationId}::bigint and s.design_id = d.id
+    left join design_staff_seen seen on seen.organization_id = ${organizationId}::bigint and seen.design_id = d.id
+    left join accounts changer
+      on changer.organization_id = ${organizationId}::bigint and changer.id = s.changed_by_account_id
     where d.id = ${designId}
+      and d.organization_id = ${organizationId}::bigint
       and d.deleted_by_client_at is null
       and (d.sent_at is not null or d.account_id is not null)
   `;
@@ -255,10 +272,11 @@ export function staffKitchenStatement<Statement>(
 
 /** The newest notes of a kitchen, one more than `NOTES_READ_LIMIT` so the reader can tell that some were left out. */
 export function staffKitchenNotesStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   designId: string,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     select n.id, n.body,
       floor(least(
         greatest(extract(epoch from n.created_at) * 1000, -8640000000000000),
@@ -266,8 +284,9 @@ export function staffKitchenNotesStatement<Statement>(
       ))::bigint::text as created_ms,
       n.author_account_id as author_id, author.email as author_email, author.name as author_name
     from design_notes n
-    left join accounts author on author.id = n.author_account_id
-    where n.design_id = ${designId}
+    left join accounts author
+      on author.organization_id = ${organizationId}::bigint and author.id = n.author_account_id
+    where n.organization_id = ${organizationId}::bigint and n.design_id = ${designId}
     order by n.created_at desc, n.id desc
     limit ${NOTES_READ_LIMIT + 1}::int
   `;

@@ -16,6 +16,7 @@ import {
   seedVerifiedAccount,
   type SeededAccount,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * `limitExemptionOf` (ADR 0187 decisions 1-3; A7-1 to A7-5, A7a-2). The session store is the persistence
@@ -68,14 +69,24 @@ describe("who is exempt (A7-1, A7-2)", () => {
         role,
       });
 
-      expect(await limitExemptionOf(await sessionOf(account))).toBe(true);
+      expect(
+        await limitExemptionOf(
+          LEMNARIA_ORGANIZATION_ID,
+          await sessionOf(account),
+        ),
+      ).toBe(true);
     },
   );
 
   it("a signed-in client is not exempt", async () => {
     const account = await seedVerifiedAccount({ email: "client@example.test" });
 
-    expect(await limitExemptionOf(await sessionOf(account))).toBe(false);
+    expect(
+      await limitExemptionOf(
+        LEMNARIA_ORGANIZATION_ID,
+        await sessionOf(account),
+      ),
+    ).toBe(false);
   });
 
   it.each(["operator", "administrator"] as const)(
@@ -84,12 +95,19 @@ describe("who is exempt (A7-1, A7-2)", () => {
       const account = await seedUnverifiedAccount(`${role}@example.test`);
       currentAccountWorld().accounts.setRoleOf(account.id, role);
 
-      expect(await limitExemptionOf(await sessionOf(account))).toBe(false);
+      expect(
+        await limitExemptionOf(
+          LEMNARIA_ORGANIZATION_ID,
+          await sessionOf(account),
+        ),
+      ).toBe(false);
     },
   );
 
   it("a visitor, with no session cookie, is not exempt and nothing is looked up", async () => {
-    expect(await limitExemptionOf(cookiesOf(undefined))).toBe(false);
+    expect(
+      await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(undefined)),
+    ).toBe(false);
     expect(currentAccountWorld().calls).toEqual([]);
   });
 
@@ -102,7 +120,10 @@ describe("who is exempt (A7-1, A7-2)", () => {
     "a malformed cookie (%s) is not exempt and nothing is looked up",
     async (_label, value) => {
       expect(
-        await limitExemptionOf(cookiesOf(`${SESSION_COOKIE_NAME}=${value}`)),
+        await limitExemptionOf(
+          LEMNARIA_ORGANIZATION_ID,
+          cookiesOf(`${SESSION_COOKIE_NAME}=${value}`),
+        ),
       ).toBe(false);
       expect(currentAccountWorld().calls).toEqual([]);
     },
@@ -111,6 +132,7 @@ describe("who is exempt (A7-1, A7-2)", () => {
   it("a well-formed cookie naming no session is not exempt", async () => {
     expect(
       await limitExemptionOf(
+        LEMNARIA_ORGANIZATION_ID,
         cookiesOf(`${SESSION_COOKIE_NAME}=${"A".repeat(43)}`),
       ),
     ).toBe(false);
@@ -125,7 +147,9 @@ describe("who is exempt (A7-1, A7-2)", () => {
     const cookies = await sessionOf(account);
     await currentAccountWorld().sessions.revokeAllForAccount(account.id);
 
-    expect(await limitExemptionOf(cookies)).toBe(false);
+    expect(await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies)).toBe(
+      false,
+    );
   });
 
   it("a session idle past its role's lifetime is not exempt", async () => {
@@ -137,7 +161,9 @@ describe("who is exempt (A7-1, A7-2)", () => {
     const cookies = await sessionOf(account);
     world.advance(13 * 60 * 60 * 1000);
 
-    expect(await limitExemptionOf(cookies)).toBe(false);
+    expect(await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies)).toBe(
+      false,
+    );
   });
 });
 
@@ -148,11 +174,15 @@ describe("a demoted role is limited on its next request (A7-5)", () => {
       role: "operator",
     });
     const cookies = await sessionOf(account);
-    expect(await limitExemptionOf(cookies)).toBe(true);
+    expect(await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies)).toBe(
+      true,
+    );
 
     currentAccountWorld().accounts.setRoleOf(account.id, "client");
 
-    expect(await limitExemptionOf(cookies)).toBe(false);
+    expect(await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies)).toBe(
+      false,
+    );
   });
 });
 
@@ -165,7 +195,7 @@ describe("it reads once, without a retry and without a write (A7a-2)", () => {
     const cookies = await sessionOf(account);
     currentAccountWorld().calls.length = 0;
 
-    await limitExemptionOf(cookies);
+    await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
 
     expect(currentAccountWorld().calls).toEqual([NO_LOOKUP]);
   });
@@ -183,7 +213,7 @@ describe("it reads once, without a retry and without a write (A7a-2)", () => {
       return real();
     });
 
-    await limitExemptionOf(cookies);
+    await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
 
     expect(given).toBeInstanceOf(AbortSignal);
     expect(given?.aborted).toBe(false);
@@ -200,7 +230,9 @@ describe("it fails toward limiting (A7-3)", () => {
     const cookies = await sessionOf(account);
     world.failOn(NO_LOOKUP);
 
-    await expect(limitExemptionOf(cookies)).resolves.toBe(false);
+    await expect(
+      limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies),
+    ).resolves.toBe(false);
   });
 
   it("a store that throws synchronously is not exempt either", async () => {
@@ -214,7 +246,9 @@ describe("it fails toward limiting (A7-3)", () => {
       throw new Error(DRIVER_FAILURE_MARKER);
     });
 
-    await expect(limitExemptionOf(cookies)).resolves.toBe(false);
+    await expect(
+      limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies),
+    ).resolves.toBe(false);
   });
 
   it("a throw is logged as a session read that was unavailable, naming nothing of the failure", async () => {
@@ -226,7 +260,7 @@ describe("it fails toward limiting (A7-3)", () => {
     const cookies = await sessionOf(account);
     world.failOn(NO_LOOKUP);
 
-    await limitExemptionOf(cookies);
+    await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
 
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(
       DRIVER_FAILURE_MARKER,
@@ -243,7 +277,9 @@ describe("it fails toward limiting (A7-3)", () => {
       },
     };
 
-    await expect(limitExemptionOf(throwingReader)).resolves.toBe(false);
+    await expect(
+      limitExemptionOf(LEMNARIA_ORGANIZATION_ID, throwingReader),
+    ).resolves.toBe(false);
 
     expect(vi.mocked(console.error).mock.calls).toEqual([
       ["[account]", { event: "session-read", outcome: "unavailable" }],
@@ -272,7 +308,9 @@ describe("it fails toward limiting (A7-3)", () => {
       vi.useFakeTimers();
       const settled = vi.fn();
 
-      const pending = limitExemptionOf(cookies).then(settled);
+      const pending = limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies).then(
+        settled,
+      );
       await vi.advanceTimersByTimeAsync(LIMIT_EXEMPTION_DEADLINE_MS - 1);
       expect(settled).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
@@ -286,7 +324,7 @@ describe("it fails toward limiting (A7-3)", () => {
       const { cookies, seen } = await exemptCookiesWithAHungLookup();
       vi.useFakeTimers();
 
-      const pending = limitExemptionOf(cookies);
+      const pending = limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
       await vi.advanceTimersByTimeAsync(LIMIT_EXEMPTION_DEADLINE_MS);
       await pending;
 
@@ -308,7 +346,7 @@ describe("it fails toward limiting (A7-3)", () => {
       });
       vi.useFakeTimers();
 
-      const pending = limitExemptionOf(cookies);
+      const pending = limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
       await vi.advanceTimersByTimeAsync(LIMIT_EXEMPTION_DEADLINE_MS * 2);
 
       await expect(pending).resolves.toBe(false);
@@ -322,7 +360,7 @@ describe("it fails toward limiting (A7-3)", () => {
       const cookies = await sessionOf(account);
       vi.useFakeTimers();
 
-      await limitExemptionOf(cookies);
+      await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
 
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -351,7 +389,7 @@ describe("the failure line is written once for each cause in a process, never on
       () => new Promise<never>(() => undefined),
     );
     vi.useFakeTimers();
-    const pending = limitExemptionOf(cookies);
+    const pending = limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
     await vi.advanceTimersByTimeAsync(LIMIT_EXEMPTION_DEADLINE_MS);
     await pending;
   }
@@ -361,7 +399,9 @@ describe("the failure line is written once for each cause in a process, never on
     currentAccountWorld().failOn(NO_LOOKUP);
 
     for (let request = 0; request < 5; request += 1) {
-      await expect(limitExemptionOf(cookies)).resolves.toBe(false);
+      await expect(
+        limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies),
+      ).resolves.toBe(false);
     }
 
     expect(vi.mocked(console.error).mock.calls).toEqual([UNAVAILABLE_LINE]);
@@ -370,8 +410,8 @@ describe("the failure line is written once for each cause in a process, never on
   it("a lapsed deadline is a second cause: logged once, beside the store's failure", async () => {
     const cookies = await operatorCookies();
     currentAccountWorld().failOn(NO_LOOKUP);
-    await limitExemptionOf(cookies);
-    await limitExemptionOf(cookies);
+    await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
+    await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies);
 
     await exemptionAfterALapsedDeadline(cookies);
     await exemptionAfterALapsedDeadline(cookies);
@@ -386,7 +426,9 @@ describe("the failure line is written once for each cause in a process, never on
     const cookies = await operatorCookies();
 
     for (let request = 0; request < 3; request += 1) {
-      await expect(limitExemptionOf(cookies)).resolves.toBe(true);
+      await expect(
+        limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookies),
+      ).resolves.toBe(true);
     }
 
     expect(vi.mocked(console.error).mock.calls).toEqual([]);

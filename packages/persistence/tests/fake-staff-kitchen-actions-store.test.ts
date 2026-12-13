@@ -4,14 +4,28 @@ import { nanoid } from "nanoid";
 import { describe, expect, it } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
-import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
-import { FakeStaffKitchenActionsStore } from "../src/fake-staff-kitchen-actions-store.js";
+import {
+  FakeStaffAuditStore,
+  FakeStaffAuditTables,
+} from "../src/fake-staff-audit-store.js";
+import {
+  FakeStaffKitchenActionsStore,
+  FakeStaffKitchenActionsTables,
+} from "../src/fake-staff-kitchen-actions-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import { StaffKitchenActionError } from "../src/staff-kitchen-actions-store.js";
+import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./support/fake-organizations.js";
 import { rejectionOf } from "./support/rejection-of.js";
-import { describeStaffKitchenActionsStoreContract } from "./support/staff-kitchen-actions-store-contract.js";
+import {
+  describeStaffKitchenActionsStoreContract,
+  describeStaffKitchenActionsStoreTwoOrganizationContract,
+} from "./support/staff-kitchen-actions-store-contract.js";
 import type {
-  ActionsWorld,
   ClientAccount,
+  OrganizationActionsWorld,
   StaffMember,
 } from "./support/staff-kitchen-actions-store-contract.js";
 
@@ -34,14 +48,30 @@ interface HeldAccount {
   readonly role: "client" | "operator";
 }
 
-function newFakeWorld(): ActionsWorld & {
+/** The two tables objects that make several organizations' worlds one database. */
+interface SharedFakeDatabase {
+  readonly actions: FakeStaffKitchenActionsTables;
+  readonly audit: FakeStaffAuditTables;
+}
+
+function newSharedFakeDatabase(): SharedFakeDatabase {
+  return {
+    actions: new FakeStaffKitchenActionsTables(),
+    audit: new FakeStaffAuditTables(),
+  };
+}
+
+function newFakeWorld(
+  organizationId: OrganizationId = FAKE_ORGANIZATION_A,
+  database: SharedFakeDatabase = newSharedFakeDatabase(),
+): OrganizationActionsWorld & {
   readonly fake: FakeStaffKitchenActionsStore;
   readonly audit: FakeStaffAuditStore;
 } {
   let tick = 0;
   const now = () => new Date(Date.UTC(2026, 9, 21, 9, 0, 0) + 1000 * tick++);
   const accounts = new Map<string, HeldAccount>();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(organizationId, {
     now: () => new Date(SESSIONS_NOW_MS),
     accountOf: (accountId) => {
       const held = accounts.get(accountId);
@@ -61,20 +91,43 @@ function newFakeWorld(): ActionsWorld & {
         ? new Date("2026-01-01T00:00:00.000Z")
         : undefined,
   });
-  const audit = new FakeStaffAuditStore({ now, sessions });
-  const fake = new FakeStaffKitchenActionsStore({
-    now,
-    sessions,
-    audit,
-    directory: {
-      accountOf: (accountId) => {
-        const held = accounts.get(accountId);
-        return held === undefined
-          ? undefined
-          : { email: held.email, name: null };
+  const audit = new FakeStaffAuditStore(
+    organizationId,
+    { now, sessions },
+    database.audit,
+  );
+  const fake = new FakeStaffKitchenActionsStore(
+    organizationId,
+    {
+      now,
+      sessions,
+      audit,
+      directory: {
+        accountOf: (accountId) => {
+          const held = accounts.get(accountId);
+          return held === undefined
+            ? undefined
+            : { email: held.email, name: null };
+        },
       },
     },
-  });
+    database.actions,
+  );
+
+  function everyStoredRow(): Promise<unknown> {
+    const own = <Held>(
+      rows: Iterable<{ organizationId: OrganizationId; held: Held }>,
+    ) =>
+      [...rows]
+        .filter((row) => row.organizationId === organizationId)
+        .map(({ held }) => held);
+    return Promise.resolve({
+      kitchens: own(database.actions.kitchens.values()),
+      states: own(database.actions.states.values()),
+      notes: own(database.actions.notes),
+      events: audit.heldEvents(),
+    });
+  }
 
   async function signedIn(): Promise<StaffMember> {
     const accountId = nanoid();
@@ -98,6 +151,7 @@ function newFakeWorld(): ActionsWorld & {
     fake,
     audit,
     store: fake,
+    everyStoredRow,
     aStaffMember: signedIn,
     async aStaffMemberWhoseSessionIsRevoked() {
       const member = await signedIn();
@@ -177,7 +231,53 @@ describeStaffKitchenActionsStoreContract("FakeStaffKitchenActionsStore", () =>
   Promise.resolve(newFakeWorld()),
 );
 
+describeStaffKitchenActionsStoreTwoOrganizationContract(
+  "FakeStaffKitchenActionsStore",
+  () => {
+    const database = newSharedFakeDatabase();
+    return Promise.resolve({
+      a: newFakeWorld(FAKE_ORGANIZATION_A, database),
+      b: newFakeWorld(FAKE_ORGANIZATION_B, database),
+    });
+  },
+);
+
 describe("FakeStaffKitchenActionsStore beyond the contract", () => {
+  it("refuses an audit store of another organization", () => {
+    const database = newSharedFakeDatabase();
+    const { audit } = newFakeWorld(FAKE_ORGANIZATION_B, database);
+    const { fake } = newFakeWorld(FAKE_ORGANIZATION_A, database);
+
+    expect(
+      () =>
+        new FakeStaffKitchenActionsStore(
+          FAKE_ORGANIZATION_A,
+          { sessions: {} as never, audit },
+          database.actions,
+        ),
+    ).toThrow("same organization");
+    expect(fake.organizationId).toBe(FAKE_ORGANIZATION_A);
+  });
+
+  it("refuses to plant a kitchen under a design id another organization holds", () => {
+    const database = newSharedFakeDatabase();
+    const { fake: storeA } = newFakeWorld(FAKE_ORGANIZATION_A, database);
+    const { fake: storeB } = newFakeWorld(FAKE_ORGANIZATION_B, database);
+    const kitchen = {
+      id: "K".repeat(21),
+      accountId: null,
+      sentAt: new Date("2026-10-02T09:00:00.000Z"),
+      isHidden: false,
+      isDeletedByClient: false,
+    };
+    storeA.plantKitchen(kitchen);
+
+    expect(() => {
+      storeB.plantKitchen(kitchen);
+    }).toThrow("held by another organization");
+    expect(storeB.heldKitchen(kitchen.id)).toBeUndefined();
+  });
+
   it("refuses a session that is not well formed before it looks at the kitchen", async () => {
     const world = newFakeWorld();
     const designId = await world.aKitchen({

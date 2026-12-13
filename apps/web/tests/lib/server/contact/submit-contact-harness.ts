@@ -173,26 +173,30 @@ export interface HarnessOptions {
  *  configured origin. Nothing reaches a network. */
 export function aHarness(options: HarnessOptions = {}): Harness {
   const calls: string[] = [];
-  const innerStore = new FakeContactSubmissionStore();
-  const innerViews = new FakeSentKitchenViewRepository({
-    isRequestStored: (clientRequestId) =>
-      innerStore
-        .heldSubmissions()
-        .some((held) => held.submission.clientRequestId === clientRequestId),
-  });
+  const innerStore = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
+  const innerViews = new FakeSentKitchenViewRepository(
+    LEMNARIA_ORGANIZATION_ID,
+    {
+      isRequestStored: (clientRequestId) =>
+        innerStore
+          .heldSubmissions()
+          .some((held) => held.submission.clientRequestId === clientRequestId),
+    },
+  );
   const sender = createFakeMailSender(options.outcomes);
   const environment = options.environment ?? ENVIRONMENT;
   const headers =
     options.headers ?? new Headers({ "x-forwarded-for": "192.0.2.77" });
   const store = (options.store ?? ((inner) => inner))(innerStore);
   const views = (options.views ?? ((inner) => inner))(innerViews);
-  const kitchens = new FakeAccountKitchenStore();
-  const accounts = new FakeAccountStore();
+  const kitchens = new FakeAccountKitchenStore(LEMNARIA_ORGANIZATION_ID);
+  const accounts = new FakeAccountStore(LEMNARIA_ORGANIZATION_ID);
   const readSession = options.readSession ?? readAnonymousSession;
   const ports: SubmitContactPorts = {
     store: loggedStore(store, calls),
     sentMarks:
-      options.sentMarks?.(kitchens, calls) ?? new FakeSentMarkStore(kitchens),
+      options.sentMarks?.(kitchens, calls) ??
+      new FakeSentMarkStore(LEMNARIA_ORGANIZATION_ID, kitchens),
     profiles: options.profiles?.(accounts, calls) ?? accounts,
     createSender:
       options.createSender ??

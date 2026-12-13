@@ -148,3 +148,14 @@ through `effectiveFigureOf(policy, organization)`, which answers the default for
 [doc-quoted: [M18 plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b, §7 *W1b status, 2026-12-12*; commit
 `cd7fffb1`; the scribe ran nothing]. "The book" is the organization's book: that part is W5's note on this record.
 Nothing here is superseded.
+
+## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+- **Expand window.** The upsert keeps the old conflict key with a guard, so another organization's `client_request_id`
+  makes it answer no row. That is a store failure, never a replay or a conflict.
+- **Races.** A same-id race on the non-arbiter old primary key (`contact_submissions_pkey`) is sent once more
+  (two attempts in total). A reference collision on either index is drawn again within `MAX_REFERENCE_PROPOSALS`.
+- ADR 0145 repeat behaviour is unchanged. W8a (0052) switches the target and removes the extra handling.
+- **Not yet true:** the book is the organization's in intent only. `contact-production-ports.ts` still reads the active
+  price book with no organization; the per-organization book is W6a's.
+  [doc-quoted: W5 logic review R1.L2; open-items]

@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import { sourceFilesMatching } from "../server-source-support";
 
 const NAMES_A_PERSISTENCE_FAKE =
-  /FakeRateLimitStore|FakeContactSubmissionStore|fake-rate-limit-store|fake-contact-submission-store/;
+  /FakeRateLimitStore|FakeContactSubmission(?:Store|Tables)|fake-rate-limit-store|fake-contact-submission-store/;
 
 describe("which files under apps/web/src name a persistence fake", () => {
   it.each([
     "import { FakeRateLimitStore } from '@lemnaria/persistence';",
     "new FakeContactSubmissionStore()",
+    "new FakeContactSubmissionStore(organization)",
+    "new FakeContactSubmissionStore(organization, { now }, tables)",
+    "new FakeContactSubmissionStore(\n  LEMNARIA_ORGANIZATION_ID,\n)",
+    "import { FakeContactSubmissionTables } from '@lemnaria/persistence';",
     'import x from "../../persistence/src/fake-rate-limit-store.js";',
     "// fake-contact-submission-store",
   ])("reads source: the pattern recognises %s", (text) => {

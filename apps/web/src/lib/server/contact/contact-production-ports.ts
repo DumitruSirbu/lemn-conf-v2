@@ -84,16 +84,16 @@ function makeContactPortsWithoutBook(
   headers: HeaderReader,
 ): Omit<SubmitContactPorts, "noticeContent"> {
   return {
-    store: getContactSubmissionStore(),
-    sentMarks: sentMarksOnFirstUse(),
-    profiles: profilesOnFirstUse(),
+    store: getContactSubmissionStore(organization),
+    sentMarks: sentMarksOnFirstUse(organization),
+    profiles: profilesOnFirstUse(organization),
     createSender: () => createMailSender(process.env),
     book: undefined,
     bookVersionId: undefined,
     availability: undefined,
     digester: readDigester(process.env),
     servedLocales: routing.locales,
-    loadOwned: loadOwnedDesign,
+    loadOwned: (designId) => loadOwnedDesign(organization, designId),
     makeJudge: (instant) =>
       makeContactJudge({
         organization,
@@ -103,7 +103,7 @@ function makeContactPortsWithoutBook(
       }),
     now: () => new Date(),
     readPublicOrigin: () => readPublicOrigin(process.env),
-    sentKitchenViews: sentKitchenViewsOnFirstUse(),
+    sentKitchenViews: sentKitchenViewsOnFirstUse(organization),
   };
 }
 
@@ -155,8 +155,11 @@ function namesADesign(text: string): boolean {
  * The frozen copies' instance, asked for only when a link is minted and inside the promise: a connection that cannot
  * be opened is then the record's rejection and a notice without the link, never a request refused before it is stored.
  */
-function sentKitchenViewsOnFirstUse(): SentKitchenViewRepository {
-  const instance = () => Promise.resolve().then(getSentKitchenViewRepository);
+function sentKitchenViewsOnFirstUse(
+  organization: OrganizationId,
+): SentKitchenViewRepository {
+  const instance = () =>
+    Promise.resolve().then(() => getSentKitchenViewRepository(organization));
   return {
     record: (view) => instance().then((views) => views.record(view)),
     load: (tokenHash) => instance().then((views) => views.load(tokenHash)),
@@ -168,11 +171,11 @@ function sentKitchenViewsOnFirstUse(): SentKitchenViewRepository {
  * opened is then the mark's rejection, which the caller writes as a line, and never a request refused before it is
  * stored.
  */
-function sentMarksOnFirstUse(): SentMarkStore {
+function sentMarksOnFirstUse(organization: OrganizationId): SentMarkStore {
   return {
     markSent: (designId) =>
       Promise.resolve()
-        .then(getSentMarkStore)
+        .then(() => getSentMarkStore(organization))
         .then((marks) => marks.markSent(designId)),
   };
 }
@@ -182,11 +185,11 @@ function sentMarksOnFirstUse(): SentMarkStore {
  * connection that cannot be opened is then the fill's rejection, which the caller writes as a line, and never a request
  * refused before it is stored.
  */
-function profilesOnFirstUse(): ProfileFillStore {
+function profilesOnFirstUse(organization: OrganizationId): ProfileFillStore {
   return {
     fillProfileBlanks: (blanks) =>
       Promise.resolve()
-        .then(getAccountStore)
+        .then(() => getAccountStore(organization))
         .then((accounts) => accounts.fillProfileBlanks(blanks)),
   };
 }

@@ -1,4 +1,7 @@
-import type { NeonQueryPromise } from "@neondatabase/serverless";
+import type {
+  NeonQueryFunction,
+  NeonQueryPromise,
+} from "@neondatabase/serverless";
 
 import { reducedCauseOf } from "./migration-errors.js";
 import type { ReducedCause } from "./migration-errors.js";
@@ -11,6 +14,7 @@ import type { OrganizationId } from "./organization-directory.js";
 import type { StatementTag } from "./preset-statements.js";
 import { DEFAULT_REPEAT_POLICY, sendRepeatedUnder } from "./repeat-policy.js";
 import type { RepeatPolicy } from "./repeat-policy.js";
+import type { Attempt } from "./retry-on-transient-failure.js";
 
 /** A statement built and not yet sent: Neon's lazy query, which runs only when a transaction carries it. */
 export type NeonStatement = NeonQueryPromise<false, false>;
@@ -43,10 +47,16 @@ export interface TransactionMode {
 class StatementScope<Statement> {
   readonly #organizationId: OrganizationId;
   readonly #sql: StatementTag<Statement>;
+  readonly #isRetry: boolean;
 
-  constructor(organizationId: OrganizationId, sql: StatementTag<Statement>) {
+  constructor(
+    organizationId: OrganizationId,
+    sql: StatementTag<Statement>,
+    isRetry: boolean,
+  ) {
     this.#organizationId = organizationId;
     this.#sql = sql;
+    this.#isRetry = isRetry;
   }
 
   get organizationId(): OrganizationId {
@@ -55,6 +65,11 @@ class StatementScope<Statement> {
 
   get sql(): StatementTag<Statement> {
     return this.#sql;
+  }
+
+  /** Whether this build is a repeat of a send that failed, so a builder can drop a refusal its first attempt made. */
+  get isRetry(): boolean {
+    return this.#isRetry;
   }
 }
 
@@ -173,8 +188,8 @@ export class ScopedExecutor<Statement> {
   ): Promise<SentTransaction> {
     const organizationId = this.organizationId;
     try {
-      return await sendRepeatedUnder({ policy, signal }, () =>
-        this.send({ organizationId, mode }, build),
+      return await sendRepeatedUnder({ policy, signal }, (attempt) =>
+        this.send({ organizationId, mode }, build, attempt),
       );
     } catch (failure) {
       throw failureFrom(failure);
@@ -185,9 +200,10 @@ export class ScopedExecutor<Statement> {
   private async send(
     { organizationId, mode }: OneSend,
     build: StatementListBuilder<Statement>,
+    { isRetry }: Attempt,
   ): Promise<SentTransaction> {
     const statements = build(
-      new StatementScope(organizationId, this.driver.sql),
+      new StatementScope(organizationId, this.driver.sql, isRetry),
     );
     const reply = await this.driver.transaction(
       [this.setOrganizationStatement(organizationId), ...statements],
@@ -207,7 +223,17 @@ export function openScopedExecutor(
   organizationId: OrganizationId,
   connectionUrl?: string,
 ): ScopedExecutor<NeonStatement> {
-  const sql = openApplicationDatabase(connectionUrl);
+  return scopedExecutorOver(
+    organizationId,
+    openApplicationDatabase(connectionUrl),
+  );
+}
+
+/** The executor for one organization over a connection the caller has already opened and vetted. */
+export function scopedExecutorOver(
+  organizationId: OrganizationId,
+  sql: NeonQueryFunction<false, false>,
+): ScopedExecutor<NeonStatement> {
   return new ScopedExecutor(organizationId, {
     sql: (strings, ...values) => sql(strings, ...values),
     transaction: (statements, mode) => sql.transaction(statements, mode),

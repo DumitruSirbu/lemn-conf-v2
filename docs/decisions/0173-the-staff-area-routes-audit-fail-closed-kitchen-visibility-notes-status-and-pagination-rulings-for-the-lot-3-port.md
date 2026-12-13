@@ -279,3 +279,12 @@ d13; table, row 0173) [doc-quoted]. As built: the digest leads with the organiza
 plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. W1b's
 staff-fixture helper (`staff-fixtures-for-tests.ts`) names the organization. That staff see their organization's
 kitchens is W5's note on this record.
+
+## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+- Staff see their organization's kitchens, notes, statuses and audit rows. The notes, status, unhide and seen routes
+  resolve the organization first.
+- A status save over another organization's row under the same `design_id` answers `moved` (409).
+- `admitStaff` stays organization-agnostic until W4b; a cross-organization session fails closed at the audit commit
+  (organization-scoped liveness, not recorded, 503). Only the changed-count read leaks until W4b (QA-W5-2).
+  [doc-quoted: W5 logic review, open-items]

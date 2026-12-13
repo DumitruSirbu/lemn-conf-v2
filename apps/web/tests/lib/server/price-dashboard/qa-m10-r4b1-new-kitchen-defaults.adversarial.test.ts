@@ -35,6 +35,7 @@ import {
   type PriceDashboardWorld,
 } from "../../../support/price-dashboard-world";
 import { freshStaffWorld } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -160,7 +161,7 @@ describe("a failure of any store the customer's read asks", () => {
           logged.mockClear();
           const broken = breakRead(target, failure, how);
 
-          const read = await readNewKitchenDefaults();
+          const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
           expect(read, `${target} ${how}`).toEqual(
             target === "book" ? TIERS_ABSENT : FIXED_DEFAULTS,
@@ -191,11 +192,11 @@ describe("a failure of any store the customer's read asks", () => {
 
 describe("what the customer's read hands out", () => {
   it("is never an object a later read shares, nor the declaration of a material's colour", async () => {
-    const first = await readNewKitchenDefaults();
+    const first = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
     Object.assign(first.finish, { kind: "free-colour", value: "#000000" });
     (first as { handle: string }).handle = "black";
 
-    const second = await readNewKitchenDefaults();
+    const second = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(second).toEqual(FIXED_DEFAULTS);
     const lookup = lookUpMaterial("material.melamine");
@@ -208,7 +209,9 @@ describe("what the customer's read hands out", () => {
     await saveDefaults(await administrator(), SAVED);
 
     const reads = await Promise.all(
-      Array.from({ length: 25 }, () => readNewKitchenDefaults()),
+      Array.from({ length: 25 }, () =>
+        readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID),
+      ),
     );
 
     for (const read of reads) expect(read).toEqual(SAVED);
@@ -218,7 +221,7 @@ describe("what the customer's read hands out", () => {
   it("holds exactly the six members and no other key", async () => {
     await saveDefaults(await administrator(), SAVED);
 
-    const read = await readNewKitchenDefaults();
+    const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(Object.keys(read).sort()).toEqual(Object.keys(SAVED).sort());
   });

@@ -9,7 +9,56 @@ import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 import type { TestContext } from "vitest";
 
+import {
+  countListedStatement,
+  deleteKitchenStatement,
+  duplicateStatement,
+  exportAllStatement,
+  hideKitchenStatement,
+  listFirstPageStatement,
+  listPageAfterStatement,
+  lockKitchenStatement,
+  markSentStatement,
+  measureExportStatement,
+  renameStatement,
+} from "../src/account-kitchen-statements.js";
 import { exportedKitchenNotesStatement } from "../src/account-kitchen-notes-statement.js";
+import {
+  changePasswordStatements,
+  completeResetStatements,
+  confirmEmailStatement,
+  createUnverifiedStatement,
+  fillProfileBlanksStatement,
+  findByIdStatement,
+  findByLiveTokenStatement,
+  findByNormalFormStatement,
+  findProfileStatement,
+  issueTokenStatement,
+  replacePasswordHashStatement,
+  replaceUnverifiedRegistrationStatement,
+  updateProfileStatement,
+} from "../src/account-statements.js";
+import {
+  confirmEmailChangeStatement,
+  findRevertAddressStatement,
+  isAddressReservedStatement,
+  issueEmailChangeTokenStatement,
+  lockTokenAccountStatement,
+  retireEmailChangeTokensStatement,
+  revertEmailChangeStatement,
+  revokeSessionsOfUsedTokenStatement,
+} from "../src/account-email-change-statements.js";
+import {
+  createSessionStatement,
+  findLiveStatement,
+  revokeAllSessionsOfAccountStatement,
+  revokeSessionStatement,
+  touchSessionStatement,
+} from "../src/session-statements.js";
+import type {
+  StatementListBuilder,
+  StatementScope,
+} from "../src/scoped-executor.js";
 import {
   readAvailabilityAtStatement,
   readCurrentAvailabilityStatement,
@@ -29,7 +78,14 @@ import {
   readDesignPageStatement,
 } from "../src/kitchen-usage-statements.js";
 import {
+  contactSubmissionByClientRequestIdStatement,
+  latestSentReferenceStatement,
+  markNotifiedStatement,
+  upsertContactSubmissionStatement,
+} from "../src/contact-submission-statements.js";
+import {
   claimDigestDayStatement,
+  claimedDayStatement,
   listDigestEligibleStatement,
   markSeenStatement,
   recordDigestedStatement,
@@ -41,19 +97,41 @@ import {
   readActiveVersionStatement,
   readDraftStatement,
   readVersionStatement,
+  seedPriceBookStatement,
   writeDraftStatement,
 } from "../src/price-book-statements.js";
 import {
+  isMarkerHeldStatement,
   readAcknowledgedStatement,
   recordAcknowledgedStatement,
   recordIfAbsentStatement,
 } from "../src/price-notice-statements.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
+import { appendPriceVersionStatement } from "../src/append-price-version-for-tests.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
+import {
+  availabilityHeadStatement,
+  changePageStatement,
+  kitchenDefaultsExportStatement,
+  translationDraftStatement,
+  translationVersionPageStatement,
+  unauditedTranslationVersionsStatement,
+  versionPageStatement,
+} from "../src/price-dashboard-row-statements.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   PREPARED_RECORD,
   prepareStaffAuditRecord,
 } from "../src/staff-audit-store.js";
+import { staffAuditInsertStatement } from "../src/neon-staff-audit-store.js";
+import { staffAuditPageStatement } from "../src/staff-audit-statements.js";
+import {
+  addNoteStatement,
+  saveStatusStatement,
+  sessionStatementInputOf,
+  statusFactsStatement,
+  unhideStatement,
+} from "../src/staff-kitchen-actions-statements.js";
 import * as translationStatements from "../src/translation-statements.js";
 import {
   insertUnlessHeldStatement,
@@ -91,8 +169,34 @@ import {
   totalsOfWindowStatement,
   upsertHitsStatement,
 } from "../src/rate-limit-statements.js";
+import {
+  claimVisitorDesignsStatement,
+  countClaimableStatement,
+  loadAuthorizedStatement,
+  loadDesignStatement,
+  loadEditableByAccountStatement,
+  loadEditableByWriteTokenStatement,
+  loadOwnedStatement,
+  mintStatements,
+  resumeStatement,
+  saveByAccountStatement,
+  saveByWriteTokenStatement,
+} from "../src/configuration-statements.js";
+import { designPageStatement } from "../src/design-row-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
-import type { StatementScope } from "../src/scoped-executor.js";
+import {
+  issueStatementsByAccount,
+  issueStatementsByWriteToken,
+  loadSharedStatement,
+  revokeByAccountStatement,
+  revokeByWriteTokenStatement,
+  statusByAccountStatement,
+  statusByWriteTokenStatement,
+} from "../src/share-link-statements.js";
+import {
+  loadViewStatement,
+  recordViewStatement,
+} from "../src/sent-kitchen-view-statements.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   staffChangedCountStatement,
@@ -100,7 +204,9 @@ import {
   staffKitchenNotesStatement,
   staffKitchenStatement,
 } from "../src/staff-kitchen-statements.js";
+import { builtOnAttempt } from "./support/built-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   recordedStatement,
   statementsBuiltUnder,
@@ -108,7 +214,7 @@ import {
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
-  READABLE_COLUMNS_WITH_0026,
+  READABLE_COLUMNS_GRANTED,
   UPDATABLE_COLUMNS,
 } from "./support/contact-submission-columns.js";
 import {
@@ -117,15 +223,12 @@ import {
   reasonsTheConnectionIsNotTheApplicationRole,
 } from "./support/connection-facts.js";
 import type { ConnectionFacts } from "./support/connection-facts.js";
+import {
+  DIGEST_A,
+  aCallbackSubmission,
+  aDesignSubmission,
+} from "./support/contact-submission-fixtures.js";
 import { aFullRow, markOf } from "./support/csp-report-fixtures.js";
-import {
-  placeholderCountOf,
-  withNumberedPlaceholders,
-} from "./support/csp-report-statement.js";
-import {
-  LOAD_VIEW_STATEMENT_TEXT,
-  RECORD_VIEW_STATEMENT_TEXT,
-} from "./support/sent-kitchen-view-statements.js";
 import {
   DELETE_NOT_GRANTED_SKIP_REASON,
   presetsDeleteGrantStateOf,
@@ -554,18 +657,6 @@ function deleteStatementUnderProbe(): Promise<RecordedStatement> {
   );
 }
 
-/** One of the repository's statements, planned and never run, with values of the shape it sends. */
-function explainOfTheViewStatement(
-  text: string,
-  values: readonly unknown[],
-): Promise<unknown> {
-  expect(values).toHaveLength(placeholderCountOf(text));
-  return neon(readDatabaseUrl()).query(
-    `explain ${withNumberedPlaceholders(text)}`,
-    [...values],
-  );
-}
-
 /** How many grants to `PUBLIC` (grantee 0) the table's access list holds. A null list holds none. */
 async function grantsToPublicOn(
   sql: NeonQueryFunction<false, false>,
@@ -761,6 +852,37 @@ function failureOfPlanning(statement: RecordedStatement): Promise<unknown> {
   );
 }
 
+type StatementBuilder = (
+  scope: StatementScope<RecordedStatement>,
+) => RecordedStatement;
+
+/**
+ * Builds each named statement under the probe organization, with its own builder, and plans it as the application role.
+ * Every refusal is listed under the statement's name, with its SQLSTATE, so a grant that is missing names each
+ * statement that needs it.
+ */
+async function expectPlannedUnderProbeOrganization(
+  builders: Readonly<Record<string, StatementBuilder>>,
+): Promise<void> {
+  const entries = Object.entries(builders);
+  const statements = await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) =>
+    entries.map(([, build]) => build(scope)),
+  );
+  const refusals: string[] = [];
+  for (const [index, statement] of statements.entries()) {
+    const failure = await failureOfPlanning(statement);
+    if (failure !== undefined) {
+      refusals.push(`${entries[index]?.[0] ?? "?"}: ${refusalOf(failure)}`);
+    }
+  }
+  expect(refusals).toEqual([]);
+}
+
+function refusalOf(failure: unknown): string {
+  const { code, message } = failure as { code?: string; message?: string };
+  return `refused ${code ?? "without a SQLSTATE"}: ${message ?? ""}`;
+}
+
 /** Whether the database reached holds the table. A read of the catalog; it sends nothing to the table. */
 async function tableExists(tableName: string): Promise<boolean> {
   const [probe] = (await neon(readDatabaseUrl())`
@@ -919,6 +1041,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "design_id",
       "subject_account_id",
       "detail",
+      ORGANIZATION_ID,
     ],
     updatable: [],
     refusedInsertTail: "(occurred_at) values (now())",
@@ -936,7 +1059,13 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "body",
       "created_at",
     ],
-    insertable: ["id", "design_id", "author_account_id", "body"],
+    insertable: [
+      "id",
+      "design_id",
+      "author_account_id",
+      "body",
+      ORGANIZATION_ID,
+    ],
     updatable: [],
     refusedInsertTail: "(created_at) values (now())",
     notUpdatable: "body",
@@ -952,7 +1081,12 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "changed_by_account_id",
       "changed_at",
     ],
-    insertable: ["design_id", "status", "changed_by_account_id"],
+    insertable: [
+      "design_id",
+      "status",
+      "changed_by_account_id",
+      ORGANIZATION_ID,
+    ],
     updatable: ["status", "changed_by_account_id", "changed_at"],
     refusedInsertTail: "(changed_at) values (now())",
     notUpdatable: "design_id",
@@ -977,6 +1111,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "published_by_account_id",
     ],
     insertable: [
+      "organization_id",
       "id",
       "sequence_number",
       "label",
@@ -1111,6 +1246,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "changed_by_account_id",
     ],
     insertable: [
+      "organization_id",
       "revision",
       "item_kind",
       "item_id",
@@ -1132,7 +1268,12 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "seen_by_account_id",
       "seen_at",
     ],
-    insertable: ["design_id", "seen_revision", "seen_by_account_id"],
+    insertable: [
+      "design_id",
+      "seen_revision",
+      "seen_by_account_id",
+      ORGANIZATION_ID,
+    ],
     updatable: ["seen_revision", "seen_by_account_id", "seen_at"],
     refusedInsertTail: "(seen_at) values (now())",
     notUpdatable: "design_id",
@@ -1145,7 +1286,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.staff_change_digest_rounds",
     columns: ["organization_id", "day_key", "claimed_at", "sent_count"],
-    insertable: ["day_key"],
+    insertable: ["day_key", ORGANIZATION_ID],
     updatable: ["sent_count"],
     refusedInsertTail: "(day_key, claimed_at) values ('2000-01-01', now())",
     notUpdatable: "day_key",
@@ -1156,7 +1297,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.staff_change_digest_entries",
     columns: ["organization_id", "day_key", "design_id", "revision"],
-    insertable: ["day_key", "design_id", "revision"],
+    insertable: ["day_key", "design_id", "revision", ORGANIZATION_ID],
     updatable: [],
     // Every column is insertable and the table stamps none, so no insert names a column the grant leaves out; the
     // entries are held only by the absence of UPDATE and DELETE, which the two refusals below prove.
@@ -1175,6 +1316,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "acknowledged_at",
     ],
     insertable: [
+      "organization_id",
       "design_id",
       "acknowledged_version_id",
       "acknowledged_availability_revision",
@@ -1450,7 +1592,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // `where false`, a delete and an update of an id that does not exist. The expected sets are named and the columns come
   // from the catalog, so a column added later is unread until someone names it here.
   guardedTest(
-    "holds insert on public.contact_submissions, select on exactly its seven readable columns and priced (the 0026 grant) and update on notified_at alone, once it exists",
+    "holds insert on public.contact_submissions, select on exactly its seven readable columns, priced (the 0026 grant) and organization_id (M18 W5's grant) and update on notified_at alone, once it exists",
     async (context) => {
       const sql = neon(readDatabaseUrl());
       const [tableProbe] = (await sql`
@@ -1475,7 +1617,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         CONTACT_SUBMISSIONS,
         "UPDATE",
       );
-      expect(readable).toEqual([...READABLE_COLUMNS_WITH_0026].sort());
+      expect(readable).toEqual([...READABLE_COLUMNS_GRANTED].sort());
       expect(updatable).toEqual([...UPDATABLE_COLUMNS].sort());
       expect(
         await columnsHolding(sql, CONTACT_SUBMISSIONS, "REFERENCES"),
@@ -1632,19 +1774,23 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       await skipUnlessTheViewsTableExists(context);
       const tokenHash = "0".repeat(64);
 
-      await expect(
-        explainOfTheViewStatement(RECORD_VIEW_STATEMENT_TEXT, [
-          tokenHash,
-          NO_SUCH_REQUEST_ID,
-          CURRENT_SCHEMA_VERSION,
-          "{}",
-          tokenHash,
-          NO_SUCH_REQUEST_ID,
-        ]),
-      ).resolves.toBeDefined();
-      await expect(
-        explainOfTheViewStatement(LOAD_VIEW_STATEMENT_TEXT, [tokenHash]),
-      ).resolves.toBeDefined();
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          recordViewStatement(scope, {
+            tokenHash,
+            clientRequestId: NO_SUCH_REQUEST_ID,
+            schemaVersion: CURRENT_SCHEMA_VERSION,
+            document: "{}",
+          }),
+          loadViewStatement(scope, tokenHash),
+        ],
+      );
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
 
       expect(
         await failureOf(`explain delete from ${CONTACT_SUBMISSION_VIEWS}`),
@@ -2089,61 +2235,72 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         });
 
       for (const statement of [
-        readActiveVersionStatement(recordedStatement),
-        readVersionStatement(recordedStatement, A_PROBE_ID),
-        listVersionsStatement(recordedStatement, { offset: 0, limit: 20 }),
-        readDraftStatement(recordedStatement),
-        writeDraftStatement(recordedStatement, {
-          expectedRevision: "0",
-          changesJson: "[]",
-          detailJson: JSON.stringify({ changeKind: "depth-rule" }),
-          audit: auditOf("price-draft-changed", { changeKind: "depth-rule" }),
-        }),
-        publishStatement(recordedStatement, {
-          expectedDraftRevision: "0",
-          expectedActiveSequence: "0",
-          expectedAvailabilityRevision: "0",
-          versionId: A_PROBE_ID,
-          label: "a probe",
-          note: "",
-          bookJson: "{}",
-          changeSummaryJson: "[]",
-          changeCount: 0,
-          createdItemKinds: ["hardware"],
-          createdItemIds: ["a-probe"],
-          deletedItemsJson: deletedItemsJsonOf([
-            { item: { kind: "material", tierId: "a-probe" } },
-            {
-              item: { kind: "accessory", accessoryId: "a-probe" },
-              buildIds: ["a-probe"],
-            },
-          ]),
-          detailJson: JSON.stringify({ provisional: true }),
-          audit: auditOf("price-published", {
-            provisional: true,
-            sequenceNumber: 1,
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          readActiveVersionStatement(scope),
+          readVersionStatement(scope, A_PROBE_ID),
+          listVersionsStatement(scope, { offset: 0, limit: 20 }),
+          readDraftStatement(scope),
+          writeDraftStatement(scope, {
+            expectedRevision: "0",
+            changesJson: "[]",
+            detailJson: JSON.stringify({ changeKind: "depth-rule" }),
+            audit: auditOf("price-draft-changed", {
+              changeKind: "depth-rule",
+            }),
+          }),
+          publishStatement(scope, {
+            expectedDraftRevision: "0",
+            expectedActiveSequence: "0",
+            expectedAvailabilityRevision: "0",
+            versionId: A_PROBE_ID,
+            label: "a probe",
+            note: "",
+            bookJson: "{}",
+            changeSummaryJson: "[]",
             changeCount: 0,
+            createdItemKinds: ["hardware"],
+            createdItemIds: ["a-probe"],
+            deletedItemsJson: deletedItemsJsonOf([
+              { item: { kind: "material", tierId: "a-probe" } },
+              {
+                item: { kind: "accessory", accessoryId: "a-probe" },
+                buildIds: ["a-probe"],
+              },
+            ]),
+            detailJson: JSON.stringify({ provisional: true }),
+            audit: auditOf("price-published", {
+              provisional: true,
+              sequenceNumber: 1,
+              changeCount: 0,
+            }),
           }),
-        }),
-        readCurrentAvailabilityStatement(recordedStatement),
-        readAvailabilityAtStatement(recordedStatement, "0"),
-        setItemActiveStatement(recordedStatement, {
-          expectedRevision: "0",
-          itemKind: "material",
-          itemId: "a-probe",
-          active: false,
-          detailJson: JSON.stringify({
+          seedPriceBookStatement(scope, {
+            versionId: A_PROBE_ID,
+            label: "a probe",
+            note: "",
+            bookJson: "{}",
+            ownerAccountId: A_PROBE_ID,
+          }),
+          readCurrentAvailabilityStatement(scope),
+          readAvailabilityAtStatement(scope, "0"),
+          setItemActiveStatement(scope, {
+            expectedRevision: "0",
             itemKind: "material",
             itemId: "a-probe",
             active: false,
+            detailJson: JSON.stringify({
+              itemKind: "material",
+              itemId: "a-probe",
+              active: false,
+            }),
+            audit: auditOf("catalogue-item-active-changed", {
+              itemKind: "material",
+              itemId: "a-probe",
+              active: false,
+              availabilityRevision: "0",
+            }),
           }),
-          audit: auditOf("catalogue-item-active-changed", {
-            itemKind: "material",
-            itemId: "a-probe",
-            active: false,
-            availabilityRevision: "0",
-          }),
-        }),
+        ])),
       ]) {
         await expect(
           explainOfThePresetStatement(statement),
@@ -2240,7 +2397,10 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         ).resolves.toBeDefined();
       }
 
-      const exportSource = createNeonPriceDashboardRowSource();
+      // Lemnaria's own executor: a test organization holds no translation draft before `0049`, and the source asks for one row.
+      const exportSource = createNeonPriceDashboardRowSource(
+        openScopedExecutor(LEMNARIA_ORGANIZATION),
+      );
       await expect(exportSource.fetchTranslationDraft()).resolves.toMatchObject(
         { revision: expect.any(String) as string },
       );
@@ -2264,55 +2424,59 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
       await expect(
         explainOfThePresetStatement(
-          exportedKitchenNotesStatement(recordedStatement, {
-            accountId: "0".repeat(21),
-            kitchenIds: ["0".repeat(21), "k".repeat(21)],
-          }),
+          await statementBuiltUnderProbe((scope) =>
+            exportedKitchenNotesStatement(scope, {
+              accountId: "0".repeat(21),
+              kitchenIds: ["0".repeat(21), "k".repeat(21)],
+            }),
+          ),
         ),
       ).resolves.toBeDefined();
     },
   );
 
-  // The staff kitchen reader's three statements, the reader's own text built by the same functions, planned and never
-  // run. They read six tables, three of them through column grants, so a column the reader names that the role was not
+  // M18 wave W5: the staff kitchen reader's four statements (R1 to R4), the reader's own text built by the same
+  // functions under the probe organization, planned and never run. They read six tables, three of them through column
+  // grants, and now name `organization_id` on `contact_submissions`, so a column the reader names that the role was not
   // granted is a 42501 here and not at the first staff request. Red until the owner has issued the `0021` and `0022`
-  // grants, which is the runbook step that proves them. The control shows `explain` is what checks the columns: a column
-  // of a request the role may not select is refused.
+  // grants and M18 W5's. The control shows `explain` is what checks the columns: a column of a request the role may not
+  // select is refused.
   guardedTest(
-    "can have the staff kitchen reader's list, kitchen and notes statements planned, and cannot have a personal column of a request planned, once the tables exist",
+    "can have the staff kitchen reader's list, count, kitchen and notes statements planned under an organization, and cannot have a personal column of a request planned, once the tables exist",
     async (context) => {
       for (const table of STAFF_READER_TABLES) {
         await skipUnlessTheTableExists(context, table);
       }
 
-      for (const statement of [
-        staffKitchenListStatement(recordedStatement, {
-          segment: "all",
-          status: null,
-          search: "ana",
-          page: 1,
-        }),
-        staffKitchenListStatement(recordedStatement, {
-          segment: "sent",
-          status: "new",
-          search: null,
-          page: 2,
-        }),
-        staffKitchenListStatement(recordedStatement, {
-          segment: "sent",
-          status: null,
-          search: null,
-          page: 1,
-          onlyChanged: true,
-        }),
-        staffChangedCountStatement(recordedStatement),
-        staffKitchenStatement(recordedStatement, "0".repeat(21)),
-        staffKitchenNotesStatement(recordedStatement, "0".repeat(21)),
-      ]) {
-        await expect(
-          explainOfThePresetStatement(statement),
-        ).resolves.toBeDefined();
-      }
+      await expectPlannedUnderProbeOrganization({
+        "R1 the list, all kitchens searched": (scope) =>
+          staffKitchenListStatement(scope, {
+            segment: "all",
+            status: null,
+            search: "ana",
+            page: 1,
+          }),
+        "R1 the list, sent kitchens of one status": (scope) =>
+          staffKitchenListStatement(scope, {
+            segment: "sent",
+            status: "new",
+            search: null,
+            page: 2,
+          }),
+        "R1 the list, changed kitchens only": (scope) =>
+          staffKitchenListStatement(scope, {
+            segment: "sent",
+            status: null,
+            search: null,
+            page: 1,
+            onlyChanged: true,
+          }),
+        "R2 the changed count": staffChangedCountStatement,
+        "R3 the kitchen": (scope) =>
+          staffKitchenStatement(scope, "0".repeat(21)),
+        "R4 the notes": (scope) =>
+          staffKitchenNotesStatement(scope, "0".repeat(21)),
+      });
       expect(
         await failureOf(`explain select name from ${CONTACT_SUBMISSIONS}`),
       ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
@@ -2358,11 +2522,13 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
-  // M10 wave S4: the seen mark's and the digest's four statements, the stores' own text built by the same functions,
-  // planned and never run (`explain` runs no data-modifying branch). Each reads or writes several tables through column
-  // grants, so a column a statement names that the role was not granted is a 42501 here and not at the first mark.
+  // M10 wave S4, converted by M18 wave W5: the seen mark's and the digest's statements (K1 to K4, and the claim's
+  // read-back), the stores' own text built by the same functions under the probe organization, planned and never run
+  // (`explain` runs no data-modifying branch). Each reads or writes several tables through column grants, so a column a
+  // statement names that the role was not granted is a 42501 here and not at the first mark. Without M18 W5's
+  // `INSERT (organization_id)` grants the claim (K2) is refused.
   guardedTest(
-    "can have the kitchen change store's mark, claim, list and record statements planned, once the tables exist",
+    "can have the kitchen change store's mark, claim, list and record statements planned under an organization, once the tables exist",
     async (context) => {
       for (const table of [
         "public.design_staff_seen",
@@ -2388,28 +2554,171 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         subjectAccountId: null,
       });
 
-      for (const statement of [
-        markSeenStatement(recordedStatement, {
-          designId: "0".repeat(21),
-          displayedRevision: "1",
-          audit,
-        }),
-        claimDigestDayStatement(recordedStatement, "2000-01-01"),
-        listDigestEligibleStatement(recordedStatement, {
-          nowIso: "2026-10-27T05:00:00.000Z",
-          windowMilliseconds: DIGEST_WINDOW_MS,
-          stoppingStatuses: DIGEST_STOPPING_STATUSES,
-        }),
-        recordDigestedStatement(recordedStatement, {
-          roundId: "2000-01-01",
-          designIds: ["0".repeat(21)],
-          revisions: ["1"],
-        }),
+      await expectPlannedUnderProbeOrganization({
+        "K1 the seen mark": (scope) =>
+          markSeenStatement(scope, {
+            designId: "0".repeat(21),
+            displayedRevision: "1",
+            audit,
+          }),
+        "K2 the day's claim": (scope) =>
+          claimDigestDayStatement(scope, "2000-01-01"),
+        "K2 helper, the claim's read-back (beyond §4.1)": (scope) =>
+          claimedDayStatement(scope, "2000-01-01"),
+        "K3 the eligible kitchens": (scope) =>
+          listDigestEligibleStatement(scope, {
+            nowIso: "2026-10-27T05:00:00.000Z",
+            windowMilliseconds: DIGEST_WINDOW_MS,
+            stoppingStatuses: DIGEST_STOPPING_STATUSES,
+          }),
+        "K4 the round's entries": (scope) =>
+          recordDigestedStatement(scope, {
+            roundId: "2000-01-01",
+            designIds: ["0".repeat(21)],
+            revisions: ["1"],
+          }),
+      });
+    },
+  );
+
+  // M18 wave W5: the contact submission store's four statements (C1 to C4), the store's own text built by its own
+  // builders under the probe organization, planned and never run. The insert names `organization_id` (table-level
+  // `INSERT`), and the three reads filter on it, which needs the column `SELECT` of M18 W5's grant on a table the role
+  // otherwise reads by column; without that grant the lookup (C1) is refused.
+  guardedTest(
+    "can have the contact submission store's lookup, sent-reference, mark and insert statements planned under an organization, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, CONTACT_SUBMISSIONS);
+
+      await expectPlannedUnderProbeOrganization({
+        "C1 the lookup by request id": (scope) =>
+          contactSubmissionByClientRequestIdStatement(scope, {
+            clientRequestId: "a-probe-request",
+            payloadDigest: DIGEST_A,
+          }),
+        "C2 the latest sent reference": (scope) =>
+          latestSentReferenceStatement(scope, {
+            designId: A_PROBE_ID,
+            revision: "1",
+          }),
+        "C3 the notified mark": (scope) =>
+          markNotifiedStatement(scope, "a-probe-request"),
+        "C4 the insert of a design request": (scope) =>
+          upsertContactSubmissionStatement(scope, {
+            submission: aDesignSubmission("a-probe-request"),
+            snapshotJson: { document: "{}", priced: "{}" },
+            reference: "LM-AAAAAAAA",
+          }),
+        "C4 the insert of a callback": (scope) =>
+          upsertContactSubmissionStatement(scope, {
+            submission: aCallbackSubmission("a-probe-request"),
+            snapshotJson: undefined,
+            reference: "LM-AAAAAAAA",
+          }),
+      });
+    },
+  );
+
+  // M18 wave W5: the staff kitchen actions' statements (A1 to A5), with the audit insert every write of them is batched
+  // with, built under the probe organization and planned, never run. Each writes through column grants and reads the
+  // session's tables; without M18 W5's `INSERT (organization_id)` grants the note (A1), the status save (A2) and the
+  // audit insert (A5) are refused.
+  guardedTest(
+    "can have the staff kitchen actions' note, status, unhide, facts and audit statements planned under an organization, once the tables exist",
+    async (context) => {
+      for (const table of [
+        "public.design_notes",
+        "public.design_request_states",
+        "public.staff_audit_events",
+        "public.account_sessions",
+        "public.accounts",
+        "public.designs",
       ]) {
-        await expect(
-          explainOfThePresetStatement(statement),
-        ).resolves.toBeDefined();
+        await skipUnlessTheTableExists(context, table);
       }
+      const session = {
+        sessionTokenHash: "a".repeat(64),
+        idleLifetimeSeconds: {
+          client: 2_592_000,
+          operator: 43_200,
+          administrator: 43_200,
+        },
+      };
+      const audit = prepareStaffAuditRecord({
+        ...session,
+        entry: { action: "note-added", detail: null },
+        designId: A_PROBE_ID,
+        subjectAccountId: null,
+      });
+
+      await expectPlannedUnderProbeOrganization({
+        "A1 the note": (scope) =>
+          addNoteStatement(scope, {
+            noteId: A_PROBE_ID,
+            designId: A_PROBE_ID,
+            text: "a probe",
+            session,
+          }),
+        "A2 the first status save": (scope) =>
+          saveStatusStatement(scope, {
+            designId: A_PROBE_ID,
+            status: "new",
+            expectedStored: null,
+            session,
+          }),
+        "A2 a status save over a stored one": (scope) =>
+          saveStatusStatement(scope, {
+            designId: A_PROBE_ID,
+            status: "new",
+            expectedStored: "new",
+            session,
+          }),
+        "A3 the unhide": (scope) => unhideStatement(scope, A_PROBE_ID),
+        "A4 the status facts": (scope) =>
+          statusFactsStatement(
+            scope,
+            A_PROBE_ID,
+            sessionStatementInputOf(session),
+          ),
+        "A5 the audit insert": (scope) =>
+          staffAuditInsertStatement(scope, audit),
+      });
+    },
+  );
+
+  // M18 wave W5: the staff audit page statement (S2), built under the probe organization and planned, never run. It
+  // reads the audit table, the accounts, the designs and the presets it names, so a column it names that the role was
+  // not granted is a 42501 here and not at the first page.
+  guardedTest(
+    "can have the staff audit log's page statement planned under an organization, once the tables exist",
+    async (context) => {
+      for (const table of [
+        "public.staff_audit_events",
+        "public.accounts",
+        "public.designs",
+        "public.presets",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+
+      await expectPlannedUnderProbeOrganization({
+        "S2 the unfiltered page": (scope) =>
+          staffAuditPageStatement(scope, {
+            actorAccountId: null,
+            action: null,
+            occurredFrom: null,
+            occurredBefore: null,
+            page: 1,
+          }),
+        "S2 a filtered page": (scope) =>
+          staffAuditPageStatement(scope, {
+            actorAccountId: A_PROBE_ID,
+            action: "kitchen-opened",
+            occurredFrom: new Date("2026-10-01T00:00:00.000Z"),
+            occurredBefore: new Date("2026-11-01T00:00:00.000Z"),
+            page: 2,
+          }),
+      });
     },
   );
 
@@ -2432,17 +2741,172 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         availabilityRevision: "0",
       };
 
-      for (const statement of [
-        readAcknowledgedStatement(recordedStatement, A_PROBE_ID),
-        recordIfAbsentStatement(recordedStatement, pair),
-        recordAcknowledgedStatement(recordedStatement, pair),
-      ]) {
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          readAcknowledgedStatement(scope, A_PROBE_ID),
+          recordIfAbsentStatement(scope, pair),
+          recordAcknowledgedStatement(scope, pair),
+        ],
+      )) {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
       }
     },
   );
+  // QA, M18 W6a: the notice store sends a FOURTH statement the arm above does not plan, the read-back of a first open
+  // (`isMarkerHeldStatement`), and no arm of this file has ever RUN a converted statement as this role: a plan can pass
+  // where the first execution is refused, and the executor's own `set_config` context statement has not been run here.
+  // The reads are run for an organization no row can belong to, so they change nothing.
+  guardedTest(
+    "can have the notice store's first-open read-back planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.design_price_notices");
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [isMarkerHeldStatement(scope, A_PROBE_ID)],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  guardedTest(
+    "runs every price dashboard read through the scoped executor for an organization that holds nothing, and is refused none",
+    async (context) => {
+      for (const table of [
+        "public.price_book_versions",
+        "public.price_book_draft",
+        "public.catalogue_availability_changes",
+        "public.catalogue_availability_head",
+        "public.kitchen_defaults",
+        "public.design_price_notices",
+        "public.designs",
+        "public.translation_versions",
+        "public.translation_draft",
+        "public.staff_audit_events",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const nobody = parseOrganizationId(7_919_007);
+      const executor = openScopedExecutor(nobody, readDatabaseUrl());
+
+      const answers = await executor.queryAll((scope) => [
+        readActiveVersionStatement(scope),
+        readVersionStatement(scope, A_PROBE_ID),
+        listVersionsStatement(scope, { offset: 0, limit: 20 }),
+        readDraftStatement(scope),
+        readCurrentAvailabilityStatement(scope),
+        readAvailabilityAtStatement(scope, "0"),
+        readKitchenDefaultsStatement(scope),
+        readAcknowledgedStatement(scope, A_PROBE_ID),
+        isMarkerHeldStatement(scope, A_PROBE_ID),
+        countDesignsChoosingTierStatement(scope, {
+          settingKey: "materialTierId",
+          tierId: "a-probe",
+          isFallback: true,
+        }),
+        countDesignsPlacingBodiesStatement(scope, ["a-probe"]),
+        readDesignPageStatement(scope, { afterId: "", pageSize: 5 }),
+        versionPageStatement(scope, { pageSize: 2 }),
+        changePageStatement(scope, { pageSize: 2 }),
+        availabilityHeadStatement(scope),
+        kitchenDefaultsExportStatement(scope),
+        translationVersionPageStatement(scope, { pageSize: 2 }),
+        translationDraftStatement(scope),
+        unauditedTranslationVersionsStatement(scope),
+      ]);
+
+      expect(answers).toHaveLength(19);
+      expect(answers[2]).toEqual([
+        expect.objectContaining({ total: 0, id: null }),
+      ]);
+      expect(answers[8]).toEqual([{ is_marker_held: false }]);
+      expect(answers[9]).toEqual([{ designs: 0 }]);
+      expect(answers[10]).toEqual([{ designs: 0 }]);
+      for (const empty of [
+        0, 1, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18,
+      ]) {
+        expect(answers[empty], `statement ${String(empty)}`).toEqual([]);
+      }
+    },
+  );
+
+  // The price dashboard export's statements (M18 W6a), built by the source's own builders under the probe organization and
+  // planned, never run: its seven reads, each of one table through the column grants of `0023` to `0029`, `0034` and `0035`,
+  // and the cross-check, which also reads the audit log. A column a statement names that the role was not granted is a 42501
+  // here and not at the first backup.
+  guardedTest(
+    "can have the price dashboard export's statements planned, once the tables exist",
+    async (context) => {
+      for (const table of [
+        "public.price_book_versions",
+        "public.catalogue_availability_changes",
+        "public.catalogue_availability_head",
+        "public.kitchen_defaults",
+        "public.translation_versions",
+        "public.translation_draft",
+        "public.staff_audit_events",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          versionPageStatement(scope, { pageSize: 1 }),
+          versionPageStatement(scope, {
+            afterSequenceNumber: "0",
+            pageSize: 1,
+          }),
+          changePageStatement(scope, { pageSize: 1 }),
+          changePageStatement(scope, { afterRevision: "0", pageSize: 1 }),
+          availabilityHeadStatement(scope),
+          kitchenDefaultsExportStatement(scope),
+          translationVersionPageStatement(scope, { pageSize: 1 }),
+          translationVersionPageStatement(scope, {
+            afterSequenceNumber: "0",
+            pageSize: 1,
+          }),
+          translationDraftStatement(scope),
+          unauditedTranslationVersionsStatement(scope),
+        ],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The test-only appender's insert, built by its own builder under the probe organization and planned: the insert lists
+  // `organization_id`, which the `INSERT (organization_id)` grant of the runbook's M18 W6a section gives the role.
+  guardedTest(
+    "can have the test-only price version append planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.price_book_versions");
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          appendPriceVersionStatement(scope, {
+            versionId: A_PROBE_ID,
+            bookJson: "{}",
+            publishedByAccountId: A_PROBE_ID,
+          }),
+        ],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
   // The defaults store's two statements and the usage reader's three, the stores' own text built by the same functions,
   // planned and never run. The save reads and updates `catalogue_availability_head` and updates `kitchen_defaults` besides
   // writing the audit row, and the reader reads `designs` (its document and `deleted_by_client_at`), so a column a
@@ -2562,24 +3026,25 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       });
 
       for (const statement of [
-        readKitchenDefaultsStatement(recordedStatement),
-        saveKitchenDefaultsStatement(recordedStatement, {
-          expectedRevision: "0",
-          expectedAvailabilityRevision: "0",
-          defaultsJson: "{}",
-          detailJson: JSON.stringify({ changedFields: ["handle"] }),
-          audit,
-        }),
-        countDesignsChoosingTierStatement(recordedStatement, {
-          settingKey: "materialTierId",
-          tierId: "a-probe",
-          isFallback: true,
-        }),
-        countDesignsPlacingBodiesStatement(recordedStatement, ["a-probe"]),
-        readDesignPageStatement(recordedStatement, {
-          afterId: "",
-          pageSize: 100,
-        }),
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          readKitchenDefaultsStatement(scope),
+          saveKitchenDefaultsStatement(scope, {
+            expectedRevision: "0",
+            expectedAvailabilityRevision: "0",
+            defaultsJson: "{}",
+            detailJson: JSON.stringify({ changedFields: ["handle"] }),
+            audit,
+          }),
+        ])),
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          countDesignsChoosingTierStatement(scope, {
+            settingKey: "materialTierId",
+            tierId: "a-probe",
+            isFallback: true,
+          }),
+          countDesignsPlacingBodiesStatement(scope, ["a-probe"]),
+          readDesignPageStatement(scope, { afterId: "", pageSize: 100 }),
+        ])),
       ]) {
         await expect(
           explainOfThePresetStatement(statement),
@@ -2848,4 +3313,618 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       }
     },
   );
+
+  // The configuration repository's statements, built by its own builders under the probe organization, planned and never
+  // run (R13: no grant is added, so a column or table a statement names that the role lacks is a 42501 here and not at
+  // the first design). The mint is built in all three shapes and the save in both credential arms.
+  guardedTest(
+    "can have the configuration repository's statements planned, once the designs table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.designs");
+      const mint = {
+        id: A_PROBE_ID,
+        design: KITCHEN_L_DESIGN,
+        writeTokenHash: "a".repeat(64),
+        visitor: { kind: "fresh", visitorHash: "b".repeat(64) },
+        accountId: undefined,
+      } as const;
+      const rotating = {
+        ...mint,
+        visitor: {
+          kind: "rotate",
+          visitorHash: "b".repeat(64),
+          fromVisitorHash: "c".repeat(64),
+        },
+      } as const;
+      const save = {
+        id: A_PROBE_ID,
+        design: KITCHEN_L_DESIGN,
+        credential: { kind: "write-token", hash: "a".repeat(64) },
+        expectedRevision: "1",
+        requestVisitor: { kind: "present", visitorHash: "b".repeat(64) },
+      } as const;
+      const probe = { id: A_PROBE_ID, visitorHash: "b".repeat(64) };
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          ...mintStatements(scope, mint),
+          ...mintStatements(scope, { ...mint, accountId: A_PROBE_ID }),
+          ...mintStatements(scope, rotating),
+          saveByWriteTokenStatement(scope, save, "a".repeat(64)),
+          saveByAccountStatement(scope, save, A_PROBE_ID),
+          loadDesignStatement(scope, A_PROBE_ID),
+          loadOwnedStatement(scope, { ...probe, accountId: A_PROBE_ID }),
+          loadAuthorizedStatement(scope, {
+            id: A_PROBE_ID,
+            writeTokenHash: "a".repeat(64),
+            visitorHash: probe.visitorHash,
+          }),
+          loadEditableByWriteTokenStatement(scope, {
+            id: A_PROBE_ID,
+            writeTokenHash: "a".repeat(64),
+          }),
+          loadEditableByAccountStatement(scope, {
+            id: A_PROBE_ID,
+            accountId: A_PROBE_ID,
+          }),
+          resumeStatement(scope, {
+            visitorHash: probe.visitorHash,
+            accountId: A_PROBE_ID,
+          }),
+          countClaimableStatement(scope, probe.visitorHash),
+          claimVisitorDesignsStatement(scope, {
+            visitorHash: probe.visitorHash,
+            accountId: A_PROBE_ID,
+          }),
+        ],
+      );
+
+      // Three mints of 2, 2 and 3 statements, then ten single ones: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(17);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The share-link repository's statements, built by its own builders under the probe organization, planned and never
+  // run (R13: no grant is added, so a column or table a statement names that the role lacks is a 42501 here and not at
+  // the first share). Both credential arms of the four-statement issue, the revoke and the status, and the public read.
+  guardedTest(
+    "can have the share-link repository's statements planned, once the share-link table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.design_share_links");
+      const tokenHash = "c".repeat(64);
+      const byWriteToken = {
+        designId: A_PROBE_ID,
+        credential: {
+          kind: "write-token",
+          writeTokenHash: "a".repeat(64),
+          visitorHash: "b".repeat(64),
+        },
+      } as const;
+      const byAccount = {
+        designId: A_PROBE_ID,
+        credential: { kind: "account", accountId: A_PROBE_ID },
+      } as const;
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          ...issueStatementsByWriteToken(scope, { ...byWriteToken, tokenHash }),
+          ...issueStatementsByAccount(scope, { ...byAccount, tokenHash }),
+          revokeByWriteTokenStatement(scope, byWriteToken),
+          revokeByAccountStatement(scope, byAccount),
+          statusByWriteTokenStatement(scope, byWriteToken),
+          statusByAccountStatement(scope, byAccount),
+          loadSharedStatement(scope, tokenHash),
+        ],
+      );
+
+      // Two issues of four statements, then five single ones: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(13);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The backup row source's statements, built by its own builder under the probe organization, planned and never run
+  // (R13: no grant is added, so a column the export names that the role lacks is a 42501 here and not at the first
+  // backup). The first page and a later one, the two shapes the keyset walk sends.
+  guardedTest(
+    "can have the design row source's statements planned, once the designs table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.designs");
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          designPageStatement(scope, { pageSize: 1 }),
+          designPageStatement(scope, { afterId: A_PROBE_ID, pageSize: 1 }),
+        ],
+      );
+
+      // Two shapes: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(2);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
 });
+
+/**
+ * M18 W4b-15: the statements the converted account, e-mail change, session and kitchen stores send, built by their own
+ * builders under the probe organization and planned as the application role, so a grant a statement needs and the role
+ * lacks is a 42501 here and not in production. Each is built on a first send and on the send that repeats a first one
+ * that failed (`isRetry`), because a retry arm is text the first send never carries.
+ */
+interface BuiltStatements {
+  readonly name: string;
+  readonly build: StatementListBuilder<RecordedStatement>;
+}
+
+const ACCOUNTS = "public.accounts";
+const ACCOUNT_SESSIONS = "public.account_sessions";
+const ACCOUNT_EMAIL_TOKENS = "public.account_email_tokens";
+
+/** The columns of `INSERT` on `accounts` (runbook, `0012` to `0015` section, step 4) and the one W4b adds. */
+const ACCOUNTS_INSERTABLE_COLUMNS = [
+  "id",
+  "email",
+  "email_normal_form",
+  "password_hash",
+  "locale",
+  "phone",
+  "phone_normal_form",
+  "privacy_notice_version",
+  ORGANIZATION_ID,
+];
+
+const A_PROBE_TOKEN_HASH = "a".repeat(64);
+const A_PROBE_PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
+const A_PROBE_NEW_PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(22)}$${"D".repeat(43)}`;
+const A_PROBE_EMAIL = "probe@example.invalid";
+const A_PROBE_EXPIRY = new Date("2030-01-01T00:00:00.000Z");
+const A_PROBE_PHONE = { entered: "069 000 111", normalForm: "+37369000111" };
+const A_PROBE_SESSION_LIFETIMES = {
+  client: 30,
+  operator: 20,
+  administrator: 10,
+};
+const A_PROBE_PASSWORD_CHANGE = {
+  accountId: A_PROBE_ID,
+  expectedPasswordHash: A_PROBE_PASSWORD_HASH,
+  passwordHash: A_PROBE_NEW_PASSWORD_HASH,
+};
+const A_PROBE_CONFIRMATION_SUBJECT = {
+  tokenHash: A_PROBE_TOKEN_HASH,
+  purpose: "email-change",
+} as const;
+const A_PROBE_REVERT_SUBJECT = {
+  tokenHash: A_PROBE_TOKEN_HASH,
+  purpose: "email-change-revert",
+} as const;
+
+/** A1 to A13 of the plan (`neon-account-store.ts`). */
+const ACCOUNT_STORE_STATEMENTS: readonly BuiltStatements[] = [
+  {
+    name: "A1 findByNormalForm",
+    build: (scope) => [findByNormalFormStatement(scope, A_PROBE_EMAIL)],
+  },
+  {
+    name: "A2 findById",
+    build: (scope) => [findByIdStatement(scope, A_PROBE_ID)],
+  },
+  {
+    name: "A3 findProfile",
+    build: (scope) => [findProfileStatement(scope, A_PROBE_ID)],
+  },
+  {
+    name: "A4 updateProfile",
+    build: (scope) => [
+      updateProfileStatement(scope, {
+        accountId: A_PROBE_ID,
+        changes: { name: "Ana" },
+      }),
+    ],
+  },
+  {
+    name: "A5 fillProfileBlanks",
+    build: (scope) => [
+      fillProfileBlanksStatement(scope, {
+        accountId: A_PROBE_ID,
+        fill: { name: "Ana", address: "Chisinau", phone: A_PROBE_PHONE },
+      }),
+    ],
+  },
+  {
+    name: "A6 findByLiveToken",
+    build: (scope) => [
+      findByLiveTokenStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        purpose: "reset-password",
+      }),
+    ],
+  },
+  {
+    name: "A7 createUnverified (inserts organization_id)",
+    build: (scope) => [
+      createUnverifiedStatement(scope, {
+        account: {
+          email: "Probe@Example.invalid",
+          emailNormalForm: A_PROBE_EMAIL,
+          phone: A_PROBE_PHONE,
+          locale: "ro",
+          privacyNoticeVersion: "2026-10-draft",
+          passwordHash: A_PROBE_PASSWORD_HASH,
+        },
+        accountId: A_PROBE_ID,
+      }),
+    ],
+  },
+  {
+    name: "A8 replaceUnverifiedRegistration",
+    build: (scope) => [
+      replaceUnverifiedRegistrationStatement(scope, {
+        emailNormalForm: A_PROBE_EMAIL,
+        phone: undefined,
+        locale: "ro",
+        privacyNoticeVersion: "2026-10-draft",
+        passwordHash: A_PROBE_PASSWORD_HASH,
+      }),
+    ],
+  },
+  {
+    name: "A9 issueToken",
+    build: (scope) => [
+      issueTokenStatement(scope, {
+        accountId: A_PROBE_ID,
+        purpose: "reset-password",
+        tokenHash: A_PROBE_TOKEN_HASH,
+        expiresAt: A_PROBE_EXPIRY,
+        holdingEmailNormalForm: A_PROBE_EMAIL,
+      }),
+    ],
+  },
+  {
+    name: "A10 confirmEmail",
+    build: (scope) => [
+      confirmEmailStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        accountId: A_PROBE_ID,
+        verifiedPasswordHash: A_PROBE_PASSWORD_HASH,
+      }),
+    ],
+  },
+  {
+    name: "A11 completeReset (two statements)",
+    build: (scope) =>
+      completeResetStatements(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        passwordHash: A_PROBE_NEW_PASSWORD_HASH,
+      }),
+  },
+  {
+    name: "A12 replacePasswordHash",
+    build: (scope) => [
+      replacePasswordHashStatement(scope, A_PROBE_PASSWORD_CHANGE),
+    ],
+  },
+  {
+    name: "A13 changePassword (three statements)",
+    build: (scope) => changePasswordStatements(scope, A_PROBE_PASSWORD_CHANGE),
+  },
+];
+
+/** E1 to E6 of the plan (`neon-account-email-change.ts`); E3 and E4 are the three statements each sends. */
+const EMAIL_CHANGE_STATEMENTS: readonly BuiltStatements[] = [
+  {
+    name: "E1 issueEmailChangeToken",
+    build: (scope) => [
+      issueEmailChangeTokenStatement(scope, {
+        accountId: A_PROBE_ID,
+        verifiedPasswordHash: A_PROBE_PASSWORD_HASH,
+        tokenHash: A_PROBE_TOKEN_HASH,
+        newEmail: "new@example.invalid",
+        newEmailNormalForm: "new@example.invalid",
+        expiresAt: A_PROBE_EXPIRY,
+      }),
+    ],
+  },
+  {
+    name: "E2 retireEmailChangeTokens",
+    build: (scope) => [retireEmailChangeTokensStatement(scope, A_PROBE_ID)],
+  },
+  {
+    name: "E3 confirmEmailChange (three statements, inserts organization_id)",
+    build: (scope) => [
+      lockTokenAccountStatement(scope, A_PROBE_CONFIRMATION_SUBJECT),
+      confirmEmailChangeStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        revertTokenHash: "b".repeat(64),
+        revertExpiresAt: A_PROBE_EXPIRY,
+      }),
+      revokeSessionsOfUsedTokenStatement(scope, A_PROBE_CONFIRMATION_SUBJECT),
+    ],
+  },
+  {
+    name: "E4 revertEmailChange (three statements)",
+    build: (scope) => [
+      lockTokenAccountStatement(scope, A_PROBE_REVERT_SUBJECT),
+      revertEmailChangeStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        passwordHash: A_PROBE_PASSWORD_HASH,
+      }),
+      revokeSessionsOfUsedTokenStatement(scope, A_PROBE_REVERT_SUBJECT),
+    ],
+  },
+  {
+    name: "E5 isAddressReserved",
+    build: (scope) => [
+      isAddressReservedStatement(scope, {
+        emailNormalForm: A_PROBE_EMAIL,
+        exceptAccountId: A_PROBE_ID,
+      }),
+    ],
+  },
+  {
+    name: "E6 findRevertAddress",
+    build: (scope) => [findRevertAddressStatement(scope, A_PROBE_TOKEN_HASH)],
+  },
+];
+
+/** S1 to S6 of the plan (`neon-session-store.ts`). */
+const SESSION_STORE_STATEMENTS: readonly BuiltStatements[] = [
+  {
+    name: "S1 create (inserts organization_id)",
+    build: (scope) => [
+      createSessionStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        accountId: A_PROBE_ID,
+        expectedPasswordHash: A_PROBE_PASSWORD_HASH,
+        absoluteExpiresAt: A_PROBE_EXPIRY,
+      }),
+    ],
+  },
+  {
+    name: "S2 findLive, which S3 findLiveWithoutRetry builds as well",
+    build: (scope) => [
+      findLiveStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        idleLifetimeSeconds: A_PROBE_SESSION_LIFETIMES,
+      }),
+    ],
+  },
+  {
+    name: "S4 touch",
+    build: (scope) => [
+      touchSessionStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        idleLifetimeSeconds: A_PROBE_SESSION_LIFETIMES,
+      }),
+    ],
+  },
+  {
+    name: "S5 revoke",
+    build: (scope) => [revokeSessionStatement(scope, A_PROBE_TOKEN_HASH)],
+  },
+  {
+    name: "S6 revokeAllForAccount",
+    build: (scope) => [revokeAllSessionsOfAccountStatement(scope, A_PROBE_ID)],
+  },
+];
+
+const A_PROBE_KITCHEN_OWNER = { accountId: A_PROBE_ID };
+const A_PROBE_KITCHEN_MARK = { accountId: A_PROBE_ID, designId: A_PROBE_ID };
+
+/** K1 to K11 of the plan (`neon-account-kitchen-store.ts`, `account-kitchen-notes-statement.ts`); K9 and K10 are two. */
+const ACCOUNT_KITCHEN_STATEMENTS: readonly BuiltStatements[] = [
+  {
+    name: "K1 listPage, first page",
+    build: (scope) => [
+      listFirstPageStatement(scope, { ...A_PROBE_KITCHEN_OWNER, limit: 12 }),
+    ],
+  },
+  {
+    name: "K2 listPage, page after a cursor",
+    build: (scope) => [
+      listPageAfterStatement(scope, {
+        ...A_PROBE_KITCHEN_OWNER,
+        limit: 12,
+        after: { updatedAt: "2026-10-19T09:30:00.123456Z", id: A_PROBE_ID },
+      }),
+    ],
+  },
+  {
+    name: "K3 countListed",
+    build: (scope) => [countListedStatement(scope, A_PROBE_KITCHEN_OWNER)],
+  },
+  {
+    name: "K4 measureExport",
+    build: (scope) => [measureExportStatement(scope, A_PROBE_KITCHEN_OWNER)],
+  },
+  {
+    name: "K5 exportAll",
+    build: (scope) => [exportAllStatement(scope, A_PROBE_KITCHEN_OWNER)],
+  },
+  {
+    name: "K6 exportNotes",
+    build: (scope) => [
+      exportedKitchenNotesStatement(scope, {
+        ...A_PROBE_KITCHEN_OWNER,
+        kitchenIds: [A_PROBE_ID],
+      }),
+    ],
+  },
+  {
+    name: "K7 rename",
+    build: (scope) => [
+      renameStatement(scope, { ...A_PROBE_KITCHEN_MARK, name: "Nou" }),
+    ],
+  },
+  {
+    name: "K8 duplicate (inserts designs.organization_id)",
+    build: (scope) => [
+      duplicateStatement(scope, {
+        ...A_PROBE_KITCHEN_MARK,
+        name: "Copie",
+        copyId: "1".repeat(21),
+      }),
+    ],
+  },
+  {
+    name: "K9 hide (two statements)",
+    build: (scope) => [
+      lockKitchenStatement(scope, A_PROBE_KITCHEN_MARK),
+      hideKitchenStatement(scope, A_PROBE_KITCHEN_MARK),
+    ],
+  },
+  {
+    name: "K10 markDeleted (two statements)",
+    build: (scope) => [
+      lockKitchenStatement(scope, A_PROBE_KITCHEN_MARK),
+      deleteKitchenStatement(scope, A_PROBE_KITCHEN_MARK),
+    ],
+  },
+  {
+    name: "K11 markSent",
+    build: (scope) => [markSentStatement(scope, A_PROBE_ID)],
+  },
+];
+
+/** Plans every statement of every builder, on a first send and on a repeat, and names the one the server refuses. */
+async function expectPlannedAsTheApplicationRole(
+  builders: readonly BuiltStatements[],
+): Promise<void> {
+  for (const { name, build } of builders) {
+    for (const isRetry of [false, true]) {
+      const { statements } = await builtOnAttempt(PROBE_ORGANIZATION, build, {
+        isRetry,
+      });
+      expect(statements.length, name).toBeGreaterThan(0);
+      for (const statement of statements) {
+        const failure = await failureOfPlanning(statement);
+        expect(
+          failure,
+          `${name}, isRetry ${String(isRetry)}, was refused`,
+        ).toBeUndefined();
+      }
+    }
+  }
+}
+
+describe.skipIf(!hasLiveDatabase)(
+  "the application's database role, for the account tables of M18 W4b",
+  () => {
+    // Step 1b of M18 section 5.4: `accounts` is granted `INSERT` by column, so the organization it now names in the column
+    // list of A7 is a column the grant must list. The sessions and tokens tables hold `INSERT` on the whole table, which
+    // covers the column `0044` added; the runbook's staff checklist lists columns for `account_sessions`, so this
+    // confirms the grant actually issued is the table-level one.
+    guardedTest(
+      "holds INSERT on exactly the eight columns of accounts and organization_id, no UPDATE of organization_id, and table-level INSERT on the sessions and tokens tables, once 0044 is applied",
+      async (context) => {
+        for (const table of [
+          ACCOUNTS,
+          ACCOUNT_SESSIONS,
+          ACCOUNT_EMAIL_TOKENS,
+        ]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+        const sql = neon(readDatabaseUrl());
+
+        expect(sorted(await columnsHolding(sql, ACCOUNTS, "INSERT"))).toEqual(
+          sorted(ACCOUNTS_INSERTABLE_COLUMNS),
+        );
+        expect(await privilegesHeldOn(sql, ACCOUNTS, ["INSERT"])).toEqual([]);
+        expect(await columnsHolding(sql, ACCOUNTS, "UPDATE")).not.toContain(
+          ORGANIZATION_ID,
+        );
+        for (const table of [ACCOUNT_SESSIONS, ACCOUNT_EMAIL_TOKENS]) {
+          expect(await privilegesHeldOn(sql, table, ["INSERT"]), table).toEqual(
+            ["INSERT"],
+          );
+          expect(await columnsHolding(sql, table, "INSERT"), table).toEqual(
+            await columnsOf(sql, table),
+          );
+          expect(
+            await columnsHolding(sql, table, "UPDATE"),
+            table,
+          ).not.toContain(ORGANIZATION_ID);
+        }
+      },
+    );
+
+    guardedTest(
+      "can have every statement of the account store planned, A7 included, once 0044 is applied",
+      async (context) => {
+        for (const table of [
+          ACCOUNTS,
+          ACCOUNT_SESSIONS,
+          ACCOUNT_EMAIL_TOKENS,
+        ]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+
+        await expectPlannedAsTheApplicationRole(ACCOUNT_STORE_STATEMENTS);
+      },
+    );
+
+    guardedTest(
+      "can have every statement of the e-mail change store planned, once 0044 is applied",
+      async (context) => {
+        for (const table of [
+          ACCOUNTS,
+          ACCOUNT_SESSIONS,
+          ACCOUNT_EMAIL_TOKENS,
+        ]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+
+        await expectPlannedAsTheApplicationRole(EMAIL_CHANGE_STATEMENTS);
+      },
+    );
+
+    guardedTest(
+      "can have every statement of the session store planned, once 0044 is applied",
+      async (context) => {
+        for (const table of [ACCOUNTS, ACCOUNT_SESSIONS]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+
+        await expectPlannedAsTheApplicationRole(SESSION_STORE_STATEMENTS);
+      },
+    );
+
+    // K8 inserts `designs.organization_id`, and K6 reads `design_notes` under the organization (W5's table, scoped here).
+    guardedTest(
+      "can have every statement of the account kitchen store planned, K8 and K6 included, once the tables exist",
+      async (context) => {
+        for (const table of [
+          "public.designs",
+          "public.design_share_links",
+          DESIGN_THUMBNAILS,
+          "public.design_notes",
+        ]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+
+        expect(
+          await privilegesHeldOn(neon(readDatabaseUrl()), "public.designs", [
+            "INSERT",
+          ]),
+          "K8 names designs.organization_id in its insert list, which a table-level INSERT covers",
+        ).toEqual(["INSERT"]);
+        await expectPlannedAsTheApplicationRole(ACCOUNT_KITCHEN_STATEMENTS);
+      },
+    );
+  },
+);

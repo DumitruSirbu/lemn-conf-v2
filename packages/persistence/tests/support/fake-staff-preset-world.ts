@@ -84,7 +84,7 @@ export function newFakeStaffPresetWorld({
   const accounts = new Set<string>();
   const passwordChangedAt = new Map<string, Date>();
   let clockMs = FAKE_CLOCK_MS;
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(clockMs),
     accountOf: (accountId) =>
       accounts.has(accountId)
@@ -103,7 +103,7 @@ export function newFakeStaffPresetWorld({
           new Date("2026-01-01T00:00:00.000Z"))
         : undefined,
   });
-  const audit = new FakeStaffAuditStore({
+  const audit = new FakeStaffAuditStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(FAKE_CLOCK_MS),
     sessions,
     directory: {

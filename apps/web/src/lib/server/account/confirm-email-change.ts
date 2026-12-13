@@ -3,7 +3,7 @@ import "server-only";
 import type { NextResponse } from "next/server";
 
 import { judgeAccountEmail } from "@lemnaria/configurator-domain";
-import type { PreviousAddress } from "@lemnaria/persistence";
+import type { OrganizationId, PreviousAddress } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -42,8 +42,10 @@ import { sha256Hex } from "@/lib/server/sha256-hex";
 const TOKEN_MEMBER = "token";
 
 export async function completeEmailChange({
+  organization,
   bodyText,
 }: {
+  organization: OrganizationId;
   bodyText: string;
 }): Promise<NextResponse> {
   const body = parseJsonObject(bodyText);
@@ -57,13 +59,16 @@ export async function completeEmailChange({
   // Minted once, here, so every attempt inside the store's retry names the same row. The store writes the row only if
   // it consumes `token`. The value goes to the old address, in the undo link, and nowhere else.
   const revertToken = mintEmailToken();
-  const outcome = await getAccountStore().confirmEmailChange({
+  const outcome = await getAccountStore(organization).confirmEmailChange({
     tokenHash: sha256Hex(token),
     revertTokenHash: revertToken.hash,
     revertExpiresAt: emailChangeRevertTokenExpiry(),
   });
   if (outcome.kind === "invalid") return linkInvalidResponse();
-  await endEverySessionBestEffort(outcome.accountId);
+  await endEverySessionBestEffort({
+    organization,
+    accountId: outcome.accountId,
+  });
   // `previous` is undefined only when no undo row of this call exists (another call made the change), and then there
   // is no link of ours to mail. A retry after a lost acknowledgement reads it back from the row, so it mails too.
   if (outcome.previous !== undefined) {
@@ -82,9 +87,15 @@ export async function completeEmailChange({
  * committed after it. The address is changed either way, so a failure here is written down and does not change the
  * answer: telling the client "unavailable" for a change that took effect would send it to a link that no longer works.
  */
-async function endEverySessionBestEffort(accountId: string): Promise<void> {
+async function endEverySessionBestEffort({
+  organization,
+  accountId,
+}: {
+  organization: OrganizationId;
+  accountId: string;
+}): Promise<void> {
   try {
-    await getSessionStore().revokeAllForAccount(accountId);
+    await getSessionStore(organization).revokeAllForAccount(accountId);
   } catch {
     reportAccountEvent({ event: "session-revoke", outcome: "unavailable" });
   }

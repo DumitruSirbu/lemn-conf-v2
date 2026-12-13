@@ -103,16 +103,17 @@ export async function POST(
     reportDesignRefusal("preset-save", PRESET_CROSS_SITE_REFUSED);
     return designNotFoundResponse(id);
   }
-  const credentials = authorCredentialsFor(request, id);
-  if (!credentials) return designNotFoundResponse(id);
-  if (!(await mayAuthorPresets(request))) {
-    reportDesignRefusal("preset-save", PRESET_AUTHORING_REFUSED);
-    return designNotFoundResponse(id);
-  }
-  // Outside the `try`: a host that resolves to nothing is the framework's `404`, not a save that failed.
+  // Before the authoring policy, which takes the organization resolved here: a host that resolves to nothing is the
+  // framework's `404` and one that cannot be told is `503`, never a save refused as unauthorised.
   const requested = await readDesignRouteOrganization("preset-save");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
+  const credentials = authorCredentialsFor(request, id);
+  if (!credentials) return designNotFoundResponse(id);
+  if (!(await mayAuthorPresets(request, organization))) {
+    reportDesignRefusal("preset-save", PRESET_AUTHORING_REFUSED);
+    return designNotFoundResponse(id);
+  }
   const limited = await refusalOfSaveLimitUnlessExempt(organization, request, {
     kind: "write-token",
     hash: credentials.writeTokenHash,
@@ -156,7 +157,9 @@ async function saveAsPreset({
   const read = await readPresetSaveBody(request);
   if (!read.ok) return read.response;
 
-  const stored = await getAuthorizedDesignRepository().loadAuthorized({
+  const stored = await getAuthorizedDesignRepository(
+    organization,
+  ).loadAuthorized({
     id,
     ...credentials,
   });
@@ -238,15 +241,16 @@ export async function PUT(
   if (isCrossSiteRequest(request)) {
     return presetUpdateRefusedAsNotFound(id, PRESET_CROSS_SITE_REFUSED);
   }
-  const credentials = authorCredentialsFor(request, id);
-  if (!credentials) return designNotFoundResponse(id);
-  const session = await presetManagerSessionOf(request);
-  if (session === undefined) {
-    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NOT_PERMITTED);
-  }
+  // Before the session read, which is made under this organization and swallows a store failure as anonymous.
   const requested = await readDesignRouteOrganization("preset-save");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
+  const credentials = authorCredentialsFor(request, id);
+  if (!credentials) return designNotFoundResponse(id);
+  const session = await presetManagerSessionOf(request, organization);
+  if (session === undefined) {
+    return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NOT_PERMITTED);
+  }
   const limited = await refusalOfBucket(
     organization,
     "staff-preset-update",
@@ -275,7 +279,9 @@ async function updatePreset({
   id,
   credentials,
 }: PresetUpdate): Promise<NextResponse> {
-  const stored = await getAuthorizedDesignRepository().loadAuthorized({
+  const stored = await getAuthorizedDesignRepository(
+    organization,
+  ).loadAuthorized({
     id,
     ...credentials,
   });

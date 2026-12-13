@@ -33,6 +33,7 @@ export async function POST(
   const { id } = await params;
   return answerUnavailableOnFailure("kitchen-hide", async () => {
     const own = await sessionThatMayEditOwnKitchens({
+      organization,
       cookies: request.cookies,
       event: "kitchen-hide",
     });

@@ -8,9 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SaveCredential } from "../src/neon-configuration-repository.js";
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import {
+  ScopedExecutorError,
+  openScopedExecutor,
+} from "../src/scoped-executor.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
+  everySentQuery,
   failQueryWith,
   queryDriver,
   resetQueryDriver,
@@ -45,8 +51,24 @@ const storedRow = (isSent: boolean, revision = "4") => ({
   is_sent: isSent,
 });
 
+const ORGANIZATION = parseOrganizationId(3);
+
 const repository = () =>
-  new NeonConfigurationRepository(WELL_FORMED_UNREACHABLE_VALUE);
+  new NeonConfigurationRepository(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+
+/** The statement a call sent after the executor's context statement, in the transaction at `index`. */
+function sentStatement(index = 0): SentQuery {
+  expect(queryDriver.statements).toHaveLength(0);
+  const [context, statement, ...rest] =
+    queryDriver.transactions[index]?.statements ?? [];
+  expect(context?.values).toEqual([ORGANIZATION]);
+  if (statement === undefined || rest.length > 0) {
+    throw new Error("the transaction did not hold a context and one statement");
+  }
+  return statement;
+}
 
 function normalised(statement: SentQuery | undefined): string {
   return (statement?.text ?? "").replace(/\s+/g, " ").trim();
@@ -74,13 +96,13 @@ describe("the text loadEditable sends", () => {
 
     await repository().loadEditable({ id: DESIGN_ID, credential: TOKEN });
 
-    expect(queryDriver.statements).toHaveLength(1);
-    expect(normalised(queryDriver.statements[0])).toBe(
-      "select schema_version, document, revision::text as revision, (sent_at is not null) as is_sent " +
-        "from designs where id = ? and write_token_hash = ? " +
-        "and hidden_by_client_at is null and deleted_by_client_at is null",
+    expect(normalised(sentStatement())).toBe(
+      "select d.schema_version, d.document, d.revision::text as revision, (d.sent_at is not null) as is_sent " +
+        "from designs d where d.organization_id = ?::bigint and d.id = ? and d.write_token_hash = ? " +
+        "and d.hidden_by_client_at is null and d.deleted_by_client_at is null",
     );
-    expect(queryDriver.statements[0]?.values).toEqual([
+    expect(sentStatement().values).toEqual([
+      ORGANIZATION,
       DESIGN_ID,
       WRITE_TOKEN_HASH,
     ]);
@@ -91,24 +113,28 @@ describe("the text loadEditable sends", () => {
 
     await repository().loadEditable({ id: DESIGN_ID, credential: ACCOUNT });
 
-    expect(queryDriver.statements).toHaveLength(1);
-    expect(normalised(queryDriver.statements[0])).toBe(
-      "select schema_version, document, revision::text as revision, (sent_at is not null) as is_sent " +
-        "from designs where id = ? and account_id = ? " +
-        "and hidden_by_client_at is null and deleted_by_client_at is null",
+    expect(normalised(sentStatement())).toBe(
+      "select d.schema_version, d.document, d.revision::text as revision, (d.sent_at is not null) as is_sent " +
+        "from designs d where d.organization_id = ?::bigint and d.id = ? and d.account_id = ? " +
+        "and d.hidden_by_client_at is null and d.deleted_by_client_at is null",
     );
-    expect(queryDriver.statements[0]?.values).toEqual([DESIGN_ID, ACCOUNT_ID]);
+    expect(sentStatement().values).toEqual([
+      ORGANIZATION,
+      DESIGN_ID,
+      ACCOUNT_ID,
+    ]);
   });
 
-  it("reads and never writes: one select, no transaction, no insert, update or delete", async () => {
+  it("reads and never writes: one transaction of one select after the context, no insert, update or delete", async () => {
     for (const credential of [TOKEN, ACCOUNT]) {
       resetQueryDriver();
       answerQueryWith([]);
 
       await repository().loadEditable({ id: DESIGN_ID, credential });
 
-      expect(queryDriver.transactions).toHaveLength(0);
-      for (const statement of queryDriver.statements)
+      expect(queryDriver.transactions).toHaveLength(1);
+      expect(queryDriver.statements).toHaveLength(0);
+      for (const statement of everySentQuery())
         expect(normalised(statement)).toMatch(/^select /);
     }
   });
@@ -183,9 +209,8 @@ describe("a credential of the wrong shape", () => {
           repository().loadEditable({ id: shape, credential }),
         ).resolves.toEqual({ kind: "none" });
 
-        expect(queryDriver.statements).toHaveLength(1);
-        expect(queryDriver.statements[0]?.values).toContain(shape);
-        expect(queryDriver.statements[0]?.text.split("?")).toHaveLength(3);
+        expect(sentStatement().values).toContain(shape);
+        expect(sentStatement().text.split("?")).toHaveLength(4);
       }
     },
   );
@@ -213,10 +238,8 @@ describe("a transient failure", () => {
         revision: "4",
         isSent: true,
       });
-      expect(queryDriver.statements).toHaveLength(2);
-      expect(normalised(queryDriver.statements[1])).toBe(
-        normalised(queryDriver.statements[0]),
-      );
+      expect(queryDriver.transactions).toHaveLength(2);
+      expect(normalised(sentStatement(1))).toBe(normalised(sentStatement(0)));
     },
   );
 
@@ -227,7 +250,12 @@ describe("a transient failure", () => {
       repository().loadEditable({ id: DESIGN_ID, credential: TOKEN }),
     );
 
-    expect(failure).toBeInstanceOf(NeonDbError);
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(failure).toBeInstanceOf(ScopedExecutorError);
+    expect((failure as ScopedExecutorError).failure).toBe("unavailable");
+    expect((failure as ScopedExecutorError).cause).toEqual({
+      name: "NeonDbError",
+      code: "42501",
+    });
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 });

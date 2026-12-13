@@ -13,6 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_PRICE_BOOK, type PriceBookRoot } from "@/price/price-book-root";
 
 import { priceBookRootOf } from "../support/price-book-wrapper";
+import {
+  forgetHeldPriceStores,
+  holdPriceStores,
+} from "../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import type { PriceStores } from "@/lib/server/price-stores";
 
 // Adversarial QA for M10 wave R1 (backlog 176): the pages and the contact route are handed one root of the active version,
 // read once per request, and every way of having no book is the same refusal on every surface. The process's stores are
@@ -122,7 +128,6 @@ const { default: StaffKitchenPage } = await import(
 const { makeContactProductionPorts } = await import(
   "@/lib/server/contact/contact-production-ports"
 );
-const { PRICE_STORES_GLOBAL_KEY } = await import("@/lib/server/price-stores");
 
 const DESIGN_ID = "d".repeat(21);
 const locale = "ro";
@@ -200,7 +205,7 @@ function plantStores(
     priceBook: { readActive } as unknown as PriceBookStore,
     availability: { readCurrent } as unknown as CatalogueAvailabilityStore,
   };
-  Reflect.set(globalThis, PRICE_STORES_GLOBAL_KEY, Promise.resolve(stores));
+  holdPriceStores(stores as unknown as PriceStores, LEMNARIA_ORGANIZATION_ID);
   return {
     readActive,
     readCurrent,
@@ -224,7 +229,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
   vi.unstubAllEnvs();
 });
 

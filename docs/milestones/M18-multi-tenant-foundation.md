@@ -611,6 +611,10 @@ cannot see it. W4b converts it, and the census gains a `NeonQueryFunction`-param
 
 ### W4a, W4b, W5, W6a, W6b (store families; each criterion applies to the family's tables), and W8a
 
+**W4a status (2026-12-13).** Implemented, QA'd, reviewed and verified on branch `claude/m18-w4a-designs-33b152` (HEAD
+`6a0d3042`), awaiting the coordinator's merge [coord, relayed]. Not merged; gate numbers and the merge commit are the
+coordinator's to record. Wave plan, with as-shipped "Superseded" notes: [`M18-W4a-designs-plan.md`](M18-W4a-designs-plan.md).
+
 **Owner read-backs never pass over an empty set.** Every "read back as owner" and every owner count in this plan first
 asserts the number of planted or expected rows is non-zero, and reads inside a transaction that sets the planted
 organization's context — so it still sees the rows if S0.1 shows the owner is bound by `FORCE` after 0054.

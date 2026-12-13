@@ -35,7 +35,10 @@ const THE_MARKERS = ["VITEST", "TEST_WORKER_INDEX", "PLAYWRIGHT_TEST"] as const;
 
 /** Every function that asks the guard, with a call that would send a statement if the guard let it. */
 const CALLERS: readonly [string, () => Promise<unknown>][] = [
-  ["deleteDesignsForTests", () => deleteDesignsForTests(["design-1"])],
+  [
+    "deleteDesignsForTests",
+    () => deleteDesignsForTests(AN_ORGANIZATION, ["design-1"]),
+  ],
   ["findDesignIdsForTests", () => findDesignIdsForTests(["design-1"])],
   [
     "deleteRateLimitCountersForTests",
@@ -43,15 +46,15 @@ const CALLERS: readonly [string, () => Promise<unknown>][] = [
   ],
   [
     "findWriteTokenHashesForTests",
-    () => findWriteTokenHashesForTests(["design-1"]),
+    () => findWriteTokenHashesForTests(AN_ORGANIZATION, ["design-1"]),
   ],
   [
     "deleteContactSubmissionsForTests",
-    () => deleteContactSubmissionsForTests([A_REQUEST_ID]),
+    () => deleteContactSubmissionsForTests(AN_ORGANIZATION, [A_REQUEST_ID]),
   ],
   [
     "countContactSubmissionsForTests",
-    () => countContactSubmissionsForTests([A_REQUEST_ID]),
+    () => countContactSubmissionsForTests(AN_ORGANIZATION, [A_REQUEST_ID]),
   ],
 ];
 

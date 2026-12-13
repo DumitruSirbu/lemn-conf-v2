@@ -39,7 +39,10 @@ export async function GET(
   const limited = await refusalOfReadLimitUnlessExempt(organization, request);
   if (limited) return limited;
   if (!isDesignId(id)) return designNotFoundResponse(id);
-  const credential = await editCredentialOf(request, id);
+  const credential = await editCredentialOf(organization, request, id);
   if (credential === undefined) return designNotFoundResponse(id);
-  return priceNoticeResponse(await readPriceNotice({ id, credential }), id);
+  return priceNoticeResponse(
+    await readPriceNotice({ organization, id, credential }),
+    id,
+  );
 }

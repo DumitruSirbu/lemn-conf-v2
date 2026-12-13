@@ -10,7 +10,7 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { generateDesignId } from "../src/generate-design-id.js";
 import { runMigrations } from "../src/migrate.js";
@@ -19,11 +19,17 @@ import {
   DesignWriteForbiddenError,
   NeonConfigurationRepository,
 } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: every row here is minted under an id this file generates and deleted by it, and the schema must stay
@@ -44,6 +50,40 @@ if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
 // runs only where both URLs exist. It is not the file's gate: every other test needs only the test one.
 const hasApplicationDatabaseUrl =
   (process.env["DATABASE_URL"]?.trim() ?? "") !== "";
+
+// The organization every row here is minted and planted under (ids from 3, never organization 2; ADR 0151). Each
+// describe still deletes the ids it minted; the sweep after the run removes anything an interrupted run left.
+const SLUG_MARKER = "w4a-config-repo-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
+let organization: OrganizationId;
+
+beforeAll(async () => {
+  if (!hasLiveDatabase) return;
+  await runMigrations(testDatabaseUrl);
+  await removeMarkedOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+    ORGANIZATION_TABLES,
+  );
+  ({ a: organization } = await createTestOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+  ));
+});
+
+afterAll(async () => {
+  if (!hasLiveDatabase) return;
+  await removeMarkedOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+    ORGANIZATION_TABLES,
+  );
+});
 
 const SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
@@ -94,15 +134,17 @@ describe("NeonConfigurationRepository (live test database)", () => {
   async function insertTokenlessRow(): Promise<DesignId> {
     const id = generateDesignId();
     await neon(testDatabaseUrl)`
-      insert into designs (id, schema_version, document, write_token_hash)
-      values (${id}, 1, ${KITCHEN_L_DESIGN}, null)
+      insert into designs (organization_id, id, schema_version, document, write_token_hash)
+      values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN}, null)
     `;
     mintedIds.push(id);
     return id;
   }
 
   function testRepository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   beforeAll(async () => {
@@ -336,8 +378,8 @@ describe("the write-token migration", () => {
 
       await expect(
         sql`
-          insert into designs (id, schema_version, document, write_token_hash)
-          values (${generateDesignId()}, 1, ${KITCHEN_L_DESIGN}, 'not-a-digest')
+          insert into designs (organization_id, id, schema_version, document, write_token_hash)
+          values (${organization}, ${generateDesignId()}, 1, ${KITCHEN_L_DESIGN}, 'not-a-digest')
         `,
       ).rejects.toThrow(/write_token_hash_is_sha256/);
     },
@@ -364,7 +406,9 @@ describe("saveAuthorized revisions (WEB-003)", () => {
   const REVISION_AFTER_ONE_SAVE = "2";
 
   function testRepository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   async function mintTracking(
@@ -571,7 +615,9 @@ describe("saveAuthorized's ownership column (Amendment H3)", () => {
   const STRANGER_HASH = "19".repeat(32);
 
   function testRepository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   beforeAll(async () => {
@@ -679,7 +725,9 @@ describe("resumeVisitor (D3)", () => {
   const mintedIds: DesignId[] = [];
 
   function testRepository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   async function mintWithVisitor(visitorHash: string): Promise<DesignId> {
@@ -761,7 +809,9 @@ describe("mint rotation (Amendment H1)", () => {
   const mintedIds: DesignId[] = [];
 
   function testRepository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   async function mintFresh(visitorHash: string): Promise<DesignId> {
@@ -891,7 +941,9 @@ describe("loadOwned (Amendment H2)", () => {
   const STRANGER_HASH = "17".repeat(32);
 
   function testRepository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   beforeAll(async () => {
@@ -997,8 +1049,8 @@ describe("loadOwned (Amendment H2)", () => {
   async function insertTokenlessOwnerlessRow(): Promise<DesignId> {
     const id = generateDesignId();
     await neon(testDatabaseUrl)`
-      insert into designs (id, schema_version, document, write_token_hash, visitor_hash)
-      values (${id}, 1, ${KITCHEN_L_DESIGN}, ${CORRECT_TOKEN_HASH}, null)
+      insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash)
+      values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN}, ${CORRECT_TOKEN_HASH}, null)
     `;
     mintedIds.push(id);
     return id;
@@ -1010,8 +1062,8 @@ describe("loadOwned (Amendment H2)", () => {
   ): Promise<DesignId> {
     const id = generateDesignId();
     await neon(testDatabaseUrl)`
-      insert into designs (id, schema_version, document, write_token_hash, visitor_hash)
-      values (${id}, 1, ${{}}, ${CORRECT_TOKEN_HASH}, ${visitorHash})
+      insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash)
+      values (${organization}, ${id}, 1, ${{}}, ${CORRECT_TOKEN_HASH}, ${visitorHash})
     `;
     mintedIds.push(id);
     return id;
@@ -1033,19 +1085,19 @@ describe("NeonConfigurationRepository connection setup", () => {
 
   it("enforces authorisation in the update statement rather than in a preceding read", () => {
     const source = readFileSync(
-      resolve(SOURCE_DIR, "neon-configuration-repository.ts"),
+      resolve(SOURCE_DIR, "configuration-statements.ts"),
       "utf8",
     );
 
     // Pins against a time-of-check/time-of-use split: the credential and the expected revision
     // must both live in the `update` itself.
     expect(source).toMatch(
-      /update designs[\s\S]*?and write_token_hash = \$\{writeTokenHash\}[\s\S]*?and revision::text = \$\{expectedRevision\}[\s\S]*?returning revision/,
+      /update designs u[\s\S]*?and u\.write_token_hash = \$\{writeTokenHash\}[\s\S]*?and u\.revision::text = \$\{expectedRevision\}[\s\S]*?returning u\.revision/,
     );
     // The one allowed read is the CTE inside the update's own statement, sharing its snapshot;
     // `saveAuthorized` must issue exactly one query (counted in the adversarial test file).
     expect(source).toMatch(
-      /with authorised as \([\s\S]*?select 1 from designs[\s\S]*?\), updated as \([\s\S]*?update designs/,
+      /with authorised as \([\s\S]*?select 1 from designs a[\s\S]*?\), updated as \([\s\S]*?update designs u/,
     );
   });
 });

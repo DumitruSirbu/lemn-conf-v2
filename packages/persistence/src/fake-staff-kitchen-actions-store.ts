@@ -3,6 +3,7 @@ import type { StaffAuditEntry } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 
 import type { FakeStaffAuditStore } from "./fake-staff-audit-store.js";
+import type { OrganizationId } from "./organization-directory.js";
 import type { SessionStore } from "./session-store.js";
 import {
   StaffAuditStoreError,
@@ -80,60 +81,100 @@ export interface FakeStaffKitchenActionsStoreOptions {
 
 const NO_ACCOUNTS: ActionAccountDirectory = { accountOf: () => undefined };
 
+interface OfOrganization<Held> {
+  readonly organizationId: OrganizationId;
+  readonly held: Held;
+}
+
 /**
- * In-memory `StaffKitchenActionsStore` with `NeonStaffKitchenActionsStore`'s contract: the author and the changing
- * account are the account of the live session, a call with no live session writes nothing and throws `not-recorded`
- * before it learns anything of the kitchen, a client-deleted kitchen and a visitor's unsent draft are not found, a status
- * is saved only on a sent kitchen, a save of the status already shown and a second unhide write nothing and no audit row,
+ * `designs`, `design_request_states` and `design_notes` across every organization, each row stamped with its own. A
+ * design id and a status's design id are unique across organizations, as the tables' keys have them. Stores over one
+ * instance share one database.
+ */
+export class FakeStaffKitchenActionsTables {
+  readonly kitchens = new Map<string, OfOrganization<HeldActionKitchen>>();
+  readonly states = new Map<string, OfOrganization<HeldRequestState>>();
+  readonly notes: OfOrganization<HeldDesignNote>[] = [];
+}
+
+/**
+ * In-memory `StaffKitchenActionsStore` with `NeonStaffKitchenActionsStore`'s contract, for one organization: it sees,
+ * writes and notes its own organization's kitchens only, so a kitchen of another organization is not found, and a
+ * status row another organization holds for a design is never overwritten (the save finds the status moved), as the
+ * real statements' `organization_id` conjuncts and `do update` guard require. The author and the changing account are
+ * the account of the live session, a call with no live session writes nothing and throws `not-recorded` before it
+ * learns anything of the kitchen, a client-deleted kitchen and a visitor's unsent draft are not found, a status is
+ * saved only on a sent kitchen, a save of the status already shown and a second unhide write nothing and no audit row,
  * and the audit row is committed only after the change is made, with the refusals decided first, so a refusal leaves
  * neither. A status save finds the status moved when another save lands between its read and its write. It cannot stand
- * for the database's microsecond clock, for a retry after a lost acknowledgement, or for a transaction that fails halfway.
+ * for the database's microsecond clock, for a retry after a lost acknowledgement, or for a transaction that fails
+ * halfway.
  */
 export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
-  private readonly kitchens = new Map<string, HeldActionKitchen>();
-  private readonly states = new Map<string, HeldRequestState>();
-  private readonly notes: HeldDesignNote[] = [];
+  readonly organizationId: OrganizationId;
+  private readonly tables: FakeStaffKitchenActionsTables;
   private readonly now: () => Date;
   private readonly sessions: SessionStore;
   private readonly audit: FakeStaffAuditStore;
   private readonly directory: ActionAccountDirectory;
 
-  constructor({
-    now = () => new Date(),
-    sessions,
-    audit,
-    directory = NO_ACCOUNTS,
-  }: FakeStaffKitchenActionsStoreOptions) {
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  constructor(
+    organizationId: OrganizationId,
+    {
+      now = () => new Date(),
+      sessions,
+      audit,
+      directory = NO_ACCOUNTS,
+    }: FakeStaffKitchenActionsStoreOptions,
+    tables: FakeStaffKitchenActionsTables = new FakeStaffKitchenActionsTables(),
+  ) {
+    if (audit.organizationId !== organizationId) {
+      throw new Error(
+        "The audit store of an actions store must be the same organization's.",
+      );
+    }
+    this.organizationId = organizationId;
+    this.tables = tables;
     this.now = now;
     this.sessions = sessions;
     this.audit = audit;
     this.directory = directory;
   }
 
+  /** A design id is the table's key: replanting one of this organization replaces it, one of another's is refused. */
   plantKitchen(kitchen: HeldActionKitchen): void {
-    this.kitchens.set(kitchen.id, { ...kitchen });
+    this.requireKeyFree(this.tables.kitchens.get(kitchen.id), "designs");
+    this.tables.kitchens.set(kitchen.id, this.stamped({ ...kitchen }));
   }
 
   /** Writes a status row the way a script around the store would: any stored text. */
   plantStatus(state: HeldRequestState): void {
-    this.states.set(state.designId, { ...state });
+    this.requireKeyFree(
+      this.tables.states.get(state.designId),
+      "design_request_states",
+    );
+    this.tables.states.set(state.designId, this.stamped({ ...state }));
   }
 
   heldKitchen(designId: string): HeldActionKitchen | undefined {
-    const kitchen = this.kitchens.get(designId);
+    const kitchen = this.ownKitchenOf(designId);
     return kitchen === undefined ? undefined : { ...kitchen };
   }
 
   heldStatus(designId: string): HeldRequestState | undefined {
-    const state = this.states.get(designId);
+    const state = this.ownStateOf(designId);
     return state === undefined ? undefined : { ...state };
   }
 
   /** Newest first, ties by id, as the reader lists them. */
   heldNotes(designId: string): readonly HeldDesignNote[] {
-    return this.notes
-      .filter((note) => note.designId === designId)
-      .map((note) => ({ ...note }))
+    return this.tables.notes
+      .filter(
+        ({ organizationId, held }) =>
+          organizationId === this.organizationId && held.designId === designId,
+      )
+      .map(({ held }) => ({ ...held }))
       .sort(newestFirst);
   }
 
@@ -155,7 +196,7 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
       text,
       createdAt: this.now(),
     };
-    this.notes.push(note);
+    this.tables.notes.push(this.stamped(note));
     staged.commit();
     return { kind: "added", note: this.noteOf(note) };
   }
@@ -191,15 +232,21 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
         detail: { from: decision.from, to: status },
       }),
     );
-    if (this.storedStatusOf(designId) !== decision.expectedStored) {
+    if (
+      this.isOtherOrganizationsState(designId) ||
+      this.storedStatusOf(designId) !== decision.expectedStored
+    ) {
       return { kind: "changed-meanwhile" };
     }
-    this.states.set(designId, {
+    this.tables.states.set(
       designId,
-      status,
-      changedByAccountId: actorAccountId,
-      changedAt: this.now(),
-    });
+      this.stamped({
+        designId,
+        status,
+        changedByAccountId: actorAccountId,
+        changedAt: this.now(),
+      }),
+    );
     staged.commit();
     return { kind: "saved", saved: this.requiredSavedStatusOf(designId) };
   }
@@ -213,12 +260,15 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
     });
     await this.liveActorOf("unhide a kitchen", record);
     const staged = await this.stage("unhide a kitchen", record);
-    const kitchen = this.kitchens.get(designId);
+    const kitchen = this.ownKitchenOf(designId);
     if (kitchen === undefined || !this.isVisible(designId)) {
       return { kind: "kitchen-not-found" };
     }
     if (!kitchen.isHidden) return { kind: "not-hidden" };
-    this.kitchens.set(designId, { ...kitchen, isHidden: false });
+    this.tables.kitchens.set(
+      designId,
+      this.stamped({ ...kitchen, isHidden: false }),
+    );
     staged.commit();
     return { kind: "unhidden" };
   }
@@ -261,8 +311,37 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
     }
   }
 
+  private stamped<Held>(held: Held): OfOrganization<Held> {
+    return { organizationId: this.organizationId, held };
+  }
+
+  private requireKeyFree(
+    taken: OfOrganization<unknown> | undefined,
+    table: string,
+  ): void {
+    if (taken !== undefined && taken.organizationId !== this.organizationId) {
+      throw new Error(`The ${table} key is held by another organization.`);
+    }
+  }
+
+  private ownKitchenOf(designId: string): HeldActionKitchen | undefined {
+    const row = this.tables.kitchens.get(designId);
+    return row?.organizationId === this.organizationId ? row.held : undefined;
+  }
+
+  private ownStateOf(designId: string): HeldRequestState | undefined {
+    const row = this.tables.states.get(designId);
+    return row?.organizationId === this.organizationId ? row.held : undefined;
+  }
+
+  /** The upsert's `do update` guard: a status row of another organization for this design is left as it is. */
+  private isOtherOrganizationsState(designId: string): boolean {
+    const row = this.tables.states.get(designId);
+    return row !== undefined && row.organizationId !== this.organizationId;
+  }
+
   private isVisible(designId: string): boolean {
-    const kitchen = this.kitchens.get(designId);
+    const kitchen = this.ownKitchenOf(designId);
     return (
       kitchen !== undefined &&
       !kitchen.isDeletedByClient &&
@@ -271,7 +350,7 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
   }
 
   private statusFactsOf(designId: string) {
-    const kitchen = this.kitchens.get(designId);
+    const kitchen = this.ownKitchenOf(designId);
     if (kitchen === undefined || !this.isVisible(designId)) return null;
     return {
       isSent: kitchen.sentAt !== null,
@@ -280,12 +359,12 @@ export class FakeStaffKitchenActionsStore implements StaffKitchenActionsStore {
   }
 
   private storedStatusOf(designId: string): string | null {
-    return this.states.get(designId)?.status ?? null;
+    return this.ownStateOf(designId)?.status ?? null;
   }
 
   /** `null` when no row is held or its text is outside the list, as the Neon read answers. */
   private savedStatusOf(designId: string): SavedRequestStatus | null {
-    const state = this.states.get(designId);
+    const state = this.ownStateOf(designId);
     if (state === undefined) return null;
     return readableSavedStatus(
       state,
