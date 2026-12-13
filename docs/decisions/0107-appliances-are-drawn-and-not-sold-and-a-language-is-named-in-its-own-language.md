@@ -222,3 +222,12 @@ again, the core moves and the addend stays at 2"* has nothing to apply to. The r
 must survive that front's own colour, goes with the line (ADR 0194 decision 1, *Considered and rejected*). The mark is 3
 px (`SELECTION_LINE_WIDTH_PX`). The thinning's reason, *"the red lines are too thick"*, stands as the owner's taste and is
 met by there being no line.
+
+## Dated note, 2026-12-12 — decision 6's fourth surface moves from the footer to the header (ADR 0199; appended)
+
+Nothing above is changed. Decision 6 names four figure surfaces, one of them *"the editor panel's footer total
+(`panel/editor-panel.module.css`)"*. [ADR 0199](0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)
+(Accepted, owner, 2026-12-12) removes the phone sheet's footer: the total is now the **header price line**, still in
+`panel/editor-panel.module.css` and still one element (`panel-price`). The rule is unchanged and still four surfaces:
+label at 400 and lowercase, amount at 700, **at one size**. Frame C draws 13.5 / 14.5 px; that departure is refused, as
+ADR 0104 Amendment A1 refused D2A's. `price-bar-layout.test.ts` `FIGURE_SURFACES` follows the surface in M19 W2.

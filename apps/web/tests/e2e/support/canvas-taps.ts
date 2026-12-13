@@ -51,8 +51,8 @@ export interface CanvasPoint {
  * **The seeded sink cabinet, `p0`, in the overview preset** — the one canvas constant four specs
  * all needed, and until 2026-09-16 the one four specs each declared for themselves.
  *
- * `kitchen-stage`, `editor-panel`, `price-footer-growth` and `read-only-panel` carried identical
- * copies of `{ x: 215, y: 500 }`, and they agreed only because they were written together. Wave 7H
+ * `kitchen-stage`, `editor-panel`, `price-footer-growth` (now `price-header-growth`) and `read-only-panel`
+ * carried identical copies of `{ x: 215, y: 500 }`, and they agreed only because they were written together. Wave 7H
  * moved the camera and all four went stale at once — so it is declared here, once, the way ADR 0083
  * decision 10 settled the same question for the overflowing design fixture.
  *

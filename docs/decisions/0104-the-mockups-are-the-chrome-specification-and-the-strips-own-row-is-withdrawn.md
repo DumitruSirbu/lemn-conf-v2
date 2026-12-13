@@ -1079,3 +1079,19 @@ rendered no mockup).** Frames are not edited; these builds depart from them, rec
   (owner Q7-3, ADR 0185 d7); and **W6e** (`5a4bf11f`) uses one DOM and reading order at every width, which departs from the
   mockup's phone order (coordinator ruling, WCAG 2.4.3); the starting price is drawn for a draft only. The mockup's
   "Clientul a modificat…" line is not used where the kitchen is unchanged (ADR 0185 d5).
+
+## Dated note, 2026-12-12 — decision 1 and Amendment A1 under ADR 0199 (appended)
+
+Nothing above is changed. [ADR 0199](0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)
+(Accepted, owner, 2026-12-12) touches this record in two places.
+
+- **Decision 1** says *"frames D2A–D2F and 2A–2F are read as a specification … Where a shipped rule disagrees with a
+  frame, the frame wins."* It is **extended**: section **C** of `docs/design/mockups/Panou dulap telefon - variante.html`
+  is the chrome specification for the phone cabinet sheet, on the same terms (its declared numbers are the targets).
+  Sections A and B of that page are not. It supersedes the sheet footer drawn in frames 2B–2F and the footer and
+  section-button parts of M1/M3 of `Configurare actiuni dulap.dc.html`. The list contents drawn inside C are
+  illustrative.
+- **Amendment A1** says the prefix is 400 and the amount 700 *"at the same size"*, on four surfaces including *"the editor
+  panel's footer total"*. **It stands, and it wins over frame C**, which draws *de la* at 13.5 px and the amount at
+  14.5 px: the same situation A1 was written for, and the owner's ruling outranks the frame. The surface is renamed, not
+  dropped: it is now the **header price line** of the phone cabinet sheet (ADR 0199 decision 3).

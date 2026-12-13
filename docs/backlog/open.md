@@ -50,17 +50,6 @@ any consumer is sensitive to it are unknown. **Owner:** unassigned.
 
 **Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 334; renumbered to 379 because the platform branch had already used 333 to 377.
 
-## 378. On a phone a refused *Poziție* button clamps its reason to one line, so the new width sentence shows no reason — RECORDED 2026-12-09 (M17 W2 visual pass); NEEDS AN OWNER DESIGN DECISION; NO OWNER, NO PHASE
-
-**What.** `apps/web/src/panel/editor-panel.module.css`, `.positionButton .chipReason`, clamps a refused button's reason to
-one line on a phone. That is a deliberate M15 rule. M17's `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` sentence begins with the
-cabinet's name, so the visible text reads „Dulap pentru chiuvetă" poat… and carries no reason. The full sentence reaches
-only the accessible name. **Wanted:** an owner decision on how a long refusal shows on a phone (a wider clamp, a
-sentence that leads with the reason, or an expandable line). Changing the clamp reopens an M15 rule. **Owner:**
-unassigned.
-
-**Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 333; renumbered to 378 because the platform branch had already used 333 to 377.
-
 ## 377. Per-organization limit overrides and custom-limit packages — RECORDED 2026-12-11 (owner ruling on M18 Q1; platform roadmap, P2 and P3)
 
 **What.** The owner, 2026-12-11 (relayed): *"why not in future provide packages with custom limits"*, and *"we need to add an override table that will take priority over default limits and on this table to have only organization id. So by default each organization gets the default, but if there is an override it uses the override."* Limit figures stay global defaults with no organization (`limit-policy.ts` today); an `organization_limit_overrides` table (`organization_id`, the policy, the figure) takes priority where a row exists. **A figure only:** a policy's name carries its window (`limit-policy.ts:25-49` [src]), so a different window is a different policy. The table is tenant data under [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md) d2 (scoped, policed). **What M18 already gives it:** the one seam every judge reads a figure through, `effectiveFigureOf(policy, organization)`, answering the default (M18 plan §5.2, W1b T-3); this item replaces the seam's inside with a read of the table, cached per organization (an M-6 cache). **P2:** the table, its reader, and an editing screen for the platform administrator (it needs backlog 342; nothing else can write it). **P3:** packages with custom limits sold as entitlements (backlog 351). Open for the owner: whether an override may only raise a figure, or also lower it. **Where.** [Roadmap](../PLATFORM_ROADMAP.md) §4; ADR 0197 d13. **Owner:** unassigned.
@@ -298,18 +287,13 @@ Three items the audit let be deferred ("may be deferred"), none a "cannot fail" 
 the W5 visual check and relayed; the scribe did not re-run it.] Related
 to entries 16 and 318 (camera presets that do not frame a wall run at the mobile viewport). **Owner:** unassigned.
 
-## 326. The open phone sheet is 78 dvh against frame M3's about 62 % — RECORDED 2026-12-05 (M15 W5 visual check)
+**Note 2026-12-12 (M19, [ADR 0199](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)).**
+Touched, **not closed**. M19 shrinks the collapsed sheet (no footer, frame C's about 198 px by the page's own measurement),
+which helps, but the cause is camera framing (entries 16 and 318). M19's AC-S1 records the collapsed height at 320 × 568.
 
-**What.** An open section takes 78 dvh (`apps/web/src/panel/editor-panel.module.css`, the sheet's `height: 78dvh`);
-frame M3 of `docs/design/mockups/Configurare actiuni dulap.dc.html` draws about 62 %. The scene shows less above the open sheet
-than the frame does. Shortening it interacts with entry 325 (the footer's height) and with the short-screen rule that makes the
-*Poziție* block scroll below 640 px of height. **Owner:** unassigned; a design call.
+## 326. (moved) The open phone sheet is 78 dvh — CLOSED 2026-12-12
 
-## 325. The phone footer wraps to two rows at 390 px, so the collapsed sheet is taller than frame M1 — RECORDED 2026-12-05 (M15 W5 visual check)
-
-**What.** At 390 px the footer (price, *Elimină*, *Gata*) needs 371 px against 354 px available and wraps to two rows. The
-collapsed sheet measures about 378–436 px against frame M1's about 211 px. [Measured by the W5 visual check and relayed to the
-scribe; the scribe did not re-measure.] **Owner:** unassigned.
+Closed by the owner's confirmation of 78 dvh (ADR 0199 OQ-3). The entry is in `resolved.md`.
 
 ## 323. A resize can be offered and applied past a wall's end, beside a recorded empty column the wall caps — RECORDED 2026-12-05 (M15 W3a QA)
 

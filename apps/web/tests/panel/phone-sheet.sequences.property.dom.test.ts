@@ -38,7 +38,6 @@ const ACTIONS = [
   "pickWallCabinet",
   "pickSlot",
   "pickSameAgain",
-  "close",
   "done",
   "nav0",
   "nav1",
@@ -132,13 +131,9 @@ function performReaching(
       else selectVoid(selection.id);
       return { ...model };
     }
-    case "close":
     case "done": {
       const control = rig.has("editor-panel")
-        ? pressable(
-            rig,
-            `[data-testid="${action === "close" ? "panel-close" : "panel-done"}"]`,
-          )
+        ? pressable(rig, '[data-testid="panel-done"]')
         : undefined;
       if (control === undefined) return model;
       rig.pressElement(control);
@@ -324,8 +319,7 @@ describe("the sheet over random sequences of picks, presses, dismissals and comm
   });
 
   it("the sequence that opens a section, dismisses, and picks again opens collapsed (the case a plain state hook gets wrong)", () => {
-    runSequence(["nav2", "close", "pickSink"]);
-    runSequence(["nav1", "done", "pickSink"]);
+    runSequence(["nav2", "done", "pickSink"]);
     runSequence(["nav0", "pickLeftNeighbour", "pickSink"]);
   });
 });

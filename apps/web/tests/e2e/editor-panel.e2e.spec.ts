@@ -147,12 +147,16 @@ test("the tap that opens the sheet is not also delivered to the sheet", async ({
   await expectTheSheetUntouched(page);
 });
 
-/** A page point that, in the "Perete A" camera, picks `p1` and lands under the collapsed sheet's *Mută la dreapta*
- *  (found by scanning real taps, not derived). It is the case the sink cabinet above cannot make: its pick points
- *  stand above the collapsed sheet's controls, so a ghost click there would reach no button at all. */
-const PICK_UNDER_A_MOVE_BUTTON = { x: 215, y: 545 };
+/** A page point that, in the "Perete B" camera, picks `p26` and lands under the collapsed sheet's ✓ (found by scanning
+ *  real taps, not derived). Rewritten for M19 W2 under ADR 0152: the old witness, a pick under *Mută la dreapta*, can
+ *  no longer exist, because the header now stands where the footer was and the collapsed move row starts at y 662 or
+ *  lower, below every pickable body (a scan of x 120 to 170, y 600 to 770, in the three cameras, found no pick under
+ *  y 620). A grid of real taps (x 280 to 370 by 10, y 590 to 650 by 10, the three cameras) found `p26` under the ✓ at
+ *  x 330 to 370, y 590 to 600 in "Perete B"; this is its middle. The ✓ is the control a ghost press would turn into
+ *  the sheet closing the moment it opens (M19 plan §7 row 20). */
+const PICK_UNDER_THE_DONE_BUTTON = { x: 350, y: 595 };
 
-test("the tap that opens the collapsed sheet is not delivered to the move button now under the finger", async ({
+test("the tap that opens the collapsed sheet is not delivered to the ✓ now under the finger", async ({
   page,
   seededDesign,
 }) => {
@@ -160,30 +164,29 @@ test("the tap that opens the collapsed sheet is not delivered to the move button
   page.on("request", (request) => {
     if (request.url().includes("/api/designs")) writes.push(request.method());
   });
-  await (await revealedCameraChip(page, "Perete A")).tap();
+  await (await revealedCameraChip(page, "Perete B")).tap();
   await page.waitForTimeout(CAMERA_SETTLE_MS);
 
   await page.touchscreen.tap(
-    PICK_UNDER_A_MOVE_BUTTON.x,
-    PICK_UNDER_A_MOVE_BUTTON.y,
+    PICK_UNDER_THE_DONE_BUTTON.x,
+    PICK_UNDER_THE_DONE_BUTTON.y,
   );
-  await expect(page.getByTestId("editor-panel")).toHaveCount(1);
   await page.waitForTimeout(1000);
+  // The sheet is still open: a ghost press on the ✓ would have closed it and cleared the selection.
+  await expect(page.getByTestId("editor-panel")).toHaveCount(1);
+  expect((await readSelection(page)).selectionId).toBe("p26");
 
   // The control: a press on what is under the finger would act. Without it a pass would mean only that the tap
   // missed the sheet.
-  expect((await readSelection(page)).selectionId).toBe("p1");
-  const underTheFinger = await page.evaluate(({ x, y }) => {
-    const hit = document.elementFromPoint(x, y)?.closest("button");
-    return {
-      testId: hit?.getAttribute("data-testid") ?? "",
-      isRefused: hit?.getAttribute("aria-disabled") === "true",
-    };
-  }, PICK_UNDER_A_MOVE_BUTTON);
-  expect(underTheFinger).toEqual({
-    testId: "position-move-right",
-    isRefused: false,
-  });
+  const underTheFinger = await page.evaluate(
+    ({ x, y }) =>
+      document
+        .elementFromPoint(x, y)
+        ?.closest("button")
+        ?.getAttribute("data-testid") ?? "",
+    PICK_UNDER_THE_DONE_BUTTON,
+  );
+  expect(underTheFinger).toBe("panel-done");
 
   expect(writes).toEqual([]);
   expect(await storedRevision(page, seededDesign.id)).toBe(
@@ -206,11 +209,11 @@ async function expectTheSheetUntouched(page: Page): Promise<void> {
   );
 }
 
-test("the sheet, once a section is open, occupies 70-83 vh, scrolls internally, and keeps its footer pinned", async ({
+test("the sheet, once a section is open, occupies 70-83 vh, scrolls internally, and keeps its header and dock pinned", async ({
   page,
 }) => {
   await selectSinkCabinet(page);
-  const footerCollapsed = await boxOf(page.getByTestId("panel-done"));
+  const dockCollapsed = await boxOf(page.getByTestId("section-nav"));
   await openSheetSection(page, "replace");
 
   const sheet = await boxOf(page.getByTestId("editor-panel"));
@@ -231,9 +234,12 @@ test("the sheet, once a section is open, occupies 70-83 vh, scrolls internally, 
   expect(scroll.overflowY).toBe("auto");
   expect(scroll.scrollable).toBe(true);
 
-  const footerBefore = await boxOf(page.getByTestId("panel-done"));
-  // The footer is pinned across the two states, not only while the body scrolls.
-  expect(footerBefore.y).toBeCloseTo(footerCollapsed.y, 0);
+  const doneBefore = await boxOf(page.getByTestId("panel-done"));
+  // The dock is pinned across the two states; the header rides the sheet's top edge, which rises as it opens.
+  expect((await boxOf(page.getByTestId("section-nav"))).y).toBeCloseTo(
+    dockCollapsed.y,
+    0,
+  );
   await swipeUpInside(page, { x: sheet.x + sheet.width / 2, y: sheet.y + 320 });
 
   // Polled, not sampled once: the smooth scroll runs for about 200 ms, so a single read after a fixed wait is a
@@ -242,8 +248,9 @@ test("the sheet, once a section is open, occupies 70-83 vh, scrolls internally, 
     .poll(async () => body.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
 
-  const footerAfter = await boxOf(page.getByTestId("panel-done"));
-  expect(footerAfter.y).toBeCloseTo(footerBefore.y, 0);
+  // The header's ✓ does not scroll with the body.
+  const doneAfter = await boxOf(page.getByTestId("panel-done"));
+  expect(doneAfter.y).toBeCloseTo(doneBefore.y, 0);
 });
 
 test("rows and chips meet the touch scale, and chip rows scroll rather than wrap", async ({
@@ -386,9 +393,10 @@ test("an edit is in the model before the sheet is dismissed", async ({
   }).toPass({ timeout: 5000 });
 });
 
-/** §10: Gata and × are view actions. "Does not commit" is no write leaving the browser on dismissal; "does not
- *  cancel" is re-selecting the body and finding the same panel state. */
-test("× and Gata both dismiss without committing or cancelling, and the state survives", async ({
+/** §10: the ✓ (*Gata*) is a view action, and since ADR 0199 the only dismissal on the sheet (the × that did the same
+ *  is gone). "Does not commit" is no write leaving the browser on dismissal; "does not cancel" is re-selecting the
+ *  body and finding the same panel state. */
+test("the ✓ dismisses without committing or cancelling, and the state survives", async ({
   page,
 }) => {
   await selectSinkCabinet(page);
@@ -406,28 +414,27 @@ test("× and Gata both dismiss without committing or cancelling, and the state s
     expect((await readSelection(page)).saveStatus).toBe("idle");
   }).toPass({ timeout: 10_000 });
 
-  for (const dismissal of ["panel-close", "panel-done"] as const) {
-    const writes: string[] = [];
-    page.on("request", (request) => {
-      if (request.url().includes("/api/designs")) writes.push(request.method());
-    });
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/designs")) writes.push(request.method());
+  });
 
-    await page.getByTestId(dismissal).tap();
-    await expect(page.getByTestId("editor-panel")).toHaveCount(0);
-    expect((await readSelection(page)).selectionId).toBe("");
-    await page.waitForTimeout(1000);
-    expect(writes).toEqual([]);
+  await page.getByTestId("panel-done").tap();
+  await expect(page.getByTestId("editor-panel")).toHaveCount(0);
+  expect((await readSelection(page)).selectionId).toBe("");
+  await page.waitForTimeout(1000);
+  expect(writes).toEqual([]);
 
-    await selectSinkCabinet(page);
-    // The state survives; the sheet does not stay open, since a pick opens it collapsed.
-    await expect(page.getByTestId("editor-panel")).toHaveAttribute(
-      "data-sheet",
-      "collapsed",
-    );
-    await openSheetSection(page, "finish");
-    await expect(
-      page.getByTestId("finish-pal.stejar-bardolino"),
-    ).toHaveAttribute("aria-pressed", "true");
-  }
+  await selectSinkCabinet(page);
+  // The state survives; the sheet does not stay open, since a pick opens it collapsed.
+  await expect(page.getByTestId("editor-panel")).toHaveAttribute(
+    "data-sheet",
+    "collapsed",
+  );
+  await openSheetSection(page, "finish");
+  await expect(page.getByTestId("finish-pal.stejar-bardolino")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await dismissPanel(page);
 });

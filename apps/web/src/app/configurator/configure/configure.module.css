@@ -406,18 +406,21 @@
   display: flex;
   grid-area: actions;
   gap: 10px;
-  padding: 11px 18px 20px;
+  /* Owner, 2026-12-13 (M19 W2b): the phone's bottom block as compact as it can be — 6 px under the price row,
+   * 10 px above the home indicator (was frame 2A's 11 px / 20 px). */
+  padding: 6px 18px 10px;
   background: var(--paper);
 }
 
-/* Frame 2A `:516`: 96 x 52, outlined rather than filled — the secondary of the pair. */
+/* Frame 2A `:516`: 96 wide (46 tall since 2026-12-13), outlined rather than filled — the secondary of the pair. */
 .backAction {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: 96px;
-  height: 52px;
+  /* 46 px since the owner's 2026-12-13 compaction (frame 2A drew 52); still above `--touch-target`. */
+  height: 46px;
   font: 700 14px/1 var(--font-ui);
   color: var(--ink-muted);
   text-decoration: none;
@@ -433,7 +436,8 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  height: 52px;
+  /* 46 px on the phone since the owner's 2026-12-13 compaction (frame 2A drew 52); the desktop rule keeps 48. */
+  height: 46px;
   text-decoration: none;
   font: 700 15px/1 var(--font-ui);
   color: var(--paper);

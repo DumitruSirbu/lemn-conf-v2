@@ -5,6 +5,55 @@ past decision. See `docs/BACKLOG.md` for the index and `docs/backlog/open.md` fo
 
 ---
 
+## 378. On a phone a refused *Poziție* button clamps its reason to one line, so the new width sentence shows no reason — RECORDED 2026-12-09 (M17 W2 visual pass); NEEDS AN OWNER DESIGN DECISION; NO OWNER, NO PHASE, CLOSED 2026-12-13 (M19 W1b), renumbered from 333 at the merge of main
+
+**Closed 2026-12-13 (M19).** On the phone the refusal is a full-width line under the Poziție row, unclamped (ADR 0199 OQ-2 (ii), Amendment A2): the whole sentence shows, measured in W1b at 390 and 320 px in RO and RU (sink cabinet: 3 lines in RO, 2 in RU).
+
+**What.** `apps/web/src/panel/editor-panel.module.css`, `.positionButton .chipReason`, clamps a refused button's reason to
+one line on a phone. That is a deliberate M15 rule. M17's `MOVE_ACROSS_CORNER_WIDTH_DIFFERS` sentence begins with the
+cabinet's name, so the visible text reads „Dulap pentru chiuvetă" poat… and carries no reason. The full sentence reaches
+only the accessible name. **Wanted:** an owner decision on how a long refusal shows on a phone (a wider clamp, a
+sentence that leads with the reason, or an expandable line). Changing the clamp reopens an M15 rule. **Owner:**
+unassigned.
+
+**Note 2026-12-12 (M19, [ADR 0199](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)
+decision 7; owner answer relayed by the coordinator).** The owner ruled OQ-2 (ii): on the phone the reason is a full-width
+line under the Poziție row, up to 2 lines, and the pills stay 44 px. That is the owner decision this entry asked for. **It
+stays open, not closed:** the M17 sentence is about 150 characters *[inf, from ADR 0199's text; not measured]*, and two
+lines may still cut it. M19 W1 builds the line and measures the longest real refusal at 390 and 320 px. It closes if two
+lines hold it; if not, this entry stays with that measurement.
+
+**Note 2026-12-12, later ([ADR 0199 Amendment A](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md),
+A2; owner ruling relayed by the coordinator).** The owner ruled that the phone shows **the whole sentence, with no
+2-line clamp**, and that two different refusals both show in full. This amends the "up to 2 lines" note above. **378 (was 333)
+closes on this ruling once M19 W1b measures the unclamped line at 390 and 320** and records its line counts and heights.
+It is **not closed yet**: nothing is built or measured for it. The "two lines may still cut it" worry above no longer
+applies, since nothing is cut.
+
+**Dated note, 2026-12-11 (merge of main into the platform planning branch):** recorded on main as 333; renumbered to 378 because the platform branch had already used 333 to 377.
+
+## 325. The phone footer wraps to two rows at 390 px, so the collapsed sheet is taller than frame M1 — RECORDED 2026-12-05 (M15 W5 visual check), CLOSED 2026-12-13 (M19 W1/W2)
+
+**Closed 2026-12-13 (M19).** The footer is gone (ADR 0199): the price, the bin and the ✓ sit in the header and the sections are a one-row bottom dock. Coordinator-measured at 390 × 844, RO: the collapsed sheet on a quiet cabinet is 212.7 px (≤ 215, AC-C1), down from 445.2 px at baseline; the open content area is 465.7 px (owner's ≥ 422 px goal, ruled 2026-12-13 to apply to the quiet sheet).
+
+**What.** At 390 px the footer (price, *Elimină*, *Gata*) needs 371 px against 354 px available and wraps to two rows. The
+collapsed sheet measures about 378–436 px against frame M1's about 211 px. [Measured by the W5 visual check and relayed to the
+scribe; the scribe did not re-measure.] **Owner:** unassigned.
+
+**Note 2026-12-12 (M19, [ADR 0199](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)).**
+Owned by M19. The footer is removed (price, remove and done move to the header), so the row that wrapped no longer exists.
+**Not closed yet:** it closes when M19 W2 measures the collapsed sheet in the app (plan AC-C1, ≤ 215 px).
+
+## 326. The open phone sheet is 78 dvh against frame M3's about 62 % — RECORDED 2026-12-05 (M15 W5 visual check), CLOSED 2026-12-12 (M19, ADR 0199 OQ-3)
+
+**CLOSED 2026-12-12.** The design call this entry asked for was made: the owner confirmed the open sheet stays 78 dvh as
+frame C of `docs/design/mockups/Panou dulap telefon - variante.html` draws it (ADR 0199 OQ-3, an option the owner selected
+on a drawing, relayed by the coordinator). No code changes for it. **Original entry (2026-12-05):** an open section takes
+78 dvh (`apps/web/src/panel/editor-panel.module.css`, the sheet's `height: 78dvh`); frame M3 of
+`docs/design/mockups/Configurare actiuni dulap.dc.html` draws about 62 %. The scene shows less above the open sheet than
+the frame does. It interacted with entry 325 (the footer's height) and with the short-screen rule that makes the *Poziție*
+block scroll below 640 px of height.
+
 ## 324. `editor-rail.desktop.e2e.spec.ts` "a selected void is highlighted…" fails on pixels, and did before M15 — RECORDED 2026-12-05 (M15 W6), CLOSED 2026-12-07 (M16 W2)
 
 **CLOSED 2026-12-07 (M16 W5 docs).** The entry's trigger (*"the next wave that touches void highlighting"*) fired in

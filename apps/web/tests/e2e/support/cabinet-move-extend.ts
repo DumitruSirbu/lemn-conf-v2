@@ -286,7 +286,7 @@ async function isSelectedWithinAWhile(
 /** The panel closed and the canvas back at the width the published projection was measured at. */
 export async function closePanelAndAwaitFullCanvas(page: Page): Promise<void> {
   if ((await page.getByTestId("editor-panel").count()) > 0) {
-    await page.getByTestId("panel-close").click();
+    await page.getByTestId("panel-done").click();
   }
   await expect(page.getByTestId("editor-panel")).toHaveCount(0);
   const viewport = page.viewportSize();

@@ -225,3 +225,18 @@ What stands unchanged: decisions 1, 2, 4, 5 and 6 for every move that is not a j
 *Extinde* half.
 
 ADR 0196 extends decision 2 to a jump. A jump changes `wall` and `alongMm` only and still rebuilds nothing.
+
+## Dated note — 2026-12-12: Q6 and Q7 under the phone cabinet sheet's new layout (ADR 0199; appended)
+
+Nothing above is changed. [ADR 0199](0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md)
+(Accepted, owner, 2026-12-12) amends two coordinator decisions in the list above, on the **phone only**:
+
+- **Q6**, *"the M1 and M3 sheet with section buttons is in scope"*: the buttons stay, but their form changes. They are a
+  64 px bottom dock with equal columns, one per offered section, instead of a wrapping pill row, and the sheet has no
+  footer (the bin and the ✓ are in its header). The collapsed and open states are unchanged.
+- **Q7**, *"the Romanian copy is taken verbatim from the frames"*: on the phone's extension pill the visible word
+  *Extinde* gives way to the ↔ icon. The accessible name (`extendName`) still starts with *Extinde*, and the amount label
+  stays as shipped, `+50 mm` (owner, OQ-4). The desktop rail keeps the word. No message key is added or changed.
+
+The *Poziție* row's order also changes (moves first, then the extensions), which is recorded on DEVELOPMENT-SPEC §9 item
+*2a*.

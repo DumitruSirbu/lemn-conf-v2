@@ -157,6 +157,20 @@ describe("the sheet when a cabinet is picked", () => {
     ).toBeNull();
   });
 
+  it("draws an icon above each button's label that a reader and the button's text both skip", () => {
+    openThePanelOn();
+
+    const buttons = [...elementAt("section-nav").querySelectorAll("button")];
+
+    expect(buttons.length).toBeGreaterThan(1);
+    for (const button of buttons) {
+      const icon = button.querySelector("svg");
+      expect(icon?.getAttribute("aria-hidden")).toBe("true");
+      expect(icon?.querySelector("title")).toBeNull();
+      expect(button.firstElementChild).toBe(icon);
+    }
+  });
+
   it("offers one button per section with a separator before the replace count", () => {
     openThePanelOn();
 
@@ -254,16 +268,6 @@ describe("how long the open section lives", () => {
 
     expect(sheetState()).toBe("collapsed");
     expect(markedButtons()).toEqual([]);
-  });
-
-  it("opens collapsed again when the sheet was dismissed with its × button", () => {
-    openThePanelOn();
-    press(elementAt("section-nav-handle"));
-    press(elementAt("panel-close"));
-
-    pick(SELECTED_ID);
-
-    expect(sheetState()).toBe("collapsed");
   });
 
   it("opens collapsed again after Gata", () => {

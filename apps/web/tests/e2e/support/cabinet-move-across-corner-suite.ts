@@ -329,9 +329,26 @@ async function expectAnUnequalWidthToBeRefusedWithItsReason(
     await refused.evaluate((element) => element.hasAttribute("disabled")),
     "a refusal is aria-disabled and never the disabled attribute",
   ).toBe(false);
-  expect((await refused.locator("span").last().textContent()) ?? "").toBe(
-    sentence,
+  // Drawn whole on exactly one line under the row, after the refused side's arrow, as the one move carries it.
+  await expect(
+    page
+      .getByTestId("position-reasons")
+      .locator("p")
+      .filter({ hasText: sentence }),
+  ).toHaveText([`\u2039${sentence}`]);
+  // The line's arrow points the refused way, and the pill itself draws no copy of the sentence (QA M19 W1b: neither
+  // was held here, and each could break with the line above still green).
+  await expect(
+    page
+      .getByTestId("position-reasons")
+      .locator("p")
+      .filter({ hasText: sentence })
+      .locator("span"),
+  ).toHaveAttribute(
+    "data-side",
+    (await refused.getAttribute("data-side")) ?? "",
   );
+  expect((await refused.textContent()) ?? "").not.toContain(sentence);
   await refused.focus();
   await expect(refused).toBeFocused();
 

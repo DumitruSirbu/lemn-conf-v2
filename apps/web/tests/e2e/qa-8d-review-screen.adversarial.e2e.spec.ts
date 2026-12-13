@@ -708,7 +708,7 @@ test("the review's figure is the editor's price bar's, and after a body is narro
   expect(widthAfter).not.toBe(widthBefore);
   const priceAfter =
     (await page.getByTestId("price-bar-total").textContent()) ?? "";
-  await page.getByTestId("panel-close").tap();
+  await page.getByTestId("panel-done").tap();
 
   await page.getByTestId(REVIEW_CTA).tap();
   await page.waitForURL(reviewPath("ro", seededDesign.id));

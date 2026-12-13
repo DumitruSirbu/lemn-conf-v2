@@ -246,7 +246,6 @@ declare const messages: {
     "measureNote": "Măsurile aproximative sunt în regulă acum — înainte de producție venim la măsurare."
   },
   "panel": {
-    "close": "Închide panoul",
     "done": "Gata",
     "remove": "Elimină dulapul",
     "sectionNavLabel": "Secțiuni",
@@ -317,6 +316,7 @@ declare const messages: {
       "title": "Poziție",
       "moveLeft": "Mută la stânga",
       "moveRight": "Mută la dreapta",
+      "moveWord": "Mută",
       "blockedName": "{label}. {reason}",
       "extendWord": "Extinde",
       "extendAmount": "+{amountMm, number, ::group-off} mm",

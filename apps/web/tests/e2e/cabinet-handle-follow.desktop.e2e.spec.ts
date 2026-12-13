@@ -35,7 +35,7 @@ test("gives the kitchen's handle and the original bill back when a cabinet follo
       await expect(page.getByTestId("editor-panel")).toHaveCount(1);
     },
     putThePanelAway: async () => {
-      await page.getByTestId("panel-close").click();
+      await page.getByTestId("panel-done").click();
       await expect(page.getByTestId("editor-panel")).toHaveCount(0);
     },
     closeTheBreakdown: async () => {

@@ -183,7 +183,7 @@ seededTest(
     // What the review reserved at the viewport's foot for its pinned region does not follow the customer here.
     expect(await scrollReserveAtTheFoot(page)).toBe("");
 
-    await page.getByTestId("panel-close").tap();
+    await page.getByTestId("panel-done").tap();
     await expect(page.getByTestId("editor-panel")).toHaveCount(0);
     await goBackAndSettle(page);
     await expect(page).toHaveURL(reviewPath("ro", seededDesign.id));

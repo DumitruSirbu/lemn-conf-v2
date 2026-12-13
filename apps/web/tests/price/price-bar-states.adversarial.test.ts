@@ -305,7 +305,7 @@ describe("a pricing failure puts nothing on the page", () => {
     expect(markup).toContain(seededTotalText());
   });
 
-  it("also renders nothing in §9's footer, and nothing that reads as free", () => {
+  it("also renders nothing in §9's sheet header, and nothing that reads as free", () => {
     const footer = openPanelFor({ pricing: failed }).footer;
 
     expect(footer.price).toBeUndefined();
@@ -314,7 +314,7 @@ describe("a pricing failure puts nothing on the page", () => {
     );
     expect(markup).not.toContain("MDL");
     expect(markup).not.toContain('data-testid="panel-price"');
-    // A failed query has no `priced`, so no `totalIsFlagged`: a footer warning without a figure would be as invented
+    // A failed query has no `priced`, so no `totalIsFlagged`: a header warning without a figure would be as invented
     // as a zero.
     expect(markup).not.toContain('data-testid="panel-price-overflow"');
     expect(markup).not.toContain(ro.price.overflowingTotalWarning);
@@ -375,7 +375,7 @@ describe("an overflowing design, on the page", () => {
 
   it("keeps the flag off §9's rejection banner and the refusal off the bar", () => {
     // ADR 0065 decision 8: each surface renders its own sentence and neither the other's. Scoped to the two
-    // elements, not the whole panel: a panel-wide negative passed only while the footer had no flag, so it could not
+    // elements, not the whole panel: a panel-wide negative passed only while the sheet had no flag, so it could not
     // tell the fix from the bug. `textOfElement` throws on a missing testid, so no negative passes on nothing.
     const refusal: RejectionReason = {
       code: "WIDTH_NOT_SUPPORTED",
@@ -482,7 +482,7 @@ describe("the flagged total on the mobile shell, while §9's sheet is open", () 
   });
 
   it("carries the flag on the only total the customer can see", () => {
-    // §9's sheet covers the price bar completely, so the footer figure is the only visible total while a customer
+    // §9's sheet covers the price bar completely, so the sheet header's figure is the only visible total while a customer
     // fixes the overflow; `describeFlaggedTotalWarning` (`price/starting-price.ts`) serves both surfaces
     // (ADR 0065 decision 6).
     const footer = openPanelFor({ pricing: priceOf(overflowing) }).footer;
