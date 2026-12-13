@@ -18,12 +18,16 @@ import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
  */
 export interface NeonSavedDesigns {
   readonly world: SavedDesignsWorld;
-  /** A stored row as it is, for the arms that plant the usage fixtures: the schema version, the document, the mark. */
+  /**
+   * A stored row as it is, for the arms that plant the usage fixtures: the schema version, the document, the mark.
+   * Answers the id it minted, which is how an arm counts its own designs alone (`countPlantedDesignsUsing`) while
+   * other writers move the organization-wide count.
+   */
   plantStoredDesign(stored: {
     readonly schemaVersion: number;
     readonly document: unknown;
     readonly isDeletedByClient: boolean;
-  }): Promise<void>;
+  }): Promise<string>;
   removeTheRowsItPlanted(): Promise<void>;
 }
 
@@ -69,7 +73,7 @@ export function createNeonSavedDesigns(
     schemaVersion,
     document,
     isDeletedByClient,
-  }: Parameters<NeonSavedDesigns["plantStoredDesign"]>[0]): Promise<void> {
+  }: Parameters<NeonSavedDesigns["plantStoredDesign"]>[0]): Promise<string> {
     const designId = nanoid();
     designIds.push(designId);
     await sql()`
@@ -77,17 +81,22 @@ export function createNeonSavedDesigns(
       values (${designId}, ${schemaVersion}, ${JSON.stringify(document)}::jsonb,
         case when ${isDeletedByClient}::boolean then now() end)
     `;
+    return designId;
   }
 
   return {
     plantStoredDesign,
     world: {
-      aDesignNaming: (item, { viaBuildId, isDeletedByClient = false } = {}) =>
-        plantStoredDesign({
+      aDesignNaming: async (
+        item,
+        { viaBuildId, isDeletedByClient = false } = {},
+      ) => {
+        await plantStoredDesign({
           schemaVersion: 5,
           document: documentNaming(item, viaBuildId),
           isDeletedByClient,
-        }),
+        });
+      },
       async countDesignsUsing(item, buildIds) {
         const reader = new NeonKitchenUsageReader(
           openScopedExecutor(LEMNARIA_ORGANIZATION, connectionUrl),
