@@ -870,8 +870,6 @@ export const GOLDEN_OUTPUT_SHA256: Readonly<Record<string, string>> = {
     "9aa9916696d886789a6d08a608f0843b7518555429a3251106a64274dc481635",
   "content.static.panel.bandWords.wall.one":
     "c91de2e718c8462f67214930ba6fd61fa9780b27df5c34da49bb82f2ec3d9939",
-  "content.static.panel.close":
-    "35964191c80fc5f5a6507cebf547383d1f861888561edf0b550bfc45de180adf",
   "content.static.panel.currentBadge":
     "c406421c2b35a533caa25ee477a07f5843fb564d687f8a2c13d2e2968ac66e6e",
   "content.static.panel.done":

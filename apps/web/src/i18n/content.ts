@@ -2610,7 +2610,6 @@ export function resolveContent(translate: ContentTranslator) {
       composingNotice: translate("presetChooser.composingNotice"),
     },
     panel: {
-      close: translate("panel.close"),
       done: translate("panel.done"),
       remove: translate("panel.remove"),
       sectionNavLabel: translate("panel.sectionNavLabel"),

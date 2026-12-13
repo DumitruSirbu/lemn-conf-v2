@@ -246,7 +246,6 @@ declare const messages: {
     "measureNote": "Măsurile aproximative sunt în regulă acum — înainte de producție venim la măsurare."
   },
   "panel": {
-    "close": "Închide panoul",
     "done": "Gata",
     "remove": "Elimină dulapul",
     "sectionNavLabel": "Secțiuni",
