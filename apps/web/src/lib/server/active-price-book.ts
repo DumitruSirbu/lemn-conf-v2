@@ -12,7 +12,7 @@ import {
   type PriceBookStore,
 } from "@lemnaria/persistence";
 
-import { requestOrganizationId } from "@/lib/server/price-dashboard/request-organization-reads";
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
 import {
   reportNoPriceBook,
   type StoreFailureFacts,

@@ -26,7 +26,7 @@ const MODULES_A_JOB_MAY_NOT_REACH = [
   "lib/server/organization/request-organization.ts",
   "lib/server/active-price-book.ts",
   "lib/server/price-dashboard/new-kitchen-defaults.ts",
-  "lib/server/price-dashboard/request-organization-reads.ts",
+  "lib/server/price-stores-of-request.ts",
   "lib/server/price-notice.ts",
   "lib/server/price-stores.ts",
 ];

@@ -5,7 +5,7 @@ import {
   versionListWireOf,
   versionWireOf,
 } from "@/lib/server/price-dashboard/version-wire";
-import { priceStoresOfRequest } from "@/lib/server/price-dashboard/request-organization-reads";
+import { priceStoresOfRequest } from "@/lib/server/price-stores-of-request";
 import type { PriceStores } from "@/lib/server/price-stores";
 import type {
   PriceVersionListWire,

@@ -95,7 +95,7 @@ import {
 import {
   priceStoresOfRequest,
   requestOrganizationId,
-} from "@/lib/server/price-dashboard/request-organization-reads";
+} from "@/lib/server/price-stores-of-request";
 import { planRestore } from "@/lib/server/price-dashboard/restore-plan";
 import { isVersionId } from "@/lib/server/price-dashboard/identifier-shape";
 import { readStoredDraft } from "@/lib/server/price-dashboard/stored-draft";

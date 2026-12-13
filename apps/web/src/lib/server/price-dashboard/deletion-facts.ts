@@ -22,7 +22,7 @@ import {
   UsageReadDeadlineError,
   withinUsageDeadline,
 } from "@/lib/server/price-dashboard/item-usage-read";
-import { requestOrganizationId } from "@/lib/server/price-dashboard/request-organization-reads";
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
 import { readSavedDefaults } from "@/lib/server/price-dashboard/saved-defaults";
 import { shippedCatalogue } from "@/lib/server/price-dashboard/shipped-catalogue";
 import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";

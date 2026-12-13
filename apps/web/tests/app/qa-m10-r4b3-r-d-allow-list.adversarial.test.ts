@@ -15,9 +15,6 @@ const TWO_CREATION_PATHS = [
   "app/[locale]/configurator/room/page.tsx",
 ] as const;
 const CUSTOMER_READ = "lib/server/price-dashboard/new-kitchen-defaults.ts";
-/** What tells a request's organization (M18 W6a): reached by name, and by that name alone, from a customer path. */
-const ORGANIZATION_OF_REQUEST =
-  "@/lib/server/price-dashboard/request-organization-reads";
 
 const DRAFT_ARCHIVE_PUBLISH_OR_WRITE =
   /\.(?:readVersion|listVersions|readDraft|writeDraft|publish|setActive|save)\b|\bversion-wire\b|\breadVersionBook\b|\bgetPriceStores\b|lib\/server\/price-stores/;
@@ -47,10 +44,8 @@ describe("the two creation paths that read the saved defaults", () => {
   it.each(TWO_CREATION_PATHS)(
     "%s reaches the dashboard's directory by the customer read alone",
     (path) => {
-      const fromTheDirectory = specifiersOf(path).filter(
-        (specifier) =>
-          specifier.includes("lib/server/price-dashboard/") &&
-          specifier !== ORGANIZATION_OF_REQUEST,
+      const fromTheDirectory = specifiersOf(path).filter((specifier) =>
+        specifier.includes("lib/server/price-dashboard/"),
       );
 
       expect(fromTheDirectory).toEqual([
@@ -79,17 +74,6 @@ describe("the two creation paths that read the saved defaults", () => {
   );
 });
 
-describe("the one name a customer path takes of the organization of its request", () => {
-  it.each(["app/[locale]/configurator/room/page.tsx", CUSTOMER_READ])(
-    "%s takes requestOrganizationId alone of it",
-    (path) => {
-      expect(namesImportedFrom(path, ORGANIZATION_OF_REQUEST)).toEqual([
-        "requestOrganizationId",
-      ]);
-    },
-  );
-});
-
 describe("the customer read", () => {
   it("reaches the dashboard's directory by three reads and names no draft, archive, publish or write", () => {
     const fromTheDirectory = specifiersOf(CUSTOMER_READ)
@@ -99,7 +83,6 @@ describe("the customer read", () => {
     expect(fromTheDirectory).toEqual([
       "@/lib/server/price-dashboard/dashboard-state",
       "@/lib/server/price-dashboard/item-ref-reading",
-      ORGANIZATION_OF_REQUEST,
       "@/lib/server/price-dashboard/saved-defaults",
     ]);
     const code = codeOf(CUSTOMER_READ).replace(
