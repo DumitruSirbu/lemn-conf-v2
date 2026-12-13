@@ -44,9 +44,7 @@ export function unscopedReferencesIn(statement: RecordedStatement): string[] {
   const problems: string[] = [];
   const countOf = (pattern: string): number => text.split(pattern).length - 1;
   for (const [alias, uses] of countsByAlias(references)) {
-    const scopings = countOf(
-      `${alias}.organization_id = ${ORGANIZATION_PARAMETER}`,
-    );
+    const scopings = countAliasScopings(text, alias);
     if (scopings < uses) {
       problems.push(
         `${alias}: ${String(uses)} references, ${String(scopings)} scoped`,
@@ -74,6 +72,19 @@ export function unscopedReferencesIn(statement: RecordedStatement): string[] {
       );
   }
   return problems;
+}
+
+/** Counts `alias.organization_id = ?::bigint` only where `alias` starts at an identifier boundary, so `holder.…` is not `r.…`. */
+function countAliasScopings(text: string, alias: string): number {
+  const scoping = new RegExp(
+    `(?<![a-z0-9_$.])${alias}\\.organization_id = ${escapeRegExp(ORGANIZATION_PARAMETER)}`,
+    "g",
+  );
+  return [...text.matchAll(scoping)].length;
+}
+
+function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function countsByAlias(

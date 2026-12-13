@@ -27,6 +27,9 @@ import { parseOrganizationId } from "../src/organization-directory.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
+// Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
+holdSharedTestSchemaLock();
+
 /** This suite plants its designs through the column default, so they are Lemnaria's (organization 2) until W4a. */
 const ORGANIZATION_OF_THE_PLANTED_DESIGNS = parseOrganizationId(2);
 
@@ -36,9 +39,6 @@ function plantedDesignsExecutor() {
     liveTestDatabaseUrl,
   );
 }
-
-// Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
-holdSharedTestSchemaLock();
 
 const SUITE_NAME =
   "NeonConfigurationRepository.loadEditable (live test database)";

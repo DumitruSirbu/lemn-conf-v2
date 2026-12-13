@@ -254,7 +254,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "plants designs under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact",
+      "plants designs under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact; it marks and duplicates designs in organization 2, through the planting column default, until M18 W4a",
   },
   "neon-staff-audit-store.live.test.ts": {
     gate: "live test database",
@@ -327,6 +327,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "shared",
     reason:
       "runs the account kitchen store, the sent-mark store and their two-organization contract over two organizations it creates under the marker w4b-kitchen-two-orgs-live- (ids from 3, never organization 2), mints kitchens, share links, thumbnails and notes under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4b)",
+  },
+  "qa-m18-w4b-retry-arms.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W4b: loses the first reply of calls under two organizations it creates under the marker qa-m18-w4b-retry-live- (ids from 3, never organization 2), mints accounts, tokens, sessions and kitchens under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "qa-m18-w4b-global-key-collisions.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W4b: offers one organization's random keys to another and races one organization's inserts against themselves, in two organizations it creates under the marker qa-m18-w4b-global-key-live- (ids from 3, never organization 2), mints accounts, tokens, sessions and kitchens under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
   },
   "neon-preset-order.live.test.ts": {
     gate: "live test database",

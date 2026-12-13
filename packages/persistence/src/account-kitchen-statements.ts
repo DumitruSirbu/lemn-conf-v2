@@ -168,9 +168,12 @@ export function renameStatement<Statement>(
  * the source row's column, and the source is read only inside it. `schema_version` and `document` are copied as stored.
  * `write_token_hash`, `visitor_hash`, `sent_at` and both marks take their null defaults, and `revision` starts at 1.
  *
- * `on conflict (id) do nothing` stays on the global random key (ADR 0197 decision 10). The final `union` arm finds a
- * row this call's own earlier attempt inserted (the retry then inserts nothing); that id is unguessable and the arm also
- * names the organization and the account, so it matches no row but this call's own.
+ * `on conflict do nothing` names no target, by the coordinator's ruling for every M18 wave: an insert-or-skip on a table
+ * with both an old and a new unique index arbitrates on every one of them. `designs` has its primary key `(id)` and
+ * `designs_organization_id_unique` `(organization_id, id)`; a named `(id)` target could still raise 23505 on the unnamed
+ * index under a concurrent same-organization race. Skipping on either index means this copy already landed or cannot
+ * land. The final `union` arm finds a row this call's own earlier attempt inserted (the retry then inserts nothing); that
+ * id is unguessable and the arm also names the organization and the account, so it matches no row but this call's own.
  */
 export function duplicateStatement<Statement>(
   scope: StatementScope<Statement>,
@@ -184,7 +187,7 @@ export function duplicateStatement<Statement>(
       from designs
       where organization_id = ${organizationId}::bigint and id = ${designId} and account_id = ${accountId}
         and hidden_by_client_at is null and deleted_by_client_at is null
-      on conflict (id) do nothing
+      on conflict do nothing
       returning id
     )
     select id from copied

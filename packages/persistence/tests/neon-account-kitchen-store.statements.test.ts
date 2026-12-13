@@ -356,17 +356,17 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
     }
   });
 
-  it("holds no `do update` and one conflict clause only, on the copy's global random key", async () => {
+  it("holds no `do update` and one conflict clause only, the copy's, which names no target and so arbitrates on every unique index of designs", async () => {
     const { all } = await everyStatementTheStoresSend();
 
     const conflicts = all.flatMap(
       (statement) =>
-        normalised(statement).match(/on conflict[^)]*\) do \w+/g) ?? [],
+        normalised(statement).match(/on conflict(?: \([^)]*\))? do \w+/g) ?? [],
     );
     for (const statement of all) {
       expect(normalised(statement)).not.toContain("do update");
     }
-    expect(conflicts).toEqual(["on conflict (id) do nothing"]);
+    expect(conflicts).toEqual(["on conflict do nothing"]);
   });
 
   describe("the list", () => {
@@ -797,7 +797,8 @@ describe("the statements of NeonAccountKitchenStore and NeonSentMarkStore", () =
       expect(text).toContain(
         `where ${ORGANIZATION_PREDICATE} and id = ? and account_id = ? and ${LISTED_PAIR}`,
       );
-      expect(text).toContain("on conflict (id) do nothing");
+      expect(text).toContain("on conflict do nothing");
+      expect(text).not.toContain("on conflict (");
     });
 
     it("leaves the write token, the visitor, the sent mark, both marks and the revision to their defaults", async () => {
