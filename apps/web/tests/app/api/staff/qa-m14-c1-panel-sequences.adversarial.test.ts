@@ -78,6 +78,13 @@ type Locale = "ro" | "ru";
 const FILES: Record<Locale, unknown> = { ro: roMessages, ru: ruMessages };
 const reached = { published: 0, restored: 0, flagged: 0, saved: 0 };
 const WORDS = ["Alpha", "Beta", "Gamma delta"] as const;
+// No random command writes this word, so the closing save below is always a real change and its publish always has
+// something to publish. Without it, how many runs reached a successful publish was left to chance.
+const CLOSING_WORD = "Epsilon";
+const CLOSING_SAVE_AND_PUBLISH: readonly Operation[] = [
+  { kind: "set", locale: "ro", key: "room.title", text: CLOSING_WORD },
+  { kind: "publish" },
+];
 
 function fileText(locale: Locale, key: PlainKey): string {
   let cursor = FILES[locale] as Record<string, unknown>;
@@ -208,7 +215,9 @@ describe("random command sequences through the routes (section 4 properties, M-1
   it("keeps every key's state to itself, one number for the changes, and the page equal to what renders after a publish", async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.array(operationArbitrary, { minLength: 1, maxLength: 18 }),
+        fc
+          .array(operationArbitrary, { minLength: 1, maxLength: 18 })
+          .map((operations) => [...operations, ...CLOSING_SAVE_AND_PUBLISH]),
         async (operations) => {
           freshAccountWorld();
           const world = freshTranslationWorld();
@@ -263,7 +272,7 @@ describe("random command sequences through the routes (section 4 properties, M-1
           const audit = world.fake.heldAuditEvents();
           for (const event of audit) {
             expect(JSON.stringify(event.detail)).not.toMatch(
-              new RegExp(WORDS.join("|")),
+              new RegExp([...WORDS, CLOSING_WORD].join("|")),
             );
           }
         },
