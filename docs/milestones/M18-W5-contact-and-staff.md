@@ -581,7 +581,7 @@ organization) [source-verified: recent log in the session context]. Not committe
   pre-existing flaky (qa-m10-r4a4, green on re-run: 12 passed); tsc both packages 0; eslint and pnpm format:check
   clean. Intermediate wip commits were made with --no-verify; 43d770fd ran the pre-commit hook."
 - The wave changed 156 files against `m18-multi-tenant-foundation`; the full list is in
-  `/Users/dimas/Library/Application Support/Claude/side-session-notes/local_d5f74a31-7c8d-44b3-a963-c0dc7a3b68d2/m18-w5-close-report.md`
+  the output of `git diff --name-status m18-multi-tenant-foundation...43d770fd`
   [doc-quoted: coordinator].
 - Privilege test as `app_m18`: 78 of 84 arms pass; the 6 red arms are W6a/W6b tables (presets,
   `price_book_versions`, `catalogue_availability_changes`, `design_price_notices`, `preset_working_copies` x2). Their
