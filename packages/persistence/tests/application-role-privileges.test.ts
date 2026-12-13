@@ -41,6 +41,7 @@ import {
   readActiveVersionStatement,
   readDraftStatement,
   readVersionStatement,
+  seedPriceBookStatement,
   writeDraftStatement,
 } from "../src/price-book-statements.js";
 import {
@@ -49,7 +50,18 @@ import {
   recordIfAbsentStatement,
 } from "../src/price-notice-statements.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
+import { appendPriceVersionStatement } from "../src/append-price-version-for-tests.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
+import {
+  availabilityHeadStatement,
+  changePageStatement,
+  kitchenDefaultsExportStatement,
+  translationDraftStatement,
+  translationVersionPageStatement,
+  unauditedTranslationVersionsStatement,
+  versionPageStatement,
+} from "../src/price-dashboard-row-statements.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   PREPARED_RECORD,
   prepareStaffAuditRecord,
@@ -100,6 +112,7 @@ import {
   staffKitchenStatement,
 } from "../src/staff-kitchen-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   recordedStatement,
   statementsBuiltUnder,
@@ -895,6 +908,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "published_by_account_id",
     ],
     insertable: [
+      "organization_id",
       "id",
       "sequence_number",
       "label",
@@ -1029,6 +1043,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "changed_by_account_id",
     ],
     insertable: [
+      "organization_id",
       "revision",
       "item_kind",
       "item_id",
@@ -1093,6 +1108,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "acknowledged_at",
     ],
     insertable: [
+      "organization_id",
       "design_id",
       "acknowledged_version_id",
       "acknowledged_availability_revision",
@@ -2030,6 +2046,13 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
               changeCount: 0,
             }),
           }),
+          seedPriceBookStatement(scope, {
+            versionId: A_PROBE_ID,
+            label: "a probe",
+            note: "",
+            bookJson: "{}",
+            ownerAccountId: A_PROBE_ID,
+          }),
           readCurrentAvailabilityStatement(scope),
           readAvailabilityAtStatement(scope, "0"),
           setItemActiveStatement(scope, {
@@ -2146,7 +2169,10 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         ).resolves.toBeDefined();
       }
 
-      const exportSource = createNeonPriceDashboardRowSource();
+      // Lemnaria's own executor: a test organization holds no translation draft before `0049`, and the source asks for one row.
+      const exportSource = createNeonPriceDashboardRowSource(
+        openScopedExecutor(LEMNARIA_ORGANIZATION),
+      );
       await expect(exportSource.fetchTranslationDraft()).resolves.toMatchObject(
         { revision: expect.any(String) as string },
       );
@@ -2338,17 +2364,91 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         availabilityRevision: "0",
       };
 
-      for (const statement of [
-        readAcknowledgedStatement(recordedStatement, A_PROBE_ID),
-        recordIfAbsentStatement(recordedStatement, pair),
-        recordAcknowledgedStatement(recordedStatement, pair),
-      ]) {
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          readAcknowledgedStatement(scope, A_PROBE_ID),
+          recordIfAbsentStatement(scope, pair),
+          recordAcknowledgedStatement(scope, pair),
+        ],
+      )) {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
       }
     },
   );
+  // The price dashboard export's statements (M18 W6a), built by the source's own builders under the probe organization and
+  // planned, never run: its seven reads, each of one table through the column grants of `0023` to `0029`, `0034` and `0035`,
+  // and the cross-check, which also reads the audit log. A column a statement names that the role was not granted is a 42501
+  // here and not at the first backup.
+  guardedTest(
+    "can have the price dashboard export's statements planned, once the tables exist",
+    async (context) => {
+      for (const table of [
+        "public.price_book_versions",
+        "public.catalogue_availability_changes",
+        "public.catalogue_availability_head",
+        "public.kitchen_defaults",
+        "public.translation_versions",
+        "public.translation_draft",
+        "public.staff_audit_events",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          versionPageStatement(scope, { pageSize: 1 }),
+          versionPageStatement(scope, {
+            afterSequenceNumber: "0",
+            pageSize: 1,
+          }),
+          changePageStatement(scope, { pageSize: 1 }),
+          changePageStatement(scope, { afterRevision: "0", pageSize: 1 }),
+          availabilityHeadStatement(scope),
+          kitchenDefaultsExportStatement(scope),
+          translationVersionPageStatement(scope, { pageSize: 1 }),
+          translationVersionPageStatement(scope, {
+            afterSequenceNumber: "0",
+            pageSize: 1,
+          }),
+          translationDraftStatement(scope),
+          unauditedTranslationVersionsStatement(scope),
+        ],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The test-only appender's insert, built by its own builder under the probe organization and planned: the insert lists
+  // `organization_id`, which the `INSERT (organization_id)` grant of the runbook's M18 W6a section gives the role.
+  guardedTest(
+    "can have the test-only price version append planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.price_book_versions");
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          appendPriceVersionStatement(scope, {
+            versionId: A_PROBE_ID,
+            bookJson: "{}",
+            publishedByAccountId: A_PROBE_ID,
+          }),
+        ],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
   // The defaults store's two statements and the usage reader's three, the stores' own text built by the same functions,
   // planned and never run. The save reads and updates `catalogue_availability_head` and updates `kitchen_defaults` besides
   // writing the audit row, and the reader reads `designs` (its document and `deleted_by_client_at`), so a column a

@@ -10,6 +10,7 @@ import { TENANT_TABLES } from "./tenant-tables.js";
  * `update t`, `insert into t (organization_id, …)`), and a test proves it can fail on a planted statement.
  */
 const NOT_AN_ALIAS = new Set([
+  "as",
   "set",
   "where",
   "on",
@@ -83,9 +84,15 @@ function tenantTableReferencesIn(text: string): TableReference[] {
       table: table ?? "",
       qualifier: isAlias ? next : undefined,
       isInsert: keyword === "into",
-      listsOrganizationFirst: /^\s*\(organization_id,/.test(rest),
+      listsOrganizationFirst: listsOrganizationFirst(rest, next === "as"),
     };
   });
+}
+
+/** `insert into t (organization_id, …`, or `insert into t as alias (organization_id, …`, where `as` was read as the alias. */
+function listsOrganizationFirst(rest: string, isNamedByAs: boolean): boolean {
+  const aliasPart = isNamedByAs ? "\\s+[a-z_]\\w*" : "";
+  return new RegExp(`^${aliasPart}\\s*\\(organization_id,`).test(rest);
 }
 
 function qualifierKey({ qualifier }: TableReference): string {

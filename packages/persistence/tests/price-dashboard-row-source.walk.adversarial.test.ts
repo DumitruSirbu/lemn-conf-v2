@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   answerFromTables,
   fakeDatabase,
@@ -19,7 +21,11 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * (see the support file). The counterexamples are the transitions: 9 before 10 before 100, a page that ends exactly at
  * the page size (the next page is then empty), and revisions past 2^53 that a JavaScript number cannot hold.
  */
-const source = createNeonPriceDashboardRowSource(WELL_FORMED_UNREACHABLE_VALUE);
+const ORGANIZATION = parseOrganizationId(11);
+const ANOTHER_ORGANIZATION = parseOrganizationId(12);
+const source = createNeonPriceDashboardRowSource(
+  openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+);
 
 const VERSION_COUNT = 120;
 const BEYOND_SAFE_INTEGER = 9007199254740991n;
@@ -28,13 +34,25 @@ const LOG_REVISION_COUNT = 23;
 /** Newest first, the order a naive insert-order read would get wrong. */
 function versionRows() {
   return Array.from({ length: VERSION_COUNT }, (_, index) => ({
+    organization_id: String(ORGANIZATION),
     id: `version-${String(VERSION_COUNT - index)}`,
     sequence_number: String(VERSION_COUNT - index),
   }));
 }
 
+/** Another organization's rows at keys the walk crosses: a read that ignored the organization would return them. */
+function rowsOfAnotherOrganization() {
+  return [5, 50, 500].map((key) => ({
+    organization_id: String(ANOTHER_ORGANIZATION),
+    id: `other-${String(key)}`,
+    sequence_number: String(key),
+    revision: String(BEYOND_SAFE_INTEGER + BigInt(key)),
+  }));
+}
+
 function logRows() {
   return Array.from({ length: LOG_REVISION_COUNT }, (_, index) => ({
+    organization_id: String(ORGANIZATION),
     revision: String(BEYOND_SAFE_INTEGER + BigInt(LOG_REVISION_COUNT - index)),
     item_id: `item-${String(index)}`,
   }));
@@ -82,8 +100,11 @@ async function walkLog(pageSize: number) {
 
 beforeEach(() => {
   resetFakeDatabase({
-    price_book_versions: versionRows(),
-    catalogue_availability_changes: logRows(),
+    price_book_versions: [...versionRows(), ...rowsOfAnotherOrganization()],
+    catalogue_availability_changes: [
+      ...logRows(),
+      ...rowsOfAnotherOrganization(),
+    ],
   });
 });
 
@@ -112,8 +133,17 @@ describe("walking the price book versions page by page", () => {
   it("sends the last row of a page, verbatim, as the next page's exclusive bound", async () => {
     await walkVersions(7);
 
-    const bounds = fakeDatabase.sent.slice(1).map(({ values }) => values[0]);
+    const bounds = fakeDatabase.sent.slice(1).map(({ values }) => values[1]);
     expect(bounds.slice(0, 3)).toEqual(["7", "14", "21"]);
+  });
+
+  it("reads none of another organization's versions, whatever the key the walk crosses", async () => {
+    const walked = (await walkVersions(7)).flat();
+
+    expect(walked.map((row) => row.id)).not.toContainEqual(
+      expect.stringMatching(/^other-/),
+    );
+    expect(walked).toHaveLength(VERSION_COUNT);
   });
 
   it("is deterministic: two walks of the same table read the same rows", async () => {
@@ -153,15 +183,18 @@ describe("walking the availability log page by page", () => {
 describe("the table interpreter these walks stand on can fail", () => {
   const ROWS = {
     price_book_versions: ["1", "9", "10", "100"].map((sequence_number) => ({
+      organization_id: String(ORGANIZATION),
       sequence_number,
     })),
   };
+  const OF_THE_ORGANIZATION =
+    "from price_book_versions v where v.organization_id = ?::bigint";
 
   it("sorts a bare name that is also the text output column as text, which is the defect it exists to show", () => {
     const sorted = answerFromTables(
       ROWS,
-      "select v.sequence_number::text as sequence_number from price_book_versions v order by sequence_number limit ?",
-      [10],
+      `select v.sequence_number::text as sequence_number ${OF_THE_ORGANIZATION} order by sequence_number limit ?`,
+      [ORGANIZATION, 10],
     );
 
     expect(sorted.map((row) => row["sequence_number"])).toEqual([
@@ -175,8 +208,8 @@ describe("the table interpreter these walks stand on can fail", () => {
   it("sorts the qualified input column numerically", () => {
     const sorted = answerFromTables(
       ROWS,
-      "select v.sequence_number::text as sequence_number from price_book_versions v order by v.sequence_number limit ?",
-      [10],
+      `select v.sequence_number::text as sequence_number ${OF_THE_ORGANIZATION} order by v.sequence_number limit ?`,
+      [ORGANIZATION, 10],
     );
 
     expect(sorted.map((row) => row["sequence_number"])).toEqual([
@@ -189,18 +222,42 @@ describe("the table interpreter these walks stand on can fail", () => {
 
   it("repeats the boundary row under >=, and drops it under >", () => {
     const text = (operator: string) =>
-      `select v.sequence_number::text as sequence_number from price_book_versions v where v.sequence_number ${operator} ?::bigint order by v.sequence_number limit ?`;
+      `select v.sequence_number::text as sequence_number ${OF_THE_ORGANIZATION} and v.sequence_number ${operator} ?::bigint order by v.sequence_number limit ?`;
 
     expect(
-      answerFromTables(ROWS, text(">="), ["9", 10]).map(
+      answerFromTables(ROWS, text(">="), [ORGANIZATION, "9", 10]).map(
         (row) => row["sequence_number"],
       ),
     ).toEqual(["9", "10", "100"]);
     expect(
-      answerFromTables(ROWS, text(">"), ["9", 10]).map(
+      answerFromTables(ROWS, text(">"), [ORGANIZATION, "9", 10]).map(
         (row) => row["sequence_number"],
       ),
     ).toEqual(["10", "100"]);
+  });
+
+  it("drops another organization's rows, and refuses a statement that names no organization instead of answering every row", () => {
+    const withOther = {
+      price_book_versions: [
+        ...ROWS.price_book_versions,
+        ...rowsOfAnotherOrganization(),
+      ],
+    };
+
+    expect(
+      answerFromTables(
+        withOther,
+        `select v.sequence_number::text as sequence_number ${OF_THE_ORGANIZATION} order by v.sequence_number limit ?`,
+        [ORGANIZATION, 100],
+      ),
+    ).toHaveLength(4);
+    expect(() =>
+      answerFromTables(
+        withOther,
+        "select v.sequence_number::text as sequence_number from price_book_versions v order by v.sequence_number limit ?",
+        [100],
+      ),
+    ).toThrow(/cannot interpret/);
   });
 
   it("refuses a statement shape it cannot read, instead of answering it", () => {

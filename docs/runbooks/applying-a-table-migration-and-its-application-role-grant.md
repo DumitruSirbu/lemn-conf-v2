@@ -2385,3 +2385,47 @@ criterion 7 is **written and never executed** there.
 
 Quote the line from step 6 and the test's outcome in the wave's close-out. A result without the line does not say which
 database it describes.
+
+## For the price dashboard's `INSERT (organization_id)` grants (M18 wave W6a, added 2026-12-13)
+
+No migration. `0046` already put `organization_id` on these tables; this section is the owner-run **step 1b of `docs/milestones/M18-multi-tenant-foundation.md`
+section 5.4** (after the expand, before the merge deploys). The three tables are granted `INSERT` **by column** (`0023`, `0025`, `0028`),
+so a statement that lists `organization_id` in its column list, as every W6a `insert` now does first, is a 42501 until the column is
+granted. The plan is `docs/milestones/M18-W6a-plan.md` section 7. This section was written by the W6a S4 developer **and has been executed
+only on M18's own test database, as `app_m18`** [src: S4's report quotes the run]. Apply it to preview, staging and production only as part of
+that sequence, never on its own.
+
+**On M18's own databases the application role is `app_m18`**, not `app_designs`: read `app_designs` below as `app_m18` there.
+
+- **Before the grant, on each database: the pre-grant probe.** Read-only, with the migration credential. **Expect `held = false` on every
+  row**; a `true` there came through `PUBLIC`, a default privilege or a role membership, and is a stop-and-report.
+
+  ```sql
+  select 'price_book_versions' as probe, has_column_privilege('app_designs', 'public.price_book_versions', 'organization_id', 'INSERT') as held
+  union all select 'catalogue_availability_changes', has_column_privilege('app_designs', 'public.catalogue_availability_changes', 'organization_id', 'INSERT')
+  union all select 'design_price_notices', has_column_privilege('app_designs', 'public.design_price_notices', 'organization_id', 'INSERT');
+  ```
+
+- **Issue exactly these three statements, as the owner (migration) role of that environment** (its connection value supplied for that one
+  invocation and never printed or written into a file):
+
+  ```sql
+  GRANT INSERT (organization_id) ON TABLE public.price_book_versions TO app_designs;
+  GRANT INSERT (organization_id) ON TABLE public.catalogue_availability_changes TO app_designs;
+  GRANT INSERT (organization_id) ON TABLE public.design_price_notices TO app_designs;
+  ```
+
+  **No other grant.** No `UPDATE (organization_id)`, no table-wide `INSERT`, no `WITH GRANT OPTION`, nothing to `PUBLIC`. Run the probe
+  above again: all three rows now read `true`.
+- **Dependency.** Planning W6a's audited writes as the application role also needs W5's `INSERT (organization_id)` on
+  `public.staff_audit_events` (M18 plan section 7, *Column grants*). W5's own section issues it; this one does not repeat it.
+- **As `app_designs` on each database** (`app_m18` on M18's), run the privilege test file with `DATABASE_URL` set to that environment's
+  application-role URL, for that one invocation, and quote its `reached database "…" as role "…"` line with the outcome. These arms must
+  have **run and passed, not skipped**: the exact `INSERT` column sets of the three tables (each now begins with `organization_id`), the
+  arm that asserts no `UPDATE (organization_id)` and no table-level privilege beyond `SELECT` on them, and the arms that plan the price
+  book, availability, defaults, usage, notice, dashboard-export and test-append statements as the application role (a column missing from
+  a grant is a 42501 there, not at the first write).
+
+**What this does not bound.** `organization_id` stays unwritable by `UPDATE`, so a row cannot be moved between organizations by the
+application. A statement that omits the column still lands in organization 2 through the column's default until W8a's contract migrations; the
+statement text census in the persistence tests is what catches such an insert.

@@ -1,8 +1,11 @@
+import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DashboardStoreError } from "../src/m10-ports.js";
 import type { DashboardStoreFailure } from "../src/m10-ports.js";
 import { NeonPriceNoticeStore } from "../src/neon-price-notice-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
@@ -23,18 +26,18 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * missing grant on each method, a reply with a flag absent or a row too few, and a refused write that must not read as
  * accepted. No database: the driver is the mocked one.
  */
+const ORGANIZATION = parseOrganizationId(7);
 const DESIGN_ID = "D".repeat(21);
 const PAIR = { versionId: "V".repeat(21), availabilityRevision: "7" };
 
 function newStore(): NeonPriceNoticeStore {
-  return new NeonPriceNoticeStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonPriceNoticeStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
 function aDriverError(code: string) {
-  return Object.assign(new Error("driver text"), {
-    name: "NeonDbError",
-    code,
-  });
+  return Object.assign(new NeonDbError("driver text"), { code });
 }
 
 async function failureOf(
@@ -112,7 +115,7 @@ describe("an acknowledgement's reply", () => {
         () => newStore().recordAcknowledged(DESIGN_ID, PAIR),
         "unexpected-answer",
       );
-      expect(queryDriver.statements).toHaveLength(1);
+      expect(queryDriver.transactions).toHaveLength(1);
     },
   );
 
@@ -128,12 +131,21 @@ describe("an acknowledgement's reply", () => {
 });
 
 describe("a first open's reply", () => {
-  it("returns undefined whatever rows the driver answers, because nothing it says decides anything", async () => {
-    answerQueryWith([{ anything: 1 }]);
+  it("returns undefined whatever the flag, because a first open has no outcome to report", async () => {
+    answerQueryWith([{ is_marker_held: false, anything: 1 }]);
 
     await expect(
       newStore().recordIfAbsent(DESIGN_ID, PAIR),
     ).resolves.toBeUndefined();
+  });
+
+  it("is an unexpected answer when the reply holds no flag at all, never a recorded marker", async () => {
+    answerQueryWith([{ anything: 1 }]);
+
+    await failureOf(
+      () => newStore().recordIfAbsent(DESIGN_ID, PAIR),
+      "unexpected-answer",
+    );
   });
 });
 

@@ -69,11 +69,6 @@ const ALLOWLIST: readonly Opener[] = [
     "neon-staff-audit-store.ts",
   ),
   ...owedTo(
-    "W6a",
-    "neon-price-notice-store.ts",
-    "price-dashboard-row-source.ts",
-  ),
-  ...owedTo(
     "W6b",
     "neon-preset-repository.ts",
     "neon-staff-preset-store.ts",
@@ -141,14 +136,7 @@ describe("the tenant store census: no store opens its own connection", () => {
   it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
     const owners = new Set(ALLOWLIST.map(({ owner }) => owner));
 
-    expect([...owners].sort()).toEqual([
-      "W4a",
-      "W4b",
-      "W5",
-      "W6a",
-      "W6b",
-      PLATFORM,
-    ]);
+    expect([...owners].sort()).toEqual(["W4a", "W4b", "W5", "W6b", PLATFORM]);
   });
 });
 

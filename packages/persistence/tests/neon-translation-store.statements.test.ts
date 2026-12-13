@@ -29,6 +29,9 @@ import {
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   orderByNamesOfAnOutputColumn,
   statementText,
@@ -454,11 +457,22 @@ describe("what a write's reply means", () => {
   });
 });
 
+/** The one statement a call sent through the source's executor, after the context statement every call starts with. */
+function sentThroughTheExecutor(): SentQuery {
+  const [statement, ...others] = statementsSentThroughTheExecutor();
+  if (statement === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one statement");
+  }
+  return statement;
+}
+
 describe("the translation reads of the nightly export", () => {
   const source = () =>
-    createNeonPriceDashboardRowSource(WELL_FORMED_UNREACHABLE_VALUE);
+    createNeonPriceDashboardRowSource(
+      openScopedExecutor(LEMNARIA_ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+    );
 
-  it("reads the draft and the versions as one table each, with no predicate but the keyset bound and no star", async () => {
+  it("reads the draft and the versions as one table each, with no predicate but the organization and the keyset bound, and no star", async () => {
     answerQueryWith([
       {
         revision: "0",
@@ -469,18 +483,18 @@ describe("the translation reads of the nightly export", () => {
       },
     ]);
     await source().fetchTranslationDraft();
-    const draft = loneStatement();
+    const draft = sentThroughTheExecutor();
     resetQueryDriver();
     answerQueryWith([]);
     await source().fetchTranslationVersionPage({ pageSize: 2 });
-    const first = loneStatement();
+    const first = sentThroughTheExecutor();
     resetQueryDriver();
     answerQueryWith([]);
     await source().fetchTranslationVersionPage({
       afterSequenceNumber: "9",
       pageSize: 2,
     });
-    const later = loneStatement();
+    const later = sentThroughTheExecutor();
 
     expect(selectedColumnsOf(draft)).toEqual([
       "revision",
@@ -508,9 +522,9 @@ describe("the translation reads of the nightly export", () => {
       ]);
       expect(orderByNamesOfAnOutputColumn(normalised(sent))).toEqual([]);
     }
-    expect(later.values).toEqual(["9", 2]);
+    expect(later.values).toEqual([LEMNARIA_ORGANIZATION, "9", 2]);
     expect(normalised(later)).toMatch(
-      /where v\.sequence_number > \?::bigint order by v\.sequence_number limit \?$/,
+      /where v\.organization_id = \?::bigint and v\.sequence_number > \?::bigint order by v\.sequence_number limit \?$/,
     );
   });
 
@@ -519,9 +533,9 @@ describe("the translation reads of the nightly export", () => {
 
     const unaudited = await source().findUnauditedTranslationVersions();
 
-    const text = normalised(loneStatement());
+    const text = normalised(sentThroughTheExecutor());
     expect(unaudited).toEqual(["7", "3"]);
-    expect(text).toContain("where v.sequence_number > 1");
+    expect(text).toContain("and v.sequence_number > 1");
     expect(text).toContain("e.action = 'translation-published'");
     expect(text).toContain(
       "e.detail ->> 'sequencenumber' = v.sequence_number::text",

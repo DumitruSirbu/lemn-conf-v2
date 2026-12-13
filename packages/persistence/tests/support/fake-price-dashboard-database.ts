@@ -5,7 +5,9 @@
  * interpret rather than guess.
  *
  * What it models, because each is where a keyset walk goes wrong:
- * - `where <alias>.<key> > ?` / `>= ?` compares as a `bigint`, from the bound's digits, so a bound that went through a
+ * - `where <alias>.organization_id = ?::bigint` keeps the rows of that organization, from the statement's first value (M18
+ *   W6a plan section 5.1): a row of another organization is never read, and a statement with no such predicate is refused.
+ * - `and <alias>.<key> > ?` / `>= ?` compares as a `bigint`, from the bound's digits, so a bound that went through a
  *   JavaScript number loses digits past 2^53 here as it would in the application.
  * - `order by <alias>.<key>` sorts as a `bigint`; a bare `order by <key>` where the select list has `<key>::text as <key>`
  *   binds to that output column and sorts as text, the PostgreSQL rule that puts version 9 after version 10.
@@ -13,7 +15,8 @@
  */
 export type FakeTableRow = Readonly<Record<string, unknown>>;
 
-const WHERE_BOUND = /\bwhere\s+[a-z]\.([a-z_]+)\s*(>=|>)\s*\?/;
+const WHERE_ORGANIZATION = /\bwhere\s+[a-z]\.organization_id\s*=\s*\?::bigint/;
+const AND_BOUND = /\band\s+[a-z]\.([a-z_]+)\s*(>=|>)\s*\?/;
 const ORDER_BY = /\border by\s+(?:([a-z])\.)?([a-z_]+)\s+limit\s+\?\s*$/;
 const FROM_TABLE = /\bfrom\s+([a-z_]+)\b/;
 const TEXT_OUTPUT_COLUMN = /\b[a-z]\.([a-z_]+)::text\s+as\s+([a-z_]+)/g;
@@ -29,15 +32,20 @@ export function answerFromTables(
   const tableName = FROM_TABLE.exec(text)?.[1];
   const order = ORDER_BY.exec(text);
   const rows = tableName === undefined ? undefined : tables[tableName];
-  if (rows === undefined || order === null)
+  if (rows === undefined || order === null || !WHERE_ORGANIZATION.test(text))
     throw new Error(`the fake database cannot interpret: ${text}`);
 
   const [, qualifier, orderedName] = order;
-  const bound = WHERE_BOUND.exec(text);
+  const bound = AND_BOUND.exec(text);
+  const ofOrganization = rows.filter(
+    (row) => String(row["organization_id"]) === String(values[0]),
+  );
   const kept =
     bound === null
-      ? [...rows]
-      : rows.filter(keptBy(bound[1] ?? "", bound[2] ?? ">", values[0]));
+      ? ofOrganization
+      : ofOrganization.filter(
+          keptBy(bound[1] ?? "", bound[2] ?? ">", values[1]),
+        );
   const isTextOrder =
     qualifier === undefined && textOutputColumnsOf(text).has(orderedName ?? "");
   const sorted = kept.sort(compareBy(orderedName ?? "", isTextOrder));
@@ -76,7 +84,7 @@ function textOutputColumnsOf(text: string): Set<string> {
   );
 }
 
-/** What a walk read: the statements the source sent, so a test can count round trips and read each bound. */
+/** What a walk read: the statements the source sent (not the context statement of each round trip), so a test can count round trips and read each bound. */
 export const fakeDatabase: {
   tables: FakeTables;
   sent: { text: string; values: readonly unknown[] }[];
@@ -87,23 +95,35 @@ export function resetFakeDatabase(tables: FakeTables = {}): void {
   fakeDatabase.sent.length = 0;
 }
 
-/** `@neondatabase/serverless` with `neon` replaced by the interpreter above, reading `fakeDatabase.tables`. */
+const CONTEXT_STATEMENT = "set_config('app.org_id'";
+
+interface FakeQuery {
+  readonly text: string;
+  readonly values: readonly unknown[];
+}
+
+/**
+ * `@neondatabase/serverless` with `neon` replaced by the interpreter above, reading `fakeDatabase.tables`. A statement is
+ * answered inside the executor's round trip, `sql.transaction([context, statement])`, whose context statement is answered
+ * with no rows and not recorded.
+ */
 export function withFakePriceDashboardDriver<Module extends object>(
   original: Module,
 ): Module {
   const tagged = (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    return {
-      then(
-        onFulfilled: (rows: FakeTableRow[]) => unknown,
-        onRejected: (reason: unknown) => unknown,
-      ) {
-        fakeDatabase.sent.push({ text, values });
-        return new Promise<FakeTableRow[]>((resolve) => {
-          resolve(answerFromTables(fakeDatabase.tables, text, values));
-        }).then(onFulfilled, onRejected);
-      },
-    };
+    const query: FakeQuery = { text: strings.join("?"), values };
+    return { ...query, then: () => undefined };
   };
-  return { ...original, neon: () => tagged };
+  const transaction = (queries: readonly FakeQuery[]) =>
+    Promise.resolve(queries.map(answerOne));
+  return {
+    ...original,
+    neon: () => Object.assign(tagged, { transaction }),
+  };
+}
+
+function answerOne({ text, values }: FakeQuery): FakeTableRow[] {
+  if (text.includes(CONTEXT_STATEMENT)) return [];
+  fakeDatabase.sent.push({ text, values });
+  return answerFromTables(fakeDatabase.tables, text, values);
 }

@@ -1,5 +1,17 @@
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import type { Row } from "./neon-row-guards.js";
+import {
+  UNAUDITED_TRANSLATION_VERSIONS_LIMIT,
+  availabilityHeadStatement,
+  changePageStatement,
+  kitchenDefaultsExportStatement,
+  translationDraftStatement,
+  translationVersionPageStatement,
+  unauditedTranslationVersionsStatement,
+  versionPageStatement,
+} from "./price-dashboard-row-statements.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
+
+export { UNAUDITED_TRANSLATION_VERSIONS_LIMIT };
 
 /**
  * Raw `price_book_versions` rows, every column of `migrations/0023_create_price_book_versions.sql`. `sequence_number` is
@@ -121,19 +133,17 @@ export interface PriceDashboardRowSource {
   findUnauditedTranslationVersions(): Promise<string[]>;
 }
 
-/** The most sequence numbers the cross-check answers: a mismatch is a signal, not a list to page through. */
-export const UNAUDITED_TRANSLATION_VERSIONS_LIMIT = 100;
-
 /**
- * Reads the price dashboard's tables for a scheduled backup (M10 wave S6, OQ-13): the price-book versions, the
- * availability log with its head, and the kitchen defaults. Each statement names exactly one table and every row of it,
- * with no predicate and no join, and none names `designs` or a contact table: those are exported, or deliberately not, by
- * their own scoped exports (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). `price_book_draft` is not
- * here: it is working state, and a lost draft costs a re-edit, not history.
+ * Reads the price dashboard's tables of **one organization** for a scheduled backup (M10 wave S6, OQ-13; M18 W6a): its
+ * price-book versions, its availability log with its head, its kitchen defaults and its translations. Each statement names
+ * the organization's rows of one table (`price-dashboard-row-statements.ts`), and none names `designs` or a contact table:
+ * those are exported, or deliberately not, by their own scoped exports
+ * (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). `price_book_draft` is not here: it is working
+ * state, and a lost draft costs a re-edit, not history.
  *
- * **The translations add two tables to the same export**, `translation_versions` and `translation_draft`, each one table with no
- * predicate and no join. The draft is exported (unlike `price_book_draft`), and one method, `findUnauditedTranslationVersions`,
- * is the named exception to "one table, no join": it is the cross-check of security note S5 and its answer never enters the file.
+ * **The translations add two tables to the same export**, `translation_versions` and `translation_draft`. The draft is
+ * exported (unlike `price_book_draft`), and one method, `findUnauditedTranslationVersions`, is the named exception to "one
+ * table": it is the cross-check of security note S5 and its answer never enters the file.
  *
  * The files these rows make are personal data: five of the six tables carry the account id of the staff member who
  * published, switched an item or saved the defaults, and they are handled as the designs export is.
@@ -141,154 +151,71 @@ export const UNAUDITED_TRANSLATION_VERSIONS_LIMIT = 100;
  * **Page size.** A version's `book` can be 4 MiB, so a caller must not reuse the designs export's page size of 200; it
  * would hold hundreds of megabytes of one page in memory.
  *
- * It lives here because this package is the only place allowed to import a Postgres driver. Nothing runs it on a
- * schedule yet: that is an application module with its own Blob prefix and cron route.
+ * The executor is the organization's: a source cannot be asked for another's rows. A failure of a read is the executor's
+ * own error, after its repeat on a transient failure. It lives here because this package is the only place allowed to
+ * import a Postgres driver.
  */
 export function createNeonPriceDashboardRowSource(
-  connectionUrl?: string,
+  executor: ScopedExecutor<NeonStatement>,
 ): PriceDashboardRowSource {
   return {
-    async fetchVersionPage({ afterSequenceNumber, pageSize }) {
-      // Resolved per call, as `createNeonDesignRowSource` does: a missing `DATABASE_URL` must surface where the caller
-      // can catch and report it, not throw while wiring dependencies.
-      const sql = openApplicationDatabase(connectionUrl);
-      // `order by v.sequence_number`, never the bare name: a bare name binds to the `::text` output column and sorts
-      // version 9 after version 10.
-      const rows = await retryOnTransientFailure(() =>
-        afterSequenceNumber === undefined
-          ? sql`
-              select v.id, v.sequence_number::text as sequence_number, v.label, v.note, v.book, v.change_summary,
-                     v.change_count, v.published_at, v.published_by_account_id
-              from price_book_versions v
-              order by v.sequence_number
-              limit ${pageSize}
-            `
-          : sql`
-              select v.id, v.sequence_number::text as sequence_number, v.label, v.note, v.book, v.change_summary,
-                     v.change_count, v.published_at, v.published_by_account_id
-              from price_book_versions v
-              where v.sequence_number > ${afterSequenceNumber}::bigint
-              order by v.sequence_number
-              limit ${pageSize}
-            `,
+    async fetchVersionPage(query) {
+      const rows = await executor.queryOne((scope) =>
+        versionPageStatement(scope, query),
       );
-      return rows as PriceBookVersionBackupRow[];
+      return rows as unknown as PriceBookVersionBackupRow[];
     },
 
-    async fetchAvailabilityChangePage({ afterRevision, pageSize }) {
-      const sql = openApplicationDatabase(connectionUrl);
-      const rows = await retryOnTransientFailure(() =>
-        afterRevision === undefined
-          ? sql`
-              select c.revision::text as revision, c.item_kind, c.item_id, c.active, c.changed_at,
-                     c.changed_by_account_id
-              from catalogue_availability_changes c
-              order by c.revision
-              limit ${pageSize}
-            `
-          : sql`
-              select c.revision::text as revision, c.item_kind, c.item_id, c.active, c.changed_at,
-                     c.changed_by_account_id
-              from catalogue_availability_changes c
-              where c.revision > ${afterRevision}::bigint
-              order by c.revision
-              limit ${pageSize}
-            `,
+    async fetchAvailabilityChangePage(query) {
+      const rows = await executor.queryOne((scope) =>
+        changePageStatement(scope, query),
       );
-      return rows as AvailabilityChangeBackupRow[];
+      return rows as unknown as AvailabilityChangeBackupRow[];
     },
 
     async fetchAvailabilityHead() {
-      const sql = openApplicationDatabase(connectionUrl);
-      const rows = await retryOnTransientFailure(
-        () => sql`
-          select h.revision::text as revision
-          from catalogue_availability_head h
-        `,
-      );
+      const rows = await executor.queryOne(availabilityHeadStatement);
       return onlyRowOf(
-        rows as AvailabilityHeadBackupRow[],
+        rows as unknown as AvailabilityHeadBackupRow[],
         "catalogue_availability_head",
       );
     },
 
     async fetchKitchenDefaults() {
-      const sql = openApplicationDatabase(connectionUrl);
-      const rows = await retryOnTransientFailure(
-        () => sql`
-          select d.revision::text as revision, d.defaults, d.saved_at, d.saved_by_account_id
-          from kitchen_defaults d
-        `,
+      const rows = await executor.queryOne(kitchenDefaultsExportStatement);
+      return onlyRowOf(
+        rows as unknown as KitchenDefaultsBackupRow[],
+        "kitchen_defaults",
       );
-      return onlyRowOf(rows as KitchenDefaultsBackupRow[], "kitchen_defaults");
     },
 
-    async fetchTranslationVersionPage({ afterSequenceNumber, pageSize }) {
-      const sql = openApplicationDatabase(connectionUrl);
-      const rows = await retryOnTransientFailure(() =>
-        afterSequenceNumber === undefined
-          ? sql`
-              select v.id, v.sequence_number::text as sequence_number, v.texts, v.reviews, v.change_count,
-                     v.published_at, v.published_by_account_id
-              from translation_versions v
-              order by v.sequence_number
-              limit ${pageSize}
-            `
-          : sql`
-              select v.id, v.sequence_number::text as sequence_number, v.texts, v.reviews, v.change_count,
-                     v.published_at, v.published_by_account_id
-              from translation_versions v
-              where v.sequence_number > ${afterSequenceNumber}::bigint
-              order by v.sequence_number
-              limit ${pageSize}
-            `,
+    async fetchTranslationVersionPage(query) {
+      const rows = await executor.queryOne((scope) =>
+        translationVersionPageStatement(scope, query),
       );
-      return rows as TranslationVersionBackupRow[];
+      return rows as unknown as TranslationVersionBackupRow[];
     },
 
     async fetchTranslationDraft() {
-      const sql = openApplicationDatabase(connectionUrl);
-      const rows = await retryOnTransientFailure(
-        () => sql`
-          select d.revision::text as revision, d.changes, d.base_sequence_number::text as base_sequence_number,
-                 d.updated_at, d.updated_by_account_id
-          from translation_draft d
-        `,
-      );
+      const rows = await executor.queryOne(translationDraftStatement);
       return onlyRowOf(
-        rows as TranslationDraftBackupRow[],
+        rows as unknown as TranslationDraftBackupRow[],
         "translation_draft",
       );
     },
 
     async findUnauditedTranslationVersions() {
-      const sql = openApplicationDatabase(connectionUrl);
-      const rows = await retryOnTransientFailure(
-        () => sql`
-          select v.sequence_number::text as sequence_number
-          from translation_versions v
-          where v.sequence_number > 1
-            and not exists (
-              select 1
-              from staff_audit_events e
-              where e.action = 'translation-published'
-                and e.detail ->> 'sequenceNumber' = v.sequence_number::text
-                and e.detail ->> 'changeCount' = v.change_count::text
-            )
-          order by v.sequence_number desc
-          limit ${UNAUDITED_TRANSLATION_VERSIONS_LIMIT}
-        `,
+      const rows = await executor.queryOne(
+        unauditedTranslationVersionsStatement,
       );
-      return (rows as { sequence_number: string }[]).map(
-        (row) => row.sequence_number,
-      );
+      return rows.map((row: Row) => String(row["sequence_number"]));
     },
   };
 }
 
 /** A singleton table is seeded by its migration: no row means the migration was not applied, which a backup must report,
  *  not skip. */
-function onlyRowOf<Row>(rows: readonly Row[], tableName: string): Row {
+function onlyRowOf<Found>(rows: readonly Found[], tableName: string): Found {
   const [row] = rows;
   if (rows.length !== 1 || row === undefined) {
     throw new Error(

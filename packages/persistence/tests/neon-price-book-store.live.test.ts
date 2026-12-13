@@ -322,6 +322,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const newestBefore = await newestSequenceOf(world.store);
 
       const appended = await appendPriceVersionForTests(
+        LEMNARIA_ORGANIZATION,
         { ...A_BOOK, version: "appended" },
         member.accountId,
       );
@@ -348,7 +349,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("refuses to seed while any version exists, leaving the table byte-identical and writing no audit row", async () => {
       const world = await newWorld();
       const owner = await world.aStaffMember();
-      await appendPriceVersionForTests(A_BOOK, owner.accountId);
+      await appendPriceVersionForTests(
+        LEMNARIA_ORGANIZATION,
+        A_BOOK,
+        owner.accountId,
+      );
       const versionsAsText = () =>
         staff.sql()`
           select id, sequence_number::text, label, note, book::text, change_summary::text, published_at::text,
@@ -373,6 +378,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
       const { sequenceNumber } = await appendPriceVersionForTests(
+        LEMNARIA_ORGANIZATION,
         A_BOOK,
         member.accountId,
       );
@@ -396,6 +402,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
       const { sequenceNumber } = await appendPriceVersionForTests(
+        LEMNARIA_ORGANIZATION,
         A_BOOK,
         member.accountId,
       );
