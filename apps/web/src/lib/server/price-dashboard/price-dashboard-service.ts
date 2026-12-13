@@ -164,19 +164,21 @@ export type StaffReadAnswer =
  */
 export async function answerReadForStaff(
   { request }: DashboardReadRequest,
-  read: () => Promise<StaffReadAnswer>,
+  read: (organization: OrganizationId) => Promise<StaffReadAnswer>,
 ): Promise<NextResponse> {
   const admission = await admitReader(request);
   if (admission.kind === "refused") return admission.response;
-  const answer = await read();
+  const answer = await read(admission.organization);
   if (answer.kind === "refused") {
     return refused(PRICE_READ_EVENT, answer.response);
   }
   return serveAudited(request.cookies, answer);
 }
 
-async function readStateAnswer(): Promise<StaffReadAnswer> {
-  const reading = await readStateWire();
+async function readStateAnswer(
+  organization: OrganizationId,
+): Promise<StaffReadAnswer> {
+  const reading = await readStateWire(organization);
   if (reading.kind !== "ready") {
     return { kind: "refused", response: responseOfUnreadyState(reading) };
   }
@@ -195,28 +197,37 @@ async function readStateAnswer(): Promise<StaffReadAnswer> {
 export async function readDashboardStateForAdmittedPage(): Promise<
   DashboardStateWire | undefined
 > {
-  const reading = await readStateWire();
+  const reading = await readStateWire(await requestOrganizationId());
   return reading.kind === "ready" ? reading.wire : undefined;
 }
 
 /**
  * The same read, keeping what `readDashboardStateForAdmittedPage` drops: the revision of a draft that cannot be read.
  */
-export function readDashboardReadingForAdmittedPage(): Promise<StateWireReading> {
-  return readStateWire();
+export async function readDashboardReadingForAdmittedPage(): Promise<StateWireReading> {
+  return readStateWire(await requestOrganizationId());
 }
 
 /** The draft alone, for a page whose own staff gate has admitted the reader: one read, no book, no availability. */
 export async function readDraftForAdmittedPage(): Promise<DashboardDraftReading> {
-  return readDashboardDraft(await getPriceStores());
+  const organization = await requestOrganizationId();
+  return readDashboardDraft(await getPriceStores(organization));
+}
+
+/** The organization the request's host names: resolved by whoever enters the request, then passed down, never again. */
+async function requestOrganizationId(): Promise<OrganizationId> {
+  const { id } = await resolveRequestOrganization();
+  return id;
 }
 
 export type StateWireReading =
   | { readonly kind: "ready"; readonly wire: DashboardStateWire }
   | Exclude<DashboardStateReading, { readonly kind: "ready" }>;
 
-async function readStateWire(): Promise<StateWireReading> {
-  const stores = await getPriceStores();
+async function readStateWire(
+  organization: OrganizationId,
+): Promise<StateWireReading> {
+  const stores = await getPriceStores(organization);
   const reading = await readDashboardState(stores);
   if (reading.kind !== "ready") return reading;
   const availability = await readDashboardAvailability(stores);
@@ -249,7 +260,7 @@ export async function listVersionsForStaff({
       dashboardInvalidInputResponse([{ field: "page", code: page.code }]),
     );
   }
-  const stores = await getPriceStores();
+  const stores = await getPriceStores(admission.organization);
   const listed = await stores.priceBook.listVersions({ page: page.page });
   return serveAudited(request.cookies, {
     response: versionListResponse(versionListWireOf(listed)),
@@ -270,7 +281,7 @@ export async function readVersionForStaff({
   if (!isVersionId(versionId)) {
     return refused(PRICE_READ_EVENT, versionNotFoundResponse());
   }
-  const stores = await getPriceStores();
+  const stores = await getPriceStores(admission.organization);
   const found = await stores.priceBook.readVersion(versionId);
   if (found.kind !== "found") {
     return refused(PRICE_READ_EVENT, versionNotFoundResponse());
@@ -282,12 +293,12 @@ export async function readVersionForStaff({
 }
 
 type ReaderAdmission =
-  | { readonly kind: "admitted" }
+  | { readonly kind: "admitted"; readonly organization: OrganizationId }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
 /** The network's read limit (which fails open; an exempt session skips it), then the session and `price.edit`. */
 async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
-  const { id: organization } = await resolveRequestOrganization();
+  const organization = await requestOrganizationId();
   const limited = await refusalOfNetworkReadBlockUnlessExempt(
     organization,
     request,
@@ -298,7 +309,9 @@ async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
     event: PRICE_READ_EVENT,
     capability: "price.edit",
   });
-  return admission.kind === "refused" ? admission : { kind: "admitted" };
+  return admission.kind === "refused"
+    ? admission
+    : { kind: "admitted", organization };
 }
 
 /** The answer is served only once its `price-catalogue-viewed` row has committed. */
@@ -349,6 +362,8 @@ export interface StaffWrite<Input> {
 
 /** The account behind an admitted request, and the charge to its usage bucket for a count of the saved designs. */
 export interface StaffAccount {
+  /** The organization the pipeline resolved: every store a write reads or writes is this one's. */
+  readonly organization: OrganizationId;
   readonly accountId: string;
   readonly chargeUsageCount: UsageCountCharge;
 }
@@ -364,38 +379,38 @@ type PlanOf<Input> = (
 
 const CHANGE_WRITE: DraftWrite<DraftChangeRequest> = {
   judge: readDraftChangeRequest,
-  perform: (input, cookies, { chargeUsageCount }) =>
-    performPlanned(input, cookies, (change, state, stores) =>
+  perform: (input, cookies, { organization, chargeUsageCount }) =>
+    performPlanned(input, { cookies, organization }, (change, state, stores) =>
       planCheckedChange(change, state, { stores, chargeUsageCount }),
     ),
 };
 
 const REVERT_WRITE: DraftWrite<RevertOrDiscardRequest> = {
   judge: readRevertRequest,
-  perform: (input, cookies) =>
+  perform: (input, cookies, { organization }) =>
     isDiscardRequest(input)
-      ? performDiscard(input, cookies)
-      : performPlanned(input, cookies, planRevert),
+      ? performDiscard(input, { cookies, organization })
+      : performPlanned(input, { cookies, organization }, planRevert),
 };
 
 const BULK_WRITE: DraftWrite<BulkRequest> = {
   judge: readBulkRequest,
-  perform: (input, cookies) =>
-    performPlanned(input, cookies, (request, state) =>
+  perform: (input, cookies, { organization }) =>
+    performPlanned(input, { cookies, organization }, (request, state) =>
       planBulk(request, state, getBulkPlanner()),
     ),
 };
 
 const CREATE_HARDWARE_CLASS_WRITE: DraftWrite<CreateHardwareClassRequest> = {
   judge: readCreateHardwareClassRequest,
-  perform: (input, cookies) =>
-    performPlanned(input, cookies, planHardwareClassCreation),
+  perform: (input, cookies, { organization }) =>
+    performPlanned(input, { cookies, organization }, planHardwareClassCreation),
 };
 
 const CREATE_ACCESSORY_WRITE: DraftWrite<CreateAccessoryRequest> = {
   judge: readCreateAccessoryRequest,
-  perform: (input, cookies) =>
-    performPlanned(input, cookies, planAccessoryCreation),
+  perform: (input, cookies, { organization }) =>
+    performPlanned(input, { cookies, organization }, planAccessoryCreation),
 };
 
 const PUBLISH_WRITE: DraftWrite<PublishRequest> = {
@@ -468,7 +483,8 @@ export function restoreAsStaff({
   return runStaffWrite(
     {
       judge: (bodyText) => readRestoreRequest(versionId, bodyText),
-      perform: performRestore,
+      perform: (input, cookies, { organization }) =>
+        performRestore(input, { cookies, organization }),
     },
     request,
   );
@@ -574,7 +590,7 @@ async function runAdmittedStaffRequest<Input>(
   { cookies, headers, bodyText }: DashboardWriteRequest,
   { event, beforeWork }: StaffPipeline,
 ): Promise<NextResponse> {
-  const { id: organization } = await resolveRequestOrganization();
+  const organization = await requestOrganizationId();
   const admission = await admitStaff({
     cookies,
     event,
@@ -591,6 +607,7 @@ async function runAdmittedStaffRequest<Input>(
   if (limited !== undefined) return limited;
   try {
     return await write.perform(reading.value, cookies, {
+      organization: caller.organization,
       accountId: caller.accountId,
       chargeUsageCount: () => refusalOfUsageCharge(caller, headers),
     });
@@ -599,15 +616,21 @@ async function runAdmittedStaffRequest<Input>(
   }
 }
 
+/** Whose draft is written, and the session its audit row names. */
+interface DraftCaller {
+  readonly cookies: SessionCookieReader;
+  readonly organization: OrganizationId;
+}
+
 /** A write decided by what the draft holds: the draft is read and parsed, judged against the book, then written. */
 async function performPlanned<
   Input extends { readonly expectedDraftRevision: string },
 >(
   input: Input,
-  cookies: SessionCookieReader,
+  { cookies, organization }: DraftCaller,
   planOf: PlanOf<Input>,
 ): Promise<NextResponse> {
-  const ready = await readStateForWrite();
+  const ready = await readStateForWrite(organization);
   if (ready.kind === "refused") return ready.response;
   const { stores, state } = ready;
   const stale = refusalOfStaleRevision(state, input.expectedDraftRevision);
@@ -650,8 +673,10 @@ type StateForWrite =
   | { readonly kind: "refused"; readonly response: NextResponse };
 
 /** The stores and the active state a draft write is judged against, or the refusal of a state that cannot be judged. */
-async function readStateForWrite(): Promise<StateForWrite> {
-  const stores = await getPriceStores();
+async function readStateForWrite(
+  organization: OrganizationId,
+): Promise<StateForWrite> {
+  const stores = await getPriceStores(organization);
   const reading = await readDashboardState(stores);
   if (reading.kind !== "ready") {
     return {
@@ -704,9 +729,9 @@ async function writePlanned(
 /** A restore also reads its version: one no store holds is `404`, judged before a stale revision. */
 async function performRestore(
   input: RestoreRequest,
-  cookies: SessionCookieReader,
+  { cookies, organization }: DraftCaller,
 ): Promise<NextResponse> {
-  const ready = await readStateForWrite();
+  const ready = await readStateForWrite(organization);
   if (ready.kind === "refused") return ready.response;
   const { stores, state } = ready;
   const found = await stores.priceBook.readVersion(input.versionId);
@@ -731,9 +756,9 @@ async function performRestore(
 async function performPublish(
   input: PublishRequest,
   cookies: SessionCookieReader,
-  { chargeUsageCount }: StaffAccount,
+  { organization, chargeUsageCount }: StaffAccount,
 ): Promise<NextResponse> {
-  const ready = await readStateForWrite();
+  const ready = await readStateForWrite(organization);
   if (ready.kind === "refused") return ready.response;
   const { stores, state } = ready;
   const plan = planPublish(input, state);
@@ -785,9 +810,9 @@ function answerOfPublish(result: PublishPriceBookResult): NextResponse {
  */
 async function performDiscard(
   input: DiscardRequest,
-  cookies: SessionCookieReader,
+  { cookies, organization }: DraftCaller,
 ): Promise<NextResponse> {
-  const stores = await getPriceStores();
+  const stores = await getPriceStores(organization);
   const stored = await readRawDraft(stores);
   if (stored.draftRevision !== input.expectedDraftRevision) {
     return changedMeanwhile();

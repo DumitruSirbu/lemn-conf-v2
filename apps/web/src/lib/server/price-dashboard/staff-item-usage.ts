@@ -7,6 +7,7 @@ import {
   type ItemRef,
   type ItemUsage,
 } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import {
   reportUnreadableDesigns,
@@ -133,7 +134,7 @@ const BUSY_RETRY_AFTER_SECONDS = Math.ceil(USAGE_READ_DEADLINE_MS / 1000);
 async function performCount(
   items: readonly ItemRef[],
   _cookies: SessionCookieReader,
-  { accountId }: StaffAccount,
+  { accountId, organization }: StaffAccount,
 ): Promise<NextResponse> {
   if (ACCOUNTS_COUNTING.has(accountId)) {
     return refused(
@@ -143,7 +144,9 @@ async function performCount(
   }
   ACCOUNTS_COUNTING.add(accountId);
   try {
-    return await withinUsageDeadline((signal) => countAndAnswer(items, signal));
+    return await withinUsageDeadline((signal) =>
+      countAndAnswer(items, { organization, signal }),
+    );
   } finally {
     ACCOUNTS_COUNTING.delete(accountId);
   }
@@ -151,9 +154,12 @@ async function performCount(
 
 async function countAndAnswer(
   items: readonly ItemRef[],
-  signal: AbortSignal,
+  {
+    organization,
+    signal,
+  }: { organization: OrganizationId; signal: AbortSignal },
 ): Promise<NextResponse> {
-  const stores = await getPriceStores();
+  const stores = await getPriceStores(organization);
   const book = await readActiveBook(stores);
   if (book === undefined) {
     return refused(
