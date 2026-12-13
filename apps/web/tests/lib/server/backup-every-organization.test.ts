@@ -334,6 +334,32 @@ describe("backupEveryOrganization: one organization's failure leaves the others 
     expect(store.pathnamesUnder(prefixOf(THIRTY))).toHaveLength(1);
   });
 
+  it("deletes nothing, aged and legacy files included, when every organization's export fails", async () => {
+    const store = new InMemoryBlobStore(() => NOW);
+    const planted = [
+      ...plantFiles(store, prefixOf(ACME), 31, () => 20 * DAY_MS),
+      ...plantFiles(store, prefixOf(THIRTY), 31, () => 20 * DAY_MS),
+      ...plantFiles(store, LEGACY_PREFIX, 3, () => 20 * DAY_MS),
+    ];
+
+    const result = await run(
+      { blobClient: store },
+      new Map([
+        [ACME.id, REJECTING_ROW_SOURCE],
+        [THIRTY.id, REJECTING_ROW_SOURCE],
+      ]),
+    );
+
+    expect(result.status).toBe("export-failed");
+    expect(result.organizations.map(({ status }) => status)).toEqual([
+      "export-failed",
+      "export-failed",
+    ]);
+    expect(store.deletedPathnames).toEqual([]);
+    expect(store.listedPrefixes).toEqual([]);
+    expect([...store.pathnames()].sort()).toEqual([...planted].sort());
+  });
+
   it("answers rotation-failed, exports written, when only a rotation fails", async () => {
     const store = new InMemoryBlobStore(() => NOW);
     const failsToListAcme: BackupBlobClient = {
