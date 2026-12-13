@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { DesignLoadError } from "@/app/d/[id]/design-load-error";
 import { HydrateAndConfigure } from "@/app/d/[id]/hydrate-and-configure";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { presetUpdateCandidateOf } from "@/lib/server/preset/preset-update-candidate";
 import { withActivePriceBook } from "@/lib/server/with-active-price-book";
 
@@ -24,12 +25,14 @@ export default async function DesignPage({
   params: Promise<{ locale: string; id: string }>;
 }) {
   const { id } = await params;
-  const load = await loadOwnedDesign(id);
+  const { id: organization } = await resolveRequestOrganization();
+  const load = await loadOwnedDesign(organization, id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
-  const presetUpdateCandidate = await presetUpdateCandidateOf(
-    id,
-    await cookies(),
-  );
+  const presetUpdateCandidate = await presetUpdateCandidateOf({
+    designId: id,
+    organization,
+    cookies: await cookies(),
+  });
   return withActivePriceBook(
     <HydrateAndConfigure
       design={load.design}

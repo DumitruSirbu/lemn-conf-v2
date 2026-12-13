@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import { unstable_rethrow } from "next/navigation";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -8,7 +9,6 @@ import {
   readCurrentSessionOrThrow,
   type CurrentSession,
 } from "@/lib/server/account/current-session";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 
 // Who may save a kitchen as a preset: one swappable function (ADR 0112 Amendment A). Both the
 // save route and `GET /api/designs/{id}` ask it, so the server's answer decides whether the button is
@@ -40,15 +40,16 @@ export const WIRED_PRESET_AUTHORING_POLICY: PresetAuthoringPolicy =
 
 /**
  * The request's session, read by the variant that throws: a session store that is down reads as anonymous, never as a
- * guess, and is logged. It is read under the organization the request's host resolves (ADR 0197 decision 6), so a
- * session another organization issued is anonymous here, and so is a request whose organization cannot be told. The
- * framework's own answer for a host that maps to nothing (`404`) is let through.
+ * guess, and is logged. It is read under the organization the caller passes, which is the one its route resolved once
+ * for the request (ADR 0197 decision 6), so a session another organization issued is anonymous here. A request whose
+ * organization cannot be told never reaches this: the route refuses it first (`404` for a host that maps to nothing,
+ * `503` for one that cannot be told). A framework redirect or not-found thrown while reading is let through.
  */
 export async function readSessionFailingClosed(
   request: Pick<PresetAuthoringRequest, "cookies">,
+  organization: OrganizationId,
 ): Promise<CurrentSession> {
   try {
-    const { id: organization } = await resolveRequestOrganization();
     return await readCurrentSessionOrThrow(organization, request.cookies);
   } catch (failure) {
     unstable_rethrow(failure);
@@ -66,9 +67,12 @@ export function mayAuthorPresetsAs(session: CurrentSession): boolean {
   }
 }
 
-/** The wired policy's answer for a request, failing closed. */
+/** The wired policy's answer for a request, failing closed, under the organization its route resolved. */
 export async function mayAuthorPresets(
   request: PresetAuthoringRequest,
+  organization: OrganizationId,
 ): Promise<boolean> {
-  return mayAuthorPresetsAs(await readSessionFailingClosed(request));
+  return mayAuthorPresetsAs(
+    await readSessionFailingClosed(request, organization),
+  );
 }

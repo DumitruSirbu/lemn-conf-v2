@@ -16,10 +16,14 @@ export default async function DonePage({
   params: Promise<{ locale: string; id: string }>;
 }) {
   const { locale, id } = await params;
-  const load = await loadOwnedDesign(id);
-  if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
-  await redirectUpdateCandidateToEditor({ locale, designId: id });
   const { id: organization } = await resolveRequestOrganization();
+  const load = await loadOwnedDesign(organization, id);
+  if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
+  await redirectUpdateCandidateToEditor({
+    locale,
+    designId: id,
+    organization,
+  });
   const sentReference = await readSentReference(organization, {
     designId: id,
     revision: load.revision,

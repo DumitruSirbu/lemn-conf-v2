@@ -47,7 +47,12 @@ export async function POST(
   const reading = await readAcknowledgedPair(request);
   if (reading.kind === "refused") return reading.response;
   return acknowledgementResponse(
-    await acknowledgePrices({ id, credential, pair: reading.pair }),
+    await acknowledgePrices({
+      organization,
+      id,
+      credential,
+      pair: reading.pair,
+    }),
     id,
   );
 }

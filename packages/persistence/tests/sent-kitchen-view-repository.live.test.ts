@@ -14,17 +14,19 @@ import type { DesignRevision } from "../src/design-revision.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
-import type { OrganizationId } from "../src/organization-directory.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   NeonSentKitchenViewRepository,
   SentKitchenViewRepositoryError,
 } from "../src/sent-kitchen-view-repository.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
+import {
+  plantContactParentOfOrganization,
+  readContactParentRow,
+} from "./support/contact-parent-of-organization.js";
 import { flatShareRepository } from "./support/flat-share-repository.js";
 import {
   FAKE_SNAPSHOT,
-  aDesignSubmission,
   aDesignSubmissionNaming,
 } from "./support/contact-submission-fixtures.js";
 import {
@@ -37,12 +39,18 @@ import {
   ANOTHER_KITCHEN,
   aViewOf,
   describeSentKitchenViewRepositoryContract,
+  describeSentKitchenViewRepositoryOfTwoOrganizations,
   newTokenHash,
+} from "./support/sent-kitchen-view-repository-contract.js";
+import type {
+  RawViewRow,
+  SentKitchenViewWorld,
 } from "./support/sent-kitchen-view-repository-contract.js";
 import {
   createTestOrganizations,
   removeMarkedOrganizations,
 } from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
@@ -54,11 +62,16 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /**
  * The marker only this file writes at the start of every client request id it makes. Its view rows go with those
- * requests by the table's cascade, and its designs by the ids it minted, on the test database alone (ADR 0151).
+ * requests by the table's cascade, and its designs by the ids it minted, on the test database alone (ADR 0151). The
+ * requests and views it plants for its two organizations (ids from 3, never organization 2) also go with those
+ * organizations, children first.
  */
 const TEST_ID_MARKER = "contact-view-live-";
-/** The organization the contact requests belong to is one this file makes (id from 3, never organization 2). */
-const SLUG_MARKER = "w5-sent-view-live-";
+const SLUG_MARKER = "w4a-views-live-";
+const ORGANIZATION_TABLES = [
+  "contact_submission_views",
+  "contact_submissions",
+] as const;
 const WRITE_TOKEN_HASH = "5".repeat(64);
 const VISITOR_HASH = "6".repeat(64);
 const CHECK_VIOLATION = "23514";
@@ -89,20 +102,70 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   /** The test database's owner credential, opened per use: a skipped describe still runs this body. */
   const sql = () => neon(liveTestDatabaseUrl);
   const mintedDesignIds: DesignId[] = [];
-  const repository = () =>
-    new NeonSentKitchenViewRepository(liveTestDatabaseUrl);
-  let organization: OrganizationId;
-  const contactStore = () =>
-    new NeonContactSubmissionStore(
+  let organizations: TestOrganizationPair;
+  const repositoryOf = (organization: TestOrganizationPair["a"]) =>
+    new NeonSentKitchenViewRepository(
       openScopedExecutor(organization, liveTestDatabaseUrl),
     );
+  const repository = () => repositoryOf(organizations.a);
+  const configurations = () =>
+    new NeonConfigurationRepository(
+      openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+    );
+  const contactStore = () =>
+    new NeonContactSubmissionStore(
+      openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+    );
 
-  async function newStoredClientRequestId(): Promise<string> {
+  /** A request stamped `organization`, planted by the owner credential: the reference a view of it names. */
+  async function newStoredClientRequestIdOf(
+    organization: TestOrganizationPair["a"],
+  ): Promise<string> {
     const id = newClientRequestId();
-    expect((await contactStore().record(aDesignSubmission(id))).kind).toBe(
-      "stored",
+    await plantContactParentOfOrganization(
+      liveTestDatabaseUrl,
+      organization,
+      id,
     );
     return id;
+  }
+
+  const newStoredClientRequestId = () =>
+    newStoredClientRequestIdOf(organizations.a);
+
+  async function rawViewRow(
+    tokenHash: string,
+  ): Promise<RawViewRow | undefined> {
+    const [row] = (await sql()`
+      select organization_id::text as organization_id, client_request_id, schema_version, design_document,
+        created_at::text as created_at, revoked_at::text as revoked_at
+      from contact_submission_views where token_hash = ${tokenHash}
+    `) as (Omit<HeldViewRow, "token_hash"> & { organization_id: string })[];
+    return row === undefined
+      ? undefined
+      : {
+          organizationId: Number(row.organization_id),
+          clientRequestId: row.client_request_id,
+          schemaVersion: row.schema_version,
+          document: row.design_document,
+          isRevoked: row.revoked_at !== null,
+          createdAt: row.created_at,
+        };
+  }
+
+  function newNeonSentKitchenViewWorld(): Promise<SentKitchenViewWorld> {
+    return Promise.resolve({
+      organizationOfA: organizations.a,
+      organizationOfB: organizations.b,
+      repositoryOfA: repositoryOf(organizations.a),
+      repositoryOfB: repositoryOf(organizations.b),
+      newStoredClientRequestIdOf: (organization) =>
+        newStoredClientRequestIdOf(organizations[organization]),
+      rawViewRow,
+      rawRequestRow: (clientRequestId) =>
+        readContactParentRow(liveTestDatabaseUrl, clientRequestId),
+      crossOrganizationRequest: "is-stored-as-a-view-of-a",
+    });
   }
 
   /** Deletes the requests this file's marker is on, and with them their views; says how many requests went. */
@@ -138,9 +201,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   }
 
   async function mintDesign(): Promise<MintedDesign> {
-    const { id, revision } = await new NeonConfigurationRepository(
-      liveTestDatabaseUrl,
-    ).mint({
+    const { id, revision } = await configurations().mint({
       design: KITCHEN_L_DESIGN,
       writeTokenHash: WRITE_TOKEN_HASH,
       visitor: { kind: "fresh", visitorHash: VISITOR_HASH },
@@ -172,10 +233,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
-    ({ a: organization } = await createTestOrganizations(
+    await removeMarkedOrganizations(
       liveTestDatabaseUrl,
       SLUG_MARKER,
-    ));
+      ORGANIZATION_TABLES,
+    );
+    organizations = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    );
     const strays = await removeRequestsCarryingTheTestMarker();
     console.info(
       `[sent-kitchen-view-repository] removed ${String(strays)} stray test requests before the run`,
@@ -186,7 +252,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const removed = await removeRequestsCarryingTheTestMarker();
     const designIds = mintedDesignIds.splice(0, mintedDesignIds.length);
     await sql()`delete from designs where id = any(${designIds})`;
-    await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER);
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
     console.info(
       `[sent-kitchen-view-repository] removed ${String(removed)} test requests and ${String(designIds.length)} ` +
         `minted designs after the run`,
@@ -197,6 +267,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     createRepository: repository,
     newStoredClientRequestId,
   });
+
+  describeSentKitchenViewRepositoryOfTwoOrganizations(
+    newNeonSentKitchenViewWorld,
+  );
 
   describe("the table, read and written as its owner", () => {
     it("refuses, by its check, a token hash that is not a SHA-256 digest", async () => {
@@ -287,7 +361,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(await viewsHeldFor(deleted)).toHaveLength(2);
 
       expect(
-        await deleteContactSubmissionsForTests(organization, [deleted]),
+        await deleteContactSubmissionsForTests(organizations.a, [deleted]),
       ).toBe(1);
 
       expect(await viewsHeldFor(deleted)).toEqual([]);
@@ -306,19 +380,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const view = { ...aViewOf(clientRequestId), document: snapshotDocument };
       await repository().record(view);
 
-      await new NeonConfigurationRepository(liveTestDatabaseUrl).saveAuthorized(
-        {
-          id: design.designId,
-          design: ANOTHER_KITCHEN,
-          credential: { kind: "write-token", hash: design.writeTokenHash },
-          expectedRevision: design.revision,
-          requestVisitor: { kind: "present", visitorHash: design.visitorHash },
-        },
-      );
+      await configurations().saveAuthorized({
+        id: design.designId,
+        design: ANOTHER_KITCHEN,
+        credential: { kind: "write-token", hash: design.writeTokenHash },
+        expectedRevision: design.revision,
+        requestVisitor: { kind: "present", visitorHash: design.visitorHash },
+      });
 
-      const edited = await new NeonConfigurationRepository(
-        liveTestDatabaseUrl,
-      ).load(design.designId);
+      const edited = await configurations().load(design.designId);
       expect(edited.design).toEqual(ANOTHER_KITCHEN);
       const loaded = await repository().load(view.tokenHash);
       expect(loaded.kind).toBe("found");
@@ -330,7 +400,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("is untouched by issuing and revoking the customer's share link, and touches no share link itself", async () => {
       const design = await mintDesign();
       const shares = flatShareRepository(
-        new NeonShareLinkRepository(liveTestDatabaseUrl),
+        new NeonShareLinkRepository(
+          openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+        ),
       );
       const shareTokenHash = newTokenHash();
       expect(await shares.issue({ ...design, tokenHash: shareTokenHash })).toBe(

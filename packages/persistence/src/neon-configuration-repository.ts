@@ -1,19 +1,31 @@
 import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import {
-  CURRENT_SCHEMA_VERSION,
   DesignNotFoundError,
   migrateDesign,
 } from "@lemnaria/configurator-domain";
 
 import { requireAccountIdShape } from "./account-id-shape.js";
+import {
+  claimVisitorDesignsStatement,
+  countClaimableStatement,
+  loadAuthorizedStatement,
+  loadDesignStatement,
+  loadEditableByAccountStatement,
+  loadEditableByWriteTokenStatement,
+  loadOwnedStatement,
+  mintStatements,
+  resumeStatement,
+  saveByAccountStatement,
+  saveByWriteTokenStatement,
+} from "./configuration-statements.js";
 import type { DesignRevision } from "./design-revision.js";
 import { generateDesignId } from "./generate-design-id.js";
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 import { requireSha256Digest } from "./sha256-digest.js";
 
-/* Rows are stamped with the domain's `CURRENT_SCHEMA_VERSION`, never a local copy: it decides which normalisations
- * `migrateDesign` still owes. The read path passes `row.schema_version`, so older stored rows keep loading. */
+/* Rows are stamped with the domain's `CURRENT_SCHEMA_VERSION` (see `configuration-statements.ts`), never a local copy:
+ * it decides which normalisations `migrateDesign` still owes. The read path passes `row.schema_version`, so older
+ * stored rows keep loading. */
 
 interface DesignRow {
   schema_version: number;
@@ -233,15 +245,6 @@ export interface EditableDesignRepository {
   loadEditable(lookup: EditableDesignLookup): Promise<LoadEditableOutcome>;
 }
 
-/** What one mint inserts, once the id is drawn and the optional account is settled to a value or its absence. */
-interface MintedRow {
-  readonly id: DesignId;
-  readonly design: Design;
-  readonly writeTokenHash: string;
-  readonly visitor: MintVisitor;
-  readonly accountId: string | undefined;
-}
-
 /** `claimVisitorDesigns`'s argument, grouped so the visitor hash and the account id cannot be swapped at a call site. */
 export interface VisitorDesignsClaim {
   readonly visitorHash: string;
@@ -270,8 +273,9 @@ export interface AuthorizedDesignRepository {
   loadAuthorized(lookup: AuthorizedDesignLookup): Promise<LoadOwnedOutcome>;
 }
 
-/** `AuthorizedConfigurationRepository` on Neon Postgres. Every query is a tagged-template `sql`, which parameterises
- *  values: nothing here concatenates a value into SQL text. */
+/** `AuthorizedConfigurationRepository` on Neon Postgres, for the one organization its executor is bound to (ADR 0197
+ *  decision 7). Its statements are `configuration-statements.ts`'s, which name that organization on every table they
+ *  touch; every call names the repeat policy it is safe under. */
 export class NeonConfigurationRepository
   implements
     AuthorizedConfigurationRepository,
@@ -281,17 +285,17 @@ export class NeonConfigurationRepository
     AuthorizedDesignRepository,
     EditableDesignRepository
 {
-  private readonly sql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   /**
    * Mints a design row holding the SHA-256 hashes of its write token and owning visitor; neither raw value is stored.
-   * When `visitor` carries a value the browser already held, its existing rows move to the fresh one in the same
-   * transaction as the insert (ADR 0114 Amendment H1), so a planted value owns nothing after the next mint.
+   * When `visitor` carries a value the browser already held, its existing rows in this organization move to the fresh
+   * one in the same transaction as the insert (ADR 0114 Amendment H1), so a planted value owns nothing after the next
+   * mint.
    */
   async mint({
     design,
@@ -303,78 +307,28 @@ export class NeonConfigurationRepository
     requireVisitorDigests(visitor);
     if (accountId !== undefined)
       requireAccountIdShape(accountId, "mint a design");
-    // Generated outside the retried callback and must stay there: a fresh id per retry would insert a second row
-    // when only an acknowledgement was lost.
+    // Generated outside the repeated build and must stay there: a fresh id per repeat would insert a second row when
+    // only an acknowledgement was lost.
     const id = generateDesignId();
 
-    const results = (await retryOnTransientFailure(() =>
-      this.sql.transaction(
-        this.mintStatements({ id, design, writeTokenHash, visitor, accountId }),
-        // Pinned (see `NeonShareLinkRepository.issue`): READ COMMITTED lets a rotation racing another mint see the
-        // first one's committed move.
-        { isolationLevel: "ReadCommitted" },
-      ),
-    )) as unknown[][];
+    const results = await this.executor.queryAll(
+      (scope) =>
+        mintStatements(scope, {
+          id,
+          design,
+          writeTokenHash,
+          visitor,
+          accountId,
+        }),
+      // READ COMMITTED lets a rotation racing another mint see the first one's committed move (ADR 0114 H1).
+      { repeat: "any-transient", isolation: "ReadCommitted" },
+    );
 
     // The revision comes from the final `select`, so the migration stays the one place that decides a first revision.
-    const selected = results.at(-1) as { revision: DesignRevision }[];
+    const selected = (results.at(-1) ?? []) as readonly {
+      revision: DesignRevision;
+    }[];
     return { id, revision: revisionOfMintedRow(selected, id) };
-  }
-
-  /**
-   * The statements `mint` submits as one transaction, in order. Retry-safe under identical arguments: the insert is
-   * `on conflict (id) do nothing` and the final `select` reads by id and by the value being minted, so a retry after
-   * a lost acknowledgement moves and inserts nothing twice. The rotate branch's `update` touches only `visitor_hash`,
-   * leaving `updated_at` for resume order; the fresh branch issues no `UPDATE`.
-   */
-  private mintStatements({
-    id,
-    design,
-    writeTokenHash,
-    visitor,
-    accountId,
-  }: MintedRow) {
-    const insert = this.mintInsert({
-      id,
-      design,
-      writeTokenHash,
-      visitor,
-      accountId,
-    });
-    const select = this.sql`
-      select revision::text as revision from designs
-      where id = ${id} and visitor_hash = ${visitor.visitorHash}
-    `;
-    if (visitor.kind === "fresh") return [insert, select];
-    return [
-      this.sql`
-        update designs set visitor_hash = ${visitor.visitorHash}
-        where visitor_hash = ${visitor.fromVisitorHash}
-      `,
-      insert,
-      select,
-    ];
-  }
-
-  /** The signed-out insert never names `account_id`, so it is byte for byte what it was before claiming existed. */
-  private mintInsert({
-    id,
-    design,
-    writeTokenHash,
-    visitor,
-    accountId,
-  }: MintedRow) {
-    if (accountId === undefined)
-      return this.sql`
-        insert into designs (id, schema_version, document, write_token_hash, visitor_hash)
-        values (${id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${writeTokenHash}, ${visitor.visitorHash})
-        on conflict (id) do nothing
-      `;
-    return this.sql`
-      insert into designs (id, schema_version, document, write_token_hash, visitor_hash, account_id)
-      values (${id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${writeTokenHash}, ${visitor.visitorHash}, ${accountId})
-      on conflict (id) do nothing
-    `;
   }
 
   /**
@@ -389,7 +343,8 @@ export class NeonConfigurationRepository
    * credential or revision is simply not the right one, and the answer is a refusal, not a crash. The predicate gives
    * that for every shape (`NULL = ''` is NULL), and the revision is compared as text so no caller string can raise a
    * cast error. The account arm's write needs the row's own `account_id`: a session never writes a design that is
-   * unclaimed or another account's, and the two are the one refusal.
+   * unclaimed or another account's, and the two are the one refusal. A design in another organization is the same
+   * refusal: the statement names this executor's organization on every reference.
    *
    * A design the client hid or deleted (`hidden_by_client_at` / `deleted_by_client_at`, ADR 0172 D9, plan S4) is
    * refused on both arms by the same refusal, because the marks are in all three places the credential is. The marks
@@ -415,18 +370,22 @@ export class NeonConfigurationRepository
   /**
    * One statement answers both questions from one snapshot: may this caller write the design, and did the write
    * land. Two statements could turn a genuine conflict into a refusal, or the reverse, if the row changed between.
-   * The credential picks the statement (`updateByWriteToken`, `updateByAccount`); both return the same row.
+   * The credential picks the statement; both return the same row. It is repeated after a transient failure, and the
+   * statement reads `scope.isRetry` to answer a first attempt's own write as success on the repeat only (ADR 0145).
    */
   private async updateIfCurrent(
     save: AuthorizedSave,
   ): Promise<ConditionalUpdateRow> {
     const { credential } = save;
-    const rows =
-      credential.kind === "write-token"
-        ? await this.updateByWriteToken(save, credential.hash)
-        : await this.updateByAccount(save, credential.accountId);
+    const rows = await this.executor.queryOne(
+      (scope) =>
+        credential.kind === "write-token"
+          ? saveByWriteTokenStatement(scope, save, credential.hash)
+          : saveByAccountStatement(scope, save, credential.accountId),
+      { repeat: "any-transient" },
+    );
 
-    const outcome = rows[0];
+    const outcome = rows[0] as ConditionalUpdateRow | undefined;
     if (!outcome)
       throw new Error(
         "The conditional update returned no row at all, which this statement cannot do — the " +
@@ -436,112 +395,17 @@ export class NeonConfigurationRepository
   }
 
   /**
-   * The write-token arm: the statement every save made before accounts existed.
-   *
-   * On a retry only, a row already at `expectedRevision + 1` holding this very document is the first attempt's own
-   * write, so it answers as success rather than a false conflict; a first attempt never takes that arm.
-   *
-   * `schema_version` is restamped with the document: the document was produced by this build, and a row left at its
-   * minted version would keep asking for an older normalisation arm on every load, so that arm could never be removed.
-   * Safe in both directions: a normalised document is a fixed point of every arm below the current version.
-   */
-  private async updateByWriteToken(
-    { id, design, expectedRevision, requestVisitor }: AuthorizedSave,
-    writeTokenHash: string,
-  ): Promise<ConditionalUpdateRow[]> {
-    // `null` for "absent" is safe only here: it reaches no stored column, just the right side of the `coalesce`
-    // comparison below, where `= null` answers "no" for every row.
-    const requestVisitorHash =
-      requestVisitor.kind === "present" ? requestVisitor.visitorHash : null;
-    return (await retryOnTransientFailure(
-      ({ isRetry }) => this.sql`
-      with authorised as (
-        select 1 from designs
-        where id = ${id} and write_token_hash = ${writeTokenHash}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-      ), updated as (
-        update designs
-        set document = ${design}, schema_version = ${CURRENT_SCHEMA_VERSION},
-            updated_at = now(), revision = revision + 1
-        where id = ${id}
-          and write_token_hash = ${writeTokenHash}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-          and revision::text = ${expectedRevision}
-        returning revision, visitor_hash
-      ), landed as (
-        select revision, visitor_hash from designs
-        where ${isRetry}
-          and id = ${id}
-          and write_token_hash = ${writeTokenHash}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-          and (revision - 1)::text = ${expectedRevision}
-          and document = ${design}
-      )
-      select
-        exists (select 1 from authorised) as is_authorised,
-        coalesce((select revision::text from updated), (select revision::text from landed)) as revision,
-        coalesce(
-          coalesce((select visitor_hash from updated), (select visitor_hash from landed)) = ${requestVisitorHash},
-          false
-        ) as owns_visitor
-    `,
-    )) as ConditionalUpdateRow[];
-  }
-
-  /**
-   * The account arm (ADR 0172 D9): the same statement with `account_id = $a` where the token arm has the write-token
-   * hash, in all three places, so the 409 is still reported only to a caller whose credential matched the row, and a
-   * row no account has claimed (`account_id is null`) matches nobody. The retry rule is the token arm's. The visitor is
-   * not this arm's concern: it does not ask who owns the visitor, and `owns_visitor` is always `false`, because a
-   * session save refreshes no visitor cookie.
-   */
-  private async updateByAccount(
-    { id, design, expectedRevision }: AuthorizedSave,
-    accountId: string,
-  ): Promise<ConditionalUpdateRow[]> {
-    return (await retryOnTransientFailure(
-      ({ isRetry }) => this.sql`
-      with authorised as (
-        select 1 from designs
-        where id = ${id} and account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-      ), updated as (
-        update designs
-        set document = ${design}, schema_version = ${CURRENT_SCHEMA_VERSION},
-            updated_at = now(), revision = revision + 1
-        where id = ${id}
-          and account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-          and revision::text = ${expectedRevision}
-        returning revision
-      ), landed as (
-        select revision from designs
-        where ${isRetry}
-          and id = ${id}
-          and account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-          and (revision - 1)::text = ${expectedRevision}
-          and document = ${design}
-      )
-      select
-        exists (select 1 from authorised) as is_authorised,
-        coalesce((select revision::text from updated), (select revision::text from landed)) as revision,
-        false as owns_visitor
-    `,
-    )) as ConditionalUpdateRow[];
-  }
-
-  /**
-   * The **ungated** read: any id, no credential. No production caller reads through it since ADR 0114 Amendment H2;
-   * it stays for the live suites, which need an unfiltered read of the raw row.
+   * The **ungated** read: any id of this organization, no credential. No production caller reads through it since
+   * ADR 0114 Amendment H2; it stays for the live suites, which need an unfiltered read of the raw row, and never reads
+   * another organization's.
    */
   async load(id: DesignId): Promise<StoredDesign> {
-    const rows = (await retryOnTransientFailure(
-      () => this.sql`
-      select schema_version, document, revision::text as revision
-      from designs where id = ${id}
-    `,
-    )) as DesignRow[];
+    const rows = (await this.executor.queryOne(
+      (scope) => loadDesignStatement(scope, id),
+      {
+        repeat: "any-transient",
+      },
+    )) as unknown as readonly DesignRow[];
 
     const row = rows[0];
     if (!row) throw new DesignNotFoundError(id);
@@ -566,15 +430,10 @@ export class NeonConfigurationRepository
     accessor,
   }: OwnedDesignLookup): Promise<LoadOwnedOutcome> {
     const { visitorHash, accountId } = nullableCredentialsOf(accessor);
-    const rows = (await retryOnTransientFailure(
-      () => this.sql`
-      select schema_version, document, revision::text as revision,
-        coalesce(account_id = ${accountId}, false) as is_owned_by_account
-      from designs
-      where id = ${id} and (visitor_hash = ${visitorHash} or account_id = ${accountId})
-        and hidden_by_client_at is null and deleted_by_client_at is null
-    `,
-    )) as OwnedDesignRow[];
+    const rows = (await this.executor.queryOne(
+      (scope) => loadOwnedStatement(scope, { id, visitorHash, accountId }),
+      { repeat: "any-transient" },
+    )) as unknown as readonly OwnedDesignRow[];
 
     const row = rows[0];
     if (!row) return { kind: "none" };
@@ -594,21 +453,13 @@ export class NeonConfigurationRepository
    * runs only on a match. No `requireSha256Digest`: a wrong-shaped credential is simply not the right one. A design
    * the client hid or deleted is `"none"` here as well (plan S4): the preset save is another way into a claimed design.
    */
-  async loadAuthorized({
-    id,
-    writeTokenHash,
-    visitorHash,
-  }: AuthorizedDesignLookup): Promise<LoadOwnedOutcome> {
-    const rows = (await retryOnTransientFailure(
-      () => this.sql`
-      select schema_version, document, revision::text as revision
-      from designs
-      where id = ${id}
-        and write_token_hash = ${writeTokenHash}
-        and visitor_hash = ${visitorHash}
-        and hidden_by_client_at is null and deleted_by_client_at is null
-    `,
-    )) as DesignRow[];
+  async loadAuthorized(
+    lookup: AuthorizedDesignLookup,
+  ): Promise<LoadOwnedOutcome> {
+    const rows = (await this.executor.queryOne(
+      (scope) => loadAuthorizedStatement(scope, lookup),
+      { repeat: "any-transient" },
+    )) as unknown as readonly DesignRow[];
 
     const row = rows[0];
     if (!row) return { kind: "none" };
@@ -621,8 +472,8 @@ export class NeonConfigurationRepository
   }
 
   /**
-   * Authorised exactly as the `authorised` predicate of `updateByWriteToken` / `updateByAccount`: the token arm names
-   * the write-token hash and no visitor, so a browser whose visitor value was rotated away is still found.
+   * Authorised exactly as the `authorised` predicate of the save: the token arm names the write-token hash and no
+   * visitor, so a browser whose visitor value was rotated away is still found.
    *
    * No shape check, as in the save: a well-formed but wrong credential answers `"none"`. The route validates the id
    * shape first (R5b), because a value Postgres cannot store (a NUL byte) makes the statement raise, and a rejected
@@ -632,10 +483,19 @@ export class NeonConfigurationRepository
     id,
     credential,
   }: EditableDesignLookup): Promise<LoadEditableOutcome> {
-    const rows =
-      credential.kind === "write-token"
-        ? await this.selectEditableByWriteToken(id, credential.hash)
-        : await this.selectEditableByAccount(id, credential.accountId);
+    const rows = (await this.executor.queryOne(
+      (scope) =>
+        credential.kind === "write-token"
+          ? loadEditableByWriteTokenStatement(scope, {
+              id,
+              writeTokenHash: credential.hash,
+            })
+          : loadEditableByAccountStatement(scope, {
+              id,
+              accountId: credential.accountId,
+            }),
+      { repeat: "any-transient" },
+    )) as unknown as readonly EditableDesignRow[];
 
     const row = rows[0];
     if (!row) return { kind: "none" };
@@ -648,76 +508,26 @@ export class NeonConfigurationRepository
     };
   }
 
-  private async selectEditableByWriteToken(
-    id: DesignId,
-    writeTokenHash: string,
-  ): Promise<EditableDesignRow[]> {
-    return (await retryOnTransientFailure(
-      () => this.sql`
-      select schema_version, document, revision::text as revision, (sent_at is not null) as is_sent
-      from designs
-      where id = ${id} and write_token_hash = ${writeTokenHash}
-        and hidden_by_client_at is null and deleted_by_client_at is null
-    `,
-    )) as EditableDesignRow[];
-  }
-
-  private async selectEditableByAccount(
-    id: DesignId,
-    accountId: string,
-  ): Promise<EditableDesignRow[]> {
-    return (await retryOnTransientFailure(
-      () => this.sql`
-      select schema_version, document, revision::text as revision, (sent_at is not null) as is_sent
-      from designs
-      where id = ${id} and account_id = ${accountId}
-        and hidden_by_client_at is null and deleted_by_client_at is null
-    `,
-    )) as EditableDesignRow[];
-  }
-
-  /**
-   * Ordered by `updated_at desc, id desc` for a deterministic tie break. Each credential is its own indexed query with
-   * its own `limit 1` (`designs_visitor_hash_updated_at_idx`, `0005`, and `designs_account_id_updated_at_idx`, `0015`),
-   * and the two candidates are merged by the same order, so a plain `or` never takes the planner off either index. One
-   * statement; an absent member is bound as `null` and contributes no candidate. Hidden and deleted designs are
-   * excluded inside each candidate query, before its `limit 1`, so the newest *open* design is the one that is found
-   * (ADR 0172 D9, plan S4); filtering after the limit would answer "none" for a browser whose newest design was hidden.
-   */
+  /** One statement; see `resumeStatement` for the order and why each credential is its own candidate. */
   async resume(accessor: DesignAccessor): Promise<VisitorResumeLookup> {
     const { visitorHash, accountId } = nullableCredentialsOf(accessor);
-    const rows = (await retryOnTransientFailure(
-      () => this.sql`
-      select id from (
-        (select id, updated_at from designs
-          where visitor_hash = ${visitorHash}
-            and hidden_by_client_at is null and deleted_by_client_at is null
-          order by updated_at desc, id desc limit 1)
-        union all
-        (select id, updated_at from designs
-          where account_id = ${accountId}
-            and hidden_by_client_at is null and deleted_by_client_at is null
-          order by updated_at desc, id desc limit 1)
-      ) as candidates
-      order by updated_at desc, id desc
-      limit 1
-    `,
-    )) as { id: DesignId }[];
+    const rows = (await this.executor.queryOne(
+      (scope) => resumeStatement(scope, { visitorHash, accountId }),
+      { repeat: "any-transient" },
+    )) as unknown as readonly { id: DesignId }[];
 
     const row = rows[0];
     return row === undefined ? { kind: "none" } : { kind: "found", id: row.id };
   }
 
-  /** Served by `designs_visitor_hash_updated_at_idx` (`0005`). A malformed `visitorHash` matches no row, so it counts
-   *  none; it is still refused here, because the claim beside it must not guess what a malformed value means. */
+  /** A malformed `visitorHash` matches no row, so it counts none; it is still refused here, because the claim beside
+   *  it must not guess what a malformed value means. */
   async countClaimable(visitorHash: string): Promise<number> {
     requireSha256Digest(visitorHash, "visitor hash", "count claimable designs");
-    const rows = (await retryOnTransientFailure(
-      () => this.sql`
-      select count(*)::int as claimable from designs
-      where visitor_hash = ${visitorHash} and account_id is null
-    `,
-    )) as { claimable: number }[];
+    const rows = (await this.executor.queryOne(
+      (scope) => countClaimableStatement(scope, visitorHash),
+      { repeat: "any-transient" },
+    )) as unknown as readonly { claimable: number }[];
 
     return rows[0]?.claimable ?? 0;
   }
@@ -730,21 +540,19 @@ export class NeonConfigurationRepository
    * `write_token_hash`, `revision`, `updated_at` and `document` stay as they were, so the claiming browser works as
    * before (ADR 0172 D8).
    *
-   * Not retried, unlike the reads here: a repeat after a lost acknowledgement would find its own rows claimed already
-   * and answer none, which would tell the client nothing was claimed when everything was. The caller answers the
-   * failure and the person confirms again, and that second claim takes whatever is left.
+   * Never repeated, unlike the reads here: a repeat after a lost acknowledgement would find its own rows claimed
+   * already and answer none, which would tell the client nothing was claimed when everything was. The caller answers
+   * the failure and the person confirms again, and that second claim takes whatever is left.
    */
-  async claimVisitorDesigns({
-    visitorHash,
-    accountId,
-  }: VisitorDesignsClaim): Promise<readonly DesignId[]> {
-    requireSha256Digest(visitorHash, "visitor hash", "claim designs");
-    requireAccountIdShape(accountId, "claim designs");
-    const rows = (await this.sql`
-      update designs set account_id = ${accountId}
-      where visitor_hash = ${visitorHash} and account_id is null
-      returning id
-    `) as { id: DesignId }[];
+  async claimVisitorDesigns(
+    claim: VisitorDesignsClaim,
+  ): Promise<readonly DesignId[]> {
+    requireSha256Digest(claim.visitorHash, "visitor hash", "claim designs");
+    requireAccountIdShape(claim.accountId, "claim designs");
+    const rows = (await this.executor.queryOne(
+      (scope) => claimVisitorDesignsStatement(scope, claim),
+      { repeat: "never" },
+    )) as unknown as readonly { id: DesignId }[];
 
     return rows.map((row) => row.id);
   }

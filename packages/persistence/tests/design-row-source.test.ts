@@ -1,18 +1,24 @@
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import type { DesignId } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createNeonDesignRowSource } from "../src/design-row-source.js";
 import type { DesignRowSource } from "../src/design-row-source.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { readAllDesignRows } from "./support/read-all-design-rows.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file mints rows and needs the schema intact, but tolerates other shared runs
@@ -24,6 +30,14 @@ const SUITE_NAME = "createNeonDesignRowSource (live test database)";
 const hasLiveDatabase = isLiveTestDatabaseConfigured;
 const testDatabaseUrl = liveTestDatabaseUrl;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
+
+const SLUG_MARKER = "w4a-design-row-source-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
 
 const WRITE_TOKEN_HASH = "e".repeat(64);
 
@@ -65,9 +79,17 @@ function scopedToIdPrefix(
  */
 describe(SUITE_NAME, () => {
   const mintedIds: DesignId[] = [];
+  let organization: OrganizationId;
+  let anotherOrganization: OrganizationId;
+  const rowSourceOf = (owner: OrganizationId) =>
+    createNeonDesignRowSource(openScopedExecutor(owner, testDatabaseUrl));
+  const configurations = () =>
+    new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
 
   async function mintTrackingId(hash = WRITE_TOKEN_HASH): Promise<DesignId> {
-    const { id } = await new NeonConfigurationRepository(testDatabaseUrl).mint({
+    const { id } = await configurations().mint({
       design: KITCHEN_L_DESIGN,
       writeTokenHash: hash,
       visitor: { kind: "fresh", visitorHash: VISITOR_HASH },
@@ -81,6 +103,7 @@ describe(SUITE_NAME, () => {
   async function insertRowsUnderPrefix(
     prefix: string,
     count: number,
+    owner: OrganizationId = organization,
   ): Promise<DesignId[]> {
     const sql = neon(testDatabaseUrl);
     const ids = Array.from(
@@ -90,22 +113,37 @@ describe(SUITE_NAME, () => {
     for (const id of ids) {
       mintedIds.push(id);
       await sql`
-        insert into designs (id, schema_version, document)
-        values (${id}, 1, ${KITCHEN_L_DESIGN})
+        insert into designs (organization_id, id, schema_version, document)
+        values (${owner}, ${id}, 1, ${KITCHEN_L_DESIGN})
       `;
     }
     return ids;
   }
 
   async function exportedRowFor(id: DesignId) {
-    const rows = await readAllDesignRows(
-      createNeonDesignRowSource(testDatabaseUrl),
-    );
+    const rows = await readAllDesignRows(rowSourceOf(organization));
     return rows.find((row) => row.id === id);
   }
 
   beforeAll(async () => {
-    if (hasLiveDatabase) await runMigrations(testDatabaseUrl);
+    if (!hasLiveDatabase) return;
+    await runMigrations(testDatabaseUrl);
+    await removeMarkedOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
+    ({ a: organization, b: anotherOrganization } =
+      await createTestOrganizations(testDatabaseUrl, SLUG_MARKER));
+  });
+
+  afterAll(async () => {
+    if (!hasLiveDatabase) return;
+    await removeMarkedOrganizations(
+      testDatabaseUrl,
+      SLUG_MARKER,
+      ORGANIZATION_TABLES,
+    );
   });
 
   afterEach(async () => {
@@ -133,7 +171,7 @@ describe(SUITE_NAME, () => {
         await mintTrackingId(),
         await mintTrackingId(),
       ];
-      const source = createNeonDesignRowSource(testDatabaseUrl);
+      const source = rowSourceOf(organization);
 
       const firstPage = await source.fetchDesignPage({ pageSize: 1 });
       const secondPage = await source.fetchDesignPage({
@@ -163,7 +201,7 @@ describe(SUITE_NAME, () => {
       const ids = await insertRowsUnderPrefix(prefix, PAGING_ROW_COUNT);
 
       const walked = await readAllDesignRows(
-        scopedToIdPrefix(createNeonDesignRowSource(testDatabaseUrl), prefix),
+        scopedToIdPrefix(rowSourceOf(organization), prefix),
         SMALL_PAGE_SIZE,
       );
 
@@ -172,9 +210,47 @@ describe(SUITE_NAME, () => {
   );
 
   it.skipIf(!hasLiveDatabase)(
+    "walks one organization's rows only, each stamped with that organization's id as text (R10, A-23)",
+    async () => {
+      const prefix = `qaorgs${String(Date.now())}`;
+      const ownIds = await insertRowsUnderPrefix(
+        `${prefix}a`,
+        PAGING_ROW_COUNT,
+      );
+      const foreignIds = await insertRowsUnderPrefix(
+        `${prefix}b`,
+        PAGING_ROW_COUNT,
+        anotherOrganization,
+      );
+      // An owner read-back first proves both sets were planted, so an empty walk cannot pass for isolation.
+      expect(ownIds).toHaveLength(PAGING_ROW_COUNT);
+      expect(foreignIds).toHaveLength(PAGING_ROW_COUNT);
+
+      const own = await readAllDesignRows(
+        scopedToIdPrefix(rowSourceOf(organization), prefix),
+        SMALL_PAGE_SIZE,
+      );
+      const foreign = await readAllDesignRows(
+        scopedToIdPrefix(rowSourceOf(anotherOrganization), prefix),
+        SMALL_PAGE_SIZE,
+      );
+
+      expect(own.map((row) => row.id)).toEqual(ownIds);
+      expect(own.map((row) => row.organization_id)).toEqual(
+        ownIds.map(() => String(organization)),
+      );
+      expect(foreign.map((row) => row.id)).toEqual(foreignIds);
+      expect(foreign.map((row) => row.organization_id)).toEqual(
+        foreignIds.map(() => String(anotherOrganization)),
+      );
+    },
+    60_000,
+  );
+
+  it.skipIf(!hasLiveDatabase)(
     "round-trips through a restore with the design still writable afterwards",
     async () => {
-      const repository = new NeonConfigurationRepository(testDatabaseUrl);
+      const repository = configurations();
       const id = await mintTrackingId();
       const exported = await exportedRowFor(id);
       if (!exported) throw new Error(`design ${id} was not in the export`);
@@ -184,8 +260,8 @@ describe(SUITE_NAME, () => {
       const sql = neon(testDatabaseUrl);
       await sql`delete from designs where id = ${id}`;
       await sql`
-        insert into designs (id, schema_version, document, created_at, updated_at, write_token_hash)
-        values (${exported.id}, ${exported.schema_version}, ${exported.document},
+        insert into designs (organization_id, id, schema_version, document, created_at, updated_at, write_token_hash)
+        values (${organization}, ${exported.id}, ${exported.schema_version}, ${exported.document},
                 ${exported.created_at}, ${exported.updated_at}, ${exported.write_token_hash})
       `;
 

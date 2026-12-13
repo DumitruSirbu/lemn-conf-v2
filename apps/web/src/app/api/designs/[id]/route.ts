@@ -127,12 +127,15 @@ export async function GET(
   }
 
   try {
-    const outcome = await getRepository().loadOwned({ id, accessor });
+    const outcome = await getRepository(organization).loadOwned({
+      id,
+      accessor,
+    });
     if (outcome.kind === "none") return designNotFoundResponse(id);
     const holdsWriteToken = hasWriteCredentialFor(request.cookies, id);
     // One session read serves both presets answers, and only a request that carries the write token cookie reads it.
     const session = holdsWriteToken
-      ? await readSessionFailingClosed(request)
+      ? await readSessionFailingClosed(request, organization)
       : undefined;
     const canWriteAsAccount =
       accountMayEdit && outcome.isOwnedByAccount === true;
@@ -212,7 +215,7 @@ async function saveDesign(
     const body = await readDesign(request);
     if (!body.ok) return body.response;
 
-    const saved = await getRepository().saveAuthorized({
+    const saved = await getRepository(organization).saveAuthorized({
       id,
       design: body.design,
       credential,

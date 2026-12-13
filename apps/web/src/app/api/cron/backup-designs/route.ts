@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
  * from no snapshot, and nothing could retry or alert on it (finding DB-003). A failed export is
  * `503`: the recovery point does not exist, and that is a service failure. A failed rotation is
  * `200` — the snapshot was written — and is distinguished by the body's `status` field, because
- * expired backups lingering is a warning, not a lost recovery point.
+ * expired backups lingering is a warning, not a lost recovery point. The run's status is the worst of every
+ * organization's: one failed export is `503`, and so is a run that listed no organization (it exported nothing).
  */
 const HTTP_STATUS_BY_BACKUP_STATUS: Record<BackupStatus, number> = {
   ok: 200,
@@ -24,9 +25,9 @@ const HTTP_STATUS_BY_BACKUP_STATUS: Record<BackupStatus, number> = {
   "export-failed": 503,
 };
 
-/** Daily `designs`-table backup to Vercel Blob, triggered by the cron declared in `vercel.json`.
- *  The body carries a stable error code, never an exception message: driver and storage errors
- *  carry endpoint and credential-adjacent detail that must not cross this boundary. */
+/** Daily `designs`-table backup of every organization to Vercel Blob, triggered by the cron declared in `vercel.json`.
+ *  The body carries each organization's result and a stable error code, never an exception message: driver and
+ *  storage errors carry endpoint and credential-adjacent detail that must not cross this boundary. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isAuthorizedCronRequest(request.headers)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

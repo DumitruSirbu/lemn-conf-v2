@@ -21,12 +21,25 @@ import {
   shareUnavailableResponse,
 } from "@/lib/server/rate-limit/rate-limited-response";
 
-/** The log-only code of a request whose organization could not be told: the line carries the operation and this code,
- *  and nothing of what the resolver failed with. */
-const ORGANIZATION_UNRESOLVED: DesignRefusal = {
-  code: "ORGANIZATION_UNRESOLVED",
-  status: 503,
-};
+const ORGANIZATION_UNRESOLVED_CODE = "ORGANIZATION_UNRESOLVED";
+
+/** What the visitor resume sends instead of the `503` below: its every branch is a redirect. */
+export const TEMPORARY_REDIRECT_STATUS = 307;
+
+const SERVICE_UNAVAILABLE_STATUS = 503;
+
+/** The log-only refusal of a request whose organization could not be told: the line carries the operation, this code
+ *  and the status that was really sent, and nothing of what the resolver failed with. `resume` answers a redirect, never
+ *  the `503` the other operations send. */
+function organizationUnresolvedFor(operation: DesignOperation): DesignRefusal {
+  return {
+    code: ORGANIZATION_UNRESOLVED_CODE,
+    status:
+      operation === "resume"
+        ? TEMPORARY_REDIRECT_STATUS
+        : SERVICE_UNAVAILABLE_STATUS,
+  };
+}
 
 /** The answer of each operation's own limiter when it cannot judge, so a client sees one `503` whatever the cause; the
  *  operations with no limiter of their own answer as a read does. Typed over every operation, so a new one is not
@@ -52,7 +65,7 @@ export function readDesignRouteOrganization(
 ): Promise<OrganizationOrRefusal> {
   return readOrganizationOrRefuse({
     report: () => {
-      reportDesignRefusal(operation, ORGANIZATION_UNRESOLVED);
+      reportDesignRefusal(operation, organizationUnresolvedFor(operation));
     },
     unavailable: UNAVAILABLE_ANSWER_OF[operation],
   });

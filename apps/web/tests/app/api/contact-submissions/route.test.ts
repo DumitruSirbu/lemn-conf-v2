@@ -395,7 +395,11 @@ describe("the production ports, each made inside the request", () => {
     const ports = handedPorts();
     expect(ports.store).toBe(A_STORE);
     expect(ports.servedLocales).toEqual(["ro", "ru"]);
-    expect(ports.loadOwned).toBe(spies.loadOwnedDesign);
+    await ports.loadOwned("V1StGXR8Z5jdHi6BmyT_a");
+    expect(spies.loadOwnedDesign).toHaveBeenCalledExactlyOnceWith(
+      LEMNARIA_ORGANIZATION_ID,
+      "V1StGXR8Z5jdHi6BmyT_a",
+    );
     expect(Math.abs(ports.now().getTime() - Date.now())).toBeLessThan(5_000);
   });
 

@@ -3,9 +3,9 @@
 // test stands at the global `fetch`, where the driver sends, and sorts every request. A `POST` to the driver's SQL
 // endpoint for this test's own unroutable host is a query and is counted; anything else is a request past the driver
 // and is refused. So a query is seen whichever repository method, module or copy of the driver sent it, which a mock
-// of one repository method cannot do, and the driver itself is never named here. The design's load is one statement
-// sent alone; the contact store's read goes through the scoped executor (ADR 0197 decision 7), one transaction whose
-// first statement sets the organization: that one is recorded apart, and the read after it is counted as a query.
+// of one repository method cannot do, and the driver itself is never named here. The design's load and the contact
+// store's read both go through the scoped executor (ADR 0197 decision 7), each one transaction whose first statement
+// sets the organization: those are recorded apart, and the statements after them are counted as queries.
 import { createHash } from "node:crypto";
 
 import {
@@ -30,6 +30,14 @@ import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 import { DesignLoadError } from "../../src/app/d/[id]/design-load-error";
 import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 import { withoutPriceBook } from "../support/price-book-wrapper";
+import {
+  contextResult,
+  isContextQuery,
+  queriesOf,
+  replyTo,
+  type WireQuery,
+  type WireResult,
+} from "../support/scoped-executor-wire";
 
 const VISITOR_COOKIE_NAME = "__Host-lemnaria_visitor";
 const OWNER_VALUE = "O".repeat(43);
@@ -81,17 +89,13 @@ interface SentQuery {
   readonly params: readonly unknown[];
 }
 
-/** What the driver posts: one statement alone, or `queries` when a transaction carries several. */
-interface SentBody extends Partial<SentQuery> {
-  readonly queries?: readonly SentQuery[];
-}
-
 type SocketAnswer =
   | { readonly kind: "rows"; readonly rows: readonly (readonly string[])[] }
   | { readonly kind: "failure"; readonly message: string };
 
 const sentQueries: SentQuery[] = [];
-/** The first statement of each transaction, the one that sets the organization the rest run under. */
+/** The first statement of each transaction (the design's load, then the contact store's read), the one that sets the
+ *  organization the rest run under. */
 const contextStatements: SentQuery[] = [];
 const requestsPastTheDriver: string[] = [];
 let socketAnswer: SocketAnswer = { kind: "rows", rows: [] };
@@ -106,7 +110,6 @@ const DESIGN_ROW_FIELDS = [
   { name: "revision", dataTypeID: 25 },
 ];
 const SENT_REFERENCE_ROW_FIELDS = [{ name: "reference", dataTypeID: 25 }];
-const CONTEXT_ROW_FIELDS = [{ name: "set_config", dataTypeID: 25 }];
 const CONTACT_TABLE = "contact_submissions";
 
 function addressOf(input: unknown): string {
@@ -123,50 +126,32 @@ function isAQuery(input: unknown, init: RequestInit | undefined): boolean {
 }
 
 function answerTheQuery(init: RequestInit | undefined): Promise<Response> {
-  const body = JSON.parse(
-    typeof init?.body === "string" ? init.body : "{}",
-  ) as SentBody;
-  if (body.queries !== undefined) return answerTheTransaction(body.queries);
-  const sent = body as SentQuery;
-  sentQueries.push(sent);
-  if (socketAnswer.kind === "failure")
-    return Promise.reject(new TypeError(socketAnswer.message));
-  return resolveWith(resultOf(sent));
+  const { queries, isBatch } = queriesOf(init);
+  const stores = queries.filter((query) => !isContextQuery(query));
+  contextStatements.push(...queries.filter(isContextQuery));
+  sentQueries.push(...stores);
+  const failure = failureOf(stores);
+  if (failure !== undefined) return Promise.reject(new TypeError(failure));
+  const results = queries.map((query) =>
+    isContextQuery(query) ? contextResult(query) : resultOf(query),
+  );
+  return Promise.resolve(replyTo(isBatch, results));
 }
 
-/** The first statement is the organization context: recorded apart and answered, never counted as a query. */
-function answerTheTransaction(
-  statements: readonly SentQuery[],
-): Promise<Response> {
-  const [context, ...sent] = statements;
-  if (context !== undefined) contextStatements.push(context);
-  sentQueries.push(...sent);
-  if (socketAnswer.kind === "failure")
-    return Promise.reject(new TypeError(socketAnswer.message));
-  if (
-    sentReferenceFailure !== undefined &&
-    sent.some((statement) => statement.query.includes(CONTACT_TABLE))
-  )
-    return Promise.reject(new TypeError(sentReferenceFailure));
-  return resolveWith({
-    results: [
-      {
-        fields: CONTEXT_ROW_FIELDS,
-        rows: [[FALLBACK_ORGANIZATION_PARAM]],
-        command: "SELECT",
-        rowCount: 1,
-        rowAsArray: true,
-      },
-      ...sent.map(resultOf),
-    ],
-  });
+function failureOf(stores: readonly WireQuery[]): string | undefined {
+  if (socketAnswer.kind === "failure") return socketAnswer.message;
+  return stores.some((sent) => sent.query.includes(CONTACT_TABLE))
+    ? sentReferenceFailure
+    : undefined;
 }
 
-function resultOf(sent: SentQuery): object {
+function resultOf(sent: WireQuery): WireResult {
   const isForContact = sent.query.includes(CONTACT_TABLE);
   const rows = isForContact
     ? sentReferenceRows
-    : socketAnswerRows(socketAnswer);
+    : socketAnswer.kind === "rows"
+      ? socketAnswer.rows
+      : [];
   return {
     fields: isForContact ? SENT_REFERENCE_ROW_FIELDS : DESIGN_ROW_FIELDS,
     rows,
@@ -174,16 +159,6 @@ function resultOf(sent: SentQuery): object {
     rowCount: rows.length,
     rowAsArray: true,
   };
-}
-
-function socketAnswerRows(
-  answer: SocketAnswer,
-): readonly (readonly string[])[] {
-  return answer.kind === "rows" ? answer.rows : [];
-}
-
-function resolveWith(payload: object): Promise<Response> {
-  return Promise.resolve(Response.json(payload));
 }
 
 beforeAll(() => {
@@ -350,6 +325,7 @@ describe("a visitor's request", () => {
     expect(sentQueries[1]).toEqual(sentQueries[0]);
     expect(sentQueries[1]?.params).toEqual([
       NO_ACCOUNT,
+      String(LEMNARIA_ORGANIZATION_ID),
       WELL_FORMED_ID,
       sha256Hex(OWNER_VALUE),
       NO_ACCOUNT,
@@ -417,9 +393,11 @@ describe("a visitor's request", () => {
       OWNED_ID,
       "7",
     ]);
-    expect(contextStatements).toHaveLength(1);
-    expect(contextStatements[0]?.query).toContain("set_config('app.org_id'");
-    expect(contextStatements[0]?.params).toEqual([FALLBACK_ORGANIZATION_PARAM]);
+    expect(contextStatements).toHaveLength(2);
+    for (const context of contextStatements) {
+      expect(context.query).toContain("set_config('app.org_id'");
+      expect(context.params).toEqual([FALLBACK_ORGANIZATION_PARAM]);
+    }
     if (!isValidElement<Record<string, unknown>>(contact))
       throw new Error("the contact door answered no element");
     expect(contact.props.sentReference).toEqual({

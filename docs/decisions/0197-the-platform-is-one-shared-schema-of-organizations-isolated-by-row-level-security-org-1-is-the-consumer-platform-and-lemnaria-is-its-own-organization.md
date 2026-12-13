@@ -411,6 +411,27 @@ production S0.1 rows are owed **before W8b closes**, and W8b's close is the gate
   calls `resolveRequestOrganization()` with a census proving it, and the resolver is bounded against client-chosen hosts
   (backlog 388). Rulings (a) to (h) and the Next 16.4.6 source check: M18 plan §7 W3.
 
+## Note 2026-12-13 — M18 W4a close (the scribe)
+
+Recorded from [`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4 and the branch
+`claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge.
+
+- **R1** is the executor shape agreed with W4b: the statement scope carries `isRetry`; no `isolationLevel` option on the
+  scope. Isolation is passed as a per-call executor option (`mint` and share `issue` use `ReadCommitted`).
+- **R5, R6, R7 are accepted states until `0051`.** R5: with another organization's row planted under the same global
+  `token_hash`, an `issue` or `record` of that token leaves the other row byte-identical and answers `refused` or
+  `taken`; the unscoped sub-select is deliberately not "fixed". R6: a cross-stamped share link opens on neither
+  organization. R7: a view naming another organization's contact request is stored stamped with the caller's
+  organization, because guarding it would need `SELECT (organization_id)` on `contact_submissions`, which is W5's grant.
+- **Targetless upsert rule (R2, as shipped).** The mint's two inserts use `on conflict do nothing` with no target and a
+  read-back that names the organization. The share-link and sent-kitchen-view inserts keep `on conflict (token_hash) do
+  nothing` on the global key (d10).
+- **Owed to W8a:** share `issue` statement (3) on both arms, the mint's two inserts, the view insert, and thumbnail
+  ruling (e).
+- **R9 and the rollback hazard:** until RLS lands a rolled-back deployment's flat backup files hold every organization's
+  rows, not an empty set (see the ADR 0012 amendment of this date).
+- **Amendments of this date:** ADR 0002 (R8), ADR 0012 (R9 to R11), ADR 0114 (R8, R12) and ADR 0145 (R1 to R3).
+
 ## Dated note — 2026-12-13, M18 wave W5, on decision 10 (the scribe; commit `43d770fd`; nothing re-run)
 
 The expand-window pattern, as W5 built it [doc-quoted: coordinator rulings, W5 logic review]: until W8a, an `on conflict`
