@@ -80,6 +80,9 @@ function scopedToIdPrefix(
 describe(SUITE_NAME, () => {
   const mintedIds: DesignId[] = [];
   let organization: OrganizationId;
+  let anotherOrganization: OrganizationId;
+  const rowSourceOf = (owner: OrganizationId) =>
+    createNeonDesignRowSource(openScopedExecutor(owner, testDatabaseUrl));
   const configurations = () =>
     new NeonConfigurationRepository(
       openScopedExecutor(organization, testDatabaseUrl),
@@ -100,6 +103,7 @@ describe(SUITE_NAME, () => {
   async function insertRowsUnderPrefix(
     prefix: string,
     count: number,
+    owner: OrganizationId = organization,
   ): Promise<DesignId[]> {
     const sql = neon(testDatabaseUrl);
     const ids = Array.from(
@@ -110,16 +114,14 @@ describe(SUITE_NAME, () => {
       mintedIds.push(id);
       await sql`
         insert into designs (organization_id, id, schema_version, document)
-        values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN})
+        values (${owner}, ${id}, 1, ${KITCHEN_L_DESIGN})
       `;
     }
     return ids;
   }
 
   async function exportedRowFor(id: DesignId) {
-    const rows = await readAllDesignRows(
-      createNeonDesignRowSource(testDatabaseUrl),
-    );
+    const rows = await readAllDesignRows(rowSourceOf(organization));
     return rows.find((row) => row.id === id);
   }
 
@@ -131,10 +133,8 @@ describe(SUITE_NAME, () => {
       SLUG_MARKER,
       ORGANIZATION_TABLES,
     );
-    ({ a: organization } = await createTestOrganizations(
-      testDatabaseUrl,
-      SLUG_MARKER,
-    ));
+    ({ a: organization, b: anotherOrganization } =
+      await createTestOrganizations(testDatabaseUrl, SLUG_MARKER));
   });
 
   afterAll(async () => {
@@ -171,7 +171,7 @@ describe(SUITE_NAME, () => {
         await mintTrackingId(),
         await mintTrackingId(),
       ];
-      const source = createNeonDesignRowSource(testDatabaseUrl);
+      const source = rowSourceOf(organization);
 
       const firstPage = await source.fetchDesignPage({ pageSize: 1 });
       const secondPage = await source.fetchDesignPage({
@@ -201,12 +201,50 @@ describe(SUITE_NAME, () => {
       const ids = await insertRowsUnderPrefix(prefix, PAGING_ROW_COUNT);
 
       const walked = await readAllDesignRows(
-        scopedToIdPrefix(createNeonDesignRowSource(testDatabaseUrl), prefix),
+        scopedToIdPrefix(rowSourceOf(organization), prefix),
         SMALL_PAGE_SIZE,
       );
 
       expect(walked.map((row) => row.id)).toEqual(ids);
     },
+  );
+
+  it.skipIf(!hasLiveDatabase)(
+    "walks one organization's rows only, each stamped with that organization's id as text (R10, A-23)",
+    async () => {
+      const prefix = `qaorgs${String(Date.now())}`;
+      const ownIds = await insertRowsUnderPrefix(
+        `${prefix}a`,
+        PAGING_ROW_COUNT,
+      );
+      const foreignIds = await insertRowsUnderPrefix(
+        `${prefix}b`,
+        PAGING_ROW_COUNT,
+        anotherOrganization,
+      );
+      // An owner read-back first proves both sets were planted, so an empty walk cannot pass for isolation.
+      expect(ownIds).toHaveLength(PAGING_ROW_COUNT);
+      expect(foreignIds).toHaveLength(PAGING_ROW_COUNT);
+
+      const own = await readAllDesignRows(
+        scopedToIdPrefix(rowSourceOf(organization), prefix),
+        SMALL_PAGE_SIZE,
+      );
+      const foreign = await readAllDesignRows(
+        scopedToIdPrefix(rowSourceOf(anotherOrganization), prefix),
+        SMALL_PAGE_SIZE,
+      );
+
+      expect(own.map((row) => row.id)).toEqual(ownIds);
+      expect(own.map((row) => row.organization_id)).toEqual(
+        ownIds.map(() => String(organization)),
+      );
+      expect(foreign.map((row) => row.id)).toEqual(foreignIds);
+      expect(foreign.map((row) => row.organization_id)).toEqual(
+        foreignIds.map(() => String(anotherOrganization)),
+      );
+    },
+    60_000,
   );
 
   it.skipIf(!hasLiveDatabase)(

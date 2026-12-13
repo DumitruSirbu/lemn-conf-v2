@@ -34,9 +34,9 @@ const RUNTIME_SITES: readonly RuntimeSite[] = [
   {
     name: "createNeonDesignRowSource",
     open: () =>
-      createNeonDesignRowSource().fetchDesignPage({
-        pageSize: 1,
-      }),
+      createNeonDesignRowSource(
+        openScopedExecutor(ORGANIZATION),
+      ).fetchDesignPage({ pageSize: 1 }),
   },
 ];
 
@@ -61,7 +61,9 @@ const HANDED_IN_SITES: readonly {
   {
     name: "createNeonDesignRowSource",
     openWith: (connectionUrl) =>
-      createNeonDesignRowSource(connectionUrl).fetchDesignPage({ pageSize: 1 }),
+      createNeonDesignRowSource(
+        openScopedExecutor(ORGANIZATION, connectionUrl),
+      ).fetchDesignPage({ pageSize: 1 }),
   },
 ];
 

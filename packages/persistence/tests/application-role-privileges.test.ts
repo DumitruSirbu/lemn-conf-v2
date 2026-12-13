@@ -104,6 +104,7 @@ import {
   saveByAccountStatement,
   saveByWriteTokenStatement,
 } from "../src/configuration-statements.js";
+import { designPageStatement } from "../src/design-row-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import {
   issueStatementsByAccount,
@@ -2773,6 +2774,32 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
       // Two issues of four statements, then five single ones: a builder that silently built none would plan nothing.
       expect(statements).toHaveLength(13);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The backup row source's statements, built by its own builder under the probe organization, planned and never run
+  // (R13: no grant is added, so a column the export names that the role lacks is a 42501 here and not at the first
+  // backup). The first page and a later one, the two shapes the keyset walk sends.
+  guardedTest(
+    "can have the design row source's statements planned, once the designs table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.designs");
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          designPageStatement(scope, { pageSize: 1 }),
+          designPageStatement(scope, { afterId: A_PROBE_ID, pageSize: 1 }),
+        ],
+      );
+
+      // Two shapes: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(2);
       for (const statement of statements) {
         await expect(
           explainOfThePresetStatement(statement),

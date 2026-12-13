@@ -1,5 +1,5 @@
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import { designPageStatement } from "./design-row-statements.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 
 /**
  * Raw `designs` rows mirroring the table's columns one-to-one (`migrations/0001_create_designs.sql`), not the domain
@@ -21,6 +21,9 @@ import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
  */
 export interface DesignBackupRow {
   readonly id: string;
+  /** The owning organization's id as text. A file written before M18 has no such field: it holds organization 2's rows
+   *  (`docs/runbooks/design-db-restore.md`, where the files are). */
+  readonly organization_id: string;
   readonly schema_version: number;
   readonly document: unknown;
   readonly created_at: string;
@@ -52,41 +55,24 @@ export interface DesignRowSource {
 }
 
 /**
- * Reads `designs` rows for the scheduled backup, one bounded page at a time. Scoped to the `designs` table alone: never
- * widen it to another table. M8 adds a contact table holding personal data, and a database-wide export would sweep it
- * into Blob under the backup's 14-day rotation, against the stricter handling contact data is promised
- * (`docs/decisions/0002-db-backed-shareable-persistence.md`, "Security and backups"). The `designs` rows themselves now
- * carry an owner link and kitchen names, so the file is handled as personal data too. Back up another table with a
- * second, separately scoped export. It lives here because this package is the only place allowed to import a Postgres
- * driver.
+ * Reads the `designs` rows of the executor's organization for the scheduled backup, one bounded page at a time. Scoped
+ * to the `designs` table alone: never widen it to another table. M8 adds a contact table holding personal data, and a
+ * database-wide export would sweep it into Blob under the backup's 14-day rotation, against the stricter handling
+ * contact data is promised (`docs/decisions/0002-db-backed-shareable-persistence.md`, "Security and backups"). The
+ * `designs` rows themselves now carry an owner link and kitchen names, so the file is handled as personal data too. Back
+ * up another table with a second, separately scoped export. It lives here because this package is the only place
+ * allowed to import a Postgres driver. A page is a read, so it names `any-transient`.
  */
 export function createNeonDesignRowSource(
-  connectionUrl?: string,
+  executor: ScopedExecutor<NeonStatement>,
 ): DesignRowSource {
   return {
-    async fetchDesignPage({ afterId, pageSize }) {
-      // Resolved per call, not at construction: a missing `DATABASE_URL` must surface where the caller can catch and
-      // report it, not throw while wiring dependencies.
-      const sql = openApplicationDatabase(connectionUrl);
-      const rows = await retryOnTransientFailure(() =>
-        afterId === undefined
-          ? sql`
-              select id, schema_version, document, created_at, updated_at, write_token_hash,
-                     visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name
-              from designs
-              order by id
-              limit ${pageSize}
-            `
-          : sql`
-              select id, schema_version, document, created_at, updated_at, write_token_hash,
-                     visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name
-              from designs
-              where id > ${afterId}
-              order by id
-              limit ${pageSize}
-            `,
+    async fetchDesignPage(query) {
+      const rows = await executor.queryOne(
+        (scope) => designPageStatement(scope, query),
+        { repeat: "any-transient" },
       );
-      return rows as DesignBackupRow[];
+      return rows as unknown as DesignBackupRow[];
     },
   };
 }

@@ -137,7 +137,9 @@ const SITES: readonly Site[] = [
     mustRaiseForEveryValue: true,
     run: (value) => {
       vi.stubEnv("DATABASE_URL", value);
-      return createNeonDesignRowSource().fetchDesignPage({ pageSize: 1 });
+      return createNeonDesignRowSource(
+        openScopedExecutor(ORGANIZATION),
+      ).fetchDesignPage({ pageSize: 1 });
     },
   },
   {

@@ -95,8 +95,9 @@ describe(SUITE_NAME, () => {
    * The runbook's restore statement (`docs/runbooks/design-db-restore.md`, "Restore"), marks, owner link and name included. Not verbatim in
    * two respects: the runbook script migrates each row with `migrateDesign` and stores `CURRENT_SCHEMA_VERSION`, where
    * this stores the dump's document at version 1 as the earlier copy did; and it runs inside the script's own loop.
-   * The restored row is stamped with the suite's organization: the export does not carry one yet (the backup row source
-   * is S5's), and the column's default would put the row in organization 2.
+   * The restored row is stamped with the organization the export line carries (`organization_id`, R10): left out, the
+   * column's default would put the row in organization 2. A line written before M18 carries none, and holds organization
+   * 2's rows: this suite never writes there, so it stamps such a line with its own organization.
    * The statement text itself, columns and conflict clause, is the runbook's, and
    * `design-row-source.statements.test.ts` pins that the runbook's text restores every column the backup exports.
    */
@@ -104,6 +105,7 @@ describe(SUITE_NAME, () => {
     if (!sql) return;
     const row = JSON.parse(line) as {
       id: string;
+      organization_id?: string;
       schema_version: number;
       document: unknown;
       created_at: string;
@@ -119,7 +121,7 @@ describe(SUITE_NAME, () => {
     await sql`
       insert into designs (organization_id, id, schema_version, document, created_at, updated_at, write_token_hash,
                             visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name)
-      values (${organization}, ${row.id}, 1, ${row.document as Design}, ${row.created_at}, ${row.updated_at},
+      values (${row.organization_id ?? organization}::bigint, ${row.id}, 1, ${row.document as Design}, ${row.created_at}, ${row.updated_at},
               ${row.write_token_hash ?? null}, ${row.visitor_hash ?? null}, ${row.sent_at ?? null},
               ${row.hidden_by_client_at ?? null}, ${row.deleted_by_client_at ?? null},
               ${row.account_id ?? null}, ${row.name ?? null})
@@ -138,7 +140,9 @@ describe(SUITE_NAME, () => {
 
   async function exportedLineFor(id: DesignId): Promise<string> {
     const rows = await readAllDesignRows(
-      createNeonDesignRowSource(testDatabaseUrl),
+      createNeonDesignRowSource(
+        openScopedExecutor(organization, testDatabaseUrl),
+      ),
     );
     const row = rows.find((candidate) => candidate.id === id);
     if (!row) throw new Error(`The export did not contain design "${id}"`);
@@ -292,6 +296,34 @@ describe(SUITE_NAME, () => {
       `) as { visitor_hash: string | null }[];
       expect(rows[0]?.visitor_hash).toBe(visitorHash);
       expect(rows[0]?.visitor_hash).toMatch(/^[0-9a-f]{64}$/);
+    },
+    30_000,
+  );
+
+  it.skipIf(!hasLiveDatabase)(
+    "carries organization_id through export, loss and restore, so the restored row is its own organization's (R10, A-23)",
+    async () => {
+      const { id } = await repository().mint({
+        design: KITCHEN_L_DESIGN,
+        writeTokenHash: hashWriteToken("qa-round-trip-token-organization"),
+        visitor: { kind: "fresh", visitorHash: VISITOR_HASH },
+      });
+      mintedIds.push(id);
+      if (!sql) return;
+
+      const line = await exportedLineFor(id);
+      expect(JSON.parse(line)).toMatchObject({
+        id,
+        organization_id: String(organization),
+      });
+
+      await sql`delete from designs where id = ${id}`;
+      await restoreRow(line);
+
+      const rows = (await sql`
+        select organization_id::text as organization_id from designs where id = ${id}
+      `) as { organization_id: string }[];
+      expect(rows).toEqual([{ organization_id: String(organization) }]);
     },
     30_000,
   );
