@@ -20,7 +20,7 @@ import {
 } from "@/lib/server/account/account-responses";
 import { getRepository } from "@/lib/server/repository";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
-import { admitStaff } from "@/lib/server/staff/staff-admission";
+import { admitStaffUnder } from "@/lib/server/staff/staff-admission";
 import { answeringStaffPresetStoreErrors } from "@/lib/server/staff/staff-preset-store-failures";
 import { getStaffPresetStore } from "@/lib/server/staff/staff-preset-store-instance";
 import {
@@ -57,10 +57,13 @@ export async function startWorkingCopyAsStaff({
   presetId,
 }: StaffPresetWorkingCopyRequest): Promise<NextResponse> {
   const event = STAFF_PRESET_WORKING_COPY_EVENT;
-  const admission = await admitStaff({
-    cookies: request.cookies,
-    event,
-    capability: "preset.manage",
+  const admission = await admitStaffUnder({
+    organization,
+    request: {
+      cookies: request.cookies,
+      event,
+      capability: "preset.manage",
+    },
   });
   if (admission.kind === "refused") return admission.response;
   if (!isDesignId(presetId)) return refusal(presetNotFoundResponse());

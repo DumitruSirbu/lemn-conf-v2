@@ -114,7 +114,9 @@ function toRoomAndClear(locale: AppLocale): NextResponse {
   return response;
 }
 
-/** A malformed cookie is cleared on every path, since no query could ever match it; any other state is left alone. */
+/** The answer when no credential could be asked, or the lookup threw: a malformed cookie is cleared, since no query
+ *  could ever match it, and any other state is left alone. The resolver-failure redirect in `resumeVisitorRoute` does
+ *  not come through here and leaves every cookie untouched (R12). */
 function toRoomClearingIfMalformed(
   locale: AppLocale,
   carried: CarriedVisitorCookie,

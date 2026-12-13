@@ -472,7 +472,8 @@ export interface EveryOrganizationBackupOutcome {
  * its own folder. One organization's failure does not skip the rest; it makes the run `export-failed`. A run that lists
  * no organization, or cannot list them, has exported nothing and so answers `export-failed`, never `ok`. After the
  * exports, once per run, flat files of before M18 older than `BACKUP_RETENTION_DAYS` are removed (R9): the step runs only
- * when organizations were listed, and its failure is `rotation-failed`, never an export failure.
+ * when organizations were listed and none of their exports failed, so a failing export never leaves fewer recovery
+ * points; its own failure is `rotation-failed`, never an export failure.
  */
 export async function backupEveryOrganization(
   request: BackupEveryOrganizationRequest,
@@ -482,11 +483,19 @@ export async function backupEveryOrganization(
   for (const { id } of listed) {
     organizations.push(await backupOrganization(request, id));
   }
-  const legacy =
-    listed.length === 0
-      ? ({ deletedPathnames: [], hasFailed: false } as const)
-      : await removeExpiredLegacyBackups(request);
+  const legacy = canRotateLegacyBackups(organizations)
+    ? await removeExpiredLegacyBackups(request)
+    : NO_LEGACY_ROTATION;
   return outcomeOf(organizations, legacy);
+}
+
+function canRotateLegacyBackups(
+  organizations: readonly OrganizationBackupResult[],
+): boolean {
+  return (
+    organizations.length > 0 &&
+    organizations.every(({ status }) => status !== "export-failed")
+  );
 }
 
 async function listedOrganizations({
@@ -548,6 +557,11 @@ interface LegacyRotation {
   readonly deletedPathnames: readonly string[];
   readonly hasFailed: boolean;
 }
+
+const NO_LEGACY_ROTATION: LegacyRotation = {
+  deletedPathnames: [],
+  hasFailed: false,
+};
 
 async function removeExpiredLegacyBackups({
   blobClient,

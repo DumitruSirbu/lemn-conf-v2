@@ -26,13 +26,18 @@ const ORGANIZATION_UNRESOLVED_CODE = "ORGANIZATION_UNRESOLVED";
 /** What the visitor resume sends instead of the `503` below: its every branch is a redirect. */
 export const TEMPORARY_REDIRECT_STATUS = 307;
 
+const SERVICE_UNAVAILABLE_STATUS = 503;
+
 /** The log-only refusal of a request whose organization could not be told: the line carries the operation, this code
  *  and the status that was really sent, and nothing of what the resolver failed with. `resume` answers a redirect, never
  *  the `503` the other operations send. */
 function organizationUnresolvedFor(operation: DesignOperation): DesignRefusal {
   return {
     code: ORGANIZATION_UNRESOLVED_CODE,
-    status: operation === "resume" ? TEMPORARY_REDIRECT_STATUS : 503,
+    status:
+      operation === "resume"
+        ? TEMPORARY_REDIRECT_STATUS
+        : SERVICE_UNAVAILABLE_STATUS,
   };
 }
 

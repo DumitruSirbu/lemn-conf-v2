@@ -4,10 +4,9 @@ import type {
   DesignClaimRepository,
   OrganizationId,
 } from "@lemnaria/persistence";
-import {
-  NeonConfigurationRepository,
-  openScopedExecutor,
-} from "@lemnaria/persistence";
+import { NeonConfigurationRepository } from "@lemnaria/persistence";
+
+import { getOrCreateStoreFor } from "../store-per-organization";
 
 /** One claim port per organization, each over its own scoped executor; the ids are the directory's (I4). */
 const claimRepositoriesByOrganization = new Map<
@@ -23,11 +22,9 @@ const claimRepositoriesByOrganization = new Map<
 export function getDesignClaimRepository(
   organization: OrganizationId,
 ): DesignClaimRepository {
-  const existing = claimRepositoriesByOrganization.get(organization);
-  if (existing !== undefined) return existing;
-  const created = new NeonConfigurationRepository(
-    openScopedExecutor(organization),
+  return getOrCreateStoreFor(
+    claimRepositoriesByOrganization,
+    organization,
+    (executor) => new NeonConfigurationRepository(executor),
   );
-  claimRepositoriesByOrganization.set(organization, created);
-  return created;
 }

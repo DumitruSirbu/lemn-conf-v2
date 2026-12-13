@@ -16,7 +16,11 @@ export default async function ReviewPage({
   const { id: organization } = await resolveRequestOrganization();
   const load = await loadOwnedDesign(organization, id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
-  await redirectUpdateCandidateToEditor({ locale, designId: id });
+  await redirectUpdateCandidateToEditor({
+    locale,
+    designId: id,
+    organization,
+  });
   return withActivePriceBook(
     <HydrateAndReview
       design={load.design}

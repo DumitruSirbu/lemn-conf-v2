@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 import { ACME } from "./organization/directory-for-tests";
-import { readSource } from "./server-source-support";
+import { readSource, sourceFilesMatching } from "./server-source-support";
 
 /** What each Neon store was made over: the organization its executor was opened for. */
 const constructed = vi.hoisted(() => ({
@@ -116,5 +116,20 @@ describe("the getter modules", () => {
     expect(
       readSource("lib/server/account/design-claim-instance.ts"),
     ).not.toMatch(/^let /m);
+    expect(readSource("lib/server/store-per-organization.ts")).not.toMatch(
+      /^let /m,
+    );
+  });
+
+  it("reads source: the get-or-create helper is defined once, and both getter modules use it", () => {
+    const definitions = sourceFilesMatching(/function getOrCreateStoreFor\b/);
+
+    expect(definitions).toEqual(["lib/server/store-per-organization.ts"]);
+    for (const getterModule of [
+      "lib/server/repository.ts",
+      "lib/server/account/design-claim-instance.ts",
+    ]) {
+      expect(readSource(getterModule)).toMatch(/getOrCreateStoreFor\(/);
+    }
   });
 });

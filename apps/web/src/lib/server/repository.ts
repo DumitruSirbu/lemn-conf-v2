@@ -16,8 +16,9 @@ import {
   NeonPresetRepository,
   NeonSentKitchenViewRepository,
   NeonShareLinkRepository,
-  openScopedExecutor,
 } from "@lemnaria/persistence";
+
+import { getOrCreateStoreFor } from "./store-per-organization";
 
 /**
  * The one instance's shape every web module may reach: the write port every route already depended
@@ -33,13 +34,13 @@ type SharedRepository = Omit<AuthorizedConfigurationRepository, "load"> &
   OwnedDesignRepository &
   VisitorResumeRepository;
 
-// Each map is filled on first use per organization, never at module load: `openScopedExecutor` reads
-// `DATABASE_URL`, and doing that at import time would crash `next build` where the variable is not set (e.g. CI
-// without secrets). The ids are the directory's, so no map holds more entries than there are organizations (I4).
 type SharedConfigurationRepository = SharedRepository &
   AuthorizedDesignRepository &
   EditableDesignRepository;
 
+// Each map is filled on first use per organization, never at module load: `openScopedExecutor` reads
+// `DATABASE_URL`, and doing that at import time would crash `next build` where the variable is not set (e.g. CI
+// without secrets). The ids are the directory's, so no map holds more entries than there are organizations (I4).
 const configurationRepositories = new Map<
   OrganizationId,
   SharedConfigurationRepository
@@ -81,9 +82,13 @@ export function getEditableDesignRepository(
 function sharedInstance(
   organization: OrganizationId,
 ): SharedConfigurationRepository {
-  return instanceOf(configurationRepositories, organization, (executor) => {
-    return new NeonConfigurationRepository(executor);
-  });
+  return getOrCreateStoreFor(
+    configurationRepositories,
+    organization,
+    (executor) => {
+      return new NeonConfigurationRepository(executor);
+    },
+  );
 }
 
 /** The share-link port's own instance per organization (M7 wave 7E3c D3) — separate from
@@ -94,9 +99,13 @@ function sharedInstance(
 export function getShareLinkRepository(
   organization: OrganizationId,
 ): ShareLinkRepository {
-  return instanceOf(shareLinkRepositories, organization, (executor) => {
-    return new NeonShareLinkRepository(executor);
-  });
+  return getOrCreateStoreFor(
+    shareLinkRepositories,
+    organization,
+    (executor) => {
+      return new NeonShareLinkRepository(executor);
+    },
+  );
 }
 
 /** The frozen copies of the kitchens the shop was sent: a port of its own beside the share link's, read by the share
@@ -104,25 +113,17 @@ export function getShareLinkRepository(
 export function getSentKitchenViewRepository(
   organization: OrganizationId,
 ): SentKitchenViewRepository {
-  return instanceOf(sentKitchenViewRepositories, organization, (executor) => {
-    return new NeonSentKitchenViewRepository(executor);
-  });
+  return getOrCreateStoreFor(
+    sentKitchenViewRepositories,
+    organization,
+    (executor) => {
+      return new NeonSentKitchenViewRepository(executor);
+    },
+  );
 }
 
 /** The owner's saved kitchens, in a port of its own: `INSERT` and `SELECT` on `presets` are all its role holds. */
 export function getPresetRepository(): PresetRepository {
   presetRepository ??= new NeonPresetRepository();
   return presetRepository;
-}
-
-function instanceOf<Store>(
-  storesByOrganization: Map<OrganizationId, Store>,
-  organization: OrganizationId,
-  create: (executor: ReturnType<typeof openScopedExecutor>) => Store,
-): Store {
-  const existing = storesByOrganization.get(organization);
-  if (existing !== undefined) return existing;
-  const created = create(openScopedExecutor(organization));
-  storesByOrganization.set(organization, created);
-  return created;
 }

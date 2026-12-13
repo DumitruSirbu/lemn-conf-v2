@@ -19,7 +19,11 @@ export default async function DonePage({
   const { id: organization } = await resolveRequestOrganization();
   const load = await loadOwnedDesign(organization, id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
-  await redirectUpdateCandidateToEditor({ locale, designId: id });
+  await redirectUpdateCandidateToEditor({
+    locale,
+    designId: id,
+    organization,
+  });
   const sentReference = await readSentReference({
     designId: id,
     revision: load.revision,

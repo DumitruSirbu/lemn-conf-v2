@@ -74,9 +74,10 @@ const { accountIdToOwnNewDesign } = await import(
 
 /**
  * M18 W4b-12 (F-4), the session funnels (PD-2): a session cookie issued on A's host is anonymous on B's host, at the
- * signed-in page gate, at staff admission, at the preset policy's session read and at the design readers. The funnels
- * resolve the organization themselves (ADR 0197 decision 6), so no test hands one in: it comes from the request's host
- * through the fakes, with `TRUSTED_HOST_SOURCE=host`. The world holds A and B on one fake database and no other
+ * signed-in page gate, at staff admission, at the preset policy's session read and at the design readers. The page
+ * gate and staff admission resolve the organization themselves (ADR 0197 decision 6), so no test hands one in: it comes
+ * from the request's host through the fakes; the preset policy and the design readers take the organization their route
+ * resolved. The host source is `TRUSTED_HOST_SOURCE=host`. The world holds A and B on one fake database and no other
  * organization, so a funnel that fell back to the fallback organization would throw at the getter instead of passing.
  * Each arm has its positive control on A's host.
  */
@@ -376,7 +377,7 @@ describe("staff admission", () => {
   }
 });
 
-describe("the preset policy's session read", () => {
+describe("the preset policy's session read, which takes the organization its route resolved", () => {
   function presetRequest(cookie: string | undefined) {
     return accountRequest("/api/designs/x/preset", {
       method: "POST",
@@ -384,57 +385,50 @@ describe("the preset policy's session read", () => {
     });
   }
 
-  it("reads A's administrator as signed in on A's host and lets it author presets", async () => {
+  it("reads A's administrator as signed in under A and lets it author presets", async () => {
     const session = await sessionOfAWithRole("administrator", STAFF_ADDRESS);
     serveRequestsFrom(ACME_HOST);
 
-    const read = await readSessionFailingClosed(presetRequest(session.cookie));
+    const read = await readSessionFailingClosed(
+      presetRequest(session.cookie),
+      ACME.id,
+    );
 
     expect(read.kind).toBe("signed-in");
-    expect(await mayAuthorPresets(presetRequest(session.cookie))).toBe(true);
+    expect(await mayAuthorPresets(presetRequest(session.cookie), ACME.id)).toBe(
+      true,
+    );
     expect(askedSessionOrganizations()).toEqual(new Set([ACME.id]));
   });
 
-  it("reads A's administrator as anonymous on B's host, which may not author presets", async () => {
+  it("reads A's administrator as anonymous under B, which may not author presets", async () => {
     const session = await sessionOfAWithRole("administrator", STAFF_ADDRESS);
     serveRequestsFrom(BETA_HOST);
 
-    const read = await readSessionFailingClosed(presetRequest(session.cookie));
+    const read = await readSessionFailingClosed(
+      presetRequest(session.cookie),
+      BETA.id,
+    );
 
     expect(read).toEqual({ kind: "anonymous" });
-    expect(await mayAuthorPresets(presetRequest(session.cookie))).toBe(false);
+    expect(await mayAuthorPresets(presetRequest(session.cookie), BETA.id)).toBe(
+      false,
+    );
     expect(askedSessionOrganizations()).toEqual(new Set([BETA.id]));
   });
 
-  it("lets the framework's 404 through for a host that maps to nothing", async () => {
+  it("reads under the organization it is given and never resolves the request's host itself", async () => {
     const session = await sessionOfAWithRole("administrator", STAFF_ADDRESS);
     hostOfUnmappedWithNoFallback();
 
-    const thrown = await readSessionFailingClosed(
+    const read = await readSessionFailingClosed(
       presetRequest(session.cookie),
-    ).then(
-      () => undefined,
-      (failure: unknown) => failure,
+      ACME.id,
     );
 
-    expect((thrown as { digest?: unknown }).digest).toBe(NOT_FOUND_DIGEST);
-    expect(world.asked.sessions).toEqual([]);
+    expect(read.kind).toBe("signed-in");
+    expect(askedSessionOrganizations()).toEqual(new Set([ACME.id]));
   });
-
-  it.each(UNAVAILABLE_HOSTS)(
-    "fails closed to anonymous for %s, asking no store",
-    async (_arm, arrange) => {
-      const session = await sessionOfAWithRole("administrator", STAFF_ADDRESS);
-      arrange();
-
-      const read = await readSessionFailingClosed(
-        presetRequest(session.cookie),
-      );
-
-      expect(read).toEqual({ kind: "anonymous" });
-      expect(world.asked.sessions).toEqual([]);
-    },
-  );
 });
 
 describe("the design readers, which take the organization their caller resolved", () => {

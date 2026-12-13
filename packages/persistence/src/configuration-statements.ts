@@ -14,6 +14,10 @@ import type { StatementScope } from "./scoped-executor.js";
  * the repository sends. Every reference to `designs` is under its own alias and names the executor's organization, so a
  * statement cannot read or change another organization's row even when it shares a visitor hash, a write-token hash or
  * an account id with it: none of the three is a key.
+ *
+ * The organization predicate and the gate exclusion (`hidden_by_client_at is null and deleted_by_client_at is null`)
+ * are written out in every statement rather than shared: the predicate is the security control, and the statement
+ * tests read each statement's literal text for it, so a shared fragment would hide a missing one from them.
  */
 
 /** What one mint inserts, once the id is drawn and the optional account is settled to a value or its absence. */
@@ -61,12 +65,18 @@ function mintInsertStatement<Statement>(
   if (accountId === undefined)
     return scope.sql`
       insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash)
-      values (${organizationId}::bigint, ${id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${writeTokenHash}, ${visitor.visitorHash})
+      values (
+        ${organizationId}::bigint, ${id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${writeTokenHash},
+        ${visitor.visitorHash}
+      )
       on conflict do nothing
     `;
   return scope.sql`
     insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash, account_id)
-    values (${organizationId}::bigint, ${id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${writeTokenHash}, ${visitor.visitorHash}, ${accountId})
+    values (
+      ${organizationId}::bigint, ${id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${writeTokenHash}, ${visitor.visitorHash},
+      ${accountId}
+    )
     on conflict do nothing
   `;
 }

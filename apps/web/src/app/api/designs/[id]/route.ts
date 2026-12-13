@@ -135,7 +135,7 @@ export async function GET(
     const holdsWriteToken = hasWriteCredentialFor(request.cookies, id);
     // One session read serves both presets answers, and only a request that carries the write token cookie reads it.
     const session = holdsWriteToken
-      ? await readSessionFailingClosed(request)
+      ? await readSessionFailingClosed(request, organization)
       : undefined;
     const canWriteAsAccount =
       accountMayEdit && outcome.isOwnedByAccount === true;

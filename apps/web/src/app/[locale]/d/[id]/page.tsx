@@ -28,10 +28,11 @@ export default async function DesignPage({
   const { id: organization } = await resolveRequestOrganization();
   const load = await loadOwnedDesign(organization, id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
-  const presetUpdateCandidate = await presetUpdateCandidateOf(
-    id,
-    await cookies(),
-  );
+  const presetUpdateCandidate = await presetUpdateCandidateOf({
+    designId: id,
+    organization,
+    cookies: await cookies(),
+  });
   return withActivePriceBook(
     <HydrateAndConfigure
       design={load.design}

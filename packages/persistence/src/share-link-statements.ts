@@ -7,6 +7,9 @@ import type { ShareCredential } from "./share-link-repository.js";
  * executor's organization, on both sides of a join: a link stamped with one organization under a design another holds
  * opens on neither (M18 W4a plan R6). Every statement also carries the gate exclusion (ADR 0172 D9): a design the client
  * hid or deleted is refused exactly like an unauthorised one. `token_hash` stays a global key (ADR 0197 decision 10).
+ *
+ * Both predicates are written out in every statement rather than shared: they are the security control, and the
+ * statement tests read each statement's literal text for them, so a shared fragment would hide a missing one.
  */
 
 type WriteTokenCredential = Extract<ShareCredential, { kind: "write-token" }>;

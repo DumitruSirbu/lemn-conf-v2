@@ -343,6 +343,55 @@ describe("backupEveryOrganization's run-level legacy step (A-22, R9)", () => {
     expect(outcome.organizations.map(({ status }) => status)).toEqual(["ok"]);
     expect(lines).toEqual([{ event: "designs-backup-legacy-rotation-failed" }]);
   });
+
+  describe("while exports are failing (a failed backup never leaves fewer recovery points)", () => {
+    const failing = new RowsOf([], new Error("connection refused"));
+
+    it("keeps the expired legacy file when one organization's export fails", async () => {
+      const blobClient = legacyWorld();
+
+      const { outcome } = await runWith({
+        directory: directoryOf(ACME, BETA),
+        rowSources: new Map([[BETA.id, failing]]),
+        blobClient,
+      });
+
+      expect(outcome.status).toBe("export-failed");
+      expect(blobClient.holds(legacyExpired)).toBe(true);
+      expect(outcome.legacyDeletedPathnames).toEqual([]);
+      expect(blobClient.listedPrefixes).not.toContain(LEGACY_ROOT);
+    });
+
+    it("keeps the expired legacy file when every export fails", async () => {
+      const blobClient = legacyWorld();
+
+      const { outcome } = await runWith({
+        directory: directoryOf(ACME, BETA),
+        rowSources: new Map([
+          [ACME.id, failing],
+          [BETA.id, failing],
+        ]),
+        blobClient,
+      });
+
+      expect(outcome.status).toBe("export-failed");
+      expect(blobClient.holds(legacyExpired)).toBe(true);
+      expect(outcome.legacyDeletedPathnames).toEqual([]);
+    });
+
+    it("control: deletes the expired legacy file once every export succeeds", async () => {
+      const blobClient = legacyWorld();
+
+      const { outcome } = await runWith({
+        directory: directoryOf(ACME, BETA),
+        blobClient,
+      });
+
+      expect(outcome.status).toBe("ok");
+      expect(blobClient.holds(legacyExpired)).toBe(false);
+      expect(outcome.legacyDeletedPathnames).toEqual([legacyExpired]);
+    });
+  });
 });
 
 describe("backupEveryOrganization over several organizations (A-24, R11)", () => {
