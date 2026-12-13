@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { reportDesignFailure } from "@/lib/server/design-failure-log";
 import {
@@ -16,11 +18,16 @@ import {
  * `Path=/api/designs/{id}` and never reaches `/[locale]/d/{id}`, and the room is left to `GET /api/designs/{id}`, whose
  * `presetToUpdate` stays the only decision. No binding is read unless the session holds `preset.manage`.
  */
-export async function presetUpdateCandidateOf(
-  designId: string,
-  cookies: SessionCookieReader,
-): Promise<boolean> {
-  const manager = await presetManagerSessionOf({ cookies });
+export async function presetUpdateCandidateOf({
+  designId,
+  organization,
+  cookies,
+}: {
+  readonly designId: string;
+  readonly organization: OrganizationId;
+  readonly cookies: SessionCookieReader;
+}): Promise<boolean> {
+  const manager = await presetManagerSessionOf({ cookies }, organization);
   if (manager === undefined) return false;
   return isBound(designId);
 }

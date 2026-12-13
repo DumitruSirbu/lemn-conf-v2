@@ -118,22 +118,47 @@ Use this when the needed state is older than the PITR window, or when Path 1 doe
 
 ### 1. Find the export to restore from
 
+Since M18 each organization's `designs` rows are exported to a folder of their own, so the listing names the
+organization:
+
 ```bash
-BLOB_READ_WRITE_TOKEN="$BLOB_READ_WRITE_TOKEN" vercel blob list --prefix backups/designs/
+BLOB_READ_WRITE_TOKEN="$BLOB_READ_WRITE_TOKEN" vercel blob list --prefix backups/organizations/<organization id>/designs/
 ```
+
+Keep the slash after the id: without it, organization 2's prefix also lists 20 and 202. Lemnaria is organization 2. The
+nightly job writes one file per organization, a suspended one included, so a recovery of one organization reads one
+folder and never touches another's.
 
 Pick the newest export at or before the point you're recovering to. Each pathname is the export's
 own upload timestamp followed by a short per-run suffix:
-`backups/designs/2026-08-24T03:00:00.000Z-9f3c1a07.ndjson`. The timestamp leads and is fixed width,
+`backups/organizations/2/designs/2026-08-24T03:00:00.000Z-9f3c1a07.ndjson`. The timestamp leads and is fixed width,
 so a plain listing is already in upload order and "newest" is still the last line — the suffix only
 guarantees two runs of the same millisecond are two different blobs, so that one cleaning up after
 itself can never delete the other's export.
+
+Each line carries `organization_id`, the owning organization's id as text, so a file moved out of its folder still says
+whose rows it holds. The restore statement in step 4 does not insert the column yet; until it does, the column's default
+stamps every restored row, which is organization 2 (restore procedure for the new layout: M18 W7 item 4). So until
+W7 item 4, **do not use step 4 for a file or a line whose `organization_id` is not 2**: it would be stored as
+organization 2's. Once ADR 0197 d11 drops the column default, step 4 fails on `not null` until W7 rewrites it.
+
+**Files written before M18 sit flat in `backups/designs/`** (`backups/designs/2026-08-24T03:00:00.000Z-9f3c1a07.ndjson`),
+have no `organization_id` on their lines, and are organization 2's rows: that was the only organization then. The job
+no longer writes there. It deletes those flat files once they are older than 14 days, so they disappear 14 days after
+the M18 merge reached production. Until then, list `--prefix backups/designs/` as well and compare the newest of each: a
+legacy file is a valid recovery point for organization 2 until it ages out, and it is never the newest once the
+per-organization folder holds a file written after it.
+
+**A flat file uploaded after the M18 production deploy was written by a rolled-back deployment**, the pre-M18 code
+running against a database that now holds several organizations. It carries every organization's rows and no
+`organization_id`, so it is not organization 2's alone: filter it to the known organization-2 design ids before any
+restore.
 
 ### 2. Download it
 
 ```bash
 BLOB_READ_WRITE_TOKEN="$BLOB_READ_WRITE_TOKEN" vercel blob get \
-  "backups/designs/2026-08-24T03:00:00.000Z-9f3c1a07.ndjson" \
+  "backups/organizations/2/designs/2026-08-24T03:00:00.000Z-9f3c1a07.ndjson" \
   --access private \
   --output ./restore-2026-08-24.ndjson
 ```

@@ -130,9 +130,9 @@ export function acknowledgePrices(
 
 type Editable = Extract<LoadEditableOutcome, { kind: "found" }>;
 
-function loadEditable({ id, credential }: PriceNoticeRequest) {
+function loadEditable({ organization, id, credential }: PriceNoticeRequest) {
   return reached(() =>
-    getEditableDesignRepository().loadEditable({ id, credential }),
+    getEditableDesignRepository(organization).loadEditable({ id, credential }),
   );
 }
 

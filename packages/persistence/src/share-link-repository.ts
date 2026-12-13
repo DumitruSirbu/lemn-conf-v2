@@ -1,9 +1,17 @@
 import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import { migrateDesign } from "@lemnaria/configurator-domain";
 
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 import { requireSha256Digest } from "./sha256-digest.js";
+import {
+  issueStatementsByAccount,
+  issueStatementsByWriteToken,
+  loadSharedStatement,
+  revokeByAccountStatement,
+  revokeByWriteTokenStatement,
+  statusByAccountStatement,
+  statusByWriteTokenStatement,
+} from "./share-link-statements.js";
 
 /**
  * What authorises a share-link operation (ADR 0114 Amendment G4, ADR 0172 D9): the pair of hashes the share route reads
@@ -17,12 +25,6 @@ export type ShareCredential =
       readonly visitorHash: string;
     }
   | { readonly kind: "account"; readonly accountId: string };
-
-type WriteTokenShareCredential = Extract<
-  ShareCredential,
-  { kind: "write-token" }
->;
-type AccountShareCredential = Extract<ShareCredential, { kind: "account" }>;
 
 /**
  * What every share-link operation but `loadShared` is authorised against: the design and a credential for it. Grouped so
@@ -90,31 +92,32 @@ interface SharedDesignRow {
   document: unknown;
 }
 
-/** `ShareLinkRepository` on Neon Postgres. Every query is a tagged-template `sql`, which parameterises values. */
+/**
+ * `ShareLinkRepository` on Neon Postgres, for the one organization its executor is bound to (ADR 0197 decision 7). Its
+ * statements are `share-link-statements.ts`'s, which name that organization on every table they touch; every call names
+ * the repeat policy it is safe under.
+ */
 export class NeonShareLinkRepository implements ShareLinkRepository {
-  private readonly sql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   /**
-   * Mints a new active link for a design, revoking whatever was active first. One transaction of four statements, each
-   * carrying the full credential predicate because the predicate is the security control: (1) `select … for update`
-   * locks the design row; (2) every other active link is revoked; (3) the new row is inserted from a credentialed
-   * `select`, so an unauthorised call inserts nothing; (4) the link under this token, active or not, is read back, and
-   * its presence is what tells `issued` from `refused`.
+   * Mints a new active link for a design, revoking whatever was active first. One transaction of four statements (see
+   * `issueStatementsByWriteToken`), each carrying the full credential predicate because the predicate is the security
+   * control.
    *
    * Repeating after a lost acknowledgement ends in the same rows and the same answer: `tokenHash` is fixed before the
-   * retried callback, (2) revokes nothing once that token exists (a later issue or revoke by another tab stands), (3) is
-   * `on conflict do nothing`, and (4) ignores `revoked_at`. A token owned by another design is refused untouched.
-   * On a retry only, (4) also drops the visitor condition: a mint in another tab may have rotated the visitor since the
-   * first attempt landed, and a link under this call's own token proves that attempt was authorised.
+   * repeated build, (2) revokes nothing once that token exists (a later issue or revoke by another tab stands), (3) is
+   * `on conflict do nothing`, and (4) ignores `revoked_at`. A token owned by another design is refused untouched. On a
+   * repeat only, (4) also drops the visitor condition (`scope.isRetry`).
    *
    * READ COMMITTED is load-bearing: a second issue blocked on (1) takes a fresh snapshot per statement, so it sees the
    * first's committed insert and revokes it before inserting its own. Under a stricter level its insert would collide
-   * with `0006`'s one-active-link index. See ADR 0145.
+   * with `0006`'s one-active-link index. The executor sends no isolation level unless a call names one, so this call
+   * does (ADR 0145).
    *
    * Every statement also carries the gate exclusion (ADR 0172 D9, plan S4): a design the client hid or deleted is
    * refused exactly like an unauthorised one. It is repeated in each statement rather than only in (1), because under
@@ -127,200 +130,44 @@ export class NeonShareLinkRepository implements ShareLinkRepository {
     tokenHash,
   }: IssueShareLink): Promise<ShareLinkIssueOutcome> {
     requireSha256Digest(tokenHash, "token hash", "issue a share link");
-    const [, , , issued] = (await retryOnTransientFailure(({ isRetry }) =>
-      this.sql.transaction(
+    const results = await this.executor.queryAll(
+      (scope) =>
         credential.kind === "write-token"
-          ? this.issueStatementsByWriteToken({
+          ? issueStatementsByWriteToken(scope, {
               designId,
               credential,
               tokenHash,
-              isRetry,
             })
-          : this.issueStatementsByAccount({
+          : issueStatementsByAccount(scope, {
               designId,
               credential,
               tokenHash,
             }),
-        // Pinned: Postgres's own default, explicit so a change to `neon()`'s default cannot silently pick the other.
-        { isolationLevel: "ReadCommitted" },
-      ),
-    )) as [unknown[], unknown[], unknown[], IssuedRow[]];
+      { repeat: "any-transient", isolation: "ReadCommitted" },
+    );
+    const issued = (results.at(-1) ?? []) as unknown as readonly IssuedRow[];
 
     return issued.length > 0 ? "issued" : "refused";
   }
 
-  /** `issue`'s four statements for the write-token arm. A tagged-template `sql` binds interpolations as parameters, so
-   *  one `sql` query cannot be interpolated into another and the credential predicate is repeated in each statement. */
-  private issueStatementsByWriteToken({
-    designId,
-    credential: { writeTokenHash, visitorHash },
-    tokenHash,
-    isRetry,
-  }: {
-    designId: DesignId;
-    credential: WriteTokenShareCredential;
-    tokenHash: string;
-    isRetry: boolean;
-  }) {
-    return [
-      this.sql`
-        select 1 from designs
-        where id = ${designId}
-          and write_token_hash = ${writeTokenHash}
-          and visitor_hash = ${visitorHash}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-        for update
-      `,
-      this.sql`
-        update design_share_links
-        set revoked_at = now()
-        where revoked_at is null
-          and not exists (
-            select 1 from design_share_links where token_hash = ${tokenHash}
-          )
-          and design_id = (
-            select id from designs
-            where id = ${designId}
-              and write_token_hash = ${writeTokenHash}
-              and visitor_hash = ${visitorHash}
-              and hidden_by_client_at is null and deleted_by_client_at is null
-          )
-      `,
-      this.sql`
-        insert into design_share_links (token_hash, design_id)
-        select ${tokenHash}, id from designs
-        where id = ${designId}
-          and write_token_hash = ${writeTokenHash}
-          and visitor_hash = ${visitorHash}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-        on conflict (token_hash) do nothing
-      `,
-      this.sql`
-        select s.token_hash from design_share_links s
-        join designs d on d.id = s.design_id
-        where s.token_hash = ${tokenHash}
-          and d.id = ${designId}
-          and d.write_token_hash = ${writeTokenHash}
-          and (d.visitor_hash = ${visitorHash} or ${isRetry})
-          and d.hidden_by_client_at is null and d.deleted_by_client_at is null
-      `,
-    ];
-  }
-
-  /** `issue`'s four statements for the account arm: the same four with `account_id = $a` as the whole predicate. The
-   *  last has no retry relaxation, because there is no visitor condition for a rotation to have moved: a link under this
-   *  call's token on a design the account owns is already the proof. */
-  private issueStatementsByAccount({
-    designId,
-    credential: { accountId },
-    tokenHash,
-  }: {
-    designId: DesignId;
-    credential: AccountShareCredential;
-    tokenHash: string;
-  }) {
-    return [
-      this.sql`
-        select 1 from designs
-        where id = ${designId} and account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-        for update
-      `,
-      this.sql`
-        update design_share_links
-        set revoked_at = now()
-        where revoked_at is null
-          and not exists (
-            select 1 from design_share_links where token_hash = ${tokenHash}
-          )
-          and design_id = (
-            select id from designs
-            where id = ${designId} and account_id = ${accountId}
-              and hidden_by_client_at is null and deleted_by_client_at is null
-          )
-      `,
-      this.sql`
-        insert into design_share_links (token_hash, design_id)
-        select ${tokenHash}, id from designs
-        where id = ${designId} and account_id = ${accountId}
-          and hidden_by_client_at is null and deleted_by_client_at is null
-        on conflict (token_hash) do nothing
-      `,
-      this.sql`
-        select s.token_hash from design_share_links s
-        join designs d on d.id = s.design_id
-        where s.token_hash = ${tokenHash}
-          and d.id = ${designId}
-          and d.account_id = ${accountId}
-          and d.hidden_by_client_at is null and d.deleted_by_client_at is null
-      `,
-    ];
-  }
-
-  /** One statement, one snapshot: the CTE asks whether the credential authorises anything, the update revokes the
-   *  active row if so, and `revoked` covers both "revoked something" and "authorised, nothing active" (idempotent);
-   *  `refused` covers a credential naming no design and a design the client hid or deleted, whose link is already
-   *  revoked. */
+  /** One statement, one snapshot: `revoked` covers both "revoked something" and "authorised, nothing active"
+   *  (idempotent); `refused` covers a credential naming no design of this organization and a design the client hid or
+   *  deleted, whose link is already revoked. */
   async revoke({
     designId,
     credential,
   }: ShareLinkCredentials): Promise<ShareLinkRevokeOutcome> {
-    const rows =
-      credential.kind === "write-token"
-        ? await this.revokeByWriteToken(designId, credential)
-        : await this.revokeByAccount(designId, credential);
+    const rows = (await this.executor.queryOne(
+      (scope) =>
+        credential.kind === "write-token"
+          ? revokeByWriteTokenStatement(scope, { designId, credential })
+          : revokeByAccountStatement(scope, { designId, credential }),
+      { repeat: "any-transient" },
+    )) as unknown as readonly RevokeRow[];
 
     return rowOrImpossible(rows, "revoke").is_authorised
       ? "revoked"
       : "refused";
-  }
-
-  private async revokeByWriteToken(
-    designId: DesignId,
-    { writeTokenHash, visitorHash }: WriteTokenShareCredential,
-  ): Promise<RevokeRow[]> {
-    return (await retryOnTransientFailure(
-      () => this.sql`
-        with authorised as (
-          select 1 from designs
-          where id = ${designId}
-            and write_token_hash = ${writeTokenHash}
-            and visitor_hash = ${visitorHash}
-            and hidden_by_client_at is null and deleted_by_client_at is null
-        ), revoked as (
-          update design_share_links
-          set revoked_at = now()
-          where design_id = ${designId}
-            and revoked_at is null
-            and exists (select 1 from authorised)
-          returning token_hash
-        )
-        select exists (select 1 from authorised) as is_authorised
-      `,
-    )) as RevokeRow[];
-  }
-
-  private async revokeByAccount(
-    designId: DesignId,
-    { accountId }: AccountShareCredential,
-  ): Promise<RevokeRow[]> {
-    return (await retryOnTransientFailure(
-      () => this.sql`
-        with authorised as (
-          select 1 from designs
-          where id = ${designId} and account_id = ${accountId}
-            and hidden_by_client_at is null and deleted_by_client_at is null
-        ), revoked as (
-          update design_share_links
-          set revoked_at = now()
-          where design_id = ${designId}
-            and revoked_at is null
-            and exists (select 1 from authorised)
-          returning token_hash
-        )
-        select exists (select 1 from authorised) as is_authorised
-      `,
-    )) as RevokeRow[];
   }
 
   /** One select, two independent `exists` checks: `active` is never reported without `is_authorised`, so a refused
@@ -329,79 +176,26 @@ export class NeonShareLinkRepository implements ShareLinkRepository {
     designId,
     credential,
   }: ShareLinkCredentials): Promise<ShareLinkStatusOutcome> {
-    const rows =
-      credential.kind === "write-token"
-        ? await this.statusByWriteToken(designId, credential)
-        : await this.statusByAccount(designId, credential);
+    const rows = (await this.executor.queryOne(
+      (scope) =>
+        credential.kind === "write-token"
+          ? statusByWriteTokenStatement(scope, { designId, credential })
+          : statusByAccountStatement(scope, { designId, credential }),
+      { repeat: "any-transient" },
+    )) as unknown as readonly StatusRow[];
 
     const row = rowOrImpossible(rows, "status");
     return row.is_authorised ? { active: row.active } : "refused";
   }
 
-  private async statusByWriteToken(
-    designId: DesignId,
-    { writeTokenHash, visitorHash }: WriteTokenShareCredential,
-  ): Promise<StatusRow[]> {
-    return (await retryOnTransientFailure(
-      () => this.sql`
-        select
-          exists (
-            select 1 from designs
-            where id = ${designId}
-              and write_token_hash = ${writeTokenHash}
-              and visitor_hash = ${visitorHash}
-              and hidden_by_client_at is null and deleted_by_client_at is null
-          ) as is_authorised,
-          exists (
-            select 1 from design_share_links s
-            join designs d on d.id = s.design_id
-            where d.id = ${designId}
-              and d.write_token_hash = ${writeTokenHash}
-              and d.visitor_hash = ${visitorHash}
-              and d.hidden_by_client_at is null and d.deleted_by_client_at is null
-              and s.revoked_at is null
-          ) as active
-      `,
-    )) as StatusRow[];
-  }
-
-  private async statusByAccount(
-    designId: DesignId,
-    { accountId }: AccountShareCredential,
-  ): Promise<StatusRow[]> {
-    return (await retryOnTransientFailure(
-      () => this.sql`
-        select
-          exists (
-            select 1 from designs
-            where id = ${designId} and account_id = ${accountId}
-              and hidden_by_client_at is null and deleted_by_client_at is null
-          ) as is_authorised,
-          exists (
-            select 1 from design_share_links s
-            join designs d on d.id = s.design_id
-            where d.id = ${designId}
-              and d.account_id = ${accountId}
-              and d.hidden_by_client_at is null and d.deleted_by_client_at is null
-              and s.revoked_at is null
-          ) as active
-      `,
-    )) as StatusRow[];
-  }
-
   /** No credential and no `requireSha256Digest`: a malformed token hash matches no row, because `0006`'s check
-   *  constraint admits nothing else. It selects no id, so the caller learns only the migrated document. A design the
-   *  client hid or deleted is `none`, like an unknown link, even if its link row somehow stayed active. */
+   *  constraint admits nothing else. A token opens only under the organization its link names, so on another
+   *  organization's host it is `none`, like an unknown token (ADR 0002, plan R8). */
   async loadShared(tokenHash: string): Promise<LoadSharedOutcome> {
-    const rows = (await retryOnTransientFailure(
-      () => this.sql`
-        select d.schema_version, d.document
-        from design_share_links s
-        join designs d on d.id = s.design_id
-        where s.token_hash = ${tokenHash} and s.revoked_at is null
-          and d.hidden_by_client_at is null and d.deleted_by_client_at is null
-      `,
-    )) as SharedDesignRow[];
+    const rows = (await this.executor.queryOne(
+      (scope) => loadSharedStatement(scope, tokenHash),
+      { repeat: "any-transient" },
+    )) as unknown as readonly SharedDesignRow[];
 
     const row = rows[0];
     if (!row) return { kind: "none" };

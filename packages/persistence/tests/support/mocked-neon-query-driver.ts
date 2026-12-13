@@ -1,3 +1,5 @@
+import type { ScopedDriver } from "../../src/scoped-executor.js";
+
 /** One statement the store sent: its text with each interpolation as `?`, and the values in order. A statement sent
  *  through `sql.query` keeps its own text (numbered `$n` parameters) and the options it was given. */
 export interface SentQuery {
@@ -57,7 +59,8 @@ export function everySentQuery(): SentQuery[] {
   ];
 }
 
-interface LazyQuery extends PromiseLike<unknown>, SentQuery {}
+/** A statement built on the recording driver and not yet sent. */
+export interface LazyQuery extends PromiseLike<unknown>, SentQuery {}
 
 function nextReply(): () => unknown {
   const reply = queryDriver.replies.shift();
@@ -111,14 +114,29 @@ function transaction(
   );
 }
 
+function taggedQuery(
+  strings: TemplateStringsArray,
+  ...values: unknown[]
+): LazyQuery {
+  return lazyQuery(strings, values);
+}
+
+/**
+ * The recording driver as a scoped executor's driver, handed over directly: no `neon(…)` is called, so nothing here
+ * opens a connection, and each call still lands in `transactions` with the options it was given.
+ */
+export const mockedScopedDriver: ScopedDriver<LazyQuery> = {
+  sql: taggedQuery,
+  transaction: (statements, mode) => transaction(statements, mode),
+};
+
 /** `@neondatabase/serverless` with `neon` replaced by the recording driver above. */
 export function withMockedQueryDriver<Module extends object>(
   original: Module,
 ): Module {
-  const tagged = (strings: TemplateStringsArray, ...values: unknown[]) =>
-    lazyQuery(strings, values);
   return {
     ...original,
-    neon: () => Object.assign(tagged, { transaction, query: lazyTextQuery }),
+    neon: () =>
+      Object.assign(taggedQuery, { transaction, query: lazyTextQuery }),
   };
 }

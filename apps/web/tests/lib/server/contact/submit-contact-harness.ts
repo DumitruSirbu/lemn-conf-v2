@@ -174,12 +174,15 @@ export interface HarnessOptions {
 export function aHarness(options: HarnessOptions = {}): Harness {
   const calls: string[] = [];
   const innerStore = new FakeContactSubmissionStore();
-  const innerViews = new FakeSentKitchenViewRepository({
-    isRequestStored: (clientRequestId) =>
-      innerStore
-        .heldSubmissions()
-        .some((held) => held.submission.clientRequestId === clientRequestId),
-  });
+  const innerViews = new FakeSentKitchenViewRepository(
+    LEMNARIA_ORGANIZATION_ID,
+    {
+      isRequestStored: (clientRequestId) =>
+        innerStore
+          .heldSubmissions()
+          .some((held) => held.submission.clientRequestId === clientRequestId),
+    },
+  );
   const sender = createFakeMailSender(options.outcomes);
   const environment = options.environment ?? ENVIRONMENT;
   const headers =

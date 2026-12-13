@@ -28,6 +28,14 @@ import ContactPage from "../../src/app/[locale]/d/[id]/contact/page";
 import DesignPage from "../../src/app/[locale]/d/[id]/page";
 import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 import { DesignLoadError } from "../../src/app/d/[id]/design-load-error";
+import {
+  contextResult,
+  isContextQuery,
+  queriesOf,
+  replyTo,
+  type WireQuery,
+  type WireResult,
+} from "../support/scoped-executor-wire";
 
 const VISITOR_COOKIE_NAME = "__Host-lemnaria_visitor";
 const OWNER_VALUE = "O".repeat(43);
@@ -113,23 +121,36 @@ function isForTheContactStore(query: SentQuery): boolean {
 }
 
 function answerTheQuery(init: RequestInit | undefined): Promise<Response> {
-  const query = JSON.parse(
-    typeof init?.body === "string" ? init.body : "{}",
-  ) as SentQuery;
-  sentQueries.push(query);
-  const forContact = isForTheContactStore(query);
-  const answer = forContact ? contactAnswer : designsAnswer;
-  if (answer.kind === "failure")
-    return Promise.reject(new TypeError(answer.message));
-  return Promise.resolve(
-    Response.json({
-      fields: forContact ? CONTACT_ROW_FIELDS : DESIGN_ROW_FIELDS,
-      rows: answer.rows,
-      command: "SELECT",
-      rowCount: answer.rows.length,
-      rowAsArray: true,
-    }),
+  const { queries, isBatch } = queriesOf(init);
+  const stores = queries.filter((query) => !isContextQuery(query));
+  sentQueries.push(...stores);
+  const failed = stores
+    .map(answerFor)
+    .find((answer) => answer.kind === "failure");
+  if (failed?.kind === "failure")
+    return Promise.reject(new TypeError(failed.message));
+  const results = queries.map((query) =>
+    isContextQuery(query) ? contextResult(query) : resultOf(query),
   );
+  return Promise.resolve(replyTo(isBatch, results));
+}
+
+function answerFor(query: WireQuery) {
+  return isForTheContactStore(query) ? contactAnswer : designsAnswer;
+}
+
+function resultOf(query: WireQuery): WireResult {
+  const answer = answerFor(query);
+  const rows = answer.kind === "rows" ? answer.rows : [];
+  return {
+    fields: isForTheContactStore(query)
+      ? CONTACT_ROW_FIELDS
+      : DESIGN_ROW_FIELDS,
+    rows,
+    command: "SELECT",
+    rowCount: rows.length,
+    rowAsArray: true,
+  };
 }
 
 beforeAll(() => {

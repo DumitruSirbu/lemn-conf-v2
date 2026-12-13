@@ -113,7 +113,10 @@ import {
 import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
-import { admitStaff, admitStaffOf } from "@/lib/server/staff/staff-admission";
+import {
+  admitStaff,
+  admitStaffUnder,
+} from "@/lib/server/staff/staff-admission";
 import { commitAuditRow } from "@/lib/server/staff/staff-audit-commit";
 import type { DashboardStateWire } from "@/price-dashboard/price-dashboard-wire-contract";
 
@@ -303,10 +306,13 @@ async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
     request,
   );
   if (limited !== undefined) return { kind: "refused", response: limited };
-  const admission = await admitStaffOf(organization, {
-    cookies: request.cookies,
-    event: PRICE_READ_EVENT,
-    capability: "price.edit",
+  const admission = await admitStaffUnder({
+    organization,
+    request: {
+      cookies: request.cookies,
+      event: PRICE_READ_EVENT,
+      capability: "price.edit",
+    },
   });
   return admission.kind === "refused"
     ? admission

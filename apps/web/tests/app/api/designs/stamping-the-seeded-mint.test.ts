@@ -9,6 +9,12 @@ import {
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  ACME,
+  ACME_HOST,
+} from "../../../lib/server/organization/directory-for-tests";
+import { serveRequestsFrom } from "../../../support/request-world";
+import { requestWorldApi } from "../../../support/request-world-state";
 import { SEEDED_MINT_DESIGN } from "../../../support/seeded-mint-design";
 import { UNUSED_STORE_READS } from "../../../support/unused-store-reads";
 
@@ -22,6 +28,7 @@ const FAKE_SECRET =
 
 const world = vi.hoisted(() => ({
   calls: [] as string[],
+  organizationsAsked: [] as unknown[],
   minted: [] as Design[],
   rateLimitStore: undefined as unknown,
   readNewKitchenDefaults: undefined as unknown as ReturnType<typeof vi.fn>,
@@ -33,8 +40,9 @@ vi.mock("@/lib/server/price-dashboard/new-kitchen-defaults", () => {
 });
 
 vi.mock("@/lib/server/repository", () => ({
-  getRepository: () => ({
+  getRepository: (organization: unknown) => ({
     mint: (request: { design: Design }) => {
+      world.organizationsAsked.push(organization);
       world.calls.push("mint");
       world.minted.push(request.design);
       return Promise.resolve({ id: "design-0", revision: "1" });
@@ -84,6 +92,7 @@ function theMintedDesign(): Design {
 beforeEach(() => {
   world.calls.length = 0;
   world.minted.length = 0;
+  world.organizationsAsked.length = 0;
   world.rateLimitStore = limiterAnswering(1);
   world.readNewKitchenDefaults.mockReset();
   world.readNewKitchenDefaults.mockImplementation(() => {
@@ -99,6 +108,17 @@ afterEach(() => {
 });
 
 describe("the seeded mint is stamped with the new-kitchen defaults", () => {
+  it("mints into the repository of the organization the request was served on, resolving once", async () => {
+    serveRequestsFrom(ACME_HOST);
+    const resolutions = vi.spyOn(requestWorldApi(), "currentRequestHeaders");
+
+    const response = await POST(mintRequest());
+
+    expect(response.status).toBe(201);
+    expect(world.organizationsAsked).toEqual([ACME.id]);
+    expect(resolutions).toHaveBeenCalledTimes(1);
+  });
+
   it("writes the five settings the defaults name over the fixture, at the fixture's depth", async () => {
     const response = await POST(mintRequest());
 

@@ -49,14 +49,18 @@ let table = new Map<string, StoredDesign>();
 /** Every id the table was asked to authorise or to read, in order: what "no design query" is asserted against. */
 export const designCalls: string[] = [];
 
+/** The organization each repository getter was asked for, in order. */
+export const organizationsAsked: unknown[] = [];
+
 export function freshDesignTable(): void {
   table = new Map();
   designCalls.length = 0;
+  organizationsAsked.length = 0;
 }
 
 export function presetUpdateRepositoryModule() {
   return {
-    getAuthorizedDesignRepository: () => ({
+    getAuthorizedDesignRepository: (organization: unknown) => ({
       loadAuthorized: ({
         id,
         writeTokenHash,
@@ -66,6 +70,7 @@ export function presetUpdateRepositoryModule() {
         writeTokenHash: string;
         visitorHash: string;
       }): Promise<LoadOwnedOutcome> => {
+        organizationsAsked.push(organization);
         designCalls.push(`loadAuthorized:${id}`);
         const stored = table.get(id);
         const isAuthorised =

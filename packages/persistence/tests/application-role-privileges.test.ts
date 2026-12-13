@@ -153,7 +153,34 @@ import {
   totalsOfWindowStatement,
   upsertHitsStatement,
 } from "../src/rate-limit-statements.js";
+import {
+  claimVisitorDesignsStatement,
+  countClaimableStatement,
+  loadAuthorizedStatement,
+  loadDesignStatement,
+  loadEditableByAccountStatement,
+  loadEditableByWriteTokenStatement,
+  loadOwnedStatement,
+  mintStatements,
+  resumeStatement,
+  saveByAccountStatement,
+  saveByWriteTokenStatement,
+} from "../src/configuration-statements.js";
+import { designPageStatement } from "../src/design-row-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
+import {
+  issueStatementsByAccount,
+  issueStatementsByWriteToken,
+  loadSharedStatement,
+  revokeByAccountStatement,
+  revokeByWriteTokenStatement,
+  statusByAccountStatement,
+  statusByWriteTokenStatement,
+} from "../src/share-link-statements.js";
+import {
+  loadViewStatement,
+  recordViewStatement,
+} from "../src/sent-kitchen-view-statements.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   staffChangedCountStatement,
@@ -181,14 +208,6 @@ import {
 } from "./support/connection-facts.js";
 import type { ConnectionFacts } from "./support/connection-facts.js";
 import { aFullRow, markOf } from "./support/csp-report-fixtures.js";
-import {
-  placeholderCountOf,
-  withNumberedPlaceholders,
-} from "./support/csp-report-statement.js";
-import {
-  LOAD_VIEW_STATEMENT_TEXT,
-  RECORD_VIEW_STATEMENT_TEXT,
-} from "./support/sent-kitchen-view-statements.js";
 import {
   DELETE_NOT_GRANTED_SKIP_REASON,
   presetsDeleteGrantStateOf,
@@ -580,18 +599,6 @@ function deleteStatementUnderProbe(): RecordedStatement {
       entry: { action: "preset-deleted", detail: { presetId, from: 1 } },
     },
   });
-}
-
-/** One of the repository's statements, planned and never run, with values of the shape it sends. */
-function explainOfTheViewStatement(
-  text: string,
-  values: readonly unknown[],
-): Promise<unknown> {
-  expect(values).toHaveLength(placeholderCountOf(text));
-  return neon(readDatabaseUrl()).query(
-    `explain ${withNumberedPlaceholders(text)}`,
-    [...values],
-  );
 }
 
 /** How many grants to `PUBLIC` (grantee 0) the table's access list holds. A null list holds none. */
@@ -1612,19 +1619,23 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       await skipUnlessTheViewsTableExists(context);
       const tokenHash = "0".repeat(64);
 
-      await expect(
-        explainOfTheViewStatement(RECORD_VIEW_STATEMENT_TEXT, [
-          tokenHash,
-          NO_SUCH_REQUEST_ID,
-          CURRENT_SCHEMA_VERSION,
-          "{}",
-          tokenHash,
-          NO_SUCH_REQUEST_ID,
-        ]),
-      ).resolves.toBeDefined();
-      await expect(
-        explainOfTheViewStatement(LOAD_VIEW_STATEMENT_TEXT, [tokenHash]),
-      ).resolves.toBeDefined();
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          recordViewStatement(scope, {
+            tokenHash,
+            clientRequestId: NO_SUCH_REQUEST_ID,
+            schemaVersion: CURRENT_SCHEMA_VERSION,
+            document: "{}",
+          }),
+          loadViewStatement(scope, tokenHash),
+        ],
+      );
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
 
       expect(
         await failureOf(`explain delete from ${CONTACT_SUBMISSION_VIEWS}`),
@@ -2887,6 +2898,152 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           }),
         ),
       ).resolves.toBeDefined();
+    },
+  );
+
+  // The configuration repository's statements, built by its own builders under the probe organization, planned and never
+  // run (R13: no grant is added, so a column or table a statement names that the role lacks is a 42501 here and not at
+  // the first design). The mint is built in all three shapes and the save in both credential arms.
+  guardedTest(
+    "can have the configuration repository's statements planned, once the designs table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.designs");
+      const mint = {
+        id: A_PROBE_ID,
+        design: KITCHEN_L_DESIGN,
+        writeTokenHash: "a".repeat(64),
+        visitor: { kind: "fresh", visitorHash: "b".repeat(64) },
+        accountId: undefined,
+      } as const;
+      const rotating = {
+        ...mint,
+        visitor: {
+          kind: "rotate",
+          visitorHash: "b".repeat(64),
+          fromVisitorHash: "c".repeat(64),
+        },
+      } as const;
+      const save = {
+        id: A_PROBE_ID,
+        design: KITCHEN_L_DESIGN,
+        credential: { kind: "write-token", hash: "a".repeat(64) },
+        expectedRevision: "1",
+        requestVisitor: { kind: "present", visitorHash: "b".repeat(64) },
+      } as const;
+      const probe = { id: A_PROBE_ID, visitorHash: "b".repeat(64) };
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          ...mintStatements(scope, mint),
+          ...mintStatements(scope, { ...mint, accountId: A_PROBE_ID }),
+          ...mintStatements(scope, rotating),
+          saveByWriteTokenStatement(scope, save, "a".repeat(64)),
+          saveByAccountStatement(scope, save, A_PROBE_ID),
+          loadDesignStatement(scope, A_PROBE_ID),
+          loadOwnedStatement(scope, { ...probe, accountId: A_PROBE_ID }),
+          loadAuthorizedStatement(scope, {
+            id: A_PROBE_ID,
+            writeTokenHash: "a".repeat(64),
+            visitorHash: probe.visitorHash,
+          }),
+          loadEditableByWriteTokenStatement(scope, {
+            id: A_PROBE_ID,
+            writeTokenHash: "a".repeat(64),
+          }),
+          loadEditableByAccountStatement(scope, {
+            id: A_PROBE_ID,
+            accountId: A_PROBE_ID,
+          }),
+          resumeStatement(scope, {
+            visitorHash: probe.visitorHash,
+            accountId: A_PROBE_ID,
+          }),
+          countClaimableStatement(scope, probe.visitorHash),
+          claimVisitorDesignsStatement(scope, {
+            visitorHash: probe.visitorHash,
+            accountId: A_PROBE_ID,
+          }),
+        ],
+      );
+
+      // Three mints of 2, 2 and 3 statements, then ten single ones: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(17);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The share-link repository's statements, built by its own builders under the probe organization, planned and never
+  // run (R13: no grant is added, so a column or table a statement names that the role lacks is a 42501 here and not at
+  // the first share). Both credential arms of the four-statement issue, the revoke and the status, and the public read.
+  guardedTest(
+    "can have the share-link repository's statements planned, once the share-link table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.design_share_links");
+      const tokenHash = "c".repeat(64);
+      const byWriteToken = {
+        designId: A_PROBE_ID,
+        credential: {
+          kind: "write-token",
+          writeTokenHash: "a".repeat(64),
+          visitorHash: "b".repeat(64),
+        },
+      } as const;
+      const byAccount = {
+        designId: A_PROBE_ID,
+        credential: { kind: "account", accountId: A_PROBE_ID },
+      } as const;
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          ...issueStatementsByWriteToken(scope, { ...byWriteToken, tokenHash }),
+          ...issueStatementsByAccount(scope, { ...byAccount, tokenHash }),
+          revokeByWriteTokenStatement(scope, byWriteToken),
+          revokeByAccountStatement(scope, byAccount),
+          statusByWriteTokenStatement(scope, byWriteToken),
+          statusByAccountStatement(scope, byAccount),
+          loadSharedStatement(scope, tokenHash),
+        ],
+      );
+
+      // Two issues of four statements, then five single ones: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(13);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The backup row source's statements, built by its own builder under the probe organization, planned and never run
+  // (R13: no grant is added, so a column the export names that the role lacks is a 42501 here and not at the first
+  // backup). The first page and a later one, the two shapes the keyset walk sends.
+  guardedTest(
+    "can have the design row source's statements planned, once the designs table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.designs");
+
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          designPageStatement(scope, { pageSize: 1 }),
+          designPageStatement(scope, { afterId: A_PROBE_ID, pageSize: 1 }),
+        ],
+      );
+
+      // Two shapes: a builder that silently built none would plan nothing.
+      expect(statements).toHaveLength(2);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
     },
   );
 });

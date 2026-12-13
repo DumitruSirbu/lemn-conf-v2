@@ -2,6 +2,7 @@ import { DesignLoadError } from "@/app/d/[id]/design-load-error";
 import { HydrateAndDone } from "@/app/d/[id]/done/hydrate-and-done";
 import { readSentReference } from "@/lib/server/contact/sent-reference";
 import { loadOwnedDesign } from "@/lib/server/load-owned-design";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { redirectUpdateCandidateToEditor } from "@/lib/server/preset/redirect-update-candidate";
 
 /** The confirmation of a design's sent request. Opens only in the browser that owns the design: every refusal is
@@ -15,9 +16,14 @@ export default async function DonePage({
   params: Promise<{ locale: string; id: string }>;
 }) {
   const { locale, id } = await params;
-  const load = await loadOwnedDesign(id);
+  const { id: organization } = await resolveRequestOrganization();
+  const load = await loadOwnedDesign(organization, id);
   if (load.kind === "refused") return <DesignLoadError reason={load.reason} />;
-  await redirectUpdateCandidateToEditor({ locale, designId: id });
+  await redirectUpdateCandidateToEditor({
+    locale,
+    designId: id,
+    organization,
+  });
   const sentReference = await readSentReference({
     designId: id,
     revision: load.revision,

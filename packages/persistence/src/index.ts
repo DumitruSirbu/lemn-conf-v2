@@ -701,3 +701,4 @@ export {
   assertSafeTestDatabaseUrl,
   resolveTestDatabaseUrl,
 } from "./test-database-url.js";
+export { FakeSentKitchenViewTables } from "./fake-sent-kitchen-view-repository.js";

@@ -101,6 +101,14 @@ const MEDIA_TYPE_OF_ROUTE: Readonly<Record<string, string>> = {
   "api/csp-reports": "application/csp-report",
 };
 
+/** The two resume routes answer a resolver that cannot answer as a failed lookup, a redirect to Step 1, never a 503: every
+ *  branch of `resumeVisitor` is a redirect (M18 W4a R12), and the framework's 404 still passes through. */
+const REDIRECTING_ON_RESOLVER_FAILURE: ReadonlySet<string> = new Set([
+  "[locale]",
+  "[locale]/configurator/configure",
+]);
+const REDIRECT_STATUS = 307;
+
 interface RouteFile {
   readonly directory: string;
   readonly urlPath: string;
@@ -392,9 +400,16 @@ async function expectResolverFailuresHandledAsDocumented(
       notFound.isFrameworkNotFound,
       `${label}: the 404 passes through`,
     ).toBe(true);
+    const failedResolverStatus = REDIRECTING_ON_RESOLVER_FAILURE.has(
+      route.directory.split(sep).join("/"),
+    )
+      ? REDIRECT_STATUS
+      : 503;
     for (const outcome of [misconfigured, rejected]) {
       expect(outcome.kind, `${label}: answered, not thrown`).toBe("answered");
-      expect(outcome.status, `${label}: 503`).toBe(503);
+      expect(outcome.status, `${label}: ${String(failedResolverStatus)}`).toBe(
+        failedResolverStatus,
+      );
     }
     return;
   }

@@ -216,6 +216,7 @@ async function signInVerifiedAccount({
 }): Promise<NextResponse> {
   const response = signedInResponse(
     await countClaimableDesignsAtSignIn({
+      organization,
       holder: { role: account.role, isEmailVerified: account.isEmailVerified },
       cookies: presentedCookies,
     }),

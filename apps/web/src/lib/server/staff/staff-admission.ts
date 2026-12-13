@@ -57,17 +57,20 @@ export async function admitStaff(
   if (requested.kind === "refused") {
     return { kind: "refused", response: requested.response };
   }
-  return admitStaffOf(requested.organization, request);
+  return admitStaffUnder({ organization: requested.organization, request });
 }
 
 /**
- * The same admission for a caller that has already resolved the organization, as a read does to judge the network's
- * block before it asks for the session. The host is asked once per request, by that caller.
+ * The same admission for a route that has already resolved the request's organization and holds it: nothing is
+ * resolved again, so the route's one resolution is the only one.
  */
-export async function admitStaffOf(
-  organization: OrganizationId,
-  request: StaffAdmissionRequest,
-): Promise<StaffAdmission> {
+export async function admitStaffUnder({
+  organization,
+  request,
+}: {
+  readonly organization: OrganizationId;
+  readonly request: StaffAdmissionRequest;
+}): Promise<StaffAdmission> {
   const { admission, lastSeenAt } = await admitSeenStaff(organization, request);
   if (admission.kind === "admitted") {
     await touchCurrentSession(organization, request.cookies, lastSeenAt);
