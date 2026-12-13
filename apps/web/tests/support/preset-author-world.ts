@@ -75,78 +75,10 @@ export function requestCarrying(
 let current: PresetAuthorWorld | undefined;
 
 export function freshPresetAuthorWorld(): PresetAuthorWorld {
-  let offsetMs = 0;
-  const now = () => new Date(Date.now() + offsetMs);
-  const { accounts, sessions } = createFakeAccountAndSessionStores(
+  current = presetAuthorWorldOver(
     LEMNARIA_ORGANIZATION_ID,
-    now,
+    newFakeAccountAndSessionTables(),
   );
-  let accountCount = 0;
-
-  async function signIn({
-    role,
-    isEmailConfirmed = true,
-  }: {
-    role: Role;
-    isEmailConfirmed?: boolean;
-  }): Promise<SeededPresetSession> {
-    accountCount += 1;
-    const email = `${role}-${String(accountCount)}@lemnaria.test`;
-    const created = await accounts.createUnverified({
-      email,
-      emailNormalForm: email,
-      phone: undefined,
-      locale: "ro",
-      privacyNoticeVersion: "placeholder",
-      passwordHash: PASSWORD_HASH_STAND_IN,
-    });
-    if (created.kind !== "created") throw new Error("seed: address taken");
-    if (isEmailConfirmed) await confirmEmail(created.accountId);
-    if (role !== "client") accounts.setRoleOf(created.accountId, role);
-    return startSession(created.accountId);
-  }
-
-  async function confirmEmail(accountId: string): Promise<void> {
-    const tokenHash = sha256Hex(`verify-${accountId}`);
-    await accounts.issueToken({
-      accountId,
-      purpose: "verify-email",
-      tokenHash,
-      expiresAt: new Date(now().getTime() + MILLISECONDS_PER_DAY),
-    });
-    await accounts.confirmEmail({
-      tokenHash,
-      accountId,
-      verifiedPasswordHash: PASSWORD_HASH_STAND_IN,
-    });
-  }
-
-  async function startSession(accountId: string): Promise<SeededPresetSession> {
-    const value = mintSessionValue();
-    const tokenHash = sha256Hex(value);
-    const created = await sessions.create({
-      tokenHash,
-      accountId,
-      expectedPasswordHash: PASSWORD_HASH_STAND_IN,
-      absoluteExpiresAt: new Date(now().getTime() + ABSOLUTE_LIFETIME_MS),
-    });
-    if (created.kind !== "created") throw new Error("seed: session refused");
-    return { accountId, cookie: `${SESSION_COOKIE_NAME}=${value}`, tokenHash };
-  }
-
-  current = {
-    accounts,
-    sessions,
-    advance: (milliseconds) => {
-      offsetMs += milliseconds;
-    },
-    signIn,
-    breakSessionLookups: () => {
-      vi.spyOn(sessions, "findLive").mockRejectedValue(
-        new Error("session store is down"),
-      );
-    },
-  };
   return current;
 }
 

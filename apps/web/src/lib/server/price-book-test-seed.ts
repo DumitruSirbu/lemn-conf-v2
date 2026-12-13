@@ -34,6 +34,8 @@ const SESSION_IDLE_LIFETIMES_SECONDS = {
   operator: 43_200,
   administrator: 43_200,
 };
+/** The seed publisher's session ends this long after seeding, as the fake session it replaced did. */
+const SEED_PUBLISHER_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const SEED_LABEL = "Sample book";
 const SEED_NOTE = "The sample book, seeded for a run that has no database.";
 const INITIAL_REVISION = "0";
@@ -52,8 +54,13 @@ export async function seedFakePriceStores(): Promise<PriceStores> {
     isEmailVerified: true,
   };
   const sessionTokenHash = randomBytes(32).toString("hex");
+  const sessionExpiresAtMs = Date.now() + SEED_PUBLISHER_SESSION_LIFETIME_MS;
   const ledger = new FakeDashboardAuditLedger({
-    sessions: sessionsOfTheAppBeside({ publisher, sessionTokenHash }),
+    sessions: sessionsOfTheAppBeside({
+      publisher,
+      sessionTokenHash,
+      sessionExpiresAtMs,
+    }),
   });
   const availability = new FakeCatalogueAvailabilityStore({
     head: new FakeRevisionHead(),
@@ -103,7 +110,7 @@ export async function seedFakePriceStores(): Promise<PriceStores> {
 /**
  * The sessions a write's actor is taken from: the app's own session store, the one every staff route reads, so a real staff
  * cookie is recorded as the actor and a write is judged as it is in production (ruling R2-Q1). Only the seed's own publisher,
- * whose session exists nowhere else, is answered here, in no organization's partition. The ledger asks `findLive` and
+ * whose session exists nowhere else, is answered here, in no organization's partition, until `sessionExpiresAtMs`. The ledger asks `findLive` and
  * nothing else of its sessions, so that is all this answers. The app's store is chosen when a write asks, never at
  * import, under the organization of the request that writes: the seed is one world for the process and belongs to no
  * host.
@@ -111,15 +118,21 @@ export async function seedFakePriceStores(): Promise<PriceStores> {
 function sessionsOfTheAppBeside({
   publisher,
   sessionTokenHash,
+  sessionExpiresAtMs,
 }: {
   publisher: SessionAccount;
   sessionTokenHash: string;
+  sessionExpiresAtMs: number;
 }): SessionStore {
   const lookup = {
-    findLive: async (request: SessionLookupRequest): Promise<SessionLookup> =>
-      request.tokenHash === sessionTokenHash
+    findLive: async (request: SessionLookupRequest): Promise<SessionLookup> => {
+      if (request.tokenHash !== sessionTokenHash) {
+        return (await appSessionStoreOfTheRequest()).findLive(request);
+      }
+      return Date.now() < sessionExpiresAtMs
         ? { kind: "live", account: publisher, lastSeenAt: new Date() }
-        : (await appSessionStoreOfTheRequest()).findLive(request),
+        : { kind: "none" };
+    },
   };
   return lookup as unknown as SessionStore;
 }

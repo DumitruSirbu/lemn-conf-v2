@@ -1,8 +1,7 @@
 import { isRole } from "@lemnaria/configurator-domain";
 
-import { reducedCauseOf } from "./migration-errors.js";
+import { causeOptionsOf } from "./neon-account-rows.js";
 import type { Row } from "./neon-row-guards.js";
-import { ScopedExecutorError } from "./scoped-executor.js";
 import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 import {
   SessionStoreError,
@@ -151,8 +150,7 @@ async function rowsUnlessAborted(
   return rows;
 }
 
-/** The rows of a statement, or the store error. A failure leaves as a store error holding a built cause (ADR 0146 B3),
- *  and the driver's own error is thrown by nothing here. */
+/** The rows of a statement, or the store error. A failure leaves as a store error holding a built cause (ADR 0146 B3). */
 async function rowsOf(
   operation: SessionStoreOperation,
   send: () => Promise<readonly Row[]>,
@@ -160,22 +158,8 @@ async function rowsOf(
   try {
     return await send();
   } catch (failure) {
-    throw storeErrorFrom(operation, failure);
+    throw new SessionStoreError(operation, causeOptionsOf(failure));
   }
-}
-
-/** The executor's failures arrive holding a built cause already; anything else is reduced here. */
-function storeErrorFrom(
-  operation: SessionStoreOperation,
-  failure: unknown,
-): SessionStoreError {
-  if (failure instanceof ScopedExecutorError) {
-    return new SessionStoreError(
-      operation,
-      failure.cause === undefined ? {} : { cause: failure.cause },
-    );
-  }
-  return new SessionStoreError(operation, reducedCauseOf(failure));
 }
 
 function creationFrom(rows: readonly Row[]): SessionCreation {

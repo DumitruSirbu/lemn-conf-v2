@@ -23,7 +23,7 @@ import { openDatabaseSession } from "../src/open-database.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import type { OrganizationId } from "../src/organization-directory.js";
 import { ScopedExecutor } from "../src/scoped-executor.js";
-import type { NeonStatement, ScopedDriver } from "../src/scoped-executor.js";
+import type { ScopedDriver } from "../src/scoped-executor.js";
 import {
   STAFF_AUDIT_PAGE_SIZE,
   prepareStaffAuditRecord,
@@ -37,6 +37,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { asNeonExecutor } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -144,10 +145,9 @@ const DRIVER_OVER_TRANSACTION: ScopedDriver<TransactionStatement> = {
 function sessionStoreOverTransaction(
   organizationId: OrganizationId,
 ): NeonSessionStore {
-  const executor = new ScopedExecutor(
-    organizationId,
-    DRIVER_OVER_TRANSACTION,
-  ) as unknown as ScopedExecutor<NeonStatement>;
+  const executor = asNeonExecutor(
+    new ScopedExecutor(organizationId, DRIVER_OVER_TRANSACTION),
+  );
   return new NeonSessionStore(executor);
 }
 

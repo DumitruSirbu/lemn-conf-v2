@@ -29,9 +29,8 @@ import {
   revokeSessionsOfUsedTokenStatement,
 } from "./account-email-change-statements.js";
 import type { TokenSubject } from "./account-email-change-statements.js";
-import { reducedCauseOf } from "./migration-errors.js";
 import type { ReducedCause } from "./migration-errors.js";
-import { isDone } from "./neon-account-rows.js";
+import { causeOptionsOf, isDone } from "./neon-account-rows.js";
 import type { Row } from "./neon-row-guards.js";
 import { ScopedExecutorError } from "./scoped-executor.js";
 import type {
@@ -352,11 +351,8 @@ function revertAddressFrom(rows: readonly Row[]): RevertAddressLookup {
   return { kind: "found", accountId, email };
 }
 
-/**
- * Read committed is **load-bearing** for both transactions: statement 2 must take a fresh snapshot after statement 1
- * has waited on the row lock, and under repeatable read its snapshot would be the executor's first statement's,
- * which predates the wait. It is named on the call, so the executor sends it and no server default stands in.
- */
+/** Read committed is load-bearing: statement 2 must take a fresh snapshot after statement 1's row-lock wait, which
+ *  a repeatable-read snapshot would predate. It is named on the call so no server default stands in. */
 const TRANSACTION_OPTIONS = { isolation: "ReadCommitted" } as const;
 
 /** The rows of the one statement `build` makes, or the store error for `operation`. */
@@ -368,7 +364,7 @@ async function rowsOfOneStatement<Statement>(
   try {
     return await executor.queryOne(build);
   } catch (failure) {
-    throw storeErrorFrom(operation, failure);
+    throw new AccountStoreError(operation, causeOptionsOf(failure));
   }
 }
 
@@ -388,21 +384,9 @@ async function rowsOfSecondStatement<Statement>(
     results = await executor.queryAll(build, TRANSACTION_OPTIONS);
   } catch (failure) {
     if (isAddressTakenViolation(failure)) return ifAddressTaken;
-    throw storeErrorFrom(operation, failure);
+    throw new AccountStoreError(operation, causeOptionsOf(failure));
   }
   const [, rows] = results;
   if (rows === undefined) throw new AccountStoreError(operation);
   return rows;
-}
-
-/** The executor's error keeps the cause it built (ADR 0146); any other failure gets one built here. */
-function storeErrorFrom(
-  operation: AccountStoreOperation,
-  failure: unknown,
-): AccountStoreError {
-  if (failure instanceof ScopedExecutorError) {
-    const options = failure.cause === undefined ? {} : { cause: failure.cause };
-    return new AccountStoreError(operation, options);
-  }
-  return new AccountStoreError(operation, reducedCauseOf(failure));
 }

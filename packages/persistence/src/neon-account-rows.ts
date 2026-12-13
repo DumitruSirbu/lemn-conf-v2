@@ -18,7 +18,8 @@ export async function queryRows(
   return plainRowsOf(reply, operation);
 }
 
-function causeOptionsOf(failure: unknown): ErrorOptions {
+/** The error options of a store error: a scoped executor's failure keeps the cause it built, any other is reduced. */
+export function causeOptionsOf(failure: unknown): ErrorOptions {
   if (failure instanceof ScopedExecutorError) {
     return failure.cause === undefined ? {} : { cause: failure.cause };
   }

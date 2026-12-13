@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountStoreError } from "../src/account-store.js";
 import { NeonAccountStore } from "../src/neon-account-store.js";
 import { ScopedExecutor } from "../src/scoped-executor.js";
-import type { NeonStatement, ScopedDriver } from "../src/scoped-executor.js";
+import type { ScopedDriver } from "../src/scoped-executor.js";
 import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
+  asNeonExecutor,
   newRecordingExecutor,
   recordedStatement,
 } from "./support/recording-scoped-executor.js";
@@ -31,16 +32,6 @@ function isMintedAccountId(value: unknown): boolean {
 const EMPTY_REPLY = new SyntaxError("Unexpected end of JSON input");
 const DONE = [{ is_done: true }];
 const NOT_DONE = [{ is_done: false }];
-
-/**
- * The store only hands the statements its builders make to the executor and reads rows back; it never calls a statement
- * itself. So an executor over a recording tag stands for the Neon one: the tag is the single thing that differs.
- */
-function asNeonExecutor(
-  executor: ScopedExecutor<RecordedStatement>,
-): ScopedExecutor<NeonStatement> {
-  return executor as unknown as ScopedExecutor<NeonStatement>;
-}
 
 /** A store whose statements are answered, in order, by `results`, one per statement after the context statement. */
 function storeAnswering(...results: unknown[]): {

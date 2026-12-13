@@ -2448,14 +2448,18 @@ column added later, so the sessions' and tokens' inserts (S1, A9, E1, E3's undo 
 
 **Recorded run.** [src: the W4b close-out slice S4, 2026-12-13, as the owner of `lemn_conf_m18_test`] The pre-grant probe read
 `insert_held` false and `update_held` false for `app_m18`. The statement run was `GRANT INSERT (organization_id) ON TABLE
-public.accounts TO app_m18`, and the post-grant probe read `insert_held` true and `update_held` false. The privilege test as
-`app_m18` was red on the grant arm and on A7 (`42501`) before it and green on both after it. **No other database has run this
-section.** The stores keep `READ COMMITTED` by naming it through `ExecutionOptions.isolation`, a ruling of the M18 coordinator,
-so this section carries no isolation query.
+public.accounts TO app_m18`, and the post-grant probe read `insert_held` true and `update_held` false. The section's probe,
+re-run read-only as the owner after the grant (2026-12-13), also read `table_insert_held` false for `app_m18`: the grant
+is by column, not by table. The privilege test as `app_m18` was red on the grant arm and on A7 (`42501`) before it and
+green on both after it. **No other database has run this section.** The stores keep `READ COMMITTED` by naming it
+through `ExecutionOptions.isolation`, a ruling of the M18 coordinator, so this section carries no isolation query.
 
 **What this grant does not bound.** Until `0055` removes the default, a statement that omits `organization_id` still inserts
 organization 2; the column grant lets M18's code name the column, and does not make a pre-M18 insert fail. The statement
 rule (every insert names its organization) is held by the statement tests, not by the grant.
+
+The grant bounds the column, not the value. Until W8b's policy the application role may name any organization, and the
+statement tests and the scoped executor hold that.
 
 ## Why step 5 names the application role
 

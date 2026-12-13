@@ -162,6 +162,25 @@ says no second reachable organization while accounts are global [doc: M18 §7 W1
 | **C-4** | Modifying coordinator-owned files (beyond appending) | (a) `tenant-store-census.test.ts`: delete the `owedTo("W4b", …)` block and drop `"W4b"` from the owners assertion. W4a's merge edits the same line. (b) `application-role-privileges.test.ts:2169`: plan `exportedKitchenNotesStatement` through `statementsBuiltUnder` instead of `recordedStatement`. (c) `account-world.ts`: the `create…Stores(…)` call lines. Everything else is appended. |
 | **C-5** | Funnels serving only other waves' callers (X3, §6) | **PD-2:** `readSignedInPage`, `admitStaff`/`admitStaffWithoutKeepAlive` and `readSessionFailingClosed` resolve the organization themselves through `resolveRequestOrganization()`. That is the route or page entry point ADR 0197 d6 names. This spares 11 staff callers and 6 pages in other waves. A second resolution in a request asks the same host through the same host-keyed cache, so it answers the same organization in P1 [inf: falsified only by an `organization_domains` write mid-request, which no P1 path makes]. The owning waves may later thread their own organization in. The scribe records PD-2 at close. |
 
+### Record of C-5 (PD-2), 2026-12-13
+
+*Dated record; the table above is not edited.* [coord = the M18 coordinator's relayed ruling; the scribe did not
+re-read the call sites.]
+
+- **Ruling (coordinator, 2026-12-12) [coord].** `readSignedInPage`, `admitStaff`/`admitStaffWithoutKeepAlive` and
+  `readSessionFailingClosed` resolve the organization themselves, through `resolveRequestOrganization()` or
+  `readRouteOrganization`.
+- **Why [coord].** These funnels serve only other waves' callers. Resolving inside them spares 11 staff routes and
+  6 pages.
+- **Cost [coord].** A request may resolve twice. Both resolutions read the host-keyed directory, so they agree in P1.
+  On divergence the second read finds no session, which gives **less** access, not more.
+- **Also recorded [coord].** `design-reader` and `design-owner` take the organization from their callers, and every
+  design route resolves before it reads a credential. This is the "from callers" branch of the § 6 † row, not PD-2.
+- **Where it is also recorded.** `docs/best-practices/documentation.md` names no rule that sends such a ruling to an
+  ADR in place of the plan, so it is recorded here. [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+  d6 already requires each route or page to call the resolver itself; PD-2 is an application of it, so no ADR 0197
+  note was added.
+
 ## 5. Statement inventory
 
 `org` means `<alias>.organization_id = ${organizationId}::bigint`, with the id taken from `scope.organizationId`.
@@ -520,3 +539,33 @@ File ownership is disjoint:
   - the apps/web vitest suite;
   - M-1 e2e against `lemn_conf_m18_dev`.
 - **QA** reruns every criterion's test and adds the adversarial cases in §8's focus list before review.
+
+## 11. Close, 2026-12-13
+
+*Appended; nothing above is edited.* Tiers: **[coord]** relayed by the M18 coordinator, not re-run by the scribe;
+**[src]** read by the scribe in this worktree. No test counts are restated.
+
+- **QA verdict [coord].** No cross-organization leak found. Three defects were found and fixed (the QA fix round).
+- **Reviews [coord].** No blockers in logic, clean-code or security. Their should-fix items were fixed in round R1.
+- **Documentation.** ADR 0187 and ADR 0172 each gained a dated 2026-12-13 amendment; §4 above gained the C-5 (PD-2)
+  record. `STATUS.md` and the M18 plan are the coordinator's at merge.
+
+**Deviation.** §2 and §3 E3 said no per-call isolation option would be added. The M18 coordinator ruled otherwise on
+2026-12-12, in a message to W4b during implementation, after this plan was written: the executor gains
+`ExecutionOptions.isolation`, and every store that asked for `ReadCommitted` before keeps it through that option. It
+landed on `m18-multi-tenant-foundation` as commit `8dd28173`, merged into W4b as `334d9e59` [coord; src:
+`scoped-executor.ts:122-123` shows the option]. W4b-3's live read of the server default is therefore **moot, not
+unmet**. What is evidenced instead: QA observed all six transactions sending `ReadCommitted` on the first send and on
+the repeat [coord: QA report].
+
+**Deferred, with owner.**
+
+| Item | Owner | Tier |
+| --- | --- | --- |
+| Dev-database grant (`INSERT (organization_id)` on `accounts`) and the e2e run against `lemn_conf_m18_dev` (W4b-15, W4b-16) | Coordinator's integration pass | [coord] |
+| Expand-window statements: A7's `address-taken` and the e-mail-change confirm, each pinned by `it.fails` | W8a (flip at `0048`) | [coord] |
+| A9, E1 and S1 stay safe only while the primary key is their table's only unique index | W8a (re-check at `0048`) | [coord] |
+| K8 has a targetless `on conflict` | W8a | [coord] |
+| Census-evasion gaps, marked `it.fails` | Coordinator to assign (M18 integration) | [coord] |
+| F2: the executor has no pre-send abort check; the store guards it | Coordinator to assign (M18 integration) | [coord] |
+| Live firing of the 0044 index name in the E4 matcher (§3 E4) | W8a | [src: this plan §7 W4b-7] |

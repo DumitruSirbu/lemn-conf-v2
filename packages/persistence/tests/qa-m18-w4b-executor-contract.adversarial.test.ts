@@ -11,7 +11,10 @@ import type {
   TransactionMode,
 } from "../src/scoped-executor.js";
 import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
-import { recordedStatement } from "./support/recording-scoped-executor.js";
+import {
+  asNeonExecutor,
+  recordedStatement,
+} from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 
 /**
@@ -53,7 +56,7 @@ function recordingExecutor({ failFirst }: { failFirst: boolean }): Sending {
   const recorded = new ScopedExecutor(ORGANIZATION, driver);
   return {
     transactions: modes,
-    executor: recorded as unknown as ScopedExecutor<NeonStatement>,
+    executor: asNeonExecutor(recorded),
   };
 }
 

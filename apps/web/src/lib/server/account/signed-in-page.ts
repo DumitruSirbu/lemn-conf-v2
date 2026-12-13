@@ -55,7 +55,7 @@ export type SignedInPageRead =
  * - **A live session without the capability** (a staff role on a client page, or an unconfirmed address): `forbidden`.
  *
  * The locale is checked here, not trusted: one that is not the site's is a `404`. So is a host that maps to no
- * organization, before any cookie is read: the session is read under the organization the host resolves, so a cookie
+ * organization, before the session is read. The session is read under the organization the host resolves, so a cookie
  * another organization issued reads as no live session. The redirect throws the framework's own signal, so it is
  * never called inside a `try`.
  */

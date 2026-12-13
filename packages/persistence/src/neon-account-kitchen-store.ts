@@ -52,9 +52,8 @@ import {
   exportedKitchenNotesStatement,
 } from "./account-kitchen-notes-statement.js";
 import { generateDesignId } from "./generate-design-id.js";
-import { reducedCauseOf } from "./migration-errors.js";
+import { causeOptionsOf } from "./neon-account-rows.js";
 import type { Row } from "./neon-row-guards.js";
-import { ScopedExecutorError } from "./scoped-executor.js";
 import type {
   NeonStatement,
   ScopedExecutor,
@@ -302,8 +301,7 @@ export class NeonSentMarkStore implements SentMarkStore {
   }
 }
 
-/** The rows of a statement, or the store error. A failure leaves as a store error holding a built cause (ADR 0146 B3),
- *  and the driver's own error is thrown by nothing here. */
+/** The rows of a statement, or the store error. A failure leaves as a store error holding a built cause (ADR 0146 B3). */
 async function guarded<Reply>(
   operation: AccountKitchenStoreOperation,
   runQuery: () => PromiseLike<Reply>,
@@ -311,21 +309,8 @@ async function guarded<Reply>(
   try {
     return await runQuery();
   } catch (failure) {
-    throw storeErrorOf(operation, failure);
+    throw new AccountKitchenStoreError(operation, causeOptionsOf(failure));
   }
-}
-
-/** The executor's failure keeps its built cause; any other failure gets one built here (ADR 0146 B3). The driver's own
- *  error is thrown by nothing here. */
-function storeErrorOf(
-  operation: AccountKitchenStoreOperation,
-  failure: unknown,
-): AccountKitchenStoreError {
-  if (failure instanceof ScopedExecutorError) {
-    const options = failure.cause === undefined ? {} : { cause: failure.cause };
-    return new AccountKitchenStoreError(operation, options);
-  }
-  return new AccountKitchenStoreError(operation, reducedCauseOf(failure));
 }
 
 function totalOf(
