@@ -170,4 +170,3 @@ describe("a segment that is a design id's shape", () => {
     expect(loadOwned).toHaveBeenCalledTimes(1);
   });
 });
-

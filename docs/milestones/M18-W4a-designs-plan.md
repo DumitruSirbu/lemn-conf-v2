@@ -6,6 +6,10 @@
 > `STATUS.md` at once. At the wave's close the scribe folds a short status note into the parent plan's §7. The parent
 > keeps its acceptance criteria, and this file adds the W4a-specific ones.
 >
+> **Close-out, 2026-12-13.** Implemented, QA'd, reviewed and verified on this branch at HEAD `6a0d3042`, awaiting the
+> coordinator's merge [coord]. Where shipped code differs from the text below, a **Superseded** note sits beside the stale
+> text (R1/Appendix A, R2, R3, R9, R12); the ADR amendments of 2026-12-13 record what shipped.
+>
 > Tier: **Full + mini-review**, with the security reviewer added because the wave touches share links and persistence
 > (`WORKFLOW.md` step 4). The developer dispatches run **one at a time in this one tree**.
 
@@ -159,8 +163,15 @@ without saying so.
   before any statement runs, so it is safe in principle. But it widens a decision ADR 0172 D8's comment records as
   "not retried", and that is a behaviour change W4a has no ruling for.
 - **Load-bearing for `mint`.** The id must stay outside the builder (criterion A-4).
+- **Superseded (2026-12-13, as shipped):** the `mint` row's `on conflict (id) do nothing` here, and in §3, is not what
+  shipped. Mint's two inserts use a **targetless** `on conflict do nothing`, plus a read-back that names the organization
+  and refuses a cross-organization hit (the coordinator's amended upsert rule). Share-link and sent-kitchen-view inserts
+  keep `on conflict (token_hash) do nothing` on the global key. Owed to W8a: share `issue` (3) on both arms, mint's two
+  inserts, the view insert, and thumbnail ruling (e).
 
 **R3 — The `ReadCommitted` pin is dropped, and the isolation level is asserted by a test instead.**
+**Superseded (2026-12-13, as shipped): the pin is not dropped.** `mint` and share `issue` keep
+`isolation: "ReadCommitted"`, passed through the executor's option. The text below records the plan as written.
 - **The ruling** [coord]: the executor has no `isolationLevel` option, so `mint` and `issue` lose the explicit pin.
 - **What they run under now.** With no header, the driver leaves the level to the server's default, which is
   PostgreSQL's `read committed` unless `default_transaction_isolation` was changed [src: `index.mjs:1285`; inf].
@@ -267,6 +278,12 @@ This mirrors W3 ruling (e) and `qa-m18-w3-cross-stamp-contract.ts`. W8a's `0051`
   - **Failure.** The step's failure is reported as `rotation-failed` (a warning), never as an export failure.
   - **Alternative rejected:** the owner removes them by hand after W7. That is open-ended and leaves personal data past
     its promised retention.
+  - **Superseded (2026-12-13, as shipped; review fix):** old flat files are deleted only when every listed organization
+    exported successfully, and never in a run that lists no organization.
+- **Superseded (2026-12-13): "empty under `FORCE`" is false until RLS lands.** A rolled-back deployment writes complete
+  flat files of every organization's rows to `backups/designs/`. The restore runbook now says so
+  (`design-db-restore.md`, step 1). The argument for the disjoint root stands; the claim about what the rolled-back
+  snapshots hold does not.
 
 **R10 — `DesignBackupRow` carries `organization_id` (as text).**
 - **What changes.** The row source selects `organization_id::text as organization_id`, and `DesignBackupRow` gains
@@ -323,6 +340,8 @@ This mirrors W3 ruling (e) and `qa-m18-w3-cross-stamp-contract.ts`. W8a's `0051`
     branch is a redirect" (`visitor-resume.ts:44-53`), so a resolver failure that is not a framework answer
     (`unstable_rethrow` lets `notFound()` through) is treated **as a lookup failure**: a redirect to Step 1 that leaves
     the visitor cookie untouched.
+    **Superseded (2026-12-13, as shipped):** the redirect is a 307 and logs status 307. After the W4b merge the route
+    resolves the organization and passes it into `resumeVisitor`, rather than the function resolving at its top.
 - **Cross-family call sites** [coord constraint 3]. Only the lines that thread the organization change:
   - `contact-production-ports.ts`: `loadOwned: (designId) => loadOwnedDesign(organization, designId)` and
     `sentKitchenViewsOnFirstUse(organization)`;
@@ -683,6 +702,9 @@ Particular attention:
 
 Copied into the repository so the agreed cross-wave shape is reviewable in git. S1 applies these byte-identically, and
 W4b applies the same. Anything below this line, down to the end of the file, is the note as received.
+
+**Superseded in part (2026-12-13, as shipped; criterion A-1):** the executor `isRetry` hunk sits on the foundation's
+newer `{ policy, signal }` shape, not on the literal text below. It behaves the same. The note is kept as received.
 
 W4a (merges first) adopts W4b's proposal. Both sessions apply these hunks **byte-identically**, so the merge is clean.
 No `isolationLevel` option. No other change to either file.

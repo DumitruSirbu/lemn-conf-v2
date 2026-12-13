@@ -397,7 +397,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       };
 
       const before = [await isSent(byToken), await isSent(byAccount)];
-      await new NeonSentMarkStore(openScopedExecutor(organization, liveTestDatabaseUrl)).markSent(row.id);
+      await new NeonSentMarkStore(
+        openScopedExecutor(organization, liveTestDatabaseUrl),
+      ).markSent(row.id);
       const after = [await isSent(byToken), await isSent(byAccount)];
 
       expect(before).toEqual([false, false]);
