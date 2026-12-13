@@ -3,15 +3,11 @@ import { randomBytes } from "node:crypto";
 import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { NeonKitchenChangeStore } from "../src/neon-kitchen-change-store.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
-import {
-  KITCHEN_SEEN,
-  auditRecordOf,
-} from "./support/dashboard-contract-support.js";
-import { createNeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -19,6 +15,7 @@ import {
 } from "./support/live-test-database.js";
 import {
   describeStaffKitchenReaderContract,
+  describeStaffKitchenReaderTwoOrganizationContract,
   CURRENT_DESIGN,
 } from "./support/staff-kitchen-reader-contract.js";
 import type {
@@ -26,6 +23,11 @@ import type {
   KitchenWorld,
   StaffAccount,
 } from "./support/staff-kitchen-reader-contract.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive, not shared: the changed-count tests compare the whole-database count with a baseline read
@@ -42,11 +44,26 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * rows and not what the application role may select (the statements file pins the columns, the privilege test reads the
  * grants from the catalog).
  *
- * A Neon HTTP statement commits, so nothing here can be rolled back. Every row names an account, kitchen or request id
- * that this file minted at random, and `afterAll` deletes by those ids only, on the test database alone (ADR 0151).
- * The database is shared, so no assertion reads a whole-table figure: a list is scoped by the per-world marker in the
- * accounts' e-mail and name, or by an instant in the year 2999 that no other row holds.
+ * A Neon HTTP statement commits, so nothing here can be rolled back. Every row belongs to one of the organizations this
+ * file makes for itself (ids from 3, never organization 2) and carries that organization's id, and `afterAll` deletes
+ * those organizations' rows and the organizations themselves, on the test database alone (ADR 0151). The contract's
+ * worlds share one organization, so a list there is scoped by the per-world marker in the accounts' e-mail and name, or
+ * by an instant in the year 2999 that no other row holds; the two-organization arm makes a pair of its own per case.
+ *
+ * A mark of a staff member opening a kitchen is written here by the same upsert `markSeenStatement` makes (the greater
+ * revision is kept, who and when change only for a greater one), stamped with the organization: the change store that
+ * writes it is converted by a later slice of M18 W5, and what this file reads is the reader's view of the row.
  */
+const SLUG_MARKER = "w5-reader-live-";
+const READER_ROW_TABLES: readonly string[] = [
+  "design_staff_seen",
+  "design_notes",
+  "design_request_states",
+  "contact_submission_views",
+  "contact_submissions",
+  "designs",
+  "accounts",
+];
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const REQUEST_NAME_MARKER = "Request Typed Name (reader live marker)";
 const REQUEST_PHONE_MARKER = "+37360777666";
@@ -81,25 +98,36 @@ function randomText(alphabet: string, length: number): string {
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   /** The test database's owner credential, opened per use: a skipped describe still runs this body. */
   const sql = () => neon(liveTestDatabaseUrl);
-  const accountIds: string[] = [];
-  const designIds: string[] = [];
-  const clientRequestIds: string[] = [];
-  const noteIds: string[] = [];
-  // The staff members who mark kitchens seen: signed in by the dashboard world, which also deletes their rows.
-  const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
+  let organizations: TestOrganizationPair;
+  let pairCount = 0;
+
+  beforeAll(async () => {
+    if (!isLiveTestDatabaseConfigured) return;
+    organizations = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    );
+  });
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
-    await sql()`delete from design_notes where design_id = any(${designIds}) or id = any(${noteIds})`;
-    await sql()`delete from design_request_states where design_id = any(${designIds})`;
-    await sql()`delete from design_staff_seen where design_id = any(${designIds})`;
-    await staff.removeTheRowsItMinted();
-    await sql()`delete from contact_submissions where client_request_id = any(${clientRequestIds})`;
-    await sql()`delete from designs where id = any(${designIds})`;
-    await sql()`delete from accounts where id = any(${accountIds})`;
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      READER_ROW_TABLES,
+    );
   });
 
-  function newWorld(): Promise<KitchenWorld> {
+  /** An empty pair of organizations of its own, whose marker starts with the file's so `afterAll` sweeps it too. */
+  async function aFreshPair(): Promise<TestOrganizationPair> {
+    pairCount += 1;
+    return createTestOrganizations(
+      liveTestDatabaseUrl,
+      `${SLUG_MARKER}pair${String(pairCount)}-`,
+    );
+  }
+
+  function newWorld(organization: OrganizationId): Promise<KitchenWorld> {
     const marker = randomText(
       "abcdefghijklmnopqrstuvwxyz0123456789",
       MARKER_LENGTH,
@@ -117,18 +145,19 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const accountId = nanoid();
       accountCount += 1;
       const email = `Mixed.${marker}.${String(accountCount)}@Example.INVALID`;
-      accountIds.push(accountId);
       await sql()`
         insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version,
-          phone, phone_normal_form, address, name)
+          phone, phone_normal_form, address, name, organization_id)
         values (${accountId}, ${email}, ${spec.emailNormalForm ?? email.toLowerCase()}, ${PASSWORD_HASH}, ${spec.role}, 'ro', '1',
-          ${spec.phone}, ${spec.phone}, ${spec.address}, ${spec.name})
+          ${spec.phone}, ${spec.phone}, ${spec.address}, ${spec.name}, ${organization}::bigint)
       `;
       return { accountId, email };
     }
 
     return Promise.resolve({
-      reader: new NeonStaffKitchenReader(liveTestDatabaseUrl),
+      reader: new NeonStaffKitchenReader(
+        openScopedExecutor(organization, liveTestDatabaseUrl),
+      ),
       marker,
       idPrefix: randomText("ABCDEFGHIJKLMNOPQRSTUVWXYZ", ID_PREFIX_LENGTH),
       nextEra: () => new Date(ERA_START + ONE_DAY_MS * nextEraDay++),
@@ -159,19 +188,18 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       },
       async aKitchen(spec): Promise<string> {
         const id = spec.id ?? nanoid();
-        designIds.push(id);
         const document =
           spec.document === "unreadable"
             ? UNREADABLE_DOCUMENT
             : JSON.stringify(CURRENT_DESIGN);
         await sql()`
           insert into designs (id, schema_version, document, account_id, name, sent_at, updated_at,
-            hidden_by_client_at, deleted_by_client_at)
+            hidden_by_client_at, deleted_by_client_at, organization_id)
           values (${id}, ${CURRENT_SCHEMA_VERSION}, ${document}::jsonb, ${spec.client?.accountId ?? null},
             ${spec.name ?? null}, ${spec.sentAt?.toISOString() ?? null}::timestamptz,
             ${spec.updatedAt.toISOString()}::timestamptz,
             case when ${spec.isHidden ?? false}::boolean then now() end,
-            case when ${spec.isDeletedByClient ?? false}::boolean then now() end)
+            case when ${spec.isDeletedByClient ?? false}::boolean then now() end, ${organization}::bigint)
         `;
         return id;
       },
@@ -179,45 +207,54 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         requestCount += 1;
         const clientRequestId = spec.clientRequestId ?? nanoid();
         const reference = `LIVE-${marker.toUpperCase()}-${String(requestCount)}`;
-        clientRequestIds.push(clientRequestId);
         await sql()`
           insert into contact_submissions (client_request_id, reference, design_id, design_revision, payload_digest,
             created_at, name, phone, phone_normal_form, locality, channel, email, consent_text_version, locale,
-            design_document, priced)
+            design_document, priced, organization_id)
           values (${clientRequestId}, ${reference}, ${spec.designId}, ${spec.designRevision ?? "1"}::bigint,
             ${randomBytes(32).toString("hex")},
             ${spec.createdAt.toISOString()}::timestamptz, ${REQUEST_NAME_MARKER}, ${REQUEST_PHONE_MARKER},
             ${REQUEST_PHONE_MARKER}, ${REQUEST_LOCALITY_MARKER}, ${REQUEST_CHANNEL_MARKER}, ${REQUEST_EMAIL_MARKER},
-            '1', 'ro', '{}'::jsonb, ${pricedSnapshotOf(spec)}::jsonb)
+            '1', 'ro', '{}'::jsonb, ${pricedSnapshotOf(spec)}::jsonb, ${organization}::bigint)
         `;
         return { clientRequestId, reference };
       },
       async saveKitchen(designId): Promise<string> {
         const rows = await sql()`
-          update designs set revision = revision + 1 where id = ${designId} returning revision::text as revision
+          update designs set revision = revision + 1
+          where id = ${designId} and organization_id = ${organization}::bigint
+          returning revision::text as revision
         `;
         return (rows[0] as { revision: string }).revision;
       },
       async plantSeenMark(designId, revision): Promise<void> {
         await sql()`
-          insert into design_staff_seen (design_id, seen_revision, seen_by_account_id)
-          values (${designId}, ${revision}::bigint, ${nanoid()})
+          insert into design_staff_seen (design_id, seen_revision, seen_by_account_id, organization_id)
+          values (${designId}, ${revision}::bigint, ${nanoid()}, ${organization}::bigint)
           on conflict (design_id) do update set seen_revision = excluded.seen_revision
         `;
       },
-      aRevisionAfter: (revision, steps) =>
-        staff.world.aRevisionAfter(revision, steps),
+      async aRevisionAfter(revision, steps) {
+        const rows = await sql()`
+          select (${revision}::bigint + ${steps}::int)::text as revision
+        `;
+        return rows[0]?.["revision"] as string;
+      },
       async markSeen(designId, displayedRevision): Promise<void> {
-        const staffMember = await staff.world.aStaffMember();
-        const changes = new NeonKitchenChangeStore(liveTestDatabaseUrl);
-        const result = await changes.markSeen({
-          designId,
-          displayedRevision,
-          audit: auditRecordOf(staffMember, KITCHEN_SEEN),
-        });
-        if (result.kind !== "ok") {
-          throw new Error(`the mark was refused: ${result.kind}`);
-        }
+        const rows = await sql()`
+          insert into design_staff_seen as seen (design_id, seen_revision, seen_by_account_id, organization_id)
+          select d.id, ${displayedRevision}::bigint, ${nanoid()}, ${organization}::bigint
+          from designs d
+          where d.id = ${designId} and d.organization_id = ${organization}::bigint
+            and ${displayedRevision}::bigint <= d.revision
+          on conflict (design_id) do update
+          set seen_revision = greatest(seen.seen_revision, excluded.seen_revision),
+            seen_by_account_id = case when excluded.seen_revision > seen.seen_revision
+              then excluded.seen_by_account_id else seen.seen_by_account_id end,
+            seen_at = case when excluded.seen_revision > seen.seen_revision then now() else seen.seen_at end
+          returning seen.design_id
+        `;
+        if (rows.length !== 1) throw new Error("the mark was refused");
       },
       async aSentCopy(spec): Promise<void> {
         const document =
@@ -226,44 +263,54 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             : JSON.stringify(spec.design);
         await sql()`
           insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document,
-            created_at, revoked_at)
+            created_at, revoked_at, organization_id)
           values (${spec.tokenHash ?? randomBytes(32).toString("hex")}, ${spec.clientRequestId}, ${CURRENT_SCHEMA_VERSION},
             ${document}::jsonb, ${spec.createdAt.toISOString()}::timestamptz,
-            case when ${spec.isRevoked ?? false}::boolean then now() end)
+            case when ${spec.isRevoked ?? false}::boolean then now() end, ${organization}::bigint)
         `;
       },
       async aStatus(spec): Promise<void> {
         await sql()`
-          insert into design_request_states (design_id, status, changed_by_account_id, changed_at)
+          insert into design_request_states (design_id, status, changed_by_account_id, changed_at, organization_id)
           values (${spec.designId}, ${spec.status}, ${spec.changedBy.accountId},
-            ${spec.changedAt.toISOString()}::timestamptz)
+            ${spec.changedAt.toISOString()}::timestamptz, ${organization}::bigint)
         `;
       },
       async aNote(spec): Promise<string> {
         const id = spec.id ?? nanoid();
-        noteIds.push(id);
         await sql()`
-          insert into design_notes (id, design_id, author_account_id, body, created_at)
+          insert into design_notes (id, design_id, author_account_id, body, created_at, organization_id)
           values (${id}, ${spec.designId}, ${spec.author.accountId}, ${spec.text},
-            ${spec.createdAt.toISOString()}::timestamptz)
+            ${spec.createdAt.toISOString()}::timestamptz, ${organization}::bigint)
         `;
         return id;
       },
       async someNotes(spec): Promise<void> {
         await sql()`
-          insert into design_notes (id, design_id, author_account_id, body, created_at)
+          insert into design_notes (id, design_id, author_account_id, body, created_at, organization_id)
           select substr(md5(random()::text || n::text), 1, 21), ${spec.designId}, ${spec.author.accountId},
-            'note ' || n::text, ${spec.firstAt.toISOString()}::timestamptz + n * interval '1 minute'
+            'note ' || n::text, ${spec.firstAt.toISOString()}::timestamptz + n * interval '1 minute',
+            ${organization}::bigint
           from generate_series(0, ${spec.count - 1}::int) as n
         `;
       },
       async removeAccount(accountId): Promise<void> {
-        await sql()`delete from accounts where id = ${accountId}`;
+        await sql()`delete from accounts where id = ${accountId} and organization_id = ${organization}::bigint`;
       },
     });
   }
 
-  describeStaffKitchenReaderContract("NeonStaffKitchenReader", newWorld);
+  describeStaffKitchenReaderContract("NeonStaffKitchenReader", () =>
+    newWorld(organizations.a),
+  );
+
+  describeStaffKitchenReaderTwoOrganizationContract(
+    "NeonStaffKitchenReader",
+    async () => {
+      const pair = await aFreshPair();
+      return { a: await newWorld(pair.a), b: await newWorld(pair.b) };
+    },
+  );
 
   async function foundOne(world: KitchenWorld, designId: string) {
     const reading = await world.reader.readOne(designId);
@@ -276,7 +323,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const START_OF_1900_MS = Date.UTC(1900, 0, 1);
 
     it("reads an instant of infinity, minus infinity, before 1970 or past year 275760 as the nearest instant a Date holds", async () => {
-      const world = await newWorld();
+      const world = await newWorld(organizations.a);
       const client = await world.aClient();
       const staff = await world.aStaffMember();
       const era = world.nextEra();
@@ -345,7 +392,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     });
 
     it("reads nothing the client typed into a request and no credential, and the profile's postal address on the kitchen alone", async () => {
-      const world = await newWorld();
+      const world = await newWorld(organizations.a);
       const client = await world.aClient({ phone: "+37360111000" });
       const era = world.nextEra();
       const sentAt = new Date(era.getTime() + 60_000);

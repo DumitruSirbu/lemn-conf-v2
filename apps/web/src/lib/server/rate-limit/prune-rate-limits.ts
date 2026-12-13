@@ -105,6 +105,9 @@ export interface EveryOrganizationPruneOutcome {
   readonly organizations: readonly OrganizationPruneOutcome[];
 }
 
+// The failure rule below (an empty or failing organization list answers failure; one organization's failure does not
+// skip the rest) is shared with `runStaffChangeDigestForEveryManufacturer`, in the staff digest's every-manufacturer
+// run: change it in both.
 /**
  * Runs `pruneRateLimits` once for each organization, whatever its kind or status, each under its own store. One
  * organization's failure, a store that cannot be made included, does not skip the rest; it makes the night `failed`. A

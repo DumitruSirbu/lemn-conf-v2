@@ -286,3 +286,9 @@ Each with its trigger.
 - **Not run / not proven:** nothing on a CI runner; `pnpm check`, `pnpm ci:local` and e2e were not run at `2b8c60b`. The
   intermittent web failure is unidentified. Which first digits Moldovan numbers use beyond "not 0" was not asked. A bidi dash
   in a mail client is inference.
+
+## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+The shared refusal rule is unchanged. "The book" is the organization's in intent; that is realised by W6a, not W5:
+`contact-production-ports.ts` still judges against the active book with no organization. [doc-quoted: W5 logic review
+R1.L2]

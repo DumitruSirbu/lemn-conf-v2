@@ -14,11 +14,11 @@ import type { DesignRevision } from "../src/design-revision.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   NeonSentKitchenViewRepository,
   SentKitchenViewRepositoryError,
 } from "../src/sent-kitchen-view-repository.js";
-import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
 import {
   plantContactParentOfOrganization,
@@ -113,7 +113,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       openScopedExecutor(organizations.a, liveTestDatabaseUrl),
     );
   const contactStore = () =>
-    new NeonContactSubmissionStore(liveTestDatabaseUrl);
+    new NeonContactSubmissionStore(
+      openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+    );
 
   /** A request stamped `organization`, planted by the owner credential: the reference a view of it names. */
   async function newStoredClientRequestIdOf(
@@ -358,7 +360,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await repository().record(keptView);
       expect(await viewsHeldFor(deleted)).toHaveLength(2);
 
-      expect(await deleteContactSubmissionsForTests([deleted])).toBe(1);
+      expect(
+        await deleteContactSubmissionsForTests(organizations.a, [deleted]),
+      ).toBe(1);
 
       expect(await viewsHeldFor(deleted)).toEqual([]);
       expect(await repository().load(keptView.tokenHash)).toEqual({

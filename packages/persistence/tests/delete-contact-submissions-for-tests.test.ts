@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deleteContactSubmissionsForTests } from "../src/delete-contact-submissions-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   answerWith,
   driver,
@@ -14,6 +15,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
   ),
 );
 
+const ORGANIZATION = parseOrganizationId(4242);
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
 const TEST_URL = LISTED_TEST_URL;
@@ -40,20 +42,20 @@ describe("deleteContactSubmissionsForTests", () => {
     it("is one delete naming the table once, with the ids as its one bound array, in full", async () => {
       answerWith([]);
 
-      await deleteContactSubmissionsForTests([ID_ONE, ID_TWO]);
+      await deleteContactSubmissionsForTests(ORGANIZATION, [ID_ONE, ID_TWO]);
 
       expect(driver.statements).toHaveLength(1);
       const [statement] = driver.statements;
-      expect(statement?.values).toEqual([[ID_ONE, ID_TWO]]);
+      expect(statement?.values).toEqual([ORGANIZATION, [ID_ONE, ID_TWO]]);
       expect(statement?.text.replace(/\s+/g, " ").trim()).toBe(
-        "delete from contact_submissions where client_request_id = any(?) returning client_request_id",
+        "delete from contact_submissions where organization_id = ?::bigint and client_request_id = any(?) returning client_request_id",
       );
     });
 
     it("names no pattern, no other table and no personal column", async () => {
       answerWith([]);
 
-      await deleteContactSubmissionsForTests([ID_ONE]);
+      await deleteContactSubmissionsForTests(ORGANIZATION, [ID_ONE]);
 
       const text = driver.statements[0]?.text ?? "";
       expect(text).not.toMatch(
@@ -70,24 +72,29 @@ describe("deleteContactSubmissionsForTests", () => {
       );
       answerWith([]);
 
-      await deleteContactSubmissionsForTests(ids);
+      await deleteContactSubmissionsForTests(ORGANIZATION, ids);
 
-      expect(driver.statements[0]?.values).toEqual([ids]);
+      expect(driver.statements[0]?.values).toEqual([ORGANIZATION, ids]);
     });
 
     it("sends an id of underscores and letters as a plain value of an equality, never a pattern", async () => {
       answerWith([]);
 
-      await deleteContactSubmissionsForTests(["contact_test_0000000001"]);
+      await deleteContactSubmissionsForTests(ORGANIZATION, [
+        "contact_test_0000000001",
+      ]);
 
       expect(driver.statements[0]?.values).toEqual([
+        ORGANIZATION,
         ["contact_test_0000000001"],
       ]);
       expect(driver.statements[0]?.text).not.toMatch(/\blike\b/i);
     });
 
     it("sends no statement for an empty list and answers none removed", async () => {
-      await expect(deleteContactSubmissionsForTests([])).resolves.toBe(0);
+      await expect(
+        deleteContactSubmissionsForTests(ORGANIZATION, []),
+      ).resolves.toBe(0);
       expect(driver.statements).toEqual([]);
     });
   });
@@ -109,7 +116,7 @@ describe("deleteContactSubmissionsForTests", () => {
       "sends nothing when one id is %s, even beside good ones",
       async (_label, bad) => {
         await expect(
-          deleteContactSubmissionsForTests([ID_ONE, bad, ID_TWO]),
+          deleteContactSubmissionsForTests(ORGANIZATION, [ID_ONE, bad, ID_TWO]),
         ).rejects.toThrow(/Refusing to delete contact requests/);
         expect(driver.statements).toEqual([]);
       },
@@ -117,13 +124,15 @@ describe("deleteContactSubmissionsForTests", () => {
 
     it("holds none of the refused text in its refusal", async () => {
       await expect(
-        deleteContactSubmissionsForTests(["ID-MARKER-%"]),
+        deleteContactSubmissionsForTests(ORGANIZATION, ["ID-MARKER-%"]),
       ).rejects.not.toThrow(/MARKER/);
     });
 
     it("sends nothing for a value that is not text", async () => {
       await expect(
-        deleteContactSubmissionsForTests([42 as unknown as string]),
+        deleteContactSubmissionsForTests(ORGANIZATION, [
+          42 as unknown as string,
+        ]),
       ).rejects.toThrow(/Refusing to delete contact requests/);
       expect(driver.statements).toEqual([]);
     });
@@ -133,9 +142,9 @@ describe("deleteContactSubmissionsForTests", () => {
     it("sends no statement when the test URL is the application database", async () => {
       vi.stubEnv("TEST_DATABASE_URL", APPLICATION_URL);
 
-      await expect(deleteContactSubmissionsForTests([ID_ONE])).rejects.toThrow(
-        /Refusing to run live database tests/,
-      );
+      await expect(
+        deleteContactSubmissionsForTests(ORGANIZATION, [ID_ONE]),
+      ).rejects.toThrow(/Refusing to run live database tests/);
       expect(driver.statements).toEqual([]);
     });
 
@@ -145,9 +154,9 @@ describe("deleteContactSubmissionsForTests", () => {
         "postgresql://owner:secret@isolated.neon.tech/some_other_db",
       );
 
-      await expect(deleteContactSubmissionsForTests([ID_ONE])).rejects.toThrow(
-        /not one of the databases this repository allows/,
-      );
+      await expect(
+        deleteContactSubmissionsForTests(ORGANIZATION, [ID_ONE]),
+      ).rejects.toThrow(/not one of the databases this repository allows/);
       expect(driver.statements).toEqual([]);
     });
   });
@@ -160,14 +169,16 @@ describe("deleteContactSubmissionsForTests", () => {
       ]);
 
       await expect(
-        deleteContactSubmissionsForTests([ID_ONE, ID_TWO]),
+        deleteContactSubmissionsForTests(ORGANIZATION, [ID_ONE, ID_TWO]),
       ).resolves.toBe(2);
     });
 
     it("answers none when no row held a handed id", async () => {
       answerWith([]);
 
-      await expect(deleteContactSubmissionsForTests([ID_ONE])).resolves.toBe(0);
+      await expect(
+        deleteContactSubmissionsForTests(ORGANIZATION, [ID_ONE]),
+      ).resolves.toBe(0);
     });
   });
 });

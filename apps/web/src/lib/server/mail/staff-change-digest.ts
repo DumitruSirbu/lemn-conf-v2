@@ -6,6 +6,7 @@ import {
   type DigestModel,
   type DigestRow,
 } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 import { createTranslator, type IntlError } from "next-intl";
 
 import {
@@ -31,6 +32,15 @@ import { staffPathOf } from "@/staff/staff-paths";
 /** The purpose of the idempotency key, so a second kind of mail under one provider account cannot meet its keys. */
 export const STAFF_CHANGE_DIGEST_KEY_PREFIX = "staff-change-digest/";
 
+/** One key for one organization's digest of one day: two manufacturers' digests of the same day are two mails, and a
+ *  provider that drops a repeated key must not take one for the other. */
+export function staffChangeDigestKeyOf(
+  organizationId: OrganizationId,
+  dayKey: ChisinauDayKey,
+): string {
+  return `${STAFF_CHANGE_DIGEST_KEY_PREFIX}${String(organizationId)}/${dayKey}`;
+}
+
 /** Printed where a customer-typed value has nothing left to show once its control characters are gone. */
 const EMPTY_VALUE = "–";
 
@@ -38,6 +48,8 @@ const EMPTY_FENCE = isolated("");
 
 export interface StaffChangeDigestInput {
   readonly model: DigestModel;
+  /** The manufacturer the digest is for; it is part of the idempotency key. */
+  readonly organizationId: OrganizationId;
   /** The configured public origin: the only one a link in the message may sit under. */
   readonly origin: PublicOrigin;
   readonly dayKey: ChisinauDayKey;
@@ -71,9 +83,10 @@ export interface BoundedStaffChangeDigest {
 }
 
 /**
- * Pure. The subject holds the count of the rows listed and nothing a customer wrote, and the key holds the day. A
- * customer-typed value (kitchen name, account name, request reference) is made one line, stripped of its bidi controls,
- * isolated, and escaped in the HTML part; the only link is the staff kitchen address under the public origin.
+ * Pure. The subject holds the count of the rows listed and nothing a customer wrote, and the key holds the organization
+ * and the day. A customer-typed value (kitchen name, account name, request reference) is made one line, stripped of its
+ * bidi controls, isolated, and escaped in the HTML part; the only link is the staff kitchen address under the public
+ * origin.
  * @throws RangeError for a subject that cannot be one line, or when not even one row fits in `DIGEST_HTML_BUDGET`.
  */
 export function composeStaffChangeDigest(
@@ -127,14 +140,14 @@ function largestWithin(
 function messageListing(
   rows: readonly DigestRowView[],
   waitingCount: number,
-  { model, copy, dayKey }: StaffChangeDigestInput,
+  { model, copy, dayKey, organizationId }: StaffChangeDigestInput,
   kitchenLinkPrefix: string,
 ): MailMessage {
   const subject = subjectOf(copy.title(rows.length));
   const waiting = waitingCount > 0 ? copy.moreWaiting(waitingCount) : undefined;
   const footer = copy.footer(model.footer.windowDays);
   return {
-    key: `${STAFF_CHANGE_DIGEST_KEY_PREFIX}${dayKey}`,
+    key: staffChangeDigestKeyOf(organizationId, dayKey),
     subject,
     text: textOf({ subject, intro: copy.intro, waiting, rows, footer }),
     html: renderStaffChangeDigestHtml({

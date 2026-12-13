@@ -134,7 +134,7 @@ export function newFakeDashboardWorld(
     designs,
     tables: database.defaults,
   });
-  const changes = new FakeKitchenChangeStore({ now, ledger });
+  const changes = new FakeKitchenChangeStore(organizationId, { now, ledger });
   const notice = new FakePriceNoticeStore(organizationId, {
     priceBook,
     availability,

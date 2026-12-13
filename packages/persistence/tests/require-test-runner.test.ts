@@ -50,11 +50,11 @@ const CALLERS: readonly [string, () => Promise<unknown>][] = [
   ],
   [
     "deleteContactSubmissionsForTests",
-    () => deleteContactSubmissionsForTests([A_REQUEST_ID]),
+    () => deleteContactSubmissionsForTests(AN_ORGANIZATION, [A_REQUEST_ID]),
   ],
   [
     "countContactSubmissionsForTests",
-    () => countContactSubmissionsForTests([A_REQUEST_ID]),
+    () => countContactSubmissionsForTests(AN_ORGANIZATION, [A_REQUEST_ID]),
   ],
 ];
 

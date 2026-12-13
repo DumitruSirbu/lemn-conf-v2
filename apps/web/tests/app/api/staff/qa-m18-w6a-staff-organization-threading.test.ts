@@ -30,7 +30,10 @@ import {
 } from "../../../support/kitchen-defaults-route-world";
 import { freshPriceDashboardWorld } from "../../../support/price-dashboard-world";
 import { serveRequestsFrom } from "../../../support/request-world";
-import { freshStaffWorld } from "../../../support/staff-world";
+import {
+  freshStaffWorld,
+  freshStaffWorldOfOrganization,
+} from "../../../support/staff-world";
 
 // W6a S6a (plan 5.5): the staff pipeline resolves the request's organization once, at its entry, and every store it asks
 // for is that organization's. The price stores are recorded with the organization each call was given; the resolver
@@ -98,6 +101,7 @@ beforeEach(async () => {
   asked.notFoundFromResolution = Number.POSITIVE_INFINITY;
   freshAccountWorld();
   freshStaffWorld();
+  freshStaffWorldOfOrganization(ACME_ORGANIZATION);
   await freshPriceDashboardWorld();
   cookie = (await administrator()).cookie;
   vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, "vercel");

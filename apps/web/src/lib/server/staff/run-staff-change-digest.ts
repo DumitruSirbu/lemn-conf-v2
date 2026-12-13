@@ -10,6 +10,7 @@ import type {
   DigestedKitchen,
   DigestEligibleKitchen,
   KitchenChangeStore,
+  OrganizationId,
 } from "@lemnaria/persistence";
 
 import type { StaffChangeDigestCopy } from "@/i18n/content";
@@ -59,6 +60,8 @@ export type StaffChangeDigestOutcome =
 
 /** Everything the run touches, so a test hands it fakes and production hands it the real ones. */
 export interface StaffChangeDigestPorts {
+  /** The manufacturer the run is for: the store is its own, and the mail's idempotency key names it. */
+  readonly organizationId: OrganizationId;
   /** Opened inside the run, so a store that cannot be made is a failure with a code and not an unhandled throw. */
   readonly openStore: () => KitchenChangeStore;
   readonly now: () => Date;
@@ -122,6 +125,7 @@ export async function runStaffChangeDigest(
   if (eligible.kind === "failure") return eligible.outcome;
 
   const message = composeOf(eligible.value, {
+    organizationId: ports.organizationId,
     origin: origin.value.origin,
     dayKey: claim.value.roundId,
     nowMs: now.getTime(),

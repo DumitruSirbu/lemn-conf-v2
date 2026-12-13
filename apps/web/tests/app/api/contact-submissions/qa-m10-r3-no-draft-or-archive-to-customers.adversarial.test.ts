@@ -22,6 +22,7 @@ import {
   putChange,
 } from "../../../support/price-versions";
 import { freshStaffWorld, signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * With archived versions and a pending draft in the stores, a design's contact request (the one non-staff route that
@@ -81,7 +82,7 @@ beforeEach(async () => {
   freshAccountWorld();
   freshStaffWorld();
   prices = await freshPriceDashboardWorld({ book: VERSIONED_BOOK });
-  store = new FakeContactSubmissionStore();
+  store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   sender = createFakeMailSender();
   fakes.store = store;
   fakes.sender = sender;

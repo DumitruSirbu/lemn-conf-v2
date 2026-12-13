@@ -82,7 +82,7 @@ beforeEach(async () => {
   const prices = await freshPriceDashboardWorld();
   holdPriceStores(prices.stores, LEMNARIA_ORGANIZATION_ID);
   admin = await administrator();
-  store = new FakeContactSubmissionStore();
+  store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   sender = createFakeMailSender();
   fakes.store = store;
   fakes.sender = sender;

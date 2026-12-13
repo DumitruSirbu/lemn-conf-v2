@@ -431,3 +431,12 @@ Recorded from [`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md)
 - **R9 and the rollback hazard:** until RLS lands a rolled-back deployment's flat backup files hold every organization's
   rows, not an empty set (see the ADR 0012 amendment of this date).
 - **Amendments of this date:** ADR 0002 (R8), ADR 0012 (R9 to R11), ADR 0114 (R8, R12) and ADR 0145 (R1 to R3).
+
+## Dated note — 2026-12-13, M18 wave W5, on decision 10 (the scribe; commit `43d770fd`; nothing re-run)
+
+The expand-window pattern, as W5 built it [doc-quoted: coordinator rulings, W5 logic review]: until W8a, an `on conflict`
+targets the old key with a guard (`where t.organization_id = excluded.organization_id`) or is `do nothing` plus a
+read-back naming `organization_id`; a cross-organization conflict yields no row and is refused, never success. A 23505 on
+exactly the non-arbiter index is sent once more (two attempts in total). W8a removes this for C4, K2 and K4. The K1
+(`design_id`) and A2 targets are permanent and rely on `designs.id` staying globally unique. W8b asserts the `do update`
+guard is evaluated before the row-security conflict check (inference).

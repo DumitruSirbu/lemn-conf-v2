@@ -77,7 +77,7 @@ let sender: ReturnType<typeof createFakeMailSender>;
 let views: FakeSentKitchenViewRepository;
 
 beforeEach(() => {
-  store = new FakeContactSubmissionStore();
+  store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   sender = createFakeMailSender();
   views = new FakeSentKitchenViewRepository(LEMNARIA_ORGANIZATION_ID);
   fakes.store = store;

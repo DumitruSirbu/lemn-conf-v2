@@ -701,4 +701,9 @@ export {
   assertSafeTestDatabaseUrl,
   resolveTestDatabaseUrl,
 } from "./test-database-url.js";
+export { FakeStaffAuditTables } from "./fake-staff-audit-store.js";
+export { FakeStaffKitchenReaderTables } from "./fake-staff-kitchen-reader.js";
+export { FakeStaffKitchenActionsTables } from "./fake-staff-kitchen-actions-store.js";
+export { FakeKitchenChangeTables } from "./fake-kitchen-change-store.js";
+export { FakeContactSubmissionTables } from "./fake-contact-submission-store.js";
 export { FakeSentKitchenViewTables } from "./fake-sent-kitchen-view-repository.js";

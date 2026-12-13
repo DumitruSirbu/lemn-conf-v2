@@ -84,6 +84,17 @@ describe("the contact's production ports, made for one request", () => {
     expect(Math.abs(ports.now().getTime() - Date.now())).toBeLessThan(5_000);
   });
 
+  it("asks for the store of the organization the request resolves to, on the fallback host and on another's", async () => {
+    await makeContactProductionPorts(new Headers());
+    serveRequestsFrom(ACME_HOST);
+    await makeContactProductionPorts(new Headers({ host: ACME_HOST }));
+
+    expect(spies.getContactSubmissionStore.mock.calls).toEqual([
+      [LEMNARIA_ORGANIZATION_ID],
+      [ACME.id],
+    ]);
+  });
+
   it("loads an owned design under the request's organization", async () => {
     serveRequestsFrom(ACME_HOST);
     const ports = await makeContactProductionPorts(new Headers());

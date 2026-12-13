@@ -21,6 +21,9 @@ import {
 
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
 import { openDatabaseSession } from "../src/open-database.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { ScopedExecutor } from "../src/scoped-executor.js";
+import type { NeonStatement } from "../src/scoped-executor.js";
 import { staffKitchenStatement } from "../src/staff-kitchen-statements.js";
 import type { StaffKitchenDetail } from "../src/staff-kitchen-reader.js";
 import {
@@ -80,10 +83,29 @@ function tagOverTransaction(
     .then((reply) => reply.rows as Row[]);
 }
 
+/**
+ * Organization 2 is what the rows below belong to (the column's default), and every write of this file is rolled back,
+ * so nothing of it survives in any organization.
+ */
+const ROLLED_BACK_ORGANIZATION = parseOrganizationId(2);
+
+/**
+ * An executor whose statements are the open transaction's: each is sent as it is built, so the driver's `transaction`
+ * only waits for them. The context statement is sent after the builder's own; the owner connection holds no policy to
+ * read it.
+ */
+const EXECUTOR_OVER_TRANSACTION = new ScopedExecutor<Promise<Row[]>>(
+  ROLLED_BACK_ORGANIZATION,
+  {
+    sql: tagOverTransaction,
+    transaction: (statements) => Promise.all(statements),
+  },
+);
+
 function readerOverTransaction(): NeonStaffKitchenReader {
-  const reader = new NeonStaffKitchenReader(liveTestDatabaseUrl);
-  Object.assign(reader, { sql: tagOverTransaction });
-  return reader;
+  return new NeonStaffKitchenReader(
+    EXECUTOR_OVER_TRANSACTION as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
 async function run(text: string, values: readonly unknown[] = []) {
@@ -223,7 +245,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     async function rawLinesOf(priced: unknown): Promise<unknown> {
       const designId = await plantSentKitchen(null);
       await plantRequest(designId, { clientRequestId: aRequestId(), priced });
-      const rows = await staffKitchenStatement(tagOverTransaction, designId);
+      const rows = await EXECUTOR_OVER_TRANSACTION.queryOne((scope) =>
+        staffKitchenStatement(scope, designId),
+      );
       expect(rows).toHaveLength(1);
       return rows[0]?.["priced_cabinet_lines"];
     }
@@ -502,7 +526,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const marker = `ZQW-${randomBytes(8).toString("hex")}`;
       const account = await plantAccount(`Strada ${marker} 9`);
       await plantSentKitchen(account);
-      const reader = readerOverTransaction();
       const sent: string[] = [];
       const recording = (
         strings: TemplateStringsArray,
@@ -511,7 +534,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         sent.push(textOf(strings));
         return tagOverTransaction(strings, ...values);
       };
-      Object.assign(reader, { sql: recording });
+      const reader = new NeonStaffKitchenReader(
+        new ScopedExecutor<Promise<Row[]>>(ROLLED_BACK_ORGANIZATION, {
+          sql: recording,
+          transaction: (statements) => Promise.all(statements),
+        }) as unknown as ScopedExecutor<NeonStatement>,
+      );
       const query: StaffKitchenQuery = {
         segment: "all",
         status: null,

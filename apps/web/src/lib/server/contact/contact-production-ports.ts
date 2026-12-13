@@ -84,7 +84,7 @@ function makeContactPortsWithoutBook(
   headers: HeaderReader,
 ): Omit<SubmitContactPorts, "noticeContent"> {
   return {
-    store: getContactSubmissionStore(),
+    store: getContactSubmissionStore(organization),
     sentMarks: sentMarksOnFirstUse(organization),
     profiles: profilesOnFirstUse(organization),
     createSender: () => createMailSender(process.env),

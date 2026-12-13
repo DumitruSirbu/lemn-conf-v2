@@ -12,6 +12,7 @@ import {
   type StaffAuditQueryReading,
 } from "@/lib/server/staff/staff-audit-query";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   chisinauOffsetHoursAt,
   civilDayFromText,
@@ -379,7 +380,9 @@ describe("a member sent twice or in another shape, and members that are not name
 // The reader against a calendar of its own
 
 function portOf(): FakeStaffAuditStore {
-  return new FakeStaffAuditStore({ sessions: {} as SessionStore });
+  return new FakeStaffAuditStore(LEMNARIA_ORGANIZATION_ID, {
+    sessions: {} as SessionStore,
+  });
 }
 
 const PAGE_TEXTS = fc.oneof(

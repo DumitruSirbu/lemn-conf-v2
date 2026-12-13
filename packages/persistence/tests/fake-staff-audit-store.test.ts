@@ -4,20 +4,30 @@ import { nanoid } from "nanoid";
 import { describe, expect, it } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
-import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
-import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
+import {
+  FakeStaffAuditStore,
+  FakeStaffAuditTables,
+} from "../src/fake-staff-audit-store.js";
 import type {
   StaffAuditDirectory,
   StaffAuditDirectoryPreset,
 } from "../src/fake-staff-audit-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import { StaffAuditStoreError } from "../src/staff-audit-store.js";
 import type { StaffAuditRecord } from "../src/staff-audit-store.js";
 import { rejectionOf } from "./support/rejection-of.js";
-import { describeStaffAuditStoreContract } from "./support/staff-audit-store-contract.js";
+import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./support/fake-organizations.js";
+import {
+  describeStaffAuditStoreContract,
+  describeStaffAuditStoreTwoOrganizationContract,
+} from "./support/staff-audit-store-contract.js";
 import type {
-  AuditWorld,
   ClientAccount,
   Kitchen,
+  OrganizationAuditWorld,
   StaffMember,
 } from "./support/staff-audit-store-contract.js";
 
@@ -41,8 +51,14 @@ interface HeldDesign {
   readonly isDeletedByClient: boolean;
 }
 
-/** The fake store with the fake session store and two small tables behind it, as the contract's world. */
-function newFakeWorld(): AuditWorld & {
+/**
+ * The fake store of one organization with that organization's fake session store and small tables behind it, as the
+ * contract's world. Worlds given the same `tables` are two organizations of one database.
+ */
+function newFakeWorld(
+  organizationId: OrganizationId = FAKE_ORGANIZATION_A,
+  tables: FakeStaffAuditTables = new FakeStaffAuditTables(),
+): OrganizationAuditWorld & {
   readonly fake: FakeStaffAuditStore;
   readonly sessions: FakeSessionStore;
   readonly presets: Map<string, StaffAuditDirectoryPreset>;
@@ -51,7 +67,7 @@ function newFakeWorld(): AuditWorld & {
   const accounts = new Map<string, HeldAccount>();
   const designs = new Map<string, HeldDesign>();
   const presets = new Map<string, StaffAuditDirectoryPreset>();
-  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
+  const sessions = new FakeSessionStore(organizationId, {
     now,
     accountOf: (accountId) => {
       const held = accounts.get(accountId);
@@ -76,7 +92,11 @@ function newFakeWorld(): AuditWorld & {
     designOf: (designId) => designs.get(designId),
     presetOf: (presetId) => presets.get(presetId),
   };
-  const fake = new FakeStaffAuditStore({ now, sessions, directory });
+  const fake = new FakeStaffAuditStore(
+    organizationId,
+    { now, sessions, directory },
+    tables,
+  );
 
   async function signedIn(): Promise<StaffMember> {
     const accountId = nanoid();
@@ -157,12 +177,33 @@ function newFakeWorld(): AuditWorld & {
       accounts.delete(accountId);
       return Promise.resolve();
     },
+    aPreset(typedName) {
+      const presetId = nanoid();
+      presets.set(presetId, {
+        typedName,
+        shape: "linear",
+        wallsMm: [3000],
+        finish: null,
+      });
+      return Promise.resolve(presetId);
+    },
+    everyStoredEvent() {
+      return Promise.resolve(fake.heldEvents());
+    },
   };
 }
 
 describeStaffAuditStoreContract("FakeStaffAuditStore", () =>
   Promise.resolve(newFakeWorld()),
 );
+
+describeStaffAuditStoreTwoOrganizationContract("FakeStaffAuditStore", () => {
+  const tables = new FakeStaffAuditTables();
+  return Promise.resolve({
+    a: newFakeWorld(FAKE_ORGANIZATION_A, tables),
+    b: newFakeWorld(FAKE_ORGANIZATION_B, tables),
+  });
+});
 
 describe("FakeStaffAuditStore.stage, the seam for a store that commits its audit row with its own write", () => {
   function recordOf(member: StaffMember): StaffAuditRecord {

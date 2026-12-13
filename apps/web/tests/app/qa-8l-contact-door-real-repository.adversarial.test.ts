@@ -3,7 +3,9 @@
 // test stands at the global `fetch`, where the driver sends, and sorts every request. A `POST` to the driver's SQL
 // endpoint for this test's own unroutable host is a query and is counted; anything else is a request past the driver
 // and is refused. So a query is seen whichever repository method, module or copy of the driver sent it, which a mock
-// of one repository method cannot do, and the driver itself is never named here.
+// of one repository method cannot do, and the driver itself is never named here. The design's load and the contact
+// store's read both go through the scoped executor (ADR 0197 decision 7), each one transaction whose first statement
+// sets the organization: those are recorded apart, and the statements after them are counted as queries.
 import { createHash } from "node:crypto";
 
 import {
@@ -26,8 +28,8 @@ import DesignPage from "../../src/app/[locale]/d/[id]/page";
 import ContactPage from "../../src/app/[locale]/d/[id]/contact/page";
 import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 import { DesignLoadError } from "../../src/app/d/[id]/design-load-error";
-import { withoutPriceBook } from "../support/price-book-wrapper";
 import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import { withoutPriceBook } from "../support/price-book-wrapper";
 import {
   contextResult,
   isContextQuery,
@@ -49,6 +51,9 @@ const SQL_ENDPOINT = "https://api.invalid/sql";
 /** A browser with no session reads as its visitor alone: `loadOwned` binds the account arm as `null` (ADR 0172 D9),
  *  twice (the owner flag and the `where`), and `account_id = null` matches no row. */
 const NO_ACCOUNT = null;
+
+/** The fallback organization every request in these tests resolves to (`vitest.setup.ts`): Lemnaria, organization 2. */
+const FALLBACK_ORGANIZATION_PARAM = String(LEMNARIA_ORGANIZATION_ID);
 
 const DOORS = ["editor", "review", "contact"] as const;
 type Door = (typeof DOORS)[number];
@@ -89,6 +94,9 @@ type SocketAnswer =
   | { readonly kind: "failure"; readonly message: string };
 
 const sentQueries: SentQuery[] = [];
+/** The first statement of each transaction (the design's load, then the contact store's read), the one that sets the
+ *  organization the rest run under. */
+const contextStatements: SentQuery[] = [];
 const requestsPastTheDriver: string[] = [];
 let socketAnswer: SocketAnswer = { kind: "rows", rows: [] };
 /** What the contact store's sent-reference read is answered, when it is asked: the references of notified rows. */
@@ -120,6 +128,7 @@ function isAQuery(input: unknown, init: RequestInit | undefined): boolean {
 function answerTheQuery(init: RequestInit | undefined): Promise<Response> {
   const { queries, isBatch } = queriesOf(init);
   const stores = queries.filter((query) => !isContextQuery(query));
+  contextStatements.push(...queries.filter(isContextQuery));
   sentQueries.push(...stores);
   const failure = failureOf(stores);
   if (failure !== undefined) return Promise.reject(new TypeError(failure));
@@ -168,6 +177,7 @@ afterAll(() => {
 
 beforeEach(() => {
   sentQueries.length = 0;
+  contextStatements.length = 0;
   requestsPastTheDriver.length = 0;
   socketAnswer = { kind: "rows", rows: [] };
   sentReferenceRows = [];
@@ -378,7 +388,16 @@ describe("a visitor's request", () => {
     expect(sentQueries).toHaveLength(2);
     expect(sentQueries[0]?.query).not.toContain(CONTACT_TABLE);
     expect(sentQueries[1]?.query).toContain(CONTACT_TABLE);
-    expect(sentQueries[1]?.params).toEqual([OWNED_ID, "7"]);
+    expect(sentQueries[1]?.params).toEqual([
+      FALLBACK_ORGANIZATION_PARAM,
+      OWNED_ID,
+      "7",
+    ]);
+    expect(contextStatements).toHaveLength(2);
+    for (const context of contextStatements) {
+      expect(context.query).toContain("set_config('app.org_id'");
+      expect(context.params).toEqual([FALLBACK_ORGANIZATION_PARAM]);
+    }
     if (!isValidElement<Record<string, unknown>>(contact))
       throw new Error("the contact door answered no element");
     expect(contact.props.sentReference).toEqual({

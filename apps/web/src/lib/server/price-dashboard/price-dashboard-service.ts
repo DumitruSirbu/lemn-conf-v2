@@ -179,7 +179,7 @@ export async function answerReadForStaff(
   if (answer.kind === "refused") {
     return refused(PRICE_READ_EVENT, answer.response);
   }
-  return serveAudited(request.cookies, answer);
+  return serveAudited(admission.organization, request.cookies, answer);
 }
 
 async function readStateAnswer(
@@ -262,7 +262,7 @@ export async function listVersionsForStaff({
   }
   const stores = await getPriceStores(admission.organization);
   const listed = await stores.priceBook.listVersions({ page: page.page });
-  return serveAudited(request.cookies, {
+  return serveAudited(admission.organization, request.cookies, {
     response: versionListResponse(versionListWireOf(listed)),
     section: "history",
   });
@@ -286,7 +286,7 @@ export async function readVersionForStaff({
   if (found.kind !== "found") {
     return refused(PRICE_READ_EVENT, versionNotFoundResponse());
   }
-  return serveAudited(request.cookies, {
+  return serveAudited(admission.organization, request.cookies, {
     response: versionResponse(versionWireOf(found.version)),
     section: "version",
   });
@@ -321,13 +321,14 @@ async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
 
 /** The answer is served only once its `price-catalogue-viewed` row has committed. */
 async function serveAudited(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
   {
     response,
     section,
   }: { response: NextResponse; section: PriceCatalogueSection },
 ): Promise<NextResponse> {
-  await commitAuditRow(cookies, {
+  await commitAuditRow(organization, cookies, {
     entry: catalogueViewedEntry(section),
     designId: null,
     subjectAccountId: null,

@@ -173,7 +173,7 @@ export interface HarnessOptions {
  *  configured origin. Nothing reaches a network. */
 export function aHarness(options: HarnessOptions = {}): Harness {
   const calls: string[] = [];
-  const innerStore = new FakeContactSubmissionStore();
+  const innerStore = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   const innerViews = new FakeSentKitchenViewRepository(
     LEMNARIA_ORGANIZATION_ID,
     {
