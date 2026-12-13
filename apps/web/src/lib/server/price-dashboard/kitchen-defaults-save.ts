@@ -220,8 +220,7 @@ function wholeDefaultsOf(
 
 async function performSave(
   request: KitchenDefaultsSaveRequestWire,
-  cookies: SessionCookieReader,
-  { organization }: StaffAccount,
+  { cookies, organization }: StaffAccount,
 ): Promise<NextResponse> {
   const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);

@@ -1,12 +1,12 @@
 import "server-only";
 
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { isVersionId } from "@/lib/server/price-dashboard/identifier-shape";
 import {
   versionListWireOf,
   versionWireOf,
 } from "@/lib/server/price-dashboard/version-wire";
-import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
+import { priceStoresOfRequest } from "@/lib/server/price-dashboard/request-organization-reads";
+import type { PriceStores } from "@/lib/server/price-stores";
 import type {
   PriceVersionListWire,
   PriceVersionWire,
@@ -71,11 +71,4 @@ export async function readPredecessorOf(
 async function readVersionPage(page: number): Promise<PriceVersionListWire> {
   const { priceBook } = await priceStoresOfRequest();
   return versionListWireOf(await priceBook.listVersions({ page }));
-}
-
-/** The reads here serve a page, so the organization is the request's, told once per read and before anything is awaited
- *  of a store. */
-async function priceStoresOfRequest(): Promise<PriceStores> {
-  const { id: organization } = await resolveRequestOrganization();
-  return getPriceStores(organization);
 }

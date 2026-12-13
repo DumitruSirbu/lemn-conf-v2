@@ -16,15 +16,17 @@ import { afterAll, describe, expect, it } from "vitest";
 
 const SOURCE_ROOT = resolve(__dirname, "../../../src");
 
-const BACKUP_ENTRIES = [
-  "lib/server/backup-price-dashboard.ts",
-  "app/api/cron/backup-price-dashboard/route.ts",
-];
+const BACKUP_MODULE = "lib/server/backup-price-dashboard.ts";
+const BACKUP_CRON_ROUTE = "app/api/cron/backup-price-dashboard/route.ts";
+const BACKUP_ENTRIES = [BACKUP_MODULE, BACKUP_CRON_ROUTE];
 
+// A module that tells an organization from the request, or makes stores from what it told, joins this list the day it
+// is written: nothing else notices a new one.
 const MODULES_A_JOB_MAY_NOT_REACH = [
   "lib/server/organization/request-organization.ts",
   "lib/server/active-price-book.ts",
   "lib/server/price-dashboard/new-kitchen-defaults.ts",
+  "lib/server/price-dashboard/request-organization-reads.ts",
   "lib/server/price-notice.ts",
   "lib/server/price-stores.ts",
 ];
@@ -92,11 +94,9 @@ describe("the price-dashboard backup never resolves by host", () => {
   });
 
   it("walks the real graph: the backup reaches its own helper module", () => {
-    const reached = reachedFrom(BACKUP_ENTRIES[1] ?? "", SOURCE_ROOT);
+    const reached = reachedFrom(BACKUP_CRON_ROUTE, SOURCE_ROOT);
 
-    expect(reached).toContain(
-      join(SOURCE_ROOT, "lib/server/backup-price-dashboard.ts"),
-    );
+    expect(reached).toContain(join(SOURCE_ROOT, BACKUP_MODULE));
     expect(reached).toContain(
       join(SOURCE_ROOT, "lib/server/backup-designs.ts"),
     );

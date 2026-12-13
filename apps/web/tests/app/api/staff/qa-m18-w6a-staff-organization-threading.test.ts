@@ -90,9 +90,6 @@ vi.mock(
 
 const ACME_ORGANIZATION: OrganizationId = ACME.id;
 
-/** What `notFound()` throws, as the framework's own `unstable_rethrow` recognises it. */
-const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
-
 let cookie: string;
 
 beforeEach(async () => {
@@ -111,8 +108,28 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+function getDefaults(): Promise<Response> {
+  return GET_DEFAULTS(
+    accountRequest("/api/staff/prices/defaults", {
+      cookie,
+      headers: SOME_NETWORK,
+    }),
+  );
+}
+
+/** `GET /api/staff/prices/defaults` is not in the shared list, which the tests of authorisation and audit walk. */
+const GET_DEFAULTS_ROUTE = {
+  name: "GET /api/staff/prices/defaults",
+  admittedStatus: 200,
+  ask: () => getDefaults(),
+};
+
 describe("every price route of the staff pipeline, served on another organization's host", () => {
-  it.each(DASHBOARD_ROUTES.map((route) => [route.name, route] as const))(
+  it.each(
+    [...DASHBOARD_ROUTES, GET_DEFAULTS_ROUTE].map(
+      (route) => [route.name, route] as const,
+    ),
+  )(
     "%s resolves the organization once and asks for that organization's stores alone",
     async (_name, route) => {
       const answer = await route.ask(cookie);
@@ -135,26 +152,14 @@ describe("every price route of the staff pipeline, served on another organizatio
   });
 });
 
-describe("GET /api/staff/prices/defaults when the host stops resolving inside its read", () => {
-  function getDefaults(): Promise<Response> {
-    return GET_DEFAULTS(
-      accountRequest("/api/staff/prices/defaults", {
-        cookie,
-        headers: SOME_NETWORK,
-      }),
-    );
-  }
-
-  it("answers 200 while the host resolves", async () => {
-    expect((await getDefaults()).status).toBe(200);
-  });
-
-  it("lets the framework's notFound() through instead of answering 503", async () => {
+describe("GET /api/staff/prices/defaults asks the host for the organization once, at its admission", () => {
+  it("is never told a second time: a host that stops resolving after the first answer changes nothing", async () => {
     asked.notFoundFromResolution = 2;
 
-    await expect(getDefaults()).rejects.toMatchObject({
-      digest: NOT_FOUND_DIGEST,
-    });
+    const answer = await getDefaults();
+
+    expect(answer.status).toBe(200);
+    expect(asked.resolutions).toBe(1);
   });
 });
 

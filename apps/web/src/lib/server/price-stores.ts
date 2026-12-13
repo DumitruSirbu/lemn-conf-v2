@@ -127,7 +127,6 @@ function productionPriceStores(
  * The key the process-wide stores are held under: a map from organization to its stores, on `globalThis`, not in module
  * scope. A development server can load this module more than once, and two seeded worlds of one organization would
  * publish two different version ids, so the editor and the contact route would price one request under two versions.
- * Not the key of the single promise this module once held: a stale bare promise under that name is never read as a map.
  * Exported for the tests that need a fresh world.
  */
 export const PRICE_STORES_BY_ORGANIZATION_KEY: unique symbol = Symbol.for(

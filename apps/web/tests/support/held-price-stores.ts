@@ -6,6 +6,8 @@ import {
   type PriceStoresByOrganization,
 } from "@/lib/server/price-stores";
 
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
+
 // The process's price stores as a test sets and clears them: held under the key the module reads, so no environment is
 // asked to choose them and none can reach a database. Not for a test that mocks `@/lib/server/price-stores` whole: it has
 // no key to hold them under.
@@ -26,6 +28,11 @@ export function holdPriceStores(
       | undefined) ?? new Map<OrganizationId, Promise<PriceStores>>();
   byOrganization.set(organization, Promise.resolve(stores));
   held[PRICE_STORES_BY_ORGANIZATION_KEY] = byOrganization;
+}
+
+/** Holds `stores` as Lemnaria's, for a test about one organization that asks no other. */
+export function holdLemnariaPriceStores(stores: PriceStores): void {
+  holdPriceStores(stores, LEMNARIA_ORGANIZATION_ID);
 }
 
 export function forgetHeldPriceStores(): void {

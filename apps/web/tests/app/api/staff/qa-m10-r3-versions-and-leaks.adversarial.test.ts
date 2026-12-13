@@ -545,6 +545,10 @@ describe("a draft or an archive reaches no customer (R-d)", () => {
       /^app\/api\/staff\/prices\//,
       /^lib\/server\/price-dashboard\//,
       /^lib\/server\/price-book-test-seed\.ts$/,
+      // The customer root's default branch (M18 W6a): it takes `requestOrganizationId` from the directory above, to tell the
+      // request's organization before it asks for that organization's stores, and nothing else of it
+      // (`qa-m10-r4b3-r-d-allow-list` pins the helper's own reach).
+      /^lib\/server\/active-price-book\.ts$/,
       // The availability route's module: it reads the active version and the availability head, never the draft or the
       // archive, and it takes the dashboard's request readers and answers from the directory above.
       /^lib\/server\/catalogue-availability\.ts$/,

@@ -17,7 +17,6 @@ import {
   ACCOUNT_RESPONSE_HEADERS,
   rateLimitedResponse,
 } from "@/lib/server/account/account-responses";
-import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { dashboardConflictResponse } from "@/lib/server/price-dashboard/dashboard-responses";
 import {
   accepted,
@@ -133,7 +132,6 @@ const BUSY_RETRY_AFTER_SECONDS = Math.ceil(USAGE_READ_DEADLINE_MS / 1000);
  */
 async function performCount(
   items: readonly ItemRef[],
-  _cookies: SessionCookieReader,
   { accountId, organization }: StaffAccount,
 ): Promise<NextResponse> {
   if (ACCOUNTS_COUNTING.has(accountId)) {
@@ -152,12 +150,15 @@ async function performCount(
   }
 }
 
+/** What one count runs under: whose stores it reads, and the deadline that ends it. */
+interface CountScope {
+  readonly organization: OrganizationId;
+  readonly signal: AbortSignal;
+}
+
 async function countAndAnswer(
   items: readonly ItemRef[],
-  {
-    organization,
-    signal,
-  }: { organization: OrganizationId; signal: AbortSignal },
+  { organization, signal }: CountScope,
 ): Promise<NextResponse> {
   const stores = await getPriceStores(organization);
   const book = await readActiveBook(stores);

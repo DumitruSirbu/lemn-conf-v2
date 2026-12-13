@@ -92,6 +92,10 @@ import {
   type PublishRequest,
   type RestoreRequest,
 } from "@/lib/server/price-dashboard/publish-requests";
+import {
+  priceStoresOfRequest,
+  requestOrganizationId,
+} from "@/lib/server/price-dashboard/request-organization-reads";
 import { planRestore } from "@/lib/server/price-dashboard/restore-plan";
 import { isVersionId } from "@/lib/server/price-dashboard/identifier-shape";
 import { readStoredDraft } from "@/lib/server/price-dashboard/stored-draft";
@@ -100,7 +104,6 @@ import {
   versionListWireOf,
   versionWireOf,
 } from "@/lib/server/price-dashboard/version-wire";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
 import {
   judgeAccountSubject,
@@ -210,14 +213,7 @@ export async function readDashboardReadingForAdmittedPage(): Promise<StateWireRe
 
 /** The draft alone, for a page whose own staff gate has admitted the reader: one read, no book, no availability. */
 export async function readDraftForAdmittedPage(): Promise<DashboardDraftReading> {
-  const organization = await requestOrganizationId();
-  return readDashboardDraft(await getPriceStores(organization));
-}
-
-/** The organization the request's host names: resolved by whoever enters the request, then passed down, never again. */
-async function requestOrganizationId(): Promise<OrganizationId> {
-  const { id } = await resolveRequestOrganization();
-  return id;
+  return readDashboardDraft(await priceStoresOfRequest());
 }
 
 export type StateWireReading =
@@ -355,13 +351,16 @@ export interface StaffWrite<Input> {
   readonly judge: (bodyText: string) => RequestReading<Input, string>;
   readonly perform: (
     input: Input,
-    cookies: SessionCookieReader,
     account: StaffAccount,
   ) => Promise<NextResponse>;
 }
 
-/** The account behind an admitted request, and the charge to its usage bucket for a count of the saved designs. */
+/**
+ * Whose request an admitted write serves, built once by the pipeline: the session's cookies (the audit row names them),
+ * the account behind it, and the charge to its usage bucket for a count of the saved designs.
+ */
 export interface StaffAccount {
+  readonly cookies: SessionCookieReader;
   /** The organization the pipeline resolved: every store a write reads or writes is this one's. */
   readonly organization: OrganizationId;
   readonly accountId: string;
@@ -379,38 +378,41 @@ type PlanOf<Input> = (
 
 const CHANGE_WRITE: DraftWrite<DraftChangeRequest> = {
   judge: readDraftChangeRequest,
-  perform: (input, cookies, { organization, chargeUsageCount }) =>
-    performPlanned(input, { cookies, organization }, (change, state, stores) =>
-      planCheckedChange(change, state, { stores, chargeUsageCount }),
+  perform: (input, account) =>
+    performPlanned(input, account, (change, state, stores) =>
+      planCheckedChange(change, state, {
+        stores,
+        chargeUsageCount: account.chargeUsageCount,
+      }),
     ),
 };
 
 const REVERT_WRITE: DraftWrite<RevertOrDiscardRequest> = {
   judge: readRevertRequest,
-  perform: (input, cookies, { organization }) =>
+  perform: (input, account) =>
     isDiscardRequest(input)
-      ? performDiscard(input, { cookies, organization })
-      : performPlanned(input, { cookies, organization }, planRevert),
+      ? performDiscard(input, account)
+      : performPlanned(input, account, planRevert),
 };
 
 const BULK_WRITE: DraftWrite<BulkRequest> = {
   judge: readBulkRequest,
-  perform: (input, cookies, { organization }) =>
-    performPlanned(input, { cookies, organization }, (request, state) =>
+  perform: (input, account) =>
+    performPlanned(input, account, (request, state) =>
       planBulk(request, state, getBulkPlanner()),
     ),
 };
 
 const CREATE_HARDWARE_CLASS_WRITE: DraftWrite<CreateHardwareClassRequest> = {
   judge: readCreateHardwareClassRequest,
-  perform: (input, cookies, { organization }) =>
-    performPlanned(input, { cookies, organization }, planHardwareClassCreation),
+  perform: (input, account) =>
+    performPlanned(input, account, planHardwareClassCreation),
 };
 
 const CREATE_ACCESSORY_WRITE: DraftWrite<CreateAccessoryRequest> = {
   judge: readCreateAccessoryRequest,
-  perform: (input, cookies, { organization }) =>
-    performPlanned(input, { cookies, organization }, planAccessoryCreation),
+  perform: (input, account) =>
+    performPlanned(input, account, planAccessoryCreation),
 };
 
 const PUBLISH_WRITE: DraftWrite<PublishRequest> = {
@@ -483,8 +485,7 @@ export function restoreAsStaff({
   return runStaffWrite(
     {
       judge: (bodyText) => readRestoreRequest(versionId, bodyText),
-      perform: (input, cookies, { organization }) =>
-        performRestore(input, { cookies, organization }),
+      perform: performRestore,
     },
     request,
   );
@@ -606,7 +607,8 @@ async function runAdmittedStaffRequest<Input>(
   const limited = await beforeWork(caller);
   if (limited !== undefined) return limited;
   try {
-    return await write.perform(reading.value, cookies, {
+    return await write.perform(reading.value, {
+      cookies,
       organization: caller.organization,
       accountId: caller.accountId,
       chargeUsageCount: () => refusalOfUsageCharge(caller, headers),
@@ -616,18 +618,12 @@ async function runAdmittedStaffRequest<Input>(
   }
 }
 
-/** Whose draft is written, and the session its audit row names. */
-interface DraftCaller {
-  readonly cookies: SessionCookieReader;
-  readonly organization: OrganizationId;
-}
-
 /** A write decided by what the draft holds: the draft is read and parsed, judged against the book, then written. */
 async function performPlanned<
   Input extends { readonly expectedDraftRevision: string },
 >(
   input: Input,
-  { cookies, organization }: DraftCaller,
+  { cookies, organization }: StaffAccount,
   planOf: PlanOf<Input>,
 ): Promise<NextResponse> {
   const ready = await readStateForWrite(organization);
@@ -729,7 +725,7 @@ async function writePlanned(
 /** A restore also reads its version: one no store holds is `404`, judged before a stale revision. */
 async function performRestore(
   input: RestoreRequest,
-  { cookies, organization }: DraftCaller,
+  { cookies, organization }: StaffAccount,
 ): Promise<NextResponse> {
   const ready = await readStateForWrite(organization);
   if (ready.kind === "refused") return ready.response;
@@ -755,8 +751,7 @@ async function performRestore(
  */
 async function performPublish(
   input: PublishRequest,
-  cookies: SessionCookieReader,
-  { organization, chargeUsageCount }: StaffAccount,
+  { cookies, organization, chargeUsageCount }: StaffAccount,
 ): Promise<NextResponse> {
   const ready = await readStateForWrite(organization);
   if (ready.kind === "refused") return ready.response;
@@ -810,7 +805,7 @@ function answerOfPublish(result: PublishPriceBookResult): NextResponse {
  */
 async function performDiscard(
   input: DiscardRequest,
-  { cookies, organization }: DraftCaller,
+  { cookies, organization }: StaffAccount,
 ): Promise<NextResponse> {
   const stores = await getPriceStores(organization);
   const stored = await readRawDraft(stores);

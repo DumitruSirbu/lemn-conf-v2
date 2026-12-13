@@ -28,12 +28,12 @@ import {
   type OrganizationId,
 } from "@lemnaria/persistence";
 
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   DashboardStateUnreadableError,
   readDashboardAvailability,
 } from "@/lib/server/price-dashboard/dashboard-state";
 import { readActiveBook } from "@/lib/server/price-dashboard/item-ref-reading";
+import { requestOrganizationId } from "@/lib/server/price-dashboard/request-organization-reads";
 import {
   readSavedDefaults,
   type SavedDefaults,
@@ -139,7 +139,13 @@ function defaultFinishOf(materialTierId: string | undefined): Finish {
 export async function readKitchenDefaultsForAdmittedPage(): Promise<
   KitchenDefaultsPageInput | undefined
 > {
-  const { id: organization } = await resolveRequestOrganization();
+  return readKitchenDefaultsFor(await requestOrganizationId());
+}
+
+/** The same read for a caller that already holds the organization, as `GET /api/staff/prices/defaults` does. */
+export async function readKitchenDefaultsFor(
+  organization: OrganizationId,
+): Promise<KitchenDefaultsPageInput | undefined> {
   const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
   const book = await readActiveBook(stores);

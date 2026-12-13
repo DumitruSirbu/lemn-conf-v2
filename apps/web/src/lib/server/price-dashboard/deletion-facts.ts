@@ -17,12 +17,12 @@ import {
   type OrganizationId,
 } from "@lemnaria/persistence";
 
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   countUsageProbes,
   UsageReadDeadlineError,
   withinUsageDeadline,
 } from "@/lib/server/price-dashboard/item-usage-read";
+import { requestOrganizationId } from "@/lib/server/price-dashboard/request-organization-reads";
 import { readSavedDefaults } from "@/lib/server/price-dashboard/saved-defaults";
 import { shippedCatalogue } from "@/lib/server/price-dashboard/shipped-catalogue";
 import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
@@ -207,7 +207,7 @@ export async function readDeletionFactsOfPage({
   changes,
   memoKey,
 }: DraftDeletions): Promise<DeletionFacts | undefined> {
-  const { id: organization } = await resolveRequestOrganization();
+  const organization = await requestOrganizationId();
   const stores = await getPriceStores(organization);
   const key = memoKeyText(memoKey);
   const kept = rememberedFactsFor(organization, key, stores);

@@ -12,7 +12,7 @@ import {
   type PriceBookStore,
 } from "@lemnaria/persistence";
 
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
+import { requestOrganizationId } from "@/lib/server/price-dashboard/request-organization-reads";
 import {
   reportNoPriceBook,
   type StoreFailureFacts,
@@ -47,7 +47,7 @@ export async function readActivePriceBook(
   stores?: Pick<PriceStores, "priceBook" | "availability">,
 ): Promise<PriceBookRoot> {
   if (stores !== undefined) return readRootFrom(() => Promise.resolve(stores));
-  const { id: organization } = await resolveRequestOrganization();
+  const organization = await requestOrganizationId();
   return readRootFrom(() => getPriceStores(organization));
 }
 

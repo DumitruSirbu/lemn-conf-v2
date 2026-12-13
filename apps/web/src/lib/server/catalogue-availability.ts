@@ -105,8 +105,7 @@ function readAvailabilityRequest(
 
 async function performSetActive(
   request: AvailabilityRequest,
-  cookies: SessionCookieReader,
-  { organization }: StaffAccount,
+  { cookies, organization }: StaffAccount,
 ): Promise<NextResponse> {
   const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
