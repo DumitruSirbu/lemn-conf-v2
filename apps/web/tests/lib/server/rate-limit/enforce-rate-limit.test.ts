@@ -52,6 +52,7 @@ import {
   PROCESS_ENV_OR_BUILD_MODE,
   readSource,
 } from "../server-source-support";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const FAKE_KEY = Uint8Array.from({ length: 32 }, (_, i) => i);
@@ -74,6 +75,7 @@ function requestOf(
   overrides: Partial<RateLimitRequest> & { store: RateLimitStore },
 ): RateLimitRequest {
   return {
+    organization: LEMNARIA_ORGANIZATION,
     subject: BLOCK,
     digester: USABLE,
     policy: MINT_POLICY,
@@ -132,7 +134,7 @@ afterEach(() => {
 
 describe("enforceRateLimit: the twentieth hit in a day, and the twenty-first", () => {
   it("allows the first twenty hits of one block and refuses the twenty-first and the one after", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     const answers: string[] = [];
     for (let hit = 1; hit <= 22; hit += 1) {
       answers.push((await decide(NOON_ORDINARY, store)).kind);
@@ -143,7 +145,7 @@ describe("enforceRateLimit: the twentieth hit in a day, and the twenty-first", (
   });
 
   it("counts another block apart, and the shared bucket at the same twenty", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     for (let hit = 0; hit < 21; hit += 1) await decide(NOON_ORDINARY, store);
 
     expect((await decide(NOON_ORDINARY, store, OTHER_BLOCK)).kind).toBe(
@@ -219,7 +221,7 @@ describe("enforceRateLimit: the day's edges on a fake clock", () => {
     const lastMillisecond = new Date(new Date(endsAt).getTime() - 1);
 
     it("refuses the twenty-first hit at the last millisecond of the day, telling one second", async () => {
-      const store = new FakeRateLimitStore();
+      const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
       await twentyHitsAt(store, lastMillisecond);
 
       expect(await decide(lastMillisecond, store)).toEqual({
@@ -229,7 +231,7 @@ describe("enforceRateLimit: the day's edges on a fake clock", () => {
     });
 
     it("allows the first hit of the next day, which starts at the day's end", async () => {
-      const store = new FakeRateLimitStore();
+      const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
       await twentyHitsAt(store, lastMillisecond);
       await decide(lastMillisecond, store);
 
@@ -237,7 +239,7 @@ describe("enforceRateLimit: the day's edges on a fake clock", () => {
     });
 
     it("tells the whole day's seconds to a refusal at the first millisecond of the day", async () => {
-      const store = new FakeRateLimitStore();
+      const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
       const first = new Date(startsAt);
       await twentyHitsAt(store, first);
 
@@ -248,7 +250,7 @@ describe("enforceRateLimit: the day's edges on a fake clock", () => {
     });
 
     it("counts the first millisecond of the day apart from the last millisecond of the day before", async () => {
-      const store = new FakeRateLimitStore();
+      const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
       const before = new Date(new Date(startsAt).getTime() - 1);
       await twentyHitsAt(store, before);
       await decide(before, store);
@@ -269,6 +271,7 @@ describe("enforceRateLimit: the bucket it asks the store to count", () => {
     const expectedKey = keyedDigest(FAKE_KEY, {
       purpose: "rate-limit-bucket",
       fields: {
+        organizationId: String(LEMNARIA_ORGANIZATION),
         policyName: "design-mint-per-chisinau-day",
         subjectKind: "ipv4-block",
         subject: "192.0.2",
@@ -307,16 +310,16 @@ describe("enforceRateLimit: the key of each kind of bucket, held to answers an o
   // encoding written beside it, and the mint's first was also read from this module before it took a subject.
   const PINNED: readonly [string, LimitPolicy, BucketSubject, string][] = [
     [
-      "the mint's IPv4 block: 17:rate-limit-bucket,28:design-mint-per-chisinau-day,10:ipv4-block,7:192.0.2,",
+      "the mint's IPv4 block: 17:rate-limit-bucket,1:2,28:design-mint-per-chisinau-day,10:ipv4-block,7:192.0.2,",
       MINT_POLICY,
       BLOCK,
-      "a46dd85e1cf9159fef421d085e37caebb57532ef9559b120d504ab0c4d5a7342",
+      "626207161a374fc5b960dde756d932e375c48632f34cddd25d48dd7aae36fc05",
     ],
     [
       "the mint's bucket for the shared block: ...,6:shared,0:,",
       MINT_POLICY,
       SHARED,
-      "159ec356b492ef38c5e04c7e22dffabdaa1663a51c4e038afda9224f0540a8c3",
+      "f3dcc2e6ed2481a1aba7e85509666b5edfc6ebe63e057536974a8dc3d16e3b0b",
     ],
     [
       "a save's bucket for an IPv6 block: ...,44:design-save-by-block-per-60-utc-minutes,10:ipv6-block,19:...,",
@@ -325,13 +328,13 @@ describe("enforceRateLimit: the key of each kind of bucket, held to answers an o
         kind: "ipv6-block",
         subject: "2001:0db8:0000:0042",
       }),
-      "7d79ce766956a2cdd7309f4fc217f1205f2d5e3d656d91378f56da36fff80c41",
+      "628f1b43ab7b34a8d0e9650f8037a713a87d567ad6b9d39b5a6d8596c514691a",
     ],
     [
       "a save's credential: ...,44:design-save-by-credential-per-60-utc-minutes,16:write-credential,64:<hash>,",
       SAVE_BY_CREDENTIAL_POLICY,
       A_CREDENTIAL,
-      "a5a465ce3b74a625e8582e77be69f5a4c2007c7b554798510e944e9817ba7685",
+      "32eafff32490f62ee96e1447e732869863338ded58f37bbe8e663ce64cdea1bd",
     ],
   ];
 
@@ -757,7 +760,7 @@ describe("enforceRateLimit: a window of whole minutes on the UTC clock, held by 
   });
 
   it("allows 600 hits of one block's saves in an hour and refuses the 601st, with the seconds to the end", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     const instant = new Date("2026-07-15T12:20:00.000Z");
     await hitsAt(store, instant, SAVE_BY_BLOCK_POLICY, 600);
 
@@ -769,7 +772,7 @@ describe("enforceRateLimit: a window of whole minutes on the UTC clock, held by 
   });
 
   it("refuses the 601st hit at the hour's last millisecond with one second, then allows the next hour's", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     const last = new Date(new Date(HOUR_END).getTime() - 1);
     await hitsAt(store, last, SAVE_BY_BLOCK_POLICY, 600);
 
@@ -793,7 +796,7 @@ describe("enforceRateLimit: a window of whole minutes on the UTC clock, held by 
   });
 
   it("tells the whole hour to a refusal at the hour's first millisecond", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     const first = new Date(HOUR_START);
     await hitsAt(store, first, SAVE_BY_BLOCK_POLICY, 600);
 
@@ -808,7 +811,7 @@ describe("enforceRateLimit: a window of whole minutes on the UTC clock, held by 
   });
 
   it("allows 300 hits of one credential's saves in an hour and refuses the 301st", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     const credential = {
       policy: SAVE_BY_CREDENTIAL_POLICY,
       subject: A_CREDENTIAL,
@@ -1034,6 +1037,7 @@ describe("a save's two judgements on the counter fake: the credential counts onl
     keyedDigest(FAKE_KEY, {
       purpose: "rate-limit-bucket",
       fields: {
+        organizationId: String(LEMNARIA_ORGANIZATION),
         policyName: policy.name,
         subjectKind: subject.kind,
         subject: subject.subject,
@@ -1081,7 +1085,7 @@ describe("a save's two judgements on the counter fake: the credential counts onl
   }
 
   it("counts both buckets once for a request that both allow", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
 
     expect(await decisionOfSequence(saveSteps(store))).toEqual({
       kind: "allow",
@@ -1094,7 +1098,7 @@ describe("a save's two judgements on the counter fake: the credential counts onl
   });
 
   it("writes no row for the credential when the block refuses, however many requests it refuses", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     await fillTo(store, SAVE_BY_BLOCK_POLICY, BLOCK, 600);
 
     for (let request = 0; request < 5; request += 1) {
@@ -1108,7 +1112,7 @@ describe("a save's two judgements on the counter fake: the credential counts onl
   });
 
   it("counts both buckets for a request the credential refuses", async () => {
-    const store = new FakeRateLimitStore();
+    const store = new FakeRateLimitStore(LEMNARIA_ORGANIZATION);
     await fillTo(store, SAVE_BY_CREDENTIAL_POLICY, A_CREDENTIAL, 300);
 
     expect((await decisionOfSequence(saveSteps(store))).kind).toBe("refuse");

@@ -37,6 +37,7 @@ import {
   type AuditPageWorld,
 } from "../../../support/staff-audit-world";
 import { signedInAs, type StaffCaller } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -340,19 +341,18 @@ describe("the order of every call, in one timeline", () => {
       });
     }
     const counting = vi
-      .spyOn(getRateLimitStore(), "recordHits")
+      .spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits")
       .getMockImplementation();
     if (counting === undefined) throw new Error("the limiter is not watched");
-    vi.spyOn(getRateLimitStore(), "recordHits").mockImplementation(
-      (buckets) => {
-        const before = limiterLedger.counted.length;
-        const answer = counting(buckets);
-        timeline.push(
-          `limiter:${limiterLedger.counted.slice(before).join("+")}`,
-        );
-        return answer;
-      },
-    );
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    ).mockImplementation((buckets) => {
+      const before = limiterLedger.counted.length;
+      const answer = counting(buckets);
+      timeline.push(`limiter:${limiterLedger.counted.slice(before).join("+")}`);
+      return answer;
+    });
     const asked = auditWorld.port.page.bind(auditWorld.port);
     auditWorld.port.page = (request) => {
       timeline.push("audit.page");

@@ -31,6 +31,7 @@ import {
   signIn,
   type SignedInAdministrator,
 } from "./staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // An item's availability button (ADR 0184) in every state a control can be put in, in a browser: one that cannot be
 // pressed keeps the look of a deletion that cannot be taken whether hovered or focused, and one that can be pressed
@@ -72,7 +73,10 @@ export function describeSwitchStates(viewport: Viewport): void {
 
   test.afterAll(async () => {
     releasePriceDraft();
-    const scope = { rateLimitKeys };
+    const scope = {
+      rateLimitKeys,
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+    };
     await removeStaffFixturesForTests(signedIn.marker, scope);
     const left = await countStaffFixturesForTests(signedIn.marker, scope);
     expect(left, "rows left behind").toEqual(NOTHING_LEFT);

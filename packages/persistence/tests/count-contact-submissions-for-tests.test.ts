@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { countContactSubmissionsForTests } from "../src/count-contact-submissions-for-tests.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   answerWith,
   driver,
   resetDriver,
 } from "./support/mocked-neon-driver.js";
+import { LISTED_TEST_URL } from "./support/listed-test-database.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-driver.js")).withMockedDriver(
@@ -13,9 +15,10 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
   ),
 );
 
+const ORGANIZATION = parseOrganizationId(4242);
 const APPLICATION_URL =
   "postgresql://owner:secret@host.neon.tech/neondb?sslmode=require";
-const TEST_URL = "postgresql://owner:secret@host.neon.tech/lemnaria_test";
+const TEST_URL = LISTED_TEST_URL;
 
 const ID_ONE = "contact-test-0000000001";
 const ID_TWO = "contact-test-0000000002";
@@ -38,20 +41,20 @@ describe("countContactSubmissionsForTests", () => {
     it("is one select of a count, naming the table once, with the ids as its one bound array, in full", async () => {
       answerWith([{ stored: 2 }]);
 
-      await countContactSubmissionsForTests([ID_ONE, ID_TWO]);
+      await countContactSubmissionsForTests(ORGANIZATION, [ID_ONE, ID_TWO]);
 
       expect(driver.statements).toHaveLength(1);
       const [statement] = driver.statements;
-      expect(statement?.values).toEqual([[ID_ONE, ID_TWO]]);
+      expect(statement?.values).toEqual([ORGANIZATION, [ID_ONE, ID_TWO]]);
       expect(statement?.text.replace(/\s+/g, " ").trim()).toBe(
-        "select count(*)::int as stored from contact_submissions where client_request_id = any(?)",
+        "select count(*)::int as stored from contact_submissions where organization_id = ?::bigint and client_request_id = any(?)",
       );
     });
 
     it("selects no column, deletes nothing and names no personal column", async () => {
       answerWith([{ stored: 0 }]);
 
-      await countContactSubmissionsForTests([ID_ONE]);
+      await countContactSubmissionsForTests(ORGANIZATION, [ID_ONE]);
 
       const text = driver.statements[0]?.text ?? "";
       expect(text).not.toMatch(PERSONAL_COLUMNS);
@@ -63,7 +66,9 @@ describe("countContactSubmissionsForTests", () => {
     });
 
     it("sends no statement for an empty list and answers none", async () => {
-      await expect(countContactSubmissionsForTests([])).resolves.toBe(0);
+      await expect(
+        countContactSubmissionsForTests(ORGANIZATION, []),
+      ).resolves.toBe(0);
       expect(driver.statements).toEqual([]);
     });
   });
@@ -78,7 +83,7 @@ describe("countContactSubmissionsForTests", () => {
       ["an address", "ana@example.com"],
     ])("sends nothing when one id is %s", async (_label, bad) => {
       await expect(
-        countContactSubmissionsForTests([ID_ONE, bad]),
+        countContactSubmissionsForTests(ORGANIZATION, [ID_ONE, bad]),
       ).rejects.toThrow(/Refusing to count contact requests/);
       expect(driver.statements).toEqual([]);
     });
@@ -88,9 +93,9 @@ describe("countContactSubmissionsForTests", () => {
     it("sends no statement when the test URL is the application database", async () => {
       vi.stubEnv("TEST_DATABASE_URL", APPLICATION_URL);
 
-      await expect(countContactSubmissionsForTests([ID_ONE])).rejects.toThrow(
-        /Refusing to run live database tests/,
-      );
+      await expect(
+        countContactSubmissionsForTests(ORGANIZATION, [ID_ONE]),
+      ).rejects.toThrow(/Refusing to run live database tests/);
       expect(driver.statements).toEqual([]);
     });
   });
@@ -102,7 +107,7 @@ describe("countContactSubmissionsForTests", () => {
         answerWith([{ stored }]);
 
         await expect(
-          countContactSubmissionsForTests([ID_ONE, ID_TWO]),
+          countContactSubmissionsForTests(ORGANIZATION, [ID_ONE, ID_TWO]),
         ).resolves.toBe(stored);
       },
     );
@@ -116,9 +121,9 @@ describe("countContactSubmissionsForTests", () => {
     ])("refuses an answer of %s", async (_label, rows) => {
       answerWith(rows);
 
-      await expect(countContactSubmissionsForTests([ID_ONE])).rejects.toThrow(
-        /not a count/,
-      );
+      await expect(
+        countContactSubmissionsForTests(ORGANIZATION, [ID_ONE]),
+      ).rejects.toThrow(/not a count/);
     });
   });
 });

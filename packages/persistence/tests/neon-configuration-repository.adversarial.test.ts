@@ -9,7 +9,7 @@ import {
 import type { Design, DesignId } from "@lemnaria/configurator-domain";
 import { fc } from "@fast-check/vitest";
 import { Client, neon, neonConfig } from "@neondatabase/serverless";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { generateDesignId } from "../src/generate-design-id.js";
 import { runMigrations } from "../src/migrate.js";
@@ -18,6 +18,8 @@ import {
   DesignWriteForbiddenError,
   NeonConfigurationRepository,
 } from "../src/neon-configuration-repository.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
 import {
   announceSkippedLiveSuite,
@@ -26,6 +28,10 @@ import {
 } from "./support/live-test-database.js";
 import { forgetAppliedMigrations } from "./support/migration-ledger-probe.js";
 import { REAPPLY_MIGRATIONS_TEST_TIMEOUT_MS } from "./support/migration-reapply-timeout.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive: this file drops write_token_hash and asserts a whole-table count, neither safe while another run
@@ -38,6 +44,40 @@ const SUITE_NAME =
 const hasLiveDatabase = isLiveTestDatabaseConfigured;
 const testDatabaseUrl = liveTestDatabaseUrl;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
+
+// The organization every row here is minted and planted under (ids from 3, never organization 2; ADR 0151). Each
+// describe still deletes the ids it made; the sweep after the run removes anything an interrupted run left.
+const SLUG_MARKER = "w4a-config-adversarial-";
+const ORGANIZATION_TABLES = [
+  "design_share_links",
+  "design_thumbnails",
+  "contact_submission_views",
+  "designs",
+] as const;
+let organization: OrganizationId;
+
+beforeAll(async () => {
+  if (!hasLiveDatabase) return;
+  await runMigrations(testDatabaseUrl);
+  await removeMarkedOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+    ORGANIZATION_TABLES,
+  );
+  ({ a: organization } = await createTestOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+  ));
+});
+
+afterAll(async () => {
+  if (!hasLiveDatabase) return;
+  await removeMarkedOrganizations(
+    testDatabaseUrl,
+    SLUG_MARKER,
+    ORGANIZATION_TABLES,
+  );
+});
 
 const SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
@@ -85,7 +125,9 @@ describe("the write-authorisation predicate under attack (live test database)", 
   const mintedIds: DesignId[] = [];
 
   function testRepository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   async function mintTrackingId(
@@ -291,8 +333,8 @@ describe("the write-authorisation predicate under attack (live test database)", 
         const id = `qa-constraint-${String(Date.now())}-${hash.length.toString()}`;
         await expect(
           sql`
-            insert into designs (id, schema_version, document, write_token_hash)
-            values (${id}, 1, ${KITCHEN_L_DESIGN}, ${hash})
+            insert into designs (organization_id, id, schema_version, document, write_token_hash)
+            values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN}, ${hash})
           `,
           `hash of length ${String(hash.length)}`,
         ).rejects.toThrow(/write_token_hash_is_sha256/);
@@ -309,8 +351,8 @@ describe("the write-authorisation predicate under attack (live test database)", 
 
       await expect(
         neon(testDatabaseUrl)`
-          insert into designs (id, schema_version, document, write_token_hash)
-          values (${id}, 1, ${KITCHEN_L_DESIGN}, null)
+          insert into designs (organization_id, id, schema_version, document, write_token_hash)
+          values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN}, null)
         `,
       ).resolves.toBeDefined();
 
@@ -398,8 +440,8 @@ describe("the write-authorisation predicate under attack (live test database)", 
       const id = `qa-null-${String(Date.now())}`;
       mintedIds.push(id);
       await neon(testDatabaseUrl)`
-        insert into designs (id, schema_version, document, write_token_hash)
-        values (${id}, 1, ${KITCHEN_L_DESIGN}, null)
+        insert into designs (organization_id, id, schema_version, document, write_token_hash)
+        values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN}, null)
       `;
       const before = await readRow(id);
 
@@ -425,57 +467,78 @@ describe("the write-authorisation predicate under attack (live test database)", 
 // Checked structurally: a read-then-write has a narrow, nondeterministic TOCTOU window that no test observing
 // only outcomes can distinguish from a conditional update.
 describe("saveAuthorized is one statement, and the predicate is in it", () => {
-  const source = readFileSync(
+  const repositorySource = readFileSync(
     resolve(SOURCE_DIR, "neon-configuration-repository.ts"),
+    "utf8",
+  );
+  const statementsSource = readFileSync(
+    resolve(SOURCE_DIR, "configuration-statements.ts"),
     "utf8",
   );
 
   function bodyOfSaveAuthorized(): string {
-    const start = source.indexOf("async saveAuthorized(");
+    const start = repositorySource.indexOf("async saveAuthorized(");
     expect(start, "saveAuthorized must exist to be checked").toBeGreaterThan(0);
-    const end = source.indexOf("\n  async load(", start);
+    const end = repositorySource.indexOf("\n  async load(", start);
     expect(end, "load() must follow saveAuthorized").toBeGreaterThan(start);
-    return source.slice(start, end);
+    return repositorySource.slice(start, end);
   }
 
-  /** One credential arm's method, from its signature to the doc comment of the next member. */
+  /** One credential arm's statement builder, from its signature to the doc comment of the next member. */
   function bodyOfArm(name: string): string {
-    const start = source.indexOf(`private async ${name}(`);
+    const start = statementsSource.indexOf(`export function ${name}<`);
     expect(start, `${name} must exist to be checked`).toBeGreaterThan(0);
-    const end = source.indexOf("\n  /**", start);
+    const end = statementsSource.indexOf("\n/**", start);
     expect(end, `${name} must be followed by another member`).toBeGreaterThan(
       start,
     );
-    return source.slice(start, end);
+    return statementsSource.slice(start, end);
   }
 
   // Re-scoped when the account arm was added (ADR 0172 D9): "one statement" became "one statement per credential arm",
   // each carrying the credential and the revision in its own predicate.
   it.each([
-    ["updateByWriteToken", /and write_token_hash = \$\{writeTokenHash\}/],
-    ["updateByAccount", /and account_id = \$\{accountId\}/],
+    [
+      "saveByWriteTokenStatement",
+      /and u\.write_token_hash = \$\{writeTokenHash\}/,
+    ],
+    ["saveByAccountStatement", /and u\.account_id = \$\{accountId\}/],
   ] as const)(
     "%s issues exactly one query, and that query is the conditional update",
     (arm, credentialPredicate) => {
       const body = bodyOfArm(arm);
-      const queries = body.match(/this\.sql`/g) ?? [];
+      const queries = body.match(/scope\.sql`/g) ?? [];
 
       expect(queries).toHaveLength(1);
       expect(body).toMatch(credentialPredicate);
       // The revision shares the credential's predicate: a second statement would reopen the read-then-write window.
-      expect(body).toMatch(/and revision::text = \$\{expectedRevision\}/);
-      expect(body).toMatch(/returning revision/);
+      expect(body).toMatch(/and u\.revision::text = \$\{expectedRevision\}/);
+      expect(body).toMatch(/returning u\.revision/);
     },
   );
 
-  it("the whole save path sends two statements in the source, one per credential arm, and nothing else", () => {
-    expect(bodyOfSaveAuthorized().match(/this\.sql`/g) ?? []).toHaveLength(2);
-    expect(bodyOfArm("updateByWriteToken")).not.toContain("account_id");
-    expect(bodyOfArm("updateByAccount")).not.toContain("write_token_hash");
+  it("the whole save path sends one transaction built from the two arms' statements, one per credential arm, and nothing else", () => {
+    const savePath = bodyOfSaveAuthorized();
+    expect(
+      savePath.match(/this\.executor\.query(?:One|All)\(/g) ?? [],
+    ).toHaveLength(1);
+    expect(
+      savePath.match(/save(?:ByWriteToken|ByAccount)Statement\(/g) ?? [],
+    ).toHaveLength(2);
+    expect(bodyOfArm("saveByWriteTokenStatement")).not.toContain("account_id");
+    expect(bodyOfArm("saveByAccountStatement")).not.toContain(
+      "write_token_hash",
+    );
   });
 
   it("reads nothing before it writes", () => {
-    const body = bodyOfSaveAuthorized().toLowerCase();
+    const body = [
+      bodyOfSaveAuthorized(),
+      bodyOfArm("saveByWriteTokenStatement"),
+      bodyOfArm("saveByAccountStatement"),
+    ]
+      .join("\n")
+      .toLowerCase();
 
     // A `select` is allowed only inside the single statement's own CTE, which shares the update's snapshot; a
     // second query is forbidden by the count above.
@@ -489,8 +552,10 @@ describe("saveAuthorized is one statement, and the predicate is in it", () => {
 
   it("interpolates every value through the tagged template, never into SQL text", () => {
     // `sql.query(...)` and string concatenation are the two ways a value could reach SQL unparameterised.
-    expect(source).not.toContain("sql.query(");
-    expect(source).not.toMatch(/`\s*\+\s*/);
+    for (const source of [repositorySource, statementsSource]) {
+      expect(source).not.toContain("sql.query(");
+      expect(source).not.toMatch(/`\s*\+\s*/);
+    }
   });
 });
 
@@ -545,7 +610,7 @@ describe("the write-token migration actually executes", () => {
     "is additive: re-running it preserves the rows and the hashes already stored",
     async () => {
       const { id } = await new NeonConfigurationRepository(
-        testDatabaseUrl,
+        openScopedExecutor(organization, testDatabaseUrl),
       ).mint({
         design: KITCHEN_L_DESIGN,
         writeTokenHash: CORRECT_TOKEN_HASH,
@@ -592,8 +657,8 @@ describe("0005's visitor_hash constraint and index, read back live", () => {
         const id = `qa-visitor-hash-constraint-${String(Date.now())}-${hash.length.toString()}`;
         await expect(
           sql`
-            insert into designs (id, schema_version, document, visitor_hash)
-            values (${id}, 1, ${KITCHEN_L_DESIGN}, ${hash})
+            insert into designs (organization_id, id, schema_version, document, visitor_hash)
+            values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN}, ${hash})
           `,
           `hash of length ${String(hash.length)}`,
         ).rejects.toThrow(/visitor_hash_is_sha256/);
@@ -609,8 +674,8 @@ describe("0005's visitor_hash constraint and index, read back live", () => {
       const sql = neon(testDatabaseUrl);
       try {
         await sql`
-          insert into designs (id, schema_version, document, visitor_hash)
-          values (${id}, 1, ${KITCHEN_L_DESIGN}, ${null})
+          insert into designs (organization_id, id, schema_version, document, visitor_hash)
+          values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN}, ${null})
         `;
         const rows = (await sql`
           select visitor_hash from designs where id = ${id}
@@ -645,8 +710,8 @@ describe("0005's visitor_hash constraint and index, read back live", () => {
       const id = `qa-visitor-hash-index-probe-${String(Date.now())}`;
       try {
         await sql`
-          insert into designs (id, schema_version, document, visitor_hash)
-          values (${id}, 1, ${KITCHEN_L_DESIGN}, ${probeHash})
+          insert into designs (organization_id, id, schema_version, document, visitor_hash)
+          values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN}, ${probeHash})
         `;
 
         // A sequential scan can win on a table this small regardless of the index; forcing it off makes "an index scan
@@ -690,14 +755,14 @@ describe("0006's design_share_links table, read back live", () => {
   async function insertDesignForShareLinks(): Promise<string> {
     const id = `qa-0006-design-${String(Date.now())}-${String(Math.random()).slice(2)}`;
     await neon(testDatabaseUrl)`
-      insert into designs (id, schema_version, document)
-      values (${id}, 1, ${KITCHEN_L_DESIGN})
+      insert into designs (organization_id, id, schema_version, document)
+      values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN})
     `;
     return id;
   }
 
   it.skipIf(!hasLiveDatabase)(
-    "carries token_hash as the primary key, design_id, created_at and revoked_at",
+    "carries token_hash as the primary key, design_id, created_at, revoked_at and the organization_id tenant key",
     async () => {
       const columns = (await neon(testDatabaseUrl)`
         select column_name, data_type, is_nullable
@@ -713,6 +778,12 @@ describe("0006's design_share_links table, read back live", () => {
           is_nullable: "NO",
         },
         { column_name: "design_id", data_type: "text", is_nullable: "NO" },
+        // The tenant key M18's migration 0037 added (ADR 0197); not part of the share link's own data.
+        {
+          column_name: "organization_id",
+          data_type: "bigint",
+          is_nullable: "NO",
+        },
         {
           column_name: "revoked_at",
           data_type: "timestamp with time zone",
@@ -757,8 +828,8 @@ describe("0006's design_share_links table, read back live", () => {
         for (const hash of DEGENERATE_TOKEN_HASHES) {
           await expect(
             sql`
-              insert into design_share_links (token_hash, design_id)
-              values (${hash}, ${designId})
+              insert into design_share_links (organization_id, token_hash, design_id)
+              values (${organization}, ${hash}, ${designId})
             `,
             `hash of length ${String(hash.length)}`,
           ).rejects.toThrow(/design_share_links_token_hash_is_sha256/);
@@ -795,14 +866,14 @@ describe("0006's design_share_links table, read back live", () => {
       const secondHash = "2".repeat(64);
       try {
         await sql`
-          insert into design_share_links (token_hash, design_id)
-          values (${firstHash}, ${designId})
+          insert into design_share_links (organization_id, token_hash, design_id)
+          values (${organization}, ${firstHash}, ${designId})
         `;
 
         await expect(
           sql`
-            insert into design_share_links (token_hash, design_id)
-            values (${secondHash}, ${designId})
+            insert into design_share_links (organization_id, token_hash, design_id)
+            values (${organization}, ${secondHash}, ${designId})
           `,
         ).rejects.toThrow(/design_share_links_one_active_per_design/);
 
@@ -810,8 +881,8 @@ describe("0006's design_share_links table, read back live", () => {
           update design_share_links set revoked_at = now() where token_hash = ${firstHash}
         `;
         await sql`
-          insert into design_share_links (token_hash, design_id)
-          values (${secondHash}, ${designId})
+          insert into design_share_links (organization_id, token_hash, design_id)
+          values (${organization}, ${secondHash}, ${designId})
         `;
 
         const rows = (await sql`
@@ -838,8 +909,8 @@ describe("0006's design_share_links table, read back live", () => {
       const designId = await insertDesignForShareLinks();
       const tokenHash = "3".repeat(64);
       await sql`
-        insert into design_share_links (token_hash, design_id)
-        values (${tokenHash}, ${designId})
+        insert into design_share_links (organization_id, token_hash, design_id)
+        values (${organization}, ${tokenHash}, ${designId})
       `;
 
       await sql`delete from designs where id = ${designId}`;
@@ -859,7 +930,9 @@ describe("7E3a QA — mint's visitor-hash guard and resumeVisitor's ordering, li
   const created: DesignId[] = [];
 
   function repository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   async function mintFor(visitorHash: string): Promise<DesignId> {
@@ -881,8 +954,8 @@ describe("7E3a QA — mint's visitor-hash guard and resumeVisitor's ordering, li
   ): Promise<void> {
     created.push(id);
     await neon(testDatabaseUrl)`
-      insert into designs (id, schema_version, document, created_at, updated_at, visitor_hash)
-      values (${id}, 1, ${KITCHEN_L_DESIGN},
+      insert into designs (organization_id, id, schema_version, document, created_at, updated_at, visitor_hash)
+      values (${organization}, ${id}, 1, ${KITCHEN_L_DESIGN},
               now() - (${createdHoursAgo} * interval '1 hour'),
               now() - (${updatedHoursAgo} * interval '1 hour'),
               ${QA_VISITOR})
@@ -971,8 +1044,8 @@ describe("7E3a QA — mint's visitor-hash guard and resumeVisitor's ordering, li
       ];
       created.push(...ids);
       await sql`
-        insert into designs (id, schema_version, document, updated_at, visitor_hash)
-        select i, 1, ${KITCHEN_L_DESIGN}, timestamptz '2026-09-23 12:00:00+00', ${QA_VISITOR}
+        insert into designs (organization_id, id, schema_version, document, updated_at, visitor_hash)
+        select ${organization}::bigint, i, 1, ${KITCHEN_L_DESIGN}, timestamptz '2026-09-23 12:00:00+00', ${QA_VISITOR}
         from unnest(${ids}::text[]) as i
       `;
 
@@ -1030,8 +1103,8 @@ describe("7E3a QA — mint's visitor-hash guard and resumeVisitor's ordering, li
       const nullId = `qa-7e3a-null-${String(Date.now())}`;
       created.push(nullId);
       await neon(testDatabaseUrl)`
-        insert into designs (id, schema_version, document, visitor_hash)
-        values (${nullId}, 1, ${KITCHEN_L_DESIGN}, ${null})
+        insert into designs (organization_id, id, schema_version, document, visitor_hash)
+        values (${organization}, ${nullId}, 1, ${KITCHEN_L_DESIGN}, ${null})
       `;
 
       for (const hostile of [
@@ -1057,7 +1130,9 @@ describe("mint rotation — atomicity and retry (Amendment H1, criterion 8)", ()
   const mintedIds: DesignId[] = [];
 
   function repository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   async function mintUnder(visitorHash: string): Promise<DesignId> {
@@ -1178,8 +1253,8 @@ describe("mint rotation — atomicity and retry (Amendment H1, criterion 8)", ()
             // Straight at the driver, bypassing `requireSha256Digest`, so the insert fails at the database
             // (`write_token_hash_is_sha256`, 0003) and not in validation.
             sql`
-              insert into designs (id, schema_version, document, write_token_hash, visitor_hash)
-              values (${generateDesignId()}, 1, ${KITCHEN_L_DESIGN}, 'not-a-digest', ${newHash})
+              insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash)
+              values (${organization}, ${generateDesignId()}, 1, ${KITCHEN_L_DESIGN}, 'not-a-digest', ${newHash})
             `,
           ],
           { isolationLevel: "ReadCommitted" },
@@ -1236,7 +1311,9 @@ describe("7E3b QA — rotation over a sequence, the gate's predicate, and the R3
   const mintedIds: DesignId[] = [];
 
   function repository(): NeonConfigurationRepository {
-    return new NeonConfigurationRepository(testDatabaseUrl);
+    return new NeonConfigurationRepository(
+      openScopedExecutor(organization, testDatabaseUrl),
+    );
   }
 
   function hashNumbered(seed: number, index: number): string {
@@ -1285,7 +1362,9 @@ describe("7E3b QA — rotation over a sequence, the gate's predicate, and the R3
           const hashes = Array.from({ length: mintCount + 1 }, (_, index) =>
             hashNumbered(seed, index),
           );
-          const shareLinks = new NeonShareLinkRepository(testDatabaseUrl);
+          const shareLinks = new NeonShareLinkRepository(
+            openScopedExecutor(organization, testDatabaseUrl),
+          );
           const firstId = (
             await repository().mint({
               design: KITCHEN_L_DESIGN,
@@ -1410,8 +1489,8 @@ describe("7E3b QA — rotation over a sequence, the gate's predicate, and the R3
       const otherHash = "3c".repeat(32);
       const orphanId = generateDesignId();
       await neon(testDatabaseUrl)`
-        insert into designs (id, schema_version, document, write_token_hash, visitor_hash)
-        values (${orphanId}, 1, ${KITCHEN_L_DESIGN}, ${CORRECT_TOKEN_HASH}, null)
+        insert into designs (organization_id, id, schema_version, document, write_token_hash, visitor_hash)
+        values (${organization}, ${orphanId}, 1, ${KITCHEN_L_DESIGN}, ${CORRECT_TOKEN_HASH}, null)
       `;
       mintedIds.push(orphanId);
       const otherId = (

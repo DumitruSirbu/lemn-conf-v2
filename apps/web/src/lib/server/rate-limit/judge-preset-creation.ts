@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { NextResponse } from "next/server";
 
 import { reportPresetSaveLimit } from "@/lib/server/design-failure-log";
@@ -22,14 +23,17 @@ import { refusalOfWriteLimit } from "@/lib/server/rate-limit/refusal-of-write-li
 const NO_HEADERS: HeaderReader = { get: () => null };
 
 /**
- * Counts one preset creation in the one bucket every caller shares, under the day's cap. It is the block judge, asked
+ * Counts one preset creation in the one bucket every caller of the organization shares, under the day's cap. It is the block judge, asked
  * about a request that names no network, so the block is the shared bucket and its subject is made where every block's
  * is (`judgeBlockBucket`), from the parsed network alone: no second caller of the constructor exists. The key digests
  * the policy's name with the subject, so this bucket cannot be any other policy's. A write fails closed: whatever cannot
  * be judged is unavailable, and so nothing is stored.
  */
-export async function judgePresetCreation(): Promise<WriteJudgement> {
+export async function judgePresetCreation(
+  organization: OrganizationId,
+): Promise<WriteJudgement> {
   const request = blockBucketRequestFor({
+    organization,
     environment: process.env,
     headers: NO_HEADERS,
     purpose: "preset-creation",
@@ -44,10 +48,10 @@ export async function judgePresetCreation(): Promise<WriteJudgement> {
  * before the insert, so a request that was going to be refused anyway spends none of the day's figure and every hit
  * counted is a save that would have stored a row. Nothing thrown here is kept: it answers as unavailable.
  */
-export function refusalOfPresetCreationCap(): Promise<
-  NextResponse | undefined
-> {
-  return refusalOfWriteLimit(judgePresetCreation, {
+export function refusalOfPresetCreationCap(
+  organization: OrganizationId,
+): Promise<NextResponse | undefined> {
+  return refusalOfWriteLimit(() => judgePresetCreation(organization), {
     refused: presetLimitReachedResponse,
     unavailable: presetUnavailableResponse,
     reportRefused: (policy) => {

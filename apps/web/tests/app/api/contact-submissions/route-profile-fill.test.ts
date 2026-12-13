@@ -21,6 +21,7 @@ import {
   callbackBodyNamingTheSubmitter,
   wireOf,
 } from "../../../lib/server/contact/submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * The route with the real orchestration, the real session read and the real capability table, over the persistence
@@ -86,7 +87,7 @@ let consoleLines: string;
 
 beforeEach(() => {
   world = freshAccountWorld();
-  fakes.store = new FakeContactSubmissionStore();
+  fakes.store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   fakes.sender = createFakeMailSender();
   consoleLines = "";
   const record = (...lines: unknown[]) => {

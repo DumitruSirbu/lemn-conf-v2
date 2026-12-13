@@ -19,6 +19,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeStaffKitchenReader } from "../src/fake-staff-kitchen-reader.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
 import { openDatabaseSession } from "../src/open-database.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { ScopedExecutor } from "../src/scoped-executor.js";
+import type { NeonStatement } from "../src/scoped-executor.js";
 import { StaffKitchenReaderError } from "../src/staff-kitchen-reader.js";
 import type {
   StaffKitchenDetail,
@@ -41,8 +44,9 @@ holdExclusiveTestSchemaLock();
 /**
  * Adversarial QA of the staff kitchen reader, against the statements it really sends, on a real Postgres.
  *
- * **How the production SQL runs here.** `NeonStaffKitchenReader` takes its `sql` from the driver's tagged template. This
- * file swaps in a tag of its own that sends the same text (built from the same strings array) and parameters over a
+ * **How the production SQL runs here.** `NeonStaffKitchenReader` takes its statements from its executor's tagged
+ * template. This file hands it an executor with a tag of its own that sends the same text (built from the same strings
+ * array) and parameters over a
  * WebSocket session on which a transaction is open, so the statements tested are the ones the reader sends and nothing a
  * test writes survives. The transaction is `repeatable read`: a `total` read before rows are planted and one read after
  * differ by exactly the rows planted, whatever other writers commit meanwhile. Every planted row sits in the year 3500
@@ -114,16 +118,40 @@ function tagOverTransaction(
   ...values: unknown[]
 ): Promise<Row[]> {
   const text = textOf(strings);
-  sentStatements.push(text);
+  if (!isContextStatement(text)) sentStatements.push(text);
   return client
     .query(text, values as never[])
     .then((reply) => reply.rows as Row[]);
 }
 
+/** The executor's own first statement of every call, which sets the organization and is no statement of the reader. */
+function isContextStatement(text: string): boolean {
+  return text.includes("set_config('app.org_id'");
+}
+
+/**
+ * Organization 2 is what the rows below belong to (the column's default), and every write of this file is rolled back,
+ * so nothing of it survives in any organization.
+ */
+const ROLLED_BACK_ORGANIZATION = parseOrganizationId(2);
+
+/**
+ * An executor whose statements are the open transaction's: each is sent as it is built, so the driver's `transaction`
+ * only waits for them. The context statement is sent after the builder's own; the owner connection holds no policy to
+ * read it.
+ */
+const EXECUTOR_OVER_TRANSACTION = new ScopedExecutor<Promise<Row[]>>(
+  ROLLED_BACK_ORGANIZATION,
+  {
+    sql: tagOverTransaction,
+    transaction: (statements) => Promise.all(statements),
+  },
+);
+
 function readerOverTransaction(): NeonStaffKitchenReader {
-  const reader = new NeonStaffKitchenReader(liveTestDatabaseUrl);
-  Object.assign(reader, { sql: tagOverTransaction });
-  return reader;
+  return new NeonStaffKitchenReader(
+    EXECUTOR_OVER_TRANSACTION as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
 async function run(text: string, values: readonly unknown[] = []) {
@@ -1319,7 +1347,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             updatedAt: sentAt,
           }),
         ]);
-        const fake = new FakeStaffKitchenReader();
+        const fake = new FakeStaffKitchenReader(ROLLED_BACK_ORGANIZATION);
         fake.plantAccount({
           id: account.id,
           email: account.email,

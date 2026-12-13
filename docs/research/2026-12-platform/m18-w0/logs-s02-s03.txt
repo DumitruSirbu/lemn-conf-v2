@@ -1,0 +1,142 @@
+identity check (app, direct) OK: [{"current_user":"app_m18","session_user":"app_m18"}]
+seeded (owner view): [{"organization_id":"41","n":3,"labels":"seed-41-1,seed-41-2,seed-41-3"},{"organization_id":"42","n":3,"labels":"seed-42-1,seed-42-2,seed-42-3"}]
+
+===== http-array/pooled =====
+S0.2 http-array/pooled set '42' then read later in tx OK: {"org":"42","current_user":"app_m18"}
+S0.2 http-array/pooled bare read afterwards OK: {"org":""}
+S0.2 http-array/pooled 200 concurrent alternating 41/42: {"transactions":200,"errors":0,"firstError":null,"wrongContext":0,"foreignRowsSeen":0,"transactionsNotSeeingExactly3OwnRows":0,"elapsedMs":647}
+S0.2 http-array/pooled failed tx (set 42, then 1/0) ERROR: {"class":"NeonDbError","sqlstate":"22012","message":"division by zero"}
+S0.2 http-array/pooled bare read after failed tx OK: {"org":""}
+
+===== http-function/pooled =====
+S0.2 http-function/pooled set '42' then read later in tx OK: {"org":"42","current_user":"app_m18"}
+S0.2 http-function/pooled bare read afterwards OK: {"org":""}
+S0.2 http-function/pooled 200 concurrent alternating 41/42: {"transactions":200,"errors":0,"firstError":null,"wrongContext":0,"foreignRowsSeen":0,"transactionsNotSeeingExactly3OwnRows":0,"elapsedMs":377}
+S0.2 http-function/pooled failed tx (set 42, then 1/0) ERROR: {"class":"NeonDbError","sqlstate":"22012","message":"division by zero"}
+S0.2 http-function/pooled bare read after failed tx OK: {"org":""}
+
+===== pg/pooled =====
+(node:73755) Warning: SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'.
+In the next major version (pg-connection-string v3.0.0 and pg v9.0.0), these modes will adopt standard libpq semantics, which have weaker security guarantees.
+
+To prepare for this change:
+- If you want the current behavior, explicitly use 'sslmode=verify-full'
+- If you want libpq compatibility now, use 'uselibpqcompat=true&sslmode=require'
+
+See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode definitions.
+(Use `node --trace-warnings ...` to show where the warning was created)
+S0.2 pg/pooled set '42' then read later in tx OK: {"org":"42","current_user":"app_m18"}
+S0.2 pg/pooled bare read afterwards OK: {"org":""}
+S0.2 pg/pooled 200 concurrent alternating 41/42: {"transactions":200,"errors":0,"firstError":null,"wrongContext":0,"foreignRowsSeen":0,"transactionsNotSeeingExactly3OwnRows":0,"elapsedMs":3548}
+
+===== pg reuse pooled =====
+S0.2 pg/pooled max=1 baseline borrow: {"clientTag":"client-1","org":"","pid":23930,"fresh_tx":true}
+S0.2 pg/pooled max=1 after (a) explicit ROLLBACK: {"clientTag":"client-1","org":"","pid":23930,"fresh_tx":true}
+S0.2 pg/pooled max=1 (b) executor tx: set 42 then 1/0 ERROR: {"class":"DatabaseError","sqlstate":"22012","message":"division by zero"}
+S0.2 pg/pooled max=1 after (b) failed tx with ROLLBACK in catch: {"clientTag":"client-1","org":"","pid":23930,"fresh_tx":true}
+S0.2 pg/pooled max=1 (b2) executor committed tx with 42 OK: {"org":"42"}
+S0.2 pg/pooled max=1 after (b2) committed tx: {"clientTag":"client-1","org":"","pid":23930,"fresh_tx":true}
+S0.2 pg/pooled max=1 (c) thrown: {"class":"Error","sqlstate":null,"message":"application error after set_config"}
+S0.2 pg/pooled max=1 after (c) no-ROLLBACK release: next borrower's BEGIN + read: {"clientTag":"client-1","beginCommand":"BEGIN","org":"42","pid":23930,"fresh_tx":false}
+
+===== http-array/direct =====
+S0.2 http-array/direct set '42' then read later in tx OK: {"org":"42","current_user":"app_m18"}
+S0.2 http-array/direct bare read afterwards OK: {"org":""}
+S0.2 http-array/direct 200 concurrent alternating 41/42: {"transactions":200,"errors":0,"firstError":null,"wrongContext":0,"foreignRowsSeen":0,"transactionsNotSeeingExactly3OwnRows":0,"elapsedMs":900}
+S0.2 http-array/direct failed tx (set 42, then 1/0) ERROR: {"class":"NeonDbError","sqlstate":"22012","message":"division by zero"}
+S0.2 http-array/direct bare read after failed tx OK: {"org":""}
+
+===== http-function/direct =====
+S0.2 http-function/direct set '42' then read later in tx OK: {"org":"42","current_user":"app_m18"}
+S0.2 http-function/direct bare read afterwards OK: {"org":""}
+S0.2 http-function/direct 200 concurrent alternating 41/42: {"transactions":200,"errors":0,"firstError":null,"wrongContext":0,"foreignRowsSeen":0,"transactionsNotSeeingExactly3OwnRows":0,"elapsedMs":1460}
+S0.2 http-function/direct failed tx (set 42, then 1/0) ERROR: {"class":"NeonDbError","sqlstate":"22012","message":"division by zero"}
+S0.2 http-function/direct bare read after failed tx OK: {"org":""}
+
+===== pg/direct =====
+S0.2 pg/direct set '42' then read later in tx OK: {"org":"42","current_user":"app_m18"}
+S0.2 pg/direct bare read afterwards OK: {"org":""}
+S0.2 pg/direct 200 concurrent alternating 41/42: {"transactions":200,"errors":0,"firstError":null,"wrongContext":0,"foreignRowsSeen":0,"transactionsNotSeeingExactly3OwnRows":0,"elapsedMs":3765}
+
+===== pg reuse direct =====
+S0.2 pg/direct max=1 baseline borrow: {"clientTag":"client-1","org":null,"pid":24260,"fresh_tx":true}
+S0.2 pg/direct max=1 after (a) explicit ROLLBACK: {"clientTag":"client-1","org":"","pid":24260,"fresh_tx":true}
+S0.2 pg/direct max=1 (b) executor tx: set 42 then 1/0 ERROR: {"class":"DatabaseError","sqlstate":"22012","message":"division by zero"}
+S0.2 pg/direct max=1 after (b) failed tx with ROLLBACK in catch: {"clientTag":"client-1","org":"","pid":24260,"fresh_tx":true}
+S0.2 pg/direct max=1 (b2) executor committed tx with 42 OK: {"org":"42"}
+S0.2 pg/direct max=1 after (b2) committed tx: {"clientTag":"client-1","org":"","pid":24260,"fresh_tx":true}
+S0.2 pg/direct max=1 (c) thrown: {"class":"Error","sqlstate":null,"message":"application error after set_config"}
+S0.2 pg/direct max=1 after (c) no-ROLLBACK release: next borrower's BEGIN + read: {"clientTag":"client-1","beginCommand":"BEGIN","org":"42","pid":24260,"fresh_tx":false}
+S0.2 pg/direct max=1 after (d) NEGATIVE CONTROL session-level set_config('99', false): {"clientTag":"client-2","org":"99","pid":24264,"fresh_tx":true}
+
+===== S0.3 http-array/pooled =====
+S0.3 http-array/pooled no context (bare, fresh/unknown setting): context and visible rows OK: {"org":"","visible":0}
+S0.3 http-array/pooled no context: insert org 41 ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-array/pooled context A=41: visible rows, B rows by predicate OK: {"visibleByOrg":[{"organization_id":"41","n":3}],"bRowsVisible":0}
+S0.3 http-array/pooled context A: update B's rows OK: 0
+S0.3 http-array/pooled context A: delete B's rows OK: 0
+S0.3 http-array/pooled context A: insert naming B ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-array/pooled context A: move own row to B (update set organization_id) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-array/pooled context A: insert naming A (positive control) OK: 1
+S0.3 http-array/pooled owner view after: [{"organization_id":"41","n":4,"labels":"seed-41-1,seed-41-2,seed-41-3,own-insert"},{"organization_id":"42","n":3,"labels":"seed-42-1,seed-42-2,seed-42-3"}]
+
+===== S0.3 http-function/pooled =====
+S0.3 http-function/pooled no context (bare, fresh/unknown setting): context and visible rows OK: {"org":"","visible":0}
+S0.3 http-function/pooled no context: insert org 41 ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-function/pooled context A=41: visible rows, B rows by predicate OK: {"visibleByOrg":[{"organization_id":"41","n":3}],"bRowsVisible":0}
+S0.3 http-function/pooled context A: update B's rows OK: 0
+S0.3 http-function/pooled context A: delete B's rows OK: 0
+S0.3 http-function/pooled context A: insert naming B ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-function/pooled context A: move own row to B (update set organization_id) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-function/pooled context A: insert naming A (positive control) OK: 1
+S0.3 http-function/pooled owner view after: [{"organization_id":"41","n":4,"labels":"seed-41-1,seed-41-2,seed-41-3,own-insert"},{"organization_id":"42","n":3,"labels":"seed-42-1,seed-42-2,seed-42-3"}]
+
+===== S0.3 pg/pooled =====
+S0.3 pg/pooled no context (bare, fresh/unknown setting): context and visible rows OK: {"org":"","visible":0}
+S0.3 pg/pooled no context: insert org 41 ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 pg/pooled context A=41: visible rows, B rows by predicate OK: {"visibleByOrg":[{"organization_id":"41","n":3}],"bRowsVisible":0}
+S0.3 pg/pooled context A: update B's rows OK: 0
+S0.3 pg/pooled context A: delete B's rows OK: 0
+S0.3 pg/pooled context A: insert naming B ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 pg/pooled context A: move own row to B (update set organization_id) ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 pg/pooled context A: insert naming A (positive control) OK: 1
+S0.3 pg/pooled owner view after: [{"organization_id":"41","n":4,"labels":"seed-41-1,seed-41-2,seed-41-3,own-insert"},{"organization_id":"42","n":3,"labels":"seed-42-1,seed-42-2,seed-42-3"}]
+S0.3 pg/pooled no context on a reused connection (setting is '' after a local set) OK: {"org":"","visible":0}
+S0.3 pg/pooled no context on reused connection: insert org 41 ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 pg/pooled WITHOUT nullif, '' setting would cast (informational) ERROR: {"class":"DatabaseError","sqlstate":"22P02","message":"invalid input syntax for type bigint: \"\""}
+
+===== S0.3 http-array/direct =====
+S0.3 http-array/direct no context (bare, fresh/unknown setting): context and visible rows OK: {"org":"","visible":0}
+S0.3 http-array/direct no context: insert org 41 ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-array/direct context A=41: visible rows, B rows by predicate OK: {"visibleByOrg":[{"organization_id":"41","n":3}],"bRowsVisible":0}
+S0.3 http-array/direct context A: update B's rows OK: 0
+S0.3 http-array/direct context A: delete B's rows OK: 0
+S0.3 http-array/direct context A: insert naming B ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-array/direct context A: move own row to B (update set organization_id) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-array/direct context A: insert naming A (positive control) OK: 1
+S0.3 http-array/direct owner view after: [{"organization_id":"41","n":4,"labels":"seed-41-1,seed-41-2,seed-41-3,own-insert"},{"organization_id":"42","n":3,"labels":"seed-42-1,seed-42-2,seed-42-3"}]
+
+===== S0.3 http-function/direct =====
+S0.3 http-function/direct no context (bare, fresh/unknown setting): context and visible rows OK: {"org":"","visible":0}
+S0.3 http-function/direct no context: insert org 41 ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-function/direct context A=41: visible rows, B rows by predicate OK: {"visibleByOrg":[{"organization_id":"41","n":3}],"bRowsVisible":0}
+S0.3 http-function/direct context A: update B's rows OK: 0
+S0.3 http-function/direct context A: delete B's rows OK: 0
+S0.3 http-function/direct context A: insert naming B ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-function/direct context A: move own row to B (update set organization_id) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 http-function/direct context A: insert naming A (positive control) OK: 1
+S0.3 http-function/direct owner view after: [{"organization_id":"41","n":4,"labels":"seed-41-1,seed-41-2,seed-41-3,own-insert"},{"organization_id":"42","n":3,"labels":"seed-42-1,seed-42-2,seed-42-3"}]
+
+===== S0.3 pg/direct =====
+S0.3 pg/direct no context (bare, fresh/unknown setting): context and visible rows OK: {"org":null,"visible":0}
+S0.3 pg/direct no context: insert org 41 ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 pg/direct context A=41: visible rows, B rows by predicate OK: {"visibleByOrg":[{"organization_id":"41","n":3}],"bRowsVisible":0}
+S0.3 pg/direct context A: update B's rows OK: 0
+S0.3 pg/direct context A: delete B's rows OK: 0
+S0.3 pg/direct context A: insert naming B ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 pg/direct context A: move own row to B (update set organization_id) ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 pg/direct context A: insert naming A (positive control) OK: 1
+S0.3 pg/direct owner view after: [{"organization_id":"41","n":4,"labels":"seed-41-1,seed-41-2,seed-41-3,own-insert"},{"organization_id":"42","n":3,"labels":"seed-42-1,seed-42-2,seed-42-3"}]
+S0.3 pg/direct no context on a reused connection (setting is '' after a local set) OK: {"org":"","visible":0}
+S0.3 pg/direct no context on reused connection: insert org 41 ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"new row violates row-level security policy for table \"probe_rows\""}
+S0.3 pg/direct WITHOUT nullif, '' setting would cast (informational) ERROR: {"class":"DatabaseError","sqlstate":"22P02","message":"invalid input syntax for type bigint: \"\""}

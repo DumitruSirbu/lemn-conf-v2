@@ -8,6 +8,7 @@ import {
 import type { Design } from "@lemnaria/configurator-domain";
 import { describe, expect, it } from "vitest";
 
+import type { OrganizationId } from "../../src/organization-directory.js";
 import { SentKitchenViewRepositoryError } from "../../src/sent-kitchen-view-repository.js";
 import type {
   SentKitchenViewRepository,
@@ -192,4 +193,218 @@ export function describeSentKitchenViewRepositoryContract({
       expect((refusal as Error).message).toMatch(/the view must be an object/);
     });
   });
+}
+
+/** A `contact_submission_views` row as the owner credential reads it, whichever organization stamped it. */
+export interface RawViewRow {
+  readonly organizationId: number;
+  readonly clientRequestId: string;
+  readonly schemaVersion: number;
+  readonly document: unknown;
+  readonly isRevoked: boolean;
+  /** The server's clock for the row; absent where the arm has none. Two reads are equal exactly when nothing wrote it. */
+  readonly createdAt: string | undefined;
+}
+
+/**
+ * What a request of organization B does when A's repository names it. Until migration `0051` the Neon reference to the
+ * request is global, so it accepts B's request and stores a row stamped A (R7); the fake refuses a request A does not
+ * hold, as the repository error.
+ */
+export type CrossOrganizationRequest =
+  | "is-stored-as-a-view-of-a"
+  | "is-refused";
+
+/** Two repositories, A's and B's, over one database. */
+export interface SentKitchenViewWorld {
+  readonly organizationOfA: OrganizationId;
+  readonly organizationOfB: OrganizationId;
+  readonly repositoryOfA: SentKitchenViewRepository;
+  readonly repositoryOfB: SentKitchenViewRepository;
+  /** A client request id the reference accepts for that organization: a request stamped with it, for the Neon arm. */
+  readonly newStoredClientRequestIdOf: (
+    organization: "a" | "b",
+  ) => Promise<string>;
+  /** The row under `tokenHash`, whichever organization holds it. */
+  readonly rawViewRow: (tokenHash: string) => Promise<RawViewRow | undefined>;
+  /** The request's whole row as the owner reads it; absent for the fake, which holds no requests. */
+  readonly rawRequestRow?: (clientRequestId: string) => Promise<unknown>;
+  readonly crossOrganizationRequest: CrossOrganizationRequest;
+}
+
+/** The row's own bytes: asserted held (never an empty set) and handed back for a later read to be compared with. */
+async function heldRowOf(
+  world: SentKitchenViewWorld,
+  tokenHash: string,
+): Promise<RawViewRow> {
+  const row = await world.rawViewRow(tokenHash);
+  if (row === undefined) throw new Error("the planted row is not held");
+  return row;
+}
+
+/**
+ * F-1 and the F-8 analogue (M18 W4a plan R5, R7; criteria A-13 and A-14) for both repositories: a repository bound to A
+ * never reads, answers from or changes a row stamped B. The token hash is a global key until `0051`, so B's row is
+ * planted under a hash A then names (the case that fails only if the read-back drops its organization filter), and a
+ * request id of B's is named from A (the case the global reference accepts on Neon).
+ */
+export function describeSentKitchenViewRepositoryOfTwoOrganizations(
+  newWorld: () => Promise<SentKitchenViewWorld>,
+): void {
+  describe("the sent kitchen view repository, bound to one of two organizations", () => {
+    it("opens each organization's views for it alone, and stamps each row with its own organization", async () => {
+      const world = await newWorld();
+      const ofA = aViewOf(await world.newStoredClientRequestIdOf("a"));
+      const ofB = aViewOf(
+        await world.newStoredClientRequestIdOf("b"),
+        ANOTHER_KITCHEN,
+      );
+
+      expect(await world.repositoryOfA.record(ofA)).toBe("recorded");
+      expect(await world.repositoryOfB.record(ofB)).toBe("recorded");
+
+      expect((await heldRowOf(world, ofA.tokenHash)).organizationId).toBe(
+        world.organizationOfA,
+      );
+      expect((await heldRowOf(world, ofB.tokenHash)).organizationId).toBe(
+        world.organizationOfB,
+      );
+      expect(await world.repositoryOfA.load(ofA.tokenHash)).toEqual({
+        kind: "found",
+        design: KITCHEN_L_DESIGN,
+      });
+      expect(await world.repositoryOfB.load(ofB.tokenHash)).toEqual({
+        kind: "found",
+        design: ANOTHER_KITCHEN,
+      });
+      expect(await world.repositoryOfA.load(ofB.tokenHash)).toEqual({
+        kind: "none",
+      });
+      expect(await world.repositoryOfB.load(ofA.tokenHash)).toEqual({
+        kind: "none",
+      });
+    });
+
+    it("leaves B's rows byte-identical across every write A makes", async () => {
+      const world = await newWorld();
+      const ofB = aViewOf(
+        await world.newStoredClientRequestIdOf("b"),
+        ANOTHER_KITCHEN,
+      );
+      await world.repositoryOfB.record(ofB);
+      const before = await heldRowOf(world, ofB.tokenHash);
+
+      await world.repositoryOfA.record(
+        aViewOf(await world.newStoredClientRequestIdOf("a")),
+      );
+      await world.repositoryOfA.record(
+        aViewOf(await world.newStoredClientRequestIdOf("a")),
+      );
+
+      expect(await world.rawViewRow(ofB.tokenHash)).toEqual(before);
+    });
+
+    it("answers taken for a hash B holds, opens nothing for A, and leaves B's row as it was", async () => {
+      const world = await newWorld();
+      const heldByB = aViewOf(
+        await world.newStoredClientRequestIdOf("b"),
+        ANOTHER_KITCHEN,
+      );
+      await world.repositoryOfB.record(heldByB);
+      const before = await heldRowOf(world, heldByB.tokenHash);
+
+      const outcome = await world.repositoryOfA.record({
+        ...aViewOf(await world.newStoredClientRequestIdOf("a")),
+        tokenHash: heldByB.tokenHash,
+      });
+
+      expect(outcome).toBe("taken");
+      expect(await world.repositoryOfA.load(heldByB.tokenHash)).toEqual({
+        kind: "none",
+      });
+      expect(await world.rawViewRow(heldByB.tokenHash)).toEqual(before);
+      expect(await world.repositoryOfB.load(heldByB.tokenHash)).toEqual({
+        kind: "found",
+        design: ANOTHER_KITCHEN,
+      });
+    });
+
+    describe("naming B's own request id, which A's reference is or is not given", () => {
+      async function aHashHeldByBUnderItsRequest() {
+        const world = await newWorld();
+        const requestOfB = await world.newStoredClientRequestIdOf("b");
+        const heldByB = aViewOf(requestOfB, ANOTHER_KITCHEN);
+        await world.repositoryOfB.record(heldByB);
+        return {
+          world,
+          requestOfB,
+          heldByB,
+          viewBefore: await heldRowOf(world, heldByB.tokenHash),
+          requestBefore: await world.rawRequestRow?.(requestOfB),
+        };
+      }
+
+      it("answers taken for B's hash with B's exact request, or refuses the request, as the arm's reference does", async () => {
+        const { world, requestOfB, heldByB, viewBefore } =
+          await aHashHeldByBUnderItsRequest();
+
+        const outcome = await rejectionOrValueOf(
+          world.repositoryOfA.record({
+            ...aViewOf(requestOfB),
+            tokenHash: heldByB.tokenHash,
+          }),
+        );
+
+        if (world.crossOrganizationRequest === "is-stored-as-a-view-of-a") {
+          expect(outcome).toBe("taken");
+        } else {
+          expect(outcome).toBeInstanceOf(SentKitchenViewRepositoryError);
+        }
+        expect(await world.repositoryOfA.load(heldByB.tokenHash)).toEqual({
+          kind: "none",
+        });
+        expect(await world.rawViewRow(heldByB.tokenHash)).toEqual(viewBefore);
+      });
+
+      it("stores a view stamped A for B's request where the reference accepts it, and leaves B's request and views as they were (R7)", async () => {
+        const { world, requestOfB, heldByB, viewBefore, requestBefore } =
+          await aHashHeldByBUnderItsRequest();
+        const ofA = aViewOf(requestOfB);
+
+        const outcome = await rejectionOrValueOf(
+          world.repositoryOfA.record(ofA),
+        );
+
+        if (world.crossOrganizationRequest === "is-stored-as-a-view-of-a") {
+          expect(outcome).toBe("recorded");
+          expect((await heldRowOf(world, ofA.tokenHash)).organizationId).toBe(
+            world.organizationOfA,
+          );
+          expect(await world.repositoryOfA.load(ofA.tokenHash)).toEqual({
+            kind: "found",
+            design: KITCHEN_L_DESIGN,
+          });
+          expect(await world.repositoryOfB.load(ofA.tokenHash)).toEqual({
+            kind: "none",
+          });
+        } else {
+          expect(outcome).toBeInstanceOf(SentKitchenViewRepositoryError);
+          expect(await world.rawViewRow(ofA.tokenHash)).toBeUndefined();
+        }
+        expect(await world.rawViewRow(heldByB.tokenHash)).toEqual(viewBefore);
+        if (world.rawRequestRow !== undefined) {
+          expect(requestBefore, "B's request is held").toBeDefined();
+          expect(await world.rawRequestRow(requestOfB)).toEqual(requestBefore);
+        }
+      });
+    });
+  });
+}
+
+/** What a promise settled with, a rejection included, for an arm whose outcome differs between repositories. */
+function rejectionOrValueOf(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    (value) => value,
+    (failure: unknown) => failure,
+  );
 }

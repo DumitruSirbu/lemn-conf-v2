@@ -354,3 +354,89 @@ Records read and found to need nothing beyond decision 4's general rule: 0176 (h
   entity. The lifecycle states are the platform's own, mapped from whichever provider P3 adopts.
 - Report 01 §1.3 puts staff, admin and marketing on a different apex from tenant subdomains; the owner's intent D puts
   marketing on the apex and the configurator on a subdomain. Not resolved here: roadmap owner decision OD-5.
+
+## Note 2026-12-11 — M18 W0 decision: the executor is the Neon HTTP `sql.transaction`
+
+Appended to an Accepted record; nothing above changes. Evidence: the measurement report
+[`research/2026-12-platform/m18-w0/REPORT.md`](../research/2026-12-platform/m18-w0/REPORT.md) and the logs beside it
+(PostgreSQL 18.7, `@neondatabase/serverless` 1.1.0, `pg` 8.23.1 in the scratchpad only; every probe from S0.2 on ran as
+the SQL-created `app_m18`). The coordinator re-ran S0.2 and S0.3 with the same results (`rerun-s02-s03.txt`).
+
+**Decision (M18 plan §7, W0 Exit).** S0.2 and S0.3 pass for the HTTP driver, so the exit's condition for the
+`pg`-shaped form is not met: **W3 implements decision 7's executor over the Neon HTTP `sql.transaction`**, array or
+function form (both measured identical). Its interface stays the contract of decision 7, so a later driver changes
+only its inside (ADR 0007's row of the table above). No new dependency: `pg` stays uninstalled.
+
+**Both drivers' evidence** [doc: the report, measured]:
+
+- *Scoping and isolation (S0.2).* For HTTP array, HTTP function and a `pg` `Pool`, on the pooled and the direct host:
+  the context set by the first statement reads `42` in the third; a bare read afterwards reads `""`; 200 concurrent
+  transactions alternating two organizations gave 0 errors, 0 wrong contexts and 0 foreign rows; for HTTP, a bare read
+  after a failed transaction reads `""`. For HTTP the two "hosts" reach the same endpoint [src, in the report].
+- *`pg` reuse (S0.2).* After an explicit `ROLLBACK`, a failed transaction rolled back in `catch`, or a commit, the next
+  borrower reads no organization. **After a JS throw following `set_config` and a `release()` without `ROLLBACK`, the
+  next borrower runs inside the abandoned transaction and reads `42`.** Not used in M18; the rule for any future `pg`
+  path is in the plan §5.5.
+- *Policy (S0.3).* Decision 2's inline policy held in all six executor × host combinations: no context sees 0 rows and
+  its insert is refused 42501; context A cannot see B's rows, updates and deletes 0 of them, and an insert naming B or
+  an update moving a row to B is refused 42501. Error classes for ADR 0146: HTTP `NeonDbError`, `pg` `DatabaseError`,
+  SQLSTATE in `.code`. The `nullif` in the expression is load-bearing (without it, an empty setting fails 22P02).
+- *Grants (S0.4).* The policy needs no `SELECT (organization_id)`. **An upsert whose conflict target lists
+  `organization_id` does**: refused 42501 without it on a policy table and on a table with no RLS, and `on conflict on
+  constraint <name>` refused the same on the policy table; a targetless `on conflict do nothing` succeeded (a targeted
+  `do nothing` was not measured). So `contact_submissions`, the one tenant table whose `SELECT` is granted by column, needs the grant from
+  W5, not W8b; the plan's amendment of this date also records the column-level `INSERT` grants the statement rule
+  reaches. ADR 0153's W5 amendment carries the grant.
+- *Latency (S0.6, laptop, not a serverless figure).* HTTP scoping adds about 3–4 ms at p50; a scoped `pg` read is four
+  round trips (about 180 ms p50 against 44 ms bare).
+- *Retry (S0.7).* ADR 0145's real retry re-sending a committed scoped write left one row under a per-organization key
+  and `on conflict … do nothing`, on all four executor × host runs.
+- *Informational (S0.5, for ADR 0198).* A second `set_config` inside one array re-scopes the statements after it.
+
+**S0.1, the role attributes.** Measured on staging only: `app_m18` — `rolsuper`, `rolbypassrls`, `rolcreaterole`
+false, not in `neon_superuser`, owns no table in `public`; the staging owner `staging-boss` — `rolbypassrls` and
+`rolcreaterole` **true**, member of `neon_superuser`, owns no table in `public`. **Preview and production, and each
+environment's migration role, are owner-run and not measured.** By the plan they are recorded either way, so this
+blocks nothing in W1 to W8a. It matters for I2 (whether a migration's DML after `0054` sees every organization's rows,
+as the staging owner's would) and for W8-4's "no `BYPASSRLS`" on production's `app_designs`: the owner's preview and
+production S0.1 rows are owed **before W8b closes**, and W8b's close is the gate.
+
+## Note 2026-12-12 — M18 W3 close (the scribe)
+
+- **Raw opener** means the connection-opening exports `openApplicationDatabase`, `openDatabase`, `openDatabaseSession`
+  and the driver's `neon`; the census fails a tenant store that imports one.
+- **`parseOrganizationId` is removed from the persistence public index** (supersedes W1's ruling that exported it): an
+  `OrganizationId` is minted only from a directory row.
+- **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off until every route, page and API handler
+  calls `resolveRequestOrganization()` with a census proving it, and the resolver is bounded against client-chosen hosts
+  (backlog 388). Rulings (a) to (h) and the Next 16.4.6 source check: M18 plan §7 W3.
+
+## Note 2026-12-13 — M18 W4a close (the scribe)
+
+Recorded from [`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4 and the branch
+`claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge.
+
+- **R1** is the executor shape agreed with W4b: the statement scope carries `isRetry`; no `isolationLevel` option on the
+  scope. Isolation is passed as a per-call executor option (`mint` and share `issue` use `ReadCommitted`).
+- **R5, R6, R7 are accepted states until `0051`.** R5: with another organization's row planted under the same global
+  `token_hash`, an `issue` or `record` of that token leaves the other row byte-identical and answers `refused` or
+  `taken`; the unscoped sub-select is deliberately not "fixed". R6: a cross-stamped share link opens on neither
+  organization. R7: a view naming another organization's contact request is stored stamped with the caller's
+  organization, because guarding it would need `SELECT (organization_id)` on `contact_submissions`, which is W5's grant.
+- **Targetless upsert rule (R2, as shipped).** The mint's two inserts use `on conflict do nothing` with no target and a
+  read-back that names the organization. The share-link and sent-kitchen-view inserts keep `on conflict (token_hash) do
+  nothing` on the global key (d10).
+- **Owed to W8a:** share `issue` statement (3) on both arms, the mint's two inserts, the view insert, and thumbnail
+  ruling (e).
+- **R9 and the rollback hazard:** until RLS lands a rolled-back deployment's flat backup files hold every organization's
+  rows, not an empty set (see the ADR 0012 amendment of this date).
+- **Amendments of this date:** ADR 0002 (R8), ADR 0012 (R9 to R11), ADR 0114 (R8, R12) and ADR 0145 (R1 to R3).
+
+## Dated note — 2026-12-13, M18 wave W5, on decision 10 (the scribe; commit `43d770fd`; nothing re-run)
+
+The expand-window pattern, as W5 built it [doc-quoted: coordinator rulings, W5 logic review]: until W8a, an `on conflict`
+targets the old key with a guard (`where t.organization_id = excluded.organization_id`) or is `do nothing` plus a
+read-back naming `organization_id`; a cross-organization conflict yields no row and is refused, never success. A 23505 on
+exactly the non-arbiter index is sent once more (two attempts in total). W8a removes this for C4, K2 and K4. The K1
+(`design_id`) and A2 targets are permanent and rely on `designs.id` staying globally unique. W8b asserts the `do update`
+guard is evaluated before the row-security conflict check (inference).

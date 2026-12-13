@@ -1,4 +1,5 @@
 import type {
+  OrganizationId,
   RateLimitBucket,
   RateLimitStore,
   RateLimitWindow,
@@ -17,6 +18,7 @@ import {
   secondsToWindowEnd,
 } from "@/lib/server/rate-limit/chisinau-day";
 import {
+  effectiveFigureOf,
   isOwnPolicy,
   NO_POLICY,
   type LimitPolicy,
@@ -56,9 +58,11 @@ export type RateLimitDecision =
   | { readonly kind: "refuse"; readonly retryAfterSeconds: number }
   | { readonly kind: "unavailable"; readonly cause: UnavailableCause };
 
-/** One bucket: its caller hands in what is counted, how long it is counted for, and how long to wait for the count.
- *  A subject no constructor made, or a policy outside the closed set, is not judged: nothing is counted for it. */
+/** One bucket: its caller hands in whose it is, what is counted, how long it is counted for, and how long to wait for
+ *  the count. A subject no constructor made, a policy outside the closed set, or an organization that is no id is not
+ *  judged: nothing is counted for it. */
 export interface RateLimitRequest {
+  readonly organization: OrganizationId;
   readonly subject: BucketSubject;
   readonly digester: DigesterOutcome;
   readonly policy: LimitPolicy;
@@ -87,6 +91,7 @@ type Step<Value> =
   | { readonly ok: false; readonly cause: UnavailableCause };
 
 interface Usable {
+  readonly organization: OrganizationId;
   readonly subject: BucketSubject;
   readonly digest: Digester;
   readonly policy: LimitPolicy;
@@ -116,6 +121,7 @@ export async function enforceRateLimit(
   if (!counts.ok) return unavailable(counts.cause);
   return judge({
     counts: counts.value,
+    organization: usable.value.organization,
     policy: usable.value.policy,
     window: window.value,
     instant: request.instant,
@@ -123,13 +129,23 @@ export async function enforceRateLimit(
 }
 
 function usableOf(request: RateLimitRequest): Step<Usable> {
-  const { subject, digester, policy, deadlineMs } = request;
+  const { organization, subject, digester, policy, deadlineMs } = request;
   if (!isMadeSubject(subject) || !isOwnPolicy(policy)) {
     return failed("judgement-failed");
   }
+  if (!isOrganizationId(organization)) return failed("judgement-failed");
   if (!isUsableDeadline(deadlineMs)) return failed("judgement-failed");
   if (digester.status === "unavailable") return failed("digester-unusable");
-  return { ok: true, value: { subject, digest: digester.digest, policy } };
+  return {
+    ok: true,
+    value: { organization, subject, digest: digester.digest, policy },
+  };
+}
+
+/** A caller that passes no organization, or a text, would put every organization's hits in one bucket under the key of
+ *  the text "undefined": the id is a positive safe integer (the rule `parseOrganizationId` applies to a number) or nothing is counted. */
+function isOrganizationId(candidate: unknown): candidate is OrganizationId {
+  return Number.isSafeInteger(candidate) && (candidate as number) >= 1;
 }
 
 function isUsableDeadline(deadlineMs: number): boolean {
@@ -154,11 +170,17 @@ function windowOfRule(rule: WindowRule, instant: Date): RateLimitWindow {
     : utcWindowOf(instant, rule.minutes);
 }
 
-function keyOf({ subject, digest, policy }: Usable): Step<string> {
+function keyOf({
+  organization,
+  subject,
+  digest,
+  policy,
+}: Usable): Step<string> {
   try {
     const key = digest({
       purpose: "rate-limit-bucket",
       fields: {
+        organizationId: String(organization),
         policyName: policy.name,
         subjectKind: subject.kind,
         subject: subject.subject,
@@ -206,6 +228,7 @@ interface Hits {
 
 interface Judgement {
   readonly counts: RecordedCounts;
+  readonly organization: OrganizationId;
   readonly policy: LimitPolicy;
   readonly window: RateLimitWindow;
   readonly instant: Date;
@@ -216,13 +239,14 @@ type RecordedCounts = Awaited<ReturnType<RateLimitStore["recordHits"]>>;
 
 function judge({
   counts,
+  organization,
   policy,
   window,
   instant,
 }: Judgement): RateLimitDecision {
   const count: unknown = Array.isArray(counts) ? counts[0] : undefined;
   if (!isCountOfAtLeastOne(count)) return unavailable("store-failed");
-  if (count <= policy.figure) return ALLOWED;
+  if (count <= effectiveFigureOf(policy, organization)) return ALLOWED;
   return {
     kind: "refuse",
     retryAfterSeconds: secondsToWindowEnd(window, instant),

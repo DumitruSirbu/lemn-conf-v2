@@ -14,6 +14,9 @@ import {
   consoleCallsOf,
   spyOnEveryConsoleMethod,
 } from "../../../../lib/server/mail/mail-test-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../../support/lemnaria-organization";
+import { directoryOfLemnariaAlone } from "../../../../lib/server/organization/directory-for-tests";
+import { useOrganizationDirectory } from "../../../../support/request-world";
 
 const CRON_SECRET = "qa-cron-secret-5d81c0";
 /** Half past three in the morning in Chisinau, in winter: 01:30 UTC. */
@@ -33,7 +36,7 @@ function newKey(): string {
 async function plant(window: RateLimitWindow, hits: number): Promise<void> {
   const bucket = { key: newKey(), window };
   for (let hit = 0; hit < hits; hit += 1) {
-    await getRateLimitStore().recordHits([bucket]);
+    await getRateLimitStore(LEMNARIA_ORGANIZATION_ID).recordHits([bucket]);
   }
 }
 
@@ -42,7 +45,9 @@ function hourHolding(instantMs: number): RateLimitWindow {
 }
 
 async function bucketsIn(window: RateLimitWindow): Promise<number> {
-  return (await getRateLimitStore().totalsOfWindow(window, 1)).buckets;
+  return (
+    await getRateLimitStore(LEMNARIA_ORGANIZATION_ID).totalsOfWindow(window, 1)
+  ).buckets;
 }
 
 function call(headers: Record<string, string>) {
@@ -56,6 +61,7 @@ function call(headers: Record<string, string>) {
 const AUTHORISED = { authorization: `Bearer ${CRON_SECRET}` };
 
 beforeEach(() => {
+  useOrganizationDirectory(directoryOfLemnariaAlone());
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   vi.stubEnv("CRON_SECRET", CRON_SECRET);
@@ -87,6 +93,7 @@ describe("a day's totals, on a table that also holds hour rows", () => {
       .find(({ date }) => date === "2026-11-03");
     expect(yesterdaysLine).toEqual({
       event: "rate-limit-day-totals",
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       date: "2026-11-03",
       buckets: 3,
       aboveFigure: 2,
@@ -121,6 +128,13 @@ describe("what one night removes from a table of day rows and hour rows", () => 
     expect(await response.json()).toEqual({
       status: "ok",
       removedAtLeast: endedLongAgo.length,
+      organizations: [
+        {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          status: "pruned",
+          removedAtLeast: endedLongAgo.length,
+        },
+      ],
     });
     expect(gone).toEqual([0, 0, 0, 0]);
     expect(stayed).toEqual([1, 1, 1, 1]);
@@ -155,7 +169,7 @@ describe("a call that does not hold the secret", () => {
   ])("reads no total and removes no row, with %s", async (_label, headers) => {
     const consoleSpies = spyOnEveryConsoleMethod();
     await plant(hourHolding(NOW.getTime() - 30 * HOUR_MS), 1);
-    const store = getRateLimitStore();
+    const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
     const pruned = vi.spyOn(store, "pruneExpired");
     const totalled = vi.spyOn(store, "totalsOfWindow");
 

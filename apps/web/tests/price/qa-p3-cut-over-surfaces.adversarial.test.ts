@@ -56,6 +56,7 @@ import {
   withTiers,
   TIER_PAIRS,
 } from "../support/varied-kitchens";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 /** The first word of the ruled depth line ("{word} 700 mm · adaos …"), read from the message file and not typed
  *  here. */
@@ -66,7 +67,9 @@ function withoutComments(source: string): string {
 }
 
 async function readRoot(): Promise<ActivePriceBook> {
-  const root = await readActivePriceBook(await seedFakePriceStores());
+  const root = await readActivePriceBook(
+    await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
+  );
   if (root.kind !== "active") throw new Error("the seeded book was not read");
   return root;
 }

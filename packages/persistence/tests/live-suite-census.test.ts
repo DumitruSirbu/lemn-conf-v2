@@ -128,9 +128,9 @@ const EXPECTED_CLASSIFICATION: Readonly<
   },
   "price-dashboard-row-source.test.ts": {
     gate: "live test database",
-    lock: "shared",
+    lock: "exclusive",
     reason:
-      "only reads the price dashboard's tables and the deployed columns, and needs the schema intact (M10 wave S6)",
+      "plants a second organization's versions above Lemnaria's newest, which another suite's whole-table max + 1 would take (M18 W6a section 5.9)",
   },
   "backup-restore-round-trip.adversarial.test.ts": {
     gate: "live test database",
@@ -218,7 +218,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "adversarial QA of L3-S3: runs the audit store's statements inside a transaction it rolls back, writes nothing that survives, asserts no whole-table figure and needs the schema intact (M8B Lot 3 L3-S3 QA)",
+      "adversarial QA of L3-S3: runs the audit store's statements inside a transaction it rolls back, with the one organization it inserts in that same transaction (never organization 2), writes nothing that survives, asserts no whole-table figure and needs the schema intact (M8B Lot 3 L3-S3 QA; M18 W4b)",
   },
   "qa-l3-s3-contract-parity.adversarial.test.ts": {
     gate: "live test database",
@@ -254,7 +254,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "plants designs under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact",
+      "plants designs under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact; it marks and duplicates designs in organization 2, through the planting column default, until M18 W4a",
   },
   "neon-staff-audit-store.live.test.ts": {
     gate: "live test database",
@@ -266,13 +266,13 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "writes accounts under random ids it mints, reads them back by those ids and deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact (M11 wave W2a)",
+      "writes accounts under random ids it mints, in two organizations it creates under the marker w4b-fill-profile-live- (ids from 3, never organization 2), reads them back by those ids and removes the accounts, sessions and tokens of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M11 wave W2a; M18 W4b)",
   },
   "qa-w2a-fill-profile-concurrency.adversarial.test.ts": {
     gate: "live test database",
     lock: "shared",
     reason:
-      "adversarial QA of W2a: writes accounts under random ids it mints, reads them back by those ids and deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact (M11 wave W2a QA)",
+      "adversarial QA of W2a: writes accounts under random ids it mints, in two organizations it creates under the marker w4b-fill-concurrency-live- (ids from 3, never organization 2), reads them back by those ids and removes the accounts, sessions and tokens of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M11 wave W2a QA; M18 W4b)",
   },
   "neon-staff-kitchen-reader.live.test.ts": {
     gate: "live test database",
@@ -285,6 +285,66 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "shared",
     reason:
       "writes kitchens and their thumbnails under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact; its one blocked-write test holds a row lock on a kitchen of its own (M11 wave W4a)",
+  },
+  "qa-m18-w1b-tenant-isolation.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W1b: writes counter rows under random keys and reads them back as owner, with two organizations it creates (ids from 3, never organization 2), asserts no whole-table figure, removes its rows and the organizations when it finishes and needs the schema intact",
+  },
+  "qa-m18-w5-cross-linked-rows.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W5: plants rows of one organization that name another organization's designs, sessions that mix two organizations, and races of claims, records and marks, with kitchens, accounts, requests, digest rounds and entries it mints under test organizations it creates (ids from 3, never organization 2), asserts no whole-table figure, removes its rows and the organizations when it finishes and needs the schema intact",
+  },
+  "qa-m18-w3-thumbnail-cross-stamp.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W3: plants one organization's thumbnail under another organization's design id, with kitchens it mints under two organizations it creates (ids from 3), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "scoped-executor.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the scoped executor's transactions over two organizations it creates (ids from 3) and one design it mints and removes by id, asserts no whole-table figure and needs the schema intact (M18 wave W3)",
+  },
+  "neon-account-store.two-organizations.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the account store and its two-organization contract over two organizations it creates under the marker w4b-accounts-live- (ids from 3, never organization 2), mints accounts and tokens under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4b)",
+  },
+  "neon-account-email-change.two-organizations.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the e-mail change and its two-organization contract over two organizations it creates under the marker w4b-email-change-live- (ids from 3, never organization 2), mints accounts, sessions and tokens under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4b)",
+  },
+  "neon-session-store.two-organizations.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the session store and its two-organization contract over two organizations it creates under the marker w4b-session-live- (ids from 3, never organization 2), mints accounts and sessions under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4b)",
+  },
+  "neon-account-kitchen-store.two-organizations.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the account kitchen store, the sent-mark store and their two-organization contract over two organizations it creates under the marker w4b-kitchen-two-orgs-live- (ids from 3, never organization 2), mints kitchens, share links, thumbnails and notes under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4b)",
+  },
+  "qa-m18-w4b-retry-arms.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W4b: loses the first reply of calls under two organizations it creates under the marker qa-m18-w4b-retry-live- (ids from 3, never organization 2), mints accounts, tokens, sessions and kitchens under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
+  },
+  "qa-m18-w4b-global-key-collisions.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W4b: offers one organization's random keys to another and races one organization's inserts against themselves, in two organizations it creates under the marker qa-m18-w4b-global-key-live- (ids from 3, never organization 2), mints accounts, tokens, sessions and kitchens under random ids, removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact",
   },
   "neon-preset-order.live.test.ts": {
     gate: "live test database",
@@ -332,7 +392,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "writes kitchens and their thumbnails under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact (M11 wave W4a)",
+      "writes kitchens and their thumbnails under random ids it mints, in two organizations it creates under the marker w4b-kitchen-thumbnail-live- (ids from 3, never organization 2), removes the rows of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M11 wave W4a; M18 W4b)",
   },
   "qa-m11-w4a-design-thumbnails.live.adversarial.test.ts": {
     gate: "live test database",
@@ -344,7 +404,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "writes accounts, kitchens and notes under random ids it mints, deletes them by those ids when it finishes, asserts no whole-table figure and needs the schema intact (M8B Lot 3 L3-S9)",
+      "writes accounts, kitchens and notes under random ids it mints, in two organizations it creates under the marker w4b-kitchen-notes-live- (ids from 3, never organization 2), removes the notes, kitchens and accounts of those organizations and then the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M8B Lot 3 L3-S9; M18 W4b)",
   },
   "neon-staff-kitchen-actions-store.live.test.ts": {
     gate: "live test database",
@@ -476,6 +536,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "writes counter rows under random keys in its own era and needs the schema intact",
   },
+  "qa-m18-w1-organization-tables.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "adversarial QA of M18 W1: reads the whole catalogue, applies 0036 to 0042 to scratch tables inside a transaction it always rolls back, and writes organizations, domains and one counter row under the mark qa-m18-w1- that only it removes",
+  },
+  "neon-organization-directory.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "lists organizations through the directory over two organizations it creates (ids from 3) and asserts on those and on ids 1 and 2 alone, never a whole-table figure, removes the two when it finishes and needs the schema intact (M18 wave W1b)",
+  },
   "neon-rate-limit-totals.live.test.ts": {
     gate: "live test database",
     lock: "shared",
@@ -509,7 +581,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "shared",
     reason:
-      "writes accounts, sessions, kitchens, requests, statuses, notes, audit rows and counters under markers it mints, removes them only through the guarded helper, asserts no whole-table figure and needs the schema intact",
+      "writes accounts, sessions, kitchens, requests, statuses, notes, audit rows and counters under markers it mints, all in organization 2 (Lemnaria: the rows take its column default and the counter goes through an executor scoped to it), and creates no organization; removes them only through the guarded helper, asserts no whole-table figure and needs the schema intact",
   },
   "test-database-connection-errors.test.ts": {
     gate: "none",
@@ -522,6 +594,30 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "none",
     reason:
       "adversarial QA of 8B: fake values only, every host ends in .invalid or does not parse (M8 8B QA)",
+  },
+  "neon-configuration-repository.two-organizations.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "plants designs under random ids it mints for two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, plants no share link, asserts no whole-table figure and needs the schema intact (M18 wave W4a S2b)",
+  },
+  "qa-m18-w4a-share-cross-stamp.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "plants one organization's share link under another organization's design id, with designs it mints under two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a S3)",
+  },
+  "qa-m18-w4a-mint-foreign-id.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "mints under one of two organizations it creates (ids from 3, never organization 2) with a drawn id forced onto a row it plants under the other, deletes its rows by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a QA)",
+  },
+  "qa-m18-w4a-share-issue-over-foreign-link.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "plants one organization's share link under another organization's design id, with designs it mints under two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a QA)",
   },
 };
 

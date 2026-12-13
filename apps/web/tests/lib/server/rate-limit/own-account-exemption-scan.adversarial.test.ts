@@ -65,7 +65,7 @@ describe("the files that reach the exemption are exactly the ones named", () => 
 
 describe("the account's own bucket helper is asked for the profile and the export only", () => {
   const CALL =
-    /refusalOfAccountBucketUnlessExempt\(\s*request,\s*\{\s*purpose:\s*("[^"]*"),/g;
+    /refusalOfAccountBucketUnlessExempt\(\s*request,\s*\{\s*(?:organization,\s*)?purpose:\s*("[^"]*"),/g;
 
   it("is called only from the two services, and only with those two purposes", () => {
     const callers = srcFilesNaming(

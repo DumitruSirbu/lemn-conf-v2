@@ -28,8 +28,8 @@ describe("what apps/web/src may not name", () => {
     "await findDesignIdsForTests(ids);",
     "deleteRateLimitCountersForTests([key])",
     "await findWriteTokenHashesForTests(ids);",
-    "await deleteContactSubmissionsForTests(ids);",
-    "const stored = await countContactSubmissionsForTests([id]);",
+    "await deleteContactSubmissionsForTests(organization, ids);",
+    "const stored = await countContactSubmissionsForTests(organization, [id]);",
   ])("reads source: the delete pattern recognises %s", (text) => {
     expect(TEST_ONLY_DELETES.test(text)).toBe(true);
   });

@@ -38,6 +38,7 @@ import {
   type ProductionPolicyServer,
 } from "./support/production-policy-server";
 import { mintSeededDesign } from "./support/seeded-design";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const RUN_UNDER_CI =
   "It starts the production build the first server makes under CI. Run it with: " +
@@ -88,6 +89,7 @@ test.describe("the failed server render, under the live policy", () => {
     await server?.stop();
     if (server !== undefined) {
       await deleteRateLimitCountersForTests(
+        LEMNARIA_ORGANIZATION_ID,
         ALL_LIMIT_POLICIES.map((policy) =>
           bucketKeyOfBlock(server?.secret ?? "", policy.name, SHARED_BLOCK),
         ),

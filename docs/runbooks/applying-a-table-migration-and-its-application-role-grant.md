@@ -2263,6 +2263,204 @@ The `TRUNCATE`, column-`UPDATE` and column-`INSERT` lines of those sections stan
 there. The privilege test needs the application role, which the test database does not hold, so its arms for this grant
 run only where steps 5 to 7 are run.
 
+## For `0036_create_organizations.sql` (M18 wave W1, added 2026-12-11)
+
+The steps at the top stand; the tables are `organizations` and `organization_domains`, the version is **36**. They are the two
+platform tables of [ADR 0197](../decisions/0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+decision 9: they carry no organization and no policy, because they are read before any organization is known. The plan is
+`docs/milestones/M18-multi-tenant-foundation.md`, section 5.1 and wave W1. This section was written by the W1 developer
+**and has been executed only on M18's own test database, as `app_m18`** [src: W1's report quotes the run]. **Nothing of M18
+reaches preview, staging or production before the merge-time sequence of that plan's section 5.4**: apply `0036` to those
+databases only as part of that sequence, never on its own, and never from this section alone.
+
+**On M18's branch the test database is `lemn_conf_m18_test`**; the shared test database (`lemn-conf-v2-staging`) receives
+`0036` only in section 5.4's sequence. **On M18's own databases** (`lemn_conf_m18_test`, `lemn_conf_m18_dev`, inside the
+`lemn-conf-v2-staging` branch) the application
+role is **`app_m18`**, not `app_designs`: read `app_designs` below as `app_m18` there. The label the migrate CLI takes for
+`lemn_conf_m18_test` is **`test`** (on M18's branch the guard's allowlist is narrowed to it, so it is the one listed test database), and
+`MIGRATION_DATABASE_URL` is the owner string for that database. `lemn_conf_m18_dev` is not listed and is its own label.
+
+**The unattended screen accepts `0036`** [src: `migrate:unattended-check`; asserted by `qa-m18-w1-directory.adversarial.test.ts`]. The
+grant below is still the owner's separate step, because a `GRANT` is not a shape the screen recognises. `0037` to `0042` add
+a column and two indexes and need no grant.
+
+- **Step 1:** `pnpm --filter @lemnaria/persistence run migrate <environment>`, then
+  `pnpm --filter @lemnaria/persistence run migrate:status <environment>`. The ledger reads **36** after `0036` (1 to 35
+  before) and **42** after `0042`.
+- **Step 2, for `0036`:** `create table if not exists` passes over a table of the same name, so confirm they are the ones
+  `0036` describes. Read-only, in the database console, with the migration credential:
+
+  ```sql
+  -- Expect organizations = 7 and organization_domains = 5.
+  select table_name, count(*) as columns
+  from information_schema.columns
+  where table_schema = 'public' and table_name in ('organizations', 'organization_domains')
+  group by table_name order by table_name;
+
+  -- Expect organization_domains: c = 5, f = 1, p = 1; organizations: c = 4, p = 1, u = 1.
+  select conrelid::regclass::text as table_name, contype, count(*) as constraints
+  from pg_constraint
+  where conrelid in ('public.organizations'::regclass, 'public.organization_domains'::regclass)
+    and contype in ('c', 'f', 'p', 'u')
+  group by 1, 2 order by 1, 2;
+
+  -- Expect exactly two rows: 1 / platform / consumer / false and 2 / lemnaria / manufacturer / true.
+  select id, slug, kind, is_fallback_for_unmapped_hosts from public.organizations order by id;
+
+  -- Expect 0 rows: no host is mapped until P2.
+  select host from public.organization_domains;
+  ```
+
+  Any other answer means stop and report. [src: these four queries were run as the owner on `lemn_conf_m18_test` on 2026-12-11 and
+  returned exactly these counts and rows; on the other databases they are not yet run.]
+- **Before step 4, on each database, read `pg_default_acl`** with the query in the `0009` section. Any row that would reach
+  either table for `app_designs` or `PUBLIC` means stop and report, as in step 3.
+- **Before step 4, on each database: the pre-grant probes.** Read-only, with the migration credential. **Expect `held =
+  false` on every row before step 4**; a `true` there came through `PUBLIC`, a default privilege or a role membership, and is
+  a stop-and-report.
+
+  ```sql
+  select 'organizations select' as probe, has_column_privilege('app_designs', 'public.organizations', 'slug', 'SELECT') as held
+  union all select 'organizations insert', has_any_column_privilege('app_designs', 'public.organizations', 'INSERT')
+  union all select 'organizations update', has_any_column_privilege('app_designs', 'public.organizations', 'UPDATE')
+  union all select 'organizations delete', has_table_privilege('app_designs', 'public.organizations', 'DELETE')
+  union all select 'organization_domains select', has_column_privilege('app_designs', 'public.organization_domains', 'host', 'SELECT')
+  union all select 'organization_domains insert', has_any_column_privilege('app_designs', 'public.organization_domains', 'INSERT')
+  union all select 'organization_domains update', has_any_column_privilege('app_designs', 'public.organization_domains', 'UPDATE')
+  union all select 'organization_domains delete', has_table_privilege('app_designs', 'public.organization_domains', 'DELETE');
+  ```
+
+  Run the same query again after step 4. Exactly the two `select` rows then read true and every other row still reads false;
+  any other `true` is a stop-and-report. Then run `0031`'s column-level `PUBLIC` check with each table in place of
+  `public.presets`: **expect no rows**, before and after step 4.
+- **Step 3:** with the tables present and the grant not yet issued, the privilege test's arms for `public.organizations` and
+  `public.organization_domains` are **red**, not skipped. A skip, *"public.organizations does not exist yet on this
+  database"*, means `0036` is not on the database reached.
+- **Step 4: issue exactly these two statements, preview first, as the owner (migration) role of that environment** (its
+  connection value supplied for that one invocation and never printed or written into a file):
+
+  ```sql
+  GRANT SELECT (id, slug, kind, display_name, status, is_fallback_for_unmapped_hosts, created_at) ON TABLE public.organizations TO app_designs;
+  GRANT SELECT (host, organization_id, kind, verified_at, is_canonical) ON TABLE public.organization_domains TO app_designs;
+  ```
+
+  The grant is by column and lists every column the table has today, so a column added later (a billing address, say) is not
+  readable until a migration's grant names it. Never grant `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`,
+  `TRIGGER` or `ALL`. Do not add `WITH GRANT OPTION`. Grant nothing to `PUBLIC` and nothing on `ALL TABLES IN SCHEMA`. Writes
+  to these tables go through the platform's own path, which P2 builds.
+- **Steps 5 to 7, as `app_designs` on each database** (`app_m18` on M18's). Run the privilege test file with `DATABASE_URL`
+  set to that environment's application-role URL, for that one invocation. Quote the run's own line `reached database "…" as
+  role "…"` with the outcome. These tests must have **run and passed, not skipped**:
+  - *The grant arm*, named *holds exactly select on the granted columns of public.organizations and public.organization_domains,
+    and no insert, update, delete, truncate, references, column privilege to PUBLIC or grant option, once 0036 is applied*: no
+    table-level privilege on either table; column `SELECT` on exactly the columns above; no column `INSERT`, `UPDATE` or
+    `REFERENCES`; nothing with grant option; nothing through `PUBLIC`, at table or column level; and an `explain insert`,
+    `explain update` and `explain delete` on each table refused with SQLSTATE **`42501`**.
+  - *The directory arm*, named *resolves the fallback organization through the directory's own statement as the application
+    role, once 0036 is applied*: it runs `NeonOrganizationDirectory.resolveHost`, so a column the statement reads and the role
+    lacks fails it.
+- **Step 8:** `designs` is unchanged. On production, read it with `has_table_privilege`, not by attempting a delete.
+
+**What `0036` does not bound.**
+- **Nothing writes these tables yet.** The application role cannot insert an organization or map a host, and nothing else in
+  M18 does: organization 2 is the only organization a request can reach, through the fallback flag.
+- **A mistyped host row cannot be corrected by the application.** The owner corrects it in the console, with the migration
+  role; the table's checks refuse upper case, a port and a trailing dot.
+- **`0037` to `0042` reach every tenant table.** They add `organization_id bigint not null default 2`, which assigns every
+  existing row to Lemnaria. They change no grant, but `organization_id` is readable wherever `SELECT` is granted on the whole
+  table and writable wherever `INSERT` or `UPDATE` is, until the family waves narrow it; a column-granted table such as
+  `contact_submissions` does not expose it. The privilege test's per-table column lists name it for that reason.
+
+**The test database.** The live persistence suite runs as the database owner and applies `0036` to the test database on its next
+run, as it does every migration. The privilege test needs the application role, which the shared test database does not hold,
+so its arms for these tables run only where steps 5 to 7 are run.
+
+## For M18 W4b: `INSERT (organization_id)` on `accounts` (M18 wave W4b, added 2026-12-13)
+
+The steps at the top stand, with no migration of its own: **this is one grant, owner-run, at step 1b of M18's section 5.4**
+(`docs/milestones/M18-multi-tenant-foundation.md`), **after** step 1 has applied `0044_accounts_keys_expand.sql` and
+**before** step 2, the merge that deploys M18's code. Its place in the plan is section 7, *Column grants*. It only widens
+`app_designs`, so pre-M18 code is unaffected by it, and M18's code needs it: the account store's insert (A7,
+`createUnverifiedStatement`) names `organization_id` in its column list, and `accounts` is granted `INSERT` by column
+(the `0012`-`0015` section above), so without this grant that statement answers `42501`. **Run it on each database in
+section 5.4's order, never on its own and never from this section alone.** On M18's databases the application role is
+**`app_m18`**: read `app_designs` below as `app_m18` there, as in the `0036` section.
+
+**Which other tables need no grant, and why.** `account_sessions` and `account_email_tokens` hold `INSERT` on the whole
+table (`GRANT SELECT, INSERT ON TABLE …`, the `0012`-`0015` section), and so does `designs`; a table-level privilege covers a
+column added later, so the sessions' and tokens' inserts (S1, A9, E1, E3's undo link) and the kitchen duplicate (K8) name
+`organization_id` with no further grant. The privilege test confirms each, below.
+
+- **Before the grant, on each database: read `pg_default_acl`** with the query in the `0009` section. Any row that would
+  reach `accounts` for `app_designs` or `PUBLIC` means stop and report, as in step 3.
+- **Before the grant, on each database: the pre-grant probes.** Read-only, with the migration credential. **Expect
+  `insert_held = false`, `update_held = false` and `table_insert_held = false`.** A `true` came through `PUBLIC`, a default
+  privilege or a role membership: stop and report; do not grant.
+
+  ```sql
+  select has_column_privilege('app_designs', 'public.accounts', 'organization_id', 'INSERT') as insert_held,
+         has_column_privilege('app_designs', 'public.accounts', 'organization_id', 'UPDATE') as update_held,
+         has_table_privilege('app_designs', 'public.accounts', 'INSERT') as table_insert_held;
+
+  -- The columns of accounts the role may insert. Expect exactly eight rows: email, email_normal_form, id, locale,
+  -- password_hash, phone, phone_normal_form, privacy_notice_version.
+  select a.attname::text as column_name
+  from pg_attribute a
+  where a.attrelid = 'public.accounts'::regclass and a.attnum > 0 and not a.attisdropped
+    and has_column_privilege('app_designs', a.attrelid, a.attnum, 'INSERT')
+  order by 1;
+
+  -- Expect true on all three rows, before the grant and after it: these three tables are granted by table.
+  select 'account_sessions' as probe, has_table_privilege('app_designs', 'public.account_sessions', 'INSERT') as held
+  union all select 'account_email_tokens', has_table_privilege('app_designs', 'public.account_email_tokens', 'INSERT')
+  union all select 'designs', has_table_privilege('app_designs', 'public.designs', 'INSERT');
+  ```
+
+- **Step 4: issue exactly this one statement, preview first, as the owner (migration) role of that environment** (its
+  connection value supplied for that one invocation and never printed or written into a file). It is **idempotent**: a
+  grant that is already held is a no-op, so repeating it after a partial session changes nothing, and it is **add-only**,
+  so it has no `REVOKE` to undo it:
+
+  ```sql
+  GRANT INSERT (organization_id) ON TABLE public.accounts TO app_designs;
+  ```
+
+  Not `INSERT` on the whole table, not `UPDATE (organization_id)`, not `ALL`, not `WITH GRANT OPTION`, nothing to `PUBLIC`.
+  No account's organization is ever changed after it is inserted, so the column is never updatable.
+- **After step 4, run the same probes again.** Expect `insert_held = true`, `update_held = false` and `table_insert_held =
+  false` (the grant is by column); the column list reads **nine** rows, the eight above and `organization_id`; the last query
+  still reads true on all three rows. Any other reading means stop and report.
+- **Steps 5 to 7, as `app_designs` on each database** (`app_m18` on M18's). Run the privilege test file with `DATABASE_URL`
+  set to that environment's application-role URL, for that one invocation. Quote the run's own line `reached database "…" as
+  role "…"` with the outcome. These tests must have **run and passed, not skipped**; the file's tests for the account
+  tables of M18 W4b are:
+  - *The grant arm*, named *holds INSERT on exactly the eight columns of accounts and organization_id, no UPDATE of
+    organization_id, and table-level INSERT on the sessions and tokens tables, once 0044 is applied*. Before the grant it is
+    **red**: the column set lacks `organization_id`.
+  - *The account store arm*, named *can have every statement of the account store planned, A7 included, once 0044 is
+    applied*. Before the grant it is **red** with SQLSTATE **`42501`** on A7.
+  - *The e-mail change, session and account kitchen arms*, which plan the other converted statements as the application
+    role, and, for the kitchens, confirm `INSERT` on `designs` is the table-level grant K8 relies on. These need no new grant
+    and stay green before and after.
+  - *The export's notes arm*, named *can have the export's notes statement planned, once the notes table exists*, builds the
+    statement under an organization, as the store now sends it.
+- **Step 8:** `designs` is unchanged. On production, read it with `has_table_privilege`, not by attempting a delete.
+
+**Recorded run.** [src: the W4b close-out slice S4, 2026-12-13, as the owner of `lemn_conf_m18_test`] The pre-grant probe read
+`insert_held` false and `update_held` false for `app_m18`. The statement run was `GRANT INSERT (organization_id) ON TABLE
+public.accounts TO app_m18`, and the post-grant probe read `insert_held` true and `update_held` false. The section's probe,
+re-run read-only as the owner after the grant (2026-12-13), also read `table_insert_held` false for `app_m18`: the grant
+is by column, not by table. The privilege test as `app_m18` was red on the grant arm and on A7 (`42501`) before it and
+green on both after it. **No other database has run this section.** The stores keep `READ COMMITTED` by naming it
+through `ExecutionOptions.isolation`, a ruling of the M18 coordinator, so this section carries no isolation query.
+
+**What this grant does not bound.** Until `0055` removes the default, a statement that omits `organization_id` still inserts
+organization 2; the column grant lets M18's code name the column, and does not make a pre-M18 insert fail. The statement
+rule (every insert names its organization) is held by the statement tests, not by the grant.
+
+The grant bounds the column, not the value. Until W8b's policy the application role may name any organization, and the
+statement tests and the scoped executor hold that.
+
 ## Why step 5 names the application role
 
 The file is safe on any credential (criterion 13): it refuses to run past its guard as an owner. It is also only
@@ -2273,3 +2471,139 @@ criterion 7 is **written and never executed** there.
 
 Quote the line from step 6 and the test's outcome in the wave's close-out. A result without the line does not say which
 database it describes.
+
+## M18 W5 column grants (§5.4 step 1b)
+
+The seven statements below are the column grants of M18 wave W5 (contact and staff), after `0045`
+(`0045_contact_and_digest_keys_expand.sql`) and before the merge deploys. The plan is
+`docs/milestones/M18-W5-contact-and-staff.md`, section 4.2; the sequence they belong to is section 5.4 step 1b of
+`docs/milestones/M18-multi-tenant-foundation.md`. No migration carries them: a `GRANT` is not a shape the unattended screen
+recognises, so the owner issues them by hand, after the expand and before the merge deploys. The converted statements name
+`organization_id` (a filter, a join, an insert column, a conflict target), and the role holds no grant on that column of
+these tables until now. The grant is **by column and add-only**; nothing is revoked, and none of the seven is `UPDATE`.
+
+**Who runs it, and as which role.** The owner (migration) role of the environment, its connection value supplied for the one
+invocation and never printed or written into a file. The grantee is **`app_designs`** on the shared environments (preview,
+staging, production) and **`app_m18`** on M18's own databases (`lemn_conf_m18_test`, `lemn_conf_m18_dev`): read `app_designs`
+below as `app_m18` there. **Executed only on `lemn_conf_m18_test`, as `app_m18`** (the output is quoted below); nothing here has been
+run on preview, staging or production, which receive the statements only in the merge-time sequence.
+
+**Idempotent.** Granting a privilege the role already holds is a no-op. `staff_audit_events` was granted early on
+`lemn_conf_m18_test` (wave W6a's coordinator ruling), so its statement is a no-op there and is still listed: the statement
+set is the contract, not the delta.
+
+**Step 1: the pre-grant probe** (read-only, owner; `app_m18` on M18's databases). Expect `sel` false on
+`contact_submissions` and `ins` false on the other six, except `staff_audit_events` where the early grant already holds:
+
+```sql
+select t.tbl, 'organization_id' as column_name,
+  has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'SELECT') as sel,
+  has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'INSERT') as ins,
+  has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'UPDATE') as upd
+from (values ('contact_submissions'), ('staff_audit_events'), ('design_notes'), ('design_request_states'),
+  ('design_staff_seen'), ('staff_change_digest_rounds'), ('staff_change_digest_entries')) t(tbl)
+order by t.tbl;
+```
+
+**Step 2: issue exactly these seven statements** (preview first), as the owner:
+
+```sql
+GRANT SELECT (organization_id) ON TABLE public.contact_submissions TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.staff_audit_events TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.design_notes TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.design_request_states TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.design_staff_seen TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.staff_change_digest_rounds TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.staff_change_digest_entries TO app_designs;
+```
+
+Never grant `UPDATE (organization_id)`, a table-wide privilege, `WITH GRANT OPTION`, or anything to `PUBLIC`. The other
+tables W5's statements touch need nothing: `contact_submission_views` holds `INSERT, SELECT` at table level (W4a's store writes
+it), `designs`, `accounts`, `account_sessions` and `presets` are covered at table level, and `accounts` `INSERT (organization_id)`
+is wave W4b's.
+
+**Step 3: the post-grant probe.** Run step 1's query again. Exactly these cells change from false to true (a cell the role
+held already stays true): `contact_submissions` `sel`, and `ins` on `design_notes`, `design_request_states`, `design_staff_seen`,
+`staff_change_digest_rounds` and `staff_change_digest_entries`. Every `upd` stays false. Any other change is a
+stop-and-report.
+
+**Step 4: the privilege test, as the application role.** Run `application-role-privileges.test.ts` with `DATABASE_URL` set to
+that environment's application-role URL, for that one invocation. Quote its line `reached database "…" as role "…"`. These
+arms must have **run and passed, not skipped**, and each is red without the grants above (the staff audit page arm only reads, and passes
+without them):
+- the contact arm: `SELECT` is exactly the seven readable columns, `priced` and `organization_id`; `INSERT` is table-level;
+  `UPDATE` is `notified_at` alone; every personal column is still refused;
+- the six staff-table arms: `INSERT` is today's columns plus `organization_id`, exactly, and `UPDATE` is unchanged;
+- the planning arms for the contact store (C1 to C4), the staff kitchen reader (R1 to R4), the staff kitchen actions and the
+  audit insert (A1 to A5), the staff audit page (S2) and the kitchen change store (K1 to K4): each statement is built by its
+  own builder under a probe organization and `explain`ed as the role, and a refusal is listed by the statement's name with its
+  SQLSTATE (42501 when a grant is missing).
+
+**Executed on `lemn_conf_m18_test` as `app_m18`, 2026-12-13.** Pre-grant probe (the script's own output, one JSON row per table):
+
+```
+{"tbl":"contact_submissions","column_name":"organization_id","sel":false,"ins":true,"upd":false}
+{"tbl":"design_notes","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+{"tbl":"design_request_states","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+{"tbl":"design_staff_seen","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+{"tbl":"staff_audit_events","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"staff_change_digest_entries","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+{"tbl":"staff_change_digest_rounds","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+```
+
+(`staff_audit_events` `ins` was already true: the early grant.) Post-grant probe, after the seven statements ran without
+error:
+
+```
+{"tbl":"contact_submissions","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"design_notes","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"design_request_states","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"design_staff_seen","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"staff_audit_events","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"staff_change_digest_entries","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"staff_change_digest_rounds","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+```
+
+## For the price dashboard's `INSERT (organization_id)` grants (M18 wave W6a, added 2026-12-13)
+
+No migration. `0046` already put `organization_id` on these tables; this section is the owner-run **step 1b of `docs/milestones/M18-multi-tenant-foundation.md`
+section 5.4** (after the expand, before the merge deploys). The three tables are granted `INSERT` **by column** (`0023`, `0025`, `0028`),
+so a statement that lists `organization_id` in its column list, as every W6a `insert` now does first, is a 42501 until the column is
+granted. The plan is `docs/milestones/M18-W6a-plan.md` section 7. This section was written by the W6a S4 developer **and has been executed
+only on M18's own test database, as `app_m18`** [src: S4's report quotes the run]. Apply it to preview, staging and production only as part of
+that sequence, never on its own.
+
+**On M18's own databases the application role is `app_m18`**, not `app_designs`: read `app_designs` below as `app_m18` there.
+
+- **Before the grant, on each database: the pre-grant probe.** Read-only, with the migration credential. **Expect `held = false` on every
+  row**; a `true` there came through `PUBLIC`, a default privilege or a role membership, and is a stop-and-report.
+
+  ```sql
+  select 'price_book_versions' as probe, has_column_privilege('app_designs', 'public.price_book_versions', 'organization_id', 'INSERT') as held
+  union all select 'catalogue_availability_changes', has_column_privilege('app_designs', 'public.catalogue_availability_changes', 'organization_id', 'INSERT')
+  union all select 'design_price_notices', has_column_privilege('app_designs', 'public.design_price_notices', 'organization_id', 'INSERT');
+  ```
+
+- **Issue exactly these three statements, as the owner (migration) role of that environment** (its connection value supplied for that one
+  invocation and never printed or written into a file):
+
+  ```sql
+  GRANT INSERT (organization_id) ON TABLE public.price_book_versions TO app_designs;
+  GRANT INSERT (organization_id) ON TABLE public.catalogue_availability_changes TO app_designs;
+  GRANT INSERT (organization_id) ON TABLE public.design_price_notices TO app_designs;
+  ```
+
+  **No other grant.** No `UPDATE (organization_id)`, no table-wide `INSERT`, no `WITH GRANT OPTION`, nothing to `PUBLIC`. Run the probe
+  above again: all three rows now read `true`.
+- **Dependency.** Planning W6a's audited writes as the application role also needs W5's `INSERT (organization_id)` on
+  `public.staff_audit_events` (M18 plan section 7, *Column grants*). W5's own section issues it; this one does not repeat it.
+- **As `app_designs` on each database** (`app_m18` on M18's), run the privilege test file with `DATABASE_URL` set to that environment's
+  application-role URL, for that one invocation, and quote its `reached database "…" as role "…"` line with the outcome. These arms must
+  have **run and passed, not skipped**: the exact `INSERT` column sets of the three tables (each now begins with `organization_id`), the
+  arm that asserts no `UPDATE (organization_id)` and no table-level privilege beyond `SELECT` on them, and the arms that plan the price
+  book, availability, defaults, usage, notice, dashboard-export and test-append statements as the application role (a column missing from
+  a grant is a 42501 there, not at the first write).
+
+**What this does not bound.** `organization_id` stays unwritable by `UPDATE`, so a row cannot be moved between organizations by the
+application. A statement that omits the column still lands in organization 2 through the column's default until W8a's contract migrations; the
+statement text census in the persistence tests is what catches such an insert.

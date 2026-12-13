@@ -17,6 +17,7 @@ import type {
 import { isTransientFailure } from "../src/retry-on-transient-failure.js";
 import { assertSafeTestDatabaseUrl } from "../src/test-database-url.js";
 import { markersFoundOn } from "./support/leaked-connection-markers.js";
+import { LISTED_TEST_DATABASE } from "./support/listed-test-database.js";
 import {
   FAKE_DATABASE,
   QA_HOST,
@@ -257,9 +258,9 @@ describe("a refusal says which variable and which of three reasons, and nothing 
 
 describe("strings pinned by name", () => {
   const withInThePassword = (character: string): string =>
-    `postgresql://${QA_USER}:FAKEHEAD${character}FAKETAIL@${QA_HOST}/lemnaria_test?sslmode=require`;
+    `postgresql://${QA_USER}:FAKEHEAD${character}FAKETAIL@${QA_HOST}/${LISTED_TEST_DATABASE}?sslmode=require`;
   const PLAIN = withInThePassword("");
-  const WITH_A_ROOT_CERTIFICATE = `postgresql://${QA_USER}:${QA_PASSWORD}@${QA_HOST}/lemnaria_test?sslrootcert=/qa-8b-no-such-directory/root.pem`;
+  const WITH_A_ROOT_CERTIFICATE = `postgresql://${QA_USER}:${QA_PASSWORD}@${QA_HOST}/${LISTED_TEST_DATABASE}?sslrootcert=/qa-8b-no-such-directory/root.pem`;
 
   const A_HEADER_CANNOT_CARRY_IT = /cannot be sent to the query endpoint/;
   const THE_SESSION_CLIENT_WILL_NOT_BUILD_IT =
@@ -326,7 +327,9 @@ describe("strings pinned by name", () => {
     expect(theQueryDriverRefuses(WITH_A_ROOT_CERTIFICATE)).toBe(false);
 
     expect(isRefusedForQueries(WITH_A_ROOT_CERTIFICATE)).toBe(false);
-    expect(agreedDatabaseNameOf(WITH_A_ROOT_CERTIFICATE)).toBe("lemnaria_test");
+    expect(agreedDatabaseNameOf(WITH_A_ROOT_CERTIFICATE)).toBe(
+      LISTED_TEST_DATABASE,
+    );
     expect(
       refusalOf(() =>
         openDatabaseSession(WITH_A_ROOT_CERTIFICATE, "MIGRATION_DATABASE_URL"),
@@ -335,7 +338,7 @@ describe("strings pinned by name", () => {
   });
 
   it("refuses by every entry point a string none of that entry point's consumers can take", () => {
-    const noConsumerTakesIt = `postgresql://${QA_USER}:FAKEHEAD\nFAKETAIL@${QA_HOST}/lemnaria_test?sslrootcert=/qa-8b-no-such-directory/root.pem`;
+    const noConsumerTakesIt = `postgresql://${QA_USER}:FAKEHEAD\nFAKETAIL@${QA_HOST}/${LISTED_TEST_DATABASE}?sslrootcert=/qa-8b-no-such-directory/root.pem`;
 
     expect(theRequestHeaderRefuses(noConsumerTakesIt)).toBe(true);
     expect(theSessionClientRefuses(noConsumerTakesIt)).toBe(true);
@@ -356,7 +359,7 @@ describe("strings pinned by name", () => {
   });
 
   it("refuses a string whose name a backslash makes the drivers read differently", () => {
-    const value = `postgres://a@b\\${QA_USER}:${QA_PASSWORD}@${QA_HOST}/lemnaria_test`;
+    const value = `postgres://a@b\\${QA_USER}:${QA_PASSWORD}@${QA_HOST}/${LISTED_TEST_DATABASE}`;
 
     expect(theQueryDriverRefuses(value)).toBe(false);
     expect(readersOfTheNameDisagree(value)).toBe(true);

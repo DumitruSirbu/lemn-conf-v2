@@ -17,7 +17,6 @@ import {
   FakeHeldDesigns,
   FakePriceBookStore,
   FakePriceNoticeStore,
-  FakeRevisionHead,
 } from "@lemnaria/persistence";
 
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
@@ -35,6 +34,7 @@ import {
   bulkDraft,
   changeDraft,
 } from "../../../support/price-dashboard-requests";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { freshStaffWorld, signedInAs } from "../../../support/staff-world";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
@@ -85,13 +85,22 @@ afterEach(() => {
 
 async function publish(book: PriceBook): Promise<void> {
   const { sessions, now } = currentAccountWorld();
-  ledger = new FakeDashboardAuditLedger({ sessions, now });
-  const availability = new FakeCatalogueAvailabilityStore({
-    head: new FakeRevisionHead(),
-    ledger,
+  ledger = new FakeDashboardAuditLedger({
+    sessions,
+    now,
+    organizationOfAccount: () => LEMNARIA_ORGANIZATION_ID,
   });
-  const designs = new FakeHeldDesigns();
-  priceBook = new FakePriceBookStore({ ledger, availability, now, designs });
+  const availability = new FakeCatalogueAvailabilityStore(
+    LEMNARIA_ORGANIZATION_ID,
+    { ledger },
+  );
+  const designs = new FakeHeldDesigns(LEMNARIA_ORGANIZATION_ID);
+  priceBook = new FakePriceBookStore(LEMNARIA_ORGANIZATION_ID, {
+    ledger,
+    availability,
+    now,
+    designs,
+  });
   const publisher = await signedInAs(
     { role: "administrator" },
     `price-publisher-${String((publishers += 1))}@example.test`,
@@ -118,7 +127,7 @@ async function publish(book: PriceBook): Promise<void> {
     },
   });
   if (published.kind !== "ok") throw new Error("seed: publish refused");
-  const defaults = new FakeKitchenDefaultsStore({
+  const defaults = new FakeKitchenDefaultsStore(LEMNARIA_ORGANIZATION_ID, {
     ledger,
     availability,
     now,
@@ -129,7 +138,10 @@ async function publish(book: PriceBook): Promise<void> {
     availability,
     defaults,
     usage: defaults,
-    notices: new FakePriceNoticeStore({ priceBook, availability }),
+    notices: new FakePriceNoticeStore(LEMNARIA_ORGANIZATION_ID, {
+      priceBook,
+      availability,
+    }),
   };
 }
 

@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
 import { NeonRateLimitStore } from "../src/neon-rate-limit-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -15,6 +17,11 @@ import {
   hourWindowContaining,
 } from "./support/rate-limit-store-contract.js";
 import { CONTRACT_SUITE_ERA } from "./support/rate-limit-test-eras.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes counter rows under random keys and needs the schema intact while it does.
@@ -26,6 +33,8 @@ const hasLiveDatabase = isLiveTestDatabaseConfigured;
 const testDatabaseUrl = liveTestDatabaseUrl;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
 
+const SLUG_MARKER = "w1b-rate-limit-live-";
+const CONTRACT_PROPERTY_RUNS = 6;
 const CONCURRENT_HITS = 20;
 const HALF_A_DAY_MS = 12 * 3_600_000;
 const SHARED_WINDOW = hourWindowContaining(
@@ -48,25 +57,45 @@ function ascending(counts: readonly number[]): number[] {
   return [...counts].sort((left, right) => left - right);
 }
 
+function storeOf(organizationId: OrganizationId): NeonRateLimitStore {
+  return new NeonRateLimitStore(
+    openScopedExecutor(organizationId, testDatabaseUrl),
+  );
+}
+
+/**
+ * Every row names a key this file minted at random and one of two organizations it creates (ids from 3, never
+ * organization 2); `afterAll` deletes by those keys and removes the two organizations (ADR 0151).
+ */
 describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
+  let organizations: TestOrganizationPair;
+  const ownStore = () => storeOf(organizations.a);
+
   beforeAll(async () => {
     await runMigrations(testDatabaseUrl);
+    organizations = await createTestOrganizations(testDatabaseUrl, SLUG_MARKER);
   });
 
   afterAll(async () => {
+    if (!hasLiveDatabase) return;
     await neon(testDatabaseUrl)`
       delete from rate_limit_counters where bucket_key = any(${keysWritten})
     `;
+    await removeMarkedOrganizations(testDatabaseUrl, SLUG_MARKER, [
+      "rate_limit_counters",
+    ]);
   });
 
   describeRateLimitStoreContract({
-    createStore: () => new NeonRateLimitStore(testDatabaseUrl),
+    createStore: ownStore,
+    createRivalStore: () => storeOf(organizations.b),
+    propertyRuns: CONTRACT_PROPERTY_RUNS,
     newKey,
   });
 
   describe("under concurrency", () => {
     it("returns the counts 1 to N exactly once each for N concurrent hits on one bucket and window", async () => {
-      const store = new NeonRateLimitStore(testDatabaseUrl);
+      const store = ownStore();
       const bucket = { key: newKey(), window: SHARED_WINDOW };
 
       const answers = await Promise.all(
@@ -77,7 +106,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
     });
 
     it("loses no hit and deadlocks nowhere when requests list the same two buckets in opposite orders", async () => {
-      const store = new NeonRateLimitStore(testDatabaseUrl);
+      const store = ownStore();
       const first = { key: newKey(), window: SHARED_WINDOW };
       const second = { key: newKey(), window: SHARED_WINDOW };
 

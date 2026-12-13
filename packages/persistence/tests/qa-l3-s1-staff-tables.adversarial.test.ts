@@ -517,6 +517,14 @@ interface SweepVerdict {
   readonly accepted: boolean;
 }
 
+/**
+ * `jsonb_populate_record` fills a column the document omits with null and never with its default, so a probe row built
+ * through it must name the tenant key (`organization_id`, not null with default 2 since M18's migration 0037): without
+ * it the insert fails on not-null before any check runs, which the function above does not catch, and the failure
+ * aborts the session's transaction. A twin table made from the older migration text has no such column and ignores it.
+ */
+const ORGANIZATION_OF_THE_PROBE = 2;
+
 async function serverVerdicts(
   specs: readonly SweepSpec[],
   candidates: readonly string[],
@@ -524,7 +532,10 @@ async function serverVerdicts(
   const specDocuments = specs.map((spec) => ({
     label: spec.label,
     target: spec.probed.table,
-    base: spec.probed.validRow,
+    base: {
+      ...spec.probed.validRow,
+      organization_id: ORGANIZATION_OF_THE_PROBE,
+    },
     field: spec.field,
   }));
   const result = await client.query(

@@ -4,13 +4,13 @@ import type { NextRequest, NextResponse } from "next/server";
 
 import type { StaffAuditEntry } from "@lemnaria/configurator-domain";
 import type {
+  OrganizationId,
   StaffAuditPage,
   StaffAuditPageRequest,
 } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
-import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { admitStaff } from "@/lib/server/staff/staff-admission";
@@ -35,6 +35,7 @@ import {
 // Everything here runs inside the route's `answerUnavailableOnFailure`, so anything thrown is a `503` with no cause.
 
 export interface StaffAuditReadRequest {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
   readonly searchParams: URLSearchParams;
 }
@@ -47,11 +48,14 @@ const AUDIT_EVENT = "staff-audit" as const;
  * then the account's own page bucket, which **fails closed**; only then is the store asked, and the page is served
  * after its audit row commits.
  */
-export async function readAuditLogForStaff({
-  request,
-  searchParams,
-}: StaffAuditReadRequest): Promise<NextResponse> {
-  const limited = await refusalOfNetworkReadBlockUnlessExempt(request);
+export async function readAuditLogForStaff(
+  readRequest: StaffAuditReadRequest,
+): Promise<NextResponse> {
+  const { organization, request, searchParams } = readRequest;
+  const limited = await refusalOfNetworkReadBlockUnlessExempt(
+    organization,
+    request,
+  );
   if (limited !== undefined) return limited;
   const admission = await admitStaff({
     cookies: request.cookies,
@@ -63,23 +67,24 @@ export async function readAuditLogForStaff({
   if (!reading.ok) return refusedQuery(reading.issues);
   const refusal = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "staff-audit-page",
       headers: request.headers,
       accountId: admission.session.accountId,
     }),
   );
   if (refusal !== undefined) return refusal;
-  return servePage(request.cookies, reading.request);
+  return servePage(readRequest, reading.request);
 }
 
 async function servePage(
-  cookies: SessionCookieReader,
-  request: StaffAuditPageRequest,
+  { organization, request }: StaffAuditReadRequest,
+  pageRequest: StaffAuditPageRequest,
 ): Promise<NextResponse> {
-  const page = await getStaffAuditStore().page(request);
+  const page = await getStaffAuditStore(organization).page(pageRequest);
   const response = staffAuditPageResponse(page);
-  await commitAuditRow(cookies, {
-    entry: auditViewedEntryOf(request, page),
+  await commitAuditRow(organization, request.cookies, {
+    entry: auditViewedEntryOf(pageRequest, page),
     designId: null,
     subjectAccountId: null,
   });

@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/account/account-request";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import { registerAccount } from "@/lib/server/account/register-account";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { judgeAccountBlock } from "@/lib/server/rate-limit/judge-account-request";
 
 // Pinned, not defaulted: the Postgres driver, `node:crypto` and nodemailer's socket cannot run on Edge.
@@ -20,11 +21,22 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("register");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const blocked = answerOfJudgement(
-    await judgeAccountBlock({ purpose: "register", headers: request.headers }),
+    await judgeAccountBlock({
+      organization,
+      purpose: "register",
+      headers: request.headers,
+    }),
   );
   if (blocked !== undefined) return blocked;
   return answerUnavailableOnFailure("register", () =>
-    registerAccount({ bodyText: body.text, headers: request.headers }),
+    registerAccount({
+      organization,
+      bodyText: body.text,
+      headers: request.headers,
+    }),
   );
 }

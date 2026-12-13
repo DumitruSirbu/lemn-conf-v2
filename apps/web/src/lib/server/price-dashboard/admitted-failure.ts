@@ -8,6 +8,7 @@ import {
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { DashboardStateUnreadableError } from "@/lib/server/price-dashboard/dashboard-state";
 import { PRICE_READ_EVENT } from "@/lib/server/price-dashboard/price-dashboard-service";
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
 import { reportNoPriceBook } from "@/lib/server/price-book-log";
 import { getPriceStores } from "@/lib/server/price-stores";
 import { UNAVAILABLE_PRICE_BOOK_STORE } from "@/lib/server/unavailable-price-stores";
@@ -38,7 +39,11 @@ async function isStubUnavailable(
   failure: DashboardStoreError,
 ): Promise<boolean> {
   if (failure.failure !== "unavailable") return false;
-  const held: PriceBookStore | undefined = await getPriceStores().then(
+  // Resolved outside the swallowing `then`, so the framework's `404` for an unmapped host is not taken for a missing store.
+  const organization = await requestOrganizationId();
+  const held: PriceBookStore | undefined = await getPriceStores(
+    organization,
+  ).then(
     ({ priceBook }) => priceBook,
     () => undefined,
   );

@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import { NextResponse } from "next/server";
 
 import {
@@ -22,6 +23,7 @@ export type PurposeOfBucket = Extract<
 >;
 
 export interface StaffPresetRequest {
+  readonly organization: OrganizationId;
   readonly cookies: SessionCookieReader;
   readonly headers: HeaderReader;
 }
@@ -35,12 +37,14 @@ export interface StaffPresetTargetRequest extends StaffPresetRequest {
 /** One request counted in the account's own bucket, once, before the store is asked. A bucket that cannot be counted
  *  is `503` and serves nothing. */
 export async function refusalOfBucket(
+  organization: OrganizationId,
   purpose: PurposeOfBucket,
   session: SignedInSession,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose,
       headers,
       accountId: session.accountId,

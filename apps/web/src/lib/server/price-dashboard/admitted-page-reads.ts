@@ -5,7 +5,8 @@ import {
   versionListWireOf,
   versionWireOf,
 } from "@/lib/server/price-dashboard/version-wire";
-import { getPriceStores } from "@/lib/server/price-stores";
+import { priceStoresOfRequest } from "@/lib/server/price-stores-of-request";
+import type { PriceStores } from "@/lib/server/price-stores";
 import type {
   PriceVersionListWire,
   PriceVersionWire,
@@ -26,7 +27,14 @@ export async function readVersion(
   versionId: string,
 ): Promise<PriceVersionWire | undefined> {
   if (!isVersionId(versionId)) return undefined;
-  const { priceBook } = await getPriceStores();
+  const { priceBook } = await priceStoresOfRequest();
+  return readVersionFrom(priceBook, versionId);
+}
+
+async function readVersionFrom(
+  priceBook: PriceStores["priceBook"],
+  versionId: string,
+): Promise<PriceVersionWire | undefined> {
   const found = await priceBook.readVersion(versionId);
   return found.kind === "found" ? versionWireOf(found.version) : undefined;
 }
@@ -39,7 +47,7 @@ export async function readVersion(
 export async function readPredecessorOf(
   sequenceNumber: number,
 ): Promise<PriceVersionWire | undefined> {
-  const { priceBook } = await getPriceStores();
+  const { priceBook } = await priceStoresOfRequest();
   for (let page = FIRST_PAGE; ; page += 1) {
     const listed = await priceBook.listVersions({ page });
     const before = listed.versions.filter(
@@ -52,7 +60,8 @@ export async function readPredecessorOf(
           : best,
       undefined,
     );
-    if (newest !== undefined) return readVersion(newest.versionId);
+    if (newest !== undefined)
+      return readVersionFrom(priceBook, newest.versionId);
     const isLastPage =
       listed.pageSize < 1 || page * listed.pageSize >= listed.total;
     if (isLastPage) return undefined;
@@ -60,6 +69,6 @@ export async function readPredecessorOf(
 }
 
 async function readVersionPage(page: number): Promise<PriceVersionListWire> {
-  const { priceBook } = await getPriceStores();
+  const { priceBook } = await priceStoresOfRequest();
   return versionListWireOf(await priceBook.listVersions({ page }));
 }

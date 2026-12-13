@@ -940,6 +940,176 @@ export function describeStaffAuditStoreContract(
   });
 }
 
+/** One organization's side of a two-organization database: the contract's world, plus what the arm below also needs. */
+export interface OrganizationAuditWorld extends AuditWorld {
+  /** A preset of the organization with the typed name. Answers its id. */
+  aPreset(typedName: string): Promise<string>;
+  /** Every audit row the organization holds, read around the store, as stored. */
+  everyStoredEvent(): Promise<readonly unknown[]>;
+}
+
+const PRESET_NAMED_BY_B = "Preset of B only";
+
+/** An action of the table's shape that no other test writes, so a page filtered by it holds this test's rows alone. */
+function aUniqueAction(): string {
+  return `iso-${nanoid()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "x")
+    .slice(0, 12)}`;
+}
+
+/**
+ * The two-organization arm of the contract (M18 W5 plan, F-1.5 and F-8): one database, two organizations, each with its
+ * own store. Every case plants B's rows first, in every table the store's statements touch (events, accounts, sessions,
+ * kitchens, presets), and reads B's rows back around the store afterwards. The audit insert has no `on conflict`, so
+ * F-8 holds by the absence of a conflict target: an A write cannot touch a row of B's.
+ */
+export function describeStaffAuditStoreTwoOrganizationContract(
+  suiteName: string,
+  newWorlds: () => Promise<{
+    readonly a: OrganizationAuditWorld;
+    readonly b: OrganizationAuditWorld;
+  }>,
+): void {
+  describe(`${suiteName}: two organizations`, () => {
+    it("lists and counts the events of its own organization only", async () => {
+      const { a, b } = await newWorlds();
+      const action = aUniqueAction();
+      const memberA = await a.aStaffMember();
+      const memberB = await b.aStaffMember();
+      const idsOfA = [
+        await a.plantEvent({
+          occurredAt: new Date(FIRST_INSTANT),
+          actorAccountId: memberA.accountId,
+          action,
+        }),
+        await a.plantEvent({
+          occurredAt: new Date(FIRST_INSTANT + 1),
+          actorAccountId: memberA.accountId,
+          action,
+        }),
+      ];
+      for (let offset = 0; offset < 3; offset += 1) {
+        await b.plantEvent({
+          occurredAt: new Date(FIRST_INSTANT + offset),
+          actorAccountId: memberB.accountId,
+          action,
+        });
+      }
+      expect(await b.everyStoredEvent()).not.toHaveLength(0);
+
+      const pageOfA = await a.store.page(
+        pageRequestFor(memberA, { actorAccountId: null, action }),
+      );
+      const pageOfB = await b.store.page(
+        pageRequestFor(memberB, { actorAccountId: null, action }),
+      );
+
+      expect(pageOfA.total).toBe(2);
+      expect(pageOfA.events.map(({ id }) => id).sort()).toEqual(
+        [...idsOfA].sort(),
+      );
+      expect(pageOfB.total).toBe(3);
+    });
+
+    it("resolves the accounts, kitchen and preset an event names only in its own organization", async () => {
+      const { a, b } = await newWorlds();
+      const action = "preset-hidden";
+      const memberA = await a.aStaffMember();
+      const clientOfB = await b.aClient();
+      const kitchenOfB = await b.aKitchen({
+        client: clientOfB,
+        name: "Kitchen of B",
+      });
+      const presetOfB = await b.aPreset(PRESET_NAMED_BY_B);
+      const ownKitchen = await a.aKitchen({
+        client: null,
+        name: "Kitchen of A",
+      });
+      const ownPreset = await a.aPreset("Preset of A");
+      const named = await a.plantEvent({
+        occurredAt: new Date(FIRST_INSTANT),
+        actorAccountId: memberA.accountId,
+        action,
+        designId: kitchenOfB.designId,
+        subjectAccountId: clientOfB.accountId,
+        detail: { presetId: presetOfB },
+      });
+      const own = await a.plantEvent({
+        occurredAt: new Date(FIRST_INSTANT + 1),
+        actorAccountId: memberA.accountId,
+        action,
+        designId: ownKitchen.designId,
+        detail: { presetId: ownPreset },
+      });
+
+      const page = await a.store.page(pageRequestFor(memberA));
+
+      const byId = new Map(page.events.map((event) => [event.id, event]));
+      expect(byId.get(named)).toMatchObject({
+        actor: { id: memberA.accountId, email: memberA.email },
+        subject: { id: clientOfB.accountId, email: null, name: null },
+        design: { id: kitchenOfB.designId, name: null, client: null },
+        preset: { id: presetOfB, name: null, nameFacts: null },
+      });
+      expect(byId.get(own)).toMatchObject({
+        design: { id: ownKitchen.designId, name: "Kitchen of A" },
+        preset: { id: ownPreset, name: "Preset of A" },
+      });
+      expect(JSON.stringify(page)).not.toContain(clientOfB.email);
+      expect(JSON.stringify(page)).not.toContain(PRESET_NAMED_BY_B);
+    });
+
+    it("records a row of its own organization and leaves every row of the other byte-identical", async () => {
+      const { a, b } = await newWorlds();
+      const memberA = await a.aStaffMember();
+      const memberB = await b.aStaffMember();
+      await b.plantEvent({
+        occurredAt: new Date(FIRST_INSTANT),
+        actorAccountId: memberB.accountId,
+        action: "kitchen-opened",
+      });
+      const rowsOfBBefore = JSON.stringify(await b.everyStoredEvent());
+      const rowsOfABefore = (await a.everyStoredEvent()).length;
+      expect(JSON.parse(rowsOfBBefore) as unknown[]).not.toHaveLength(0);
+
+      await a.store.record({
+        sessionTokenHash: memberA.sessionTokenHash,
+        idleLifetimeSeconds: memberA.idleLifetimeSeconds,
+        entry: entryOf("kitchen-opened"),
+        designId: nanoid(),
+        subjectAccountId: null,
+      });
+
+      expect(await a.everyStoredEvent()).toHaveLength(rowsOfABefore + 1);
+      expect(await a.storedEventsOf(memberA.accountId)).toHaveLength(1);
+      expect(JSON.stringify(await b.everyStoredEvent())).toBe(rowsOfBBefore);
+    });
+
+    it("does not take a session of the other organization as live, and writes nothing in either", async () => {
+      const { a, b } = await newWorlds();
+      const memberB = await b.aStaffMember();
+      await a.aStaffMember();
+      const rowsOfABefore = JSON.stringify(await a.everyStoredEvent());
+      const rowsOfBBefore = JSON.stringify(await b.everyStoredEvent());
+
+      const failure = await failureOf(
+        a.store.record({
+          sessionTokenHash: memberB.sessionTokenHash,
+          idleLifetimeSeconds: memberB.idleLifetimeSeconds,
+          entry: entryOf("kitchen-opened"),
+          designId: nanoid(),
+          subjectAccountId: null,
+        }),
+      );
+
+      expect(failure.failure).toBe("not-recorded");
+      expect(JSON.stringify(await a.everyStoredEvent())).toBe(rowsOfABefore);
+      expect(JSON.stringify(await b.everyStoredEvent())).toBe(rowsOfBBefore);
+    });
+  });
+}
+
 async function plant(
   world: AuditWorld,
   actor: StaffMember,

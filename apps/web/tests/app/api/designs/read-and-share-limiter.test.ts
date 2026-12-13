@@ -13,6 +13,7 @@ import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 
 import { readSource } from "../../../lib/server/server-source-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * A design's load, a link's status, and the creation and revocation of a link, through the real routes with the
@@ -72,7 +73,7 @@ const owner = { cookie: OWNER_COOKIES };
 const stranger = {};
 
 function countingStore() {
-  const store = getRateLimitStore();
+  const store = getRateLimitStore(LEMNARIA_ORGANIZATION_ID);
   const real = store.recordHits.bind(store);
   return vi.spyOn(store, "recordHits").mockImplementation((buckets) => {
     order.calls.push("limiter");
@@ -81,10 +82,12 @@ function countingStore() {
 }
 
 function storeAtItsFigure(figure: number) {
-  return vi.spyOn(getRateLimitStore(), "recordHits").mockImplementation(() => {
-    order.calls.push("limiter");
-    return Promise.resolve([figure + 1]);
-  });
+  return vi
+    .spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits")
+    .mockImplementation(() => {
+      order.calls.push("limiter");
+      return Promise.resolve([figure + 1]);
+    });
 }
 
 function silenceTheConsole(): void {
@@ -191,9 +194,10 @@ describe("GET /api/designs/{id}: counted first of all, before the cookie and bef
 
   it("serves a read when the store fails, and when the secret is unusable", async () => {
     silenceTheConsole();
-    vi.spyOn(getRateLimitStore(), "recordHits").mockRejectedValue(
-      new Error("down"),
-    );
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    ).mockRejectedValue(new Error("down"));
     const failedStore = await loadDesign(requestTo("", "GET", owner), PARAMS);
     vi.restoreAllMocks();
     silenceTheConsole();
@@ -210,9 +214,10 @@ describe("GET /api/designs/{id}: counted first of all, before the cookie and bef
   it("serves a read whose store never answers within the read's own deadline", async () => {
     silenceTheConsole();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    vi.spyOn(getRateLimitStore(), "recordHits").mockReturnValue(
-      new Promise<readonly number[]>(() => undefined),
-    );
+    vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    ).mockReturnValue(new Promise<readonly number[]>(() => undefined));
     let status: number | undefined;
     const pending = loadDesign(requestTo("", "GET", owner), PARAMS).then(
       (response) => {
@@ -360,9 +365,10 @@ describe("POST and DELETE /api/designs/{id}/share: counted after the guard and c
     "answers a %s 503 when the store fails, and changes nothing: a write fails closed",
     async (method, handler) => {
       silenceTheConsole();
-      vi.spyOn(getRateLimitStore(), "recordHits").mockRejectedValue(
-        new Error("down"),
-      );
+      vi.spyOn(
+        getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+        "recordHits",
+      ).mockRejectedValue(new Error("down"));
 
       const response = await handler(
         requestTo("/share", method, owner),
@@ -534,7 +540,10 @@ describe.each(["PUT", "PATCH"] as const)(
     it("refuses a save past the credential's figure with 429 after both counts, and stores nothing", async () => {
       silenceTheConsole();
       const answers = [[1], [SAVES_PER_CREDENTIAL_FIGURE + 1]];
-      vi.spyOn(getRateLimitStore(), "recordHits").mockImplementation(() => {
+      vi.spyOn(
+        getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+        "recordHits",
+      ).mockImplementation(() => {
         order.calls.push("limiter");
         return Promise.resolve(answers.shift() ?? [1]);
       });
@@ -550,9 +559,10 @@ describe.each(["PUT", "PATCH"] as const)(
 
     it("answers 503 with its code and no wait when the store fails or the secret is unusable", async () => {
       silenceTheConsole();
-      vi.spyOn(getRateLimitStore(), "recordHits").mockRejectedValue(
-        new Error("down"),
-      );
+      vi.spyOn(
+        getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+        "recordHits",
+      ).mockRejectedValue(new Error("down"));
       const failedStore = await save(
         requestWithABody(ownerWithRevision),
         PARAMS,

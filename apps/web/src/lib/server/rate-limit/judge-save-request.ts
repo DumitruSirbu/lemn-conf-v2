@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SaveCredential } from "@lemnaria/persistence";
+import type { OrganizationId, SaveCredential } from "@lemnaria/persistence";
 import type { NextResponse } from "next/server";
 
 import { reportSaveLimit } from "@/lib/server/design-failure-log";
@@ -40,11 +40,13 @@ import { refusalOfWriteLimit } from "@/lib/server/rate-limit/refusal-of-write-li
  * is the one of the step that decided.
  */
 export async function judgeSaveRequest(
+  organization: OrganizationId,
   headers: HeaderReader,
   credential: SaveCredential,
 ): Promise<WriteJudgement> {
   const environment = process.env;
   const block = blockBucketRequestFor({
+    organization,
     environment,
     headers,
     purpose: "save-by-block",
@@ -86,17 +88,21 @@ function bucketOfCredential(credential: SaveCredential): {
  * cannot be judged is `503`, since a save that cannot be counted is not stored.
  */
 export function refusalOfSaveLimit(
+  organization: OrganizationId,
   headers: HeaderReader,
   credential: SaveCredential,
 ): Promise<NextResponse | undefined> {
-  return refusalOfWriteLimit(() => judgeSaveRequest(headers, credential), {
-    refused: saveLimitReachedResponse,
-    unavailable: saveUnavailableResponse,
-    reportRefused: (policy) => {
-      reportSaveLimit({ kind: "refused", policy });
+  return refusalOfWriteLimit(
+    () => judgeSaveRequest(organization, headers, credential),
+    {
+      refused: saveLimitReachedResponse,
+      unavailable: saveUnavailableResponse,
+      reportRefused: (policy) => {
+        reportSaveLimit({ kind: "refused", policy });
+      },
+      reportUnavailable: (cause) => {
+        reportSaveLimit({ kind: "unavailable", cause });
+      },
     },
-    reportUnavailable: (cause) => {
-      reportSaveLimit({ kind: "unavailable", cause });
-    },
-  });
+  );
 }

@@ -4,6 +4,8 @@ import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { SESSION_COOKIE_NAME } from "@/lib/server/account/session-cookie";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
+import { ACME } from "../../../lib/server/organization/directory-for-tests";
+
 import {
   accountRequest,
   captureConsole,
@@ -141,13 +143,25 @@ describe("a working copy of a preset that has been deleted", () => {
       get: (name: string) =>
         name === SESSION_COOKIE_NAME ? { value: session.value } : undefined,
     };
-    expect(await presetUpdateCandidateOf(copy.id, cookies)).toBe(true);
+    expect(
+      await presetUpdateCandidateOf({
+        designId: copy.id,
+        organization: ACME.id,
+        cookies,
+      }),
+    ).toBe(true);
 
     await DELETE_WRITE_ROUTE.ask(preset.id, {
       cookie: session.cookie,
       json: { expectedOrder: [preset.id] },
     });
 
-    expect(await presetUpdateCandidateOf(copy.id, cookies)).toBe(false);
+    expect(
+      await presetUpdateCandidateOf({
+        designId: copy.id,
+        organization: ACME.id,
+        cookies,
+      }),
+    ).toBe(false);
   });
 });

@@ -8,7 +8,13 @@ import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-inst
 import ContactPage from "../../src/app/[locale]/d/[id]/contact/page";
 
 import { readSource } from "../lib/server/server-source-support";
+import {
+  ACME,
+  ACME_HOST,
+} from "../lib/server/organization/directory-for-tests";
+import { serveRequestsFrom } from "../support/request-world";
 import { withoutPriceBook } from "../support/price-book-wrapper";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 /**
  * What the contact page reads of a sent request, and where (ADR 0163 A2 to A4 and A8; 8M2 criteria 10, 25 and 26): only
@@ -25,6 +31,7 @@ interface PendingLoad {
 
 const loadOwned = vi.hoisted(() => vi.fn());
 const findSentReference = vi.hoisted(() => vi.fn());
+const getContactSubmissionStore = vi.hoisted(() => vi.fn());
 const rateLimitStoreRequested = vi.hoisted(() => vi.fn());
 const hydrateAndContact = vi.hoisted(() => vi.fn(() => null));
 
@@ -32,7 +39,7 @@ vi.mock("@/lib/server/repository", () => ({
   getRepository: () => ({ loadOwned }),
 }));
 vi.mock("@/lib/server/contact/contact-submission-store-instance", () => ({
-  getContactSubmissionStore: () => ({ findSentReference }),
+  getContactSubmissionStore,
 }));
 vi.mock("@/lib/server/rate-limit/rate-limit-store-instance", () => ({
   getRateLimitStore: () => {
@@ -95,6 +102,8 @@ beforeEach(() => {
   loadOwned.mockResolvedValue(foundAt("7"));
   findSentReference.mockReset();
   findSentReference.mockResolvedValue({ kind: "none" });
+  getContactSubmissionStore.mockReset();
+  getContactSubmissionStore.mockReturnValue({ findSentReference });
   rateLimitStoreRequested.mockReset();
   hydrateAndContact.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -120,6 +129,17 @@ describe("where the read sits", () => {
 
     expect(findSentReference.mock.calls).toEqual([
       [{ designId: OWNED_ROW_ID, revision: "7" }],
+    ]);
+  });
+
+  it("reads the store of the organization the request resolves to: the fallback's, and on another's host that one's", async () => {
+    await renderContactPage();
+    serveRequestsFrom(ACME_HOST);
+    await renderContactPage();
+
+    expect(getContactSubmissionStore.mock.calls).toEqual([
+      [LEMNARIA_ORGANIZATION_ID],
+      [ACME.id],
     ]);
   });
 
@@ -251,7 +271,9 @@ describe("no answer is kept across requests", () => {
 
 describe("the page's costs", () => {
   it("control: the limiter's store getter in this file is the recording one", () => {
-    expect(() => getRateLimitStore()).toThrow("the contact page asked");
+    expect(() => getRateLimitStore(LEMNARIA_ORGANIZATION_ID)).toThrow(
+      "the contact page asked",
+    );
     expect(rateLimitStoreRequested).toHaveBeenCalledTimes(1);
   });
 
@@ -273,7 +295,9 @@ describe("the page's costs", () => {
     const done = readSource("app/[locale]/d/[id]/done/page.tsx");
 
     expect(done).not.toMatch(/deadline/i);
-    expect(done).toMatch(/readSentReference\(\{[^}]*\}\)/);
+    expect(done).toMatch(
+      /readSentReference\(\s*organization,\s*\{[^}]*\}\s*\)/,
+    );
   });
 
   it("reads source: the contact page's deadline is the named constant, not a number of its own", () => {

@@ -21,6 +21,7 @@ import type {
   SubmissionRecording,
 } from "./contact-submission-store.js";
 import { generateSubmissionReference } from "./generate-submission-reference.js";
+import type { OrganizationId } from "./organization-directory.js";
 
 export interface FakeContactSubmissionStoreOptions {
   /** Where each reference proposal comes from. A test passes its own to force a collision; production wiring passes
@@ -39,11 +40,33 @@ export interface HeldContactSubmission {
   readonly notifiedAt: Date | undefined;
 }
 
-interface HeldRow {
+export interface HeldRow {
   readonly submission: ContactSubmissionToRecord;
   readonly reference: string;
   readonly createdAt: Date;
   notifiedAt: Date | undefined;
+}
+
+/**
+ * `contact_submissions` across every organization, each organization's rows apart: a request id and a reference are
+ * unique within an organization, as `0045`'s indexes have them. Stores over one instance share one database, each as
+ * its own organization. The old global keys (the primary key and `contact_submissions_reference_is_unique`) stay in the
+ * real table until `0052`, and a test does not rely on the fake to refuse across organizations what they refuse.
+ */
+export class FakeContactSubmissionTables {
+  private readonly rowsByOrganization = new Map<
+    OrganizationId,
+    Map<string, HeldRow>
+  >();
+
+  /** The rows of one organization, by client request id; an organization with none yet has an empty map. */
+  rowsOf(organizationId: OrganizationId): Map<string, HeldRow> {
+    const held = this.rowsByOrganization.get(organizationId);
+    if (held !== undefined) return held;
+    const created = new Map<string, HeldRow>();
+    this.rowsByOrganization.set(organizationId, created);
+    return created;
+  }
 }
 
 const CONFLICT: SubmissionConflict = { kind: "conflict" };
@@ -71,7 +94,9 @@ function byLatestMarkThenReference(first: HeldRow, second: HeldRow): number {
 }
 
 /**
- * In-memory `ContactSubmissionStore` for tests that need the port's contract without a database. It draws a proposal
+ * In-memory `ContactSubmissionStore` for one organization, for tests that need the port's contract without a database.
+ * It finds, marks and conflicts with its own organization's rows only, as the real statements' `organization_id`
+ * conjuncts do, and keeps references unique within the organization. It draws a proposal
  * exactly when the Neon store does (once for each `record`, and once more for each collision) and answers `isNew` by
  * the same comparison. It refuses what the shared check refuses and nothing more: it cannot stand for a server's
  * refusal of size, a time limit or anything a later server refuses. Depth is the check's, bounded at 64.
@@ -79,14 +104,22 @@ function byLatestMarkThenReference(first: HeldRow, second: HeldRow): number {
 export class FakeContactSubmissionStore
   implements ContactSubmissionStore, SentReferenceReader
 {
-  private readonly rowsByClientRequestId = new Map<string, HeldRow>();
+  readonly organizationId: OrganizationId;
+  private readonly rowsByClientRequestId: Map<string, HeldRow>;
   private readonly proposeReference: () => string;
   private readonly now: () => Date;
 
-  constructor({
-    proposeReference = generateSubmissionReference,
-    now = () => new Date(),
-  }: FakeContactSubmissionStoreOptions = {}) {
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  constructor(
+    organizationId: OrganizationId,
+    {
+      proposeReference = generateSubmissionReference,
+      now = () => new Date(),
+    }: FakeContactSubmissionStoreOptions = {},
+    tables: FakeContactSubmissionTables = new FakeContactSubmissionTables(),
+  ) {
+    this.organizationId = organizationId;
+    this.rowsByClientRequestId = tables.rowsOf(organizationId);
     this.proposeReference = proposeReference;
     this.now = now;
   }

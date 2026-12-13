@@ -3,6 +3,7 @@ import "server-only";
 import {
   TranslationStoreError,
   type NewestTranslationVersion,
+  type OrganizationId,
   type TranslationStore,
 } from "@lemnaria/persistence";
 import { connection } from "next/server";
@@ -444,12 +445,19 @@ const DEPLOYED_MESSAGES = {
     ),
 } satisfies Record<AppLocale, () => Promise<DeployedMessages>>;
 
+/**
+ * A temporary bridge from M18 W6a for the not-yet-threaded loader: the loader runs in crons and `after()`, where no host
+ * may be resolved, so until it takes an organization it reads Lemnaria's created rows. M18 W6b deletes it when
+ * `loadEffectiveMessages(organization, locale)` lands. It is the only organization literal allowed in `src` until then.
+ */
+const UNTHREADED_TRANSLATION_ORGANIZATION = 2 as OrganizationId;
+
 const processLoader = createEffectiveMessagesLoader({
   store: getTranslationStore,
   environment: () => process.env,
   deployedMessages: (locale) => DEPLOYED_MESSAGES[locale](),
   now: () => Date.now(),
-  createdRows: readActiveCreatedRows,
+  createdRows: () => readActiveCreatedRows(UNTHREADED_TRANSLATION_ORGANIZATION),
   writeLine: writeLineToConsole,
   requestScoped: (compute) => cache(compute),
   timings: DEFAULT_OVERLAY_TIMINGS,

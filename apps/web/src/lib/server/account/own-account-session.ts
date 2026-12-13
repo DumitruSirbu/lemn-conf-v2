@@ -2,6 +2,8 @@ import "server-only";
 
 import type { NextResponse } from "next/server";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import type { AccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -29,13 +31,15 @@ export type OwnAccountSession =
  * `401` is no live session, `403` a live session without the capability.
  */
 export async function sessionThatMayManageOwnAccount({
+  organization,
   cookies,
   event,
 }: {
+  organization: OrganizationId;
   cookies: SessionCookieReader;
   event: AccountEvent;
 }): Promise<OwnAccountSession> {
-  const session = await readCurrentSessionOrThrow(cookies);
+  const session = await readCurrentSessionOrThrow(organization, cookies);
   const check = requireCapability(session, "account.manage.own");
   if (check.kind === "allowed" && session.kind === "signed-in") {
     return { kind: "may-manage", session };

@@ -338,3 +338,16 @@ from the stored row, and no statement reads a personal column of `contact_submis
 and an unconfirmed account's request are as before. Record and bounds:
 [ADR 0179](0179-a-signed-in-customers-contact-form-is-prefilled-from-the-profile-and-the-stored-request-fills-only-the-profiles-blanks-in-one-statement.md),
 *ADR 0153 d1 and ADR 0172 D11 — what changes*. Nothing is built.
+
+## Amendment B — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+The application role is now granted `SELECT (organization_id)` on `contact_submissions`. The readable set is the seven
+columns of decision 1, plus `priced`, plus `organization_id`. Every personal column is still refused (G-2). **Why:** a
+column used in a `where`, in a conflict target or in a `do update` guard needs `SELECT` on it (M18 W0 S0.4), and W5's
+upsert guard, the `markNotified` `where` and the reads now name `organization_id`. The test constant that lists the
+readable columns is renamed `READABLE_COLUMNS_WITH_0026` to `READABLE_COLUMNS_GRANTED`. On `contact_submissions` W5 adds
+only that `SELECT (organization_id)`: the table already holds table-level `INSERT`, so no new insert grant is made
+there. No `UPDATE (organization_id)` and nothing table-wide. (The six `INSERT (organization_id)` grants of W5 are on
+`staff_audit_events`, `design_notes`, `design_request_states`, `design_staff_seen`, `staff_change_digest_rounds` and
+`staff_change_digest_entries`; the first was applied early by W6a.) [doc-quoted: M18 W5 logic review, plan §4.2,
+coordinator correction]

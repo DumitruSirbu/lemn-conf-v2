@@ -158,3 +158,10 @@ Checked before writing this record, per the owner's standing instruction:
 | [ADR 0008](0008-least-privilege-database-role.md) | Establishes `app_designs` as the least-privilege role. | **Extended, not replaced.** This decision extends the same role to local development rather than introducing a new one. |
 | [ADR 0009](0009-deployment-configuration-gaps.md) | Establishes `lemn-conf-v2-preview` and its own `app_designs` role. | **Amended alongside this record** to add the local-dev use and the unmigrated-preview gap. |
 | *(none)* | No earlier record states or implies a local-development database target. | **First decision on the question** — nothing to reconcile. |
+
+## Dated note — 2026-12-12 (M18 W3; the scribe; this record's text is not edited)
+
+Local development resolves `localhost` through the absent `TRUSTED_HOST_SOURCE` to the fallback organization (Lemnaria):
+with the variable absent every host resolves to the fallback and no header is read, so no host mapping is needed for
+`localhost`. See [ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+and the M18 plan §7 W3.

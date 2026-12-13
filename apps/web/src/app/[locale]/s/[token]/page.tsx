@@ -1,9 +1,11 @@
 import { InvalidDesignError } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { Metadata } from "next";
 
 import { DesignLoadError } from "@/app/d/[id]/design-load-error";
 import { SharedDesignView } from "@/app/s/[token]/shared-design-view";
 import { reportDesignFailure } from "@/lib/server/design-failure-log";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   getSentKitchenViewRepository,
   getShareLinkRepository,
@@ -45,10 +47,12 @@ export default async function SharedDesignPage({
   const { token } = await params;
   if (!isWellFormedShareToken(token))
     return <DesignLoadError reason="not-found" />;
+  // Outside the guard below: a host that resolves to nothing is the framework's `notFound()`, not a `share-read` failure.
+  const { id: organization } = await resolveRequestOrganization();
 
   let outcome: Awaited<ReturnType<typeof loadSharedOrSentKitchen>>;
   try {
-    outcome = await loadSharedOrSentKitchen(sha256Hex(token));
+    outcome = await loadSharedOrSentKitchen(organization, sha256Hex(token));
   } catch (error) {
     if (error instanceof InvalidDesignError)
       return <DesignLoadError reason="invalid" />;
@@ -65,9 +69,14 @@ export default async function SharedDesignPage({
   );
 }
 
-/** The design's own share link wins; the frozen copy is asked only when the hash names no share link. */
-async function loadSharedOrSentKitchen(tokenHash: string) {
-  const shared = await getShareLinkRepository().loadShared(tokenHash);
+/** The design's own share link wins; the frozen copy is asked only when the hash names no share link. Both are read
+ *  under the one organization of the request, so a token of another organization names nothing here (ADR 0002). */
+async function loadSharedOrSentKitchen(
+  organization: OrganizationId,
+  tokenHash: string,
+) {
+  const shared =
+    await getShareLinkRepository(organization).loadShared(tokenHash);
   if (shared.kind === "found") return shared;
-  return getSentKitchenViewRepository().load(tokenHash);
+  return getSentKitchenViewRepository(organization).load(tokenHash);
 }

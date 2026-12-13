@@ -5,11 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSessionStore } from "../src/fake-session-store.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
 import { NeonStaffAuditStore } from "../src/neon-staff-audit-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   StaffAuditStoreError,
   prepareStaffAuditRecord,
 } from "../src/staff-audit-store.js";
 import type { StaffAuditRecord } from "../src/staff-audit-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   queryDriver,
@@ -138,8 +140,8 @@ describe("an action the domain reads but the table's shape would refuse", () => 
   );
 
   it("the fake store refuses a 33-character action before it looks at the session", async () => {
-    const store = new FakeStaffAuditStore({
-      sessions: new FakeSessionStore({
+    const store = new FakeStaffAuditStore(FAKE_ORGANIZATION_A, {
+      sessions: new FakeSessionStore(FAKE_ORGANIZATION_A, {
         now: () => new Date("2026-10-26T09:00:00.000Z"),
         accountOf: () => undefined,
         passwordHashOf: () => undefined,
@@ -158,7 +160,9 @@ describe("an action the domain reads but the table's shape would refuse", () => 
   });
 
   it("the live store refuses a 33-character action without sending a statement", async () => {
-    const store = new NeonStaffAuditStore(WELL_FORMED_UNREACHABLE_VALUE);
+    const store = new NeonStaffAuditStore(
+      openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+    );
 
     const failure = await rejectionOf(
       store.record(plantedRecord(plantedOfLength(33))),

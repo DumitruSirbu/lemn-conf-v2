@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonSessionStore } from "../src/neon-session-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { SessionStoreError } from "../src/session-store.js";
 import type { SessionLookupRequest } from "../src/session-store.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
@@ -21,9 +23,11 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 
 /**
  * `findLiveWithoutRetry` (ADR 0187 decision 3): `findLive`'s question, sent once, under the caller's deadline. The
- * driver is the recording one; `findLive` is the other half of every comparison, and is pinned here so that "the
- * existing read is unchanged" is something a test can fail.
+ * driver is the recording one, under the scoped executor (a transaction of the context statement and the lookup);
+ * `findLive` is the other half of every comparison, and is pinned here so that "the existing read is unchanged" is
+ * something a test can fail.
  */
+const ORGANIZATION = parseOrganizationId(3);
 const TOKEN_HASH = "b".repeat(64);
 const LIFETIMES = {
   client: 2_592_000,
@@ -54,17 +58,35 @@ function normalised(statement: SentQuery): string {
 }
 
 function newStore(): NeonSessionStore {
-  return new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonSessionStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/** The one round trip the call made: the context statement, then the lookup, and the options the driver was given. */
+function theOnlyTransaction(): {
+  readonly context: SentQuery;
+  readonly lookup: SentQuery;
+  readonly options: unknown;
+} {
+  const [only, ...others] = queryDriver.transactions;
+  const [context, lookup, ...rest] = only?.statements ?? [];
+  if (
+    only === undefined ||
+    others.length > 0 ||
+    context === undefined ||
+    lookup === undefined ||
+    rest.length > 0
+  ) {
+    throw new Error(
+      `expected one transaction of two statements, got ${String(queryDriver.transactions.length)}`,
+    );
+  }
+  return { context, lookup, options: only.options };
 }
 
 function theOnlyStatement(): SentQuery {
-  const [only, ...others] = queryDriver.statements;
-  if (only === undefined || others.length > 0) {
-    throw new Error(
-      `expected one statement, got ${String(queryDriver.statements.length)}`,
-    );
-  }
-  return only;
+  return theOnlyTransaction().lookup;
 }
 
 beforeEach(resetQueryDriver);
@@ -74,7 +96,7 @@ afterEach(() => {
 });
 
 describe("findLiveWithoutRetry: what it sends", () => {
-  it("sends one statement, with the token hash and the lifetimes as parameters and no value in the text", async () => {
+  it("sends one transaction, with the token hash, the lifetimes and the organization as parameters and no value in the text", async () => {
     answerQueryWith([]);
 
     await newStore().findLiveWithoutRetry(
@@ -82,11 +104,17 @@ describe("findLiveWithoutRetry: what it sends", () => {
       new AbortController().signal,
     );
 
-    const sent = theOnlyStatement();
-    expect(sent.values).toEqual([TOKEN_HASH, JSON.stringify(LIFETIMES)]);
-    expect(sent.text).not.toContain(TOKEN_HASH);
-    expect(sent.text).toContain("$1");
-    expect(sent.text).toContain("$2::jsonb");
+    const { context, lookup } = theOnlyTransaction();
+    expect(context.text).toContain("set_config('app.org_id'");
+    expect(context.values).toEqual([ORGANIZATION]);
+    expect(lookup.values).toEqual([
+      TOKEN_HASH,
+      JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
+    ]);
+    expect(lookup.text).not.toContain(TOKEN_HASH);
+    expect(lookup.text).toContain("?::jsonb");
   });
 
   it("hands the caller's own signal to the driver's fetch, so a lapsed deadline reaches the request", async () => {
@@ -95,7 +123,7 @@ describe("findLiveWithoutRetry: what it sends", () => {
 
     await newStore().findLiveWithoutRetry(REQUEST, controller.signal);
 
-    const { options } = theOnlyStatement();
+    const { options } = theOnlyTransaction();
     expect(options).toEqual({ fetchOptions: { signal: controller.signal } });
     expect(
       (options as { fetchOptions: { signal: AbortSignal } }).fetchOptions
@@ -116,6 +144,9 @@ describe("findLiveWithoutRetry: what it sends", () => {
     );
 
     expect(normalised(theOnlyStatement())).toBe(findLiveText);
+    expect(findLiveText).toContain(
+      "interval '1 second') > now() and s.organization_id = ?::bigint and a.organization_id = ?::bigint",
+    );
     expect(findLiveText).toContain("s.revoked_at is null");
     expect(findLiveText).toContain("s.absolute_expires_at > now()");
     expect(findLiveText).toContain("s.created_at >= a.password_changed_at");
@@ -160,7 +191,7 @@ describe("findLiveWithoutRetry: what it answers", () => {
     );
 
     expect(failure).toBeInstanceOf(Error);
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 
   it("raises the store error, holding no driver error, for a row that is not a session", async () => {
@@ -183,7 +214,7 @@ describe("findLiveWithoutRetry: it never repeats, and findLive still does (A7a-2
     );
 
     expect(failure).toBeInstanceOf(SessionStoreError);
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 
   it("findLive repeats the very same failure, so the test above can fail", async () => {
@@ -195,26 +226,32 @@ describe("findLiveWithoutRetry: it never repeats, and findLive still does (A7a-2
     await vi.advanceTimersByTimeAsync(500);
 
     await expect(pending).resolves.toMatchObject({ kind: "live" });
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 });
 
 describe("findLive is unchanged (A7a-2)", () => {
-  it("is still one tagged-template statement, sent with no options and no signal", async () => {
+  it("is still one statement under the context statement, sent with no options and no signal", async () => {
     answerQueryWith([]);
 
     await newStore().findLive(REQUEST);
 
     const sent = theOnlyStatement();
-    expect(sent.options).toBeUndefined();
-    expect(sent.values).toEqual([TOKEN_HASH, JSON.stringify(LIFETIMES)]);
+    expect(theOnlyTransaction().options).toBeUndefined();
+    expect(sent.values).toEqual([
+      TOKEN_HASH,
+      JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
+    ]);
     expect(normalised(sent)).toBe(
       "select a.id, a.email, a.role, (a.email_verified_at is not null) as is_email_verified, " +
         "(extract(epoch from s.last_seen_at) * 1000)::bigint::text as last_seen_ms " +
         "from account_sessions s join accounts a on a.id = s.account_id " +
         "where s.token_hash = ? and s.revoked_at is null and s.absolute_expires_at > now() " +
         "and s.created_at >= a.password_changed_at " +
-        "and s.last_seen_at + ((?::jsonb ->> a.role)::double precision * interval '1 second') > now()",
+        "and s.last_seen_at + ((?::jsonb ->> a.role)::double precision * interval '1 second') > now() " +
+        "and s.organization_id = ?::bigint and a.organization_id = ?::bigint",
     );
   });
 });
@@ -230,7 +267,7 @@ describe("findLiveWithoutRetry: the deadline", () => {
     );
 
     expect(failure).toBe(reason);
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 
   it("never answers rows that arrive after the signal aborted: it rejects with the reason", async () => {

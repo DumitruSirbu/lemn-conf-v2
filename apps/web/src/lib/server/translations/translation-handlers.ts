@@ -21,6 +21,7 @@ import {
   judgeAccountSubject,
   type AccountKeyedPurpose,
 } from "@/lib/server/rate-limit/judge-account-request";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 import {
@@ -39,7 +40,10 @@ import type {
 } from "@/translations/panel-wire";
 
 import { loadEffectiveMessages } from "./effective-messages";
-import { readActiveCreatedRows } from "./translation-created-rows";
+import {
+  readActiveCreatedRows,
+  type ActiveCreatedRows,
+} from "./translation-created-rows";
 import { keyCatalogueOf } from "./translation-deployed";
 import { saveDraftChange } from "./translation-draft-service";
 import {
@@ -132,11 +136,11 @@ export async function readTranslationsAsStaff({
     if (limited !== undefined) return limited;
     const store = getTranslationStore();
     const query = judged.value;
-    const catalogue = keyCatalogueOf((await readActiveCreatedRows()).rows);
+    const catalogue = keyCatalogueOf((await activeCreatedRowsOfRequest()).rows);
     if (query.view === "pending") {
       const pending = await readPendingChanges(
         store,
-        accountDirectory(),
+        await accountDirectoryOfRequest(),
         catalogue,
       );
       return succeeded(event, pending);
@@ -162,13 +166,19 @@ export async function readTranslationVersionsAsStaff({
     const labels = panelLabelsOf(await loadEffectiveMessages(uiLocale));
     const versions = await readVersionsPage(
       getTranslationStore(),
-      accountDirectory(),
+      await accountDirectoryOfRequest(),
       labels,
       page,
-      keyCatalogueOf((await readActiveCreatedRows()).rows),
+      keyCatalogueOf((await activeCreatedRowsOfRequest()).rows),
     );
     return succeeded(event, versions);
   });
+}
+
+/** The panel's routes read the created rows of the organization of their host, like every other read they make. */
+async function activeCreatedRowsOfRequest(): Promise<ActiveCreatedRows> {
+  const { id: organization } = await resolveRequestOrganization();
+  return readActiveCreatedRows(organization);
 }
 
 async function servedAsStaff(
@@ -201,7 +211,7 @@ export function saveTranslationDraftAsStaff(
         {
           store: getTranslationStore(),
           now: () => new Date(),
-          createdRows: async () => (await readActiveCreatedRows()).rows,
+          createdRows: async () => (await activeCreatedRowsOfRequest()).rows,
         },
         {
           command: value.command,
@@ -278,7 +288,7 @@ export function restoreTranslationVersionAsStaff(
         expectedDraftRevision: value.expectedDraftRevision,
         expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
         confirmDropped: value.confirmDropped,
-        catalogue: keyCatalogueOf((await readActiveCreatedRows()).rows),
+        catalogue: keyCatalogueOf((await activeCreatedRowsOfRequest()).rows),
         accountId: session.accountId,
         session: actingSessionOf(cookies),
         at: new Date(),
@@ -382,14 +392,16 @@ function notFoundJudgement(): Judged<never> {
 // ---------------------------------------------------------------------------------------------------------------------
 // The limiter, the store's failures, and the answers
 
-/** One request counted in the account's own bucket before the store is asked; a bucket that cannot be counted is `503`. */
+/** One request counted in the account's own bucket, in the organization of its host, before the store is asked; a bucket that cannot be counted is `503`. */
 async function refusalOfBucket(
   event: TranslationEvent,
   session: SignedInSession,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
+  const { id: organization } = await resolveRequestOrganization();
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: BUCKET_OF_EVENT[event],
       headers,
       accountId: session.accountId,
@@ -419,8 +431,10 @@ async function answeringStoreErrors(
   }
 }
 
-function accountDirectory(): AccountDirectory {
-  const accounts = getAccountStore();
+/** The directory of the organization of the request's host: an account id of another organization finds no e-mail. */
+async function accountDirectoryOfRequest(): Promise<AccountDirectory> {
+  const { id: organization } = await resolveRequestOrganization();
+  const accounts = getAccountStore(organization);
   return {
     async emailsOf(accountIds) {
       const found = await Promise.all(

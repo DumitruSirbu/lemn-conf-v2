@@ -1,8 +1,11 @@
 import { randomBytes } from "node:crypto";
 
-import { beforeEach, vi } from "vitest";
+import type { OrganizationId } from "@lemnaria/persistence";
+import { afterEach, beforeEach, vi } from "vitest";
 
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
+
+import { requestWorldApi, resetRequestWorld } from "./request-world-state";
 
 // **One declaration of React's act environment, for every test in this project.**
 //
@@ -57,33 +60,44 @@ Reflect.deleteProperty(process.env, PUBLIC_ORIGIN_VARIABLE);
 // connection stubs it for itself.
 Reflect.deleteProperty(process.env, "DATABASE_URL");
 
-// The rate-limit store's instance is the persistence package's own fake, fresh for each test, so no test counts in a
-// database and no test sees another's count.
-const rateLimitStore = vi.hoisted(() => ({ current: undefined as unknown }));
+// Every tenant-scoped instance is the persistence package's own fake over tables that are fresh for each test, so no test
+// counts or writes in a database and none sees another's rows (`request-world.ts`). The organization directory is a fake
+// with Lemnaria (organization 2) as the fallback, and the request's organization is resolved from the test's own headers,
+// so a route or a service that calls `resolveRequestOrganization()` resolves with no mock of its own. A file that mocks one of these
+// modules itself replaces it; a test of the instance itself unmocks it.
+vi.mock("@/lib/server/rate-limit/rate-limit-store-instance", () => ({
+  getRateLimitStore: (organization: OrganizationId) =>
+    requestWorldApi().rateLimitStoreOf(organization),
+}));
 
-vi.mock("@/lib/server/rate-limit/rate-limit-store-instance", async () => {
-  const { FakeRateLimitStore } = await import("@lemnaria/persistence");
-  return {
-    getRateLimitStore: () => {
-      rateLimitStore.current ??= new FakeRateLimitStore();
-      return rateLimitStore.current;
-    },
-  };
-});
+vi.mock("@/lib/server/csp/csp-report-store-instance", () => ({
+  getCspReportStore: (organization: OrganizationId) =>
+    requestWorldApi().cspReportStoreOf(organization),
+}));
 
-// The CSP report store's instance is a fresh fake per test, so none writes to a database; a test of the instance
-// itself unmocks it.
-const cspReportStore = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock("@/lib/server/organization/organization-directory-instance", () => ({
+  getOrganizationDirectory: () =>
+    requestWorldApi().currentOrganizationDirectory(),
+}));
 
-vi.mock("@/lib/server/csp/csp-report-store-instance", async () => {
-  const { FakeCspReportStore } = await import("@lemnaria/persistence");
-  return {
-    getCspReportStore: () => {
-      cspReportStore.current ??= new FakeCspReportStore();
-      return cspReportStore.current;
-    },
-  };
-});
+// The request's organization is resolved from the test's own headers, not from `headers()` of `next/headers`, which a file
+// that mocks that module for its cookies leaves without one. A test of the resolver itself unmocks this.
+vi.mock(
+  "@/lib/server/organization/request-organization",
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import("@/lib/server/organization/request-organization")
+      >();
+    return {
+      ...original,
+      resolveRequestOrganization: () =>
+        original.organizationOfHeaders(
+          requestWorldApi().currentRequestHeaders(),
+        ),
+    };
+  },
+);
 
 // The staff preset store's instance answers with the store a test's world registers (`staff-preset-store-registry.ts`;
 // the preset routes' world does), so a route test that reaches it through the preset routes' mocks needs no mock of its
@@ -107,7 +121,9 @@ vi.mock(
   },
 );
 
-beforeEach(() => {
-  rateLimitStore.current = undefined;
-  cspReportStore.current = undefined;
+beforeEach(async () => {
+  // A file that mocks a package this one reaches in part cannot load it: the mocks above then fail where they are used.
+  await import("./request-world").catch(() => undefined);
+  resetRequestWorld();
 });
+afterEach(resetRequestWorld);

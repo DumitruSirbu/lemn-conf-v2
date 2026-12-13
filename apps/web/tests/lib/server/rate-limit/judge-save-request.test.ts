@@ -12,6 +12,7 @@ import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
 
 import { readSource } from "../server-source-support";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const FAKE_SECRET =
   "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -31,7 +32,7 @@ async function freshJudge() {
   const { getRateLimitStore } = await import(
     "@/lib/server/rate-limit/rate-limit-store-instance"
   );
-  const store = getRateLimitStore();
+  const store = getRateLimitStore(LEMNARIA_ORGANIZATION);
   return {
     ...judge,
     ...writeTokenCasesOf(judge),
@@ -51,9 +52,17 @@ function writeTokenCasesOf(
   });
   return {
     judgeSaveRequest: (headers: Headers, hash: string) =>
-      judge.judgeSaveRequest(headers, asCredential(hash)),
+      judge.judgeSaveRequest(
+        LEMNARIA_ORGANIZATION,
+        headers,
+        asCredential(hash),
+      ),
     refusalOfSaveLimit: (headers: Headers, hash: string) =>
-      judge.refusalOfSaveLimit(headers, asCredential(hash)),
+      judge.refusalOfSaveLimit(
+        LEMNARIA_ORGANIZATION,
+        headers,
+        asCredential(hash),
+      ),
   };
 }
 

@@ -4,6 +4,7 @@ import {
   answerUnavailableOnFailure,
   readGuardedBody,
 } from "@/lib/server/account/account-request";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import {
   STAFF_PRESET_WRITE_EVENTS,
   deletePresetAsStaff,
@@ -25,9 +26,15 @@ export async function POST(
 ): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization(
+    STAFF_PRESET_WRITE_EVENTS.delete,
+  );
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const { id } = await params;
   return answerUnavailableOnFailure(STAFF_PRESET_WRITE_EVENTS.delete, () =>
     deletePresetAsStaff({
+      organization,
       cookies: request.cookies,
       headers: request.headers,
       presetId: id,

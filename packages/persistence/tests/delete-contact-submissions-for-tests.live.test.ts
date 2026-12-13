@@ -6,12 +6,19 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteContactSubmissionsForTests } from "../src/delete-contact-submissions-for-tests.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { aCallbackSubmission } from "./support/contact-submission-fixtures.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes synthetic contact rows under ids only it makes and needs the schema intact while it does.
@@ -20,20 +27,26 @@ holdSharedTestSchemaLock();
 const SUITE_NAME = "deleteContactSubmissionsForTests (live test database)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
-/** The marker only this file writes at the start of every id it makes; the rows it removes are the ones it planted. */
+/**
+ * The marker only this file writes at the start of every id it makes, and the slug marker of the two organizations it
+ * makes for itself (ids from 3, never organization 2): the rows it removes are the ones it planted, in those
+ * organizations, and `afterAll` removes the organizations' rows and the organizations.
+ */
 const TEST_ID_MARKER = "contact-delete-live-";
-const idsWritten: string[] = [];
+const SLUG_MARKER = "w5-contact-delete-live-";
 
 function newId(): string {
-  const id = `${TEST_ID_MARKER}${randomBytes(8).toString("hex")}`;
-  idsWritten.push(id);
-  return id;
+  return `${TEST_ID_MARKER}${randomBytes(8).toString("hex")}`;
 }
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   // Opened in `beforeAll`: a skipped suite's body still runs, and with no database configured the URL is empty.
   let sql: NeonQueryFunction<false, false>;
-  const store = () => new NeonContactSubmissionStore(liveTestDatabaseUrl);
+  let organizations: TestOrganizationPair;
+  const storeIn = (organization: OrganizationId) =>
+    new NeonContactSubmissionStore(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
 
   /** The ids among `ids` that still have a row, read with the test database's owner credential. */
   async function idsStillStored(ids: readonly string[]): Promise<string[]> {
@@ -43,26 +56,40 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return rows.map((row) => row.client_request_id).sort();
   }
 
-  async function plant(id: string): Promise<void> {
-    const recorded = await store().record(aCallbackSubmission(id));
+  async function plant(
+    id: string,
+    organization: OrganizationId = organizations.a,
+  ): Promise<void> {
+    const recorded = await storeIn(organization).record(
+      aCallbackSubmission(id),
+    );
     expect(recorded.kind).toBe("stored");
   }
 
   beforeAll(async () => {
     sql = neon(liveTestDatabaseUrl);
     await runMigrations(liveTestDatabaseUrl);
+    organizations = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    );
   });
 
   afterAll(async () => {
-    // The file's own cleanup, by the ids it wrote and by nothing else.
-    await sql`delete from contact_submissions where client_request_id = any(${idsWritten})`;
+    // The file's own cleanup: the rows of the organizations it made, and those organizations.
+    await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+      "contact_submissions",
+    ]);
   });
 
   it("removes the rows of the ids it is handed, and answers how many went", async () => {
     const handed = [newId(), newId()];
     for (const id of handed) await plant(id);
 
-    const removed = await deleteContactSubmissionsForTests(handed);
+    const removed = await deleteContactSubmissionsForTests(
+      organizations.a,
+      handed,
+    );
 
     expect(removed).toBe(2);
     expect(await idsStillStored(handed)).toEqual([]);
@@ -74,7 +101,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const keptTwo = newId();
     for (const id of [handed, keptOne, keptTwo]) await plant(id);
 
-    const removed = await deleteContactSubmissionsForTests([handed]);
+    const removed = await deleteContactSubmissionsForTests(organizations.a, [
+      handed,
+    ]);
 
     expect(removed).toBe(1);
     expect(await idsStillStored([handed, keptOne, keptTwo])).toEqual(
@@ -86,9 +115,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const planted = newId();
     await plant(planted);
     const neighbour = `${planted.slice(0, -1)}${planted.endsWith("0") ? "1" : "0"}`;
-    idsWritten.push(neighbour);
 
-    expect(await deleteContactSubmissionsForTests([neighbour])).toBe(0);
+    expect(
+      await deleteContactSubmissionsForTests(organizations.a, [neighbour]),
+    ).toBe(0);
     expect(await idsStillStored([planted])).toEqual([planted]);
   });
 
@@ -98,11 +128,30 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     const anotherPlanted = newId();
     await plant(anotherPlanted);
 
-    expect(await deleteContactSubmissionsForTests([once])).toBe(1);
-    expect(await deleteContactSubmissionsForTests([once])).toBe(0);
+    expect(
+      await deleteContactSubmissionsForTests(organizations.a, [once]),
+    ).toBe(1);
+    expect(
+      await deleteContactSubmissionsForTests(organizations.a, [once]),
+    ).toBe(0);
     await expect(
-      deleteContactSubmissionsForTests([`${TEST_ID_MARKER}%`]),
+      deleteContactSubmissionsForTests(organizations.a, [`${TEST_ID_MARKER}%`]),
     ).rejects.toThrow(/Refusing to delete contact requests/);
     expect(await idsStillStored([anotherPlanted])).toEqual([anotherPlanted]);
+  });
+
+  it("takes no row of another organization, even for an id it is handed, and answers none", async () => {
+    const id = newId();
+    await plant(id, organizations.b);
+
+    const removed = await deleteContactSubmissionsForTests(organizations.a, [
+      id,
+    ]);
+
+    expect(removed).toBe(0);
+    expect(await idsStillStored([id])).toEqual([id]);
+    expect(await deleteContactSubmissionsForTests(organizations.b, [id])).toBe(
+      1,
+    );
   });
 });

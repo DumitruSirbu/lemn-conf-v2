@@ -64,3 +64,13 @@ Nothing is to be restored. **The standing rule:** *A mutant of a statement that 
 driver and never against a database. A live proof that a statement touches only what it is handed plants rows of its own beside the ones it
 hands over and asserts they remain. A destructive statement whose `where` no longer names what it was handed is not sent anywhere.*
 [ADR 0155](0155-the-mint-asks-a-keyed-per-day-per-network-limiter-first-and-refuses-what-it-cannot-judge-the-owner-names-the-network-source-and-a-destructive-mutant-never-touches-a-database.md), *Incident*.
+
+## Dated note — 2026-12-12: the test-only counter delete names the test organization (M18 W1b; the scribe; this record's text is not edited)
+
+`rate_limit_counters` rows carry an `organization_id` from W1b, and the test helpers that touch them
+(`delete-rate-limit-counters-for-tests.ts` and `staff-fixtures-for-tests.ts`) are changed to name the organization, as
+the [M18 plan](../milestones/M18-multi-tenant-foundation.md) §6 W1b item 1 requires [doc-quoted; the scribe did not read
+the helpers]. The rule here is unchanged: a test deletes the rows it added, by key, and now also by the test
+organization it owns. The proof that **a planted row of a non-test organization survives** is M18 W9-6
+([ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)
+table, row 0151); it is not claimed by W1b. W1b's commit is `cd7fffb1`.

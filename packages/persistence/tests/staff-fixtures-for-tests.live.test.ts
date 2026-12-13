@@ -5,6 +5,8 @@ import { nanoid } from "nanoid";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { NeonSessionStore } from "../src/neon-session-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 
 import {
@@ -32,6 +34,8 @@ import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 holdSharedTestSchemaLock();
 
 const SUITE_NAME = "staff fixtures for tests (live test database)";
+/** The planted counter is the one organization 2 holds: the staff scenario is Lemnaria's. */
+const ORGANIZATION_OF_THE_SCENARIO = parseOrganizationId(2);
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 const IDLE_LIFETIMES = {
@@ -53,6 +57,12 @@ const ZERO_COUNTS: StaffFixtureCounts = {
   accounts: 0,
   rateLimitCounters: 0,
 };
+
+function sessionStoreOfTheScenario(): NeonSessionStore {
+  return new NeonSessionStore(
+    openScopedExecutor(ORGANIZATION_OF_THE_SCENARIO, liveTestDatabaseUrl),
+  );
+}
 
 function randomDigest(): string {
   return randomBytes(SHA256_BYTES).toString("hex");
@@ -154,10 +164,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       designId,
     });
     await sql()`
-      insert into rate_limit_counters (bucket_key, window_start, window_end, hits)
-      values (${rateLimitKey}, now(), now() + interval '1 hour', 1)
+      insert into rate_limit_counters (organization_id, bucket_key, window_start, window_end, hits)
+      values (${ORGANIZATION_OF_THE_SCENARIO}::bigint, ${rateLimitKey}, now(), now() + interval '1 hour', 1)
     `;
-    const scope = { rateLimitKeys: [rateLimitKey] };
+    const scope = {
+      rateLimitKeys: [rateLimitKey],
+      organizationId: ORGANIZATION_OF_THE_SCENARIO,
+    };
 
     const planted = await countStaffFixturesForTests(marker, scope);
     const removed = await removeStaffFixturesForTests(marker, scope);
@@ -188,7 +201,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       sessionTokenHash: tokenHash,
     });
 
-    const lookup = await new NeonSessionStore(liveTestDatabaseUrl).findLive({
+    const lookup = await sessionStoreOfTheScenario().findLive({
       tokenHash,
       idleLifetimeSeconds: IDLE_LIFETIMES,
     });
@@ -204,7 +217,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     await removeStaffFixturesForTests(marker);
     expect(
       (
-        await new NeonSessionStore(liveTestDatabaseUrl).findLive({
+        await sessionStoreOfTheScenario().findLive({
           tokenHash,
           idleLifetimeSeconds: IDLE_LIFETIMES,
         })

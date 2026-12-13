@@ -18,6 +18,7 @@ import {
   DashboardStoreError,
   type AcknowledgedPrices,
   type LoadEditableOutcome,
+  type OrganizationId,
   type ReadAvailabilityAtResult,
   type ReadVersionResult,
   type SaveCredential,
@@ -91,6 +92,7 @@ const UNAVAILABLE: Unavailable = { kind: "unavailable" };
 
 /** Who asks, for which design. The credential is the save's, built by the route from the request's cookies alone. */
 export interface PriceNoticeRequest {
+  readonly organization: OrganizationId;
   readonly id: string;
   readonly credential: SaveCredential;
 }
@@ -109,7 +111,7 @@ export function readPriceNotice(
   return settled(async () => {
     const editable = await loadEditable(request);
     if (editable.kind === "none") return NOT_EDITABLE;
-    const stores = await priceStores();
+    const stores = await priceStores(request.organization);
     return noticeFor(stores, request.id, editable);
   });
 }
@@ -121,21 +123,21 @@ export function acknowledgePrices(
   return settled(async () => {
     const editable = await loadEditable(request);
     if (editable.kind === "none") return NOT_EDITABLE;
-    const { notices } = await priceStores();
+    const { notices } = await priceStores(request.organization);
     return recordedAcknowledgement(notices, request);
   });
 }
 
 type Editable = Extract<LoadEditableOutcome, { kind: "found" }>;
 
-function loadEditable({ id, credential }: PriceNoticeRequest) {
+function loadEditable({ organization, id, credential }: PriceNoticeRequest) {
   return reached(() =>
-    getEditableDesignRepository().loadEditable({ id, credential }),
+    getEditableDesignRepository(organization).loadEditable({ id, credential }),
   );
 }
 
-function priceStores(): Promise<PriceStores> {
-  return reached(getPriceStores);
+function priceStores(organization: OrganizationId): Promise<PriceStores> {
+  return reached(() => getPriceStores(organization));
 }
 
 /** A port or provider that could not be reached, as against a defect in the judgement that follows it. */

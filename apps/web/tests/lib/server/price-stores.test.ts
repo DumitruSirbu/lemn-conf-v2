@@ -11,6 +11,7 @@ import { getPriceStores, selectPriceStores } from "@/lib/server/price-stores";
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
 
 import { forgetHeldPriceStores } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Which stores the environment asks for: the seeded fakes for development, test and the flagged e2e server, and for
 // everything else the real stores, or where no connection can be made the stores that answer "unavailable" (A-10, RK-16).
@@ -78,7 +79,7 @@ describe("selecting the price stores from the environment", () => {
 
 describe("the stores of this process", () => {
   it("hold the sample book as version 1 under test, seeded through the port, so the book is read and not shipped", async () => {
-    const { priceBook } = await getPriceStores();
+    const { priceBook } = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     const active = await priceBook.readActive();
 
@@ -99,7 +100,9 @@ describe("the stores of this process", () => {
 
     expect(first.kind).toBe("active");
     expect(first).toEqual(second);
-    expect(await getPriceStores()).toBe(await getPriceStores());
+    expect(await getPriceStores(LEMNARIA_ORGANIZATION_ID)).toBe(
+      await getPriceStores(LEMNARIA_ORGANIZATION_ID),
+    );
   });
 
   it("are the unavailable ones in production with no connection to make, and answer 'unavailable' to every call", async () => {
@@ -107,7 +110,9 @@ describe("the stores of this process", () => {
     vi.stubEnv("DATABASE_URL", "");
     forgetHeldPriceStores();
 
-    const { priceBook, availability } = await getPriceStores();
+    const { priceBook, availability } = await getPriceStores(
+      LEMNARIA_ORGANIZATION_ID,
+    );
 
     await expect(priceBook.readActive()).rejects.toMatchObject({
       name: "DashboardStoreError",

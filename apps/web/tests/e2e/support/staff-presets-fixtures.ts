@@ -27,6 +27,7 @@ import {
   plantSignedInAdministrator,
   type SignedInAdministrator,
 } from "./staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // The scenario the staff presets specs share: an administrator with a live session, the presets this run saved through
 // the real route, and every design it minted on the way. Nothing here asserts a behaviour of the screen under test; it
@@ -99,7 +100,10 @@ export async function removePresetsWorld(
   // Whatever stopped a preset from going, the designs and the person go: a failed removal never leaves the rest behind.
   await deleteMintedDesigns(world.designIds);
   const { marker, administrator } = world.signedIn;
-  const scope = { rateLimitKeys: staffPresetCounterKeysOf(administrator) };
+  const scope = {
+    rateLimitKeys: staffPresetCounterKeysOf(administrator),
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   await removeStaffFixturesForTests(marker, scope);
   if (presetsFailure !== undefined) throw presetsFailure;
   return countStaffFixturesForTests(marker, scope);

@@ -24,6 +24,13 @@ import {
 import DesignPage from "../../src/app/[locale]/d/[id]/page";
 import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 import { DesignLoadError } from "../../src/app/d/[id]/design-load-error";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import {
+  contextResult,
+  isContextQuery,
+  queriesOf,
+  replyTo,
+} from "../support/scoped-executor-wire";
 import {
   priceBookRootOf,
   withoutPriceBook,
@@ -41,6 +48,9 @@ const SQL_ENDPOINT = "https://api.invalid/sql";
 /** A browser with no session reads as its visitor alone: `loadOwned` binds the account arm as `null` (ADR 0172 D9),
  *  twice (the owner flag and the `where`), and `account_id = null` matches no row. */
 const NO_ACCOUNT = null;
+
+/** The statement names the organization the request resolved to (Lemnaria's, the fallback), bound as text. */
+const ORGANIZATION_PARAMETER = String(LEMNARIA_ORGANIZATION_ID);
 
 const DOORS = ["editor", "review"] as const;
 type Door = (typeof DOORS)[number];
@@ -100,20 +110,24 @@ function isAQuery(input: unknown, init: RequestInit | undefined): boolean {
 }
 
 function answerTheQuery(init: RequestInit | undefined): Promise<Response> {
-  sentQueries.push(
-    JSON.parse(typeof init?.body === "string" ? init.body : "{}") as SentQuery,
-  );
-  if (socketAnswer.kind === "failure")
+  const { queries, isBatch } = queriesOf(init);
+  if (socketAnswer.kind === "failure") {
+    sentQueries.push(...queries.filter((query) => !isContextQuery(query)));
     return Promise.reject(new TypeError(socketAnswer.message));
-  return Promise.resolve(
-    Response.json({
+  }
+  const rows = socketAnswer.rows;
+  const results = queries.map((query) => {
+    if (isContextQuery(query)) return contextResult(query);
+    sentQueries.push(query);
+    return {
       fields: DESIGN_ROW_FIELDS,
-      rows: socketAnswer.rows,
-      command: "SELECT",
-      rowCount: socketAnswer.rows.length,
-      rowAsArray: true,
-    }),
-  );
+      rows,
+      command: "SELECT" as const,
+      rowCount: rows.length,
+      rowAsArray: true as const,
+    };
+  });
+  return Promise.resolve(replyTo(isBatch, results));
 }
 
 beforeAll(() => {
@@ -310,12 +324,13 @@ describe("a visitor's request, as each door sends it to the database", () => {
       expect(reviewQuery).toEqual(editorQuery);
       expect(editorQuery?.params).toEqual([
         NO_ACCOUNT,
+        ORGANIZATION_PARAMETER,
         id,
         sha256Hex(OWNER_VALUE),
         NO_ACCOUNT,
       ]);
       expect(editorQuery?.query).toMatch(
-        /where id = \$2 and \(visitor_hash = \$3 or account_id = \$4\)/,
+        /where d\.organization_id = \$2::bigint\s+and d\.id = \$3 and \(d\.visitor_hash = \$4 or d\.account_id = \$5\)/,
       );
     },
   );

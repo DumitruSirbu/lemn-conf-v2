@@ -13,6 +13,7 @@ import {
 } from "../src/open-database.js";
 import { UNLISTED_DATABASE } from "../src/test-database-url.js";
 import { spawnPersistenceCli } from "./support/spawn-persistence-cli.js";
+import { LISTED_TEST_DATABASE } from "./support/listed-test-database.js";
 
 /**
  * Adversarial QA of docs/decisions/0169 AC1-AC9 and Decision 2: inputs the
@@ -259,7 +260,7 @@ describe("an unlisted label colliding with another environment's database", () =
     ["staging", PRODUCTION_DATABASE, "production"],
     ["staging", PREVIEW_DATABASE, "preview"],
     [PREVIEW_DATABASE, PREVIEW_DATABASE, "preview"],
-    ["lemnaria_test", "lemnaria_test", "test"],
+    [LISTED_TEST_DATABASE, LISTED_TEST_DATABASE, "test"],
     [PRODUCTION_DATABASE, PREVIEW_DATABASE, "preview"],
   ])(
     "refuses %s reaching %s and names %s as the owner",

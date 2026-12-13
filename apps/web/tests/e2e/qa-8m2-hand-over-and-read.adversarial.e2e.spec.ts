@@ -3,7 +3,10 @@
 // (`CI=1`). Each test is a new browser context and sends one new request, registered with `contact-run.ts` before it
 // leaves so that the teardown removes its row (ADR 0151). The test database only; the one direct read in it is a
 // `select` of one reference through the store the server itself uses.
-import { NeonContactSubmissionStore } from "@lemnaria/persistence";
+import {
+  NeonContactSubmissionStore,
+  openScopedExecutor,
+} from "@lemnaria/persistence";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 
 import {
@@ -45,6 +48,7 @@ import {
   sendOneRequestByTheForm,
   watchTheConsole,
 } from "./support/qa-8m2";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 import { test, type SeededDesign } from "./support/seeded-design";
 
 const RUN_UNDER_CI =
@@ -255,7 +259,9 @@ async function measureTheRead(
   const testDatabaseUrl = process.env.TEST_DATABASE_URL;
   if (testDatabaseUrl === undefined || testDatabaseUrl.trim() === "")
     throw new Error("TEST_DATABASE_URL is not set: nothing to measure against");
-  const store = new NeonContactSubmissionStore(testDatabaseUrl);
+  const store = new NeonContactSubmissionStore(
+    openScopedExecutor(LEMNARIA_ORGANIZATION_ID, testDatabaseUrl),
+  );
   const request = { designId: id, revision: design.revision };
 
   const cold = await elapsedMs(() => store.findSentReference(request));

@@ -56,6 +56,7 @@ import {
   signIn,
   type SignedInAdministrator,
 } from "./staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // How an item's availability button and its row menu are drawn, in a browser: a button that cannot be pressed is drawn
 // off the way a deletion that cannot be taken is, and an open menu never covers the "De publicat" chip of the row it
@@ -97,7 +98,10 @@ export function describeItemLook(viewport: Viewport): void {
 
   test.afterAll(async () => {
     releasePriceDraft();
-    const scope = { rateLimitKeys };
+    const scope = {
+      rateLimitKeys,
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+    };
     await removeStaffFixturesForTests(signedIn.marker, scope);
     const left = await countStaffFixturesForTests(signedIn.marker, scope);
     expect(left, "rows left behind").toEqual(NOTHING_LEFT);

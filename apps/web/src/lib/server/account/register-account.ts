@@ -7,7 +7,11 @@ import {
   validateRegistration,
   type RegistrationFields,
 } from "@lemnaria/configurator-domain";
-import type { NewAccount } from "@lemnaria/persistence";
+import type {
+  AccountStore,
+  NewAccount,
+  OrganizationId,
+} from "@lemnaria/persistence";
 
 import {
   parseJsonObject,
@@ -52,6 +56,7 @@ const PASSWORD_MEMBER = "password";
 const TURNSTILE_ACTION = "register";
 
 export interface RegisterRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
   readonly headers: HeaderReader;
 }
@@ -76,6 +81,7 @@ type AddressRegistration =
   | { readonly kind: "reserved" };
 
 export async function registerAccount({
+  organization,
   bodyText,
   headers,
 }: RegisterRequest): Promise<NextResponse> {
@@ -92,13 +98,14 @@ export async function registerAccount({
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "register",
       headers,
       address: input.registration.emailNormalForm,
     }),
   );
   if (limited !== undefined) return limited;
-  await registerAddress({ input, readiness: mail.readiness });
+  await registerAddress({ organization, input, readiness: mail.readiness });
   return checkInboxResponse();
 }
 
@@ -149,16 +156,18 @@ function judgePasswordField(
 
 /** Step 8: hash once whatever the address is, make the three store statements, queue the one mail. */
 async function registerAddress({
+  organization,
   input,
   readiness,
 }: {
+  organization: OrganizationId;
   input: Extract<RegistrationInputJudgement, { ok: true }>;
   readiness: AccountMailReadiness;
 }): Promise<void> {
   const passwordHash = await hashPassword(input.password);
   const registration = await storeRegistration({
-    ...input.registration,
-    passwordHash,
+    organization,
+    account: { ...input.registration, passwordHash },
   });
   if (registration.kind === "nothing-to-mail") {
     reportAccountEvent({ event: "register", outcome: "unavailable" });
@@ -176,17 +185,25 @@ async function registerAddress({
  * where a confirmed account is left alone), then the token (or a second repeat). A repeated read is harmless and
  * is there so the time spent does not tell a confirmed address from the others (L4a security review).
  */
-async function storeRegistration(
-  account: NewAccount,
-): Promise<AddressRegistration> {
-  const store = getAccountStore();
+async function storeRegistration({
+  organization,
+  account,
+}: {
+  organization: OrganizationId;
+  account: NewAccount;
+}): Promise<AddressRegistration> {
+  const store = getAccountStore(organization);
   const found = await store.findByNormalForm(account.emailNormalForm);
   if (found.kind === "found" && found.account.isEmailVerified) {
     await store.findByNormalForm(account.emailNormalForm);
     await store.findByNormalForm(account.emailNormalForm);
     return alreadyRegistered(found.account.email, found.account.locale);
   }
-  const written = await writeUnverifiedRegistration(found.kind, account);
+  const written = await writeUnverifiedRegistration({
+    store,
+    lookup: found.kind,
+    account,
+  });
   if (written.kind === "reserved") {
     await store.findByNormalForm(account.emailNormalForm);
     return written;
@@ -195,7 +212,11 @@ async function storeRegistration(
     await store.findByNormalForm(account.emailNormalForm);
     return alreadyRegistered(account.email, account.locale);
   }
-  return issueConfirmationToken(written.accountId, account);
+  return issueConfirmationToken({
+    store,
+    accountId: written.accountId,
+    account,
+  });
 }
 
 type UnverifiedRegistrationWrite =
@@ -206,11 +227,15 @@ type UnverifiedRegistrationWrite =
 /** One statement; a second only when a racing registration took the address between the lookup and the insert. Answers
  *  the account's id, `not-written` when the address belongs to a confirmed account, which is never touched, or
  *  `reserved` when a live undo link of an address change names it: nothing was created, and nothing is mailed. */
-async function writeUnverifiedRegistration(
-  lookup: "found" | "none",
-  account: NewAccount,
-): Promise<UnverifiedRegistrationWrite> {
-  const store = getAccountStore();
+async function writeUnverifiedRegistration({
+  store,
+  lookup,
+  account,
+}: {
+  store: AccountStore;
+  lookup: "found" | "none";
+  account: NewAccount;
+}): Promise<UnverifiedRegistrationWrite> {
   if (lookup === "none") {
     const creation = await store.createUnverified(account);
     if (creation.kind === "created") {
@@ -224,12 +249,17 @@ async function writeUnverifiedRegistration(
     : { kind: "not-written" };
 }
 
-async function issueConfirmationToken(
-  accountId: string,
-  account: NewAccount,
-): Promise<AddressRegistration> {
+async function issueConfirmationToken({
+  store,
+  accountId,
+  account,
+}: {
+  store: AccountStore;
+  accountId: string;
+  account: NewAccount;
+}): Promise<AddressRegistration> {
   const token = mintEmailToken();
-  const issue = await getAccountStore().issueToken({
+  const issue = await store.issueToken({
     accountId,
     purpose: "verify-email",
     tokenHash: token.hash,

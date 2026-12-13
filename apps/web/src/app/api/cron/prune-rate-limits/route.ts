@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
+import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
 import {
-  pruneRateLimits,
-  type PruneLine,
-  type PruneOutcome,
+  pruneEveryOrganization,
+  type EveryOrganizationPruneOutcome,
+  type OrganizationPruneLine,
 } from "@/lib/server/rate-limit/prune-rate-limits";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 
@@ -22,48 +23,49 @@ const PRUNE_LOG_LABEL = "[rate-limit]";
 
 /**
  * Nightly removal of counter rows whose window ended more than an hour before the server's own clock, triggered by
- * the cron declared in `vercel.json`. The instant is the clock read here and never a value the request carries. A
- * failed step is `503` with a code and one line, and what the steps before it removed stands; the number answered is
- * a lower bound.
+ * the cron declared in `vercel.json`, for every organization the directory lists, each under its own store and with its
+ * own result. The instant is the clock read here and never a value the request carries, and the organizations are
+ * never resolved from the request's host. A failed step in any organization is `503` with a code and one line, the
+ * other organizations are still pruned, and what the steps before it removed stands; a night that lists no
+ * organization is `503` too; the number answered is a lower bound.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isAuthorizedCronRequest(request.headers)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const outcome = await pruneRateLimits({
-    store: {
-      pruneExpired: (cutoff) => getRateLimitStore().pruneExpired(cutoff),
-      totalsOfWindow: (window, figure) =>
-        getRateLimitStore().totalsOfWindow(window, figure),
+  const outcome = await pruneEveryOrganization({
+    directory: {
+      listOrganizations: (filter) =>
+        getOrganizationDirectory().listOrganizations(filter),
     },
+    storeOf: getRateLimitStore,
     instant: new Date(),
     report: writeLine,
   });
   return answerOf(outcome);
 }
 
-function answerOf(outcome: PruneOutcome): NextResponse {
+function answerOf(outcome: EveryOrganizationPruneOutcome): NextResponse {
+  const { removedAtLeast, organizations } = outcome;
   if (outcome.status === "pruned") {
-    return NextResponse.json({
-      status: "ok",
-      removedAtLeast: outcome.removedAtLeast,
-    });
+    return NextResponse.json({ status: "ok", removedAtLeast, organizations });
   }
   return NextResponse.json(
     {
       status: "failed",
       errorCode: PRUNE_FAILED_CODE,
-      removedAtLeast: outcome.removedAtLeast,
+      removedAtLeast,
+      organizations,
     },
     { status: PRUNE_FAILED_STATUS },
   );
 }
 
 /** A diagnostic that can fail must not replace what it reports, so a transport that throws is silent. */
-function writeLine(line: PruneLine): void {
+function writeLine(line: OrganizationPruneLine): void {
   const write =
-    line.event === "rate-limit-prune-failed" ? console.error : console.info;
+    line.event === "rate-limit-day-totals" ? console.info : console.error;
   try {
     write(PRUNE_LOG_LABEL, line);
   } catch {

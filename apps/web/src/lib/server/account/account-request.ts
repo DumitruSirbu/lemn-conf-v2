@@ -1,5 +1,6 @@
 import "server-only";
 
+import { unstable_rethrow } from "next/navigation";
 import type { NextRequest, NextResponse } from "next/server";
 
 import {
@@ -117,7 +118,8 @@ export async function answerUnavailableOnFailure(
 ): Promise<NextResponse> {
   try {
     return await work();
-  } catch {
+  } catch (failure) {
+    unstable_rethrow(failure);
     reportAccountEvent({ event, outcome: "unavailable" });
     return unavailableResponse();
   }

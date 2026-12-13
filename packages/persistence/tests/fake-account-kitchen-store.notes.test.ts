@@ -2,20 +2,38 @@ import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import type { DesignId } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 
-import { FakeAccountKitchenStore } from "../src/fake-account-kitchen-store.js";
+import {
+  FakeAccountKitchenStore,
+  FakeAccountKitchenTables,
+} from "../src/fake-account-kitchen-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import {
   describeAccountKitchenNotesContract,
   type NotesWorld,
   type StaffWriter,
 } from "./support/account-kitchen-export-notes-contract.js";
+import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./support/fake-organizations.js";
 
 /** `FakeAccountKitchenStore.exportNotes` against the contract `NeonAccountKitchenStore` also passes, live. */
 const PROPERTY_RUNS = 200;
 
-function newFakeWorld(): Promise<NotesWorld> {
-  const store = new FakeAccountKitchenStore();
+function newFakeWorld(
+  organizationId: OrganizationId = FAKE_ORGANIZATION_A,
+  tables: FakeAccountKitchenTables = new FakeAccountKitchenTables(),
+): Promise<NotesWorld> {
+  const store = new FakeAccountKitchenStore(organizationId, { tables });
   return Promise.resolve({
     store,
+    rival: () =>
+      newFakeWorld(
+        organizationId === FAKE_ORGANIZATION_A
+          ? FAKE_ORGANIZATION_B
+          : FAKE_ORGANIZATION_A,
+        tables,
+      ),
     aClient: () => Promise.resolve(nanoid()),
     aStaffWriter(): Promise<StaffWriter> {
       const accountId = nanoid();
@@ -62,6 +80,10 @@ function newFakeWorld(): Promise<NotesWorld> {
   });
 }
 
-describeAccountKitchenNotesContract("FakeAccountKitchenStore", newFakeWorld, {
-  propertyRuns: PROPERTY_RUNS,
-});
+describeAccountKitchenNotesContract(
+  "FakeAccountKitchenStore",
+  () => newFakeWorld(),
+  {
+    propertyRuns: PROPERTY_RUNS,
+  },
+);

@@ -1,3 +1,5 @@
+import type { OrganizationId } from "@lemnaria/persistence";
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { readCurrentSession } from "@/lib/server/account/current-session";
@@ -10,6 +12,7 @@ import {
   type SubmitContactPorts,
 } from "@/lib/server/contact/submit-contact";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { contactUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
 import {
   readUtf8BodyWithLimit,
@@ -29,7 +32,11 @@ export const runtime = "nodejs";
 /** What the route has made for one request: the ports the orchestration is handed, or the answer for a request that
  *  could not be given them. */
 type MadePorts =
-  | { readonly kind: "ports"; readonly ports: SubmitContactPorts }
+  | {
+      readonly kind: "ports";
+      readonly organization: OrganizationId;
+      readonly ports: SubmitContactPorts;
+    }
   | { readonly kind: "answer"; readonly answer: NextResponse };
 
 /**
@@ -53,7 +60,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     {
       text: body.value,
       visitorHash: readVisitorHash(request.cookies),
-      readSession: () => readCurrentSession(request.cookies),
+      readSession: () => readCurrentSession(made.organization, request.cookies),
     },
     made.ports,
   );
@@ -85,17 +92,20 @@ function refusalOfUnreadableBody(failure: BoundedBodyFailure): NextResponse {
 }
 
 /** Nothing is held at module level. A request the every-request bucket refuses is that answer, before the price store is
- *  read; one that cannot be given its ports is answered as unavailable; and no later request inherits what failed. */
+ *  read; one that cannot be given its ports is answered as unavailable; and no later request inherits what failed. The
+ *  framework's own answer for a host that resolves to nothing (`404`) is let through, not made one more unavailable. */
 async function madeProductionPorts(
   request: NextRequest,
   text: string,
 ): Promise<MadePorts> {
   try {
+    const { id: organization } = await resolveRequestOrganization();
     const admitted = await admitContactRequest(request.headers, text);
     return admitted.kind === "limited"
       ? { kind: "answer", answer: admitted.answer }
-      : admitted;
+      : { ...admitted, organization };
   } catch (thrown) {
+    unstable_rethrow(thrown);
     reportContactUnavailable(causeOf(thrown));
     return { kind: "answer", answer: contactUnavailableResponse() };
   }

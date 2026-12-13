@@ -14,12 +14,29 @@ import {
   NeonKitchenUsageReader,
   USAGE_DESIGN_PAGE_SIZE,
 } from "../src/neon-kitchen-usage-reader.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { createNeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import {
+  plantDesignNaming,
+  plantStoredDesigns,
+} from "./support/neon-price-book-rows.js";
+import {
+  aRunUniqueCreatedAt,
+  countPlantedDesignsUsing,
+} from "./support/planted-design-usage.js";
+import { rowCountOfOrganization } from "./support/neon-singleton-rows.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 import {
   USAGE_BASIS,
@@ -27,30 +44,40 @@ import {
   USAGE_ITEMS,
 } from "./support/usage-fixture-designs.js";
 
-// Exclusive: a count reads the whole `designs` table, so no other run may write designs meanwhile, and the walk's before
-// and after readings must differ by the designs this file plants and by nothing else.
+// Exclusive: the walk reads every design of Lemnaria across pages, and this file plants more than a page of them. No
+// reading below depends on the organization being quiet: a count is taken over the designs this file planted alone,
+// by their ids or by a `createdAt` mark no other run uses.
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonKitchenUsageReader (live test database)";
+const SLUG_MARKER = "w6a-usage-live-";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
-/** Marks the designs planted to read the walk across pages, so a predicate can pick out exactly those. */
-const PLANTED_MARK = "2001-01-01T00:00:00.000Z";
+/** Marks the designs planted to read the walk across pages, so a predicate can pick out exactly those. Unique to the
+ *  run: a design of another run or wave, which the shared organization may hold, never carries it. */
+const PLANTED_MARK = aRunUniqueCreatedAt();
 
 /**
  * `NeonKitchenUsageReader` against the test database: the SQL counts and the walk, each over the shared fixture designs
  * written as stored rows, against `usesItem` over the migrated designs. This is the half of the parity the offline test
  * (`neon-kitchen-usage-reader.parity.test.ts`) cannot run: the statements themselves, the exclusion of a design its client
- * deleted, and the keyset walk over real ids. Every reading is a difference from one taken before the rows were planted,
- * so designs the database already holds do not matter, and the walk leaves out any it cannot read.
+ * deleted, and the keyset walk over real ids. Lemnaria's designs are shared with every other suite and wave, so no
+ * reading is a difference of an organization-wide count: a count in SQL is taken over the ids this file planted (the
+ * reader's own count is asserted no lower), and a walk counts the designs that carry a mark unique to the run.
  *
  * Every planted design names an id this file minted at random, and `afterAll` deletes by those ids alone (ADR 0151).
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
   const plantedIds: string[] = [];
-  const reader = () => new NeonKitchenUsageReader(liveTestDatabaseUrl);
+  // The designs the fixtures plant name no organization, so they are Lemnaria's, the organization the single-organization
+  // arms run as.
+  const readerOf = (organization: OrganizationId) =>
+    new NeonKitchenUsageReader(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
+  const reader = () => readerOf(LEMNARIA_ORGANIZATION);
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
@@ -67,7 +94,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     schemaVersion: number,
     document: unknown,
     isDeletedByClient: boolean,
-  ): Promise<void> {
+  ): Promise<string> {
     const designId = nanoid();
     plantedIds.push(designId);
     await staff.sql()`
@@ -75,16 +102,29 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       values (${designId}, ${schemaVersion}, ${JSON.stringify(document)}::jsonb,
         case when ${isDeletedByClient}::boolean then now() end)
     `;
+    return designId;
   }
 
-  async function plantEveryFixture(): Promise<void> {
+  /**
+   * Plants each fixture under a mark of its own and answers the ids and the mark: a count tells these designs from
+   * every other by one or the other. The mark is new for each planting, so a test never counts another's copies.
+   */
+  async function plantEveryFixture(): Promise<{
+    readonly ids: string[];
+    readonly mark: string;
+  }> {
+    const ids: string[] = [];
+    const mark = aRunUniqueCreatedAt();
     for (const fixture of USAGE_FIXTURES) {
-      await plant(
-        fixture.schemaVersion,
-        fixture.document,
-        fixture.isDeletedByClient,
+      ids.push(
+        await plant(
+          fixture.schemaVersion,
+          { ...(fixture.document as object), createdAt: mark },
+          fixture.isDeletedByClient,
+        ),
       );
     }
+    return { ids, mark };
   }
 
   function countsOf(items: readonly ItemRef[]) {
@@ -105,25 +145,46 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     ).length;
   }
 
-  async function expectPlantingMovesEachCountByWhatUsesItemSays(
+  /** A walk probe that holds of the designs planted under `mark` only, whatever else Lemnaria's designs hold. */
+  function limitedToMark(mark: string, probe: ItemUsageProbe): ItemUsageProbe {
+    if (probe.via !== "migrated-design") return probe;
+    return {
+      ...probe,
+      isUsedBy: (design: Design) =>
+        design.createdAt === mark && probe.isUsedBy(design),
+    };
+  }
+
+  async function expectPlantingCountsEachItemByWhatUsesItemSays(
     items: readonly ItemRef[],
   ): Promise<void> {
-    const before = await countsOf(items);
-    await plantEveryFixture();
-    const after = await countsOf(items);
+    const { ids: plantedIds, mark } = await plantEveryFixture();
+    const probes = usageProbesFor(items, USAGE_BASIS).map((probe) =>
+      limitedToMark(mark, probe),
+    );
+    const { counts } = await reader().countEach(probes);
 
-    for (const item of items) {
-      const was = before.find((count) => isSameItem(count.item, item));
-      const is = after.find((count) => isSameItem(count.item, item));
-      expect(
-        (is?.designCount ?? NaN) - (was?.designCount ?? NaN),
-        JSON.stringify(item),
-      ).toBe(designsUsing(item));
+    for (const probe of probes) {
+      const label = JSON.stringify(probe.item);
+      const readerCount = counts.find((count) =>
+        isSameItem(count.item, probe.item),
+      )?.designCount;
+      if (probe.via === "migrated-design") {
+        expect(readerCount, label).toBe(designsUsing(probe.item));
+      } else {
+        const plantedCount = await countPlantedDesignsUsing(
+          liveTestDatabaseUrl,
+          probe,
+          plantedIds,
+        );
+        expect(plantedCount, label).toBe(designsUsing(probe.item));
+        expect(readerCount, label).toBeGreaterThanOrEqual(plantedCount);
+      }
     }
   }
 
   it("counts the tiers and the linked accessories in SQL as usesItem counts them over the fixture designs, leaving out a deleted design", async () => {
-    await expectPlantingMovesEachCountByWhatUsesItemSays(
+    await expectPlantingCountsEachItemByWhatUsesItemSays(
       USAGE_ITEMS.filter(
         (item) =>
           item.kind === "material" ||
@@ -136,7 +197,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   it("counts the colours, the handles and the built-in accessories as usesItem counts them over the fixture designs, leaving out a deleted design", async () => {
-    await expectPlantingMovesEachCountByWhatUsesItemSays(
+    await expectPlantingCountsEachItemByWhatUsesItemSays(
       USAGE_ITEMS.filter(
         (item) =>
           item.kind === "finish" ||
@@ -172,15 +233,148 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         createdAt: PLANTED_MARK,
       }),
     ) as unknown;
-    const [before] = (await reader().countEach([probe])).counts;
 
     for (let planted = 0; planted < USAGE_DESIGN_PAGE_SIZE + 5; planted += 1) {
       await plant(5, markedKitchen, false);
     }
     const [after] = (await reader().countEach([probe])).counts;
 
-    expect((after?.designCount ?? NaN) - (before?.designCount ?? NaN)).toBe(
-      USAGE_DESIGN_PAGE_SIZE + 5,
-    );
+    expect(after?.designCount).toBe(USAGE_DESIGN_PAGE_SIZE + 5);
+  });
+  describe("two organizations, beside Lemnaria's designs (W6a-8, W6a-9)", () => {
+    const MARK = aRunUniqueCreatedAt();
+    const TIER_OF_A = {
+      kind: "material",
+      tierId: `item-${nanoid(10)}`,
+    } as const;
+    const TIER_OF_B = {
+      kind: "material",
+      tierId: `item-${nanoid(10)}`,
+    } as const;
+    const ACCESSORY_OF_B = {
+      kind: "accessory",
+      accessoryId: `item-${nanoid(10)}`,
+    } as const;
+    const ROW_OF_B = `row-of-b-${nanoid(10)}`;
+    const DESIGNS_OF_A = 2;
+    const DESIGNS_OF_B = USAGE_DESIGN_PAGE_SIZE + 5;
+    let organizations: TestOrganizationPair;
+
+    const tierProbe = (item: typeof TIER_OF_A | typeof TIER_OF_B) =>
+      ({ via: "settings-tier", item, isFallback: false }) as const;
+    const walkProbe: ItemUsageProbe = {
+      via: "migrated-design",
+      item: { kind: "finish", finishId: "veneer.nuc" },
+      isUsedBy: (design: Design) => design.createdAt === MARK,
+    };
+
+    async function designCountsOf(
+      organization: OrganizationId,
+      probes: readonly ItemUsageProbe[],
+    ) {
+      const { counts } = await readerOf(organization).countEach(probes);
+      return counts.map(({ designCount }) => designCount);
+    }
+
+    // B holds more designs than a page, so a walk that read them would cross a page; A holds a few. An interrupted run
+    // of this suite may have left designs under its marked organizations: they go before new ones are made.
+    beforeAll(async () => {
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+        "designs",
+      ]);
+      organizations = await createTestOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+      );
+      const kitchen = JSON.parse(
+        JSON.stringify({
+          ...migrateDesign(5, USAGE_FIXTURES[0]?.document),
+          createdAt: MARK,
+        }),
+      ) as unknown;
+      await plantStoredDesigns(liveTestDatabaseUrl, organizations.a, {
+        document: kitchen,
+        count: DESIGNS_OF_A,
+      });
+      await plantStoredDesigns(liveTestDatabaseUrl, organizations.b, {
+        document: kitchen,
+        count: DESIGNS_OF_B,
+      });
+      for (const [organization, item] of [
+        [organizations.a, TIER_OF_A],
+        [organizations.a, TIER_OF_A],
+        [organizations.b, TIER_OF_B],
+        [organizations.b, TIER_OF_B],
+        [organizations.b, TIER_OF_B],
+      ] as const) {
+        await plantDesignNaming(liveTestDatabaseUrl, organization, item);
+      }
+      await plantDesignNaming(
+        liveTestDatabaseUrl,
+        organizations.b,
+        ACCESSORY_OF_B,
+        ROW_OF_B,
+      );
+    });
+
+    afterAll(async () => {
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+        "designs",
+      ]);
+    });
+
+    it("plants designs of each organization, so every reading below has designs of the other to ignore", async () => {
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "designs",
+          organizations.a,
+        ),
+      ).toBe(DESIGNS_OF_A + 2);
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "designs",
+          organizations.b,
+        ),
+      ).toBe(DESIGNS_OF_B + 4);
+    });
+
+    it("counts a tier in SQL among the organization's own designs only", async () => {
+      const probes = [tierProbe(TIER_OF_A), tierProbe(TIER_OF_B)];
+
+      expect(await designCountsOf(organizations.a, probes)).toEqual([2, 0]);
+      expect(await designCountsOf(organizations.b, probes)).toEqual([0, 3]);
+      expect(await designCountsOf(LEMNARIA_ORGANIZATION, probes)).toEqual([
+        0, 0,
+      ]);
+    });
+
+    it("counts the designs that place a body of a linked accessory among the organization's own only", async () => {
+      const probe: ItemUsageProbe = {
+        via: "placed-bodies",
+        item: ACCESSORY_OF_B,
+        buildIds: [ROW_OF_B],
+      };
+
+      expect(await designCountsOf(organizations.b, [probe])).toEqual([1]);
+      expect(await designCountsOf(organizations.a, [probe])).toEqual([0]);
+      expect(await designCountsOf(LEMNARIA_ORGANIZATION, [probe])).toEqual([0]);
+    });
+
+    it("walks only the organization's designs, across pages, and no design of another", async () => {
+      expect(await designCountsOf(organizations.a, [walkProbe])).toEqual([
+        DESIGNS_OF_A,
+      ]);
+      expect(await designCountsOf(organizations.b, [walkProbe])).toEqual([
+        DESIGNS_OF_B,
+      ]);
+    });
+
+    it("finds none of the planted designs, which carry a mark no other run uses, in Lemnaria's walk", async () => {
+      expect(await designCountsOf(LEMNARIA_ORGANIZATION, [walkProbe])).toEqual([
+        0,
+      ]);
+    });
   });
 });

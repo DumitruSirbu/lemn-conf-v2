@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import type { NextResponse } from "next/server";
 
 import {
@@ -26,10 +27,12 @@ import {
  * inside the request. A write fails closed: whatever cannot be judged is unavailable, and so nothing is changed.
  */
 export async function judgeShareWrite(
+  organization: OrganizationId,
   headers: HeaderReader,
 ): Promise<WriteJudgement> {
   const environment = process.env;
   const request = blockBucketRequestFor({
+    organization,
     environment,
     headers,
     purpose: "share-write",
@@ -45,10 +48,11 @@ export async function judgeShareWrite(
  * here is kept: it answers as unavailable.
  */
 export function refusalOfShareWriteLimit(
+  organization: OrganizationId,
   headers: HeaderReader,
   operation: ShareWriteOperation,
 ): Promise<NextResponse | undefined> {
-  return refusalOfWriteLimit(() => judgeShareWrite(headers), {
+  return refusalOfWriteLimit(() => judgeShareWrite(organization, headers), {
     refused: shareLimitReachedResponse,
     unavailable: shareUnavailableResponse,
     reportRefused: (policy) => {

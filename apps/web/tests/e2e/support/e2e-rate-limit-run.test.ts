@@ -10,6 +10,7 @@ import {
 } from "@/lib/server/rate-limit/limit-policy";
 
 import { readTestSource } from "../../lib/server/server-source-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 interface RemovedCounters {
   rowsRemoved: number;
@@ -41,6 +42,9 @@ const deletion = vi.hoisted(() => ({
     | undefined,
 }));
 
+/** The organization each deletion was made under, in order. */
+const deletedUnder = vi.hoisted(() => [] as unknown[]);
+
 vi.mock("@lemnaria/persistence", () => ({
   countCspReportsForTests: (marks: readonly string[]) => {
     cspRows.countedMarks.push(marks);
@@ -51,7 +55,11 @@ vi.mock("@lemnaria/persistence", () => ({
     cspRows.removedMarks.push(marks);
     return Promise.resolve(cspRows.suiteRowsAre);
   },
-  deleteRateLimitCountersForTests: (keys: readonly string[]) => {
+  deleteRateLimitCountersForTests: (
+    organization: unknown,
+    keys: readonly string[],
+  ) => {
+    deletedUnder.push(organization);
     deletion.handed.push(keys);
     return Promise.resolve(deletion.answerFor?.(keys) ?? deletion.answer);
   },
@@ -88,6 +96,7 @@ const FAKE_SECRET =
 const MADE_IN_THIS_PROCESS = Symbol.for("lemnaria.e2e.run-secret");
 
 beforeEach(() => {
+  deletedUnder.length = 0;
   cspRows.suiteRowsAre = 0;
   cspRows.failure = undefined;
   cspRows.countedMarks.length = 0;
@@ -154,6 +163,7 @@ describe("the key the run's rows are removed by", () => {
     const serverKey = digester.digest({
       purpose: "rate-limit-bucket",
       fields: {
+        organizationId: String(LEMNARIA_ORGANIZATION_ID),
         policyName: E2E_MINT_POLICY_NAME,
         subjectKind: "shared",
         subject: "",
@@ -162,6 +172,28 @@ describe("the key the run's rows are removed by", () => {
 
     expect(bucketKeyOfTheRun(FAKE_SECRET, E2E_MINT_POLICY_NAME)).toBe(
       serverKey,
+    );
+  });
+
+  it("is the key of organization 2: the same bucket in another organization is another key", () => {
+    const digester = readDigester({ DIGEST_SECRET: FAKE_SECRET });
+    if (digester.status !== "usable") throw new Error("expected a digester");
+    const keyIn = (organizationId: string) =>
+      digester.digest({
+        purpose: "rate-limit-bucket",
+        fields: {
+          organizationId,
+          policyName: E2E_MINT_POLICY_NAME,
+          subjectKind: "shared",
+          subject: "",
+        },
+      });
+
+    expect(bucketKeyOfTheRun(FAKE_SECRET, E2E_MINT_POLICY_NAME)).not.toBe(
+      keyIn("3"),
+    );
+    expect(bucketKeyOfTheRun(FAKE_SECRET, E2E_MINT_POLICY_NAME)).toBe(
+      keyIn("2"),
     );
   });
 
@@ -177,6 +209,20 @@ describe("the key the run's rows are removed by", () => {
   });
 });
 
+describe("the organization the run's rows are removed under", () => {
+  it("is organization 2, the one the server under test resolves every request to, for the run's rows and a credential's alike", async () => {
+    await removeCountersOf(FAKE_SECRET, E2E_SHARE_WRITE_POLICY.name).catch(
+      () => undefined,
+    );
+    await removeCredentialCountersOf(FAKE_SECRET, ["ab".repeat(32)]);
+
+    expect(deletedUnder).toEqual([
+      LEMNARIA_ORGANIZATION_ID,
+      LEMNARIA_ORGANIZATION_ID,
+    ]);
+  });
+});
+
 describe("the key a save's write credential is counted under", () => {
   const HASH = "ab".repeat(32);
 
@@ -186,6 +232,7 @@ describe("the key a save's write credential is counted under", () => {
     const serverKey = digester.digest({
       purpose: "rate-limit-bucket",
       fields: {
+        organizationId: String(LEMNARIA_ORGANIZATION_ID),
         policyName: SAVE_BY_CREDENTIAL_POLICY.name,
         subjectKind: "write-credential",
         subject: HASH,

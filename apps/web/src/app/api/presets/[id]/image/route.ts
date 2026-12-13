@@ -5,8 +5,10 @@ import {
 import { NextResponse, type NextRequest } from "next/server";
 
 import { reportPresetReadFailureOnce } from "@/lib/server/design-failure-log";
+import { readPresetRouteOrganization } from "@/lib/server/design-route-organization";
 import { presetImageResponse } from "@/lib/server/preset/preset-image-response";
 import { refusalOfPresetReadLimit } from "@/lib/server/rate-limit/judge-read-request";
+import { readUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
 import { getPresetRepository } from "@/lib/server/repository";
 
 // Talks to Postgres with the application role and decides per request what to count; never prerendered.
@@ -37,7 +39,13 @@ export async function GET(
 ): Promise<NextResponse> {
   const { id } = await params;
   if (!isDesignId(id)) return notFoundResponse();
-  const limited = await refusalOfPresetReadLimit(request.headers);
+  const requested = await readPresetRouteOrganization(
+    "preset-image",
+    readUnavailableResponse,
+  );
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const limited = await refusalOfPresetReadLimit(organization, request.headers);
   if (limited) return limited;
 
   try {

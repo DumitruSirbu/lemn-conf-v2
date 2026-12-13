@@ -29,6 +29,7 @@ import {
   bodyOf,
   callbackBodyOf,
 } from "../../../lib/server/contact/submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const fakes = vi.hoisted(() => ({
   store: undefined as unknown,
@@ -85,9 +86,9 @@ beforeEach(async () => {
   freshAccountWorld();
   freshStaffWorld();
   const prices = await freshPriceDashboardWorld();
-  holdPriceStores(prices.stores);
+  holdPriceStores(prices.stores, LEMNARIA_ORGANIZATION_ID);
   admin = await administrator();
-  store = new FakeContactSubmissionStore();
+  store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   sender = createFakeMailSender();
   fakes.store = store;
   fakes.sender = sender;

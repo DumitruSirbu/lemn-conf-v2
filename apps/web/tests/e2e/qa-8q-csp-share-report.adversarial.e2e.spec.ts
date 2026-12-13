@@ -42,6 +42,7 @@ import {
   FOREIGN_SCRIPT_URL,
 } from "./support/qa-8q-injection";
 import { issueShareLink, mintSeededDesign } from "./support/seeded-design";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const RUN_UNDER_CI =
   "It starts the production build the first server makes under CI. Run it with: " +
@@ -275,9 +276,10 @@ async function linesWritten(
 
 /** What the server counted under the block's key, removing it, so a second look finds none. */
 async function countersOf(secret: string) {
-  const removed = await deleteRateLimitCountersForTests([
-    bucketKeyOfBlock(secret, CSP_REPORT_POLICY.name, SHARED_BLOCK),
-  ]);
+  const removed = await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    [bucketKeyOfBlock(secret, CSP_REPORT_POLICY.name, SHARED_BLOCK)],
+  );
   return {
     rowsRemoved: removed.rowsRemoved,
     hits: removed.counts.reduce((sum, count) => sum + count, 0),
@@ -287,6 +289,7 @@ async function countersOf(secret: string) {
 /** Every row this server's secret made, under every policy: its readiness polls and page reads included. */
 async function removeEveryCounterOf(secret: string): Promise<void> {
   await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
     ALL_LIMIT_POLICIES.map((policy) =>
       bucketKeyOfBlock(secret, policy.name, SHARED_BLOCK),
     ),

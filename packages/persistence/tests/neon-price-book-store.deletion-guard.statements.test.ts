@@ -16,14 +16,17 @@ import {
   countDesignsPlacingBodiesStatement,
 } from "../src/kitchen-usage-statements.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { deletedItemsJsonOf } from "../src/price-book-statements.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
-  queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
@@ -43,6 +46,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * the very predicate text the usage reader's counts send, that the store reads its reply in the order the plan gives, and what it sends
  * to the guard. What the guard finds in real rows is the live file's (`neon-price-book-store.live.test.ts`).
  */
+const ORGANIZATION = parseOrganizationId(5);
 const SESSION = {
   sessionTokenHash: "a".repeat(64),
   idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
@@ -99,7 +103,9 @@ function normalised(statement: SentQuery): string {
 }
 
 function newStore(): NeonPriceBookStore {
-  return new NeonPriceBookStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonPriceBookStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
 async function publishAnswered(
@@ -121,7 +127,7 @@ async function failureOf(
 }
 
 function sentStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
+  const [statement, ...others] = statementsSentThroughTheExecutor();
   if (statement === undefined || others.length > 0) {
     throw new Error("the call did not send exactly one statement");
   }
@@ -131,13 +137,6 @@ function sentStatement(): SentQuery {
 /** What a count statement sends, as the text of its `where` clause with each slot as `?`. */
 function predicateOf(statement: SentQuery): string {
   return normalised(statement).split(" where ")[1] ?? "";
-}
-
-function recordedStatement(
-  strings: TemplateStringsArray,
-  ...values: unknown[]
-) {
-  return { text: strings.join("?"), values };
 }
 
 /** Puts each operand where the count statement sent a slot, in order, as the publish's guard gives them. */
@@ -158,14 +157,17 @@ afterEach(resetQueryDriver);
 
 describe("the predicate the publish's guard shares with the usage counts", () => {
   it("is the tier count's text, with the guard's columns where the count binds its values", async () => {
-    const count = countDesignsChoosingTierStatement(recordedStatement, {
-      settingKey: "materialTierId",
-      tierId: "material.veneer",
-      isFallback: false,
-    });
+    const [count] = await statementsBuiltUnder(ORGANIZATION, (scope) => [
+      countDesignsChoosingTierStatement(scope, {
+        settingKey: "materialTierId",
+        tierId: "material.veneer",
+        isFallback: false,
+      }),
+    ]);
     await publishAnswered({});
 
-    const guarded = withOperands(predicateOf(count), [
+    const guarded = withOperands(predicateOf(count as SentQuery), [
+      "?",
       "deleted.setting_key",
       "( deleted.item_id = (select b.book #>> array[deleted.kind, 'defaulttierid'] from active_book b) )",
       "deleted.item_id",
@@ -176,10 +178,13 @@ describe("the predicate the publish's guard shares with the usage counts", () =>
   });
 
   it("is the body count's text, with the guard's build ids where the count binds its set", async () => {
-    const count = countDesignsPlacingBodiesStatement(recordedStatement, ["x"]);
+    const [count] = await statementsBuiltUnder(ORGANIZATION, (scope) => [
+      countDesignsPlacingBodiesStatement(scope, ["x"]),
+    ]);
     await publishAnswered({});
 
-    const guarded = withOperands(predicateOf(count), [
+    const guarded = withOperands(predicateOf(count as SentQuery), [
+      "?",
       "array(select jsonb_array_elements_text(deleted.build_ids))",
     ]);
 
@@ -315,7 +320,7 @@ describe("what the store makes of the guard's reply", () => {
 
     const text = normalised(sentStatement());
     expect(text).toContain(
-      "active_book as ( select v.book from price_book_versions v where v.sequence_number = ?::bigint )",
+      "active_book as ( select v.book from price_book_versions v where v.organization_id = ?::bigint and v.sequence_number = ?::bigint )",
     );
   });
 
@@ -332,7 +337,7 @@ describe("what the store makes of the guard's reply", () => {
       "invalid-request",
     );
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 
   it("reads a reply with no deleted item in use as the compare-and-set refusals it was", async () => {

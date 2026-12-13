@@ -45,6 +45,7 @@ import {
   type PriceDashboardWorld,
 } from "../../../support/price-dashboard-world";
 import { freshStaffWorld } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -245,7 +246,9 @@ describe("a save that starts inside another route", () => {
       status: "item-unavailable",
       item: BLACK_HANDLE,
     });
-    expect((await readNewKitchenDefaults()).handle).toBe("push");
+    expect(
+      (await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID)).handle,
+    ).toBe("push");
     expect(
       (await readKitchenDefaultsForAdmittedPage())?.state.defaults.handle,
     ).toBe("push");
@@ -337,7 +340,10 @@ describe("a long walk through acceptable wholes", () => {
           (await readKitchenDefaultsForAdmittedPage())?.state.defaults,
           label,
         ).toEqual(sent);
-        expect(await readNewKitchenDefaults(), label).toEqual(sent);
+        expect(
+          await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID),
+          label,
+        ).toEqual(sent);
 
         const stale = await putDefaults({
           cookie: admin.cookie,
@@ -408,7 +414,9 @@ describe("a save of what is held after the held item went off", () => {
     expect(savedRows()).toHaveLength(rowsBefore);
     expect(await defaultsRevision()).toBe(revisionBefore);
     expect(await availabilityHead()).toBe(headBefore);
-    expect((await readNewKitchenDefaults()).handle).toBe(DEFAULT_HANDLE);
+    expect(
+      (await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID)).handle,
+    ).toBe(DEFAULT_HANDLE);
   });
 });
 

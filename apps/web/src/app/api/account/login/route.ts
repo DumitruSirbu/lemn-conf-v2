@@ -5,6 +5,7 @@ import {
   readGuardedBody,
 } from "@/lib/server/account/account-request";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { signIn } from "@/lib/server/account/sign-in";
 import { judgeAccountBlock } from "@/lib/server/rate-limit/judge-account-request";
 
@@ -20,12 +21,20 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
+  const requested = await readRouteOrganization("login");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const blocked = answerOfJudgement(
-    await judgeAccountBlock({ purpose: "login", headers: request.headers }),
+    await judgeAccountBlock({
+      organization,
+      purpose: "login",
+      headers: request.headers,
+    }),
   );
   if (blocked !== undefined) return blocked;
   return answerUnavailableOnFailure("login", () =>
     signIn({
+      organization,
       bodyText: body.text,
       headers: request.headers,
       presentedCookies: request.cookies,

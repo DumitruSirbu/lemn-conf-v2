@@ -1,8 +1,12 @@
 import { neon } from "@neondatabase/serverless";
-import { beforeAll, describe, expect, it } from "vitest";
+import { nanoid } from "nanoid";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -14,10 +18,29 @@ import {
   HEAD_COLUMNS,
   VERSION_COLUMNS,
 } from "./support/price-dashboard-export-columns.js";
-import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
+import { plantVersions } from "./support/neon-price-book-rows.js";
+import {
+  freeRevisionsBelowLemnariasHead,
+  lemnariaDefaultsRevision,
+  lemnariaHeadRevision,
+  plantSwitchedOffMaterials,
+  rowCountOfOrganization,
+} from "./support/neon-singleton-rows.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
+import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { ROW_SOURCE_LIVE_MARKER } from "./support/w6a-planting-markers.js";
+import {
+  removeEveryW6aVersionPlant,
+  W6A_PLANTED_TABLES,
+} from "./support/w6a-version-plants.js";
 
-// Shared: this file only reads, and needs the schema intact.
-holdSharedTestSchemaLock();
+// Exclusive: the two-organization arm plants versions of a test organization far above Lemnaria's newest, and a whole-table
+// `max + 1` of another suite's append would take its next number there for good (plan W6a section 5.9).
+holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "createNeonPriceDashboardRowSource (live test database)";
 
@@ -27,8 +50,20 @@ if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
 
 const PAGE_SIZE = 5;
 
+function sourceOf(organization: OrganizationId) {
+  return createNeonPriceDashboardRowSource(
+    openScopedExecutor(organization, testDatabaseUrl),
+  );
+}
+
+/** The Lemnaria arm: the single-organization reads keep running as organization 2 (plan W6a section 5.9). */
+const lemnariaSource = () => sourceOf(LEMNARIA_ORGANIZATION);
+
 /** The singleton tables' key: `check (singleton)` makes it `true` in the one row, so it carries nothing to restore. */
 const CONSTANT_KEY_COLUMN = "singleton";
+
+/** The tenant key M18 added to every tenant table (ADR 0197): which organization owns the row, not data to restore. */
+const TENANT_KEY_COLUMN = "organization_id";
 
 /** The export's column list against the deployed table: a column a later migration adds must be added to the export
  *  too, or a restore silently loses it. */
@@ -40,6 +75,7 @@ async function deployedColumnsOf(tableName: string): Promise<string[]> {
   return rows
     .map((row) => String(row["column_name"]))
     .filter((column) => column !== CONSTANT_KEY_COLUMN)
+    .filter((column) => column !== TENANT_KEY_COLUMN)
     .sort();
 }
 
@@ -54,7 +90,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
     ["catalogue_availability_head", HEAD_COLUMNS],
     ["kitchen_defaults", DEFAULTS_COLUMNS],
   ])(
-    "the export of %s carries every deployed column but the constant singleton key, and no other",
+    "the export of %s carries every deployed column but the constant singleton key and the organization_id tenant key, and no other",
     async (tableName, exportedColumns) => {
       expect([...exportedColumns].sort()).toEqual(
         await deployedColumnsOf(tableName),
@@ -62,10 +98,22 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
     },
   );
 
+  it.each([
+    ["price_book_versions", VERSION_COLUMNS],
+    ["catalogue_availability_changes", CHANGE_COLUMNS],
+    ["catalogue_availability_head", HEAD_COLUMNS],
+    ["kitchen_defaults", DEFAULTS_COLUMNS],
+  ])(
+    "the export of %s does not carry the organization_id tenant key",
+    (_tableName, exportedColumns) => {
+      expect(exportedColumns).not.toContain(TENANT_KEY_COLUMN);
+    },
+  );
+
   it("reads the first page of versions, newest last, with the columns the statement names", async () => {
-    const rows = await createNeonPriceDashboardRowSource(
-      testDatabaseUrl,
-    ).fetchVersionPage({ pageSize: PAGE_SIZE });
+    const rows = await lemnariaSource().fetchVersionPage({
+      pageSize: PAGE_SIZE,
+    });
 
     expect(rows.length).toBeLessThanOrEqual(PAGE_SIZE);
     const sequenceNumbers = rows.map((row) => BigInt(row.sequence_number));
@@ -77,9 +125,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   });
 
   it("reads the first page of the availability log with the columns the statement names", async () => {
-    const rows = await createNeonPriceDashboardRowSource(
-      testDatabaseUrl,
-    ).fetchAvailabilityChangePage({ pageSize: PAGE_SIZE });
+    const rows = await lemnariaSource().fetchAvailabilityChangePage({
+      pageSize: PAGE_SIZE,
+    });
 
     expect(rows.length).toBeLessThanOrEqual(PAGE_SIZE);
     for (const row of rows)
@@ -87,7 +135,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
   });
 
   it("reads the availability head and the defaults, each exactly one row with its columns", async () => {
-    const source = createNeonPriceDashboardRowSource(testDatabaseUrl);
+    const source = lemnariaSource();
 
     const head = await source.fetchAvailabilityHead();
     const defaults = await source.fetchKitchenDefaults();
@@ -107,9 +155,11 @@ async function oracleKeys(
   const rows =
     statement === "versions"
       ? await sql`select sequence_number::text as key from price_book_versions
-                  where sequence_number > ${after}::bigint order by sequence_number limit ${rowCount}`
+                  where organization_id = ${LEMNARIA_ORGANIZATION}::bigint and sequence_number > ${after}::bigint
+                  order by sequence_number limit ${rowCount}`
       : await sql`select revision::text as key from catalogue_availability_changes
-                  where revision > ${after}::bigint order by revision limit ${rowCount}`;
+                  where organization_id = ${LEMNARIA_ORGANIZATION}::bigint and revision > ${after}::bigint
+                  order by revision limit ${rowCount}`;
   return rows.map((row) => String(row["key"]));
 }
 
@@ -122,8 +172,10 @@ async function boundLeaving(
   const rows =
     statement === "versions"
       ? await sql`select sequence_number::text as key from price_book_versions
+                  where organization_id = ${LEMNARIA_ORGANIZATION}::bigint
                   order by sequence_number desc limit 1 offset ${remaining}`
       : await sql`select revision::text as key from catalogue_availability_changes
+                  where organization_id = ${LEMNARIA_ORGANIZATION}::bigint
                   order by revision desc limit 1 offset ${remaining}`;
   return String(rows[0]?.["key"] ?? "0");
 }
@@ -137,9 +189,10 @@ describe.skipIf(!hasLiveDatabase)(
     it.each(TEXT_ORDER_TRANSITION_BOUNDS)(
       "reads versions after %s in numeric order, the same keys as an oracle that casts to bigint",
       async (bound) => {
-        const page = await createNeonPriceDashboardRowSource(
-          testDatabaseUrl,
-        ).fetchVersionPage({ afterSequenceNumber: bound, pageSize: WALK_ROWS });
+        const page = await lemnariaSource().fetchVersionPage({
+          afterSequenceNumber: bound,
+          pageSize: WALK_ROWS,
+        });
         const keys = page.map((row) => row.sequence_number);
 
         expect(keys).toEqual(await oracleKeys("versions", bound, WALK_ROWS));
@@ -154,9 +207,7 @@ describe.skipIf(!hasLiveDatabase)(
     it.each(TEXT_ORDER_TRANSITION_BOUNDS)(
       "reads the availability log after %s in numeric order, the same keys as the oracle",
       async (bound) => {
-        const page = await createNeonPriceDashboardRowSource(
-          testDatabaseUrl,
-        ).fetchAvailabilityChangePage({
+        const page = await lemnariaSource().fetchAvailabilityChangePage({
           afterRevision: bound,
           pageSize: WALK_ROWS,
         });
@@ -170,7 +221,7 @@ describe.skipIf(!hasLiveDatabase)(
     it.each([1, 3, 7])(
       "walks the first %i-row pages of versions into the oracle's first rows: none repeated, none skipped at a page join",
       async (pageSize) => {
-        const source = createNeonPriceDashboardRowSource(testDatabaseUrl);
+        const source = lemnariaSource();
         const keys: string[] = [];
         let after: string | undefined;
         while (keys.length < WALK_ROWS) {
@@ -199,7 +250,7 @@ describe.skipIf(!hasLiveDatabase)(
     ] as const)(
       "%s: with %i rows above the bound and page size %i, the second page holds the rows the first left, none when it left none",
       async (statement, remaining, pageSize) => {
-        const source = createNeonPriceDashboardRowSource(testDatabaseUrl);
+        const source = lemnariaSource();
         const bound = await boundLeaving(statement, remaining);
         const read = async (after: string) =>
           statement === "versions"
@@ -228,7 +279,7 @@ describe.skipIf(!hasLiveDatabase)(
     );
 
     it("returns every bigint as the decimal text of its digits, never as a number", async () => {
-      const source = createNeonPriceDashboardRowSource(testDatabaseUrl);
+      const source = lemnariaSource();
       const [version] = await source.fetchVersionPage({ pageSize: 1 });
       const [change] = await source.fetchAvailabilityChangePage({
         pageSize: 1,
@@ -246,15 +297,132 @@ describe.skipIf(!hasLiveDatabase)(
     });
 
     it("reads the head's digits as the oracle reads them, one row, whatever the log holds", async () => {
-      const head =
-        await createNeonPriceDashboardRowSource(
-          testDatabaseUrl,
-        ).fetchAvailabilityHead();
+      const head = await lemnariaSource().fetchAvailabilityHead();
       const oracle = await neon(testDatabaseUrl)`
         select revision::text as revision from catalogue_availability_head
+        where organization_id = ${LEMNARIA_ORGANIZATION}::bigint
       `;
 
       expect([head]).toEqual(oracle);
+    });
+  },
+);
+
+const SLUG_MARKER = ROW_SOURCE_LIVE_MARKER;
+const PLANTED_VERSIONS = 2;
+/** More than any of Lemnaria's tables holds, so one page reads the whole table and a planted row has nowhere to hide. */
+const WHOLE_TABLE_PAGE = 100_000;
+
+describe.skipIf(!hasLiveDatabase)(
+  `${SUITE_NAME}: two organizations (W6a-8, W6a-9)`,
+  () => {
+    let organizations: TestOrganizationPair;
+    let plantedVersions: readonly string[];
+    let plantedRevisions: readonly string[];
+
+    // B holds what an owner can plant before 0049: versions far above Lemnaria's newest, and log rows at free revisions at or
+    // below Lemnaria's head. An unscoped read of either table would show them to A and to Lemnaria.
+    beforeAll(async () => {
+      await removeEveryW6aVersionPlant(testDatabaseUrl);
+      organizations = await createTestOrganizations(
+        testDatabaseUrl,
+        SLUG_MARKER,
+      );
+      const versions = await plantVersions(
+        testDatabaseUrl,
+        organizations.b,
+        PLANTED_VERSIONS,
+        nanoid(),
+      );
+      plantedVersions = versions.sequenceNumbers.map(String);
+      plantedRevisions = (
+        await freeRevisionsBelowLemnariasHead(testDatabaseUrl)
+      ).slice(0, 1);
+      await plantSwitchedOffMaterials(
+        testDatabaseUrl,
+        organizations.b,
+        plantedRevisions,
+      );
+    });
+
+    afterAll(async () => {
+      await removeMarkedOrganizations(
+        testDatabaseUrl,
+        SLUG_MARKER,
+        W6A_PLANTED_TABLES,
+      );
+    });
+
+    it("plants rows of B for every read below to be able to find, so no empty answer is an empty fixture", async () => {
+      expect(
+        await rowCountOfOrganization(
+          testDatabaseUrl,
+          "price_book_versions",
+          organizations.b,
+        ),
+      ).toBe(PLANTED_VERSIONS);
+      expect(
+        await rowCountOfOrganization(
+          testDatabaseUrl,
+          "catalogue_availability_changes",
+          organizations.b,
+        ),
+      ).toBe(plantedRevisions.length);
+      expect(plantedRevisions.length).toBeGreaterThan(0);
+    });
+
+    it("reads no row of B for a test organization with none of its own: empty pages, and the singletons absent as the export reports a missing migration", async () => {
+      const source = sourceOf(organizations.a);
+
+      expect(
+        await source.fetchVersionPage({ pageSize: WHOLE_TABLE_PAGE }),
+      ).toEqual([]);
+      expect(
+        await source.fetchAvailabilityChangePage({
+          pageSize: WHOLE_TABLE_PAGE,
+        }),
+      ).toEqual([]);
+      expect(
+        await source.fetchTranslationVersionPage({
+          pageSize: WHOLE_TABLE_PAGE,
+        }),
+      ).toEqual([]);
+      expect(await source.findUnauditedTranslationVersions()).toEqual([]);
+      for (const singleton of [
+        () => source.fetchAvailabilityHead(),
+        () => source.fetchKitchenDefaults(),
+        () => source.fetchTranslationDraft(),
+      ]) {
+        await expect(singleton()).rejects.toThrow(/found 0 rows/);
+      }
+    });
+
+    it("reads none of B's versions or log rows for Lemnaria, and its own head and defaults, beside B's planted rows", async () => {
+      const source = lemnariaSource();
+
+      const versions = await source.fetchVersionPage({
+        pageSize: WHOLE_TABLE_PAGE,
+      });
+      const changes = await source.fetchAvailabilityChangePage({
+        pageSize: WHOLE_TABLE_PAGE,
+      });
+
+      expect(versions.length).toBeGreaterThan(0);
+      expect(changes.length).toBeGreaterThan(0);
+      for (const planted of plantedVersions) {
+        expect(versions.map((row) => row.sequence_number)).not.toContain(
+          planted,
+        );
+      }
+      for (const planted of plantedRevisions) {
+        expect(changes.map((row) => row.revision)).not.toContain(planted);
+      }
+      expect((await source.fetchAvailabilityHead()).revision).toBe(
+        await lemnariaHeadRevision(testDatabaseUrl),
+      );
+      expect((await source.fetchKitchenDefaults()).revision).toBe(
+        await lemnariaDefaultsRevision(testDatabaseUrl),
+      );
     });
   },
 );

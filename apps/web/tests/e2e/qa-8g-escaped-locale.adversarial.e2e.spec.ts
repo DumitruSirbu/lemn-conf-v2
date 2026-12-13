@@ -26,6 +26,7 @@ import {
   startProductionPolicyServer,
   type ProductionPolicyServer,
 } from "./support/production-policy-server";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const SERVER_START_TIMEOUT_MS = 300_000;
 const OWNER_ADDRESS = "2001:db8:5d8:1c0::1";
@@ -410,13 +411,16 @@ test.describe("a page's address written with percent-escapes, on a server that n
         : { "x-forwarded-for": address, cookie: ownerCookies },
     );
     const { body } = response;
-    const removed = await deleteRateLimitCountersForTests([
-      bucketKeyOfBlock(
-        running().secret,
-        READ_POLICY.name,
-        blockOfAddress(address),
-      ),
-    ]);
+    const removed = await deleteRateLimitCountersForTests(
+      LEMNARIA_ORGANIZATION_ID,
+      [
+        bucketKeyOfBlock(
+          running().secret,
+          READ_POLICY.name,
+          blockOfAddress(address),
+        ),
+      ],
+    );
     rowsRemoved += removed.rowsRemoved;
     const seen: Seen = {
       status: response.status,
@@ -465,14 +469,21 @@ test.describe("a page's address written with percent-escapes, on a server that n
     if (server !== undefined) {
       const ownerBlock = blockOfAddress(OWNER_ADDRESS);
       const { secret } = server;
-      const removed = await deleteRateLimitCountersForTests([
-        bucketKeyOfBlock(secret, MINT_POLICY.name, ownerBlock),
-        bucketKeyOfBlock(secret, SHARE_WRITE_POLICY.name, ownerBlock),
-        bucketKeyOfBlock(secret, READ_POLICY.name, ownerBlock),
-        bucketKeyOfBlock(secret, READ_POLICY.name, SHARED_BLOCK),
-        bucketKeyOfBlock(secret, READ_POLICY.name, blockOfAddress("127.0.0.1")),
-        bucketKeyOfBlock(secret, READ_POLICY.name, blockOfAddress("::1")),
-      ]);
+      const removed = await deleteRateLimitCountersForTests(
+        LEMNARIA_ORGANIZATION_ID,
+        [
+          bucketKeyOfBlock(secret, MINT_POLICY.name, ownerBlock),
+          bucketKeyOfBlock(secret, SHARE_WRITE_POLICY.name, ownerBlock),
+          bucketKeyOfBlock(secret, READ_POLICY.name, ownerBlock),
+          bucketKeyOfBlock(secret, READ_POLICY.name, SHARED_BLOCK),
+          bucketKeyOfBlock(
+            secret,
+            READ_POLICY.name,
+            blockOfAddress("127.0.0.1"),
+          ),
+          bucketKeyOfBlock(secret, READ_POLICY.name, blockOfAddress("::1")),
+        ],
+      );
       console.log(
         `escaped locale: ${String(rowsRemoved)} read rows removed by their keys, and ` +
           `${String(removed.rowsRemoved)} rows of the set-up and the readiness polls`,

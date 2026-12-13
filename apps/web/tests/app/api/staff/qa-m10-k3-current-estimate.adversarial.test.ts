@@ -5,7 +5,6 @@ import {
   FAKE_PRICE_BOOK_FLAG,
   FAKE_PRICE_BOOK_FLAG_ENABLED,
 } from "@/lib/server/fake-price-book-flag";
-import { PRICE_STORES_GLOBAL_KEY } from "@/lib/server/price-stores";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
 import {
@@ -23,6 +22,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { forgetHeldPriceStores } from "../../../support/held-price-stores";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -54,11 +54,11 @@ beforeEach(() => {
   captureConsole();
   vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, "vercel");
   vi.stubEnv(FAKE_PRICE_BOOK_FLAG, FAKE_PRICE_BOOK_FLAG_ENABLED);
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
 });
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });

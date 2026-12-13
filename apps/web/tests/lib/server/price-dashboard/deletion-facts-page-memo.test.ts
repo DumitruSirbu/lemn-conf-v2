@@ -24,6 +24,14 @@ import type { PriceStores } from "@/lib/server/price-stores";
 
 import { NO_USAGE_CHARGE } from "../../../support/no-usage-charge";
 import { deleting } from "../../../support/planted-draft";
+import {
+  serveRequestsFrom,
+  useOrganizationDirectory,
+} from "../../../support/request-world";
+import {
+  ACME_HOST,
+  directoryWithFallback,
+} from "../organization/directory-for-tests";
 
 const held = vi.hoisted(() => ({ stores: {} as PriceStores }));
 
@@ -113,6 +121,47 @@ describe("two renders of the publish page at one key, inside the TTL", () => {
 
     expect(counted).toHaveLength(2);
     expect(later?.usage.map(({ designCount }) => designCount)).toEqual([2]);
+  });
+});
+
+describe("two organizations' pages, at equal keys", () => {
+  const A_HOST_THAT_FALLS_BACK_TO_LEMNARIA = "unmapped.example";
+
+  function renderAsLemnaria() {
+    serveRequestsFrom(A_HOST_THAT_FALLS_BACK_TO_LEMNARIA);
+    return render();
+  }
+
+  function renderAsAcme(key: DeletionMemoKey = KEY) {
+    serveRequestsFrom(ACME_HOST);
+    return render(key);
+  }
+
+  beforeEach(() => {
+    useOrganizationDirectory(directoryWithFallback());
+  });
+
+  it("never answer one another: B's remembered count is not A's page read", async () => {
+    await renderAsAcme();
+    usedBy = 4;
+
+    const lemnaria = await renderAsLemnaria();
+
+    expect(counted).toHaveLength(2);
+    expect(lemnaria?.usage.map(({ designCount }) => designCount)).toEqual([4]);
+  });
+
+  it("each keep their own latest answer: another's new key does not displace it", async () => {
+    await renderAsLemnaria();
+    await renderAsAcme();
+    await renderAsAcme({ ...KEY, draftRevision: "5" });
+    expect(counted).toHaveLength(3);
+
+    await renderAsLemnaria();
+    expect(counted).toHaveLength(3);
+
+    await renderAsAcme();
+    expect(counted).toHaveLength(4);
   });
 });
 

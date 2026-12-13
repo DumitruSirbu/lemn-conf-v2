@@ -1,11 +1,16 @@
 import type { Role } from "@lemnaria/configurator-domain";
 import {
   createFakeAccountAndSessionStores,
+  newFakeAccountAndSessionTables,
+  type FakeAccountAndSessionTables,
   type FakeAccountStore,
   type FakeSessionStore,
+  type OrganizationId,
 } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
+
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 import {
   SESSION_COOKIE_NAME,
@@ -70,9 +75,95 @@ export function requestCarrying(
 let current: PresetAuthorWorld | undefined;
 
 export function freshPresetAuthorWorld(): PresetAuthorWorld {
+  current = presetAuthorWorldOver(
+    LEMNARIA_ORGANIZATION_ID,
+    newFakeAccountAndSessionTables(),
+  );
+  return current;
+}
+
+/** The module a test's `vi.mock("@/lib/server/account/session-store-instance", ...)` answers with. */
+export function presetAuthorSessionStoreModule() {
+  return { getSessionStore: () => requireWorld().sessions };
+}
+
+function requireWorld(): PresetAuthorWorld {
+  if (current === undefined) {
+    throw new Error("No world: call freshPresetAuthorWorld() in beforeEach");
+  }
+  return current;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The organization-aware world (W4b-10, getter honesty)
+//
+// One world per organization over the same tables, as two organizations share one database. The session getter answers
+// only for an organization the worlds hold and records each one it was asked for, so a call site that passes the wrong
+// organization finds no session (or throws) instead of passing against a store that answers whoever asks.
+
+export interface OrganizationAwarePresetAuthorWorlds {
+  /** The world of an organization the worlds hold; any other organization is an error, not an empty partition. */
+  readonly worldOf: (organization: OrganizationId) => PresetAuthorWorld;
+  /** The organization each `getSessionStore` call was asked for, in order. */
+  readonly askedSessionStores: OrganizationId[];
+}
+
+let currentOrganizationAware: OrganizationAwarePresetAuthorWorlds | undefined;
+
+export function freshOrganizationAwarePresetAuthorWorlds(
+  organizations: readonly OrganizationId[],
+): OrganizationAwarePresetAuthorWorlds {
+  const tables = newFakeAccountAndSessionTables();
+  const worlds = new Map<OrganizationId, PresetAuthorWorld>();
+  for (const organization of organizations) {
+    worlds.set(organization, presetAuthorWorldOver(organization, tables));
+  }
+  currentOrganizationAware = {
+    worldOf: (organization) => {
+      const world = worlds.get(organization);
+      if (world === undefined) {
+        throw new Error(
+          `A getter was asked for organization ${String(organization)}, which these worlds do not hold`,
+        );
+      }
+      return world;
+    },
+    askedSessionStores: [],
+  };
+  return currentOrganizationAware;
+}
+
+/** `vi.mock("@/lib/server/account/session-store-instance", ...)` for the organization-aware worlds. */
+export function organizationAwarePresetAuthorSessionStoreModule() {
+  return {
+    getSessionStore: (organization: OrganizationId) => {
+      const worlds = requireOrganizationAwareWorlds();
+      worlds.askedSessionStores.push(organization);
+      return worlds.worldOf(organization).sessions;
+    },
+  };
+}
+
+function requireOrganizationAwareWorlds(): OrganizationAwarePresetAuthorWorlds {
+  if (currentOrganizationAware === undefined) {
+    throw new Error(
+      "No worlds: call freshOrganizationAwarePresetAuthorWorlds() in beforeEach",
+    );
+  }
+  return currentOrganizationAware;
+}
+
+function presetAuthorWorldOver(
+  organization: OrganizationId,
+  tables: FakeAccountAndSessionTables,
+): PresetAuthorWorld {
   let offsetMs = 0;
   const now = () => new Date(Date.now() + offsetMs);
-  const { accounts, sessions } = createFakeAccountAndSessionStores(now);
+  const { accounts, sessions } = createFakeAccountAndSessionStores(
+    organization,
+    now,
+    tables,
+  );
   let accountCount = 0;
 
   async function signIn({
@@ -83,7 +174,7 @@ export function freshPresetAuthorWorld(): PresetAuthorWorld {
     isEmailConfirmed?: boolean;
   }): Promise<SeededPresetSession> {
     accountCount += 1;
-    const email = `${role}-${String(accountCount)}@lemnaria.test`;
+    const email = `${role}-${String(accountCount)}@${String(organization)}.lemnaria.test`;
     const created = await accounts.createUnverified({
       email,
       emailNormalForm: email,
@@ -126,7 +217,7 @@ export function freshPresetAuthorWorld(): PresetAuthorWorld {
     return { accountId, cookie: `${SESSION_COOKIE_NAME}=${value}`, tokenHash };
   }
 
-  current = {
+  return {
     accounts,
     sessions,
     advance: (milliseconds) => {
@@ -139,17 +230,4 @@ export function freshPresetAuthorWorld(): PresetAuthorWorld {
       );
     },
   };
-  return current;
-}
-
-/** The module a test's `vi.mock("@/lib/server/account/session-store-instance", ...)` answers with. */
-export function presetAuthorSessionStoreModule() {
-  return { getSessionStore: () => requireWorld().sessions };
-}
-
-function requireWorld(): PresetAuthorWorld {
-  if (current === undefined) {
-    throw new Error("No world: call freshPresetAuthorWorld() in beforeEach");
-  }
-  return current;
 }

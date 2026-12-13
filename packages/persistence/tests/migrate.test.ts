@@ -94,6 +94,18 @@ const ALL_MIGRATION_FILE_NAMES = [
   "0033_create_preset_working_copies.sql",
   "0034_create_translation_versions.sql",
   "0035_create_translation_draft.sql",
+  "0036_create_organizations.sql",
+  "0037_add_organization_to_designs.sql",
+  "0038_add_organization_to_accounts.sql",
+  "0039_add_organization_to_contact_and_staff.sql",
+  "0040_add_organization_to_price_dashboard.sql",
+  "0041_add_organization_to_presets_and_translations.sql",
+  "0042_add_organization_to_telemetry.sql",
+  "0043_designs_keys_expand.sql",
+  "0044_accounts_keys_expand.sql",
+  "0045_contact_and_digest_keys_expand.sql",
+  "0046_price_dashboard_keys_expand.sql",
+  "0047_presets_and_translations_keys_expand.sql",
 ];
 
 /** Every version after the first, read from disk. Forgetting a *suffix* of the ledger is the only

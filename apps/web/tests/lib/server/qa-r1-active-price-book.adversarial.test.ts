@@ -20,6 +20,7 @@ import {
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
 
 import { forgetHeldPriceStores } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Adversarial QA for M10 wave R1's review round: the version identity a stored book must carry, the bounds on what the
 // store may say is switched off, the closed list of causes a refused book writes, and the store-selection tripwire.
@@ -537,7 +538,7 @@ describe("a variable only a deployment has forces the real stores", () => {
     vi.stubEnv("CLIENT_NETWORK_SOURCE", "vercel");
     const { getPriceStores } = await import("@/lib/server/price-stores");
 
-    const { priceBook } = await getPriceStores();
+    const { priceBook } = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     await expect(priceBook.readActive()).rejects.toMatchObject({
       failure: "unavailable",
@@ -553,7 +554,7 @@ describe("the seeding helper is loaded only when a run seeds", () => {
     loading.seedModuleLoads = 0;
     const { getPriceStores } = await import("@/lib/server/price-stores");
 
-    await getPriceStores();
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(loading.seedModuleLoads).toBe(0);
   });
@@ -564,7 +565,7 @@ describe("the seeding helper is loaded only when a run seeds", () => {
     const { getPriceStores } = await import("@/lib/server/price-stores");
     expect(loading.seedModuleLoads).toBe(0);
 
-    await getPriceStores();
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(loading.seedModuleLoads).toBe(1);
   });

@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { StaffKitchenReaderError } from "../src/staff-kitchen-reader.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
-  answerQueryWith,
+  answerTransactionWith,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 
@@ -18,6 +20,12 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 );
 
 const DESIGN_ID = "D".repeat(21);
+
+function newReader(): NeonStaffKitchenReader {
+  return new NeonStaffKitchenReader(
+    openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
 
 function aKitchenRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -51,11 +59,8 @@ function aKitchenRow(overrides: Record<string, unknown> = {}) {
 
 async function requestOf(row: Record<string, unknown>) {
   resetQueryDriver();
-  answerQueryWith([aKitchenRow(row)]);
-  answerQueryWith([]);
-  const reading = await new NeonStaffKitchenReader(
-    WELL_FORMED_UNREACHABLE_VALUE,
-  ).readOne(DESIGN_ID);
+  answerTransactionWith([[], [aKitchenRow(row)], []]);
+  const reading = await newReader().readOne(DESIGN_ID);
   if (reading.kind !== "found") throw new Error("not found");
   return reading.kitchen.request;
 }
@@ -106,12 +111,9 @@ describe("the neon reader decides that a kitchen has a request by request_ms alo
       const row: Record<string, unknown> = aKitchenRow();
       if (value === undefined) delete row["request_ms"];
       else row["request_ms"] = value;
-      answerQueryWith([row]);
-      answerQueryWith([]);
+      answerTransactionWith([[], [row], []]);
 
-      const failure = await new NeonStaffKitchenReader(
-        WELL_FORMED_UNREACHABLE_VALUE,
-      )
+      const failure = await newReader()
         .readOne(DESIGN_ID)
         .then(
           () => undefined,

@@ -10,6 +10,7 @@ import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
 import { CSP_REPORT_PATH } from "@/lib/security-headers";
 
 import { flattenLogArguments } from "../../../support/console-log-line";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * `POST /api/csp-reports` through the real route, the real limiter and the shared setup's fake counters. What a test
@@ -173,10 +174,12 @@ function loggedLine(call: readonly unknown[] | undefined): {
 }
 
 function countingStore(answer: () => Promise<number[]>) {
-  return vi.spyOn(getRateLimitStore(), "recordHits").mockImplementation(() => {
-    order.calls.push("count");
-    return answer();
-  });
+  return vi
+    .spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits")
+    .mockImplementation(() => {
+      order.calls.push("count");
+      return answer();
+    });
 }
 
 const ALLOWS = () => Promise.resolve([1]);
@@ -384,7 +387,10 @@ describe("POST /api/csp-reports: a count before any body, a refusal that reads n
     consoleLines();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOON);
-    const store = vi.spyOn(getRateLimitStore(), "recordHits");
+    const store = vi.spyOn(
+      getRateLimitStore(LEMNARIA_ORGANIZATION_ID),
+      "recordHits",
+    );
 
     await POST(reportRequest());
 
@@ -742,10 +748,11 @@ describe("POST /api/csp-reports: over any request, what is counted, read and wri
 });
 
 /** The bucket's key, made from the encoding the digest module documents and not by it: each part as its byte count, a
- *  colon, the part and a comma, the purpose first, under HMAC-SHA-256 with the secret's bytes. */
+ *  colon, the part and a comma, the purpose first and the organization next, under HMAC-SHA-256 with the secret's bytes. */
 function keyOfBlock(subject: string): string {
   const parts = [
     "rate-limit-bucket",
+    String(LEMNARIA_ORGANIZATION_ID),
     "csp-report-by-block-per-60-utc-minutes",
     "ipv4-block",
     subject,

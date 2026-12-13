@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { BackupStatus } from "@/lib/server/backup-price-dashboard";
 import { runPriceDashboardBackup } from "@/lib/server/backup-price-dashboard";
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
+import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
 
 // Talks to Postgres and Blob with Node's `crypto`; must not run on the Edge runtime.
 export const runtime = "nodejs";
@@ -17,15 +18,20 @@ const HTTP_STATUS_BY_BACKUP_STATUS: Record<BackupStatus, number> = {
   "export-failed": 503,
 };
 
-/** Daily backup of the price dashboard's tables (price-book versions, availability log and head, kitchen defaults) to
- *  Vercel Blob under `backups/price-dashboard/`, triggered by the cron declared in `vercel.json`. The body carries a
- *  stable error code, never an exception message. */
+/** Daily backup of every manufacturer's price dashboard tables (price-book versions, availability log and head, kitchen
+ *  defaults, translations) to Vercel Blob under `backups/organizations/<id>/price-dashboard/`, triggered by the cron
+ *  declared in `vercel.json`. The organizations are listed from the directory and never resolved from the request's
+ *  host. The body lists each organization's outcome by id, with a stable error code and never an exception message; a
+ *  failure in any organization is `503`, and the others are still backed up. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isAuthorizedCronRequest(request.headers)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const result = await runPriceDashboardBackup();
+  const result = await runPriceDashboardBackup({
+    listOrganizations: (filter) =>
+      getOrganizationDirectory().listOrganizations(filter),
+  });
   return NextResponse.json(result, {
     status: HTTP_STATUS_BY_BACKUP_STATUS[result.status],
   });

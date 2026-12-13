@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NewAccount } from "../src/account-store.js";
 import type { FakeAccountStore } from "../src/fake-account-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { createFakeAccountAndSessionStores } from "../src/fake-session-store.js";
 import type { FakeSessionStore } from "../src/fake-session-store.js";
 
@@ -72,7 +73,10 @@ class Lab {
 
   constructor() {
     ({ accounts: this.accounts, sessions: this.sessions } =
-      createFakeAccountAndSessionStores(() => new Date(this.clockMs)));
+      createFakeAccountAndSessionStores(
+        FAKE_ORGANIZATION_A,
+        () => new Date(this.clockMs),
+      ));
   }
 
   static async withVerifiedAccount(): Promise<Lab> {

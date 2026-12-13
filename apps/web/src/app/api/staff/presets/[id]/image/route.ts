@@ -2,6 +2,7 @@ import { type NextRequest, type NextResponse } from "next/server";
 
 import { answerUnavailableOnFailure } from "@/lib/server/account/account-request";
 import { crossSiteResponse } from "@/lib/server/account/account-responses";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { loadPresetImageForStaff } from "@/lib/server/staff/staff-presets";
 import { staffHeadRefusedResponse } from "@/lib/server/staff/staff-responses";
@@ -24,9 +25,13 @@ export async function GET(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
+  const requested = await readRouteOrganization("staff-preset-image");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const { id } = await params;
   return answerUnavailableOnFailure("staff-preset-image", () =>
     loadPresetImageForStaff({
+      organization,
       cookies: request.cookies,
       headers: request.headers,
       presetId: id,

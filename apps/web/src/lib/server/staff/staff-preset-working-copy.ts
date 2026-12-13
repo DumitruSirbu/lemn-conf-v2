@@ -6,6 +6,7 @@ import { isDesignId, type Design } from "@lemnaria/configurator-domain";
 import {
   StaffPresetStoreError,
   type BindWorkingCopyResult,
+  type OrganizationId,
 } from "@lemnaria/persistence";
 
 import { answerUnavailableOnFailure } from "@/lib/server/account/account-request";
@@ -19,7 +20,7 @@ import {
 } from "@/lib/server/account/account-responses";
 import { getRepository } from "@/lib/server/repository";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
-import { admitStaff } from "@/lib/server/staff/staff-admission";
+import { admitStaffUnder } from "@/lib/server/staff/staff-admission";
 import { answeringStaffPresetStoreErrors } from "@/lib/server/staff/staff-preset-store-failures";
 import { getStaffPresetStore } from "@/lib/server/staff/staff-preset-store-instance";
 import {
@@ -35,6 +36,7 @@ export const STAFF_PRESET_WORKING_COPY_EVENT =
   "staff-preset-working-copy" as const satisfies AccountEvent;
 
 export interface StaffPresetWorkingCopyRequest {
+  readonly organization: OrganizationId;
   /** Read for its cookies and headers only, never its body. */
   readonly request: NextRequest;
   /** The URL segment as it arrived: its shape is judged here. */
@@ -50,36 +52,46 @@ interface MintedWorkingCopy {
 
 /** The visitor cookie goes out after every committed mint, the write token only on a bind; see the M13 W5d rulings. */
 export async function startWorkingCopyAsStaff({
+  organization,
   request,
   presetId,
 }: StaffPresetWorkingCopyRequest): Promise<NextResponse> {
   const event = STAFF_PRESET_WORKING_COPY_EVENT;
-  const admission = await admitStaff({
-    cookies: request.cookies,
-    event,
-    capability: "preset.manage",
+  const admission = await admitStaffUnder({
+    organization,
+    request: {
+      cookies: request.cookies,
+      event,
+      capability: "preset.manage",
+    },
   });
   if (admission.kind === "refused") return admission.response;
   if (!isDesignId(presetId)) return refusal(presetNotFoundResponse());
   const limited = await refusalOfBucket(
+    organization,
     "staff-preset-working-copy",
     admission.session,
     request.headers,
   );
   if (limited !== undefined) return limited;
   return answeringStaffPresetStoreErrors(event, () =>
-    mintAndBind(request, presetId),
+    mintAndBind({ organization, request, presetId }),
   );
 }
 
-async function mintAndBind(
-  request: NextRequest,
-  presetId: string,
-): Promise<NextResponse> {
+async function mintAndBind({
+  organization,
+  request,
+  presetId,
+}: StaffPresetWorkingCopyRequest): Promise<NextResponse> {
   const store = getStaffPresetStore();
   const lookup = await store.loadLiveContent(presetId);
   if (lookup.kind === "none") return refusal(presetNotFoundResponse());
-  const minted = await mintPrivateDesign(request, lookup.content.design);
+  const minted = await mintPrivateDesign({
+    organization,
+    request,
+    design: lookup.content.design,
+  });
   const response = await answerUnavailableOnFailure(
     STAFF_PRESET_WORKING_COPY_EVENT,
     () =>
@@ -120,13 +132,18 @@ function isRefusedRequest(error: unknown): boolean {
 }
 
 /** No `accountId`: a working copy has no owner account, and an administrator is signed in. */
-async function mintPrivateDesign(
-  request: NextRequest,
-  design: Design,
-): Promise<MintedWorkingCopy> {
+async function mintPrivateDesign({
+  organization,
+  request,
+  design,
+}: {
+  organization: OrganizationId;
+  request: NextRequest;
+  design: Design;
+}): Promise<MintedWorkingCopy> {
   const writeToken = mintWriteToken();
   const visitor = resolveVisitorForMint(request);
-  const { id } = await getRepository().mint({
+  const { id } = await getRepository(organization).mint({
     design,
     writeTokenHash: writeToken.hash,
     visitor: visitor.mintVisitor,

@@ -1,3 +1,4 @@
+import type { OrganizationId } from "@lemnaria/persistence";
 import { type NextRequest, type NextResponse } from "next/server";
 
 import {
@@ -12,6 +13,7 @@ import {
   unauthenticatedResponse,
 } from "@/lib/server/account/account-responses";
 import { readCurrentSessionOrThrow } from "@/lib/server/account/current-session";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import {
   endAllSessions,
   endSession,
@@ -36,7 +38,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (body.kind === "refused") return body.response;
   const scope = scopeOf(body.text);
   if (scope === undefined) return invalidRequestResponse();
-  return answerUnavailableOnFailure("logout", () => logOut(scope, request));
+  const requested = await readRouteOrganization("logout");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  return answerUnavailableOnFailure("logout", () =>
+    logOut({ organization, scope, request }),
+  );
 }
 
 function scopeOf(bodyText: string): LogoutScope | undefined {
@@ -45,13 +52,26 @@ function scopeOf(bodyText: string): LogoutScope | undefined {
   return LOGOUT_SCOPES.find((known) => known === scope);
 }
 
-async function logOut(
-  scope: LogoutScope,
-  request: NextRequest,
-): Promise<NextResponse> {
-  if (scope === "everywhere") return endEverySessionOfPresentedAccount(request);
+interface LogoutRequest {
+  readonly organization: OrganizationId;
+  readonly scope: LogoutScope;
+  readonly request: NextRequest;
+}
+
+async function logOut({
+  organization,
+  scope,
+  request,
+}: LogoutRequest): Promise<NextResponse> {
+  if (scope === "everywhere") {
+    return endEverySessionOfPresentedAccount({ organization, request });
+  }
   const response = loggedOutResponse();
-  await endSession({ response, presentedCookies: request.cookies });
+  await endSession({
+    organization,
+    response,
+    presentedCookies: request.cookies,
+  });
   return response;
 }
 
@@ -63,17 +83,29 @@ async function logOut(
  * session, if it was one, is ended and the cookie cleared, but no account was identified, so no account's sessions
  * are claimed gone.
  */
-async function endEverySessionOfPresentedAccount(
-  request: NextRequest,
-): Promise<NextResponse> {
-  const session = await readCurrentSessionOrThrow(request.cookies);
+async function endEverySessionOfPresentedAccount({
+  organization,
+  request,
+}: Pick<LogoutRequest, "organization" | "request">): Promise<NextResponse> {
+  const session = await readCurrentSessionOrThrow(
+    organization,
+    request.cookies,
+  );
   if (session.kind === "signed-in") {
     const response = loggedOutResponse();
     // The account is the session's own, as the server read it: no id the request carried is ever an input.
-    await endAllSessions({ response, accountId: session.accountId });
+    await endAllSessions({
+      organization,
+      response,
+      accountId: session.accountId,
+    });
     return response;
   }
   const response = unauthenticatedResponse();
-  await endSession({ response, presentedCookies: request.cookies });
+  await endSession({
+    organization,
+    response,
+    presentedCookies: request.cookies,
+  });
   return response;
 }

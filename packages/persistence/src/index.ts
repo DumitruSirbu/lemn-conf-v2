@@ -127,7 +127,10 @@ export type {
   ThumbnailToStore,
 } from "./design-thumbnail-store.js";
 export { NeonDesignThumbnailStore } from "./neon-design-thumbnail-store.js";
-export { FakeDesignThumbnailStore } from "./fake-design-thumbnail-store.js";
+export {
+  FakeDesignThumbnailStore,
+  FakeDesignThumbnailTables,
+} from "./fake-design-thumbnail-store.js";
 export type {
   HeldThumbnail,
   SeededThumbnailDesign,
@@ -144,7 +147,10 @@ export type {
   RateLimitWindow,
   WindowTotals,
 } from "./rate-limit-store.js";
-export { FakeRateLimitStore } from "./fake-rate-limit-store.js";
+export {
+  FakeRateLimitStore,
+  FakeRateLimitTables,
+} from "./fake-rate-limit-store.js";
 export {
   CSP_REPORT_CAPACITY,
   CspReportStoreError,
@@ -157,8 +163,14 @@ export type {
   CspReportStore,
 } from "./csp-report-store.js";
 export { NeonCspReportStore } from "./neon-csp-report-store.js";
-export { FakeCspReportStore } from "./fake-csp-report-store.js";
-export type { HeldCspReport } from "./fake-csp-report-store.js";
+export {
+  FakeCspReportStore,
+  FakeCspReportTables,
+} from "./fake-csp-report-store.js";
+export type {
+  FakeCspReportTablesOptions,
+  HeldCspReport,
+} from "./fake-csp-report-store.js";
 export {
   ContactSubmissionStoreError,
   isSubmissionReference,
@@ -227,7 +239,7 @@ export type {
 } from "./account-store.js";
 export { generateAccountId } from "./generate-account-id.js";
 export { NeonAccountStore } from "./neon-account-store.js";
-export { FakeAccountStore } from "./fake-account-store.js";
+export { FakeAccountStore, FakeAccountTables } from "./fake-account-store.js";
 export type {
   FakeAccountStoreOptions,
   HeldEmailToken,
@@ -250,9 +262,12 @@ export type {
 export { NeonSessionStore } from "./neon-session-store.js";
 export {
   FakeSessionStore,
+  FakeSessionTables,
   createFakeAccountAndSessionStores,
+  newFakeAccountAndSessionTables,
 } from "./fake-session-store.js";
 export type {
+  FakeAccountAndSessionTables,
   FakeSessionStoreOptions,
   HeldSession,
 } from "./fake-session-store.js";
@@ -293,6 +308,7 @@ export {
 } from "./neon-account-kitchen-store.js";
 export {
   FakeAccountKitchenStore,
+  FakeAccountKitchenTables,
   FakeSentMarkStore,
 } from "./fake-account-kitchen-store.js";
 export type {
@@ -570,6 +586,7 @@ export {
 export type {
   FakeDashboardAuditLedgerOptions,
   HeldDashboardAuditEvent,
+  LiveSessionLookup,
   StageDashboardAuditRequest,
   StagedDashboardAudit,
 } from "./fake-dashboard-support.js";
@@ -642,8 +659,51 @@ export type {
 export { NeonTranslationStore } from "./neon-translation-store.js";
 export { appendTranslationVersionForTests } from "./append-translation-version-for-tests.js";
 export type { AppendedTranslationVersion } from "./append-translation-version-for-tests.js";
+export {
+  EVERY,
+  InvalidOrganizationIdError,
+  ORGANIZATION_KINDS,
+  OrganizationDirectoryError,
+  UNMAPPED_HOST,
+  isOrganizationKind,
+  isStoredHostShape,
+  isUnmappedHost,
+} from "./organization-directory.js";
+export type {
+  HostResolution,
+  Organization,
+  OrganizationDirectory,
+  OrganizationDirectoryFailure,
+  OrganizationFilter,
+  OrganizationId,
+  OrganizationKind,
+  UnmappedHost,
+} from "./organization-directory.js";
+export { NeonOrganizationDirectory } from "./neon-organization-directory.js";
+export { FakeOrganizationDirectory } from "./fake-organization-directory.js";
+export type {
+  FakeDomain,
+  FakeOrganization,
+  FakeOrganizationDirectoryContents,
+} from "./fake-organization-directory.js";
+export { ScopedExecutorError, openScopedExecutor } from "./scoped-executor.js";
+export type {
+  ExecutionOptions,
+  NeonStatement,
+  ScopedExecutionFailure,
+  ScopedExecutor,
+  StatementScope,
+  TransactionIsolation,
+} from "./scoped-executor.js";
+export type { RepeatPolicy } from "./repeat-policy.js";
 export { loadEnvLocal } from "./load-env.js";
 export {
   assertSafeTestDatabaseUrl,
   resolveTestDatabaseUrl,
 } from "./test-database-url.js";
+export { FakeStaffAuditTables } from "./fake-staff-audit-store.js";
+export { FakeStaffKitchenReaderTables } from "./fake-staff-kitchen-reader.js";
+export { FakeStaffKitchenActionsTables } from "./fake-staff-kitchen-actions-store.js";
+export { FakeKitchenChangeTables } from "./fake-kitchen-change-store.js";
+export { FakeContactSubmissionTables } from "./fake-contact-submission-store.js";
+export { FakeSentKitchenViewTables } from "./fake-sent-kitchen-view-repository.js";

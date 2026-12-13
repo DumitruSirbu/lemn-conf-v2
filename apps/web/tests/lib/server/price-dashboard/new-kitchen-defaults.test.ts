@@ -48,6 +48,7 @@ import {
   type PriceDashboardWorld,
 } from "../../../support/price-dashboard-world";
 import { freshStaffWorld } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -378,7 +379,9 @@ describe("the page's read of the defaults", () => {
 
 describe("the customer's read of the defaults", () => {
   it("is the fixed fallbacks while nothing is saved", async () => {
-    expect(await readNewKitchenDefaults()).toEqual(FIXED_DEFAULTS);
+    expect(await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID)).toEqual(
+      FIXED_DEFAULTS,
+    );
     expect(linesWritten()).toEqual([]);
   });
 
@@ -388,7 +391,7 @@ describe("the customer's read of the defaults", () => {
       fc.asyncProperty(savedRowsOfStatedTiers, async (saved) => {
         await saveDefaults(admin, saved);
 
-        const read = await readNewKitchenDefaults();
+        const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
         expect(read, JSON.stringify(saved)).toEqual(
           completedDefaultsOf(saved, ANCHORED_BOOK),
@@ -410,7 +413,7 @@ describe("the customer's read of the defaults", () => {
         for (const item of off) await writeWithoutJudgement(admin, item, false);
         const availability = await prices.stores.availability.readCurrent();
 
-        const read = await readNewKitchenDefaults();
+        const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
         const label = JSON.stringify({ saved, off, read });
         const named: readonly ItemRef[] = [
@@ -460,7 +463,7 @@ describe("the customer's read of the defaults", () => {
       false,
     );
 
-    const read = await readNewKitchenDefaults();
+    const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(read).toEqual({
       ...FIXED_DEFAULTS,
@@ -483,7 +486,7 @@ describe("the customer's read of the defaults", () => {
       false,
     );
 
-    const read = await readNewKitchenDefaults();
+    const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(read.materialTierId).toBe(FIXED_MATERIAL);
     expect(read.finish).toEqual(paletteFinish("pal.alb"));
@@ -507,7 +510,7 @@ describe("the customer's read of the defaults", () => {
       false,
     );
 
-    const read = await readNewKitchenDefaults();
+    const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(read.finish).toEqual(paletteFinish("pal.alb"));
   });
@@ -519,7 +522,7 @@ describe("the customer's read order", () => {
     const readBook = vi.spyOn(prices.stores.priceBook, "readActive");
     const readSaved = vi.spyOn(prices.defaults, "read");
 
-    await readNewKitchenDefaults();
+    await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     const first = (spy: { mock: { invocationCallOrder: number[] } }) =>
       spy.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY;
@@ -535,7 +538,7 @@ describe("the customer's read order", () => {
       new DashboardStoreError("read the active price version", "unavailable"),
     );
 
-    const read = await readNewKitchenDefaults();
+    const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(Object.hasOwn(read, "materialTierId")).toBe(false);
     expect(linesWritten()).toHaveLength(1);
@@ -546,7 +549,9 @@ describe("the customer's read when something cannot be read", () => {
   const SAVED: NewKitchenSettings = { ...FIXED_DEFAULTS, handle: "black" };
 
   async function savedHandleIsNotKept(): Promise<void> {
-    expect(await readNewKitchenDefaults()).toEqual(FIXED_DEFAULTS);
+    expect(await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID)).toEqual(
+      FIXED_DEFAULTS,
+    );
   }
 
   function expectOneLineNamingOnly(cause: string): void {
@@ -619,7 +624,7 @@ describe("the customer's read when something cannot be read", () => {
       new DashboardStoreError("read the active price version", "unavailable"),
     );
 
-    const read = await readNewKitchenDefaults();
+    const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(read).toEqual({
       cabinetDepthMm: 600,
@@ -635,7 +640,7 @@ describe("the customer's read when something cannot be read", () => {
   it("does the same, without a line, before any version was published: that is a state of the data", async () => {
     prices = await freshPriceDashboardWorld({ isPublished: false });
 
-    const read = await readNewKitchenDefaults();
+    const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(Object.keys(read).sort()).toEqual([
       "cabinetDepthMm",

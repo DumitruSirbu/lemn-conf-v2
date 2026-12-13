@@ -1,0 +1,6 @@
+no-RLS table flags: [{"relname":"probe_contact_composite_no_rls","relrowsecurity":false,"relforcerowsecurity":false,"policies":0}]
+S0.4c http-array/direct NO RLS, no SELECT(organization_id): upsert on conflict (organization_id, client_request_id) ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite_no_rls"}
+S0.4c http-array/direct NO RLS: single-column arbiter would need a unique on client_request_id (n/a); plain insert OK: {"rowCount":1}
+S0.4c pg/direct NO RLS, no SELECT(organization_id): upsert on conflict (organization_id, client_request_id) ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite_no_rls"}
+S0.4c pg/direct NO RLS: single-column arbiter would need a unique on client_request_id (n/a); plain insert OK: {"rowCount":1}
+end state: rows per probe table (owner): [{"t":"probe_rows","rows":2},{"t":"probe_contact","rows":0},{"t":"probe_contact_composite","rows":0},{"t":"probe_contact_composite_org_readable","rows":0},{"t":"probe_contact_composite_no_rls","rows":0},{"t":"probe_idempotent","rows":4},{"t":"probe_unkeyed","rows":8}]

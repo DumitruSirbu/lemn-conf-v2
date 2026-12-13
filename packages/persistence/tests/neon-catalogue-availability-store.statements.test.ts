@@ -1,3 +1,4 @@
+import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -9,21 +10,24 @@ import type { DashboardStoreFailure } from "../src/m10-ports.js";
 import {
   readAvailabilityAtStatement,
   readCurrentAvailabilityStatement,
+  setItemActiveStatement,
 } from "../src/catalogue-availability-statements.js";
 import { NeonCatalogueAvailabilityStore } from "../src/neon-catalogue-availability-store.js";
-import { NeonSessionStore } from "../src/neon-session-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { prepareStaffAuditRecord } from "../src/staff-audit-store.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { findLiveReference } from "./support/session-liveness-reference.js";
 import {
   answerQueryWith,
+  everySentQuery,
   failQueryWith,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
-import {
-  orderByNamesOfAnOutputColumn,
-  statementText,
-} from "./support/order-by-output-aliases.js";
+import { orderByNamesOfAnOutputColumn } from "./support/order-by-output-aliases.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("nanoid", () => ({ nanoid: () => "000000000000000000001" }));
@@ -42,6 +46,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * head's own update, nothing written when the head did not move, the actor from the session in the statement, no retry
  * of a write, and the log read only up to the head.
  */
+const ORGANIZATION = parseOrganizationId(5);
 const SESSION_HASH = "a".repeat(64);
 const LIFETIMES = {
   client: 2_592_000,
@@ -72,15 +77,30 @@ function normalised(statement: SentQuery): string {
 }
 
 function newStore(): NeonCatalogueAvailabilityStore {
-  return new NeonCatalogueAvailabilityStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonCatalogueAvailabilityStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
-function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
-  if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
+/**
+ * The one statement the store sent: a call is one transaction through the executor, whose first statement sets the
+ * organization, and its options carry no isolation level and no signal, which no call of this store passes.
+ */
+function sentStatement(): SentQuery {
+  expect(queryDriver.statements).toHaveLength(0);
+  const [transaction, ...others] = queryDriver.transactions;
+  if (transaction === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one transaction");
   }
-  expect(queryDriver.transactions).toHaveLength(0);
+  const [context, statement, ...rest] = transaction.statements;
+  if (context === undefined || statement === undefined || rest.length > 0) {
+    throw new Error("the transaction did not hold exactly one statement");
+  }
+  expect(normalised(context)).toBe(
+    "select set_config('app.org_id', ?::text, true)",
+  );
+  expect(context.values).toEqual([ORGANIZATION]);
+  expect(transaction.options).toBeUndefined();
   return statement;
 }
 
@@ -91,13 +111,15 @@ function livenessPredicateOf(statement: SentQuery): string {
   return text.slice(start, text.indexOf(terminator, start) + terminator.length);
 }
 
+/** The driver's own error class: the executor reads a constraint name only from an error that is one. */
 function aDriverError(code: string, extra: Record<string, unknown> = {}) {
-  return Object.assign(new Error(`driver text ${SECRET}`), {
-    name: "NeonDbError",
+  return Object.assign(new NeonDbError(`driver text ${SECRET}`), {
     code,
     ...extra,
   });
 }
+
+const EMPTY_REPLY = new SyntaxError("Unexpected end of JSON input");
 
 async function failureOf(
   call: () => Promise<unknown>,
@@ -116,6 +138,24 @@ function setMaterialOff(overrides: Record<string, unknown> = {}) {
     expectedRevision: "7",
     audit: activation(),
     ...overrides,
+  });
+}
+
+function prepared() {
+  return prepareStaffAuditRecord({
+    sessionTokenHash: SESSION_HASH,
+    idleLifetimeSeconds: LIFETIMES,
+    entry: {
+      action: "catalogue-item-active-changed",
+      detail: {
+        itemKind: "material",
+        itemId: "item-abc",
+        active: false,
+        availabilityRevision: "0",
+      },
+    } as never,
+    designId: null,
+    subjectAccountId: null,
   });
 }
 
@@ -151,8 +191,11 @@ describe("reading what is switched off", () => {
         { kind: "material", tierId: "pal" },
       ],
     });
-    const text = normalised(loneStatement());
-    expect(text).toContain("where l.revision <= h.revision");
+    const text = normalised(sentStatement());
+    expect(text).toContain(
+      "where l.organization_id = ?::bigint and l.revision <= h.revision",
+    );
+    expect(text).toContain("where h.organization_id = ?::bigint order by");
     expect(text).toContain("select distinct on (l.item_kind, l.item_id)");
     expect(text).toContain("order by l.item_kind, l.item_id, l.revision desc");
     expect(text).toContain("where not latest.active");
@@ -207,9 +250,17 @@ describe("reading what is switched off", () => {
         disabled: [{ kind: "material", tierId: "a" }],
       },
     });
-    const statement = loneStatement();
-    expect(statement.values).toEqual(["3", "3", "3"]);
-    expect(normalised(statement)).toContain("where ?::bigint <= h.revision");
+    const statement = sentStatement();
+    expect(statement.values).toEqual([
+      "3",
+      ORGANIZATION,
+      "3",
+      ORGANIZATION,
+      "3",
+    ]);
+    expect(normalised(statement)).toContain(
+      "where h.organization_id = ?::bigint and ?::bigint <= h.revision",
+    );
 
     resetQueryDriver();
     answerQueryWith([]);
@@ -222,9 +273,103 @@ describe("reading what is switched off", () => {
       expect(await newStore().readAt(revision)).toBe(
         AVAILABILITY_REVISION_NOT_FOUND,
       );
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(everySentQuery()).toHaveLength(0);
     },
   );
+});
+
+describe("how often a call is sent", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("repeats a read after an empty reply, as the default policy does", async () => {
+    vi.useFakeTimers();
+    failQueryWith(EMPTY_REPLY);
+    answerQueryWith([{ revision: "5", item_kind: null, item_id: null }]);
+
+    const pending = newStore().readCurrent();
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(await pending).toEqual({ revision: "5", disabled: [] });
+    expect(queryDriver.transactions).toHaveLength(2);
+  });
+
+  it("names no isolation level and no signal on any call", async () => {
+    answerQueryWith([{ revision: "5", item_kind: null, item_id: null }]);
+    await newStore().readCurrent();
+    answerQueryWith([WRITTEN_ROW]);
+    await setMaterialOff();
+
+    expect(queryDriver.transactions.map(({ options }) => options)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
+describe("the organization every statement names", () => {
+  const BUILT_UNDER_ANOTHER = parseOrganizationId(9);
+
+  it("takes it from the scope alone, in the predicate of each table and in the columns of each insert", async () => {
+    const [current, at, write] = await statementsBuiltUnder(
+      BUILT_UNDER_ANOTHER,
+      (scope) => [
+        readCurrentAvailabilityStatement(scope),
+        readAvailabilityAtStatement(scope, "3"),
+        setItemActiveStatement(scope, {
+          expectedRevision: "7",
+          itemKind: "material",
+          itemId: "item-abc",
+          active: false,
+          detailJson: "{}",
+          audit: prepared(),
+        }),
+      ],
+    );
+
+    expect(current?.values).toEqual([BUILT_UNDER_ANOTHER, BUILT_UNDER_ANOTHER]);
+    expect(at?.values).toEqual([
+      "3",
+      BUILT_UNDER_ANOTHER,
+      "3",
+      BUILT_UNDER_ANOTHER,
+      "3",
+    ]);
+    // The session's, the account's, the head's, the log row's and the audit row's: five, and no other value is one.
+    expect(
+      write?.values.filter((value) => value === BUILT_UNDER_ANOTHER),
+    ).toHaveLength(5);
+  });
+
+  it("filters the head and the log of the organization in every read, so a head or a log row of another is never read", async () => {
+    const [current, at] = await statementsBuiltUnder(ORGANIZATION, (scope) => [
+      readCurrentAvailabilityStatement(scope),
+      readAvailabilityAtStatement(scope, "3"),
+    ]);
+
+    for (const statement of [current, at]) {
+      const text = normalised(statement as SentQuery);
+      expect(text).toContain("l.organization_id = ?::bigint");
+      expect(text).toContain("h.organization_id = ?::bigint");
+    }
+  });
+
+  it("moves only the head of its own organization, and logs and audits under it", async () => {
+    answerQueryWith([WRITTEN_ROW]);
+    await setMaterialOff();
+
+    const text = normalised(sentStatement());
+    expect(text).toContain(
+      "update catalogue_availability_head set revision = revision + 1 where organization_id = ?::bigint and revision = ?::bigint",
+    );
+    expect(text).toContain(
+      "insert into catalogue_availability_changes (organization_id, revision,",
+    );
+    expect(text).toContain(
+      "insert into staff_audit_events (organization_id, id,",
+    );
+  });
 });
 
 describe("an availability write", () => {
@@ -232,7 +377,7 @@ describe("an availability write", () => {
     resetQueryDriver();
     answerQueryWith(reply);
     const result = await setMaterialOff();
-    return { result, statement: loneStatement() };
+    return { result, statement: sentStatement() };
   }
 
   it("is one statement: the head's compare-and-set, the log row and the audit row are branches of a single with", async () => {
@@ -241,21 +386,26 @@ describe("an availability write", () => {
     const text = normalised(statement);
     expect(result).toEqual({ kind: "ok", revision: "8" });
     expect(text).toContain(
-      "moved_head as ( update catalogue_availability_head set revision = revision + 1 where revision = ?::bigint and exists (select 1 from actor) returning revision )",
+      "moved_head as ( update catalogue_availability_head set revision = revision + 1 where organization_id = ?::bigint and revision = ?::bigint and exists (select 1 from actor) returning revision )",
     );
     expect(text).toContain(
-      "insert into catalogue_availability_changes (revision, item_kind, item_id, active, changed_by_account_id) select h.revision, ?::text, ?::text, ?::boolean, a.account_id from moved_head h cross join actor a returning revision",
+      "insert into catalogue_availability_changes (organization_id, revision, item_kind, item_id, active, changed_by_account_id) select ?::bigint, h.revision, ?::text, ?::text, ?::boolean, a.account_id from moved_head h cross join actor a returning revision",
     );
     expect(text).toContain(
-      "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail) select ?::text, a.account_id, ?::text, null, null, ?::jsonb || jsonb_build_object('availabilityrevision', h.revision::text) from moved_head h cross join actor a returning id",
+      "insert into staff_audit_events (organization_id, id, actor_account_id, action, design_id, subject_account_id, detail) select ?::bigint, ?::text, a.account_id, ?::text, null, null, ?::jsonb || jsonb_build_object('availabilityrevision', h.revision::text) from moved_head h cross join actor a returning id",
     );
     expect(statement.values).toEqual([
       SESSION_HASH,
       JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
+      ORGANIZATION,
       "7",
+      ORGANIZATION,
       "material",
       "item-abc",
       false,
+      ORGANIZATION,
       AUDIT_ID,
       "catalogue-item-active-changed",
       JSON.stringify({
@@ -278,7 +428,7 @@ describe("an availability write", () => {
         availabilityRevision: "424242",
       }),
     });
-    const { values } = loneStatement();
+    const { values } = sentStatement();
 
     expect(JSON.stringify(values)).not.toContain("424242");
   });
@@ -294,12 +444,12 @@ describe("an availability write", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const { statement } = await writeAndCapture([WRITTEN_ROW]);
 
     expect(livenessPredicateOf(statement)).toBe(liveness);
@@ -309,7 +459,7 @@ describe("an availability write", () => {
     const { statement } = await writeAndCapture([WRITTEN_ROW]);
 
     expect(normalised(statement)).toContain(
-      "interval '1 second') > now() and a.role = 'administrator' ), moved_head as",
+      "interval '1 second') > now() and s.organization_id = ?::bigint and a.organization_id = ?::bigint and a.role = 'administrator' ), moved_head as",
     );
   });
 
@@ -371,7 +521,7 @@ describe("an availability write", () => {
   ])("refuses %s before it sends anything", async (_name, overrides) => {
     await failureOf(() => setMaterialOff(overrides), "invalid-request");
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it("is never retried, and keeps only a SQLSTATE and a constraint name of a failure", async () => {
@@ -385,7 +535,7 @@ describe("an availability write", () => {
 
     const failure = await failureOf(() => setMaterialOff(), "database");
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
     expect(failure.cause).toMatchObject({
       code: "23505",
       constraint: "catalogue_availability_changes_pkey",
@@ -395,14 +545,48 @@ describe("an availability write", () => {
     );
   });
 
+  it("sends the write exactly once after an empty reply, which a read would be repeated after", async () => {
+    resetQueryDriver();
+    failQueryWith(EMPTY_REPLY);
+
+    await failureOf(() => setMaterialOff(), "database");
+
+    expect(queryDriver.transactions).toHaveLength(1);
+  });
+
   it.each([
     ["42501", "unavailable"],
     ["42P01", "unavailable"],
-  ] as const)("reads SQLSTATE %s as %s", async (code, expected) => {
-    resetQueryDriver();
-    failQueryWith(aDriverError(code));
+  ] as const)(
+    "reads SQLSTATE %s as %s, on a write and on a read",
+    async (code, expected) => {
+      resetQueryDriver();
+      failQueryWith(aDriverError(code));
+      await failureOf(() => setMaterialOff(), expected);
 
-    await failureOf(() => setMaterialOff(), expected);
+      resetQueryDriver();
+      failQueryWith(aDriverError(code));
+      await failureOf(() => newStore().readCurrent(), expected);
+
+      resetQueryDriver();
+      failQueryWith(aDriverError(code));
+      await failureOf(() => newStore().readAt("3"), expected);
+    },
+  );
+
+  it("keeps no driver text in the failure of a read", async () => {
+    resetQueryDriver();
+    failQueryWith(aDriverError("57014", { constraint: "some_constraint" }));
+
+    const failure = await failureOf(() => newStore().readCurrent(), "database");
+
+    expect(failure.cause).toMatchObject({
+      code: "57014",
+      constraint: "some_constraint",
+    });
+    expect(JSON.stringify([failure.message, failure.cause])).not.toContain(
+      SECRET,
+    );
   });
 
   it.each([
@@ -444,7 +628,7 @@ describe("wave S2 adversarial QA: what the availability store lets into an appen
       "invalid-request",
     );
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it("sends a handle the book lists", async () => {
@@ -459,15 +643,19 @@ describe("wave S2 adversarial QA: what the availability store lets into an appen
   });
 
   it.each([
-    ["the current state", readCurrentAvailabilityStatement(statementText)],
-    [
-      "the state at a revision",
-      readAvailabilityAtStatement(statementText, "3"),
-    ],
-  ])(
+    ["the current state", 0],
+    ["the state at a revision", 1],
+  ] as const)(
     "sorts %s by a column and never by an output column of the same name",
-    (_name, text) => {
-      expect(orderByNamesOfAnOutputColumn(text)).toEqual([]);
+    async (_name, position) => {
+      const statements = await statementsBuiltUnder(ORGANIZATION, (scope) => [
+        readCurrentAvailabilityStatement(scope),
+        readAvailabilityAtStatement(scope, "3"),
+      ]);
+
+      expect(
+        orderByNamesOfAnOutputColumn(statements[position]?.text ?? ""),
+      ).toEqual([]);
     },
   );
 });

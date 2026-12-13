@@ -1,3 +1,4 @@
+import type { OrganizationId } from "@lemnaria/persistence";
 import { type NextRequest, type NextResponse } from "next/server";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -23,6 +24,7 @@ import {
   requireCapability,
   type CapabilityRefusal,
 } from "@/lib/server/account/require-capability";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 
@@ -34,7 +36,11 @@ const NO_DESIGNS = 0;
 
 /** The session that may claim, or the answer for a request that may not. */
 type ClaimingSession =
-  | { readonly kind: "may-claim"; readonly session: SignedInSession }
+  | {
+      readonly kind: "may-claim";
+      readonly organization: OrganizationId;
+      readonly session: SignedInSession;
+    }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
 /**
@@ -45,10 +51,12 @@ type ClaimingSession =
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const claiming = await sessionThatMayClaim(request);
   if (claiming.kind === "refused") return claiming.response;
+  const { organization, session } = claiming;
   return answerUnavailableOnFailure("claim", async () =>
     claimableResponse(
       await countClaimableDesigns({
-        holder: claiming.session,
+        organization,
+        holder: session,
         cookies: request.cookies,
       }),
     ),
@@ -64,30 +72,40 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const claiming = await sessionThatMayClaim(request);
   if (claiming.kind === "refused") return claiming.response;
+  const { organization, session } = claiming;
   return answerUnavailableOnFailure("claim", () =>
-    claimForSession(claiming.session, request),
+    claimForSession({ organization, session, request }),
   );
 }
 
 /** Steps 1 and 3 of the common order: the cross-site check first, so nothing is read for a request from another site,
- *  then the session and its capability: only a client holds `design.edit.own`, so a staff account is answered `403`. A
- *  session that cannot be read is anonymous, which is the less-access reading. */
+ *  then the organization of the request's host (a host that tells none is the `503`, before any session is read), then
+ *  the session under it and its capability: only a client holds `design.edit.own`, so a staff account is answered `403`.
+ *  A session that cannot be read is anonymous, which is the less-access reading. */
 async function sessionThatMayClaim(
   request: NextRequest,
 ): Promise<ClaimingSession> {
   if (isCrossSiteRequest(request)) return refused(crossSiteResponse());
-  const session = await readCurrentSession(request.cookies);
+  const requested = await readRouteOrganization("claim");
+  if (requested.kind === "refused") return refused(requested.response);
+  const { organization } = requested;
+  const session = await readCurrentSession(organization, request.cookies);
   const check = requireCapability(session, "design.edit.own");
   if (check.kind === "refused") return refusedForCapability(check.refusal);
   if (session.kind !== "signed-in")
     return refusedForCapability("unauthenticated");
-  return { kind: "may-claim", session };
+  return { kind: "may-claim", organization, session };
 }
 
-async function claimForSession(
-  session: SignedInSession,
-  request: NextRequest,
-): Promise<NextResponse> {
+async function claimForSession({
+  organization,
+  session,
+  request,
+}: {
+  organization: OrganizationId;
+  session: SignedInSession;
+  request: NextRequest;
+}): Promise<NextResponse> {
   const visitorHash = claimableVisitorHashOf({
     holder: session,
     cookies: request.cookies,
@@ -95,13 +113,16 @@ async function claimForSession(
   if (visitorHash === undefined) return claimedResponse(NO_DESIGNS);
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "claim",
       headers: request.headers,
       accountId: session.accountId,
     }),
   );
   if (limited !== undefined) return limited;
-  const claimed = await getDesignClaimRepository().claimVisitorDesigns({
+  const claimed = await getDesignClaimRepository(
+    organization,
+  ).claimVisitorDesigns({
     visitorHash,
     accountId: session.accountId,
   });

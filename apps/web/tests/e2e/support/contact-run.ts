@@ -20,6 +20,7 @@ import {
   CONTACT_TRIES_BY_REQUEST_POLICY,
   type LimitPolicy,
 } from "../../../src/lib/server/rate-limit/limit-policy";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 import { bucketKeyOfBlock, secretOfThisRun } from "./e2e-rate-limit-run";
 
 /** The visitor cookie's name, which `visitor.ts` keeps to itself: the hash of its value is the browser's subject. */
@@ -106,7 +107,10 @@ export async function countAndNoteStored(
   run: ContactRun,
   clientRequestId: string,
 ): Promise<number> {
-  const stored = await countContactSubmissionsForTests([clientRequestId]);
+  const stored = await countContactSubmissionsForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    [clientRequestId],
+  );
   if (stored > 0) run.storedIds.push(clientRequestId);
   return stored;
 }
@@ -155,20 +159,29 @@ export async function removeContactRun(
   run: ContactRun,
 ): Promise<ContactRunRemoval> {
   const tries = await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
     run.replayedIds.map(triesKeyOf),
   );
   const visitors = await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
     run.visitorHashes.map(visitorKeyOf),
   );
   const addresses = await deleteRateLimitCountersForTests(
+    LEMNARIA_ORGANIZATION_ID,
     run.addresses.map(addressKeyOf),
   );
-  const requestRows = await deleteContactSubmissionsForTests(run.requestIds);
+  const requestRows = await deleteContactSubmissionsForTests(
+    LEMNARIA_ORGANIZATION_ID,
+    run.requestIds,
+  );
   return {
     requestRows,
     triesRows: tries.rowsRemoved,
     visitorRows: visitors.rowsRemoved,
     addressRows: addresses.rowsRemoved,
-    requestRowsLeft: await countContactSubmissionsForTests(run.requestIds),
+    requestRowsLeft: await countContactSubmissionsForTests(
+      LEMNARIA_ORGANIZATION_ID,
+      run.requestIds,
+    ),
   };
 }

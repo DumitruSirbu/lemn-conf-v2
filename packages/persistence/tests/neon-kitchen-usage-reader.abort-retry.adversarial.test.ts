@@ -2,12 +2,12 @@ import type { ItemRef } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ItemUsageProbe } from "../src/m10-ports.js";
-import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
+import { newMockedUsageReader } from "./support/mocked-usage-reader.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
@@ -41,10 +41,6 @@ function failTransientlyAfterAborting(controller: AbortController): void {
   });
 }
 
-function newReader(): NeonKitchenUsageReader {
-  return new NeonKitchenUsageReader(WELL_FORMED_UNREACHABLE_VALUE);
-}
-
 beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
@@ -54,11 +50,11 @@ describe("a count aborted while a statement of it fails transiently", () => {
     failTransientlyAfterAborting(controller);
     queryDriver.replies.push(() => Promise.resolve([]));
 
-    await newReader()
+    await newMockedUsageReader()
       .countEach([EVERY_DESIGN], controller.signal)
       .catch(() => undefined);
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
   });
 
   it("does not repeat its count in SQL", async () => {
@@ -66,11 +62,11 @@ describe("a count aborted while a statement of it fails transiently", () => {
     failTransientlyAfterAborting(controller);
     queryDriver.replies.push(() => Promise.resolve([{ designs: 4 }]));
 
-    await newReader()
+    await newMockedUsageReader()
       .countEach([A_TIER], controller.signal)
       .catch(() => undefined);
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
   });
 
   it("is rejected, and never resolves with a count", async () => {
@@ -78,7 +74,7 @@ describe("a count aborted while a statement of it fails transiently", () => {
     failTransientlyAfterAborting(controller);
     queryDriver.replies.push(() => Promise.resolve([{ designs: 4 }]));
 
-    const outcome = await newReader()
+    const outcome = await newMockedUsageReader()
       .countEach([A_TIER], controller.signal)
       .then(
         () => "counted",
@@ -95,7 +91,7 @@ describe("a count whose signal carries a reason", () => {
     const reason = new Error("the deadline");
     controller.abort(reason);
 
-    const failure = await newReader()
+    const failure = await newMockedUsageReader()
       .countEach([A_TIER], controller.signal)
       .catch((caught: unknown) => caught);
 

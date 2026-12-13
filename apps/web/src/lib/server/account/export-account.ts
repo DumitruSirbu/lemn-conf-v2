@@ -5,6 +5,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import type {
   ExportedKitchen,
   ExportedKitchenNotes,
+  OrganizationId,
 } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -49,31 +50,36 @@ const EXPORT_FORMAT_VERSION = 2;
 const NO_NOTES: ExportedKitchenNotes = { notes: [], isTruncated: false };
 
 export interface AccountExportRequest {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   readonly request: NextRequest;
 }
 
 export async function exportOwnAccount({
+  organization,
   session,
   request,
 }: AccountExportRequest): Promise<NextResponse> {
-  const size = await getAccountKitchenStore().measureExport(session.accountId);
+  const accounts = getAccountStore(organization);
+  const kitchenStore = getAccountKitchenStore(organization);
+  const size = await kitchenStore.measureExport(session.accountId);
   if (size.kind === "too-many") return answerTooLarge();
   const limited = await refusalOfAccountBucketUnlessExempt(request, {
+    organization,
     purpose: "export",
     accountId: session.accountId,
   });
   if (limited !== undefined) return limited;
   const [account, profile, kitchens] = await Promise.all([
-    getAccountStore().findById(session.accountId),
-    getAccountStore().findProfile(session.accountId),
-    getAccountKitchenStore().exportAll(session.accountId),
+    accounts.findById(session.accountId),
+    accounts.findProfile(session.accountId),
+    kitchenStore.exportAll(session.accountId),
   ]);
   if (account.kind === "none" || profile.kind === "none") {
     return unauthenticatedResponse();
   }
   if (kitchens.kind === "too-many") return answerTooLarge();
-  const notes = await getAccountKitchenStore().exportNotes(
+  const notes = await kitchenStore.exportNotes(
     session.accountId,
     kitchens.kitchens.map(({ id }) => id),
   );

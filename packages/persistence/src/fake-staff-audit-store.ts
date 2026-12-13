@@ -1,3 +1,4 @@
+import type { OrganizationId } from "./organization-directory.js";
 import type { SessionStore } from "./session-store.js";
 import {
   STAFF_AUDIT_PAGE_SIZE,
@@ -61,12 +62,29 @@ export interface StaffAuditDirectory {
   presetOf(presetId: string): StaffAuditDirectoryPreset | undefined;
 }
 
+/** What one organization's store reads around its events. */
 export interface FakeStaffAuditStoreOptions {
   /** The database's clock, for `occurred_at`. */
   readonly now?: () => Date;
-  /** The session table the actor is taken from, by the same liveness test the real statement repeats. */
+  /** This organization's session table, which the actor is taken from by the liveness test the real statement repeats.
+   *  A session of another organization is not in it, so it is not live here, as the real statement's join requires. */
   readonly sessions: SessionStore;
+  /** This organization's accounts, kitchens and presets: the rows the page resolves. Another organization's are not
+   *  in it, so a name of theirs resolves to nothing, as the real statement's joins require. */
   readonly directory?: StaffAuditDirectory;
+}
+
+interface HeldOrganizationEvent {
+  readonly organizationId: OrganizationId;
+  readonly event: HeldStaffAuditEvent;
+}
+
+/**
+ * `staff_audit_events`: one table across every organization, with a primary key on `id` alone, as the table has it.
+ * Stores over one instance share one database.
+ */
+export class FakeStaffAuditTables {
+  readonly rows: HeldOrganizationEvent[] = [];
 }
 
 /** A prepared row that has passed every refusal and is not yet written. `commit` writes it, once. */
@@ -81,7 +99,8 @@ const NOTHING_RESOLVES: StaffAuditDirectory = {
 };
 
 /**
- * In-memory `StaffAuditStore` with `NeonStaffAuditStore`'s contract: the actor is the account of the live session, a
+ * In-memory `StaffAuditStore` with `NeonStaffAuditStore`'s contract, for one organization: it writes, lists and counts
+ * that organization's events only. The actor is the account of the live session, a
  * session that is not live writes nothing and throws `not-recorded`, the same code refusals, `detail` as null for an
  * entry without one, newest first by `(occurred_at desc, id desc)`, and a page that keeps a row whose actor, subject,
  * kitchen or preset no longer resolves and reads one the domain refuses as `unrecognised`. It cannot stand for the
@@ -93,16 +112,24 @@ const NOTHING_RESOLVES: StaffAuditDirectory = {
  * as the Neon batch does by rolling it back.
  */
 export class FakeStaffAuditStore implements StaffAuditStore {
-  private readonly events: HeldStaffAuditEvent[] = [];
+  readonly organizationId: OrganizationId;
+  private readonly tables: FakeStaffAuditTables;
   private readonly now: () => Date;
   private readonly sessions: SessionStore;
   private readonly directory: StaffAuditDirectory;
 
-  constructor({
-    now = () => new Date(),
-    sessions,
-    directory = NOTHING_RESOLVES,
-  }: FakeStaffAuditStoreOptions) {
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  constructor(
+    organizationId: OrganizationId,
+    {
+      now = () => new Date(),
+      sessions,
+      directory = NOTHING_RESOLVES,
+    }: FakeStaffAuditStoreOptions,
+    tables: FakeStaffAuditTables = new FakeStaffAuditTables(),
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
     this.now = now;
     this.sessions = sessions;
     this.directory = directory;
@@ -130,7 +157,7 @@ export class FakeStaffAuditStore implements StaffAuditStore {
       commit: () => {
         if (isCommitted) return;
         isCommitted = true;
-        this.events.push({
+        this.hold({
           id: prepared.id,
           occurredAt: this.now(),
           actorAccountId: lookup.account.id,
@@ -172,22 +199,35 @@ export class FakeStaffAuditStore implements StaffAuditStore {
       (event.designId === null || STORED_ID_SHAPE.test(event.designId)) &&
       (event.subjectAccountId === null ||
         STORED_ID_SHAPE.test(event.subjectAccountId));
-    if (!isShaped || this.events.some(({ id }) => id === event.id)) {
+    const isIdTaken = this.tables.rows.some(
+      ({ event: held }) => held.id === event.id,
+    );
+    if (!isShaped || isIdTaken) {
       throw new Error("The table would refuse this planted audit row.");
     }
     const row = { ...event };
     return () => {
-      this.events.push(row);
+      this.hold(row);
     };
   }
 
-  /** Every row held, in the order written. */
+  /** Every row this organization holds, in the order written. */
   heldEvents(): readonly HeldStaffAuditEvent[] {
-    return this.events.map((event) => ({ ...event }));
+    return this.eventsOfThisOrganization().map((event) => ({ ...event }));
+  }
+
+  private hold(event: HeldStaffAuditEvent): void {
+    this.tables.rows.push({ organizationId: this.organizationId, event });
+  }
+
+  private eventsOfThisOrganization(): HeldStaffAuditEvent[] {
+    return this.tables.rows
+      .filter(({ organizationId }) => organizationId === this.organizationId)
+      .map(({ event }) => event);
   }
 
   private pageOf(request: StaffAuditPageRequest): StaffAuditPage {
-    const matching = this.events
+    const matching = this.eventsOfThisOrganization()
       .filter((event) => isMatching(event, request))
       .sort(newestFirst);
     const offset = offsetOfStaffAuditPage(request.page);

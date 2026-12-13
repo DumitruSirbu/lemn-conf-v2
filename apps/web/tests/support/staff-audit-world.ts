@@ -14,6 +14,7 @@ import {
   aDesignId,
   currentAccountWorld,
 } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 // The audit page route's world for a test: the persistence package's audit store fake with a directory that resolves
 // the accounts and kitchens a test names (the shared staff world builds the fake without one, so every address there
@@ -58,7 +59,7 @@ export function freshAuditPageWorld(): AuditPageWorld {
   const { sessions, now } = currentAccountWorld();
   const accounts = new Map<string, StaffAuditDirectoryAccount>();
   const designs = new Map<string, StaffAuditDirectoryDesign>();
-  const store = new FakeStaffAuditStore({
+  const store = new FakeStaffAuditStore(LEMNARIA_ORGANIZATION_ID, {
     sessions,
     now,
     directory: {

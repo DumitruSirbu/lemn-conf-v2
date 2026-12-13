@@ -17,6 +17,7 @@ import {
   startProductionPolicyServer,
   type ProductionPolicyServer,
 } from "./support/production-policy-server";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 /**
  * A design's page, read through the request interceptor of a BUILT server (`next start`) that names a network source:
@@ -162,7 +163,10 @@ test.describe("a page read counted in the request interceptor of a built server"
 async function removedWhenItLands(key: string) {
   const deadline = Date.now() + LANDING_TIMEOUT_MS;
   for (;;) {
-    const removed = await deleteRateLimitCountersForTests([key]);
+    const removed = await deleteRateLimitCountersForTests(
+      LEMNARIA_ORGANIZATION_ID,
+      [key],
+    );
     if (removed.rowsRemoved > 0 || Date.now() >= deadline) return removed;
     await new Promise((resolve) => setTimeout(resolve, LANDING_POLL_MS));
   }
@@ -173,7 +177,10 @@ async function removedWhenItLands(key: string) {
 async function removedAtAnyPollOf(keys: string[]): Promise<number> {
   const deadline = Date.now() + NO_HIT_WATCH_MS;
   for (;;) {
-    const removed = await deleteRateLimitCountersForTests(keys);
+    const removed = await deleteRateLimitCountersForTests(
+      LEMNARIA_ORGANIZATION_ID,
+      keys,
+    );
     if (removed.rowsRemoved > 0 || Date.now() >= deadline) {
       return removed.rowsRemoved;
     }
@@ -190,5 +197,5 @@ async function removedForTheReadinessPolls(secret: string) {
       bucketKeyOfBlock(secret, READ_POLICY.name, blockOfAddress(address)),
     ),
   ];
-  return deleteRateLimitCountersForTests(keys);
+  return deleteRateLimitCountersForTests(LEMNARIA_ORGANIZATION_ID, keys);
 }

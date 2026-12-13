@@ -37,6 +37,7 @@ import {
   runStaffWrite,
   succeeded,
   type DashboardWriteRequest,
+  type StaffAccount,
   type StaffWrite,
 } from "@/lib/server/price-dashboard/price-dashboard-service";
 import {
@@ -104,9 +105,9 @@ function readAvailabilityRequest(
 
 async function performSetActive(
   request: AvailabilityRequest,
-  cookies: SessionCookieReader,
+  { cookies, organization }: StaffAccount,
 ): Promise<NextResponse> {
-  const stores = await getPriceStores();
+  const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
   const book = await readActiveBook(stores);
   if (book === undefined) {

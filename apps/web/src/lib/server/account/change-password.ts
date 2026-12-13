@@ -4,6 +4,7 @@ import type { NextResponse } from "next/server";
 
 import { validatePasswordChange } from "@lemnaria/configurator-domain";
 import type {
+  OrganizationId,
   PasswordChange,
   PasswordChangeOutcome,
 } from "@lemnaria/persistence";
@@ -49,6 +50,7 @@ const CURRENT_PASSWORD_MEMBER = "currentPassword";
 const NEW_PASSWORD_MEMBER = "newPassword";
 
 export interface OwnPasswordChange {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   readonly bodyText: string;
   readonly headers: HeaderReader;
@@ -65,6 +67,7 @@ interface JudgedPasswords {
 }
 
 export async function changeOwnPassword({
+  organization,
   session,
   bodyText,
   headers,
@@ -80,6 +83,7 @@ export async function changeOwnPassword({
   if (!validation.ok) return invalidInputResponse([validation.issue]);
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "password-check",
       headers,
       accountId: session.accountId,
@@ -90,20 +94,24 @@ export async function changeOwnPassword({
     currentPassword: validation.currentPassword,
     newPassword: validation.newPassword,
   };
-  return answerChange({ session, passwords, presentedCookies });
+  return answerChange({ organization, session, passwords, presentedCookies });
 }
 
 /** One lookup, one verification, then the branch. */
 async function answerChange({
+  organization,
   session,
   passwords,
   presentedCookies,
 }: {
+  organization: OrganizationId;
   session: SignedInSession;
   passwords: JudgedPasswords;
   presentedCookies: SessionCookieReader;
 }): Promise<NextResponse> {
-  const lookup = await getAccountStore().findById(session.accountId);
+  const lookup = await getAccountStore(organization).findById(
+    session.accountId,
+  );
   if (lookup.kind === "none") return unauthenticatedResponse();
   const { account } = lookup;
   const refused = await refusalOfCurrentPassword({
@@ -118,7 +126,7 @@ async function answerChange({
     ]);
   }
   const passwordHash = await hashPassword(passwords.newPassword);
-  const outcome = await changeOrRecover({
+  const outcome = await changeOrRecover(organization, {
     accountId: account.id,
     expectedPasswordHash: account.passwordHash,
     passwordHash,
@@ -126,6 +134,7 @@ async function answerChange({
   if (outcome.kind === "stale") return answerWrongPassword();
   schedulePasswordChangedNotice(account);
   return replacingSessionResponse({
+    organization,
     session,
     expectedPasswordHash: passwordHash,
     presentedCookies,
@@ -144,22 +153,25 @@ function answerWrongPassword(): NextResponse {
  * Any other state, and a read that fails, rethrow the failure for the route's `503`.
  */
 async function changeOrRecover(
+  organization: OrganizationId,
   change: PasswordChange,
 ): Promise<PasswordChangeOutcome> {
   try {
-    return await getAccountStore().changePassword(change);
+    return await getAccountStore(organization).changePassword(change);
   } catch (failure) {
-    if (await isNewHashStored(change)) return { kind: "changed" };
+    if (await isNewHashStored(organization, change)) {
+      return { kind: "changed" };
+    }
     throw failure;
   }
 }
 
-async function isNewHashStored({
-  accountId,
-  passwordHash,
-}: PasswordChange): Promise<boolean> {
+async function isNewHashStored(
+  organization: OrganizationId,
+  { accountId, passwordHash }: PasswordChange,
+): Promise<boolean> {
   try {
-    const lookup = await getAccountStore().findById(accountId);
+    const lookup = await getAccountStore(organization).findById(accountId);
     return (
       lookup.kind === "found" && lookup.account.passwordHash === passwordHash
     );
@@ -176,16 +188,19 @@ async function isNewHashStored({
  * without a live session.
  */
 async function replacingSessionResponse({
+  organization,
   session,
   expectedPasswordHash,
   presentedCookies,
 }: {
+  organization: OrganizationId;
   session: SignedInSession;
   expectedPasswordHash: string;
   presentedCookies: SessionCookieReader;
 }): Promise<NextResponse> {
   const response = passwordChangedKeepingSessionResponse();
   const outcome = await startSessionOrFail({
+    organization,
     response,
     accountId: session.accountId,
     role: session.role,

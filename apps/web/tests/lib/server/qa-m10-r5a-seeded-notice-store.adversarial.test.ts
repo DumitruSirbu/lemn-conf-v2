@@ -17,6 +17,7 @@ import type { PriceStores } from "@/lib/server/price-stores";
 
 import { aDesignId, freshAccountWorld } from "../../support/account-world";
 import { signedInAs } from "../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Adds: the seeded notice store judges acknowledgements against a price book and availability head that move.
 
@@ -39,7 +40,7 @@ let staffSession: {
 
 beforeEach(async () => {
   freshAccountWorld();
-  stores = await seedFakePriceStores();
+  stores = await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID);
   const administrator = await signedInAs({ role: "administrator" });
   staffSession = {
     sessionTokenHash: administrator.session.tokenHash,

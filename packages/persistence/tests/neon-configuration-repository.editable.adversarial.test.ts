@@ -15,6 +15,12 @@ import type {
   LoadEditableOutcome,
   SaveCredential,
 } from "../src/neon-configuration-repository.js";
+import { reducedCauseOf } from "../src/migration-errors.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import {
+  ScopedExecutorError,
+  openScopedExecutor,
+} from "../src/scoped-executor.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
@@ -52,8 +58,12 @@ const VISITOR_FREE_CREDENTIAL_TERMS = {
   account: "account_id = ?",
 } as const;
 
+const ORGANIZATION = parseOrganizationId(3);
+
 const repository = () =>
-  new NeonConfigurationRepository(WELL_FORMED_UNREACHABLE_VALUE);
+  new NeonConfigurationRepository(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 
 const storedRow = (overrides: Record<string, unknown> = {}) => ({
   schema_version: CURRENT_SCHEMA_VERSION,
@@ -77,10 +87,20 @@ function emptyReply(): SyntaxError {
   return new SyntaxError("Unexpected end of JSON input");
 }
 
+/** The statement the first call sent after the executor's context statement, which names the organization. */
 function firstStatement(): SentQuery {
-  const [statement] = queryDriver.statements;
+  expect(queryDriver.statements).toHaveLength(0);
+  const [context, statement, ...rest] =
+    queryDriver.transactions[0]?.statements ?? [];
+  expect(context?.values).toEqual([ORGANIZATION]);
   if (!statement) throw new Error("no statement was sent");
+  expect(rest).toEqual([]);
   return statement;
+}
+
+/** The text with its table aliases dropped (`d.id` as `id`), so a read and a write of one predicate compare equal. */
+function withoutAliases(text: string): string {
+  return text.replace(/\b[a-z]\./g, "");
 }
 
 async function editableStatementFor(
@@ -115,18 +135,18 @@ async function saveStatementFor(
 
 /** What follows `from designs where ` in a read, and what the save's `authorised` CTE holds between its parentheses. */
 function readPredicateOf(statement: SentQuery): string {
-  const match = /from designs where (.+)$/.exec(normalised(statement));
+  const match = /from designs d where (.+)$/.exec(normalised(statement));
   if (!match?.[1]) throw new Error(`no predicate in: ${statement.text}`);
-  return match[1];
+  return withoutAliases(match[1]);
 }
 
 function authorisedPredicateOf(statement: SentQuery): string {
   const match =
-    /with authorised as \( select 1 from designs where (.+?) \), updated as/.exec(
+    /with authorised as \( select 1 from designs a where (.+?) \), updated as/.exec(
       normalised(statement),
     );
   if (!match?.[1]) throw new Error(`no authorised CTE in: ${statement.text}`);
-  return match[1];
+  return withoutAliases(match[1]);
 }
 
 beforeEach(() => {
@@ -141,13 +161,13 @@ afterEach(() => {
 
 describe("the read's predicate is the save's, read off the save's own statement", () => {
   it.each(ARMS)(
-    "the %s arm reads exactly the save's `authorised` predicate, with the same two bound values",
+    "the %s arm reads exactly the save's `authorised` predicate, with the same three bound values (the organization, the id, the credential)",
     async (_arm, credential) => {
       const read = await editableStatementFor(credential);
       const save = await saveStatementFor(credential);
 
       expect(readPredicateOf(read)).toBe(authorisedPredicateOf(save));
-      expect(read.values).toEqual(save.values.slice(0, 2));
+      expect(read.values).toEqual(save.values.slice(0, 3));
     },
   );
 
@@ -155,7 +175,9 @@ describe("the read's predicate is the save's, read off the save's own statement"
     "the %s arm's predicate is also the save's `updated` and `landed` predicate, so no write has a wider reader",
     async (_arm, credential) => {
       const predicate = readPredicateOf(await editableStatementFor(credential));
-      const save = normalised(await saveStatementFor(credential));
+      const save = withoutAliases(
+        normalised(await saveStatementFor(credential)),
+      );
 
       const updatedAt = save.indexOf(", updated as");
       const landedAt = save.indexOf(", landed as");
@@ -198,8 +220,8 @@ describe("the statement is one read and nothing that can write or lock", () => {
       expect(text).not.toMatch(
         /\b(?:insert|update|delete|set|returning|with|now\(\)|union|nextval)\b|for (?:update|share|no key update)|;/,
       );
-      expect(queryDriver.statements).toHaveLength(1);
-      expect(queryDriver.transactions).toHaveLength(0);
+      expect(queryDriver.transactions).toHaveLength(1);
+      expect(queryDriver.transactions[0]?.statements).toHaveLength(2);
     },
   );
 
@@ -209,7 +231,7 @@ describe("the statement is one read and nothing that can write or lock", () => {
       const text = normalised(await editableStatementFor(credential));
 
       expect(text.match(/sent_at/g)).toHaveLength(1);
-      expect(text).toContain("(sent_at is not null) as is_sent");
+      expect(text).toContain("(d.sent_at is not null) as is_sent");
     },
   );
 
@@ -219,7 +241,7 @@ describe("the statement is one read and nothing that can write or lock", () => {
       const text = normalised(await editableStatementFor(credential));
       const selected = /^select (.+?) from designs/.exec(text)?.[1] ?? "";
 
-      expect(selected).toBe(
+      expect(withoutAliases(selected)).toBe(
         "schema_version, document, revision::text as revision, (sent_at is not null) as is_sent",
       );
     },
@@ -244,7 +266,7 @@ describe("whatever a caller supplies is a bound value, and the text never depend
   );
 
   propertyTest.prop([anyText, anyText, anyText])(
-    "any id, hash and account id: one statement of the same text, the values exactly [id, secret], and none",
+    "any id, hash and account id: one statement of the same text, the values exactly [organization, id, secret], and none",
     async (id, hash, accountId) => {
       const [tokenText, accountText] = [
         normalised(await editableStatementFor(TOKEN)),
@@ -262,8 +284,8 @@ describe("whatever a caller supplies is a bound value, and the text never depend
 
       expect(normalised(byToken)).toBe(tokenText);
       expect(normalised(byAccount)).toBe(accountText);
-      expect(byToken.values).toStrictEqual([id, hash]);
-      expect(byAccount.values).toStrictEqual([id, accountId]);
+      expect(byToken.values).toStrictEqual([ORGANIZATION, id, hash]);
+      expect(byAccount.values).toStrictEqual([ORGANIZATION, id, accountId]);
     },
   );
 
@@ -283,8 +305,8 @@ describe("whatever a caller supplies is a bound value, and the text never depend
       });
 
       expect(outcome).toStrictEqual({ kind: "none" });
-      expect(firstStatement().text.split("?")).toHaveLength(3);
-      expect(firstStatement().values).toHaveLength(2);
+      expect(firstStatement().text.split("?")).toHaveLength(4);
+      expect(firstStatement().values).toHaveLength(3);
     },
   );
 
@@ -423,7 +445,7 @@ describe("a corrupt matched document is the owner's InvalidDesignError, never sw
     );
 
     expect(failure).toBeInstanceOf(InvalidDesignError);
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 
   it("an unmatched read of a design that would be corrupt answers none: migrateDesign runs on a match only", async () => {
@@ -451,13 +473,13 @@ describe("retrying a read", () => {
         kind: "found",
         isSent: true,
       });
-      expect(queryDriver.statements).toHaveLength(2);
-      expect(queryDriver.statements[1]).toEqual(queryDriver.statements[0]);
+      expect(queryDriver.transactions).toHaveLength(2);
+      expect(queryDriver.transactions[1]).toEqual(queryDriver.transactions[0]);
     },
   );
 
   it.each(ARMS)(
-    "the %s arm gives up after three cold-start refusals and the driver's own error reaches the caller",
+    "the %s arm gives up after three cold-start refusals and the executor's error, built from the last, reaches the caller",
     async (_arm, credential) => {
       const refusals = [
         coldStartRefusal(),
@@ -472,8 +494,11 @@ describe("retrying a read", () => {
       await vi.advanceTimersByTimeAsync(BACKOFF_LONGER_THAN_EVERY_RETRY_MS);
       const failure = await settled;
 
-      expect(failure).toBe(refusals[2]);
-      expect(queryDriver.statements).toHaveLength(
+      expect(failure).toBeInstanceOf(ScopedExecutorError);
+      expect((failure as ScopedExecutorError).cause).toEqual(
+        reducedCauseOf(refusals[2]).cause,
+      );
+      expect(queryDriver.transactions).toHaveLength(
         ATTEMPTS_BEFORE_A_LASTING_FAILURE_REACHES_THE_CALLER,
       );
     },
@@ -493,7 +518,7 @@ describe("retrying a read", () => {
     ],
     ["a thrown string", "refused"],
   ])(
-    "%s is not retried on either arm: one statement, and the same error reaches the caller",
+    "%s is not retried on either arm: one transaction, and the executor's error built from it reaches the caller",
     async (_label, error) => {
       for (const [, credential] of ARMS) {
         resetQueryDriver();
@@ -503,8 +528,11 @@ describe("retrying a read", () => {
           repository().loadEditable({ id: DESIGN_ID, credential }),
         );
 
-        expect(failure).toBe(error);
-        expect(queryDriver.statements).toHaveLength(1);
+        expect(failure).toBeInstanceOf(ScopedExecutorError);
+        expect((failure as ScopedExecutorError).cause).toEqual(
+          reducedCauseOf(error).cause,
+        );
+        expect(queryDriver.transactions).toHaveLength(1);
       }
     },
   );

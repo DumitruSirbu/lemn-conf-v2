@@ -55,6 +55,7 @@ import {
   limiterLedger,
   watchTheLimiter,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 /**
  * The account judges' tables (M8B plan section 5, the common order; ADR 0172 D5 and Amendments A and B): which buckets
@@ -104,7 +105,11 @@ describe("the block stage: the network's buckets alone", () => {
   it.each(BLOCK_TABLE)(
     "counts %s in the buckets of the table, in order, and allows",
     async (purpose, policies) => {
-      const judgement = await judgeAccountBlock({ purpose, headers: HEADERS });
+      const judgement = await judgeAccountBlock({
+        purpose,
+        organization: LEMNARIA_ORGANIZATION,
+        headers: HEADERS,
+      });
 
       expect(judgement.decision).toEqual({ kind: "allow" });
       expect(limiterLedger.counted).toEqual(names(...policies));
@@ -122,7 +127,11 @@ describe("the block stage: the network's buckets alone", () => {
       "email-change-confirm",
       "email-change-revert",
     ] as const) {
-      await judgeAccountBlock({ purpose, headers: HEADERS });
+      await judgeAccountBlock({
+        purpose,
+        organization: LEMNARIA_ORGANIZATION,
+        headers: HEADERS,
+      });
     }
 
     expect(new Set(limiterLedger.counted).size).toBe(1);
@@ -134,6 +143,7 @@ describe("the block stage: the network's buckets alone", () => {
 
     const judgement = await judgeAccountBlock({
       purpose: "register",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
     });
 
@@ -164,6 +174,7 @@ describe("the block stage: the network's buckets alone", () => {
 
       const judgement = await judgeAccountBlock({
         purpose: purpose as never,
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
       });
 
@@ -180,6 +191,7 @@ describe("the block stage: the network's buckets alone", () => {
 
     const judgement = await judgeAccountBlock({
       purpose: "login",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
     });
 
@@ -194,11 +206,21 @@ describe("the subject stage: an address's or an account's own buckets", () => {
   const SUBJECT_TABLE: readonly [AccountSubjectAsk, readonly LimitPolicy[]][] =
     [
       [
-        { purpose: "register", headers: HEADERS, address: ADDRESS },
+        {
+          purpose: "register",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          address: ADDRESS,
+        },
         [ACCOUNT_REGISTER_MAIL_BY_ADDRESS_POLICY],
       ],
       [
-        { purpose: "login", headers: HEADERS, address: ADDRESS },
+        {
+          purpose: "login",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          address: ADDRESS,
+        },
         [
           ACCOUNT_LOGIN_BY_ADDRESS_QUARTER_HOUR_POLICY,
           ACCOUNT_LOGIN_BY_ADDRESS_DAY_POLICY,
@@ -207,57 +229,109 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "password-reset-request",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           address: ADDRESS,
         },
         [ACCOUNT_RESET_MAIL_BY_ADDRESS_POLICY],
       ],
       [
-        { purpose: "email-change-mail", headers: HEADERS, address: ADDRESS },
+        {
+          purpose: "email-change-mail",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          address: ADDRESS,
+        },
         [ACCOUNT_EMAIL_CHANGE_MAIL_BY_ADDRESS_POLICY],
       ],
       [
-        { purpose: "mail", headers: HEADERS, address: ADDRESS },
+        {
+          purpose: "mail",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          address: ADDRESS,
+        },
         [ACCOUNT_LOGIN_RESEND_BY_ADDRESS_POLICY],
       ],
       [
-        { purpose: "claim", headers: HEADERS, accountId: ACCOUNT_ID },
+        {
+          purpose: "claim",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
         [ACCOUNT_CLAIM_BY_ACCOUNT_POLICY],
       ],
       [
-        { purpose: "password-check", headers: HEADERS, accountId: ACCOUNT_ID },
+        {
+          purpose: "password-check",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
         [
           ACCOUNT_PASSWORD_CHECK_BY_ACCOUNT_HOUR_POLICY,
           ACCOUNT_PASSWORD_CHECK_BY_ACCOUNT_DAY_POLICY,
         ],
       ],
       [
-        { purpose: "profile", headers: HEADERS, accountId: ACCOUNT_ID },
+        {
+          purpose: "profile",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
         [ACCOUNT_PROFILE_BY_ACCOUNT_POLICY],
       ],
       [
-        { purpose: "email-change", headers: HEADERS, accountId: ACCOUNT_ID },
+        {
+          purpose: "email-change",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
         [ACCOUNT_EMAIL_CHANGE_BY_ACCOUNT_POLICY],
       ],
       [
-        { purpose: "export", headers: HEADERS, accountId: ACCOUNT_ID },
+        {
+          purpose: "export",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
         [ACCOUNT_EXPORT_BY_ACCOUNT_POLICY],
       ],
       [
-        { purpose: "kitchen-rename", headers: HEADERS, accountId: ACCOUNT_ID },
+        {
+          purpose: "kitchen-rename",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
         [SAVE_BY_ACCOUNT_POLICY],
       ],
       [
-        { purpose: "kitchen-hide", headers: HEADERS, accountId: ACCOUNT_ID },
+        {
+          purpose: "kitchen-hide",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
         [SAVE_BY_ACCOUNT_POLICY],
       ],
       [
-        { purpose: "kitchen-delete", headers: HEADERS, accountId: ACCOUNT_ID },
+        {
+          purpose: "kitchen-delete",
+          organization: LEMNARIA_ORGANIZATION,
+          headers: HEADERS,
+          accountId: ACCOUNT_ID,
+        },
         [SAVE_BY_ACCOUNT_POLICY],
       ],
       [
         {
           purpose: "kitchen-duplicate",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -266,6 +340,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-kitchens-list",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -274,6 +349,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-kitchen-open",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -282,6 +358,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-audit-page",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -290,6 +367,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-price-usage",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -298,6 +376,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-presets-list",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -306,6 +385,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-preset-image",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -314,6 +394,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-preset-visibility",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -322,6 +403,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-preset-move",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -330,6 +412,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-preset-update",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -338,6 +421,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-preset-working-copy",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -346,6 +430,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-preset-delete",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -357,6 +442,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
       [
         {
           purpose: "staff-preset-from-kitchen",
+          organization: LEMNARIA_ORGANIZATION,
           headers: HEADERS,
           accountId: ACCOUNT_ID,
         },
@@ -383,6 +469,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
     ] as const) {
       await judgeAccountSubject({
         purpose,
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
         accountId: ACCOUNT_ID,
       });
@@ -406,6 +493,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
 
     const judgement = await judgeAccountSubject({
       purpose: "password-check",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
       accountId: ACCOUNT_ID,
     });
@@ -432,6 +520,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
 
       const judgement = await judgeAccountSubject({
         purpose: "profile",
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
         accountId,
       });
@@ -452,6 +541,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
     ]) {
       const judgement = await judgeAccountSubject({
         purpose: "login",
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
         address,
       });
@@ -478,6 +568,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
     ]) {
       const judgement = await judgeAccountSubject({
         purpose: purpose as never,
+        organization: LEMNARIA_ORGANIZATION,
         headers: HEADERS,
         accountId: ACCOUNT_ID,
       });
@@ -497,6 +588,7 @@ describe("the subject stage: an address's or an account's own buckets", () => {
 
     const judgement = await judgeAccountSubject({
       purpose: "login",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
       address: ADDRESS,
     });
@@ -514,6 +606,7 @@ describe("what a judgement writes down", () => {
 
     await judgeAccountSubject({
       purpose: "profile",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
       accountId: ACCOUNT_ID,
     });
@@ -527,6 +620,7 @@ describe("what a judgement writes down", () => {
 
     await judgeAccountSubject({
       purpose: "export",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
       accountId: ACCOUNT_ID,
     });
@@ -546,6 +640,7 @@ describe("what a judgement writes down", () => {
 
     await judgeAccountSubject({
       purpose: "profile",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
       accountId: ACCOUNT_ID,
     });
@@ -622,6 +717,7 @@ describe("what a judgement writes down", () => {
 
     await judgeAccountSubject({
       purpose,
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
       accountId: ACCOUNT_ID,
     });
@@ -638,6 +734,7 @@ describe("what a judgement writes down", () => {
 
     await judgeAccountSubject({
       purpose: "password-check",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
       accountId: ACCOUNT_ID,
       event: "email-change",
@@ -654,6 +751,7 @@ describe("what a judgement writes down", () => {
 
     await judgeAccountBlock({
       purpose: "email-change-confirm",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
     });
 
@@ -668,6 +766,7 @@ describe("what a judgement writes down", () => {
 
     await judgeAccountBlock({
       purpose: "email-change-revert",
+      organization: LEMNARIA_ORGANIZATION,
       headers: HEADERS,
     });
 

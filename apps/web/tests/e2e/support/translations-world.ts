@@ -27,6 +27,7 @@ import {
   type SignedInAdministrator,
   type WorldMember,
 } from "./staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // The scenario the translations specs share: an administrator with a live session on the test database, who edits and
 // publishes through the application's own routes, and the way every such spec **leaves the files live**.
@@ -151,7 +152,10 @@ export async function startFromAnEmptyDraft(
 export async function removeTranslationsWorld(
   world: TranslationsWorld,
 ): Promise<StaffFixtureCounts> {
-  const scope = { rateLimitKeys: world.rateLimitKeys };
+  const scope = {
+    rateLimitKeys: world.rateLimitKeys,
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+  };
   await removeStaffFixturesForTests(world.signedIn.marker, scope);
   return countStaffFixturesForTests(world.signedIn.marker, scope);
 }

@@ -9,6 +9,7 @@ import { RATE_LIMIT_DEADLINE_MS } from "@/lib/server/rate-limit/enforce-rate-lim
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import { CSP_REPORT_PATH } from "@/lib/security-headers";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * `POST /api/csp-reports` through the real route and the real limiter, with the persistence package's fake in place of
@@ -97,7 +98,7 @@ function consoleLines() {
 /** The report store the route reaches, with every call noted in `order`; `behaviour` is what the call does. */
 function storeThat(behaviour: () => Promise<void>) {
   return vi
-    .spyOn(getCspReportStore(), "recordReport")
+    .spyOn(getCspReportStore(LEMNARIA_ORGANIZATION_ID), "recordReport")
     .mockImplementation(() => {
       order.calls.push("store");
       return behaviour();
@@ -105,10 +106,12 @@ function storeThat(behaviour: () => Promise<void>) {
 }
 
 function countingStore(answer: () => Promise<number[]>) {
-  return vi.spyOn(getRateLimitStore(), "recordHits").mockImplementation(() => {
-    order.calls.push("count");
-    return answer();
-  });
+  return vi
+    .spyOn(getRateLimitStore(LEMNARIA_ORGANIZATION_ID), "recordHits")
+    .mockImplementation(() => {
+      order.calls.push("count");
+      return answer();
+    });
 }
 
 const ALLOWS = () => Promise.resolve([1]);
@@ -174,7 +177,7 @@ describe("POST /api/csp-reports: an accepted report is kept once, after its line
 
   it("keeps the report in the table the fake holds, under the mark and in the first slot after the cursor", async () => {
     consoleLines();
-    const fake = getCspReportStore() as unknown as {
+    const fake = getCspReportStore(LEMNARIA_ORGANIZATION_ID) as unknown as {
       heldReports(): readonly { writerMark: string; reportNumber: number }[];
     };
 

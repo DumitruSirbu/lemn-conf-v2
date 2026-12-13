@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { KitchenChangeStore } from "@lemnaria/persistence";
+import type { KitchenChangeStore, OrganizationId } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,14 +11,18 @@ import {
 } from "@/lib/server/mail/fake-mail-sender";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
+import { directoryOfLemnariaAlone } from "../../../../lib/server/organization/directory-for-tests";
 import {
   DRIVER_FAILURE_MARKER,
   freshAccountWorld,
 } from "../../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../../support/lemnaria-organization";
+import { useOrganizationDirectory } from "../../../../support/request-world";
 import {
   currentSeenWorld,
   freshSeenWorld,
   plantSeenKitchen,
+  seenWorldOf,
 } from "../../../../support/staff-seen-world";
 
 const mail = vi.hoisted(() => ({ sender: undefined as unknown }));
@@ -28,8 +32,8 @@ vi.mock("@/lib/server/mail/create-mail-sender", () => ({
   createMailSender: () => ({ kind: "sender", sender: mail.sender }),
 }));
 vi.mock("@/lib/server/staff/kitchen-change-store-instance", () => ({
-  getKitchenChangeStore: (): KitchenChangeStore => {
-    const port = currentSeenWorld().port;
+  getKitchenChangeStore: (organization: OrganizationId): KitchenChangeStore => {
+    const port = seenWorldOf(organization).port;
     return {
       ...port,
       claimDigestDay: (dayKey: string) =>
@@ -51,6 +55,7 @@ let sender: FakeMailSender;
 beforeEach(() => {
   freshAccountWorld();
   freshSeenWorld();
+  useOrganizationDirectory(directoryOfLemnariaAlone());
   sender = createFakeMailSender();
   mail.sender = sender;
   store.failClaim = false;
@@ -71,6 +76,14 @@ function request(headers: Record<string, string>, query = ""): NextRequest {
 }
 
 const authorized = { authorization: `Bearer ${CRON_SECRET}` };
+
+/** The answer of a day that ran for Lemnaria alone, whose run ended as `outcome`. */
+function doneOf(outcome: Record<string, unknown>) {
+  return {
+    status: "done",
+    organizations: [{ organizationId: LEMNARIA_ORGANIZATION_ID, ...outcome }],
+  };
+}
 
 describe("GET /api/cron/staff-change-digest", () => {
   it.each([
@@ -106,8 +119,11 @@ describe("GET /api/cron/staff-change-digest", () => {
     const second = await GET(request(authorized));
 
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ status: "sent", kitchenCount: 1 });
-    expect(await second.json()).toEqual({ status: "already-claimed" });
+    expect(await first.json()).toEqual(
+      doneOf({ status: "sent", kitchenCount: 1 }),
+    );
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual(doneOf({ status: "already-claimed" }));
     expect(sender.sent).toHaveLength(1);
     expect(
       currentSeenWorld()
@@ -120,7 +136,7 @@ describe("GET /api/cron/staff-change-digest", () => {
     const answer = await GET(request(authorized));
 
     expect(answer.status).toBe(200);
-    expect(await answer.json()).toEqual({ status: "nothing-to-send" });
+    expect(await answer.json()).toEqual(doneOf({ status: "nothing-to-send" }));
     expect(sender.sent).toHaveLength(0);
   });
 

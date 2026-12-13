@@ -3,6 +3,7 @@ import "server-only";
 import type { NextResponse } from "next/server";
 
 import { isDesignId, judgeKitchenName } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import { getAccountKitchenStore } from "@/lib/server/account/account-kitchen-store-instance";
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -35,6 +36,7 @@ type MarkEvent = "kitchen-hide" | "kitchen-delete";
 type ChangeEvent = MarkEvent | "kitchen-rename" | "kitchen-duplicate";
 
 export interface KitchenChange {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   /** The URL segment as it arrived: its shape is judged here. */
   readonly designId: string;
@@ -58,7 +60,7 @@ export async function renameOwnKitchen(
   if (judged.kind === "refused") return judged.response;
   const limited = await refusalOfChangeLimit(event, change);
   if (limited !== undefined) return limited;
-  const outcome = await getAccountKitchenStore().rename({
+  const outcome = await getAccountKitchenStore(change.organization).rename({
     accountId: change.session.accountId,
     designId: change.designId,
     name: judged.name,
@@ -76,7 +78,7 @@ export async function duplicateOwnKitchen(
   if (judged.kind === "refused") return judged.response;
   const limited = await refusalOfCopyLimit(change);
   if (limited !== undefined) return limited;
-  const outcome = await getAccountKitchenStore().duplicate({
+  const outcome = await getAccountKitchenStore(change.organization).duplicate({
     accountId: change.session.accountId,
     designId: change.designId,
     name: judged.name,
@@ -92,7 +94,7 @@ export async function hideOwnKitchen(
   const event = "kitchen-hide";
   const refusal = await refusalBeforeMark(event, change);
   if (refusal !== undefined) return refusal;
-  const outcome = await getAccountKitchenStore().hide({
+  const outcome = await getAccountKitchenStore(change.organization).hide({
     accountId: change.session.accountId,
     designId: change.designId,
   });
@@ -110,10 +112,12 @@ export async function deleteOwnKitchen(
   const event = "kitchen-delete";
   const refusal = await refusalBeforeMark(event, change);
   if (refusal !== undefined) return refusal;
-  const outcome = await getAccountKitchenStore().markDeleted({
-    accountId: change.session.accountId,
-    designId: change.designId,
-  });
+  const outcome = await getAccountKitchenStore(change.organization).markDeleted(
+    {
+      accountId: change.session.accountId,
+      designId: change.designId,
+    },
+  );
   if (outcome.kind === "none") return notFound(event, change.designId);
   if (outcome.kind === "sent") return conflict(event, kitchenSentResponse());
   return succeeded(event, kitchenMarkedResponse());
@@ -154,10 +158,11 @@ function refusalOfIdShape(
 /** Rename, hide and delete are counted in the account's saves bucket, once, before the store is asked. */
 async function refusalOfChangeLimit(
   purpose: MarkEvent | "kitchen-rename",
-  { session, headers }: KitchenChange,
+  { organization, session, headers }: KitchenChange,
 ): Promise<NextResponse | undefined> {
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose,
       headers,
       accountId: session.accountId,
@@ -168,15 +173,21 @@ async function refusalOfChangeLimit(
 /** A copy is a mint (ADR 0147's intent): the network's mint bucket first, and only a request it passed is counted for
  *  the account, as the save judge orders its two. */
 async function refusalOfCopyLimit({
+  organization,
   session,
   headers,
 }: KitchenChange): Promise<NextResponse | undefined> {
   const blocked = answerOfJudgement(
-    await judgeAccountBlock({ purpose: "kitchen-duplicate", headers }),
+    await judgeAccountBlock({
+      organization,
+      purpose: "kitchen-duplicate",
+      headers,
+    }),
   );
   if (blocked !== undefined) return blocked;
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "kitchen-duplicate",
       headers,
       accountId: session.accountId,

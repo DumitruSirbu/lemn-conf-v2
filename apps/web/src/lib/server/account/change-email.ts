@@ -6,7 +6,7 @@ import {
   readExistingPassword,
   validateEmailChange,
 } from "@lemnaria/configurator-domain";
-import type { StoredAccount } from "@lemnaria/persistence";
+import type { OrganizationId, StoredAccount } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -52,6 +52,7 @@ const NEW_EMAIL_MEMBER = "newEmail";
 const PASSWORD_NOT_TEXT = "PASSWORD_NOT_TEXT";
 
 export interface EmailChangeRequest {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   readonly bodyText: string;
   readonly headers: HeaderReader;
@@ -76,6 +77,7 @@ type ChangeJudgement =
   | { readonly ok: false; readonly issue: AccountInputIssue };
 
 export async function requestEmailChange({
+  organization,
   session,
   bodyText,
   headers,
@@ -88,6 +90,7 @@ export async function requestEmailChange({
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "password-check",
       headers,
       accountId: session.accountId,
@@ -96,6 +99,7 @@ export async function requestEmailChange({
   );
   if (limited !== undefined) return limited;
   return answerVerifiedRequest({
+    organization,
     session,
     headers,
     change: judgement.change,
@@ -136,6 +140,7 @@ function refusalOf(
 }
 
 interface VerifiedRequest {
+  readonly organization: OrganizationId;
   readonly session: SignedInSession;
   readonly headers: HeaderReader;
   readonly change: JudgedChange;
@@ -144,12 +149,15 @@ interface VerifiedRequest {
 
 /** One lookup, one verification, the mail buckets, then the job and the answer. */
 async function answerVerifiedRequest({
+  organization,
   session,
   headers,
   change,
   readiness,
 }: VerifiedRequest): Promise<NextResponse> {
-  const lookup = await getAccountStore().findById(session.accountId);
+  const lookup = await getAccountStore(organization).findById(
+    session.accountId,
+  );
   if (lookup.kind === "none") return unauthenticatedResponse();
   const { account } = lookup;
   const refused = await refusalOfCurrentPassword({
@@ -159,12 +167,18 @@ async function answerVerifiedRequest({
   });
   if (refused !== undefined) return refused;
   const limited = await refusalOfMailLimits({
+    organization,
     accountId: account.id,
     address: change.target.emailNormalForm,
     headers,
   });
   if (limited !== undefined) return limited;
-  scheduleChangeMail({ requester: account, target: change.target, readiness });
+  scheduleChangeMail({
+    organization,
+    requester: account,
+    target: change.target,
+    readiness,
+  });
   reportAccountEvent({ event: "email-change", outcome: "succeeded" });
   return checkInboxResponse();
 }
@@ -172,20 +186,28 @@ async function answerVerifiedRequest({
 /** The account's own cap first, then the address asked for. Counted for a free, a taken and the account's own address
  *  alike, so a refusal reads the same for every address. */
 async function refusalOfMailLimits({
+  organization,
   accountId,
   address,
   headers,
 }: {
+  organization: OrganizationId;
   accountId: string;
   address: string;
   headers: HeaderReader;
 }): Promise<NextResponse | undefined> {
   const byAccount = answerOfJudgement(
-    await judgeAccountSubject({ purpose: "email-change", headers, accountId }),
+    await judgeAccountSubject({
+      organization,
+      purpose: "email-change",
+      headers,
+      accountId,
+    }),
   );
   if (byAccount !== undefined) return byAccount;
   return answerOfJudgement(
     await judgeAccountSubject({
+      organization,
       purpose: "email-change-mail",
       headers,
       address,
@@ -194,6 +216,7 @@ async function refusalOfMailLimits({
 }
 
 interface ChangeMailJob {
+  readonly organization: OrganizationId;
   readonly requester: Pick<
     StoredAccount,
     "id" | "email" | "locale" | "passwordHash"
@@ -222,10 +245,12 @@ function scheduleChangeMail(job: ChangeMailJob): void {
  */
 async function sendChangeMail(job: ChangeMailJob): Promise<void> {
   try {
-    await getAccountStore().retireEmailChangeTokens(job.requester.id);
+    await getAccountStore(job.organization).retireEmailChangeTokens(
+      job.requester.id,
+    );
     if (job.target.isCurrentAddress) return;
     sendChangeRequestedNotice(job);
-    const holder = await getAccountStore().findByNormalForm(
+    const holder = await getAccountStore(job.organization).findByNormalForm(
       job.target.emailNormalForm,
     );
     if (holder.kind === "found") {
@@ -255,10 +280,11 @@ function sendChangeRequestedNotice({
 }
 
 function isReservedAgainstRequester({
+  organization,
   requester,
   target,
 }: ChangeMailJob): Promise<boolean> {
-  return getAccountStore().isAddressReserved({
+  return getAccountStore(organization).isAddressReserved({
     emailNormalForm: target.emailNormalForm,
     exceptAccountId: requester.id,
   });
@@ -280,12 +306,13 @@ function sendAddressInUseNotice(
 /** The link goes to the address as typed. A token the store refused (the account is gone, no longer verified, or its
  *  password changed since it was checked) sends nothing. */
 async function sendChangeLink({
+  organization,
   requester,
   target,
   readiness,
 }: ChangeMailJob): Promise<void> {
   const token = mintEmailToken();
-  const issue = await getAccountStore().issueEmailChangeToken({
+  const issue = await getAccountStore(organization).issueEmailChangeToken({
     accountId: requester.id,
     verifiedPasswordHash: requester.passwordHash,
     newEmail: target.email,

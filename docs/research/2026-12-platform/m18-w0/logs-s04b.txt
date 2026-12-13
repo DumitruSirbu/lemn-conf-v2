@@ -1,0 +1,13 @@
+org-readable table unique indexes: [{"indexname":"probe_contact_composite_org_readable_pkey","indexdef":"CREATE UNIQUE INDEX probe_contact_composite_org_readable_pkey ON m18_w0_probe.probe_contact_composite_org_readable USING btree (id)"},{"indexname":"probe_contact_composite_org_r_organization_id_client_reques_key","indexdef":"CREATE UNIQUE INDEX probe_contact_composite_org_r_organization_id_client_reques_key ON m18_w0_probe.probe_contact_composite_org_readable USING btree (organization_id, client_request_id)"}]
+S0.4b http-array/direct no SELECT(organization_id): on conflict on constraint <name> ERROR: {"class":"NeonDbError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4b http-array/direct no SELECT(organization_id): on conflict do nothing (no target) OK: {"rowCount":1,"rows":[]}
+S0.4b http-array/direct WITH SELECT(organization_id): on conflict (organization_id, client_request_id), first OK: {"rowCount":1,"rows":[{"reference":"G1","is_new":true}]}
+S0.4b http-array/direct WITH SELECT(organization_id): repeat (conflict path) OK: {"rowCount":1,"rows":[{"reference":"G1","is_new":false}]}
+S0.4b http-array/direct WITH SELECT(organization_id): context 42 reads A's row OK: {"rowCount":0,"rows":[]}
+S0.4b http-array/direct owner view: [{"t":"composite","organization_id":"41","client_request_id":"c-2","reference":"R2"},{"t":"org_readable","organization_id":"41","client_request_id":"g-1","reference":"G1"}]
+S0.4b pg/direct no SELECT(organization_id): on conflict on constraint <name> ERROR: {"class":"DatabaseError","sqlstate":"42501","message":"permission denied for table probe_contact_composite"}
+S0.4b pg/direct no SELECT(organization_id): on conflict do nothing (no target) OK: {"rowCount":1,"rows":[]}
+S0.4b pg/direct WITH SELECT(organization_id): on conflict (organization_id, client_request_id), first OK: {"rowCount":1,"rows":[{"reference":"G1","is_new":true}]}
+S0.4b pg/direct WITH SELECT(organization_id): repeat (conflict path) OK: {"rowCount":1,"rows":[{"reference":"G1","is_new":false}]}
+S0.4b pg/direct WITH SELECT(organization_id): context 42 reads A's row OK: {"rowCount":0,"rows":[]}
+S0.4b pg/direct owner view: [{"t":"composite","organization_id":"41","client_request_id":"c-2","reference":"R2"},{"t":"org_readable","organization_id":"41","client_request_id":"g-1","reference":"G1"}]
