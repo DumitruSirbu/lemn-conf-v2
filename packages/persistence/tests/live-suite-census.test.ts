@@ -292,6 +292,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "adversarial QA of M18 W1b: writes counter rows under random keys and reads them back as owner, with two organizations it creates (ids from 3, never organization 2), asserts no whole-table figure, removes its rows and the organizations when it finishes and needs the schema intact",
   },
+  "qa-m18-w5-cross-linked-rows.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "adversarial QA of M18 W5: plants rows of one organization that name another organization's designs, sessions that mix two organizations, and races of claims, records and marks, with kitchens, accounts, requests, digest rounds and entries it mints under test organizations it creates (ids from 3, never organization 2), asserts no whole-table figure, removes its rows and the organizations when it finishes and needs the schema intact",
+  },
   "qa-m18-w3-thumbnail-cross-stamp.live.adversarial.test.ts": {
     gate: "live test database",
     lock: "shared",
