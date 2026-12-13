@@ -13,6 +13,7 @@ import { nanoid } from "nanoid";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
 import { FakeStaffKitchenActionsStore } from "../src/fake-staff-kitchen-actions-store.js";
 import { staffAuditInsertStatement } from "../src/neon-staff-audit-store.js";
@@ -92,7 +93,7 @@ function newFakeWorld(): ActionsWorld {
     string,
     { email: string; role: "client" | "operator" }
   >();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(FAKE_SESSIONS_NOW_MS),
     accountOf: (accountId) => {
       const held = accounts.get(accountId);

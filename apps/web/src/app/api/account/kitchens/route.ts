@@ -1,5 +1,7 @@
 import { type NextRequest, type NextResponse } from "next/server";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { answerUnavailableOnFailure } from "@/lib/server/account/account-request";
 import {
   answerOfReadJudgement,
@@ -37,11 +39,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await judgeReadRequest(organization, request.headers),
   );
   if (limited !== undefined) return limited;
-  return answerUnavailableOnFailure("kitchens", () => listForSession(request));
+  return answerUnavailableOnFailure("kitchens", () =>
+    listForSession(organization, request),
+  );
 }
 
-async function listForSession(request: NextRequest): Promise<NextResponse> {
-  const session = await readCurrentSessionOrThrow(request.cookies);
+async function listForSession(
+  organization: OrganizationId,
+  request: NextRequest,
+): Promise<NextResponse> {
+  const session = await readCurrentSessionOrThrow(
+    organization,
+    request.cookies,
+  );
   const check = requireCapability(session, "design.read.own");
   if (check.kind === "refused") {
     return check.refusal === "forbidden"
@@ -53,6 +63,7 @@ async function listForSession(request: NextRequest): Promise<NextResponse> {
   if (cursor.kind === "invalid") return invalidRequestResponse();
   return kitchenListResponse(
     await listKitchensOf({
+      organization,
       accountId: session.accountId,
       after: cursor.kind === "after" ? cursor.cursor : undefined,
     }),

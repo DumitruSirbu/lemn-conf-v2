@@ -286,3 +286,23 @@ reviewer for W1b was told to read this record's d6 (plan §6).
 
 **Not done here:** d5's staff exemption becomes "only on their own organization's hosts" in W4b, which owes its own
 amendment. Nothing else here is superseded.
+
+## Amendment — 2026-12-13: staff are exempt from the customer limits only on their own organization's hosts (M18 W4b; the scribe; the earlier text is not edited)
+
+This is the amendment the 2026-12-12 amendment above says W4b owes. The exemption (the "exempt only when all of these
+hold" list and the staff exemption it describes, which the amendment above calls d5's) now holds **only on the hosts of
+the staff member's own organization**. (The 2026-12-12 amendment's "d5" refers to this exemption, decisions 1 to 4 of
+the body; the body's d5 is the staff preset-route limits. The earlier text is left as written.)
+
+- **Mechanism.** The exemption is looked up under the host's organization: `limitExemptionOf(organization, cookies)`,
+  `isExemptFromTheCustomerLimits(organization, request)`, and the proxy's page-read exemption (the non-throwing read
+  that decision 4 describes) [doc-quoted: the coordinator's W4b hand-off, 2026-12-13; the names are those it gives, the
+  scribe did not re-read the call sites].
+- **Consequence.** A staff session of organization B presented on organization A's host is anonymous there, because a
+  session is found only within the request's organization ([ADR 0172](0172-a-client-account-is-an-e-mail-and-an-argon2id-password-a-session-is-a-hashed-host-only-cookie-a-role-is-a-named-set-of-capabilities-and-a-claimed-design-opens-on-any-device.md),
+  amendment of 2026-12-13). An anonymous request is judged and **counted** like any customer's. On B's own host the same
+  session is exempt.
+- **Unchanged.** The 250 ms deadline, the absence of a transient retry, and failing toward limiting (decision 3) are as
+  before. The four kept caps (decision 6) still apply to everyone, per organization.
+- **Pinned by** W4b-13, `apps/web/tests/lib/server/rate-limit/limit-exemption-organization.test.ts` [source-verified:
+  the file exists at that path; the scribe ran nothing and did not read its assertions].

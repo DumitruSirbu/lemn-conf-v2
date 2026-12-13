@@ -1,5 +1,6 @@
 import { isNeonDbError } from "./open-database.js";
 import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import type { Attempt } from "./retry-on-transient-failure.js";
 
 /**
  * Which failures a send may be repeated after. A repeat can follow a statement that already committed, so a store whose
@@ -18,11 +19,11 @@ export const DEFAULT_REPEAT_POLICY: RepeatPolicy = "any-transient";
 /** Runs `send` and repeats it as `policy` allows; a failure that is not repeated leaves exactly as `send` raised it. */
 export function sendRepeatedUnder<Result>(
   { policy, signal }: RepeatRules,
-  send: () => Promise<Result>,
+  send: (attempt: Attempt) => Promise<Result>,
 ): Promise<Result> {
   switch (policy) {
     case "never":
-      return send();
+      return send({ isRetry: false });
     case "cold-start-only":
       return retryOnTransientFailure(send, signal, isNeonDbError);
     case "any-transient":

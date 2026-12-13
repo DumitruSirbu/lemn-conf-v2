@@ -2,6 +2,8 @@ import { neonConfig } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { NeonSessionStore } from "../src/neon-session-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { SessionStoreError } from "../src/session-store.js";
 import type { SessionLookupRequest } from "../src/session-store.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
@@ -9,9 +11,11 @@ import { rejectionOf } from "./support/rejection-of.js";
 
 /**
  * `findLiveWithoutRetry` against the **installed** Neon driver, with only its network call replaced (`neonConfig.fetchFunction`).
- * The recording-driver tests hand the store a `sql.query` that the test itself supplies; this file asks the question they
- * cannot: does the real `neon()` function have `query`, and does a signal passed as `fetchOptions` reach the request?
+ * The recording-driver tests hand the store a `sql.transaction` that the test itself supplies; this file asks the
+ * question they cannot: does the real `neon()` function take the executor's transaction (the context statement and the
+ * lookup, one request), and does a signal passed as `fetchOptions` reach the request?
  */
+const ORGANIZATION = parseOrganizationId(3);
 const TOKEN_HASH = "b".repeat(64);
 const REQUEST: SessionLookupRequest = {
   tokenHash: TOKEN_HASH,
@@ -36,16 +40,29 @@ function useFetch(answer: (request: SentRequest) => Promise<Response>): void {
   };
 }
 
+/** The batch's two results: the context statement's one row, then the lookup's rows. */
 function neonReply(rows: readonly (readonly unknown[])[]): Response {
-  const fields = [
+  const lookupFields = [
     ["id", TEXT_OID],
     ["email", TEXT_OID],
     ["role", TEXT_OID],
     ["is_email_verified", BOOL_OID],
     ["last_seen_ms", TEXT_OID],
   ].map(([name, dataTypeID]) => ({ name, dataTypeID }));
+  const contextResult = {
+    command: "SELECT",
+    rowCount: 1,
+    rows: [[String(ORGANIZATION)]],
+    fields: [{ name: "set_config", dataTypeID: TEXT_OID }],
+  };
+  const lookupResult = {
+    command: "SELECT",
+    rowCount: rows.length,
+    rows,
+    fields: lookupFields,
+  };
   return new Response(
-    JSON.stringify({ command: "SELECT", rowCount: rows.length, rows, fields }),
+    JSON.stringify({ results: [contextResult, lookupResult] }),
     { status: 200, headers: { "content-type": "application/json" } },
   );
 }
@@ -60,18 +77,31 @@ function hangUntilAborted({ init }: SentRequest): Promise<Response> {
   });
 }
 
-function sentBody(request: SentRequest | undefined): {
+interface SentStatement {
   query: string;
   params: unknown[];
+}
+
+/** The two statements of the one batch the request carried: the context statement and the lookup. */
+function sentBody(request: SentRequest | undefined): {
+  context: SentStatement;
+  lookup: SentStatement;
 } {
   const body = request?.init.body;
   if (typeof body !== "string")
     throw new Error("the request carried no text body");
-  return JSON.parse(body) as { query: string; params: unknown[] };
+  const { queries } = JSON.parse(body) as { queries: SentStatement[] };
+  const [context, lookup, ...rest] = queries;
+  if (context === undefined || lookup === undefined || rest.length > 0) {
+    throw new Error("the request did not carry exactly two statements");
+  }
+  return { context, lookup };
 }
 
 function newStore(): NeonSessionStore {
-  return new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonSessionStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
 beforeEach(() => {
@@ -82,7 +112,7 @@ afterEach(() => {
 });
 
 describe("findLiveWithoutRetry through the installed driver", () => {
-  it("sends the statement and both parameters in one request, with a signal on it", async () => {
+  it("sends the context statement and the lookup, with its parameters, in one request carrying a signal", async () => {
     useFetch(() => Promise.resolve(neonReply([])));
 
     await expect(
@@ -90,12 +120,16 @@ describe("findLiveWithoutRetry through the installed driver", () => {
     ).resolves.toEqual({ kind: "none" });
 
     expect(sent).toHaveLength(1);
-    const body = sentBody(sent[0]);
-    expect(body.params).toEqual([
+    const { context, lookup } = sentBody(sent[0]);
+    expect(context.query).toContain("set_config('app.org_id'");
+    expect(context.params).toEqual([String(ORGANIZATION)]);
+    expect(lookup.params).toEqual([
       TOKEN_HASH,
       JSON.stringify(REQUEST.idleLifetimeSeconds),
+      String(ORGANIZATION),
+      String(ORGANIZATION),
     ]);
-    expect(body.query).toContain("account_sessions");
+    expect(lookup.query).toContain("account_sessions");
     expect(sent[0]?.init.signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -161,13 +195,13 @@ describe("findLiveWithoutRetry through the installed driver", () => {
   it("findLive sends the same statement and parameters, so the comparison can fail", async () => {
     useFetch(() => Promise.resolve(neonReply([])));
     await newStore().findLive(REQUEST);
-    const findLiveBody = sentBody(sent[0]);
+    const findLiveBody = sentBody(sent[0]).lookup;
     sent.length = 0;
     await newStore().findLiveWithoutRetry(
       REQUEST,
       new AbortController().signal,
     );
-    const onceBody = sentBody(sent[0]);
+    const onceBody = sentBody(sent[0]).lookup;
 
     const squash = (text: string) => text.replace(/\s+/g, " ").trim();
     expect(squash(onceBody.query)).toBe(squash(findLiveBody.query));

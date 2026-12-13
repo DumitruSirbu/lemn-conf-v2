@@ -23,10 +23,22 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
 holdSharedTestSchemaLock();
+
+/** This suite plants its designs through the column default, so they are Lemnaria's (organization 2) until W4a. */
+const ORGANIZATION_OF_THE_PLANTED_DESIGNS = parseOrganizationId(2);
+
+function plantedDesignsExecutor() {
+  return openScopedExecutor(
+    ORGANIZATION_OF_THE_PLANTED_DESIGNS,
+    liveTestDatabaseUrl,
+  );
+}
 
 const SUITE_NAME =
   "NeonConfigurationRepository.loadEditable (live test database)";
@@ -363,7 +375,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       };
 
       const before = [await isSent(byToken), await isSent(byAccount)];
-      await new NeonSentMarkStore(liveTestDatabaseUrl).markSent(row.id);
+      await new NeonSentMarkStore(plantedDesignsExecutor()).markSent(row.id);
       const after = [await isSent(byToken), await isSent(byAccount)];
 
       expect(before).toEqual([false, false]);
@@ -399,7 +411,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const source = await plant({ accountId, isSent: true });
 
       const duplication = await new NeonAccountKitchenStore(
-        liveTestDatabaseUrl,
+        plantedDesignsExecutor(),
       ).duplicate({ accountId, designId: source.id, name: DUPLICATE_NAME });
       if (duplication.kind !== "duplicated")
         throw new Error("the sent kitchen was not duplicated");

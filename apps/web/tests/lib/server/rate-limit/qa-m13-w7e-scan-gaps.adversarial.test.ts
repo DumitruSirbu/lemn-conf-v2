@@ -133,14 +133,18 @@ describe("the exemption is asked through one guarded check", () => {
   ])("%s asks the exemption, then %s, and no other judge", (helper, judge) => {
     const body = bodyOf(helper);
 
-    const asked = body.indexOf("isExemptFromTheCustomerLimits(request)");
+    const asked = body.indexOf(
+      "isExemptFromTheCustomerLimits(organization, request)",
+    );
     const judged = body.indexOf(`${judge}(organization, request.headers)`);
 
     expect(asked).toBeGreaterThan(-1);
     expect(judged).toBeGreaterThan(asked);
     expect(body.match(/\bjudge\w*\(/g)).toEqual([`${judge}(`]);
     expect(body).not.toMatch(/\blimitExemptionOf\b/);
-    expect(body).toMatch(/\bawait isExemptFromTheCustomerLimits\(request\)/);
+    expect(body).toMatch(
+      /\bawait isExemptFromTheCustomerLimits\(organization, request\)/,
+    );
   });
 
   it("exports the guarded check, so a later caller asks it and not the bare lookup", () => {

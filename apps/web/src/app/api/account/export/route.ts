@@ -26,6 +26,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const { organization } = requested;
   return answerUnavailableOnFailure("export", async () => {
     const own = await sessionThatMayManageOwnAccount({
+      organization,
       cookies: request.cookies,
       event: "export",
     });

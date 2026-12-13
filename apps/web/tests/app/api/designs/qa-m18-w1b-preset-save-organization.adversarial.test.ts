@@ -21,8 +21,8 @@ import {
 import { worldState } from "../../../support/request-world-state";
 
 /**
- * M18 W1b, QA: `POST /api/designs/{id}/preset` resolves the organization only after its credentials and the authoring
- * gate (an administrator's session), so the census, which sends neither, never reaches it. Here an administrator with the
+ * M18 W1b, QA: `POST /api/designs/{id}/preset` resolves the organization before its credentials and the authoring gate,
+ * whose session read would otherwise swallow a resolver failure as an anonymous caller. Here an administrator with the
  * design's credentials saves a preset in a healthy world, and then with an organization that cannot be told: the
  * framework's 404 or the route's own 503, nothing counted, and no preset stored.
  */

@@ -6,6 +6,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { FakeAccountStore } from "../src/fake-account-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 
 /** `fillProfileBlanks` against a model of every held/blank combination, over accepted requests (ADR 0179 d2). */
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
@@ -52,7 +53,7 @@ async function aHeldAccount(held: Held): Promise<{
   store: FakeAccountStore;
   accountId: string;
 }> {
-  const store = new FakeAccountStore();
+  const store = new FakeAccountStore(FAKE_ORGANIZATION_A);
   const email = "model@example.invalid";
   const created = await store.createUnverified({
     email,

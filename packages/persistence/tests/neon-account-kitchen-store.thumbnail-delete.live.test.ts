@@ -1,18 +1,27 @@
-import {
-  CURRENT_SCHEMA_VERSION,
-  KITCHEN_L_DESIGN,
-} from "@lemnaria/configurator-domain";
-import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
+import { neon } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
-import { NeonAccountKitchenStore } from "../src/neon-account-kitchen-store.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  KITCHEN_SUITE_TABLES,
+  kitchenStoreOf,
+  plantKitchen,
+  plantThumbnail,
+} from "./support/neon-account-kitchen-world.js";
+import type {
+  KitchenSuiteRows,
+  PlantedKitchenSpec,
+} from "./support/neon-account-kitchen-world.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under ids only it makes, asserts no whole-table figure and needs the schema intact.
@@ -20,6 +29,7 @@ holdSharedTestSchemaLock();
 
 const SUITE_NAME =
   "NeonAccountKitchenStore thumbnail delete (live test database)";
+const SLUG_MARKER = "w4b-kitchen-thumbnail-live-";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -30,64 +40,55 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  *
  * Every kitchen carries a neighbour with a picture of its own, planted beside it, and every case ends by reading that
  * neighbour's row: a delete that named no design, or the wrong one, would take it too. Every row names an id this file
- * minted at random, and `afterAll` deletes by those ids only (ADR 0151).
+ * minted at random under one of two organizations it creates (ids from 3, never organization 2), and `afterAll` removes
+ * those organizations' rows and then them (ADR 0151).
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const designIds: string[] = [];
-  const store = () => new NeonAccountKitchenStore(liveTestDatabaseUrl);
+  let rows: KitchenSuiteRows;
+  const store = () => kitchenStoreOf(rows, rows.organizations.a);
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    rows = {
+      connectionUrl: liveTestDatabaseUrl,
+      organizations: await createTestOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+      ),
+    };
   });
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
-    await sql()`delete from design_thumbnails where design_id = any(${designIds})`;
-    await sql()`delete from designs where id = any(${designIds})`;
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      KITCHEN_SUITE_TABLES,
+    );
   });
 
-  interface KitchenSpec {
-    readonly accountId: string;
-    readonly isSent?: boolean;
-    readonly isHidden?: boolean;
-    readonly isDeleted?: boolean;
-  }
-
-  /** A kitchen with a picture of its own, and the id it was planted under. */
-  async function aKitchenWithAPicture({
-    accountId,
-    isSent = false,
-    isHidden = false,
-    isDeleted = false,
-  }: KitchenSpec): Promise<string> {
-    const id = nanoid();
-    designIds.push(id);
-    await sql()`
-      insert into designs (id, schema_version, document, account_id, sent_at, hidden_by_client_at, deleted_by_client_at)
-      values (${id}, ${CURRENT_SCHEMA_VERSION}, ${JSON.stringify(KITCHEN_L_DESIGN)}::jsonb, ${accountId},
-        case when ${isSent}::boolean then now() end, case when ${isHidden}::boolean then now() end,
-        case when ${isDeleted}::boolean then now() end)
-    `;
-    await sql()`
-      insert into design_thumbnails (design_id, revision, image, image_type)
-      values (${id}, 1, decode('00', 'hex'), 'image/webp')
-    `;
+  /** A kitchen of organization A with a picture of its own, and the id it was planted under. */
+  async function aKitchenWithAPicture(
+    spec: PlantedKitchenSpec,
+  ): Promise<string> {
+    const id = await plantKitchen(rows, rows.organizations.a, spec);
+    await plantThumbnail(rows, rows.organizations.a, id);
     return id;
   }
 
   async function hasAPicture(designId: string): Promise<boolean> {
-    const rows = await sql()`
+    const found = await sql()`
       select 1 from design_thumbnails where design_id = ${designId}
     `;
-    return rows.length === 1;
+    return found.length === 1;
   }
 
   async function isMarkedDeleted(designId: string): Promise<boolean> {
-    const rows = await sql()`
+    const found = await sql()`
       select 1 from designs where id = ${designId} and deleted_by_client_at is not null
     `;
-    return rows.length === 1;
+    return found.length === 1;
   }
 
   it("deletes the picture of the kitchen it marked, in that statement, and not its neighbour's", async () => {

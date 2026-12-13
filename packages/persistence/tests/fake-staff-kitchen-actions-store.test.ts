@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import { describe, expect, it } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
 import { FakeStaffKitchenActionsStore } from "../src/fake-staff-kitchen-actions-store.js";
 import { StaffKitchenActionError } from "../src/staff-kitchen-actions-store.js";
@@ -41,7 +42,7 @@ function newFakeWorld(): ActionsWorld & {
   let tick = 0;
   const now = () => new Date(Date.UTC(2026, 9, 21, 9, 0, 0) + 1000 * tick++);
   const accounts = new Map<string, HeldAccount>();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(SESSIONS_NOW_MS),
     accountOf: (accountId) => {
       const held = accounts.get(accountId);

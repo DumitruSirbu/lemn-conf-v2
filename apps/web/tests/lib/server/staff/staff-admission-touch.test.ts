@@ -11,6 +11,7 @@ import {
   freezeAppClock,
   freshAccountWorld,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { signedInAs } from "../../../support/staff-world";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
@@ -97,7 +98,7 @@ describe("touchCurrentSession", () => {
       cookie: session.cookie,
     });
 
-    await touchCurrentSession(cookies);
+    await touchCurrentSession(LEMNARIA_ORGANIZATION_ID, cookies);
 
     expect(touches()).toBe(1);
   });
@@ -108,7 +109,11 @@ describe("touchCurrentSession", () => {
       cookie: session.cookie,
     });
 
-    await touchCurrentSession(cookies, new Date(Number.NaN));
+    await touchCurrentSession(
+      LEMNARIA_ORGANIZATION_ID,
+      cookies,
+      new Date(Number.NaN),
+    );
 
     expect(touches()).toBe(1);
   });

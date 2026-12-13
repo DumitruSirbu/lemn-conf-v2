@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import type { ProfileValues } from "@/account/profile/profile-values";
 import type { AppLocale } from "@/i18n/routing";
 import { reportAccountEvent } from "@/lib/server/account/account-log";
@@ -34,7 +36,10 @@ export async function readProfilePage(
     capability: "account.manage.own",
   });
   if (gate.kind !== "signed-in") return gate;
-  const stored = await storedProfileOf(gate.session.accountId);
+  const stored = await storedProfileOf(
+    gate.organization,
+    gate.session.accountId,
+  );
   if (stored === undefined) return { kind: "unavailable" };
   if (stored === "no-account") return redirectToLogin(locale, true);
   return { kind: "signed-in", email: gate.session.email, profile: stored };
@@ -42,10 +47,11 @@ export async function readProfilePage(
 
 /** The values, `"no-account"` for an account the table no longer holds, or nothing when the store could not be read. */
 async function storedProfileOf(
+  organization: OrganizationId,
   accountId: string,
 ): Promise<ProfileValues | "no-account" | undefined> {
   try {
-    const lookup = await getAccountStore().findProfile(accountId);
+    const lookup = await getAccountStore(organization).findProfile(accountId);
     if (lookup.kind === "none") return "no-account";
     const { name, address, phone } = lookup.profile;
     return { name: name ?? "", address: address ?? "", phone: phone ?? "" };

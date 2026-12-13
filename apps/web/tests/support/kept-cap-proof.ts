@@ -5,6 +5,7 @@ import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
 import type { LimitPolicy } from "@/lib/server/rate-limit/limit-policy";
 
 import { expectAWaitWithinTheWindowOf, limiterLedger } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 /**
  * A cap that holds for everyone binds a caller who is exempt from the others. The proof seeds the ledger:
@@ -30,7 +31,9 @@ export async function expectTheCallerIsExempt(cookie: string): Promise<void> {
     get: (name: string) =>
       name === SESSION_COOKIE_NAME ? { value } : undefined,
   };
-  expect(await limitExemptionOf(readsCookie)).toBe(true);
+  expect(await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, readsCookie)).toBe(
+    true,
+  );
 }
 
 /** With `figure - 1` hits counted, the request that makes it the figure-th is served and the next is refused. */

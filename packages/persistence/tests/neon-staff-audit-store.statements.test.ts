@@ -16,7 +16,6 @@ import {
   staffAuditInsertStatement,
   staffAuditStoreErrorFrom,
 } from "../src/neon-staff-audit-store.js";
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import { openApplicationDatabase } from "../src/open-application-database.js";
 import {
   MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS,
@@ -43,6 +42,7 @@ import {
   type SentQuery,
 } from "./support/mocked-neon-query-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import { findLiveReference } from "./support/session-liveness-reference.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
@@ -180,11 +180,14 @@ async function failureOf(
   return failure as StaffAuditStoreError;
 }
 
-/** The part of a statement from its session join to the end of the liveness test. */
+/** The part of a statement from its session join to the end of the liveness test, at the terminator every copy shares. */
 function livenessPredicateOf(statementText: string): string {
   const start = statementText.indexOf("from account_sessions s");
-  const returning = statementText.indexOf(" returning id");
-  return statementText.slice(start, returning === -1 ? undefined : returning);
+  const terminator = "interval '1 second') > now()";
+  return statementText.slice(
+    start,
+    statementText.indexOf(terminator, start) + terminator.length,
+  );
 }
 
 beforeEach(resetQueryDriver);
@@ -245,13 +248,14 @@ describe("the audit insert (record)", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    resetQueryDriver();
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(normalised(loneStatement()));
+    const liveness = livenessPredicateOf(
+      normalised(
+        await findLiveReference({
+          tokenHash: SESSION_HASH,
+          idleLifetimeSeconds: LIFETIMES,
+        }),
+      ),
+    );
 
     const recorded = livenessPredicateOf(
       normalised(await sentByRecord(aRecord())),
