@@ -14,6 +14,7 @@
  */
 
 import { boundedFailureReason } from "@lemnaria/configurator-domain";
+import { ScopedExecutorError } from "@lemnaria/persistence";
 
 import type { UnavailableCause } from "@/lib/server/rate-limit/enforce-rate-limit";
 import { E2E_RATE_LIMIT_POLICY_FLAG } from "@/lib/server/rate-limit/limit-policy";
@@ -466,12 +467,22 @@ function errorNameOf(error: unknown): string {
   return typeof name === "string" ? name : UNNAMED_ERROR;
 }
 
-/** `NeonDbError` carries the SQLSTATE here, such as `42703` for an undefined column: the most diagnostic field. */
+/**
+ * `NeonDbError` carries the SQLSTATE here, such as `42703` for an undefined column: the most diagnostic field. A
+ * `ScopedExecutorError` carries none of its own, so its reduced cause's code stands in for it (ADR 0146): the design
+ * stores throw that type, and a line must still say `42P01` rather than `unavailable`.
+ */
 function errorCodeOf(error: unknown): string {
-  const code = readPropertyOrNothing(error, "code");
+  const code =
+    readPropertyOrNothing(error, "code") ?? reducedCauseCodeOf(error);
   return typeof code === "string" || typeof code === "number"
     ? String(code)
     : UNAVAILABLE;
+}
+
+function reducedCauseCodeOf(error: unknown): unknown {
+  if (!(error instanceof ScopedExecutorError)) return undefined;
+  return readPropertyOrNothing(readPropertyOrNothing(error, "cause"), "code");
 }
 
 /**

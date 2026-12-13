@@ -121,7 +121,7 @@ async function mintDesignRow(
     organization,
     request.cookies,
   );
-  const { id, revision } = await getRepository().mint({
+  const { id, revision } = await getRepository(organization).mint({
     design: await seededKitchen(),
     writeTokenHash: writeToken.hash,
     visitor: visitor.mintVisitor,

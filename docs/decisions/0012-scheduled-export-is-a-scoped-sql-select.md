@@ -95,3 +95,29 @@ The restore drill — ADR 0002's requirement that the procedure be executed once
 target — was what surfaced this. It has still not been completed end to end: the fix above must be
 deployed, the cron re-run, and a real export restored. Until then M2's backup gate stays open, and
 this record is evidence for why writing a procedure down is not the same as having a backup.
+
+## Amendment — 2026-12-13: the export runs once per organization (M18 W4a, decisions R9, R10, R11)
+
+Recorded by the scribe from the wave's plan ([`M18-W4a-designs-plan.md`](../milestones/M18-W4a-designs-plan.md) §4) and
+the code on branch `claude/m18-w4a-designs-33b152`, awaiting the coordinator's merge. Nothing above is edited.
+
+- **R11.** The export runs once per organization, under that organization's executor, over every organization
+  (every kind and status). One organization's failure does not skip the rest. Overall status: `export-failed` if any
+  export failed, the directory listed none, or listing threw; otherwise `rotation-failed` if any rotation failed;
+  otherwise `ok`. The cron route answers 503 for `export-failed` and 200 for the other two, and its body never carries a
+  message.
+- **R9.** Each organization writes to, and rotates under, `backups/organizations/<id>/designs/` (trailing slash
+  load-bearing), passed through the `BackupBlobClient` port unchanged. Rotation deletes only pathnames under its own
+  prefix, even if the listing returned others. The root is disjoint from the legacy `backups/designs/`, so a
+  rolled-back pre-M18 deployment cannot rotate the new files away.
+- **R10.** Each exported row carries `organization_id` as text.
+- **Legacy flat files** are organization 2's pre-M18 rows. One run-level step deletes a flat file
+  (`^backups/designs/[^/]+\.ndjson$`) once it is older than the retention window, by age alone, with no count cap.
+  **As shipped (review fix):** it deletes only when every listed organization exported successfully, and never in a run
+  that lists no organization.
+- **Correction to R9's rollback argument.** The plan says a rolled-back deployment's snapshots are "empty under
+  `FORCE`". That is false until row-level security lands: such a deployment writes complete flat files holding **every
+  organization's** rows, with no `organization_id`, to `backups/designs/`. The restore runbook
+  ([`design-db-restore.md`](../runbooks/design-db-restore.md), step 1) now says so and tells the reader to filter such a
+  file to known organization-2 design ids before restoring.
+- **Not done here.** The restore procedure for the new layout and the restore drill are W7 item 4.

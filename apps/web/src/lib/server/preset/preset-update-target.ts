@@ -8,7 +8,7 @@ import {
   type Design,
   type DesignRoom,
 } from "@lemnaria/configurator-domain";
-import type { LivePresetContent } from "@lemnaria/persistence";
+import type { LivePresetContent, OrganizationId } from "@lemnaria/persistence";
 
 import {
   type CurrentSession,
@@ -53,11 +53,13 @@ export function presetManagerOf(
   return holdsCapability ? session : undefined;
 }
 
-/** The request's session when it holds `preset.manage`. A session store that is down is no session. */
+/** The request's session, read under the organization its route resolved, when it holds `preset.manage`. A session
+ *  store that is down is no session. */
 export async function presetManagerSessionOf(
   request: Pick<PresetAuthoringRequest, "cookies">,
+  organization: OrganizationId,
 ): Promise<SignedInSession | undefined> {
-  return presetManagerOf(await readSessionFailingClosed(request));
+  return presetManagerOf(await readSessionFailingClosed(request, organization));
 }
 
 /** The live preset a design is the working copy of, or `undefined` (no binding, or a deleted preset). Throws

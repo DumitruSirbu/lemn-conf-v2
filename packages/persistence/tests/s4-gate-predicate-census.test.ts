@@ -5,6 +5,8 @@ import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { NeonShareLinkRepository } from "../src/share-link-repository.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
@@ -27,16 +29,19 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * `hidden_by_client_at is null and deleted_by_client_at is null` in each statement's own predicate.
  *
  * Two readings of the same fact, so that neither can drift from the other. The SOURCE census reads every `this.sql`
- * template of the two repositories, names the method that holds it, and pins how many pairs it carries: a statement
+ * or `scope.sql` template of the statement sources (the configuration and share-link statements modules),
+ * names the method or function that holds it, and pins how many pairs it carries: a statement
  * added without the gate, a gate dropped from one half, or a gate moved into another statement changes a number here.
  * The SENT census runs each public method against a recording driver and reads the text that actually leaves.
  */
 const PAIR =
-  /(?:d\.)?hidden_by_client_at is null and (?:d\.)?deleted_by_client_at is null/g;
-const HIDDEN_HALF = /(?:d\.)?hidden_by_client_at is null/g;
-const DELETED_HALF = /(?:d\.)?deleted_by_client_at is null/g;
+  /(?:\w+\.)?hidden_by_client_at is null and (?:\w+\.)?deleted_by_client_at is null/g;
+const HIDDEN_HALF = /(?:\w+\.)?hidden_by_client_at is null/g;
+const DELETED_HALF = /(?:\w+\.)?deleted_by_client_at is null/g;
 const REACHES_DESIGNS = /\b(?:from|join|update|into) designs\b/;
-const METHOD_START = /^ {2}(?:private |public )?(?:async )?([A-Za-z]\w*)\(/gm;
+/** A class method (two-space indent) or a module-level function, which is where a statements module builds its text. */
+const METHOD_START =
+  /^(?: {2}(?:private |public )?(?:async )?|(?:export )?function )([A-Za-z]\w*)[(<]/gm;
 
 const SRC = join(import.meta.dirname, "..", "src");
 
@@ -52,16 +57,18 @@ function templatesOf(fileName: string): SourceTemplate[] {
     name: match[1] ?? "",
     at: match.index,
   }));
-  return [...source.matchAll(/this\.sql`([\s\S]*?)`/g)].map((match) => {
-    const enclosing = methods
-      .filter((method) => method.at < match.index)
-      .at(-1);
-    return {
-      method: enclosing?.name ?? "(outside any method)",
-      pairs: (match[1]?.match(PAIR) ?? []).length,
-      text: match[1] ?? "",
-    };
-  });
+  return [...source.matchAll(/(?:this|scope)\.sql`([\s\S]*?)`/g)].map(
+    (match) => {
+      const enclosing = methods
+        .filter((method) => method.at < match.index)
+        .at(-1);
+      return {
+        method: enclosing?.name ?? "(outside any method)",
+        pairs: (match[1]?.match(PAIR) ?? []).length,
+        text: match[1] ?? "",
+      };
+    },
+  );
 }
 
 function pairsByMethod(
@@ -75,40 +82,40 @@ function pairsByMethod(
 
 /** Per method, the pairs each of its templates carries, in source order. */
 const GATED_CONFIGURATION_METHODS = {
-  updateByWriteToken: [3],
-  updateByAccount: [3],
-  loadOwned: [1],
-  loadAuthorized: [1],
-  selectEditableByWriteToken: [1],
-  selectEditableByAccount: [1],
-  resume: [2],
+  saveByWriteTokenStatement: [3],
+  saveByAccountStatement: [3],
+  loadOwnedStatement: [1],
+  loadAuthorizedStatement: [1],
+  loadEditableByWriteTokenStatement: [1],
+  loadEditableByAccountStatement: [1],
+  resumeStatement: [2],
 };
 
 /** Statements that reach `designs` without the pair, and why that is right. Each is asserted below, not just listed. */
 const EXEMPT_CONFIGURATION_METHODS = {
   // A mint reads back, and rotates the visitor of, rows the same browser owns; it writes a new row with no marks.
   mintStatements: [0, 0],
-  mintInsert: [0, 0],
+  mintInsertStatement: [0, 0],
   // The ungated read: no production caller since ADR 0114 Amendment H2; the live suites need an unfiltered read.
-  load: [0],
+  loadDesignStatement: [0],
   // Both name `account_id is null`: only a claimed design can carry a mark, so an unclaimed one is never marked.
-  countClaimable: [0],
-  claimVisitorDesigns: [0],
+  countClaimableStatement: [0],
+  claimVisitorDesignsStatement: [0],
 };
 
 const GATED_SHARE_LINK_METHODS = {
   issueStatementsByWriteToken: [1, 1, 1, 1],
   issueStatementsByAccount: [1, 1, 1, 1],
-  revokeByWriteToken: [1],
-  revokeByAccount: [1],
-  statusByWriteToken: [2],
-  statusByAccount: [2],
-  loadShared: [1],
+  revokeByWriteTokenStatement: [1],
+  revokeByAccountStatement: [1],
+  statusByWriteTokenStatement: [2],
+  statusByAccountStatement: [2],
+  loadSharedStatement: [1],
 };
 
 describe("S4: the source census of every statement that reaches `designs`", () => {
-  describe("neon-configuration-repository.ts", () => {
-    const templates = templatesOf("neon-configuration-repository.ts");
+  describe("configuration-statements.ts", () => {
+    const templates = templatesOf("configuration-statements.ts");
 
     it("classifies every template: the gated methods and the named exemptions are all of them", () => {
       expect(pairsByMethod(templates)).toEqual({
@@ -139,19 +146,22 @@ describe("S4: the source census of every statement that reaches `designs`", () =
     });
 
     it("keeps the unclaimed-only predicate on the claim and the claimable count", () => {
-      for (const method of ["countClaimable", "claimVisitorDesigns"]) {
+      for (const method of [
+        "countClaimableStatement",
+        "claimVisitorDesignsStatement",
+      ]) {
         const [template] = templates.filter(
           (candidate) => candidate.method === method,
         );
-        expect(template?.text).toContain(
-          "visitor_hash = ${visitorHash} and account_id is null",
+        expect(template?.text).toMatch(
+          /\w+\.visitor_hash = \$\{visitorHash\} and \w+\.account_id is null/,
         );
       }
     });
   });
 
-  describe("share-link-repository.ts", () => {
-    const templates = templatesOf("share-link-repository.ts");
+  describe("share-link-statements.ts", () => {
+    const templates = templatesOf("share-link-statements.ts");
 
     it("classifies every template: each is gated, and the gated methods are all of them", () => {
       expect(pairsByMethod(templates)).toEqual(GATED_SHARE_LINK_METHODS);
@@ -176,8 +186,8 @@ describe("S4: the source census of every statement that reaches `designs`", () =
 
   it("pins the total: twenty-seven gate pairs across the two repositories", () => {
     const total = [
-      ...templatesOf("neon-configuration-repository.ts"),
-      ...templatesOf("share-link-repository.ts"),
+      ...templatesOf("configuration-statements.ts"),
+      ...templatesOf("share-link-statements.ts"),
     ].reduce((sum, { pairs }) => sum + pairs, 0);
 
     expect(total).toBe(27);
@@ -192,10 +202,16 @@ const TOKEN_HASH = "3".repeat(64);
 const ACCOUNT_ID = "A".repeat(21);
 const DESIGN_ID = "design-under-test";
 
+const ORGANIZATION = parseOrganizationId(3);
+
 const configuration = () =>
-  new NeonConfigurationRepository(WELL_FORMED_UNREACHABLE_VALUE);
+  new NeonConfigurationRepository(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 const shareLinks = () =>
-  new NeonShareLinkRepository(WELL_FORMED_UNREACHABLE_VALUE);
+  new NeonShareLinkRepository(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 
 function pairsIn(statements: readonly SentQuery[]): number {
   return statements.reduce(
@@ -205,6 +221,7 @@ function pairsIn(statements: readonly SentQuery[]): number {
   );
 }
 
+/** What a call sent, less the executor's own context statement (`set_config`), which reaches no table. */
 async function sentBy(
   call: () => Promise<unknown>,
   reply: unknown,
@@ -212,7 +229,7 @@ async function sentBy(
   resetQueryDriver();
   answerQueryWith(reply);
   await call();
-  return everySentQuery();
+  return everySentQuery().filter(({ text }) => !text.includes("set_config("));
 }
 
 const SAVE = {
@@ -527,7 +544,7 @@ describe("S4: what each method sends carries the gate in every statement that re
 
     const candidates = [
       ...text.matchAll(
-        /\(select id, updated_at from designs where (.*?) limit 1\)/g,
+        /\(select \w+\.id, \w+\.updated_at from designs \w+ where (.*?) limit 1\)/g,
       ),
     ];
     expect(candidates).toHaveLength(2);

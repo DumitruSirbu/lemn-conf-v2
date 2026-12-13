@@ -8,6 +8,8 @@ import { NeonDbError, neon, neonConfig } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NeonConfigurationRepository } from "../src/neon-configuration-repository.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   isTransientFailure,
   retryOnTransientFailure,
@@ -452,14 +454,31 @@ describe("mint under a compute restart", () => {
     queries: { query: string; params: unknown[] }[];
   }
 
-  /** The `id` is the first interpolation in both the insert and the closing select. */
-  const ID_PARAMETER = 0;
+  /** The executor's context statement comes first, and the insert's first interpolation is the organization, so the
+   *  `id` is the insert's second parameter. */
+  const INSERT_QUERY = 1;
+  const ID_PARAMETER = 1;
+
+  const ORGANIZATION = parseOrganizationId(3);
+
+  const aRepository = () =>
+    new NeonConfigurationRepository(
+      openScopedExecutor(ORGANIZATION, TEST_CONNECTION_STRING),
+    );
+
+  /** The executor's context statement (`set_config`): its own result precedes the statements it carries. */
+  const CONTEXT_RESULT = {
+    command: "SELECT",
+    rowCount: 0,
+    fields: [],
+    rows: [],
+  };
 
   const WRITE_TOKEN_HASH = "a".repeat(64);
 
   /** This file is about the retry mechanics, not visitor identity, so every mint below is a fresh
    *  one, well-formed and nothing more — which means no rotation `update` precedes the insert
-   *  (Amendment H1), and the insert is the transaction's first query. */
+   *  (Amendment H1), and the insert is the first query after the executor's context statement. */
   const VISITOR_HASH = "b".repeat(64);
 
   /** The insert's own result. No `returning` clause since Amendment H1 — a repeat past a lost
@@ -494,7 +513,7 @@ describe("mint under a compute restart", () => {
   /** The whole transaction's response body: `sql.transaction` reads back `results`, one entry per
    *  submitted query, in the order they were submitted. */
   const MINT_TRANSACTION_BODY = JSON.stringify({
-    results: [INSERT_RESULT, SELECT_RESULT],
+    results: [CONTEXT_RESULT, INSERT_RESULT, SELECT_RESULT],
   });
 
   let previousFetchFunction: unknown;
@@ -544,7 +563,7 @@ describe("mint under a compute restart", () => {
       { status: 500, body: JSON.stringify(COLD_START_PAYLOAD) },
       { status: 200, body: MINT_TRANSACTION_BODY },
     ]);
-    const repository = new NeonConfigurationRepository(TEST_CONNECTION_STRING);
+    const repository = aRepository();
 
     const minting = mintFresh(repository);
     await vi.advanceTimersByTimeAsync(FIRST_BACKOFF_MS);
@@ -552,8 +571,8 @@ describe("mint under a compute restart", () => {
 
     expect(requests).toHaveLength(2);
     const [firstAttempt, retriedAttempt] = requests;
-    const firstInsert = firstAttempt?.queries[0];
-    const retriedInsert = retriedAttempt?.queries[0];
+    const firstInsert = firstAttempt?.queries[INSERT_QUERY];
+    const retriedInsert = retriedAttempt?.queries[INSERT_QUERY];
     expect(retriedInsert?.params[ID_PARAMETER]).toBe(
       firstInsert?.params[ID_PARAMETER],
     );
@@ -567,7 +586,7 @@ describe("mint under a compute restart", () => {
       { status: 500, body: JSON.stringify(COLD_START_PAYLOAD) },
       { status: 200, body: MINT_TRANSACTION_BODY },
     ]);
-    const repository = new NeonConfigurationRepository(TEST_CONNECTION_STRING);
+    const repository = aRepository();
 
     const minting = mintFresh(repository);
     await vi.advanceTimersByTimeAsync(FIRST_BACKOFF_MS);
@@ -585,9 +604,7 @@ describe("mint under a compute restart", () => {
         { status: 500, body: JSON.stringify(COLD_START_PAYLOAD) },
         { status: 200, body: MINT_TRANSACTION_BODY },
       ]);
-      const repository = new NeonConfigurationRepository(
-        TEST_CONNECTION_STRING,
-      );
+      const repository = aRepository();
 
       const minting = mintFresh(repository);
       await vi.advanceTimersByTimeAsync(FIRST_BACKOFF_MS);
@@ -597,10 +614,11 @@ describe("mint under a compute restart", () => {
       expect(requests).toHaveLength(2);
       // The canned reply answers the same whatever was sent, so the clause is read off the
       // statement itself: both attempts' insert ends in it, with no `returning` to collide on.
+      // Targetless since M18 W4a: the read-back that names the organization refuses a foreign hit.
       for (const attempt of requests) {
-        const insert = attempt.queries[0]?.query ?? "";
+        const insert = attempt.queries[INSERT_QUERY]?.query ?? "";
         expect(insert).toMatch(/^\s*insert into designs\b/);
-        expect(insert).toMatch(/\bon conflict \(id\) do nothing\s*$/);
+        expect(insert).toMatch(/\bon conflict do nothing\s*$/);
       }
     },
   );

@@ -27,6 +27,15 @@ import ContactPage from "../../src/app/[locale]/d/[id]/contact/page";
 import ReviewPage from "../../src/app/[locale]/d/[id]/review/page";
 import { DesignLoadError } from "../../src/app/d/[id]/design-load-error";
 import { withoutPriceBook } from "../support/price-book-wrapper";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import {
+  contextResult,
+  isContextQuery,
+  queriesOf,
+  replyTo,
+  type WireQuery,
+  type WireResult,
+} from "../support/scoped-executor-wire";
 
 const VISITOR_COOKIE_NAME = "__Host-lemnaria_visitor";
 const OWNER_VALUE = "O".repeat(43);
@@ -109,33 +118,38 @@ function isAQuery(input: unknown, init: RequestInit | undefined): boolean {
 }
 
 function answerTheQuery(init: RequestInit | undefined): Promise<Response> {
-  const sent = JSON.parse(
-    typeof init?.body === "string" ? init.body : "{}",
-  ) as SentQuery;
-  sentQueries.push(sent);
-  if (socketAnswer.kind === "failure")
-    return Promise.reject(new TypeError(socketAnswer.message));
-  if (sent.query.includes(CONTACT_TABLE) && sentReferenceFailure !== undefined)
-    return Promise.reject(new TypeError(sentReferenceFailure));
-  if (sent.query.includes(CONTACT_TABLE))
-    return Promise.resolve(
-      Response.json({
-        fields: SENT_REFERENCE_ROW_FIELDS,
-        rows: sentReferenceRows,
-        command: "SELECT",
-        rowCount: sentReferenceRows.length,
-        rowAsArray: true,
-      }),
-    );
-  return Promise.resolve(
-    Response.json({
-      fields: DESIGN_ROW_FIELDS,
-      rows: socketAnswer.rows,
-      command: "SELECT",
-      rowCount: socketAnswer.rows.length,
-      rowAsArray: true,
-    }),
+  const { queries, isBatch } = queriesOf(init);
+  const stores = queries.filter((query) => !isContextQuery(query));
+  sentQueries.push(...stores);
+  const failure = failureOf(stores);
+  if (failure !== undefined) return Promise.reject(new TypeError(failure));
+  const results = queries.map((query) =>
+    isContextQuery(query) ? contextResult(query) : resultOf(query),
   );
+  return Promise.resolve(replyTo(isBatch, results));
+}
+
+function failureOf(stores: readonly WireQuery[]): string | undefined {
+  if (socketAnswer.kind === "failure") return socketAnswer.message;
+  return stores.some((sent) => sent.query.includes(CONTACT_TABLE))
+    ? sentReferenceFailure
+    : undefined;
+}
+
+function resultOf(sent: WireQuery): WireResult {
+  const isForContact = sent.query.includes(CONTACT_TABLE);
+  const rows = isForContact
+    ? sentReferenceRows
+    : socketAnswer.kind === "rows"
+      ? socketAnswer.rows
+      : [];
+  return {
+    fields: isForContact ? SENT_REFERENCE_ROW_FIELDS : DESIGN_ROW_FIELDS,
+    rows,
+    command: "SELECT",
+    rowCount: rows.length,
+    rowAsArray: true,
+  };
 }
 
 beforeAll(() => {
@@ -301,6 +315,7 @@ describe("a visitor's request", () => {
     expect(sentQueries[1]).toEqual(sentQueries[0]);
     expect(sentQueries[1]?.params).toEqual([
       NO_ACCOUNT,
+      String(LEMNARIA_ORGANIZATION_ID),
       WELL_FORMED_ID,
       sha256Hex(OWNER_VALUE),
       NO_ACCOUNT,

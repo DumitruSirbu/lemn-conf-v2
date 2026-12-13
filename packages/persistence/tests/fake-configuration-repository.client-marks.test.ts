@@ -18,7 +18,7 @@ async function repositoryHolding(): Promise<{
   repository: FakeConfigurationRepository;
   id: string;
 }> {
-  const repository = new FakeConfigurationRepository();
+  const repository = new FakeConfigurationRepository(FAKE_ORGANIZATION_A);
   const id = await repository.save(null, KITCHEN_L_DESIGN);
   return { repository, id };
 }
@@ -82,7 +82,7 @@ describe("FakeConfigurationRepository.markByClient", () => {
   });
 
   it("marks only a design the fake holds, so a mark cannot make an unknown id look known", () => {
-    const repository = new FakeConfigurationRepository();
+    const repository = new FakeConfigurationRepository(FAKE_ORGANIZATION_A);
 
     expect(() => {
       repository.markByClient("never-minted", { hiddenAt: MARKED_AT });

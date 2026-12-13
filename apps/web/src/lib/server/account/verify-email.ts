@@ -146,6 +146,7 @@ async function confirmAndSignIn({
   if (confirmation.kind === "invalid") return linkOrPasswordInvalidResponse();
   const response = signedInResponse(
     await countClaimableDesignsAtSignIn({
+      organization,
       holder: { role: account.role, isEmailVerified: true },
       cookies: presentedCookies,
     }),
