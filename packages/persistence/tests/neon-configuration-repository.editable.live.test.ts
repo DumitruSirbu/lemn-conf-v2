@@ -397,7 +397,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       };
 
       const before = [await isSent(byToken), await isSent(byAccount)];
-      await new NeonSentMarkStore(liveTestDatabaseUrl).markSent(row.id);
+      await new NeonSentMarkStore(openScopedExecutor(organization, liveTestDatabaseUrl)).markSent(row.id);
       const after = [await isSent(byToken), await isSent(byAccount)];
 
       expect(before).toEqual([false, false]);
@@ -433,7 +433,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const source = await plant({ accountId, isSent: true });
 
       const duplication = await new NeonAccountKitchenStore(
-        liveTestDatabaseUrl,
+        openScopedExecutor(organization, liveTestDatabaseUrl),
       ).duplicate({ accountId, designId: source.id, name: DUPLICATE_NAME });
       if (duplication.kind !== "duplicated")
         throw new Error("the sent kitchen was not duplicated");

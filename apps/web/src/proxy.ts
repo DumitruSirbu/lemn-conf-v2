@@ -307,7 +307,9 @@ async function answerCountedRead({
     applyPageHeaders(unmapped, pageHeaders);
     return unmapped;
   }
-  if (await isExemptFromThePageLimit(request)) return response;
+  if (await isExemptFromThePageLimit(request, judgement.organization)) {
+    return response;
+  }
   applyPageHeaders(judgement.refusal, pageHeaders);
   return judgement.refusal;
 }
@@ -315,7 +317,11 @@ async function answerCountedRead({
 type CountedReadJudgement =
   | { readonly kind: "serve" }
   | { readonly kind: "unmapped" }
-  | { readonly kind: "refuse"; readonly refusal: NextResponse };
+  | {
+      readonly kind: "refuse";
+      readonly refusal: NextResponse;
+      readonly organization: OrganizationIdOfRead;
+    };
 
 const SERVE: CountedReadJudgement = Object.freeze({ kind: "serve" });
 const UNMAPPED: CountedReadJudgement = Object.freeze({ kind: "unmapped" });
@@ -341,7 +347,9 @@ async function judgeCountedRead(
       { request, organization: organization.id },
       deadline.within,
     );
-    return refusal === undefined ? SERVE : { kind: "refuse", refusal };
+    return refusal === undefined
+      ? SERVE
+      : { kind: "refuse", refusal, organization: organization.id };
   } finally {
     deadline.cancel();
   }
@@ -457,12 +465,13 @@ async function refusalOfPageReadOrNothing(
  */
 async function isExemptFromThePageLimit(
   request: NextRequest,
+  organization: OrganizationIdOfRead,
 ): Promise<boolean> {
   try {
     const { isExemptFromTheCustomerLimits } = await import(
       "@/lib/server/rate-limit/limits-unless-exempt"
     );
-    return await isExemptFromTheCustomerLimits(request);
+    return await isExemptFromTheCustomerLimits(organization, request);
   } catch (failure) {
     announceUnavailable(
       { label: EXEMPTION_LOG_LABEL, event: EXEMPTION_UNAVAILABLE_EVENT },

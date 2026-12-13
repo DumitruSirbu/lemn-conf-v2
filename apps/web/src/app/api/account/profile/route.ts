@@ -36,10 +36,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (limited !== undefined) return limited;
   return answerUnavailableOnFailure("profile", async () => {
     const own = await sessionThatMayManageOwnAccount({
+      organization,
       cookies: request.cookies,
       event: "profile",
     });
-    return own.kind === "refused" ? own.response : readOwnProfile(own.session);
+    return own.kind === "refused"
+      ? own.response
+      : readOwnProfile({ organization, session: own.session });
   });
 }
 
@@ -56,6 +59,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   const { organization } = requested;
   return answerUnavailableOnFailure("profile", async () => {
     const own = await sessionThatMayManageOwnAccount({
+      organization,
       cookies: request.cookies,
       event: "profile",
     });

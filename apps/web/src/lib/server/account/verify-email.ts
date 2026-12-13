@@ -54,7 +54,7 @@ export async function verifyEmail({
   }
   const tokenHash = sha256Hex(token);
   const holding = await accountHoldingPassword({
-    account: await findAccountOfLiveToken(tokenHash),
+    account: await findAccountOfLiveToken({ organization, tokenHash }),
     password,
   });
   if (holding.kind === "unverifiable") return answerUnavailable();
@@ -76,10 +76,14 @@ function answerUnavailable(): NextResponse {
   return unavailableResponse();
 }
 
-async function findAccountOfLiveToken(
-  tokenHash: string,
-): Promise<StoredAccount | undefined> {
-  const lookup = await getAccountStore().findByLiveToken({
+async function findAccountOfLiveToken({
+  organization,
+  tokenHash,
+}: {
+  organization: OrganizationId;
+  tokenHash: string;
+}): Promise<StoredAccount | undefined> {
+  const lookup = await getAccountStore(organization).findByLiveToken({
     tokenHash,
     purpose: "verify-email",
   });
@@ -134,7 +138,7 @@ async function confirmAndSignIn({
   tokenHash: string;
   presentedCookies: SessionCookieReader;
 }): Promise<NextResponse> {
-  const confirmation = await getAccountStore().confirmEmail({
+  const confirmation = await getAccountStore(organization).confirmEmail({
     tokenHash,
     accountId: account.id,
     verifiedPasswordHash: account.passwordHash,
@@ -148,6 +152,7 @@ async function confirmAndSignIn({
     }),
   );
   const outcome = await startSession({
+    organization,
     response,
     accountId: account.id,
     role: account.role,

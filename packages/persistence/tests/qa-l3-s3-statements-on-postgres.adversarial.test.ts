@@ -20,6 +20,10 @@ import {
 } from "../src/neon-staff-audit-store.js";
 import { NeonSessionStore } from "../src/neon-session-store.js";
 import { openDatabaseSession } from "../src/open-database.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { ScopedExecutor } from "../src/scoped-executor.js";
+import type { ScopedDriver } from "../src/scoped-executor.js";
 import {
   STAFF_AUDIT_PAGE_SIZE,
   prepareStaffAuditRecord,
@@ -33,6 +37,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { asNeonExecutor } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -78,6 +83,12 @@ const ROLES: readonly Role[] = ["client", "operator", "administrator"];
 
 let client: Client;
 
+/**
+ * The organization the planted accounts and sessions belong to, and the one `findLive` is asked under. It is inserted
+ * inside each test's transaction, so it is rolled back with everything else and is never organization 2.
+ */
+let sessionsOrganization: OrganizationId;
+
 /** The driver's tagged template, over the open transaction: the text the store builds and the parameters it binds. */
 function tagOverTransaction(
   strings: TemplateStringsArray,
@@ -102,10 +113,42 @@ function auditStoreOverTransaction(): NeonStaffAuditStore {
   return store;
 }
 
-function sessionStoreOverTransaction(): NeonSessionStore {
-  const store = new NeonSessionStore(liveTestDatabaseUrl);
-  Object.assign(store, { sql: tagOverTransaction });
-  return store;
+/** A statement as the transaction's client takes it: the numbered text and its values. */
+interface TransactionStatement {
+  readonly text: string;
+  readonly values: unknown[];
+}
+
+/** The scoped executor's driver over the open transaction: its statements run on `client`, one after the other. */
+const DRIVER_OVER_TRANSACTION: ScopedDriver<TransactionStatement> = {
+  sql: (strings, ...values) => ({
+    text: strings.reduce(
+      (built, part, index) =>
+        built + part + (index < values.length ? `$${String(index + 1)}` : ""),
+      "",
+    ),
+    values,
+  }),
+  async transaction(statements) {
+    const results: Row[][] = [];
+    for (const { text, values } of statements) {
+      results.push(await run(text, values));
+    }
+    return results;
+  },
+};
+
+/**
+ * The session store over an executor whose driver is the open transaction. The executor is typed for Neon's statements,
+ * which this driver replaces with plain ones; only the store's own builders ever see the statement.
+ */
+function sessionStoreOverTransaction(
+  organizationId: OrganizationId,
+): NeonSessionStore {
+  const executor = asNeonExecutor(
+    new ScopedExecutor(organizationId, DRIVER_OVER_TRANSACTION),
+  );
+  return new NeonSessionStore(executor);
 }
 
 async function run(text: string, values: readonly unknown[] = []) {
@@ -121,9 +164,9 @@ async function insertAccount(spec: {
   const accountId = nanoid();
   const email = `qa-l3-s3-${accountId.toLowerCase()}@example.invalid`;
   await run(
-    `insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version,
-       password_changed_at, email_verified_at)
-     values ($1, $2, $2, $3, $4, 'ro', '1', now() + $5 * interval '1 second',
+    `insert into accounts (organization_id, id, email, email_normal_form, password_hash, role, locale,
+       privacy_notice_version, password_changed_at, email_verified_at)
+     values ($7::bigint, $1, $2, $2, $3, $4, 'ro', '1', now() + $5 * interval '1 second',
        case when $6::boolean then now() end)`,
     [
       accountId,
@@ -132,6 +175,7 @@ async function insertAccount(spec: {
       spec.role,
       spec.passwordChangedSecondsFromNow ?? 0,
       spec.isVerified ?? true,
+      sessionsOrganization,
     ],
   );
   return accountId;
@@ -148,8 +192,9 @@ interface SessionSpec {
 async function insertSession(spec: SessionSpec): Promise<string> {
   const tokenHash = randomBytes(32).toString("hex");
   await run(
-    `insert into account_sessions (token_hash, account_id, absolute_expires_at, last_seen_at, revoked_at)
-     values ($1, $2, now() + $3 * interval '1 second', now() - $4 * interval '1 second',
+    `insert into account_sessions (organization_id, token_hash, account_id, absolute_expires_at, last_seen_at,
+       revoked_at)
+     values ($6::bigint, $1, $2, now() + $3 * interval '1 second', now() - $4 * interval '1 second',
        case when $5::boolean then now() end)`,
     [
       tokenHash,
@@ -157,6 +202,7 @@ async function insertSession(spec: SessionSpec): Promise<string> {
       spec.absoluteExpiresInSeconds ?? 86_400,
       spec.lastSeenSecondsAgo ?? 0,
       spec.isRevoked ?? false,
+      sessionsOrganization,
     ],
   );
   return tokenHash;
@@ -232,6 +278,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   beforeEach(async () => {
     await client.query("begin");
+    const [organization] = await run(
+      `insert into organizations (slug, kind, display_name)
+       values ($1, 'manufacturer', 'qa-l3-s3 transaction-local')
+       returning id::text as id`,
+      [`qa-l3-s3-${randomBytes(5).toString("hex")}`],
+    );
+    sessionsOrganization = parseOrganizationId(organization?.["id"]);
   });
 
   afterEach(async () => {
@@ -307,7 +360,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const tokenHash = await insertSession({ accountId, ...spec });
 
         const attempt = await attemptAudit(preparedFor(tokenHash));
-        const lookup = await sessionStoreOverTransaction().findLive({
+        const lookup = await sessionStoreOverTransaction(
+          sessionsOrganization,
+        ).findLive({
           tokenHash,
           idleLifetimeSeconds: IDLE_LIFETIMES,
         });

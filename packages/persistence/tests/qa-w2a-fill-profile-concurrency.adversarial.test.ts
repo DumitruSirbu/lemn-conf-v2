@@ -2,14 +2,20 @@ import { randomBytes } from "node:crypto";
 
 import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { NeonAccountStore } from "../src/neon-account-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: every row is minted under a random id and read back by it, and no assertion reads a whole-table figure.
@@ -23,6 +29,8 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 /** A save and a fill run concurrently, and the column bounds (ADR 0179 d2); rows are minted and removed by id (ADR 0151). */
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const MARKER_BYTES = 6;
+const SLUG_MARKER = "w4b-fill-concurrency-live-";
+const MARKED_TABLES = ["account_sessions", "account_email_tokens", "accounts"];
 const RACE_ROUNDS = 12;
 const RACE_TIMEOUT_MS = 60_000;
 const SAVED = {
@@ -49,23 +57,33 @@ const COLUMNS_OF_NO_PROFILE = {
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const accountIds: string[] = [];
+  let organizations: TestOrganizationPair;
   const marker = randomBytes(MARKER_BYTES).toString("hex");
   let accountCount = 0;
 
+  beforeAll(async () => {
+    organizations = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    );
+  });
+
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
-    await sql()`delete from accounts where id = any(${accountIds})`;
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      MARKED_TABLES,
+    );
   });
 
   async function aBlankAccount(): Promise<string> {
     const accountId = nanoid();
     accountCount += 1;
     const email = `fill-qa-${marker}-${String(accountCount)}@example.invalid`;
-    accountIds.push(accountId);
     await sql()`
-      insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version)
-      values (${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, 'client', 'ro', '1')
+      insert into accounts (organization_id, id, email, email_normal_form, password_hash, role, locale, privacy_notice_version)
+      values (${organizations.a}, ${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, 'client', 'ro', '1')
     `;
     return accountId;
   }
@@ -84,7 +102,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     };
   }
 
-  const storeOf = () => new NeonAccountStore(liveTestDatabaseUrl);
+  const storeOf = () =>
+    new NeonAccountStore(
+      openScopedExecutor(organizations.a, liveTestDatabaseUrl),
+    );
 
   it(
     "a profile save racing a fill, from two connections, is never overwritten and never half-written",

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { DesignAccessor } from "@lemnaria/persistence";
+import type { DesignAccessor, OrganizationId } from "@lemnaria/persistence";
 
 import { readCurrentSession } from "@/lib/server/account/current-session";
 import { isCapabilityHeld } from "@/lib/server/account/require-capability";
@@ -11,8 +11,8 @@ import {
 } from "@/lib/server/visitor";
 
 // Who is asking to read a design (ADR 0172 D9). Both credentials come from the request's cookies and are judged by the
-// server: the visitor cookie is hashed, the session is looked up. A request never names an account, a role or a
-// capability.
+// server: the visitor cookie is hashed, the session is looked up under the organization the caller resolved. A request
+// never names an account, a role or a capability.
 
 /** The signed-in account whose designs this request may read, and whether it may also write them. */
 export interface ReadingAccount {
@@ -34,9 +34,10 @@ export interface RequestDesignAccess {
  * alone. A session that cannot be read is anonymous, so the failure gives less access.
  */
 export async function readingAccountOf(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
 ): Promise<ReadingAccount | undefined> {
-  const session = await readCurrentSession(cookies);
+  const session = await readCurrentSession(organization, cookies);
   if (session.kind !== "signed-in") return undefined;
   if (!isCapabilityHeld(session, "design.read.own")) return undefined;
   return {
@@ -52,9 +53,10 @@ export async function readingAccountOf(
  * the account's, and the repository's own predicate says so.
  */
 export async function editingAccountIdOf(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
 ): Promise<string | undefined> {
-  const account = await readingAccountOf(cookies);
+  const account = await readingAccountOf(organization, cookies);
   return account?.mayEdit === true ? account.accountId : undefined;
 }
 
@@ -73,9 +75,10 @@ export function designAccessorOf(
 
 /** The accessor of a request, from its visitor cookie and its session cookie. Reads, writes nothing. */
 export async function readRequestDesignAccess(
+  organization: OrganizationId,
   cookies: VisitorCookieReader & SessionCookieReader,
 ): Promise<RequestDesignAccess> {
-  const account = await readingAccountOf(cookies);
+  const account = await readingAccountOf(organization, cookies);
   return {
     accessor: designAccessorOf(readVisitorHash(cookies), account),
     accountMayEdit: account?.mayEdit ?? false,

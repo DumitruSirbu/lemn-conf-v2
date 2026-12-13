@@ -3,6 +3,7 @@ import type { StaffAuditEntry } from "@lemnaria/configurator-domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
 import { NeonStaffAuditStore } from "../src/neon-staff-audit-store.js";
 import {
@@ -139,7 +140,7 @@ describe("an action the domain reads but the table's shape would refuse", () => 
 
   it("the fake store refuses a 33-character action before it looks at the session", async () => {
     const store = new FakeStaffAuditStore({
-      sessions: new FakeSessionStore({
+      sessions: new FakeSessionStore(FAKE_ORGANIZATION_A, {
         now: () => new Date("2026-10-26T09:00:00.000Z"),
         accountOf: () => undefined,
         passwordHashOf: () => undefined,

@@ -14,6 +14,7 @@ import { FakeKitchenDefaultsStore } from "../../src/fake-kitchen-defaults-store.
 import { FakePriceBookStore } from "../../src/fake-price-book-store.js";
 import { FakePriceNoticeStore } from "../../src/fake-price-notice-store.js";
 import { FakeSessionStore } from "../../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./fake-organizations.js";
 import type { ItemUsageProbe } from "../../src/m10-ports.js";
 import type {
   DashboardStaffMember,
@@ -59,7 +60,7 @@ export function newFakeDashboardWorld(): FakeDashboardWorld {
     string,
     "administrator" | "operator" | "client"
   >();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(SESSIONS_NOW_MS),
     accountOf: (accountId) =>
       roleByAccountId.has(accountId)

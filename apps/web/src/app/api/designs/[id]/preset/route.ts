@@ -105,16 +105,17 @@ export async function POST(
     reportDesignRefusal("preset-save", PRESET_CROSS_SITE_REFUSED);
     return designNotFoundResponse(id);
   }
+  // Before the authoring policy, whose session read swallows a resolver failure as anonymous: a host that resolves to
+  // nothing is the framework's `404` and one that cannot be told is `503`, never a save refused as unauthorised.
+  const requested = await readDesignRouteOrganization("preset-save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const credentials = authorCredentialsFor(request, id);
   if (!credentials) return designNotFoundResponse(id);
   if (!(await mayAuthorPresets(request))) {
     reportDesignRefusal("preset-save", PRESET_AUTHORING_REFUSED);
     return designNotFoundResponse(id);
   }
-  // Outside the `try`: a host that resolves to nothing is the framework's `404`, not a save that failed.
-  const requested = await readDesignRouteOrganization("preset-save");
-  if (requested.kind === "refused") return requested.response;
-  const { organization } = requested;
   const limited = await refusalOfSaveLimitUnlessExempt(organization, request, {
     kind: "write-token",
     hash: credentials.writeTokenHash,
@@ -242,15 +243,16 @@ export async function PUT(
   if (isCrossSiteRequest(request)) {
     return presetUpdateRefusedAsNotFound(id, PRESET_CROSS_SITE_REFUSED);
   }
+  // Before the session read, which swallows a resolver failure as anonymous.
+  const requested = await readDesignRouteOrganization("preset-save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   const credentials = authorCredentialsFor(request, id);
   if (!credentials) return designNotFoundResponse(id);
   const session = await presetManagerSessionOf(request);
   if (session === undefined) {
     return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NOT_PERMITTED);
   }
-  const requested = await readDesignRouteOrganization("preset-save");
-  if (requested.kind === "refused") return requested.response;
-  const { organization } = requested;
   const limited = await refusalOfBucket(
     organization,
     "staff-preset-update",

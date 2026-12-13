@@ -12,6 +12,7 @@ import type { Design } from "@lemnaria/configurator-domain";
 import {
   isDesignRevision,
   type DesignRevision,
+  type OrganizationId,
   type RequestVisitor,
   type SaveCredential,
   type SaveOutcome,
@@ -117,11 +118,12 @@ export async function GET(
   const limited = await refusalOfReadLimitUnlessExempt(organization, request);
   if (limited) return limited;
   const { accessor, accountMayEdit } = await readRequestDesignAccess(
+    organization,
     request.cookies,
   );
   if (accessor === undefined) return designNotFoundResponse(id);
   if (accessor.accountId !== undefined && !isCrossSiteRequest(request)) {
-    await touchCurrentSession(request.cookies);
+    await touchCurrentSession(organization, request.cookies);
   }
 
   try {
@@ -181,7 +183,12 @@ async function saveDesign(
   request: NextRequest,
   { id }: { id: string },
 ): Promise<NextResponse> {
-  const credential = await saveCredentialOf(request, id);
+  // Before the credential, whose account arm reads the session under it; a host that resolves to nothing is answered
+  // before any credential is judged.
+  const requested = await readDesignRouteOrganization("save");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
+  const credential = await saveCredentialOf(organization, request, id);
   if (credential === undefined) return writeForbiddenResponse();
   // After the credential check and before the body is read: an unauthorised caller must not be able
   // to tell this refusal from the 403.
@@ -191,9 +198,6 @@ async function saveDesign(
   // Counted after the two refusals that are not, and before the body is read: a refusal reads no body, writes no row
   // and touches no cookie, and nothing of the limiter runs between the write and its answer. An exempt session is not
   // counted.
-  const requested = await readDesignRouteOrganization("save");
-  if (requested.kind === "refused") return requested.response;
-  const { organization } = requested;
   const limited = await refusalOfSaveLimitUnlessExempt(
     organization,
     request,
@@ -202,7 +206,9 @@ async function saveDesign(
   if (limited) return limited;
   // The account arm is the session's, and `saveCredentialOf` already answered a cross-site request as no credential.
   // After the limiter, so a refusal writes no row; bookkeeping that fails never fails the save.
-  if (credential.kind === "account") await touchCurrentSession(request.cookies);
+  if (credential.kind === "account") {
+    await touchCurrentSession(organization, request.cookies);
+  }
 
   try {
     // Inside the try: `readDesign` is not expected to throw, but nothing above a `try` has a handler.
@@ -238,6 +244,7 @@ async function saveDesign(
  * "no credential" is the same `undefined`; whether the design is that account's is the repository's predicate to say.
  */
 async function saveCredentialOf(
+  organization: OrganizationId,
   request: NextRequest,
   id: string,
 ): Promise<SaveCredential | undefined> {
@@ -246,7 +253,7 @@ async function saveCredentialOf(
     return { kind: "write-token", hash: writeTokenHash };
   }
   if (isCrossSiteRequest(request)) return undefined;
-  const accountId = await editingAccountIdOf(request.cookies);
+  const accountId = await editingAccountIdOf(organization, request.cookies);
   return accountId === undefined ? undefined : { kind: "account", accountId };
 }
 

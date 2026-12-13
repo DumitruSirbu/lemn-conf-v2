@@ -31,7 +31,10 @@ interface LocaleRouteParams {
 
 /**
  * The whole of `[locale]/route.ts` and `[locale]/configurator/configure/route.ts`'s `GET`: both re-export this
- * rather than repeating the locale guard. An unsupported locale 404s before `resumeVisitor` reads any cookie.
+ * rather than repeating the locale guard. An unsupported locale 404s before the organization is resolved, and the
+ * organization before `resumeVisitor` reads any cookie. The framework's own answer for a host that resolves to nothing
+ * passes through; any other failure of the resolver is a lookup failure, so it goes to Step 1 and leaves the cookie as
+ * it was (every branch of this route is a redirect, never the `503` the other design routes send).
  */
 export async function resumeVisitorRoute(
   request: NextRequest,
@@ -41,7 +44,9 @@ export async function resumeVisitorRoute(
   if (!hasLocale(routing.locales, locale)) {
     return new NextResponse(null, { status: 404 });
   }
-  return resumeVisitor(request, locale);
+  const requested = await readDesignRouteOrganization("resume");
+  if (requested.kind === "refused") return toRoom(locale);
+  return resumeVisitor(requested.organization, request, locale);
 }
 
 /**
@@ -55,19 +60,14 @@ export async function resumeVisitorRoute(
  * like "this browser has no design". Signed in as a client, the account is asked as well, and a malformed cookie is
  * still cleared whatever the lookup finds. A stale visitor cookie is cleared only when neither credential finds a
  * design, since one answer cannot say which of the two matched. Every branch is a redirect.
- *
- * The organization is resolved once, first. The framework's own answer for a host that resolves to nothing passes
- * through; any other failure of the resolver is a lookup failure, so it goes to Step 1 and leaves the cookie as it was.
  */
 export async function resumeVisitor(
+  organization: OrganizationId,
   request: NextRequest,
   locale: AppLocale,
 ): Promise<NextResponse> {
-  const organization = await organizationOfRequest();
-  if (organization === undefined) return toRoom(locale);
-
   const carried = readVisitorCookieForResume(request.cookies);
-  const account = await readingAccountOf(request.cookies);
+  const account = await readingAccountOf(organization, request.cookies);
   const accessor = designAccessorOf(visitorHashOf(carried), account);
 
   if (accessor === undefined) return toRoomClearingIfMalformed(locale, carried);
@@ -81,14 +81,6 @@ export async function resumeVisitor(
 
 function visitorHashOf(carried: CarriedVisitorCookie): string | undefined {
   return carried.kind === "well-formed" ? carried.hash : undefined;
-}
-
-/** `undefined` when the resolver fails with anything but the framework's own answer. The route's `503` is not used:
- *  this one's every branch is a redirect, and the line says so (status `307`, not `503`). The failure is written down
- *  by operation, a fixed code and that status alone. */
-async function organizationOfRequest(): Promise<OrganizationId | undefined> {
-  const requested = await readDesignRouteOrganization("resume");
-  return requested.kind === "organization" ? requested.organization : undefined;
 }
 
 /** `undefined` on a driver failure, distinct from the repository's own `{ kind: "none" }`: both redirect to

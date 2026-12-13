@@ -29,6 +29,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const { organization } = requested;
   return answerUnavailableOnFailure("email-change", async () => {
     const own = await sessionThatMayManageOwnAccount({
+      organization,
       cookies: request.cookies,
       event: "email-change",
     });

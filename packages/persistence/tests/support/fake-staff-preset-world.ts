@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { nanoid } from "nanoid";
 
 import { FakeSessionStore } from "../../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./fake-organizations.js";
 import { FakeStaffAuditStore } from "../../src/fake-staff-audit-store.js";
 import { FakeStaffPresetStore } from "../../src/fake-staff-preset-store.js";
 import type { HeldStaffPreset } from "../../src/fake-staff-preset-store.js";
@@ -58,7 +59,7 @@ export function newFakeStaffPresetWorld(): FakeStaffPresetWorld {
   const accounts = new Set<string>();
   const passwordChangedAt = new Map<string, Date>();
   let clockMs = FAKE_CLOCK_MS;
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(clockMs),
     accountOf: (accountId) =>
       accounts.has(accountId)

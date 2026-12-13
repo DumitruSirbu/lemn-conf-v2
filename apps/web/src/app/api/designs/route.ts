@@ -70,7 +70,7 @@ async function refusalOfTheLimiter(
   organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
-  if (await limitExemptionOf(request.cookies)) return undefined;
+  if (await limitExemptionOf(organization, request.cookies)) return undefined;
   return refusalOfWriteLimit(
     () => judgeMintRequest(organization, request.headers),
     {
@@ -117,7 +117,10 @@ async function mintDesignRow(
 ): Promise<NextResponse> {
   const writeToken = mintWriteToken();
   const visitor = resolveVisitorForMint(request);
-  const accountId = await accountIdToOwnNewDesign(request.cookies);
+  const accountId = await accountIdToOwnNewDesign(
+    organization,
+    request.cookies,
+  );
   const { id, revision } = await getRepository(organization).mint({
     design: await seededKitchen(),
     writeTokenHash: writeToken.hash,

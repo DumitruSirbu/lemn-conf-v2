@@ -90,7 +90,9 @@ describe("FakeConfigurationRepository.markByClient", () => {
   });
 
   it("takes the marks of another store as they are held, so one clock-stamped fact serves both", async () => {
-    const kitchens = new FakeAccountKitchenStore({ now: () => MARKED_AT });
+    const kitchens = new FakeAccountKitchenStore(FAKE_ORGANIZATION_A, {
+      now: () => MARKED_AT,
+    });
     const { repository, id } = await repositoryHolding();
     kitchens.seed({
       id,
