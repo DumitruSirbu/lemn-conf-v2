@@ -35,6 +35,7 @@ const LATER_MIGRATIONS_READ_AGAINST_THE_RULE: readonly string[] = [
   "0015_add_design_account_id.sql",
   "0026_create_design_staff_seen.sql",
   "0039_add_organization_to_contact_and_staff.sql",
+  "0045_contact_and_digest_keys_expand.sql",
 ];
 
 const ALLOWED_NAMES_BEFORE_A_PARENTHESIS = [
@@ -245,6 +246,28 @@ describe("migration 0008's text", () => {
     expect(
       ALL_COLUMNS.filter((column) => wordsOf(addColumn).has(column)),
     ).toEqual([]);
+  });
+
+  it("is named by 0045 only in two unique indexes over organization_id and a key column, neither reading notified_at", () => {
+    const keysExpand = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === LATER_MIGRATIONS_READ_AGAINST_THE_RULE[4],
+    );
+    const namingTheTable = executableStatementsOf(keysExpand?.sql ?? "").filter(
+      (statement) => /\bcontact_submissions\b/.test(statement),
+    );
+
+    expect(keysExpand).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "create unique index if not exists contact_submissions_organization_client_request_id_unique on contact_submissions (organization_id, client_request_id)",
+      "create unique index if not exists contact_submissions_organization_reference_unique on contact_submissions (organization_id, reference)",
+    ]);
+    for (const statement of namingTheTable) {
+      expect(wordsOf(statement).has("notified_at")).toBe(false);
+      expect(statement).not.toMatch(
+        /\bwhere\b|\bcheck\b|\bgenerated\b|\btrigger\b/,
+      );
+    }
   });
 
   it("is the last migration to name the table, or its author has read the rule that no constraint reads a column the role may update", () => {
