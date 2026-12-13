@@ -153,7 +153,7 @@ test.describe("the rail's position row (ADR 0199 decision 11)", () => {
   }) => {
     await openEditor(page, seededDesign);
     await narrowTheSinkCabinet(page);
-    await page.getByTestId("panel-close").focus();
+    await page.getByTestId("panel-remove").focus();
 
     const ids: string[] = [];
     const rings = new Map<string, string>();
@@ -172,8 +172,9 @@ test.describe("the rail's position row (ADR 0199 decision 11)", () => {
       await page.keyboard.press("Tab");
     }
 
-    expect(ids.slice(0, 4), ids.join(" > ")).toEqual([
-      "panel-close",
+    expect(ids.slice(0, 5), ids.join(" > ")).toEqual([
+      "panel-remove",
+      "panel-done",
       "position-move-left",
       "position-move-right",
       "position-extend-right",

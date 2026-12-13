@@ -77,7 +77,7 @@ test("?select= naming a body of the design selects it and is then taken off the 
   await page.goto(`/ro/d/${seededDesign.id}?select=p8`);
   await expectEditorReady(page);
   expect((await readSelection(page)).selectionId).toBe("p8");
-  await page.getByTestId("panel-close").tap();
+  await page.getByTestId("panel-done").tap();
   await expect(page.getByTestId("editor-panel")).toHaveCount(0);
 
   await page.getByTestId("top-bar-locale").tap();
@@ -324,7 +324,7 @@ test("in a U, the edit link of every group, wall C's among them, opens the edito
       }
 
       if ((await page.getByTestId("editor-panel").count()) > 0)
-        await page.getByTestId("panel-close").tap();
+        await page.getByTestId("panel-done").tap();
       await page.goBack();
       await expectReviewDrawn(page);
     }
@@ -461,7 +461,7 @@ test("in a U, a refusal's link to a body on wall C, followed from each of the re
       ).toHaveAttribute("aria-pressed", "true");
 
       if (view < views - 1) {
-        await page.getByTestId("panel-close").tap();
+        await page.getByTestId("panel-done").tap();
         await page.goBack();
         await expectReviewDrawn(page);
         // The remembered view is the one the arrival stood at.
@@ -636,7 +636,7 @@ test("in an L, a body on another wall than the view the review was left at opens
       ).toBe(true);
       expect(addressOf(page), journey.name).toBe(`/ro/d/${kitchen.id}`);
 
-      await page.getByTestId("panel-close").tap();
+      await page.getByTestId("panel-done").tap();
       await page.goBack();
       await expectReviewDrawn(page);
     }

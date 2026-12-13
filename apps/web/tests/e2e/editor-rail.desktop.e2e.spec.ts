@@ -226,7 +226,7 @@ test("selecting a body opens a 420 px rail, the scene re-lays out, and the camer
   expect(await canvasWidth(page)).toBe(SCENE_WIDTH_WITH_RAIL_PX);
   await expect(page.getByTestId("scene-hint")).toHaveCount(0);
 
-  await page.getByTestId("panel-close").click();
+  await page.getByTestId("panel-done").click();
   await expect(page.getByTestId("editor-panel")).toHaveCount(0);
   // The canvas takes the freed width on the scene's next resize, not in the same frame as the rail leaves.
   await expect.poll(() => canvasWidth(page)).toBe(VIEWPORT_WIDTH_PX);

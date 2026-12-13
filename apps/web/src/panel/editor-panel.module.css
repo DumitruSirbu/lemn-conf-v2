@@ -49,44 +49,142 @@
   border-radius: 2px;
 }
 
+/* ADR 0199 decision 2, frame C's `.hdr`: the text column, the actions cluster, and under both the flag region's
+ * warning on a row of its own. An empty region draws no grid item, so a quiet header has one row. */
 .header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px var(--panel-pad) 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 8px;
+  align-items: center;
+  padding: 2px var(--panel-pad) 8px;
 }
 
 .headerText {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
+/* One line on the phone: a long body name gives way to an ellipsis rather than pushing the buttons or the details
+ * down. */
 .headerLabel {
-  font: 700 18px/1.2 var(--font-ui);
+  overflow: hidden;
+  font: 700 17px/1.2 var(--font-ui);
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
+/* Wraps and is never cut: the dimensions at its end are what a customer checks (ADR 0199 decision 2). */
 .headerDetail {
-  font: 400 12px/1.35 var(--font-ui);
+  font: 400 12.5px/1.35 var(--font-ui);
   color: var(--ink-muted);
+  overflow-wrap: break-word;
 }
 
-.close {
-  flex: 0 0 var(--chip-height);
+/* §9 item 7's figure, one baseline row. Label and amount share one size and differ by weight (ADR 0107 d6, ADR 0104
+ * A1): frame C's 13.5 / 14.5 px is departed from by name (ADR 0199 decision 3).
+ *
+ * `text-transform: lowercase` stays on the **label span alone** and must not move up to `.headerPrice`: one span
+ * covering both would take `MDL` down with it. */
+.headerPrice {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  align-items: baseline;
+  margin: 0;
+}
+
+.headerPriceLabel {
+  font: 400 14.5px/1.2 var(--font-ui);
+  text-transform: lowercase;
+}
+
+.headerPriceAmount {
+  font: 700 14.5px/1.2 var(--font-ui);
+}
+
+/* The flagged total's live region, mounted whether or not there is a warning. `display: contents` makes the warning
+ * the header grid's own item, so it can span under the buttons, and an empty region adds no row. Never
+ * `display: none`, which would drop the live region. */
+.headerPriceRegion {
+  display: contents;
+}
+
+/* ADR 0065 decision 8 keeps this off §9's rejection palette: it is a caution about what the number contains, not a
+ * report that an edit was refused. Same treatment as the bar's. */
+.headerPriceWarning {
+  grid-column: 1 / -1;
+  padding: 9px 11px;
+  font: 400 11.5px/1.4 var(--font-ui);
+  color: #7c4a0c;
+  background: #fdf6ec;
+  border-radius: 10px;
+}
+
+.headerActions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+}
+
+.headerButtons {
+  display: flex;
+  gap: 8px;
+}
+
+/* Under the bin it explains, and as wide as the two buttons: a zero inline size of its own, so the sentence wraps
+ * inside the cluster rather than widening it into the text column (ADR 0199 decision 4). */
+.headerReason {
+  width: 0;
+  min-width: 100%;
+  font: 400 11.5px/1.35 var(--font-ui);
+  color: var(--ink-faint);
+  text-align: right;
+  overflow-wrap: break-word;
+}
+
+/* `--chip-height` is the touch floor on the phone (44 px) and the rail's control size (52 px), so one rule sizes the
+ * round buttons on both shells. */
+.remove,
+.done {
+  display: grid;
+  flex: none;
+  place-items: center;
   width: var(--chip-height);
   height: var(--chip-height);
-  font: 400 17px/1 var(--font-ui);
-  color: var(--ink-muted);
-  background: none;
-  border: 1px solid var(--line);
+  padding: 0;
   border-radius: 50%;
   cursor: pointer;
 }
 
-/* Scrolls internally, so the footer and the dock below it stay pinned however long the offer list runs. */
+/* Today's pale red (ADR 0199 decision 10): the icon is 7.06:1 on its fill. */
+.remove {
+  color: #9b2c2c;
+  background: #fdf6f6;
+  border: 1px solid #e0b4b4;
+}
+
+.done {
+  color: #fff;
+  background: var(--confirm);
+  border: 0;
+}
+
+.removeIcon {
+  width: 20px;
+  height: 20px;
+}
+
+.doneIcon {
+  width: 22px;
+  height: 22px;
+}
+
+/* Scrolls internally, so the header above it and the dock below it stay pinned however long the offer list runs. */
 .body {
   display: flex;
   flex: 1;
@@ -116,9 +214,9 @@
   border-bottom: 1px solid var(--line-soft);
 }
 
-/* On a short screen (a small phone, or any phone held sideways) the pinned rows, the header, the footer and the dock
- * would leave the open section no room inside the 78dvh sheet. Below 640px of height the rows scroll with the section
- * instead; the header, the footer and the dock stay pinned. */
+/* On a short screen (a small phone, or any phone held sideways) the pinned rows, the header and the dock would leave
+ * the open section no room inside the 78dvh sheet. Below 640px of height the rows scroll with the section instead;
+ * the header and the dock stay pinned. */
 @media (max-height: 639.98px) {
   .pinned {
     position: static;
@@ -870,106 +968,18 @@
   color: var(--accent);
 }
 
-.footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 11px var(--panel-pad) 18px;
-  border-top: 1px solid var(--line);
-}
-
-/* Frame 2B's footer figure, at the far left of the row — and since 2026-09-11 **one baseline row
- * rather than a stack**, which is the owner's 2026-09-10 ruling reaching the fourth of the four
- * surfaces `describeStartingPrice` feeds. It matters most here: on mobile §9's sheet covers the
- * price bar, so this is the only total on screen, and it was announcing the same figure a second
- * way — `DE LA` in small letter-spaced caps above the amount.
- *
- * 19 px on both spans, the amount's own size kept and the label raised to meet it. Weight separates
- * the prefix from the figure and size joins them, so the label's uppercase, its letter-spacing and
- * its `--ink-faint` went out with the stack.
- *
- * `text-transform: lowercase` stays on the **label span alone** and must not move up to
- * `.footerPrice`: one span covering both would take `MDL` down with it. */
-.footerPrice {
-  display: flex;
-  flex-direction: row;
-  gap: 6px;
-  align-items: baseline;
-  margin: 0 auto 0 0;
-}
-
-.footerPriceLabel {
-  font: 400 19px/1 var(--font-ui);
-  text-transform: lowercase;
-}
-
-.footerPriceAmount {
-  font: 700 19px/1 var(--font-ui);
-}
-
-/* The flagged total's live region, mounted whether or not there is a warning. `display: contents`
- * keeps the footer's row measuring the same with an empty region as with none, so the announcement
- * costs the sheet nothing. */
-.footerPriceRegion {
-  display: contents;
-}
-
-/* ADR 0065 decision 8 keeps this off §9's rejection palette: it is a caution about what the number
- * contains, not a report that an edit was refused. Same treatment as the bar's. */
-.footerPriceWarning {
-  flex: 1 0 100%;
-  order: 1;
-  padding: 9px 11px;
-  font: 400 11.5px/1.4 var(--font-ui);
-  color: #7c4a0c;
-  background: #fdf6ec;
-  border-radius: 10px;
-}
-
-/* Pushed to the left of the footer's right-aligned buttons, so the reason reads before the dimmed
- * control it explains rather than after it. */
-.footerReason {
-  margin-right: auto;
-  font: 400 11.5px/1.35 var(--font-ui);
-  color: var(--ink-faint);
-}
-
-.remove {
-  min-height: 48px;
-  padding: 0 15px;
-  font: 700 13px/1 var(--font-ui);
-  color: #9b2c2c;
-  background: #fdf6f6;
-  border: 1px solid #e0b4b4;
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.done {
-  min-height: 48px;
-  padding: 0 20px;
-  font: 700 14px/1 var(--font-ui);
-  color: var(--paper);
-  background: var(--accent);
-  border: 0;
-  border-radius: 12px;
-  cursor: pointer;
-}
-
 /* Frames D2B / D2C: a 420 px right rail that takes its own space, so the scene re-lays out beside
  * it instead of being covered. The section components above are untouched. */
 @media (min-width: 900px) {
-  /* Frames D2B / D2C: the desktop rail's footer carries no price — the top bar's figure is on
-   * screen at the same time, and two copies of one number is what the mockups avoid by leaving it
-   * out here. The model still publishes it; which shell shows it is chrome.
+  /* Frames D2B / D2C: the desktop rail carries no price — the top bar's figure is on screen at the same time, and two
+   * copies of one number is what the mockups avoid by leaving it out here. The model still publishes it; which shell
+   * shows it is chrome.
    *
-   * The flag follows the figure it belongs to. It is on this surface at all because on **mobile**
-   * §9's sheet covers the bar and the footer becomes the only total on screen; on desktop nothing
-   * covers the top bar, so showing it twice would say the same thing twice. */
-  .footerPrice,
-  .footerPriceWarning {
+   * The flag follows the figure it belongs to. It is on this surface at all because on **mobile** §9's sheet covers
+   * the bar and the header carries the only total on screen; on desktop nothing covers the top bar, so showing it
+   * twice would say the same thing twice. The region itself stays mounted. */
+  .headerPrice,
+  .headerPriceWarning {
     display: none;
   }
 
@@ -1071,8 +1081,11 @@
     border-bottom: 1px solid var(--line-soft);
   }
 
+  /* The ellipsis is the phone's: the rail keeps today's wrapping title (OQ-1 (a) left the rest of the rail as it was). */
   .headerLabel {
+    overflow: visible;
     font-size: 20px;
+    white-space: normal;
   }
 
   .headerDetail {
@@ -1094,9 +1107,5 @@
 
   .rowName {
     font-size: 14px;
-  }
-
-  .footer {
-    padding: 16px var(--panel-pad) 20px;
   }
 }

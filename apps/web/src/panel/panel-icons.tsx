@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 import type { SheetSectionKind } from "./panel-model";
 
-// Decorative glyphs for the phone sheet's dock and the extension pill: every button they sit in already carries its
-// name, so each is `aria-hidden` and holds no `<title>` (a title would enter the button's text).
+// Decorative glyphs for the phone sheet's dock, the extension pill and the header's bin and ✓: every button they sit in
+// already carries its name, so each is `aria-hidden` and holds no `<title>` (a title would enter the button's text).
 
 interface IconProps {
   readonly className: string | undefined;
@@ -15,15 +15,20 @@ const ICON_STROKE_WIDTH = 1.8;
 function Glyph({
   className,
   viewBox = ICON_VIEWBOX,
+  strokeWidth = ICON_STROKE_WIDTH,
   children,
-}: IconProps & { readonly viewBox?: string; readonly children: ReactNode }) {
+}: IconProps & {
+  readonly viewBox?: string;
+  readonly strokeWidth?: number;
+  readonly children: ReactNode;
+}) {
   return (
     <svg
       className={className}
       viewBox={viewBox}
       fill="none"
       stroke="currentColor"
-      strokeWidth={ICON_STROKE_WIDTH}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -76,6 +81,27 @@ export function ExtendArrowIcon({ className }: IconProps) {
   return (
     <Glyph className={className} viewBox={EXTEND_ARROW_VIEWBOX}>
       <path d="M1 5.5h30M5.5 1.5 1 5.5l4.5 4M26.5 1.5 31 5.5l-4.5 4" />
+    </Glyph>
+  );
+}
+
+/** The header's remove button: a bin, frame C's own drawing. */
+export function RemoveIcon({ className }: IconProps) {
+  return (
+    <Glyph className={className}>
+      <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6" />
+    </Glyph>
+  );
+}
+
+/** Frame C draws the ✓ heavier than the other glyphs: it is white on the one green fill, and reads as the button. */
+const DONE_STROKE_WIDTH = 2.4;
+
+/** The header's done button: a check mark (*Gata*). */
+export function DoneIcon({ className }: IconProps) {
+  return (
+    <Glyph className={className} strokeWidth={DONE_STROKE_WIDTH}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
     </Glyph>
   );
 }

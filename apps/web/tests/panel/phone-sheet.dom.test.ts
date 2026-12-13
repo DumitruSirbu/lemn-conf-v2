@@ -270,16 +270,6 @@ describe("how long the open section lives", () => {
     expect(markedButtons()).toEqual([]);
   });
 
-  it("opens collapsed again when the sheet was dismissed with its × button", () => {
-    openThePanelOn();
-    press(elementAt("section-nav-handle"));
-    press(elementAt("panel-close"));
-
-    pick(SELECTED_ID);
-
-    expect(sheetState()).toBe("collapsed");
-  });
-
   it("opens collapsed again after Gata", () => {
     openThePanelOn();
     press(elementAt("section-nav-finish"));

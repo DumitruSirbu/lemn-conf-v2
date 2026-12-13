@@ -105,7 +105,7 @@ test.beforeEach(async ({ page, seededDesign }) => {
 /** Picks `p0` from a closed panel: an open sheet would cover the point the pick is aimed at. */
 async function pickTheSinkCabinet(page: Page): Promise<void> {
   if ((await page.getByTestId("editor-panel").count()) > 0) {
-    await page.getByTestId("panel-close").tap();
+    await page.getByTestId("panel-done").tap();
     await expect(page.getByTestId("editor-panel")).toHaveCount(0);
   }
   await tapCanvas(page, SINK_CABINET_TAP);
@@ -438,22 +438,9 @@ function applyAndMeasure(input: SweepInput): {
         );
       }
     }
-    // Where the body cuts the block, the sentence must still be reachable: scrolled to its end, the body shows the
-    // whole block. Read, then put the body back where the next case expects it.
-    const bodyBottom = bodyBox.bottom;
-    if (reasonsBox.bottom > bodyBottom + slack) {
-      measured.reasonCutPx = reasonsBox.bottom - bodyBottom;
-      body.scrollTop = body.scrollHeight;
-      const scrolled = reasons.getBoundingClientRect();
-      // A finger scrolls only a body that is a scroll container (`overflow: hidden` would still take `scrollTop`).
-      const isScrollable = ["auto", "scroll"].includes(bodyStyle.overflowY);
-      measured.reachableByScrolling =
-        isScrollable &&
-        scrolled.top >= bodyBox.top - slack &&
-        scrolled.bottom <= bodyBottom + slack
-          ? 1
-          : 0;
-      body.scrollTop = 0;
+    // Recorded for the attachment only: a cut already fails above, through the clip walk.
+    if (reasonsBox.bottom > bodyBox.bottom + slack) {
+      measured.reasonCutPx = reasonsBox.bottom - bodyBox.bottom;
     }
     if (left.textContent.includes(input.refusal))
       fail("the refused pill holds a copy of its reason");
@@ -461,28 +448,10 @@ function applyAndMeasure(input: SweepInput): {
   return { failures, measured };
 }
 
-/**
- * **DEFERRED to M19 W2 — flip, do not delete** (coordinator ruling, 2026-12-13; WORKFLOW "Nothing ships
- * mid-milestone"). At 320 x 568 with two extensions and a refused move, the sheet stands at its 78 dvh cap and the
- * footer W2 removes (ADR 0199: price, remove and done move into the header) leaves the body too short, so the body cuts
- * the reason block's foot; the sentence stays reachable by scrolling the body. These four cases must show exactly that
- * cut today, and the sweep goes red the moment they stop showing it: W2 then deletes this constant and
- * `isDeferredToW2`, and the four cases are held as strictly as the other 104.
- */
-const FOOTER_CUT_DEFERRED_TO_W2 = "the reason line's foot is cut by panel-body";
-
-function isDeferredToW2(width: number, sweepCase: SweepCase): boolean {
-  return (
-    width === SMALL_PHONE.width &&
-    sweepCase.extensions === 2 &&
-    sweepCase.refused !== "none"
-  );
-}
-
 test.describe("the position row over the enumerated cases (AC-P1 to AC-P4, AC-P7, AC-T1; §7 rows 1 to 4)", () => {
   test.setTimeout(LONG_TEST_MS);
 
-  test("never scrolls sideways, keeps both arrows in one control of its own width with the word between them, wraps the extensions below it, and shows the whole reason, in all 36 cases at 390, 320 and 899 px (four 320 px cases deferred to W2)", async ({
+  test("never scrolls sideways, keeps both arrows in one control of its own width with the word between them, wraps the extensions below it, and shows the whole reason, in all 36 cases at 390, 320 and 899 px", async ({
     page,
   }, testInfo) => {
     await narrowTheSinkCabinet(page);
@@ -512,26 +481,8 @@ test.describe("the position row over the enumerated cases (AC-P1 to AC-P4, AC-P7
     const caseLine = (result: (typeof results)[number]) =>
       `${String(result.width)} ${JSON.stringify(result.sweepCase)}: ${result.failures.join("; ")}`;
     expect(
-      results
-        .filter((result) => !isDeferredToW2(result.width, result.sweepCase))
-        .filter((result) => result.failures.length > 0)
-        .map(caseLine),
+      results.filter((result) => result.failures.length > 0).map(caseLine),
     ).toEqual([]);
-
-    const deferred = results.filter((result) =>
-      isDeferredToW2(result.width, result.sweepCase),
-    );
-    expect(deferred).toHaveLength(4);
-    for (const result of deferred) {
-      expect(
-        result.failures,
-        `${caseLine(result)} — if this case is no longer cut, W2 has removed the footer: delete FOOTER_CUT_DEFERRED_TO_W2 and isDeferredToW2 so the case is strict again (ADR 0199)`,
-      ).toEqual([FOOTER_CUT_DEFERRED_TO_W2]);
-      expect(
-        result.measured.reachableByScrolling,
-        `${caseLine(result)}: the cut sentence is reachable by scrolling the body`,
-      ).toBe(1);
-    }
   });
 });
 
@@ -1072,7 +1023,7 @@ test.describe("the dock (AC-D1 to AC-D4, AC-D6; §7 rows 5, 6 and 9)", () => {
     expectEqualColumnsFillingTheDock(slot, "slot, N = 1");
     expect(slot.buttons[0]?.isClipped).toBe(false);
 
-    await page.getByTestId("panel-close").tap();
+    await page.getByTestId("panel-done").tap();
     await expect(page.getByTestId("editor-panel")).toHaveCount(0);
     await (
       await revealedCameraChip(page, ro.configure.cameraPresets.wallB)
@@ -1200,14 +1151,15 @@ test.describe("the keyboard on the phone (AC-K1, AC-K2; §7 row 8)", () => {
   }) => {
     await narrowTheSinkCabinet(page);
     await openSheetSection(page, "width");
-    await page.getByTestId("panel-close").focus();
+    await page.getByTestId("panel-remove").focus();
     await page.keyboard.press("Shift+Tab");
 
     const stops = await tabStopsTo(page, "section-nav-width");
 
     const ids = stops.map((stop) => stop.id);
-    expect(ids.slice(0, 4), ids.join(" > ")).toEqual([
-      "panel-close",
+    expect(ids.slice(0, 5), ids.join(" > ")).toEqual([
+      "panel-remove",
+      "panel-done",
       "position-move-left",
       "position-move-right",
       "position-extend-right",

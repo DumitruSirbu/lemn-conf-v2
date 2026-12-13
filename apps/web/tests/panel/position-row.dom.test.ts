@@ -301,11 +301,11 @@ describe("the arrow keys", () => {
     expect(placementsNow()).toBe(before);
   });
 
-  it("do nothing on the panel's own header or footer", () => {
+  it("do nothing on the header's bin or ✓", () => {
     openTheRowOn();
     const before = placementsNow();
 
-    pressKey(elementAt("panel-close"), "ArrowLeft");
+    pressKey(elementAt("panel-remove"), "ArrowLeft");
     pressKey(elementAt("panel-done"), "ArrowRight");
 
     expect(placementsNow()).toBe(before);

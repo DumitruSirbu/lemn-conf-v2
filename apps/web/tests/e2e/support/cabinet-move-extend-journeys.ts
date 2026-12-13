@@ -346,7 +346,7 @@ export async function expectKeysToMoveNothing(
   );
 }
 
-/** Tab, from the panel's own close control, reaches the row within a few stops (mockup line 31). */
+/** Tab, from the header's ✓ (the panel's last header control), reaches the row within a few stops (mockup line 31). */
 export async function expectTabToReachTheRow(
   page: Page,
   design: SeededDesign,
@@ -356,7 +356,7 @@ export async function expectTabToReachTheRow(
   const found = await selectAMovableBody(page, idsOnWall(kitchen, "A"), "A");
   if (found.id === undefined)
     throw new Error(`no movable body: ${found.refusals.join("; ")}`);
-  await page.getByTestId("panel-close").focus();
+  await page.getByTestId("panel-done").focus();
 
   const stops: string[] = [];
   for (let stop = 0; stop < 8; stop++) {

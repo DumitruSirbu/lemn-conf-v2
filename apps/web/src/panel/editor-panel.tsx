@@ -22,7 +22,12 @@ import {
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./editor-panel.module.css";
-import { ExtendArrowIcon, SectionIcon } from "./panel-icons";
+import {
+  DoneIcon,
+  ExtendArrowIcon,
+  RemoveIcon,
+  SectionIcon,
+} from "./panel-icons";
 import {
   isSheetSection,
   noticeWithConfirmation,
@@ -83,7 +88,11 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
       data-over-scene="true"
     >
       <span className={styles.grabber} aria-hidden="true" />
-      <PanelHeaderRow header={view.header} onClose={deselect} />
+      <PanelHeaderRow
+        header={view.header}
+        footer={view.footer}
+        onDone={deselect}
+      />
       <PanelNoticeRow
         notice={noticeWithConfirmation(view, content, confirmation)}
       />
@@ -92,7 +101,6 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
         sections={view.sections}
         shownKind={sheet.shownKind}
       />
-      <PanelFooterRow footer={view.footer} onDone={deselect} />
       <SectionNav
         label={content.panel.sectionNavLabel}
         index={index}
@@ -289,14 +297,20 @@ function useNoticeActions(): (kind: PanelNoticeAction["kind"]) => void {
   };
 }
 
+/** ADR 0199 decision 2: the sheet has no footer, so its header carries everything that used to sit at its foot. A
+ *  two-column grid with three children in reading order: the text column (title, details, price), the actions
+ *  cluster (bin, ✓, the bin's reason) and the flag region, which spans both columns on a row of its own beneath them.
+ *  It stays outside the scrolling body, so the two buttons are always on screen (§11 row 41). `footer` is the model's
+ *  name for the group (decision 12), not a place on screen. */
 function PanelHeaderRow({
   header,
-  onClose,
+  footer,
+  onDone,
 }: {
   readonly header: PanelHeader;
-  readonly onClose: () => void;
+  readonly footer: PanelFooter;
+  readonly onDone: () => void;
 }) {
-  const content = useContent();
   return (
     <header className={styles.header}>
       <div className={styles.headerText}>
@@ -306,17 +320,104 @@ function PanelHeaderRow({
         <span className={styles.headerDetail} data-testid="panel-detail">
           {header.detail}
         </span>
+        <HeaderPrice price={footer.price} />
       </div>
-      <button
-        type="button"
-        className={styles.close}
-        data-testid="panel-close"
-        aria-label={content.panel.close}
-        onClick={onClose}
-      >
-        ×
-      </button>
+      <HeaderActions footer={footer} onDone={onDone} />
+      <HeaderPriceFlag warning={footer.overflowWarning} />
     </header>
+  );
+}
+
+/** §9 item 7's running total, absent on a failed or unsupplied pricing query: a zero or a dash would read as free.
+ *  Label and amount at one size, told apart by weight (ADR 0107 d6). The stylesheet hides it on the rail, where the
+ *  top bar states the same figure. */
+function HeaderPrice({ price }: { readonly price: PanelFooter["price"] }) {
+  if (price === undefined) return null;
+  return (
+    <p
+      className={styles.headerPrice}
+      data-testid="panel-price"
+      aria-live="polite"
+    >
+      <span className={styles.headerPriceLabel}>{price.label}</span>
+      <span
+        className={styles.headerPriceAmount}
+        data-testid="panel-price-total"
+      >
+        {price.amountText}
+      </span>
+    </p>
+  );
+}
+
+/** §10's viewing model: the ✓ (*Gata*) only clears the selection; every edit is already applied. The × that did the
+ *  same is gone (ADR 0199 decision 2). Both buttons are icons named by their model labels, and the bin's reason stays
+ *  on screen beside it (§13.1: the reason travels with the greyed control). */
+function HeaderActions({
+  footer,
+  onDone,
+}: {
+  readonly footer: PanelFooter;
+  readonly onDone: () => void;
+}) {
+  const remove = useConfiguratorStore((state) => state.remove);
+  return (
+    <div className={styles.headerActions}>
+      <div className={styles.headerButtons}>
+        {footer.canDelete ? (
+          <button
+            type="button"
+            className={styles.remove}
+            data-testid="panel-remove"
+            aria-label={footer.removeLabel}
+            disabled={footer.isRemoveDisabled}
+            onClick={remove}
+          >
+            <RemoveIcon className={styles.removeIcon} />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={styles.done}
+          data-testid="panel-done"
+          aria-label={footer.doneLabel}
+          onClick={onDone}
+        >
+          <DoneIcon className={styles.doneIcon} />
+        </button>
+      </div>
+      {footer.canDelete && footer.removeDisabledReason !== undefined ? (
+        <span className={styles.headerReason} data-testid="panel-remove-reason">
+          {footer.removeDisabledReason}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** ADR 0065 decision 7b's flag, on the phone the only one on screen, the sheet covering the bar. Mounted whether or not
+ *  there is a warning, so its arrival is announced, and `display: contents`, so the warning is the header grid's own
+ *  item and can span both columns under the buttons (ADR 0199 decision 3). */
+function HeaderPriceFlag({
+  warning,
+}: {
+  readonly warning: PanelFooter["overflowWarning"];
+}) {
+  return (
+    <div
+      className={styles.headerPriceRegion}
+      role="status"
+      data-testid="panel-price-flag-region"
+    >
+      {warning === undefined ? null : (
+        <span
+          className={styles.headerPriceWarning}
+          data-testid="panel-price-overflow"
+        >
+          {warning}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -974,76 +1075,5 @@ function WidthChoiceView({
       </div>
       <p className={styles.note}>{section.note}</p>
     </section>
-  );
-}
-
-/** §10's viewing model: **Gata** and × only clear the selection; every edit is already applied. */
-function PanelFooterRow({
-  footer,
-  onDone,
-}: {
-  readonly footer: PanelFooter;
-  readonly onDone: () => void;
-}) {
-  const remove = useConfiguratorStore((state) => state.remove);
-  return (
-    <footer className={styles.footer}>
-      {/* §9 item 7: the running total, absent on a failed or unsupplied pricing query. */}
-      {footer.price === undefined ? null : (
-        <p
-          className={styles.footerPrice}
-          data-testid="panel-price"
-          aria-live="polite"
-        >
-          <span className={styles.footerPriceLabel}>{footer.price.label}</span>
-          <span
-            className={styles.footerPriceAmount}
-            data-testid="panel-price-total"
-          >
-            {footer.price.amountText}
-          </span>
-        </p>
-      )}
-      {/* Mounted whether or not there is a warning, and `display: contents` so the footer measures
-          the same either way. On mobile this is the only total on screen, the sheet covering the bar. */}
-      <div
-        className={styles.footerPriceRegion}
-        role="status"
-        data-testid="panel-price-flag-region"
-      >
-        {footer.overflowWarning === undefined ? null : (
-          <span
-            className={styles.footerPriceWarning}
-            data-testid="panel-price-overflow"
-          >
-            {footer.overflowWarning}
-          </span>
-        )}
-      </div>
-      {footer.canDelete && footer.removeDisabledReason !== undefined ? (
-        <span className={styles.footerReason} data-testid="panel-remove-reason">
-          {footer.removeDisabledReason}
-        </span>
-      ) : null}
-      {footer.canDelete ? (
-        <button
-          type="button"
-          className={styles.remove}
-          data-testid="panel-remove"
-          disabled={footer.isRemoveDisabled}
-          onClick={remove}
-        >
-          {footer.removeLabel}
-        </button>
-      ) : null}
-      <button
-        type="button"
-        className={styles.done}
-        data-testid="panel-done"
-        onClick={onDone}
-      >
-        {footer.doneLabel}
-      </button>
-    </footer>
   );
 }

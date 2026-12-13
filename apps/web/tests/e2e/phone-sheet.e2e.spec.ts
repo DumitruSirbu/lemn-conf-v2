@@ -33,9 +33,9 @@ const DESKTOP_VIEWPORT = { width: 1440, height: 900 } as const;
 /** §10: "roughly 70–83 vh" once a section is open. */
 const OPEN_SHEET_MIN_FRACTION = 0.7;
 const OPEN_SHEET_MAX_FRACTION = 0.83;
-/** The collapsed sheet is content-sized and carries the pinned footer, so it is taller than the frame's drawing of
- *  about 270 px, which has no footer. This bound only says the scene keeps the upper half of the viewport; the measured
- *  height is attached to the test output and is for visual review. */
+/** The collapsed sheet is content-sized. This bound only says the scene keeps the upper half of the viewport; the
+ *  measured height is attached to the test output and is for visual review (ADR 0199's thresholds are measured
+ *  elsewhere). */
 const COLLAPSED_SHEET_MAX_FRACTION = 0.55;
 /** Sub-pixel layout, not a real difference. */
 const BOX_SLACK_PX = 1;
@@ -123,7 +123,7 @@ async function attachScreenshot(
   await testInfo.attach(name, { path, contentType: "image/png" });
 }
 
-test("a pick opens the sheet collapsed: the scene stays visible, and only the position row, the section buttons and the footer are on it", async ({
+test("a pick opens the sheet collapsed: the scene stays visible, and only the header, the position row and the section buttons are on it", async ({
   page,
 }, testInfo) => {
   await pickTheSinkCabinet(page);
@@ -151,9 +151,10 @@ test("a pick opens the sheet collapsed: the scene stays visible, and only the po
     page.getByTestId("section-nav").locator('[aria-current="true"]'),
   ).toHaveCount(0);
 
-  // The footer is pinned in the collapsed state too: the total, *Elimină* and *Gata* are on the sheet.
+  // The header carries the total, the bin and the ✓ in the collapsed state too (ADR 0199 decision 2).
+  const header = page.getByTestId("editor-panel").locator(":scope > header");
   for (const testId of ["panel-price", "panel-remove", "panel-done"]) {
-    await expect(page.getByTestId(testId)).toBeVisible();
+    await expect(header.getByTestId(testId)).toBeVisible();
     const box = await boxOf(page.getByTestId(testId));
     expect(box.y + box.height).toBeLessThanOrEqual(VIEWPORT.height);
     expect(box.y).toBeGreaterThanOrEqual(sheet.y);
@@ -165,12 +166,13 @@ test("a pick opens the sheet collapsed: the scene stays visible, and only the po
   await attachScreenshot(page, testInfo, "m1-collapsed");
 });
 
-test("a section button opens the sheet to that section with the button marked, and the footer stays where it was", async ({
+test("a section button opens the sheet to that section with the button marked, and the dock stays where it was", async ({
   page,
   seededDesign,
 }, testInfo) => {
   await pickTheSinkCabinet(page);
-  const footerCollapsed = await boxOf(page.getByTestId("panel-done"));
+  // The header rides the sheet's top edge, which rises as the sheet opens; the dock is what stays under the thumb.
+  const dockCollapsed = await boxOf(page.getByTestId("section-nav"));
   const kinds = await offeredKinds(page);
   expect(kinds).toContain("replace");
 
@@ -200,9 +202,9 @@ test("a section button opens the sheet to that section with the button marked, a
     await expectSectionAbsentFromTheSheet(page, kind);
   }
   expectSameBox(
-    await boxOf(page.getByTestId("panel-done")),
-    footerCollapsed,
-    "the footer's Gata, collapsed against open",
+    await boxOf(page.getByTestId("section-nav")),
+    dockCollapsed,
+    "the dock, collapsed against open",
   );
   await attachScreenshot(page, testInfo, "m3-open-at-replace");
 
@@ -427,7 +429,7 @@ test("a swipe on the collapsed sheet moves no cabinet and leaves the camera wher
   expect(writes.filter((method) => method !== "GET")).toEqual([]);
 
   // The camera did not move: dismissing and tapping the same canvas point picks the same cabinet.
-  await page.getByTestId("panel-close").tap();
+  await page.getByTestId("panel-done").tap();
   await expect(page.getByTestId("editor-panel")).toHaveCount(0);
   await tapCanvas(page, SINK_CABINET_TAP);
   await expect(async () => {

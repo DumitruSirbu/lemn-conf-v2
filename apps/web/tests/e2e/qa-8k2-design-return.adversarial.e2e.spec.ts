@@ -64,7 +64,7 @@ const SAVED_WITH_NO_CONFLICT = 200;
 const REQUEST_SETTLE_MS = 2000;
 const STORED_WITHIN_MS = 30_000;
 const REVIEW_URL = /\/d\/[^/]+\/review$/;
-const CLOSES_THE_PANEL = ["panel-close", "panel-done"];
+const CLOSES_THE_PANEL = ["panel-done"];
 
 /** The client gives up on a read after ten seconds (`LOAD_TIMEOUT_MS`) and the answer is then "unverified" for good, so
  *  a held answer is let go well inside that, however long the page took to draw on a slow runner. */

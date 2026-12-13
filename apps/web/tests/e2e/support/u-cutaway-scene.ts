@@ -126,7 +126,7 @@ export async function selectedId(page: Page): Promise<string> {
 /** Closes the panel when one is open, so the next tap reaches the canvas and not the sheet. */
 export async function closePanel(page: Page): Promise<void> {
   if ((await page.getByTestId("editor-panel").count()) === 0) return;
-  await page.getByTestId("panel-close").click();
+  await page.getByTestId("panel-done").click();
   await expect(page.getByTestId("editor-panel")).toHaveCount(0);
 }
 

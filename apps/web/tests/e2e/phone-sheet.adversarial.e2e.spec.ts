@@ -112,7 +112,7 @@ test.describe("a selecting tap that lands on the collapsed sheet", () => {
       const dock = await boxOf(page.getByTestId("section-nav"));
       docks.set(phone.width, { top: dock.y, bottom: dock.y + dock.height });
     }
-    await page.getByTestId("panel-close").tap();
+    await page.getByTestId("panel-done").tap();
     await expect(page.getByTestId("editor-panel")).toHaveCount(0);
 
     const measured: Record<string, unknown> = {};
@@ -163,7 +163,7 @@ test.describe("a selecting tap that lands on the collapsed sheet", () => {
 
 test.describe("an open section on a short phone", () => {
   /** Below 640 px of height the position row stops being sticky and scrolls with the open section, so the section has
-   *  the body to itself and the footer and the dock stay pinned; from 640 px up it stays pinned and leaves room. */
+   *  the body to itself and the header and the dock stay pinned; from 640 px up it stays pinned and leaves room. */
   const PINNED_PHONES = [
     { width: 360, height: 640 },
     { width: 390, height: 700 },
@@ -207,7 +207,7 @@ test.describe("an open section on a short phone", () => {
   }
 
   for (const viewport of UNPINNED_PHONES) {
-    test(`scrolls the position row with the open section, and keeps the footer and the dock in view, at ${String(viewport.width)} x ${String(viewport.height)}`, async ({
+    test(`scrolls the position row with the open section, and keeps the header's ✓ and the dock in view, at ${String(viewport.width)} x ${String(viewport.height)}`, async ({
       page,
     }) => {
       await pickTheSinkCabinet(page);
@@ -239,9 +239,9 @@ test.describe("an open section on a short phone", () => {
           );
           await dockButton.tap({ trial: true });
         }
-        const footer = await boxOf(page.getByTestId("panel-done"));
-        expect(footer.y).toBeGreaterThanOrEqual(0);
-        expect(footer.y + footer.height).toBeLessThanOrEqual(viewport.height);
+        const done = await boxOf(page.getByTestId("panel-done"));
+        expect(done.y).toBeGreaterThanOrEqual(0);
+        expect(done.y + done.height).toBeLessThanOrEqual(viewport.height);
         await page.getByTestId("panel-done").tap({ trial: true });
       }
     });
@@ -317,6 +317,12 @@ test.describe("the keyboard path through the sheet", () => {
     );
   }
 
+  /** The sheet's first stop is the header's bin: focus it, then step back once, so the next Tab lands on it. */
+  async function focusJustBeforeTheSheet(page: Page): Promise<void> {
+    await page.getByTestId("panel-remove").focus();
+    await page.keyboard.press("Shift+Tab");
+  }
+
   async function tabbedTestIds(page: Page, until: string): Promise<string[]> {
     const seen: string[] = [];
     for (let step = 0; step < 60; step += 1) {
@@ -334,24 +340,28 @@ test.describe("the keyboard path through the sheet", () => {
     throw new Error(`Tab never reached ${until}: ${seen.join(" > ")}`);
   }
 
-  test("goes from the position row to the footer to the dock, and never into a section that is not shown", async ({
+  test("goes from the header's bin and ✓ to the position row to the dock, and never into a section that is not shown", async ({
     page,
   }) => {
     await pickTheSinkCabinet(page);
     const kinds = await offeredKinds(page);
     const lastKind = kinds.at(-1);
     if (lastKind === undefined) throw new Error("the sheet offers no section");
-    await page.getByTestId("panel-close").focus();
+    await focusJustBeforeTheSheet(page);
 
     const collapsed = await tabbedTestIds(page, `section-nav-${lastKind}`);
 
-    const lastPosition = lastIndexWith(collapsed, "position-");
-    const firstFooter = collapsed.findIndex((id) => id === "panel-remove");
+    const remove = collapsed.findIndex((id) => id === "panel-remove");
     const done = collapsed.findIndex((id) => id === "panel-done");
+    const firstPosition = collapsed.findIndex((id) =>
+      id.startsWith("position-"),
+    );
+    const lastPosition = lastIndexWith(collapsed, "position-");
     const firstNav = collapsed.findIndex((id) => id.startsWith("section-nav-"));
-    expect(firstFooter, collapsed.join(" > ")).toBeGreaterThan(lastPosition);
-    expect(done, collapsed.join(" > ")).toBeGreaterThan(firstFooter);
-    expect(firstNav, collapsed.join(" > ")).toBeGreaterThan(done);
+    expect(remove, collapsed.join(" > ")).toBe(0);
+    expect(done, collapsed.join(" > ")).toBe(1);
+    expect(firstPosition, collapsed.join(" > ")).toBe(2);
+    expect(firstNav, collapsed.join(" > ")).toBeGreaterThan(lastPosition);
     expect(
       collapsed.filter((id) => id.startsWith("section-nav-")),
     ).toHaveLength(kinds.length);
@@ -361,24 +371,30 @@ test.describe("the keyboard path through the sheet", () => {
     ).toEqual([]);
   });
 
-  test("reaches the open section's own controls between the position row and the footer, and the dock last", async ({
+  test("reaches the open section's own controls between the position row and the dock, after the header's buttons", async ({
     page,
   }) => {
     await pickTheSinkCabinet(page);
     await openSheetSection(page, "finish");
     const lastKind = (await offeredKinds(page)).at(-1);
     if (lastKind === undefined) throw new Error("the sheet offers no section");
-    await page.getByTestId("panel-close").focus();
+    await focusJustBeforeTheSheet(page);
 
     const open = await tabbedTestIds(page, `section-nav-${lastKind}`);
 
+    const done = open.findIndex((id) => id === "panel-done");
+    const firstPosition = open.findIndex((id) => id.startsWith("position-"));
     const lastPosition = lastIndexWith(open, "position-");
-    const finish = open.findIndex((id) => id.startsWith("finish-"));
-    const remove = open.findIndex((id) => id === "panel-remove");
+    const firstFinish = open.findIndex((id) => id.startsWith("finish-"));
+    const lastFinish = lastIndexWith(open, "finish-");
     const firstNav = open.findIndex((id) => id.startsWith("section-nav-"));
-    expect(finish, open.join(" > ")).toBeGreaterThan(lastPosition);
-    expect(remove, open.join(" > ")).toBeGreaterThan(finish);
-    expect(firstNav, open.join(" > ")).toBeGreaterThan(remove);
+    expect(open.slice(0, 2), open.join(" > ")).toEqual([
+      "panel-remove",
+      "panel-done",
+    ]);
+    expect(firstPosition, open.join(" > ")).toBeGreaterThan(done);
+    expect(firstFinish, open.join(" > ")).toBeGreaterThan(lastPosition);
+    expect(firstNav, open.join(" > ")).toBeGreaterThan(lastFinish);
     expect(open.some((id) => id.startsWith("handle-"))).toBe(false);
   });
 

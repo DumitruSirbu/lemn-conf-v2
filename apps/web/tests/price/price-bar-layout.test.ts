@@ -208,8 +208,8 @@ describe("the bar's reserved height reaches the stylesheet from one constant", (
 // ADR 0065 decision 8, at the one place the fix for the mobile flag put the two sentences on one
 // surface: §9's sheet now carries both the rejection banner and the flagged total.
 describe("the flag never wears the refusal's colours", () => {
-  it("paints the footer flag in the bar's caution palette, from the same two values", () => {
-    expect(paletteOf(panelStylesheet, "footerPriceWarning")).toEqual(
+  it("paints the sheet header's flag in the bar's caution palette, from the same two values", () => {
+    expect(paletteOf(panelStylesheet, "headerPriceWarning")).toEqual(
       paletteOf(flaggedTotalStylesheet, "warning"),
     );
   });
@@ -218,7 +218,7 @@ describe("the flag never wears the refusal's colours", () => {
     // The adjacency decision 8 exists to police: *your edit did not happen* and *your edit happened,
     // and here is what the number contains* are opposite statements. In one red on one sheet the
     // customer cannot tell which they are reading.
-    expect(paletteOf(panelStylesheet, "footerPriceWarning")).not.toEqual(
+    expect(paletteOf(panelStylesheet, "headerPriceWarning")).not.toEqual(
       paletteOf(panelStylesheet, "rejection"),
     );
   });
@@ -334,7 +334,7 @@ describe("the bar under a translation 40 % longer than its Romanian source", () 
 /** **Four surfaces state the same figure, and they must state it the same way.**
  *
  *  `describeStartingPrice` feeds the price bar, the breakdown sheet's footer, the global settings
- *  sheet's footer and the editor panel's footer. Until 2026-09-10 the bar said *"de la 86 000 MDL"*
+ *  sheet's footer and the editor panel's header (its footer until ADR 0199 removed it). Until 2026-09-10 the bar said *"de la 86 000 MDL"*
  *  on one baseline while the other three stacked `DE LA` above the amount in small letter-spaced
  *  capitals; the owner ruled them consistent, and the first fix reached two of the four because
  *  nobody counted the callers.
@@ -368,11 +368,11 @@ const FIGURE_SURFACES = [
     amount: ".figureAmount",
   },
   {
-    name: "the editor panel's footer",
+    name: "the editor panel's header",
     stylesheet: panelStylesheet,
-    container: ".footerPrice",
-    label: ".footerPriceLabel",
-    amount: ".footerPriceAmount",
+    container: ".headerPrice",
+    label: ".headerPriceLabel",
+    amount: ".headerPriceAmount",
   },
 ] as const;
 
