@@ -23,7 +23,12 @@ import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 
 export type StaffAdmission =
-  | { readonly kind: "admitted"; readonly session: SignedInSession }
+  | {
+      readonly kind: "admitted";
+      readonly session: SignedInSession;
+      /** The organization the admission resolved, for the caller to pass down rather than resolve again. */
+      readonly organization: OrganizationId;
+    }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
 interface StaffAdmissionRequest {
@@ -52,7 +57,17 @@ export async function admitStaff(
   if (requested.kind === "refused") {
     return { kind: "refused", response: requested.response };
   }
-  const { organization } = requested;
+  return admitStaffOf(requested.organization, request);
+}
+
+/**
+ * The same admission for a caller that has already resolved the organization, as a read does to judge the network's
+ * block before it asks for the session. The host is asked once per request, by that caller.
+ */
+export async function admitStaffOf(
+  organization: OrganizationId,
+  request: StaffAdmissionRequest,
+): Promise<StaffAdmission> {
   const { admission, lastSeenAt } = await admitSeenStaff(organization, request);
   if (admission.kind === "admitted") {
     await touchCurrentSession(organization, request.cookies, lastSeenAt);
@@ -87,7 +102,10 @@ async function admitSeenStaff(
   );
   const check = requireCapability(session, capability);
   if (check.kind === "allowed" && session.kind === "signed-in") {
-    return { admission: { kind: "admitted", session }, lastSeenAt };
+    return {
+      admission: { kind: "admitted", session, organization },
+      lastSeenAt,
+    };
   }
   reportAccountEvent({ event, outcome: "refused" });
   const isForbidden = check.kind === "refused" && check.refusal === "forbidden";

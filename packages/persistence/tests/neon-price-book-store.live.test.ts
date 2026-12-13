@@ -87,6 +87,14 @@ holdExclusiveTestSchemaLock();
 const SUITE_NAME = "NeonPriceBookStore (live test database)";
 const SLUG_MARKER = "w6a-price-book-live-";
 const LEMNARIA_SLUG = "lemnaria";
+/** What a marked organization's removal clears, child tables before the accounts they name. */
+const MARKED_ORGANIZATION_TABLES = [
+  "price_book_versions",
+  "designs",
+  "staff_audit_events",
+  "account_sessions",
+  "accounts",
+];
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -118,9 +126,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
   const designs = createNeonSavedDesigns(staff.sql, liveTestDatabaseUrl);
 
-  // The tables of 0023 to 0025 must exist: nothing else in a run of this file migrates the test database first.
+  // The tables of 0023 to 0025 must exist: nothing else in a run of this file migrates the test database first. What a
+  // killed run planted for a second organization is removed before any test appends a version for Lemnaria: the appender
+  // takes the whole-table `max + 1`, which a plant a billion above would carry for good.
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      MARKED_ORGANIZATION_TABLES,
+    );
   });
 
   afterAll(async () => {
@@ -740,13 +755,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   // above Lemnaria's newest, because Lemnaria's publish and the appender take the whole-table `max + 1`: no append for
   // Lemnaria runs in this block, and `afterAll` removes B's versions before any other suite runs (the lock is exclusive).
   describe("two organizations, beside Lemnaria's versions and a second test organization's, far above them (W6a-3, W6a-8, W6a-9, W6a-11, W6a-12)", () => {
-    const TABLES = [
-      "price_book_versions",
-      "designs",
-      "staff_audit_events",
-      "account_sessions",
-      "accounts",
-    ];
     const PLANTED_VERSIONS = 3;
     const TIER_OF_B = {
       kind: "material",
@@ -767,7 +775,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     let planted: { ids: string[]; sequenceNumbers: number[] };
 
     beforeAll(async () => {
-      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, TABLES);
       organizations = await createTestOrganizations(
         liveTestDatabaseUrl,
         SLUG_MARKER,
@@ -799,7 +806,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     afterAll(async () => {
       await staffOfA.removeTheRowsItMinted();
       await staffOfB.removeTheRowsItMinted();
-      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, TABLES);
+      await removeMarkedOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+        MARKED_ORGANIZATION_TABLES,
+      );
     });
 
     const versionsOfB = () =>

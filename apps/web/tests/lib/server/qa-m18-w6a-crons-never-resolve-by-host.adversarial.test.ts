@@ -28,20 +28,12 @@ const RESOLVES_BY_HOST = [
 ];
 
 /**
- * What a route is known to reach without calling. The digest reaches `active-price-book.ts` through
- * `translation-created-rows.ts`, which imports its pure `parseStoredBook`; that module now also holds the request-entry
- * default of `readActivePriceBook`, so the import pulls `price-stores-of-request.ts` and `request-organization.ts` (and
- * `next/headers`) into the digest's graph. No call site of `readActivePriceBook`, `requestOrganizationId`, `priceStoresOfRequest` or
- * `resolveRequestOrganization` lies in the digest's 66 reached modules but their own definitions (read 2026-12-13; W6b's
- * `loadEffectiveMessages(organization)` is to end the import). Pinned exactly, so a second module of the list reaching the digest turns this red.
+ * What a route is known to reach without calling: nothing. The digest used to reach `active-price-book.ts` through
+ * `translation-created-rows.ts`, which imported its pure `parseStoredBook`; that function now lives in
+ * `stored-price-book.ts`, which asks for no organization, so no cron's closure reaches a host-resolving module. An entry
+ * here is a recorded exception: a second module of the list reaching a cron turns this red.
  */
-const KNOWN_STATIC_REACH: Readonly<Record<string, readonly string[]>> = {
-  "app/api/cron/staff-change-digest/route.ts": [
-    "lib/server/active-price-book.ts",
-    "lib/server/organization/request-organization.ts",
-    "lib/server/price-stores-of-request.ts",
-  ],
-};
+const KNOWN_STATIC_REACH: Readonly<Record<string, readonly string[]>> = {};
 
 const SPECIFIER = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 const SUFFIXES = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];

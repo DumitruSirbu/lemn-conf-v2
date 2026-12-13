@@ -2,7 +2,7 @@ import "server-only";
 
 import type { OrganizationId, PriceBookStore } from "@lemnaria/persistence";
 
-import { parseStoredBook } from "@/lib/server/active-price-book";
+import { parseStoredBook } from "@/lib/server/stored-price-book";
 import { getPriceStores } from "@/lib/server/price-stores";
 import {
   createdRowsOf,

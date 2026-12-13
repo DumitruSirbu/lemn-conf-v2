@@ -146,9 +146,9 @@ describe("one module reads the book and one seeds the sample, and the browser na
     ]);
   });
 
-  it("parses a book in the active-price-book module alone", () => {
+  it("parses a book in the stored-price-book module alone", () => {
     expect(modulesNaming(/\bparsePriceBook\b/)).toEqual([
-      "lib/server/active-price-book.ts",
+      "lib/server/stored-price-book.ts",
     ]);
   });
 

@@ -409,6 +409,35 @@ describe("backupPriceDashboardOfEveryManufacturer", () => {
       },
     );
 
+    it("deletes nothing under any pathname when every organization's own export failed, though each holds a blob old enough to prune", async () => {
+      silenceConsoleError();
+      const expired = [ACME_ORGANIZATION, BETA_ORGANIZATION].map(
+        (organization) => oldBlob(`${prefixOf(organization)}old.ndjson`, 40),
+      );
+      const blobClient = new SharedBlobStore(expired);
+      const failures = new Map<OrganizationId, Error | "cannot-be-made">([
+        [ACME_ORGANIZATION, new Error("read failed")],
+        [BETA_ORGANIZATION, "cannot-be-made"],
+      ]);
+      const maker = recordingSourceMaker(failures);
+
+      const run = await backupPriceDashboardOfEveryManufacturer({
+        directory: directoryOf([ACME, BETA]),
+        rowSourceOf: maker.rowSourceOf,
+        blobClient,
+        now: NOW,
+      });
+
+      expect(maker.madeFor).toEqual([ACME_ORGANIZATION, BETA_ORGANIZATION]);
+      expect(run.organizations.map(({ status }) => status)).toEqual([
+        "export-failed",
+        "export-failed",
+      ]);
+      expect(blobClient.deleted).toEqual([]);
+      for (const blob of expired)
+        expect(blobClient.holds(blob.pathname)).toBe(true);
+    });
+
     it("reports the cross-check as not run for an organization whose row source cannot be made", async () => {
       silenceConsoleError();
 

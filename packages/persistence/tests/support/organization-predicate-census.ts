@@ -12,6 +12,7 @@ import { TENANT_TABLES } from "./tenant-tables.js";
  * A heuristic over text, not a parser: it knows the shapes the family writes (`from t`, `from t alias`, `join t alias`,
  * `update t`, `insert into t (organization_id, …)`), and a test proves it can fail on a planted statement.
  */
+/** Words that may follow a table's name and are never its alias. */
 const NOT_AN_ALIAS = new Set([
   "as",
   "set",
@@ -20,15 +21,31 @@ const NOT_AN_ALIAS = new Set([
   "join",
   "cross",
   "left",
+  "right",
+  "full",
   "inner",
+  "outer",
+  "natural",
+  "lateral",
   "order",
   "limit",
+  "offset",
   "for",
   "group",
+  "having",
   "returning",
   "select",
   "using",
   "values",
+  "union",
+  "intersect",
+  "except",
+  "fetch",
+  "window",
+  "with",
+  "default",
+  "and",
+  "or",
 ]);
 
 interface TableReference {
@@ -97,27 +114,46 @@ function normalised(statement: string): string {
 function tenantTableReferencesIn(text: string): TableReference[] {
   const tables = TENANT_TABLES.join("|");
   const pattern = new RegExp(
-    `\\b(from|join|update|into)\\s+(${tables})\\b(?:\\s+([a-z_][a-z0-9_]*))?`,
+    `\\b(from|join|update|into)\\s+(${tables})\\b`,
     "g",
   );
   return [...text.matchAll(pattern)].map((match) => {
-    const [whole, keyword, table, next] = match;
+    const [whole, keyword, table] = match;
     const rest = text.slice(match.index + whole.length);
-    const isAlias = next !== undefined && !NOT_AN_ALIAS.has(next);
+    const alias = aliasAfterTable(rest);
     return {
       table: table ?? "",
-      qualifier: isAlias ? next : undefined,
+      qualifier: alias?.name,
       isInsert: keyword === "into",
-      listsOrganizationFirst: listsOrganizationFirst(rest, next === "as"),
+      listsOrganizationFirst: listsOrganizationFirst(
+        rest.slice(alias?.length ?? 0),
+      ),
     };
   });
 }
 
-/** `insert into t (organization_id, …`, or `insert into t as alias (organization_id, …`, where `as` was read as the
- * alias. */
-function listsOrganizationFirst(rest: string, isNamedByAs: boolean): boolean {
-  const aliasPart = isNamedByAs ? "\\s+[a-z_]\\w*" : "";
-  return new RegExp(`^${aliasPart}\\s*\\(organization_id,`).test(rest);
+interface TableAlias {
+  readonly name: string;
+  /** How much of the text after the table the alias, and an `as` before it, took. */
+  readonly length: number;
+}
+
+/**
+ * The alias a table's name is followed by: `t x` or `t as x`. A keyword such as `join` or `where` is never an alias, and
+ * is left in the text so the reference it opens is still read.
+ */
+function aliasAfterTable(rest: string): TableAlias | undefined {
+  const next = /^\s+(as\s+)?([a-z_][a-z0-9_]*)/.exec(rest);
+  if (next === null) return undefined;
+  const [taken, asKeyword, word] = next;
+  if (word === undefined) return undefined;
+  const isAlias = asKeyword !== undefined || !NOT_AN_ALIAS.has(word);
+  return isAlias ? { name: word, length: taken.length } : undefined;
+}
+
+/** `insert into t (organization_id, …`, once any alias is taken off the front. */
+function listsOrganizationFirst(rest: string): boolean {
+  return /^\s*\(organization_id,/.test(rest);
 }
 
 function qualifierKey({ qualifier }: TableReference): string {

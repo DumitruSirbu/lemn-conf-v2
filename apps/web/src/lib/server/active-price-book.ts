@@ -1,7 +1,6 @@
 import "server-only";
 
 import {
-  parsePriceBook,
   type CatalogueAvailability,
   type PriceBook,
 } from "@lemnaria/configurator-domain";
@@ -22,7 +21,7 @@ import {
   MAX_DISABLED_ITEMS,
   projectAvailability,
 } from "@/lib/server/project-availability";
-import { projectPriceBook } from "@/lib/server/project-price-book";
+import { parseStoredBook } from "@/lib/server/stored-price-book";
 import { NO_PRICE_BOOK, type PriceBookRoot } from "@/price/price-book-root";
 
 export { MAX_DISABLED_ITEMS };
@@ -88,16 +87,6 @@ async function readActiveVersion(
     );
     return undefined;
   }
-}
-
-/**
- * A stored book, parsed and projected onto the declared members; `undefined` when it does not parse. This is the one place
- * in the application that parses a book (ADR 0062 seam 1), for the version that prices customers and for an archived one a
- * staff screen reads.
- */
-export function parseStoredBook(stored: unknown): PriceBook | undefined {
-  const parsed = parsePriceBook(stored);
-  return parsed.ok ? projectPriceBook(parsed.book) : undefined;
 }
 
 /** The stored version's book, parsed, checked against its version's id and projected; the cause is logged when it is not. */

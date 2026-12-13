@@ -7,7 +7,7 @@ const { parseStoredBook, getPriceStores } = vi.hoisted(() => ({
   getPriceStores: vi.fn(),
 }));
 
-vi.mock("@/lib/server/active-price-book", () => ({ parseStoredBook }));
+vi.mock("@/lib/server/stored-price-book", () => ({ parseStoredBook }));
 vi.mock("@/lib/server/price-stores", () => ({ getPriceStores }));
 vi.mock("@/translations/created-row-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/translations/created-row-keys")>()),

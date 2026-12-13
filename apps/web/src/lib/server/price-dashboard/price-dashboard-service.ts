@@ -24,6 +24,7 @@ import {
   invalidRequestResponse,
   unauthenticatedResponse,
 } from "@/lib/server/account/account-responses";
+import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { getBulkPlanner } from "@/lib/server/price-dashboard/bulk-planner";
 import {
@@ -112,7 +113,7 @@ import {
 import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
-import { admitStaff } from "@/lib/server/staff/staff-admission";
+import { admitStaff, admitStaffOf } from "@/lib/server/staff/staff-admission";
 import { commitAuditRow } from "@/lib/server/staff/staff-audit-commit";
 import type { DashboardStateWire } from "@/price-dashboard/price-dashboard-wire-contract";
 
@@ -294,20 +295,22 @@ type ReaderAdmission =
 
 /** The network's read limit (which fails open; an exempt session skips it), then the session and `price.edit`. */
 async function admitReader(request: NextRequest): Promise<ReaderAdmission> {
-  const organization = await requestOrganizationId();
+  const requested = await readRouteOrganization(PRICE_READ_EVENT);
+  if (requested.kind === "refused") return requested;
+  const { organization } = requested;
   const limited = await refusalOfNetworkReadBlockUnlessExempt(
     organization,
     request,
   );
   if (limited !== undefined) return { kind: "refused", response: limited };
-  const admission = await admitStaff({
+  const admission = await admitStaffOf(organization, {
     cookies: request.cookies,
     event: PRICE_READ_EVENT,
     capability: "price.edit",
   });
   return admission.kind === "refused"
     ? admission
-    : { kind: "admitted", organization };
+    : { kind: "admitted", organization: admission.organization };
 }
 
 /** The answer is served only once its `price-catalogue-viewed` row has committed. */
@@ -591,7 +594,6 @@ async function runAdmittedStaffRequest<Input>(
   { cookies, headers, bodyText }: DashboardWriteRequest,
   { event, beforeWork }: StaffPipeline,
 ): Promise<NextResponse> {
-  const organization = await requestOrganizationId();
   const admission = await admitStaff({
     cookies,
     event,
@@ -601,7 +603,7 @@ async function runAdmittedStaffRequest<Input>(
   const reading = write.judge(bodyText);
   if (!reading.ok) return refused(event, answerOfRefusal(reading.refusal));
   const caller: StaffCaller = {
-    organization,
+    organization: admission.organization,
     accountId: admission.session.accountId,
   };
   const limited = await beforeWork(caller);
