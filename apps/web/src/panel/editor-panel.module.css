@@ -11,8 +11,12 @@
    * inside its padding and 66px leaves 48px, so a single hard-coded 54px would grow the desktop row
    * past the 52–70px band §10.1's touch sizing sets for it. */
   --thumb-size: 54px;
-  --panel-gap: 18px;
-  --panel-pad: 18px;
+  --panel-gap: 12px;
+  --panel-pad: 16px;
+  /* Frame C's arrow segment of the move control: the touch target and a little more, so ‹ is not crowded. */
+  --move-segment-width: 48px;
+  /* The ink of a refused *Poziție* control: greyed past reading as live, still legible beside its reason line. */
+  --ink-refused: #bdb3a4;
 
   position: absolute;
   right: 0;
@@ -82,7 +86,7 @@
   cursor: pointer;
 }
 
-/* Scrolls internally, so the footer below it stays pinned however long the offer list runs. */
+/* Scrolls internally, so the footer and the dock below it stay pinned however long the offer list runs. */
 .body {
   display: flex;
   flex: 1;
@@ -94,17 +98,17 @@
   overscroll-behavior: contain;
 }
 
-/* What the customer acts on stays at the top of the sheet: the banner, the structural note, *Poziție* and the section
- * buttons. Sticky, so the rows and buttons keep their boxes while a section scrolls beneath. The 2px that used to be
- * the body's top padding lives here, so the stuck and the resting positions are the same. The desktop rail has no
- * buttons and scrolls everything together: the wrapper draws no box there (`display: contents`). */
+/* What the customer acts on stays at the top of the sheet: the banner, the structural note and *Poziție*. Sticky, so
+ * the row keeps its box while a section scrolls beneath. The body has no top padding, so the stuck and the resting
+ * positions are the same. The desktop rail scrolls everything together: the wrapper draws no box there
+ * (`display: contents`). */
 .pinned {
   position: sticky;
   top: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 2px 0 10px;
+  padding: 0 0 8px;
   background: var(--paper);
 }
 
@@ -112,9 +116,9 @@
   border-bottom: 1px solid var(--line-soft);
 }
 
-/* On a short screen (a small phone, or any phone held sideways) the pinned rows, the header and the footer would leave
- * the open section no room inside the 78dvh sheet. Below 640px of height the rows scroll with the section instead; the
- * footer stays pinned. */
+/* On a short screen (a small phone, or any phone held sideways) the pinned rows, the header, the footer and the dock
+ * would leave the open section no room inside the 78dvh sheet. Below 640px of height the rows scroll with the section
+ * instead; the header, the footer and the dock stay pinned. */
 @media (max-height: 639.98px) {
   .pinned {
     position: static;
@@ -132,50 +136,71 @@
   display: none;
 }
 
-/* The section buttons wrap onto a second row on a narrow phone: a row that scrolled sideways would clip the last
- * button with no cue, and its overflow would clip the focus ring. */
+/* The phone sheet's dock: the last child of the sheet, outside the scrolling body, so it never moves. One equal column
+ * per offered section, whatever their number: a slot offers one, and a fixed four would draw it at quarter width. */
 .sectionNav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  flex: none;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: #fff;
+  border-top: 1px solid var(--line);
 }
 
 .sectionNavButton {
-  flex: 0 0 auto;
-  min-height: var(--chip-height);
-  padding: 0 14px;
-  font: 700 13px/1 var(--font-ui);
-  color: var(--ink);
-  white-space: nowrap;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 4px;
+  font: 600 12px/1.15 var(--font-ui);
+  color: var(--ink-muted);
+  text-align: center;
   background: none;
-  border: 1px solid var(--line);
-  border-radius: 22px;
+  border: 0;
   cursor: pointer;
 }
 
+/* Inset: the dock's bottom edge is the screen's, so a ring drawn outside it would be off screen. */
 .sectionNavButton:focus-visible {
   outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
+  outline-offset: -4px;
 }
 
-/* The frame's marked button: a solid accent fill with paper text, 5.5:1 against each other. */
+/* The open section's button: a 3px accent bar across the top over a pale tint. A background layer rather than a
+ * pseudo-element, as this file draws no `content:`. The label is 8:1 against the tint. */
 .sectionNavButton[aria-current="true"] {
-  color: var(--paper);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-strong);
+  background:
+    linear-gradient(var(--accent), var(--accent)) center top / 64% 3px no-repeat,
+    #f6efe5;
 }
 
+.sectionNavIcon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.sectionNavLabel {
+  overflow-wrap: anywhere;
+}
+
+/* Over the icon's top right corner, so the label's line stays the same height with or without a count. */
 .sectionNavCount {
-  padding: 3px 6px;
-  font-size: 11.5px;
-  font-weight: 400;
-  color: var(--ink-muted);
-  border-radius: 999px;
-}
-
-.sectionNavButton[aria-current="true"] .sectionNavCount {
-  color: inherit;
-  background: rgb(250 248 244 / 25%);
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 8px);
+  padding: 1px 5px;
+  font: 700 10.5px/1.2 var(--font-ui);
+  color: #fff;
+  background: var(--accent);
+  border-radius: 8px;
 }
 
 .section {
@@ -221,6 +246,12 @@
 .notice[data-empty="true"] {
   padding: 0;
   border-bottom: 0;
+}
+
+/* A notice stands above *Poziție* on the phone, whose body has no top padding (the sticky rows rest where they stick):
+ * the gap is the notice's, so the row is never drawn against its edge. */
+.notice[data-empty="false"] {
+  margin-bottom: var(--panel-gap);
 }
 
 .notice[data-tone="info"] {
@@ -651,81 +682,192 @@
   line-height: 1.25;
 }
 
-/* DEVELOPMENT-SPEC §9's *Poziție* row, above the replace list. One row of equal buttons that wraps rather than
- * shrinking below the touch target: a move at each end, and an *Extinde* between them where a gap abuts. Every
- * control is at least `--touch-target` square on both shells, as the token is the one place §10.1 sets it. */
+/* DEVELOPMENT-SPEC §9's *Poziție* row, above the replace list: the two moves, then any extensions. Every control is at
+ * least `--touch-target` tall on both shells, as the token is the one place §10.1 sets it.
+ *
+ * Two groups rather than four siblings: a flat wrap breaks where the content's own widths say, so a move could drop to
+ * the second line beside nothing. The moves never leave the first line together, and the extensions wrap as a group
+ * beneath them. The row never scrolls sideways, as a control scrolled out of view has no cue. */
+.positionSection {
+  composes: section;
+  gap: 6px;
+}
+
+/* Below 900px the title is drawn in no frame. Visually hidden, not removed: it still names the section and the group. */
+.positionHead {
+  composes: sectionHead;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 .positionRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
+  gap: 8px;
   align-items: stretch;
 }
 
-.positionButton {
+/* The moves are one segmented control on both shells, ‹ | Mută | › (owner, 2026-12-12 and 2026-12-13): a stadium on
+ * white whose border is an inset shadow, so it adds no height and each arrow is a whole `--chip-height` target. It keeps
+ * its own width rather than filling the row, which leaves room beside it for an extension. */
+.positionMoves {
   display: flex;
-  flex: 1 1 96px;
-  flex-direction: column;
-  gap: 3px;
+  flex: none;
+  align-items: stretch;
+  min-width: 0;
+  background: #fff;
+  border-radius: var(--radius-chip);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Two pills that cannot sit side by side wrap, one under the other, rather than shrink below what they draw. */
+.positionExtensions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* An arrow segment: no box of its own, the control draws it. The arrow is all it draws; its `aria-label` names it. */
+.positionMove {
+  display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  min-width: var(--touch-target);
-  min-height: var(--touch-target);
-  padding: 6px 10px;
-  font: 700 13px/1.15 var(--font-ui);
-  color: var(--ink);
-  text-align: center;
+  width: var(--move-segment-width);
+  min-height: var(--chip-height);
+  padding: 0;
   background: none;
-  border: 1px solid var(--line);
-  border-radius: 11px;
+  border: 0;
   cursor: pointer;
 }
 
-/* Four buttons (both moves and both extensions) would each be about 80 px wide at 390 px, too narrow for
- * "+200 din 700". With exactly four in the row they take half of it each and wrap two by two; two and three buttons
- * keep their one-row layout. */
-.positionButton:nth-last-child(4),
-.positionButton:nth-last-child(4) ~ .positionButton {
-  flex-basis: calc(50% - 5px);
-}
-
-/* §13.1's "disable, don't warn". Never `:disabled`: a native disabled button leaves the tab order, and the reason
- * in a refused move's name is only heard by a reader who can reach it. */
-.positionButton[aria-disabled="true"] {
-  color: #bdb3a4;
-  border: 1px dashed var(--line);
+/* §13.1's "disable, don't warn": a refused arrow greys out, the control around it unchanged. Never `:disabled`: a native
+ * disabled button leaves the tab order, and the reason in a refused move's name is only heard by a reader who can reach
+ * it. */
+.positionMove[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
-/* One line on the phone, so a refused move does not make the collapsed sheet taller than its neighbour: the full
- * sentence stays in the button's accessible name. The desktop rail shows it whole. */
-.positionButton .chipReason {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 1.25;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
+/* Inset, as the control's rounded edge would cut a ring drawn outside the segment. */
+.positionMove:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -3px;
 }
 
-/* One glyph serves both moves, mirrored for the right: the arrow is decoration, and the label beside it names the
- * action. A stylesheet may not draw a glyph itself (`content:` is refused in this file), so it is markup. */
+.positionMove[data-side="left"]:focus-visible {
+  border-radius: var(--radius-chip) 0 0 var(--radius-chip);
+}
+
+.positionMove[data-side="right"]:focus-visible {
+  border-radius: 0 var(--radius-chip) var(--radius-chip) 0;
+}
+
+/* One glyph serves both moves, mirrored for the right. A stylesheet may not draw a glyph itself (`content:` is refused
+ * in this file), so it is markup. The 2px lift is optical: ‹ is drawn on the x-height, below its line box's middle. */
 .positionArrow {
-  display: inline-block;
-  font: 400 20px/1 var(--font-ui);
+  margin-top: -2px;
+  font: 400 22px/1 var(--font-ui);
+  color: var(--accent);
 }
 
-.positionButton[data-side="right"] .positionArrow {
+.positionMove[aria-disabled="true"] .positionArrow {
+  color: var(--ink-refused);
+}
+
+.positionMove[data-side="right"] .positionArrow,
+.positionReasonArrow[data-side="right"] {
   transform: scaleX(-1);
 }
 
+/* The control's centre: a word, not a button, between two hairlines. */
+.positionMoveWord {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font: 600 13.5px/1 var(--font-ui);
+  color: var(--ink-muted);
+  white-space: nowrap;
+  border-right: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+/* The extension pill below 900px: a 44px dashed stadium, the word, then the amount stacked over a wide double arrow
+ * (owner, 2026-12-12). It never shrinks below what it draws: alone on a line too narrow for it, the stack drops under
+ * the word inside the pill (`.positionLine` wraps), which is the last resort before anything would be cut. */
 .positionExtend {
-  composes: positionButton;
-  background: var(--surface);
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  font: 700 13.5px/1.15 var(--font-ui);
+  color: var(--accent-strong);
+  text-align: center;
+  background: #fff;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.positionExtend[aria-disabled="true"] {
+  color: var(--ink-refused);
+  cursor: not-allowed;
+}
+
+.positionLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.positionExtendStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
 }
 
 .positionAmount {
-  font-weight: 400;
-  color: var(--ink-muted);
+  font: 700 11px/1.15 var(--font-ui);
+}
+
+.positionExtendArrow {
+  flex: none;
+  width: 32px;
+  height: 11px;
+}
+
+/* On both shells. Every sentence whole, on as many lines as it takes (owner, 2026-12-12): what a clamp cut was the
+ * reason itself. */
+.positionReasons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.positionReason {
+  margin: 0;
+  font: 400 12px/1.35 var(--font-ui);
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.positionReasonArrow {
+  display: inline-block;
+  margin-right: 4px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--accent);
 }
 
 .footer {
@@ -837,6 +979,8 @@
     --thumb-size: 48px;
     --panel-gap: 20px;
     --panel-pad: 24px;
+    /* The rail's segments are `--chip-height` square, the control's own height. */
+    --move-segment-width: var(--chip-height);
 
     position: static;
     flex: 0 0 420px;
@@ -864,10 +1008,58 @@
     display: none;
   }
 
-  .positionButton .chipReason {
-    display: block;
+  .positionHead {
+    position: static;
+    width: auto;
+    height: auto;
     overflow: visible;
-    -webkit-line-clamp: unset;
+    white-space: normal;
+    clip-path: none;
+  }
+
+  .positionSection {
+    gap: 9px;
+  }
+
+  .positionRow,
+  .positionExtensions {
+    gap: 9px;
+  }
+
+  .positionExtensions {
+    flex-grow: 1;
+  }
+
+  /* Today's rail tokens for the extension: `--chip-height`, an 11px radius, 13px / 700, the word above the amount. */
+  .positionExtend {
+    flex: 1 1 auto;
+    min-height: var(--chip-height);
+    padding: 6px 10px;
+    font: 700 13px/1.15 var(--font-ui);
+    color: var(--ink);
+    white-space: normal;
+    background: var(--surface);
+    border-radius: 11px;
+  }
+
+  .positionExtend:not([aria-disabled="true"]) {
+    border-style: solid;
+  }
+
+  .positionExtend .positionLine {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 3px;
+    white-space: normal;
+  }
+
+  .positionExtendArrow {
+    display: none;
+  }
+
+  .positionAmount {
+    font: 400 13px/1.15 var(--font-ui);
+    color: var(--ink-muted);
   }
 
   .sheetSection[data-shown="false"] {
@@ -889,6 +1081,11 @@
 
   .body {
     padding: 20px var(--panel-pad);
+  }
+
+  /* The rail's body has its own top padding, so the notice needs no gap of its own. */
+  .notice[data-empty="false"] {
+    margin-bottom: 0;
   }
 
   .sectionTitle {

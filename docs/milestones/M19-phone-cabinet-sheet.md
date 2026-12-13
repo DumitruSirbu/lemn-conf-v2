@@ -3,14 +3,28 @@
 Status: **In progress, 2026-12-12. W0 docs (items 2 to 4) are done; W1 may be dispatched once the W0 baselines (item
 1, coordinator-only) exist.** ADR 0199 is **Accepted** (owner, 2026-12-12) and the owner answered OQ-1 to OQ-4 (§11).
 Nothing is built. *Earlier the same day: Planned, no wave dispatched.*
+
+**Update 2026-12-12, after W1.** W1 has been implemented in the working tree (uncommitted at the time of this note; its
+QA is not yet closed). The owner then ruled six more points, recorded as **ADR 0199 Amendment A**: the moves become one
+segmented control "‹ | Mută | ›", the refused reason shows whole on the phone, and the phone's extension pill shows
+the word *Extinde* over a stacked amount and a wide ↔. They change W1's items 3 and 4 and AC-P1 to AC-P7, AC-C2 and
+AC-C4 (marked *Amendment A* below). **W1b** (§5) carries the changes, and QA covers W1 and W1b together. Where an
+Amendment A figure is unknown, the plan says "measured in W1b".
+**Update 2026-12-13, after W1b.** The owner ruled again (ADR 0199 **A.9**): the rail uses the same segmented control as
+the phone, with the refused reason in a line under the row on **both** shells (amends d11's "reason whole inside the
+pill"); the Russian arrow-button names become "Переместить влево" / "Переместить вправо" (RO unchanged); the Russian
+*Extinde* wrap at 390 is accepted; extension padding 14 to 12 px is accepted by the coordinator. The W1b developer's
+measurements are recorded in A.9 as **developer-measured, pending QA**. QA has not confirmed them, so BACKLOG 333 stays
+open. `PositionMoveButton.label` is now drawn nowhere (it feeds only the accessible name): a possible later cleanup, not
+a defect.
 - **Branch:** `m19-phone-cabinet-sheet`, cut from `main` `494aa893` plus three mockup commits (`8f840f41`, `e6d1eed2`,
   `170ebaa3`). Those three commits change only `docs/design/mockups/Panou dulap telefon - variante.html`, so the
   application source equals `main`'s.
 - **Decision record:** [ADR 0199](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md),
   **Accepted** (owner, 2026-12-12; *Proposed* when this plan was written).
 - **What may start now:** the W0 baseline captures (item 1). **W1 may be dispatched once they exist.** W2 follows W1.
-  The gates the plan named, ADR 0199's acceptance and OQ-1, are both cleared (§11), so the optional W1a/W1b split
-  below is no longer needed for that reason; it stays the coordinator's call.
+  The gates the plan named, ADR 0199's acceptance and OQ-1, are both cleared (§11). The W1a/W1b split is not taken, and
+  **W1b is now Amendment A's wave** (§5).
 
 **Numbering, read first.** These names are already taken on other branches, checked against local refs with
 `git log --all` and `git ls-tree`:
@@ -60,8 +74,9 @@ The owner chose layout C on 2026-12-12 [relayed]:
 - the scene, the top bar, the price bar, the global settings sheet;
 - renaming the model's `PanelFooter` / `footer` (ADR 0199 d12);
 - BACKLOG 327's camera framing;
-- closing BACKLOG 333. OQ-2 (ii) was ruled, so the phone's refusal line is **in** scope (§5 W1 item 3), but 333 closes
-  only if W1 measures that the longest real refusal fits two lines (§12).
+- closing BACKLOG 333 before W1b measures. OQ-2 (ii) was ruled and Amendment A2 removed the clamp, so the phone's
+  refusal line is **in** scope (§5 W1 item 3, W1b item 3), and 333 **closes on the ruling** once W1b measures the
+  unclamped line at 390 and 320 (§12).
 
 ## 3. Decisions this plan builds
 
@@ -72,9 +87,12 @@ ADR 0199 decisions 1–12. In short:
 - **d4:** the remove-disabled reason stays visible.
 - **d5:** the notice stays between the header and Poziție, and Poziție and the dock do not move.
 - **d6:** the moves come first, then the extensions, wrapping and never scrolling. The arrows are inline, and the
-  Poziție title is visually hidden on the phone.
+  Poziție title is visually hidden on the phone. *Amendment A: the moves are one segmented 44 px control "‹ | Mută | ›".*
 - **d7:** a refused move's reason is a full-width line under the row on the phone, up to 2 lines, pills 44 px (OQ-2
-  (ii), ruled), and the amount label as today, `+50 mm` (OQ-4, ruled).
+  (ii), ruled), and the amount label as today, `+50 mm` (OQ-4, ruled). *Amendment A: the reason shows whole, no
+  clamp; the extension pill shows "Extinde" and a stacked amount over a wide ↔.*
+- **Amendment A (ADR 0199, 2026-12-12):** A1 the segmented moves (one new copy key, `panel.position.moveWord`); A2 the
+  reason whole; A3 the Extinde pill; A5 two measured corrections; A6 finding F1 and test 93.
 - **d8:** a dock with N equal columns. The states do not change.
 - **d9:** open 78 dvh. Collapsed is content-sized. Below 640 px of height, Poziție scrolls.
 - **d10:** `--confirm: #3f7a45`; the bin keeps today's palette.
@@ -100,8 +118,9 @@ Production files M19 may touch:
 - `apps/web/src/panel/panel-icons.tsx` (new: the dock's four icons, the extension icon, the bin, the ✓, as
   `aria-hidden` SVG components; the house style already draws inline SVG in `scene/open-fronts-toggle.tsx`);
 - `apps/web/src/app/globals.css`;
-- W3 only: `apps/web/src/messages/ro.json`, `apps/web/src/messages/ru.json`, `apps/web/src/i18n/content.ts`, and
-  the generated `apps/web/src/messages/ro.d.json.ts`.
+- W1b (one new key, `panel.position.moveWord`) and W3 (the `panel.close` deletion): `apps/web/src/messages/ro.json`,
+  `apps/web/src/messages/ru.json`, `apps/web/src/i18n/content.ts`, and, for W3, the generated
+  `apps/web/src/messages/ro.d.json.ts`.
 
 ## 5. Waves
 
@@ -112,14 +131,13 @@ writer at a time (R2).
 | --- | --- | --- | --- | --- | --- |
 | **W0** Docs and baselines | (1) **Baselines, before any code:** captures at `170ebaa3` per §10.1, outside the tree; the path is recorded in STATUS. (2) After ADR 0199 is accepted: the dated notes it lists in d12, written by the scribe. (3) A `docs/decisions/README.md` row for 0199. (4) A BACKLOG note on 325, 326, 327 and 333 pointing at ADR 0199 (326 closed by OQ-3; 325, 327 and 333 stay open). **Items 2 to 4 done 2026-12-12; item 1 outstanding.** | none | (1) none; (2)–(4) ADR 0199 accepted | **Coordinator-only** for (1). The scribe for (2)–(4). | ADR 0199 (whole); DEVELOPMENT-SPEC §9 items 1, *2a*, 7; §10 and its 2026-12-05 note; §10.1 and its 2026-12-05 note; §11 row 41; ADR 0003 §5b; ADR 0104 d1 and Amendment A1; ADR 0107 d6; ADR 0191 Q6–Q7; `docs/best-practices/browser-and-visual-qa.md`; this plan §10.1 |
 | **W1** Poziție and the dock | (1) **The dock.** `SectionNav` moves out of `.pinned` to become the panel's last child, after `panel-body`. It has 64 px, N equal columns, an icon above the label, the badge on *Înlocuiește*, and the `aria-current` accent top bar and tint. It is hidden at ≥ 900 px and absent at N = 0. (2) **Poziție order and wrap:** DOM order move-left, move-right, then extensions (screen-left first). The moves share line 1, the extensions wrap together to line 2, there is never a horizontal scroll, and a move label may wrap inside its pill as a last resort. The `.positionButton:nth-last-child(4)` rule is withdrawn. (3) **Move pill, both shells:** the arrow inline with the label (the right arrow after it, CSS row-reverse on the `aria-hidden` glyph). Below 900 px it is frame C's pill: 44 px, `--radius-chip`, 13.5 px / 600. At ≥ 900 px it keeps today's rail tokens: `--chip-height`, 11 px radius, 13 px / 700, the reason whole (ADR 0199 d11, *the rail's Poziție row under (a)*). **The refused reason, OQ-2 (ii) (ruled 2026-12-12):** below 900 px the pill shows no reason and stays 44 px; a full-width line under the Poziție row shows it, clamped to 2 lines, with the full sentence still in the button's accessible name (byte-identical, AC-P4). At ≥ 900 px the reason stays under the label inside the pill, whole. One DOM serves both, so W1 must place the reason without a second copy of the sentence in the accessibility tree and without a second live region; if that needs more than markup and CSS in `editor-panel.tsx`, stop and report. W1 also measures the longest real refusal (`MOVE_ACROSS_CORNER_WIDTH_DIFFERS`) at 390 and 320 and records whether two lines hold it (BACKLOG 333). (4) **Extension pill:** below 900 px it is dashed, with the width icon plus the existing amount label, and the word *Extinde* is not drawn. At ≥ 900 px the word stays and the icon is not drawn. The accessible name is unchanged on both. (5) **Phone spacing to frame C:** `--panel-pad` 16 px below 900 px; the Poziție title visually hidden below 900 px and still labelling the section and the group; `.pinned` and body paddings to frame C's (`.pos` `0 16px 8px`, `.content` `12px 16px`). | `editor-panel.tsx`, `editor-panel.module.css`, `panel-icons.tsx` (new) | W0 (1); ADR 0199 accepted and OQ-1 answered (both done, 2026-12-12) | **Light + visual.** A recorded choice: UI assembly against a settled contract, with no domain, store or model change. Raise to **Full** if the diff touches `moveOnKey`, `crossesOnScreen` / `domainSideAt`, `panel-model.ts` or `use-sheet-section.ts` (M17 W2 precedent). | ADR 0199 d1, d6, d7, d8, d9, d11; DEVELOPMENT-SPEC §9 *2a*, §10's 2026-12-05 note, §10.1 and its note, §11 rows 37, 38, 41, 42; ADR 0191 d4, Q6, Q7; mockup `Panou dulap telefon - variante.html` section C (`.pos`, `.pill`, `.pill.ext`, `.dock`, `.dock-item`, `altC`, `positionRow`); `editor-panel.tsx:97-209` (`PanelBody`, `SheetSectionSlot`, `SectionNav`) and `:354-489` (Poziție); `editor-panel.module.css:85-180`, `:654-729`, `:819-905`; `panel-model.ts:221-294` (read only); `use-sheet-section.ts` (read only); `tests/panel/position-row.dom.test.ts:113-160`; `tests/panel/phone-sheet.dom.test.ts:140-245`, `:483-520`; `tests/e2e/phone-sheet.e2e.spec.ts`; `tests/e2e/phone-sheet.adversarial.e2e.spec.ts:278-560`; this plan §6 AC-P*, AC-D*, AC-T1, AC-K*, §7 rows 1–9 |
+| **W1b** Amendment A | (1) **F1:** at ≥ 900 px the in-pill refusal reason is a second, non-ignored copy in the accessibility tree beside the button's name (pre-existing at base); remove the second copy so AC-P7 holds. (2) **The segmented moves:** one 44 px control, left arrow button, non-interactive centre word "Mută", right arrow button, hairline dividers; accessible names unchanged; the new key `panel.position.moveWord` (RO "Mută", RU "Переместить", owner-given and approved 2026-12-12) in `ro.json`, `ru.json`, `content.ts`; new golden hashes. Both shells by default; the rail is "default, to confirm with the owner at close with a capture". Supersedes W1 item 3's two pills. (3) **The reason whole:** remove the 2-line clamp below 900 px; with two different refusals both sentences show in full; measure the longest refusal at 390 and 320 (BACKLOG 333). (4) **The Extinde pill below 900 px:** the word "Extinde", then a stacked column, amount on top (`+50 mm` / `+N din G`), a ↔ SVG below it about 32 px wide, inside the same 44 px pill; supersedes W1 item 4. The rail keeps ADR 0199 d11. (5) **Test `phone-sheet.adversarial.e2e.spec.ts:93`** ("tap through a section button reaches the scene"): no canvas lies under the dock band at 390 × 844 or 320 × 568 (QA scan: 0 points in every camera), so its witness cannot exist; delete or rewrite it under ADR 0152 and say which in the report. | `editor-panel.tsx`, `editor-panel.module.css`, `panel-icons.tsx`, `apps/web/src/messages/ro.json`, `apps/web/src/messages/ru.json`, `apps/web/src/i18n/content.ts` | W1 implemented; ADR 0199 Amendment A | **Light + visual.** A recorded choice (UI assembly against settled rulings; the one copy key is a new string, not a domain change). Same raise-to-Full triggers as W1. | ADR 0199 Amendment A (whole), d6, d7, d11; this plan §6 AC-P1 to AC-P7, AC-C2, AC-C4, AC-T1, AC-K1; `tests/i18n/golden-output.test.ts` and `golden-output-hashes.ts`; `docs/best-practices/browser-and-visual-qa.md`; ADR 0095 (Russian copy), ADR 0152 (the test's rule); `editor-panel.tsx` (Poziție), `editor-panel.module.css`; `tests/panel/position-row*.ts`, `tests/e2e/phone-sheet*.e2e.spec.ts` |
 | **W2** The header | (1) **Actions into the header, footer and × out:** the bin (`panel-remove`) and the ✓ (`panel-done`) as 44 px round buttons on the header's right, with accessible names `panel.remove` and `panel.done` and `aria-hidden` icons. `panel-close` is deleted. The `<footer>` and `PanelFooterRow` are removed. Rewrite the doc comment at `:901`. (2) **Price line:** the one `panel-price` (`aria-live="polite"`) in the header text column, label 400 lowercase and amount 700 **at one size**, absent when there is no price, hidden at ≥ 900 px. The classes may be renamed; `price-bar-layout.test.ts` `FIGURE_SURFACES` is updated in the same slice. (3) **Flag:** the header becomes a two-column grid (text column, actions cluster). `panel-price-flag-region` (`role="status"`, `display: contents`) is its **third direct child**, after the actions, and is always mounted. The warning is a grid item with `grid-column: 1 / -1`, a full-width block under the header row, in the caution palette, hidden at ≥ 900 px (ADR 0199 d2, d3). (4) **Remove reason:** `panel-remove-reason` visible under the actions cluster, wrapping inside the cluster's width. (5) **Colour and type:** `--confirm: #3f7a45` in `globals.css`, with a comment giving its 5.15:1. The ✓ is white on `--confirm`. The bin keeps today's `.remove` palette. The title is one line with ellipsis, the details wrap and are never clipped, and desktop sizes both buttons by `--chip-height`. | `editor-panel.tsx`, `editor-panel.module.css`, `panel-icons.tsx`, `globals.css` | W1; OQ-1 answered (done, 2026-12-12) | **Light + visual** (as W1; raise to Full on the same triggers). | ADR 0199 d2, d3, d4, d5, d10, d11; ADR 0107 d6; ADR 0104 Amendment A1; ADR 0065 d6 and 7b; ADR 0003 §5b; DEVELOPMENT-SPEC §9 items 1 and 7, §10.1, §11 row 41; mockup section C (`.hdr`, `.hdr-title`, `.hdr-meta`, `.hdr-price`, `.hdr-actions`, `.icon-btn`, `.icon-btn.confirm`); `editor-panel.tsx:56-95`, `:286-315`, `:901-970`; `editor-panel.module.css:39-83`, `:206-260`, `:731-832`; `panel-model.ts:296-312`, `:433-503`, `:537-569` (read only); `globals.css`; `tests/price/price-bar-layout.test.ts:200-230`, `:334-468`; `tests/price/price-announcement.test.ts:140-185`; `tests/price/price-bar-states.adversarial.test.ts:300-535`; `tests/e2e/price-footer-growth.e2e.spec.ts`; `tests/e2e/editor-panel.e2e.spec.ts:190-250`, `:391-end`; `tests/e2e/support/panel.ts:100-125`; `tests/e2e/read-only-panel.e2e.spec.ts`; this plan §6 AC-H*, AC-N1, AC-O*, AC-C*, AC-W1, §7 rows 10–20, §8 |
 | **W3** Dead copy | (1) Delete `panel.close` from `ro.json`, `ru.json` and `content.ts`. (2) Delete its golden-hash entry (`tests/i18n/golden-output-hashes.ts:873`) by the procedure in `golden-output.test.ts`. (3) Regenerate `ro.d.json.ts` (next-intl's generated types) and confirm no reference is left (`rtk proxy grep -rn "panel.close\|panel\.close"`). | `ro.json`, `ru.json`, `content.ts`, `ro.d.json.ts` (generated) | W2 | **Coordinator-only:** no behaviour change, the key is unused after W2. Its check: the grep is empty and `golden-output.test.ts` and `catalogue-parity.test.ts` are green. ADR 0188 makes a removed key stale, never thrown. | ADR 0199 d12; `docs/decisions/0188-…md:195-205` (the stale row); `tests/i18n/golden-output.test.ts`; `tests/i18n/golden-output-hashes.ts:870-876`; `tests/i18n/catalogue-parity.test.ts` |
 | **Close** | The visual pass at 390 × 844, 320 × 568 and 1440 × 900 against the W0 baselines; `pnpm check`; `pnpm ci:local`; the test audit (`configurator-test-auditor`); the scribe's close-out. | none | W3 | as WORKFLOW step 7 | WORKFLOW step 7; `docs/skills/lemnaria-test-audit/SKILL.md`; this plan §6, §10 |
 
-**An optional split, the coordinator's call.** The dock half of W1 (items 1 and 5) changes nothing at ≥ 900 px: the nav
-is `display: none` there and `--panel-pad` is overridden. If OQ-1 is slow, it may be dispatched as **W1a** after the W0
-baselines and ADR 0199's acceptance, with W1's Reading. Items 2–4 then follow as **W1b** once OQ-1 is answered. The cost
-is one more QA and review round. Record the split in STATUS if it is taken.
+**The optional W1a / W1b split is not taken.** (It was offered against a slow OQ-1; OQ-1 was answered.) **The name W1b
+now means Amendment A's wave**, in the table above.
 
 **Why W1 comes before W2.** W1 is mostly phone-only: the dock is hidden on desktop. Its Poziție order is the one desktop
 change it carries. W2 changes the sheet's height budget the most, adding a price line and removing the whole footer, so
@@ -135,8 +153,9 @@ New e2e specs are added to the shard budget (`e2e-shard-budget` gate). The same 
 for example `price-footer-growth` → `price-header-growth`.
 
 - **W1 QA Reading:**
-  - this plan §6 AC-P1–P7, AC-D1–D6, AC-T1, AC-K1–K2, and §7 rows 1–9;
-  - ADR 0199 d6, d7, d8;
+  - this plan §6 AC-P1–P7 **as amended by Amendment A and A.9** (the segmented control, the whole reason, the rail's
+    reason under the row; W1b is QA'd together with W1), AC-D1–D6, AC-T1, AC-K1–K2, and §7 rows 1–9;
+  - ADR 0199 d6, d7, d8, and Amendment A (A.1 to A.9);
   - DEVELOPMENT-SPEC §9 *2a* and §11 rows 37, 38, 41, 42;
   - mockup section C;
   - `editor-panel.tsx` (whole) and `editor-panel.module.css` (whole) after the change;
@@ -176,16 +195,23 @@ for example `price-footer-growth` → `price-header-growth`.
   AC-T1, AC-K1's geometric half and AC-W1. DOM tests carry what a DOM can show: order, ids, names, presence, `aria-*`,
   and AC-H5's *iff*.
 
-### Poziție (W1)
+### Poziție (W1, amended by W1b)
+
+**Amendment A (ADR 0199, 2026-12-12) changes the criteria below.** "Move pill" now means the **segmented control**
+"‹ | Mută | ›": two arrow buttons (names unchanged) around a non-interactive centre word. "Two move pills" in the old
+text reads "the control's two arrow buttons". Every criterion marked *(Amendment A)* is **re-measured in W1b**; no
+figure below is claimed for the new layout until then.
 
 - **AC-P1 — no horizontal overflow, ever (an e2e sweep over the corners).**
   - **Setup.** Open the real phone sheet on one body that has both moves and at least one extension. Then, with
     `page.evaluate`, write the longest variants into the live buttons' text:
-    - the RU move labels;
+    - the RU centre word "Переместить" (owner-given) (Amendment A; the arrow buttons carry the names, "Переместить
+      влево" / "Переместить вправо" per A.9, and no visible label);
     - the extension label `+800 din 800`, and the same label on a second, cloned extension pill;
     - the longest `rejection.MOVE_*` reason (`MOVE_ACROSS_CORNER_WIDTH_DIFFERS`, the `other` branch, with five-digit
       widths) as a refused move's reason, with `aria-disabled="true"`, written into the **reason line under the row**
-      (OQ-2 (ii)) and, on a second pass, into the live button's own name.
+      (OQ-2 (ii)) and, on a second pass, into the live button's own name. *(Amendment A: the line is unclamped, so a
+      case with both moves refused by two different sentences is added.)*
   - **The enumerated cases**, at 390 and 320 px:
     - extensions none / one / two;
     - no move refused / one refused / both refused;
@@ -199,38 +225,60 @@ for example `price-footer-growth` → `price-header-growth`.
   - A DOM property test (`fast-check` over a `PositionSection` fixture) **may** assert the DOM-order half (AC-P3) and
     the names (AC-P4) over the same inputs. It may not assert geometry.
 - **AC-P2 — the moves never split.** In every case of AC-P1, `position-move-left` and `position-move-right` have equal
-  `top` (±1 px), and `left` is left of `right`.
+  `top` (±1 px), and `left` is left of `right`. *(Amendment A: they are the two ends of one segmented control, with
+  the centre word between them: left button, then the word, then the right button, on one line.)*
 - **AC-P3 — the extensions follow the moves.**
   - In DOM order, every `position-extend-*` comes after both moves, screen-left first.
   - When the row takes two lines, every extension's `top` is ≥ the moves' `bottom`.
   - When it takes one line, all controls share a `top`.
   - Must not: an extension on the moves' line with a move pushed to a second line.
-- **AC-P4 — the arrow is inline.**
-  - On the phone each move's arrow glyph is on the label's line: its box's vertical centre is within the label line's
-    box.
-  - The left arrow is left of the label's first character, and the right arrow is right of the label's last character.
-  - The accessible names of the moves and extensions are **byte-identical** to the pre-M19 names for the same state.
+- **AC-P4 — the segmented control (Amendment A; replaces "the arrow is inline").**
+  - The control is **44 px** tall (±1), with the left arrow button, the centre word "Mută" and the right arrow button on
+    one line, in that order.
+  - The centre word is **not** a button and not focusable: it is outside the tab order and has no `role="button"`.
+  - Hairline dividers separate the three parts. Their exact colour and width are checked by the visual reviewer.
+  - Each arrow button is ≥ 44 × 44 px (AC-T1).
+  - **The control's width is measured in W1b**, at 390 and 320, in `ro` and `ru`. (The drawing shows about 165 px; that
+    is a drawing, not a threshold.)
+  - The accessible names of the moves and extensions are **byte-identical** to the pre-M19 names for the same state,
+    **except the Russian arrow buttons**, which the owner renamed on 2026-12-13 (A.9): `moveLeft` "Переместить влево",
+    `moveRight` "Переместить вправо". Romanian is unchanged.
     Compare against `describePanel` output, which M19 does not change.
-- **AC-P5 — the extension pill.**
-  - Below 900 px it shows the width icon and the amount label, and the visible text does not contain `extendWord`.
+- **AC-P5 — the extension pill (Amendment A; replaces "the word is not drawn").**
+  - Below 900 px it shows the word *Extinde*, and to its right a stacked column: the amount label on top and an
+    SVG ↔ below it, inside the same pill. The pill is 44 px tall.
+  - The ↔ is an `aria-hidden` SVG about 32 px wide (twice the first drawing's glyph); its measured width is recorded in
+    W1b.
   - Its accessible name is `extendName` (unchanged).
   - It has a dashed border.
+  - At ≥ 900 px the rail keeps the word and the amount, with no icon (ADR 0199 d11), unless the owner rules otherwise.
+  - Where the pill does not fit line 1, it wraps by the wrap rule: never clipped, never scrolled. The fit at 390 and 320
+    in `ro` and `ru`, and for `+N din G`, is **measured in W1b**.
 - **AC-P6 — the title.**
   - Below 900 px the *Poziție* title occupies no visible box: `clip`, or a 1 × 1 visually-hidden pattern.
   - It is never `display: none`.
   - The section and `role="group"` are still named *Poziție* in the accessibility tree.
   - At ≥ 900 px the title is visible.
-- **AC-P7 — refusals (OQ-2 (ii), ruled 2026-12-12; this replaces the architect's default (i) criterion, which assumed
-  the reason inside the pill and a pill of ≤ 52 px).**
-  - A refused move is `aria-disabled="true"`, focusable, and does nothing when pressed.
-  - Below 900 px the refused pill is **44 px tall** (±1), the same as an unrefused one, and holds no reason text.
-  - Below 900 px a **full-width line under the Poziție row** shows the reason: its box spans the row's content width,
-    it starts at or below the row's bottom, it shows **at most 2 lines**, and it has 0 px horizontal overflow.
+- **AC-P7 — refusals (OQ-2 (ii), ruled 2026-12-12; amended by Amendment A2: the reason is whole, not clamped).**
+  - A refused move's arrow button is `aria-disabled="true"`, focusable, and does nothing when pressed; it is greyed.
+  - Below 900 px the refused control is **44 px tall** (±1), the same as an unrefused one, and holds no reason text.
+  - Below 900 px a **full-width line under the Poziție row** shows the **whole sentence**: its box spans the row's
+    content width, it starts at or below the row's bottom, it has **no line clamp** (the computed `line-clamp` /
+    `-webkit-line-clamp` is none and the line is not height-limited), its text equals the sentence in the button's name,
+    and it has 0 px horizontal overflow.
+  - With both moves refused by two different sentences, **both show in full**, and each equals its own button's
+    sentence.
   - The full sentence is in the move button's accessible name, byte-identical to the pre-M19 name (AC-P4).
-  - The reason is not announced twice: one copy in the accessibility tree and no second live region.
-  - At ≥ 900 px the reason stays inside the pill, whole and unclamped.
-  - Recorded, not asserted: the line's height for a one-line and a two-line reason, and whether two lines hold the
-    longest real refusal at 390 and 320 px (BACKLOG 333).
+  - The reason is not announced twice: **one copy in the accessibility tree** and no second live region. **Finding F1
+    (QA, 2026-12-12):** at ≥ 900 px the in-pill reason is a second, non-ignored copy beside the button's name,
+    pre-existing at base. **W1b fixes it, and this bullet holds the fix on both shells.**
+  - At ≥ 900 px (ruled 2026-12-13, ADR 0199 A.9) the rail uses the same segmented control and the same reason line
+    **under the row**, whole and unclamped, with the one-copy rule above. This replaces "inside the control's refused
+    side or beside it"; the two QA rail legs that assert the in-pill reason change accordingly.
+  - The developer's W1b measurements (A.9) are **pending QA**: rail row 52 px with and without a refusal plus a 32.4 px
+    reason line; phone RO row 44 px; RO longest refusal 3 lines (48.6 px); RU `p5` 4 lines at 320.
+  - Recorded, not asserted: the line's height and line count for the longest real refusal
+    (`MOVE_ACROSS_CORNER_WIDTH_DIFFERS`) at 390 and 320 px, in `ro` and `ru` (BACKLOG 333). **Measured in W1b.**
 
 ### Dock (W1)
 
@@ -308,12 +356,17 @@ for example `price-footer-growth` → `price-header-growth`.
 
 - **AC-C1 — collapsed, quiet:** the `editor-panel` height is **≤ 215 px**. Frame C measures 198 px [doc]; the threshold
   allows production line heights. The sheet's bottom is 844 (±1).
-- **AC-C2 — collapsed, one extension on line 1** (a body with one Romanian `+N mm` offer): ≤ 215 px.
+- **AC-C2 — collapsed, one extension** (a body with one Romanian `+N mm` offer). *(Amendment A.)* The old claim that
+  the extension sits on line 1 with ≤ 215 px rested on "`+50 mm` fits at 390", which QA measured as false for the
+  two-pill layout (ADR 0199 Amendment A5). Under the segmented control and the stacked Extinde pill, **whether it fits
+  line 1 at 390 and 320, and the height, are measured in W1b**; the ≤ 215 px threshold is kept only where W1b measures
+  one line, and a wrapped case is bounded by AC-C3.
 - **AC-C3 — collapsed, extensions wrapped to line 2:** ≤ AC-C1's measured value + 56 px (one 44 px line plus the gap).
-- **AC-C4 — collapsed, a move refused** (OQ-2 (ii)): ≤ AC-C1's measured value plus the reason line's own measured
-  height (+1 px), for a one-line and for a two-line reason. **To be measured in W1.** The architect's earlier figure,
-  ≤ 225 px, assumed the reason inside the pill (OQ-2 (i)) and no longer applies; no replacement number is invented
-  here. The dock stays wholly inside the viewport.
+- **AC-C4 — collapsed, a move refused** (OQ-2 (ii), amended by Amendment A2): ≤ AC-C1's measured value plus the reason
+  line's own measured height (+1 px), for the longest real refusal, **unclamped**, and for two different refusals shown
+  at once. **To be measured in W1b**, at 390 and 320. (The earlier "one-line and two-line reason" cases assumed a clamp
+  and are withdrawn.) The architect's earlier figure, ≤ 225 px, assumed the reason inside the pill (OQ-2 (i)) and no
+  longer applies; no replacement number is invented here. The dock stays wholly inside the viewport.
 - **AC-C5 — collapsed, flagged total:** ≤ AC-C1's measured value plus the warning block's own height (+1 px). The dock is
   wholly inside the viewport.
 - **AC-O1 — open, quiet:** for each of *Înlocuiește*, *Finisaje*, *Mâner*, *Lățime*, the content area is **≥ 422 px**.
@@ -384,7 +437,7 @@ Each row is a test that must fail if the rule is broken.
 | 1 | W1 | Russian, 320 px, no extension: the right move drops to a second line. AC-P2 must catch the measured +1 px case. |
 | 2 | W1 | Two extensions at 390: one extension on line 1 with a move pushed to line 2 (AC-P3). |
 | 3 | W1 | `+200 din 700` at 390 with `overflow-x: auto` reinstated: AC-P1 goes red, not green-with-scroll. |
-| 4 | W1 | The refused move with the longest reason widens the row or its reason line past the content edge (min-content leak), or the reason line runs to a third visible line: AC-P1, AC-P7. |
+| 4 | W1 | The refused move with the longest reason widens the row or its reason line past the content edge (min-content leak), or the reason line is clamped (Amendment A2 removed the 2-line clamp): AC-P1, AC-P7. |
 | 5 | W1 | A dock with N = 1 drawn at quarter width (fixed `repeat(4, …)`): AC-D2. |
 | 6 | W1 | The dock kept inside `panel-body`, so it scrolls away with a long offer list: AC-D1. |
 | 7 | W1 | The Poziție title made `display: none`: the group loses its name (AC-P6). |
@@ -503,8 +556,9 @@ desktop dump is what AC-W1 is checked against.
 - The test audit. A "cannot fail" finding blocks the close.
 - The scribe:
   - STATUS;
-  - the BACKLOG rows (325 closed with the measured collapsed height; 326 already closed by OQ-3 on 2026-12-12; 327 and
-    333 noted, 333 closed only if W1's measurement shows two lines hold the longest refusal);
+  - the BACKLOG rows (325 closed with the measured collapsed height; 326 already closed by OQ-3 on 2026-12-12; 327
+    noted; 333 closes once QA confirms W1b's unclamped line counts at 390 and 320, because Amendment A2 removed the
+    2-line clamp and the developer's figures are in ADR 0199 A.9);
   - `docs/design/README.md` lists the new mockup file as the phone-sheet specification (section C);
   - archiving.
 
@@ -519,6 +573,7 @@ default and recommendation columns are kept as history.
 | OQ-1 Desktop rail | W1 dispatch and W2 | none: it must be asked | (a): the same header buttons and Poziție row on the rail, everything else unchanged | **(a)**: the rail takes the same header icons as the phone (red bin, green ✓, × gone) and the same Poziție row; everything else on desktop unchanged. AC-W1 stands as written. |
 | OQ-2 Refused move reason | nothing | (i): today's one-line clamp in the pill | (ii): a full-width reason line under the row, ≤ 2 lines | **(ii)**: on the phone, a full-width line under the Poziție row, up to 2 lines, pills stay 44 px. Replaces (i); §5 W1 item 3, AC-P7, AC-C4, §7 row 4 and §12 follow it. |
 | OQ-3 Gata ✓ (not save icon); bin pale red (not solid); open 78 dvh | nothing | as drawn | confirm as drawn | **All three confirmed.** BACKLOG 326 closes. |
+| OQ-2 and OQ-4, later (Amendment A, 2026-12-12) | W1b | — | — | OQ-2 (ii)'s "≤ 2 lines" is withdrawn: the reason shows whole. OQ-4's `+50 mm` stands, now stacked over a wide ↔ in a pill that also shows *Extinde*. The moves became one segmented control. See ADR 0199 Amendment A. |
 | OQ-4 Extension text `+50 mm` or `+50` | nothing | `+50 mm` (no copy change) | `+50 mm`: dropping *mm* does not stop the Russian row wrapping | **`+50 mm`**: the pill keeps the current amount text with the ↔ icon; no new copy keys. |
 
 ## 12. BACKLOG
@@ -528,7 +583,7 @@ default and recommendation columns are kept as history.
 | 325 footer wraps; collapsed about 378–436 px | **Closes** when AC-C1 is measured in the app (no footer exists). |
 | 326 open 78 dvh against M3's about 62 % | Frame C draws 78 dvh. **Closed 2026-12-12**: the owner confirmed the height through OQ-3 (relayed). The entry moved to `resolved.md`. |
 | 327 short screens hide the pick | **Touched, not closed.** The collapsed sheet shrinks (AC-S1 records it), but framing is BACKLOG 16 / 318's. |
-| 333 refused reason clamped to one line | **Touched, not closed** (OQ-2 (ii) ruled). The reason moves to a line under the row, up to 2 lines. It closes only if W1 measures that two lines hold the longest real refusal (the M17 sentence is about 150 characters, *[inf]*); otherwise it stays open with the measurement. |
+| 333 refused reason clamped to one line | **Touched, not closed yet.** OQ-2 (ii) moved the reason to a line under the row; **Amendment A2 (2026-12-12) removed the 2-line clamp**, so the whole sentence shows. 333 **closes on that ruling once W1b measures the unclamped line at 390 and 320** (line counts and heights recorded). Not closed before the measurement. **Update 2026-12-13:** the W1b developer measured RO longest refusals at 3 lines (48.6 px) and RU `p5` at 4 lines at 320 (ADR 0199 A.9, developer-measured). **QA has not confirmed, so 333 stays open.** |
 
 ## 13. Close-out owed
 

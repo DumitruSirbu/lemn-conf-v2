@@ -1,5 +1,5 @@
-// What `phone-sheet.e2e.spec.ts` does not reach, at 390 x 844 with real touch and keyboard: a selecting tap that lands on
-// a section button, a sheet on a short phone, the keyboard path and the accessibility tree, the share view, a slot, and
+// What `phone-sheet.e2e.spec.ts` does not reach, at 390 x 844 with real touch and keyboard: the dock's band, where no
+// selecting tap can start, a sheet on a short phone, the keyboard path and the accessibility tree, the share view, a slot, and
 // the width where the sheet becomes a rail. Measurements are attached to the test output; the assertions are the
 // structural facts a rendered page can break and jsdom cannot see.
 //
@@ -20,23 +20,24 @@ import {
   openSharedDesign,
   test,
 } from "./support/seeded-design";
-import { revealedCameraChip } from "./support/camera-row";
 
 const SCENE_SETTLE_MS = 2000;
-const CAMERA_SETTLE_MS = 1500;
 const LAYOUT_SETTLE_MS = 400;
 const RAIL_FROM_WIDTH_PX = 900;
 const PHONE = { width: 390, height: 844 } as const;
 const BOX_SLACK_PX = 1;
+/** The phone's `--panel-gap`, the space a notice leaves above the position row. */
+const PHONE_PANEL_GAP_PX = 12;
+/** The rail body's own top padding, which already spaces the notice from what follows. */
+const RAIL_BODY_TOP_PADDING_PX = 20;
 /** §10.1's touch scale: a control a finger is aimed at is at least this tall. */
 const MIN_TOUCH_TARGET_PX = 44;
 
-/** A page point that, in the "Perete B" camera, picks the fridge `p7` while the sheet is closed and lands on the
- *  collapsed sheet's *Înlocuiește* button once it opens. Found by walking a grid of real taps (x 30 to 360, y 620 to 760)
- *  with `elementFromPoint` as the witness: in the overview camera no pick lands under a button, and in "Perete B" only
- *  x 30 to 60, y 640 does (y 440 to 660 in "Perete A" found bodies only above the buttons, under the move buttons;
- *  "Perete C" was not scanned to the end). */
-const PICK_UNDER_A_SECTION_BUTTON = { x: 45, y: 640 };
+/** The two phones the dock-band guard holds at: the common one, and the short one, where the canvas is shortest. */
+const GUARDED_PHONES = [PHONE, { width: 320, height: 568 }] as const;
+/** The grid the dock's band is sampled on. */
+const BAND_STEP_X_PX = 12;
+const BAND_STEP_Y_PX = 8;
 
 test.beforeEach(async ({ page, seededDesign }) => {
   await openSeededDesign(page, seededDesign);
@@ -89,50 +90,80 @@ async function offeredKinds(page: Page): Promise<SheetSectionKind[]> {
   );
 }
 
+// Until M19 this was a tap on a body that the opening sheet then put a section button under, asserting that no ghost
+// click reached the button. Since ADR 0199 moved the section buttons to a dock at the sheet's foot, no canvas point
+// lies under the dock's band, so no such tap exists: QA measured, M19 W1, the canvas ending at y 669 against the dock's
+// 780 to 844 at 390 x 844 and at y 393 against the dock from 504 at 320 x 568, with no canvas point in the band in any
+// camera. The old control assertion could no longer be met, and a test that cannot fail for the reason its title names
+// is not kept (ADR 0152). What stays true, and can break, is the layout fact that made the old case impossible.
 test.describe("a selecting tap that lands on the collapsed sheet", () => {
-  test("is not delivered to the section button now under the finger", async ({
+  test("cannot start where the dock stands: the canvas ends above the dock's band and no point of that band is canvas", async ({
     page,
-    seededDesign,
-  }) => {
-    const writes = recordedWrites(page);
-    await (await revealedCameraChip(page, "Perete B")).tap();
-    await page.waitForTimeout(CAMERA_SETTLE_MS);
+  }, testInfo) => {
+    await pickTheSinkCabinet(page);
+    const docks = new Map<number, { top: number; bottom: number }>();
+    for (const phone of GUARDED_PHONES) {
+      await page.setViewportSize(phone);
+      await page.waitForTimeout(LAYOUT_SETTLE_MS);
+      await expect(page.getByTestId("editor-panel")).toHaveAttribute(
+        "data-sheet",
+        "collapsed",
+      );
+      const dock = await boxOf(page.getByTestId("section-nav"));
+      docks.set(phone.width, { top: dock.y, bottom: dock.y + dock.height });
+    }
+    await page.getByTestId("panel-close").tap();
+    await expect(page.getByTestId("editor-panel")).toHaveCount(0);
 
-    await page.touchscreen.tap(
-      PICK_UNDER_A_SECTION_BUTTON.x,
-      PICK_UNDER_A_SECTION_BUTTON.y,
-    );
-    await expect(page.getByTestId("editor-panel")).toHaveCount(1);
-    await page.waitForTimeout(1000);
+    const measured: Record<string, unknown> = {};
+    for (const phone of GUARDED_PHONES) {
+      await page.setViewportSize(phone);
+      await page.waitForTimeout(LAYOUT_SETTLE_MS);
+      const band = docks.get(phone.width);
+      if (!band) throw new Error("no dock measured at this width");
+      const canvas = await boxOf(page.locator("canvas"));
+      const canvasPointsInTheBand = await page.evaluate(
+        ({ top, bottom, width, stepX, stepY }) => {
+          const hits: string[] = [];
+          for (let y = top + 1; y < bottom; y += stepY) {
+            for (let x = 1; x < width; x += stepX) {
+              if (document.elementFromPoint(x, y)?.closest("canvas"))
+                hits.push(`${String(x)},${String(y)}`);
+            }
+          }
+          return hits;
+        },
+        {
+          ...band,
+          width: phone.width,
+          stepX: BAND_STEP_X_PX,
+          stepY: BAND_STEP_Y_PX,
+        },
+      );
+      measured[String(phone.width)] = {
+        dock: band,
+        canvasBottom: canvas.y + canvas.height,
+      };
 
-    // What the selecting tap must not do, asserted before the control below: a ghost click opens the section, and the
-    // opened sheet then covers the point the control reads.
-    expect((await readSelection(page)).selectionId).toBe("p7");
-    await expect(page.getByTestId("editor-panel")).toHaveAttribute(
-      "data-sheet",
-      "collapsed",
-    );
-    await expect(
-      page.getByTestId("section-nav").locator('[aria-current="true"]'),
-    ).toHaveCount(0);
-    expect(writes).toEqual([]);
-
-    // The control: the finger is over a section button of the sheet as it stands, so a ghost click would have reached
-    // it. Without this a pass would mean only that the tap missed the sheet.
-    const underTheFinger = await page.evaluate(({ x, y }) => {
-      const hit = document.elementFromPoint(x, y)?.closest("button");
-      return hit?.getAttribute("data-testid") ?? "";
-    }, PICK_UNDER_A_SECTION_BUTTON);
-    expect(underTheFinger).toBe("section-nav-replace");
-    expect(await storedRevision(page, seededDesign.id)).toBe(
-      seededDesign.revision,
-    );
+      expect(
+        canvas.y + canvas.height,
+        `${String(phone.width)}: the canvas ends above the dock`,
+      ).toBeLessThanOrEqual(band.top + BOX_SLACK_PX);
+      expect(
+        canvasPointsInTheBand,
+        `${String(phone.width)}: canvas points in the dock's band`,
+      ).toEqual([]);
+    }
+    await testInfo.attach("dock-band-against-canvas", {
+      body: JSON.stringify(measured, null, 1),
+      contentType: "application/json",
+    });
   });
 });
 
 test.describe("an open section on a short phone", () => {
-  /** Below 640 px of height the position row and the buttons stop being sticky and scroll with the open section, so the
-   *  section has the body to itself and the footer stays pinned; from 640 px up they stay pinned and leave room. */
+  /** Below 640 px of height the position row stops being sticky and scrolls with the open section, so the section has
+   *  the body to itself and the footer and the dock stay pinned; from 640 px up it stays pinned and leaves room. */
   const PINNED_PHONES = [
     { width: 360, height: 640 },
     { width: 390, height: 700 },
@@ -176,7 +207,7 @@ test.describe("an open section on a short phone", () => {
   }
 
   for (const viewport of UNPINNED_PHONES) {
-    test(`scrolls the position row and the buttons with the open section, and keeps the footer in view, at ${String(viewport.width)} x ${String(viewport.height)}`, async ({
+    test(`scrolls the position row with the open section, and keeps the footer and the dock in view, at ${String(viewport.width)} x ${String(viewport.height)}`, async ({
       page,
     }) => {
       await pickTheSinkCabinet(page);
@@ -200,7 +231,13 @@ test.describe("an open section on a short phone", () => {
         await firstControl.scrollIntoViewIfNeeded();
         await firstControl.tap({ trial: true });
         for (const other of await offeredKinds(page)) {
-          await page.getByTestId(`section-nav-${other}`).tap({ trial: true });
+          const dockButton = page.getByTestId(`section-nav-${other}`);
+          const dockBox = await boxOf(dockButton);
+          expect(dockBox.y).toBeGreaterThanOrEqual(0);
+          expect(dockBox.y + dockBox.height).toBeLessThanOrEqual(
+            viewport.height,
+          );
+          await dockButton.tap({ trial: true });
         }
         const footer = await boxOf(page.getByTestId("panel-done"));
         expect(footer.y).toBeGreaterThanOrEqual(0);
@@ -219,7 +256,7 @@ test.describe("the collapsed sheet on a short phone", () => {
   ] as const;
 
   for (const viewport of CRAMPED_PHONES) {
-    test(`scrolls so that every section button can be brought fully into view and tapped, at ${String(viewport.width)} x ${String(viewport.height)}`, async ({
+    test(`keeps every dock button wholly on screen, at least a touch target tall, and tappable, at ${String(viewport.width)} x ${String(viewport.height)}`, async ({
       page,
     }) => {
       await pickTheSinkCabinet(page);
@@ -232,17 +269,15 @@ test.describe("the collapsed sheet on a short phone", () => {
 
       for (const kind of await offeredKinds(page)) {
         const button = page.getByTestId(`section-nav-${kind}`);
-        await button.scrollIntoViewIfNeeded();
         await button.tap({ trial: true });
-        const body = await boxOf(page.getByTestId("panel-body"));
         const box = await boxOf(button);
-        expect(box.y, `${kind} starts inside the body`).toBeGreaterThanOrEqual(
-          body.y - BOX_SLACK_PX,
+        expect(box.y, `${kind} starts on screen`).toBeGreaterThanOrEqual(
+          -BOX_SLACK_PX,
         );
         expect(
           box.y + box.height,
-          `${kind} ends inside the body, all ${String(box.height)} px of it`,
-        ).toBeLessThanOrEqual(body.y + body.height + BOX_SLACK_PX);
+          `${kind} ends on screen, all ${String(box.height)} px of it`,
+        ).toBeLessThanOrEqual(viewport.height + BOX_SLACK_PX);
         expect(box.height).toBeGreaterThanOrEqual(
           MIN_TOUCH_TARGET_PX - BOX_SLACK_PX,
         );
@@ -254,7 +289,7 @@ test.describe("the collapsed sheet on a short phone", () => {
 async function pinnedRowsPosition(page: Page): Promise<string> {
   return page.evaluate(() => {
     const pinned = document.querySelector(
-      '[data-testid="section-nav"]',
+      '[data-testid="section-position"]',
     )?.parentElement;
     if (!pinned) throw new Error("no pinned rows");
     return getComputedStyle(pinned).position;
@@ -265,8 +300,8 @@ async function pinnedRowsPosition(page: Page): Promise<string> {
 async function roomUnderThePinnedRows(page: Page): Promise<number> {
   return page.evaluate(() => {
     const body = document.querySelector('[data-testid="panel-body"]');
-    const nav = document.querySelector('[data-testid="section-nav"]');
-    const pinned = nav?.parentElement;
+    const position = document.querySelector('[data-testid="section-position"]');
+    const pinned = position?.parentElement;
     if (!body || !pinned) throw new Error("no body or pinned rows");
     return (
       body.getBoundingClientRect().bottom -
@@ -299,43 +334,51 @@ test.describe("the keyboard path through the sheet", () => {
     throw new Error(`Tab never reached ${until}: ${seen.join(" > ")}`);
   }
 
-  test("goes from the position row to the section buttons to the footer, and never into a section that is not shown", async ({
+  test("goes from the position row to the footer to the dock, and never into a section that is not shown", async ({
     page,
   }) => {
     await pickTheSinkCabinet(page);
+    const kinds = await offeredKinds(page);
+    const lastKind = kinds.at(-1);
+    if (lastKind === undefined) throw new Error("the sheet offers no section");
     await page.getByTestId("panel-close").focus();
 
-    const collapsed = await tabbedTestIds(page, "panel-done");
+    const collapsed = await tabbedTestIds(page, `section-nav-${lastKind}`);
 
-    const firstNav = collapsed.findIndex((id) => id.startsWith("section-nav-"));
     const lastPosition = lastIndexWith(collapsed, "position-");
     const firstFooter = collapsed.findIndex((id) => id === "panel-remove");
-    expect(firstNav, collapsed.join(" > ")).toBeGreaterThan(lastPosition);
-    expect(firstFooter, collapsed.join(" > ")).toBeGreaterThan(firstNav);
+    const done = collapsed.findIndex((id) => id === "panel-done");
+    const firstNav = collapsed.findIndex((id) => id.startsWith("section-nav-"));
+    expect(firstFooter, collapsed.join(" > ")).toBeGreaterThan(lastPosition);
+    expect(done, collapsed.join(" > ")).toBeGreaterThan(firstFooter);
+    expect(firstNav, collapsed.join(" > ")).toBeGreaterThan(done);
     expect(
       collapsed.filter((id) => id.startsWith("section-nav-")),
-    ).toHaveLength((await offeredKinds(page)).length);
+    ).toHaveLength(kinds.length);
     expect(
       collapsed.filter((id) => /^(offer|finish|handle|width)/.test(id)),
       "nothing from a section is on the collapsed sheet's tab order",
     ).toEqual([]);
   });
 
-  test("reaches the open section's own controls between the section buttons and the footer", async ({
+  test("reaches the open section's own controls between the position row and the footer, and the dock last", async ({
     page,
   }) => {
     await pickTheSinkCabinet(page);
     await openSheetSection(page, "finish");
+    const lastKind = (await offeredKinds(page)).at(-1);
+    if (lastKind === undefined) throw new Error("the sheet offers no section");
     await page.getByTestId("panel-close").focus();
 
-    const open = await tabbedTestIds(page, "panel-done");
+    const open = await tabbedTestIds(page, `section-nav-${lastKind}`);
 
-    const lastNav = lastIndexWith(open, "section-nav-");
+    const lastPosition = lastIndexWith(open, "position-");
     const finish = open.findIndex((id) => id.startsWith("finish-"));
-    expect(finish, open.join(" > ")).toBeGreaterThan(lastNav);
-    expect(open.findIndex((id) => id === "panel-remove")).toBeGreaterThan(
-      finish,
-    );
+    const remove = open.findIndex((id) => id === "panel-remove");
+    const firstNav = open.findIndex((id) => id.startsWith("section-nav-"));
+    expect(finish, open.join(" > ")).toBeGreaterThan(lastPosition);
+    expect(remove, open.join(" > ")).toBeGreaterThan(finish);
+    expect(firstNav, open.join(" > ")).toBeGreaterThan(remove);
     expect(open.some((id) => id.startsWith("handle-"))).toBe(false);
   });
 
@@ -449,7 +492,7 @@ test.describe("the accessibility tree", () => {
     ).toHaveAttribute("aria-current", "true");
   });
 
-  test("reads in Russian too, with every button on screen, wrapped onto a second row where the first is full", async ({
+  test("reads in Russian too, with every dock button on screen", async ({
     page,
     seededDesign,
   }) => {
@@ -532,6 +575,34 @@ test.describe("the read-only share view", () => {
     await expect(page.getByTestId("section-handle")).toBeVisible();
     await expect(page.getByTestId("section-finish")).toBeHidden();
     expect(writes).toEqual([]);
+  });
+
+  test("draws its notice a panel gap above the position row on the phone, and adds nothing to the rail's own padding", async ({
+    page,
+    seededDesign,
+  }) => {
+    const sharePath = await issueShareLink(page, seededDesign);
+    await openSharedDesign(page, sharePath);
+    await page.waitForTimeout(SCENE_SETTLE_MS);
+    await pickTheSinkCabinet(page);
+    await expect(page.getByTestId("panel-notice")).toHaveAttribute(
+      "data-notice",
+      "read-only",
+    );
+    const gapUnderTheNotice = async () => {
+      const notice = await boxOf(page.getByTestId("panel-notice"));
+      const position = await boxOf(page.getByTestId("section-position"));
+      return position.y - (notice.y + notice.height);
+    };
+
+    expect(await gapUnderTheNotice()).toBeCloseTo(PHONE_PANEL_GAP_PX, 0);
+
+    await page.setViewportSize({
+      width: RAIL_FROM_WIDTH_PX,
+      height: PHONE.height,
+    });
+    await page.waitForTimeout(LAYOUT_SETTLE_MS);
+    expect(await gapUnderTheNotice()).toBeCloseTo(RAIL_BODY_TOP_PADDING_PX, 0);
   });
 });
 

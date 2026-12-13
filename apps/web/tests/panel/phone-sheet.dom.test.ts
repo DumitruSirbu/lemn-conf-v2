@@ -157,6 +157,20 @@ describe("the sheet when a cabinet is picked", () => {
     ).toBeNull();
   });
 
+  it("draws an icon above each button's label that a reader and the button's text both skip", () => {
+    openThePanelOn();
+
+    const buttons = [...elementAt("section-nav").querySelectorAll("button")];
+
+    expect(buttons.length).toBeGreaterThan(1);
+    for (const button of buttons) {
+      const icon = button.querySelector("svg");
+      expect(icon?.getAttribute("aria-hidden")).toBe("true");
+      expect(icon?.querySelector("title")).toBeNull();
+      expect(button.firstElementChild).toBe(icon);
+    }
+  });
+
   it("offers one button per section with a separator before the replace count", () => {
     openThePanelOn();
 

@@ -363,7 +363,7 @@ status corrections, in one of these two files:
 | 330 | A store-level `pickCount`, so the sheet hook need not infer a pick from the design reference | open.md — recorded 2026-12-05 (M15 W5 review); optional |
 | 331 | An unseeded translations property test (`qa-m14-c1-admission-and-merge`) fails intermittently in full runs, with two recorded seeds | open.md — recorded 2026-12-05 (M15); not triaged |
 | 332 | `room-card.desktop` measures the canvas before it is laid out (bottom inset -650 against 24, 1 in 5) | open.md — recorded 2026-12-07 (M16 full e2e); test fidelity |
-| 333 | On a phone a refused *Poziție* button clamps its reason to one line, so the M17 width-differs sentence shows its cabinet name and no reason | open.md — recorded 2026-12-09 (M17 W2 visual pass); owner ruled 2026-12-12 (ADR 0199 OQ-2 (ii): a full-width line under the row, up to 2 lines); stays open until M19 W1 measures whether two lines hold the longest refusal |
+| 333 | On a phone a refused *Poziție* button clamps its reason to one line, so the M17 width-differs sentence shows its cabinet name and no reason | open.md — recorded 2026-12-09 (M17 W2 visual pass); owner ruled 2026-12-12 (ADR 0199 OQ-2 (ii): a full-width line under the row; Amendment A2 then removed the 2-line clamp, so the whole sentence shows); closes on that ruling once M19 W1b measures the unclamped line at 390 and 320; still open, nothing measured |
 | 334 | Reloading the seeded L leaves float noise below 1e-12 in re-derived coordinates | open.md — recorded 2026-12-09 (M17 W1b QA); pre-existing |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.

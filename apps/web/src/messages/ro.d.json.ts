@@ -317,6 +317,7 @@ declare const messages: {
       "title": "Poziție",
       "moveLeft": "Mută la stânga",
       "moveRight": "Mută la dreapta",
+      "moveWord": "Mută",
       "blockedName": "{label}. {reason}",
       "extendWord": "Extinde",
       "extendAmount": "+{amountMm, number, ::group-off} mm",

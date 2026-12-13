@@ -93,6 +93,13 @@ function noticeText(): string {
   return elementAt("panel-notice").textContent;
 }
 
+/** The first sentence the line under the row draws, without the arrow that prefixes it. */
+function drawnReason(): string {
+  const line = elementAt("position-reasons").querySelector("p");
+  const arrow = line?.querySelector("span")?.textContent ?? "";
+  return (line?.textContent ?? "").slice(arrow.length);
+}
+
 beforeEach(() => {
   // A command is a save, and this store's save is a real request: held open, never answered.
   vi.stubGlobal("fetch", () => new Promise<Response>(() => undefined));
@@ -111,7 +118,7 @@ afterEach(() => {
 });
 
 describe("the row on the mounted panel", () => {
-  it("stands above the replace list, with a move at each end and an Extinde between", () => {
+  it("stands above the replace list, with both moves first and the extensions after them", () => {
     openTheRowOn();
 
     const position = elementAt("section-position");
@@ -125,12 +132,14 @@ describe("the row on the mounted panel", () => {
       position.compareDocumentPosition(replace) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(testIds[0]).toBe("position-move-left");
-    expect(testIds.at(-1)).toBe("position-move-right");
-    expect(testIds.slice(1, -1).length).toBeGreaterThan(0);
+    expect(testIds.slice(0, 2)).toEqual([
+      "position-move-left",
+      "position-move-right",
+    ]);
+    expect(testIds.slice(2).length).toBeGreaterThan(0);
   });
 
-  it("draws all four controls when a gap abuts the cabinet on each side", () => {
+  it("draws all four controls, the moves then the extensions screen-left first, when a gap abuts the cabinet on each side", () => {
     openTheRowOn({ alsoDeleted: ["p5", "p22"] });
 
     const testIds = [
@@ -139,19 +148,36 @@ describe("the row on the mounted panel", () => {
 
     expect(testIds).toEqual([
       "position-move-left",
+      "position-move-right",
       "position-extend-left",
       "position-extend-right",
-      "position-move-right",
     ]);
   });
 
-  it("labels the move buttons with the catalogue's words", () => {
+  it("groups the moves apart from the extensions, so the row wraps the extensions as one", () => {
+    openTheRowOn({ alsoDeleted: ["p5", "p22"] });
+
+    const groups = [...elementAt("position-row").children];
+
+    expect(
+      groups.map((group) =>
+        [...group.querySelectorAll("button")].map((button) =>
+          button.getAttribute("data-testid"),
+        ),
+      ),
+    ).toEqual([
+      ["position-move-left", "position-move-right"],
+      ["position-extend-left", "position-extend-right"],
+    ]);
+  });
+
+  it("names the move buttons with the catalogue's words, which the segmented control does not draw", () => {
     openTheRowOn();
 
-    expect(elementAt("position-move-left").textContent).toContain(
+    expect(elementAt("position-move-left").getAttribute("aria-label")).toBe(
       ro.panel.position.moveLeft,
     );
-    expect(elementAt("position-move-right").textContent).toContain(
+    expect(elementAt("position-move-right").getAttribute("aria-label")).toBe(
       ro.panel.position.moveRight,
     );
   });
@@ -376,12 +402,86 @@ describe("a refused move", () => {
 
     expect(refused.hasAttribute("disabled")).toBe(false);
     expect(refused.tabIndex).toBeGreaterThanOrEqual(0);
-    const shownReason =
-      refused.querySelector('[class*="chipReason"]')?.textContent ?? "";
+    const shownReason = drawnReason();
     expect(shownReason).not.toBe("");
     expect(refused.getAttribute("aria-label")).toContain(shownReason);
     expect(placementsNow()).toBe(before);
     expect(noticeText()).toBe("");
+  });
+});
+
+describe("a refusal's sentence on the phone's line under the row", () => {
+  function selectEachCabinetUntil(
+    isWanted: (refusedMoves: HTMLElement[]) => boolean,
+  ): HTMLElement[] {
+    openTheRowOn();
+    for (const { id } of useConfiguratorStore.getState().records) {
+      act(() => {
+        useConfiguratorStore.getState().select({ kind: "placement", id });
+      });
+      const refusedMoves = [
+        ...container.querySelectorAll<HTMLElement>(
+          '[data-testid^="position-move-"][aria-disabled="true"]',
+        ),
+      ];
+      if (isWanted(refusedMoves)) return refusedMoves;
+    }
+    throw new Error("no cabinet of the seeded kitchen has the wanted refusal");
+  }
+
+  function reasonLines(): HTMLElement[] {
+    return [
+      ...elementAt("position-reasons").querySelectorAll<HTMLElement>("p"),
+    ];
+  }
+
+  it("draws the sentence once, after the row and inside the section, hidden from the accessibility tree", () => {
+    const [refused] = selectEachCabinetUntil((moves) => moves.length === 1);
+    const label =
+      refused?.dataset.side === "left"
+        ? ro.panel.position.moveLeft
+        : ro.panel.position.moveRight;
+    const sentence = (refused?.getAttribute("aria-label") ?? "").slice(
+      `${label}. `.length,
+    );
+
+    const reasons = elementAt("position-reasons");
+
+    expect(sentence).not.toBe("");
+    expect(reasons.getAttribute("aria-hidden")).toBe("true");
+    expect(reasonLines().map((line) => line.textContent)).toEqual([
+      `\u2039${sentence}`,
+    ]);
+    expect(
+      elementAt("position-row").compareDocumentPosition(reasons) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(elementAt("section-position").contains(reasons)).toBe(true);
+    expect(reasons.querySelector("[role], [aria-live], button, a")).toBeNull();
+  });
+
+  it("draws no line while neither move is refused", () => {
+    openTheRowOn();
+
+    expect(
+      container.querySelectorAll(
+        '[data-testid^="position-move-"][aria-disabled="true"]',
+      ).length,
+    ).toBe(0);
+    expect(
+      container.querySelector('[data-testid="position-reasons"]'),
+    ).toBeNull();
+  });
+
+  it("says the read-only sentence once, without an arrow, though every control of the row carries it", () => {
+    openTheRowOn({ canWrite: false });
+
+    const lines = reasonLines();
+
+    expect(lines.map((line) => line.textContent)).toEqual([
+      ro.panel.readOnlyReason,
+    ]);
+    expect(lines[0]?.querySelector("span")).toBeNull();
   });
 });
 

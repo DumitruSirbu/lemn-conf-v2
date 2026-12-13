@@ -2705,6 +2705,7 @@ export function resolveContent(translate: ContentTranslator) {
         title: translate("panel.position.title"),
         moveLeft: translate("panel.position.moveLeft"),
         moveRight: translate("panel.position.moveRight"),
+        moveWord: translate("panel.position.moveWord"),
         blockedName: (label: string, reason: string) =>
           translate("panel.position.blockedName", { label, reason }),
         extendWord: translate("panel.position.extendWord"),

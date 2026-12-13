@@ -147,10 +147,13 @@ test("the tap that opens the sheet is not also delivered to the sheet", async ({
   await expectTheSheetUntouched(page);
 });
 
-/** A page point that, in the "Perete A" camera, picks `p1` and lands under the collapsed sheet's *Mută la dreapta*
+/** A page point that, in the "Perete B" camera, picks `p6` and lands under the collapsed sheet's *Mută la dreapta*
  *  (found by scanning real taps, not derived). It is the case the sink cabinet above cannot make: its pick points
- *  stand above the collapsed sheet's controls, so a ghost click there would reach no button at all. */
-const PICK_UNDER_A_MOVE_BUTTON = { x: 215, y: 545 };
+ *  stand above the collapsed sheet's controls, so a ghost click there would reach no button at all. Re-scanned for M19
+ *  W1b, whose segmented move control is narrower than W1's pills: a grid of real taps (x 20 to 200 by 10, y 540 to 660
+ *  by 10, the three cameras) found `p6` under an available right arrow at x 130 to 160, y 580 to 620 in "Perete B";
+ *  this is its middle. */
+const PICK_UNDER_A_MOVE_BUTTON = { x: 145, y: 600 };
 
 test("the tap that opens the collapsed sheet is not delivered to the move button now under the finger", async ({
   page,
@@ -160,7 +163,7 @@ test("the tap that opens the collapsed sheet is not delivered to the move button
   page.on("request", (request) => {
     if (request.url().includes("/api/designs")) writes.push(request.method());
   });
-  await (await revealedCameraChip(page, "Perete A")).tap();
+  await (await revealedCameraChip(page, "Perete B")).tap();
   await page.waitForTimeout(CAMERA_SETTLE_MS);
 
   await page.touchscreen.tap(
@@ -172,7 +175,7 @@ test("the tap that opens the collapsed sheet is not delivered to the move button
 
   // The control: a press on what is under the finger would act. Without it a pass would mean only that the tap
   // missed the sheet.
-  expect((await readSelection(page)).selectionId).toBe("p1");
+  expect((await readSelection(page)).selectionId).toBe("p6");
   const underTheFinger = await page.evaluate(({ x, y }) => {
     const hit = document.elementFromPoint(x, y)?.closest("button");
     return {

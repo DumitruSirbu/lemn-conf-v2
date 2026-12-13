@@ -10,6 +10,7 @@ import {
   useRef,
   type CSSProperties,
   type KeyboardEvent,
+  type RefObject,
 } from "react";
 
 import { useContent } from "@/i18n/use-content";
@@ -21,6 +22,7 @@ import {
 import { useConfiguratorStore } from "@/store/configurator-store";
 
 import styles from "./editor-panel.module.css";
+import { ExtendArrowIcon, SectionIcon } from "./panel-icons";
 import {
   isSheetSection,
   noticeWithConfirmation,
@@ -43,6 +45,7 @@ import {
   type PositionSection,
   type RalPickerSection,
   type ReplaceSection,
+  type ScreenSide,
   type SectionIndexEntry,
   type SheetSection,
   type SheetSectionKind,
@@ -51,7 +54,7 @@ import {
   type WidthStepButton,
   type WidthStepperSection,
 } from "./panel-model";
-import { useSheetSection } from "./use-sheet-section";
+import { useSheetSection, type SheetSectionControl } from "./use-sheet-section";
 
 /** `view` is a prop so the screen above gates its instruction copy on the same value: §9's
  *  open/closed rule keeps one expression.
@@ -65,6 +68,7 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
   const index =
     view.kind === "open" ? sectionIndexOf(view.sections) : NO_SECTIONS;
   const sheet = useSheetSection(index);
+  const { bodyRef, pressSection } = useSectionPress(sheet);
   // The line belongs to the editor screen it was made on: leaving the screen (the review, a reload) must not bring it
   // back when the editor is built again over the same store.
   useEffect(() => clearPositionOutcome, []);
@@ -84,39 +88,46 @@ export function EditorPanel({ view }: { readonly view: PanelView }) {
         notice={noticeWithConfirmation(view, content, confirmation)}
       />
       <PanelBody
+        bodyRef={bodyRef}
         sections={view.sections}
-        index={index}
         shownKind={sheet.shownKind}
-        onShow={sheet.show}
       />
       <PanelFooterRow footer={view.footer} onDone={deselect} />
+      <SectionNav
+        label={content.panel.sectionNavLabel}
+        index={index}
+        shownKind={sheet.shownKind}
+        onShow={pressSection}
+      />
     </aside>
   );
 }
 
 const NO_SECTIONS: readonly SectionIndexEntry[] = [];
 
-/** The scrolling body. What the customer is acting on stays at its top (the banner, the structural note, *Poziție* and
- *  the section buttons, which stick on the phone); the offered sections follow, one at a time on the phone. */
-function PanelBody({
-  sections,
-  index,
-  shownKind,
-  onShow,
-}: {
-  readonly sections: readonly PanelSection[];
-  readonly index: readonly SectionIndexEntry[];
-  readonly shownKind: SheetSectionKind | undefined;
-  readonly onShow: (kind: SheetSectionKind) => void;
-}) {
-  const content = useContent();
+/** What pressing a dock button does: nothing on the marked one, otherwise the next section opens at its top, not at
+ *  the offset the last one was scrolled to. The body and the dock are siblings, so the ref lives with their parent. */
+function useSectionPress(sheet: SheetSectionControl) {
   const bodyRef = useRef<HTMLDivElement>(null);
-  const showSection = (kind: SheetSectionKind) => {
-    if (kind === shownKind) return;
-    // The new section starts at its top, not at the offset the last one was scrolled to.
+  const pressSection = (kind: SheetSectionKind) => {
+    if (kind === sheet.shownKind) return;
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
-    onShow(kind);
+    sheet.show(kind);
   };
+  return { bodyRef, pressSection };
+}
+
+/** The scrolling body. What the customer is acting on stays at its top (the banner, the structural note and
+ *  *Poziție*, which stick on the phone); the offered sections follow, one at a time on the phone. */
+function PanelBody({
+  bodyRef,
+  sections,
+  shownKind,
+}: {
+  readonly bodyRef: RefObject<HTMLDivElement | null>;
+  readonly sections: readonly PanelSection[];
+  readonly shownKind: SheetSectionKind | undefined;
+}) {
   return (
     <div className={styles.body} ref={bodyRef} data-testid="panel-body">
       <div className={styles.pinned}>
@@ -125,12 +136,6 @@ function PanelBody({
           .map((section) => (
             <PanelSectionView key={section.kind} section={section} />
           ))}
-        <SectionNav
-          label={content.panel.sectionNavLabel}
-          index={index}
-          shownKind={shownKind}
-          onShow={showSection}
-        />
       </div>
       {sections.filter(isSheetSection).map((section) => (
         <SheetSectionSlot
@@ -163,7 +168,7 @@ function SheetSectionSlot({
   );
 }
 
-/** The phone sheet's section buttons, hidden on the desktop rail by the stylesheet. They are navigation, so they are
+/** The phone sheet's dock, hidden on the desktop rail by the stylesheet. The buttons are navigation, so they are
  *  never disabled: only the controls inside a section carry the editability reason. Outside the *Poziție* row on
  *  purpose, whose arrow keys move a cabinet. */
 function SectionNav({
@@ -195,7 +200,8 @@ function SectionNav({
             onShow(entry.kind);
           }}
         >
-          {entry.label}
+          <SectionIcon kind={entry.kind} className={styles.sectionNavIcon} />
+          <span className={styles.sectionNavLabel}>{entry.label}</span>
           {entry.count === undefined ? null : (
             <>
               {" "}
@@ -362,14 +368,15 @@ function PositionSectionView({
 }) {
   const { move, extend, moveOnKey } = usePositionActions(section);
   const titleId = useId();
-  const [moveLeft, moveRight] = section.moves;
+  const moveWord = useContent().panel.position.moveWord;
+  const [leftMove, rightMove] = section.moves;
   return (
     <section
-      className={styles.section}
+      className={styles.positionSection}
       data-testid="section-position"
       aria-labelledby={titleId}
     >
-      <div className={styles.sectionHead}>
+      <div className={styles.positionHead}>
         <span className={styles.sectionTitle} id={titleId}>
           {section.title}
         </span>
@@ -381,17 +388,29 @@ function PositionSectionView({
         data-testid="position-row"
         onKeyDown={moveOnKey}
       >
-        <PositionMoveView button={moveLeft} onPress={move} />
-        {section.extensions.map((button) => (
-          <PositionExtendView
-            key={button.screenSide}
-            button={button}
-            extendWord={section.extendWord}
-            onPress={extend}
-          />
-        ))}
-        <PositionMoveView button={moveRight} onPress={move} />
+        {/* One segmented control on both shells, ‹ | Mută | ›: the word between the arrows is drawn, not read, as each
+            arrow carries its whole name. */}
+        <div className={styles.positionMoves}>
+          <PositionMoveView button={leftMove} onPress={move} />
+          <span className={styles.positionMoveWord} aria-hidden="true">
+            {moveWord}
+          </span>
+          <PositionMoveView button={rightMove} onPress={move} />
+        </div>
+        {section.extensions.length === 0 ? null : (
+          <div className={styles.positionExtensions}>
+            {section.extensions.map((button) => (
+              <PositionExtendView
+                key={button.screenSide}
+                button={button}
+                extendWord={section.extendWord}
+                onPress={extend}
+              />
+            ))}
+          </div>
+        )}
       </div>
+      <PositionReasonLines section={section} />
     </section>
   );
 }
@@ -442,7 +461,7 @@ function PositionMoveView({
   return (
     <button
       type="button"
-      className={styles.positionButton}
+      className={styles.positionMove}
       data-testid={`position-move-${button.screenSide}`}
       data-side={button.screenSide}
       aria-label={button.accessibleName}
@@ -454,8 +473,6 @@ function PositionMoveView({
       <span className={styles.positionArrow} aria-hidden="true">
         ‹
       </span>
-      {button.label}
-      <ChipReason reason={button.reason} />
     </button>
   );
 }
@@ -481,11 +498,73 @@ function PositionExtendView({
         onPress(button);
       }}
     >
-      {extendWord}
-      <span className={styles.positionAmount}>{button.label}</span>
-      <ChipReason reason={button.reason} />
+      <span className={styles.positionLine}>
+        <span>{extendWord}</span>
+        <span className={styles.positionExtendStack}>
+          <span className={styles.positionAmount}>{button.label}</span>
+          <ExtendArrowIcon className={styles.positionExtendArrow} />
+        </span>
+      </span>
     </button>
   );
+}
+
+/** A refusal's sentence is drawn here, under the row, on both shells, and never inside a pill. One line per distinct
+ *  sentence, whole, prefixed by the move's arrow when only that one move carries it. `aria-hidden`: the same sentence
+ *  is in the button's accessible name, which is the one copy a reader gets. */
+function PositionReasonLines({
+  section,
+}: {
+  readonly section: PositionSection;
+}) {
+  const lines = reasonLinesOf(section);
+  if (lines.length === 0) return null;
+  return (
+    <div
+      className={styles.positionReasons}
+      aria-hidden="true"
+      data-testid="position-reasons"
+    >
+      {lines.map((line) => (
+        <p key={line.reason} className={styles.positionReason}>
+          {line.side === undefined ? null : (
+            <span className={styles.positionReasonArrow} data-side={line.side}>
+              ‹
+            </span>
+          )}
+          {line.reason}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+interface ReasonLine {
+  readonly reason: string;
+  /** The one move that carries this sentence; absent when both moves or only an extension do. */
+  readonly side: ScreenSide | undefined;
+}
+
+/** One line per distinct sentence, in the order the controls are drawn. A line is arrowed when exactly one of the two
+ *  moves carries its sentence, whether or not an extension carries it too: only a move has an arrow to point back to,
+ *  so a sentence on both moves, or on extensions alone, has none. */
+function reasonLinesOf(section: PositionSection): readonly ReasonLine[] {
+  const reasons = new Set(
+    [...section.moves, ...section.extensions].flatMap((button) =>
+      button.reason === undefined ? [] : [button.reason],
+    ),
+  );
+  return [...reasons].map((reason) => {
+    const movesWithIt = section.moves.filter((move) => move.reason === reason);
+    const [only] = movesWithIt;
+    return {
+      reason,
+      side:
+        movesWithIt.length === 1 && only !== undefined
+          ? only.screenSide
+          : undefined,
+    };
+  });
 }
 
 function ReplaceSectionView({ section }: { readonly section: ReplaceSection }) {

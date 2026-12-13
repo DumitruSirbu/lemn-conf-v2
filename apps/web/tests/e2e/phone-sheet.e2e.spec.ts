@@ -278,12 +278,12 @@ test("the position row and the section buttons keep their boxes when the section
   await attachScreenshot(page, testInfo, "m3-open-at-finish");
 });
 
-/** One text line of the refused move's reason at its 11 px size and 1.25 line height, with a little room. */
-const ONE_LINE_OF_REASON_PX = 18;
+/** The pill's own height: `--touch-target`, and the same for a refused move as for an allowed one. */
+const PILL_HEIGHT_PX = 44;
 /** WCAG's floor for text of this size. */
 const MIN_TEXT_CONTRAST = 4.5;
 
-test("a refused move shows its reason on one line, so it is no taller than its neighbour by more than that line, and its name holds the whole sentence", async ({
+test("a refused move keeps its 44 px pill and shows its whole reason on a line under the row, never cut, while its name holds the same sentence", async ({
   page,
 }, testInfo) => {
   await pickTheSinkCabinet(page);
@@ -294,30 +294,35 @@ test("a refused move shows its reason on one line, so it is no taller than its n
 
   const refusedBox = await boxOf(refused);
   const allowedBox = await boxOf(allowed);
-  await testInfo.attach("move-button-heights-px", {
-    body: JSON.stringify({
-      refused: refusedBox.height,
-      allowed: allowedBox.height,
-    }),
+  expect(refusedBox.height).toBeCloseTo(PILL_HEIGHT_PX, 0);
+  expect(allowedBox.height).toBeCloseTo(PILL_HEIGHT_PX, 0);
+
+  // The name is the move's label, then the sentence (`blockedName`); the pill itself draws only its arrow.
+  const name = (await refused.getAttribute("aria-label")) ?? "";
+  const sentence = name.slice(`${ro.panel.position.moveLeft}. `.length);
+  expect(sentence.length).toBeGreaterThan(0);
+  expect(name).toBe(`${ro.panel.position.moveLeft}. ${sentence}`);
+
+  const line = page.getByTestId("position-reasons");
+  await expect(line).toBeVisible();
+  await expect(line).toContainText(sentence);
+  const rowBox = await boxOf(page.getByTestId("position-row"));
+  const lineBox = await boxOf(line);
+  expect(lineBox.y).toBeGreaterThanOrEqual(rowBox.y + rowBox.height - 1);
+  expect(lineBox.width).toBeCloseTo(rowBox.width, 0);
+  const metrics = await line.locator("p").evaluate((element) => ({
+    lineHeightPx: Number.parseFloat(getComputedStyle(element).lineHeight),
+    lineClamp: getComputedStyle(element).webkitLineClamp,
+  }));
+  await testInfo.attach("reason-line-measured", {
+    body: JSON.stringify({ ...metrics, heightPx: lineBox.height }),
     contentType: "application/json",
   });
-  expect(refusedBox.height).toBeLessThanOrEqual(
-    allowedBox.height + ONE_LINE_OF_REASON_PX,
-  );
-
-  const reason = refused.locator("span").last();
-  const sentence = (await reason.textContent()) ?? "";
-  expect(sentence.length).toBeGreaterThan(0);
-  // The control: the sentence is longer than the line it is shown on, so the clamp is what keeps the button short.
-  expect(
-    await reason.evaluate(
-      (element) => element.scrollHeight > element.clientHeight,
-    ),
-  ).toBe(true);
-  expect((await refused.getAttribute("aria-label")) ?? "").toContain(sentence);
+  // The owner's ruling of 2026-12-12: the whole sentence, on as many lines as it takes.
+  expect(metrics.lineClamp).toBe("none");
 });
 
-test("the marked section button is a solid fill that differs from an unmarked one, with text of at least 4.5:1", async ({
+test("the marked section button is tinted differently from an unmarked one, with text of at least 4.5:1", async ({
   page,
 }) => {
   await pickTheSinkCabinet(page);
@@ -337,7 +342,7 @@ test("the marked section button is a solid fill that differs from an unmarked on
   ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
 });
 
-test("a section button reached by keyboard shows a focus outline with an offset, and the row wraps rather than clipping it", async ({
+test("a dock button reached by keyboard shows a focus outline inset into its own box, so the screen's edge cannot clip it", async ({
   page,
 }) => {
   await pickTheSinkCabinet(page);
@@ -347,16 +352,10 @@ test("a section button reached by keyboard shows a focus outline with an offset,
 
   const outline = await button.evaluate((element) => {
     const computed = getComputedStyle(element);
-    return {
-      style: computed.outlineStyle,
-      offset: computed.outlineOffset,
-      navOverflowX: getComputedStyle(element.closest("nav") ?? element)
-        .overflowX,
-    };
+    return { style: computed.outlineStyle, offset: computed.outlineOffset };
   });
   expect(outline.style).not.toBe("none");
-  expect(outline.offset).toBe("2px");
-  expect(outline.navOverflowX).toBe("visible");
+  expect(Number.parseFloat(outline.offset)).toBeLessThan(0);
 });
 
 /** The WCAG contrast ratio of two `rgb(r, g, b)` colours as the browser reports them. */

@@ -48,6 +48,13 @@ stays open, not closed:** the M17 sentence is about 150 characters *[inf, from A
 lines may still cut it. M19 W1 builds the line and measures the longest real refusal at 390 and 320 px. It closes if two
 lines hold it; if not, this entry stays with that measurement.
 
+**Note 2026-12-12, later ([ADR 0199 Amendment A](../decisions/0199-the-phone-cabinet-sheet-has-no-footer-price-remove-and-done-move-to-its-header-and-the-sections-become-a-bottom-dock.md),
+A2; owner ruling relayed by the coordinator).** The owner ruled that the phone shows **the whole sentence, with no
+2-line clamp**, and that two different refusals both show in full. This amends the "up to 2 lines" note above. **333
+closes on this ruling once M19 W1b measures the unclamped line at 390 and 320** and records its line counts and heights.
+It is **not closed yet**: nothing is built or measured for it. The "two lines may still cut it" worry above no longer
+applies, since nothing is cut.
+
 ## 332. `room-card.desktop` "the room card stands bottom-left over the scene" measures the canvas before it is laid out — RECORDED 2026-12-07 (M16 full e2e)
 
 **What.** `apps/web/tests/e2e/room-card.desktop.e2e.spec.ts:34` reads the canvas box right after the card is visible and

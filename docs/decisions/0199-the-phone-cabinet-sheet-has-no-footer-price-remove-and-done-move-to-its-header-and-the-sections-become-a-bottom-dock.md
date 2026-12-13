@@ -5,6 +5,11 @@ needed to build it. The owner answered all four owner questions and said *"Start
 below, *Owner answers, 2026-12-12*, relayed by the coordinator as option selections, not transcripts). **Proposed**
 earlier on 2026-12-12; the questions in the body below are kept as asked, and the answers sit under them.
 Date: 2026-12-12
+**Amended 2026-12-12 by [Amendment A](#amendment-a--2026-12-12-the-owners-later-rulings-after-w1) (end of this file):**
+it supersedes decisions 6 and 7's move layout, their refused-reason clamp and the extension pill's form, and corrects
+two measured claims. The text below is kept as written.
+**Extended 2026-12-13 by Amendment A.9:** the rail uses the segmented control with the reason under the row (amends
+decision 11), and the Russian arrow-button names change.
 Type: Decision (owner choice, relayed) + architect decisions + adjudication of the spec text it contradicts
 Milestone: M19 phone cabinet sheet ([`milestones/M19-phone-cabinet-sheet.md`](../milestones/M19-phone-cabinet-sheet.md)).
 **Numbering, read first.** Branch `m18-multi-tenant-foundation` (on `origin`) and two branches cut from it already hold
@@ -395,3 +400,159 @@ and said *"Start implementing"*.
 - One new colour token. The palette's comment in `globals.css` records why it exists and its contrast.
 - The model keeps the name *footer* for a group that is no longer a footer. That is a known naming debt, and it is
   recorded above.
+
+## Amendment A — 2026-12-12: the owner's later rulings, after W1
+
+**Status:** Accepted (owner, 2026-12-12, relayed by the coordinator). Decisions 1 to 12 above are **kept as written**;
+this section supersedes them only where it names them.
+
+**Evidence tiers for this amendment.**
+- *[relayed-verbatim]*: the owner's words as the coordinator reported them from the chat, each shown with a drawing
+  (inline widgets and the page https://claude.ai/artifact/RCt17brfcwMJkv3eMdmXm1). These are quotes, unlike the option
+  selections of *Owner answers*.
+- *[measured]*: the QA agent and the implementer, independently, 2026-12-12.
+- *[drawn]*: a figure read off the drawing the owner approved, not a measurement of the app.
+- *[inf]*: inference.
+
+### A.1 What the owner said, in order
+
+1. On the move buttons, after the page's two questions: *"Drop word Muta from both buttons, and for second show all
+   text"* [relayed-verbatim]. Two readings followed. **Ruling 1** (the move labels lose "Mută": "La stânga" / "La
+   dreapta") and **ruling 2** (the whole refusal sentence).
+2. On the extension pill: *"now the enlarge button can be more clear what it do : like put the text of the action"*.
+3. Then: *"the text +50 mm can be above the <-> and this <-> to be on right of the Extinde"*.
+4. **Final for the moves**, on a crop of the drawn control "‹ | Mută | ›": *"this for sure, just record"*.
+5. On a crop of the enlarged Extinde pill: *"here make the arrow a little wider like twise"*.
+
+**Ruling 5 (the segmented control) supersedes ruling 1 and the "La stânga / La dreapta" reading of the third message.
+Ruling 1 is recorded here as superseded and is not applied.** Its copy edit (`panel.position.moveLeft` →
+"La stânga", `moveRight` → "La dreapta", and the Russian "Влево" / "Вправо") is dropped: the keys keep today's text.
+
+### A.2 Decision A1 — the moves are one segmented control (supersedes decision 6's move pills, decision 7's mention of them, and W1 item 3 of the plan)
+
+- One rounded **44 px** control, in this order: the left arrow button, a centre word **"Mută"**, the right arrow button,
+  divided by hairlines in `--line`, white fill. Drawn: arrow buttons about 48 px wide each, the centre padded 12 px,
+  the whole about 165 px wide [drawn].
+- **The arrow buttons keep today's accessible names**, byte-identical (plan AC-P4): `panel.position.moveLeft`
+  "Mută la stânga" and `panel.position.moveRight` "Mută la dreapta", in RO and RU, unchanged. A refused move greys
+  its arrow (`aria-disabled`, focusable, does nothing when pressed), as today.
+- **The centre word is not a button and not focusable.** It is plain text that names the control's purpose. It needs
+  **one new copy key** (decision 12's "no new message keys" is amended for this key only): working name
+  `panel.position.moveWord`, RO "Mută", RU "Переместить". **The Russian text is owner-given** (owner, 2026-12-12, verbatim:
+  *"Muta in russian is Переместить"*), so it is approved, not an ADR 0095 draft; an agent's earlier draft "Сдвинуть" is
+  withdrawn. New golden hashes follow (`tests/i18n/golden-output-hashes.ts`, by the procedure in `golden-output.test.ts`).
+- DOM order is left arrow, centre word, right arrow, then the extensions, then the reason line. ←/→ still move the
+  cabinet only while focus is inside `position-row` (AC-K2); the centre word takes no focus, so tab order is unchanged.
+- **Both shells.** One DOM (decision 11), so the control applies at ≥ 900 px too, **by default**. The owner was not
+  asked about the rail. **Default, to confirm with the owner at close with a capture.** If the owner rejects it on the
+  rail, decision 11's cost applies (a CSS-only difference in the same DOM, or a re-plan), and it is raised before any
+  rail-only code.
+- Withdrawn by this decision: decision 6's *Move pill* bullets (arrow inline with the label, right arrow after it, the
+  13.5 px / 600 pill) and the rail's "arrow inline on the label's line" bullet in decision 11. Decision 6's wrap rule
+  stands in its first part (the moves share line 1); the "a move's label may wrap inside its pill" last resort has
+  nothing to wrap and falls away for the moves.
+
+### A.3 Decision A2 — the refused reason on the phone shows whole (amends decision 7 and OQ-2 (ii), "up to 2 lines")
+
+- Below 900 px the full-width line under the row shows **the whole sentence, with no line clamp**. The "≤ 2 lines"
+  bound of OQ-2 (ii) is withdrawn; the line grows to as many lines as the sentence needs.
+- When both moves are refused with **different** sentences, **both sentences show in full**, one under the other.
+- Unchanged from OQ-2 (ii): the pills stay 44 px, the reason is not drawn inside the pill, the sentence is byte-identical
+  in the button's accessible name, and there is no second live region (but see A5, finding F1).
+- **BACKLOG 333.** This ruling is the owner decision the entry asked for, and it **closes 333 on the ruling** once W1b
+  measures the unclamped line at 390 and 320 (line counts and heights recorded). It is **not closed yet**: nothing is
+  built and nothing is measured.
+- Consequence: the collapsed height with a refused move is larger and unbounded by a line count. Plan AC-C4 is
+  "measured in W1b" (the reason line's own measured height), not a threshold.
+
+### A.4 Decision A3 — the extension pill on the phone shows the word, and a stacked amount over a wide ↔ (supersedes W1 item 4 of the plan, and decision 6's "the word *Extinde* is not drawn on the phone"; narrows ADR 0191 Q7 again)
+
+- Below 900 px the pill reads **"Extinde"**, then, to its right, **a stacked column inside the same 44 px pill**: the
+  amount on top (`+50 mm`, or `+N din G`, the current copy, OQ-4 stands) and a **↔ below it**.
+- The ↔ is drawn **about twice as wide as first drawn** (about 32 px against about 16 px [drawn]). It is an **SVG**
+  double arrow, not a text glyph, so the width is set exactly and the height stays about 10 to 12 px *[drawn]*. It
+  is roughly the amount's width.
+- The pill stays dashed and 44 px. The accessible name is unchanged (`position.extendName`).
+- **The rail's extension keeps decision 11** (the word, then the amount; no icon) **unless the owner says otherwise.**
+  The rail was not asked.
+- Fit at 390 and 320 (RO, RU, `+N din G`) is **not asserted here**: it is measured in W1b. The wrap rule (extensions
+  wrap as a group to line 2; no clipping, no scroll) stands where it does not fit.
+
+### A.5 Corrections to this record's own measurements (QA, 2026-12-12, [measured])
+
+- **Decision 6's table** gives "RO + `+50 mm`: 0 at 390". **That was wrong.** QA and the implementer measured
+  independently: the two-pill moves (270.8 px) + the 8 px gap + a 93.7 px `+50 mm` pill = 372.5 px, against a 358 px
+  content width, so the row **does not fit on one line** and the extension wraps. Frame C itself gives 373. The other
+  cells of that table were not re-measured by this amendment.
+- **Decision 7's premise** "Romanian `+50 mm` already fits at 390" is wrong for the same reason. OQ-4's ruling (`+50 mm`
+  stands) is **unaffected**: it rested on "no copy change", which still holds.
+- Both corrections are **moot in effect** under A1 (the two-pill layout is gone) but are recorded so the old figures
+  are not reused.
+
+### A.6 QA finding F1 and a test that cannot stay (recorded; both fixed or removed in W1b)
+
+- **F1.** On the rail (≥ 900 px) the in-pill refusal reason is a **second, non-ignored copy** of the sentence in the
+  accessibility tree, beside the button's own name. It **pre-exists at base**; W1 did not introduce it. It contradicts
+  AC-P7's "one copy in the accessibility tree". W1b fixes it; AC-P7 holds the fix.
+- **`tests/e2e/phone-sheet.adversarial.e2e.spec.ts:93`** ("tap through a section button reaches the scene"). After the
+  dock moved to the sheet's bottom edge, **no canvas lies under the dock band** at 390 × 844 or 320 × 568: QA's scan found
+  0 points in every camera [measured]. The test's witness can no longer exist. W1b **deletes or rewrites** it under ADR
+  0152, naming the choice and why in the wave report.
+
+### A.7 What is unchanged
+
+Decisions 1 to 5, 8 to 11 (except the rail clauses named in A1 and A3), and 12 (except the one new key). The dock, the
+header, the price, the flag, heights, colours and every domain rule are untouched. No change to `panel-model.ts` or
+`use-sheet-section.ts` is implied; if W1b finds one is needed, it stops and reports.
+
+### A.8 Open at the close of this amendment
+
+- Rail confirmation of A1 and A3, with a capture, at milestone close (owner).
+- Russian centre word "Переместить" is owner-approved; it is longer than the draft it replaces, so its fit at 320 is
+  measured in W1b.
+- Every width figure under A1 to A3 and the 333 line counts: **measured in W1b**.
+
+**Update 2026-12-13:** the first bullet (rail confirmation of A1 and A3) is **answered for the rail's control and reason
+line by A.9 below**. A.9 also changes the Russian arrow buttons' accessible names (the centre word stays
+"Переместить"). The measurements A.9 records are the W1b developer's, pending QA.
+
+### A.9 Decision A4 — owner rulings of 2026-12-13, after W1b (amends decision 11's rail bullets and A.2's rail default; changes the Russian accessible names)
+
+**Status:** Accepted (owner, 2026-12-13, relayed by the coordinator). The owner was shown two captures of the rail with a
+refused move, one as built (two labelled pills, the reason inside the pill) and one simulated (the segmented control with
+the reason under the row), and answered by multiple choice. Each answer is an option selection *[relayed]*, not a
+transcript. Nothing in A.1 to A.8 is erased.
+
+**Rulings.**
+1. **The rail uses the segmented control, like the phone** (option "Segmented, like phone"). One DOM, so the control of A1
+   applies at >= 900 px, and **the reason line sits under the row on both shells**. This **amends decision 11's "a
+   refused move's reason under the label, whole and unclamped" inside the pill**, and closes A.8's first bullet for the
+   control and the reason line. The reason stays whole and unclamped (A2) and has one copy in the accessibility tree
+   (F1, AC-P7). The two QA rail legs that assert the reason inside the pill change to assert it under the row.
+   Decision 11's other rail clauses (every section stacked, no dock, no price, 420 px, `--chip-height` sizing) stand.
+2. **Russian accessible names of the arrow buttons.** `panel.position.moveLeft` becomes **"Переместить влево"** and
+   `panel.position.moveRight` **"Переместить вправо"**, owner-given, so approved and not ADR 0095 drafts. Romanian is
+   unchanged ("Mută la stânga" / "Mută la dreapta"). **This amends A.2's "RO and RU unchanged"** for Russian only: the
+   names are no longer byte-identical to the pre-M19 Russian names ("Сдвинуть влево" / "Сдвинуть вправо" [src per the
+   coordinator's ruling note]); plan AC-P4's byte-identity clause holds for Romanian and for Russian against the new
+   text. New golden hashes follow.
+3. **Russian wrap at 390 is accepted.** The Russian *Extinde* pill misses line 1 by about 5.5 px (the coordinator's
+   figure, relayed); the owner chose "Accept the 2nd line". The wrap rule of decision 6 stands: no clipping, no scroll.
+4. **Extension padding 14 px to 12 px** is accepted by the coordinator (not by the owner): the W1b developer needed it for
+   the Romanian line-1 fit at 320.
+
+**The W1b developer's measurements (2026-12-13, headless Chromium; `measure-*.json` in the session scratchpad, not in the
+tree). [developer-measured, pending QA]** QA has not confirmed any of these, and they are not acceptance thresholds.
+- Rail, at 1440 and 900: the Poziție row is **52 px** with and without a refusal, plus a **32.4 px** reason line when a
+  move is refused.
+- Phone, Romanian: the row is **44 px**, with *Extinde* on line 1 at 390 and at 320.
+- The segmented control is **153.5 px** wide in Romanian and **209.3 px** in Russian.
+- Longest refusals: Romanian **3 lines (48.6 px)**; Russian at 320, the `p5` case, **4 lines**.
+- Collapsed height at `p0`, RO: **401.6 px at 390 × 844 / 372.6 px at 320 × 568**, against the W0 baseline of
+  **445.2 / 416.2 px** at the same viewports (coordinator, from the W0 and W1b reports). QA re-measures.
+
+**Recorded, not a defect.** `PositionMoveButton.label` is now drawn nowhere: it feeds only the accessible name. It may be
+removed or renamed in a later cleanup; no owner and no wave is assigned.
+
+**Still open.** BACKLOG 333 is **not closed**: it closes once QA confirms the line counts above (A.3). The rail control
+is now ruled; a capture of the final rail remains part of milestone close.

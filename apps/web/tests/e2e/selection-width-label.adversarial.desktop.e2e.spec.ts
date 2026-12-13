@@ -1000,13 +1000,15 @@ test("in a shared link the label and the marks are drawn together, and the handl
 // Where the label meets the canvas's edge and the rail.
 // ---------------------------------------------------------------------------------------------------------------
 
-test("a pill is never half drawn: where the canvas or the rail would clip it, it is whole or it is not shown", async ({
-  page,
-}) => {
-  const records = recordsOfDesign(KITCHEN_L_DESIGN);
-  const halved: string[] = [];
-  let shownCount = 0;
-  for (const preset of PRESETS)
+// One test per camera preset, eight picks each: the three presets in one test sat at about 90 % of the 240 s budget on
+// a free machine and past it under load (M19 W1b QA timing), so the split keeps each under the same per-test timeout.
+for (const preset of PRESETS) {
+  test(`a pill is never half drawn at "${preset}": where the canvas or the rail would clip it, it is whole or it is not shown`, async ({
+    page,
+  }) => {
+    const records = recordsOfDesign(KITCHEN_L_DESIGN);
+    const halved: string[] = [];
+    let shownCount = 0;
     for (const record of records
       .filter((candidate) => candidate.frame.y0 === 0)
       .slice(0, 8)) {
@@ -1030,9 +1032,10 @@ test("a pill is never half drawn: where the canvas or the rail would clip it, it
           `${record.id} at ${preset}: pill ${outside.toFixed(1)} px past the canvas`,
         );
     }
-  console.info(
-    `[measured] ${String(shownCount)} shown pills; clipped: ${halved.join(" | ") || "none"}`,
-  );
-  expect(shownCount).toBeGreaterThan(0);
-  expect(halved, "a shown pill stands wholly on the canvas").toEqual([]);
-});
+    console.info(
+      `[measured] ${preset}: ${String(shownCount)} shown pills; clipped: ${halved.join(" | ") || "none"}`,
+    );
+    expect(shownCount).toBeGreaterThan(0);
+    expect(halved, "a shown pill stands wholly on the canvas").toEqual([]);
+  });
+}
