@@ -410,3 +410,12 @@ production S0.1 rows are owed **before W8b closes**, and W8b's close is the gate
 - **Gate:** no environment sets `TRUSTED_HOST_SOURCE` or turns the fallback off until every route, page and API handler
   calls `resolveRequestOrganization()` with a census proving it, and the resolver is bounded against client-chosen hosts
   (backlog 388). Rulings (a) to (h) and the Next 16.4.6 source check: M18 plan §7 W3.
+
+## Dated note — 2026-12-13, M18 wave W5, on decision 10 (the scribe; commit `43d770fd`; nothing re-run)
+
+The expand-window pattern, as W5 built it [doc-quoted: coordinator rulings, W5 logic review]: until W8a, an `on conflict`
+targets the old key with a guard (`where t.organization_id = excluded.organization_id`) or is `do nothing` plus a
+read-back naming `organization_id`; a cross-organization conflict yields no row and is refused, never success. A 23505 on
+exactly the non-arbiter index is sent once more (two attempts in total). W8a removes this for C4, K2 and K4. The K1
+(`design_id`) and A2 targets are permanent and rely on `designs.id` staying globally unique. W8b asserts the `do update`
+guard is evaluated before the row-security conflict check (inference).

@@ -657,3 +657,17 @@ d13; table, row 0178 (limiter amendment)) [doc-quoted]. As built: the digest lea
 is read through `effectiveFigureOf(policy, organization)` [doc-quoted: [M18
 plan](../milestones/M18-multi-tenant-foundation.md) §5.2, §6 W1b; commit `cd7fffb1`; the scribe ran nothing]. The
 one-row-per-organization singletons are W6a's amendment on this record.
+
+## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+Changes to A-12 and A-13, and the D-2 amendment [doc-quoted: W5 logic review R1.L1, open-items]:
+
+- **A-12, the seen mark.** A foreign organization's seen row answers `not-found` and writes no audit row (Q6). The seen
+  row keeps the first marker (`seen_by_account_id`); a second staff member's mark still audits under their own id.
+- **A-13, the digest.** One digest per manufacturer (`statuses: EVERY`) at one instant. An empty or unreadable
+  directory answers failure, with the new codes `DIGEST_NO_MANUFACTURER_LISTED` and `DIGEST_ORGANIZATIONS_UNAVAILABLE`.
+  The mail key is `staff-change-digest/<org>/<day>`. The cron body is `{status, errorCode?, organizations[]}`.
+- **Expand window.** A day another organization holds is `DIGEST_CLAIM_FAILED`: K2 is `on conflict (day_key) do nothing`
+  plus a read-back of the own organization's round (never targetless, which would read as a silent "already claimed").
+- **D-2.** A rejected claim surfaces as `DashboardStoreError` `unexpected-answer` and the driver maps it to
+  `DIGEST_CLAIM_FAILED`; it is not a `23505`.

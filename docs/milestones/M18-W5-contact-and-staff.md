@@ -322,6 +322,7 @@ holding only A's operations. Each failure is shrunk to its interleaving.
   error, checked in the test.
 - **F-2.2.** `get…(A) === get…(A)`, and `get…(A) !== get…(B)`. Each store is built over `openScopedExecutor` with exactly
   its organization, asserted by mocking `openScopedExecutor` and reading the id it received.
+- _Amended 2026-12-13 (W5 close): F-2.3 covers only the five W5 getters; see close record, amendment A3._
 - **F-2.3.** No module under `apps/web/src/lib/server/{staff,contact}` keeps a `let` store binding. A source scan lists
   the five modules and finds a `Map<OrganizationId, …>` in each.
 
@@ -374,6 +375,8 @@ holding only A's operations. Each failure is shrunk to its interleaving.
     {ok, nothing, claim-fails, store-fails}, the run answers failure exactly when the list is empty or any organization
     failed. Every listed organization appears exactly once in the outcomes, in list order.
 - **D-2 (Neon (owner)): the expand-window arm. It turns red at W8a by design.**
+  - _Amended 2026-12-13 (W5 close): the claim rejects with `DashboardStoreError` `unexpected-answer`, not SQLSTATE
+    `23505`, and the Neon arm lives at the persistence store level. See the W5 close record, amendment A1._
   - **Setup:**
     - The directory is a fake listing only the test pair, in fixed order: A, then B.
     - The stores are real `NeonKitchenChangeStore`s over `openScopedExecutor(A, testUrl)` and `openScopedExecutor(B, testUrl)`.
@@ -549,3 +552,111 @@ These are run by the coordinator at close. Each output is quoted. Filtered outpu
   0150 and 0157 (the book is the organization's), and on 0173, 0180 and 0185 (staff see their organization's kitchens).
 - **Runbook.** The new section, marked as executed on `lemn_conf_m18_test` only.
 - **STATUS and the backlog.** R6's gate and R7's index note.
+
+## 14. W5 close record, 2026-12-13
+
+Evidence tiers: **doc-quoted** (the coordinator's open-items list and the logic review of this wave, both read by the
+scribe), **source-verified** (read in the repository by the scribe), **inference**. The wave commit is `43d770fd`
+(`feat(m18): wave W5 — contact and staff stores per organization`); the wave's earlier commits, newest first, are
+`c56de9e5` (review fix round R1), `197a1455` (adversarial QA tests), `e4af6dd2` (M2 fixes), `6727a5dc` (S10 contact per
+organization) [source-verified: recent log in the session context]. Not committed by the scribe.
+
+### 14.1 Shipped scope (doc-quoted, logic review)
+
+- The contact flow names the organization at every hop: ports, upsert (old key plus guard), `markNotified`, sent
+  reference, staff list and read, seen mark (K1), changed count (cache keyed by organization), digest (K3, K4).
+- The digest runs once per manufacturer row at one instant, and the mail key is `staff-change-digest/<org>/<day>`.
+- Lemnaria (organization 2) keeps its behaviour (M-1). The one byte-visible change is its provider idempotency key,
+  `staff-change-digest/<day>` to `staff-change-digest/2/<day>` (R1.L5); harmless, because the round claim prevents a
+  resend on deploy day.
+- In production the directory lists only organization 2: migration 0036 seeds organization 1 as `consumer`, so it is
+  filtered out.
+
+### 14.2 Verification evidence
+
+- **Figures, doc-quoted: commit message of `43d770fd`, coordinator-run** (the scribe re-ran nothing): "persistence W5
+  files owner 43/47 then the 4 lock-timed-out files re-run green (3 files 266 tests; kitchen change live 80/80);
+  privilege test as app_m18 78/84, the 6 reds are W6a/W6b tables only (presets, price_book_versions,
+  catalogue_availability_changes, design_price_notices, preset_working_copies x2); apps/web 10809 passed, 1
+  pre-existing flaky (qa-m10-r4a4, green on re-run: 12 passed); tsc both packages 0; eslint and pnpm format:check
+  clean. Intermediate wip commits were made with --no-verify; 43d770fd ran the pre-commit hook."
+- The wave changed 156 files against `m18-multi-tenant-foundation`; the full list is in
+  `/Users/dimas/Library/Application Support/Claude/side-session-notes/local_d5f74a31-7c8d-44b3-a963-c0dc7a3b68d2/m18-w5-close-report.md`
+  [doc-quoted: coordinator].
+- Privilege test as `app_m18`: 78 of 84 arms pass; the 6 red arms are W6a/W6b tables (presets,
+  `price_book_versions`, `catalogue_availability_changes`, `design_price_notices`, `preset_working_copies` x2). Their
+  `organization_id` INSERT grants are already applied on `lemn_conf_m18_test`, and their test lines are owned by
+  W6a/W6b [doc-quoted, open-items item 10].
+- Coordinator rule for load failures: files that fail to load are not passes. The three-adapter and
+  `configurator-domain` builds were S10's; S9's 19 files (including `staff-kitchen-changed.dom` and
+  `qa-m11-w3b-version-agreement`) were re-run before QA; at close the web suite must load every file [doc-quoted].
+- Flaky test, pre-dating W5: `qa-m10-r4a4-creation-draft-states.adversarial.test.ts:280` failed once with
+  "expected '1dsi9ygtv6onmq3bxoklg' not to contain 'gtv'". A random 21-character id contained a 3-letter substring by
+  chance; the test was last changed in `216d8fa1` (2026-11-09) and was green on re-run [doc-quoted]. **Proposed backlog
+  item for the coordinator:** replace the substring assertion with one that cannot collide with a random id.
+
+### 14.3 Amendments to this plan (dated 2026-12-13; the build differs from the plan)
+
+- **A1, D-2.** The claim rejects with `DashboardStoreError` `unexpected-answer`, with no SQLSTATE and no `23505`
+  (the K2 ruling, below). The driver maps any claim rejection to `DIGEST_CLAIM_FAILED`. The Neon expand-window arm
+  lives at the persistence store level (`neon-kitchen-change-store.live.test.ts`: asserts `unexpected-answer` and a
+  read-back of the own organization), because `apps/web` has no Postgres driver by design. The driver mapping is
+  covered on fakes (the S9 D-1 arm). QA-W5-1: a run-level Neon arm is absent; accepted [doc-quoted, items 6, 11, 19].
+- **A2, S5(2).** K2 is `on conflict (day_key) do nothing` plus a read-back of the round `where organization_id` is the
+  own organization: an own row is "already claimed", no own row is a loud failure (`DIGEST_CLAIM_FAILED`). A targetless
+  `do nothing` is forbidden: it would turn B's cross-organization `day_key` collision into a silent "already claimed"
+  (§7). One re-send on 23505 of exactly the non-arbiter index, owed to W8a 0052 [doc-quoted, items 5, 17].
+- **A3, F-2.3.** Covers the five W5 getters only. `staff-preset-store-instance.ts` (W6b) and
+  `sent-mark-store-instance.ts` (W4b) remain singletons, and the sent-mark write is not organization-scoped until W4b
+  [doc-quoted, item 16].
+- **A4, rename.** `READABLE_COLUMNS_WITH_0026` is now `READABLE_COLUMNS_GRANTED` [doc-quoted, coordinator brief]. The
+  readable set is the 7 columns plus `priced` plus `organization_id` (ADR 0153 amendment).
+- **A5, cron body.** The digest response body is `{status, errorCode?, organizations: [...]}` (was one outcome), with
+  new codes `DIGEST_NO_MANUFACTURER_LISTED` and `DIGEST_ORGANIZATIONS_UNAVAILABLE` [doc-quoted, item 13, R1.L1].
+- **A6, ADR list (§13).** ADR 0178 was missing from §13 and is added (A-12, A-13, D-2).
+
+### 14.4 Coordinator rulings and dispositions (doc-quoted, open-items)
+
+- **S6 grant.** `GRANT INSERT (organization_id) ON staff_audit_events TO app_m18` was applied early on
+  `lemn_conf_m18_test` by W6a (Q6 ruling). The privilege test expects it; this wave's runbook section owns it.
+- **Rolled-back harnesses.** `qa-l3-s3`, `qa-l3-s4`, `m10-s4` and `m12-w6d` (on Postgres) bind organization 2 inside
+  transactions that are rolled back. Accepted: nothing persists, and ADR 0151 concerns persisted rows.
+  `qa-m10-k3-seen-at.live` is owed to S5 and was not run.
+- **S4 blocker, expand-window race.** A concurrent same-organization, same-id contact record loser hits the non-arbiter
+  old primary key (23505 `contact_submissions_pkey`). Fix: that exact constraint is treated like a reference collision
+  within `MAX_REFERENCE_PROPOSALS`, only until W8a 0052 drops the old key. The same mechanism on digest rounds and
+  entries (K2, K4) surfaces as a loud failure, accepted.
+- **Expand-window rule (all waves).** Until W8a, `on conflict` targets the old key plus a guard
+  (`where t.organization_id = excluded.organization_id`), or `do nothing` plus a read-back naming `organization_id`; a
+  cross-organization conflict yields no row and is refused, never success. A non-arbiter-index race gets a bounded
+  re-send (two attempts in total) on exactly that index.
+- **Fakes.** Fakes key contact requests and rounds per organization, so B may reuse A's id or day in a fake where Neon
+  refuses until 0052. Accepted per D-1 and F-8.3, §6 (M1-L8). K4 same-organization race on the non-arbiter entries
+  index is a loud failure, not re-sent.
+- **M2-L2.** Accepted (Q4, transitional): the contact and done pages resolve the organization outside
+  `readSentReference`'s try and deadline; W4a moves the resolution earlier.
+- **Digest mail key bug (fixed in the M2 round).** `staff-change-digest.ts` keyed mail by day only, the same for every
+  manufacturer on a day, so provider dedupe could have dropped B's mail while B's entries were recorded digested. The
+  key now includes the organization id.
+- **Process incident.** QA ran `pkill -f "vitest run"` once, which may have killed other sessions' vitest runs; the
+  coordinator was told. Rule: agents kill only their own PIDs, never by pattern.
+- **Known stale guard.** `no-persistence-fake-in-source.test.ts:11` scans the literal `new FakeContactSubmissionStore()`;
+  the new constructor signature weakens it (S10 to fix).
+
+### 14.5 Deferred and owed work, with owner
+
+| Owner | Item |
+| ----- | ---- |
+| **W8a** | Remove the expand-window handling: C4 `on conflict (client_request_id)` plus its non-arbiter re-send; K2 `on conflict (day_key)` plus re-send; K4 `on conflict (day_key, design_id)` plus the `foreign_entries` check; the `MAX_REFERENCE_PROPOSALS` handling of `contact_submissions_pkey`. K1 (`design_id`) and A2 targets are permanent. Flip the arms: two-organization claim race, `sent_count`, mixed-session (0051 refuses the plant), D-2 store arm (QA-W5-3). Assert `designs.id` stays globally unique, since the permanent K1/A2 targets rely on it (SEC S5). |
+| **W4a** | Scope `loadOwnedDesign` and stamp `contact_submission_views` with the organization (until then a send on a mapped non-fallback host writes the request as A and the view as 2; unreachable in P1, covered by backlog 388); move organization resolution on the contact and done pages earlier (M2-L2). |
+| **W4b** | Scope the staff session check by organization: closes QA-W5-2 (`GET /api/staff/kitchens/changed-count` admits any staff session on any host) and SEC S4 (foreign-organization session existence oracle in the 404/422 before audit commit); makes the sent-mark write organization-scoped (A3). Merge item R1.L3: five W5 copies of the liveness text (A1, A2, A4, A5, K1) adopt W4b's `liveSessionPredicate` fragment, or the statement-test extraction is rewired to the fragment's text. Backlog 388 gate refinements S1 and S2 and QA-W5-2 are closed by W4b at merge; the coordinator verifies at merge. |
+| **W6a** | The organization's price book: `contact-production-ports.ts` `readTheRequestsBook()` still calls `readActivePriceBook()` with no organization, and ADR 0185's `estimatesOfKitchen` price comparison depends on it (R1.L2). |
+| **W6b** | The unscoped preset store (SEC S2: from-kitchen preset path, W5 reader scoped, then W6b's store with session CTE and audit default organization 2). Added to backlog 388's gate list. `staff-preset-store-instance.ts` stays a singleton until then. |
+| **W8b** | Assert the K1/A2 `do update` guard is evaluated before the row-security conflict check, so F-8.1 and F-8.2 stay `not-found` / `moved`, not 42501 (inference from `ExecOnConflictUpdate` order). |
+| **Coordinator** | Backlog 388's fourth gate must read "no second manufacturer ROW", not "reachable organization" (SEC S1: the digest iterates manufacturer rows of any status, so a suspended or unmapped second row would send its customers' PII to Lemnaria's single inbox). Add the flaky-test backlog item (14.2). Deferred follow-ups: a generic per-organization getter helper across the six getters including W1b's CSP (M2-C1); a test-world registry helper if a fourth world appears (M2-C5). Nit R1.L6: derive the digest mail key and the store's organization from one argument; the run is serial, so cron time grows linearly (P2). Merge-tree conflicts expected with W4b, W4a, W6a and W6b (files in the logic review, R1.L3). |
+
+### 14.6 Documentation updates
+
+ADR notes appended (append only): 0153 (amendment), 0157, 0150, 0173, 0180, 0185, 0178, 0197 (decision 10). Not edited by
+the scribe, by instruction: `docs/STATUS.md`, `docs/milestones/M18-multi-tenant-foundation.md`, `docs/BACKLOG.md`,
+`docs/decisions/README.md`; the coordinator records W5 there at merge.
