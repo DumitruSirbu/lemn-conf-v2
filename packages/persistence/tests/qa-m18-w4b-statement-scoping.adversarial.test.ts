@@ -176,12 +176,12 @@ describe("the block-by-block reading can fail: deleting any one organization com
   });
 });
 
-describe("the shared count-based guard (tests/support/organization-scoping.ts) is blind to a suffix alias", () => {
+describe("the shared count-based guard (tests/support/organization-scoping.ts) respects alias boundaries", () => {
   const AN_UNSCOPED_ALIAS_R =
     "select 1 from account_email_tokens r where r.token_hash = ? " +
     "and not exists (select 1 from accounts holder where holder.organization_id = ?::bigint and holder.id = ?)";
 
-  it("flags an alias whose own scoping is missing when another alias merely ends in the same letter", () => {
+  it("flags an alias whose own scoping is missing even when another alias merely ends in the same letter", () => {
     // `countOf("r.organization_id = ?::bigint")` finds the tail of `holder.organization_id = ?::bigint`, so the
     // unscoped `r` reads as scoped. Test support only: the production statement scopes `r` (the live retry-arm file).
     const problems = unscopedReferencesIn({
@@ -197,7 +197,7 @@ describe("the shared count-based guard (tests/support/organization-scoping.ts) i
     expect(unscopedInBlocks(AN_UNSCOPED_ALIAS_R)).not.toEqual([]);
   });
 
-  it("misses exactly these mutants of the account family (the others it misses are tables it does not list)", async () => {
+  it("misses no mutant of the account family", async () => {
     const missed: string[] = [];
     for (const { name, isRetry, statements } of await builtCases()) {
       if (!/^[AES]/.test(name)) continue;
@@ -217,12 +217,7 @@ describe("the shared count-based guard (tests/support/organization-scoping.ts) i
       });
     }
 
-    expect(missed.sort()).toEqual([
-      "A7 createUnverified #0 comparison 0 retry=false",
-      "A7 createUnverified #0 comparison 0 retry=true",
-      "E3 confirmEmailChange #1 comparison 7 retry=false",
-      "E3 confirmEmailChange #1 comparison 7 retry=true",
-    ]);
+    expect(missed).toEqual([]);
   });
 });
 
@@ -245,7 +240,7 @@ describe("no W4b statement or store can write over a row, whatever its organizat
     }
   });
 
-  it("names only a token hash or a design id as a conflict target, or none (the keys that stay global)", async () => {
+  it("names only a token hash as a conflict target, or none (the keys that stay global)", async () => {
     const targets = new Set<string>();
     for (const { statements } of await builtCases()) {
       for (const statement of statements) {
@@ -261,7 +256,7 @@ describe("no W4b statement or store can write over a row, whatever its organizat
       }
     }
 
-    expect([...targets].sort()).toEqual(["(id)", "(none)", "(token_hash)"]);
+    expect([...targets].sort()).toEqual(["(none)", "(token_hash)"]);
   });
 
   it("reads no NeonDbError, raw opener or driver import in a converted store or statement file", () => {

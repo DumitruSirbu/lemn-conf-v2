@@ -355,7 +355,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           one.status === "rejected"
             ? [
                 JSON.stringify({
-                  message: String((one.reason as Error).message),
+                  message: (one.reason as Error).message,
                   cause: (one.reason as Error).cause,
                 }),
               ]
@@ -364,7 +364,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         expect(rejected, `round ${String(round)}`).toEqual([]);
         const [count] = await neon(
           liveTestDatabaseUrl,
-        )`select count(*)::int as n from designs where id = ${copyId}`;
+        )`select count(id)::int as n from designs where id = ${copyId}`;
         expect(count?.["n"]).toBe(1);
       }
     });
