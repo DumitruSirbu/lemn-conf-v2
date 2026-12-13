@@ -699,3 +699,4 @@ export {
 export { FakeStaffAuditTables } from "./fake-staff-audit-store.js";
 export { FakeStaffKitchenReaderTables } from "./fake-staff-kitchen-reader.js";
 export { FakeStaffKitchenActionsTables } from "./fake-staff-kitchen-actions-store.js";
+export { FakeKitchenChangeTables } from "./fake-kitchen-change-store.js";

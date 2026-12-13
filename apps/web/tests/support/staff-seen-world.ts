@@ -1,8 +1,10 @@
 import {
   FakeDashboardAuditLedger,
   FakeKitchenChangeStore,
+  FakeKitchenChangeTables,
   type HeldChangeKitchen,
   type KitchenChangeStore,
+  type OrganizationId,
   type SessionStore,
 } from "@lemnaria/persistence";
 
@@ -13,17 +15,21 @@ import {
   accountRequest,
   type AccountRequestInit,
 } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 // The seen mark's world for a test: the persistence package's kitchen change fake, behind the audit ledger that joins
 // to the account world's sessions the way the database joins them (the actor is the account of the live session the
 // cookie names, and the `kitchen-seen` row commits with the mark or not at all). A test mocks the instance module with
 // `kitchenChangeStoreModule()` and calls `freshSeenWorld()` after `freshAccountWorld()`. Every store method the route
-// calls is recorded.
+// calls is recorded. That world is Lemnaria's; `freshSeenWorldOfOrganization` makes another organization's over the same
+// database, so a test can tell a store that saw only its own rows from one that saw both.
 
 export const SENT_AT = new Date("2026-10-18T09:00:00.000Z");
 const UPDATED_AT = new Date("2026-10-19T12:00:00.000Z");
 
 export interface SeenWorld {
+  /** The organization this world's port answers for; the getter is asked for it. */
+  readonly organization: OrganizationId;
   readonly store: FakeKitchenChangeStore;
   readonly ledger: FakeDashboardAuditLedger;
   readonly port: KitchenChangeStore;
@@ -36,6 +42,8 @@ export interface SeenWorld {
 }
 
 let current: SeenWorld | undefined;
+let tables: FakeKitchenChangeTables | undefined;
+const worldsByOrganization = new Map<OrganizationId, SeenWorld>();
 
 export function currentSeenWorld(): SeenWorld {
   if (current === undefined) {
@@ -44,10 +52,38 @@ export function currentSeenWorld(): SeenWorld {
   return current;
 }
 
+/** Lemnaria's world over a database of its own; a world of another organization shares that database. */
 export function freshSeenWorld(): SeenWorld {
+  tables = new FakeKitchenChangeTables();
+  worldsByOrganization.clear();
+  current = buildSeenWorld(LEMNARIA_ORGANIZATION_ID);
+  return current;
+}
+
+/** Another organization's world over the same database as Lemnaria's: its port sees only its own rows. */
+export function freshSeenWorldOfOrganization(
+  organization: OrganizationId,
+): SeenWorld {
+  currentSeenWorld();
+  return buildSeenWorld(organization);
+}
+
+/** The world a getter's organization stands for. An organization with none is a getter asked for the wrong tenant. */
+export function seenWorldOf(organization: OrganizationId): SeenWorld {
+  const world = worldsByOrganization.get(organization);
+  if (world === undefined) {
+    throw new Error(
+      `No seen world for organization ${String(organization)}: call freshSeenWorldOfOrganization for it first`,
+    );
+  }
+  return world;
+}
+
+function buildSeenWorld(organization: OrganizationId): SeenWorld {
   const { sessions, now } = currentAccountWorld();
   const calls: string[] = [];
   const world: SeenWorld = {
+    organization,
     calls,
     failStore: false,
     failAudit: false,
@@ -58,7 +94,11 @@ export function freshSeenWorld(): SeenWorld {
     store: undefined as never,
     port: undefined as never,
   };
-  const store = new FakeKitchenChangeStore({ now, ledger: world.ledger });
+  const store = new FakeKitchenChangeStore(
+    organization,
+    { now, ledger: world.ledger },
+    tables,
+  );
   const port: KitchenChangeStore = {
     markSeen: (request) => {
       calls.push("changes.markSeen");
@@ -71,12 +111,15 @@ export function freshSeenWorld(): SeenWorld {
       store.recordDigested(roundId, entries),
   };
   Object.assign(world, { store, port });
-  current = world;
+  worldsByOrganization.set(organization, world);
   return world;
 }
 
 export function kitchenChangeStoreModule() {
-  return { getKitchenChangeStore: () => currentSeenWorld().port };
+  return {
+    getKitchenChangeStore: (organization: OrganizationId) =>
+      seenWorldOf(organization).port,
+  };
 }
 
 function sessionsFailingWhen(
@@ -106,6 +149,14 @@ export interface SeenKitchenFixture extends Partial<HeldChangeKitchen> {
 export function plantSeenKitchen(
   fixture: SeenKitchenFixture = {},
 ): HeldChangeKitchen {
+  return plantSeenKitchenIn(currentSeenWorld(), fixture);
+}
+
+/** The same kitchen, planted in the organization of the world it is given. */
+export function plantSeenKitchenIn(
+  world: SeenWorld,
+  fixture: SeenKitchenFixture = {},
+): HeldChangeKitchen {
   const { isSent = true, hasAccount = true, ...fields } = fixture;
   const designId = fields.designId ?? aDesignId();
   const kitchen: HeldChangeKitchen = {
@@ -119,7 +170,7 @@ export function plantSeenKitchen(
     latestSubmissionRevision: "5",
     ...fields,
   };
-  currentSeenWorld().store.plantKitchen(kitchen);
+  world.store.plantKitchen(kitchen);
   return kitchen;
 }
 

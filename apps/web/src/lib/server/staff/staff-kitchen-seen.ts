@@ -6,6 +6,7 @@ import { isDesignId } from "@lemnaria/configurator-domain";
 import type {
   DesignRevision,
   MarkKitchenSeenResult,
+  OrganizationId,
 } from "@lemnaria/persistence";
 
 import {
@@ -37,6 +38,8 @@ export const STAFF_SEEN_EVENT = "staff-seen" as const satisfies AccountEvent;
 const SEEN_BODY_MEMBERS = ["displayedRevision"] as const;
 
 export interface StaffSeenRequest {
+  /** The organization of the host, resolved by the route before anything is read. */
+  readonly organization: OrganizationId;
   readonly cookies: SessionCookieReader;
   /** The URL segment as it arrived: its shape is judged here. */
   readonly designId: string;
@@ -47,7 +50,7 @@ export interface StaffSeenRequest {
 export async function markKitchenSeenAsStaff(
   request: StaffSeenRequest,
 ): Promise<NextResponse> {
-  const { cookies, designId, bodyText } = request;
+  const { organization, cookies, designId, bodyText } = request;
   const admission = await admitStaff({
     cookies,
     event: STAFF_SEEN_EVENT,
@@ -57,7 +60,7 @@ export async function markKitchenSeenAsStaff(
   if (!isDesignId(designId)) return refused(designNotFoundResponse(designId));
   const judged = judgedDisplayedRevision(bodyText);
   if (judged.kind === "refused") return refused(judged.response);
-  const result = await getKitchenChangeStore().markSeen({
+  const result = await getKitchenChangeStore(organization).markSeen({
     designId,
     displayedRevision: judged.value,
     audit: {
