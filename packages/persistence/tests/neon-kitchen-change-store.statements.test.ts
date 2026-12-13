@@ -517,7 +517,7 @@ describe("the claim of a digest day", () => {
     );
   });
 
-  it("reads the day back in the same transaction, from this organization's rounds alone, and sends the claim once without an isolation level", async () => {
+  it("reads the day back in the same transaction, from this organization's rounds alone, and sends the claim at READ COMMITTED, which its read-back depends on", async () => {
     answerClaimWith([{ day_key: DAY }], [{ day_key: DAY }]);
 
     await newStore().claimDigestDay(DAY);
@@ -528,7 +528,7 @@ describe("the claim of a digest day", () => {
       "select r.day_key from staff_change_digest_rounds r where r.organization_id = ?::bigint and r.day_key = ?",
     );
     expect(readBack.values).toEqual([ORGANIZATION, DAY]);
-    expect(options).toBeUndefined();
+    expect(options).toEqual({ isolationLevel: "ReadCommitted" });
   });
 
   it("builds the read-back as one statement of the scope's organization", async () => {
@@ -588,11 +588,9 @@ describe("the claim of a digest day", () => {
     },
   );
 
-  it("never reads a unique violation as already-claimed: it is the database failure with its SQLSTATE and constraint", async () => {
+  it("never reads a unique violation as already-claimed: it is the database failure with its SQLSTATE and constraint, sent once", async () => {
     failQueryWith(
-      aDriverError("23505", {
-        constraint: "staff_change_digest_rounds_organization_day_key_unique",
-      }),
+      aDriverError("23505", { constraint: "staff_change_digest_rounds_pkey" }),
     );
 
     const failure = await failureOf(
@@ -602,9 +600,86 @@ describe("the claim of a digest day", () => {
 
     expect(failure.cause).toMatchObject({
       code: "23505",
-      constraint: "staff_change_digest_rounds_organization_day_key_unique",
+      constraint: "staff_change_digest_rounds_pkey",
     });
     expect(queryDriver.transactions).toHaveLength(1);
+  });
+
+  describe("the non-arbiter per-organization index of the expand window", () => {
+    const NON_ARBITER =
+      "staff_change_digest_rounds_organization_day_key_unique";
+    const lostRace = () => aDriverError("23505", { constraint: NON_ARBITER });
+
+    it("sends the claim once more after a unique violation on it, and answers what the read-back of the second send says", async () => {
+      failQueryWith(lostRace());
+      answerClaimWith([], [{ day_key: DAY }]);
+
+      const result = await newStore().claimDigestDay(DAY);
+
+      expect(result).toBe(ALREADY_CLAIMED);
+      expect(queryDriver.transactions).toHaveLength(2);
+      expect(queryDriver.transactions.map(({ options }) => options)).toEqual([
+        { isolationLevel: "ReadCommitted" },
+        { isolationLevel: "ReadCommitted" },
+      ]);
+    });
+
+    it("claims the day when the second send's insert wrote it", async () => {
+      failQueryWith(lostRace());
+      answerClaimWith([{ day_key: DAY }], [{ day_key: DAY }]);
+
+      expect(await newStore().claimDigestDay(DAY)).toEqual({
+        kind: "claimed",
+        roundId: DAY,
+      });
+    });
+
+    it("fails, never already-claimed, when the second send meets the index again, and sends no third", async () => {
+      failQueryWith(lostRace());
+      failQueryWith(lostRace());
+
+      const failure = await failureOf(
+        () => newStore().claimDigestDay(DAY),
+        "database",
+      );
+
+      expect(failure.cause).toMatchObject({
+        code: "23505",
+        constraint: NON_ARBITER,
+      });
+      expect(queryDriver.transactions).toHaveLength(2);
+    });
+
+    it("fails when the second send fails otherwise", async () => {
+      failQueryWith(lostRace());
+      failQueryWith(aDriverError("40001"));
+
+      await failureOf(() => newStore().claimDigestDay(DAY), "database");
+
+      expect(queryDriver.transactions).toHaveLength(2);
+    });
+
+    it.each([
+      ["another constraint", { constraint: "staff_change_digest_rounds_pkey" }],
+      ["no constraint named", {}],
+    ])(
+      "does not send again after a unique violation with %s",
+      async (_name, extra) => {
+        failQueryWith(aDriverError("23505", extra));
+
+        await failureOf(() => newStore().claimDigestDay(DAY), "database");
+
+        expect(queryDriver.transactions).toHaveLength(1);
+      },
+    );
+
+    it("does not send again after the same constraint under another SQLSTATE", async () => {
+      failQueryWith(aDriverError("23514", { constraint: NON_ARBITER }));
+
+      await failureOf(() => newStore().claimDigestDay(DAY), "database");
+
+      expect(queryDriver.transactions).toHaveLength(1);
+    });
   });
 
   it("is never retried, even after a reply the driver loses: a repeat could claim a day that was claimed", async () => {

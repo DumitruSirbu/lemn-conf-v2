@@ -11,6 +11,8 @@ import type { OrganizationId } from "../../src/organization-directory.js";
  * `organization_id`, so no row lands in organization 2. `ORGANIZATION_ROW_TABLES` lists what these write, children before
  * parents, for `removeMarkedOrganizations`.
  */
+
+/** The shape of an argon2id hash with a placeholder salt and digest: the column only checks the shape. */
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const SESSION_LIFETIME = "30 days";
 const SESSION_TOKEN_BYTES = 32;
@@ -133,14 +135,10 @@ export async function readAuditEventsIn(
 
 /** The tables the staff actions' live arms write, children before parents, for `removeMarkedOrganizations`. */
 export const ACTIONS_ROW_TABLES: readonly string[] = [
-  "staff_audit_events",
   "design_notes",
   "design_request_states",
   "design_share_links",
-  "account_sessions",
-  "designs",
-  "presets",
-  "accounts",
+  ...ORGANIZATION_ROW_TABLES,
 ];
 
 const KITCHEN_SENT_AT = "2026-10-02T09:00:00.000Z";
@@ -213,7 +211,8 @@ export async function readActionRowsIn(
     select 'design_request_states', to_jsonb(t) from design_request_states t
       where t.organization_id = ${organizationId}::bigint
     union all
-    select 'staff_audit_events', to_jsonb(t) from staff_audit_events t where t.organization_id = ${organizationId}::bigint
+    select 'staff_audit_events', to_jsonb(t) from staff_audit_events t
+      where t.organization_id = ${organizationId}::bigint
     ) rows order by source, row::text
   `;
   return rows as readonly Record<string, unknown>[];

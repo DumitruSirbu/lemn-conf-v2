@@ -1,4 +1,5 @@
-import { reducedCauseOf } from "./migration-errors.js";
+import { reducedCauseOptionsOf } from "./executor-failure-cause.js";
+import type { ReducedCauseOptions } from "./executor-failure-cause.js";
 import type { ReducedCause } from "./migration-errors.js";
 import {
   isMissingGrantOrTable,
@@ -98,8 +99,8 @@ export class NeonStaffAuditStore implements StaffAuditStore {
 }
 
 /**
- * The audit insert as one statement, for a caller's own `sql.transaction([...])` batch (a staff write commits its row
- * with the change) and for `NeonStaffAuditStore.record`. It is a builder over the executor's scope, so the row is
+ * The audit insert as one statement, for the statement list of a caller's own executor transaction (a staff write
+ * commits its row with the change) and for `NeonStaffAuditStore.record`. It takes the executor's scope, so the row is
  * stamped with the scope's organization.
  *
  * The actor is not an argument: the row is inserted **from a select of the live session** the hash names, so the
@@ -170,10 +171,12 @@ export function staffAuditStoreErrorFrom(
   if (isExecutorReplyNotRead(failure)) {
     return new StaffAuditStoreError(operation, "unexpected-answer");
   }
-  const cause = causeOf(failure);
-  return new StaffAuditStoreError(operation, failureKindOf(cause.code), {
-    cause,
-  });
+  const options = withConstraintOf(failure, reducedCauseOptionsOf(failure));
+  return new StaffAuditStoreError(
+    operation,
+    failureKindOf(options.cause?.code),
+    options,
+  );
 }
 
 function failureKindOf(sqlState: string | undefined): StaffAuditStoreFailure {
@@ -188,21 +191,18 @@ function isExecutorReplyNotRead(failure: unknown): boolean {
   );
 }
 
-function causeOf(failure: unknown): ReducedCause & { constraint?: string } {
-  const reduced =
-    failure instanceof ScopedExecutorError
-      ? executorCauseOf(failure)
-      : (reducedCauseOf(failure).cause as ReducedCause);
+/** The violated constraint's name beside the cause's SQLSTATE, when the failure names one and there is a cause. */
+function withConstraintOf(
+  failure: unknown,
+  options: ReducedCauseOptions,
+): ReducedCauseOptions {
   const constraint = constraintNameOf(failure);
-  return constraint === undefined ? reduced : { ...reduced, constraint };
-}
-
-/** The executor built its cause already (ADR 0146); one it did not give is the executor's own type name alone. */
-function executorCauseOf(failure: ScopedExecutorError): ReducedCause {
-  return (
-    (failure.cause as ReducedCause | undefined) ??
-    (reducedCauseOf(failure).cause as ReducedCause)
-  );
+  if (options.cause === undefined || constraint === undefined) return options;
+  const cause: ReducedCause & { readonly constraint: string } = {
+    ...options.cause,
+    constraint,
+  };
+  return { cause };
 }
 
 function constraintNameOf(failure: unknown): string | undefined {

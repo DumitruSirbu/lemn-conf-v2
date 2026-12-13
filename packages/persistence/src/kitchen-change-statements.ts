@@ -9,10 +9,12 @@ import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
  *
  * **Every statement is for the one organization of its scope** (ADR 0197 decision 7). The organization is a conjunct of
  * the `where` of each table a statement reads, of the `on` of every join to another table (so a left join stays a left
- * join) and of every insert, always beside the shared texts and never inside them. Every `on conflict` below names the
- * OLD key that still exists until `0052`: **expand window: W8a's `0052` switches each target to the per-organization
- * key.** Until then a conflict with another organization's row must write nothing and must never read as success, which
- * the seen mark's `do update` guard, the claim's read-back and the entries' foreign count each make so.
+ * join) and of every insert, always beside the shared texts and never inside them. The `on conflict` of the seen mark
+ * (K1) names `(design_id)`, which is `design_staff_seen`'s key **permanently**: no per-organization key exists for that
+ * table, so its target and its `do update` guard stay. The other two name the OLD key that still exists until `0052`:
+ * **expand window: W8a's `0052` switches the claim's (K2) and the entries' (K4) target to the per-organization key.**
+ * Until then a conflict with another organization's row must write nothing and must never read as success, which the
+ * seen mark's `do update` guard, the claim's read-back and the entries' foreign count each make so.
  */
 
 export interface MarkSeenStatementInput {
@@ -35,9 +37,10 @@ export interface MarkSeenStatementInput {
  * the revision the upsert **returned**, so it describes the row as it stands after this mark; and only for a kitchen
  * that was sent, because an account-held draft never shows the badge (A-12).
  *
- * EXPAND WINDOW ONLY: the conflict target is the old key `(design_id)`, which is unique across organizations until
- * `0052`; W8a's `0052` switches the target to the per-organization key. The `do update` is guarded by the organization,
- * so a seen row of another organization under this design id is left as it is and returns no row. The audit insert
+ * PERMANENT, not an expand-window device: `design_staff_seen` is keyed by `design_id` alone and `0045` adds no
+ * per-organization key for it, so the conflict target `(design_id)` and the guard stay after `0052`. The `do update` is
+ * guarded by the organization, so a seen row of another organization under this design id is left as it is and returns
+ * no row. The audit insert
  * then also writes nothing (`where exists (select 1 from marked)`; its actor is still the session's, taken from
  * `admitted`, because `marked` returns only the revision and `seen_by_account_id` keeps the earlier account when the
  * displayed revision is not greater), and the store answers `not-found`.
@@ -251,7 +254,8 @@ export interface RecordDigestedStatementInput {
  * until `0052`; W8a's `0052` switches the target to the per-organization key. An entry that conflicts with another
  * organization's would be skipped exactly as a repeated one of this organization's is, so the reply counts the
  * requested entries that another organization holds (`foreign_entries`), and the store refuses a round that has any:
- * a skipped entry never reads as recorded.
+ * a skipped entry never reads as recorded. The `foreign_entries` check is expand window only: W8a removes it with the
+ * target switch.
  */
 export function recordDigestedStatement<Statement>(
   scope: StatementScope<Statement>,

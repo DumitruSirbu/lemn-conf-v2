@@ -1427,8 +1427,7 @@ async function snapshotOf(world: OrganizationChangeWorld): Promise<string> {
 /**
  * The two-organization arm of the contract (M18 W5 plan, F-1 and F-8): one database, two organizations, each with its
  * own store. It holds what is true of both backends in the expand window. What differs (the fake keys a round by
- * organization and day where the real table has the old global day key until `0052`; a seen row under another
- * organization's design id cannot be written into the fake) lives in each backend's own file.
+ * organization and day where the real table has the old global day key until `0052`) lives in each backend's own file.
  */
 export function describeKitchenChangeStoreTwoOrganizationContract(
   suiteName: string,
@@ -1524,6 +1523,33 @@ export function describeKitchenChangeStoreTwoOrganizationContract(
         "invalid-request",
       );
       expect(await snapshotOf(b)).toBe(beforeOfB);
+    });
+
+    it("answers not-found for a mark whose seen row another organization holds under the design id, and changes neither that row nor any audit row (F-8.1)", async () => {
+      const { a, b } = await newWorlds();
+      const staffA = await a.aStaffMember();
+      const marked = await a.aKitchen({ sentAt: WHEN_SENT });
+      const blocked = await a.aKitchen({ sentAt: WHEN_SENT });
+      const markAs = (kitchen: { designId: string; revision: string }) =>
+        a.store.markSeen({
+          designId: kitchen.designId,
+          displayedRevision: kitchen.revision,
+          audit: auditRecordOf(staffA, KITCHEN_SEEN),
+        });
+      await markAs(marked);
+      await b.plantSeenMark(blocked.designId, "1");
+      const markOfB = await b.seenMarkOf(blocked.designId);
+      const auditBefore = await a.auditEventsOf(staffA.accountId);
+      const snapshots = [await snapshotOf(a), await snapshotOf(b)];
+
+      const result = await markAs(blocked);
+
+      expect(result).toEqual({ kind: "not-found" });
+      expect(auditBefore).toHaveLength(1);
+      expect(await a.auditEventsOf(staffA.accountId)).toEqual(auditBefore);
+      expect([await snapshotOf(a), await snapshotOf(b)]).toEqual(snapshots);
+      expect(await b.seenMarkOf(blocked.designId)).toEqual(markOfB);
+      expect(await b.seenRevisionOf(blocked.designId)).toBe("1");
     });
 
     it("lets a second staff member's marks write their own audit rows and leave the first's seen account (F-8.1b)", async () => {

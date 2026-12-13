@@ -7,8 +7,7 @@ import type { Design, StaffKitchenQuery } from "@lemnaria/configurator-domain";
 
 import { isDesignRevision } from "./design-revision.js";
 import type { DesignRevision } from "./design-revision.js";
-import { reducedCauseOf } from "./migration-errors.js";
-import type { ReducedCause } from "./migration-errors.js";
+import { reducedCauseOptionsOf } from "./executor-failure-cause.js";
 import {
   instantFromEpochMilliseconds,
   isCount,
@@ -159,12 +158,12 @@ function readerErrorFrom(
   }
   if (failure.failure === "unexpected-answer")
     return unexpectedAnswer(operation);
-  const cause =
-    (failure.cause as ReducedCause | undefined) ??
-    (reducedCauseOf(failure).cause as ReducedCause);
-  return new StaffKitchenReaderError(operation, failureKindOf(cause.code), {
-    cause,
-  });
+  const options = reducedCauseOptionsOf(failure);
+  return new StaffKitchenReaderError(
+    operation,
+    failureKindOf(options.cause?.code),
+    options,
+  );
 }
 
 function failureKindOf(

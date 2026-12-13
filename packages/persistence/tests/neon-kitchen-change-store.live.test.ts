@@ -500,54 +500,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     });
 
     describe("the expand window's old global keys", () => {
-      const plantedSeenRow = (designId: string) =>
-        sql()`select to_jsonb(t)::text as row from design_staff_seen t where t.design_id = ${designId}`;
-      const auditRowCount = async (organization: OrganizationId) =>
-        Number(
-          (
-            await sql()`
-              select count(*)::int as count from staff_audit_events where organization_id = ${organization}::bigint
-            `
-          )[0]?.["count"],
-        );
-
-      it("answers not-found for a mark whose seen row another organization holds under the design id, and changes neither that row nor any audit row (F-8.1)", async () => {
-        const pair = await aFreshPair();
-        const [a, b] = [newWorld(pair.a), newWorld(pair.b)];
-        const staffA = await a.aStaffMember();
-        const marked = await a.aKitchen({ sentAt: SENT_LONG_AGO });
-        const blocked = await a.aKitchen({ sentAt: SENT_LONG_AGO });
-        await a.store.markSeen({
-          designId: marked.designId,
-          displayedRevision: marked.revision,
-          audit: auditRecordOf(staffA, KITCHEN_SEEN),
-        });
-        await sql()`
-          insert into design_staff_seen (design_id, seen_revision, seen_by_account_id, organization_id)
-          values (${blocked.designId}, 1, ${nanoid()}, ${pair.b}::bigint)
-        `;
-        const rowOfB = await plantedSeenRow(blocked.designId);
-        const auditBefore = [
-          await auditRowCount(pair.a),
-          await auditRowCount(pair.b),
-        ];
-
-        const result = await a.store.markSeen({
-          designId: blocked.designId,
-          displayedRevision: blocked.revision,
-          audit: auditRecordOf(staffA, KITCHEN_SEEN),
-        });
-
-        expect(result).toEqual({ kind: "not-found" });
-        expect(auditBefore[0]).toBeGreaterThan(0);
-        expect([
-          await auditRowCount(pair.a),
-          await auditRowCount(pair.b),
-        ]).toEqual(auditBefore);
-        expect(await plantedSeenRow(blocked.designId)).toEqual(rowOfB);
-        expect(await b.seenRevisionOf(blocked.designId)).toBe("1");
-      });
-
       it("fails the claim of a day another organization holds, loudly and never as already-claimed, and leaves the one round that was there", async () => {
         const pair = await aFreshPair();
         const [a, b] = [newWorld(pair.a), newWorld(pair.b)];

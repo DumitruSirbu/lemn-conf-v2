@@ -209,6 +209,17 @@ describe("FakeKitchenChangeStore, two organizations of one database", () => {
     expect(b.changes.heldSeenAt(kitchen.designId)).toBeUndefined();
   });
 
+  it("refuses to plant a seen mark under a design id the other organization has marked, as the table's design_id key would", () => {
+    const { a, b } = newPair();
+    b.changes.plantSeenMark("D".repeat(21), "1", nanoid());
+
+    expect(() => {
+      a.changes.plantSeenMark("D".repeat(21), "1", nanoid());
+    }).toThrow(/another organization/);
+    expect(a.changes.heldSeenRevision("D".repeat(21))).toBeUndefined();
+    expect(b.changes.heldSeenRevision("D".repeat(21))).toBe("1");
+  });
+
   it("refuses to plant a design id the other organization holds, as the designs key would", () => {
     const { a, b } = newPair();
     const kitchen = {

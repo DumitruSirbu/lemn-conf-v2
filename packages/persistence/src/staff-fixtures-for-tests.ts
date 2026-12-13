@@ -258,10 +258,17 @@ export async function plantStaffRequestForTests(
     ...(spec.sentDocument === undefined
       ? []
       : [
-          transaction`
+          organizationId === undefined
+            ? transaction`
             insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document)
             values (${randomDigest()}, ${clientRequestId}, ${CURRENT_SCHEMA_VERSION},
               ${JSON.stringify(spec.sentDocument)}::jsonb)
+          `
+            : transaction`
+            insert into contact_submission_views (token_hash, client_request_id, schema_version, design_document,
+              organization_id)
+            values (${randomDigest()}, ${clientRequestId}, ${CURRENT_SCHEMA_VERSION},
+              ${JSON.stringify(spec.sentDocument)}::jsonb, ${organizationId}::bigint)
           `,
         ]),
   ]);

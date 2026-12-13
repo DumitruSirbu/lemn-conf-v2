@@ -5,8 +5,7 @@ import type {
 } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 
-import { reducedCauseOf } from "./migration-errors.js";
-import type { ReducedCause } from "./migration-errors.js";
+import { reducedCauseOptionsOf } from "./executor-failure-cause.js";
 import { instantFromEpochMilliseconds } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
 import {
@@ -14,7 +13,6 @@ import {
   staffAuditInsertStatement,
   staffAuditStoreErrorFrom,
 } from "./neon-staff-audit-store.js";
-import { ScopedExecutorError } from "./scoped-executor.js";
 import type {
   NeonStatement,
   ScopedExecutor,
@@ -284,11 +282,7 @@ function writeRefusalOf(failure: unknown): WriteRefusal | undefined {
 
 /** The executor keeps the driver's SQLSTATE in its error's `cause` (ADR 0146); any other failure is reduced here. */
 function sqlStateOf(failure: unknown): string | undefined {
-  const cause =
-    failure instanceof ScopedExecutorError
-      ? (failure.cause as ReducedCause | undefined)
-      : (reducedCauseOf(failure).cause as ReducedCause);
-  return cause?.code;
+  return reducedCauseOptionsOf(failure).cause?.code;
 }
 
 /** The failure with a built cause (type name, SQLSTATE, constraint name): the audit store's reading of a driver error,

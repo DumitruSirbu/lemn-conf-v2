@@ -25,6 +25,7 @@ import {
   upsertContactSubmissionStatement,
 } from "./contact-submission-statements.js";
 import type { ProposedRecord } from "./contact-submission-statements.js";
+import { reducedCauseOptionsOf } from "./executor-failure-cause.js";
 import { generateSubmissionReference } from "./generate-submission-reference.js";
 import type { ReducedCause } from "./migration-errors.js";
 import type { Row } from "./neon-row-guards.js";
@@ -86,6 +87,18 @@ const LOST_SAME_ID_RACE = Symbol("lost same-id race");
 
 /** What a draw that met another request's reference answers, so the loop draws again. */
 const REFERENCE_COLLISION = Symbol("reference collision");
+
+/** What the upsert answers: its rows, or one of its two expected failures as a value. */
+type UpsertOutcome =
+  | object[]
+  | typeof REFERENCE_COLLISION
+  | typeof LOST_SAME_ID_RACE;
+
+/** What one send of a proposal comes to: the recording, or one of the upsert's expected failures. */
+type RecordingOutcome =
+  | SubmissionRecording
+  | typeof REFERENCE_COLLISION
+  | typeof LOST_SAME_ID_RACE;
 
 /**
  * `ContactSubmissionStore` on Neon Postgres, storing in `contact_submissions` (migration `0008`), for the one
@@ -178,13 +191,11 @@ export class NeonContactSubmissionStore
 
   private async recordProposing(
     proposed: ProposedRecord,
-  ): Promise<
-    SubmissionRecording | typeof REFERENCE_COLLISION | typeof LOST_SAME_ID_RACE
-  > {
-    const rows = await this.queryRowsOrRetry("record a request", (scope) =>
+  ): Promise<RecordingOutcome> {
+    const outcome = await this.queryUpsertOutcome("record a request", (scope) =>
       upsertContactSubmissionStatement(scope, proposed),
     );
-    return typeof rows === "symbol" ? rows : recordedFrom(rows);
+    return typeof outcome === "symbol" ? outcome : recordedFrom(outcome);
   }
 
   /** The rows of one statement, or the store error: nothing the driver threw or answered leaves this module. */
@@ -202,10 +213,10 @@ export class NeonContactSubmissionStore
 
   /** {@link queryRows} for the upsert, whose two expected failures are answered as values for `record` to act on: the
    *  reference's collision (draw again) and a lost same-id race (send once more). */
-  private async queryRowsOrRetry(
+  private async queryUpsertOutcome(
     operation: ContactSubmissionOperation,
     build: StatementBuilder<NeonStatement>,
-  ): Promise<object[] | typeof REFERENCE_COLLISION | typeof LOST_SAME_ID_RACE> {
+  ): Promise<UpsertOutcome> {
     let reply: readonly Row[];
     try {
       reply = await this.executor.queryOne(build);
@@ -258,7 +269,10 @@ function storeErrorFrom(
   ) {
     return new ContactSubmissionStoreError(operation);
   }
-  return new ContactSubmissionStoreError(operation, { cause: failure.cause });
+  return new ContactSubmissionStoreError(
+    operation,
+    reducedCauseOptionsOf(failure),
+  );
 }
 
 /** A reply is copied row by row in one guarded step, so a row that throws when read is the store error with no cause,
