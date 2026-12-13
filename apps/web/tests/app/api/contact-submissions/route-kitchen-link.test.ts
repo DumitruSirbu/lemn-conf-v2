@@ -17,6 +17,7 @@ import { createFakeMailSender } from "@/lib/server/mail/fake-mail-sender";
 import { bodyOf } from "../../../lib/server/contact/submit-contact-harness";
 import { parseNotice } from "../../../lib/server/mail/notice-html-dom-support";
 import { withoutPriceBook } from "../../../support/price-book-wrapper";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * The shop's link from the request to the page it opens: the route with its real orchestration and production ports,
@@ -76,7 +77,7 @@ let sender: ReturnType<typeof createFakeMailSender>;
 let views: FakeSentKitchenViewRepository;
 
 beforeEach(() => {
-  store = new FakeContactSubmissionStore();
+  store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   sender = createFakeMailSender();
   views = new FakeSentKitchenViewRepository();
   fakes.store = store;

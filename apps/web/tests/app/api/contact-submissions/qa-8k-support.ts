@@ -132,7 +132,7 @@ export function resetOutside(
   outside: Outside,
   outcomes: readonly MailOutcome[] = [],
 ): void {
-  outside.heldStore = new FakeContactSubmissionStore();
+  outside.heldStore = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   outside.store = outside.heldStore;
   outside.fakeSender = createFakeMailSender(outcomes);
   outside.sender = outside.fakeSender;

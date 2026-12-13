@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contentFor } from "../../../support/catalogues";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { serveRequestsFrom } from "../../../support/request-world";
+import { ACME, ACME_HOST } from "../organization/directory-for-tests";
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
 import {
   SAMPLE_PRICE_ROOT,
@@ -81,6 +83,17 @@ describe("the contact's production ports, made for one request", () => {
     expect(ports.servedLocales).toEqual(["ro", "ru"]);
     expect(ports.loadOwned).toBe(spies.loadOwnedDesign);
     expect(Math.abs(ports.now().getTime() - Date.now())).toBeLessThan(5_000);
+  });
+
+  it("asks for the store of the organization the request resolves to, on the fallback host and on another's", async () => {
+    await makeContactProductionPorts(new Headers());
+    serveRequestsFrom(ACME_HOST);
+    await makeContactProductionPorts(new Headers({ host: ACME_HOST }));
+
+    expect(spies.getContactSubmissionStore.mock.calls).toEqual([
+      [LEMNARIA_ORGANIZATION_ID],
+      [ACME.id],
+    ]);
   });
 
   it("hands one book and its version id, read once by the server's root for the ports", async () => {
