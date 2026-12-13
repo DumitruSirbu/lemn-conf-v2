@@ -10,8 +10,9 @@ import {
 
 /**
  * Whether the design page may draw update-mode chrome from the first frame: the session holds `preset.manage`
- * on a confirmed address and a binding names a live preset. Any failure is `false`, so the page renders as it does for
- * everyone else.
+ * on a confirmed address and a binding names a live preset. A failure of the stores is `false`, so the page renders as
+ * it does for everyone else; a request whose organization cannot be told is not one, and reaches the caller as the
+ * resolver threw it.
  *
  * Advisory and narrower than `presetToUpdateOf`, which this page cannot call: the write-token cookie is scoped
  * `Path=/api/designs/{id}` and never reaches `/[locale]/d/{id}`, and the room is left to `GET /api/designs/{id}`, whose
@@ -28,8 +29,8 @@ export async function presetUpdateCandidateOf(
 }
 
 async function isBound(designId: string): Promise<boolean> {
+  const { id: organization } = await resolveRequestOrganization();
   try {
-    const { id: organization } = await resolveRequestOrganization();
     return (await liveBindingOf(organization, designId)) !== undefined;
   } catch (error) {
     reportDesignFailure("load", error);

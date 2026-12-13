@@ -94,9 +94,9 @@ const LOAD_CONTENT = "load a live preset's content";
 const READ_BINDING = "read a working copy's binding";
 
 /**
- * Every write: read committed, as `BATCH_OPTIONS` named it before the executor (ADR 0142 d1), so a move that waited on
- * the lock re-reads the order and answers `order-changed`; and sent once, since the audit event's id is minted once and
- * a repeat after a lost acknowledgement would insert a second row or hit the primary key.
+ * Every write: read committed (ADR 0142 d1), so a move that waited on the lock re-reads the order and answers
+ * `order-changed`; and sent once, since the audit event's id is minted once and a repeat after a lost acknowledgement
+ * would insert a second row or hit the primary key.
  */
 const WRITE_OPTIONS = {
   isolation: "ReadCommitted",
@@ -331,8 +331,7 @@ function movedEntryOf(plan: PlannedMove): PresetAuditEntry {
 /**
  * The failure with a built cause (type name, SQLSTATE, constraint name): 42501 and 42P01 become `unavailable`, 22012
  * `not-recorded`, anything else `database`. The executor's own refusal of a reply it cannot read, and anything else
- * that is not the executor's failure (a row that throws when read, which escapes it), is `unexpected-answer`, as an
- * unreadable reply was before the executor.
+ * that is not the executor's failure (a row that throws when read, which escapes it), is `unexpected-answer`.
  */
 function failureFrom(
   operation: StaffPresetOperation,

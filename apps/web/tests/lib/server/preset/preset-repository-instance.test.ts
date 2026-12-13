@@ -62,7 +62,7 @@ describe("preset-repository-instance.ts", () => {
     expect(source.startsWith('import "server-only";\n')).toBe(true);
     expect(source.match(/new NeonPresetRepository\(/g)).toHaveLength(1);
     expect(source).toMatch(
-      /export function getPresetRepository\(\s*organization: OrganizationId,?\s*\)[\s\S]*new NeonPresetRepository\(openScopedExecutor\(organization\)\)/,
+      /export const getPresetRepository = perOrganization<PresetRepository>\(\s*\(organization\) =>\s*new NeonPresetRepository\(openScopedExecutor\(organization\)\)/,
     );
   });
 

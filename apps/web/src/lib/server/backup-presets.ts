@@ -32,11 +32,10 @@ import { getOrganizationDirectory } from "./organization/organization-directory-
  * purpose: `backup-designs.ts` guards the customers' designs and is not touched to share code with it. If a third
  * export is ever added, consolidate the three into one engine then.
  *
- * Each organization exports to its own prefix, `backups/organizations/<id>/presets/` (M18 W6b decision D8, beside
- * W4a's `backups/organizations/<id>/designs/`). The trailing slash is load-bearing: `list({ prefix })` is a
- * string-prefix match, so organization 3's rotation can never list organization 30's files, nor a `designs/` object.
- * The pre-M18 root `backups/presets/` is the restore point of the multi-tenant migration: no code here names it, so no
- * run can list or delete a file under it.
+ * Each organization exports to its own prefix, `backups/organizations/<id>/presets/` (ADR 0012, amended by ADR 0197).
+ * The trailing slash is load-bearing: `list({ prefix })` is a string-prefix match, so organization 3's rotation can
+ * never list organization 30's files, nor a `designs/` object. The root `backups/presets/` holds a restore point no run
+ * may list or delete, so no code here names it.
  */
 function presetsBackupPrefixOf(organizationId: OrganizationId): string {
   return `backups/organizations/${String(organizationId)}/presets/`;
@@ -374,7 +373,7 @@ export interface BackupEveryOrganizationDeps {
 }
 
 /** The backup's predicate, named: every organization, whatever its kind or status. Organization 1's empty export is a
- *  legitimate snapshot (M18 §5.3 *Jobs*). Not an omitted filter and not an empty list. */
+ *  legitimate snapshot. Not an omitted filter and not an empty list. */
 const EVERY_ORGANIZATION: OrganizationFilter = {
   kinds: EVERY,
   statuses: EVERY,

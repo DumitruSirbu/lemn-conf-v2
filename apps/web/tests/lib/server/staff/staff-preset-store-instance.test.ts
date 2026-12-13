@@ -65,7 +65,7 @@ describe("staff-preset-store-instance.ts", () => {
     expect(source.startsWith('import "server-only";\n')).toBe(true);
     expect(source.match(/new NeonStaffPresetStore\(/g)).toHaveLength(1);
     expect(source).toMatch(
-      /export function getStaffPresetStore\(\s*organization: OrganizationId,?\s*\)[\s\S]*new NeonStaffPresetStore\(openScopedExecutor\(organization\)\)/,
+      /export const getStaffPresetStore = perOrganization<StaffPresetStore>\(\s*\(organization\) =>\s*new NeonStaffPresetStore\(openScopedExecutor\(organization\)\)/,
     );
   });
 

@@ -17,7 +17,7 @@ export function tenantTablesWithoutOrganization(
   statement: RecordedStatement,
   organization: OrganizationId,
 ): string[] {
-  const text = statement.numberedText.toLowerCase().replace(/\s+/g, " ");
+  const text = normalisedTextOf(statement);
   return tenantReferencesIn(text)
     .filter(
       (reference) =>
@@ -31,8 +31,11 @@ export function tenantTablesWithoutOrganization(
 
 /** How many tenant table references the statement holds, so a test can tell "checked nothing" from "all tied". */
 export function tenantReferenceCount(statement: RecordedStatement): number {
-  const text = statement.numberedText.toLowerCase().replace(/\s+/g, " ");
-  return tenantReferencesIn(text).length;
+  return tenantReferencesIn(normalisedTextOf(statement)).length;
+}
+
+function normalisedTextOf(statement: RecordedStatement): string {
+  return statement.numberedText.toLowerCase().replace(/\s+/g, " ");
 }
 
 interface TenantReference {
@@ -60,7 +63,6 @@ const NOT_ALIASES = new Set([
   "select",
   "using",
   "as",
-  "on",
   "union",
   "having",
   "offset",

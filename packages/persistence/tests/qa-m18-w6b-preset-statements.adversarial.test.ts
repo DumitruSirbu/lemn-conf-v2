@@ -33,11 +33,9 @@ import {
   planReplacement,
 } from "../src/staff-preset-store.js";
 import { tenantTablesWithoutOrganization } from "./support/organization-predicate-check.js";
-import {
-  aPresetIn,
-  neighbourhoodOf,
-} from "./support/preset-order-model.js";
+import { aPresetIn, neighbourhoodOf } from "./support/preset-order-model.js";
 import { builtStatement } from "./support/preset-library-bound-support.js";
+import { TENANT_TABLES } from "./support/tenant-tables.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   A_PNG,
@@ -204,17 +202,27 @@ const BUILDERS: readonly (readonly [
   ],
 ];
 
-const ORGANIZATION_PREDICATE = /(?:\b[a-z]+\.)?organization_id = \$(\d+)::bigint/g;
-const INSERT_COLUMN_LIST =
-  /\binto (presets|preset_working_copies|staff_audit_events) \(([^)]*)\)/g;
+const ORGANIZATION_PREDICATE =
+  /(?:\b[a-z]+\.)?organization_id = \$(\d+)::bigint/g;
+const INSERT_COLUMN_LIST = new RegExp(
+  `\\binto (${TENANT_TABLES.join("|")}) \\(([^)]*)\\)`,
+  "g",
+);
 
 describe.each(BUILDERS)("%s", (_name, build) => {
-  it("is the same words under two organizations, and its parameters differ exactly where the organization stands", async () => {
+  it("builds the same text under two organizations", async () => {
     const one = await builtStatement(build, ORGANIZATION_ONE);
     const two = await builtStatement(build, ORGANIZATION_TWO);
 
     expect(two.numberedText).toBe(one.numberedText);
     expect(two.text).toBe(one.text);
+    expect(one.numberedText).not.toContain(String(ORGANIZATION_ONE));
+  });
+
+  it("differs in parameters exactly where the organization stands", async () => {
+    const one = await builtStatement(build, ORGANIZATION_ONE);
+    const two = await builtStatement(build, ORGANIZATION_TWO);
+
     expect(two.values).toHaveLength(one.values.length);
     const differing = one.values.flatMap((value, index) =>
       isDeepStrictEqual(value, two.values[index]) ? [] : [index],
@@ -224,7 +232,6 @@ describe.each(BUILDERS)("%s", (_name, build) => {
       expect(one.values[index]).toBe(ORGANIZATION_ONE);
       expect(two.values[index]).toBe(ORGANIZATION_TWO);
     }
-    expect(one.numberedText).not.toContain(String(ORGANIZATION_ONE));
   });
 
   it("names a table when any one organization predicate, or any inserted organization column, is taken out", async () => {
@@ -235,14 +242,14 @@ describe.each(BUILDERS)("%s", (_name, build) => {
     const unnoticed = mutants
       .filter(
         ({ mutated }) =>
-          tenantTablesWithoutOrganization(mutated, ORGANIZATION_ONE)
-            .length === 0,
+          tenantTablesWithoutOrganization(mutated, ORGANIZATION_ONE).length ===
+          0,
       )
       .map(({ removed }) => removed);
     expect(unnoticed).toEqual([]);
   });
 
-  it("is clean as written", async () => {
+  it("ties every tenant table to the organization in the statement as built", async () => {
     const statement = await builtStatement(build, ORGANIZATION_ONE);
 
     expect(
@@ -263,7 +270,8 @@ function mutantsOf(
   const text = statement.numberedText;
   const predicates = [...text.matchAll(ORGANIZATION_PREDICATE)]
     .filter(
-      ([, parameter]) => statement.values[Number(parameter) - 1] === organization,
+      ([, parameter]) =>
+        statement.values[Number(parameter) - 1] === organization,
     )
     .map((match) => ({
       removed: `${match[0]} at ${String(match.index)}`,

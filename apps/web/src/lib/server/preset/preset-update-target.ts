@@ -90,7 +90,9 @@ export async function judgeUpdateTarget(
  * `presetToUpdate` for `GET /api/designs/{id}`, or `null` on any doubt. `session` is the one the caller read for a
  * request carrying the design's write token cookie; "holds the write token" means the cookie is present, as for
  * `canWrite`, and the PUT proves the token in SQL. No binding is read unless the session holds `preset.manage`. The
- * organization is the request's own, resolved here: the callers pass none.
+ * organization is the request's own, resolved here: the callers pass none. A request whose organization cannot be told
+ * is not a design failing to load, so it is resolved outside the `try` and the framework's `404` or the resolver's
+ * own error reaches the caller.
  */
 export async function presetToUpdateOf(
   designId: string,
@@ -98,8 +100,8 @@ export async function presetToUpdateOf(
   session: CurrentSession,
 ): Promise<PresetToUpdateWire | null> {
   if (presetManagerOf(session) === undefined) return null;
+  const { id: organization } = await resolveRequestOrganization();
   try {
-    const { id: organization } = await resolveRequestOrganization();
     const presetId = await liveBindingOf(organization, designId);
     if (presetId === undefined) return null;
     const judgement = await judgeUpdateTarget(organization, presetId, design);

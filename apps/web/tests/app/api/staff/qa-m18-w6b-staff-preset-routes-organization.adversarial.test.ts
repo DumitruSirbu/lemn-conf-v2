@@ -15,7 +15,10 @@ import {
   BETA,
   BETA_HOST,
 } from "../../../lib/server/organization/directory-for-tests";
-import { serveRequestsFrom, setRequestHeaders } from "../../../support/request-world";
+import {
+  serveRequestsFrom,
+  setRequestHeaders,
+} from "../../../support/request-world";
 import { signedInAs } from "../../../support/staff-world";
 
 /**
@@ -35,24 +38,33 @@ vi.mock("@/lib/server/staff/staff-preset-store-instance", () => ({
   getStaffPresetStore: (organization: OrganizationId): StaffPresetStore => {
     asked.push(organization);
     return new Proxy({} as StaffPresetStore, {
-      get: (_target, method) => () =>
-        Promise.reject(new StaffPresetStoreError(String(method), "database")),
+      get: () => () =>
+        Promise.reject(
+          new StaffPresetStoreError("list live presets", "database"),
+        ),
     });
   },
 }));
 
 const lists = await import("@/app/api/staff/presets/route");
 const image = await import("@/app/api/staff/presets/[id]/image/route");
-const visibility = await import("@/app/api/staff/presets/[id]/visibility/route");
+const visibility = await import(
+  "@/app/api/staff/presets/[id]/visibility/route"
+);
 const position = await import("@/app/api/staff/presets/[id]/position/route");
 const deletion = await import("@/app/api/staff/presets/[id]/delete/route");
-const workingCopy = await import("@/app/api/staff/presets/[id]/working-copy/route");
+const workingCopy = await import(
+  "@/app/api/staff/presets/[id]/working-copy/route"
+);
 
 const PRESET_ID = "P".repeat(21);
 const params = { params: Promise.resolve({ id: PRESET_ID }) };
 const PATH = `/api/staff/presets/${PRESET_ID}`;
 
-type Call = (cookie: string, headers: Record<string, string>) => Promise<Response>;
+type Call = (
+  cookie: string,
+  headers: Record<string, string>,
+) => Promise<Response>;
 
 const ROUTES: readonly (readonly [string, Call])[] = [
   [
@@ -141,12 +153,22 @@ afterEach(() => {
 describe.each(ROUTES)("the staff %s route", (_name, call) => {
   it.each([
     ["Acme's host", ACME_HOST, {}, ACME.id],
-    ["Acme's host naming Beta in other headers", ACME_HOST, NAMES_BETA, ACME.id],
+    [
+      "Acme's host naming Beta in other headers",
+      ACME_HOST,
+      NAMES_BETA,
+      ACME.id,
+    ],
     ["Beta's host", BETA_HOST, {}, BETA.id],
-    ["Beta's host naming Acme in other headers", BETA_HOST, {
-      "x-forwarded-host": ACME_HOST,
-      "x-organization-id": String(ACME.id),
-    }, BETA.id],
+    [
+      "Beta's host naming Acme in other headers",
+      BETA_HOST,
+      {
+        "x-forwarded-host": ACME_HOST,
+        "x-organization-id": String(ACME.id),
+      },
+      BETA.id,
+    ],
   ])(
     "asks the staff preset store for the organization of %s only",
     async (_case, host, extra, expected) => {
