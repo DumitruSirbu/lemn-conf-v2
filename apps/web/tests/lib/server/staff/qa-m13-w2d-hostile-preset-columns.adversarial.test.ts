@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import { staffAuditPageResponse } from "@/lib/server/staff/staff-responses";
 import { staffAuditPageFrom } from "@/staff/staff-audit-wire-reading";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   AUDITED_PRESET_ID,
   presetAuditDetailOf,
@@ -42,7 +43,7 @@ async function pageOfRowAbout(
   action: PresetAuditAction,
   columns: HeldColumns | undefined,
 ): Promise<StaffAuditPage> {
-  const audit = new FakeStaffAuditStore({
+  const audit = new FakeStaffAuditStore(LEMNARIA_ORGANIZATION_ID, {
     sessions: NOT_A_LIVE_SESSION,
     directory: {
       accountOf: () => undefined,

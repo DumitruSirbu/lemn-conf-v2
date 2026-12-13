@@ -698,3 +698,4 @@ export {
 } from "./test-database-url.js";
 export { FakeStaffAuditTables } from "./fake-staff-audit-store.js";
 export { FakeStaffKitchenReaderTables } from "./fake-staff-kitchen-reader.js";
+export { FakeStaffKitchenActionsTables } from "./fake-staff-kitchen-actions-store.js";
