@@ -1410,3 +1410,152 @@ export function aDayNobodyClaimed(): string {
     }
   }
 }
+
+/** One organization's side of a two-organization database: the contract's world, plus a read of everything it holds. */
+export interface OrganizationChangeWorld extends ChangeWorld {
+  /**
+   * Every seen mark, audit row, digest round and entry the organization holds, and the kitchens' revisions, read around
+   * the store in a stable order, so a before and an after compare byte for byte.
+   */
+  everyStoredRow(): Promise<unknown>;
+}
+
+async function snapshotOf(world: OrganizationChangeWorld): Promise<string> {
+  return JSON.stringify(await world.everyStoredRow());
+}
+
+/**
+ * The two-organization arm of the contract (M18 W5 plan, F-1 and F-8): one database, two organizations, each with its
+ * own store. It holds what is true of both backends in the expand window. What differs (the fake keys a round by
+ * organization and day where the real table has the old global day key until `0052`; a seen row under another
+ * organization's design id cannot be written into the fake) lives in each backend's own file.
+ */
+export function describeKitchenChangeStoreTwoOrganizationContract(
+  suiteName: string,
+  newWorlds: () => Promise<{
+    readonly a: OrganizationChangeWorld;
+    readonly b: OrganizationChangeWorld;
+  }>,
+): void {
+  describe(`${suiteName}: two organizations`, () => {
+    it("finds no kitchen of the other organization to mark, and changes nothing in either", async () => {
+      const { a, b } = await newWorlds();
+      const staffA = await a.aStaffMember();
+      const kitchenOfB = await b.aKitchen({ sentAt: WHEN_SENT });
+      await a.aKitchen({ sentAt: WHEN_SENT });
+      const before = [await snapshotOf(a), await snapshotOf(b)];
+
+      const result = await a.store.markSeen({
+        designId: kitchenOfB.designId,
+        displayedRevision: kitchenOfB.revision,
+        audit: auditRecordOf(staffA, KITCHEN_SEEN),
+      });
+
+      expect(result).toEqual({ kind: "not-found" });
+      expect([await snapshotOf(a), await snapshotOf(b)]).toEqual(before);
+      expect(await b.seenRevisionOf(kitchenOfB.designId)).toBeUndefined();
+      expect(await a.auditEventsOf(staffA.accountId)).toEqual([]);
+    });
+
+    it("does not take a session of the other organization as live", async () => {
+      const { a, b } = await newWorlds();
+      const staffB = await b.aStaffMember();
+      const kitchenOfA = await a.aKitchen({ sentAt: WHEN_SENT });
+      const before = [await snapshotOf(a), await snapshotOf(b)];
+
+      await dashboardFailureOf(
+        a.store.markSeen({
+          designId: kitchenOfA.designId,
+          displayedRevision: kitchenOfA.revision,
+          audit: auditRecordOf(staffB, KITCHEN_SEEN),
+        }),
+        "not-recorded",
+      );
+
+      expect([await snapshotOf(a), await snapshotOf(b)]).toEqual(before);
+    });
+
+    it("lists for the digest the kitchens of its own organization only, and a mark of the other's moves nothing in it", async () => {
+      const { a, b } = await newWorlds();
+      const staffB = await b.aStaffMember();
+      const kitchenOfA = await a.aKitchen({ sentAt: WHEN_SENT });
+      const kitchenOfB = await b.aKitchen({ sentAt: WHEN_SENT });
+      await a.saveKitchen(kitchenOfA.designId);
+      const savedOfB = await b.saveKitchen(kitchenOfB.designId);
+
+      const listedForA = await eligibleAmong(a, [kitchenOfA, kitchenOfB]);
+      const listedForB = await eligibleAmong(b, [kitchenOfA, kitchenOfB]);
+      await b.store.markSeen({
+        designId: kitchenOfB.designId,
+        displayedRevision: savedOfB,
+        audit: auditRecordOf(staffB, KITCHEN_SEEN),
+      });
+
+      expect(listedForA.map((row) => row.designId)).toEqual([
+        kitchenOfA.designId,
+      ]);
+      expect(listedForB.map((row) => row.designId)).toEqual([
+        kitchenOfB.designId,
+      ]);
+      expect(await eligibleAmong(a, [kitchenOfA, kitchenOfB])).toEqual(
+        listedForA,
+      );
+      expect(await eligibleAmong(b, [kitchenOfA, kitchenOfB])).toEqual([]);
+    });
+
+    it("records entries into a round of its own organization and leaves the other's entries as they were", async () => {
+      const { a, b } = await newWorlds();
+      const kitchenOfA = await a.aKitchen({ sentAt: WHEN_SENT });
+      const savedOfA = await a.saveKitchen(kitchenOfA.designId);
+      const dayKey = aDayNobodyClaimed();
+      await a.store.claimDigestDay(dayKey);
+      const beforeOfB = await snapshotOf(b);
+
+      await a.store.recordDigested(dayKey, [
+        { designId: kitchenOfA.designId, revision: savedOfA },
+      ]);
+
+      expect(await snapshotOf(b)).toBe(beforeOfB);
+      expect(await eligibleAmong(a, [kitchenOfA])).toEqual([]);
+      await dashboardFailureOf(
+        b.store.recordDigested(dayKey, [
+          { designId: kitchenOfA.designId, revision: savedOfA },
+        ]),
+        "invalid-request",
+      );
+      expect(await snapshotOf(b)).toBe(beforeOfB);
+    });
+
+    it("lets a second staff member's marks write their own audit rows and leave the first's seen account (F-8.1b)", async () => {
+      const { a } = await newWorlds();
+      const first = await a.aStaffMember();
+      const second = await a.aStaffMember();
+      const kitchen = await a.aKitchen({ sentAt: WHEN_SENT });
+      await a.saveKitchen(kitchen.designId);
+      const newest = await a.saveKitchen(kitchen.designId);
+      const lower = kitchen.revision;
+      const mark = (staff: typeof first, displayedRevision: string) =>
+        a.store.markSeen({
+          designId: kitchen.designId,
+          displayedRevision,
+          audit: auditRecordOf(staff, KITCHEN_SEEN),
+        });
+
+      const answers = [
+        await mark(first, newest),
+        await mark(second, newest),
+        await mark(second, lower),
+      ];
+
+      expect(answers.map((answer) => answer.kind)).toEqual(["ok", "ok", "ok"]);
+      expect(await a.auditEventsOf(second.accountId)).toEqual([
+        { action: "kitchen-seen", designId: kitchen.designId, detail: {} },
+        { action: "kitchen-seen", designId: kitchen.designId, detail: {} },
+      ]);
+      expect((await a.seenMarkOf(kitchen.designId))?.byAccountId).toBe(
+        first.accountId,
+      );
+      expect(await a.seenRevisionOf(kitchen.designId)).toBe(newest);
+    });
+  });
+}

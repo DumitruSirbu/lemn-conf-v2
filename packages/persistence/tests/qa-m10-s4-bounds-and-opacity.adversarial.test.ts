@@ -62,7 +62,16 @@ function codeLinesNamingARevision(file: string): string[] {
 }
 
 function newStore(): NeonKitchenChangeStore {
-  return new NeonKitchenChangeStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonKitchenChangeStore(
+    openScopedExecutor(FAKE_ORGANIZATION_A, WELL_FORMED_UNREACHABLE_VALUE),
+  );
+}
+
+/** The one statement of the call's transaction, after the context statement that names the organization. */
+function statementOfTheTransaction(index = 0) {
+  const statement = queryDriver.transactions[index]?.statements[1];
+  if (statement === undefined) throw new Error("no statement was sent");
+  return statement;
 }
 
 beforeEach(resetQueryDriver);
@@ -108,9 +117,7 @@ describe("the digest's bounds come from the domain and are not restated", () => 
   async function sentList() {
     answerQueryWith([]);
     await newStore().listDigestEligible(new Date("2026-11-10T08:00:00.000Z"));
-    const [statement] = queryDriver.statements;
-    if (statement === undefined) throw new Error("no statement was sent");
-    return statement;
+    return statementOfTheTransaction();
   }
 
   it.each(
@@ -125,9 +132,11 @@ describe("the digest's bounds come from the domain and are not restated", () => 
     const { values } = await sentList();
 
     expect(values).toEqual([
+      ...Array.from({ length: 5 }, () => FAKE_ORGANIZATION_A),
       "2026-11-10T08:00:00.000Z",
       DIGEST_WINDOW_MS,
       DIGEST_STOPPING_STATUSES,
+      FAKE_ORGANIZATION_A,
     ]);
     expect(DIGEST_WINDOW_MS).toBe(720 * 3_600_000);
   });
@@ -141,7 +150,7 @@ describe("the digest's bounds come from the domain and are not restated", () => 
       resetQueryDriver();
       answerQueryWith([]);
       await newStore().listDigestEligible(new Date(iso));
-      texts.add(queryDriver.statements[0]?.text ?? "");
+      texts.add(statementOfTheTransaction().text);
     }
 
     expect(texts.size).toBe(1);
@@ -206,7 +215,7 @@ describe("an instant the digest statement cannot cast is refused before it is se
 
       expect(failure).toBeInstanceOf(DashboardStoreError);
       expect((failure as DashboardStoreError).failure).toBe("invalid-request");
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(everySentQuery()).toHaveLength(0);
     },
   );
 
@@ -233,8 +242,8 @@ describe("an instant the digest statement cannot cast is refused before it is se
       const fakeList =
         await newFakeDashboardWorld().changes.listDigestEligible(now);
 
-      expect(queryDriver.statements).toHaveLength(1);
-      expect(queryDriver.statements[0]?.values[0]).toBe(now.toISOString());
+      expect(queryDriver.transactions).toHaveLength(1);
+      expect(statementOfTheTransaction().values).toContain(now.toISOString());
       expect(fakeList).toEqual([]);
     },
   );

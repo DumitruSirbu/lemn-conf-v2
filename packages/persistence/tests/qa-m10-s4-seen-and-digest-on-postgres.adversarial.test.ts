@@ -116,9 +116,9 @@ function tagOverTransaction(
 }
 
 function storeOverTransaction(): NeonKitchenChangeStore {
-  const store = new NeonKitchenChangeStore(liveTestDatabaseUrl);
-  Object.assign(store, { sql: tagOverTransaction });
-  return store;
+  return new NeonKitchenChangeStore(
+    EXECUTOR_OVER_TRANSACTION as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
 /** The executor's own first statement of every call, which sets the organization and is no statement of the reader. */
@@ -128,7 +128,8 @@ function isContextStatement(text: string): boolean {
 
 /**
  * Organization 2 is what the rows below belong to (the column's default), and every write of this file is rolled back,
- * so nothing of it survives in any organization.
+ * so nothing of it survives in any organization. The change store runs over the same executor as the reader, bound to
+ * the same organization.
  */
 const ROLLED_BACK_ORGANIZATION = parseOrganizationId(2);
 
@@ -961,11 +962,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           const named = await aKitchen({ revision: 3, accountName: "Ana Pop" });
           await markOf(member, nameless.id, 1);
 
-          const rows = await listDigestEligibleStatement(tagOverTransaction, {
-            nowIso: NOW.toISOString(),
-            windowMilliseconds: DIGEST_WINDOW_MS,
-            stoppingStatuses: DIGEST_STOPPING_STATUSES,
-          });
+          const rows = await EXECUTOR_OVER_TRANSACTION.queryOne((scope) =>
+            listDigestEligibleStatement(scope, {
+              nowIso: NOW.toISOString(),
+              windowMilliseconds: DIGEST_WINDOW_MS,
+              stoppingStatuses: DIGEST_STOPPING_STATUSES,
+            }),
+          );
 
           const ids = rows.map((row) => row["design_id"]);
           expect(ids).toContain(named.id);

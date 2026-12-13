@@ -20,6 +20,7 @@ import type {
   DashboardStaffWorld,
   SavedDesignsWorld,
 } from "./dashboard-contract-support.js";
+import { FAKE_ORGANIZATION_A } from "./fake-organizations.js";
 
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const IDLE_LIFETIMES = {
@@ -95,7 +96,10 @@ export function newFakeDashboardWorld(): FakeDashboardWorld {
     availability,
     designs,
   });
-  const changes = new FakeKitchenChangeStore({ now, ledger });
+  const changes = new FakeKitchenChangeStore(FAKE_ORGANIZATION_A, {
+    now,
+    ledger,
+  });
   const notice = new FakePriceNoticeStore({ priceBook, availability });
 
   async function signedIn(
