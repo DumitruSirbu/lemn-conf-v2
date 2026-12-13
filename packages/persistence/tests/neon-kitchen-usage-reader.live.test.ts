@@ -14,12 +14,25 @@ import {
   NeonKitchenUsageReader,
   USAGE_DESIGN_PAGE_SIZE,
 } from "../src/neon-kitchen-usage-reader.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { createNeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import {
+  plantDesignNaming,
+  plantStoredDesigns,
+} from "./support/neon-price-book-rows.js";
+import { rowCountOfOrganization } from "./support/neon-singleton-rows.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 import {
   USAGE_BASIS,
@@ -32,6 +45,7 @@ import {
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonKitchenUsageReader (live test database)";
+const SLUG_MARKER = "w6a-usage-live-";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -50,7 +64,13 @@ const PLANTED_MARK = "2001-01-01T00:00:00.000Z";
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
   const plantedIds: string[] = [];
-  const reader = () => new NeonKitchenUsageReader(liveTestDatabaseUrl);
+  // The designs the fixtures plant name no organization, so they are Lemnaria's, the organization the single-organization
+  // arms run as.
+  const readerOf = (organization: OrganizationId) =>
+    new NeonKitchenUsageReader(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
+  const reader = () => readerOf(LEMNARIA_ORGANIZATION);
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
@@ -182,5 +202,143 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     expect((after?.designCount ?? NaN) - (before?.designCount ?? NaN)).toBe(
       USAGE_DESIGN_PAGE_SIZE + 5,
     );
+  });
+  describe("two organizations, beside Lemnaria's designs (W6a-8, W6a-9)", () => {
+    const MARK = "2002-02-02T00:00:00.000Z";
+    const TIER_OF_A = {
+      kind: "material",
+      tierId: `item-${nanoid(10)}`,
+    } as const;
+    const TIER_OF_B = {
+      kind: "material",
+      tierId: `item-${nanoid(10)}`,
+    } as const;
+    const ACCESSORY_OF_B = {
+      kind: "accessory",
+      accessoryId: `item-${nanoid(10)}`,
+    } as const;
+    const DESIGNS_OF_A = 2;
+    const DESIGNS_OF_B = USAGE_DESIGN_PAGE_SIZE + 5;
+    let organizations: TestOrganizationPair;
+    let lemnariaCountBefore: number;
+
+    const tierProbe = (item: typeof TIER_OF_A | typeof TIER_OF_B) =>
+      ({ via: "settings-tier", item, isFallback: false }) as const;
+    const walkProbe: ItemUsageProbe = {
+      via: "migrated-design",
+      item: { kind: "finish", finishId: "veneer.nuc" },
+      isUsedBy: (design: Design) => design.createdAt === MARK,
+    };
+
+    async function designCountsOf(
+      organization: OrganizationId,
+      probes: readonly ItemUsageProbe[],
+    ) {
+      const { counts } = await readerOf(organization).countEach(probes);
+      return counts.map(({ designCount }) => designCount);
+    }
+
+    // B holds more designs than a page, so a walk that read them would cross a page; A holds a few. An interrupted run
+    // of this suite may have left designs under its marked organizations: they go before new ones are made.
+    beforeAll(async () => {
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+        "designs",
+      ]);
+      organizations = await createTestOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+      );
+      lemnariaCountBefore =
+        (await designCountsOf(LEMNARIA_ORGANIZATION, [walkProbe]))[0] ?? NaN;
+      const kitchen = JSON.parse(
+        JSON.stringify({
+          ...migrateDesign(5, USAGE_FIXTURES[0]?.document),
+          createdAt: MARK,
+        }),
+      ) as unknown;
+      await plantStoredDesigns(liveTestDatabaseUrl, organizations.a, {
+        document: kitchen,
+        count: DESIGNS_OF_A,
+      });
+      await plantStoredDesigns(liveTestDatabaseUrl, organizations.b, {
+        document: kitchen,
+        count: DESIGNS_OF_B,
+      });
+      for (const [organization, item] of [
+        [organizations.a, TIER_OF_A],
+        [organizations.a, TIER_OF_A],
+        [organizations.b, TIER_OF_B],
+        [organizations.b, TIER_OF_B],
+        [organizations.b, TIER_OF_B],
+      ] as const) {
+        await plantDesignNaming(liveTestDatabaseUrl, organization, item);
+      }
+      await plantDesignNaming(
+        liveTestDatabaseUrl,
+        organizations.b,
+        ACCESSORY_OF_B,
+        "row-of-b",
+      );
+    });
+
+    afterAll(async () => {
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+        "designs",
+      ]);
+    });
+
+    it("plants designs of each organization, so every reading below has designs of the other to ignore", async () => {
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "designs",
+          organizations.a,
+        ),
+      ).toBe(DESIGNS_OF_A + 2);
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "designs",
+          organizations.b,
+        ),
+      ).toBe(DESIGNS_OF_B + 4);
+    });
+
+    it("counts a tier in SQL among the organization's own designs only", async () => {
+      const probes = [tierProbe(TIER_OF_A), tierProbe(TIER_OF_B)];
+
+      expect(await designCountsOf(organizations.a, probes)).toEqual([2, 0]);
+      expect(await designCountsOf(organizations.b, probes)).toEqual([0, 3]);
+      expect(await designCountsOf(LEMNARIA_ORGANIZATION, probes)).toEqual([
+        0, 0,
+      ]);
+    });
+
+    it("counts the designs that place a body of a linked accessory among the organization's own only", async () => {
+      const probe: ItemUsageProbe = {
+        via: "placed-bodies",
+        item: ACCESSORY_OF_B,
+        buildIds: ["row-of-b"],
+      };
+
+      expect(await designCountsOf(organizations.b, [probe])).toEqual([1]);
+      expect(await designCountsOf(organizations.a, [probe])).toEqual([0]);
+      expect(await designCountsOf(LEMNARIA_ORGANIZATION, [probe])).toEqual([0]);
+    });
+
+    it("walks only the organization's designs, across pages, and no design of another", async () => {
+      expect(await designCountsOf(organizations.a, [walkProbe])).toEqual([
+        DESIGNS_OF_A,
+      ]);
+      expect(await designCountsOf(organizations.b, [walkProbe])).toEqual([
+        DESIGNS_OF_B,
+      ]);
+    });
+
+    it("leaves Lemnaria's walk as it was before either organization planted a design", async () => {
+      expect(await designCountsOf(LEMNARIA_ORGANIZATION, [walkProbe])).toEqual([
+        lemnariaCountBefore,
+      ]);
+    });
   });
 });

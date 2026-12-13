@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
+import {
+  availabilityHeadStatement,
+  translationDraftStatement,
+  translationVersionPageStatement,
+  unauditedTranslationVersionsStatement,
+  versionPageStatement,
+} from "../src/price-dashboard-row-statements.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
   CHANGE_COLUMNS,
   DEFAULTS_COLUMNS,
@@ -14,6 +25,10 @@ import {
   resetQueryDriver,
   type SentQuery,
 } from "./support/mocked-neon-query-driver.js";
+import {
+  expectStatementNamesTheOrganization,
+  organizationValuesNeededBy,
+} from "./support/organization-predicate-census.js";
 import { orderByNamesOfAnOutputColumn } from "./support/order-by-output-aliases.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
@@ -33,8 +48,13 @@ interface Statement {
   readonly send: () => Promise<unknown>;
 }
 
+// Distinct from every other number a statement binds (the page size is 7), so a count of it is a count of the organization.
+const ORGANIZATION = parseOrganizationId(11);
+
 const source = () =>
-  createNeonPriceDashboardRowSource(WELL_FORMED_UNREACHABLE_VALUE);
+  createNeonPriceDashboardRowSource(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 
 const FIRST_VERSION_PAGE: Statement = {
   name: "the first page of versions",
@@ -113,7 +133,8 @@ async function sentBy(
   resetQueryDriver();
   answerQueryWith(reply);
   await statement.send().catch(() => undefined);
-  return queryDriver.statements[0] ?? { text: "", values: [] };
+  expect(queryDriver.statements).toHaveLength(0);
+  return statementsSentThroughTheExecutor()[0] ?? { text: "", values: [] };
 }
 
 beforeEach(resetQueryDriver);
@@ -153,13 +174,27 @@ describe("the price dashboard export's statements", () => {
   );
 
   it.each(EVERY_STATEMENT)(
-    "$name reads every row: its only predicate is the keyset bound of a later page",
+    "$name reads every row of the organization: its predicates are the organization and, on a later page, the keyset bound (plan section 5.1)",
     async (statement) => {
-      const text = normalised(await sentBy(statement));
+      const sent = await sentBy(statement);
+      const text = normalised(sent);
 
       expect(text).not.toMatch(/\bis (?:not )?null\b/);
-      expect(text.match(/\bwhere\b/g) ?? []).toHaveLength(
+      expect(text.match(/\bwhere\b/g)).toHaveLength(1);
+      expect(text).toMatch(/\bwhere [a-z]\.organization_id = \?::bigint\b/);
+      expect(text.match(/ and /g) ?? []).toHaveLength(
         text.includes(" > ?") ? 1 : 0,
+      );
+      expect(sent.values[0]).toBe(ORGANIZATION);
+    },
+  );
+
+  it.each(EVERY_STATEMENT)(
+    "$name leaves no reference to a tenant table without its organization predicate, and binds the executor's organization once for each",
+    async (statement) => {
+      expectStatementNamesTheOrganization(
+        await sentBy(statement),
+        ORGANIZATION,
       );
     },
   );
@@ -178,10 +213,14 @@ describe("the price dashboard export's statements", () => {
     const firstSent = await sentBy(FIRST_VERSION_PAGE);
     const laterSent = await sentBy(LATER_VERSION_PAGE);
 
-    expect(firstSent.values).toEqual([PAGE_SIZE]);
-    expect(laterSent.values).toEqual([AFTER_SEQUENCE_NUMBER, PAGE_SIZE]);
+    expect(firstSent.values).toEqual([ORGANIZATION, PAGE_SIZE]);
+    expect(laterSent.values).toEqual([
+      ORGANIZATION,
+      AFTER_SEQUENCE_NUMBER,
+      PAGE_SIZE,
+    ]);
     expect(normalised(laterSent)).toMatch(
-      /where v\.sequence_number > \?::bigint order by v\.sequence_number limit \?$/,
+      /where v\.organization_id = \?::bigint and v\.sequence_number > \?::bigint order by v\.sequence_number limit \?$/,
     );
   });
 
@@ -189,10 +228,10 @@ describe("the price dashboard export's statements", () => {
     const firstSent = await sentBy(FIRST_CHANGE_PAGE);
     const laterSent = await sentBy(LATER_CHANGE_PAGE);
 
-    expect(firstSent.values).toEqual([PAGE_SIZE]);
-    expect(laterSent.values).toEqual([AFTER_REVISION, PAGE_SIZE]);
+    expect(firstSent.values).toEqual([ORGANIZATION, PAGE_SIZE]);
+    expect(laterSent.values).toEqual([ORGANIZATION, AFTER_REVISION, PAGE_SIZE]);
     expect(normalised(laterSent)).toMatch(
-      /where c\.revision > \?::bigint order by c\.revision limit \?$/,
+      /where c\.organization_id = \?::bigint and c\.revision > \?::bigint order by c\.revision limit \?$/,
     );
   });
 
@@ -228,4 +267,39 @@ describe("the price dashboard export's statements", () => {
       await expect(statement.send()).rejects.toThrow(/found 2 rows/);
     },
   );
+});
+
+describe("the translation reads and the cross-check (W6a-1, W6a-2)", () => {
+  const BUILT = statementsBuiltUnder(ORGANIZATION, (scope) => [
+    translationVersionPageStatement(scope, { pageSize: PAGE_SIZE }),
+    translationVersionPageStatement(scope, {
+      afterSequenceNumber: AFTER_SEQUENCE_NUMBER,
+      pageSize: PAGE_SIZE,
+    }),
+    translationDraftStatement(scope),
+    unauditedTranslationVersionsStatement(scope),
+  ]);
+
+  it("names the organization on every table each one reads, the audit log of the cross-check included, and binds the executor's alone", async () => {
+    const built = await BUILT;
+
+    expect(built).toHaveLength(4);
+    for (const statement of built) {
+      expectStatementNamesTheOrganization(statement, ORGANIZATION);
+    }
+    const [, , , crossCheck] = built;
+    expect(normalised(crossCheck as SentQuery)).toContain(
+      "from staff_audit_events e where e.organization_id = ?::bigint",
+    );
+    expect(organizationValuesNeededBy(crossCheck?.text ?? "")).toBe(2);
+  });
+
+  it("takes the organization from the scope alone: a second organization handed to a builder does not compile", async () => {
+    await statementsBuiltUnder(ORGANIZATION, (scope) => [
+      // @ts-expect-error a builder reads its organization from its scope, and takes no other
+      availabilityHeadStatement(scope, parseOrganizationId(12)),
+      // @ts-expect-error a builder reads its organization from its scope, and takes no other
+      versionPageStatement(scope, { pageSize: 1 }, parseOrganizationId(12)),
+    ]);
+  });
 });

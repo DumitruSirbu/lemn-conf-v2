@@ -1,5 +1,3 @@
-import type { NeonQueryFunction } from "@neondatabase/serverless";
-
 import { isMintedId, isRevisionShape } from "./dashboard-store-shapes.js";
 import {
   DashboardStoreError,
@@ -16,51 +14,54 @@ import type {
 } from "./m10-ports.js";
 import {
   onlyRow,
-  readRows,
   requiredBoolean,
   requiredCount,
   requiredText,
   unexpectedAnswer,
-  writeRows,
 } from "./neon-dashboard-store-support.js";
 import type { Row } from "./neon-row-guards.js";
-import { openApplicationDatabase } from "./open-application-database.js";
 import {
+  isMarkerHeldStatement,
   readAcknowledgedStatement,
   recordAcknowledgedStatement,
   recordIfAbsentStatement,
 } from "./price-notice-statements.js";
+import {
+  readScoped,
+  scopedFailureOf,
+  writeScoped,
+} from "./scoped-dashboard-rows.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 import { isActionableDesignId } from "./staff-kitchen-actions-store.js";
-
-type ApplicationSql = NeonQueryFunction<false, false>;
 
 const READ_ACKNOWLEDGED = "read a design's acknowledged prices";
 const RECORD_FIRST_OPEN = "record a design's first-open prices";
 const RECORD_ACKNOWLEDGED = "record a design's acknowledged prices";
 
 /**
- * `PriceNoticeStore` on Neon Postgres (migration `0028`, ADR 0178 A-11 and F8). Every write is one statement and is
- * never retried, so a repeat after a lost reply cannot write twice; the read is retried on a transient failure. An
- * availability revision is opaque text: whether it is ahead of the head is decided in SQL, and the answer comes back as
- * a boolean.
+ * `PriceNoticeStore` on Neon Postgres (migration `0028`, ADR 0178 A-11 and F8), for the one organization its executor
+ * is bound to. Every write is one round trip and is never retried, so a repeat after a lost reply cannot write twice;
+ * the read is retried on a transient failure. A design id another organization holds is no marker of this one: a
+ * first open or an acknowledgement of it leaves that row alone, records nothing and is refused as an unexpected
+ * answer. An availability revision is opaque text: whether it is ahead of the head is decided in SQL, and the answer
+ * comes back as a boolean.
  *
  * Whether the caller may edit the design is the route's: the store is given a design id and a pair and cannot tell who
  * is asking. A marker is a customer's write, so it has no actor and no audit row.
  */
 export class NeonPriceNoticeStore implements PriceNoticeStore {
-  private readonly sql: ApplicationSql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   async readAcknowledged(
     designId: string,
   ): Promise<ReadAcknowledgedPricesResult> {
     requireDesignId(designId, READ_ACKNOWLEDGED);
-    const rows = await readRows(READ_ACKNOWLEDGED, () =>
-      readAcknowledgedStatement(this.sql, designId),
+    const rows = await readScoped(READ_ACKNOWLEDGED, this.executor, (scope) =>
+      readAcknowledgedStatement(scope, designId),
     );
     if (rows.length === 0) return NEVER_RECORDED;
     return {
@@ -74,9 +75,10 @@ export class NeonPriceNoticeStore implements PriceNoticeStore {
     pair: AcknowledgedPrices,
   ): Promise<void> {
     requireWritable(designId, pair, RECORD_FIRST_OPEN);
-    await writeRows(RECORD_FIRST_OPEN, () =>
-      recordIfAbsentStatement(this.sql, { designId, ...pair }),
-    );
+    const isHeld = await this.insertAndReadBack(designId, pair);
+    // A design id another organization holds is no marker of this one: nothing was recorded, and a first open that
+    // reported success would tell a customer's page it was.
+    if (!isHeld) throw unexpectedAnswer(RECORD_FIRST_OPEN);
   }
 
   /** The version is judged before the revision, as the fake does, so a pair wrong in both is `unknown-version`. */
@@ -85,10 +87,37 @@ export class NeonPriceNoticeStore implements PriceNoticeStore {
     pair: AcknowledgedPrices,
   ): Promise<RecordAcknowledgedPricesResult> {
     requireWritable(designId, pair, RECORD_ACKNOWLEDGED);
-    const rows = await writeRows(RECORD_ACKNOWLEDGED, () =>
-      recordAcknowledgedStatement(this.sql, { designId, ...pair }),
+    const rows = await writeScoped(
+      RECORD_ACKNOWLEDGED,
+      this.executor,
+      (scope) => recordAcknowledgedStatement(scope, { designId, ...pair }),
     );
     return acknowledgementResultFrom(onlyRow(rows, RECORD_ACKNOWLEDGED));
+  }
+
+  /** The insert and the read-back are one transaction, sent once: the read-back is a later statement of it, so it sees
+   *  what a racing writer of this organization committed. */
+  private async insertAndReadBack(
+    designId: string,
+    pair: AcknowledgedPrices,
+  ): Promise<boolean> {
+    try {
+      const results = await this.executor.queryAll(
+        (scope) => [
+          recordIfAbsentStatement(scope, { designId, ...pair }),
+          isMarkerHeldStatement(scope, designId),
+        ],
+        { repeat: "never" },
+      );
+      const rows = results[1];
+      if (rows === undefined) throw unexpectedAnswer(RECORD_FIRST_OPEN);
+      return requiredBoolean(
+        onlyRow(rows, RECORD_FIRST_OPEN)["is_marker_held"],
+        RECORD_FIRST_OPEN,
+      );
+    } catch (failure) {
+      throw scopedFailureOf(RECORD_FIRST_OPEN, failure);
+    }
   }
 }
 

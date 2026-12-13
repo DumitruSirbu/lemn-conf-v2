@@ -1,7 +1,9 @@
-import type { SessionStore } from "@lemnaria/persistence";
+import type { LiveSessionLookup } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { seedFakePriceStores } from "@/lib/server/price-book-test-seed";
+
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // The seed publisher's session is live for 24 hours after seeding and not after, in whichever organization asks.
 
@@ -11,7 +13,7 @@ const IDLE_LIFETIMES = { client: 30, operator: 20, administrator: 10 };
 
 /** What the seed's ledger was handed: its sessions, and the hash the seed's own publish presented to them. */
 const seeded = vi.hoisted(() => ({
-  sessions: undefined as SessionStore | undefined,
+  sessions: undefined as LiveSessionLookup | undefined,
   publisherTokenHash: undefined as string | undefined,
 }));
 
@@ -57,7 +59,7 @@ afterEach(() => {
 async function lookUpPublisherAfter(
   millisecondsSinceSeeding: number,
 ): Promise<string> {
-  await seedFakePriceStores();
+  await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID);
   const { sessions, publisherTokenHash } = seeded;
   if (sessions === undefined || publisherTokenHash === undefined) {
     throw new Error("the seed's publish never asked its sessions");

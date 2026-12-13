@@ -23,7 +23,12 @@ import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 
 export type StaffAdmission =
-  | { readonly kind: "admitted"; readonly session: SignedInSession }
+  | {
+      readonly kind: "admitted";
+      readonly session: SignedInSession;
+      /** The organization the admission resolved, for the caller to pass down rather than resolve again. */
+      readonly organization: OrganizationId;
+    }
   | { readonly kind: "refused"; readonly response: NextResponse };
 
 interface StaffAdmissionRequest {
@@ -100,7 +105,10 @@ async function admitSeenStaff(
   );
   const check = requireCapability(session, capability);
   if (check.kind === "allowed" && session.kind === "signed-in") {
-    return { admission: { kind: "admitted", session }, lastSeenAt };
+    return {
+      admission: { kind: "admitted", session, organization },
+      lastSeenAt,
+    };
   }
   reportAccountEvent({ event, outcome: "refused" });
   const isForbidden = check.kind === "refused" && check.refusal === "forbidden";

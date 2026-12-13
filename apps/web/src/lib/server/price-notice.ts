@@ -18,9 +18,9 @@ import {
   DashboardStoreError,
   type AcknowledgedPrices,
   type LoadEditableOutcome,
+  type OrganizationId,
   type ReadAvailabilityAtResult,
   type ReadVersionResult,
-  type OrganizationId,
   type SaveCredential,
 } from "@lemnaria/persistence";
 
@@ -111,7 +111,7 @@ export function readPriceNotice(
   return settled(async () => {
     const editable = await loadEditable(request);
     if (editable.kind === "none") return NOT_EDITABLE;
-    const stores = await priceStores();
+    const stores = await priceStores(request.organization);
     return noticeFor(stores, request.id, editable);
   });
 }
@@ -123,7 +123,7 @@ export function acknowledgePrices(
   return settled(async () => {
     const editable = await loadEditable(request);
     if (editable.kind === "none") return NOT_EDITABLE;
-    const { notices } = await priceStores();
+    const { notices } = await priceStores(request.organization);
     return recordedAcknowledgement(notices, request);
   });
 }
@@ -136,8 +136,8 @@ function loadEditable({ organization, id, credential }: PriceNoticeRequest) {
   );
 }
 
-function priceStores(): Promise<PriceStores> {
-  return reached(getPriceStores);
+function priceStores(organization: OrganizationId): Promise<PriceStores> {
+  return reached(() => getPriceStores(organization));
 }
 
 /** A port or provider that could not be reached, as against a defect in the judgement that follows it. */

@@ -14,15 +14,27 @@ import {
   AVAILABILITY_CHANGED_MEANWHILE,
   CHANGED_MEANWHILE,
   INITIAL_REVISION,
+  NO_ACTIVE_VERSION,
+  VERSION_NOT_FOUND,
 } from "../src/m10-ports.js";
-import type { ItemUsageProbe } from "../src/m10-ports.js";
+import type {
+  CatalogueAvailabilityStore,
+  ItemUsageProbe,
+  PriceBookStore,
+} from "../src/m10-ports.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonCatalogueAvailabilityStore } from "../src/neon-catalogue-availability-store.js";
 import { NeonKitchenDefaultsStore } from "../src/neon-kitchen-defaults-store.js";
 import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
 import { SEQUENCE_NUMBER_IS_UNIQUE } from "../src/price-book-statements.js";
 import { seedPriceBook } from "../src/seed-price-book.js";
+import {
+  ScopedExecutorError,
+  openScopedExecutor,
+} from "../src/scoped-executor.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   A_BOOK,
   DRAFT_CHANGED,
@@ -40,11 +52,33 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { createNeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import type { NeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import {
+  lemnariaHoldsSequenceNumberOne,
+  lemnariaNewestSequence,
+  plantDesignNaming,
+  plantVersions,
+  slugOfOrganization,
+} from "./support/neon-price-book-rows.js";
+import {
+  rowCountOfOrganization,
+  rowsOfOrganizationAsJson,
+} from "./support/neon-singleton-rows.js";
 import { createNeonSavedDesigns } from "./support/neon-saved-designs.js";
 import { describePriceBookStoreContract } from "./support/price-book-store-contract.js";
 import type { PriceBookWorld } from "./support/price-book-store-contract.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { PRICE_BOOK_LIVE_MARKER } from "./support/w6a-planting-markers.js";
+import {
+  removeEveryW6aVersionPlant,
+  W6A_PLANTED_TABLES,
+} from "./support/w6a-version-plants.js";
 import {
   USAGE_BASIS,
   USAGE_FIXTURES,
@@ -56,6 +90,8 @@ import {
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonPriceBookStore (live test database)";
+const SLUG_MARKER = PRICE_BOOK_LIVE_MARKER;
+const LEMNARIA_SLUG = "lemnaria";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -87,9 +123,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
   const designs = createNeonSavedDesigns(staff.sql, liveTestDatabaseUrl);
 
-  // The tables of 0023 to 0025 must exist: nothing else in a run of this file migrates the test database first.
+  // The tables of 0023 to 0025 must exist: nothing else in a run of this file migrates the test database first. What a
+  // killed run planted for a second organization is removed before any test appends a version for Lemnaria: the appender
+  // takes the whole-table `max + 1`, which a plant a billion above would carry for good.
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
   });
 
   afterAll(async () => {
@@ -98,12 +137,21 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     await designs.removeTheRowsItPlanted();
   });
 
+  function priceBookOf(organization: OrganizationId) {
+    return new NeonPriceBookStore(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
+  }
+
+  // The Lemnaria arm: the single-organization contract keeps running as organization 2, with no expectation edited.
   function newWorld(): Promise<PriceBookWorld> {
     return Promise.resolve({
       ...staff.world,
       ...designs.world,
-      store: new NeonPriceBookStore(liveTestDatabaseUrl),
-      availability: new NeonCatalogueAvailabilityStore(liveTestDatabaseUrl),
+      store: priceBookOf(LEMNARIA_ORGANIZATION),
+      availability: new NeonCatalogueAvailabilityStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
     });
   }
 
@@ -136,7 +184,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     ).filter(isGuardable);
 
     function countsOfEachItem() {
-      return new NeonKitchenUsageReader(liveTestDatabaseUrl)
+      return new NeonKitchenUsageReader(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      )
         .countEach(probes)
         .then(({ counts }) => counts);
     }
@@ -281,6 +331,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const newestBefore = await newestSequenceOf(world.store);
 
       const appended = await appendPriceVersionForTests(
+        LEMNARIA_ORGANIZATION,
         { ...A_BOOK, version: "appended" },
         member.accountId,
       );
@@ -307,7 +358,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("refuses to seed while any version exists, leaving the table byte-identical and writing no audit row", async () => {
       const world = await newWorld();
       const owner = await world.aStaffMember();
-      await appendPriceVersionForTests(A_BOOK, owner.accountId);
+      await appendPriceVersionForTests(
+        LEMNARIA_ORGANIZATION,
+        A_BOOK,
+        owner.accountId,
+      );
       const versionsAsText = () =>
         staff.sql()`
           select id, sequence_number::text, label, note, book::text, change_summary::text, published_at::text,
@@ -318,6 +373,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       const result = await seedPriceBook({
         connectionUrl: liveTestDatabaseUrl,
+        organizationSlug: LEMNARIA_SLUG,
         ownerAccountId: owner.accountId,
         book: A_BOOK,
       });
@@ -331,6 +387,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
       const { sequenceNumber } = await appendPriceVersionForTests(
+        LEMNARIA_ORGANIZATION,
         A_BOOK,
         member.accountId,
       );
@@ -354,6 +411,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
       const { sequenceNumber } = await appendPriceVersionForTests(
+        LEMNARIA_ORGANIZATION,
         A_BOOK,
         member.accountId,
       );
@@ -645,7 +703,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("lets exactly one of a publish and a defaults save racing at one availability revision succeed", async () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
-      const defaults = new NeonKitchenDefaultsStore(liveTestDatabaseUrl);
+      const defaults = new NeonKitchenDefaultsStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      );
       const head = (await world.availability.readCurrent()).revision;
       const saved = await defaults.read();
       const request = await publishRequestFor(
@@ -680,6 +740,418 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect((await world.availability.readCurrent()).revision).toBe(
         await world.aRevisionAfter(head, 1),
       );
+    });
+  });
+  // The expand window of M18: the keys are still global, a test organization cannot hold a draft or a head before `0049`,
+  // and Lemnaria holds sequence number 1 of the still-global key. So what B's far-away versions and designs show of
+  // isolation is what a test organization's statements and Lemnaria's do beside them. B's versions are planted a billion
+  // above Lemnaria's newest, because Lemnaria's publish and the appender take the whole-table `max + 1`: no append for
+  // Lemnaria runs in this block, and `afterAll` removes B's versions before any other suite runs (the lock is exclusive).
+  describe("two organizations, beside Lemnaria's versions and a second test organization's, far above them (W6a-3, W6a-8, W6a-9, W6a-11, W6a-12)", () => {
+    const PLANTED_VERSIONS = 3;
+    const TIER_OF_B = {
+      kind: "material",
+      tierId: `item-${nanoid(10)}`,
+    } as const;
+    const TIER_OF_A = {
+      kind: "material",
+      tierId: `item-${nanoid(10)}`,
+    } as const;
+    const ACCESSORY_OF_B = {
+      kind: "accessory",
+      accessoryId: `item-${nanoid(10)}`,
+    } as const;
+    let organizations: TestOrganizationPair;
+    let staffOfA: NeonDashboardStaffWorld;
+    let staffOfB: NeonDashboardStaffWorld;
+    let administratorOfB: DashboardStaffMember;
+    let planted: { ids: string[]; sequenceNumbers: number[] };
+
+    beforeAll(async () => {
+      organizations = await createTestOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+      );
+      staffOfA = createNeonDashboardStaffWorld(
+        liveTestDatabaseUrl,
+        organizations.a,
+      );
+      staffOfB = createNeonDashboardStaffWorld(
+        liveTestDatabaseUrl,
+        organizations.b,
+      );
+      administratorOfB = await staffOfB.world.aStaffMember();
+      planted = await plantVersions(
+        liveTestDatabaseUrl,
+        organizations.b,
+        PLANTED_VERSIONS,
+        administratorOfB.accountId,
+      );
+      await plantDesignNaming(liveTestDatabaseUrl, organizations.b, TIER_OF_B);
+      await plantDesignNaming(
+        liveTestDatabaseUrl,
+        organizations.b,
+        ACCESSORY_OF_B,
+        "row-of-b",
+      );
+    });
+
+    afterAll(async () => {
+      await staffOfA.removeTheRowsItMinted();
+      await staffOfB.removeTheRowsItMinted();
+      await removeMarkedOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+        W6A_PLANTED_TABLES,
+      );
+    });
+
+    const versionsOfB = () =>
+      rowsOfOrganizationAsJson(
+        liveTestDatabaseUrl,
+        "price_book_versions",
+        organizations.b,
+      );
+
+    async function expectBHoldsPlantedVersions(): Promise<void> {
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "price_book_versions",
+          organizations.b,
+        ),
+      ).toBe(PLANTED_VERSIONS);
+      expect(planted.ids).toHaveLength(PLANTED_VERSIONS);
+    }
+
+    const singletonRowsOfLemnaria = async () => ({
+      draft: await rowsOfOrganizationAsJson(
+        liveTestDatabaseUrl,
+        "price_book_draft",
+        LEMNARIA_ORGANIZATION,
+      ),
+      head: await rowsOfOrganizationAsJson(
+        liveTestDatabaseUrl,
+        "catalogue_availability_head",
+        LEMNARIA_ORGANIZATION,
+      ),
+      versions: await rowCountOfOrganization(
+        liveTestDatabaseUrl,
+        "price_book_versions",
+        LEMNARIA_ORGANIZATION,
+      ),
+    });
+
+    /** A publish of `item`'s deletion at a stale head, so that nothing is ever appended: the guard's verdict is the answer. */
+    async function deletionAnswerOf(
+      store: PriceBookStore,
+      availability: CatalogueAvailabilityStore,
+      member: DashboardStaffMember,
+      item: typeof TIER_OF_B | typeof TIER_OF_A,
+    ) {
+      const head = await availability.readCurrent();
+      return store.publish(
+        await publishRequestFor(store, availability, member, {
+          expectedAvailabilityRevision: staleOf(head.revision),
+          changeSummary: [
+            { address: { kind: "item-deleted", item }, value: true },
+          ] as DraftChange[],
+          deletedItems: [{ item }] as never,
+        }),
+      );
+    }
+
+    const staleOf = (revision: string) => (BigInt(revision) + 1n).toString();
+
+    it("answers a test organization that holds no version as one that never published, and shows it none of B's versions or Lemnaria's", async () => {
+      await expectBHoldsPlantedVersions();
+      const storeOfA = priceBookOf(organizations.a);
+      const lemnariasNewest = await priceBookOf(
+        LEMNARIA_ORGANIZATION,
+      ).readActive();
+      const bBefore = await versionsOfB();
+
+      expect(await storeOfA.readActive()).toBe(NO_ACTIVE_VERSION);
+      expect(await storeOfA.listVersions({ page: 1 })).toMatchObject({
+        total: 0,
+        versions: [],
+      });
+      expect(await storeOfA.readVersion(planted.ids[0] ?? "")).toBe(
+        VERSION_NOT_FOUND,
+      );
+      expect(lemnariasNewest.kind).toBe("found");
+      expect(
+        await storeOfA.readVersion(
+          lemnariasNewest.kind === "found"
+            ? lemnariasNewest.version.versionId
+            : "",
+        ),
+      ).toBe(VERSION_NOT_FOUND);
+      await dashboardFailureOf(storeOfA.readDraft(), "unexpected-answer");
+      expect(await versionsOfB()).toBe(bBefore);
+    });
+
+    it("keeps Lemnaria's active version, its list's total and its newest version's state as they are, though B's versions sit above its newest, and publishes its next version at its own sequence number", async () => {
+      await expectBHoldsPlantedVersions();
+      const world = await newWorld();
+      const member = await world.aStaffMember();
+      const newest = await lemnariaNewestSequence(liveTestDatabaseUrl);
+      const own = await rowCountOfOrganization(
+        liveTestDatabaseUrl,
+        "price_book_versions",
+        LEMNARIA_ORGANIZATION,
+      );
+      expect(Math.min(...planted.sequenceNumbers)).toBeGreaterThan(
+        newest + 100_000_000,
+      );
+      const bBefore = await versionsOfB();
+
+      const active = await world.store.readActive();
+      expect(active).toMatchObject({
+        kind: "found",
+        version: { sequenceNumber: newest },
+      });
+      expect((await world.store.listVersions({ page: 1 })).total).toBe(own);
+      expect(
+        await world.store.readVersion(
+          active.kind === "found" ? active.version.versionId : "",
+        ),
+      ).toMatchObject({ version: { state: "active" } });
+      expect(await world.store.readVersion(planted.ids[0] ?? "")).toBe(
+        VERSION_NOT_FOUND,
+      );
+      // The publish compares the newest version of the organization alone: a whole-table maximum would be B's, and the
+      // publish would answer a head that moved.
+      const published = await world.store.publish(
+        await publishRequestFor(world.store, world.availability, member),
+      );
+
+      expect(published).toMatchObject({
+        kind: "ok",
+        sequenceNumber: newest + 1,
+      });
+      expect(await versionsOfB()).toBe(bBefore);
+    });
+
+    it("leaves a deleted item in use only by the organization's own designs: B's design never makes an item look in use to Lemnaria or to a test organization", async () => {
+      await expectBHoldsPlantedVersions();
+      const world = await newWorld();
+      const member = await world.aStaffMember();
+      const memberOfA = await staffOfA.world.aStaffMember();
+      const storeOfA = priceBookOf(organizations.a);
+      // The same request, Lemnaria's revisions and sequence, under A's executor: nothing of A's can be right in it, so
+      // the one thing that can differ between the two answers is whether a design of A's names the item.
+      const asAnswerOfA = async (item: typeof TIER_OF_B | typeof TIER_OF_A) => {
+        const request = await publishRequestFor(
+          world.store,
+          world.availability,
+          memberOfA,
+          {
+            expectedAvailabilityRevision: staleOf(
+              (await world.availability.readCurrent()).revision,
+            ),
+            changeSummary: [
+              { address: { kind: "item-deleted", item }, value: true },
+            ] as DraftChange[],
+            deletedItems: [{ item }] as never,
+          },
+        );
+        return storeOfA.publish(request);
+      };
+
+      expect(
+        await deletionAnswerOf(
+          world.store,
+          world.availability,
+          member,
+          TIER_OF_B,
+        ),
+      ).toBe(AVAILABILITY_CHANGED_MEANWHILE);
+      expect(await asAnswerOfA(TIER_OF_B)).toBe(CHANGED_MEANWHILE);
+
+      // Each answer changes when a design of the organization itself names the item: the check can fail.
+      await world.aDesignNaming(TIER_OF_B);
+      await plantDesignNaming(liveTestDatabaseUrl, organizations.a, TIER_OF_A);
+      expect(
+        await deletionAnswerOf(
+          world.store,
+          world.availability,
+          member,
+          TIER_OF_B,
+        ),
+      ).toMatchObject({ kind: "item-in-use", items: [TIER_OF_B] });
+      expect(await asAnswerOfA(TIER_OF_A)).toMatchObject({
+        kind: "item-in-use",
+        items: [TIER_OF_A],
+      });
+    });
+
+    it("refuses a test organization's draft write and publish made at Lemnaria's current revisions, and leaves Lemnaria's draft, head and versions, B's versions and A's tables as they were", async () => {
+      await expectBHoldsPlantedVersions();
+      const world = await newWorld();
+      const memberOfA = await staffOfA.world.aStaffMember();
+      const draft = await world.store.readDraft();
+      const request = await publishRequestFor(
+        world.store,
+        world.availability,
+        memberOfA,
+      );
+      const [lemnariaBefore, bBefore] = [
+        await singletonRowsOfLemnaria(),
+        await versionsOfB(),
+      ];
+      const storeOfA = priceBookOf(organizations.a);
+
+      const written = await storeOfA.writeDraft({
+        expectedDraftRevision: draft.draftRevision,
+        changes: [],
+        audit: auditRecordOf(memberOfA, DRAFT_CHANGED),
+      });
+      const published = await storeOfA.publish(request);
+
+      expect(written).toBe(CHANGED_MEANWHILE);
+      expect(published).toBe(CHANGED_MEANWHILE);
+      expect(await singletonRowsOfLemnaria()).toEqual(lemnariaBefore);
+      expect(await versionsOfB()).toBe(bBefore);
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "price_book_versions",
+          organizations.a,
+        ),
+      ).toBe(0);
+      expect(await staffOfA.world.auditEventsOf(memberOfA.accountId)).toEqual(
+        [],
+      );
+    });
+
+    it.each([
+      ["a test organization's", () => organizations.a],
+      ["Lemnaria's", () => LEMNARIA_ORGANIZATION],
+    ])(
+      "finds no actor in B's live administrator's session under %s executor: not-recorded for a draft write and for a publish, nothing written and no audit row",
+      async (_name, organizationOf) => {
+        await expectBHoldsPlantedVersions();
+        const world = await newWorld();
+        const store = priceBookOf(organizationOf());
+        const draft = await world.store.readDraft();
+        const request = await publishRequestFor(
+          world.store,
+          world.availability,
+          administratorOfB,
+        );
+        const [lemnariaBefore, bBefore] = [
+          await singletonRowsOfLemnaria(),
+          await versionsOfB(),
+        ];
+
+        await dashboardFailureOf(
+          store.writeDraft({
+            expectedDraftRevision: draft.draftRevision,
+            changes: [],
+            audit: auditRecordOf(administratorOfB, DRAFT_CHANGED),
+          }),
+          "not-recorded",
+        );
+        await dashboardFailureOf(store.publish(request), "not-recorded");
+
+        expect(await singletonRowsOfLemnaria()).toEqual(lemnariaBefore);
+        expect(await versionsOfB()).toBe(bBefore);
+        expect(
+          await staffOfB.world.auditEventsOf(administratorOfB.accountId),
+        ).toEqual([]);
+      },
+    );
+
+    describe("the owner-run seed, while the old key is global", () => {
+      async function seedAs(slug: string, ownerAccountId: string) {
+        return seedPriceBook({
+          connectionUrl: liveTestDatabaseUrl,
+          organizationSlug: slug,
+          ownerAccountId,
+          book: A_BOOK,
+        });
+      }
+
+      it("never answers versions-exist for an organization that holds none: it reaches the insert, which Lemnaria's sequence number 1 refuses on the still-global key, and writes nothing", async () => {
+        await expectBHoldsPlantedVersions();
+        const owner = await staffOfA.world.aStaffMember();
+        const slugOfA = await slugOfOrganization(
+          liveTestDatabaseUrl,
+          organizations.a,
+        );
+        // The premise of this arm: Lemnaria holds sequence number 1. Its success arm waits for 0049 (W8a).
+        expect(await lemnariaHoldsSequenceNumberOne(liveTestDatabaseUrl)).toBe(
+          true,
+        );
+        const [lemnariaBefore, bBefore] = [
+          await singletonRowsOfLemnaria(),
+          await versionsOfB(),
+        ];
+
+        const failure: unknown = await seedAs(slugOfA, owner.accountId).then(
+          (result) => result,
+          (caught: unknown) => caught,
+        );
+
+        expect(failure).toBeInstanceOf(ScopedExecutorError);
+        expect(failure).toMatchObject({
+          failure: "database",
+          constraint: SEQUENCE_NUMBER_IS_UNIQUE,
+        });
+        expect(await singletonRowsOfLemnaria()).toEqual(lemnariaBefore);
+        expect(await versionsOfB()).toBe(bBefore);
+        expect(
+          await rowCountOfOrganization(
+            liveTestDatabaseUrl,
+            "price_book_versions",
+            organizations.a,
+          ),
+        ).toBe(0);
+      });
+
+      it("refuses an organization that holds versions as versions-exist, and leaves its versions byte-identical", async () => {
+        await expectBHoldsPlantedVersions();
+        const slugOfB = await slugOfOrganization(
+          liveTestDatabaseUrl,
+          organizations.b,
+        );
+        const bBefore = await versionsOfB();
+
+        expect(await seedAs(slugOfB, administratorOfB.accountId)).toEqual({
+          kind: "refused",
+          reason: "versions-exist",
+        });
+        expect(await versionsOfB()).toBe(bBefore);
+      });
+
+      it("refuses an owner account of another organization as unknown, and a slug no manufacturer holds as an unknown organization, writing nothing", async () => {
+        await expectBHoldsPlantedVersions();
+        const slugOfA = await slugOfOrganization(
+          liveTestDatabaseUrl,
+          organizations.a,
+        );
+        const bBefore = await versionsOfB();
+
+        expect(await seedAs(slugOfA, administratorOfB.accountId)).toEqual({
+          kind: "refused",
+          reason: "unknown-owner-account",
+        });
+        expect(
+          await seedAs(
+            `no-such-slug-${nanoid(8).toLowerCase()}`,
+            administratorOfB.accountId,
+          ),
+        ).toEqual({ kind: "refused", reason: "unknown-organization" });
+        expect(await versionsOfB()).toBe(bBefore);
+        expect(
+          await rowCountOfOrganization(
+            liveTestDatabaseUrl,
+            "price_book_versions",
+            organizations.a,
+          ),
+        ).toBe(0);
+      });
     });
   });
 });

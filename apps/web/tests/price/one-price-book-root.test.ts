@@ -13,7 +13,7 @@ import {
 // module outside one test-only helper can name the sample.
 
 const SEEDING_HELPER = "lib/server/price-book-test-seed.ts";
-const THE_ONE_PARSE = "lib/server/active-price-book.ts";
+const THE_ONE_PARSE = "lib/server/stored-price-book.ts";
 
 function withoutComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -66,7 +66,7 @@ describe("the sample book is named by the seeding helper alone", () => {
 });
 
 describe("the book is parsed in one place", () => {
-  it("is parsed by the active-price-book module alone, once per read", () => {
+  it("is parsed by the stored-price-book module alone, once per read", () => {
     expect(filesNamingInCode(/\bparsePriceBook\b/)).toEqual([THE_ONE_PARSE]);
     const source = withoutComments(readSource(THE_ONE_PARSE));
     expect(source.match(/parsePriceBook\(/g)).toHaveLength(1);

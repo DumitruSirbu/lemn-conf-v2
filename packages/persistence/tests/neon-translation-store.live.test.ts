@@ -5,6 +5,8 @@ import { appendTranslationVersionForTests } from "../src/append-translation-vers
 import { readMigrationFiles } from "../src/migration-files.js";
 import { NeonTranslationStore } from "../src/neon-translation-store.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   MAX_TRANSLATION_SEQUENCE_NUMBER,
   TRANSLATION_VERSION_ONE_ID,
@@ -199,10 +201,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         member.accountId,
       );
 
-      const unaudited =
-        await createNeonPriceDashboardRowSource(
-          liveTestDatabaseUrl,
-        ).findUnauditedTranslationVersions();
+      const unaudited = await createNeonPriceDashboardRowSource(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ).findUnauditedTranslationVersions();
 
       expect(published.kind).toBe("ok");
       expect(unaudited).toContain(String(appended.sequenceNumber));

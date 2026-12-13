@@ -15,6 +15,7 @@ import {
   forgetHeldPriceStores,
 } from "../../support/held-price-stores";
 import { sourceFilesMatching } from "./server-source-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Adversarial QA of which stores a process holds once production's are the database's. The Neon constructors are
 // counted and the seeding is a sentinel, so the choice is read off what was made and never off a driver.
@@ -55,7 +56,7 @@ const SEEDED_STORES: PriceStores = {
   notices: Object.freeze({}) as PriceStores["notices"],
 };
 
-const { getPriceStores, PRICE_STORES_GLOBAL_KEY } = await import(
+const { getPriceStores, PRICE_STORES_BY_ORGANIZATION_KEY } = await import(
   "@/lib/server/price-stores"
 );
 
@@ -125,7 +126,7 @@ describe("the stores of every environment a process can be started in", () => {
               stubEnvironment(environment);
               const label = JSON.stringify(environment);
 
-              const stores = await getPriceStores();
+              const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
               if (isSeeded(vercelEnv, source, flag, mode)) {
                 expect(stores, label).toBe(SEEDED_STORES);
@@ -169,7 +170,9 @@ describe("a process that makes its stores on first use", () => {
   });
 
   it("makes one pair however many requests meet the first use together, and hands every one that pair", async () => {
-    const requests = Array.from({ length: 25 }, () => getPriceStores());
+    const requests = Array.from({ length: 25 }, () =>
+      getPriceStores(LEMNARIA_ORGANIZATION_ID),
+    );
 
     const pairs = await Promise.all(requests);
 
@@ -179,11 +182,11 @@ describe("a process that makes its stores on first use", () => {
   });
 
   it("makes no second pair for the next request, nor for a module loaded twice as a development server does", async () => {
-    const first = await getPriceStores();
+    const first = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
     vi.resetModules();
     const reloaded = await import("@/lib/server/price-stores");
 
-    const second = await reloaded.getPriceStores();
+    const second = await reloaded.getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(reloaded.getPriceStores).not.toBe(getPriceStores);
     expect(second).toBe(first);
@@ -198,16 +201,16 @@ describe("a process that makes its stores on first use", () => {
     ];
 
     const [first, second] = await Promise.allSettled([
-      getPriceStores(),
-      getPriceStores(),
+      getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      getPriceStores(LEMNARIA_ORGANIZATION_ID),
     ]);
 
     expect(first).toMatchObject({ status: "rejected" });
     expect(second).toMatchObject({ status: "rejected" });
     expect(world.priceBookStores).toHaveLength(0);
-    const recovered = await getPriceStores();
+    const recovered = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
     expect(recovered.priceBook).toBe(world.priceBookStores[0]);
-    expect(await getPriceStores()).toBe(recovered);
+    expect(await getPriceStores(LEMNARIA_ORGANIZATION_ID)).toBe(recovered);
   });
 
   it("hands out no half of a pair: when the second store is refused the first is dropped with it", async () => {
@@ -218,13 +221,15 @@ describe("a process that makes its stores on first use", () => {
       },
     ];
 
-    await expect(getPriceStores()).rejects.toThrow("refused by the driver");
-    const recovered = await getPriceStores();
+    await expect(getPriceStores(LEMNARIA_ORGANIZATION_ID)).rejects.toThrow(
+      "refused by the driver",
+    );
+    const recovered = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(world.priceBookStores).toHaveLength(2);
     expect(recovered.priceBook).toBe(world.priceBookStores[1]);
     expect(recovered.availability).toBe(world.availabilityStores[0]);
-    expect(await getPriceStores()).toBe(recovered);
+    expect(await getPriceStores(LEMNARIA_ORGANIZATION_ID)).toBe(recovered);
   });
 });
 
@@ -241,7 +246,7 @@ describe("a refusal that arrives after a newer attempt has succeeded", () => {
       new Promise((_, reject) => {
         refuseTheSlowOne = reject;
       });
-    const slow = getPriceStores();
+    const slow = getPriceStores(LEMNARIA_ORGANIZATION_ID);
     const slowOutcome = slow.then(
       () => "made",
       () => "refused",
@@ -251,12 +256,12 @@ describe("a refusal that arrives after a newer attempt has succeeded", () => {
     });
     forgetHeldPriceStores();
     world.seedWith = undefined;
-    const newer = await getPriceStores();
+    const newer = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     refuseTheSlowOne(new Error("the slow seeding failed"));
 
     expect(await slowOutcome).toBe("refused");
-    expect(await getPriceStores()).toBe(newer);
+    expect(await getPriceStores(LEMNARIA_ORGANIZATION_ID)).toBe(newer);
     expect(world.seedings).toBe(2);
   });
 });
@@ -298,7 +303,7 @@ describe("importing what reads the stores", () => {
     expect(world.seedings).toBe(0);
     expect(madeByImporting).toEqual([0, 0]);
     expect(
-      (globalThis as Record<symbol, unknown>)[PRICE_STORES_GLOBAL_KEY],
+      (globalThis as Record<symbol, unknown>)[PRICE_STORES_BY_ORGANIZATION_KEY],
     ).toBeUndefined();
   }, 120_000);
 });

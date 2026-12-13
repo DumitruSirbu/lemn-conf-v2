@@ -128,9 +128,9 @@ const EXPECTED_CLASSIFICATION: Readonly<
   },
   "price-dashboard-row-source.test.ts": {
     gate: "live test database",
-    lock: "shared",
+    lock: "exclusive",
     reason:
-      "only reads the price dashboard's tables and the deployed columns, and needs the schema intact (M10 wave S6)",
+      "plants a second organization's versions above Lemnaria's newest, which another suite's whole-table max + 1 would take (M18 W6a section 5.9)",
   },
   "backup-restore-round-trip.adversarial.test.ts": {
     gate: "live test database",

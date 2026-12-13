@@ -23,6 +23,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -107,7 +108,7 @@ describe("the reads in production with no database", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
 
-    const read = await readNewKitchenDefaults();
+    const read = await readNewKitchenDefaults(LEMNARIA_ORGANIZATION_ID);
 
     expect(read).toEqual({
       cabinetDepthMm: FIXED_DEFAULTS.cabinetDepthMm,

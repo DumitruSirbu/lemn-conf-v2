@@ -1,6 +1,11 @@
+import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_STORED_DEFAULTS_BYTES } from "../src/dashboard-store-shapes.js";
+import {
+  readKitchenDefaultsStatement,
+  saveKitchenDefaultsStatement,
+} from "../src/kitchen-defaults-statements.js";
 import {
   AVAILABILITY_CHANGED_MEANWHILE,
   CHANGED_MEANWHILE,
@@ -9,15 +14,20 @@ import {
 } from "../src/m10-ports.js";
 import type { DashboardStoreFailure } from "../src/m10-ports.js";
 import { NeonKitchenDefaultsStore } from "../src/neon-kitchen-defaults-store.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { prepareStaffAuditRecord } from "../src/staff-audit-store.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import { findLiveReference } from "./support/session-liveness-reference.js";
 import {
   answerQueryWith,
+  everySentQuery,
   failQueryWith,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
@@ -41,6 +51,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * revision a condition of the head's move, the actor taken from the session in the statement, no retry of a write, and no
  * column the grants of `0029` leave out.
  */
+const ORGANIZATION = parseOrganizationId(5);
 const SESSION_HASH = "a".repeat(64);
 const LIFETIMES = {
   client: 2_592_000,
@@ -64,15 +75,30 @@ function normalised(statement: SentQuery): string {
 }
 
 function newStore(): NeonKitchenDefaultsStore {
-  return new NeonKitchenDefaultsStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonKitchenDefaultsStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
-function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
-  if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
+/**
+ * The one statement the store sent: a call is one transaction through the executor, whose first statement sets the
+ * organization, and its options carry no isolation level and no signal, which no call of this store passes.
+ */
+function sentStatement(): SentQuery {
+  expect(queryDriver.statements).toHaveLength(0);
+  const [transaction, ...others] = queryDriver.transactions;
+  if (transaction === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one transaction");
   }
-  expect(queryDriver.transactions).toHaveLength(0);
+  const [context, statement, ...rest] = transaction.statements;
+  if (context === undefined || statement === undefined || rest.length > 0) {
+    throw new Error("the transaction did not hold exactly one statement");
+  }
+  expect(normalised(context)).toBe(
+    "select set_config('app.org_id', ?::text, true)",
+  );
+  expect(context.values).toEqual([ORGANIZATION]);
+  expect(transaction.options).toBeUndefined();
   return statement;
 }
 
@@ -84,11 +110,9 @@ function livenessPredicateOf(statement: SentQuery): string {
   return text.slice(start, text.indexOf(terminator, start) + terminator.length);
 }
 
-function aDriverError(code: string) {
-  return Object.assign(new Error(`driver text ${SECRET}`), {
-    name: "NeonDbError",
-    code,
-  });
+/** The driver's own error class: the executor reads a constraint name only from an error that is one. */
+function aDriverError(code: string, message = `driver text ${SECRET}`) {
+  return Object.assign(new NeonDbError(message), { code });
 }
 
 async function failureOf(
@@ -114,7 +138,7 @@ async function saveAndCapture(reply: unknown) {
   resetQueryDriver();
   answerQueryWith(reply);
   const result = await save();
-  return { result, statement: loneStatement() };
+  return { result, statement: sentStatement() };
 }
 
 const SAVED_ROW = {
@@ -144,16 +168,16 @@ afterEach(resetQueryDriver);
 describe("reading the defaults", () => {
   const SAVED_MS = String(Date.parse("2026-11-04T10:00:00.000Z"));
 
-  it("selects the one row, the revision as text and the instant as epoch milliseconds, with no value sent", async () => {
+  it("selects the organization's one row, the revision as text and the instant as epoch milliseconds, with only the organization sent", async () => {
     answerQueryWith([{ revision: "0", defaults: {}, saved_ms: SAVED_MS }]);
 
     await newStore().read();
 
-    const statement = loneStatement();
+    const statement = sentStatement();
     expect(normalised(statement)).toBe(
-      "select k.revision::text as revision, k.defaults, floor(extract(epoch from k.saved_at) * 1000)::bigint::text as saved_ms from kitchen_defaults k",
+      "select k.revision::text as revision, k.defaults, floor(extract(epoch from k.saved_at) * 1000)::bigint::text as saved_ms from kitchen_defaults k where k.organization_id = ?::bigint",
     );
-    expect(statement.values).toEqual([]);
+    expect(statement.values).toEqual([ORGANIZATION]);
   });
 
   it("reads the seeded row, at revision 0, as none saved whatever it holds", async () => {
@@ -216,7 +240,7 @@ describe("reading the defaults", () => {
 
     expect(await newStore().read()).toBe(NONE_SAVED);
 
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(queryDriver.transactions).toHaveLength(2);
   });
 });
 
@@ -241,7 +265,7 @@ describe("a save", () => {
     const { statement } = await saveAndCapture([SAVED_ROW]);
 
     expect(normalised(statement)).toContain(
-      "set revision = revision + 1 where revision = ?::bigint and exists (select 1 from actor) and exists (select 1 from kitchen_defaults k where k.revision = ?::bigint) returning revision",
+      "set revision = revision + 1 where organization_id = ?::bigint and revision = ?::bigint and exists (select 1 from actor) and exists ( select 1 from kitchen_defaults k where k.organization_id = ?::bigint and k.revision = ?::bigint ) returning revision",
     );
   });
 
@@ -250,10 +274,10 @@ describe("a save", () => {
 
     const text = normalised(statement);
     expect(text).toContain(
-      "from actor a, moved_head h where kitchen_defaults.revision = ?::bigint returning kitchen_defaults.revision",
+      "from actor a, moved_head h where kitchen_defaults.organization_id = ?::bigint and kitchen_defaults.revision = ?::bigint returning kitchen_defaults.revision",
     );
     expect(text).toContain(
-      "insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail) select ?::text, a.account_id, ?::text, null, null, ?::jsonb from actor a where exists (select 1 from saved)",
+      "insert into staff_audit_events (organization_id, id, actor_account_id, action, design_id, subject_account_id, detail) select ?::bigint, ?::text, a.account_id, ?::text, null, null, ?::jsonb from actor a where exists (select 1 from saved)",
     );
   });
 
@@ -275,13 +299,20 @@ describe("a save", () => {
     expect(statement.values).toEqual([
       SESSION_HASH,
       JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
+      ORGANIZATION,
       "7",
+      ORGANIZATION,
       "3",
       JSON.stringify(DEFAULTS),
+      ORGANIZATION,
       "3",
+      ORGANIZATION,
       AUDIT_ID,
       "kitchen-defaults-saved",
       JSON.stringify(SAVED_ENTRY.detail),
+      ORGANIZATION,
       "3",
     ]);
   });
@@ -303,7 +334,7 @@ describe("a save", () => {
     const { statement } = await saveAndCapture([SAVED_ROW]);
 
     expect(normalised(statement)).toContain(
-      "interval '1 second') > now() and a.role = 'administrator' ), moved_head as",
+      "interval '1 second') > now() and s.organization_id = ?::bigint and a.organization_id = ?::bigint and a.role = 'administrator' ), moved_head as",
     );
   });
 
@@ -373,7 +404,7 @@ describe("a save", () => {
       expect(failure.message).not.toContain("xxxx");
     }
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it("sends defaults of exactly the bound and refuses one byte more", async () => {
@@ -406,21 +437,16 @@ describe("a save", () => {
       "invalid-request",
     );
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(everySentQuery()).toHaveLength(0);
   });
 
   it("is never retried, and says only a SQLSTATE of the failure", async () => {
     resetQueryDriver();
-    failQueryWith(
-      Object.assign(new Error(`{"neon:retryable":true} ${SECRET}`), {
-        name: "NeonDbError",
-        code: "08006",
-      }),
-    );
+    failQueryWith(aDriverError("08006", `{"neon:retryable":true} ${SECRET}`));
 
     const failure = await failureOf(() => save(), "database");
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
     expect(JSON.stringify([failure.message, failure.cause])).not.toContain(
       SECRET,
     );
@@ -435,5 +461,106 @@ describe("a save", () => {
     failQueryWith(aDriverError(code));
 
     await failureOf(() => save(), expected);
+  });
+});
+
+describe("how often a call is sent, and what the store says of a failure", () => {
+  it("sends a save exactly once after an empty reply, which a read would be repeated after", async () => {
+    failQueryWith(new SyntaxError("Unexpected end of JSON input"));
+
+    await failureOf(() => save(), "database");
+
+    expect(queryDriver.transactions).toHaveLength(1);
+  });
+
+  it("reads SQLSTATE 42501 and 42P01 as unavailable on a read too, and keeps the constraint name and no driver text", async () => {
+    for (const code of ["42501", "42P01"]) {
+      resetQueryDriver();
+      failQueryWith(aDriverError(code));
+      await failureOf(() => newStore().read(), "unavailable");
+    }
+
+    resetQueryDriver();
+    failQueryWith(
+      Object.assign(aDriverError("23505"), {
+        constraint: "kitchen_defaults_organization_unique",
+      }),
+    );
+    const failure = await failureOf(() => save(), "database");
+    expect(failure.cause).toMatchObject({
+      code: "23505",
+      constraint: "kitchen_defaults_organization_unique",
+    });
+    expect(JSON.stringify([failure.message, failure.cause])).not.toContain(
+      SECRET,
+    );
+  });
+
+  it("names no isolation level and no signal on a read or a save", async () => {
+    answerQueryWith([{ revision: "0", defaults: {}, saved_ms: "1" }]);
+    await newStore().read();
+    answerQueryWith([SAVED_ROW]);
+    await save();
+
+    expect(queryDriver.transactions.map(({ options }) => options)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
+describe("the organization every statement names", () => {
+  const BUILT_UNDER_ANOTHER = parseOrganizationId(9);
+
+  function preparedAudit() {
+    return prepareStaffAuditRecord({
+      sessionTokenHash: SESSION_HASH,
+      idleLifetimeSeconds: LIFETIMES,
+      entry: SAVED_ENTRY as never,
+      designId: null,
+      subjectAccountId: null,
+    });
+  }
+
+  it("takes it from the scope alone: the read filters the one row by it and the save carries it in every table's predicate and insert", async () => {
+    const [read, write] = await statementsBuiltUnder(
+      BUILT_UNDER_ANOTHER,
+      (scope) => [
+        readKitchenDefaultsStatement(scope),
+        saveKitchenDefaultsStatement(scope, {
+          expectedRevision: "3",
+          expectedAvailabilityRevision: "7",
+          defaultsJson: "{}",
+          detailJson: "{}",
+          audit: preparedAudit(),
+        }),
+      ],
+    );
+
+    expect(read?.values).toEqual([BUILT_UNDER_ANOTHER]);
+    // The session, the account, the head, the head's defaults test, the defaults update, the audit row and the reply's
+    // defaults test: seven, and no other value is one.
+    expect(
+      write?.values.filter((value) => value === BUILT_UNDER_ANOTHER),
+    ).toHaveLength(7);
+  });
+
+  it("filters every reference to the singleton tables by the organization, because no singleton of another can be planted to show it before 0049", async () => {
+    answerQueryWith([SAVED_ROW]);
+    await save();
+
+    const text = normalised(sentStatement());
+    expect(text).toContain(
+      "update catalogue_availability_head set revision = revision + 1 where organization_id = ?::bigint and revision = ?::bigint",
+    );
+    expect(text).toContain(
+      "where kitchen_defaults.organization_id = ?::bigint and kitchen_defaults.revision = ?::bigint",
+    );
+    expect(
+      text.match(
+        /from kitchen_defaults k where k\.organization_id = \?::bigint/g,
+      ),
+    ).toHaveLength(2);
+    expect(text).not.toMatch(/from kitchen_defaults k where k\.revision/);
   });
 });

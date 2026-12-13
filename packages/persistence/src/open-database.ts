@@ -60,13 +60,24 @@ export function openDatabase(
   connectionUrl: string,
   readFrom?: ConnectionVariableName,
 ): NeonQueryFunction<false, false> {
-  assertConnectionUrlShape(connectionUrl, readFrom);
-  assertAnHttpHeaderCanCarry(connectionUrl, readFrom);
+  assertConnectionUrlOpens(connectionUrl, readFrom);
   try {
     return neon(connectionUrl);
   } catch {
     throw new InvalidConnectionUrlError(readFrom);
   }
+}
+
+/**
+ * Refuses a string exactly as {@link openDatabase} does before it constructs anything, naming `readFrom`, and opens
+ * nothing: for a caller that hands the string to a store which opens it, and must still name the variable it came from.
+ */
+export function assertConnectionUrlOpens(
+  connectionUrl: string,
+  readFrom?: ConnectionVariableName,
+): void {
+  assertConnectionUrlShape(connectionUrl, readFrom);
+  assertAnHttpHeaderCanCarry(connectionUrl, readFrom);
 }
 
 /**

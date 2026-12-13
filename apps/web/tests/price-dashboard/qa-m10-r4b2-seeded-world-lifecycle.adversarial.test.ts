@@ -13,6 +13,7 @@ import { readItemPage } from "@/price-dashboard/item-page-read";
 
 import { captureConsole, freshAccountWorld } from "../support/account-world";
 import { freshStaffWorld } from "../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 // The pages the e2e server renders (a production build over `seedFakePriceStores`), reproduced over the same stores in one
 // process: this is unit-level evidence for the six `*.e2e.spec.ts` blocks that assert `cannotJudge` for a switch-off, which
@@ -33,7 +34,8 @@ vi.mock("@/lib/server/staff/staff-audit-store-instance", () =>
 vi.mock("@/lib/server/price-stores", () => ({
   getPriceStores: () => {
     seeded.stores ??= import("@/lib/server/price-book-test-seed").then(
-      ({ seedFakePriceStores }) => seedFakePriceStores(),
+      ({ seedFakePriceStores }) =>
+        seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
     );
     return seeded.stores;
   },

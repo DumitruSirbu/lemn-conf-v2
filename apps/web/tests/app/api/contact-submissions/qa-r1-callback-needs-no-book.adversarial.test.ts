@@ -5,8 +5,6 @@ import type {
 } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PRICE_STORES_GLOBAL_KEY } from "@/lib/server/price-stores";
-
 import {
   consoleCallsOf,
   spyOnEveryConsoleMethod,
@@ -26,6 +24,12 @@ import {
   type Outside,
   type Post,
 } from "./qa-8k-support";
+import {
+  forgetHeldPriceStores,
+  holdPriceStores,
+} from "../../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import type { PriceStores } from "@/lib/server/price-stores";
 
 // Adversarial QA for M10 wave R1's review rulings (m-1): the callback form prices nothing and so needs no book, a request
 // that names a design needs one and is the one unavailable answer without it, with nothing stored or sent, and the lines
@@ -85,15 +89,14 @@ async function plantStores(stored: Stored): Promise<void> {
       },
     });
   });
-  Reflect.set(
-    globalThis,
-    PRICE_STORES_GLOBAL_KEY,
-    Promise.resolve({
+  holdPriceStores(
+    {
       priceBook: { readActive } as unknown as PriceBookStore,
       availability: {
         readCurrent: () => Promise.resolve({ revision: "0", disabled: [] }),
       } as unknown as CatalogueAvailabilityStore,
-    }),
+    } as unknown as PriceStores,
+    LEMNARIA_ORGANIZATION_ID,
   );
 }
 
@@ -105,7 +108,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });

@@ -98,8 +98,11 @@ function crossSiteMintRefusedResponse(): NextResponse {
  * The seeded L-kitchen stamped with the new-kitchen defaults, at the fixture's depth: only the browser can move a depth.
  * Read after the guard and the limiter, so a refused mint reads nothing.
  */
-async function seededKitchen(): Promise<Design> {
-  return stampedDesignOf(KITCHEN_L_DESIGN, await readNewKitchenDefaults());
+async function seededKitchen(organization: OrganizationId): Promise<Design> {
+  return stampedDesignOf(
+    KITCHEN_L_DESIGN,
+    await readNewKitchenDefaults(organization),
+  );
 }
 
 /** Mints the first design row and the credential that authorises writing to it (ADR 0019 decision 1): the creating
@@ -122,7 +125,7 @@ async function mintDesignRow(
     request.cookies,
   );
   const { id, revision } = await getRepository(organization).mint({
-    design: await seededKitchen(),
+    design: await seededKitchen(organization),
     writeTokenHash: writeToken.hash,
     visitor: visitor.mintVisitor,
     ...(accountId === undefined ? {} : { accountId }),

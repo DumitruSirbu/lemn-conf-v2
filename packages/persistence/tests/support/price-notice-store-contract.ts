@@ -1,5 +1,6 @@
 import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
+import type { TestContext } from "vitest";
 
 import {
   INITIAL_REVISION,
@@ -19,16 +20,20 @@ import {
   auditRecordOf,
   dashboardFailureOf,
   publishNextVersion,
+  rivalOf,
 } from "./dashboard-contract-support.js";
 import type {
   DashboardStaffMember,
   DashboardStaffWorld,
+  SecondOrganizationWorld,
 } from "./dashboard-contract-support.js";
 
 /** The widest revision there is: ahead of any head a test database holds. */
 const BEYOND_ANY_HEAD = "9223372036854775807";
 
-export interface NoticeWorld extends DashboardStaffWorld {
+export interface NoticeWorld
+  extends DashboardStaffWorld,
+    SecondOrganizationWorld<NoticeWorld> {
   readonly store: PriceNoticeStore;
   /** The versions an acknowledgement may name, and the log whose head it may not be ahead of. */
   readonly priceBook: PriceBookStore;
@@ -41,6 +46,7 @@ export function describePriceNoticeStoreContract(
   suiteName: string,
   newWorld: () => Promise<NoticeWorld>,
 ): void {
+  describeTwoOrganizations(suiteName, newWorld);
   describe(`${suiteName}: the first open`, () => {
     it("reads a design that has no marker as never recorded", async () => {
       const world = await newWorld();
@@ -744,4 +750,110 @@ async function publishFirstVersionIfNone(
 ): Promise<void> {
   if ((await world.priceBook.readActive()).kind === "found") return;
   await publishNextVersion(world.priceBook, world.availability, staff);
+}
+
+/**
+ * M18 F-1 and F-8: organization B's marker is planted under a design id, then organization A reads, opens and
+ * acknowledges that id. The key is global, so A's upsert meets B's row and must leave it byte-identical.
+ */
+function describeTwoOrganizations(
+  suiteName: string,
+  newWorld: () => Promise<NoticeWorld>,
+): void {
+  async function worldsWithBsMarker(context: TestContext) {
+    const worldA = await newWorld();
+    const worldB = await rivalOf(worldA, context);
+    const designIdOfB = await worldB.aDesignId();
+    const pairOfB = await currentPair(worldB);
+    await worldB.store.recordIfAbsent(designIdOfB, pairOfB);
+    const markerOfB = await worldB.store.readAcknowledged(designIdOfB);
+    expect(markerOfB, "organization B's planted marker").toEqual({
+      kind: "recorded",
+      acknowledged: pairOfB,
+    });
+    return { worldA, worldB, designIdOfB, markerOfB };
+  }
+
+  describe(`${suiteName}: two organizations (F-1, F-8)`, () => {
+    it("reads a design B holds a marker for as never recorded for A", async (context) => {
+      const { worldA, designIdOfB } = await worldsWithBsMarker(context);
+
+      expect(await worldA.store.readAcknowledged(designIdOfB)).toBe(
+        NEVER_RECORDED,
+      );
+    });
+
+    it("leaves B's marker byte-identical when A's first open names B's design id, records nothing for A, and does not report it recorded (F-8: unexpected-answer)", async (context) => {
+      const { worldA, worldB, designIdOfB, markerOfB } =
+        await worldsWithBsMarker(context);
+
+      await dashboardFailureOf(
+        worldA.store.recordIfAbsent(designIdOfB, await currentPair(worldA)),
+        "unexpected-answer",
+      );
+
+      expect(await worldA.store.readAcknowledged(designIdOfB)).toBe(
+        NEVER_RECORDED,
+      );
+      expect(await worldB.store.readAcknowledged(designIdOfB)).toEqual(
+        markerOfB,
+      );
+    });
+
+    it("leaves B's marker byte-identical when A acknowledges B's design id, and does not report it recorded (F-8, pending Q8: today's unexpected-answer)", async (context) => {
+      const { worldA, worldB, designIdOfB, markerOfB } =
+        await worldsWithBsMarker(context);
+      const pairOfA = await currentPair(worldA);
+
+      await dashboardFailureOf(
+        worldA.store.recordAcknowledged(designIdOfB, pairOfA),
+        "unexpected-answer",
+      );
+
+      expect(await worldB.store.readAcknowledged(designIdOfB)).toEqual(
+        markerOfB,
+      );
+      expect(await worldA.store.readAcknowledged(designIdOfB)).toBe(
+        NEVER_RECORDED,
+      );
+    });
+
+    it("keeps A's markers and B's apart: A's marker is never B's to read", async (context) => {
+      const { worldA, worldB, designIdOfB, markerOfB } =
+        await worldsWithBsMarker(context);
+      const designIdOfA = await worldA.aDesignId();
+      const pairOfA = await currentPair(worldA);
+
+      await worldA.store.recordIfAbsent(designIdOfA, pairOfA);
+
+      expect(await worldA.store.readAcknowledged(designIdOfA)).toEqual({
+        kind: "recorded",
+        acknowledged: pairOfA,
+      });
+      expect(await worldB.store.readAcknowledged(designIdOfA)).toBe(
+        NEVER_RECORDED,
+      );
+      expect(await worldB.store.readAcknowledged(designIdOfB)).toEqual(
+        markerOfB,
+      );
+    });
+
+    it("knows no version of B's for A's acknowledgement", async (context) => {
+      const { worldA, worldB } = await worldsWithBsMarker(context);
+      const designIdOfA = await worldA.aDesignId();
+      const versionOfB = await worldB.priceBook.readActive();
+      if (versionOfB.kind !== "found") throw new Error("B has no version");
+      await currentPair(worldA);
+
+      const result = await worldA.store.recordAcknowledged(designIdOfA, {
+        versionId: versionOfB.version.versionId,
+        availabilityRevision: INITIAL_REVISION,
+      });
+
+      expect(result).toBe(UNKNOWN_VERSION);
+      expect(await worldA.store.readAcknowledged(designIdOfA)).toBe(
+        NEVER_RECORDED,
+      );
+    });
+  });
 }

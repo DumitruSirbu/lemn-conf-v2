@@ -1,4 +1,7 @@
-import type { NeonQueryPromise } from "@neondatabase/serverless";
+import type {
+  NeonQueryFunction,
+  NeonQueryPromise,
+} from "@neondatabase/serverless";
 
 import { reducedCauseOf } from "./migration-errors.js";
 import type { ReducedCause } from "./migration-errors.js";
@@ -220,7 +223,17 @@ export function openScopedExecutor(
   organizationId: OrganizationId,
   connectionUrl?: string,
 ): ScopedExecutor<NeonStatement> {
-  const sql = openApplicationDatabase(connectionUrl);
+  return scopedExecutorOver(
+    organizationId,
+    openApplicationDatabase(connectionUrl),
+  );
+}
+
+/** The executor for one organization over a connection the caller has already opened and vetted. */
+export function scopedExecutorOver(
+  organizationId: OrganizationId,
+  sql: NeonQueryFunction<false, false>,
+): ScopedExecutor<NeonStatement> {
   return new ScopedExecutor(organizationId, {
     sql: (strings, ...values) => sql(strings, ...values),
     transaction: (statements, mode) => sql.transaction(statements, mode),

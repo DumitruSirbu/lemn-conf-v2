@@ -1,3 +1,4 @@
+import { dashboardActorBranch } from "./dashboard-actor-statement.js";
 import {
   designChoosesTier,
   designPlacesBodies,
@@ -5,7 +6,7 @@ import {
 } from "./kitchen-usage-statements.js";
 import { buildIdsOf } from "./m10-ports.js";
 import type { DeletedItem } from "./m10-ports.js";
-import type { StatementTag } from "./preset-statements.js";
+import type { StatementScope } from "./scoped-executor.js";
 import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import type { SqlFragment } from "./sql-fragment.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
@@ -13,10 +14,11 @@ import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 /**
  * `NeonPriceBookStore`'s statements (ADR 0178). Every write is one `with` statement, which Postgres runs as one
  * transaction, because a Neon HTTP batch cannot read an earlier statement's result: the audit insert reads the change it
- * records, so a refused write leaves no audit row. A tagged template cannot be interpolated into another, so the actor test
- * (`NeonSessionStore.findLive`'s, administrators only) is repeated in each write; a statements test compares the copies.
+ * records, so a refused write leaves no audit row. The actor test (`NeonSessionStore.findLive`'s, administrators only,
+ * and both the session and the account of this organization) is the one fragment `dashboard-actor-statement.ts` writes.
  * A predicate that two statements must share is a fragment (`sql-fragment.ts`), which `statementFrom` sends as one
- * tagged template; the publish's use of the designs is the one such case.
+ * tagged template; the publish's use of the designs is the one such case. Every builder takes its organization from the
+ * scope alone (ADR 0197 decision 7): every table it names is filtered on it, and every insert lists it first.
  */
 
 /**
@@ -30,17 +32,26 @@ export const SEQUENCE_NUMBER_IS_UNIQUE =
   "price_book_versions_sequence_number_is_unique";
 
 /**
+ * The unique index of `0046` that two publishes of one organization at one sequence number meet. Both this and the
+ * old constraint are named while the old key is global (the expand window of M18): Postgres names whichever it checks
+ * first.
+ */
+export const ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE =
+  "price_book_versions_organization_sequence_number_unique";
+
+/**
  * The newest version. **Every `order by` here names its column through a table alias**: a bare name in `order by` binds to
  * an output column of that name first, and `sequence_number::text as sequence_number` is one, so a bare
  * `order by sequence_number` sorts the text and puts version 9 after version 10.
  */
 export function readActiveVersionStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
 ): Statement {
-  return sql`
+  return scope.sql`
     select v.id, v.sequence_number::text as sequence_number, v.label,
       floor(extract(epoch from v.published_at) * 1000)::bigint::text as published_ms, v.book
     from price_book_versions v
+    where v.organization_id = ${scope.organizationId}::bigint
     order by v.sequence_number desc
     limit 1
   `;
@@ -48,15 +59,18 @@ export function readActiveVersionStatement<Statement>(
 
 /** The version with its note and change summary, and whether it is the newest (the active one), in one snapshot. */
 export function readVersionStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   versionId: string,
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     select v.id, v.sequence_number::text as sequence_number, v.label, v.note,
       floor(extract(epoch from v.published_at) * 1000)::bigint::text as published_ms, v.book, v.change_summary,
-      v.sequence_number = (select max(sequence_number) from price_book_versions) as is_active
+      v.sequence_number = (
+        select max(sequence_number) from price_book_versions where organization_id = ${organizationId}::bigint
+      ) as is_active
     from price_book_versions v
-    where v.id = ${versionId}::text
+    where v.organization_id = ${organizationId}::bigint and v.id = ${versionId}::text
   `;
 }
 
@@ -66,19 +80,25 @@ export function readVersionStatement<Statement>(
  * the summary is never loaded here.
  */
 export function listVersionsStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   page: { readonly offset: number; readonly limit: number },
 ): Statement {
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     select t.total, p.id, p.sequence_number::text as sequence_number, p.label, p.published_ms, p.change_count,
       p.is_active
-    from (select count(*)::int as total from price_book_versions) t
+    from (
+      select count(*)::int as total from price_book_versions where organization_id = ${organizationId}::bigint
+    ) t
     left join lateral (
       select v.id, v.sequence_number, v.label,
         floor(extract(epoch from v.published_at) * 1000)::bigint::text as published_ms,
         v.change_count,
-        v.sequence_number = (select max(sequence_number) from price_book_versions) as is_active
+        v.sequence_number = (
+          select max(sequence_number) from price_book_versions where organization_id = ${organizationId}::bigint
+        ) as is_active
       from price_book_versions v
+      where v.organization_id = ${organizationId}::bigint
       order by v.sequence_number desc
       limit ${page.limit}::int offset ${page.offset}::int
     ) p on true
@@ -87,10 +107,11 @@ export function listVersionsStatement<Statement>(
 }
 
 export function readDraftStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
 ): Statement {
-  return sql`
+  return scope.sql`
     select revision::text as revision, changes from price_book_draft
+    where organization_id = ${scope.organizationId}::bigint
   `;
 }
 
@@ -106,35 +127,29 @@ export interface WriteDraftStatementInput {
  * stale writer changes nothing and finds `revision` null; a call with no live session finds `is_session_live` false.
  */
 export function writeDraftStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: WriteDraftStatementInput,
 ): Statement {
   const { expectedRevision, changesJson, detailJson, audit } = input;
-  const lifetimes = JSON.stringify(audit.idleLifetimeSeconds);
-  return sql`
-    with actor as (
-      select s.account_id
-      from account_sessions s
-      join accounts a on a.id = s.account_id
-      where s.token_hash = ${audit.sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-        and a.role = 'administrator'
-    ),
+  const { organizationId } = scope;
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
+    with ${dashboardActorBranch(organizationId, audit)},
     moved as (
       update price_book_draft
       set revision = revision + 1, changes = ${changesJson}::jsonb, updated_at = now(),
         updated_by_account_id = (select account_id from actor)
-      where revision = ${expectedRevision}::bigint
+      where organization_id = ${organizationId}::bigint
+        and revision = ${expectedRevision}::bigint
         and exists (select 1 from actor)
       returning revision
     ),
     audited as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.id}::text, a.account_id, ${audit.entry.action}::text, null, null, ${detailJson}::jsonb
+      insert into staff_audit_events
+        (organization_id, id, actor_account_id, action, design_id, subject_account_id, detail)
+      select ${organizationId}::bigint, ${audit.id}::text, a.account_id, ${audit.entry.action}::text, null, null,
+        ${detailJson}::jsonb
       from actor a
       where exists (select 1 from moved)
       returning id
@@ -142,7 +157,8 @@ export function writeDraftStatement<Statement>(
     select (select revision::text from moved) as revision,
       exists (select 1 from actor) as is_session_live,
       (select count(*) from audited)::int as audited_rows
-  `;
+  `,
+  );
 }
 
 export interface PublishStatementInput {
@@ -191,18 +207,23 @@ export function deletedItemsJsonOf(
   );
 }
 
-/** The designs that use a deleted item, over `designs d`, in the words the usage reader's counts use (`kitchen-usage-statements.ts`). */
-function deletedItemIsUsed(): SqlFragment {
+/**
+ * The organization's designs that use a deleted item, over `designs d`, in the words the usage reader's counts use
+ * (`kitchen-usage-statements.ts`), so a design of another organization never makes an item look in use.
+ */
+function deletedItemIsUsed(organizationId: SqlFragment): SqlFragment {
   const choosesTier = designChoosesTier({
+    organizationId,
     settingKey: sqlFragment`deleted.setting_key`,
     tierId: sqlFragment`deleted.item_id`,
     isFallback: sqlFragment`(
       deleted.item_id = (select b.book #>> array[deleted.kind, 'defaultTierId'] from active_book b)
     )`,
   });
-  const placesBodies = designPlacesBodies(
-    sqlFragment`array(select jsonb_array_elements_text(deleted.build_ids))`,
-  );
+  const placesBodies = designPlacesBodies({
+    organizationId,
+    buildIds: sqlFragment`array(select jsonb_array_elements_text(deleted.build_ids))`,
+  });
   return sqlFragment`
     (deleted.kind in ('material', 'hardware') and exists (select 1 from designs d where ${choosesTier}))
       or (deleted.kind = 'accessory' and exists (select 1 from designs d where ${placesBodies}))
@@ -223,26 +244,15 @@ function deletedItemIsUsed(): SqlFragment {
  * for a live administrator session, so a caller who may not publish learns nothing of the designs.
  */
 export function publishStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: PublishStatementInput,
 ): Statement {
   const { audit } = input;
-  const lifetimes = JSON.stringify(audit.idleLifetimeSeconds);
+  const { organizationId } = scope;
   return statementFrom(
-    sql,
+    scope.sql,
     sqlFragment`
-    with actor as (
-      select s.account_id
-      from account_sessions s
-      join accounts a on a.id = s.account_id
-      where s.token_hash = ${audit.sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-        and a.role = 'administrator'
-    ),
+    with ${dashboardActorBranch(organizationId, audit)},
     created_items as (
       select t.kind, t.item_id, t.position
       from unnest(${input.createdItemKinds}::text[], ${input.createdItemIds}::text[])
@@ -251,7 +261,8 @@ export function publishStatement<Statement>(
     active_book as (
       select v.book
       from price_book_versions v
-      where v.sequence_number = ${input.expectedActiveSequence}::bigint
+      where v.organization_id = ${organizationId}::bigint
+        and v.sequence_number = ${input.expectedActiveSequence}::bigint
     ),
     deleted_items as (
       select t.position, t.kind, t.item_id, t.setting_key, t.build_ids
@@ -292,39 +303,46 @@ export function publishStatement<Statement>(
       select deleted.position
       from deleted_items deleted
       where exists (select 1 from actor)
-        and (${deletedItemIsUsed()})
+        and (${deletedItemIsUsed(sqlFragment`${organizationId}`)})
     ),
     draft_row as materialized (
       select revision from price_book_draft
-      where revision = ${input.expectedDraftRevision}::bigint
+      where organization_id = ${organizationId}::bigint
+        and revision = ${input.expectedDraftRevision}::bigint
       for update
     ),
     moved_head as (
       update catalogue_availability_head
       set revision = revision + greatest((select count(*) from created_items), 1)
-      where revision = ${input.expectedAvailabilityRevision}::bigint
+      where organization_id = ${organizationId}::bigint
+        and revision = ${input.expectedAvailabilityRevision}::bigint
         and exists (select 1 from actor)
         and exists (select 1 from draft_row)
         and not exists (select 1 from in_use)
         and not exists (select 1 from unlinked_deletions)
         and not exists (select 1 from restated_creations)
-        and (select coalesce(max(sequence_number), 0) from price_book_versions)
-          = ${input.expectedActiveSequence}::bigint
+        and (
+          select coalesce(max(sequence_number), 0) from price_book_versions
+          where organization_id = ${organizationId}::bigint
+        ) = ${input.expectedActiveSequence}::bigint
       returning revision
     ),
     reset_draft as (
       update price_book_draft
       set revision = revision + 1, changes = '[]'::jsonb, base_version_id = ${input.versionId}::text,
         updated_at = now(), updated_by_account_id = (select account_id from actor)
-      where revision = ${input.expectedDraftRevision}::bigint
+      where organization_id = ${organizationId}::bigint
+        and revision = ${input.expectedDraftRevision}::bigint
         and exists (select 1 from moved_head)
       returning revision
     ),
     inserted_version as (
       insert into price_book_versions (
-        id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id
+        organization_id, id, sequence_number, label, note, book, change_summary, change_count,
+        published_by_account_id
       )
-      select ${input.versionId}::text, ${input.expectedActiveSequence}::bigint + 1, ${input.label}::text,
+      select ${organizationId}::bigint, ${input.versionId}::text, ${input.expectedActiveSequence}::bigint + 1,
+        ${input.label}::text,
         ${input.note}::text,
         ${input.bookJson}::jsonb || jsonb_build_object('version', ${input.versionId}::text),
         ${input.changeSummaryJson}::jsonb, ${input.changeCount}::int, a.account_id
@@ -333,8 +351,10 @@ export function publishStatement<Statement>(
       returning id, sequence_number, change_count
     ),
     logged as (
-      insert into catalogue_availability_changes (revision, item_kind, item_id, active, changed_by_account_id)
-      select h.revision - greatest((select count(*) from created_items), 1) + c.position, c.kind, c.item_id, false,
+      insert into catalogue_availability_changes
+        (organization_id, revision, item_kind, item_id, active, changed_by_account_id)
+      select ${organizationId}::bigint,
+        h.revision - greatest((select count(*) from created_items), 1) + c.position, c.kind, c.item_id, false,
         a.account_id
       from moved_head h
       cross join actor a
@@ -343,8 +363,9 @@ export function publishStatement<Statement>(
       returning revision
     ),
     audited as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.id}::text, a.account_id, ${audit.entry.action}::text, null, null,
+      insert into staff_audit_events
+        (organization_id, id, actor_account_id, action, design_id, subject_account_id, detail)
+      select ${organizationId}::bigint, ${audit.id}::text, a.account_id, ${audit.entry.action}::text, null, null,
         ${input.detailJson}::jsonb
           || jsonb_build_object('sequenceNumber', v.sequence_number, 'changeCount', v.change_count)
       from inserted_version v
@@ -356,8 +377,10 @@ export function publishStatement<Statement>(
       (select id from inserted_version) as version_id,
       (select sequence_number::text from inserted_version) as sequence_number,
       exists (select 1 from actor) as is_session_live,
-      (select coalesce(max(sequence_number), 0) from price_book_versions)
-        = ${input.expectedActiveSequence}::bigint as is_sequence_current,
+      (
+        select coalesce(max(sequence_number), 0) from price_book_versions
+        where organization_id = ${organizationId}::bigint
+      ) = ${input.expectedActiveSequence}::bigint as is_sequence_current,
       (select coalesce(jsonb_agg(u.position order by u.position), '[]'::jsonb) from in_use u) as in_use_positions,
       (select count(*) from unlinked_deletions)::int as unlinked_accessories,
       (select count(*) from restated_creations)::int as restated_creations,
@@ -384,34 +407,42 @@ export interface SeedPriceBookStatementInput {
 }
 
 /**
- * The owner-run seed: version 1, inserted only while no version exists and only for an account that exists, and the
- * draft pointed at it (`base_version_id`). It writes no audit row. The
- * reply says what was there before the statement ran, so a refusal can be told apart: `seeded_id` is null when nothing was
- * inserted. A second seed racing this one meets the uniqueness of the sequence number and fails.
+ * The owner-run seed: version 1 of the organization's book, inserted only while the organization holds no version and
+ * only for an account of the organization that exists, and its draft pointed at it (`base_version_id`). It writes no
+ * audit row. The reply says what was there before the statement ran, so a refusal can be told apart: `seeded_id` is
+ * null when nothing was inserted. A second seed racing this one meets the uniqueness of the sequence number and
+ * fails. While the old key is global (the expand window of M18) sequence number 1 is also taken by any organization
+ * that holds one.
  */
 export function seedPriceBookStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: SeedPriceBookStatementInput,
 ): Statement {
   const { versionId, label, note, bookJson, ownerAccountId } = input;
-  return sql`
+  const { organizationId } = scope;
+  return scope.sql`
     with seeded as (
       insert into price_book_versions (
-        id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id
+        organization_id, id, sequence_number, label, note, book, change_summary, change_count,
+        published_by_account_id
       )
-      select ${versionId}::text, 1, ${label}::text, ${note}::text,
+      select ${organizationId}::bigint, ${versionId}::text, 1, ${label}::text, ${note}::text,
         ${bookJson}::jsonb, '[]'::jsonb, 0, ${ownerAccountId}::text
-      where not exists (select 1 from price_book_versions)
-        and exists (select 1 from accounts where id = ${ownerAccountId}::text)
+      where not exists (select 1 from price_book_versions where organization_id = ${organizationId}::bigint)
+        and exists (
+          select 1 from accounts where organization_id = ${organizationId}::bigint and id = ${ownerAccountId}::text
+        )
       returning id
     ),
     based as (
       update price_book_draft set base_version_id = ${versionId}::text
-      where exists (select 1 from seeded)
+      where organization_id = ${organizationId}::bigint
+        and exists (select 1 from seeded)
       returning singleton
     )
     select (select id from seeded) as seeded_id,
-      exists (select 1 from price_book_versions) as are_versions_present,
-      exists (select 1 from accounts where id = ${ownerAccountId}::text) as is_owner_account
+      exists (
+        select 1 from price_book_versions where organization_id = ${organizationId}::bigint
+      ) as are_versions_present
   `;
 }

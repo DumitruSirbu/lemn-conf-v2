@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readActivePriceBook } from "@/lib/server/active-price-book";
 import { createFakeMailSender } from "@/lib/server/mail/fake-mail-sender";
-import { PRICE_STORES_GLOBAL_KEY } from "@/lib/server/price-stores";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 
 import {
@@ -18,6 +17,11 @@ import {
   requestOf,
 } from "../../../lib/server/contact/submit-contact-harness";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import {
+  forgetHeldPriceStores,
+  holdPriceStores,
+} from "../../../support/held-price-stores";
+import type { PriceStores } from "@/lib/server/price-stores";
 
 /**
  * The route with the real orchestration behind it, the real judge, the real digest and the real book: only what
@@ -188,18 +192,17 @@ describe("what the route lets be counted, and when", () => {
 
 describe("a request through the route while no price version is active (A-10)", () => {
   beforeEach(() => {
-    Reflect.set(
-      globalThis,
-      PRICE_STORES_GLOBAL_KEY,
-      Promise.resolve({
+    holdPriceStores(
+      {
         priceBook: { readActive: () => Promise.resolve(NO_ACTIVE_VERSION) },
         availability: { readCurrent: vi.fn() },
-      }),
+      } as unknown as PriceStores,
+      LEMNARIA_ORGANIZATION_ID,
     );
   });
 
   afterEach(() => {
-    Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+    forgetHeldPriceStores();
   });
 
   it("stores a callback and sends its notice: the form prices nothing and needs no book", async () => {

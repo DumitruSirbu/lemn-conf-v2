@@ -4,13 +4,14 @@ import { fc } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 
 import { isMintedId, isRevisionShape } from "../src/dashboard-store-shapes.js";
-import type { StatementTag } from "../src/preset-statements.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   readAcknowledgedStatement,
   recordAcknowledgedStatement,
   recordIfAbsentStatement,
 } from "../src/price-notice-statements.js";
 import { isActionableDesignId } from "../src/staff-kitchen-actions-store.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import {
   PRICE_NOTICES_MIGRATION,
   priceNoticesCheckPattern,
@@ -28,37 +29,29 @@ const WIDEST_BIGINT = 9223372036854775807n;
 const ID_ALPHABET = ["A", "Z", "a", "z", "0", "9", "_", "-"];
 const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-const textOfStatement: StatementTag<string> = (strings) => strings.join("?");
-
 function normalised(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+const PAIR = {
+  designId: DESIGN_ID,
+  versionId: VERSION_ID,
+  availabilityRevision: "7",
+};
+
+const [read, firstOpen, acknowledgement] = await statementsBuiltUnder(
+  parseOrganizationId(7),
+  (scope) => [
+    readAcknowledgedStatement(scope, DESIGN_ID),
+    recordIfAbsentStatement(scope, PAIR),
+    recordAcknowledgedStatement(scope, PAIR),
+  ],
+);
+
 const noticeStatements: readonly (readonly [string, string])[] = [
-  [
-    "the read",
-    normalised(readAcknowledgedStatement(textOfStatement, DESIGN_ID)),
-  ],
-  [
-    "the first open",
-    normalised(
-      recordIfAbsentStatement(textOfStatement, {
-        designId: DESIGN_ID,
-        versionId: VERSION_ID,
-        availabilityRevision: "7",
-      }),
-    ),
-  ],
-  [
-    "the acknowledgement",
-    normalised(
-      recordAcknowledgedStatement(textOfStatement, {
-        designId: DESIGN_ID,
-        versionId: VERSION_ID,
-        availabilityRevision: "7",
-      }),
-    ),
-  ],
+  ["the read", normalised(read?.text ?? "")],
+  ["the first open", normalised(firstOpen?.text ?? "")],
+  ["the acknowledgement", normalised(acknowledgement?.text ?? "")],
 ];
 
 describe.each(noticeStatements)("%s", (_name, text) => {

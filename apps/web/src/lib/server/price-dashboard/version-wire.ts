@@ -7,7 +7,7 @@ import type {
   StoredPriceVersion,
 } from "@lemnaria/persistence";
 
-import { parseStoredBook } from "@/lib/server/active-price-book";
+import { parseStoredBook } from "@/lib/server/stored-price-book";
 import { readStoredDraft } from "@/lib/server/price-dashboard/stored-draft";
 import type {
   PriceVersionListWire,

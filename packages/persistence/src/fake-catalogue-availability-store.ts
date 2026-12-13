@@ -27,21 +27,60 @@ import type {
   SetItemActiveRequest,
   SetItemActiveResult,
 } from "./m10-ports.js";
+import type { OrganizationId } from "./organization-directory.js";
 
 /** One row of `catalogue_availability_changes`. The revision is the one the head produced for the write. */
-interface HeldAvailabilityChange {
+export interface HeldAvailabilityChange {
+  readonly organizationId: OrganizationId;
   readonly revision: string;
   readonly item: ItemRef;
   readonly active: boolean;
 }
 
+/**
+ * `catalogue_availability_head` (one row per organization) and `catalogue_availability_changes`, each row stamped with
+ * its organization: stores over one instance share one database. A defaults save advances the head of the same
+ * organization, which `headOf` hands both stores.
+ */
+export class FakeCatalogueAvailabilityTables {
+  private readonly headByOrganization = new Map<
+    OrganizationId,
+    FakeRevisionHead
+  >();
+  private readonly log: HeldAvailabilityChange[] = [];
+
+  /** The organization's head row, which exists from the first time anything asks for it. */
+  headOf(organizationId: OrganizationId): FakeRevisionHead {
+    const held = this.headByOrganization.get(organizationId);
+    if (held !== undefined) return held;
+    const created = new FakeRevisionHead();
+    this.headByOrganization.set(organizationId, created);
+    return created;
+  }
+
+  append(change: HeldAvailabilityChange): void {
+    this.log.push({ ...change, item: structuredClone(change.item) });
+  }
+
+  changesOf(organizationId: OrganizationId): HeldAvailabilityChange[] {
+    return this.log.filter(
+      (change) => change.organizationId === organizationId,
+    );
+  }
+
+  /** Test reading, as the owner credential could read it: every organization's rows, oldest first. */
+  rawChanges(): readonly HeldAvailabilityChange[] {
+    return this.log.map((change) => ({
+      ...change,
+      item: structuredClone(change.item),
+    }));
+  }
+}
+
 export interface FakeCatalogueAvailabilityStoreOptions {
-  /**
-   * `catalogue_availability_head`: the one row both this store and a defaults save advance. Hand the same head to
-   * `FakeKitchenDefaultsStore`, as the two stores share one table.
-   */
-  readonly head?: FakeRevisionHead;
   readonly ledger: FakeDashboardAuditLedger;
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  readonly tables?: FakeCatalogueAvailabilityTables;
 }
 
 /**
@@ -56,21 +95,28 @@ export interface FakeCatalogueAvailabilityStoreOptions {
 export class FakeCatalogueAvailabilityStore
   implements CatalogueAvailabilityStore
 {
+  readonly organizationId: OrganizationId;
+  /** This organization's `catalogue_availability_head` row, which a defaults save of the same organization advances. */
   readonly head: FakeRevisionHead;
-  private readonly changes: HeldAvailabilityChange[] = [];
+  private readonly tables: FakeCatalogueAvailabilityTables;
   private readonly ledger: FakeDashboardAuditLedger;
 
-  constructor({
-    head = new FakeRevisionHead(),
-    ledger,
-  }: FakeCatalogueAvailabilityStoreOptions) {
-    this.head = head;
+  constructor(
+    organizationId: OrganizationId,
+    {
+      ledger,
+      tables = new FakeCatalogueAvailabilityTables(),
+    }: FakeCatalogueAvailabilityStoreOptions,
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
+    this.head = tables.headOf(organizationId);
     this.ledger = ledger;
   }
 
   /** What is switched off now, in the turn that asks: for the fakes that judge against it in the same turn. */
   heldDisabled(): readonly ItemRef[] {
-    return disabledAfter(this.changes);
+    return disabledAfter(this.tables.changesOf(this.organizationId));
   }
 
   readCurrent(): Promise<CatalogueAvailability> {
@@ -88,9 +134,9 @@ export class FakeCatalogueAvailabilityStore
       ) {
         return AVAILABILITY_REVISION_NOT_FOUND;
       }
-      const upToRevision = this.changes.filter(
-        (change) => !isRevisionAhead(change.revision, revision),
-      );
+      const upToRevision = this.tables
+        .changesOf(this.organizationId)
+        .filter((change) => !isRevisionAhead(change.revision, revision));
       return {
         kind: "found",
         availability: { revision, disabled: disabledAfter(upToRevision) },
@@ -106,6 +152,7 @@ export class FakeCatalogueAvailabilityStore
       accepts: [CATALOGUE_ACTIVATION_AUDIT_ACTION],
       provisional: { availabilityRevision: this.head.next() },
       onlyAdministrators: true,
+      organizationId: this.organizationId,
     });
     if (request.expectedRevision !== this.head.current()) {
       return CHANGED_MEANWHILE;
@@ -125,7 +172,12 @@ export class FakeCatalogueAvailabilityStore
 
   private append(item: ItemRef, active: boolean): string {
     const revision = this.head.advance();
-    this.changes.push({ revision, item: structuredClone(item), active });
+    this.tables.append({
+      organizationId: this.organizationId,
+      revision,
+      item,
+      active,
+    });
     return revision;
   }
 }

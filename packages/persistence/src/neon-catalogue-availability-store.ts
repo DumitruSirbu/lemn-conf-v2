@@ -6,8 +6,6 @@ import type {
   CatalogueAvailability,
   ItemRef,
 } from "@lemnaria/configurator-domain";
-import type { NeonQueryFunction } from "@neondatabase/serverless";
-
 import { isRevisionShape, isStorableItem } from "./dashboard-store-shapes.js";
 import {
   AVAILABILITY_REVISION_NOT_FOUND,
@@ -27,23 +25,20 @@ import {
   nullableText,
   onlyRow,
   prepareDashboardAudit,
-  readRows,
   requiredBoolean,
   requiredCount,
   requiredText,
   unexpectedAnswer,
-  writeRows,
 } from "./neon-dashboard-store-support.js";
 import { isRecord } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
-import { openApplicationDatabase } from "./open-application-database.js";
 import {
   readAvailabilityAtStatement,
   readCurrentAvailabilityStatement,
   setItemActiveStatement,
 } from "./catalogue-availability-statements.js";
-
-type ApplicationSql = NeonQueryFunction<false, false>;
+import { readScoped, writeScoped } from "./scoped-dashboard-rows.js";
+import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
 
 const READ_AVAILABILITY = "read the catalogue availability";
 const SET_AVAILABILITY = "set an item's availability";
@@ -52,31 +47,32 @@ const SET_AVAILABILITY = "set an item's availability";
 const STAMPED_ACTIVATION_KEYS = ["availabilityRevision"] as const;
 
 /**
- * `CatalogueAvailabilityStore` on Neon Postgres (migration `0025`, ADR 0178 A-17). A write is one statement, so the head's
- * compare-and-set, the log row and the audit row commit together or not at all, and it is never retried. A revision is
- * opaque text: the compare-and-set is in SQL.
+ * `CatalogueAvailabilityStore` on Neon Postgres (migration `0025`, ADR 0178 A-17), for the one organization its
+ * executor is bound to. A write is one statement, so the head's compare-and-set, the log row and the audit row commit
+ * together or not at all, and it is never retried. A revision is opaque text: the compare-and-set is in SQL.
  */
 export class NeonCatalogueAvailabilityStore
   implements CatalogueAvailabilityStore
 {
-  private readonly sql: ApplicationSql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   async readCurrent(): Promise<CatalogueAvailability> {
-    const rows = await readRows(READ_AVAILABILITY, () =>
-      readCurrentAvailabilityStatement(this.sql),
+    const rows = await readScoped(
+      READ_AVAILABILITY,
+      this.executor,
+      readCurrentAvailabilityStatement,
     );
     return availabilityFrom(rows);
   }
 
   async readAt(revision: string): Promise<ReadAvailabilityAtResult> {
     if (!isRevisionShape(revision)) return AVAILABILITY_REVISION_NOT_FOUND;
-    const rows = await readRows(READ_AVAILABILITY, () =>
-      readAvailabilityAtStatement(this.sql, revision),
+    const rows = await readScoped(READ_AVAILABILITY, this.executor, (scope) =>
+      readAvailabilityAtStatement(scope, revision),
     );
     if (rows.length === 0) return AVAILABILITY_REVISION_NOT_FOUND;
     return { kind: "found", availability: availabilityFrom(rows) };
@@ -102,8 +98,8 @@ export class NeonCatalogueAvailabilityStore
       accepts: [CATALOGUE_ACTIVATION_AUDIT_ACTION],
     });
     requireDescribing(audit.entry.detail, item, active);
-    const rows = await writeRows(SET_AVAILABILITY, () =>
-      setItemActiveStatement(this.sql, {
+    const rows = await writeScoped(SET_AVAILABILITY, this.executor, (scope) =>
+      setItemActiveStatement(scope, {
         expectedRevision,
         itemKind: item.kind,
         itemId: itemIdOf(item),

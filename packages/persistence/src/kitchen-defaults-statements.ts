@@ -1,20 +1,25 @@
-import type { StatementTag } from "./preset-statements.js";
+import { dashboardActorBranch } from "./dashboard-actor-statement.js";
+import type { StatementScope } from "./scoped-executor.js";
+import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 /**
- * `NeonKitchenDefaultsStore`'s statements (ADR 0178 A-9; migration `0029`). A revision is an opaque digit string that is
- * only ever compared here, in SQL, as a `bigint`. The actor test (`NeonSessionStore.findLive`'s, administrators only) is
- * repeated in the write, as in every dashboard write; a statements test compares the copies.
+ * `NeonKitchenDefaultsStore`'s statements (ADR 0178 A-9; migration `0029`). A revision is an opaque digit string that
+ * is only ever compared here, in SQL, as a `bigint`. The actor test (`NeonSessionStore.findLive`'s, administrators
+ * only, and both the session and the account of this organization) is repeated in the write, as in every dashboard
+ * write; a statements test compares the copies. Every builder takes its organization from the scope alone (ADR 0197
+ * decision 7).
  */
 
 /** The one row. Its revision is read as text, and its instant as epoch milliseconds, so neither is a driver's `Date`. */
 export function readKitchenDefaultsStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
 ): Statement {
-  return sql`
+  return scope.sql`
     select k.revision::text as revision, k.defaults,
       floor(extract(epoch from k.saved_at) * 1000)::bigint::text as saved_ms
     from kitchen_defaults k
+    where k.organization_id = ${scope.organizationId}::bigint
   `;
 }
 
@@ -40,30 +45,25 @@ export interface SaveKitchenDefaultsStatementInput {
  * to a concurrent writer finds both true and nothing written, and the store answers it as the availability refusal.
  */
 export function saveKitchenDefaultsStatement<Statement>(
-  sql: StatementTag<Statement>,
+  scope: StatementScope<Statement>,
   input: SaveKitchenDefaultsStatementInput,
 ): Statement {
   const { audit } = input;
-  const lifetimes = JSON.stringify(audit.idleLifetimeSeconds);
-  return sql`
-    with actor as (
-      select s.account_id
-      from account_sessions s
-      join accounts a on a.id = s.account_id
-      where s.token_hash = ${audit.sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-        and a.role = 'administrator'
-    ),
+  const { organizationId } = scope;
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
+    with ${dashboardActorBranch(organizationId, audit)},
     moved_head as (
       update catalogue_availability_head
       set revision = revision + 1
-      where revision = ${input.expectedAvailabilityRevision}::bigint
+      where organization_id = ${organizationId}::bigint
+        and revision = ${input.expectedAvailabilityRevision}::bigint
         and exists (select 1 from actor)
-        and exists (select 1 from kitchen_defaults k where k.revision = ${input.expectedRevision}::bigint)
+        and exists (
+          select 1 from kitchen_defaults k
+          where k.organization_id = ${organizationId}::bigint and k.revision = ${input.expectedRevision}::bigint
+        )
       returning revision
     ),
     saved as (
@@ -71,12 +71,15 @@ export function saveKitchenDefaultsStatement<Statement>(
       set revision = kitchen_defaults.revision + 1, defaults = ${input.defaultsJson}::jsonb, saved_at = now(),
         saved_by_account_id = a.account_id
       from actor a, moved_head h
-      where kitchen_defaults.revision = ${input.expectedRevision}::bigint
+      where kitchen_defaults.organization_id = ${organizationId}::bigint
+        and kitchen_defaults.revision = ${input.expectedRevision}::bigint
       returning kitchen_defaults.revision
     ),
     audited as (
-      insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail)
-      select ${audit.id}::text, a.account_id, ${audit.entry.action}::text, null, null, ${input.detailJson}::jsonb
+      insert into staff_audit_events
+        (organization_id, id, actor_account_id, action, design_id, subject_account_id, detail)
+      select ${organizationId}::bigint, ${audit.id}::text, a.account_id, ${audit.entry.action}::text, null, null,
+        ${input.detailJson}::jsonb
       from actor a
       where exists (select 1 from saved)
       returning id
@@ -85,7 +88,10 @@ export function saveKitchenDefaultsStatement<Statement>(
       (select revision::text from moved_head) as availability_revision,
       (select count(*) from audited)::int as audited_rows,
       exists (select 1 from actor) as is_session_live,
-      exists (select 1 from kitchen_defaults k where k.revision = ${input.expectedRevision}::bigint)
-        as is_revision_current
-  `;
+      exists (
+        select 1 from kitchen_defaults k
+        where k.organization_id = ${organizationId}::bigint and k.revision = ${input.expectedRevision}::bigint
+      ) as is_revision_current
+  `,
+  );
 }

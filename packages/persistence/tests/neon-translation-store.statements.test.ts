@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { NeonTranslationStore } from "../src/neon-translation-store.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
@@ -20,10 +28,15 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   orderByNamesOfAnOutputColumn,
   statementText,
 } from "./support/order-by-output-aliases.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { translationAuditOf } from "./support/translation-store-contract.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
@@ -252,14 +265,32 @@ describe("a document over 2 MiB is refused before any statement (A2-6)", () => {
 });
 
 describe("the writes: one statement each, whose actor is the session's own (S9)", () => {
-  const PRICE_ACTOR = livenessPredicateOf(
-    priceWriteDraftStatement(statementText, {
-      expectedRevision: "0",
-      changesJson: "[]",
-      detailJson: "{}",
-      audit: DRAFT_AUDIT,
-    }),
-  );
+  // The price book's actor now also names the organization of the session and of the account (M18 W6a, ADR 0197
+  // decision 7); the translation store takes that pair with its own conversion (W6b), so until then the two are compared
+  // without it.
+  let PRICE_ACTOR = "";
+
+  beforeAll(async () => {
+    const [statement] = await statementsBuiltUnder(
+      parseOrganizationId(5),
+      (scope) => [
+        priceWriteDraftStatement(scope, {
+          expectedRevision: "0",
+          changesJson: "[]",
+          detailJson: "{}",
+          audit: DRAFT_AUDIT,
+        }),
+      ],
+    );
+    PRICE_ACTOR = livenessPredicateOf(
+      (statement?.text ?? "")
+        .replace(/\s+/g, " ")
+        .replace(
+          / and s\.organization_id = \?::bigint and a\.organization_id = \?::bigint/,
+          "",
+        ),
+    );
+  });
 
   it("sends the draft write as one lone statement that repeats the price book's actor test verbatim", async () => {
     answerQueryWith([
@@ -426,11 +457,22 @@ describe("what a write's reply means", () => {
   });
 });
 
+/** The one statement a call sent through the source's executor, after the context statement every call starts with. */
+function sentThroughTheExecutor(): SentQuery {
+  const [statement, ...others] = statementsSentThroughTheExecutor();
+  if (statement === undefined || others.length > 0) {
+    throw new Error("the call did not send exactly one statement");
+  }
+  return statement;
+}
+
 describe("the translation reads of the nightly export", () => {
   const source = () =>
-    createNeonPriceDashboardRowSource(WELL_FORMED_UNREACHABLE_VALUE);
+    createNeonPriceDashboardRowSource(
+      openScopedExecutor(LEMNARIA_ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+    );
 
-  it("reads the draft and the versions as one table each, with no predicate but the keyset bound and no star", async () => {
+  it("reads the draft and the versions as one table each, with no predicate but the organization and the keyset bound, and no star", async () => {
     answerQueryWith([
       {
         revision: "0",
@@ -441,18 +483,18 @@ describe("the translation reads of the nightly export", () => {
       },
     ]);
     await source().fetchTranslationDraft();
-    const draft = loneStatement();
+    const draft = sentThroughTheExecutor();
     resetQueryDriver();
     answerQueryWith([]);
     await source().fetchTranslationVersionPage({ pageSize: 2 });
-    const first = loneStatement();
+    const first = sentThroughTheExecutor();
     resetQueryDriver();
     answerQueryWith([]);
     await source().fetchTranslationVersionPage({
       afterSequenceNumber: "9",
       pageSize: 2,
     });
-    const later = loneStatement();
+    const later = sentThroughTheExecutor();
 
     expect(selectedColumnsOf(draft)).toEqual([
       "revision",
@@ -480,9 +522,9 @@ describe("the translation reads of the nightly export", () => {
       ]);
       expect(orderByNamesOfAnOutputColumn(normalised(sent))).toEqual([]);
     }
-    expect(later.values).toEqual(["9", 2]);
+    expect(later.values).toEqual([LEMNARIA_ORGANIZATION, "9", 2]);
     expect(normalised(later)).toMatch(
-      /where v\.sequence_number > \?::bigint order by v\.sequence_number limit \?$/,
+      /where v\.organization_id = \?::bigint and v\.sequence_number > \?::bigint order by v\.sequence_number limit \?$/,
     );
   });
 
@@ -491,9 +533,9 @@ describe("the translation reads of the nightly export", () => {
 
     const unaudited = await source().findUnauditedTranslationVersions();
 
-    const text = normalised(loneStatement());
+    const text = normalised(sentThroughTheExecutor());
     expect(unaudited).toEqual(["7", "3"]);
-    expect(text).toContain("where v.sequence_number > 1");
+    expect(text).toContain("and v.sequence_number > 1");
     expect(text).toContain("e.action = 'translation-published'");
     expect(text).toContain(
       "e.detail ->> 'sequencenumber' = v.sequence_number::text",

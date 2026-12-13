@@ -3,6 +3,8 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { forgetHeldPriceStores } from "../../../support/held-price-stores";
 
 // Adversarial QA at the contact route and at a page read of the dashboard, with production's stores the database's: no
 // version ever published is the one unavailable answer and no line, a database that cannot answer is the same answer and
@@ -57,7 +59,6 @@ const { bodyOf } = await import(
   "../../../lib/server/contact/submit-contact-harness"
 );
 const { POST } = await import("@/app/api/contact-submissions/route");
-const { PRICE_STORES_GLOBAL_KEY } = await import("@/lib/server/price-stores");
 const { readActivePriceBook } = await import("@/lib/server/active-price-book");
 const { readAdmitted } = await import("@/price-dashboard/admitted-state-read");
 const { contactUnavailableResponse } = await import(
@@ -93,7 +94,7 @@ function priceBookLines(written: { mock: { calls: unknown[][] } }): unknown[] {
 let written: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
   world.priceBook = { readActive: undefined, readDraft: undefined };
   world.availabilityReads = 0;
   world.submitContact.mockClear();
@@ -103,7 +104,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, PRICE_STORES_GLOBAL_KEY);
+  forgetHeldPriceStores();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -169,7 +170,7 @@ describe("a page read of the dashboard that meets 'unavailable'", () => {
     const read = await readAdmitted(async () => {
       const { priceBook } = await (
         await import("@/lib/server/price-stores")
-      ).getPriceStores();
+      ).getPriceStores(LEMNARIA_ORGANIZATION_ID);
       return priceBook.readDraft();
     });
 
@@ -195,7 +196,7 @@ describe("a page read of the dashboard that meets 'unavailable'", () => {
       const read = await readAdmitted(async () => {
         const { priceBook } = await (
           await import("@/lib/server/price-stores")
-        ).getPriceStores();
+        ).getPriceStores(LEMNARIA_ORGANIZATION_ID);
         return priceBook.readDraft();
       });
 
@@ -212,7 +213,9 @@ describe("a page read of the dashboard that meets 'unavailable'", () => {
     world.priceBook.readDraft = readsTheDraft;
     const readDraft = async () => {
       const { getPriceStores } = await import("@/lib/server/price-stores");
-      return (await getPriceStores()).priceBook.readDraft();
+      return (
+        await getPriceStores(LEMNARIA_ORGANIZATION_ID)
+      ).priceBook.readDraft();
     };
 
     await expect(readAdmitted(readDraft)).rejects.toThrow("refused");

@@ -90,6 +90,7 @@ function buildSeenWorld(organization: OrganizationId): SeenWorld {
     ledger: new FakeDashboardAuditLedger({
       now,
       sessions: sessionsFailingWhen(sessions, () => world.failAudit),
+      organizationOfAccount: () => LEMNARIA_ORGANIZATION_ID,
     }),
     store: undefined as never,
     port: undefined as never,

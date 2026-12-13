@@ -50,16 +50,6 @@ const ALLOWLIST: readonly Opener[] = [
   ),
   // Tenant stores still on a connection, each with the wave of the M18 plan (section 6) that converts it.
   ...owedTo(
-    "W6a",
-    "neon-price-book-store.ts",
-    "neon-catalogue-availability-store.ts",
-    "neon-kitchen-defaults-store.ts",
-    "neon-price-notice-store.ts",
-    "neon-kitchen-usage-reader.ts",
-    "price-dashboard-row-source.ts",
-    "seed-price-book.ts",
-  ),
-  ...owedTo(
     "W6b",
     "neon-preset-repository.ts",
     "neon-staff-preset-store.ts",
@@ -127,7 +117,7 @@ describe("the tenant store census: no store opens its own connection", () => {
   it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
     const owners = new Set(ALLOWLIST.map(({ owner }) => owner));
 
-    expect([...owners].sort()).toEqual(["W6a", "W6b", PLATFORM]);
+    expect([...owners].sort()).toEqual(["W6b", PLATFORM]);
   });
 });
 
@@ -199,23 +189,16 @@ function readSource(directory: string, file: string): string {
  * listed turns it red at once, and converting a store turns it red until the entry is deleted.
  */
 const QUERY_FUNCTION_ALLOWLIST: readonly Opener[] = [
-  // Not tenant stores: the openers and the test-database guard return the type, the status reader and the host
-  // directory take it as a parameter.
+  // Not tenant stores: the openers and the test-database guard return the type, the status reader, the host
+  // directory and the scoped executor's `scopedExecutorOver` take it as a parameter.
   ...owedTo(
     PLATFORM,
     "open-database.ts",
     "open-application-database.ts",
+    "scoped-executor.ts",
     "test-database-url.ts",
     "migrate-status.ts",
     "neon-organization-directory.ts",
-  ),
-  ...owedTo(
-    "W6a",
-    "neon-price-book-store.ts",
-    "neon-catalogue-availability-store.ts",
-    "neon-kitchen-defaults-store.ts",
-    "neon-price-notice-store.ts",
-    "neon-kitchen-usage-reader.ts",
   ),
   ...owedTo("W6b", "neon-staff-preset-store.ts", "neon-translation-store.ts"),
 ];
@@ -273,7 +256,7 @@ describe("the tenant store census: no store is handed the driver's query functio
   it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
     const owners = new Set(QUERY_FUNCTION_ALLOWLIST.map(({ owner }) => owner));
 
-    expect([...owners].sort()).toEqual(["W6a", "W6b", PLATFORM]);
+    expect([...owners].sort()).toEqual(["W6b", PLATFORM]);
   });
 });
 

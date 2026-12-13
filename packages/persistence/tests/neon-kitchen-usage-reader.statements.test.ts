@@ -7,11 +7,14 @@ import type {
   DashboardStoreFailure,
   ItemUsageProbe,
 } from "../src/m10-ports.js";
+import { USAGE_DESIGN_PAGE_SIZE } from "../src/neon-kitchen-usage-reader.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import {
-  NeonKitchenUsageReader,
-  USAGE_DESIGN_PAGE_SIZE,
-} from "../src/neon-kitchen-usage-reader.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+  countDesignsChoosingTierStatement,
+  countDesignsPlacingBodiesStatement,
+  readDesignPageStatement,
+} from "../src/kitchen-usage-statements.js";
+import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
   answerQueryWith,
   failQueryWith,
@@ -19,6 +22,11 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import {
+  MOCKED_USAGE_ORGANIZATION,
+  newMockedUsageReader,
+} from "./support/mocked-usage-reader.js";
+import { parseOrganizationId } from "../src/organization-directory.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
@@ -77,16 +85,15 @@ function normalised(statement: SentQuery): string {
   return statement.text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-function newReader(): NeonKitchenUsageReader {
-  return new NeonKitchenUsageReader(WELL_FORMED_UNREACHABLE_VALUE);
-}
+const ORGANIZATION = MOCKED_USAGE_ORGANIZATION;
 
+/** The one statement the reader sent: a call is one transaction, whose first statement sets the organization. */
 function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
+  expect(queryDriver.statements).toHaveLength(0);
+  const [statement, ...others] = statementsSentThroughTheExecutor();
   if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
+    throw new Error("the call did not send exactly one statement");
   }
-  expect(queryDriver.transactions).toHaveLength(0);
   return statement;
 }
 
@@ -107,15 +114,17 @@ describe("counting by the tier a design chose", () => {
   it("reads only designs their client has not deleted, and compares the stored tier where migration rewrites none", async () => {
     answerQueryWith([{ designs: 2 }]);
 
-    const counts = (await newReader().countEach([tierProbe(MATERIAL, true)]))
-      .counts;
+    const counts = (
+      await newMockedUsageReader().countEach([tierProbe(MATERIAL, true)])
+    ).counts;
 
     const statement = loneStatement();
     expect(counts).toEqual([{ item: MATERIAL, designCount: 2 }]);
     expect(normalised(statement)).toBe(
-      "select count(*)::int as designs from designs d where d.deleted_by_client_at is null and coalesce( d.document #>> array['settings', ?::text], case when ?::boolean then ?::text end ) = ?::text",
+      "select count(*)::int as designs from designs d where d.organization_id = ?::bigint and d.deleted_by_client_at is null and coalesce( d.document #>> array['settings', ?::text], case when ?::boolean then ?::text end ) = ?::text",
     );
     expect(statement.values).toEqual([
+      ORGANIZATION,
       "materialTierId",
       true,
       "material.veneer",
@@ -126,9 +135,10 @@ describe("counting by the tier a design chose", () => {
   it("names the hardware key for a hardware class and gives the fallback flag as it is", async () => {
     answerQueryWith([{ designs: 0 }]);
 
-    await newReader().countEach([tierProbe(HARDWARE, false)]);
+    await newMockedUsageReader().countEach([tierProbe(HARDWARE, false)]);
 
     expect(loneStatement().values).toEqual([
+      ORGANIZATION,
       "hardwareTierId",
       false,
       "hardware.standard",
@@ -142,7 +152,7 @@ describe("counting by the bodies a design places", () => {
     answerQueryWith([{ designs: 3 }]);
 
     const counts = (
-      await newReader().countEach([
+      await newMockedUsageReader().countEach([
         bodiesProbe(["base-3drawer", "base-3drawer-seeded"]),
       ])
     ).counts;
@@ -150,53 +160,61 @@ describe("counting by the bodies a design places", () => {
     const statement = loneStatement();
     expect(counts).toEqual([{ item: LINKED, designCount: 3 }]);
     expect(normalised(statement)).toBe(
-      "select count(*)::int as designs from designs d where d.deleted_by_client_at is null and exists ( select 1 from jsonb_array_elements( case when jsonb_typeof(d.document -> 'placements') = 'array' then d.document -> 'placements' else '[]'::jsonb end ) as placement where placement #>> '{body,buildid}' = any(?::text[]) )",
+      "select count(*)::int as designs from designs d where d.organization_id = ?::bigint and d.deleted_by_client_at is null and exists ( select 1 from jsonb_array_elements( case when jsonb_typeof(d.document -> 'placements') = 'array' then d.document -> 'placements' else '[]'::jsonb end ) as placement where placement #>> '{body,buildid}' = any(?::text[]) )",
     );
-    expect(statement.values).toEqual([["base-3drawer", "base-3drawer-seeded"]]);
+    expect(statement.values).toEqual([
+      ORGANIZATION,
+      ["base-3drawer", "base-3drawer-seeded"],
+    ]);
   });
 
   it("counts none, without a statement, for an accessory the book does not state", async () => {
-    const counts = (await newReader().countEach([bodiesProbe([])])).counts;
+    const counts = (await newMockedUsageReader().countEach([bodiesProbe([])]))
+      .counts;
 
     expect(counts).toEqual([{ item: LINKED, designCount: 0 }]);
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 });
 
 describe("walking the stored designs", () => {
   it("sends no statement for a call that holds no probe of the walking kind, and no walk for none at all", async () => {
-    expect((await newReader().countEach([])).counts).toEqual([]);
+    expect((await newMockedUsageReader().countEach([])).counts).toEqual([]);
     answerQueryWith([{ designs: 1 }]);
 
-    await newReader().countEach([tierProbe(MATERIAL)]);
+    await newMockedUsageReader().countEach([tierProbe(MATERIAL)]);
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
     expect(normalised(loneStatement())).not.toContain("schema_version");
   });
 
   it("reads the designs a client has not deleted, in id order, a bounded page at a time from the start", async () => {
     answerQueryWith([]);
 
-    await newReader().countEach([walkProbe()]);
+    await newMockedUsageReader().countEach([walkProbe()]);
 
     const statement = loneStatement();
     expect(normalised(statement)).toBe(
-      "select d.id, d.schema_version, d.document from designs d where d.deleted_by_client_at is null and d.id > ?::text order by d.id limit ?::int",
+      "select d.id, d.schema_version, d.document from designs d where d.organization_id = ?::bigint and d.deleted_by_client_at is null and d.id > ?::text order by d.id limit ?::int",
     );
-    expect(statement.values).toEqual(["", USAGE_DESIGN_PAGE_SIZE]);
+    expect(statement.values).toEqual([
+      ORGANIZATION,
+      "",
+      USAGE_DESIGN_PAGE_SIZE,
+    ]);
   });
 
   it("shares one walk between every probe of a call, counting each design once per probe", async () => {
     answerQueryWith(storedDesigns(0, 2));
 
     const counts = (
-      await newReader().countEach([
+      await newMockedUsageReader().countEach([
         walkProbe(() => true),
         walkProbe(() => false, { kind: "handle", handle: "steel" }),
       ])
     ).counts;
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(1);
     expect(counts.map(({ designCount }) => designCount)).toEqual([2, 0]);
   });
 
@@ -204,15 +222,22 @@ describe("walking the stored designs", () => {
     answerQueryWith(storedDesigns(0, USAGE_DESIGN_PAGE_SIZE));
     answerQueryWith(storedDesigns(USAGE_DESIGN_PAGE_SIZE, 3));
 
-    const counts = (await newReader().countEach([walkProbe(() => true)]))
-      .counts;
+    const counts = (
+      await newMockedUsageReader().countEach([walkProbe(() => true)])
+    ).counts;
 
     expect(counts).toEqual([
       { item: COLOUR, designCount: USAGE_DESIGN_PAGE_SIZE + 3 },
     ]);
-    expect(queryDriver.statements.map(({ values }) => values)).toEqual([
-      ["", USAGE_DESIGN_PAGE_SIZE],
-      [storedIdOf(USAGE_DESIGN_PAGE_SIZE - 1), USAGE_DESIGN_PAGE_SIZE],
+    expect(
+      statementsSentThroughTheExecutor().map(({ values }) => values),
+    ).toEqual([
+      [ORGANIZATION, "", USAGE_DESIGN_PAGE_SIZE],
+      [
+        ORGANIZATION,
+        storedIdOf(USAGE_DESIGN_PAGE_SIZE - 1),
+        USAGE_DESIGN_PAGE_SIZE,
+      ],
     ]);
   });
 
@@ -220,9 +245,9 @@ describe("walking the stored designs", () => {
     answerQueryWith(storedDesigns(0, USAGE_DESIGN_PAGE_SIZE));
     answerQueryWith([]);
 
-    await newReader().countEach([walkProbe()]);
+    await newMockedUsageReader().countEach([walkProbe()]);
 
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(2);
   });
 });
 
@@ -275,11 +300,12 @@ describe("what the reader refuses", () => {
     ],
   ])("turns away %s before it sends anything", async (_name, probes) => {
     await failureOf(
-      () => newReader().countEach(probes as readonly ItemUsageProbe[]),
+      () =>
+        newMockedUsageReader().countEach(probes as readonly ItemUsageProbe[]),
       "invalid-request",
     );
 
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(0);
   });
 
   it.each([
@@ -293,7 +319,7 @@ describe("what the reader refuses", () => {
     answerQueryWith(reply);
 
     await failureOf(
-      () => newReader().countEach([tierProbe(MATERIAL)]),
+      () => newMockedUsageReader().countEach([tierProbe(MATERIAL)]),
       "unexpected-answer",
     );
   });
@@ -302,10 +328,12 @@ describe("what the reader refuses", () => {
     failQueryWith(new SyntaxError("Unexpected end of JSON input"));
     answerQueryWith([{ designs: 4 }]);
 
-    const counts = (await newReader().countEach([tierProbe(MATERIAL)])).counts;
+    const counts = (
+      await newMockedUsageReader().countEach([tierProbe(MATERIAL)])
+    ).counts;
 
     expect(counts).toEqual([{ item: MATERIAL, designCount: 4 }]);
-    expect(queryDriver.statements).toHaveLength(2);
+    expect(statementsSentThroughTheExecutor()).toHaveLength(2);
   });
 
   it("says only a SQLSTATE of a failure, never the driver's text", async () => {
@@ -317,12 +345,69 @@ describe("what the reader refuses", () => {
     );
 
     const failure = await failureOf(
-      () => newReader().countEach([tierProbe(MATERIAL)]),
+      () => newMockedUsageReader().countEach([tierProbe(MATERIAL)]),
       "unavailable",
     );
 
     expect(JSON.stringify([failure.message, failure.cause])).not.toContain(
       SECRET,
     );
+  });
+});
+
+describe("the organization every statement counts", () => {
+  const BUILT_UNDER_ANOTHER = parseOrganizationId(9);
+
+  it("takes it from the scope alone, in the predicate on `designs` of the tier count, the bodies count and the page", async () => {
+    const [tier, bodies, page] = await statementsBuiltUnder(
+      BUILT_UNDER_ANOTHER,
+      (scope) => [
+        countDesignsChoosingTierStatement(scope, {
+          settingKey: "materialTierId",
+          tierId: "material.veneer",
+          isFallback: false,
+        }),
+        countDesignsPlacingBodiesStatement(scope, ["base-3drawer"]),
+        readDesignPageStatement(scope, { afterId: "", pageSize: 10 }),
+      ],
+    );
+
+    for (const statement of [tier, bodies, page]) {
+      expect(
+        statement?.values.filter((value) => value === BUILT_UNDER_ANOTHER),
+      ).toEqual([BUILT_UNDER_ANOTHER]);
+      expect(normalised(statement as SentQuery)).toContain(
+        "from designs d where d.organization_id = ?::bigint and d.deleted_by_client_at is null",
+      );
+    }
+  });
+
+  it("is the one the executor sets, so a count's statement and its context name the same organization", async () => {
+    answerQueryWith([{ designs: 0 }]);
+
+    await newMockedUsageReader().countEach([tierProbe(MATERIAL)]);
+
+    const [transaction] = queryDriver.transactions;
+    expect(transaction?.statements[0]?.values).toEqual([ORGANIZATION]);
+    expect(transaction?.statements[1]?.values[0]).toBe(ORGANIZATION);
+  });
+});
+
+describe("the signal a call carries", () => {
+  it("reaches the driver as the transaction's fetch signal, and a call with none names no mode at all", async () => {
+    const controller = new AbortController();
+    answerQueryWith([{ designs: 1 }]);
+    answerQueryWith([{ designs: 1 }]);
+
+    await newMockedUsageReader().countEach(
+      [tierProbe(MATERIAL)],
+      controller.signal,
+    );
+    await newMockedUsageReader().countEach([tierProbe(MATERIAL)]);
+
+    expect(queryDriver.transactions.map(({ options }) => options)).toEqual([
+      { fetchOptions: { signal: controller.signal } },
+      undefined,
+    ]);
   });
 });

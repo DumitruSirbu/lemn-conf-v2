@@ -3,24 +3,48 @@ import { randomBytes } from "node:crypto";
 import type { ItemRef } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 
-import { FakeCatalogueAvailabilityStore } from "../../src/fake-catalogue-availability-store.js";
 import {
-  FakeDashboardAuditLedger,
-  FakeRevisionHead,
-} from "../../src/fake-dashboard-support.js";
-import { FakeHeldDesigns } from "../../src/fake-held-designs.js";
+  FakeCatalogueAvailabilityStore,
+  FakeCatalogueAvailabilityTables,
+} from "../../src/fake-catalogue-availability-store.js";
+import { FakeDashboardAuditLedger } from "../../src/fake-dashboard-support.js";
+import type { LiveSessionLookup } from "../../src/fake-dashboard-support.js";
+import {
+  FakeHeldDesignTables,
+  FakeHeldDesigns,
+} from "../../src/fake-held-designs.js";
 import { FakeKitchenChangeStore } from "../../src/fake-kitchen-change-store.js";
-import { FakeKitchenDefaultsStore } from "../../src/fake-kitchen-defaults-store.js";
-import { FakePriceBookStore } from "../../src/fake-price-book-store.js";
-import { FakePriceNoticeStore } from "../../src/fake-price-notice-store.js";
-import { FakeSessionStore } from "../../src/fake-session-store.js";
+import {
+  FakeKitchenDefaultsStore,
+  FakeKitchenDefaultsTables,
+} from "../../src/fake-kitchen-defaults-store.js";
+import {
+  FakePriceBookStore,
+  FakePriceBookTables,
+} from "../../src/fake-price-book-store.js";
+import {
+  FakePriceNoticeStore,
+  FakePriceNoticeTables,
+} from "../../src/fake-price-notice-store.js";
+import {
+  FakeSessionStore,
+  FakeSessionTables,
+} from "../../src/fake-session-store.js";
 import type { ItemUsageProbe } from "../../src/m10-ports.js";
+import type { OrganizationId } from "../../src/organization-directory.js";
+import type {
+  SessionLookup,
+  SessionLookupRequest,
+} from "../../src/session-store.js";
+import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./fake-organizations.js";
 import type {
   DashboardStaffMember,
   DashboardStaffWorld,
   SavedDesignsWorld,
 } from "./dashboard-contract-support.js";
-import { FAKE_ORGANIZATION_A } from "./fake-organizations.js";
 
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const IDLE_LIFETIMES = {
@@ -34,6 +58,29 @@ const STORE_CLOCK_START_MS = Date.parse("2026-10-21T10:00:00.000Z");
 const STORE_CLOCK_STEP_MS = 1000;
 const WIDEST_BIGINT = 9223372036854775807n;
 
+export { FAKE_ORGANIZATION_A, FAKE_ORGANIZATION_B };
+
+type DashboardRole = "administrator" | "operator" | "client";
+
+/** The tables the M10 fakes of every organization share, as one database holds them: the audit log, the sessions, the
+ * rows. */
+export interface FakeDashboardDatabase {
+  readonly now: () => Date;
+  readonly roleByAccountId: Map<string, DashboardRole>;
+  /** The organization each account was signed in under, which the ledger's actor test reads. */
+  readonly organizationByAccountId: Map<string, OrganizationId>;
+  /** The `account_sessions` rows of every organization, which each organization's session store reads its own of. */
+  readonly sessionTables: FakeSessionTables;
+  /** The session store of an organization over `sessionTables`, made on first ask and the same one after. */
+  sessionStoreOf(organization: OrganizationId): FakeSessionStore;
+  readonly ledger: FakeDashboardAuditLedger;
+  readonly availability: FakeCatalogueAvailabilityTables;
+  readonly priceBook: FakePriceBookTables;
+  readonly defaults: FakeKitchenDefaultsTables;
+  readonly notices: FakePriceNoticeTables;
+  readonly designs: FakeHeldDesignTables;
+}
+
 /**
  * Every M10 fake, built as the tables they stand for are shared: one audit log, one availability head, one price book.
  * Each fake's test hands the contract its own port from here, and what the contract reads around the store, from the
@@ -42,6 +89,13 @@ const WIDEST_BIGINT = 9223372036854775807n;
 export interface FakeDashboardWorld
   extends DashboardStaffWorld,
     SavedDesignsWorld {
+  /** The organization every fake of this world is bound to. */
+  readonly organizationId: OrganizationId;
+  /** The tables this world's fakes share with the other organization's world: one set of rows for every organization,
+   * as one Postgres table holds them (ADR 0197 decision 1). A fake reads and writes the rows of its own organization;
+   * the audit log's session lookup (`sessionsOfEveryOrganization`) is the one read across them, as its actor test
+   * is. */
+  readonly database: FakeDashboardDatabase;
   /** The session table every fake's actor is read from, for a fake (M14's) that keeps its own audit log. */
   readonly sessions: FakeSessionStore;
   readonly ledger: FakeDashboardAuditLedger;
@@ -50,63 +104,49 @@ export interface FakeDashboardWorld
   readonly defaults: FakeKitchenDefaultsStore;
   readonly changes: FakeKitchenChangeStore;
   readonly notice: FakePriceNoticeStore;
+  /** A world of the other organization over the same database (F-1's organization B, or A for a world that is B's). */
+  secondOrganization(): FakeDashboardWorld;
 }
 
-export function newFakeDashboardWorld(): FakeDashboardWorld {
-  let tick = 0;
-  const now = () =>
-    new Date(STORE_CLOCK_START_MS + STORE_CLOCK_STEP_MS * tick++);
-  const roleByAccountId = new Map<
-    string,
-    "administrator" | "operator" | "client"
-  >();
-  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
-    now: () => new Date(SESSIONS_NOW_MS),
-    accountOf: (accountId) =>
-      roleByAccountId.has(accountId)
-        ? {
-            id: accountId,
-            email: `staff-${accountId}@example.invalid`,
-            role: roleByAccountId.get(accountId) ?? "administrator",
-            isEmailVerified: true,
-          }
-        : undefined,
-    passwordHashOf: (accountId) =>
-      roleByAccountId.has(accountId) ? PASSWORD_HASH : undefined,
-    passwordChangedAtOf: (accountId) =>
-      roleByAccountId.has(accountId)
-        ? new Date("2026-01-01T00:00:00.000Z")
-        : undefined,
-  });
-  const ledger = new FakeDashboardAuditLedger({ now, sessions });
-  const availability = new FakeCatalogueAvailabilityStore({
-    head: new FakeRevisionHead(),
+/** A world of organization A, or of `organizationId` over the `database` another world of it shares. */
+export function newFakeDashboardWorld(
+  organizationId: OrganizationId = FAKE_ORGANIZATION_A,
+  database: FakeDashboardDatabase = newFakeDashboardDatabase(),
+): FakeDashboardWorld {
+  const { now, roleByAccountId, organizationByAccountId, ledger } = database;
+  const sessions = database.sessionStoreOf(organizationId);
+  const availability = new FakeCatalogueAvailabilityStore(organizationId, {
     ledger,
+    tables: database.availability,
   });
-  const designs = new FakeHeldDesigns();
-  const priceBook = new FakePriceBookStore({
+  const designs = new FakeHeldDesigns(organizationId, database.designs);
+  const priceBook = new FakePriceBookStore(organizationId, {
     now,
     ledger,
     availability,
     designs,
+    tables: database.priceBook,
   });
-  const defaults = new FakeKitchenDefaultsStore({
+  const defaults = new FakeKitchenDefaultsStore(organizationId, {
     now,
     ledger,
     availability,
     designs,
+    tables: database.defaults,
   });
-  const changes = new FakeKitchenChangeStore(FAKE_ORGANIZATION_A, {
-    now,
-    ledger,
+  const changes = new FakeKitchenChangeStore(organizationId, { now, ledger });
+  const notice = new FakePriceNoticeStore(organizationId, {
+    priceBook,
+    availability,
+    tables: database.notices,
   });
-  const notice = new FakePriceNoticeStore({ priceBook, availability });
 
   async function signedIn(
-    role: "administrator" | "operator" | "client" = "administrator",
+    role: DashboardRole = "administrator",
   ): Promise<DashboardStaffMember> {
     const accountId = nanoid();
     roleByAccountId.set(accountId, role);
+    organizationByAccountId.set(accountId, organizationId);
     const sessionTokenHash = randomBytes(32).toString("hex");
     await sessions.create({
       tokenHash: sessionTokenHash,
@@ -121,6 +161,15 @@ export function newFakeDashboardWorld(): FakeDashboardWorld {
   }
 
   return {
+    organizationId,
+    database,
+    secondOrganization: () =>
+      newFakeDashboardWorld(
+        organizationId === FAKE_ORGANIZATION_A
+          ? FAKE_ORGANIZATION_B
+          : FAKE_ORGANIZATION_A,
+        database,
+      ),
     sessions,
     ledger,
     priceBook,
@@ -161,6 +210,80 @@ export function newFakeDashboardWorld(): FakeDashboardWorld {
             detail,
           })),
       ),
+  };
+}
+
+/** The tables of one fake database: a world per organization is built over them. */
+export function newFakeDashboardDatabase(): FakeDashboardDatabase {
+  let tick = 0;
+  const now = () =>
+    new Date(STORE_CLOCK_START_MS + STORE_CLOCK_STEP_MS * tick++);
+  const roleByAccountId = new Map<string, DashboardRole>();
+  const organizationByAccountId = new Map<string, OrganizationId>();
+  const sessionTables = new FakeSessionTables();
+  const sessionStores = new Map<OrganizationId, FakeSessionStore>();
+  const sessionStoreOf = (organization: OrganizationId): FakeSessionStore => {
+    const existing = sessionStores.get(organization);
+    if (existing !== undefined) return existing;
+    const created = new FakeSessionStore(organization, {
+      tables: sessionTables,
+      now: () => new Date(SESSIONS_NOW_MS),
+      accountOf: (accountId) =>
+        roleByAccountId.has(accountId)
+          ? {
+              id: accountId,
+              email: `staff-${accountId}@example.invalid`,
+              role: roleByAccountId.get(accountId) ?? "administrator",
+              isEmailVerified: true,
+            }
+          : undefined,
+      passwordHashOf: (accountId) =>
+        roleByAccountId.has(accountId) ? PASSWORD_HASH : undefined,
+      passwordChangedAtOf: (accountId) =>
+        roleByAccountId.has(accountId)
+          ? new Date("2026-01-01T00:00:00.000Z")
+          : undefined,
+    });
+    sessionStores.set(organization, created);
+    return created;
+  };
+  return {
+    now,
+    roleByAccountId,
+    organizationByAccountId,
+    sessionTables,
+    sessionStoreOf,
+    ledger: new FakeDashboardAuditLedger({
+      now,
+      sessions: sessionsOfEveryOrganization(sessionStores),
+      organizationOfAccount: (accountId) =>
+        organizationByAccountId.get(accountId),
+    }),
+    availability: new FakeCatalogueAvailabilityTables(),
+    priceBook: new FakePriceBookTables(),
+    defaults: new FakeKitchenDefaultsTables(),
+    notices: new FakePriceNoticeTables(),
+    designs: new FakeHeldDesignTables(),
+  };
+}
+
+/**
+ * The one audit log's view of the sessions: the live session of a token hash in whichever organization holds it, as the
+ * actor test's join reads `account_sessions` across the table. Which organization the actor belongs to is then judged
+ * by the ledger's `organizationOfAccount`, so a session of the other organization is found here and refused there. It
+ * asks `findLive` and nothing else, as the ledger does.
+ */
+function sessionsOfEveryOrganization(
+  stores: ReadonlyMap<OrganizationId, FakeSessionStore>,
+): LiveSessionLookup {
+  return {
+    findLive: async (request: SessionLookupRequest): Promise<SessionLookup> => {
+      for (const store of stores.values()) {
+        const found = await store.findLive(request);
+        if (found.kind !== "none") return found;
+      }
+      return { kind: "none" };
+    },
   };
 }
 

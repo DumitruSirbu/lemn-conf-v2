@@ -15,6 +15,7 @@ import {
   AN_UNREACHABLE_DATABASE_URL,
   forgetHeldPriceStores,
 } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Adds: which notice store a process holds, with the constructor counted across a fresh module graph.
 
@@ -77,7 +78,7 @@ describe("production with a database", () => {
     const { getPriceStores } = await importPriceStoresAnew();
 
     expect(constructions.notices).toHaveLength(0);
-    await getPriceStores();
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(constructions.notices).toHaveLength(1);
   });
@@ -86,7 +87,9 @@ describe("production with a database", () => {
     const { getPriceStores } = await importPriceStoresAnew();
 
     const stores = await Promise.all(
-      Array.from({ length: 50 }, () => getPriceStores()),
+      Array.from({ length: 50 }, () =>
+        getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      ),
     );
 
     expect(constructions.notices).toHaveLength(1);
@@ -96,9 +99,9 @@ describe("production with a database", () => {
 
   it("holds the same notice store across a later request, which makes nothing", async () => {
     const { getPriceStores } = await importPriceStoresAnew();
-    const first = await getPriceStores();
+    const first = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
-    const later = await getPriceStores();
+    const later = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(later.notices).toBe(first.notices);
     expect(constructions.notices).toHaveLength(1);
@@ -109,11 +112,11 @@ describe("production with a database", () => {
     constructions.failuresToThrow = 1;
 
     const waiting = await Promise.allSettled([
-      getPriceStores(),
-      getPriceStores(),
-      getPriceStores(),
+      getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      getPriceStores(LEMNARIA_ORGANIZATION_ID),
     ]);
-    const afterwards = await getPriceStores();
+    const afterwards = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(waiting.map(({ status }) => status)).toEqual([
       "rejected",
@@ -121,7 +124,7 @@ describe("production with a database", () => {
       "rejected",
     ]);
     expect(constructions.notices).toEqual([afterwards.notices]);
-    expect(await getPriceStores()).toBe(afterwards);
+    expect(await getPriceStores(LEMNARIA_ORGANIZATION_ID)).toBe(afterwards);
   });
 });
 
@@ -135,7 +138,7 @@ describe("production without a usable database", () => {
       stubProductionEnvironment(url);
       const { getPriceStores } = await importPriceStoresAnew();
 
-      const stores = await getPriceStores();
+      const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
       expect(stores.notices).toBe(await unavailableNoticeStoreOfTheNewGraph());
       expect(constructions.notices).toHaveLength(0);
@@ -152,9 +155,11 @@ describe("production without a usable database", () => {
       stubProductionEnvironment(url);
       const { getPriceStores } = await importPriceStoresAnew();
 
-      await expect(getPriceStores()).rejects.toBeInstanceOf(Error);
+      await expect(
+        getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      ).rejects.toBeInstanceOf(Error);
       stubProductionEnvironment(AN_UNREACHABLE_DATABASE_URL);
-      const recovered = await getPriceStores();
+      const recovered = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
       expect(recovered.notices).toBe(constructions.notices[0]);
     },
@@ -166,7 +171,7 @@ describe("production without a usable database", () => {
     vi.stubEnv(FAKE_PRICE_BOOK_FLAG, FAKE_PRICE_BOOK_FLAG_ENABLED);
     const { getPriceStores } = await importPriceStoresAnew();
 
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.notices).toBe(await unavailableNoticeStoreOfTheNewGraph());
   });
@@ -176,7 +181,7 @@ describe("production without a usable database", () => {
     vi.stubEnv("NODE_ENV", undefined);
     const { getPriceStores } = await importPriceStoresAnew();
 
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.notices).toBe(await unavailableNoticeStoreOfTheNewGraph());
   });
@@ -260,7 +265,7 @@ describe("the seeded world", () => {
     vi.stubEnv("DATABASE_URL", AN_UNREACHABLE_DATABASE_URL);
     const { getPriceStores } = await importPriceStoresAnew();
 
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.notices).toBeInstanceOf(FakePriceNoticeStore);
     expect(constructions.notices).toHaveLength(0);
@@ -271,7 +276,9 @@ describe("the seeded world", () => {
     const { getPriceStores } = await importPriceStoresAnew();
 
     const stores = await Promise.all(
-      Array.from({ length: 20 }, () => getPriceStores()),
+      Array.from({ length: 20 }, () =>
+        getPriceStores(LEMNARIA_ORGANIZATION_ID),
+      ),
     );
 
     expect(new Set(stores.map((held) => held.notices)).size).toBe(1);
@@ -281,14 +288,14 @@ describe("the seeded world", () => {
   it("holds a fresh fake, with no marker, for a process whose world was forgotten", async () => {
     vi.stubEnv("NODE_ENV", "test");
     const { getPriceStores } = await importPriceStoresAnew();
-    const first = await getPriceStores();
+    const first = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
     await first.notices.recordIfAbsent("D".repeat(21), {
       versionId: "V".repeat(21),
       availabilityRevision: "0",
     });
 
     forgetHeldPriceStores();
-    const second = await getPriceStores();
+    const second = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(second.notices).not.toBe(first.notices);
     expect(await second.notices.readAcknowledged("D".repeat(21))).toBe(

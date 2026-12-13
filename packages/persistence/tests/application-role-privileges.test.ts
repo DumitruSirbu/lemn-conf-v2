@@ -97,15 +97,28 @@ import {
   readActiveVersionStatement,
   readDraftStatement,
   readVersionStatement,
+  seedPriceBookStatement,
   writeDraftStatement,
 } from "../src/price-book-statements.js";
 import {
+  isMarkerHeldStatement,
   readAcknowledgedStatement,
   recordAcknowledgedStatement,
   recordIfAbsentStatement,
 } from "../src/price-notice-statements.js";
 import { NeonOrganizationDirectory } from "../src/neon-organization-directory.js";
+import { appendPriceVersionStatement } from "../src/append-price-version-for-tests.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
+import {
+  availabilityHeadStatement,
+  changePageStatement,
+  kitchenDefaultsExportStatement,
+  translationDraftStatement,
+  translationVersionPageStatement,
+  unauditedTranslationVersionsStatement,
+  versionPageStatement,
+} from "../src/price-dashboard-row-statements.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   PREPARED_RECORD,
   prepareStaffAuditRecord,
@@ -193,6 +206,7 @@ import {
 } from "../src/staff-kitchen-statements.js";
 import { builtOnAttempt } from "./support/built-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   recordedStatement,
   statementsBuiltUnder,
@@ -1016,6 +1030,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "published_by_account_id",
     ],
     insertable: [
+      "organization_id",
       "id",
       "sequence_number",
       "label",
@@ -1150,6 +1165,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "changed_by_account_id",
     ],
     insertable: [
+      "organization_id",
       "revision",
       "item_kind",
       "item_id",
@@ -1219,6 +1235,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "acknowledged_at",
     ],
     insertable: [
+      "organization_id",
       "design_id",
       "acknowledged_version_id",
       "acknowledged_availability_revision",
@@ -2121,61 +2138,72 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         });
 
       for (const statement of [
-        readActiveVersionStatement(recordedStatement),
-        readVersionStatement(recordedStatement, A_PROBE_ID),
-        listVersionsStatement(recordedStatement, { offset: 0, limit: 20 }),
-        readDraftStatement(recordedStatement),
-        writeDraftStatement(recordedStatement, {
-          expectedRevision: "0",
-          changesJson: "[]",
-          detailJson: JSON.stringify({ changeKind: "depth-rule" }),
-          audit: auditOf("price-draft-changed", { changeKind: "depth-rule" }),
-        }),
-        publishStatement(recordedStatement, {
-          expectedDraftRevision: "0",
-          expectedActiveSequence: "0",
-          expectedAvailabilityRevision: "0",
-          versionId: A_PROBE_ID,
-          label: "a probe",
-          note: "",
-          bookJson: "{}",
-          changeSummaryJson: "[]",
-          changeCount: 0,
-          createdItemKinds: ["hardware"],
-          createdItemIds: ["a-probe"],
-          deletedItemsJson: deletedItemsJsonOf([
-            { item: { kind: "material", tierId: "a-probe" } },
-            {
-              item: { kind: "accessory", accessoryId: "a-probe" },
-              buildIds: ["a-probe"],
-            },
-          ]),
-          detailJson: JSON.stringify({ provisional: true }),
-          audit: auditOf("price-published", {
-            provisional: true,
-            sequenceNumber: 1,
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          readActiveVersionStatement(scope),
+          readVersionStatement(scope, A_PROBE_ID),
+          listVersionsStatement(scope, { offset: 0, limit: 20 }),
+          readDraftStatement(scope),
+          writeDraftStatement(scope, {
+            expectedRevision: "0",
+            changesJson: "[]",
+            detailJson: JSON.stringify({ changeKind: "depth-rule" }),
+            audit: auditOf("price-draft-changed", {
+              changeKind: "depth-rule",
+            }),
+          }),
+          publishStatement(scope, {
+            expectedDraftRevision: "0",
+            expectedActiveSequence: "0",
+            expectedAvailabilityRevision: "0",
+            versionId: A_PROBE_ID,
+            label: "a probe",
+            note: "",
+            bookJson: "{}",
+            changeSummaryJson: "[]",
             changeCount: 0,
+            createdItemKinds: ["hardware"],
+            createdItemIds: ["a-probe"],
+            deletedItemsJson: deletedItemsJsonOf([
+              { item: { kind: "material", tierId: "a-probe" } },
+              {
+                item: { kind: "accessory", accessoryId: "a-probe" },
+                buildIds: ["a-probe"],
+              },
+            ]),
+            detailJson: JSON.stringify({ provisional: true }),
+            audit: auditOf("price-published", {
+              provisional: true,
+              sequenceNumber: 1,
+              changeCount: 0,
+            }),
           }),
-        }),
-        readCurrentAvailabilityStatement(recordedStatement),
-        readAvailabilityAtStatement(recordedStatement, "0"),
-        setItemActiveStatement(recordedStatement, {
-          expectedRevision: "0",
-          itemKind: "material",
-          itemId: "a-probe",
-          active: false,
-          detailJson: JSON.stringify({
+          seedPriceBookStatement(scope, {
+            versionId: A_PROBE_ID,
+            label: "a probe",
+            note: "",
+            bookJson: "{}",
+            ownerAccountId: A_PROBE_ID,
+          }),
+          readCurrentAvailabilityStatement(scope),
+          readAvailabilityAtStatement(scope, "0"),
+          setItemActiveStatement(scope, {
+            expectedRevision: "0",
             itemKind: "material",
             itemId: "a-probe",
             active: false,
+            detailJson: JSON.stringify({
+              itemKind: "material",
+              itemId: "a-probe",
+              active: false,
+            }),
+            audit: auditOf("catalogue-item-active-changed", {
+              itemKind: "material",
+              itemId: "a-probe",
+              active: false,
+              availabilityRevision: "0",
+            }),
           }),
-          audit: auditOf("catalogue-item-active-changed", {
-            itemKind: "material",
-            itemId: "a-probe",
-            active: false,
-            availabilityRevision: "0",
-          }),
-        }),
+        ])),
       ]) {
         await expect(
           explainOfThePresetStatement(statement),
@@ -2272,7 +2300,10 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         ).resolves.toBeDefined();
       }
 
-      const exportSource = createNeonPriceDashboardRowSource();
+      // Lemnaria's own executor: a test organization holds no translation draft before `0049`, and the source asks for one row.
+      const exportSource = createNeonPriceDashboardRowSource(
+        openScopedExecutor(LEMNARIA_ORGANIZATION),
+      );
       await expect(exportSource.fetchTranslationDraft()).resolves.toMatchObject(
         { revision: expect.any(String) as string },
       );
@@ -2613,17 +2644,172 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         availabilityRevision: "0",
       };
 
-      for (const statement of [
-        readAcknowledgedStatement(recordedStatement, A_PROBE_ID),
-        recordIfAbsentStatement(recordedStatement, pair),
-        recordAcknowledgedStatement(recordedStatement, pair),
-      ]) {
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          readAcknowledgedStatement(scope, A_PROBE_ID),
+          recordIfAbsentStatement(scope, pair),
+          recordAcknowledgedStatement(scope, pair),
+        ],
+      )) {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
       }
     },
   );
+  // QA, M18 W6a: the notice store sends a FOURTH statement the arm above does not plan, the read-back of a first open
+  // (`isMarkerHeldStatement`), and no arm of this file has ever RUN a converted statement as this role: a plan can pass
+  // where the first execution is refused, and the executor's own `set_config` context statement has not been run here.
+  // The reads are run for an organization no row can belong to, so they change nothing.
+  guardedTest(
+    "can have the notice store's first-open read-back planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.design_price_notices");
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [isMarkerHeldStatement(scope, A_PROBE_ID)],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  guardedTest(
+    "runs every price dashboard read through the scoped executor for an organization that holds nothing, and is refused none",
+    async (context) => {
+      for (const table of [
+        "public.price_book_versions",
+        "public.price_book_draft",
+        "public.catalogue_availability_changes",
+        "public.catalogue_availability_head",
+        "public.kitchen_defaults",
+        "public.design_price_notices",
+        "public.designs",
+        "public.translation_versions",
+        "public.translation_draft",
+        "public.staff_audit_events",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const nobody = parseOrganizationId(7_919_007);
+      const executor = openScopedExecutor(nobody, readDatabaseUrl());
+
+      const answers = await executor.queryAll((scope) => [
+        readActiveVersionStatement(scope),
+        readVersionStatement(scope, A_PROBE_ID),
+        listVersionsStatement(scope, { offset: 0, limit: 20 }),
+        readDraftStatement(scope),
+        readCurrentAvailabilityStatement(scope),
+        readAvailabilityAtStatement(scope, "0"),
+        readKitchenDefaultsStatement(scope),
+        readAcknowledgedStatement(scope, A_PROBE_ID),
+        isMarkerHeldStatement(scope, A_PROBE_ID),
+        countDesignsChoosingTierStatement(scope, {
+          settingKey: "materialTierId",
+          tierId: "a-probe",
+          isFallback: true,
+        }),
+        countDesignsPlacingBodiesStatement(scope, ["a-probe"]),
+        readDesignPageStatement(scope, { afterId: "", pageSize: 5 }),
+        versionPageStatement(scope, { pageSize: 2 }),
+        changePageStatement(scope, { pageSize: 2 }),
+        availabilityHeadStatement(scope),
+        kitchenDefaultsExportStatement(scope),
+        translationVersionPageStatement(scope, { pageSize: 2 }),
+        translationDraftStatement(scope),
+        unauditedTranslationVersionsStatement(scope),
+      ]);
+
+      expect(answers).toHaveLength(19);
+      expect(answers[2]).toEqual([
+        expect.objectContaining({ total: 0, id: null }),
+      ]);
+      expect(answers[8]).toEqual([{ is_marker_held: false }]);
+      expect(answers[9]).toEqual([{ designs: 0 }]);
+      expect(answers[10]).toEqual([{ designs: 0 }]);
+      for (const empty of [
+        0, 1, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18,
+      ]) {
+        expect(answers[empty], `statement ${String(empty)}`).toEqual([]);
+      }
+    },
+  );
+
+  // The price dashboard export's statements (M18 W6a), built by the source's own builders under the probe organization and
+  // planned, never run: its seven reads, each of one table through the column grants of `0023` to `0029`, `0034` and `0035`,
+  // and the cross-check, which also reads the audit log. A column a statement names that the role was not granted is a 42501
+  // here and not at the first backup.
+  guardedTest(
+    "can have the price dashboard export's statements planned, once the tables exist",
+    async (context) => {
+      for (const table of [
+        "public.price_book_versions",
+        "public.catalogue_availability_changes",
+        "public.catalogue_availability_head",
+        "public.kitchen_defaults",
+        "public.translation_versions",
+        "public.translation_draft",
+        "public.staff_audit_events",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          versionPageStatement(scope, { pageSize: 1 }),
+          versionPageStatement(scope, {
+            afterSequenceNumber: "0",
+            pageSize: 1,
+          }),
+          changePageStatement(scope, { pageSize: 1 }),
+          changePageStatement(scope, { afterRevision: "0", pageSize: 1 }),
+          availabilityHeadStatement(scope),
+          kitchenDefaultsExportStatement(scope),
+          translationVersionPageStatement(scope, { pageSize: 1 }),
+          translationVersionPageStatement(scope, {
+            afterSequenceNumber: "0",
+            pageSize: 1,
+          }),
+          translationDraftStatement(scope),
+          unauditedTranslationVersionsStatement(scope),
+        ],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The test-only appender's insert, built by its own builder under the probe organization and planned: the insert lists
+  // `organization_id`, which the `INSERT (organization_id)` grant of the runbook's M18 W6a section gives the role.
+  guardedTest(
+    "can have the test-only price version append planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.price_book_versions");
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          appendPriceVersionStatement(scope, {
+            versionId: A_PROBE_ID,
+            bookJson: "{}",
+            publishedByAccountId: A_PROBE_ID,
+          }),
+        ],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
   // The defaults store's two statements and the usage reader's three, the stores' own text built by the same functions,
   // planned and never run. The save reads and updates `catalogue_availability_head` and updates `kitchen_defaults` besides
   // writing the audit row, and the reader reads `designs` (its document and `deleted_by_client_at`), so a column a
@@ -2743,24 +2929,25 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       });
 
       for (const statement of [
-        readKitchenDefaultsStatement(recordedStatement),
-        saveKitchenDefaultsStatement(recordedStatement, {
-          expectedRevision: "0",
-          expectedAvailabilityRevision: "0",
-          defaultsJson: "{}",
-          detailJson: JSON.stringify({ changedFields: ["handle"] }),
-          audit,
-        }),
-        countDesignsChoosingTierStatement(recordedStatement, {
-          settingKey: "materialTierId",
-          tierId: "a-probe",
-          isFallback: true,
-        }),
-        countDesignsPlacingBodiesStatement(recordedStatement, ["a-probe"]),
-        readDesignPageStatement(recordedStatement, {
-          afterId: "",
-          pageSize: 100,
-        }),
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          readKitchenDefaultsStatement(scope),
+          saveKitchenDefaultsStatement(scope, {
+            expectedRevision: "0",
+            expectedAvailabilityRevision: "0",
+            defaultsJson: "{}",
+            detailJson: JSON.stringify({ changedFields: ["handle"] }),
+            audit,
+          }),
+        ])),
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          countDesignsChoosingTierStatement(scope, {
+            settingKey: "materialTierId",
+            tierId: "a-probe",
+            isFallback: true,
+          }),
+          countDesignsPlacingBodiesStatement(scope, ["a-probe"]),
+          readDesignPageStatement(scope, { afterId: "", pageSize: 100 }),
+        ])),
       ]) {
         await expect(
           explainOfThePresetStatement(statement),

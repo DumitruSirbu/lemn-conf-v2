@@ -20,6 +20,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -119,7 +120,7 @@ describe("a creation in production with no database", () => {
   );
 
   it("holds a price-book store whose draft cannot be read, so no creation has a draft to start from", async () => {
-    const stores = await getPriceStores();
+    const stores = await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     await expect(stores.priceBook.readDraft()).rejects.toBeInstanceOf(Error);
   });

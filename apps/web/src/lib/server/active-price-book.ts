@@ -1,7 +1,6 @@
 import "server-only";
 
 import {
-  parsePriceBook,
   type CatalogueAvailability,
   type PriceBook,
 } from "@lemnaria/configurator-domain";
@@ -12,6 +11,7 @@ import {
   type PriceBookStore,
 } from "@lemnaria/persistence";
 
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
 import {
   reportNoPriceBook,
   type StoreFailureFacts,
@@ -21,7 +21,7 @@ import {
   MAX_DISABLED_ITEMS,
   projectAvailability,
 } from "@/lib/server/project-availability";
-import { projectPriceBook } from "@/lib/server/project-price-book";
+import { parseStoredBook } from "@/lib/server/stored-price-book";
 import { NO_PRICE_BOOK, type PriceBookRoot } from "@/price/price-book-root";
 
 export { MAX_DISABLED_ITEMS };
@@ -37,13 +37,24 @@ export { MAX_DISABLED_ITEMS };
  * writes none. A stored book whose `version` is not its version's id is refused: pricing asks for the book's own version,
  * and the contact request digests the id, so the two must name one identity. Only a defect propagates, after its line.
  *
- * The stores are an argument, with the process's own as the default, so a test of a surface hands in stores it counts.
+ * The stores are an argument, with the stores of the request's organization as the default, so a test of a surface hands
+ * in stores it counts. The default is for a page or a route handler alone: the organization is told from the request's
+ * host, before any `try`, so the framework's `404` for an unmapped host is not written down as a defect. A job never
+ * resolves by host and so hands in the stores of the organization it holds.
  */
 export async function readActivePriceBook(
   stores?: Pick<PriceStores, "priceBook" | "availability">,
 ): Promise<PriceBookRoot> {
+  if (stores !== undefined) return readRootFrom(() => Promise.resolve(stores));
+  const organization = await requestOrganizationId();
+  return readRootFrom(() => getPriceStores(organization));
+}
+
+async function readRootFrom(
+  obtainStores: () => Promise<Pick<PriceStores, "priceBook" | "availability">>,
+): Promise<PriceBookRoot> {
   try {
-    const { priceBook, availability } = stores ?? (await getPriceStores());
+    const { priceBook, availability } = await obtainStores();
     const version = await readActiveVersion(priceBook);
     if (version === undefined) return NO_PRICE_BOOK;
     const book = readBookOf(version);
@@ -76,16 +87,6 @@ async function readActiveVersion(
     );
     return undefined;
   }
-}
-
-/**
- * A stored book, parsed and projected onto the declared members; `undefined` when it does not parse. This is the one place
- * in the application that parses a book (ADR 0062 seam 1), for the version that prices customers and for an archived one a
- * staff screen reads.
- */
-export function parseStoredBook(stored: unknown): PriceBook | undefined {
-  const parsed = parsePriceBook(stored);
-  return parsed.ok ? projectPriceBook(parsed.book) : undefined;
 }
 
 /** The stored version's book, parsed, checked against its version's id and projected; the cause is logged when it is not. */

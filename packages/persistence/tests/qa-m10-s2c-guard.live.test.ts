@@ -8,6 +8,8 @@ import { runMigrations } from "../src/migrate.js";
 import { NeonCatalogueAvailabilityStore } from "../src/neon-catalogue-availability-store.js";
 import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
   A_BOOK,
   aBookLinking,
@@ -30,6 +32,7 @@ import { createNeonSavedDesigns } from "./support/neon-saved-designs.js";
 import type { PriceBookWorld } from "./support/price-book-store-contract.js";
 import { describeS2cGuardArms } from "./support/qa-m10-s2c-guard-arms.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { removeEveryW6aVersionPlant } from "./support/w6a-version-plants.js";
 
 // Exclusive: a publish appends a version no test can remove, and the arms below read the newest version and the head.
 holdExclusiveTestSchemaLock();
@@ -51,6 +54,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
   });
 
   afterAll(async () => {
@@ -63,8 +67,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return Promise.resolve({
       ...staff.world,
       ...designs.world,
-      store: new NeonPriceBookStore(liveTestDatabaseUrl),
-      availability: new NeonCatalogueAvailabilityStore(liveTestDatabaseUrl),
+      store: new NeonPriceBookStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
+      availability: new NeonCatalogueAvailabilityStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
     });
   }
 
@@ -105,7 +113,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       item.kind === "accessory"
         ? { via: "placed-bodies", item, buildIds }
         : { via: "settings-tier", item, isFallback };
-    return new NeonKitchenUsageReader(liveTestDatabaseUrl)
+    return new NeonKitchenUsageReader(
+      openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+    )
       .countEach([probe])
       .then(({ counts }) => counts[0]?.designCount ?? NaN);
   }

@@ -40,7 +40,10 @@ import type {
 } from "@/translations/panel-wire";
 
 import { loadEffectiveMessages } from "./effective-messages";
-import { readActiveCreatedRows } from "./translation-created-rows";
+import {
+  readActiveCreatedRows,
+  type ActiveCreatedRows,
+} from "./translation-created-rows";
 import { keyCatalogueOf } from "./translation-deployed";
 import { saveDraftChange } from "./translation-draft-service";
 import {
@@ -133,7 +136,7 @@ export async function readTranslationsAsStaff({
     if (limited !== undefined) return limited;
     const store = getTranslationStore();
     const query = judged.value;
-    const catalogue = keyCatalogueOf((await readActiveCreatedRows()).rows);
+    const catalogue = keyCatalogueOf((await activeCreatedRowsOfRequest()).rows);
     if (query.view === "pending") {
       const pending = await readPendingChanges(
         store,
@@ -166,10 +169,16 @@ export async function readTranslationVersionsAsStaff({
       await accountDirectoryOfRequest(),
       labels,
       page,
-      keyCatalogueOf((await readActiveCreatedRows()).rows),
+      keyCatalogueOf((await activeCreatedRowsOfRequest()).rows),
     );
     return succeeded(event, versions);
   });
+}
+
+/** The panel's routes read the created rows of the organization of their host, like every other read they make. */
+async function activeCreatedRowsOfRequest(): Promise<ActiveCreatedRows> {
+  const { id: organization } = await resolveRequestOrganization();
+  return readActiveCreatedRows(organization);
 }
 
 async function servedAsStaff(
@@ -202,7 +211,7 @@ export function saveTranslationDraftAsStaff(
         {
           store: getTranslationStore(),
           now: () => new Date(),
-          createdRows: async () => (await readActiveCreatedRows()).rows,
+          createdRows: async () => (await activeCreatedRowsOfRequest()).rows,
         },
         {
           command: value.command,
@@ -279,7 +288,7 @@ export function restoreTranslationVersionAsStaff(
         expectedDraftRevision: value.expectedDraftRevision,
         expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
         confirmDropped: value.confirmDropped,
-        catalogue: keyCatalogueOf((await readActiveCreatedRows()).rows),
+        catalogue: keyCatalogueOf((await activeCreatedRowsOfRequest()).rows),
         accountId: session.accountId,
         session: actingSessionOf(cookies),
         at: new Date(),

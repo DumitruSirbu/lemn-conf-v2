@@ -2,11 +2,17 @@ import { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/migrate.js";
-import { INITIAL_REVISION } from "../src/m10-ports.js";
+import { CHANGED_MEANWHILE, INITIAL_REVISION } from "../src/m10-ports.js";
 import { NeonCatalogueAvailabilityStore } from "../src/neon-catalogue-availability-store.js";
 import { NeonKitchenDefaultsStore } from "../src/neon-kitchen-defaults-store.js";
 import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
+import {
+  auditRecordOf,
+  dashboardFailureOf,
+} from "./support/dashboard-contract-support.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -14,15 +20,32 @@ import {
 } from "./support/live-test-database.js";
 import { describeKitchenDefaultsStoreContract } from "./support/kitchen-defaults-store-contract.js";
 import type { DefaultsWorld } from "./support/kitchen-defaults-store-contract.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { createNeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import type { NeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import {
+  freeRevisionsBelowLemnariasHead,
+  lemnariaDefaultsRevision,
+  lemnariaHeadRevision,
+  plantSwitchedOffMaterials,
+  rowCountOfOrganization,
+  rowsOfOrganizationAsJson,
+} from "./support/neon-singleton-rows.js";
 import { createNeonUsageWorld } from "./support/neon-usage-world.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
+import { removeEveryW6aVersionPlant } from "./support/w6a-version-plants.js";
 
 // Exclusive: a save moves the availability head and the one defaults row, which every other dashboard suite reads, and the
 // contract's publish arm appends a version that nothing can remove.
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonKitchenDefaultsStore (live test database)";
+const SLUG_MARKER = "w6a-defaults-live-";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -45,6 +68,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   // The table of 0029 must exist: nothing else in a run of this file migrates the test database first.
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
   });
 
   afterAll(async () => {
@@ -53,13 +77,26 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     await staff.removeTheRowsItMinted();
   });
 
+  function defaultsStoreOf(organization: OrganizationId) {
+    return new NeonKitchenDefaultsStore(
+      openScopedExecutor(organization, liveTestDatabaseUrl),
+    );
+  }
+
+  // The Lemnaria arm: the single-organization contract keeps running as organization 2, with no expectation edited.
   function newWorld(): Promise<DefaultsWorld> {
     return Promise.resolve({
       ...staff.world,
-      store: new NeonKitchenDefaultsStore(liveTestDatabaseUrl),
-      usage: new NeonKitchenUsageReader(liveTestDatabaseUrl),
-      availability: new NeonCatalogueAvailabilityStore(liveTestDatabaseUrl),
-      priceBook: new NeonPriceBookStore(liveTestDatabaseUrl),
+      store: defaultsStoreOf(LEMNARIA_ORGANIZATION),
+      usage: new NeonKitchenUsageReader(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
+      availability: new NeonCatalogueAvailabilityStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
+      priceBook: new NeonPriceBookStore(
+        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+      ),
       probeFor: (item) => usage.probeFor(item),
       aDesignUsing: (spec) => usage.aDesignUsing(spec),
       anUnreadableDesign: (spec) => usage.anUnreadableDesign(spec),
@@ -183,5 +220,151 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         await refusalOf("update kitchen_defaults set revision = -1"),
       ).toMatchObject({ code: "23514" });
     });
+  });
+  describe("two organizations, beside Lemnaria's rows and a second test organization's log rows (W6a-8, W6a-12)", () => {
+    const CHANGES = "catalogue_availability_changes";
+    const SAVED_ENTRY = {
+      action: "kitchen-defaults-saved",
+      detail: { changedFields: ["handle"] },
+    } as const;
+    let organizations: TestOrganizationPair;
+    let staffOfA: NeonDashboardStaffWorld;
+    let staffOfB: NeonDashboardStaffWorld;
+    let plantedCount: number;
+
+    // No test organization can hold a defaults row or a head before 0049, so B holds what an owner can plant: availability
+    // log rows at free revisions at or below Lemnaria's head.
+    // An interrupted run of this suite may have left rows under its marked organizations: they go before new ones are made.
+    beforeAll(async () => {
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+        CHANGES,
+        "staff_audit_events",
+        "account_sessions",
+        "accounts",
+      ]);
+      organizations = await createTestOrganizations(
+        liveTestDatabaseUrl,
+        SLUG_MARKER,
+      );
+      staffOfA = createNeonDashboardStaffWorld(
+        liveTestDatabaseUrl,
+        organizations.a,
+      );
+      staffOfB = createNeonDashboardStaffWorld(
+        liveTestDatabaseUrl,
+        organizations.b,
+      );
+      const revisions =
+        await freeRevisionsBelowLemnariasHead(liveTestDatabaseUrl);
+      plantedCount = (
+        await plantSwitchedOffMaterials(
+          liveTestDatabaseUrl,
+          organizations.b,
+          revisions,
+        )
+      ).length;
+    });
+
+    afterAll(async () => {
+      await staffOfA.removeTheRowsItMinted();
+      await staffOfB.removeTheRowsItMinted();
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
+        CHANGES,
+        "staff_audit_events",
+        "account_sessions",
+        "accounts",
+      ]);
+    });
+
+    /** Every row the two singletons and B's log hold, as text: equal exactly when no statement changed one. */
+    async function singletonsAndBsLog(): Promise<string[]> {
+      return [
+        await rowsOfOrganizationAsJson(
+          liveTestDatabaseUrl,
+          "kitchen_defaults",
+          LEMNARIA_ORGANIZATION,
+        ),
+        await rowsOfOrganizationAsJson(
+          liveTestDatabaseUrl,
+          "catalogue_availability_head",
+          LEMNARIA_ORGANIZATION,
+        ),
+        await rowsOfOrganizationAsJson(
+          liveTestDatabaseUrl,
+          CHANGES,
+          organizations.b,
+        ),
+      ];
+    }
+
+    async function saveAtLemnariasRevisions(
+      store: NeonKitchenDefaultsStore,
+      member: Awaited<
+        ReturnType<NeonDashboardStaffWorld["world"]["aStaffMember"]>
+      >,
+    ) {
+      return store.save({
+        expectedRevision: await lemnariaDefaultsRevision(liveTestDatabaseUrl),
+        expectedAvailabilityRevision:
+          await lemnariaHeadRevision(liveTestDatabaseUrl),
+        defaults: { handle: "steel" },
+        audit: auditRecordOf(member, SAVED_ENTRY),
+      });
+    }
+
+    it("answers a test organization with no defaults row as it answers a missing row, with B's log rows planted", async () => {
+      expect(plantedCount).toBeGreaterThan(0);
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          CHANGES,
+          organizations.b,
+        ),
+      ).toBe(plantedCount);
+
+      await dashboardFailureOf(
+        defaultsStoreOf(organizations.a).read(),
+        "unexpected-answer",
+      );
+    });
+
+    it("refuses A's save made at Lemnaria's current revisions as changed-meanwhile, and leaves Lemnaria's defaults and head and B's log as they were", async () => {
+      const member = await staffOfA.world.aStaffMember();
+      const before = await singletonsAndBsLog();
+      expect(before.every((rows) => rows !== "[]")).toBe(true);
+
+      const result = await saveAtLemnariasRevisions(
+        defaultsStoreOf(organizations.a),
+        member,
+      );
+
+      expect(result).toBe(CHANGED_MEANWHILE);
+      expect(await singletonsAndBsLog()).toEqual(before);
+      expect(await staffOfA.world.auditEventsOf(member.accountId)).toEqual([]);
+    });
+
+    it.each([
+      ["a test organization's", () => organizations.a],
+      ["Lemnaria's", () => LEMNARIA_ORGANIZATION],
+    ])(
+      "finds no actor in B's live administrator's session under %s executor: not-recorded, nothing written and no audit row",
+      async (_name, organizationOf) => {
+        const administratorOfB = await staffOfB.world.aStaffMember();
+        const before = await singletonsAndBsLog();
+
+        await dashboardFailureOf(
+          saveAtLemnariasRevisions(
+            defaultsStoreOf(organizationOf()),
+            administratorOfB,
+          ),
+          "not-recorded",
+        );
+
+        expect(await singletonsAndBsLog()).toEqual(before);
+        expect(
+          await staffOfB.world.auditEventsOf(administratorOfB.accountId),
+        ).toEqual([]);
+      },
+    );
   });
 });

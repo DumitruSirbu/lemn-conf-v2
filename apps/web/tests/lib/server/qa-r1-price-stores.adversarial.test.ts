@@ -14,6 +14,7 @@ import {
 } from "@/lib/server/price-stores";
 
 import { forgetHeldPriceStores } from "../../support/held-price-stores";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
 
 // Adversarial QA for M10 wave R1: which stores a process holds. Fakes only for development, test and the e2e flag, anything
 // else the real stores, production fails closed (A-10), and the world held on `globalThis` is seeded once however many
@@ -28,7 +29,7 @@ vi.mock("@/lib/server/price-book-test-seed", async (importOriginal) => {
     ...original,
     seedFakePriceStores: () => {
       seeding.calls += 1;
-      return original.seedFakePriceStores();
+      return original.seedFakePriceStores(LEMNARIA_ORGANIZATION_ID);
     },
   };
 });
@@ -144,11 +145,11 @@ describe("the world a process holds", () => {
 
   it("is one world for two loads of the module, as a development server makes", async () => {
     const first = await import("@/lib/server/price-stores");
-    const firstStores = await first.getPriceStores();
+    const firstStores = await first.getPriceStores(LEMNARIA_ORGANIZATION_ID);
     vi.resetModules();
     const second = await import("@/lib/server/price-stores");
 
-    const secondStores = await second.getPriceStores();
+    const secondStores = await second.getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(second).not.toBe(first);
     expect(secondStores).toBe(firstStores);
@@ -176,7 +177,7 @@ describe("the world a process holds", () => {
     vi.stubEnv(FAKE_PRICE_BOOK_FLAG, "true");
     const { getPriceStores } = await import("@/lib/server/price-stores");
 
-    await getPriceStores();
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(seeding.calls).toBe(0);
   });
@@ -186,7 +187,7 @@ describe("the world a process holds", () => {
     vi.stubEnv(FAKE_PRICE_BOOK_FLAG, FAKE_PRICE_BOOK_FLAG_ENABLED);
     const { getPriceStores } = await import("@/lib/server/price-stores");
 
-    await getPriceStores();
+    await getPriceStores(LEMNARIA_ORGANIZATION_ID);
 
     expect(seeding.calls).toBe(1);
   });
