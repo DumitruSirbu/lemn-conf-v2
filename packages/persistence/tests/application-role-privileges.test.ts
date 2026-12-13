@@ -45,6 +45,7 @@ import {
   writeDraftStatement,
 } from "../src/price-book-statements.js";
 import {
+  isMarkerHeldStatement,
   readAcknowledgedStatement,
   recordAcknowledgedStatement,
   recordIfAbsentStatement,
@@ -2378,6 +2379,87 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       }
     },
   );
+  // QA, M18 W6a: the notice store sends a FOURTH statement the arm above does not plan, the read-back of a first open
+  // (`isMarkerHeldStatement`), and no arm of this file has ever RUN a converted statement as this role: a plan can pass
+  // where the first execution is refused, and the executor's own `set_config` context statement has not been run here.
+  // The reads are run for an organization no row can belong to, so they change nothing.
+  guardedTest(
+    "can have the notice store's first-open read-back planned, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, "public.design_price_notices");
+
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [isMarkerHeldStatement(scope, A_PROBE_ID)],
+      )) {
+        await expect(
+          explainOfThePresetStatement(statement),
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  guardedTest(
+    "runs every price dashboard read through the scoped executor for an organization that holds nothing, and is refused none",
+    async (context) => {
+      for (const table of [
+        "public.price_book_versions",
+        "public.price_book_draft",
+        "public.catalogue_availability_changes",
+        "public.catalogue_availability_head",
+        "public.kitchen_defaults",
+        "public.design_price_notices",
+        "public.designs",
+        "public.translation_versions",
+        "public.translation_draft",
+        "public.staff_audit_events",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const nobody = parseOrganizationId(7_919_007);
+      const executor = openScopedExecutor(nobody, readDatabaseUrl());
+
+      const answers = await executor.queryAll((scope) => [
+        readActiveVersionStatement(scope),
+        readVersionStatement(scope, A_PROBE_ID),
+        listVersionsStatement(scope, { offset: 0, limit: 20 }),
+        readDraftStatement(scope),
+        readCurrentAvailabilityStatement(scope),
+        readAvailabilityAtStatement(scope, "0"),
+        readKitchenDefaultsStatement(scope),
+        readAcknowledgedStatement(scope, A_PROBE_ID),
+        isMarkerHeldStatement(scope, A_PROBE_ID),
+        countDesignsChoosingTierStatement(scope, {
+          settingKey: "materialTierId",
+          tierId: "a-probe",
+          isFallback: true,
+        }),
+        countDesignsPlacingBodiesStatement(scope, ["a-probe"]),
+        readDesignPageStatement(scope, { afterId: "", pageSize: 5 }),
+        versionPageStatement(scope, { pageSize: 2 }),
+        changePageStatement(scope, { pageSize: 2 }),
+        availabilityHeadStatement(scope),
+        kitchenDefaultsExportStatement(scope),
+        translationVersionPageStatement(scope, { pageSize: 2 }),
+        translationDraftStatement(scope),
+        unauditedTranslationVersionsStatement(scope),
+      ]);
+
+      expect(answers).toHaveLength(19);
+      expect(answers[2]).toEqual([
+        expect.objectContaining({ total: 0, id: null }),
+      ]);
+      expect(answers[8]).toEqual([{ is_marker_held: false }]);
+      expect(answers[9]).toEqual([{ designs: 0 }]);
+      expect(answers[10]).toEqual([{ designs: 0 }]);
+      for (const empty of [
+        0, 1, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18,
+      ]) {
+        expect(answers[empty], `statement ${String(empty)}`).toEqual([]);
+      }
+    },
+  );
+
   // The price dashboard export's statements (M18 W6a), built by the source's own builders under the probe organization and
   // planned, never run: its seven reads, each of one table through the column grants of `0023` to `0029`, `0034` and `0035`,
   // and the cross-check, which also reads the audit log. A column a statement names that the role was not granted is a 42501
