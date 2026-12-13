@@ -18,10 +18,7 @@ import {
   HEAD_COLUMNS,
   VERSION_COLUMNS,
 } from "./support/price-dashboard-export-columns.js";
-import {
-  plantVersions,
-  versionCountOfOrganization,
-} from "./support/neon-price-book-rows.js";
+import { plantVersions } from "./support/neon-price-book-rows.js";
 import {
   freeRevisionsBelowLemnariasHead,
   lemnariaDefaultsRevision,
@@ -361,7 +358,11 @@ describe.skipIf(!hasLiveDatabase)(
 
     it("plants rows of B for every read below to be able to find, so no empty answer is an empty fixture", async () => {
       expect(
-        await versionCountOfOrganization(testDatabaseUrl, organizations.b),
+        await rowCountOfOrganization(
+          testDatabaseUrl,
+          "price_book_versions",
+          organizations.b,
+        ),
       ).toBe(PLANTED_VERSIONS);
       expect(
         await rowCountOfOrganization(

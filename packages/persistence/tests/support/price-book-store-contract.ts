@@ -1267,8 +1267,8 @@ function describeWhoMayWrite(
 }
 
 /**
- * M18 F-1: organization B's versions and draft are planted first, then organization A reads and writes, and B's rows are
- * read back as they were. The stores run with no policy present, so this passes by the statement rule alone.
+ * M18 F-1: organization B's versions and draft are planted first, then organization A reads and writes, and B's rows
+ * are read back as they were. The stores run with no policy present, so this passes by the statement rule alone.
  */
 function describeTwoOrganizations(
   suiteName: string,

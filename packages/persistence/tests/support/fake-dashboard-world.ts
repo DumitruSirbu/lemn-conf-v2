@@ -47,13 +47,14 @@ const STORE_CLOCK_START_MS = Date.parse("2026-10-21T10:00:00.000Z");
 const STORE_CLOCK_STEP_MS = 1000;
 const WIDEST_BIGINT = 9223372036854775807n;
 
-/** The two organizations a fake world is made for, ids from 3 as every test organization's are (never 2, Lemnaria's). */
+/** The two organizations a fake world is made for: ids from 3, as every test organization's are, never Lemnaria's 2. */
 export const FAKE_ORGANIZATION_A = parseOrganizationId(3);
 export const FAKE_ORGANIZATION_B = parseOrganizationId(4);
 
 type DashboardRole = "administrator" | "operator" | "client";
 
-/** The tables the M10 fakes of every organization share, as one database holds them: the audit log, the sessions, the rows. */
+/** The tables the M10 fakes of every organization share, as one database holds them: the audit log, the sessions, the
+ * rows. */
 export interface FakeDashboardDatabase {
   readonly now: () => Date;
   readonly roleByAccountId: Map<string, DashboardRole>;
@@ -78,7 +79,8 @@ export interface FakeDashboardWorld
     SavedDesignsWorld {
   /** The organization every fake of this world is bound to. */
   readonly organizationId: OrganizationId;
-  /** The tables this world's fakes share with the world of the other organization, as the owner credential reads them. */
+  /** The tables this world's fakes share with the world of the other organization, as the owner credential reads
+   * them. */
   readonly database: FakeDashboardDatabase;
   /** The session table every fake's actor is read from, for a fake (M14's) that keeps its own audit log. */
   readonly sessions: FakeSessionStore;

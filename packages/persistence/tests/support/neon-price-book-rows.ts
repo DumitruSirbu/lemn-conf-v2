@@ -1,5 +1,6 @@
 import type { ItemRef } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
+import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 
 import type { OrganizationId } from "../../src/organization-directory.js";
@@ -13,43 +14,20 @@ import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
  */
 
 /**
- * How far above Lemnaria's newest version a planted version sits. Lemnaria's publish and `appendPriceVersionForTests` take
- * the whole-table `max + 1` while the old key is global, so a planted version at its newest + 1 would take its next number
- * for good; a version this far above, and never adjacent to another, cannot.
+ * How far above Lemnaria's newest version a planted version sits. Lemnaria's publish and `appendPriceVersionForTests`
+ * take the whole-table `max + 1` while the old key is global, so a planted version at its newest + 1 would take its
+ * next number for good; a version this far above, and never adjacent to another, cannot.
  */
 const PLANTED_OFFSET = 1_000_000_000;
 const PLANTED_STRIDE = 1_000;
-
-/** The organization's versions as `row_to_json` writes them, one text, equal exactly when nothing changed. */
-export async function versionsOfOrganizationAsJson(
-  connectionUrl: string,
-  organizationId: OrganizationId,
-): Promise<string> {
-  const rows = (await neon(connectionUrl).query(
-    `select coalesce(json_agg(row_to_json(t) order by t.sequence_number), '[]'::json)::text as rows
-     from price_book_versions t where t.organization_id = $1::bigint`,
-    [organizationId],
-  )) as { rows: string }[];
-  return rows[0]?.rows ?? "";
-}
-
-export async function versionCountOfOrganization(
-  connectionUrl: string,
-  organizationId: OrganizationId,
-): Promise<number> {
-  const rows = (await neon(connectionUrl).query(
-    `select count(*)::int as n from price_book_versions where organization_id = $1::bigint`,
-    [organizationId],
-  )) as { n: number }[];
-  return rows[0]?.n ?? 0;
-}
 
 /** Lemnaria's newest sequence number, read from the owner's side. */
 export async function lemnariaNewestSequence(
   connectionUrl: string,
 ): Promise<number> {
   const rows = (await neon(connectionUrl).query(
-    `select coalesce(max(sequence_number), 0)::text as newest from price_book_versions where organization_id = $1::bigint`,
+    `select coalesce(max(sequence_number), 0)::text as newest
+     from price_book_versions where organization_id = $1::bigint`,
     [LEMNARIA_ORGANIZATION],
   )) as { newest: string }[];
   return Number(rows[0]?.newest ?? "0");
@@ -83,19 +61,37 @@ export async function plantVersions(
   return { ids, sequenceNumbers };
 }
 
-/** `count` stored designs of `organizationId`, each with `document` as the stored text, in one statement; their ids. */
-export async function plantStoredDesigns(
-  connectionUrl: string,
+/** What `insertStoredDesigns` writes: `count` designs, each with `document` as its stored text. */
+export interface StoredDesignsToPlant {
+  readonly document: unknown;
+  readonly count: number;
+  /** Plants each as one its client has deleted. */
+  readonly isDeletedByClient?: boolean;
+}
+
+/** `stored.count` designs of `organizationId` written through `sql`, in one statement; the ids they were given. */
+export async function insertStoredDesigns(
+  sql: NeonQueryFunction<false, false>,
   organizationId: OrganizationId,
-  stored: { readonly document: unknown; readonly count: number },
+  stored: StoredDesignsToPlant,
 ): Promise<string[]> {
   const ids = Array.from({ length: stored.count }, () => nanoid());
-  await neon(connectionUrl)`
-    insert into designs (organization_id, id, schema_version, document)
-    select ${organizationId}::bigint, planted.id, 5, ${JSON.stringify(stored.document)}::jsonb
+  await sql`
+    insert into designs (organization_id, id, schema_version, document, deleted_by_client_at)
+    select ${organizationId}::bigint, planted.id, 5, ${JSON.stringify(stored.document)}::jsonb,
+      case when ${stored.isDeletedByClient === true}::boolean then now() end
     from unnest(${ids}::text[]) as planted(id)
   `;
   return ids;
+}
+
+/** `insertStoredDesigns` over the owner connection at `connectionUrl`. */
+export function plantStoredDesigns(
+  connectionUrl: string,
+  organizationId: OrganizationId,
+  stored: StoredDesignsToPlant,
+): Promise<string[]> {
+  return insertStoredDesigns(neon(connectionUrl), organizationId, stored);
 }
 
 /** A stored design of `organizationId` that names a tier or a body of a linked accessory, as the usage SQL reads it. */
@@ -128,17 +124,6 @@ function documentNaming(
         placements: [{ id: "p0", body: { buildId: viaBuildId ?? "none" } }],
       };
   }
-}
-
-export async function designCountOfOrganization(
-  connectionUrl: string,
-  organizationId: OrganizationId,
-): Promise<number> {
-  const rows = (await neon(connectionUrl).query(
-    `select count(*)::int as n from designs where organization_id = $1::bigint`,
-    [organizationId],
-  )) as { n: number }[];
-  return rows[0]?.n ?? 0;
 }
 
 /** The slug of an organization the owner can read, which the seed names its organization by. */

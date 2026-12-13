@@ -27,9 +27,9 @@ export class FakeHeldDesignTables {
 
 /**
  * The saved designs of a fake world for one organization, the table both the usage reader's fake and the price book's
- * publish guard read. They share one table so that a design planted once is counted by each, as the Neon stores count one
- * `designs` table. Each design is stamped with the organization that planted it, and only that organization's designs
- * are counted.
+ * publish guard read. They share one table so that a design planted once is counted by each, as the Neon stores count
+ * one `designs` table. Each design is stamped with the organization that planted it, and only that organization's
+ * designs are counted.
  */
 export class FakeHeldDesigns {
   readonly organizationId: OrganizationId;

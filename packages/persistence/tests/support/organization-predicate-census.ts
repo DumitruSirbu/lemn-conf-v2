@@ -1,10 +1,13 @@
+import { expect } from "vitest";
+
+import type { OrganizationId } from "../../src/organization-directory.js";
 import { TENANT_TABLES } from "./tenant-tables.js";
 
 /**
  * The statement rule, read from a statement's text (M18 W6a plan section 8, W6a-2): every reference to a tenant table
- * carries an `organization_id` predicate through its own alias, and every `insert` lists `organization_id` first. The text
- * is the one a recording tag gives, with each interpolation as `?`, so a predicate is `organization_id = ?::bigint`; that
- * the `?` is the executor's organization is pinned by the values a test reads beside this census.
+ * carries an `organization_id` predicate through its own alias, and every `insert` lists `organization_id` first. The
+ * text is the one a recording tag gives, with each interpolation as `?`, so a predicate is `organization_id =
+ * ?::bigint`; that the `?` is the executor's organization is pinned by the values a test reads beside this census.
  *
  * A heuristic over text, not a parser: it knows the shapes the family writes (`from t`, `from t alias`, `join t alias`,
  * `update t`, `insert into t (organization_id, …)`), and a test proves it can fail on a planted statement.
@@ -62,6 +65,27 @@ export function organizationValuesNeededBy(statement: string): number {
   return tenantTableReferencesIn(normalised(statement)).length;
 }
 
+/**
+ * The statement rule as one assertion, for every suite that reads a statement a builder made: every tenant table the
+ * text names carries an organization predicate or, in an insert, lists the column first, and the scope's
+ * `organization` is bound once for each. A test that chooses an organization no other bound number equals can read
+ * the count as the organization's alone.
+ */
+export function expectStatementNamesTheOrganization(
+  statement: { readonly text: string; readonly values: readonly unknown[] },
+  organization: OrganizationId,
+  name: string = statement.text,
+): void {
+  expect(
+    referencesWithoutAnOrganizationPredicate(statement.text),
+    name,
+  ).toEqual([]);
+  expect(
+    statement.values.filter((value) => value === organization),
+    name,
+  ).toHaveLength(organizationValuesNeededBy(statement.text));
+}
+
 function normalised(statement: string): string {
   return statement
     .replace(/\s+/g, " ")
@@ -89,7 +113,8 @@ function tenantTableReferencesIn(text: string): TableReference[] {
   });
 }
 
-/** `insert into t (organization_id, …`, or `insert into t as alias (organization_id, …`, where `as` was read as the alias. */
+/** `insert into t (organization_id, …`, or `insert into t as alias (organization_id, …`, where `as` was read as the
+ * alias. */
 function listsOrganizationFirst(rest: string, isNamedByAs: boolean): boolean {
   const aliasPart = isNamedByAs ? "\\s+[a-z_]\\w*" : "";
   return new RegExp(`^${aliasPart}\\s*\\(organization_id,`).test(rest);

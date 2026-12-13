@@ -24,10 +24,10 @@ import {
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { createNeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
 import {
-  designCountOfOrganization,
   plantDesignNaming,
   plantStoredDesigns,
 } from "./support/neon-price-book-rows.js";
+import { rowCountOfOrganization } from "./support/neon-singleton-rows.js";
 import {
   createTestOrganizations,
   removeMarkedOrganizations,
@@ -289,10 +289,18 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("plants designs of each organization, so every reading below has designs of the other to ignore", async () => {
       expect(
-        await designCountOfOrganization(liveTestDatabaseUrl, organizations.a),
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "designs",
+          organizations.a,
+        ),
       ).toBe(DESIGNS_OF_A + 2);
       expect(
-        await designCountOfOrganization(liveTestDatabaseUrl, organizations.b),
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "designs",
+          organizations.b,
+        ),
       ).toBe(DESIGNS_OF_B + 4);
     });
 

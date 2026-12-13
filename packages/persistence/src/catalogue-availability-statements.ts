@@ -5,10 +5,10 @@ import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 /**
  * `NeonCatalogueAvailabilityStore`'s statements (ADR 0178 A-17). The head row numbers the log: a write moves it with
- * `where organization_id = <the executor's> and revision = <the one the writer read>`, and the log row it inserts carries
- * the revision that update returned, inside the same statement. The actor test (`NeonSessionStore.findLive`'s,
- * administrators only, and both the session and the account of this organization) is repeated per write. Every builder
- * takes its organization from the scope alone (ADR 0197 decision 7).
+ * `where organization_id = <the executor's> and revision = <the one the writer read>`, and the log row it inserts
+ * carries the revision that update returned, inside the same statement. The actor test
+ * (`NeonSessionStore.findLive`'s, administrators only, and both the session and the account of this organization) is
+ * repeated per write. Every builder takes its organization from the scope alone (ADR 0197 decision 7).
  */
 
 /**

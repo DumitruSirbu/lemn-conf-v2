@@ -5,8 +5,9 @@
  * interpret rather than guess.
  *
  * What it models, because each is where a keyset walk goes wrong:
- * - `where <alias>.organization_id = ?::bigint` keeps the rows of that organization, from the statement's first value (M18
- *   W6a plan section 5.1): a row of another organization is never read, and a statement with no such predicate is refused.
+ * - `where <alias>.organization_id = ?::bigint` keeps the rows of that organization, from the statement's first value
+ *   (M18 W6a plan section 5.1): a row of another organization is never read, and a statement with no such predicate
+ *   is refused.
  * - `and <alias>.<key> > ?` / `>= ?` compares as a `bigint`, from the bound's digits, so a bound that went through a
  *   JavaScript number loses digits past 2^53 here as it would in the application.
  * - `order by <alias>.<key>` sorts as a `bigint`; a bare `order by <key>` where the select list has `<key>::text as <key>`
@@ -84,7 +85,8 @@ function textOutputColumnsOf(text: string): Set<string> {
   );
 }
 
-/** What a walk read: the statements the source sent (not the context statement of each round trip), so a test can count round trips and read each bound. */
+/** What a walk read: the statements the source sent (not the context statement of each round trip), so a test can
+ * count round trips and read each bound. */
 export const fakeDatabase: {
   tables: FakeTables;
   sent: { text: string; values: readonly unknown[] }[];
@@ -103,9 +105,9 @@ interface FakeQuery {
 }
 
 /**
- * `@neondatabase/serverless` with `neon` replaced by the interpreter above, reading `fakeDatabase.tables`. A statement is
- * answered inside the executor's round trip, `sql.transaction([context, statement])`, whose context statement is answered
- * with no rows and not recorded.
+ * `@neondatabase/serverless` with `neon` replaced by the interpreter above, reading `fakeDatabase.tables`. A
+ * statement is answered inside the executor's round trip, `sql.transaction([context, statement])`, whose context
+ * statement is answered with no rows and not recorded.
  */
 export function withFakePriceDashboardDriver<Module extends object>(
   original: Module,

@@ -18,7 +18,7 @@ import { openScopedExecutor } from "../src/scoped-executor.js";
 import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
-  organizationValuesNeededBy,
+  expectStatementNamesTheOrganization,
   referencesWithoutAnOrganizationPredicate,
 } from "./support/organization-predicate-census.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
@@ -166,6 +166,18 @@ describe("reading a marker", () => {
   });
 });
 
+/** The two statements of one first open, in the order the one transaction sent them: the insert, then the read-back. */
+function theInsertAndTheReadBack(): [SentQuery, SentQuery] {
+  const sent = statementsSentThroughTheExecutor();
+  const [insert, readBack, ...others] = sent;
+  if (insert === undefined || readBack === undefined || others.length > 0) {
+    throw new Error("the first open did not send exactly two statements");
+  }
+  expect(queryDriver.statements).toHaveLength(0);
+  expect(queryDriver.transactions).toHaveLength(1);
+  return [insert, readBack];
+}
+
 describe("a first open", () => {
   const HELD = [{ is_marker_held: true }];
 
@@ -174,30 +186,24 @@ describe("a first open", () => {
 
     await newStore().recordIfAbsent(DESIGN_ID, PAIR);
 
-    const statement = loneStatement();
-    const text = normalised(statement);
-    expect(text).toContain(
-      "insert into design_price_notices (organization_id, design_id, acknowledged_version_id, acknowledged_availability_revision) values (?::bigint, ?, ?, ?::bigint) on conflict do nothing returning design_id",
+    const [insert] = theInsertAndTheReadBack();
+    const text = normalised(insert);
+    expect(text).toBe(
+      "insert into design_price_notices (organization_id, design_id, acknowledged_version_id, acknowledged_availability_revision) values (?::bigint, ?, ?, ?::bigint) on conflict do nothing",
     );
-    expect(text).not.toContain("on conflict (");
-    expect(statement.values.slice(0, 4)).toEqual([
-      ORGANIZATION,
-      DESIGN_ID,
-      VERSION_ID,
-      "7",
-    ]);
+    expect(insert.values).toEqual([ORGANIZATION, DESIGN_ID, VERSION_ID, "7"]);
   });
 
-  it("reads back whether this organization holds the marker, naming organization_id: the inserted row, or its own row as it stood", async () => {
+  it("reads back, as a later statement of the same transaction, whether this organization holds the marker, naming organization_id", async () => {
     answerQueryWith(HELD);
 
     await newStore().recordIfAbsent(DESIGN_ID, PAIR);
 
-    const statement = loneStatement();
-    expect(normalised(statement)).toContain(
-      "select ( exists (select 1 from inserted) or exists ( select 1 from design_price_notices n where n.organization_id = ?::bigint and n.design_id = ? ) ) as is_marker_held",
+    const [, readBack] = theInsertAndTheReadBack();
+    expect(normalised(readBack)).toBe(
+      "select exists ( select 1 from design_price_notices n where n.organization_id = ?::bigint and n.design_id = ? ) as is_marker_held",
     );
-    expect(statement.values.slice(4)).toEqual([ORGANIZATION, DESIGN_ID]);
+    expect(readBack.values).toEqual([ORGANIZATION, DESIGN_ID]);
   });
 
   it("writes no audit row, names no instant and updates nothing", async () => {
@@ -205,22 +211,33 @@ describe("a first open", () => {
 
     await newStore().recordIfAbsent(DESIGN_ID, PAIR);
 
-    const text = normalised(loneStatement());
-    expect(text).not.toContain("staff_audit_events");
-    expect(text).not.toContain("acknowledged_at");
-    expect(text).not.toMatch(/\b(?:update|delete)\b/);
+    const [insert, readBack] = theInsertAndTheReadBack();
+    for (const statement of [insert, readBack]) {
+      const text = normalised(statement);
+      expect(text).not.toContain("staff_audit_events");
+      expect(text).not.toContain("acknowledged_at");
+      expect(text).not.toMatch(/\b(?:update|delete)\b/);
+    }
   });
 
-  it.each([true, false])(
-    "returns nothing when the read-back says %s: another organization's marker in the way is no failure of a first open, and the next read answers never-recorded",
-    async (isHeld) => {
-      answerQueryWith([{ is_marker_held: isHeld }]);
+  it("returns nothing when this organization holds the marker", async () => {
+    answerQueryWith(HELD);
 
-      await expect(
-        newStore().recordIfAbsent(DESIGN_ID, PAIR),
-      ).resolves.toBeUndefined();
-    },
-  );
+    await expect(
+      newStore().recordIfAbsent(DESIGN_ID, PAIR),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses as an unexpected answer when the read-back says another organization holds the design id: a first open that wrote nothing is no success (fail closed, R2.1)", async () => {
+    answerQueryWith([{ is_marker_held: false }]);
+
+    await failureOf(
+      () => newStore().recordIfAbsent(DESIGN_ID, PAIR),
+      "unexpected-answer",
+    );
+
+    expect(queryDriver.transactions).toHaveLength(1);
+  });
 
   it.each([
     ["no row", []],
@@ -483,30 +500,14 @@ describe("the statement rule (W6a-2): every reference to a tenant table names th
   ] as const;
 
   it.each(CALLS)(
-    "$name leaves no reference to a tenant table without its organization predicate, and every insert lists organization_id first",
+    "$name leaves no reference to a tenant table without its organization predicate, lists the organization first in every insert, and binds the executor's organization once for each reference",
     async ({ send, reply }) => {
       answerQueryWith(reply);
       await send(newStore());
 
-      expect(
-        referencesWithoutAnOrganizationPredicate(loneStatement().text),
-      ).toEqual([]);
-    },
-  );
-
-  it.each(CALLS)(
-    "$name binds the executor's organization once per reference, and no other organization",
-    async ({ send, reply }) => {
-      answerQueryWith(reply);
-      await send(newStore());
-
-      const statement = loneStatement();
-      const organizations = statement.values.filter(
-        (value) => value === ORGANIZATION,
-      );
-      expect(organizations).toHaveLength(
-        organizationValuesNeededBy(statement.text),
-      );
+      for (const statement of statementsSentThroughTheExecutor()) {
+        expectStatementNamesTheOrganization(statement, ORGANIZATION);
+      }
     },
   );
 });

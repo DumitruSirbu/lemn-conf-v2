@@ -8,8 +8,12 @@ import {
 } from "./dashboard-store-shapes.js";
 import type { OrganizationId } from "./organization-directory.js";
 import { requireTestRunner } from "./require-test-runner.js";
-import { ScopedExecutor } from "./scoped-executor.js";
-import type { NeonStatement, StatementScope } from "./scoped-executor.js";
+import { scopedExecutorOver } from "./scoped-executor.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementScope,
+} from "./scoped-executor.js";
 import { openTestDatabase } from "./test-database-url.js";
 
 export interface AppendedPriceVersion {
@@ -26,9 +30,9 @@ export interface AppendPriceVersionStatementInput {
 }
 
 /**
- * The one insert, for the organization the scope names. **It keeps the whole-table `max(sequence_number) + 1`** while the
- * old key is global: that is what keeps every organization's numbers distinct, so it is the one read of the table that
- * names no organization (M18 W6a plan section 5.1; W8a narrows it after `0049`).
+ * The one insert, for the organization the scope names. **It keeps the whole-table `max(sequence_number) + 1`** while
+ * the old key is global: that is what keeps every organization's numbers distinct, so it is the one read of the table
+ * that names no organization (M18 W6a plan section 5.1; W8a narrows it after `0049`).
  */
 export function appendPriceVersionStatement<Statement>(
   scope: StatementScope<Statement>,
@@ -39,18 +43,19 @@ export function appendPriceVersionStatement<Statement>(
       organization_id, id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id
     )
     select ${scope.organizationId}::bigint, ${input.versionId}::text, coalesce(max(sequence_number), 0) + 1,
-      ${TEST_VERSION_LABEL}::text, ''::text, ${input.bookJson}::jsonb, '[]'::jsonb, 0, ${input.publishedByAccountId}::text
+      ${TEST_VERSION_LABEL}::text, ''::text, ${input.bookJson}::jsonb, '[]'::jsonb, 0,
+      ${input.publishedByAccountId}::text
     from price_book_versions
     returning id, sequence_number::text as sequence_number
   `;
 }
 
 /**
- * Appends one published version of `organizationId` to the **test database** and answers it, so a live suite or an e2e
- * run that needs an active book seeds its own: versions are append-only, so a test must not assume the book an earlier run left. It always
- * appends, at the next sequence number, where the owner-run seed refuses once any version exists. The connection is never
- * accepted and the publisher is a shape-checked account id, so nothing here reaches another database or row. The book is
- * stored with its `version` set to the new version's id.
+ * Appends one published version of `organizationId` to the **test database** and answers it, so a live suite or an
+ * e2e run that needs an active book seeds its own: versions are append-only, so a test must not assume the book an
+ * earlier run left. It always appends, at the next sequence number, where the owner-run seed refuses once any version
+ * exists. The connection is never accepted and the publisher is a shape-checked account id, so nothing here reaches
+ * another database or row. The book is stored with its `version` set to the new version's id.
  *
  * One statement, never repeated: two callers racing for one number meet its uniqueness and one fails, so seed serially.
  */
@@ -90,9 +95,5 @@ export async function appendPriceVersionForTests(
 function testExecutorOf(
   organizationId: OrganizationId,
 ): ScopedExecutor<NeonStatement> {
-  const sql = openTestDatabase();
-  return new ScopedExecutor(organizationId, {
-    sql: (strings, ...values) => sql(strings, ...values),
-    transaction: (statements, mode) => sql.transaction(statements, mode),
-  });
+  return scopedExecutorOver(organizationId, openTestDatabase());
 }

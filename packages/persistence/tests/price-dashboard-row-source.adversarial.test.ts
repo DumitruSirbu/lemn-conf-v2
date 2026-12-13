@@ -6,10 +6,8 @@ import {
   createNeonPriceDashboardRowSource,
   type PriceDashboardRowSource,
 } from "../src/price-dashboard-row-source.js";
-import {
-  ScopedExecutorError,
-  openScopedExecutor,
-} from "../src/scoped-executor.js";
+import { DashboardStoreError } from "../src/m10-ports.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import {
   REFUSED_VALUES,
@@ -222,6 +220,33 @@ describe("empty tables", () => {
   );
 });
 
+describe("the cross-check's answer", () => {
+  it("reads the sequence numbers as the text the statement selects, a number as its digits", async () => {
+    answerQueryWith([{ sequence_number: "7" }, { sequence_number: 3 }]);
+
+    expect(await sourceOf().findUnauditedTranslationVersions()).toEqual([
+      "7",
+      "3",
+    ]);
+  });
+
+  it.each([
+    ["an object", {}],
+    ["null", null],
+    ["a boolean", true],
+    ["absent", undefined],
+  ])(
+    "refuses a row whose sequence number is %s, instead of writing its stringification into the answer",
+    async (_name, sequenceNumber) => {
+      answerQueryWith([{ sequence_number: sequenceNumber }]);
+
+      await expect(
+        sourceOf().findUnauditedTranslationVersions(),
+      ).rejects.toMatchObject({ failure: "unexpected-answer" });
+    },
+  );
+});
+
 describe("boundaries of the page and of the bound", () => {
   it("passes a 4 MiB book and a 4 MiB change summary back untouched, one reference, no copy or truncation", async () => {
     const book = { padding: "x".repeat(4 * MIB - 16) };
@@ -295,14 +320,17 @@ describe("boundaries of the page and of the bound", () => {
 
 describe("a driver failure", () => {
   it.each(READS)(
-    "$name rejects with the executor's error for it, and is never answered with an empty export",
+    "$name rejects with the dashboard stores' error for it, and is never answered with an empty export",
     async (read) => {
       failQueryWith(new Error("driver refused"));
 
       const failure = await rejectionOf(read.run(sourceOf()));
 
-      expect(failure).toBeInstanceOf(ScopedExecutorError);
-      expect((failure as ScopedExecutorError).failure).toBe("database");
+      expect(failure).toBeInstanceOf(DashboardStoreError);
+      expect((failure as DashboardStoreError).failure).toBe("database");
+      expect((failure as DashboardStoreError).operation).toBe(
+        "read the price dashboard export",
+      );
     },
   );
 

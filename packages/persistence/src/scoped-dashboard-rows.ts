@@ -15,8 +15,9 @@ import type { ScopedExecutor, StatementBuilder } from "./scoped-executor.js";
 // readings of a driver error cannot see them. Nothing here is a statement.
 
 /**
- * A read, repeated on a transient failure (ADR 0145). A read whose `signal` has aborted rejects with the signal's reason,
- * not with a store error. The signal reaches the executor only when there is one, so a call with none sends no mode.
+ * A read, repeated on a transient failure (ADR 0145). A read whose `signal` has aborted rejects with the signal's
+ * reason, not with a store error. The signal reaches the executor only when there is one, so a call with none sends
+ * no mode.
  */
 export async function readScoped<Statement>(
   operation: DashboardStoreOperation,
@@ -36,10 +37,10 @@ export async function readScoped<Statement>(
 }
 
 /**
- * A write, sent once and never repeated: a repeat after a lost acknowledgement could write twice. A failure is the store
- * error with a built cause, unless `refusalOf` reads it as a refusal the caller answers, which is returned in place of
- * rows. `refusalOf` answers `undefined` for every failure that is not one of its refusals, and that failure is the store
- * error too, so a missing grant (42501) is `unavailable` whichever store sent the write.
+ * A write, sent once and never repeated: a repeat after a lost acknowledgement could write twice. A failure is the
+ * store error with a built cause, unless `refusalOf` reads it as a refusal the caller answers, which is returned in
+ * place of rows. `refusalOf` answers `undefined` for every failure that is not one of its refusals, and that failure
+ * is the store error too, so a missing grant (42501) is `unavailable` whichever store sent the write.
  */
 export async function writeScoped<Statement, Refusal = never>(
   operation: DashboardStoreOperation,
@@ -57,10 +58,10 @@ export async function writeScoped<Statement, Refusal = never>(
 }
 
 /**
- * The store error for what the executor raised: `unavailable` and `unexpected-answer` as the executor named them, every
- * other failure `database`. The cause is the executor's reduced cause with the constraint name added when it has one, so
- * no driver text survives (ADR 0146). A store error passes through; anything else is a failure the executor did not make,
- * reduced the same way.
+ * The store error for what the executor raised: `unavailable` and `unexpected-answer` as the executor named them,
+ * every other failure `database`. The cause is the executor's reduced cause with the constraint name added when it
+ * has one, so no driver text survives (ADR 0146). A store error passes through; anything else is a failure the
+ * executor did not make, reduced the same way.
  */
 export function scopedFailureOf(
   operation: DashboardStoreOperation,

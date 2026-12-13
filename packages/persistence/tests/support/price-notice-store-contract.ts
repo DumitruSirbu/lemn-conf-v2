@@ -783,11 +783,14 @@ function describeTwoOrganizations(
       );
     });
 
-    it("leaves B's marker byte-identical when A's first open names B's design id, and records nothing for A (F-8)", async (context) => {
+    it("leaves B's marker byte-identical when A's first open names B's design id, records nothing for A, and does not report it recorded (F-8: unexpected-answer)", async (context) => {
       const { worldA, worldB, designIdOfB, markerOfB } =
         await worldsWithBsMarker(context);
 
-      await worldA.store.recordIfAbsent(designIdOfB, await currentPair(worldA));
+      await dashboardFailureOf(
+        worldA.store.recordIfAbsent(designIdOfB, await currentPair(worldA)),
+        "unexpected-answer",
+      );
 
       expect(await worldA.store.readAcknowledged(designIdOfB)).toBe(
         NEVER_RECORDED,

@@ -4,10 +4,11 @@ import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 /**
- * `NeonKitchenDefaultsStore`'s statements (ADR 0178 A-9; migration `0029`). A revision is an opaque digit string that is
- * only ever compared here, in SQL, as a `bigint`. The actor test (`NeonSessionStore.findLive`'s, administrators only, and
- * both the session and the account of this organization) is repeated in the write, as in every dashboard write; a
- * statements test compares the copies. Every builder takes its organization from the scope alone (ADR 0197 decision 7).
+ * `NeonKitchenDefaultsStore`'s statements (ADR 0178 A-9; migration `0029`). A revision is an opaque digit string that
+ * is only ever compared here, in SQL, as a `bigint`. The actor test (`NeonSessionStore.findLive`'s, administrators
+ * only, and both the session and the account of this organization) is repeated in the write, as in every dashboard
+ * write; a statements test compares the copies. Every builder takes its organization from the scope alone (ADR 0197
+ * decision 7).
  */
 
 /** The one row. Its revision is read as text, and its instant as epoch milliseconds, so neither is a driver's `Date`. */

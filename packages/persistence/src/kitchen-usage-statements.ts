@@ -3,13 +3,14 @@ import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import type { SqlFragment } from "./sql-fragment.js";
 
 /**
- * `NeonKitchenUsageReader`'s statements (ADR 0178 A-17 and A-18). Each counts the saved designs of one organization that
- * a client has not deleted (`designs.deleted_by_client_at`, `0016`), one design once. Every builder takes its organization
- * from the scope alone (ADR 0197 decision 7), and a fragment takes it as an operand, so a design of another organization
- * is never counted, and never makes an item look in use. The two that count in SQL read the stored document as it was
- * written, which is exact only where migration rewrites neither the path nor what it holds: a tier id in `settings` and a
- * body's build id are neither rewritten. A colour, a handle and a built-in accessory are not counted here, because what
- * counts as using them depends on what migration rewrites (`readDesignPageStatement` serves those).
+ * `NeonKitchenUsageReader`'s statements (ADR 0178 A-17 and A-18). Each counts the saved designs of one organization
+ * that a client has not deleted (`designs.deleted_by_client_at`, `0016`), one design once. Every builder takes its
+ * organization from the scope alone (ADR 0197 decision 7), and a fragment takes it as an operand, so a design of
+ * another organization is never counted, and never makes an item look in use. The two that count in SQL read the
+ * stored document as it was written, which is exact only where migration rewrites neither the path nor what it holds:
+ * a tier id in `settings` and a body's build id are neither rewritten. A colour, a handle and a built-in accessory
+ * are not counted here, because what counts as using them depends on what migration rewrites
+ * (`readDesignPageStatement` serves those).
  */
 
 /** The `settings` key that names the tier of each kind of whole-kitchen choice. */
@@ -42,11 +43,11 @@ export interface TierUsageOperands {
 }
 
 /**
- * The one definition of a counted design that chose a tier, over `designs d`: one of the organization that its client has
- * not deleted, whose
- * settings name the tier, and, for the fallback tier, one whose settings name none (no `settings`, or none of this key). A
- * design that names another tier is not counted, whatever the fallback is. Both the count below and the publish's guard
- * (`price-book-statements.ts`) splice this text, so they cannot disagree about who uses a tier.
+ * The one definition of a counted design that chose a tier, over `designs d`: one of the organization that its client
+ * has not deleted, whose settings name the tier, and, for the fallback tier, one whose settings name none (no
+ * `settings`, or none of this key). A design that names another tier is not counted, whatever the fallback is. Both
+ * the count below and the publish's guard (`price-book-statements.ts`) splice this text, so they cannot disagree
+ * about who uses a tier.
  */
 export function designChoosesTier(operands: TierUsageOperands): SqlFragment {
   const { organizationId, settingKey, tierId, isFallback } = operands;
@@ -126,9 +127,10 @@ export function countDesignsPlacingBodiesStatement<Statement>(
 }
 
 /**
- * One page of the organization's designs a client has not deleted, in `id` order, as the stored rows: the reader migrates each as the
- * product does and asks the domain's own predicate of it. Keyset, not `offset` (`design-row-source.ts`): a design saved
- * during the walk cannot shift a later page. `afterId` is exclusive; the empty text sorts before every id.
+ * One page of the organization's designs a client has not deleted, in `id` order, as the stored rows: the reader
+ * migrates each as the product does and asks the domain's own predicate of it. Keyset, not `offset`
+ * (`design-row-source.ts`): a design saved during the walk cannot shift a later page. `afterId` is exclusive; the
+ * empty text sorts before every id.
  */
 export function readDesignPageStatement<Statement>(
   scope: StatementScope<Statement>,

@@ -39,7 +39,7 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import {
-  organizationValuesNeededBy,
+  expectStatementNamesTheOrganization,
   referencesWithoutAnOrganizationPredicate,
 } from "./support/organization-predicate-census.js";
 import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
@@ -218,28 +218,12 @@ async function everyBuilderUnder(
 }
 
 describe("the organization every statement names (W6a-1, W6a-2, W6a-3)", () => {
-  it("filters every tenant table the statement reads or writes, and lists the organization first in every insert", async () => {
+  it("filters every tenant table the statement reads or writes, lists the organization first in every insert, and binds the scope's organization once for each reference, and no other number takes its place", async () => {
     const built = await everyBuilderUnder(BUILT_UNDER_ANOTHER);
 
     expect(built).toHaveLength(10);
     for (const [name, statement] of built) {
-      expect(
-        referencesWithoutAnOrganizationPredicate(statement.text),
-        name,
-      ).toEqual([]);
-    }
-  });
-
-  it("binds the scope's organization once for each reference, and no other number takes its place", async () => {
-    const built = await everyBuilderUnder(BUILT_UNDER_ANOTHER);
-
-    for (const [name, statement] of built) {
-      const bound = statement.values.filter(
-        (value) => value === BUILT_UNDER_ANOTHER,
-      );
-      expect(bound, name).toHaveLength(
-        organizationValuesNeededBy(statement.text),
-      );
+      expectStatementNamesTheOrganization(statement, BUILT_UNDER_ANOTHER, name);
       expect(statement.values, name).not.toContain(ORGANIZATION);
     }
   });

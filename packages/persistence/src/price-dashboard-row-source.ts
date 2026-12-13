@@ -9,7 +9,17 @@ import {
   unauditedTranslationVersionsStatement,
   versionPageStatement,
 } from "./price-dashboard-row-statements.js";
-import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
+import type {
+  ChangePageStatementInput,
+  VersionPageStatementInput,
+} from "./price-dashboard-row-statements.js";
+import { unexpectedAnswer } from "./neon-dashboard-store-support.js";
+import { readScoped } from "./scoped-dashboard-rows.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementBuilder,
+} from "./scoped-executor.js";
 
 export { UNAUDITED_TRANSLATION_VERSIONS_LIMIT };
 
@@ -88,25 +98,13 @@ export interface TranslationDraftBackupRow {
 }
 
 /** One page of a keyset walk over `translation_versions`, ordered by `sequence_number`. */
-export interface TranslationVersionPageQuery {
-  /** Exclusive lower bound: the last `sequence_number` (its text) the previous page returned. Absent for the first. */
-  readonly afterSequenceNumber?: string;
-  readonly pageSize: number;
-}
+export type TranslationVersionPageQuery = VersionPageStatementInput;
 
 /** One page of a keyset walk over `price_book_versions`, ordered by `sequence_number`. */
-export interface PriceBookVersionPageQuery {
-  /** Exclusive lower bound: the last `sequence_number` (its text) the previous page returned. Absent for the first. */
-  readonly afterSequenceNumber?: string;
-  readonly pageSize: number;
-}
+export type PriceBookVersionPageQuery = VersionPageStatementInput;
 
 /** One page of a keyset walk over `catalogue_availability_changes`, ordered by `revision`. */
-export interface AvailabilityChangePageQuery {
-  /** Exclusive lower bound: the last `revision` (its text) the previous page returned. Absent for the first. */
-  readonly afterRevision?: string;
-  readonly pageSize: number;
-}
+export type AvailabilityChangePageQuery = ChangePageStatementInput;
 
 /** Paged and single-row reads of the price dashboard's tables; an interface so tests can substitute a fake. */
 export interface PriceDashboardRowSource {
@@ -133,17 +131,19 @@ export interface PriceDashboardRowSource {
   findUnauditedTranslationVersions(): Promise<string[]>;
 }
 
+const READ_EXPORT = "read the price dashboard export";
+
 /**
- * Reads the price dashboard's tables of **one organization** for a scheduled backup (M10 wave S6, OQ-13; M18 W6a): its
- * price-book versions, its availability log with its head, its kitchen defaults and its translations. Each statement names
- * the organization's rows of one table (`price-dashboard-row-statements.ts`), and none names `designs` or a contact table:
- * those are exported, or deliberately not, by their own scoped exports
+ * Reads the price dashboard's tables of **one organization** for a scheduled backup (M10 wave S6, OQ-13; M18 W6a):
+ * its price-book versions, its availability log with its head, its kitchen defaults and its translations. Each
+ * statement names the organization's rows of one table (`price-dashboard-row-statements.ts`), and none names
+ * `designs` or a contact table: those are exported, or deliberately not, by their own scoped exports
  * (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). `price_book_draft` is not here: it is working
  * state, and a lost draft costs a re-edit, not history.
  *
- * **The translations add two tables to the same export**, `translation_versions` and `translation_draft`. The draft is
- * exported (unlike `price_book_draft`), and one method, `findUnauditedTranslationVersions`, is the named exception to "one
- * table": it is the cross-check of security note S5 and its answer never enters the file.
+ * **The translations add two tables to the same export**, `translation_versions` and `translation_draft`. The draft
+ * is exported (unlike `price_book_draft`), and one method, `findUnauditedTranslationVersions`, is the named exception
+ * to "one table": it is the cross-check of security note S5 and its answer never enters the file.
  *
  * The files these rows make are personal data: five of the six tables carry the account id of the staff member who
  * published, switched an item or saved the defaults, and they are handled as the designs export is.
@@ -151,30 +151,30 @@ export interface PriceDashboardRowSource {
  * **Page size.** A version's `book` can be 4 MiB, so a caller must not reuse the designs export's page size of 200; it
  * would hold hundreds of megabytes of one page in memory.
  *
- * The executor is the organization's: a source cannot be asked for another's rows. A failure of a read is the executor's
- * own error, after its repeat on a transient failure. It lives here because this package is the only place allowed to
- * import a Postgres driver.
+ * The executor is the organization's: a source cannot be asked for another's rows. A read is repeated on a transient
+ * failure (ADR 0145) and fails as the dashboard stores' own `DashboardStoreError`, whose cause is the reduced
+ * SQLSTATE and constraint name and never driver text (ADR 0146). A singleton table that does not hold exactly one row
+ * is a plain `Error` naming the table. It lives here because this package is the only place allowed to import a
+ * Postgres driver.
  */
 export function createNeonPriceDashboardRowSource(
   executor: ScopedExecutor<NeonStatement>,
 ): PriceDashboardRowSource {
+  const read = (build: StatementBuilder<NeonStatement>) =>
+    readScoped(READ_EXPORT, executor, build);
   return {
     async fetchVersionPage(query) {
-      const rows = await executor.queryOne((scope) =>
-        versionPageStatement(scope, query),
-      );
+      const rows = await read((scope) => versionPageStatement(scope, query));
       return rows as unknown as PriceBookVersionBackupRow[];
     },
 
     async fetchAvailabilityChangePage(query) {
-      const rows = await executor.queryOne((scope) =>
-        changePageStatement(scope, query),
-      );
+      const rows = await read((scope) => changePageStatement(scope, query));
       return rows as unknown as AvailabilityChangeBackupRow[];
     },
 
     async fetchAvailabilityHead() {
-      const rows = await executor.queryOne(availabilityHeadStatement);
+      const rows = await read(availabilityHeadStatement);
       return onlyRowOf(
         rows as unknown as AvailabilityHeadBackupRow[],
         "catalogue_availability_head",
@@ -182,7 +182,7 @@ export function createNeonPriceDashboardRowSource(
     },
 
     async fetchKitchenDefaults() {
-      const rows = await executor.queryOne(kitchenDefaultsExportStatement);
+      const rows = await read(kitchenDefaultsExportStatement);
       return onlyRowOf(
         rows as unknown as KitchenDefaultsBackupRow[],
         "kitchen_defaults",
@@ -190,14 +190,14 @@ export function createNeonPriceDashboardRowSource(
     },
 
     async fetchTranslationVersionPage(query) {
-      const rows = await executor.queryOne((scope) =>
+      const rows = await read((scope) =>
         translationVersionPageStatement(scope, query),
       );
       return rows as unknown as TranslationVersionBackupRow[];
     },
 
     async fetchTranslationDraft() {
-      const rows = await executor.queryOne(translationDraftStatement);
+      const rows = await read(translationDraftStatement);
       return onlyRowOf(
         rows as unknown as TranslationDraftBackupRow[],
         "translation_draft",
@@ -205,10 +205,8 @@ export function createNeonPriceDashboardRowSource(
     },
 
     async findUnauditedTranslationVersions() {
-      const rows = await executor.queryOne(
-        unauditedTranslationVersionsStatement,
-      );
-      return rows.map((row: Row) => String(row["sequence_number"]));
+      const rows = await read(unauditedTranslationVersionsStatement);
+      return rows.map(sequenceNumberTextOf);
     },
   };
 }
@@ -223,4 +221,12 @@ function onlyRowOf<Found>(rows: readonly Found[], tableName: string): Found {
     );
   }
   return row;
+}
+
+/** The cross-check's answer is the text of a bigint; a value of any other kind is not what the statement selects. */
+function sequenceNumberTextOf(row: Row): string {
+  const value = row["sequence_number"];
+  if (typeof value === "string") return value;
+  if (typeof value === "number") return String(value);
+  throw unexpectedAnswer(READ_EXPORT);
 }

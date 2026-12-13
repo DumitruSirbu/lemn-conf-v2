@@ -22,7 +22,8 @@ import {
 } from "./migration-target.js";
 import { NeonOrganizationDirectory } from "./neon-organization-directory.js";
 import type { Row } from "./neon-row-guards.js";
-import { databaseNameOf } from "./open-database.js";
+import { assertConnectionUrlOpens, databaseNameOf } from "./open-database.js";
+import type { ConnectionVariableName } from "./open-database.js";
 import { EVERY } from "./organization-directory.js";
 import type { Organization } from "./organization-directory.js";
 import { seedPriceBookStatement } from "./price-book-statements.js";
@@ -35,6 +36,8 @@ export const SEED_VERSION_NOTE = "";
 
 export interface SeedPriceBookRequest {
   readonly connectionUrl: string;
+  /** The variable the connection string was read from, so a refusal of a malformed one names it and never the value. */
+  readonly readFrom?: ConnectionVariableName;
   /** The manufacturer whose book is seeded, by the slug its row in `organizations` holds. */
   readonly organizationSlug: string;
   /** The owner's account, recorded as the version's publisher. It must exist, in that organization. */
@@ -53,20 +56,22 @@ export type SeedRefusal =
   | "unknown-owner-account";
 
 /**
- * Publishes the first version of one organization's book (ADR 0178 A-10). Owner-run on `MIGRATION_DATABASE_URL`, no part
- * of the application: it refuses when the organization holds any version, so it never replaces a book, and records the
- * owner's account, which must belong to the organization, as the publisher. It writes no audit row, as no staff member
- * acts. The statement is sent once and never repeated.
+ * Publishes the first version of one organization's book (ADR 0178 A-10). Owner-run on `MIGRATION_DATABASE_URL`, no
+ * part of the application: it refuses when the organization holds any version, so it never replaces a book, and
+ * records the owner's account, which must belong to the organization, as the publisher. It writes no audit row, as no
+ * staff member acts. The statement is sent once and never repeated.
  */
 export async function seedPriceBook(
   request: SeedPriceBookRequest,
 ): Promise<SeedPriceBookResult> {
-  const { connectionUrl, organizationSlug, ownerAccountId, book } = request;
+  const { connectionUrl, readFrom, organizationSlug, ownerAccountId, book } =
+    request;
   if (!isMintedId(ownerAccountId) || !isJsonObject(book)) {
     throw new MigrationExecutionError(
       "The seed needs the owner's account id (21 characters of A-Z, a-z, 0-9, _ and -) and a book that is an object.",
     );
   }
+  assertConnectionUrlOpens(connectionUrl, readFrom);
   const organization = await manufacturerOfSlug(
     connectionUrl,
     organizationSlug,
@@ -153,7 +158,8 @@ export function describeSeedFailure(error: unknown): string {
 }
 
 const USAGE =
-  "Usage: pnpm --filter @lemnaria/persistence run seed-price-book <environment> <organization-slug> <owner-account-id>.";
+  "Usage: pnpm --filter @lemnaria/persistence run seed-price-book " +
+  "<environment> <organization-slug> <owner-account-id>.";
 
 /** The organization's slug, the command's second argument. Required: a seed does not guess whose book it publishes. */
 export function readOrganizationSlug(argv: readonly string[]): string {
@@ -199,6 +205,7 @@ if (isDirectCliInvocation) {
 
     const result = await seedPriceBook({
       connectionUrl,
+      readFrom: "MIGRATION_DATABASE_URL",
       organizationSlug,
       ownerAccountId,
       book: SAMPLE_PRICE_BOOK,

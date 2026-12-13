@@ -59,10 +59,11 @@ import {
   plantDesignNaming,
   plantVersions,
   slugOfOrganization,
-  versionCountOfOrganization,
-  versionsOfOrganizationAsJson,
 } from "./support/neon-price-book-rows.js";
-import { rowsOfOrganizationAsJson } from "./support/neon-singleton-rows.js";
+import {
+  rowCountOfOrganization,
+  rowsOfOrganizationAsJson,
+} from "./support/neon-singleton-rows.js";
 import { createNeonSavedDesigns } from "./support/neon-saved-designs.js";
 import { describePriceBookStoreContract } from "./support/price-book-store-contract.js";
 import type { PriceBookWorld } from "./support/price-book-store-contract.js";
@@ -802,11 +803,19 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     });
 
     const versionsOfB = () =>
-      versionsOfOrganizationAsJson(liveTestDatabaseUrl, organizations.b);
+      rowsOfOrganizationAsJson(
+        liveTestDatabaseUrl,
+        "price_book_versions",
+        organizations.b,
+      );
 
     async function expectBHoldsPlantedVersions(): Promise<void> {
       expect(
-        await versionCountOfOrganization(liveTestDatabaseUrl, organizations.b),
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "price_book_versions",
+          organizations.b,
+        ),
       ).toBe(PLANTED_VERSIONS);
       expect(planted.ids).toHaveLength(PLANTED_VERSIONS);
     }
@@ -822,8 +831,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         "catalogue_availability_head",
         LEMNARIA_ORGANIZATION,
       ),
-      versions: await versionCountOfOrganization(
+      versions: await rowCountOfOrganization(
         liveTestDatabaseUrl,
+        "price_book_versions",
         LEMNARIA_ORGANIZATION,
       ),
     });
@@ -882,8 +892,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
       const newest = await lemnariaNewestSequence(liveTestDatabaseUrl);
-      const own = await versionCountOfOrganization(
+      const own = await rowCountOfOrganization(
         liveTestDatabaseUrl,
+        "price_book_versions",
         LEMNARIA_ORGANIZATION,
       );
       expect(Math.min(...planted.sequenceNumbers)).toBeGreaterThan(
@@ -999,7 +1010,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(await singletonRowsOfLemnaria()).toEqual(lemnariaBefore);
       expect(await versionsOfB()).toBe(bBefore);
       expect(
-        await versionCountOfOrganization(liveTestDatabaseUrl, organizations.a),
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "price_book_versions",
+          organizations.a,
+        ),
       ).toBe(0);
       expect(await staffOfA.world.auditEventsOf(memberOfA.accountId)).toEqual(
         [],
@@ -1083,8 +1098,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         expect(await singletonRowsOfLemnaria()).toEqual(lemnariaBefore);
         expect(await versionsOfB()).toBe(bBefore);
         expect(
-          await versionCountOfOrganization(
+          await rowCountOfOrganization(
             liveTestDatabaseUrl,
+            "price_book_versions",
             organizations.a,
           ),
         ).toBe(0);
@@ -1125,8 +1141,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         ).toEqual({ kind: "refused", reason: "unknown-organization" });
         expect(await versionsOfB()).toBe(bBefore);
         expect(
-          await versionCountOfOrganization(
+          await rowCountOfOrganization(
             liveTestDatabaseUrl,
+            "price_book_versions",
             organizations.a,
           ),
         ).toBe(0);

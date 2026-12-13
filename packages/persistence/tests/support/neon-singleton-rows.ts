@@ -5,10 +5,11 @@ import type { OrganizationId } from "../../src/organization-directory.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 
 /**
- * Owner-credential reads and plantings for the live suites of the stores that sit on the singleton rows (the availability
- * head, the kitchen defaults row), in the expand window of M18: a test organization cannot hold a singleton before `0049`,
- * so what such a suite shows of the isolation is what a **test organization's** statements do against Lemnaria's rows
- * and against log rows a second test organization holds. Every table name here is a constant of this file.
+ * Owner-credential reads and plantings for the live suites of the price dashboard's stores (the singleton rows, the
+ * versions and the designs the usage reader walks), in the expand window of M18: a test organization cannot hold a
+ * singleton before `0049`, so what such a suite shows of the isolation is what a **test organization's** statements
+ * do against Lemnaria's rows and against log rows a second test organization holds. Every table name here is a
+ * constant of this file.
  */
 
 const FREE_REVISIONS_WANTED = 2;
@@ -18,7 +19,9 @@ type RowsTable =
   | "catalogue_availability_changes"
   | "kitchen_defaults"
   | "staff_audit_events"
-  | "price_book_draft";
+  | "price_book_draft"
+  | "price_book_versions"
+  | "designs";
 
 const ORDER_OF: Readonly<Record<RowsTable, string>> = {
   catalogue_availability_head: "t.organization_id",
@@ -26,6 +29,8 @@ const ORDER_OF: Readonly<Record<RowsTable, string>> = {
   kitchen_defaults: "t.organization_id",
   staff_audit_events: "t.id",
   price_book_draft: "t.organization_id",
+  price_book_versions: "t.sequence_number",
+  designs: "t.id",
 };
 
 /** The organization's rows of one table as `row_to_json` writes them, one text, equal exactly when nothing changed. */
@@ -42,7 +47,8 @@ export async function rowsOfOrganizationAsJson(
   return rows[0]?.rows ?? "";
 }
 
-/** How many rows the organization holds in the table: the figure a read-back asserts is above zero before it compares. */
+/** How many rows the organization holds in the table: the figure a read-back asserts is above zero before it
+ * compares. */
 export async function rowCountOfOrganization(
   connectionUrl: string,
   table: RowsTable,
@@ -83,9 +89,9 @@ export async function lemnariaDefaultsRevision(
 }
 
 /**
- * Revisions at or below Lemnaria's head that no log row holds (a defaults save and a publish that creates no item move
- * the head without writing one), found by asking the database and never by guessing: the log's revision is still a global
- * key, so only a free one can be planted under another organization.
+ * Revisions at or below Lemnaria's head that no log row holds (a defaults save and a publish that creates no item
+ * move the head without writing one), found by asking the database and never by guessing: the log's revision is still
+ * a global key, so only a free one can be planted under another organization.
  */
 export async function freeRevisionsBelowLemnariasHead(
   connectionUrl: string,

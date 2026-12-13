@@ -70,9 +70,12 @@ describe("FakePriceNoticeStore, partitioned by organization over a global design
       availabilityRevision: publishedByA.availabilityRevision,
     };
 
-    await worldA.store.recordIfAbsent(MARKED_BY_B, pairOfA);
+    const opening = worldA.store.recordIfAbsent(MARKED_BY_B, pairOfA);
     const acknowledging = worldA.store.recordAcknowledged(MARKED_BY_B, pairOfA);
 
+    await expect(opening).rejects.toMatchObject({
+      failure: "unexpected-answer",
+    });
     await expect(acknowledging).rejects.toMatchObject({
       failure: "unexpected-answer",
     });

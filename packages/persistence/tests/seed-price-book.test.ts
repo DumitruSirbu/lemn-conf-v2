@@ -65,7 +65,6 @@ const SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 const SEEDED_ROW = {
   seeded_id: "000000000000000000001",
   are_versions_present: false,
-  is_owner_account: true,
 };
 
 /** Queues the directory's answer, then the seed statement's: the seed asks which organization has the slug first. */
@@ -141,8 +140,6 @@ describe("the seed statement", () => {
       "000000000000000000001",
       ORGANIZATION,
       ORGANIZATION,
-      ORGANIZATION,
-      OWNER,
     ]);
   });
 
@@ -198,19 +195,32 @@ describe("the seed statement", () => {
   });
 });
 
+describe("a connection string the seed cannot open", () => {
+  const MALFORMED = "not-a-connection-string-SECRET-5d2";
+
+  it("is refused naming the variable it was read from, never its value, before anything is sent", async () => {
+    const failure: unknown = await seed({
+      connectionUrl: MALFORMED,
+      readFrom: "MIGRATION_DATABASE_URL",
+    }).catch((caught: unknown) => caught);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain("MIGRATION_DATABASE_URL");
+    expect((failure as Error).message).not.toContain("SECRET-5d2");
+    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
+  });
+});
+
 describe("what the seed makes of the reply", () => {
   it("refuses, writing nothing, when a version exists", async () => {
-    answerSeedWith([
-      { seeded_id: null, are_versions_present: true, is_owner_account: true },
-    ]);
+    answerSeedWith([{ seeded_id: null, are_versions_present: true }]);
 
     expect(await seed()).toEqual({ kind: "refused", reason: "versions-exist" });
   });
 
   it("refuses when the owner's account is unknown", async () => {
-    answerSeedWith([
-      { seeded_id: null, are_versions_present: false, is_owner_account: false },
-    ]);
+    answerSeedWith([{ seeded_id: null, are_versions_present: false }]);
 
     expect(await seed()).toEqual({
       kind: "refused",
@@ -249,7 +259,7 @@ describe("what the seed makes of the reply", () => {
     expect(transaction?.statements[0]?.values).toEqual([ORGANIZATION]);
     expect(
       seedStatement().values.filter((value) => value === ORGANIZATION),
-    ).toHaveLength(6);
+    ).toHaveLength(5);
   });
 
   it("sends the seed once and never repeats it after an empty reply, which would seed twice", async () => {

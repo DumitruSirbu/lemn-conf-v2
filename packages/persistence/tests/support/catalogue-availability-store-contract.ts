@@ -634,8 +634,9 @@ function describeTwoOrganizations(
 
       expect(await worldA.store.readCurrent()).toEqual(before);
       const atRevisionOfB = await worldA.store.readAt(revisionOfB);
-      // A revision number is each organization's own. Beyond A's head the revision names no state for A; at or below it,
-      // what A reads is A's own state then, which never holds B's item. Both are canonical digit texts, compared only.
+      // A revision number is each organization's own. Beyond A's head the revision names no state for A; at or below
+      // it, what A reads is A's own state then, which never holds B's item. Both are canonical digit texts, compared
+      // only.
       const isBeyondAsHead = BigInt(revisionOfB) > BigInt(before.revision);
       if (isBeyondAsHead) {
         expect(atRevisionOfB).toBe(AVAILABILITY_REVISION_NOT_FOUND);

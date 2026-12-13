@@ -300,7 +300,8 @@ export class FakeDashboardAuditLedger {
     return lookup.account.id;
   }
 
-  /** The actor test's `a.organization_id = $org`: true where the write names no organization, false with no lookup to ask. */
+  /** The actor test's `a.organization_id = $org`: true where the write names no organization, false with no lookup to
+   * ask. */
   private isAccountOf(
     organizationId: OrganizationId | undefined,
     accountId: string,

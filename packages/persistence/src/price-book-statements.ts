@@ -32,8 +32,9 @@ export const SEQUENCE_NUMBER_IS_UNIQUE =
   "price_book_versions_sequence_number_is_unique";
 
 /**
- * The unique index of `0046` that two publishes of one organization at one sequence number meet. Both this and the old
- * constraint are named while the old key is global (the expand window of M18): Postgres names whichever it checks first.
+ * The unique index of `0046` that two publishes of one organization at one sequence number meet. Both this and the
+ * old constraint are named while the old key is global (the expand window of M18): Postgres names whichever it checks
+ * first.
  */
 export const ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE =
   "price_book_versions_organization_sequence_number_unique";
@@ -408,9 +409,10 @@ export interface SeedPriceBookStatementInput {
 /**
  * The owner-run seed: version 1 of the organization's book, inserted only while the organization holds no version and
  * only for an account of the organization that exists, and its draft pointed at it (`base_version_id`). It writes no
- * audit row. The reply says what was there before the statement ran, so a refusal can be told apart: `seeded_id` is null
- * when nothing was inserted. A second seed racing this one meets the uniqueness of the sequence number and fails. While
- * the old key is global (the expand window of M18) sequence number 1 is also taken by any organization that holds one.
+ * audit row. The reply says what was there before the statement ran, so a refusal can be told apart: `seeded_id` is
+ * null when nothing was inserted. A second seed racing this one meets the uniqueness of the sequence number and
+ * fails. While the old key is global (the expand window of M18) sequence number 1 is also taken by any organization
+ * that holds one.
  */
 export function seedPriceBookStatement<Statement>(
   scope: StatementScope<Statement>,
@@ -441,9 +443,6 @@ export function seedPriceBookStatement<Statement>(
     select (select id from seeded) as seeded_id,
       exists (
         select 1 from price_book_versions where organization_id = ${organizationId}::bigint
-      ) as are_versions_present,
-      exists (
-        select 1 from accounts where organization_id = ${organizationId}::bigint and id = ${ownerAccountId}::text
-      ) as is_owner_account
+      ) as are_versions_present
   `;
 }

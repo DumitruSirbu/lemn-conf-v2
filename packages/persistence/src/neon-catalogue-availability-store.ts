@@ -47,9 +47,9 @@ const SET_AVAILABILITY = "set an item's availability";
 const STAMPED_ACTIVATION_KEYS = ["availabilityRevision"] as const;
 
 /**
- * `CatalogueAvailabilityStore` on Neon Postgres (migration `0025`, ADR 0178 A-17), for the one organization its executor
- * is bound to. A write is one statement, so the head's compare-and-set, the log row and the audit row commit together or
- * not at all, and it is never retried. A revision is opaque text: the compare-and-set is in SQL.
+ * `CatalogueAvailabilityStore` on Neon Postgres (migration `0025`, ADR 0178 A-17), for the one organization its
+ * executor is bound to. A write is one statement, so the head's compare-and-set, the log row and the audit row commit
+ * together or not at all, and it is never retried. A revision is opaque text: the compare-and-set is in SQL.
  */
 export class NeonCatalogueAvailabilityStore
   implements CatalogueAvailabilityStore

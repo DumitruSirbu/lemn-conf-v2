@@ -337,14 +337,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       ["a test organization's", () => organizations.a],
       ["Lemnaria's", () => LEMNARIA_ORGANIZATION],
     ])(
-      "leaves B's marker byte-identical when %s first open names B's design id, records nothing for it, and returns as it does for a held marker (the do nothing)",
+      "leaves B's marker byte-identical when %s first open names B's design id, records nothing for it, and answers the unexpected-answer of a first open that wrote nothing (the do nothing)",
       async (_name, organizationOf) => {
         const { designId, before } = await plantedMarkerOfB();
         const store = noticeStoreOf(organizationOf());
 
-        await expect(
+        await dashboardFailureOf(
           store.recordIfAbsent(designId, await lemnariasCurrentPair()),
-        ).resolves.toBeUndefined();
+          "unexpected-answer",
+        );
 
         expect(await rowsAsJson(designId)).toEqual(before);
         expect(await store.readAcknowledged(designId)).toBe(NEVER_RECORDED);

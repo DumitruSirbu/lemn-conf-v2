@@ -26,8 +26,8 @@ import {
   type SentQuery,
 } from "./support/mocked-neon-query-driver.js";
 import {
+  expectStatementNamesTheOrganization,
   organizationValuesNeededBy,
-  referencesWithoutAnOrganizationPredicate,
 } from "./support/organization-predicate-census.js";
 import { orderByNamesOfAnOutputColumn } from "./support/order-by-output-aliases.js";
 
@@ -192,12 +192,10 @@ describe("the price dashboard export's statements", () => {
   it.each(EVERY_STATEMENT)(
     "$name leaves no reference to a tenant table without its organization predicate, and binds the executor's organization once for each",
     async (statement) => {
-      const sent = await sentBy(statement);
-
-      expect(referencesWithoutAnOrganizationPredicate(sent.text)).toEqual([]);
-      expect(
-        sent.values.filter((value) => value === ORGANIZATION),
-      ).toHaveLength(organizationValuesNeededBy(sent.text));
+      expectStatementNamesTheOrganization(
+        await sentBy(statement),
+        ORGANIZATION,
+      );
     },
   );
 
@@ -287,12 +285,7 @@ describe("the translation reads and the cross-check (W6a-1, W6a-2)", () => {
 
     expect(built).toHaveLength(4);
     for (const statement of built) {
-      expect(referencesWithoutAnOrganizationPredicate(statement.text)).toEqual(
-        [],
-      );
-      expect(
-        statement.values.filter((value) => value === ORGANIZATION),
-      ).toHaveLength(organizationValuesNeededBy(statement.text));
+      expectStatementNamesTheOrganization(statement, ORGANIZATION);
     }
     const [, , , crossCheck] = built;
     expect(normalised(crossCheck as SentQuery)).toContain(

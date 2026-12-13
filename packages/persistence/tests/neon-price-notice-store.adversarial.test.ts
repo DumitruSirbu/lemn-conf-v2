@@ -131,21 +131,23 @@ describe("an acknowledgement's reply", () => {
 });
 
 describe("a first open's reply", () => {
-  it("returns undefined whatever the flag, because a first open has no outcome to report", async () => {
-    answerQueryWith([{ is_marker_held: false, anything: 1 }]);
+  it("returns undefined when the flag says the organization holds the marker, whatever else the row carries", async () => {
+    answerQueryWith([{ is_marker_held: true, anything: 1 }]);
 
     await expect(
       newStore().recordIfAbsent(DESIGN_ID, PAIR),
     ).resolves.toBeUndefined();
   });
 
-  it("is an unexpected answer when the reply holds no flag at all, never a recorded marker", async () => {
-    answerQueryWith([{ anything: 1 }]);
+  it("is an unexpected answer when the flag says another organization holds the design id, and when the reply holds no flag at all", async () => {
+    for (const reply of [[{ is_marker_held: false }], [{ anything: 1 }]]) {
+      answerQueryWith(reply);
 
-    await failureOf(
-      () => newStore().recordIfAbsent(DESIGN_ID, PAIR),
-      "unexpected-answer",
-    );
+      await failureOf(
+        () => newStore().recordIfAbsent(DESIGN_ID, PAIR),
+        "unexpected-answer",
+      );
+    }
   });
 });
 

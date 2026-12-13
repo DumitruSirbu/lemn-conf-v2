@@ -60,7 +60,7 @@ export class FakeKitchenDefaultsTables {
 export interface FakeKitchenDefaultsStoreOptions {
   readonly now?: () => Date;
   readonly ledger: FakeDashboardAuditLedger;
-  /** The head the defaults save advances with the availability write: the availability fake of the same organization. */
+  /** The head the defaults save advances with the availability write: the same organization's availability fake. */
   readonly availability: FakeCatalogueAvailabilityStore;
   /**
    * The saved designs usage counts, of the same organization. A world that also holds a price book passes the table the

@@ -1,15 +1,15 @@
 import type { StatementScope } from "./scoped-executor.js";
 
 /**
- * The statements of `price-dashboard-row-source.ts` (M10 wave S6, OQ-13; ADR 0012; M18 W6a plan section 5.1). Each reads
- * the one table of the organization the scope names, every row of it, so a backup of one manufacturer holds none of
- * another's. Every builder takes its organization from the scope alone (ADR 0197 decision 7), and each side of the one
- * join names `organization_id`. They are builders, not inline templates, so the privilege test can plan each as the
- * application role.
+ * The statements of `price-dashboard-row-source.ts` (M10 wave S6, OQ-13; ADR 0012; M18 W6a plan section 5.1). Each
+ * reads the one table of the organization the scope names, every row of it, so a backup of one manufacturer holds
+ * none of another's. Every builder takes its organization from the scope alone (ADR 0197 decision 7), and each side
+ * of the one join names `organization_id`. They are builders, not inline templates, so the privilege test can plan
+ * each as the application role.
  *
- * A bigint is read as text (`::text`) and a keyset bound is compared as a `bigint`, so no digit is lost to a JavaScript
- * number. An `order by` names the column through its alias, never the bare name: a bare name binds to the `::text` output
- * column and sorts version 9 after version 10.
+ * A bigint is read as text (`::text`) and a keyset bound is compared as a `bigint`, so no digit is lost to a
+ * JavaScript number. An `order by` names the column through its alias, never the bare name: a bare name binds to the
+ * `::text` output column and sorts version 9 after version 10.
  */
 
 /** The most sequence numbers the cross-check answers: a mismatch is a signal, not a list to page through. */
@@ -134,9 +134,9 @@ export function translationDraftStatement<Statement>(
 }
 
 /**
- * The cross-check of the translation versions, **the one statement of the source that joins two tables**: a version after
- * the first that no `translation-published` row of the staff audit log accounts for, with its own `sequenceNumber` and an
- * equal `changeCount`. Both tables are the organization's own.
+ * The cross-check of the translation versions, **the one statement of the source that joins two tables**: a version
+ * after the first that no `translation-published` row of the staff audit log accounts for, with its own
+ * `sequenceNumber` and an equal `changeCount`. Both tables are the organization's own.
  */
 export function unauditedTranslationVersionsStatement<Statement>(
   scope: StatementScope<Statement>,

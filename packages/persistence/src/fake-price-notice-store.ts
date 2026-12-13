@@ -55,15 +55,16 @@ export interface FakePriceNoticeStoreOptions {
 }
 
 /**
- * In-memory `PriceNoticeStore` for one organization, with the contract the Neon store must honour: one marker per design,
- * across every organization (the key is global); a design another organization holds reads as never recorded, a first
- * open for it writes nothing, and an acknowledgement of it is the store's `unexpected-answer`, as the guarded upsert
- * that lands no row is (M18 F-8; which answer it owes is the coordinator's question Q8). A first open
- * records its pair only when the design has none and never overwrites; an acknowledgement is judged against the
- * versions and the availability head in the same turn it writes (an unknown version is `unknown-version`, a revision
- * greater than the head's is `revision-ahead`, the version judged first) and replaces any marker the design holds; a
- * refusal writes nothing. There is no audit row: the marker is a customer's write. Whether the caller may edit the
- * design is the route's. A first open's pair is not judged: it is the server's own current one.
+ * In-memory `PriceNoticeStore` for one organization, with the contract the Neon store must honour: one marker per
+ * design, across every organization (the key is global); a design another organization holds reads as never recorded,
+ * and a first open or an acknowledgement of it writes nothing and is the store's `unexpected-answer`, as the Neon
+ * store's guarded write that lands no row for this organization is (M18 F-8; which answer an acknowledgement owes is
+ * the coordinator's question Q8). A first open records its pair only when the design has none and never overwrites;
+ * an acknowledgement is judged against the versions and the availability head in the same turn it writes (an unknown
+ * version is `unknown-version`, a revision greater than the head's is `revision-ahead`, the version judged first) and
+ * replaces any marker the design holds; a refusal writes nothing. There is no audit row: the marker is a customer's
+ * write. Whether the caller may edit the design is the route's. A first open's pair is not judged: it is the server's
+ * own current one.
  */
 export class FakePriceNoticeStore implements PriceNoticeStore {
   readonly organizationId: OrganizationId;
@@ -105,6 +106,9 @@ export class FakePriceNoticeStore implements PriceNoticeStore {
     const operation = "record a design's first-open prices";
     return settle(operation, () => {
       requireWritable(designId, pair, operation);
+      if (this.isHeldByAnotherOrganization(designId)) {
+        throw new DashboardStoreError(operation, "unexpected-answer");
+      }
       if (!this.tables.markers.has(designId)) this.stamp(designId, pair);
     });
   }
