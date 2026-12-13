@@ -59,7 +59,7 @@ let store: FakeContactSubmissionStore;
 let sender: ReturnType<typeof createFakeMailSender>;
 
 beforeEach(() => {
-  store = new FakeContactSubmissionStore();
+  store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   sender = createFakeMailSender();
   fakes.store = store;
   fakes.sender = sender;

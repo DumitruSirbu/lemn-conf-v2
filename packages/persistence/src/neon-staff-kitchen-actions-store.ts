@@ -3,23 +3,21 @@ import type {
   RequestStatus,
   StaffAuditEntry,
 } from "@lemnaria/configurator-domain";
-import type {
-  NeonQueryFunction,
-  NeonQueryPromise,
-} from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 
-import { reducedCauseOf } from "./migration-errors.js";
-import type { ReducedCause } from "./migration-errors.js";
-import { instantFromEpochMilliseconds, isRecord } from "./neon-row-guards.js";
+import { reducedCauseOptionsOf } from "./executor-failure-cause.js";
+import { instantFromEpochMilliseconds } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
 import {
   requireOneAuditRowInserted,
   staffAuditInsertStatement,
   staffAuditStoreErrorFrom,
 } from "./neon-staff-audit-store.js";
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementBuilder,
+} from "./scoped-executor.js";
 import {
   StaffAuditStoreError,
   prepareStaffAuditRecord,
@@ -61,8 +59,6 @@ import type {
 } from "./staff-kitchen-actions-store.js";
 import type { StaffKitchenNote } from "./staff-kitchen-reader.js";
 
-type ApplicationSql = NeonQueryFunction<false, false>;
-
 const ADD_NOTE = "add a staff note";
 const SET_STATUS = "set a request status";
 const UNHIDE = "unhide a kitchen";
@@ -84,10 +80,8 @@ const REFUSALS_OF: Readonly<
   [UNHIDE]: ["kitchen-not-found", "wrong-state"],
 };
 
-const BATCH_OPTIONS = { isolationLevel: "ReadCommitted" } as const;
-const BATCH_SIZE = 2;
-const AUDIT_STATEMENT_INDEX = 0;
-const WRITE_STATEMENT_INDEX = 1;
+/** Never repeated (the event id is minted once), and in READ COMMITTED, which the batch asked before the executor. */
+const BATCH_OPTIONS = { repeat: "never", isolation: "ReadCommitted" } as const;
 
 type BatchOutcome =
   | { readonly kind: "committed"; readonly writeRows: readonly Row[] }
@@ -95,13 +89,13 @@ type BatchOutcome =
 
 /**
  * `StaffKitchenActionsStore` on Neon Postgres, over `design_notes`, `design_request_states` and `designs`, with the audit
- * row of `staff_audit_events` (migrations `0020`-`0022`). Every statement is a tagged-template `sql`, which parameterises
- * values.
+ * row of `staff_audit_events` (migrations `0020`-`0022`), for the one organization its executor is bound to. Every
+ * statement is a tagged-template `sql`, which parameterises values, built over the executor's scope.
  *
- * Each write is **one `sql.transaction` of two statements**: the audit insert (`staffAuditInsertStatement`, which takes
- * the actor from the live session and raises 22012 when there is none) and the staff write. The batch is never retried:
- * the event id is minted once and the repeat of a batch whose acknowledgement was lost would insert a second row or hit
- * the primary key. A plain read before a write (the status read) may be retried, because it writes nothing.
+ * Each write is **one executor transaction of two statements**: the audit insert (`staffAuditInsertStatement`, which
+ * takes the actor from the live session and raises 22012 when there is none) and the staff write. The batch is never
+ * retried: the event id is minted once and the repeat of a batch whose acknowledgement was lost would insert a second
+ * row or hit the primary key. A plain read before a write (the status read) may be retried, because it writes nothing.
  *
  * The note and status writes take the author or the changing account from the same live session in their own statement,
  * insert nothing unless that session, a kitchen staff can see and (for a status) a sent kitchen are all found, and raise
@@ -113,11 +107,10 @@ type BatchOutcome =
  * sent or owned by an account.
  */
 export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
-  private readonly sql: ApplicationSql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   async addNote(request: AddStaffNoteRequest): Promise<AddStaffNoteResult> {
@@ -129,8 +122,8 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
       detail: null,
     });
     const noteId = nanoid();
-    const outcome = await this.commit(ADD_NOTE, audit, (sql) =>
-      addNoteStatement(sql, { noteId, designId, text, session: audit }),
+    const outcome = await this.commit(ADD_NOTE, audit, (scope) =>
+      addNoteStatement(scope, { noteId, designId, text, session: audit }),
     );
     if (outcome.kind === "refused") return { kind: "kitchen-not-found" };
     return { kind: "added", note: noteFrom(outcome.writeRows, noteId, text) };
@@ -169,8 +162,8 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
       action: "status-changed",
       detail: { from: decision.from, to: status },
     });
-    const outcome = await this.commit(SET_STATUS, audit, (sql) =>
-      saveStatusStatement(sql, {
+    const outcome = await this.commit(SET_STATUS, audit, (scope) =>
+      saveStatusStatement(scope, {
         designId,
         status,
         expectedStored: decision.expectedStored,
@@ -187,8 +180,8 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
       action: "kitchen-unhidden",
       detail: null,
     });
-    const outcome = await this.commit(UNHIDE, audit, (sql) =>
-      unhideStatement(sql, designId),
+    const outcome = await this.commit(UNHIDE, audit, (scope) =>
+      unhideStatement(scope, designId),
     );
     if (outcome.kind === "committed") {
       requireUnhiddenRow(outcome.writeRows, designId);
@@ -206,10 +199,8 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
     session: StaffActingSession,
   ): Promise<StatusFacts> {
     const input = sessionStatementInputOf(session);
-    const rows = await this.queryRows(SET_STATUS, () =>
-      retryOnTransientFailure(() =>
-        statusFactsStatement(this.sql, designId, input),
-      ),
+    const rows = await this.queryRows(SET_STATUS, (scope) =>
+      statusFactsStatement(scope, designId, input),
     );
     return statusFactsFrom(rows);
   }
@@ -222,12 +213,15 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
   private async commit(
     operation: StaffKitchenActionOperation,
     audit: PreparedStaffAuditRecord,
-    writeStatement: (sql: ApplicationSql) => NeonQueryPromise<false, false>,
+    writeStatement: StatementBuilder<NeonStatement>,
   ): Promise<BatchOutcome> {
-    let replies: unknown;
+    let replies: readonly (readonly Row[])[];
     try {
-      replies = await this.sql.transaction(
-        [staffAuditInsertStatement(this.sql, audit), writeStatement(this.sql)],
+      replies = await this.executor.queryAll(
+        (scope) => [
+          staffAuditInsertStatement(scope, audit),
+          writeStatement(scope),
+        ],
         BATCH_OPTIONS,
       );
     } catch (failure) {
@@ -238,15 +232,13 @@ export class NeonStaffKitchenActionsStore implements StaffKitchenActionsStore {
 
   private async queryRows(
     operation: StaffKitchenActionOperation,
-    runQuery: () => PromiseLike<unknown>,
+    statement: StatementBuilder<NeonStatement>,
   ): Promise<readonly Row[]> {
-    let reply: unknown;
     try {
-      reply = await runQuery();
+      return await this.executor.queryOne(statement);
     } catch (failure) {
       throw failureFrom(operation, failure);
     }
-    return plainRowsOf(reply, operation);
   }
 }
 
@@ -284,10 +276,13 @@ function refusalOrFailure(
 }
 
 function writeRefusalOf(failure: unknown): WriteRefusal | undefined {
-  const { cause } = reducedCauseOf(failure) as { cause: ReducedCause };
-  return cause.code === undefined
-    ? undefined
-    : WRITE_REFUSAL_BY_SQLSTATE[cause.code];
+  const code = sqlStateOf(failure);
+  return code === undefined ? undefined : WRITE_REFUSAL_BY_SQLSTATE[code];
+}
+
+/** The executor keeps the driver's SQLSTATE in its error's `cause` (ADR 0146); any other failure is reduced here. */
+function sqlStateOf(failure: unknown): string | undefined {
+  return reducedCauseOptionsOf(failure).cause?.code;
 }
 
 /** The failure with a built cause (type name, SQLSTATE, constraint name): the audit store's reading of a driver error,
@@ -304,22 +299,20 @@ function failureFrom(
 
 function committedFrom(
   operation: StaffKitchenActionOperation,
-  replies: unknown,
+  replies: readonly (readonly Row[])[],
 ): BatchOutcome {
-  if (!Array.isArray(replies) || replies.length !== BATCH_SIZE) {
+  const [auditRows, writeRows, ...rest] = replies;
+  if (auditRows === undefined || writeRows === undefined || rest.length > 0) {
     throw unexpectedAnswer(operation);
   }
-  requireAuditRow(operation, replies[AUDIT_STATEMENT_INDEX]);
-  return {
-    kind: "committed",
-    writeRows: plainRowsOf(replies[WRITE_STATEMENT_INDEX], operation),
-  };
+  requireAuditRow(operation, auditRows);
+  return { kind: "committed", writeRows };
 }
 
 /** The audit statement's own element of the batch reply, as the audit store's helper reads it. */
 function requireAuditRow(
   operation: StaffKitchenActionOperation,
-  auditReply: unknown,
+  auditReply: readonly Row[],
 ): void {
   try {
     requireOneAuditRowInserted(auditReply);
@@ -328,21 +321,6 @@ function requireAuditRow(
       throw actionErrorFromAudit(operation, failure);
     }
     throw failure;
-  }
-}
-
-/** Each row is copied in one guarded step, so a row that throws when read is the store error with no cause. */
-function plainRowsOf(
-  reply: unknown,
-  operation: StaffKitchenActionOperation,
-): readonly Row[] {
-  try {
-    if (!Array.isArray(reply) || !reply.every(isRecord)) {
-      throw unexpectedAnswer(operation);
-    }
-    return Array.from(reply, (row) => ({ ...row }));
-  } catch {
-    throw unexpectedAnswer(operation);
   }
 }
 

@@ -1,11 +1,10 @@
-import { randomBytes } from "node:crypto";
-
-import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
 import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { NeonStaffKitchenActionsStore } from "../src/neon-staff-kitchen-actions-store.js";
+import type { OrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   addNoteStatement,
   saveStatusStatement,
@@ -15,17 +14,35 @@ import { staffAuditInsertStatement } from "../src/neon-staff-audit-store.js";
 import { prepareStaffAuditRecord } from "../src/staff-audit-store.js";
 import type { PreparedStaffAuditRecord } from "../src/staff-audit-store.js";
 import {
+  ACTIONS_ROW_TABLES,
+  plantAccountIn,
+  plantKitchenIn,
+  plantRequestStateIn,
+  plantSessionIn,
+  plantShareLinkIn,
+  readActionRowsIn,
+} from "./support/contact-and-staff-organization-rows.js";
+import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { rejectionOf } from "./support/rejection-of.js";
-import { describeStaffKitchenActionsStoreContract } from "./support/staff-kitchen-actions-store-contract.js";
+import {
+  describeStaffKitchenActionsStoreContract,
+  describeStaffKitchenActionsStoreTwoOrganizationContract,
+} from "./support/staff-kitchen-actions-store-contract.js";
 import type {
   ActionsWorld,
   ClientAccount,
+  OrganizationActionsWorld,
   StaffMember,
 } from "./support/staff-kitchen-actions-store-contract.js";
+import {
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./support/test-organizations.js";
+import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
@@ -40,18 +57,17 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * the test database's **owner** credential, which holds every privilege; what this file proves is what the statements
  * do with rows, and not what the application role is granted (the privilege test reads that from the catalog).
  *
- * A Neon HTTP statement commits, so nothing here can be rolled back by the file. Every row names an account, a kitchen
- * or a note that this file minted at random, and `afterAll` deletes by those ids only, on the test database alone
- * (ADR 0151). The audit rows are found by their actor, who is always one of those accounts.
+ * A Neon HTTP statement commits, so nothing here can be rolled back by the file. Every row this file writes belongs to
+ * one of two organizations it makes for itself (ids from 3, never organization 2) and carries that organization's id,
+ * and `afterAll` deletes those organizations' rows and the organizations themselves, on the test database alone
+ * (ADR 0151). The audit rows are found by their actor, who is always one of those organizations' accounts.
  */
-const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
+const SLUG_MARKER = "w5-actions-live-";
 const IDLE_LIFETIMES = {
   client: 2_592_000,
   operator: 43_200,
   administrator: 43_200,
 };
-const UPDATED_AT = "2026-10-01T09:00:00.000Z";
-const SENT_AT = "2026-10-02T09:00:00.000Z";
 const DIVISION_BY_ZERO = "22012";
 const INTEGER_OUT_OF_RANGE = "22003";
 const LOGARITHM_OF_ZERO = "2201E";
@@ -60,41 +76,45 @@ const ZERO_TO_A_NEGATIVE_POWER = "2201F";
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   /** The test database's owner credential, opened per use: a skipped describe still runs this body. */
   const sql = () => neon(liveTestDatabaseUrl);
-  const store = () => new NeonStaffKitchenActionsStore(liveTestDatabaseUrl);
-  const accountIds: string[] = [];
-  const designIds: string[] = [];
+  let organizations: TestOrganizationPair;
+  const executorOf = (organization: OrganizationId) =>
+    openScopedExecutor(organization, liveTestDatabaseUrl);
+  const executor = () => executorOf(organizations.a);
+
+  beforeAll(async () => {
+    if (!isLiveTestDatabaseConfigured) return;
+    organizations = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+    );
+  });
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
-    await sql()`delete from staff_audit_events where actor_account_id = any(${accountIds}) or design_id = any(${designIds})`;
-    await sql()`delete from design_share_links where design_id = any(${designIds})`;
-    await sql()`delete from design_notes where design_id = any(${designIds})`;
-    await sql()`delete from design_request_states where design_id = any(${designIds})`;
-    await sql()`delete from designs where id = any(${designIds})`;
-    await sql()`delete from account_sessions where account_id = any(${accountIds})`;
-    await sql()`delete from accounts where id = any(${accountIds})`;
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      SLUG_MARKER,
+      ACTIONS_ROW_TABLES,
+    );
   });
 
   async function insertAccount(
+    organization: OrganizationId,
     role: "client" | "operator",
   ): Promise<{ accountId: string; email: string }> {
-    const accountId = nanoid();
-    const email = `actions-live-${accountId.toLowerCase()}@example.invalid`;
-    accountIds.push(accountId);
-    await sql()`
-      insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version)
-      values (${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, ${role}, 'ro', '1')
-    `;
-    return { accountId, email };
+    return plantAccountIn(liveTestDatabaseUrl, organization, {
+      role,
+      name: null,
+    });
   }
 
-  async function signIn(): Promise<StaffMember> {
-    const { accountId, email } = await insertAccount("operator");
-    const sessionTokenHash = randomBytes(32).toString("hex");
-    await sql()`
-      insert into account_sessions (token_hash, account_id, absolute_expires_at)
-      values (${sessionTokenHash}, ${accountId}, now() + interval '30 days')
-    `;
+  async function signIn(organization: OrganizationId): Promise<StaffMember> {
+    const { accountId, email } = await insertAccount(organization, "operator");
+    const sessionTokenHash = await plantSessionIn(
+      liveTestDatabaseUrl,
+      organization,
+      accountId,
+    );
     return {
       accountId,
       email,
@@ -102,47 +122,36 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     };
   }
 
-  async function insertKitchen(spec: {
-    readonly client: ClientAccount | null;
-    readonly isSent?: boolean;
-    readonly isHidden?: boolean;
-    readonly isDeletedByClient?: boolean;
-  }): Promise<string> {
-    const designId = nanoid();
-    designIds.push(designId);
-    await sql()`
-      insert into designs (id, schema_version, document, account_id, sent_at, updated_at, hidden_by_client_at,
-        deleted_by_client_at)
-      values (${designId}, ${CURRENT_SCHEMA_VERSION}, '{}'::jsonb, ${spec.client?.accountId ?? null},
-        case when ${spec.isSent ?? false}::boolean then ${SENT_AT}::timestamptz end, ${UPDATED_AT}::timestamptz,
-        case when ${spec.isHidden ?? false}::boolean then now() end,
-        case when ${spec.isDeletedByClient ?? false}::boolean then now() end)
-    `;
-    return designId;
-  }
-
-  function newWorld(): Promise<ActionsWorld> {
-    return Promise.resolve({
-      store: store(),
-      aStaffMember: signIn,
+  function worldOf(organization: OrganizationId): OrganizationActionsWorld {
+    const signInHere = () => signIn(organization);
+    return {
+      store: new NeonStaffKitchenActionsStore(executorOf(organization)),
+      aStaffMember: signInHere,
       async aStaffMemberWhoseSessionIsRevoked() {
-        const member = await signIn();
+        const member = await signInHere();
         await sql()`update account_sessions set revoked_at = now() where token_hash = ${member.session.sessionTokenHash}`;
         return member;
       },
       async aClient(): Promise<ClientAccount> {
-        return insertAccount("client");
+        return insertAccount(organization, "client");
       },
-      aKitchen: insertKitchen,
-      async aStoredStatus({ designId, status, changedBy }) {
-        await sql()`
-          insert into design_request_states (design_id, status, changed_by_account_id)
-          values (${designId}, ${status}, ${changedBy.accountId})
-        `;
-      },
+      aKitchen: (spec) =>
+        plantKitchenIn(liveTestDatabaseUrl, organization, {
+          accountId: spec.client?.accountId ?? null,
+          isSent: spec.isSent ?? false,
+          isHidden: spec.isHidden ?? false,
+          isDeletedByClient: spec.isDeletedByClient ?? false,
+        }),
+      aStoredStatus: ({ designId, status, changedBy }) =>
+        plantRequestStateIn(liveTestDatabaseUrl, organization, {
+          designId,
+          status,
+          changedByAccountId: changedBy.accountId,
+        }),
       async notesOf(designId) {
         const rows = await sql()`
-          select id, author_account_id, body from design_notes where design_id = ${designId}
+          select id, author_account_id, body from design_notes
+          where design_id = ${designId} and organization_id = ${organization}::bigint
           order by created_at desc, id desc
         `;
         return rows.map((row) => ({
@@ -155,7 +164,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const rows = await sql()`
           select status, changed_by_account_id,
             floor(extract(epoch from changed_at) * 1000)::bigint::text as changed_ms
-          from design_request_states where design_id = ${designId}
+          from design_request_states where design_id = ${designId} and organization_id = ${organization}::bigint
         `;
         const [row] = rows;
         return row === undefined
@@ -168,19 +177,22 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       },
       async isHidden(designId) {
         const rows =
-          await sql()`select (hidden_by_client_at is not null) as is_hidden from designs where id = ${designId}`;
+          await sql()`select (hidden_by_client_at is not null) as is_hidden from designs where id = ${designId} and organization_id = ${organization}::bigint`;
         return rows[0]?.["is_hidden"] === true;
       },
       async updatedAtMsOf(designId) {
         const rows = await sql()`
-          select floor(extract(epoch from updated_at) * 1000)::bigint::text as updated_ms from designs where id = ${designId}
+          select floor(extract(epoch from updated_at) * 1000)::bigint::text as updated_ms from designs
+          where id = ${designId} and organization_id = ${organization}::bigint
         `;
         return Number(rows[0]?.["updated_ms"]);
       },
       async auditEventsOf(actorAccountId) {
         const rows = await sql()`
           select action, design_id, (detail is null) as is_detail_sql_null, detail
-          from staff_audit_events where actor_account_id = ${actorAccountId} order by occurred_at, id
+          from staff_audit_events
+          where actor_account_id = ${actorAccountId} and organization_id = ${organization}::bigint
+          order by occurred_at, id
         `;
         return rows.map((row) => ({
           action: row["action"] as string,
@@ -189,12 +201,26 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           detail: row["detail"] as unknown,
         }));
       },
-    });
+      everyStoredRow: () => readActionRowsIn(liveTestDatabaseUrl, organization),
+    };
   }
+
+  const newWorld = (): Promise<ActionsWorld> =>
+    Promise.resolve(worldOf(organizations.a));
+  const signInA = () => signIn(organizations.a);
 
   describeStaffKitchenActionsStoreContract(
     "NeonStaffKitchenActionsStore",
     newWorld,
+  );
+
+  describeStaffKitchenActionsStoreTwoOrganizationContract(
+    "NeonStaffKitchenActionsStore",
+    () =>
+      Promise.resolve({
+        a: worldOf(organizations.a),
+        b: worldOf(organizations.b),
+      }),
   );
 
   describe("what only the database can show", () => {
@@ -211,14 +237,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       });
     }
 
+    /** The SQLSTATE the executor kept in its error's `cause` (ADR 0146). */
     async function sqlstateOf(pending: PromiseLike<unknown>): Promise<unknown> {
       const failure = await rejectionOf(pending);
-      return (failure as { code?: unknown }).code;
+      return (failure as { cause?: { code?: unknown } }).cause?.code;
     }
 
     it("stamps a note with the database's clock and a status with the literal now()", async () => {
       const world = await newWorld();
-      const staff = await signIn();
+      const staff = await signInA();
       const designId = await world.aKitchen({
         client: await world.aClient(),
         isSent: true,
@@ -248,7 +275,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("restamps the status row on a later change, with the database's clock", async () => {
       const world = await newWorld();
-      const staff = await signIn();
+      const staff = await signInA();
       const designId = await world.aKitchen({
         client: await world.aClient(),
         isSent: true,
@@ -281,7 +308,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       "reads a status stamped %s, which a script around the store could write, as an instant and does not fail",
       async (stamp, expectedMs) => {
         const world = await newWorld();
-        const staff = await signIn();
+        const staff = await signInA();
         const designId = await world.aKitchen({
           client: await world.aClient(),
           isSent: true,
@@ -309,17 +336,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("leaves an active share link on a hidden kitchen active after the unhide: the unhide writes the kitchen's hide alone", async () => {
       const world = await newWorld();
-      const staff = await signIn();
+      const staff = await signInA();
       const designId = await world.aKitchen({
         client: await world.aClient(),
         isSent: true,
         isHidden: true,
       });
-      const tokenHash = randomBytes(32).toString("hex");
-      await sql()`
-        insert into design_share_links (token_hash, design_id, created_at)
-        values (${tokenHash}, ${designId}, now() - interval '1 hour')
-      `;
+      const tokenHash = await plantShareLinkIn(
+        liveTestDatabaseUrl,
+        organizations.a,
+        designId,
+      );
 
       const result = await world.store.unhide({
         session: staff.session,
@@ -335,27 +362,23 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("rolls the caller's write back when the audit statement raises, so a note never outlives its audit row", async () => {
       const world = await newWorld();
-      const staff = await signIn();
-      const gone = await signIn();
+      const staff = await signInA();
+      const gone = await signInA();
       await sql()`update account_sessions set revoked_at = now() where token_hash = ${gone.session.sessionTokenHash}`;
       const designId = await world.aKitchen({
         client: await world.aClient(),
         isSent: true,
       });
-      const connection = sql();
 
       const code = await sqlstateOf(
-        connection.transaction([
-          addNoteStatement(connection, {
+        executor().queryAll((scope) => [
+          addNoteStatement(scope, {
             noteId: nanoid(),
             designId,
             text: "orphan",
             session: preparedSessionOf(staff, designId),
           }),
-          staffAuditInsertStatement(
-            connection,
-            preparedSessionOf(gone, designId),
-          ),
+          staffAuditInsertStatement(scope, preparedSessionOf(gone, designId)),
         ]),
       );
 
@@ -365,28 +388,28 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("raises the dedicated SQLSTATE of each reason a write changes nothing, and none on the call that changes something", async () => {
       const world = await newWorld();
-      const staff = await signIn();
+      const staff = await signInA();
       const client = await world.aClient();
       const hidden = await world.aKitchen({
         client,
         isSent: true,
         isHidden: true,
       });
-      const connection = sql();
+      const run = executor();
 
-      const first = await connection.transaction([
-        unhideStatement(connection, hidden),
+      const first = await run.queryAll((scope) => [
+        unhideStatement(scope, hidden),
       ]);
       const second = await sqlstateOf(
-        connection.transaction([unhideStatement(connection, hidden)]),
+        run.queryAll((scope) => [unhideStatement(scope, hidden)]),
       );
       const unknown = await sqlstateOf(
-        connection.transaction([unhideStatement(connection, nanoid())]),
+        run.queryAll((scope) => [unhideStatement(scope, nanoid())]),
       );
       const draft = await world.aKitchen({ client, isSent: false });
       const unsent = await sqlstateOf(
-        connection.transaction([
-          saveStatusStatement(connection, {
+        run.queryAll((scope) => [
+          saveStatusStatement(scope, {
             designId: draft,
             status: "contacted",
             expectedStored: null,
@@ -401,8 +424,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         changedBy: staff,
       });
       const moved = await sqlstateOf(
-        connection.transaction([
-          saveStatusStatement(connection, {
+        run.queryAll((scope) => [
+          saveStatusStatement(scope, {
             designId: sent,
             status: "contacted",
             expectedStored: "new",
@@ -411,8 +434,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         ]),
       );
       const insertMoved = await sqlstateOf(
-        connection.transaction([
-          saveStatusStatement(connection, {
+        run.queryAll((scope) => [
+          saveStatusStatement(scope, {
             designId: sent,
             status: "contacted",
             expectedStored: null,
@@ -434,7 +457,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
     it("leaves a status the caller did not read alone: a row that appeared meanwhile is not overwritten", async () => {
       const world = await newWorld();
-      const staff = await signIn();
+      const staff = await signInA();
       const designId = await world.aKitchen({
         client: await world.aClient(),
         isSent: true,
@@ -446,8 +469,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       });
 
       const code = await sqlstateOf(
-        sql().transaction([
-          saveStatusStatement(sql(), {
+        executor().queryAll((scope) => [
+          saveStatusStatement(scope, {
             designId,
             status: "closed",
             expectedStored: null,

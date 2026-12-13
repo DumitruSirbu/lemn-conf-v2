@@ -181,3 +181,9 @@ exploitable design flaw [sec, relayed].
 "Deschide în 3D" link is now drawn inside a read-only link card ("Link către bucătărie · Doar citire") that also shows the
 address and a "Copiază linkul" button; no share link is minted. See
 [ADR 0185](0185-the-staff-kitchen-page-leads-with-a-read-only-link-lists-every-cabinet-in-an-accordion-and-says-when-the-price-now-differs-from-the-price-sent.md) d1.
+
+## Dated note — 2026-12-13, M18 wave W5 (the scribe; commit `43d770fd`; nothing re-run)
+
+The staff reader and the 3D read are scoped to the organization. The as-sent copy depends on W4a stamping
+`contact_submission_views` with the organization; until W4a merges, a send on a mapped non-fallback host is not
+reachable in P1 (backlog 388). [doc-quoted: W5 logic review]

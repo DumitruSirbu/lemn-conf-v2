@@ -23,7 +23,12 @@ import { openDatabaseSession } from "../src/open-database.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import type { OrganizationId } from "../src/organization-directory.js";
 import { ScopedExecutor } from "../src/scoped-executor.js";
-import type { ScopedDriver } from "../src/scoped-executor.js";
+import type {
+  NeonStatement,
+  ScopedDriver,
+  ScopedExecutorError,
+} from "../src/scoped-executor.js";
+import { staffAuditPageStatement } from "../src/staff-audit-statements.js";
 import {
   STAFF_AUDIT_PAGE_SIZE,
   prepareStaffAuditRecord,
@@ -104,13 +109,23 @@ function tagOverTransaction(
     .then((reply) => reply.rows as Row[]);
 }
 
-type ApplicationSql = Parameters<typeof staffAuditInsertStatement>[0];
-const SQL_OVER_TRANSACTION = tagOverTransaction as unknown as ApplicationSql;
+/**
+ * An executor of the test's own organization whose statements are the open transaction's: each is sent as it is built,
+ * so the driver's `transaction` only waits for them. The context statement is sent after the builder's own; the owner
+ * connection holds no policy to read it. The organization is the one inserted inside the transaction, so the accounts
+ * and sessions planted for it are the ones the statements find, and everything is rolled back with the transaction.
+ */
+function executorOverTransaction(): ScopedExecutor<Promise<Row[]>> {
+  return new ScopedExecutor<Promise<Row[]>>(sessionsOrganization, {
+    sql: tagOverTransaction,
+    transaction: (statements) => Promise.all(statements),
+  });
+}
 
 function auditStoreOverTransaction(): NeonStaffAuditStore {
-  const store = new NeonStaffAuditStore(liveTestDatabaseUrl);
-  Object.assign(store, { sql: tagOverTransaction });
-  return store;
+  return new NeonStaffAuditStore(
+    executorOverTransaction() as unknown as ScopedExecutor<NeonStatement>,
+  );
 }
 
 /** A statement as the transaction's client takes it: the numbered text and its values. */
@@ -228,8 +243,9 @@ function preparedFor(
 async function plantCanary(actorAccountId: string): Promise<string> {
   const id = nanoid();
   await run(
-    `insert into staff_audit_events (id, actor_account_id, action) values ($1, $2, 'kitchen-opened')`,
-    [id, actorAccountId],
+    `insert into staff_audit_events (organization_id, id, actor_account_id, action)
+     values ($3::bigint, $1, $2, 'kitchen-opened')`,
+    [id, actorAccountId, sessionsOrganization],
   );
   return id;
 }
@@ -251,7 +267,9 @@ async function attemptAudit(
 ): Promise<Attempt> {
   await run("savepoint attempt");
   try {
-    await staffAuditInsertStatement(SQL_OVER_TRANSACTION, prepared);
+    await executorOverTransaction().queryOne((scope) =>
+      staffAuditInsertStatement(scope, prepared),
+    );
     const [stored] = await run(
       "select actor_account_id from staff_audit_events where id = $1",
       [prepared.id],
@@ -262,7 +280,11 @@ async function attemptAudit(
     };
   } catch (failure) {
     await run("rollback to savepoint attempt");
-    return { kind: "refused", sqlState: (failure as { code?: string }).code };
+    return {
+      kind: "refused",
+      sqlState: ((failure as ScopedExecutorError).cause as { code?: string })
+        .code,
+    };
   }
 }
 
@@ -559,18 +581,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         const actorId = await insertAccount({ role: "operator" });
         const canaryId = await plantCanary(actorId);
 
-        const page = await (
-          auditStoreOverTransaction() as unknown as {
-            pageRows(request: StaffAuditPageRequest): Promise<Row[]>;
-          }
-        ).pageRows({
-          actorAccountId: null,
-          action: null,
-          occurredFrom: null,
-          occurredBefore: null,
-          page: 1,
-          ...overrides,
-        });
+        const page = await executorOverTransaction().queryOne((scope) =>
+          staffAuditPageStatement(scope, {
+            actorAccountId: null,
+            action: null,
+            occurredFrom: null,
+            occurredBefore: null,
+            page: 1,
+            ...overrides,
+          }),
+        );
 
         expect(page.map((row) => row["total"])).toEqual([0]);
         expect(await isRowAlive(canaryId)).toBe(true);
@@ -612,13 +632,14 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       rows: readonly PlantedRow[],
     ): Promise<void> {
       await run(
-        `insert into staff_audit_events (id, occurred_at, actor_account_id, action)
-         select r.id, ${BASE_SQL} + r.microseconds::bigint * interval '1 microsecond', $1, 'kitchen-opened'
+        `insert into staff_audit_events (organization_id, id, occurred_at, actor_account_id, action)
+         select $4::bigint, r.id, ${BASE_SQL} + r.microseconds::bigint * interval '1 microsecond', $1, 'kitchen-opened'
          from unnest($2::text[], $3::text[]) as r(id, microseconds)`,
         [
           actorAccountId,
           rows.map((row) => row.id),
           rows.map((row) => String(row.offsetMicroseconds)),
+          sessionsOrganization,
         ],
       );
     }
@@ -805,7 +826,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       await run("set local search_path to pg_catalog");
 
       const failure = await rejectionOf(
-        staffAuditInsertStatement(SQL_OVER_TRANSACTION, preparedFor(tokenHash)),
+        executorOverTransaction().queryOne((scope) =>
+          staffAuditInsertStatement(scope, preparedFor(tokenHash)),
+        ),
       );
       await run("rollback to savepoint failing");
 

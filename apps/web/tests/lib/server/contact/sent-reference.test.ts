@@ -1,10 +1,14 @@
 import { ContactSubmissionStoreError } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { ACME } from "../organization/directory-for-tests";
+
 const findSentReference = vi.hoisted(() => vi.fn());
+const getContactSubmissionStore = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/server/contact/contact-submission-store-instance", () => ({
-  getContactSubmissionStore: () => ({ findSentReference }),
+  getContactSubmissionStore,
 }));
 
 import {
@@ -12,6 +16,7 @@ import {
   readSentReference,
 } from "@/lib/server/contact/sent-reference";
 
+const ORGANIZATION = LEMNARIA_ORGANIZATION_ID;
 const REQUEST = { designId: "design0123456789abcde", revision: "4" } as const;
 
 const DEADLINE_MS = CONTACT_PAGE_READ_DEADLINE_MS;
@@ -22,6 +27,8 @@ let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   findSentReference.mockReset();
+  getContactSubmissionStore.mockReset();
+  getContactSubmissionStore.mockReturnValue({ findSentReference });
   consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -66,15 +73,37 @@ describe("readSentReference", () => {
   it("asks the store for the design at the revision it was given, and nothing more", async () => {
     findSentReference.mockResolvedValue({ kind: "none" });
 
-    await readSentReference(REQUEST);
+    await readSentReference(ORGANIZATION, REQUEST);
 
     expect(findSentReference.mock.calls).toEqual([[REQUEST]]);
+  });
+
+  it("asks the store of the organization it was given, and of no other", async () => {
+    findSentReference.mockResolvedValue({ kind: "none" });
+
+    await readSentReference(ACME.id, REQUEST);
+    await readSentReference(ORGANIZATION, REQUEST);
+
+    expect(getContactSubmissionStore.mock.calls).toEqual([
+      [ACME.id],
+      [ORGANIZATION],
+    ]);
+  });
+
+  it("answers unknown when the organization's store cannot be made, as for any other failed read", async () => {
+    getContactSubmissionStore.mockImplementation(() => {
+      throw new Error("no connection");
+    });
+
+    await expect(readSentReference(ACME.id, REQUEST)).resolves.toEqual({
+      kind: "unknown",
+    });
   });
 
   it("answers the reference of a notified request as the kind and the string", async () => {
     findSentReference.mockResolvedValue({ kind: "sent", reference: "LM-2614" });
 
-    await expect(readSentReference(REQUEST)).resolves.toEqual({
+    await expect(readSentReference(ORGANIZATION, REQUEST)).resolves.toEqual({
       kind: "sent",
       reference: "LM-2614",
     });
@@ -83,7 +112,7 @@ describe("readSentReference", () => {
   it("answers none for a design with no notified request", async () => {
     findSentReference.mockResolvedValue({ kind: "none" });
 
-    await expect(readSentReference(REQUEST)).resolves.toEqual({
+    await expect(readSentReference(ORGANIZATION, REQUEST)).resolves.toEqual({
       kind: "none",
     });
   });
@@ -96,7 +125,7 @@ describe("readSentReference", () => {
       designRevision: "4",
     });
 
-    const answer = await readSentReference(REQUEST);
+    const answer = await readSentReference(ORGANIZATION, REQUEST);
 
     expect(Object.keys(answer).sort()).toEqual(["kind", "reference"]);
     expect(JSON.stringify(answer)).not.toContain("069");
@@ -114,7 +143,7 @@ describe("readSentReference", () => {
     async (_name, failure) => {
       findSentReference.mockRejectedValue(failure);
 
-      const answer = await readSentReference(REQUEST);
+      const answer = await readSentReference(ORGANIZATION, REQUEST);
 
       expect(answer).toEqual({ kind: "unknown" });
     },
@@ -125,7 +154,7 @@ describe("readSentReference", () => {
       throw new Error("DATABASE_URL is not set");
     });
 
-    await expect(readSentReference(REQUEST)).resolves.toEqual({
+    await expect(readSentReference(ORGANIZATION, REQUEST)).resolves.toEqual({
       kind: "unknown",
     });
   });
@@ -140,7 +169,7 @@ describe("readSentReference with a deadline", () => {
       answeringAfter(DEADLINE_MS - 1, { kind: "sent", reference: "LM-2614" }),
     );
 
-    const reading = readSentReference(REQUEST, WITH_DEADLINE);
+    const reading = readSentReference(ORGANIZATION, REQUEST, WITH_DEADLINE);
     await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1);
 
     await expect(reading).resolves.toEqual({
@@ -157,7 +186,7 @@ describe("readSentReference with a deadline", () => {
     );
     const { readSentReference: read } = await freshRead();
 
-    const reading = read(REQUEST, WITH_DEADLINE);
+    const reading = read(ORGANIZATION, REQUEST, WITH_DEADLINE);
     await vi.advanceTimersByTimeAsync(DEADLINE_MS + 1);
 
     await expect(reading).resolves.toEqual({ kind: "unknown" });
@@ -177,7 +206,7 @@ describe("readSentReference with a deadline", () => {
       rejectingAfter(DEADLINE_MS + 200, new Error("late failure")),
     );
 
-    const reading = readSentReference(REQUEST, WITH_DEADLINE);
+    const reading = readSentReference(ORGANIZATION, REQUEST, WITH_DEADLINE);
     await vi.advanceTimersByTimeAsync(DEADLINE_MS);
     await expect(reading).resolves.toEqual({ kind: "unknown" });
     await vi.advanceTimersByTimeAsync(DEADLINE_MS);
@@ -191,7 +220,7 @@ describe("readSentReference with a deadline", () => {
     vi.useFakeTimers();
     findSentReference.mockResolvedValue({ kind: "none" });
 
-    await readSentReference(REQUEST, WITH_DEADLINE);
+    await readSentReference(ORGANIZATION, REQUEST, WITH_DEADLINE);
 
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -200,7 +229,9 @@ describe("readSentReference with a deadline", () => {
     vi.useFakeTimers();
     findSentReference.mockRejectedValue(new Error("connection reset"));
 
-    await expect(readSentReference(REQUEST, WITH_DEADLINE)).resolves.toEqual({
+    await expect(
+      readSentReference(ORGANIZATION, REQUEST, WITH_DEADLINE),
+    ).resolves.toEqual({
       kind: "unknown",
     });
 
@@ -213,7 +244,7 @@ describe("readSentReference with a deadline", () => {
       answeringAfter(60_000, { kind: "sent", reference: "LM-2614" }),
     );
 
-    const reading = readSentReference(REQUEST);
+    const reading = readSentReference(ORGANIZATION, REQUEST);
     expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(60_000);
 
@@ -233,9 +264,9 @@ describe("the line a failed read writes", () => {
     const { readSentReference: read } = await freshRead();
     findSentReference.mockRejectedValue(new Error("connection reset"));
 
-    await read(REQUEST);
-    await read(REQUEST);
-    await read(REQUEST);
+    await read(ORGANIZATION, REQUEST);
+    await read(ORGANIZATION, REQUEST);
+    await read(ORGANIZATION, REQUEST);
 
     expect(consoleError).toHaveBeenCalledTimes(1);
   });
@@ -247,7 +278,7 @@ describe("the line a failed read writes", () => {
       new StoreError("find a sent reference", { cause: new Error("secret") }),
     );
 
-    await read(REQUEST);
+    await read(ORGANIZATION, REQUEST);
 
     expect(consoleError.mock.calls).toEqual([
       [
@@ -273,13 +304,13 @@ describe("the line a failed read writes", () => {
     findSentReference.mockRejectedValue(
       new StoreError("find a sent reference"),
     );
-    await read(REQUEST);
+    await read(ORGANIZATION, REQUEST);
     findSentReference.mockReturnValue(new Promise(() => undefined));
-    const late = read(REQUEST, { deadlineMs: DEADLINE_MS });
+    const late = read(ORGANIZATION, REQUEST, { deadlineMs: DEADLINE_MS });
     await vi.advanceTimersByTimeAsync(DEADLINE_MS);
     await late;
     findSentReference.mockRejectedValue("connection reset");
-    await read(REQUEST);
+    await read(ORGANIZATION, REQUEST);
 
     expect(
       consoleError.mock.calls.map(
@@ -301,7 +332,7 @@ describe("the line a failed read writes", () => {
     );
     findSentReference.mockRejectedValue(hostile);
 
-    await read(REQUEST);
+    await read(ORGANIZATION, REQUEST);
 
     const written = JSON.stringify(consoleError.mock.calls);
     for (const leaked of [
@@ -329,7 +360,7 @@ describe("the line a failed read writes", () => {
       }),
     );
 
-    await read(REQUEST);
+    await read(ORGANIZATION, REQUEST);
 
     expect(consoleError.mock.calls).toEqual([
       [
@@ -345,7 +376,7 @@ describe("the line a failed read writes", () => {
   it("is not written for a read that answered", async () => {
     findSentReference.mockResolvedValue({ kind: "none" });
 
-    await readSentReference(REQUEST);
+    await readSentReference(ORGANIZATION, REQUEST);
 
     expect(consoleError).not.toHaveBeenCalled();
   });

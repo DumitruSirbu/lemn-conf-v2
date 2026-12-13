@@ -1,4 +1,7 @@
-/** The seven columns the application role may read (the owner's grant, with update narrowed to notified-at), in the table's order. */
+/**
+ * The seven columns the application role may read (the owner's grant, with update narrowed to notified-at), in the
+ * table's order.
+ */
 export const READABLE_COLUMNS: readonly string[] = [
   "client_request_id",
   "reference",
@@ -17,10 +20,21 @@ export const READABLE_COLUMNS: readonly string[] = [
  */
 export const COLUMNS_ADDED_BY_0026: readonly string[] = ["priced"];
 
-/** What the application role may select once the `0026` grant is issued: the seven, then `priced`, and nothing wider. */
-export const READABLE_COLUMNS_WITH_0026: readonly string[] = [
+/**
+ * The one column M18 wave W5's grant adds (`0045` created it): `GRANT SELECT (organization_id) ON TABLE
+ * public.contact_submissions TO app_designs;`. The contact statements filter on it and the staff kitchen statements
+ * join on it, so the role must read it; it is not personal.
+ */
+export const COLUMNS_ADDED_BY_M18_W5: readonly string[] = ["organization_id"];
+
+/**
+ * What the application role may select once the `0026` and M18 W5 grants are issued: the seven, `priced`, the
+ * organization, and nothing wider.
+ */
+export const READABLE_COLUMNS_GRANTED: readonly string[] = [
   ...READABLE_COLUMNS,
   ...COLUMNS_ADDED_BY_0026,
+  ...COLUMNS_ADDED_BY_M18_W5,
 ];
 
 /** Written once and read by nobody: a person's name and the ways to reach them. */

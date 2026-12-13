@@ -23,6 +23,9 @@ const persistence = vi.hoisted(() => ({
 /** The organization each deletion was made under, in order. */
 const deletedUnder = vi.hoisted(() => [] as unknown[]);
 
+/** The organization each contact count and deletion was made under, in order. */
+const contactCalledUnder = vi.hoisted(() => [] as unknown[]);
+
 vi.mock("@lemnaria/persistence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lemnaria/persistence")>()),
   deleteRateLimitCountersForTests: (
@@ -33,11 +36,19 @@ vi.mock("@lemnaria/persistence", async (importOriginal) => ({
     persistence.deletedCounterKeys.push(keys);
     return Promise.resolve({ rowsRemoved: keys.length, counts: [] });
   },
-  deleteContactSubmissionsForTests: (ids: readonly string[]) => {
+  deleteContactSubmissionsForTests: (
+    organization: unknown,
+    ids: readonly string[],
+  ) => {
+    contactCalledUnder.push(organization);
     persistence.deletedIds.push(ids);
     return Promise.resolve(ids.length);
   },
-  countContactSubmissionsForTests: (ids: readonly string[]) => {
+  countContactSubmissionsForTests: (
+    organization: unknown,
+    ids: readonly string[],
+  ) => {
+    contactCalledUnder.push(organization);
     persistence.countedIds.push(ids);
     return Promise.resolve(persistence.rowsLeft);
   },
@@ -73,6 +84,7 @@ beforeEach(() => {
   persistence.deletedCounterKeys.length = 0;
   persistence.deletedIds.length = 0;
   persistence.countedIds.length = 0;
+  contactCalledUnder.length = 0;
   persistence.rowsLeft = 0;
   vi.stubEnv("TEST_WORKER_INDEX", "1");
   vi.stubEnv(RUN_SECRET_VARIABLE, FAKE_SECRET);
@@ -249,6 +261,10 @@ describe("removeContactRun", () => {
     ]);
     expect(persistence.deletedIds).toEqual([[first, second]]);
     expect(persistence.countedIds).toEqual([[first, second]]);
+    expect(contactCalledUnder).toEqual([
+      LEMNARIA_ORGANIZATION_ID,
+      LEMNARIA_ORGANIZATION_ID,
+    ]);
     expect(removal).toEqual({
       requestRows: 2,
       triesRows: 1,

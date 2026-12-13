@@ -96,7 +96,7 @@ let consoleLines: string;
 
 beforeEach(() => {
   world = freshAccountWorld();
-  fakes.store = new FakeContactSubmissionStore();
+  fakes.store = new FakeContactSubmissionStore(LEMNARIA_ORGANIZATION_ID);
   fakes.sender = createFakeMailSender();
   fakes.senderCreation = "sender";
   fakes.load = "found";

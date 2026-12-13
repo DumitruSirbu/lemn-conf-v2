@@ -30,6 +30,7 @@ import type {
   MarkKitchenSeenRequest,
   MarkKitchenSeenResult,
 } from "./m10-ports.js";
+import type { OrganizationId } from "./organization-directory.js";
 import { isActionableDesignId } from "./staff-kitchen-actions-store.js";
 
 /** A kitchen as the seen mark and the digest read it: the columns of `designs` and what joins to them. */
@@ -77,69 +78,129 @@ interface HeldDigestEntry {
   readonly revision: DesignRevision;
 }
 
+/** One organization's rows of a table, by the key the table has within an organization. */
+class RowsByOrganization<Held> {
+  private readonly byOrganization = new Map<
+    OrganizationId,
+    Map<string, Held>
+  >();
+
+  of(organizationId: OrganizationId): Map<string, Held> {
+    const held = this.byOrganization.get(organizationId);
+    if (held !== undefined) return held;
+    const created = new Map<string, Held>();
+    this.byOrganization.set(organizationId, created);
+    return created;
+  }
+}
+
+/** A row of a table whose key is global, stamped with the organization that holds it. */
+interface OfOrganization<Held> {
+  readonly organizationId: OrganizationId;
+  readonly held: Held;
+}
+
 /**
- * In-memory `KitchenChangeStore` (ADR 0178 A-12, A-13). Judged on revisions, never instants: a seen mark records the
- * revision the page displayed and only ever rises, and a kitchen is held by a digest entry (not merely a claimed day)
- * above the effective seen revision, so a stale mark does not send a digested revision again. The customer is named by
- * `btrim`, which strips spaces only. Every call judges and writes in one turn of the event loop, so the fake cannot
- * stand for two claims racing at a unique index.
+ * `designs`, `design_staff_seen`, `staff_change_digest_rounds` and `staff_change_digest_entries` across every
+ * organization. A design id is unique across organizations, as the table's key has it, and so is a seen mark's: its key
+ * is `design_id` alone, permanently, so one map holds every organization's marks, each stamped with its own. A round
+ * and an entry are unique within an organization, as `0045`'s per-organization keys have them. The old global keys of
+ * the rounds and the entries stay in the real tables until `0052`, and a test does not rely on the fake to refuse
+ * across organizations what they refuse. Stores over one instance share one database, each as its own organization.
+ */
+export class FakeKitchenChangeTables {
+  readonly kitchens = new Map<string, OfOrganization<HeldChangeKitchen>>();
+  readonly marks = new Map<string, OfOrganization<HeldSeenMark>>();
+  readonly rounds = new RowsByOrganization<HeldDigestRound>();
+  readonly entries = new RowsByOrganization<HeldDigestEntry>();
+}
+
+/**
+ * In-memory `KitchenChangeStore` (ADR 0178 A-12, A-13) for one organization: it marks, lists, claims and records its
+ * own organization's rows only, as the real statements' `organization_id` conjuncts do, so two organizations each claim
+ * their own round of the same day. A seen row another organization holds under the design id (its key is global for
+ * good) is left as it is, and the mark answers `not-found` and writes no audit row. Judged on revisions, never
+ * instants: a seen mark records the revision the page displayed and only ever rises, and a kitchen is held by a digest
+ * entry (not merely a claimed day) above the effective seen revision, so a stale mark does not send a digested revision
+ * again. The customer is named by `btrim`, which strips spaces only. Every call judges and writes in one turn of the
+ * event loop, so the fake cannot stand for two claims racing at a unique index.
  */
 export class FakeKitchenChangeStore implements KitchenChangeStore {
-  private readonly kitchens = new Map<string, HeldChangeKitchen>();
-  private readonly marks = new Map<string, HeldSeenMark>();
-  private readonly rounds: HeldDigestRound[] = [];
-  private readonly entries: HeldDigestEntry[] = [];
+  readonly organizationId: OrganizationId;
+  private readonly tables: FakeKitchenChangeTables;
+  private readonly rounds: Map<string, HeldDigestRound>;
+  private readonly entries: Map<string, HeldDigestEntry>;
   private readonly now: () => Date;
   private readonly ledger: FakeDashboardAuditLedger;
 
-  constructor({
-    now = () => new Date(),
-    ledger,
-  }: FakeKitchenChangeStoreOptions) {
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  constructor(
+    organizationId: OrganizationId,
+    { now = () => new Date(), ledger }: FakeKitchenChangeStoreOptions,
+    tables: FakeKitchenChangeTables = new FakeKitchenChangeTables(),
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
+    this.rounds = tables.rounds.of(organizationId);
+    this.entries = tables.entries.of(organizationId);
     this.now = now;
     this.ledger = ledger;
   }
 
-  /** Writes the kitchen's row, replacing the one held: how a test saves a kitchen, or has its client delete it. */
+  /**
+   * Writes the kitchen's row, replacing the one held: how a test saves a kitchen, or has its client delete it. A design
+   * id is the table's key across organizations, so one held by another organization is refused.
+   */
   plantKitchen(kitchen: HeldChangeKitchen): void {
-    this.kitchens.set(kitchen.designId, structuredClone(kitchen));
+    const taken = this.tables.kitchens.get(kitchen.designId);
+    if (taken !== undefined && taken.organizationId !== this.organizationId) {
+      throw new Error("The designs key is held by another organization.");
+    }
+    this.tables.kitchens.set(kitchen.designId, {
+      organizationId: this.organizationId,
+      held: structuredClone(kitchen),
+    });
   }
 
   /**
    * Writes the seen row as a holder of the application credential could: any revision, no audit row, and not held to the
-   * kitchen's own.
+   * kitchen's own. A design id is the table's key across organizations, so one another organization marked is refused.
    */
   plantSeenMark(
     designId: string,
     seenRevision: DesignRevision,
     seenByAccountId: string,
   ): void {
-    this.marks.set(designId, {
-      seenRevision,
-      seenByAccountId,
-      seenAt: this.now(),
+    if (this.isMarkedByAnotherOrganization(designId)) {
+      throw new Error(
+        "The design_staff_seen key is held by another organization.",
+      );
+    }
+    this.tables.marks.set(designId, {
+      organizationId: this.organizationId,
+      held: { seenRevision, seenByAccountId, seenAt: this.now() },
     });
   }
 
   heldSeenRevision(designId: string): DesignRevision | undefined {
-    return this.marks.get(designId)?.seenRevision;
+    return this.ownMarkOf(designId)?.seenRevision;
   }
 
   heldSeenAt(designId: string): Date | undefined {
-    return this.marks.get(designId)?.seenAt;
+    return this.ownMarkOf(designId)?.seenAt;
   }
 
   heldSeenMark(designId: string): HeldSeenMark | undefined {
-    const mark = this.marks.get(designId);
+    const mark = this.ownMarkOf(designId);
     return mark === undefined ? undefined : { ...mark };
   }
 
   heldRounds(): readonly HeldDigestRound[] {
-    return this.rounds.map((round) => ({ ...round }));
+    return [...this.rounds.values()].map((round) => ({ ...round }));
   }
 
   heldDigestEntries(): readonly DigestedKitchen[] {
-    return this.entries.map(({ designId, revision }) => ({
+    return [...this.entries.values()].map(({ designId, revision }) => ({
       designId,
       revision,
     }));
@@ -168,14 +229,20 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
     if (isRevisionAhead(displayedRevision, kitchen.revision)) {
       return DISPLAYED_REVISION_AHEAD;
     }
-    const held = this.marks.get(designId)?.seenRevision;
+    if (this.isMarkedByAnotherOrganization(designId)) {
+      return { kind: "not-found" };
+    }
+    const held = this.ownMarkOf(designId)?.seenRevision;
     const isGreater =
       held === undefined || isRevisionAhead(displayedRevision, held);
     if (isGreater) {
-      this.marks.set(designId, {
-        seenRevision: displayedRevision,
-        seenByAccountId: staged.actorAccountId,
-        seenAt: this.now(),
+      this.tables.marks.set(designId, {
+        organizationId: this.organizationId,
+        held: {
+          seenRevision: displayedRevision,
+          seenByAccountId: staged.actorAccountId,
+          seenAt: this.now(),
+        },
       });
     }
     staged.commit();
@@ -187,10 +254,8 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
       if (!isCalendarDay(dayKey)) {
         throw new DashboardStoreError("claim a digest day", "invalid-request");
       }
-      if (this.rounds.some((round) => round.dayKey === dayKey)) {
-        return ALREADY_CLAIMED;
-      }
-      this.rounds.push({ dayKey, claimedAt: this.now() });
+      if (this.rounds.has(dayKey)) return ALREADY_CLAIMED;
+      this.rounds.set(dayKey, { dayKey, claimedAt: this.now() });
       return { kind: "claimed", roundId: dayKey };
     });
   }
@@ -203,7 +268,7 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
           "invalid-request",
         );
       }
-      return [...this.kitchens.values()]
+      return this.ownKitchens()
         .filter((kitchen) => this.isDigestEligible(kitchen, now))
         .sort(bySentThenId)
         .flatMap((kitchen) => {
@@ -222,7 +287,7 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
   ): Promise<void> {
     return settle("record a digest", () => {
       const isWellFormed =
-        this.rounds.some((round) => round.dayKey === roundId) &&
+        this.rounds.has(roundId) &&
         entries.every(
           (entry) =>
             isActionableDesignId(entry.designId) &&
@@ -232,23 +297,44 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
         throw new DashboardStoreError("record a digest", "invalid-request");
       }
       for (const { designId, revision } of entries) {
-        const isRecorded = this.entries.some(
-          (held) => held.dayKey === roundId && held.designId === designId,
-        );
-        if (!isRecorded)
-          this.entries.push({ dayKey: roundId, designId, revision });
+        const key = entryKey(roundId, designId);
+        if (!this.entries.has(key)) {
+          this.entries.set(key, { dayKey: roundId, designId, revision });
+        }
       }
     });
   }
 
   /** The staff kitchens' visibility: not deleted by its client, and sent or held by an account (ADR 0173 P-L3-4). */
   private visibleKitchen(designId: string): HeldChangeKitchen | undefined {
-    const kitchen = this.kitchens.get(designId);
+    const kitchen = this.ownKitchenOf(designId);
     const isVisible =
       kitchen !== undefined &&
       !kitchen.isDeletedByClient &&
       (kitchen.sentAt !== undefined || kitchen.accountId !== undefined);
     return isVisible ? kitchen : undefined;
+  }
+
+  private ownMarkOf(designId: string): HeldSeenMark | undefined {
+    const row = this.tables.marks.get(designId);
+    return row?.organizationId === this.organizationId ? row.held : undefined;
+  }
+
+  /** The upsert's `do update` guard: a seen row of another organization under this design id is left as it is. */
+  private isMarkedByAnotherOrganization(designId: string): boolean {
+    const row = this.tables.marks.get(designId);
+    return row !== undefined && row.organizationId !== this.organizationId;
+  }
+
+  private ownKitchenOf(designId: string): HeldChangeKitchen | undefined {
+    const row = this.tables.kitchens.get(designId);
+    return row?.organizationId === this.organizationId ? row.held : undefined;
+  }
+
+  private ownKitchens(): HeldChangeKitchen[] {
+    return [...this.tables.kitchens.values()]
+      .filter(({ organizationId }) => organizationId === this.organizationId)
+      .map(({ held }) => held);
   }
 
   private isDigestEligible(kitchen: HeldChangeKitchen, now: Date): boolean {
@@ -270,7 +356,7 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
   ): DesignRevision | undefined {
     return effectiveSeenRevision({
       revision: kitchen.revision,
-      seenRevision: this.marks.get(kitchen.designId)?.seenRevision,
+      seenRevision: this.ownMarkOf(kitchen.designId)?.seenRevision,
       latestSubmissionRevision: kitchen.latestSubmissionRevision,
     });
   }
@@ -279,7 +365,7 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
     return isChangedAfterSeen({
       isSent: kitchen.sentAt !== undefined,
       revision: kitchen.revision,
-      seenRevision: this.marks.get(kitchen.designId)?.seenRevision,
+      seenRevision: this.ownMarkOf(kitchen.designId)?.seenRevision,
       latestSubmissionRevision: kitchen.latestSubmissionRevision,
     });
   }
@@ -292,7 +378,7 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
     const effectiveSeen = this.effectiveSeenRevisionOf(kitchen);
     return (
       effectiveSeen !== undefined &&
-      this.entries.some(
+      [...this.entries.values()].some(
         (entry) =>
           entry.designId === kitchen.designId &&
           isRevisionAhead(entry.revision, effectiveSeen) &&
@@ -300,6 +386,10 @@ export class FakeKitchenChangeStore implements KitchenChangeStore {
       )
     );
   }
+}
+
+function entryKey(dayKey: DigestDayKey, designId: string): string {
+  return `${dayKey}\u0000${designId}`;
 }
 
 function digestRowOf(

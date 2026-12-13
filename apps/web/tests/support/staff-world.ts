@@ -1,6 +1,9 @@
 import {
   FakeStaffAuditStore,
+  FakeStaffAuditTables,
   FakeStaffKitchenReader,
+  FakeStaffKitchenReaderTables,
+  type OrganizationId,
   type PlantedStaffAccount,
   type PlantedStaffKitchen,
   type StaffAuditStore,
@@ -18,6 +21,7 @@ import {
   type SeededAccount,
   type SeededSession,
 } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 // The staff read routes' world for a test: the persistence package's staff reader and audit store fakes, joined to the
 // account world's sessions the way the database joins them (the audit row's actor is the account of the live session
@@ -33,6 +37,8 @@ export type AuditBehaviour =
   | "lose-session";
 
 export interface StaffWorld {
+  /** The organization this world's ports answer for; the getters are asked for it. */
+  readonly organization: OrganizationId;
   readonly reader: FakeStaffKitchenReader;
   readonly audit: FakeStaffAuditStore;
   readonly readerPort: StaffKitchenReader;
@@ -55,12 +61,29 @@ export function currentStaffWorld(): StaffWorld {
   return current;
 }
 
+/** Lemnaria's world over a database of its own; a world of another organization shares that database. */
 export function freshStaffWorld(): StaffWorld {
+  database = {
+    readerTables: new FakeStaffKitchenReaderTables(),
+    auditTables: new FakeStaffAuditTables(),
+  };
+  worldsByOrganization.clear();
+  current = buildStaffWorld(LEMNARIA_ORGANIZATION_ID);
+  return current;
+}
+
+function buildStaffWorld(organization: OrganizationId): StaffWorld {
   const { sessions, now } = currentAccountWorld();
-  const reader = new FakeStaffKitchenReader();
-  const audit = new FakeStaffAuditStore({ sessions, now });
+  const { readerTables, auditTables } = currentStaffDatabase();
+  const reader = new FakeStaffKitchenReader(organization, {}, readerTables);
+  const audit = new FakeStaffAuditStore(
+    organization,
+    { sessions, now },
+    auditTables,
+  );
   const calls: string[] = [];
   const world: StaffWorld = {
+    organization,
     reader,
     audit,
     calls,
@@ -89,16 +112,22 @@ export function freshStaffWorld(): StaffWorld {
       page: (request) => audit.page(request),
     },
   };
-  current = world;
+  worldsByOrganization.set(organization, world);
   return world;
 }
 
 export function staffKitchenReaderModule() {
-  return { getStaffKitchenReader: () => currentStaffWorld().readerPort };
+  return {
+    getStaffKitchenReader: (organization: OrganizationId) =>
+      staffWorldOf(organization).readerPort,
+  };
 }
 
 export function staffAuditStoreModule() {
-  return { getStaffAuditStore: () => currentStaffWorld().auditPort };
+  return {
+    getStaffAuditStore: (organization: OrganizationId) =>
+      staffWorldOf(organization).auditPort,
+  };
 }
 
 function failure(): Promise<never> {
@@ -212,4 +241,41 @@ export function plantKitchen(
   };
   currentStaffWorld().reader.plantKitchen(kitchen);
   return kitchen;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// One world per organization, over one database
+
+interface StaffDatabase {
+  readonly readerTables: FakeStaffKitchenReaderTables;
+  readonly auditTables: FakeStaffAuditTables;
+}
+
+let database: StaffDatabase | undefined;
+const worldsByOrganization = new Map<OrganizationId, StaffWorld>();
+
+function currentStaffDatabase(): StaffDatabase {
+  if (database === undefined) {
+    throw new Error("No staff world: call freshStaffWorld() in beforeEach");
+  }
+  return database;
+}
+
+/** The world a getter's organization stands for. An organization with none is a getter asked for the wrong tenant. */
+export function staffWorldOf(organization: OrganizationId): StaffWorld {
+  const world = worldsByOrganization.get(organization);
+  if (world === undefined) {
+    throw new Error(
+      `No staff world for organization ${String(organization)}: call freshStaffWorldOfOrganization for it first`,
+    );
+  }
+  return world;
+}
+
+/** Another organization's world over the same database as Lemnaria's: its ports see only its own rows. */
+export function freshStaffWorldOfOrganization(
+  organization: OrganizationId,
+): StaffWorld {
+  currentStaffWorld();
+  return buildStaffWorld(organization);
 }

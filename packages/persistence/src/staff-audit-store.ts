@@ -140,8 +140,9 @@ export interface StaffAuditRecord {
  *
  * `record` is the standalone write, for an action that has no write of its own (`kitchen-opened`). A staff write
  * commits its row in the same transaction as the change, so its store cannot call this method: it puts the Neon
- * module's `staffAuditInsertStatement(sql, record)` in its own `sql.transaction([...])` batch (the fake:
- * `FakeStaffAuditStore.stage`). Four things a store that does so must know, because the statement cannot do them:
+ * module's `staffAuditInsertStatement(scope, record)` in the statement list of its own executor transaction
+ * (`ScopedExecutor.queryAll`; the fake: `FakeStaffAuditStore.stage`). Four things a store that does so must know,
+ * because the statement cannot do them:
  * - **The audit insert is unconditional on the caller's write.** A write that changes nothing (an unhide of a kitchen
  *   that is not hidden, a status on an unsent one) still commits an audit row in a `[write, audit]` batch, and a
  *   batch cannot branch on a row count. So the caller's own write must raise, with a SQLSTATE other than 22012, when

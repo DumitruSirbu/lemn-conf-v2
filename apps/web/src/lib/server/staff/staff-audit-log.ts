@@ -11,7 +11,6 @@ import type {
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
-import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { admitStaff } from "@/lib/server/staff/staff-admission";
@@ -49,11 +48,10 @@ const AUDIT_EVENT = "staff-audit" as const;
  * then the account's own page bucket, which **fails closed**; only then is the store asked, and the page is served
  * after its audit row commits.
  */
-export async function readAuditLogForStaff({
-  organization,
-  request,
-  searchParams,
-}: StaffAuditReadRequest): Promise<NextResponse> {
+export async function readAuditLogForStaff(
+  readRequest: StaffAuditReadRequest,
+): Promise<NextResponse> {
+  const { organization, request, searchParams } = readRequest;
   const limited = await refusalOfNetworkReadBlockUnlessExempt(
     organization,
     request,
@@ -76,17 +74,17 @@ export async function readAuditLogForStaff({
     }),
   );
   if (refusal !== undefined) return refusal;
-  return servePage(request.cookies, reading.request);
+  return servePage(readRequest, reading.request);
 }
 
 async function servePage(
-  cookies: SessionCookieReader,
-  request: StaffAuditPageRequest,
+  { organization, request }: StaffAuditReadRequest,
+  pageRequest: StaffAuditPageRequest,
 ): Promise<NextResponse> {
-  const page = await getStaffAuditStore().page(request);
+  const page = await getStaffAuditStore(organization).page(pageRequest);
   const response = staffAuditPageResponse(page);
-  await commitAuditRow(cookies, {
-    entry: auditViewedEntryOf(request, page),
+  await commitAuditRow(organization, request.cookies, {
+    entry: auditViewedEntryOf(pageRequest, page),
     designId: null,
     subjectAccountId: null,
   });

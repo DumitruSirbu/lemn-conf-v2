@@ -1,7 +1,14 @@
-import { findLiveStatement } from "../../src/session-statements.js";
+import {
+  findLiveStatement,
+  liveSessionPredicate,
+} from "../../src/session-statements.js";
 import type { SessionLookupRequest } from "../../src/session-store.js";
+import { statementFrom } from "../../src/sql-fragment.js";
 import { FAKE_ORGANIZATION_A } from "./fake-organizations.js";
-import { statementsBuiltUnder } from "./recording-scoped-executor.js";
+import {
+  recordedStatement,
+  statementsBuiltUnder,
+} from "./recording-scoped-executor.js";
 import type { RecordedStatement } from "./recording-scoped-executor.js";
 
 /**
@@ -19,4 +26,17 @@ export async function findLiveReference(
   );
   if (statement === undefined) throw new Error("no findLive statement built");
   return statement;
+}
+
+/**
+ * The text of `liveSessionPredicate` as a recording tag renders it, collapsed and lower-cased as the statements tests
+ * read a statement: the staff stores splice the fragment itself in, so each of their statements must contain this text
+ * whole, organization clause included. The organization and the lifetimes are bound, never part of the text.
+ */
+export function liveSessionPredicateText(): string {
+  const { text } = statementFrom(
+    recordedStatement,
+    liveSessionPredicate(FAKE_ORGANIZATION_A, "{}"),
+  );
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
 }

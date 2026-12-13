@@ -23,7 +23,6 @@ import {
 } from "@/lib/server/account/account-log";
 import { answerOfJudgement } from "@/lib/server/account/account-responses";
 import type { SignedInSession } from "@/lib/server/account/current-session";
-import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
 import { designNotFoundResponse } from "@/lib/server/design-errors";
 import { judgeAccountSubject } from "@/lib/server/rate-limit/judge-account-request";
 import { refusalOfNetworkReadBlockUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
@@ -100,7 +99,7 @@ export async function listKitchensForStaff(
     request.headers,
   );
   if (limited !== undefined) return limited;
-  return servePage(request.cookies, reading.query);
+  return servePage(staffRequest, reading.query);
 }
 
 /**
@@ -124,9 +123,9 @@ export async function openKitchenForStaff(
     request.headers,
   );
   if (limited !== undefined) return limited;
-  const reading = await getStaffKitchenReader().readOne(designId);
+  const reading = await getStaffKitchenReader(organization).readOne(designId);
   if (reading.kind === "none") return notFound(designId);
-  return serveKitchen(request.cookies, reading.kitchen);
+  return serveKitchen(staffRequest, reading.kitchen);
 }
 
 /**
@@ -151,20 +150,20 @@ export async function openKitchenIn3dForStaff(
     request.headers,
   );
   if (limited !== undefined) return limited;
-  const reading = await getStaffKitchenReader().readOne(designId);
+  const reading = await getStaffKitchenReader(organization).readOne(designId);
   if (reading.kind === "none") return notFound(designId);
   const shown = shownDesignOf(reading.kitchen, requested.version);
   if (shown === undefined) return unreadable();
-  return serveKitchenIn3d(request.cookies, reading.kitchen, shown);
+  return serveKitchenIn3d(staffRequest, reading.kitchen, shown);
 }
 
 async function servePage(
-  cookies: SessionCookieReader,
+  { organization, request }: StaffReadRequest,
   query: StaffKitchenQuery,
 ): Promise<NextResponse> {
-  const page = await getStaffKitchenReader().listPage(query);
+  const page = await getStaffKitchenReader(organization).listPage(query);
   const response = staffKitchenListResponse(page);
-  await commitAuditRow(cookies, {
+  await commitAuditRow(organization, request.cookies, {
     entry: kitchensListedEntryOf(query, page),
     designId: null,
     subjectAccountId: null,
@@ -174,14 +173,14 @@ async function servePage(
 }
 
 async function serveKitchen(
-  cookies: SessionCookieReader,
+  { organization, request }: StaffReadRequest,
   kitchen: StaffKitchenDetail,
 ): Promise<NextResponse> {
   const response = staffKitchenResponse(
     kitchen,
     await estimatesOfKitchen(kitchen),
   );
-  await commitAuditRow(cookies, {
+  await commitAuditRow(organization, request.cookies, {
     entry: { action: "kitchen-opened", detail: null },
     designId: kitchen.id,
     subjectAccountId: kitchen.client?.id ?? null,
@@ -191,12 +190,12 @@ async function serveKitchen(
 }
 
 async function serveKitchenIn3d(
-  cookies: SessionCookieReader,
+  { organization, request }: StaffReadRequest,
   kitchen: StaffKitchenDetail,
   shown: ShownDesign,
 ): Promise<NextResponse> {
   const response = staffKitchen3dResponse(shown);
-  await commitAuditRow(cookies, {
+  await commitAuditRow(organization, request.cookies, {
     entry: {
       action: "kitchen-viewed-3d",
       detail: { version: VERSION_OF_SOURCE[shown.source] },

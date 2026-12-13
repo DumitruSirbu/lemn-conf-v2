@@ -29,6 +29,7 @@ export default async function ContactPage({
     organization,
   });
   const sentReference = await readSentReference(
+    organization,
     { designId: id, revision: load.revision },
     { deadlineMs: CONTACT_PAGE_READ_DEADLINE_MS },
   );

@@ -24,7 +24,7 @@ export default async function DonePage({
     designId: id,
     organization,
   });
-  const sentReference = await readSentReference({
+  const sentReference = await readSentReference(organization, {
     designId: id,
     revision: load.revision,
   });

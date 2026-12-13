@@ -78,7 +78,14 @@ import {
   readDesignPageStatement,
 } from "../src/kitchen-usage-statements.js";
 import {
+  contactSubmissionByClientRequestIdStatement,
+  latestSentReferenceStatement,
+  markNotifiedStatement,
+  upsertContactSubmissionStatement,
+} from "../src/contact-submission-statements.js";
+import {
   claimDigestDayStatement,
+  claimedDayStatement,
   listDigestEligibleStatement,
   markSeenStatement,
   recordDigestedStatement,
@@ -103,6 +110,15 @@ import {
   PREPARED_RECORD,
   prepareStaffAuditRecord,
 } from "../src/staff-audit-store.js";
+import { staffAuditInsertStatement } from "../src/neon-staff-audit-store.js";
+import { staffAuditPageStatement } from "../src/staff-audit-statements.js";
+import {
+  addNoteStatement,
+  saveStatusStatement,
+  sessionStatementInputOf,
+  statusFactsStatement,
+  unhideStatement,
+} from "../src/staff-kitchen-actions-statements.js";
 import * as translationStatements from "../src/translation-statements.js";
 import {
   insertUnlessHeldStatement,
@@ -184,7 +200,7 @@ import {
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
-  READABLE_COLUMNS_WITH_0026,
+  READABLE_COLUMNS_GRANTED,
   UPDATABLE_COLUMNS,
 } from "./support/contact-submission-columns.js";
 import {
@@ -193,6 +209,11 @@ import {
   reasonsTheConnectionIsNotTheApplicationRole,
 } from "./support/connection-facts.js";
 import type { ConnectionFacts } from "./support/connection-facts.js";
+import {
+  DIGEST_A,
+  aCallbackSubmission,
+  aDesignSubmission,
+} from "./support/contact-submission-fixtures.js";
 import { aFullRow, markOf } from "./support/csp-report-fixtures.js";
 import {
   DELETE_NOT_GRANTED_SKIP_REASON,
@@ -737,6 +758,37 @@ function failureOfPlanning(statement: RecordedStatement): Promise<unknown> {
   );
 }
 
+type StatementBuilder = (
+  scope: StatementScope<RecordedStatement>,
+) => RecordedStatement;
+
+/**
+ * Builds each named statement under the probe organization, with its own builder, and plans it as the application role.
+ * Every refusal is listed under the statement's name, with its SQLSTATE, so a grant that is missing names each
+ * statement that needs it.
+ */
+async function expectPlannedUnderProbeOrganization(
+  builders: Readonly<Record<string, StatementBuilder>>,
+): Promise<void> {
+  const entries = Object.entries(builders);
+  const statements = await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) =>
+    entries.map(([, build]) => build(scope)),
+  );
+  const refusals: string[] = [];
+  for (const [index, statement] of statements.entries()) {
+    const failure = await failureOfPlanning(statement);
+    if (failure !== undefined) {
+      refusals.push(`${entries[index]?.[0] ?? "?"}: ${refusalOf(failure)}`);
+    }
+  }
+  expect(refusals).toEqual([]);
+}
+
+function refusalOf(failure: unknown): string {
+  const { code, message } = failure as { code?: string; message?: string };
+  return `refused ${code ?? "without a SQLSTATE"}: ${message ?? ""}`;
+}
+
 /** Whether the database reached holds the table. A read of the catalog; it sends nothing to the table. */
 async function tableExists(tableName: string): Promise<boolean> {
   const [probe] = (await neon(readDatabaseUrl())`
@@ -894,6 +946,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "design_id",
       "subject_account_id",
       "detail",
+      ORGANIZATION_ID,
     ],
     updatable: [],
     refusedInsertTail: "(occurred_at) values (now())",
@@ -911,7 +964,13 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "body",
       "created_at",
     ],
-    insertable: ["id", "design_id", "author_account_id", "body"],
+    insertable: [
+      "id",
+      "design_id",
+      "author_account_id",
+      "body",
+      ORGANIZATION_ID,
+    ],
     updatable: [],
     refusedInsertTail: "(created_at) values (now())",
     notUpdatable: "body",
@@ -927,7 +986,12 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "changed_by_account_id",
       "changed_at",
     ],
-    insertable: ["design_id", "status", "changed_by_account_id"],
+    insertable: [
+      "design_id",
+      "status",
+      "changed_by_account_id",
+      ORGANIZATION_ID,
+    ],
     updatable: ["status", "changed_by_account_id", "changed_at"],
     refusedInsertTail: "(changed_at) values (now())",
     notUpdatable: "design_id",
@@ -1107,7 +1171,12 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "seen_by_account_id",
       "seen_at",
     ],
-    insertable: ["design_id", "seen_revision", "seen_by_account_id"],
+    insertable: [
+      "design_id",
+      "seen_revision",
+      "seen_by_account_id",
+      ORGANIZATION_ID,
+    ],
     updatable: ["seen_revision", "seen_by_account_id", "seen_at"],
     refusedInsertTail: "(seen_at) values (now())",
     notUpdatable: "design_id",
@@ -1120,7 +1189,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.staff_change_digest_rounds",
     columns: ["organization_id", "day_key", "claimed_at", "sent_count"],
-    insertable: ["day_key"],
+    insertable: ["day_key", ORGANIZATION_ID],
     updatable: ["sent_count"],
     refusedInsertTail: "(day_key, claimed_at) values ('2000-01-01', now())",
     notUpdatable: "day_key",
@@ -1131,7 +1200,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
   {
     table: "public.staff_change_digest_entries",
     columns: ["organization_id", "day_key", "design_id", "revision"],
-    insertable: ["day_key", "design_id", "revision"],
+    insertable: ["day_key", "design_id", "revision", ORGANIZATION_ID],
     updatable: [],
     // Every column is insertable and the table stamps none, so no insert names a column the grant leaves out; the
     // entries are held only by the absence of UPDATE and DELETE, which the two refusals below prove.
@@ -1420,7 +1489,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // `where false`, a delete and an update of an id that does not exist. The expected sets are named and the columns come
   // from the catalog, so a column added later is unread until someone names it here.
   guardedTest(
-    "holds insert on public.contact_submissions, select on exactly its seven readable columns and priced (the 0026 grant) and update on notified_at alone, once it exists",
+    "holds insert on public.contact_submissions, select on exactly its seven readable columns, priced (the 0026 grant) and organization_id (M18 W5's grant) and update on notified_at alone, once it exists",
     async (context) => {
       const sql = neon(readDatabaseUrl());
       const [tableProbe] = (await sql`
@@ -1445,7 +1514,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         CONTACT_SUBMISSIONS,
         "UPDATE",
       );
-      expect(readable).toEqual([...READABLE_COLUMNS_WITH_0026].sort());
+      expect(readable).toEqual([...READABLE_COLUMNS_GRANTED].sort());
       expect(updatable).toEqual([...UPDATABLE_COLUMNS].sort());
       expect(
         await columnsHolding(sql, CONTACT_SUBMISSIONS, "REFERENCES"),
@@ -2238,46 +2307,48 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
-  // The staff kitchen reader's three statements, the reader's own text built by the same functions, planned and never
-  // run. They read six tables, three of them through column grants, so a column the reader names that the role was not
+  // M18 wave W5: the staff kitchen reader's four statements (R1 to R4), the reader's own text built by the same
+  // functions under the probe organization, planned and never run. They read six tables, three of them through column
+  // grants, and now name `organization_id` on `contact_submissions`, so a column the reader names that the role was not
   // granted is a 42501 here and not at the first staff request. Red until the owner has issued the `0021` and `0022`
-  // grants, which is the runbook step that proves them. The control shows `explain` is what checks the columns: a column
-  // of a request the role may not select is refused.
+  // grants and M18 W5's. The control shows `explain` is what checks the columns: a column of a request the role may not
+  // select is refused.
   guardedTest(
-    "can have the staff kitchen reader's list, kitchen and notes statements planned, and cannot have a personal column of a request planned, once the tables exist",
+    "can have the staff kitchen reader's list, count, kitchen and notes statements planned under an organization, and cannot have a personal column of a request planned, once the tables exist",
     async (context) => {
       for (const table of STAFF_READER_TABLES) {
         await skipUnlessTheTableExists(context, table);
       }
 
-      for (const statement of [
-        staffKitchenListStatement(recordedStatement, {
-          segment: "all",
-          status: null,
-          search: "ana",
-          page: 1,
-        }),
-        staffKitchenListStatement(recordedStatement, {
-          segment: "sent",
-          status: "new",
-          search: null,
-          page: 2,
-        }),
-        staffKitchenListStatement(recordedStatement, {
-          segment: "sent",
-          status: null,
-          search: null,
-          page: 1,
-          onlyChanged: true,
-        }),
-        staffChangedCountStatement(recordedStatement),
-        staffKitchenStatement(recordedStatement, "0".repeat(21)),
-        staffKitchenNotesStatement(recordedStatement, "0".repeat(21)),
-      ]) {
-        await expect(
-          explainOfThePresetStatement(statement),
-        ).resolves.toBeDefined();
-      }
+      await expectPlannedUnderProbeOrganization({
+        "R1 the list, all kitchens searched": (scope) =>
+          staffKitchenListStatement(scope, {
+            segment: "all",
+            status: null,
+            search: "ana",
+            page: 1,
+          }),
+        "R1 the list, sent kitchens of one status": (scope) =>
+          staffKitchenListStatement(scope, {
+            segment: "sent",
+            status: "new",
+            search: null,
+            page: 2,
+          }),
+        "R1 the list, changed kitchens only": (scope) =>
+          staffKitchenListStatement(scope, {
+            segment: "sent",
+            status: null,
+            search: null,
+            page: 1,
+            onlyChanged: true,
+          }),
+        "R2 the changed count": staffChangedCountStatement,
+        "R3 the kitchen": (scope) =>
+          staffKitchenStatement(scope, "0".repeat(21)),
+        "R4 the notes": (scope) =>
+          staffKitchenNotesStatement(scope, "0".repeat(21)),
+      });
       expect(
         await failureOf(`explain select name from ${CONTACT_SUBMISSIONS}`),
       ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
@@ -2323,11 +2394,13 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
-  // M10 wave S4: the seen mark's and the digest's four statements, the stores' own text built by the same functions,
-  // planned and never run (`explain` runs no data-modifying branch). Each reads or writes several tables through column
-  // grants, so a column a statement names that the role was not granted is a 42501 here and not at the first mark.
+  // M10 wave S4, converted by M18 wave W5: the seen mark's and the digest's statements (K1 to K4, and the claim's
+  // read-back), the stores' own text built by the same functions under the probe organization, planned and never run
+  // (`explain` runs no data-modifying branch). Each reads or writes several tables through column grants, so a column a
+  // statement names that the role was not granted is a 42501 here and not at the first mark. Without M18 W5's
+  // `INSERT (organization_id)` grants the claim (K2) is refused.
   guardedTest(
-    "can have the kitchen change store's mark, claim, list and record statements planned, once the tables exist",
+    "can have the kitchen change store's mark, claim, list and record statements planned under an organization, once the tables exist",
     async (context) => {
       for (const table of [
         "public.design_staff_seen",
@@ -2353,28 +2426,171 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         subjectAccountId: null,
       });
 
-      for (const statement of [
-        markSeenStatement(recordedStatement, {
-          designId: "0".repeat(21),
-          displayedRevision: "1",
-          audit,
-        }),
-        claimDigestDayStatement(recordedStatement, "2000-01-01"),
-        listDigestEligibleStatement(recordedStatement, {
-          nowIso: "2026-10-27T05:00:00.000Z",
-          windowMilliseconds: DIGEST_WINDOW_MS,
-          stoppingStatuses: DIGEST_STOPPING_STATUSES,
-        }),
-        recordDigestedStatement(recordedStatement, {
-          roundId: "2000-01-01",
-          designIds: ["0".repeat(21)],
-          revisions: ["1"],
-        }),
+      await expectPlannedUnderProbeOrganization({
+        "K1 the seen mark": (scope) =>
+          markSeenStatement(scope, {
+            designId: "0".repeat(21),
+            displayedRevision: "1",
+            audit,
+          }),
+        "K2 the day's claim": (scope) =>
+          claimDigestDayStatement(scope, "2000-01-01"),
+        "K2 helper, the claim's read-back (beyond §4.1)": (scope) =>
+          claimedDayStatement(scope, "2000-01-01"),
+        "K3 the eligible kitchens": (scope) =>
+          listDigestEligibleStatement(scope, {
+            nowIso: "2026-10-27T05:00:00.000Z",
+            windowMilliseconds: DIGEST_WINDOW_MS,
+            stoppingStatuses: DIGEST_STOPPING_STATUSES,
+          }),
+        "K4 the round's entries": (scope) =>
+          recordDigestedStatement(scope, {
+            roundId: "2000-01-01",
+            designIds: ["0".repeat(21)],
+            revisions: ["1"],
+          }),
+      });
+    },
+  );
+
+  // M18 wave W5: the contact submission store's four statements (C1 to C4), the store's own text built by its own
+  // builders under the probe organization, planned and never run. The insert names `organization_id` (table-level
+  // `INSERT`), and the three reads filter on it, which needs the column `SELECT` of M18 W5's grant on a table the role
+  // otherwise reads by column; without that grant the lookup (C1) is refused.
+  guardedTest(
+    "can have the contact submission store's lookup, sent-reference, mark and insert statements planned under an organization, once the table exists",
+    async (context) => {
+      await skipUnlessTheTableExists(context, CONTACT_SUBMISSIONS);
+
+      await expectPlannedUnderProbeOrganization({
+        "C1 the lookup by request id": (scope) =>
+          contactSubmissionByClientRequestIdStatement(scope, {
+            clientRequestId: "a-probe-request",
+            payloadDigest: DIGEST_A,
+          }),
+        "C2 the latest sent reference": (scope) =>
+          latestSentReferenceStatement(scope, {
+            designId: A_PROBE_ID,
+            revision: "1",
+          }),
+        "C3 the notified mark": (scope) =>
+          markNotifiedStatement(scope, "a-probe-request"),
+        "C4 the insert of a design request": (scope) =>
+          upsertContactSubmissionStatement(scope, {
+            submission: aDesignSubmission("a-probe-request"),
+            snapshotJson: { document: "{}", priced: "{}" },
+            reference: "LM-AAAAAAAA",
+          }),
+        "C4 the insert of a callback": (scope) =>
+          upsertContactSubmissionStatement(scope, {
+            submission: aCallbackSubmission("a-probe-request"),
+            snapshotJson: undefined,
+            reference: "LM-AAAAAAAA",
+          }),
+      });
+    },
+  );
+
+  // M18 wave W5: the staff kitchen actions' statements (A1 to A5), with the audit insert every write of them is batched
+  // with, built under the probe organization and planned, never run. Each writes through column grants and reads the
+  // session's tables; without M18 W5's `INSERT (organization_id)` grants the note (A1), the status save (A2) and the
+  // audit insert (A5) are refused.
+  guardedTest(
+    "can have the staff kitchen actions' note, status, unhide, facts and audit statements planned under an organization, once the tables exist",
+    async (context) => {
+      for (const table of [
+        "public.design_notes",
+        "public.design_request_states",
+        "public.staff_audit_events",
+        "public.account_sessions",
+        "public.accounts",
+        "public.designs",
       ]) {
-        await expect(
-          explainOfThePresetStatement(statement),
-        ).resolves.toBeDefined();
+        await skipUnlessTheTableExists(context, table);
       }
+      const session = {
+        sessionTokenHash: "a".repeat(64),
+        idleLifetimeSeconds: {
+          client: 2_592_000,
+          operator: 43_200,
+          administrator: 43_200,
+        },
+      };
+      const audit = prepareStaffAuditRecord({
+        ...session,
+        entry: { action: "note-added", detail: null },
+        designId: A_PROBE_ID,
+        subjectAccountId: null,
+      });
+
+      await expectPlannedUnderProbeOrganization({
+        "A1 the note": (scope) =>
+          addNoteStatement(scope, {
+            noteId: A_PROBE_ID,
+            designId: A_PROBE_ID,
+            text: "a probe",
+            session,
+          }),
+        "A2 the first status save": (scope) =>
+          saveStatusStatement(scope, {
+            designId: A_PROBE_ID,
+            status: "new",
+            expectedStored: null,
+            session,
+          }),
+        "A2 a status save over a stored one": (scope) =>
+          saveStatusStatement(scope, {
+            designId: A_PROBE_ID,
+            status: "new",
+            expectedStored: "new",
+            session,
+          }),
+        "A3 the unhide": (scope) => unhideStatement(scope, A_PROBE_ID),
+        "A4 the status facts": (scope) =>
+          statusFactsStatement(
+            scope,
+            A_PROBE_ID,
+            sessionStatementInputOf(session),
+          ),
+        "A5 the audit insert": (scope) =>
+          staffAuditInsertStatement(scope, audit),
+      });
+    },
+  );
+
+  // M18 wave W5: the staff audit page statement (S2), built under the probe organization and planned, never run. It
+  // reads the audit table, the accounts, the designs and the presets it names, so a column it names that the role was
+  // not granted is a 42501 here and not at the first page.
+  guardedTest(
+    "can have the staff audit log's page statement planned under an organization, once the tables exist",
+    async (context) => {
+      for (const table of [
+        "public.staff_audit_events",
+        "public.accounts",
+        "public.designs",
+        "public.presets",
+      ]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+
+      await expectPlannedUnderProbeOrganization({
+        "S2 the unfiltered page": (scope) =>
+          staffAuditPageStatement(scope, {
+            actorAccountId: null,
+            action: null,
+            occurredFrom: null,
+            occurredBefore: null,
+            page: 1,
+          }),
+        "S2 a filtered page": (scope) =>
+          staffAuditPageStatement(scope, {
+            actorAccountId: A_PROBE_ID,
+            action: "kitchen-opened",
+            occurredFrom: new Date("2026-10-01T00:00:00.000Z"),
+            occurredBefore: new Date("2026-11-01T00:00:00.000Z"),
+            page: 2,
+          }),
+      });
     },
   );
 

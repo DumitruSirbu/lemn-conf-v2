@@ -16,6 +16,7 @@ import {
   startContactRun,
   type ContactRun,
 } from "./support/contact-run";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 import { test } from "./support/seeded-design";
 
 /**
@@ -326,5 +327,5 @@ async function sendFromAnotherBrowser(
 
 /** The rows these ids hold, none of which is remembered as stored: a refusal is asserted to have left no row. */
 function storedCountOf(ids: readonly string[]): Promise<number> {
-  return countContactSubmissionsForTests([...ids]);
+  return countContactSubmissionsForTests(LEMNARIA_ORGANIZATION_ID, [...ids]);
 }

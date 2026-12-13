@@ -1,6 +1,9 @@
 import "server-only";
 
-import { ContactSubmissionStoreError } from "@lemnaria/persistence";
+import {
+  ContactSubmissionStoreError,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 
 import type { SentReferenceAnswer } from "@/done/result-to-show";
 
@@ -20,17 +23,19 @@ export interface SentReferenceReadOptions {
 }
 
 /**
- * The reference of this design's latest notified request at this revision, or `none`. Any failed or late read is
- * `unknown`: only the reference string reaches the client, and the one line a failure writes holds a cause from a
- * closed list and nothing the failure said. Call it only after `loadOwnedDesign` has found the design for this browser.
- * A deadline stops the wait, not the statement.
+ * The reference of this design's latest notified request at this revision in this organization, or `none`. Any failed
+ * or late read is `unknown`: only the reference string reaches the client, and the one line a failure writes holds a
+ * cause from a closed list and nothing the failure said. Call it only after `loadOwnedDesign` has found the design for
+ * this browser. A deadline stops the wait, not the statement.
  */
 export async function readSentReference(
+  organization: OrganizationId,
   request: { readonly designId: string; readonly revision: string },
   options: SentReferenceReadOptions = {},
 ): Promise<SentReferenceAnswer> {
   try {
-    const lookup = getContactSubmissionStore().findSentReference(request);
+    const lookup =
+      getContactSubmissionStore(organization).findSentReference(request);
     const answer =
       options.deadlineMs === undefined
         ? await lookup

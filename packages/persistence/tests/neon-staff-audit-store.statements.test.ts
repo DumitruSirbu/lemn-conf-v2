@@ -8,6 +8,7 @@ import {
   auditActionNamesDesign,
   readStaffAuditEntry,
 } from "@lemnaria/configurator-domain";
+import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -16,7 +17,10 @@ import {
   staffAuditInsertStatement,
   staffAuditStoreErrorFrom,
 } from "../src/neon-staff-audit-store.js";
-import { openApplicationDatabase } from "../src/open-application-database.js";
+import {
+  ScopedExecutorError,
+  openScopedExecutor,
+} from "../src/scoped-executor.js";
 import {
   MAX_STAFF_AUDIT_IDLE_LIFETIME_SECONDS,
   MAX_STAFF_AUDIT_PAGE,
@@ -30,6 +34,7 @@ import type {
   StaffAuditRecordRefusal,
   StaffAuditStoreFailure,
 } from "../src/staff-audit-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
   WELL_FORMED_UNREACHABLE_VALUE,
   markersFoundOn,
@@ -41,8 +46,14 @@ import {
   resetQueryDriver,
   type SentQuery,
 } from "./support/mocked-neon-query-driver.js";
+import { rawOpenersIn } from "./support/raw-opener-scanner.js";
+import { newRecordingExecutor } from "./support/recording-scoped-executor.js";
+import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
-import { findLiveReference } from "./support/session-liveness-reference.js";
+import {
+  findLiveReference,
+  liveSessionPredicateText,
+} from "./support/session-liveness-reference.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
@@ -102,7 +113,13 @@ const STATUS_CHANGED: StaffAuditEntry = {
 };
 const SIX_GRANTED_COLUMNS =
   "id, actor_account_id, action, design_id, subject_account_id, detail";
-const WRITTEN_AND_SELECTED_STATEMENTS = 2;
+const ORGANIZATION = FAKE_ORGANIZATION_A;
+const CONTEXT_STATEMENT = "select set_config('app.org_id', ?::text, true)";
+const ONE_ATTEMPT = 1;
+const BUILDERS_WITH_A_TEMPLATE_EACH = 1;
+/** The organization clause the insert's liveness text ends with: the tail of `liveSessionPredicate`, which `findLive` carries. */
+const RECORDED_ORGANIZATION_TAIL =
+  " and s.organization_id = ?::bigint and a.organization_id = ?::bigint";
 
 function detailOfEntryNamingADesign(action: string): object | null {
   if (action === "kitchen-seen") return {};
@@ -116,7 +133,9 @@ function normalised(statement: SentQuery): string {
 }
 
 function newStore(): NeonStaffAuditStore {
-  return new NeonStaffAuditStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonStaffAuditStore(
+    openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
+  );
 }
 
 function aRecord(overrides: Partial<StaffAuditRecord> = {}): StaffAuditRecord {
@@ -143,14 +162,22 @@ function aPageRequest(
   };
 }
 
+/** The one statement of the call's one transaction, after the executor's context statement. */
 function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
+  const [transaction, ...others] = queryDriver.transactions;
+  const [context, statement, ...rest] = transaction?.statements ?? [];
   if (
-    statement === undefined ||
+    transaction === undefined ||
     others.length > 0 ||
-    queryDriver.transactions.length > 0
+    queryDriver.statements.length > 0 ||
+    context === undefined ||
+    normalised(context) !== CONTEXT_STATEMENT ||
+    statement === undefined ||
+    rest.length > 0
   ) {
-    throw new Error("the call did not send exactly one lone statement");
+    throw new Error(
+      "the call did not send exactly one transaction of the context statement and one statement",
+    );
   }
   return statement;
 }
@@ -194,14 +221,22 @@ beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
 describe("the audit insert (record)", () => {
-  it("is one lone statement and not a transaction", async () => {
+  it("is one transaction of the context statement and the insert, and no lone statement", async () => {
     await sentByRecord(aRecord());
 
-    expect(queryDriver.transactions).toHaveLength(0);
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(1);
+    expect(queryDriver.transactions[0]?.statements).toHaveLength(2);
   });
 
-  it("names exactly the six columns the grant of 0020 gives the application role", async () => {
+  it("sets the executor's organization as the transaction's first statement, and states it in the insert", async () => {
+    await sentByRecord(aRecord());
+
+    const [context] = queryDriver.transactions[0]?.statements ?? [];
+    expect(context?.values).toEqual([ORGANIZATION]);
+  });
+
+  it("names the six columns the grant of 0020 gives the application role, and the organization the wave's grant adds", async () => {
     const migration = readFileSync(
       join(
         import.meta.dirname,
@@ -214,7 +249,7 @@ describe("the audit insert (record)", () => {
 
     expect(grantedColumns?.replace(/\s+/g, " ")).toBe(SIX_GRANTED_COLUMNS);
     expect(text).toContain(
-      `insert into staff_audit_events (${SIX_GRANTED_COLUMNS})`,
+      `insert into staff_audit_events (${SIX_GRANTED_COLUMNS}, organization_id)`,
     );
   });
 
@@ -234,7 +269,7 @@ describe("the audit insert (record)", () => {
     const statement = await sentByRecord(aRecord());
 
     expect(normalised(statement)).toContain(
-      "select ?::text, s.account_id, ?::text, ?::text, ?::text, ?::jsonb from account_sessions s",
+      "select ?::text, s.account_id, ?::text, ?::text, ?::text, ?::jsonb, ?::bigint from account_sessions s",
     );
     expect(statement.values).toEqual([
       expect.stringMatching(/^[A-Za-z0-9_-]{21}$/),
@@ -242,27 +277,32 @@ describe("the audit insert (record)", () => {
       DESIGN_ID,
       null,
       null,
+      ORGANIZATION,
       SESSION_HASH,
       JSON.stringify(LIFETIMES),
+      ORGANIZATION,
+      ORGANIZATION,
     ]);
   });
 
-  it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    const liveness = livenessPredicateOf(
-      normalised(
-        await findLiveReference({
-          tokenHash: SESSION_HASH,
-          idleLifetimeSeconds: LIFETIMES,
-        }),
-      ),
+  it("asks of the session what NeonSessionStore.findLive asks, word for word, and of its organization besides", async () => {
+    const reference = normalised(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
     );
+    const liveness = livenessPredicateOf(reference);
 
-    const recorded = livenessPredicateOf(
-      normalised(await sentByRecord(aRecord())),
-    );
+    const recorded = normalised(await sentByRecord(aRecord()));
 
     expect(liveness).toContain("s.revoked_at is null");
-    expect(recorded).toBe(liveness);
+    expect(reference).toContain(`${liveness}${RECORDED_ORGANIZATION_TAIL}`);
+    expect(livenessPredicateOf(recorded)).toBe(liveness);
+    expect(recorded).toContain(
+      `${liveness}${RECORDED_ORGANIZATION_TAIL} returning id`,
+    );
+    expect(recorded).toContain(liveSessionPredicateText());
   });
 
   it("raises, rather than inserting nothing, when the session is not live: the final select divides by the insert's own count", async () => {
@@ -363,14 +403,14 @@ describe("the audit insert (record)", () => {
     expect(String(values[4])).not.toContain("searchText");
   });
 
-  it("is not retried after a lost acknowledgement: the fail-closed answer is one statement", async () => {
+  it("is not repeated after a lost acknowledgement: the fail-closed answer is one transaction", async () => {
     resetQueryDriver();
     failQueryWith(new SyntaxError("Unexpected end of JSON input"));
 
     const failure = await failureOf(() => newStore().record(aRecord()));
 
     expect(failure.failure).toBe("database");
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(ONE_ATTEMPT);
   });
 });
 
@@ -535,7 +575,7 @@ describe("a record the code refuses before any statement", () => {
       "invalid-record",
       refusal,
     ]);
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 
   it("prepares a design id as given and an id of 21 URL-safe characters for the row", () => {
@@ -564,7 +604,7 @@ describe("the idle lifetimes a record may state", () => {
 
       const { values } = await sentByRecord(aRecord({ idleLifetimeSeconds }));
 
-      expect(values[6]).toBe(JSON.stringify(idleLifetimeSeconds));
+      expect(values[7]).toBe(JSON.stringify(idleLifetimeSeconds));
     },
   );
 
@@ -585,7 +625,7 @@ describe("the idle lifetimes a record may state", () => {
         "invalid-record",
         "SESSION_NOT_WELL_FORMED",
       ]);
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(queryDriver.transactions).toHaveLength(0);
     },
   );
 
@@ -681,9 +721,28 @@ describe("a prepared record holds what was checked", () => {
   });
 });
 
+/** What the insert builder did with `record` under an executor's scope: the statement it built, or what it threw. */
+async function builtInsertFor(
+  record: unknown,
+): Promise<{ statement?: RecordedStatement; failure?: unknown }> {
+  const { executor, transactions } = newRecordingExecutor(ORGANIZATION);
+  let outcome: { statement?: RecordedStatement; failure?: unknown } = {};
+  await executor.queryAll((scope) => {
+    try {
+      outcome = {
+        statement: staffAuditInsertStatement(scope, record as never),
+      };
+    } catch (failure) {
+      outcome = { failure };
+    }
+    return [];
+  });
+  expect(transactions).toHaveLength(1);
+  return outcome;
+}
+
 describe("the audit insert statement refuses a record that was not prepared", () => {
-  it("throws before any batch is sent, for a literal that looks like a prepared record", () => {
-    const sql = openApplicationDatabase(WELL_FORMED_UNREACHABLE_VALUE);
+  it("throws before any batch is sent, for a literal that looks like a prepared record", async () => {
     const {
       id,
       sessionTokenHash,
@@ -701,35 +760,32 @@ describe("the audit insert statement refuses a record that was not prepared", ()
       subjectAccountId,
     };
 
-    const attempt = () => staffAuditInsertStatement(sql, literal as never);
+    const { failure } = await builtInsertFor(literal);
 
-    expect(attempt).toThrow(StaffAuditStoreError);
-    expect(attempt).toThrow(/could not record a staff audit event/);
-    expect(queryDriver.statements).toHaveLength(0);
+    expect(failure).toBeInstanceOf(StaffAuditStoreError);
+    expect((failure as Error).message).toMatch(
+      /could not record a staff audit event/,
+    );
+    expect(queryDriver.transactions).toHaveLength(0);
   });
 
-  it("names the refusal RECORD_NOT_PREPARED", () => {
-    const sql = openApplicationDatabase(WELL_FORMED_UNREACHABLE_VALUE);
-    let refusal: unknown;
+  it("names the refusal RECORD_NOT_PREPARED", async () => {
+    const { failure } = await builtInsertFor({ id: "x" });
 
-    try {
-      void staffAuditInsertStatement(sql, { id: "x" } as never);
-    } catch (failure) {
-      refusal = (failure as StaffAuditStoreError).refusal;
-    }
-
-    expect(refusal).toBe("RECORD_NOT_PREPARED");
+    expect((failure as StaffAuditStoreError).refusal).toBe(
+      "RECORD_NOT_PREPARED",
+    );
   });
 
-  it("builds the statement for a record the preparer produced", () => {
-    const sql = openApplicationDatabase(WELL_FORMED_UNREACHABLE_VALUE);
-
-    const statement = staffAuditInsertStatement(
-      sql,
+  it("builds the statement for a record the preparer produced", async () => {
+    const { statement, failure } = await builtInsertFor(
       prepareStaffAuditRecord(aRecord()),
     );
 
-    expect(typeof (statement as { then?: unknown }).then).toBe("function");
+    expect(failure).toBeUndefined();
+    expect(normalised(statement as SentQuery)).toContain(
+      "insert into staff_audit_events",
+    );
   });
 });
 
@@ -763,18 +819,27 @@ describe("the audit insert inside a caller's batch", () => {
   it("is built without running, and travels as a statement of the caller's transaction with the text record sends", async () => {
     const textOfRecord = normalised(await sentByRecord(aRecord()));
     resetQueryDriver();
-    const sql = openApplicationDatabase(WELL_FORMED_UNREACHABLE_VALUE);
-    const insert = staffAuditInsertStatement(
-      sql,
-      prepareStaffAuditRecord(aRecord()),
-    );
-    expect(queryDriver.statements).toHaveLength(0);
     answerQueryWith([{ recorded: 1 }]);
+    const executor = openScopedExecutor(
+      ORGANIZATION,
+      WELL_FORMED_UNREACHABLE_VALUE,
+    );
 
-    await sql.transaction([sql`select 1 as first_write`, insert]);
+    await executor.queryAll(
+      (scope) => {
+        const insert = staffAuditInsertStatement(
+          scope,
+          prepareStaffAuditRecord(aRecord()),
+        );
+        expect(queryDriver.statements).toHaveLength(0);
+        return [scope.sql`select 1 as first_write`, insert];
+      },
+      { repeat: "never" },
+    );
 
     const [transaction] = queryDriver.transactions;
     expect(transaction?.statements.map(normalised)).toEqual([
+      CONTEXT_STATEMENT,
       "select 1 as first_write",
       textOfRecord,
     ]);
@@ -835,8 +900,7 @@ describe("how a failure leaves the store", () => {
     const SECRET = "KEY-DETAIL-SECRET-4f2a";
     resetQueryDriver();
     failQueryWith(
-      Object.assign(new Error(`duplicate key ${SECRET}`), {
-        name: "NeonDbError",
+      Object.assign(new NeonDbError(`duplicate key ${SECRET}`), {
         code: "23505",
         constraint: "staff_audit_events_pkey",
         detail: `Key (id)=(${SECRET}) already exists.`,
@@ -852,6 +916,91 @@ describe("how a failure leaves the store", () => {
       name: "NeonDbError",
       code: "23505",
       constraint: "staff_audit_events_pkey",
+    });
+  });
+
+  describe("a failure the executor wrapped", () => {
+    const WRAPPED_KINDS: readonly (readonly [
+      string,
+      ScopedExecutorError,
+      StaffAuditStoreFailure,
+    ])[] = [
+      [
+        "22012 (the insert found no live session)",
+        new ScopedExecutorError("database", {
+          cause: { name: "NeonDbError", code: "22012" },
+        }),
+        "not-recorded",
+      ],
+      [
+        "42501 (the grant is missing)",
+        new ScopedExecutorError("unavailable", {
+          cause: { name: "NeonDbError", code: "42501" },
+        }),
+        "unavailable",
+      ],
+      [
+        "42P01 (the table is missing)",
+        new ScopedExecutorError("unavailable", {
+          cause: { name: "NeonDbError", code: "42P01" },
+        }),
+        "unavailable",
+      ],
+      [
+        "23505 (a primary-key collision)",
+        new ScopedExecutorError("database", {
+          cause: { name: "NeonDbError", code: "23505" },
+        }),
+        "database",
+      ],
+      ["no cause", new ScopedExecutorError("database"), "database"],
+      [
+        "a reply that is not the shape asked for",
+        new ScopedExecutorError("unexpected-answer"),
+        "unexpected-answer",
+      ],
+    ];
+
+    it.each(WRAPPED_KINDS)(
+      "reads %s from the executor's cause, as the driver's own error is read",
+      (_label, wrapped, kind) => {
+        const error = staffAuditStoreErrorFrom(
+          "record a staff audit event",
+          wrapped,
+        );
+
+        expect(error.failure).toBe(kind);
+      },
+    );
+
+    it("keeps the cause the executor built and the constraint it named, and no more", () => {
+      const wrapped = new ScopedExecutorError("database", {
+        cause: { name: "NeonDbError", code: "23514" },
+        constraint: "staff_audit_events_action_shape",
+      });
+
+      const error = staffAuditStoreErrorFrom(
+        "read the staff audit log",
+        wrapped,
+      );
+
+      expect(error.cause).toEqual({
+        name: "NeonDbError",
+        code: "23514",
+        constraint: "staff_audit_events_action_shape",
+      });
+    });
+
+    it("reads 22012 as not-recorded when the failure comes through the store's own record", async () => {
+      resetQueryDriver();
+      failQueryWith(
+        Object.assign(new NeonDbError("division by zero"), { code: "22012" }),
+      );
+
+      const failure = await failureOf(() => newStore().record(aRecord()));
+
+      expect(failure.failure).toBe("not-recorded");
+      expect(failure.cause).toMatchObject({ code: "22012" });
     });
   });
 
@@ -882,8 +1031,31 @@ describe("how a failure leaves the store", () => {
   });
 });
 
+describe("the repeat policy of each call", () => {
+  it("sends the page again after an empty reply, as a read may be", async () => {
+    resetQueryDriver();
+    failQueryWith(new SyntaxError("Unexpected end of JSON input"));
+    answerQueryWith([{ total: 0, id: null }]);
+
+    await newStore().page(aPageRequest());
+
+    expect(queryDriver.transactions).toHaveLength(2);
+  });
+
+  it("sends the record once after the same empty reply, as a write that must not land twice is", async () => {
+    resetQueryDriver();
+    failQueryWith(new SyntaxError("Unexpected end of JSON input"));
+    answerQueryWith([{ recorded: 1 }]);
+
+    const failure = await failureOf(() => newStore().record(aRecord()));
+
+    expect(failure.failure).toBe("database");
+    expect(queryDriver.transactions).toHaveLength(ONE_ATTEMPT);
+  });
+});
+
 describe("the audit page (page)", () => {
-  it("is one lone select that writes nothing", async () => {
+  it("is one transaction of the context statement and one select that writes nothing", async () => {
     const text = normalised(await sentByPage(aPageRequest()));
 
     expect(text).toMatch(/^with filtered as not materialized \( select /);
@@ -898,13 +1070,33 @@ describe("the audit page (page)", () => {
     expect(joins.length).toBeGreaterThanOrEqual(5);
     expect(joins.every((join) => join === "left join")).toBe(true);
     for (const target of [
-      "left join accounts actor_account on actor_account.id = f.actor_account_id",
-      "left join accounts subject_account on subject_account.id = f.subject_account_id",
-      "left join designs kitchen on kitchen.id = f.design_id",
-      "left join accounts client_account on client_account.id = kitchen.account_id",
+      "left join accounts actor_account on actor_account.organization_id = ?::bigint and actor_account.id = f.actor_account_id",
+      "left join accounts subject_account on subject_account.organization_id = ?::bigint and subject_account.id = f.subject_account_id",
+      "left join designs kitchen on kitchen.organization_id = ?::bigint and kitchen.id = f.design_id",
+      "left join accounts client_account on client_account.organization_id = ?::bigint and client_account.id = kitchen.account_id",
     ]) {
       expect(text).toContain(target);
     }
+  });
+
+  it("names the organization in the where of the events and in the on of all five joins, never in a where of a joined table", async () => {
+    const text = normalised(await sentByPage(aPageRequest()));
+
+    expect(text).toContain(
+      "from staff_audit_events e where e.organization_id = ?::bigint and (",
+    );
+    for (const alias of [
+      "actor_account",
+      "subject_account",
+      "kitchen",
+      "client_account",
+      "preset",
+    ]) {
+      expect(text).toContain(
+        `${alias}.organization_id = ?::bigint and ${alias}.id`,
+      );
+    }
+    expect(text.match(/organization_id/g)).toHaveLength(6);
   });
 
   it("does not resolve a kitchen its client deleted", async () => {
@@ -923,12 +1115,20 @@ describe("the audit page (page)", () => {
         /\b(actor_account|subject_account|client_account)\.(\w+)/g,
       ),
     ].map(([, , column]) => column);
-    expect(new Set(accountColumns)).toEqual(new Set(["id", "email", "name"]));
+    expect(new Set(accountColumns)).toEqual(
+      new Set(["organization_id", "id", "email", "name"]),
+    );
     const kitchenColumns = [...text.matchAll(/\bkitchen\.(\w+)/g)].map(
       ([, column]) => column,
     );
     expect(new Set(kitchenColumns)).toEqual(
-      new Set(["id", "name", "account_id", "deleted_by_client_at"]),
+      new Set([
+        "organization_id",
+        "id",
+        "name",
+        "account_id",
+        "deleted_by_client_at",
+      ]),
     );
     for (const forbidden of [
       "address",
@@ -947,13 +1147,14 @@ describe("the audit page (page)", () => {
     const text = normalised(await sentByPage(aPageRequest()));
 
     expect(text).toContain(
-      "left join presets preset on preset.id = f.detail ->> 'presetid'",
+      "left join presets preset on preset.organization_id = ?::bigint and preset.id = f.detail ->> 'presetid'",
     );
     const presetColumns = [...text.matchAll(/\bpreset\.(\w+)/g)].map(
       ([, column]) => column,
     );
     expect(new Set(presetColumns)).toEqual(
       new Set([
+        "organization_id",
         "id",
         "typed_name",
         "shape",
@@ -992,6 +1193,7 @@ describe("the audit page (page)", () => {
     );
 
     expect(values).toEqual([
+      ORGANIZATION,
       ACTOR_ID,
       ACTOR_ID,
       "note-added",
@@ -1000,6 +1202,7 @@ describe("the audit page (page)", () => {
       "2026-03-28T22:00:00.000Z",
       "2026-03-29T21:00:00.000Z",
       "2026-03-29T21:00:00.000Z",
+      ...Array<number>(5).fill(ORGANIZATION),
       STAFF_AUDIT_PAGE_SIZE,
       2 * STAFF_AUDIT_PAGE_SIZE,
     ]);
@@ -1008,8 +1211,12 @@ describe("the audit page (page)", () => {
   it("passes no filter as null, so the predicates stand aside", async () => {
     const { values } = await sentByPage(aPageRequest());
 
-    expect(values.slice(0, 8)).toEqual(Array<null>(8).fill(null));
-    expect(values.slice(8)).toEqual([STAFF_AUDIT_PAGE_SIZE, 0]);
+    expect(values.slice(1, 9)).toEqual(Array<null>(8).fill(null));
+    expect(values.slice(9)).toEqual([
+      ...Array<number>(5).fill(ORGANIZATION),
+      STAFF_AUDIT_PAGE_SIZE,
+      0,
+    ]);
   });
 
   it("half-opens the time window: from included, before excluded", async () => {
@@ -1046,7 +1253,7 @@ describe("the audit page (page)", () => {
       );
 
       expect(failure.failure).toBe("invalid-record");
-      expect(queryDriver.statements).toHaveLength(0);
+      expect(queryDriver.transactions).toHaveLength(0);
     },
   );
 });
@@ -1173,7 +1380,7 @@ describe("the rows the page reads", () => {
   ])("sends %s as a bound", async (_label, overrides) => {
     const { values } = await sentByPage(aPageRequest(overrides));
 
-    expect(values.slice(0, 8).filter((value) => value !== null)).toHaveLength(
+    expect(values.slice(1, 9).filter((value) => value !== null)).toHaveLength(
       2,
     );
   });
@@ -1516,14 +1723,28 @@ describe("the preset a preset row names", () => {
 });
 
 describe("the statements in the source", () => {
-  it("are two: the insert and the page select, so a new statement fails this file until it is read", () => {
-    const source = readFileSync(
-      join(import.meta.dirname, "../src/neon-staff-audit-store.ts"),
-      "utf8",
-    );
+  it("are two, one in each builder file: the insert and the page select, so a new statement fails this file until it is read", () => {
+    const templatesIn = (file: string): number =>
+      (
+        readFileSync(join(import.meta.dirname, file), "utf8").match(
+          /\b(?:sql|sqlFragment)`\n/g,
+        ) ?? []
+      ).length;
 
-    const templates = source.match(/\bsql`\n/g) ?? [];
+    expect([
+      templatesIn("../src/neon-staff-audit-store.ts"),
+      templatesIn("../src/staff-audit-statements.ts"),
+    ]).toEqual([BUILDERS_WITH_A_TEMPLATE_EACH, BUILDERS_WITH_A_TEMPLATE_EACH]);
+  });
 
-    expect(templates).toHaveLength(WRITTEN_AND_SELECTED_STATEMENTS);
+  it("open no connection of their own: the store and its statements import no raw opener", () => {
+    for (const file of [
+      "../src/neon-staff-audit-store.ts",
+      "../src/staff-audit-statements.ts",
+    ]) {
+      expect(
+        rawOpenersIn(readFileSync(join(import.meta.dirname, file), "utf8")),
+      ).toEqual([]);
+    }
   });
 });

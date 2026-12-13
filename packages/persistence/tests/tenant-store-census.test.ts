@@ -50,14 +50,6 @@ const ALLOWLIST: readonly Opener[] = [
   ),
   // Tenant stores still on a connection, each with the wave of the M18 plan (section 6) that converts it.
   ...owedTo(
-    "W5",
-    "neon-contact-submission-store.ts",
-    "neon-staff-kitchen-reader.ts",
-    "neon-staff-kitchen-actions-store.ts",
-    "neon-kitchen-change-store.ts",
-    "neon-staff-audit-store.ts",
-  ),
-  ...owedTo(
     "W6a",
     "neon-price-book-store.ts",
     "neon-catalogue-availability-store.ts",
@@ -135,7 +127,7 @@ describe("the tenant store census: no store opens its own connection", () => {
   it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
     const owners = new Set(ALLOWLIST.map(({ owner }) => owner));
 
-    expect([...owners].sort()).toEqual(["W5", "W6a", "W6b", PLATFORM]);
+    expect([...owners].sort()).toEqual(["W6a", "W6b", PLATFORM]);
   });
 });
 
@@ -218,13 +210,6 @@ const QUERY_FUNCTION_ALLOWLIST: readonly Opener[] = [
     "neon-organization-directory.ts",
   ),
   ...owedTo(
-    "W5",
-    "neon-staff-kitchen-reader.ts",
-    "neon-staff-kitchen-actions-store.ts",
-    "neon-kitchen-change-store.ts",
-    "neon-staff-audit-store.ts",
-  ),
-  ...owedTo(
     "W6a",
     "neon-price-book-store.ts",
     "neon-catalogue-availability-store.ts",
@@ -288,7 +273,7 @@ describe("the tenant store census: no store is handed the driver's query functio
   it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
     const owners = new Set(QUERY_FUNCTION_ALLOWLIST.map(({ owner }) => owner));
 
-    expect([...owners].sort()).toEqual(["W5", "W6a", "W6b", PLATFORM]);
+    expect([...owners].sort()).toEqual(["W6a", "W6b", PLATFORM]);
   });
 });
 

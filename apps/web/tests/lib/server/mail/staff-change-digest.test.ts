@@ -3,7 +3,7 @@ import {
   type DigestKitchenInput,
   type DigestModel,
 } from "@lemnaria/configurator-domain";
-import { generateDesignId } from "@lemnaria/persistence";
+import { generateDesignId, type OrganizationId } from "@lemnaria/persistence";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -20,6 +20,8 @@ import {
 import { isSendableMailMessage } from "@/lib/server/mail/mail-sender";
 import type { PublicOrigin } from "@/lib/server/public-origin";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+
 const ORIGIN = "https://lemnaria.example" as PublicOrigin;
 const DIGEST_COPY = await staffChangeDigestCopy();
 const NOW_MS = Date.parse("2026-10-20T05:00:00.000Z");
@@ -34,9 +36,13 @@ function modelOf(kitchens: readonly DigestKitchenInput[]): DigestModel {
   return model;
 }
 
-function composeFor(kitchens: readonly DigestKitchenInput[]) {
+function composeFor(
+  kitchens: readonly DigestKitchenInput[],
+  organizationId: OrganizationId = LEMNARIA_ORGANIZATION_ID,
+) {
   return composeStaffChangeDigest({
     model: modelOf(kitchens),
+    organizationId,
     origin: ORIGIN,
     dayKey: "2026-10-20",
     nowMs: NOW_MS,
@@ -55,15 +61,32 @@ function kitchen(fields: Partial<DigestKitchenInput> = {}): DigestKitchenInput {
 }
 
 describe("the staff change digest message", () => {
-  it("keys the message by its day and puts only the count in the subject", () => {
+  it("keys the message by its organization and day and puts only the count in the subject", () => {
     const message = composeFor([
       kitchen({ kitchenName: "Secret kitchen name" }),
       kitchen({ customerName: "Secret Client" }),
     ]);
 
-    expect(message.key).toBe(`${STAFF_CHANGE_DIGEST_KEY_PREFIX}2026-10-20`);
+    expect(message.key).toBe(
+      `${STAFF_CHANGE_DIGEST_KEY_PREFIX}${String(LEMNARIA_ORGANIZATION_ID)}/2026-10-20`,
+    );
     expect(message.subject).toBe(DIGEST_COPY.title(2));
     expect(message.subject).not.toMatch(/Secret/);
+  });
+
+  it("gives two organizations' digests of the same day two keys, and one organization's digest of a day one key", () => {
+    const kitchens = [kitchen()];
+    const other = 9 as OrganizationId;
+
+    const first = composeFor(kitchens, LEMNARIA_ORGANIZATION_ID);
+    const again = composeFor(kitchens, LEMNARIA_ORGANIZATION_ID);
+    const otherOrganizations = composeFor(kitchens, other);
+
+    expect(again.key).toBe(first.key);
+    expect(otherOrganizations.key).not.toBe(first.key);
+    expect(otherOrganizations.key).toBe(
+      `${STAFF_CHANGE_DIGEST_KEY_PREFIX}9/2026-10-20`,
+    );
   });
 
   it("escapes a kitchen name and an account name in the HTML and removes a bidi override", () => {
@@ -186,6 +209,7 @@ describe("the staff change digest message", () => {
 
       const { message, includedRowCount } = composeBoundedStaffChangeDigest({
         model,
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         origin: ORIGIN,
         dayKey: "2026-10-20",
         nowMs: NOW_MS,
@@ -213,6 +237,7 @@ describe("the staff change digest message", () => {
       const copy = DIGEST_COPY;
       const { message, includedRowCount } = composeBoundedStaffChangeDigest({
         model: modelOf(worstKitchens(3)),
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         origin: ORIGIN,
         dayKey: "2026-10-20",
         nowMs: NOW_MS,

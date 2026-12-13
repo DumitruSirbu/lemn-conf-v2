@@ -6,6 +6,7 @@ import {
   auditRecordOf,
 } from "./support/dashboard-contract-support.js";
 import { newFakeDashboardWorld } from "./support/fake-dashboard-world.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { CURRENT_DESIGN } from "./support/staff-kitchen-reader-contract.js";
 
 // Adversarial QA of the instant the fake staff list says a kitchen was seen at, held to what the database gives: moved only
@@ -18,7 +19,9 @@ const ONE_MINUTE_MS = 60_000;
 
 async function aWorld() {
   const dashboard = newFakeDashboardWorld();
-  const reader = new FakeStaffKitchenReader({ seen: dashboard.changes });
+  const reader = new FakeStaffKitchenReader(FAKE_ORGANIZATION_A, {
+    seen: dashboard.changes,
+  });
   const staff = await dashboard.aStaffMember();
   let planted = 0;
 

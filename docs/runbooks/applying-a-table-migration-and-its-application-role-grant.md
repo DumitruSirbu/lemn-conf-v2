@@ -2471,3 +2471,95 @@ criterion 7 is **written and never executed** there.
 
 Quote the line from step 6 and the test's outcome in the wave's close-out. A result without the line does not say which
 database it describes.
+
+## M18 W5 column grants (§5.4 step 1b)
+
+The seven statements below are the column grants of M18 wave W5 (contact and staff), after `0045`
+(`0045_contact_and_digest_keys_expand.sql`) and before the merge deploys. The plan is
+`docs/milestones/M18-W5-contact-and-staff.md`, section 4.2; the sequence they belong to is section 5.4 step 1b of
+`docs/milestones/M18-multi-tenant-foundation.md`. No migration carries them: a `GRANT` is not a shape the unattended screen
+recognises, so the owner issues them by hand, after the expand and before the merge deploys. The converted statements name
+`organization_id` (a filter, a join, an insert column, a conflict target), and the role holds no grant on that column of
+these tables until now. The grant is **by column and add-only**; nothing is revoked, and none of the seven is `UPDATE`.
+
+**Who runs it, and as which role.** The owner (migration) role of the environment, its connection value supplied for the one
+invocation and never printed or written into a file. The grantee is **`app_designs`** on the shared environments (preview,
+staging, production) and **`app_m18`** on M18's own databases (`lemn_conf_m18_test`, `lemn_conf_m18_dev`): read `app_designs`
+below as `app_m18` there. **Executed only on `lemn_conf_m18_test`, as `app_m18`** (the output is quoted below); nothing here has been
+run on preview, staging or production, which receive the statements only in the merge-time sequence.
+
+**Idempotent.** Granting a privilege the role already holds is a no-op. `staff_audit_events` was granted early on
+`lemn_conf_m18_test` (wave W6a's coordinator ruling), so its statement is a no-op there and is still listed: the statement
+set is the contract, not the delta.
+
+**Step 1: the pre-grant probe** (read-only, owner; `app_m18` on M18's databases). Expect `sel` false on
+`contact_submissions` and `ins` false on the other six, except `staff_audit_events` where the early grant already holds:
+
+```sql
+select t.tbl, 'organization_id' as column_name,
+  has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'SELECT') as sel,
+  has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'INSERT') as ins,
+  has_column_privilege('app_designs', 'public.' || t.tbl, 'organization_id', 'UPDATE') as upd
+from (values ('contact_submissions'), ('staff_audit_events'), ('design_notes'), ('design_request_states'),
+  ('design_staff_seen'), ('staff_change_digest_rounds'), ('staff_change_digest_entries')) t(tbl)
+order by t.tbl;
+```
+
+**Step 2: issue exactly these seven statements** (preview first), as the owner:
+
+```sql
+GRANT SELECT (organization_id) ON TABLE public.contact_submissions TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.staff_audit_events TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.design_notes TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.design_request_states TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.design_staff_seen TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.staff_change_digest_rounds TO app_designs;
+GRANT INSERT (organization_id) ON TABLE public.staff_change_digest_entries TO app_designs;
+```
+
+Never grant `UPDATE (organization_id)`, a table-wide privilege, `WITH GRANT OPTION`, or anything to `PUBLIC`. The other
+tables W5's statements touch need nothing: `contact_submission_views` holds `INSERT, SELECT` at table level (W4a's store writes
+it), `designs`, `accounts`, `account_sessions` and `presets` are covered at table level, and `accounts` `INSERT (organization_id)`
+is wave W4b's.
+
+**Step 3: the post-grant probe.** Run step 1's query again. Exactly these cells change from false to true (a cell the role
+held already stays true): `contact_submissions` `sel`, and `ins` on `design_notes`, `design_request_states`, `design_staff_seen`,
+`staff_change_digest_rounds` and `staff_change_digest_entries`. Every `upd` stays false. Any other change is a
+stop-and-report.
+
+**Step 4: the privilege test, as the application role.** Run `application-role-privileges.test.ts` with `DATABASE_URL` set to
+that environment's application-role URL, for that one invocation. Quote its line `reached database "…" as role "…"`. These
+arms must have **run and passed, not skipped**, and each is red without the grants above (the staff audit page arm only reads, and passes
+without them):
+- the contact arm: `SELECT` is exactly the seven readable columns, `priced` and `organization_id`; `INSERT` is table-level;
+  `UPDATE` is `notified_at` alone; every personal column is still refused;
+- the six staff-table arms: `INSERT` is today's columns plus `organization_id`, exactly, and `UPDATE` is unchanged;
+- the planning arms for the contact store (C1 to C4), the staff kitchen reader (R1 to R4), the staff kitchen actions and the
+  audit insert (A1 to A5), the staff audit page (S2) and the kitchen change store (K1 to K4): each statement is built by its
+  own builder under a probe organization and `explain`ed as the role, and a refusal is listed by the statement's name with its
+  SQLSTATE (42501 when a grant is missing).
+
+**Executed on `lemn_conf_m18_test` as `app_m18`, 2026-12-13.** Pre-grant probe (the script's own output, one JSON row per table):
+
+```
+{"tbl":"contact_submissions","column_name":"organization_id","sel":false,"ins":true,"upd":false}
+{"tbl":"design_notes","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+{"tbl":"design_request_states","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+{"tbl":"design_staff_seen","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+{"tbl":"staff_audit_events","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"staff_change_digest_entries","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+{"tbl":"staff_change_digest_rounds","column_name":"organization_id","sel":true,"ins":false,"upd":false}
+```
+
+(`staff_audit_events` `ins` was already true: the early grant.) Post-grant probe, after the seven statements ran without
+error:
+
+```
+{"tbl":"contact_submissions","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"design_notes","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"design_request_states","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"design_staff_seen","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"staff_audit_events","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"staff_change_digest_entries","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+{"tbl":"staff_change_digest_rounds","column_name":"organization_id","sel":true,"ins":true,"upd":false}
+```
