@@ -59,7 +59,7 @@ export function newFakeStaffPresetWorld(): FakeStaffPresetWorld {
   const accounts = new Set<string>();
   const passwordChangedAt = new Map<string, Date>();
   let clockMs = FAKE_CLOCK_MS;
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(clockMs),
     accountOf: (accountId) =>
       accounts.has(accountId)

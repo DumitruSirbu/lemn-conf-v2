@@ -38,6 +38,7 @@ export async function PATCH(
   const { id } = await params;
   return answerUnavailableOnFailure("kitchen-rename", async () => {
     const own = await sessionThatMayEditOwnKitchens({
+      organization,
       cookies: request.cookies,
       event: "kitchen-rename",
     });
@@ -68,6 +69,7 @@ export async function DELETE(
   const { id } = await params;
   return answerUnavailableOnFailure("kitchen-delete", async () => {
     const own = await sessionThatMayEditOwnKitchens({
+      organization,
       cookies: request.cookies,
       event: "kitchen-delete",
     });

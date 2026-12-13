@@ -5,6 +5,7 @@ import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-
 import {
   ACME,
   ACME_HOST,
+  BETA,
 } from "../../../lib/server/organization/directory-for-tests";
 import {
   aDesign,
@@ -12,7 +13,10 @@ import {
   accountRequest,
   captureConsole,
   freshAccountWorld,
+  freshOrganizationAwareAccountWorld,
   jsonOf,
+  seedSignedInAccountOf,
+  type OrganizationAwareAccountWorld,
 } from "../../../support/account-world";
 import { serveRequestsFrom } from "../../../support/request-world";
 import {
@@ -24,10 +28,24 @@ import {
   type StaffWorld,
 } from "../../../support/staff-world";
 
+const held = vi.hoisted(() => ({ isSessionStoreOrganizationAware: false }));
+
+// One store for every host, except in the tests that ask which organization a session was read under.
 vi.mock("@/lib/server/account/session-store-instance", () =>
-  import("../../../support/account-world").then((world) =>
-    world.sessionStoreModule(),
-  ),
+  import("../../../support/account-world").then((world) => ({
+    getSessionStore: (
+      organization: Parameters<
+        ReturnType<
+          typeof world.organizationAwareSessionStoreModule
+        >["getSessionStore"]
+      >[0],
+    ) =>
+      held.isSessionStoreOrganizationAware
+        ? world
+            .organizationAwareSessionStoreModule()
+            .getSessionStore(organization)
+        : world.sessionStoreModule().getSessionStore(),
+  })),
 );
 vi.mock("@/lib/server/staff/staff-kitchen-reader-instance", () =>
   import("../../../support/staff-world").then((world) =>
@@ -69,6 +87,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  held.isSessionStoreOrganizationAware = false;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -199,5 +218,61 @@ describe("the changed-count poll on another organization's host", () => {
     expect(answer.status).toBe(200);
     expect(acme.calls).toEqual(["reader.countChanged"]);
     expect(lemnaria.calls).toEqual([]);
+  });
+});
+
+describe("the changed-count poll with a staff session another organization issued", () => {
+  const POLL = "/api/staff/kitchens/changed-count";
+  let sessions: OrganizationAwareAccountWorld;
+
+  beforeEach(() => {
+    sessions = freshOrganizationAwareAccountWorld([ACME.id, BETA.id]);
+    held.isSessionStoreOrganizationAware = true;
+  });
+
+  async function operatorOf(
+    organization: typeof ACME.id,
+    email: string,
+  ): Promise<string> {
+    const signedIn = await seedSignedInAccountOf(organization, email);
+    sessions
+      .storesOf(organization)
+      .accounts.setRoleOf(signedIn.accountId, "operator");
+    return signedIn.cookie;
+  }
+
+  it("answers it as it answers no session at all, reads it under the host's organization, and counts nothing", async () => {
+    const cookieIssuedByBeta = await operatorOf(
+      BETA.id,
+      "operator-of-b@example.test",
+    );
+    plantSentKitchenIn(acme);
+    const asVisitor = await COUNT(
+      accountRequest(POLL, { headers: NETWORK_HEADERS }),
+    );
+    sessions.asked.sessions.length = 0;
+
+    const answer = await COUNT(asRequest(POLL, cookieIssuedByBeta));
+
+    expect(asVisitor.status).toBe(401);
+    expect(answer.status).toBe(401);
+    expect(await jsonOf(answer)).toEqual(await jsonOf(asVisitor));
+    expect(new Set(sessions.asked.sessions)).toEqual(new Set([ACME.id]));
+    expect(acme.calls).toEqual([]);
+    expect(lemnaria.calls).toEqual([]);
+  });
+
+  it("admits a session the host's own organization issued, so the refusal above is the organization's", async () => {
+    const cookieIssuedByAcme = await operatorOf(
+      ACME.id,
+      "operator-of-a@example.test",
+    );
+    plantSentKitchenIn(acme);
+
+    const answer = await COUNT(asRequest(POLL, cookieIssuedByAcme));
+
+    expect(answer.status).toBe(200);
+    expect(sessions.asked.sessions).toContain(ACME.id);
+    expect(acme.calls).toEqual(["reader.countChanged"]);
   });
 });

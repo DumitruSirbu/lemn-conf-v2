@@ -10,9 +10,14 @@ import {
 } from "../src/account-kitchen-store.js";
 import {
   FakeAccountKitchenStore,
+  FakeAccountKitchenTables,
   FakeSentMarkStore,
   type SeededKitchen,
 } from "../src/fake-account-kitchen-store.js";
+import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./support/fake-organizations.js";
 
 const OWNER = "O".repeat(21);
 const OTHER_OWNER = "X".repeat(21);
@@ -31,13 +36,13 @@ let sentMarks: FakeSentMarkStore;
 beforeEach(() => {
   currentTime = new Date(FIRST_INSTANT);
   revocations = [];
-  store = new FakeAccountKitchenStore({
+  store = new FakeAccountKitchenStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(currentTime),
     revokeShareLinksOf: (designId, at) => {
       revocations.push({ designId, at });
     },
   });
-  sentMarks = new FakeSentMarkStore(store);
+  sentMarks = new FakeSentMarkStore(FAKE_ORGANIZATION_A, store);
 });
 
 function advanceClock(milliseconds = 1_000): void {
@@ -287,7 +292,7 @@ describe("FakeAccountKitchenStore.listPage", () => {
           }),
           fc.integer({ min: 1, max: 50 }),
           async (rows, limit) => {
-            const fresh = new FakeAccountKitchenStore({
+            const fresh = new FakeAccountKitchenStore(FAKE_ORGANIZATION_A, {
               now: () => FIRST_INSTANT,
             });
             for (const row of rows) {
@@ -460,6 +465,7 @@ describe("FakeAccountKitchenStore.duplicate", () => {
     expect(outcome.id).not.toBe("source");
     expect(copy).toEqual({
       id: outcome.id,
+      organizationId: FAKE_ORGANIZATION_A,
       accountId: OWNER,
       design: KITCHEN_L_DESIGN,
       name: "Sursa (copie)",
@@ -651,7 +657,9 @@ describe("FakeAccountKitchenStore.hide", () => {
   });
 
   it("revokes nothing when no revoke function was given, and still hides", async () => {
-    const plain = new FakeAccountKitchenStore({ now: () => FIRST_INSTANT });
+    const plain = new FakeAccountKitchenStore(FAKE_ORGANIZATION_A, {
+      now: () => FIRST_INSTANT,
+    });
     plain.seed({
       id: "k",
       accountId: OWNER,
@@ -886,7 +894,7 @@ describe("FakeAccountKitchenStore export size", () => {
 describe("share-link revocation and the marks are one step", () => {
   it("the revoke function sees the kitchen already marked", async () => {
     let seenHiddenAt: Date | undefined;
-    const observing = new FakeAccountKitchenStore({
+    const observing = new FakeAccountKitchenStore(FAKE_ORGANIZATION_A, {
       now: () => FIRST_INSTANT,
       revokeShareLinksOf: (designId) => {
         seenHiddenAt = observing.held(designId)?.hiddenAt;
@@ -902,5 +910,148 @@ describe("share-link revocation and the marks are one step", () => {
     await observing.hide(mark("k"));
 
     expect(seenHiddenAt).toEqual(FIRST_INSTANT);
+  });
+});
+
+describe("two organizations over one database", () => {
+  const SENT = new Date("2026-10-19T08:00:00.000Z");
+  const THEIR_OWNER = "T".repeat(21);
+  let tables: FakeAccountKitchenTables;
+  let mine: FakeAccountKitchenStore;
+  let theirs: FakeAccountKitchenStore;
+  let revokedForTheirs: DesignId[];
+  let deletedFor: DesignId[];
+
+  beforeEach(() => {
+    tables = new FakeAccountKitchenTables();
+    revokedForTheirs = [];
+    deletedFor = [];
+    mine = new FakeAccountKitchenStore(FAKE_ORGANIZATION_A, {
+      now: () => FIRST_INSTANT,
+      tables,
+    });
+    theirs = new FakeAccountKitchenStore(FAKE_ORGANIZATION_B, {
+      now: () => FIRST_INSTANT,
+      tables,
+      revokeShareLinksOf: (designId) => revokedForTheirs.push(designId),
+      deleteThumbnailOf: (designId) => deletedFor.push(designId),
+    });
+    theirs.seed({
+      id: "theirs-sent",
+      accountId: THEIR_OWNER,
+      design: KITCHEN_L_DESIGN,
+      sentAt: SENT,
+    });
+    theirs.seed({
+      id: "theirs-draft",
+      accountId: THEIR_OWNER,
+      design: KITCHEN_L_DESIGN,
+    });
+    mine.seed({ id: "mine", accountId: OWNER, design: KITCHEN_L_DESIGN });
+  });
+
+  it("lists, counts, measures and exports only its own organization's kitchens, even for the other's account id", async () => {
+    expect(await theirs.countListed(THEIR_OWNER)).toBe(2);
+
+    expect(await mine.countListed(THEIR_OWNER)).toBe(0);
+    expect(
+      (await mine.listPage({ accountId: THEIR_OWNER, limit: 10 })).total,
+    ).toBe(0);
+    expect(await mine.exportAll(THEIR_OWNER)).toEqual({
+      kind: "exported",
+      kitchens: [],
+    });
+    expect(await mine.measureExport(THEIR_OWNER)).toEqual({
+      kind: "within-bound",
+    });
+  });
+
+  it("answers none for the other organization's design id on rename, duplicate, hide and delete, and leaves its rows as they were", async () => {
+    const before = [theirs.held("theirs-sent"), theirs.held("theirs-draft")];
+
+    const outcomes = [
+      await mine.rename({
+        accountId: THEIR_OWNER,
+        designId: "theirs-sent",
+        name: "Taken",
+      }),
+      await mine.duplicate({
+        accountId: THEIR_OWNER,
+        designId: "theirs-sent",
+        name: "Copy",
+      }),
+      await mine.hide({ accountId: THEIR_OWNER, designId: "theirs-sent" }),
+      await mine.markDeleted({
+        accountId: THEIR_OWNER,
+        designId: "theirs-draft",
+      }),
+    ];
+
+    expect(outcomes.map(({ kind }) => kind)).toEqual([
+      "none",
+      "none",
+      "none",
+      "none",
+    ]);
+    expect([theirs.held("theirs-sent"), theirs.held("theirs-draft")]).toEqual(
+      before,
+    );
+    expect(revokedForTheirs).toEqual([]);
+    expect(deletedFor).toEqual([]);
+    expect(await theirs.countListed(THEIR_OWNER)).toBe(2);
+  });
+
+  it("leaves the other organization's rows alone when it hides and deletes its own", async () => {
+    mine.seed({
+      id: "mine-sent",
+      accountId: OWNER,
+      design: KITCHEN_L_DESIGN,
+      sentAt: SENT,
+    });
+    const before = [theirs.held("theirs-sent"), theirs.held("theirs-draft")];
+
+    expect(
+      await mine.hide({ accountId: OWNER, designId: "mine-sent" }),
+    ).toEqual({ kind: "hidden" });
+    expect(await mine.markDeleted(mark("mine"))).toEqual({ kind: "deleted" });
+
+    expect([theirs.held("theirs-sent"), theirs.held("theirs-draft")]).toEqual(
+      before,
+    );
+    expect(revokedForTheirs).toEqual([]);
+    expect(deletedFor).toEqual([]);
+  });
+
+  it("writes a duplicate under the duplicating organization", async () => {
+    const outcome = await mine.duplicate({
+      accountId: OWNER,
+      designId: "mine",
+      name: "Copy",
+    });
+
+    expect(outcome.kind).toBe("duplicated");
+    if (outcome.kind !== "duplicated") return;
+    expect(mine.held(outcome.id)?.organizationId).toBe(FAKE_ORGANIZATION_A);
+    expect(await theirs.countListed(OWNER)).toBe(0);
+  });
+
+  it("marks sent only a draft of its own organization, so the other's row keeps its mark", async () => {
+    const minesSentMarks = new FakeSentMarkStore(FAKE_ORGANIZATION_A, mine);
+
+    await minesSentMarks.markSent("theirs-draft");
+    await minesSentMarks.markSent("mine");
+
+    expect(theirs.held("theirs-draft")?.sentAt).toBeUndefined();
+    expect(mine.held("mine")?.sentAt).toEqual(FIRST_INSTANT);
+  });
+
+  it("refuses to plant a design id the other organization holds, as the table's key does", () => {
+    expect(() => {
+      mine.seed({
+        id: "theirs-sent",
+        accountId: OWNER,
+        design: KITCHEN_L_DESIGN,
+      });
+    }).toThrow();
   });
 });

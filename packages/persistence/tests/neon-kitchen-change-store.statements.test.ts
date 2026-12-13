@@ -16,7 +16,6 @@ import {
 } from "../src/m10-ports.js";
 import type { DashboardStoreFailure } from "../src/m10-ports.js";
 import { NeonKitchenChangeStore } from "../src/neon-kitchen-change-store.js";
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
 import {
   EFFECTIVE_SEEN_REVISION,
@@ -24,6 +23,10 @@ import {
 } from "../src/staff-kitchen-statements.js";
 import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import {
+  findLiveReference,
+  liveSessionPredicateText,
+} from "./support/session-liveness-reference.js";
 import {
   answerQueryWith,
   answerTransactionWith,
@@ -71,7 +74,7 @@ const DAY = "2026-10-27";
 const NOW = new Date("2026-10-27T05:00:00.000Z");
 const ORGANIZATION = FAKE_ORGANIZATION_A;
 const CONTEXT_STATEMENT = "select set_config('app.org_id', ?::text, true)";
-/** The organization clause the liveness text ends with: W4b's spelling, recorded until `findLive` has it. */
+/** The organization clause the liveness text ends with: the tail of `liveSessionPredicate`, which `findLive` carries. */
 const RECORDED_ORGANIZATION_TAIL =
   " and s.organization_id = ?::bigint and a.organization_id = ?::bigint";
 
@@ -90,16 +93,6 @@ function newStore(): NeonKitchenChangeStore {
   return new NeonKitchenChangeStore(
     openScopedExecutor(ORGANIZATION, WELL_FORMED_UNREACHABLE_VALUE),
   );
-}
-
-/** A statement sent on its own, as `NeonSessionStore.findLive` sends its. */
-function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
-  if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
-  }
-  expect(queryDriver.transactions).toHaveLength(0);
-  return statement;
 }
 
 /** The one statement of the call's one transaction, after the context statement that names the organization. */
@@ -272,15 +265,16 @@ describe("a seen mark", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word, and takes the actor of a staff role only", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const { statement } = await markAndCapture();
 
     expect(livenessPredicateOf(statement)).toBe(liveness);
+    expect(normalised(statement)).toContain(liveSessionPredicateText());
     expect(afterLivenessOf(statement)).toContain(
       `${RECORDED_ORGANIZATION_TAIL} and a.role in ('operator', 'administrator') ), kitchen as`,
     );

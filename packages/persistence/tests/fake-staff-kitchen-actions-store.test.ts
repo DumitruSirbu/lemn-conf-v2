@@ -71,7 +71,7 @@ function newFakeWorld(
   let tick = 0;
   const now = () => new Date(Date.UTC(2026, 9, 21, 9, 0, 0) + 1000 * tick++);
   const accounts = new Map<string, HeldAccount>();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(organizationId, {
     now: () => new Date(SESSIONS_NOW_MS),
     accountOf: (accountId) => {
       const held = accounts.get(accountId);

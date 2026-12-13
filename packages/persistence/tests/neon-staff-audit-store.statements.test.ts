@@ -17,7 +17,6 @@ import {
   staffAuditInsertStatement,
   staffAuditStoreErrorFrom,
 } from "../src/neon-staff-audit-store.js";
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import {
   ScopedExecutorError,
   openScopedExecutor,
@@ -51,6 +50,10 @@ import { rawOpenersIn } from "./support/raw-opener-scanner.js";
 import { newRecordingExecutor } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import {
+  findLiveReference,
+  liveSessionPredicateText,
+} from "./support/session-liveness-reference.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
   (await import("./support/mocked-neon-query-driver.js")).withMockedQueryDriver(
@@ -114,7 +117,7 @@ const ORGANIZATION = FAKE_ORGANIZATION_A;
 const CONTEXT_STATEMENT = "select set_config('app.org_id', ?::text, true)";
 const ONE_ATTEMPT = 1;
 const BUILDERS_WITH_A_TEMPLATE_EACH = 1;
-/** The organization clause the insert's liveness text ends with: W4b's spelling, recorded until `findLive` has it. */
+/** The organization clause the insert's liveness text ends with: the tail of `liveSessionPredicate`, which `findLive` carries. */
 const RECORDED_ORGANIZATION_TAIL =
   " and s.organization_id = ?::bigint and a.organization_id = ?::bigint";
 
@@ -204,11 +207,14 @@ async function failureOf(
   return failure as StaffAuditStoreError;
 }
 
-/** The part of a statement from its session join to the end of the liveness test. */
+/** The part of a statement from its session join to the end of the liveness test, at the terminator every copy shares. */
 function livenessPredicateOf(statementText: string): string {
   const start = statementText.indexOf("from account_sessions s");
-  const returning = statementText.indexOf(" returning id");
-  return statementText.slice(start, returning === -1 ? undefined : returning);
+  const terminator = "interval '1 second') > now()";
+  return statementText.slice(
+    start,
+    statementText.indexOf(terminator, start) + terminator.length,
+  );
 }
 
 beforeEach(resetQueryDriver);
@@ -280,22 +286,23 @@ describe("the audit insert (record)", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word, and of its organization besides", async () => {
-    resetQueryDriver();
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const [lookup] = queryDriver.statements;
-    if (lookup === undefined) throw new Error("findLive sent no statement");
-    const liveness = livenessPredicateOf(normalised(lookup));
-
-    const recorded = livenessPredicateOf(
-      normalised(await sentByRecord(aRecord())),
+    const reference = normalised(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
     );
+    const liveness = livenessPredicateOf(reference);
+
+    const recorded = normalised(await sentByRecord(aRecord()));
 
     expect(liveness).toContain("s.revoked_at is null");
-    expect(recorded).toBe(`${liveness}${RECORDED_ORGANIZATION_TAIL}`);
+    expect(reference).toContain(`${liveness}${RECORDED_ORGANIZATION_TAIL}`);
+    expect(livenessPredicateOf(recorded)).toBe(liveness);
+    expect(recorded).toContain(
+      `${liveness}${RECORDED_ORGANIZATION_TAIL} returning id`,
+    );
+    expect(recorded).toContain(liveSessionPredicateText());
   });
 
   it("raises, rather than inserting nothing, when the session is not live: the final select divides by the insert's own count", async () => {
@@ -1720,7 +1727,7 @@ describe("the statements in the source", () => {
     const templatesIn = (file: string): number =>
       (
         readFileSync(join(import.meta.dirname, file), "utf8").match(
-          /\bsql`\n/g,
+          /\b(?:sql|sqlFragment)`\n/g,
         ) ?? []
       ).length;
 

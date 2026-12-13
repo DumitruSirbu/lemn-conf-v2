@@ -60,7 +60,7 @@ export function newFakeDashboardWorld(): FakeDashboardWorld {
     string,
     "administrator" | "operator" | "client"
   >();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(SESSIONS_NOW_MS),
     accountOf: (accountId) =>
       roleByAccountId.has(accountId)

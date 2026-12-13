@@ -7,7 +7,6 @@ import {
 } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
 import { PresetLibraryFullError } from "../src/preset-repository.js";
 import {
@@ -43,6 +42,7 @@ import {
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import { findLiveReference } from "./support/session-liveness-reference.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
 
@@ -423,13 +423,11 @@ describe("the statement module", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word, in every statement that writes", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
+    const { text } = await findLiveReference({
       tokenHash: SESSION_HASH,
       idleLifetimeSeconds: LIFETIMES,
     });
-    const [lone] = queryDriver.statements;
-    const liveness = livenessPredicateOf(lone?.text ?? "");
+    const liveness = livenessPredicateOf(text);
 
     expect(liveness).toContain("s.revoked_at is null");
     for (const name of [
@@ -1850,18 +1848,16 @@ describe("the working-copy statements", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
+    const { text } = await findLiveReference({
       tokenHash: SESSION_HASH,
       idleLifetimeSeconds: LIFETIMES,
     });
-    const [lone] = queryDriver.statements;
 
     expect(
       livenessPredicateOf(
         WORKING_COPY_STATEMENT_CALLS["bindWorkingCopyStatement"]?.().text ?? "",
       ),
-    ).toBe(livenessPredicateOf(lone?.text ?? ""));
+    ).toBe(livenessPredicateOf(text));
   });
 
   it("raises 22012 when no live session stands behind it, and answers the count written and whether the preset is live", () => {

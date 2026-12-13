@@ -5,6 +5,7 @@ import type {
   KitchenCursor,
   KitchenPage,
   ListedKitchen,
+  OrganizationId,
 } from "@lemnaria/persistence";
 
 import {
@@ -21,10 +22,11 @@ import { encodeKitchenCursor } from "@/lib/server/account/kitchen-cursor";
 
 /** One page of the account's listed kitchens, newest first. A failed read is thrown to the caller. */
 export async function listKitchensOf(request: {
+  readonly organization: OrganizationId;
   readonly accountId: string;
   readonly after: KitchenCursor | undefined;
 }): Promise<KitchenListWire> {
-  const page = await getAccountKitchenStore().listPage({
+  const page = await getAccountKitchenStore(request.organization).listPage({
     accountId: request.accountId,
     limit: KITCHEN_PAGE_SIZE,
     ...(request.after === undefined ? {} : { after: request.after }),

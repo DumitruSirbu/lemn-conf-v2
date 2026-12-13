@@ -13,6 +13,8 @@ import type {
   ScopedExecutor,
   StatementScope,
 } from "./scoped-executor.js";
+import { liveSessionPredicate } from "./session-statements.js";
+import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import { staffAuditPageStatement } from "./staff-audit-statements.js";
 import {
   STAFF_AUDIT_PAGE_SIZE,
@@ -107,9 +109,9 @@ export class NeonStaffAuditStore implements StaffAuditStore {
  *
  * The actor is not an argument: the row is inserted **from a select of the live session** the hash names, so the
  * session's account is the actor, and a session that is not live inserts nothing. The liveness test is the one
- * `NeonSessionStore.findLive` applies, written out here because a tagged template cannot be interpolated into another;
- * the two must change together (a statements test compares them). The session and its account must both belong to the
- * scope's organization, so another organization's session is not live here.
+ * `NeonSessionStore.findLive` applies, spliced in as `liveSessionPredicate` (a statements test compares the two). The
+ * session and its account must both belong to the scope's organization, so another organization's session is not live
+ * here.
  *
  * A batch cannot branch on a row count between its statements, so the statement raises when it inserted anything but
  * one row: the final select divides by zero exactly then (SQLSTATE 22012), and that aborts the whole batch, the
@@ -129,7 +131,9 @@ export function staffAuditInsertStatement<Statement>(
   const { id, sessionTokenHash, entry, designId, subjectAccountId } = prepared;
   const { organizationId } = scope;
   const lifetimes = JSON.stringify(prepared.idleLifetimeSeconds);
-  return scope.sql`
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
     with inserted as (
       insert into staff_audit_events (id, actor_account_id, action, design_id, subject_account_id, detail, organization_id)
       select ${id}::text, s.account_id, ${entry.action}::text, ${designId}::text, ${subjectAccountId}::text,
@@ -137,16 +141,12 @@ export function staffAuditInsertStatement<Statement>(
       from account_sessions s
       join accounts a on a.id = s.account_id
       where s.token_hash = ${sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
+        and ${liveSessionPredicate(organizationId, lifetimes)}
       returning id
     )
     select 1 / (select case when count(*) = 1 then 1 else 0 end from inserted) as recorded
-  `;
+  `,
+  );
 }
 
 /** The reply of a batch whose audit statement ran: exactly the one row the statement answers. */

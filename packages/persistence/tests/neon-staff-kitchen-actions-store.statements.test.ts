@@ -1,7 +1,6 @@
 import { NeonDbError } from "@neondatabase/serverless";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import { NeonStaffKitchenActionsStore } from "../src/neon-staff-kitchen-actions-store.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
@@ -24,6 +23,10 @@ import {
   type SentQuery,
 } from "./support/mocked-neon-query-driver.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import {
+  findLiveReference,
+  liveSessionPredicateText,
+} from "./support/session-liveness-reference.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
 
@@ -71,7 +74,7 @@ const CONTEXT_STATEMENT = "select set_config('app.org_id', ?::text, true)";
 const BATCH_STATEMENT_COUNT = 3;
 /** The context statement and the one statement of a plain read. */
 const READ_STATEMENT_COUNT = 2;
-/** The organization clause the liveness text ends with: W4b's spelling, recorded until `findLive` has it. */
+/** The organization clause the liveness text ends with: the tail of `liveSessionPredicate`, which `findLive` carries. */
 const RECORDED_ORGANIZATION_TAIL =
   " and s.organization_id = ?::bigint and a.organization_id = ?::bigint";
 const AUDIT_ONE_ROW = [{ recorded: 1 }];
@@ -152,14 +155,6 @@ function addAHelloNote() {
     designId: DESIGN_ID,
     text: "hello",
   });
-}
-
-function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
-  if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
-  }
-  return statement;
 }
 
 /** The transactions of the call that carry a batch: the context statement, the audit insert and the write. */
@@ -286,13 +281,12 @@ describe("a note", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word, in the note, the status and the audit statements", async () => {
-    resetQueryDriver();
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const note = await addAndCapture();
     resetQueryDriver();
     const status = await saveStatusAndCapture("closed", "contacted");
@@ -302,6 +296,29 @@ describe("a note", () => {
     expect(livenessPredicateOf(note.write)).toBe(liveness);
     expect(livenessPredicateOf(status.write)).toBe(liveness);
     expect(livenessPredicateOf(status.read)).toBe(liveness);
+  });
+
+  it("splices liveSessionPredicate itself into the note, the status and the audit statements, as findLive does", async () => {
+    const fragment = liveSessionPredicateText();
+    const reference = normalised(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
+    const note = await addAndCapture();
+    resetQueryDriver();
+    const status = await saveStatusAndCapture("closed", "contacted");
+
+    expect(reference).toContain(fragment);
+    for (const statement of [
+      note.audit,
+      note.write,
+      status.write,
+      status.read,
+    ]) {
+      expect(normalised(statement)).toContain(fragment);
+    }
   });
 
   it("divides by the session count it finds, and overflows on a kitchen staff cannot see, so the audit row never commits alone", async () => {

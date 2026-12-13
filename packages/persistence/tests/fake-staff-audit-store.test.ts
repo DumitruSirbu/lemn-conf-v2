@@ -67,7 +67,7 @@ function newFakeWorld(
   const accounts = new Map<string, HeldAccount>();
   const designs = new Map<string, HeldDesign>();
   const presets = new Map<string, StaffAuditDirectoryPreset>();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(organizationId, {
     now,
     accountOf: (accountId) => {
       const held = accounts.get(accountId);

@@ -11,15 +11,17 @@ import {
   FakePriceBookStore,
   FakePriceNoticeStore,
   FakeRevisionHead,
-  FakeSessionStore,
   generateAccountId,
   type ActivePriceVersion,
   type PriceBookStore,
+  type SessionAccount,
+  type SessionLookup,
   type SessionLookupRequest,
   type SessionStore,
 } from "@lemnaria/persistence";
 
 import { getSessionStore } from "@/lib/server/account/session-store-instance";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import type { PriceStores } from "@/lib/server/price-stores";
 
 // The test-only seeding helper (A-10, ADR 0151): the one module in this application that names `SAMPLE_PRICE_BOOK`. Dev,
@@ -27,13 +29,13 @@ import type { PriceStores } from "@/lib/server/price-stores";
 // production reads (`PriceBookStore`). `price-stores.ts` loads this module only for `NODE_ENV` development or test, or the
 // e2e flag, so a production build never reaches the sample.
 
-const SEEDING_PUBLISHER_PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const SESSION_IDLE_LIFETIMES_SECONDS = {
   client: 2_592_000,
   operator: 43_200,
   administrator: 43_200,
 };
-const SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
+/** The seed publisher's session ends this long after seeding, as the fake session it replaced did. */
+const SEED_PUBLISHER_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const SEED_LABEL = "Sample book";
 const SEED_NOTE = "The sample book, seeded for a run that has no database.";
 const INITIAL_REVISION = "0";
@@ -45,30 +47,20 @@ const FIRST_SEQUENCE_EXPECTED = 0;
  * session, because the fake store, like the real one, takes the actor of a write from a live session.
  */
 export async function seedFakePriceStores(): Promise<PriceStores> {
-  const accountId = generateAccountId();
-  const sessions = new FakeSessionStore({
-    accountOf: (id) =>
-      id === accountId
-        ? {
-            id,
-            email: "seed-publisher@example.invalid",
-            role: "administrator",
-            isEmailVerified: true,
-          }
-        : undefined,
-    passwordHashOf: (id) =>
-      id === accountId ? SEEDING_PUBLISHER_PASSWORD_HASH : undefined,
-    passwordChangedAtOf: (id) => (id === accountId ? new Date(0) : undefined),
-  });
+  const publisher: SessionAccount = {
+    id: generateAccountId(),
+    email: "seed-publisher@example.invalid",
+    role: "administrator",
+    isEmailVerified: true,
+  };
   const sessionTokenHash = randomBytes(32).toString("hex");
-  await sessions.create({
-    tokenHash: sessionTokenHash,
-    accountId,
-    expectedPasswordHash: SEEDING_PUBLISHER_PASSWORD_HASH,
-    absoluteExpiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
-  });
+  const sessionExpiresAtMs = Date.now() + SEED_PUBLISHER_SESSION_LIFETIME_MS;
   const ledger = new FakeDashboardAuditLedger({
-    sessions: sessionsOfTheAppBeside(sessions, sessionTokenHash),
+    sessions: sessionsOfTheAppBeside({
+      publisher,
+      sessionTokenHash,
+      sessionExpiresAtMs,
+    }),
   });
   const availability = new FakeCatalogueAvailabilityStore({
     head: new FakeRevisionHead(),
@@ -118,20 +110,36 @@ export async function seedFakePriceStores(): Promise<PriceStores> {
 /**
  * The sessions a write's actor is taken from: the app's own session store, the one every staff route reads, so a real staff
  * cookie is recorded as the actor and a write is judged as it is in production (ruling R2-Q1). Only the seed's own publisher,
- * whose session exists nowhere else, is found in the seed's private store. The ledger asks `findLive` and nothing else of
- * its sessions, so that is all this answers; the store is chosen when a write asks, never at import.
+ * whose session exists nowhere else, is answered here, in no organization's partition, until `sessionExpiresAtMs`. The ledger asks `findLive` and
+ * nothing else of its sessions, so that is all this answers. The app's store is chosen when a write asks, never at
+ * import, under the organization of the request that writes: the seed is one world for the process and belongs to no
+ * host.
  */
-function sessionsOfTheAppBeside(
-  seedSessions: FakeSessionStore,
-  seedTokenHash: string,
-): SessionStore {
+function sessionsOfTheAppBeside({
+  publisher,
+  sessionTokenHash,
+  sessionExpiresAtMs,
+}: {
+  publisher: SessionAccount;
+  sessionTokenHash: string;
+  sessionExpiresAtMs: number;
+}): SessionStore {
   const lookup = {
-    findLive: (request: SessionLookupRequest) =>
-      request.tokenHash === seedTokenHash
-        ? seedSessions.findLive(request)
-        : getSessionStore().findLive(request),
+    findLive: async (request: SessionLookupRequest): Promise<SessionLookup> => {
+      if (request.tokenHash !== sessionTokenHash) {
+        return (await appSessionStoreOfTheRequest()).findLive(request);
+      }
+      return Date.now() < sessionExpiresAtMs
+        ? { kind: "live", account: publisher, lastSeenAt: new Date() }
+        : { kind: "none" };
+    },
   };
   return lookup as unknown as SessionStore;
+}
+
+async function appSessionStoreOfTheRequest(): Promise<SessionStore> {
+  const { id: organization } = await resolveRequestOrganization();
+  return getSessionStore(organization);
 }
 
 /**

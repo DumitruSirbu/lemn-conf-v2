@@ -1,5 +1,6 @@
 import { ScopedExecutor } from "../../src/scoped-executor.js";
 import type {
+  NeonStatement,
   ScopedDriver,
   StatementListBuilder,
   TransactionMode,
@@ -57,6 +58,17 @@ export function newRecordingExecutor(
     },
   };
   return { executor: new ScopedExecutor(organizationId, driver), transactions };
+}
+
+/**
+ * A Neon store takes an executor typed for Neon's statements, and a store only hands its builders' statements to the
+ * executor and reads rows back. So an executor over a recording or plain-text tag stands for it: the tag is the one
+ * thing that differs, and this cast is the single place a test says so.
+ */
+export function asNeonExecutor<Statement>(
+  executor: ScopedExecutor<Statement>,
+): ScopedExecutor<NeonStatement> {
+  return executor as unknown as ScopedExecutor<NeonStatement>;
 }
 
 /** The statements `build` makes under `organizationId`, as the executor would send them after its context statement. */

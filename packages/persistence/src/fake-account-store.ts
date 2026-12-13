@@ -55,11 +55,13 @@ import type {
   TokenToIssue,
 } from "./account-store.js";
 import { generateAccountId } from "./generate-account-id.js";
+import type { OrganizationId } from "./organization-directory.js";
 import type { SessionAccount } from "./session-store.js";
 
 /** An account as the table holds it. `role` is `client` unless a test sets it: the application role cannot write any
  *  other. */
-interface HeldAccount {
+export interface HeldAccount {
+  readonly organizationId: OrganizationId;
   readonly id: string;
   readonly email: string;
   readonly emailNormalForm: string;
@@ -77,6 +79,7 @@ interface HeldAccount {
 /** A token row. `issuedAt` stands for `created_at`. The address pair is set on an `email-change` row (the address to
  *  change to) and on an `email-change-revert` row (the address left). */
 export interface HeldEmailToken {
+  readonly organizationId: OrganizationId;
   readonly tokenHash: string;
   readonly accountId: string;
   readonly purpose: EmailTokenPurpose;
@@ -95,7 +98,19 @@ export interface HeldProfileColumns {
   readonly phoneNormalForm: string | null;
 }
 
+/**
+ * `accounts` and `account_email_tokens`: one row per account id and per token hash across every organization, as the
+ * tables' global keys have it. Stores over one instance share one database; each reads and writes its own
+ * organization's rows and refuses a key another organization holds.
+ */
+export class FakeAccountTables {
+  readonly accountsById = new Map<string, HeldAccount>();
+  readonly tokensByHash = new Map<string, HeldEmailToken>();
+}
+
 export interface FakeAccountStoreOptions {
+  /** Pass another store's `tables` to be a second organization of the same database. */
+  readonly tables?: FakeAccountTables;
   /** The database's clock. A test passes its own to cross an expiry. */
   readonly now?: () => Date;
   /**
@@ -106,21 +121,29 @@ export interface FakeAccountStoreOptions {
 }
 
 /**
- * In-memory `AccountStore` with `NeonAccountStore`'s contract: the same refusals, the same newest-live-token rule
+ * In-memory `AccountStore` for one organization, with `NeonAccountStore`'s contract: the same refusals, the same newest-live-token rule
  * (unused, unexpired, no newer unused sibling by issue time, then token hash), the same retirement of siblings on use,
- * and the same atomicity (each method finishes before the next starts). It cannot stand for a retry after a lost
+ * and the same atomicity (each method finishes before the next starts). Every read and write names its organization, so
+ * an account or token of another organization is not there; a global key (an account id, a token hash) that another
+ * organization holds is refused as the table's key would refuse it. It cannot stand for a retry after a lost
  * acknowledgement, which has no in-memory counterpart.
  */
 export class FakeAccountStore implements AccountStore {
-  private readonly accountsById = new Map<string, HeldAccount>();
-  private readonly tokensByHash = new Map<string, HeldEmailToken>();
+  readonly organizationId: OrganizationId;
+  readonly tables: FakeAccountTables;
   private readonly now: () => Date;
   private readonly revokeSessionsOf: (accountId: string, at: Date) => void;
 
-  constructor({
-    now = () => new Date(),
-    revokeSessionsOf,
-  }: FakeAccountStoreOptions = {}) {
+  constructor(
+    organizationId: OrganizationId,
+    {
+      now = () => new Date(),
+      revokeSessionsOf,
+      tables = new FakeAccountTables(),
+    }: FakeAccountStoreOptions = {},
+  ) {
+    this.organizationId = organizationId;
+    this.tables = tables;
     this.now = now;
     this.revokeSessionsOf = revokeSessionsOf ?? (() => undefined);
   }
@@ -132,14 +155,14 @@ export class FakeAccountStore implements AccountStore {
   findById(accountId: string): Promise<AccountLookup> {
     return settle(() => {
       requireAccountIdShape(accountId, "look up an account");
-      return lookupOf(this.accountsById.get(accountId));
+      return lookupOf(this.accountOf(accountId));
     });
   }
 
   findProfile(accountId: string): Promise<ProfileLookup> {
     return settle(() => {
       requireAccountIdShape(accountId, "read a profile");
-      const held = this.accountsById.get(accountId);
+      const held = this.accountOf(accountId);
       if (held === undefined) return { kind: "none" };
       return {
         kind: "found",
@@ -155,11 +178,11 @@ export class FakeAccountStore implements AccountStore {
   updateProfile(update: ProfileUpdate): Promise<ProfileUpdateOutcome> {
     return settle(() => {
       requireValidProfileUpdate(update);
-      const held = this.accountsById.get(update.accountId);
+      const held = this.accountOf(update.accountId);
       if (held === undefined) return { kind: "none" };
       const writes = profileColumnWritesOf(update.changes);
       const { phone } = update.changes;
-      this.accountsById.set(held.id, {
+      this.tables.accountsById.set(held.id, {
         ...held,
         name:
           writes.name === undefined ? held.name : (writes.name ?? undefined),
@@ -176,7 +199,7 @@ export class FakeAccountStore implements AccountStore {
   fillProfileBlanks(blanks: ProfileBlanksFill): Promise<ProfileFillOutcome> {
     return settle(() => {
       requireValidProfileBlanksFill(blanks);
-      const held = this.accountsById.get(blanks.accountId);
+      const held = this.accountOf(blanks.accountId);
       if (held === undefined) return { kind: "nothing-to-fill" };
       const { fill } = blanks;
       const filled: HeldAccount = {
@@ -186,7 +209,7 @@ export class FakeAccountStore implements AccountStore {
         phone: held.phone ?? { ...fill.phone },
       };
       if (isSameProfile(held, filled)) return { kind: "nothing-to-fill" };
-      this.accountsById.set(held.id, filled);
+      this.tables.accountsById.set(held.id, filled);
       return { kind: "filled" };
     });
   }
@@ -194,12 +217,12 @@ export class FakeAccountStore implements AccountStore {
   changePassword(change: PasswordChange): Promise<PasswordChangeOutcome> {
     return settle(() => {
       requireValidPasswordChange(change);
-      const held = this.accountsById.get(change.accountId);
+      const held = this.accountOf(change.accountId);
       if (held?.passwordHash !== change.expectedPasswordHash) {
         return { kind: "stale" };
       }
       const at = this.now();
-      this.accountsById.set(held.id, {
+      this.tables.accountsById.set(held.id, {
         ...held,
         passwordHash: change.passwordHash,
         passwordChangedAt: at,
@@ -214,7 +237,7 @@ export class FakeAccountStore implements AccountStore {
     return settle(() => {
       requireValidLiveTokenLookup(lookup);
       const token = this.liveToken(lookup.tokenHash, lookup.purpose);
-      return lookupOf(token && this.accountsById.get(token.accountId));
+      return lookupOf(token && this.accountOf(token.accountId));
     });
   }
 
@@ -228,9 +251,16 @@ export class FakeAccountStore implements AccountStore {
         return { kind: "address-reserved" };
       }
       const accountId = generateAccountId();
-      this.accountsById.set(
+      if (this.tables.accountsById.has(accountId)) {
+        return { kind: "address-taken" };
+      }
+      this.tables.accountsById.set(
         accountId,
-        heldAccountOf(accountId, account, this.now()),
+        heldAccountOf(
+          { organizationId: this.organizationId, id: accountId },
+          account,
+          this.now(),
+        ),
       );
       return { kind: "created", accountId };
     });
@@ -245,7 +275,7 @@ export class FakeAccountStore implements AccountStore {
       if (held === undefined || held.emailVerifiedAt !== undefined) {
         return { kind: "not-replaceable" };
       }
-      this.accountsById.set(held.id, {
+      this.tables.accountsById.set(held.id, {
         ...held,
         passwordHash: replacement.passwordHash,
         phone: replacement.phone,
@@ -259,13 +289,16 @@ export class FakeAccountStore implements AccountStore {
   issueToken(token: TokenToIssue): Promise<TokenIssueOutcome> {
     return settle(() => {
       requireValidTokenToIssue(token);
-      const existing = this.tokensByHash.get(token.tokenHash);
-      if (existing !== undefined) return issuedIfSameToken(existing, token);
-      const account = this.accountsById.get(token.accountId);
+      const existing = this.tables.tokensByHash.get(token.tokenHash);
+      if (existing !== undefined) {
+        return this.issuedIfOwnSameToken(existing, token);
+      }
+      const account = this.accountOf(token.accountId);
       if (account === undefined || !isHolding(account, token)) {
         return { kind: "refused" };
       }
-      this.tokensByHash.set(token.tokenHash, {
+      this.tables.tokensByHash.set(token.tokenHash, {
+        organizationId: this.organizationId,
         tokenHash: token.tokenHash,
         accountId: token.accountId,
         purpose: token.purpose,
@@ -282,19 +315,20 @@ export class FakeAccountStore implements AccountStore {
   ): Promise<TokenIssueOutcome> {
     return settle(() => {
       requireValidEmailChangeTokenToIssue(token);
-      const existing = this.tokensByHash.get(token.tokenHash);
+      const existing = this.tables.tokensByHash.get(token.tokenHash);
       if (existing !== undefined) {
-        return issuedIfSameToken(existing, {
+        return this.issuedIfOwnSameToken(existing, {
           accountId: token.accountId,
           purpose: "email-change",
         });
       }
-      const account = this.accountsById.get(token.accountId);
+      const account = this.accountOf(token.accountId);
       const isIssuable =
         account?.emailVerifiedAt !== undefined &&
         account.passwordHash === token.verifiedPasswordHash;
       if (!isIssuable) return { kind: "refused" };
-      this.tokensByHash.set(token.tokenHash, {
+      this.tables.tokensByHash.set(token.tokenHash, {
+        organizationId: this.organizationId,
         tokenHash: token.tokenHash,
         accountId: token.accountId,
         purpose: "email-change",
@@ -312,7 +346,7 @@ export class FakeAccountStore implements AccountStore {
     return settle(() => {
       requireValidEmailChangeRetirement(accountId);
       const at = this.now();
-      for (const token of this.tokensByHash.values()) {
+      for (const token of this.ownTokens()) {
         const isEmailChangeOfAccount =
           token.accountId === accountId && token.purpose === "email-change";
         if (isEmailChangeOfAccount) token.usedAt ??= at;
@@ -325,7 +359,7 @@ export class FakeAccountStore implements AccountStore {
   ): Promise<EmailConfirmationOutcome> {
     return settle(() => {
       requireValidEmailConfirmation(confirmation);
-      const account = this.accountsById.get(confirmation.accountId);
+      const account = this.accountOf(confirmation.accountId);
       const token = this.liveToken(confirmation.tokenHash, "verify-email");
       const isConfirmable =
         account !== undefined &&
@@ -334,7 +368,7 @@ export class FakeAccountStore implements AccountStore {
       if (!isConfirmable) return { kind: "invalid" };
       const at = this.now();
       this.useTokenAndRetireSiblings(token, at);
-      this.accountsById.set(account.id, {
+      this.tables.accountsById.set(account.id, {
         ...account,
         emailVerifiedAt: account.emailVerifiedAt ?? at,
       });
@@ -348,18 +382,19 @@ export class FakeAccountStore implements AccountStore {
     return settle(() => {
       requireValidEmailChangeConfirmation(confirmation);
       const token = this.liveToken(confirmation.tokenHash, "email-change");
-      const account = token && this.accountsById.get(token.accountId);
+      const account = token && this.accountOf(token.accountId);
       if (account === undefined || !this.isChangeableBy(token, account)) {
         return { kind: "invalid" };
       }
-      if (this.tokensByHash.has(confirmation.revertTokenHash)) {
+      if (this.tables.tokensByHash.has(confirmation.revertTokenHash)) {
         throw new Error(
           "FakeAccountStore: the revert token hash is already held.",
         );
       }
       const at = this.now();
       this.retireEmailTokensOf(account.id, at);
-      this.tokensByHash.set(confirmation.revertTokenHash, {
+      this.tables.tokensByHash.set(confirmation.revertTokenHash, {
+        organizationId: this.organizationId,
         tokenHash: confirmation.revertTokenHash,
         accountId: account.id,
         purpose: EMAIL_CHANGE_REVERT_PURPOSE,
@@ -369,7 +404,7 @@ export class FakeAccountStore implements AccountStore {
         newEmailNormalForm: account.emailNormalForm,
         usedAt: undefined,
       });
-      this.accountsById.set(account.id, {
+      this.tables.accountsById.set(account.id, {
         ...account,
         email: token.newEmail ?? account.email,
         emailNormalForm: token.newEmailNormalForm ?? account.emailNormalForm,
@@ -389,13 +424,13 @@ export class FakeAccountStore implements AccountStore {
     return settle(() => {
       requireValidEmailChangeRevert(revert);
       const token = this.liveRevertToken(revert.tokenHash);
-      const account = token && this.accountsById.get(token.accountId);
+      const account = token && this.accountOf(token.accountId);
       if (account === undefined || !this.isRevertableBy(token, account)) {
         return { kind: "invalid" };
       }
       const at = this.now();
       this.retireTokensForRevertWith(token, at);
-      this.accountsById.set(account.id, {
+      this.tables.accountsById.set(account.id, {
         ...account,
         email: token.newEmail ?? account.email,
         emailNormalForm: token.newEmailNormalForm ?? account.emailNormalForm,
@@ -417,7 +452,7 @@ export class FakeAccountStore implements AccountStore {
     return settle(() => {
       requireValidRevertAddressLookup(tokenHash);
       const token = this.liveRevertToken(tokenHash);
-      const account = token && this.accountsById.get(token.accountId);
+      const account = token && this.accountOf(token.accountId);
       if (account === undefined || !this.isRevertableBy(token, account)) {
         return { kind: "none" };
       }
@@ -443,7 +478,7 @@ export class FakeAccountStore implements AccountStore {
     return settle(() => {
       requireValidPasswordReset(reset);
       const token = this.liveToken(reset.tokenHash, "reset-password");
-      const account = token && this.accountsById.get(token.accountId);
+      const account = token && this.accountOf(token.accountId);
       const isResettable =
         token !== undefined &&
         account?.emailVerifiedAt !== undefined &&
@@ -451,7 +486,7 @@ export class FakeAccountStore implements AccountStore {
       if (!isResettable) return { kind: "invalid" };
       const at = this.now();
       this.retireEmailTokensOf(account.id, at);
-      this.accountsById.set(account.id, {
+      this.tables.accountsById.set(account.id, {
         ...account,
         passwordHash: reset.passwordHash,
         passwordChangedAt: at,
@@ -464,10 +499,10 @@ export class FakeAccountStore implements AccountStore {
   replacePasswordHash(rehash: PasswordRehash): Promise<PasswordRehashOutcome> {
     return settle(() => {
       requireValidPasswordRehash(rehash);
-      const held = this.accountsById.get(rehash.accountId);
+      const held = this.accountOf(rehash.accountId);
       if (held?.passwordHash !== rehash.expectedPasswordHash)
         return { kind: "stale" };
-      this.accountsById.set(held.id, {
+      this.tables.accountsById.set(held.id, {
         ...held,
         passwordHash: rehash.passwordHash,
       });
@@ -477,7 +512,7 @@ export class FakeAccountStore implements AccountStore {
 
   /** The `accounts` side of a session lookup: the account's current role, address and verification. */
   sessionAccountOf(accountId: string): SessionAccount | undefined {
-    const held = this.accountsById.get(accountId);
+    const held = this.accountOf(accountId);
     if (held === undefined) return undefined;
     return {
       id: held.id,
@@ -489,17 +524,17 @@ export class FakeAccountStore implements AccountStore {
 
   /** The account's current `password_hash`, which a session's creation compares. */
   passwordHashOf(accountId: string): string | undefined {
-    return this.accountsById.get(accountId)?.passwordHash;
+    return this.accountOf(accountId)?.passwordHash;
   }
 
   /** The account's `password_changed_at`, which a session's liveness compares with its own creation. */
   passwordChangedAtOf(accountId: string): Date | undefined {
-    return this.accountsById.get(accountId)?.passwordChangedAt;
+    return this.accountOf(accountId)?.passwordChangedAt;
   }
 
   /** The four profile columns as the table holds them, which `findProfile` does not all return. */
   heldProfileOf(accountId: string): HeldProfileColumns | undefined {
-    const held = this.accountsById.get(accountId);
+    const held = this.accountOf(accountId);
     if (held === undefined) return undefined;
     return {
       name: held.name ?? null,
@@ -511,27 +546,60 @@ export class FakeAccountStore implements AccountStore {
 
   /** Every account the table would hold. */
   heldAccounts(): readonly StoredAccount[] {
-    return [...this.accountsById.values()].map((held) => storedAccountOf(held));
+    return this.ownAccounts().map((held) => storedAccountOf(held));
   }
 
   /** Every token row, used or not. */
   heldTokens(): readonly HeldEmailToken[] {
-    return [...this.tokensByHash.values()].map((token) => ({ ...token }));
+    return this.ownTokens().map((token) => ({ ...token }));
   }
 
   /** Test-only, and not on the `AccountStore` port: the application role cannot write a role, so a test seeds one. */
   setRoleOf(accountId: string, role: Role): void {
-    const held = this.accountsById.get(accountId);
+    const held = this.accountOf(accountId);
     if (held === undefined) {
       throw new Error("FakeAccountStore.setRoleOf: no such account");
     }
-    this.accountsById.set(accountId, { ...held, role });
+    this.tables.accountsById.set(accountId, { ...held, role });
+  }
+
+  /** The row of this organization's account, or none: another organization's account is not there. */
+  private accountOf(accountId: string): HeldAccount | undefined {
+    const held = this.tables.accountsById.get(accountId);
+    return held?.organizationId === this.organizationId ? held : undefined;
+  }
+
+  private ownAccounts(): HeldAccount[] {
+    return [...this.tables.accountsById.values()].filter(
+      (held) => held.organizationId === this.organizationId,
+    );
+  }
+
+  private ownTokenOf(tokenHash: string): HeldEmailToken | undefined {
+    const token = this.tables.tokensByHash.get(tokenHash);
+    return token?.organizationId === this.organizationId ? token : undefined;
+  }
+
+  private ownTokens(): HeldEmailToken[] {
+    return [...this.tables.tokensByHash.values()].filter(
+      (token) => token.organizationId === this.organizationId,
+    );
+  }
+
+  /** The table's `on conflict do nothing`, read by this organization: a hash another organization holds is refused. */
+  private issuedIfOwnSameToken(
+    existing: HeldEmailToken,
+    token: { accountId: string; purpose: EmailTokenPurpose },
+  ): TokenIssueOutcome {
+    return existing.organizationId === this.organizationId
+      ? issuedIfSameToken(existing, token)
+      : { kind: "refused" };
   }
 
   private accountWithNormalForm(
     emailNormalForm: string,
   ): HeldAccount | undefined {
-    return [...this.accountsById.values()].find(
+    return this.ownAccounts().find(
       (held) => held.emailNormalForm === emailNormalForm,
     );
   }
@@ -590,7 +658,7 @@ export class FakeAccountStore implements AccountStore {
     exceptAccountId: string | undefined,
   ): boolean {
     const nowMs = this.now().getTime();
-    return [...this.tokensByHash.values()].some(
+    return this.ownTokens().some(
       (token) =>
         token.purpose === EMAIL_CHANGE_REVERT_PURPOSE &&
         token.usedAt === undefined &&
@@ -602,7 +670,7 @@ export class FakeAccountStore implements AccountStore {
 
   /** An undo link is valid while unused and unexpired, however many newer tokens of its purpose the account holds. */
   private liveRevertToken(tokenHash: string): HeldEmailToken | undefined {
-    const token = this.tokensByHash.get(tokenHash);
+    const token = this.ownTokenOf(tokenHash);
     if (token?.purpose !== EMAIL_CHANGE_REVERT_PURPOSE) return undefined;
     if (token.usedAt !== undefined) return undefined;
     return token.expiresAt.getTime() > this.now().getTime() ? token : undefined;
@@ -613,7 +681,7 @@ export class FakeAccountStore implements AccountStore {
     tokenHash: string,
     purpose: EmailTokenPurpose,
   ): HeldEmailToken | undefined {
-    const token = this.tokensByHash.get(tokenHash);
+    const token = this.ownTokenOf(tokenHash);
     if (token?.purpose !== purpose || token.usedAt !== undefined)
       return undefined;
     if (token.expiresAt.getTime() <= this.now().getTime()) return undefined;
@@ -621,7 +689,7 @@ export class FakeAccountStore implements AccountStore {
   }
 
   private hasNewerUnusedSibling(token: HeldEmailToken): boolean {
-    return [...this.tokensByHash.values()].some(
+    return this.ownTokens().some(
       (other) =>
         other.accountId === token.accountId &&
         other.purpose === token.purpose &&
@@ -632,7 +700,7 @@ export class FakeAccountStore implements AccountStore {
 
   /** Every unused token of the account, of any purpose but the undo link of an address change, is marked used. */
   private retireEmailTokensOf(accountId: string, at: Date): void {
-    for (const token of this.tokensByHash.values()) {
+    for (const token of this.ownTokens()) {
       const isRetirable =
         token.accountId === accountId &&
         token.purpose !== EMAIL_CHANGE_REVERT_PURPOSE;
@@ -643,7 +711,7 @@ export class FakeAccountStore implements AccountStore {
   /** The oldest wins: the used link, every other unused token that is not an undo link, and every undo link issued
    *  after it are marked used; an earlier undo link stays valid. */
   private retireTokensForRevertWith(used: HeldEmailToken, at: Date): void {
-    for (const token of this.tokensByHash.values()) {
+    for (const token of this.ownTokens()) {
       const isSameAccount = token.accountId === used.accountId;
       const isRetirable =
         token.purpose !== EMAIL_CHANGE_REVERT_PURPOSE ||
@@ -654,7 +722,7 @@ export class FakeAccountStore implements AccountStore {
   }
 
   private useTokenAndRetireSiblings(token: HeldEmailToken, at: Date): void {
-    for (const other of this.tokensByHash.values()) {
+    for (const other of this.ownTokens()) {
       const isSibling =
         other.accountId === token.accountId && other.purpose === token.purpose;
       if (isSibling) other.usedAt ??= at;
@@ -714,8 +782,13 @@ function storedAccountOf(held: HeldAccount): StoredAccount {
   };
 }
 
-function heldAccountOf(id: string, account: NewAccount, at: Date): HeldAccount {
+function heldAccountOf(
+  { organizationId, id }: Pick<HeldAccount, "organizationId" | "id">,
+  account: NewAccount,
+  at: Date,
+): HeldAccount {
   return {
+    organizationId,
     id,
     email: account.email,
     emailNormalForm: account.emailNormalForm,

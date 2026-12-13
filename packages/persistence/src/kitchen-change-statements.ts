@@ -1,4 +1,6 @@
 import type { StatementScope } from "./scoped-executor.js";
+import { liveSessionPredicate } from "./session-statements.js";
+import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 /**
@@ -52,18 +54,15 @@ export function markSeenStatement<Statement>(
   const { audit } = input;
   const { organizationId } = scope;
   const lifetimes = JSON.stringify(audit.idleLifetimeSeconds);
-  return scope.sql`
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
     with actor as (
       select s.account_id
       from account_sessions s
       join accounts a on a.id = s.account_id
       where s.token_hash = ${audit.sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
+        and ${liveSessionPredicate(organizationId, lifetimes)}
         and a.role in ('operator', 'administrator')
     ),
     kitchen as (
@@ -119,7 +118,8 @@ export function markSeenStatement<Statement>(
         from kitchen d
         cross join marked seen
         left join latest on true) as is_changed_after_seen
-  `;
+  `,
+  );
 }
 
 /**

@@ -1,14 +1,16 @@
 import type { RequestStatus } from "@lemnaria/configurator-domain";
 
 import type { StatementScope } from "./scoped-executor.js";
+import { liveSessionPredicate } from "./session-statements.js";
+import { sqlFragment, statementFrom } from "./sql-fragment.js";
 import type { StaffActingSession } from "./staff-kitchen-actions-store.js";
 
 /**
  * The staff kitchen actions store's four statements, written once, here, in the pattern of
  * `staff-kitchen-statements.ts`: the Neon store sends them and a test hands them to a recorder or to the server. Each
  * write statement repeats the reader's visibility test (`STAFF_VISIBLE_PREDICATE`), and the note write, the status write
- * and the status read repeat `NeonSessionStore.findLive`'s liveness test (the unhide names no account and needs none),
- * because a tagged template cannot be interpolated into another; statements tests compare each copy word for word.
+ * and the status read splice in `NeonSessionStore.findLive`'s liveness test, `liveSessionPredicate` (the unhide names no
+ * account and needs none); statements tests compare each statement with `findLive`'s text.
  *
  * Every builder is handed the executor's scope and writes for its organization alone (ADR 0197 decision 7). The
  * organization is a conjunct beside the shared texts, never inside them: the kitchen is looked up with it in `where`, a
@@ -51,8 +53,8 @@ export function sessionStatementInputOf(
 }
 
 /**
- * The actor test, `NeonSessionStore.findLive`'s, written out in each statement that needs it because a tagged template
- * cannot be interpolated into another; the copies must change together (a statements test compares them word for word).
+ * The actor test is `NeonSessionStore.findLive`'s, `liveSessionPredicate`, spliced into each statement that needs it as a
+ * fragment, so the statements cannot drift from it (a statements test compares them with `findLive`'s text).
  * A statement that found no live session writes nothing and raises 22012 in `session_live`.
  */
 export function addNoteStatement<Statement>(
@@ -69,18 +71,15 @@ export function addNoteStatement<Statement>(
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
   );
-  return scope.sql`
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
     with actor as (
       select s.account_id
       from account_sessions s
       join accounts a on a.id = s.account_id
       where s.token_hash = ${sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
+        and ${liveSessionPredicate(organizationId, lifetimes)}
     ),
     kitchen as (
       select d.id
@@ -112,7 +111,8 @@ export function addNoteStatement<Statement>(
     left join inserted n on true
     left join accounts author on author.id = n.author_account_id
       and author.organization_id = ${organizationId}::bigint
-  `;
+  `,
+  );
 }
 
 /**
@@ -135,18 +135,15 @@ export function saveStatusStatement<Statement>(
   const { sessionTokenHash, lifetimes } = sessionStatementInputOf(
     input.session,
   );
-  return scope.sql`
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
     with actor as (
       select s.account_id
       from account_sessions s
       join accounts a on a.id = s.account_id
       where s.token_hash = ${sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
+        and ${liveSessionPredicate(organizationId, lifetimes)}
     ),
     kitchen as (
       select d.id, (d.sent_at is not null) as is_sent
@@ -189,7 +186,8 @@ export function saveStatusStatement<Statement>(
     left join upserted u on true
     left join accounts changer on changer.id = u.changed_by_account_id
       and changer.organization_id = ${organizationId}::bigint
-  `;
+  `,
+  );
 }
 
 /**
@@ -248,18 +246,15 @@ export function statusFactsStatement<Statement>(
   { sessionTokenHash, lifetimes }: SessionStatementInput,
 ): Statement {
   const { organizationId } = scope;
-  return scope.sql`
+  return statementFrom(
+    scope.sql,
+    sqlFragment`
     select exists (
       select 1
       from account_sessions s
       join accounts a on a.id = s.account_id
       where s.token_hash = ${sessionTokenHash}
-        and s.revoked_at is null
-        and s.absolute_expires_at > now()
-        and s.created_at >= a.password_changed_at
-        and s.last_seen_at
-          + ((${lifetimes}::jsonb ->> a.role)::double precision * interval '1 second') > now()
-        and s.organization_id = ${organizationId}::bigint and a.organization_id = ${organizationId}::bigint
+        and ${liveSessionPredicate(organizationId, lifetimes)}
     ) as is_session_live,
     k.is_sent, k.stored_status, k.changed_by_account_id, k.changed_ms, k.changed_by_email, k.changed_by_name
     from (select 1) one
@@ -281,5 +276,6 @@ export function statusFactsStatement<Statement>(
         and d.deleted_by_client_at is null
         and (d.sent_at is not null or d.account_id is not null)
     ) k on true
-  `;
+  `,
+  );
 }

@@ -9,7 +9,56 @@ import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 import type { TestContext } from "vitest";
 
+import {
+  countListedStatement,
+  deleteKitchenStatement,
+  duplicateStatement,
+  exportAllStatement,
+  hideKitchenStatement,
+  listFirstPageStatement,
+  listPageAfterStatement,
+  lockKitchenStatement,
+  markSentStatement,
+  measureExportStatement,
+  renameStatement,
+} from "../src/account-kitchen-statements.js";
 import { exportedKitchenNotesStatement } from "../src/account-kitchen-notes-statement.js";
+import {
+  changePasswordStatements,
+  completeResetStatements,
+  confirmEmailStatement,
+  createUnverifiedStatement,
+  fillProfileBlanksStatement,
+  findByIdStatement,
+  findByLiveTokenStatement,
+  findByNormalFormStatement,
+  findProfileStatement,
+  issueTokenStatement,
+  replacePasswordHashStatement,
+  replaceUnverifiedRegistrationStatement,
+  updateProfileStatement,
+} from "../src/account-statements.js";
+import {
+  confirmEmailChangeStatement,
+  findRevertAddressStatement,
+  isAddressReservedStatement,
+  issueEmailChangeTokenStatement,
+  lockTokenAccountStatement,
+  retireEmailChangeTokensStatement,
+  revertEmailChangeStatement,
+  revokeSessionsOfUsedTokenStatement,
+} from "../src/account-email-change-statements.js";
+import {
+  createSessionStatement,
+  findLiveStatement,
+  revokeAllSessionsOfAccountStatement,
+  revokeSessionStatement,
+  touchSessionStatement,
+} from "../src/session-statements.js";
+import type {
+  StatementListBuilder,
+  StatementScope,
+} from "../src/scoped-executor.js";
 import {
   readAvailabilityAtStatement,
   readCurrentAvailabilityStatement,
@@ -109,13 +158,13 @@ import {
 } from "../src/rate-limit-statements.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
-import type { StatementScope } from "../src/scoped-executor.js";
 import {
   staffChangedCountStatement,
   staffKitchenListStatement,
   staffKitchenNotesStatement,
   staffKitchenStatement,
 } from "../src/staff-kitchen-statements.js";
+import { builtOnAttempt } from "./support/built-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
 import {
   recordedStatement,
@@ -2236,10 +2285,12 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
       await expect(
         explainOfThePresetStatement(
-          exportedKitchenNotesStatement(recordedStatement, {
-            accountId: "0".repeat(21),
-            kitchenIds: ["0".repeat(21), "k".repeat(21)],
-          }),
+          await statementBuiltUnderProbe((scope) =>
+            exportedKitchenNotesStatement(scope, {
+              accountId: "0".repeat(21),
+              kitchenIds: ["0".repeat(21), "k".repeat(21)],
+            }),
+          ),
         ),
       ).resolves.toBeDefined();
     },
@@ -2868,3 +2919,483 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 });
+
+/** The statement one builder makes under the probe organization, as the executor would hand it its scope. */
+async function statementBuiltUnderProbe(
+  build: (scope: StatementScope<RecordedStatement>) => RecordedStatement,
+): Promise<RecordedStatement> {
+  const [statement] = await statementsBuiltUnder(
+    PROBE_ORGANIZATION,
+    (scope) => [build(scope)],
+  );
+  if (statement === undefined) throw new Error("the builder made no statement");
+  return statement;
+}
+
+/**
+ * M18 W4b-15: the statements the converted account, e-mail change, session and kitchen stores send, built by their own
+ * builders under the probe organization and planned as the application role, so a grant a statement needs and the role
+ * lacks is a 42501 here and not in production. Each is built on a first send and on the send that repeats a first one
+ * that failed (`isRetry`), because a retry arm is text the first send never carries.
+ */
+interface BuiltStatements {
+  readonly name: string;
+  readonly build: StatementListBuilder<RecordedStatement>;
+}
+
+const ACCOUNTS = "public.accounts";
+const ACCOUNT_SESSIONS = "public.account_sessions";
+const ACCOUNT_EMAIL_TOKENS = "public.account_email_tokens";
+
+/** The columns of `INSERT` on `accounts` (runbook, `0012` to `0015` section, step 4) and the one W4b adds. */
+const ACCOUNTS_INSERTABLE_COLUMNS = [
+  "id",
+  "email",
+  "email_normal_form",
+  "password_hash",
+  "locale",
+  "phone",
+  "phone_normal_form",
+  "privacy_notice_version",
+  ORGANIZATION_ID,
+];
+
+const A_PROBE_TOKEN_HASH = "a".repeat(64);
+const A_PROBE_PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
+const A_PROBE_NEW_PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(22)}$${"D".repeat(43)}`;
+const A_PROBE_EMAIL = "probe@example.invalid";
+const A_PROBE_EXPIRY = new Date("2030-01-01T00:00:00.000Z");
+const A_PROBE_PHONE = { entered: "069 000 111", normalForm: "+37369000111" };
+const A_PROBE_SESSION_LIFETIMES = {
+  client: 30,
+  operator: 20,
+  administrator: 10,
+};
+const A_PROBE_PASSWORD_CHANGE = {
+  accountId: A_PROBE_ID,
+  expectedPasswordHash: A_PROBE_PASSWORD_HASH,
+  passwordHash: A_PROBE_NEW_PASSWORD_HASH,
+};
+const A_PROBE_CONFIRMATION_SUBJECT = {
+  tokenHash: A_PROBE_TOKEN_HASH,
+  purpose: "email-change",
+} as const;
+const A_PROBE_REVERT_SUBJECT = {
+  tokenHash: A_PROBE_TOKEN_HASH,
+  purpose: "email-change-revert",
+} as const;
+
+/** A1 to A13 of the plan (`neon-account-store.ts`). */
+const ACCOUNT_STORE_STATEMENTS: readonly BuiltStatements[] = [
+  {
+    name: "A1 findByNormalForm",
+    build: (scope) => [findByNormalFormStatement(scope, A_PROBE_EMAIL)],
+  },
+  {
+    name: "A2 findById",
+    build: (scope) => [findByIdStatement(scope, A_PROBE_ID)],
+  },
+  {
+    name: "A3 findProfile",
+    build: (scope) => [findProfileStatement(scope, A_PROBE_ID)],
+  },
+  {
+    name: "A4 updateProfile",
+    build: (scope) => [
+      updateProfileStatement(scope, {
+        accountId: A_PROBE_ID,
+        changes: { name: "Ana" },
+      }),
+    ],
+  },
+  {
+    name: "A5 fillProfileBlanks",
+    build: (scope) => [
+      fillProfileBlanksStatement(scope, {
+        accountId: A_PROBE_ID,
+        fill: { name: "Ana", address: "Chisinau", phone: A_PROBE_PHONE },
+      }),
+    ],
+  },
+  {
+    name: "A6 findByLiveToken",
+    build: (scope) => [
+      findByLiveTokenStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        purpose: "reset-password",
+      }),
+    ],
+  },
+  {
+    name: "A7 createUnverified (inserts organization_id)",
+    build: (scope) => [
+      createUnverifiedStatement(scope, {
+        account: {
+          email: "Probe@Example.invalid",
+          emailNormalForm: A_PROBE_EMAIL,
+          phone: A_PROBE_PHONE,
+          locale: "ro",
+          privacyNoticeVersion: "2026-10-draft",
+          passwordHash: A_PROBE_PASSWORD_HASH,
+        },
+        accountId: A_PROBE_ID,
+      }),
+    ],
+  },
+  {
+    name: "A8 replaceUnverifiedRegistration",
+    build: (scope) => [
+      replaceUnverifiedRegistrationStatement(scope, {
+        emailNormalForm: A_PROBE_EMAIL,
+        phone: undefined,
+        locale: "ro",
+        privacyNoticeVersion: "2026-10-draft",
+        passwordHash: A_PROBE_PASSWORD_HASH,
+      }),
+    ],
+  },
+  {
+    name: "A9 issueToken",
+    build: (scope) => [
+      issueTokenStatement(scope, {
+        accountId: A_PROBE_ID,
+        purpose: "reset-password",
+        tokenHash: A_PROBE_TOKEN_HASH,
+        expiresAt: A_PROBE_EXPIRY,
+        holdingEmailNormalForm: A_PROBE_EMAIL,
+      }),
+    ],
+  },
+  {
+    name: "A10 confirmEmail",
+    build: (scope) => [
+      confirmEmailStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        accountId: A_PROBE_ID,
+        verifiedPasswordHash: A_PROBE_PASSWORD_HASH,
+      }),
+    ],
+  },
+  {
+    name: "A11 completeReset (two statements)",
+    build: (scope) =>
+      completeResetStatements(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        passwordHash: A_PROBE_NEW_PASSWORD_HASH,
+      }),
+  },
+  {
+    name: "A12 replacePasswordHash",
+    build: (scope) => [
+      replacePasswordHashStatement(scope, A_PROBE_PASSWORD_CHANGE),
+    ],
+  },
+  {
+    name: "A13 changePassword (three statements)",
+    build: (scope) => changePasswordStatements(scope, A_PROBE_PASSWORD_CHANGE),
+  },
+];
+
+/** E1 to E6 of the plan (`neon-account-email-change.ts`); E3 and E4 are the three statements each sends. */
+const EMAIL_CHANGE_STATEMENTS: readonly BuiltStatements[] = [
+  {
+    name: "E1 issueEmailChangeToken",
+    build: (scope) => [
+      issueEmailChangeTokenStatement(scope, {
+        accountId: A_PROBE_ID,
+        verifiedPasswordHash: A_PROBE_PASSWORD_HASH,
+        tokenHash: A_PROBE_TOKEN_HASH,
+        newEmail: "new@example.invalid",
+        newEmailNormalForm: "new@example.invalid",
+        expiresAt: A_PROBE_EXPIRY,
+      }),
+    ],
+  },
+  {
+    name: "E2 retireEmailChangeTokens",
+    build: (scope) => [retireEmailChangeTokensStatement(scope, A_PROBE_ID)],
+  },
+  {
+    name: "E3 confirmEmailChange (three statements, inserts organization_id)",
+    build: (scope) => [
+      lockTokenAccountStatement(scope, A_PROBE_CONFIRMATION_SUBJECT),
+      confirmEmailChangeStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        revertTokenHash: "b".repeat(64),
+        revertExpiresAt: A_PROBE_EXPIRY,
+      }),
+      revokeSessionsOfUsedTokenStatement(scope, A_PROBE_CONFIRMATION_SUBJECT),
+    ],
+  },
+  {
+    name: "E4 revertEmailChange (three statements)",
+    build: (scope) => [
+      lockTokenAccountStatement(scope, A_PROBE_REVERT_SUBJECT),
+      revertEmailChangeStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        passwordHash: A_PROBE_PASSWORD_HASH,
+      }),
+      revokeSessionsOfUsedTokenStatement(scope, A_PROBE_REVERT_SUBJECT),
+    ],
+  },
+  {
+    name: "E5 isAddressReserved",
+    build: (scope) => [
+      isAddressReservedStatement(scope, {
+        emailNormalForm: A_PROBE_EMAIL,
+        exceptAccountId: A_PROBE_ID,
+      }),
+    ],
+  },
+  {
+    name: "E6 findRevertAddress",
+    build: (scope) => [findRevertAddressStatement(scope, A_PROBE_TOKEN_HASH)],
+  },
+];
+
+/** S1 to S6 of the plan (`neon-session-store.ts`). */
+const SESSION_STORE_STATEMENTS: readonly BuiltStatements[] = [
+  {
+    name: "S1 create (inserts organization_id)",
+    build: (scope) => [
+      createSessionStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        accountId: A_PROBE_ID,
+        expectedPasswordHash: A_PROBE_PASSWORD_HASH,
+        absoluteExpiresAt: A_PROBE_EXPIRY,
+      }),
+    ],
+  },
+  {
+    name: "S2 findLive, which S3 findLiveWithoutRetry builds as well",
+    build: (scope) => [
+      findLiveStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        idleLifetimeSeconds: A_PROBE_SESSION_LIFETIMES,
+      }),
+    ],
+  },
+  {
+    name: "S4 touch",
+    build: (scope) => [
+      touchSessionStatement(scope, {
+        tokenHash: A_PROBE_TOKEN_HASH,
+        idleLifetimeSeconds: A_PROBE_SESSION_LIFETIMES,
+      }),
+    ],
+  },
+  {
+    name: "S5 revoke",
+    build: (scope) => [revokeSessionStatement(scope, A_PROBE_TOKEN_HASH)],
+  },
+  {
+    name: "S6 revokeAllForAccount",
+    build: (scope) => [revokeAllSessionsOfAccountStatement(scope, A_PROBE_ID)],
+  },
+];
+
+const A_PROBE_KITCHEN_OWNER = { accountId: A_PROBE_ID };
+const A_PROBE_KITCHEN_MARK = { accountId: A_PROBE_ID, designId: A_PROBE_ID };
+
+/** K1 to K11 of the plan (`neon-account-kitchen-store.ts`, `account-kitchen-notes-statement.ts`); K9 and K10 are two. */
+const ACCOUNT_KITCHEN_STATEMENTS: readonly BuiltStatements[] = [
+  {
+    name: "K1 listPage, first page",
+    build: (scope) => [
+      listFirstPageStatement(scope, { ...A_PROBE_KITCHEN_OWNER, limit: 12 }),
+    ],
+  },
+  {
+    name: "K2 listPage, page after a cursor",
+    build: (scope) => [
+      listPageAfterStatement(scope, {
+        ...A_PROBE_KITCHEN_OWNER,
+        limit: 12,
+        after: { updatedAt: "2026-10-19T09:30:00.123456Z", id: A_PROBE_ID },
+      }),
+    ],
+  },
+  {
+    name: "K3 countListed",
+    build: (scope) => [countListedStatement(scope, A_PROBE_KITCHEN_OWNER)],
+  },
+  {
+    name: "K4 measureExport",
+    build: (scope) => [measureExportStatement(scope, A_PROBE_KITCHEN_OWNER)],
+  },
+  {
+    name: "K5 exportAll",
+    build: (scope) => [exportAllStatement(scope, A_PROBE_KITCHEN_OWNER)],
+  },
+  {
+    name: "K6 exportNotes",
+    build: (scope) => [
+      exportedKitchenNotesStatement(scope, {
+        ...A_PROBE_KITCHEN_OWNER,
+        kitchenIds: [A_PROBE_ID],
+      }),
+    ],
+  },
+  {
+    name: "K7 rename",
+    build: (scope) => [
+      renameStatement(scope, { ...A_PROBE_KITCHEN_MARK, name: "Nou" }),
+    ],
+  },
+  {
+    name: "K8 duplicate (inserts designs.organization_id)",
+    build: (scope) => [
+      duplicateStatement(scope, {
+        ...A_PROBE_KITCHEN_MARK,
+        name: "Copie",
+        copyId: "1".repeat(21),
+      }),
+    ],
+  },
+  {
+    name: "K9 hide (two statements)",
+    build: (scope) => [
+      lockKitchenStatement(scope, A_PROBE_KITCHEN_MARK),
+      hideKitchenStatement(scope, A_PROBE_KITCHEN_MARK),
+    ],
+  },
+  {
+    name: "K10 markDeleted (two statements)",
+    build: (scope) => [
+      lockKitchenStatement(scope, A_PROBE_KITCHEN_MARK),
+      deleteKitchenStatement(scope, A_PROBE_KITCHEN_MARK),
+    ],
+  },
+  {
+    name: "K11 markSent",
+    build: (scope) => [markSentStatement(scope, A_PROBE_ID)],
+  },
+];
+
+/** Plans every statement of every builder, on a first send and on a repeat, and names the one the server refuses. */
+async function expectPlannedAsTheApplicationRole(
+  builders: readonly BuiltStatements[],
+): Promise<void> {
+  for (const { name, build } of builders) {
+    for (const isRetry of [false, true]) {
+      const { statements } = await builtOnAttempt(PROBE_ORGANIZATION, build, {
+        isRetry,
+      });
+      expect(statements.length, name).toBeGreaterThan(0);
+      for (const statement of statements) {
+        const failure = await failureOfPlanning(statement);
+        expect(
+          failure,
+          `${name}, isRetry ${String(isRetry)}, was refused`,
+        ).toBeUndefined();
+      }
+    }
+  }
+}
+
+describe.skipIf(!hasLiveDatabase)(
+  "the application's database role, for the account tables of M18 W4b",
+  () => {
+    // Step 1b of M18 section 5.4: `accounts` is granted `INSERT` by column, so the organization it now names in the column
+    // list of A7 is a column the grant must list. The sessions and tokens tables hold `INSERT` on the whole table, which
+    // covers the column `0044` added; the runbook's staff checklist lists columns for `account_sessions`, so this
+    // confirms the grant actually issued is the table-level one.
+    guardedTest(
+      "holds INSERT on exactly the eight columns of accounts and organization_id, no UPDATE of organization_id, and table-level INSERT on the sessions and tokens tables, once 0044 is applied",
+      async (context) => {
+        for (const table of [
+          ACCOUNTS,
+          ACCOUNT_SESSIONS,
+          ACCOUNT_EMAIL_TOKENS,
+        ]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+        const sql = neon(readDatabaseUrl());
+
+        expect(sorted(await columnsHolding(sql, ACCOUNTS, "INSERT"))).toEqual(
+          sorted(ACCOUNTS_INSERTABLE_COLUMNS),
+        );
+        expect(await privilegesHeldOn(sql, ACCOUNTS, ["INSERT"])).toEqual([]);
+        expect(await columnsHolding(sql, ACCOUNTS, "UPDATE")).not.toContain(
+          ORGANIZATION_ID,
+        );
+        for (const table of [ACCOUNT_SESSIONS, ACCOUNT_EMAIL_TOKENS]) {
+          expect(await privilegesHeldOn(sql, table, ["INSERT"]), table).toEqual(
+            ["INSERT"],
+          );
+          expect(await columnsHolding(sql, table, "INSERT"), table).toEqual(
+            await columnsOf(sql, table),
+          );
+          expect(
+            await columnsHolding(sql, table, "UPDATE"),
+            table,
+          ).not.toContain(ORGANIZATION_ID);
+        }
+      },
+    );
+
+    guardedTest(
+      "can have every statement of the account store planned, A7 included, once 0044 is applied",
+      async (context) => {
+        for (const table of [
+          ACCOUNTS,
+          ACCOUNT_SESSIONS,
+          ACCOUNT_EMAIL_TOKENS,
+        ]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+
+        await expectPlannedAsTheApplicationRole(ACCOUNT_STORE_STATEMENTS);
+      },
+    );
+
+    guardedTest(
+      "can have every statement of the e-mail change store planned, once 0044 is applied",
+      async (context) => {
+        for (const table of [
+          ACCOUNTS,
+          ACCOUNT_SESSIONS,
+          ACCOUNT_EMAIL_TOKENS,
+        ]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+
+        await expectPlannedAsTheApplicationRole(EMAIL_CHANGE_STATEMENTS);
+      },
+    );
+
+    guardedTest(
+      "can have every statement of the session store planned, once 0044 is applied",
+      async (context) => {
+        for (const table of [ACCOUNTS, ACCOUNT_SESSIONS]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+
+        await expectPlannedAsTheApplicationRole(SESSION_STORE_STATEMENTS);
+      },
+    );
+
+    // K8 inserts `designs.organization_id`, and K6 reads `design_notes` under the organization (W5's table, scoped here).
+    guardedTest(
+      "can have every statement of the account kitchen store planned, K8 and K6 included, once the tables exist",
+      async (context) => {
+        for (const table of [
+          "public.designs",
+          "public.design_share_links",
+          DESIGN_THUMBNAILS,
+          "public.design_notes",
+        ]) {
+          await skipUnlessTheTableExists(context, table);
+        }
+
+        expect(
+          await privilegesHeldOn(neon(readDatabaseUrl()), "public.designs", [
+            "INSERT",
+          ]),
+          "K8 names designs.organization_id in its insert list, which a table-level INSERT covers",
+        ).toEqual(["INSERT"]);
+        await expectPlannedAsTheApplicationRole(ACCOUNT_KITCHEN_STATEMENTS);
+      },
+    );
+  },
+);

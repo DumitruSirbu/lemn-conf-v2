@@ -106,7 +106,7 @@ function newFakeWorld(): ActionsWorld {
     string,
     { email: string; role: "client" | "operator" }
   >();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now: () => new Date(FAKE_SESSIONS_NOW_MS),
     accountOf: (accountId) => {
       const held = accounts.get(accountId);

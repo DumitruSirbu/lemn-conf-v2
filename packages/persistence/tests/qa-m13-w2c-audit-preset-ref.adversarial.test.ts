@@ -190,7 +190,7 @@ async function fakePageOf(
   preset: StaffAuditDirectoryPreset | undefined,
 ): Promise<StaffAuditPageRow[]> {
   const now = () => new Date("2026-11-15T09:00:00.000Z");
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now,
     accountOf: () => undefined,
     passwordHashOf: () => undefined,

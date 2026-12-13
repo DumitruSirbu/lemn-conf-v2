@@ -141,7 +141,7 @@ describe("an action the domain reads but the table's shape would refuse", () => 
 
   it("the fake store refuses a 33-character action before it looks at the session", async () => {
     const store = new FakeStaffAuditStore(FAKE_ORGANIZATION_A, {
-      sessions: new FakeSessionStore({
+      sessions: new FakeSessionStore(FAKE_ORGANIZATION_A, {
         now: () => new Date("2026-10-26T09:00:00.000Z"),
         accountOf: () => undefined,
         passwordHashOf: () => undefined,

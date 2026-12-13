@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { isCapabilityHeld } from "@/lib/server/account/require-capability";
 import {
@@ -24,8 +26,10 @@ class LimitExemptionDeadlineError extends Error {
 
 /**
  * Whether this request is exempt from the customer limits (ADR 0187): a live session, a confirmed address and a role
- * holding `rate-limit.exempt`. The only input is the session cookie; nothing in a header, a query, a body or a design
- * document is read.
+ * holding `rate-limit.exempt`. The inputs are the session cookie and the organization of the host that received the
+ * request; nothing in a header, a query, a body or a design document is read. The session is looked up under that
+ * organization alone, so a staff session of another organization is anonymous here and is counted (ADR 0187,
+ * amendment 2026-12-12).
  *
  * **It fails toward limiting and never throws.** No cookie, a malformed one, no live session, an unconfirmed address, a
  * role without the capability, a store that throws and a lookup that outlives its deadline all answer `false`, and the
@@ -37,12 +41,13 @@ class LimitExemptionDeadlineError extends Error {
  * each cause, never once per request: one flood must not buy a log write for each request.
  */
 export async function limitExemptionOf(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
 ): Promise<boolean> {
   try {
     const sessionValue = readSessionCookie(cookies);
     if (sessionValue === undefined) return false;
-    return await isExemptWithinDeadline(sessionValue);
+    return await isExemptWithinDeadline(organization, sessionValue);
   } catch (failure) {
     reportUnavailableOnce(failure);
     return false;
@@ -68,9 +73,12 @@ export function resetLimitExemptionReportsForTests(): void {
   causesReported.clear();
 }
 
-async function isExemptWithinDeadline(sessionValue: string): Promise<boolean> {
+async function isExemptWithinDeadline(
+  organization: OrganizationId,
+  sessionValue: string,
+): Promise<boolean> {
   const lookup = await withinDeadline((signal) =>
-    getSessionStore().findLiveWithoutRetry(
+    getSessionStore(organization).findLiveWithoutRetry(
       {
         tokenHash: sha256Hex(sessionValue),
         idleLifetimeSeconds: IDLE_LIFETIME_SECONDS_BY_ROLE,

@@ -9,8 +9,8 @@ import {
 } from "../src/m10-ports.js";
 import type { DashboardStoreFailure } from "../src/m10-ports.js";
 import { NeonKitchenDefaultsStore } from "../src/neon-kitchen-defaults-store.js";
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { findLiveReference } from "./support/session-liveness-reference.js";
 import {
   answerQueryWith,
   failQueryWith,
@@ -287,12 +287,12 @@ describe("a save", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const { statement } = await saveAndCapture([SAVED_ROW]);
 
     expect(liveness).toContain("s.revoked_at is null");

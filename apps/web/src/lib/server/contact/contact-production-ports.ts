@@ -85,8 +85,8 @@ function makeContactPortsWithoutBook(
 ): Omit<SubmitContactPorts, "noticeContent"> {
   return {
     store: getContactSubmissionStore(organization),
-    sentMarks: sentMarksOnFirstUse(),
-    profiles: profilesOnFirstUse(),
+    sentMarks: sentMarksOnFirstUse(organization),
+    profiles: profilesOnFirstUse(organization),
     createSender: () => createMailSender(process.env),
     book: undefined,
     bookVersionId: undefined,
@@ -168,11 +168,11 @@ function sentKitchenViewsOnFirstUse(): SentKitchenViewRepository {
  * opened is then the mark's rejection, which the caller writes as a line, and never a request refused before it is
  * stored.
  */
-function sentMarksOnFirstUse(): SentMarkStore {
+function sentMarksOnFirstUse(organization: OrganizationId): SentMarkStore {
   return {
     markSent: (designId) =>
       Promise.resolve()
-        .then(getSentMarkStore)
+        .then(() => getSentMarkStore(organization))
         .then((marks) => marks.markSent(designId)),
   };
 }
@@ -182,11 +182,11 @@ function sentMarksOnFirstUse(): SentMarkStore {
  * connection that cannot be opened is then the fill's rejection, which the caller writes as a line, and never a request
  * refused before it is stored.
  */
-function profilesOnFirstUse(): ProfileFillStore {
+function profilesOnFirstUse(organization: OrganizationId): ProfileFillStore {
   return {
     fillProfileBlanks: (blanks) =>
       Promise.resolve()
-        .then(getAccountStore)
+        .then(() => getAccountStore(organization))
         .then((accounts) => accounts.fillProfileBlanks(blanks)),
   };
 }

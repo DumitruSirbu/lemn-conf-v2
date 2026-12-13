@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { readCurrentSession } from "@/lib/server/account/current-session";
 import { isCapabilityHeld } from "@/lib/server/account/require-capability";
 import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
@@ -12,9 +14,10 @@ import type { SessionCookieReader } from "@/lib/server/account/session-cookie";
  * the session is not marked seen.
  */
 export async function accountIdToOwnNewDesign(
+  organization: OrganizationId,
   cookies: SessionCookieReader,
 ): Promise<string | undefined> {
-  const session = await readCurrentSession(cookies);
+  const session = await readCurrentSession(organization, cookies);
   return session.kind === "signed-in" &&
     isCapabilityHeld(session, "design.edit.own")
     ? session.accountId

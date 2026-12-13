@@ -97,7 +97,7 @@ function newFakeWorld(): AuditWorld {
       isDeletedByClient: boolean;
     }
   >();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now,
     accountOf: (accountId) => {
       const held = accounts.get(accountId);

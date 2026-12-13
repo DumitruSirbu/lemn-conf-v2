@@ -2,6 +2,7 @@ import "server-only";
 
 import type {
   DesignAccessor,
+  OrganizationId,
   VisitorResumeLookup,
 } from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
@@ -12,6 +13,7 @@ import { routing, type AppLocale } from "@/i18n/routing";
 
 import { designAccessorOf, readingAccountOf } from "./account/design-reader";
 import { reportDesignFailure } from "./design-failure-log";
+import { readDesignRouteOrganization } from "./design-route-organization";
 import { getRepository } from "./repository";
 import {
   clearVisitorCookie,
@@ -26,7 +28,9 @@ interface LocaleRouteParams {
 
 /**
  * The whole of `[locale]/route.ts` and `[locale]/configurator/configure/route.ts`'s `GET`: both re-export this
- * rather than repeating the locale guard. An unsupported locale 404s before `resumeVisitor` reads any cookie.
+ * rather than repeating the locale guard. An unsupported locale 404s before the organization is resolved, and the
+ * organization before `resumeVisitor` reads any cookie: a request whose organization cannot be told is answered `503`
+ * (or the framework's `404`), never read as a browser with no session.
  */
 export async function resumeVisitorRoute(
   request: NextRequest,
@@ -36,7 +40,9 @@ export async function resumeVisitorRoute(
   if (!hasLocale(routing.locales, locale)) {
     return new NextResponse(null, { status: 404 });
   }
-  return resumeVisitor(request, locale);
+  const requested = await readDesignRouteOrganization("resume");
+  if (requested.kind === "refused") return requested.response;
+  return resumeVisitor(requested.organization, request, locale);
 }
 
 /**
@@ -52,11 +58,12 @@ export async function resumeVisitorRoute(
  * design, since one answer cannot say which of the two matched. Every branch is a redirect.
  */
 export async function resumeVisitor(
+  organization: OrganizationId,
   request: NextRequest,
   locale: AppLocale,
 ): Promise<NextResponse> {
   const carried = readVisitorCookieForResume(request.cookies);
-  const account = await readingAccountOf(request.cookies);
+  const account = await readingAccountOf(organization, request.cookies);
   const accessor = designAccessorOf(visitorHashOf(carried), account);
 
   if (accessor === undefined) return toRoomClearingIfMalformed(locale, carried);
