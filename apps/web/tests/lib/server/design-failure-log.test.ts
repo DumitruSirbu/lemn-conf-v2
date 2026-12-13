@@ -1,5 +1,8 @@
 import { InvalidDesignError } from "@lemnaria/configurator-domain";
-import { DesignWriteConflictError } from "@lemnaria/persistence";
+import {
+  DesignWriteConflictError,
+  ScopedExecutorError,
+} from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -141,6 +144,51 @@ describe("designErrorResponse, on an error with no domain meaning", () => {
       errorCode: "unavailable",
       reason: "unavailable",
     });
+  });
+});
+
+describe("a failure of a design store that runs under the scoped executor (M18 W4a, A-20)", () => {
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  it("writes the SQLSTATE of the reduced cause, since the error carries none of its own", () => {
+    const failure = new ScopedExecutorError("unavailable", {
+      cause: { name: "NeonDbError", code: "42P01" },
+    });
+
+    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+
+    expect(loggedLine(errorSpy)).toEqual({
+      event: "design-operation-failed",
+      operation: "load",
+      errorName: "ScopedExecutorError",
+      errorCode: "42P01",
+      reason: failure.message,
+    });
+  });
+
+  it("still writes `unavailable` when the cause names no code", () => {
+    const failure = new ScopedExecutorError("database", {
+      cause: { name: "TypeError" },
+    });
+
+    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+
+    expect(loggedLine(errorSpy)).toMatchObject({
+      errorName: "ScopedExecutorError",
+      errorCode: "unavailable",
+    });
+  });
+
+  it("still writes `unavailable` when the error has no cause at all", () => {
+    const failure = new ScopedExecutorError("unexpected-answer");
+
+    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+
+    expect(loggedLine(errorSpy)).toMatchObject({ errorCode: "unavailable" });
   });
 });
 

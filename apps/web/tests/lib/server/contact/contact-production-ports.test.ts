@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contentFor } from "../../../support/catalogues";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { serveRequestsFrom } from "../../../support/request-world";
+import { ACME, ACME_HOST } from "../organization/directory-for-tests";
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
 import {
   SAMPLE_PRICE_ROOT,
@@ -79,8 +81,19 @@ describe("the contact's production ports, made for one request", () => {
 
     expect(ports.store).toBe(A_STORE);
     expect(ports.servedLocales).toEqual(["ro", "ru"]);
-    expect(ports.loadOwned).toBe(spies.loadOwnedDesign);
     expect(Math.abs(ports.now().getTime() - Date.now())).toBeLessThan(5_000);
+  });
+
+  it("loads an owned design under the request's organization", async () => {
+    serveRequestsFrom(ACME_HOST);
+    const ports = await makeContactProductionPorts(new Headers());
+
+    await ports.loadOwned("V1StGXR8Z5jdHi6BmyT_a");
+
+    expect(spies.loadOwnedDesign).toHaveBeenCalledExactlyOnceWith(
+      ACME.id,
+      "V1StGXR8Z5jdHi6BmyT_a",
+    );
   });
 
   it("hands one book and its version id, read once by the server's root for the ports", async () => {
@@ -175,6 +188,21 @@ describe("the contact's production ports, made for one request", () => {
 
     expect(await ports.sentKitchenViews.record(A_VIEW)).toBe("recorded");
     expect(record).toHaveBeenCalledWith(A_VIEW);
+  });
+
+  it("asks for the frozen copies' instance of the request's organization, for a record and for a load", async () => {
+    const stored = { record: vi.fn(), load: vi.fn() };
+    spies.getSentKitchenViewRepository.mockReturnValue(stored);
+    serveRequestsFrom(ACME_HOST);
+    const ports = await makeContactProductionPorts(new Headers());
+
+    await ports.sentKitchenViews.record(A_VIEW);
+    await ports.sentKitchenViews.load(A_VIEW.tokenHash);
+
+    expect(spies.getSentKitchenViewRepository.mock.calls).toEqual([
+      [ACME.id],
+      [ACME.id],
+    ]);
   });
 
   it("makes the ports when the frozen copies' instance cannot be made, and rejects the record instead", async () => {

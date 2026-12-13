@@ -3,7 +3,7 @@ import "server-only";
 import type { NextResponse } from "next/server";
 
 import { judgePassword } from "@lemnaria/configurator-domain";
-import type { StoredAccount } from "@lemnaria/persistence";
+import type { OrganizationId, StoredAccount } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -34,12 +34,14 @@ import { sha256Hex } from "@/lib/server/sha256-hex";
 // answer, so a stranger holding a guess learns nothing of which part was wrong.
 
 export interface VerifyEmailRequest {
+  readonly organization: OrganizationId;
   readonly bodyText: string;
   /** The request's cookies: a live session they carry is revoked when the new one starts. */
   readonly presentedCookies: SessionCookieReader;
 }
 
 export async function verifyEmail({
+  organization,
   bodyText,
   presentedCookies,
 }: VerifyEmailRequest): Promise<NextResponse> {
@@ -58,6 +60,7 @@ export async function verifyEmail({
   if (holding.kind === "unverifiable") return answerUnavailable();
   if (holding.kind === "not-held") return linkOrPasswordInvalidResponse();
   return confirmAndSignIn({
+    organization,
     account: holding.account,
     tokenHash,
     presentedCookies,
@@ -121,10 +124,12 @@ async function accountHoldingPassword({
  * cookie set.
  */
 async function confirmAndSignIn({
+  organization,
   account,
   tokenHash,
   presentedCookies,
 }: {
+  organization: OrganizationId;
   account: StoredAccount;
   tokenHash: string;
   presentedCookies: SessionCookieReader;
@@ -137,6 +142,7 @@ async function confirmAndSignIn({
   if (confirmation.kind === "invalid") return linkOrPasswordInvalidResponse();
   const response = signedInResponse(
     await countClaimableDesignsAtSignIn({
+      organization,
       holder: { role: account.role, isEmailVerified: true },
       cookies: presentedCookies,
     }),

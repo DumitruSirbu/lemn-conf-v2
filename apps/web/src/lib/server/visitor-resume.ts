@@ -13,7 +13,10 @@ import { routing, type AppLocale } from "@/i18n/routing";
 
 import { designAccessorOf, readingAccountOf } from "./account/design-reader";
 import { reportDesignFailure } from "./design-failure-log";
-import { readDesignRouteOrganization } from "./design-route-organization";
+import {
+  readDesignRouteOrganization,
+  TEMPORARY_REDIRECT_STATUS,
+} from "./design-route-organization";
 import { getRepository } from "./repository";
 import {
   clearVisitorCookie,
@@ -81,7 +84,8 @@ function visitorHashOf(carried: CarriedVisitorCookie): string | undefined {
 }
 
 /** `undefined` when the resolver fails with anything but the framework's own answer. The route's `503` is not used:
- *  this one's every branch is a redirect. The failure is written down by operation and a fixed code alone. */
+ *  this one's every branch is a redirect, and the line says so (status `307`, not `503`). The failure is written down
+ *  by operation, a fixed code and that status alone. */
 async function organizationOfRequest(): Promise<OrganizationId | undefined> {
   const requested = await readDesignRouteOrganization("resume");
   return requested.kind === "organization" ? requested.organization : undefined;
@@ -147,7 +151,7 @@ function toDesign(locale: AppLocale, id: string): NextResponse {
  */
 function redirectTo(location: string): NextResponse {
   return new NextResponse(null, {
-    status: 307,
+    status: TEMPORARY_REDIRECT_STATUS,
     headers: { ...RESUME_RESPONSE_HEADERS, Location: location },
   });
 }

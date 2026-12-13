@@ -93,7 +93,7 @@ function makeContactPortsWithoutBook(
     availability: undefined,
     digester: readDigester(process.env),
     servedLocales: routing.locales,
-    loadOwned: loadOwnedDesign,
+    loadOwned: (designId) => loadOwnedDesign(organization, designId),
     makeJudge: (instant) =>
       makeContactJudge({
         organization,
@@ -103,7 +103,7 @@ function makeContactPortsWithoutBook(
       }),
     now: () => new Date(),
     readPublicOrigin: () => readPublicOrigin(process.env),
-    sentKitchenViews: sentKitchenViewsOnFirstUse(),
+    sentKitchenViews: sentKitchenViewsOnFirstUse(organization),
   };
 }
 
@@ -155,8 +155,11 @@ function namesADesign(text: string): boolean {
  * The frozen copies' instance, asked for only when a link is minted and inside the promise: a connection that cannot
  * be opened is then the record's rejection and a notice without the link, never a request refused before it is stored.
  */
-function sentKitchenViewsOnFirstUse(): SentKitchenViewRepository {
-  const instance = () => Promise.resolve().then(getSentKitchenViewRepository);
+function sentKitchenViewsOnFirstUse(
+  organization: OrganizationId,
+): SentKitchenViewRepository {
+  const instance = () =>
+    Promise.resolve().then(() => getSentKitchenViewRepository(organization));
   return {
     record: (view) => instance().then((views) => views.record(view)),
     load: (tokenHash) => instance().then((views) => views.load(tokenHash)),

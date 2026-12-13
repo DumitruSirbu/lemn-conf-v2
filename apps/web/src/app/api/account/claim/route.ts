@@ -47,9 +47,13 @@ type ClaimingSession =
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const claiming = await sessionThatMayClaim(request);
   if (claiming.kind === "refused") return claiming.response;
+  const requested = await readRouteOrganization("claim");
+  if (requested.kind === "refused") return requested.response;
+  const { organization } = requested;
   return answerUnavailableOnFailure("claim", async () =>
     claimableResponse(
       await countClaimableDesigns({
+        organization,
         holder: claiming.session,
         cookies: request.cookies,
       }),
@@ -112,7 +116,9 @@ async function claimForSession({
     }),
   );
   if (limited !== undefined) return limited;
-  const claimed = await getDesignClaimRepository().claimVisitorDesigns({
+  const claimed = await getDesignClaimRepository(
+    organization,
+  ).claimVisitorDesigns({
     visitorHash,
     accountId: session.accountId,
   });

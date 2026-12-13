@@ -72,18 +72,23 @@ export async function startWorkingCopyAsStaff({
   );
   if (limited !== undefined) return limited;
   return answeringStaffPresetStoreErrors(event, () =>
-    mintAndBind(request, presetId),
+    mintAndBind({ organization, request, presetId }),
   );
 }
 
-async function mintAndBind(
-  request: NextRequest,
-  presetId: string,
-): Promise<NextResponse> {
+async function mintAndBind({
+  organization,
+  request,
+  presetId,
+}: StaffPresetWorkingCopyRequest): Promise<NextResponse> {
   const store = getStaffPresetStore();
   const lookup = await store.loadLiveContent(presetId);
   if (lookup.kind === "none") return refusal(presetNotFoundResponse());
-  const minted = await mintPrivateDesign(request, lookup.content.design);
+  const minted = await mintPrivateDesign({
+    organization,
+    request,
+    design: lookup.content.design,
+  });
   const response = await answerUnavailableOnFailure(
     STAFF_PRESET_WORKING_COPY_EVENT,
     () =>
@@ -124,13 +129,18 @@ function isRefusedRequest(error: unknown): boolean {
 }
 
 /** No `accountId`: a working copy has no owner account, and an administrator is signed in. */
-async function mintPrivateDesign(
-  request: NextRequest,
-  design: Design,
-): Promise<MintedWorkingCopy> {
+async function mintPrivateDesign({
+  organization,
+  request,
+  design,
+}: {
+  organization: OrganizationId;
+  request: NextRequest;
+  design: Design;
+}): Promise<MintedWorkingCopy> {
   const writeToken = mintWriteToken();
   const visitor = resolveVisitorForMint(request);
-  const { id } = await getRepository().mint({
+  const { id } = await getRepository(organization).mint({
     design,
     writeTokenHash: writeToken.hash,
     visitor: visitor.mintVisitor,

@@ -20,6 +20,7 @@ import {
   type LoadEditableOutcome,
   type ReadAvailabilityAtResult,
   type ReadVersionResult,
+  type OrganizationId,
   type SaveCredential,
 } from "@lemnaria/persistence";
 
@@ -91,6 +92,7 @@ const UNAVAILABLE: Unavailable = { kind: "unavailable" };
 
 /** Who asks, for which design. The credential is the save's, built by the route from the request's cookies alone. */
 export interface PriceNoticeRequest {
+  readonly organization: OrganizationId;
   readonly id: string;
   readonly credential: SaveCredential;
 }
@@ -128,9 +130,9 @@ export function acknowledgePrices(
 
 type Editable = Extract<LoadEditableOutcome, { kind: "found" }>;
 
-function loadEditable({ id, credential }: PriceNoticeRequest) {
+function loadEditable({ organization, id, credential }: PriceNoticeRequest) {
   return reached(() =>
-    getEditableDesignRepository().loadEditable({ id, credential }),
+    getEditableDesignRepository(organization).loadEditable({ id, credential }),
   );
 }
 

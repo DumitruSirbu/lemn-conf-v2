@@ -87,7 +87,7 @@ function sharedInstance(
 }
 
 /** The share-link port's own instance per organization (M7 wave 7E3c D3) — separate from
- *  `getRepository()`'s, because `ShareLinkRepository` is a separate port, for the same reason
+ *  `getRepository(organization)`'s, because `ShareLinkRepository` is a separate port, for the same reason
  *  `VisitorResumeRepository` is not folded into `AuthorizedConfigurationRepository`: about 16
  *  existing test doubles for the design port would otherwise have to fake share-link behaviour
  *  their own tests never exercise. */

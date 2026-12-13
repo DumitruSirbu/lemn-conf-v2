@@ -160,6 +160,7 @@ async function answerAttempt({
   }
   return signInVerifiedAccount({
     ...claim,
+    organization: request.organization,
     presentedCookies: request.presentedCookies,
   });
 }
@@ -198,14 +199,17 @@ function answerFailedSignIn(): NextResponse {
 async function signInVerifiedAccount({
   account,
   password,
+  organization,
   presentedCookies,
 }: {
   account: StoredAccount;
   password: string;
+  organization: OrganizationId;
   presentedCookies: SessionCookieReader;
 }): Promise<NextResponse> {
   const response = signedInResponse(
     await countClaimableDesignsAtSignIn({
+      organization,
       holder: { role: account.role, isEmailVerified: account.isEmailVerified },
       cookies: presentedCookies,
     }),

@@ -41,5 +41,8 @@ export async function GET(
   if (!isDesignId(id)) return designNotFoundResponse(id);
   const credential = await editCredentialOf(request, id);
   if (credential === undefined) return designNotFoundResponse(id);
-  return priceNoticeResponse(await readPriceNotice({ id, credential }), id);
+  return priceNoticeResponse(
+    await readPriceNotice({ organization, id, credential }),
+    id,
+  );
 }

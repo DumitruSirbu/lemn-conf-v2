@@ -323,6 +323,38 @@ describe("the organization the resume is asked under (M18 W4a, R12)", () => {
   });
 });
 
+describe("the line a resolver failure writes during a resume (M18 W4a, S4a mini-review M1.2)", () => {
+  const { GET } = ROUTES["/{l}"];
+
+  it("records the 307 the browser receives, and never a 503 that was not sent", async () => {
+    serveRequestsFrom(ACME_HOST);
+    const warned = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+    for (const method of ["error", "info"] as const) {
+      vi.spyOn(console, method).mockImplementation(() => undefined);
+    }
+    useOrganizationDirectory({
+      resolveHost: () => Promise.reject(new Error("the directory is down")),
+      listOrganizations: () =>
+        Promise.reject(new Error("the directory is down")),
+    });
+    repository.current = new StubResumeRepository({ kind: "none" });
+
+    const response = await GET(requestWithCookieHeader(""), params("ro"));
+
+    expect(response.status).toBe(307);
+    expect(warned.mock.calls.map((call) => call[1] as unknown)).toEqual([
+      {
+        event: "design-operation-refused",
+        operation: "resume",
+        refusalCode: "ORGANIZATION_UNRESOLVED",
+        status: response.status,
+      },
+    ]);
+  });
+});
+
 describe("criterion 7 — neither route module can reach the editor", () => {
   const ROUTE_FILES = [
     "app/[locale]/route.ts",
