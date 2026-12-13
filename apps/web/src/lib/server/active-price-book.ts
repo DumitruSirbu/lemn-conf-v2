@@ -12,6 +12,7 @@ import {
   type PriceBookStore,
 } from "@lemnaria/persistence";
 
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
   reportNoPriceBook,
   type StoreFailureFacts,
@@ -37,13 +38,24 @@ export { MAX_DISABLED_ITEMS };
  * writes none. A stored book whose `version` is not its version's id is refused: pricing asks for the book's own version,
  * and the contact request digests the id, so the two must name one identity. Only a defect propagates, after its line.
  *
- * The stores are an argument, with the process's own as the default, so a test of a surface hands in stores it counts.
+ * The stores are an argument, with the stores of the request's organization as the default, so a test of a surface hands
+ * in stores it counts. The default is for a page or a route handler alone: the organization is told from the request's
+ * host, before any `try`, so the framework's `404` for an unmapped host is not written down as a defect. A job never
+ * resolves by host and so hands in the stores of the organization it holds.
  */
 export async function readActivePriceBook(
   stores?: Pick<PriceStores, "priceBook" | "availability">,
 ): Promise<PriceBookRoot> {
+  if (stores !== undefined) return readRootFrom(() => Promise.resolve(stores));
+  const { id: organization } = await resolveRequestOrganization();
+  return readRootFrom(() => getPriceStores(organization));
+}
+
+async function readRootFrom(
+  obtainStores: () => Promise<Pick<PriceStores, "priceBook" | "availability">>,
+): Promise<PriceBookRoot> {
   try {
-    const { priceBook, availability } = stores ?? (await getPriceStores());
+    const { priceBook, availability } = await obtainStores();
     const version = await readActiveVersion(priceBook);
     if (version === undefined) return NO_PRICE_BOOK;
     const book = readBookOf(version);

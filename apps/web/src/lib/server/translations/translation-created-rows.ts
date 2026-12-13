@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { PriceBookStore } from "@lemnaria/persistence";
+import type { OrganizationId, PriceBookStore } from "@lemnaria/persistence";
 
 import { parseStoredBook } from "@/lib/server/active-price-book";
 import { getPriceStores } from "@/lib/server/price-stores";
@@ -38,14 +38,15 @@ const MEMOISED_BOOK_COUNT = 2;
 const rowsByBookVersionId = new Map<string, ActiveCreatedRows>();
 
 /**
- * The created rows of the active price version. Before any version is published there are none. A store that fails, and a
- * stored book that is not one, **throw**: a caller that writes must not read "the store was down" as "no such row", and the
- * loader, which must never fail a page, catches it.
+ * The created rows of the active price version of `organization`. Before any version is published there are none. A store
+ * that fails, and a stored book that is not one, **throw**: a caller that writes must not read "the store was down" as "no
+ * such row", and the loader, which must never fail a page, catches it.
  */
 export async function readActiveCreatedRows(
+  organization: OrganizationId,
   store?: Pick<PriceBookStore, "readActive">,
 ): Promise<ActiveCreatedRows> {
-  const priceBook = store ?? (await getPriceStores()).priceBook;
+  const priceBook = store ?? (await getPriceStores(organization)).priceBook;
   const active = await priceBook.readActive();
   if (active.kind !== "found") return NO_ROWS;
   const memoised = rowsByBookVersionId.get(active.version.versionId);

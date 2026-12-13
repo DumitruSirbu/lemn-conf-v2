@@ -5,6 +5,7 @@ import {
   type PriceBookStore,
 } from "@lemnaria/persistence";
 
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { DashboardStateUnreadableError } from "@/lib/server/price-dashboard/dashboard-state";
 import { PRICE_READ_EVENT } from "@/lib/server/price-dashboard/price-dashboard-service";
@@ -38,7 +39,11 @@ async function isStubUnavailable(
   failure: DashboardStoreError,
 ): Promise<boolean> {
   if (failure.failure !== "unavailable") return false;
-  const held: PriceBookStore | undefined = await getPriceStores().then(
+  // Resolved outside the swallowing `then`, so the framework's `404` for an unmapped host is not taken for a missing store.
+  const { id: organization } = await resolveRequestOrganization();
+  const held: PriceBookStore | undefined = await getPriceStores(
+    organization,
+  ).then(
     ({ priceBook }) => priceBook,
     () => undefined,
   );
