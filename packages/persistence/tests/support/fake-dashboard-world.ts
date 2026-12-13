@@ -25,10 +25,21 @@ import {
   FakePriceNoticeStore,
   FakePriceNoticeTables,
 } from "../../src/fake-price-notice-store.js";
-import { FakeSessionStore } from "../../src/fake-session-store.js";
+import {
+  FakeSessionStore,
+  FakeSessionTables,
+} from "../../src/fake-session-store.js";
 import type { ItemUsageProbe } from "../../src/m10-ports.js";
-import { parseOrganizationId } from "../../src/organization-directory.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
+import type {
+  SessionLookup,
+  SessionLookupRequest,
+  SessionStore,
+} from "../../src/session-store.js";
+import {
+  FAKE_ORGANIZATION_A,
+  FAKE_ORGANIZATION_B,
+} from "./fake-organizations.js";
 import type {
   DashboardStaffMember,
   DashboardStaffWorld,
@@ -47,9 +58,7 @@ const STORE_CLOCK_START_MS = Date.parse("2026-10-21T10:00:00.000Z");
 const STORE_CLOCK_STEP_MS = 1000;
 const WIDEST_BIGINT = 9223372036854775807n;
 
-/** The two organizations a fake world is made for: ids from 3, as every test organization's are, never Lemnaria's 2. */
-export const FAKE_ORGANIZATION_A = parseOrganizationId(3);
-export const FAKE_ORGANIZATION_B = parseOrganizationId(4);
+export { FAKE_ORGANIZATION_A, FAKE_ORGANIZATION_B };
 
 type DashboardRole = "administrator" | "operator" | "client";
 
@@ -60,7 +69,10 @@ export interface FakeDashboardDatabase {
   readonly roleByAccountId: Map<string, DashboardRole>;
   /** The organization each account was signed in under, which the ledger's actor test reads. */
   readonly organizationByAccountId: Map<string, OrganizationId>;
-  readonly sessions: FakeSessionStore;
+  /** The `account_sessions` rows of every organization, which each organization's session store reads its own of. */
+  readonly sessionTables: FakeSessionTables;
+  /** The session store of an organization over `sessionTables`, made on first ask and the same one after. */
+  sessionStoreOf(organization: OrganizationId): FakeSessionStore;
   readonly ledger: FakeDashboardAuditLedger;
   readonly availability: FakeCatalogueAvailabilityTables;
   readonly priceBook: FakePriceBookTables;
@@ -99,8 +111,8 @@ export function newFakeDashboardWorld(
   organizationId: OrganizationId = FAKE_ORGANIZATION_A,
   database: FakeDashboardDatabase = newFakeDashboardDatabase(),
 ): FakeDashboardWorld {
-  const { now, roleByAccountId, organizationByAccountId, sessions, ledger } =
-    database;
+  const { now, roleByAccountId, organizationByAccountId, ledger } = database;
+  const sessions = database.sessionStoreOf(organizationId);
   const availability = new FakeCatalogueAvailabilityStore(organizationId, {
     ledger,
     tables: database.availability,
@@ -206,32 +218,42 @@ export function newFakeDashboardDatabase(): FakeDashboardDatabase {
     new Date(STORE_CLOCK_START_MS + STORE_CLOCK_STEP_MS * tick++);
   const roleByAccountId = new Map<string, DashboardRole>();
   const organizationByAccountId = new Map<string, OrganizationId>();
-  const sessions = new FakeSessionStore({
-    now: () => new Date(SESSIONS_NOW_MS),
-    accountOf: (accountId) =>
-      roleByAccountId.has(accountId)
-        ? {
-            id: accountId,
-            email: `staff-${accountId}@example.invalid`,
-            role: roleByAccountId.get(accountId) ?? "administrator",
-            isEmailVerified: true,
-          }
-        : undefined,
-    passwordHashOf: (accountId) =>
-      roleByAccountId.has(accountId) ? PASSWORD_HASH : undefined,
-    passwordChangedAtOf: (accountId) =>
-      roleByAccountId.has(accountId)
-        ? new Date("2026-01-01T00:00:00.000Z")
-        : undefined,
-  });
+  const sessionTables = new FakeSessionTables();
+  const sessionStores = new Map<OrganizationId, FakeSessionStore>();
+  const sessionStoreOf = (organization: OrganizationId): FakeSessionStore => {
+    const existing = sessionStores.get(organization);
+    if (existing !== undefined) return existing;
+    const created = new FakeSessionStore(organization, {
+      tables: sessionTables,
+      now: () => new Date(SESSIONS_NOW_MS),
+      accountOf: (accountId) =>
+        roleByAccountId.has(accountId)
+          ? {
+              id: accountId,
+              email: `staff-${accountId}@example.invalid`,
+              role: roleByAccountId.get(accountId) ?? "administrator",
+              isEmailVerified: true,
+            }
+          : undefined,
+      passwordHashOf: (accountId) =>
+        roleByAccountId.has(accountId) ? PASSWORD_HASH : undefined,
+      passwordChangedAtOf: (accountId) =>
+        roleByAccountId.has(accountId)
+          ? new Date("2026-01-01T00:00:00.000Z")
+          : undefined,
+    });
+    sessionStores.set(organization, created);
+    return created;
+  };
   return {
     now,
     roleByAccountId,
     organizationByAccountId,
-    sessions,
+    sessionTables,
+    sessionStoreOf,
     ledger: new FakeDashboardAuditLedger({
       now,
-      sessions,
+      sessions: sessionsOfEveryOrganization(sessionStores),
       organizationOfAccount: (accountId) =>
         organizationByAccountId.get(accountId),
     }),
@@ -241,6 +263,27 @@ export function newFakeDashboardDatabase(): FakeDashboardDatabase {
     notices: new FakePriceNoticeTables(),
     designs: new FakeHeldDesignTables(),
   };
+}
+
+/**
+ * The one audit log's view of the sessions: the live session of a token hash in whichever organization holds it, as the
+ * actor test's join reads `account_sessions` across the table. Which organization the actor belongs to is then judged
+ * by the ledger's `organizationOfAccount`, so a session of the other organization is found here and refused there. It
+ * asks `findLive` and nothing else, as the ledger does.
+ */
+function sessionsOfEveryOrganization(
+  stores: ReadonlyMap<OrganizationId, FakeSessionStore>,
+): SessionStore {
+  const lookup = {
+    findLive: async (request: SessionLookupRequest): Promise<SessionLookup> => {
+      for (const store of stores.values()) {
+        const found = await store.findLive(request);
+        if (found.kind !== "none") return found;
+      }
+      return { kind: "none" };
+    },
+  };
+  return lookup as unknown as SessionStore;
 }
 
 /**

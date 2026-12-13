@@ -13,11 +13,11 @@ import {
   setItemActiveStatement,
 } from "../src/catalogue-availability-statements.js";
 import { NeonCatalogueAvailabilityStore } from "../src/neon-catalogue-availability-store.js";
-import { NeonSessionStore } from "../src/neon-session-store.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
 import { prepareStaffAuditRecord } from "../src/staff-audit-store.js";
 import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { findLiveReference } from "./support/session-liveness-reference.js";
 import {
   answerQueryWith,
   everySentQuery,
@@ -101,16 +101,6 @@ function sentStatement(): SentQuery {
   );
   expect(context.values).toEqual([ORGANIZATION]);
   expect(transaction.options).toBeUndefined();
-  return statement;
-}
-
-/** A statement sent on its own, as `NeonSessionStore.findLive` sends one: the reference the actor test is compared with. */
-function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
-  if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
-  }
-  expect(queryDriver.transactions).toHaveLength(0);
   return statement;
 }
 
@@ -454,12 +444,12 @@ describe("an availability write", () => {
   });
 
   it("asks of the session what NeonSessionStore.findLive asks, word for word", async () => {
-    answerQueryWith([]);
-    await new NeonSessionStore(WELL_FORMED_UNREACHABLE_VALUE).findLive({
-      tokenHash: SESSION_HASH,
-      idleLifetimeSeconds: LIFETIMES,
-    });
-    const liveness = livenessPredicateOf(loneStatement());
+    const liveness = livenessPredicateOf(
+      await findLiveReference({
+        tokenHash: SESSION_HASH,
+        idleLifetimeSeconds: LIFETIMES,
+      }),
+    );
     const { statement } = await writeAndCapture([WRITTEN_ROW]);
 
     expect(livenessPredicateOf(statement)).toBe(liveness);

@@ -4,7 +4,11 @@ import {
   ITEM_ID_MEMBER_OF_KIND,
   type ItemRef,
 } from "@lemnaria/configurator-domain";
-import { isMintedId, type SaveCredential } from "@lemnaria/persistence";
+import {
+  isMintedId,
+  type OrganizationId,
+  type SaveCredential,
+} from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
@@ -67,6 +71,7 @@ const DEFECT_STATUS_WORD = "unexpected";
  * `GET` writes a marker too.
  */
 export async function editCredentialOf(
+  organization: OrganizationId,
   request: NextRequest,
   id: string,
 ): Promise<SaveCredential | undefined> {
@@ -75,7 +80,7 @@ export async function editCredentialOf(
   if (writeTokenHash !== undefined) {
     return { kind: "write-token", hash: writeTokenHash };
   }
-  const accountId = await editingAccountIdOf(request.cookies);
+  const accountId = await editingAccountIdOf(organization, request.cookies);
   return accountId === undefined ? undefined : { kind: "account", accountId };
 }
 

@@ -25,6 +25,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const { organization } = requested;
   return answerUnavailableOnFailure("password-change", async () => {
     const own = await sessionThatMayManageOwnAccount({
+      organization,
       cookies: request.cookies,
       event: "password-change",
     });

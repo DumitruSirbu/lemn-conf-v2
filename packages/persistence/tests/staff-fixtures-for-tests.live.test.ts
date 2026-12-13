@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { NeonSessionStore } from "../src/neon-session-store.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
+import { openScopedExecutor } from "../src/scoped-executor.js";
 import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 
 import {
@@ -56,6 +57,12 @@ const ZERO_COUNTS: StaffFixtureCounts = {
   accounts: 0,
   rateLimitCounters: 0,
 };
+
+function sessionStoreOfTheScenario(): NeonSessionStore {
+  return new NeonSessionStore(
+    openScopedExecutor(ORGANIZATION_OF_THE_SCENARIO, liveTestDatabaseUrl),
+  );
+}
 
 function randomDigest(): string {
   return randomBytes(SHA256_BYTES).toString("hex");
@@ -194,7 +201,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       sessionTokenHash: tokenHash,
     });
 
-    const lookup = await new NeonSessionStore(liveTestDatabaseUrl).findLive({
+    const lookup = await sessionStoreOfTheScenario().findLive({
       tokenHash,
       idleLifetimeSeconds: IDLE_LIFETIMES,
     });
@@ -210,7 +217,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     await removeStaffFixturesForTests(marker);
     expect(
       (
-        await new NeonSessionStore(liveTestDatabaseUrl).findLive({
+        await sessionStoreOfTheScenario().findLive({
           tokenHash,
           idleLifetimeSeconds: IDLE_LIFETIMES,
         })

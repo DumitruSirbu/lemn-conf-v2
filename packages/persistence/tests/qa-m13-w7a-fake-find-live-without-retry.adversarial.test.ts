@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import type {
   SessionAccount,
   SessionLookupRequest,
@@ -31,7 +32,7 @@ const REQUEST: SessionLookupRequest = {
 async function storeWithALiveSession(
   now: () => Date = () => new Date(),
 ): Promise<FakeSessionStore> {
-  const store = new FakeSessionStore({
+  const store = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now,
     accountOf: () => ACCOUNT,
     passwordHashOf: () => PASSWORD_HASH,

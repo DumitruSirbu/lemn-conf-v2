@@ -2,6 +2,11 @@ import { KITCHEN_L_DESIGN } from "@lemnaria/configurator-domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadOwnedDesign } from "../../../src/lib/server/load-owned-design";
+import {
+  serveRequestsFrom,
+  useOrganizationDirectory,
+} from "../../support/request-world";
+import { directoryWithoutFallback } from "./organization/directory-for-tests";
 
 /**
  * The shared owned load refuses a segment that is not a design id's shape as *unavailable* before any query (8L.13,
@@ -144,5 +149,19 @@ describe("a segment that is a design id's shape", () => {
     await loadOwnedDesign(id);
 
     expect(loadOwned).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a request whose organization cannot be told", () => {
+  it("is the framework's 404 and asks the repository nothing, whatever credential it carries", async () => {
+    useOrganizationDirectory(directoryWithoutFallback());
+    serveRequestsFrom("unmapped-load-owned-host.example");
+
+    const failure = await loadOwnedDesign(WELL_FORMED_ID).catch(
+      (thrown: unknown) => thrown,
+    );
+
+    expect(failure).toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    expect(loadOwned).not.toHaveBeenCalled();
   });
 });

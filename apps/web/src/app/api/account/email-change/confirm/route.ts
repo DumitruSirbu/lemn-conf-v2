@@ -36,6 +36,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   );
   if (blocked !== undefined) return blocked;
   return answerUnavailableOnFailure("email-change-confirm", () =>
-    completeEmailChange({ bodyText: body.text }),
+    completeEmailChange({ organization, bodyText: body.text }),
   );
 }

@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
 import type { StaffAuditDirectory } from "../src/fake-staff-audit-store.js";
 import {
@@ -83,7 +84,7 @@ function newFakeWorld(): AuditWorld {
       isDeletedByClient: boolean;
     }
   >();
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now,
     accountOf: (accountId) => {
       const held = accounts.get(accountId);

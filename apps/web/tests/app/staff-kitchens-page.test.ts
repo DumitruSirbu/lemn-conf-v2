@@ -33,6 +33,7 @@ const framework = vi.hoisted(() => ({
 
 vi.mock("next/server", () => ({ connection: framework.connection }));
 vi.mock("next/navigation", () => ({
+  unstable_rethrow: () => undefined,
   notFound: framework.notFound,
   redirect: framework.redirect,
 }));

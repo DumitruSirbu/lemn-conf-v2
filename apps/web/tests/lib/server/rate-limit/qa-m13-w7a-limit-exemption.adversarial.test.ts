@@ -15,6 +15,7 @@ import {
   sha256Hex,
   type SeededAccount,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * M13 W7a adversarial pass over `limitExemptionOf` (ADR 0187 decisions 1 to 3; A7-1 to A7-5, A7a-2). What the
@@ -118,7 +119,10 @@ describe("exempt exactly when staff, confirmed and live: every role against ever
           const account = await accountOf(role, isVerified);
           const value = await sessionInState(account, state);
 
-          const isExempt = await limitExemptionOf(cookiesOf(value));
+          const isExempt = await limitExemptionOf(
+            LEMNARIA_ORGANIZATION_ID,
+            cookiesOf(value),
+          );
 
           expect(isExempt).toBe(
             role !== "client" && isVerified && state === "live",
@@ -138,10 +142,14 @@ describe("exempt exactly when staff, confirmed and live: every role against ever
     const { value } = await seedSession(account);
 
     world.advance(12 * ONE_HOUR_MS - 1000);
-    expect(await limitExemptionOf(cookiesOf(value))).toBe(true);
+    expect(
+      await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value)),
+    ).toBe(true);
 
     world.advance(2000);
-    expect(await limitExemptionOf(cookiesOf(value))).toBe(false);
+    expect(
+      await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value)),
+    ).toBe(false);
   });
 
   it("looking is not seeing: the exemption lookup does not keep an idle operator's session alive", async () => {
@@ -156,7 +164,7 @@ describe("exempt exactly when staff, confirmed and live: every role against ever
       .find((s) => s.tokenHash === tokenHash);
 
     world.advance(6 * ONE_HOUR_MS);
-    await limitExemptionOf(cookiesOf(value));
+    await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value));
 
     const after = world.sessions
       .heldSessions()
@@ -172,7 +180,9 @@ describe("exempt exactly when staff, confirmed and live: every role against ever
       role: "operator",
     });
     const { value } = await seedSession(account);
-    expect(await limitExemptionOf(cookiesOf(value))).toBe(true);
+    expect(
+      await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value)),
+    ).toBe(true);
 
     await world.accounts.changePassword({
       accountId: account.id,
@@ -180,7 +190,9 @@ describe("exempt exactly when staff, confirmed and live: every role against ever
       passwordHash: ANOTHER_PASSWORD_HASH,
     });
 
-    expect(await limitExemptionOf(cookiesOf(value))).toBe(false);
+    expect(
+      await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value)),
+    ).toBe(false);
   });
 });
 
@@ -191,7 +203,10 @@ describe("whatever the cookie holds, it answers a boolean and never throws (A7-3
         freshAccountWorld();
         vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-        const answer = await limitExemptionOf(cookiesOf(value));
+        const answer = await limitExemptionOf(
+          LEMNARIA_ORGANIZATION_ID,
+          cookiesOf(value),
+        );
 
         const isWellFormed = /^[A-Za-z0-9_-]{43}$/.test(value);
         expect(answer).toBe(false);
@@ -210,7 +225,9 @@ describe("whatever the cookie holds, it answers a boolean and never throws (A7-3
         async (value) => {
           freshAccountWorld();
 
-          expect(await limitExemptionOf(cookiesOf(value))).toBe(false);
+          expect(
+            await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value)),
+          ).toBe(false);
           expect(currentAccountWorld().calls).toEqual([NO_LOOKUP]);
         },
       ),
@@ -237,7 +254,9 @@ describe("whatever the cookie holds, it answers a boolean and never throws (A7-3
         return Promise.reject(thrown);
       });
 
-      await expect(limitExemptionOf(cookiesOf(value))).resolves.toBe(false);
+      await expect(
+        limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value)),
+      ).resolves.toBe(false);
     }
   });
 
@@ -257,7 +276,9 @@ describe("whatever the cookie holds, it answers a boolean and never throws (A7-3
     ]) {
       currentAccountWorld().intercept(NO_LOOKUP, () => Promise.resolve(odd));
 
-      await expect(limitExemptionOf(cookiesOf(value))).resolves.toBe(false);
+      await expect(
+        limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value)),
+      ).resolves.toBe(false);
     }
   });
 });
@@ -290,6 +311,7 @@ describe("only the session cookie, under its own name, can be a session (A7-4)",
       currentAccountWorld().calls.length = 0;
 
       const isExempt = await limitExemptionOf(
+        LEMNARIA_ORGANIZATION_ID,
         requestCarrying(`${name}=${value}`).cookies,
       );
 
@@ -315,7 +337,10 @@ describe("the 250 ms deadline, swept (A7-3, A7a-2)", () => {
     });
     vi.useFakeTimers();
     try {
-      const pending = limitExemptionOf(cookiesOf(value));
+      const pending = limitExemptionOf(
+        LEMNARIA_ORGANIZATION_ID,
+        cookiesOf(value),
+      );
       await vi.advanceTimersByTimeAsync(milliseconds + DEADLINE_MS + 1);
       return await pending;
     } finally {
@@ -370,7 +395,10 @@ describe("the 250 ms deadline, swept (A7-3, A7a-2)", () => {
       });
       vi.useFakeTimers();
 
-      const pending = limitExemptionOf(cookiesOf(value));
+      const pending = limitExemptionOf(
+        LEMNARIA_ORGANIZATION_ID,
+        cookiesOf(value),
+      );
       await vi.advanceTimersByTimeAsync(500);
       expect(await pending).toBe(false);
       vi.useRealTimers();
@@ -405,8 +433,8 @@ describe("the 250 ms deadline, swept (A7-3, A7a-2)", () => {
     vi.useFakeTimers();
 
     const both = Promise.all([
-      limitExemptionOf(cookiesOf(slow.value)),
-      limitExemptionOf(cookiesOf(quick.value)),
+      limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(slow.value)),
+      limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(quick.value)),
     ]);
     await vi.advanceTimersByTimeAsync(DEADLINE_MS + 10);
 
@@ -424,7 +452,7 @@ describe("the 250 ms deadline, swept (A7-3, A7a-2)", () => {
     const { value } = await seedSession(account);
     world.failOn(NO_LOOKUP);
 
-    await limitExemptionOf(cookiesOf(value));
+    await limitExemptionOf(LEMNARIA_ORGANIZATION_ID, cookiesOf(value));
 
     expect(world.calls.filter((call) => call.startsWith("sessions."))).toEqual([
       NO_LOOKUP,

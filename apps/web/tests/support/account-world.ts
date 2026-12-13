@@ -3,12 +3,15 @@ import { createHash } from "node:crypto";
 import { KITCHEN_L_DESIGN, type Design } from "@lemnaria/configurator-domain";
 import {
   FakeAccountKitchenStore,
+  FakeAccountKitchenTables,
   FakeSentMarkStore,
   SESSION_TOUCH_INTERVAL_SECONDS,
   createFakeAccountAndSessionStores,
   generateDesignId,
+  newFakeAccountAndSessionTables,
   type FakeAccountStore,
   type FakeSessionStore,
+  type OrganizationId,
 } from "@lemnaria/persistence";
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, vi } from "vitest";
@@ -144,9 +147,12 @@ export function freshAccountWorld(): AccountWorld {
   hashingLedger.reset();
   let offsetMs = 0;
   const now = () => new Date(Date.now() + offsetMs);
-  const { accounts, sessions } = createFakeAccountAndSessionStores(now);
+  const { accounts, sessions } = createFakeAccountAndSessionStores(
+    LEMNARIA_ORGANIZATION_ID,
+    now,
+  );
   const revokedShareLinks: AccountWorld["revokedShareLinks"] = [];
-  const kitchens = new FakeAccountKitchenStore({
+  const kitchens = new FakeAccountKitchenStore(LEMNARIA_ORGANIZATION_ID, {
     now,
     revokeShareLinksOf: (designId, at) => {
       revokedShareLinks.push({ designId, at });
@@ -160,7 +166,7 @@ export function freshAccountWorld(): AccountWorld {
     accounts,
     sessions,
     kitchens,
-    sentMarks: new FakeSentMarkStore(kitchens),
+    sentMarks: new FakeSentMarkStore(LEMNARIA_ORGANIZATION_ID, kitchens),
     mail: createFakeCustomerMailSender(),
     calls,
     revokedShareLinks,
@@ -708,4 +714,191 @@ export function addressTokensOf(text: string): string[] {
     const at = token.indexOf("@", 1);
     return at !== -1 && at < token.length - 1;
   });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The organization-aware world (W4b-10, getter honesty)
+//
+// One in-memory database, one set of stores per organization over its tables. The getter mocks answer only for an
+// organization the world holds and record each one they were asked for, so a call site that passes the wrong
+// organization reads another partition's rows (or none) and fails, instead of passing against a store that answers
+// whoever asks. It is separate from `AccountWorld`: it carries no limiter ledger and no mail.
+
+export interface OrganizationStores {
+  readonly accounts: FakeAccountStore;
+  readonly sessions: FakeSessionStore;
+  readonly kitchens: FakeAccountKitchenStore;
+  readonly sentMarks: FakeSentMarkStore;
+}
+
+/** The organization each getter was asked for, in order. */
+export interface AskedOrganizations {
+  readonly accounts: OrganizationId[];
+  readonly sessions: OrganizationId[];
+  readonly kitchens: OrganizationId[];
+  readonly sentMarks: OrganizationId[];
+}
+
+export interface OrganizationAwareAccountWorld {
+  /** The stores of an organization the world holds; any other organization is an error, not an empty partition. */
+  readonly storesOf: (organization: OrganizationId) => OrganizationStores;
+  readonly asked: AskedOrganizations;
+  /** The database's clock, which a test advances. */
+  readonly advance: (milliseconds: number) => void;
+  readonly now: () => Date;
+}
+
+let currentOrganizationAware: OrganizationAwareAccountWorld | undefined;
+
+/** Builds the stores of each organization over the same tables, as two organizations share one database. */
+export function freshOrganizationAwareAccountWorld(
+  organizations: readonly OrganizationId[],
+): OrganizationAwareAccountWorld {
+  let offsetMs = 0;
+  const now = () => new Date(Date.now() + offsetMs);
+  const accountAndSessionTables = newFakeAccountAndSessionTables();
+  const kitchenTables = new FakeAccountKitchenTables();
+  const storesByOrganization = new Map<OrganizationId, OrganizationStores>();
+  for (const organization of organizations) {
+    const { accounts, sessions } = createFakeAccountAndSessionStores(
+      organization,
+      now,
+      accountAndSessionTables,
+    );
+    const kitchens = new FakeAccountKitchenStore(organization, {
+      now,
+      tables: kitchenTables,
+    });
+    storesByOrganization.set(organization, {
+      accounts,
+      sessions,
+      kitchens,
+      sentMarks: new FakeSentMarkStore(organization, kitchens),
+    });
+  }
+  currentOrganizationAware = {
+    storesOf: (organization) => {
+      const stores = storesByOrganization.get(organization);
+      if (stores === undefined) {
+        throw new Error(
+          `A getter was asked for organization ${String(organization)}, which this world does not hold`,
+        );
+      }
+      return stores;
+    },
+    asked: { accounts: [], sessions: [], kitchens: [], sentMarks: [] },
+    advance: (milliseconds) => {
+      offsetMs += milliseconds;
+    },
+    now,
+  };
+  return currentOrganizationAware;
+}
+
+function currentOrganizationAwareWorld(): OrganizationAwareAccountWorld {
+  if (currentOrganizationAware === undefined) {
+    throw new Error(
+      "No organization-aware world: call freshOrganizationAwareAccountWorld() in beforeEach",
+    );
+  }
+  return currentOrganizationAware;
+}
+
+/** Records that the getter named `getter` was asked for `organization`, and answers with that organization's store. */
+function askedFor<Getter extends keyof OrganizationStores>(
+  getter: Getter,
+  organization: OrganizationId,
+): OrganizationStores[Getter] {
+  const world = currentOrganizationAwareWorld();
+  world.asked[getter].push(organization);
+  return world.storesOf(organization)[getter];
+}
+
+/** `vi.mock(id, () => organizationAwareAccountStoreModule())`: the getter answers for the organization it is asked for. */
+export function organizationAwareAccountStoreModule() {
+  return {
+    getAccountStore: (organization: OrganizationId) =>
+      askedFor("accounts", organization),
+  };
+}
+
+export function organizationAwareSessionStoreModule() {
+  return {
+    getSessionStore: (organization: OrganizationId) =>
+      askedFor("sessions", organization),
+  };
+}
+
+export function organizationAwareAccountKitchenStoreModule() {
+  return {
+    getAccountKitchenStore: (organization: OrganizationId) =>
+      askedFor("kitchens", organization),
+  };
+}
+
+export function organizationAwareSentMarkStoreModule() {
+  return {
+    getSentMarkStore: (organization: OrganizationId) =>
+      askedFor("sentMarks", organization),
+  };
+}
+
+/** A real argon2id-shaped hash is not needed to seed an account whose password nobody checks. */
+const ORGANIZATION_AWARE_PASSWORD_HASH =
+  "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+export interface OrganizationSignedInAccount {
+  readonly accountId: string;
+  readonly passwordHash: string;
+  /** The `Cookie` request header value, and the session value and hash it carries. */
+  readonly cookie: string;
+  readonly value: string;
+  readonly tokenHash: string;
+}
+
+/** A verified account of an organization with a live session, made through the stores of that organization alone. */
+export async function seedSignedInAccountOf(
+  organization: OrganizationId,
+  email: string,
+): Promise<OrganizationSignedInAccount> {
+  const { accounts, sessions } =
+    currentOrganizationAwareWorld().storesOf(organization);
+  const now = currentOrganizationAwareWorld().now;
+  const created = await accounts.createUnverified({
+    email,
+    emailNormalForm: email.toLowerCase(),
+    phone: undefined,
+    locale: "ro",
+    privacyNoticeVersion: "placeholder",
+    passwordHash: ORGANIZATION_AWARE_PASSWORD_HASH,
+  });
+  if (created.kind !== "created") throw new Error("seed: address taken");
+  const tokenHash = sha256Hex(`verify-${created.accountId}`);
+  await accounts.issueToken({
+    accountId: created.accountId,
+    purpose: "verify-email",
+    tokenHash,
+    expiresAt: new Date(now().getTime() + MILLISECONDS_PER_DAY),
+  });
+  await accounts.confirmEmail({
+    tokenHash,
+    accountId: created.accountId,
+    verifiedPasswordHash: ORGANIZATION_AWARE_PASSWORD_HASH,
+  });
+  const value = mintSessionValue();
+  const sessionTokenHash = sha256Hex(value);
+  const session = await sessions.create({
+    tokenHash: sessionTokenHash,
+    accountId: created.accountId,
+    expectedPasswordHash: ORGANIZATION_AWARE_PASSWORD_HASH,
+    absoluteExpiresAt: new Date(now().getTime() + 30 * MILLISECONDS_PER_DAY),
+  });
+  if (session.kind !== "created") throw new Error("seed: session refused");
+  return {
+    accountId: created.accountId,
+    passwordHash: ORGANIZATION_AWARE_PASSWORD_HASH,
+    cookie: `${SESSION_COOKIE_NAME}=${value}`,
+    value,
+    tokenHash: sessionTokenHash,
+  };
 }

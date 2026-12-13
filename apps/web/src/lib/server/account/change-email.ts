@@ -155,7 +155,9 @@ async function answerVerifiedRequest({
   change,
   readiness,
 }: VerifiedRequest): Promise<NextResponse> {
-  const lookup = await getAccountStore().findById(session.accountId);
+  const lookup = await getAccountStore(organization).findById(
+    session.accountId,
+  );
   if (lookup.kind === "none") return unauthenticatedResponse();
   const { account } = lookup;
   const refused = await refusalOfCurrentPassword({
@@ -171,7 +173,12 @@ async function answerVerifiedRequest({
     headers,
   });
   if (limited !== undefined) return limited;
-  scheduleChangeMail({ requester: account, target: change.target, readiness });
+  scheduleChangeMail({
+    organization,
+    requester: account,
+    target: change.target,
+    readiness,
+  });
   reportAccountEvent({ event: "email-change", outcome: "succeeded" });
   return checkInboxResponse();
 }
@@ -209,6 +216,7 @@ async function refusalOfMailLimits({
 }
 
 interface ChangeMailJob {
+  readonly organization: OrganizationId;
   readonly requester: Pick<
     StoredAccount,
     "id" | "email" | "locale" | "passwordHash"
@@ -237,10 +245,12 @@ function scheduleChangeMail(job: ChangeMailJob): void {
  */
 async function sendChangeMail(job: ChangeMailJob): Promise<void> {
   try {
-    await getAccountStore().retireEmailChangeTokens(job.requester.id);
+    await getAccountStore(job.organization).retireEmailChangeTokens(
+      job.requester.id,
+    );
     if (job.target.isCurrentAddress) return;
     sendChangeRequestedNotice(job);
-    const holder = await getAccountStore().findByNormalForm(
+    const holder = await getAccountStore(job.organization).findByNormalForm(
       job.target.emailNormalForm,
     );
     if (holder.kind === "found") {
@@ -270,10 +280,11 @@ function sendChangeRequestedNotice({
 }
 
 function isReservedAgainstRequester({
+  organization,
   requester,
   target,
 }: ChangeMailJob): Promise<boolean> {
-  return getAccountStore().isAddressReserved({
+  return getAccountStore(organization).isAddressReserved({
     emailNormalForm: target.emailNormalForm,
     exceptAccountId: requester.id,
   });
@@ -295,12 +306,13 @@ function sendAddressInUseNotice(
 /** The link goes to the address as typed. A token the store refused (the account is gone, no longer verified, or its
  *  password changed since it was checked) sends nothing. */
 async function sendChangeLink({
+  organization,
   requester,
   target,
   readiness,
 }: ChangeMailJob): Promise<void> {
   const token = mintEmailToken();
-  const issue = await getAccountStore().issueEmailChangeToken({
+  const issue = await getAccountStore(organization).issueEmailChangeToken({
     accountId: requester.id,
     verifiedPasswordHash: requester.passwordHash,
     newEmail: target.email,

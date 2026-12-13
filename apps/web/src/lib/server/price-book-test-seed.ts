@@ -10,11 +10,12 @@ import {
   FakeHeldDesigns,
   FakePriceBookStore,
   FakePriceNoticeStore,
-  FakeSessionStore,
   generateAccountId,
   type ActivePriceVersion,
   type OrganizationId,
   type PriceBookStore,
+  type SessionAccount,
+  type SessionLookup,
   type SessionLookupRequest,
   type SessionStore,
 } from "@lemnaria/persistence";
@@ -27,13 +28,13 @@ import type { PriceStores } from "@/lib/server/price-stores";
 // production reads (`PriceBookStore`). `price-stores.ts` loads this module only for `NODE_ENV` development or test, or the
 // e2e flag, so a production build never reaches the sample.
 
-const SEEDING_PUBLISHER_PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const SESSION_IDLE_LIFETIMES_SECONDS = {
   client: 2_592_000,
   operator: 43_200,
   administrator: 43_200,
 };
-const SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
+/** The seed publisher's session ends this long after seeding, as the fake session it replaced did. */
+const SEED_PUBLISHER_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const SEED_LABEL = "Sample book";
 const SEED_NOTE = "The sample book, seeded for a run that has no database.";
 const INITIAL_REVISION = "0";
@@ -48,32 +49,23 @@ const FIRST_SEQUENCE_EXPECTED = 0;
 export async function seedFakePriceStores(
   organization: OrganizationId,
 ): Promise<PriceStores> {
-  const accountId = generateAccountId();
-  const sessions = new FakeSessionStore({
-    accountOf: (id) =>
-      id === accountId
-        ? {
-            id,
-            email: "seed-publisher@example.invalid",
-            role: "administrator",
-            isEmailVerified: true,
-          }
-        : undefined,
-    passwordHashOf: (id) =>
-      id === accountId ? SEEDING_PUBLISHER_PASSWORD_HASH : undefined,
-    passwordChangedAtOf: (id) => (id === accountId ? new Date(0) : undefined),
-  });
+  const publisher: SessionAccount = {
+    id: generateAccountId(),
+    email: "seed-publisher@example.invalid",
+    role: "administrator",
+    isEmailVerified: true,
+  };
   const sessionTokenHash = randomBytes(32).toString("hex");
-  await sessions.create({
-    tokenHash: sessionTokenHash,
-    accountId,
-    expectedPasswordHash: SEEDING_PUBLISHER_PASSWORD_HASH,
-    absoluteExpiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
-  });
-  // The app has one session store until W4b's `getSessionStore(organization)` (Q4), so this world takes any account whose
-  // session is live as its own: the actor test's `a.organization_id = $org`, on development, test and e2e paths only.
+  const sessionExpiresAtMs = Date.now() + SEED_PUBLISHER_SESSION_LIFETIME_MS;
+  // The sessions are the app's store of this organization, so a session found live belongs to an account of it: the
+  // actor test's `a.organization_id = $org` is answered by the store's own join, on development, test and e2e paths only.
   const ledger = new FakeDashboardAuditLedger({
-    sessions: sessionsOfTheAppBeside(sessions, sessionTokenHash),
+    sessions: sessionsOfTheAppBeside({
+      organization,
+      publisher,
+      sessionTokenHash,
+      sessionExpiresAtMs,
+    }),
     organizationOfAccount: () => organization,
   });
   const availability = new FakeCatalogueAvailabilityStore(organization, {
@@ -128,20 +120,32 @@ export async function seedFakePriceStores(
 }
 
 /**
- * The sessions a write's actor is taken from: the app's own session store, the one every staff route reads, so a real staff
- * cookie is recorded as the actor and a write is judged as it is in production (ruling R2-Q1). Only the seed's own publisher,
- * whose session exists nowhere else, is found in the seed's private store. The ledger asks `findLive` and nothing else of
- * its sessions, so that is all this answers; the store is chosen when a write asks, never at import.
+ * The sessions a write's actor is taken from: the app's own session store of the seed's organization, the one every staff
+ * route of that organization reads, so a real staff cookie is recorded as the actor and a write is judged as it is in
+ * production (ruling R2-Q1). Only the seed's own publisher, whose session exists nowhere else, is answered here, until
+ * `sessionExpiresAtMs`. The ledger asks `findLive` and nothing else of its sessions, so that is all this answers. The
+ * app's store is chosen when a write asks, never at import.
  */
-function sessionsOfTheAppBeside(
-  seedSessions: FakeSessionStore,
-  seedTokenHash: string,
-): SessionStore {
+function sessionsOfTheAppBeside({
+  organization,
+  publisher,
+  sessionTokenHash,
+  sessionExpiresAtMs,
+}: {
+  organization: OrganizationId;
+  publisher: SessionAccount;
+  sessionTokenHash: string;
+  sessionExpiresAtMs: number;
+}): SessionStore {
   const lookup = {
-    findLive: (request: SessionLookupRequest) =>
-      request.tokenHash === seedTokenHash
-        ? seedSessions.findLive(request)
-        : getSessionStore().findLive(request),
+    findLive: async (request: SessionLookupRequest): Promise<SessionLookup> => {
+      if (request.tokenHash !== sessionTokenHash) {
+        return getSessionStore(organization).findLive(request);
+      }
+      return Date.now() < sessionExpiresAtMs
+        ? { kind: "live", account: publisher, lastSeenAt: new Date() }
+        : { kind: "none" };
+    },
   };
   return lookup as unknown as SessionStore;
 }

@@ -50,7 +50,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const refusal = await refusalOfTheLimiter(organization, request);
     if (refusal !== undefined) return refusal;
-    return await mintDesignRow(request, organization);
+    return await mintDesignRow(organization, request);
   } catch (error) {
     reportDesignFailure("mint", error);
     throw error;
@@ -70,7 +70,7 @@ async function refusalOfTheLimiter(
   organization: OrganizationId,
   request: NextRequest,
 ): Promise<NextResponse | undefined> {
-  if (await limitExemptionOf(request.cookies)) return undefined;
+  if (await limitExemptionOf(organization, request.cookies)) return undefined;
   return refusalOfWriteLimit(
     () => judgeMintRequest(organization, request.headers),
     {
@@ -115,12 +115,15 @@ async function seededKitchen(organization: OrganizationId): Promise<Design> {
  *  the insert's transaction, so a mint leaves the browser with exactly one identity. A mint made while a verified
  *  account is signed in also stores that account (ADR 0172 D8); every other mint is exactly as it was. */
 async function mintDesignRow(
-  request: NextRequest,
   organization: OrganizationId,
+  request: NextRequest,
 ): Promise<NextResponse> {
   const writeToken = mintWriteToken();
   const visitor = resolveVisitorForMint(request);
-  const accountId = await accountIdToOwnNewDesign(request.cookies);
+  const accountId = await accountIdToOwnNewDesign(
+    organization,
+    request.cookies,
+  );
   const { id, revision } = await getRepository().mint({
     design: await seededKitchen(organization),
     writeTokenHash: writeToken.hash,

@@ -187,3 +187,80 @@ export function filesOpeningRawConnections(
   }
   return files;
 }
+
+/** The driver's query function type: a store is handed an executor, never this (M18 plan section 7, W3 "W4b note"). */
+const QUERY_FUNCTION_TYPE_NAME = "NeonQueryFunction";
+
+/**
+ * Whether `source` names the driver's `NeonQueryFunction` type, as a parameter, field, return or alias type. Read from
+ * the syntax tree, so a comment or a string never counts; a renamed type import (`NeonQueryFunction as Sql`) and a
+ * namespace or `import("...")` reference still do, and a local alias (`type Sql = NeonQueryFunction<...>`) names it in
+ * its own declaration. The type import on its own, never used, does not count. An alias imported from another file is
+ * not followed.
+ */
+export function namesNeonQueryFunction(source: string): boolean {
+  const file = ts.createSourceFile(
+    "scanned.ts",
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const localNames = new Set([
+    QUERY_FUNCTION_TYPE_NAME,
+    ...localNamesOfQueryFunctionImports(file),
+  ]);
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (isQueryFunctionTypeReference(node, localNames)) found = true;
+    if (!found) ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+function localNamesOfQueryFunctionImports(file: ts.SourceFile): string[] {
+  const names: string[] = [];
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (
+        (element.propertyName ?? element.name).text === QUERY_FUNCTION_TYPE_NAME
+      ) {
+        names.push(element.name.text);
+      }
+    }
+  }
+  return names;
+}
+
+function isQueryFunctionTypeReference(
+  node: ts.Node,
+  localNames: ReadonlySet<string>,
+): boolean {
+  if (ts.isTypeReferenceNode(node)) {
+    const name = node.typeName;
+    return ts.isIdentifier(name)
+      ? localNames.has(name.text)
+      : name.right.text === QUERY_FUNCTION_TYPE_NAME;
+  }
+  if (ts.isImportTypeNode(node)) {
+    return (
+      node.qualifier !== undefined &&
+      lastNameOf(node.qualifier) === QUERY_FUNCTION_TYPE_NAME
+    );
+  }
+  return false;
+}
+
+function lastNameOf(name: ts.EntityName): string {
+  return ts.isIdentifier(name) ? name.text : name.right.text;
+}
+
+/** Every file under `directory` that names `NeonQueryFunction`, relative and `/`-separated, sorted. */
+export function filesNamingNeonQueryFunction(directory: string): string[] {
+  return scriptFilesUnder(directory).filter((path) =>
+    namesNeonQueryFunction(readFileSync(join(directory, path), "utf8")),
+  );
+}

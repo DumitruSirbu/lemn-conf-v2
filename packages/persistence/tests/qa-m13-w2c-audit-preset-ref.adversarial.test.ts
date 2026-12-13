@@ -18,6 +18,7 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakeSessionStore } from "../src/fake-session-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { FakeStaffAuditStore } from "../src/fake-staff-audit-store.js";
 import type { StaffAuditDirectoryPreset } from "../src/fake-staff-audit-store.js";
 import { NeonStaffAuditStore } from "../src/neon-staff-audit-store.js";
@@ -186,7 +187,7 @@ async function fakePageOf(
   preset: StaffAuditDirectoryPreset | undefined,
 ): Promise<StaffAuditPageRow[]> {
   const now = () => new Date("2026-11-15T09:00:00.000Z");
-  const sessions = new FakeSessionStore({
+  const sessions = new FakeSessionStore(FAKE_ORGANIZATION_A, {
     now,
     accountOf: () => undefined,
     passwordHashOf: () => undefined,
