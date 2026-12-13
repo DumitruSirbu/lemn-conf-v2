@@ -346,6 +346,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "moves and deletes renumber positions 1..n under the still-global presets_sort_position_unique until 0050, so no other file may write a positioned preset while it runs; writes presets, accounts, sessions, audit rows and working-copy bindings under two organizations it creates (ids from 3), deletes them by the ids it made and removes the organizations, and holds a row lock on every live preset of one organization from a second connection in one test (M18 wave W6b)",
   },
+  "qa-m18-w6b-presets.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "adversarial QA of M18 W6b: moves and deletes renumber positions 1..n under the still-global presets_sort_position_unique until 0050, so no other file may write a positioned preset while it runs; writes presets (up to 251 in one case), accounts, sessions, bindings and audit rows under two organizations it creates (ids from 3, marker w6b-qa-presets-live-), deletes them by the ids it made and removes the organizations, and holds a row lock on another organization's live presets from a second connection in one test",
+  },
   "qa-m13-w1b-neon-staff-preset-store.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",
