@@ -614,10 +614,11 @@ describe("mint under a compute restart", () => {
       expect(requests).toHaveLength(2);
       // The canned reply answers the same whatever was sent, so the clause is read off the
       // statement itself: both attempts' insert ends in it, with no `returning` to collide on.
+      // Targetless since M18 W4a: the read-back that names the organization refuses a foreign hit.
       for (const attempt of requests) {
         const insert = attempt.queries[INSERT_QUERY]?.query ?? "";
         expect(insert).toMatch(/^\s*insert into designs\b/);
-        expect(insert).toMatch(/\bon conflict \(id\) do nothing\s*$/);
+        expect(insert).toMatch(/\bon conflict do nothing\s*$/);
       }
     },
   );

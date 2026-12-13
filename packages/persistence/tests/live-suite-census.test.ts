@@ -565,6 +565,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "plants one organization's share link under another organization's design id, with designs it mints under two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a S3)",
   },
+  "qa-m18-w4a-mint-foreign-id.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "mints under one of two organizations it creates (ids from 3, never organization 2) with a drawn id forced onto a row it plants under the other, deletes its rows by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a QA)",
+  },
+  "qa-m18-w4a-share-issue-over-foreign-link.live.adversarial.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "plants one organization's share link under another organization's design id, with designs it mints under two organizations it creates (ids from 3, never organization 2), deletes them by those ids and removes the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W4a QA)",
+  },
 };
 
 /** Every module `vitest.config.ts` lists in `setupFiles`, as written there. Vitest runs each before
