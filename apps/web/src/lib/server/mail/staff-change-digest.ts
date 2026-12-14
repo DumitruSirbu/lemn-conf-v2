@@ -59,14 +59,18 @@ export interface StaffChangeDigestInput {
 }
 
 /**
- * The digest's words in the shop's language: the effective Romanian, the published texts over the files, and the files
- * alone when the translation store cannot answer. A leaf that cannot be resolved is thrown and never written to a log.
+ * The digest's words in the shop's language: the effective Romanian of `organization`, the published texts over the
+ * files, and the files alone when the translation store cannot answer. The organization is the one of the job's
+ * per-organization loop and never a host: a job has no request to read one from. A leaf that cannot be resolved is thrown
+ * and never written to a log.
  */
-export async function staffChangeDigestCopy(): Promise<StaffChangeDigestCopy> {
+export async function staffChangeDigestCopy(
+  organization: OrganizationId,
+): Promise<StaffChangeDigestCopy> {
   return resolveStaffChangeDigestCopy(
     createTranslator({
       locale: NOTICE_LOCALE,
-      messages: await loadEffectiveMessages(NOTICE_LOCALE),
+      messages: await loadEffectiveMessages(organization, NOTICE_LOCALE),
       onError: throwTheFailedLeaf,
     }),
   );

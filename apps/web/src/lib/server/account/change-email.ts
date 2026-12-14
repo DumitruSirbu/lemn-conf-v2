@@ -86,7 +86,7 @@ export async function requestEmailChange({
   if (body === undefined) return invalidRequestResponse();
   const judgement = judgeChange(body, session.email);
   if (!judgement.ok) return invalidInputResponse([judgement.issue]);
-  const mail = prepareAccountMail();
+  const mail = prepareAccountMail(organization);
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({

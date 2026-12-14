@@ -3,6 +3,7 @@ import "server-only";
 import { after } from "next/server";
 
 import { judgeAccountEmail } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
@@ -16,6 +17,8 @@ import {
 // bounded by the change that wrote it), so it counts no bucket.
 
 export interface EmailChangeRevertedNotice {
+  /** The organization of the request that reverted, held by the job from here: nothing inside `after()` resolves one. */
+  readonly organization: OrganizationId;
   /** The address the account held until this revert. */
   readonly leftEmail: string;
   /** The address the revert restored. */
@@ -56,6 +59,7 @@ function isTheRestoredAddress({
 /** A stored address that the policy no longer accepts, an unavailable mailer or a failed send drops the notice and
  *  changes no answer; each is written down, without the address. */
 function sendEmailChangeRevertedNotice({
+  organization,
   leftEmail,
   locale,
 }: EmailChangeRevertedNotice): void {
@@ -64,7 +68,7 @@ function sendEmailChangeRevertedNotice({
       reportAccountEvent({ event: "mail", outcome: "refused" });
       return;
     }
-    const mail = prepareAccountMail();
+    const mail = prepareAccountMail(organization);
     if (mail.kind === "unavailable") return;
     queueAccountMail(mail.readiness, {
       kind: "email-change-reverted",

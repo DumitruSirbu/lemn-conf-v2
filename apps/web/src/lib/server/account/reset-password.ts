@@ -82,7 +82,7 @@ export async function requestPasswordReset({
   if (challenged !== undefined) return challenged;
   const address = judgeAccountEmail(textMemberOf(body, EMAIL_MEMBER));
   if (!address.ok) return invalidInputResponse([address.issue]);
-  const mail = prepareAccountMail();
+  const mail = prepareAccountMail(organization);
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({
@@ -220,7 +220,7 @@ export async function completePasswordReset({
   });
   if (reset.kind === "invalid") return linkInvalidResponse();
   await endEverySessionBestEffort({ organization, accountId: account.id });
-  schedulePasswordChangedNotice(account);
+  schedulePasswordChangedNotice(organization, account);
   reportAccountEvent({
     event: "password-reset-complete",
     outcome: "succeeded",

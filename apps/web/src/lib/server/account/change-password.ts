@@ -132,7 +132,7 @@ async function answerChange({
     passwordHash,
   });
   if (outcome.kind === "stale") return answerWrongPassword();
-  schedulePasswordChangedNotice(account);
+  schedulePasswordChangedNotice(organization, account);
   return replacingSessionResponse({
     organization,
     session,

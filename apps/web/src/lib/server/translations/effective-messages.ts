@@ -518,3 +518,15 @@ export async function loadEffectiveMessagesForRequest(
   await connection();
   return loadEffectiveMessages(overlayOrganization, locale);
 }
+
+/**
+ * The deploy's own catalogue, under no organization: what the request config serves when the organization its host names
+ * cannot be learnt, because the directory did not answer. That is a failure of the overlay and never of the page (ADR
+ * 0188 R2). It needs no `connection()`: it is reached only after the request's headers were read, which already keeps
+ * the route from being prerendered.
+ */
+export function loadDeployedMessages(
+  locale: AppLocale,
+): Promise<DeployedMessages> {
+  return DEPLOYED_MESSAGES[locale]();
+}

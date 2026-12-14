@@ -6,6 +6,7 @@ import {
 import type { CreatedRow } from "@/translations/created-row-keys";
 
 import { currentAccountWorld } from "./account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 // The fake translation store joined to the account world's sessions: mock `translation-stores` with
 // `translationStoresModule()` and call `freshTranslationWorld()` after `freshAccountWorld()`. Every port method the code
@@ -40,7 +41,11 @@ export function currentTranslationWorld(): TranslationWorld {
 
 export function freshTranslationWorld(): TranslationWorld {
   const { sessions, now } = currentAccountWorld();
-  const fake = new FakeTranslationStore({ sessions, now });
+  const fake = new FakeTranslationStore(LEMNARIA_ORGANIZATION_ID, {
+    sessions,
+    now,
+  });
+  fake.seedLemnariaLikeOrganization();
   const calls: PortMethod[] = [];
   const steps = new Map<PortMethod, () => Promise<void>>();
 

@@ -102,7 +102,7 @@ function portsOf(organization: OrganizationId): StaffChangeDigestPorts {
     now: () => RUN_INSTANT,
     createSender: () => ({ kind: "sender", sender }),
     readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
-    copy: staffChangeDigestCopy,
+    copy: () => staffChangeDigestCopy(organization),
   };
 }
 
@@ -417,6 +417,6 @@ function portsInjecting(
     now: () => RUN_INSTANT,
     createSender: () => ({ kind: "sender", sender }),
     readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
-    copy: staffChangeDigestCopy,
+    copy: () => staffChangeDigestCopy(organization),
   };
 }
