@@ -836,13 +836,14 @@ exercise policies or the dropped column default (`0054`, `0055` are not written)
 scratchpad, at `/private/tmp/claude-501/s/867538150314/scratchpad/withm18.sh`, not in this repository and not on `PATH`; step D1 sets `W` to that path once, and every later
 step calls it as `"$W"`, so run all the steps in one terminal session. It exports one database's connection string into the environment of **one command**
 and never prints it, so no step below contains a URL. `drill` exports the drill database's owner URL as
-`MIGRATION_DATABASE_URL` and `TEST_DATABASE_URL`; `dev` exports the dev database's application-role URL as
+`MIGRATION_DATABASE_URL` and `TEST_DATABASE_URL`; `app` exports the test database's application-role URL as
 `DATABASE_URL`. Commands that need the URL are wrapped as `sh -c '…'` in single quotes, so the variable is expanded by
 the child shell and the string never appears in your terminal history.
 
 **Preconditions.** The owner has created the database `lemn_conf_m18_drill` inside `lemn-conf-v2-staging` (add-only: it
-is never dropped by an agent, and **no grant is applied to it**; the drill restores as the owner credential). The source,
-`lemn_conf_m18_dev`, holds organization 2's designs. Run every command from the repository root.
+is never dropped by an agent, and **no grant is applied to it**; the drill restores as the owner credential). The source
+holds organization 2's designs and is migrated: on 2026-12-14 that was `lemn_conf_m18_test`, read under the application
+role (`"$W" app`), because `lemn_conf_m18_dev` had never been migrated and held no tables (W7 plan, amendment to D9). Run every command from the repository root.
 
 ### D1. Set the wrapper and save the three scripts
 
@@ -951,7 +952,7 @@ PY
 ### D2. Export organization 2's designs from the source
 
 ```bash
-"$W" dev sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-export-designs.mts 2 "$HOME/m18-drill/designs-org2.ndjson"'
+"$W" app sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-export-designs.mts 2 "$HOME/m18-drill/designs-org2.ndjson"'
 ```
 
 Expect `Exported N designs of organization 2.` with **N greater than 0** (the script refuses an empty source). Write N

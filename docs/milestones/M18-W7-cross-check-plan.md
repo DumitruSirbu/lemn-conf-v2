@@ -106,6 +106,20 @@ second layer for a driver that never ran the guard. No statement after the guard
   database and the live arm is the proof.
 - The statement-count pins of the request path are unchanged: only job executors carry the two extra statements.
 
+
+**Amendment to D9 and C5.3, 2026-12-14 (drill executed): the export source was `lemn_conf_m18_test`, not
+`lemn_conf_m18_dev`.** The coordinator ran the drill on the owner's instruction from this branch at `eab4b35b`.
+`lemn_conf_m18_dev` has never been migrated: `migrate:status` reported it "outside-the-ledger … ledger ABSENT (no
+schema_migrations table); designs columns []", and the first export failed with 42P01. Organization 2's designs were
+therefore exported read-only from `lemn_conf_m18_test` through `withm18.sh app` (the `app_m18` role, the production row
+source, the job executor). What C5.3 proves is unchanged: the rows came through the code the cron runs, under
+organization 2's context. That database is shared with other waves' live suites, so its organization-2 rows are test
+rows, not M-1's dev data. **Result: passed.** N = 84 exported, all stamped organization 2; the migrate applied nothing
+(47 already applied); `Restored 84 rows into organization 2, skipped 0.`; counts one row, organization 2 with 84, total
+84; the file edited to say organization 3 and the mixed file (1 of 2 foreign) were each refused whole with exit status 1
+and the counts unchanged. The drill database now holds those 84 rows, the baseline W7-5 (C6) must find unchanged.
+**Consequence for A6's e2e plan:** the two CSP e2e specs were to run through `withm18.sh dev`, against a database with
+no tables. That plan is reopened with the coordinator before the close.
 ## 5. The Phase boundary (W6b)
 
 **W6b-owned, Phase A must not edit** [W6b: plan §2, §8.1; branch diff]:
