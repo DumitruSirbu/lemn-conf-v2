@@ -568,6 +568,18 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M18 W8a S2b: the application role's inserts across organizations are refused by the foreign keys; nothing is written",
   },
+  "qa-m18-w8a-digest-job-counts.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M18 W8a S5: runs the staff-change digest's claim, listing and record over the job executor for two manufacturers it creates under its own markers (ids from 3, never organization 2), claims one shared day_key for both and compares each job's counts with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure; shared because 0052 keyed a round by its organization",
+  },
+  "qa-m18-w8a-price-dashboard-job-counts.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M18 W8a S5: walks the price-dashboard backup's six-table read path over the job executor for two manufacturers it creates under its own marker (ids from 3, never organization 2), compares each table's count with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure",
+  },
   "application-role-privileges.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",
