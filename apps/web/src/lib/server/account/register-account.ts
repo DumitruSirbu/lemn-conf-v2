@@ -88,11 +88,12 @@ export async function registerAccount({
   const body = parseJsonObject(bodyText);
   if (body === undefined) return invalidRequestResponse();
   const challenged = await refusalOfChallenge({
+    organization,
     body,
     expectedAction: TURNSTILE_ACTION,
   });
   if (challenged !== undefined) return challenged;
-  const input = await judgeRegistrationInput(body);
+  const input = await judgeRegistrationInput(organization, body);
   if (!input.ok) return invalidInputResponse(input.issues);
   const mail = prepareAccountMail(organization);
   if (mail.kind === "unavailable") return unavailableResponse();
@@ -112,6 +113,7 @@ export async function registerAccount({
 /** Step 6: every field, and the password, judged without looking at the account. The breach check, which calls out, is
  *  made only when everything else is acceptable. */
 async function judgeRegistrationInput(
+  organization: OrganizationId,
   body: AccountRequestBody,
 ): Promise<RegistrationInputJudgement> {
   const validation = validateRegistration(body, routing.locales);
@@ -124,7 +126,9 @@ async function judgeRegistrationInput(
     ...(password.ok ? [] : [password.issue]),
   ];
   if (!validation.ok || !password.ok) return { ok: false, issues };
-  if ((await isBreachedPassword(password.password)) === "breached") {
+  if (
+    (await isBreachedPassword(organization, password.password)) === "breached"
+  ) {
     return {
       ok: false,
       issues: [{ field: PASSWORD_MEMBER, code: "PASSWORD_BREACHED" }],
@@ -170,11 +174,19 @@ async function registerAddress({
     account: { ...input.registration, passwordHash },
   });
   if (registration.kind === "nothing-to-mail") {
-    reportAccountEvent({ event: "register", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "register",
+      outcome: "unavailable",
+    });
     return;
   }
   if (registration.kind === "reserved") {
-    reportAccountEvent({ event: "register", outcome: "refused" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "register",
+      outcome: "refused",
+    });
     return;
   }
   queueAccountMail(readiness, registration);

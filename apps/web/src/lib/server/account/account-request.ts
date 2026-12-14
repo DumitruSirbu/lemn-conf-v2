@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import { unstable_rethrow } from "next/navigation";
 import type { NextRequest, NextResponse } from "next/server";
 
@@ -86,13 +87,16 @@ export function textMemberOf(
  * and subject limiters still run in full as the compensating control.
  */
 export async function refusalOfChallenge({
+  organization,
   body,
   expectedAction,
 }: {
+  organization: OrganizationId;
   body: AccountRequestBody;
   expectedAction: string;
 }): Promise<NextResponse | undefined> {
   const outcome = await verifyTurnstile({
+    organization,
     token: textMemberOf(body, "turnstileToken") ?? "",
     expectedAction,
   });
@@ -113,14 +117,21 @@ export async function refusalOfChallenge({
  * own log never holds it either.
  */
 export async function answerUnavailableOnFailure(
-  event: AccountEvent,
+  {
+    organization,
+    event,
+  }: { organization: OrganizationId; event: AccountEvent },
   work: () => Promise<NextResponse>,
 ): Promise<NextResponse> {
   try {
     return await work();
   } catch (failure) {
     unstable_rethrow(failure);
-    reportAccountEvent({ event, outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event,
+      outcome: "unavailable",
+    });
     return unavailableResponse();
   }
 }

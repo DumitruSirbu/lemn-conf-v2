@@ -31,18 +31,21 @@ export async function POST(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure("kitchen-hide", async () => {
-    const own = await sessionThatMayEditOwnKitchens({
-      organization,
-      cookies: request.cookies,
-      event: "kitchen-hide",
-    });
-    if (own.kind === "refused") return own.response;
-    return hideOwnKitchen({
-      organization,
-      session: own.session,
-      designId: id,
-      headers: request.headers,
-    });
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "kitchen-hide" },
+    async () => {
+      const own = await sessionThatMayEditOwnKitchens({
+        organization,
+        cookies: request.cookies,
+        event: "kitchen-hide",
+      });
+      if (own.kind === "refused") return own.response;
+      return hideOwnKitchen({
+        organization,
+        session: own.session,
+        designId: id,
+        headers: request.headers,
+      });
+    },
+  );
 }

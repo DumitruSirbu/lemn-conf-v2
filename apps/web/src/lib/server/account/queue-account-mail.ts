@@ -79,7 +79,11 @@ export function prepareAccountMail(
   const origin = readPublicOrigin(process.env);
   const creation = createCustomerMailSender(process.env);
   if (origin.status === "unavailable" || creation.kind === "unavailable") {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
     return { kind: "unavailable" };
   }
   return {
@@ -103,7 +107,11 @@ export function queueAccountMail(
   try {
     after(() => sendAccountMail(readiness, order));
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: readiness.organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -127,13 +135,18 @@ async function sendAccountMail(
       ...content,
     });
     reportAccountEvent({
+      organizationId: organization,
       event: "mail",
       outcome: outcome.ok ? "succeeded" : "unavailable",
     });
   } catch {
     // Every failure of the builders (a malformed origin or token, a missing copy key, a malformed hash) lands here with
     // its message dropped: those messages are ours, but a job that throws would reach the framework's log.
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 

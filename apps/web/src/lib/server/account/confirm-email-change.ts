@@ -78,7 +78,11 @@ export async function completeEmailChange({
       revertToken: revertToken.value,
     });
   }
-  reportAccountEvent({ event: "email-change-confirm", outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: "email-change-confirm",
+    outcome: "succeeded",
+  });
   return emailChangedResponse();
 }
 
@@ -97,7 +101,11 @@ async function endEverySessionBestEffort({
   try {
     await getSessionStore(organization).revokeAllForAccount(accountId);
   } catch {
-    reportAccountEvent({ event: "session-revoke", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-revoke",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -121,7 +129,11 @@ function scheduleOldAddressNotice({
 }: OldAddressNotice): void {
   try {
     if (!judgeAccountEmail(previous.email).ok) {
-      reportAccountEvent({ event: "mail", outcome: "refused" });
+      reportAccountEvent({
+        organizationId: readiness.organization,
+        event: "mail",
+        outcome: "refused",
+      });
       return;
     }
     queueAccountMail(readiness, {
@@ -131,6 +143,10 @@ function scheduleOldAddressNotice({
       token: revertToken,
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: readiness.organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }

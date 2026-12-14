@@ -56,7 +56,11 @@ export async function readCurrentSession(
   try {
     return await readCurrentSessionOrThrow(organization, cookies);
   } catch {
-    reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-read",
+      outcome: "unavailable",
+    });
     return ANONYMOUS_SESSION;
   }
 }
@@ -118,7 +122,11 @@ export async function touchCurrentSession(
       idleLifetimeSeconds: IDLE_LIFETIME_SECONDS_BY_ROLE,
     });
   } catch {
-    reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-read",
+      outcome: "unavailable",
+    });
   }
 }
 

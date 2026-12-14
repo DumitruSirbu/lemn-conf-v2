@@ -76,6 +76,7 @@ export async function requestPasswordReset({
   const body = parseJsonObject(bodyText);
   if (body === undefined) return invalidRequestResponse();
   const challenged = await refusalOfChallenge({
+    organization,
     body,
     expectedAction: REQUEST_TURNSTILE_ACTION,
   });
@@ -98,7 +99,11 @@ export async function requestPasswordReset({
     emailNormalForm: address.emailNormalForm,
     readiness: mail.readiness,
   });
-  reportAccountEvent({ event: "password-reset-request", outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: "password-reset-request",
+    outcome: "succeeded",
+  });
   return checkInboxResponse();
 }
 
@@ -113,7 +118,11 @@ function scheduleResetLink(job: ResetLinkJob): void {
   try {
     after(() => sendResetLink(job));
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: job.organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -138,7 +147,11 @@ async function sendResetLink({
       token: token.value,
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -178,6 +191,7 @@ async function issueResetTokenToVerifiedAccount({
       : { account, value: token.value };
   } catch {
     reportAccountEvent({
+      organizationId: organization,
       event: "password-reset-request",
       outcome: "unavailable",
     });
@@ -206,6 +220,7 @@ export async function completePasswordReset({
   });
   if (account === undefined) return linkInvalidResponse();
   const judgement = await judgeNewPassword({
+    organization,
     password: textMemberOf(body, NEW_PASSWORD_MEMBER),
     email: account.email,
     field: PASSWORD_FIELD,
@@ -222,6 +237,7 @@ export async function completePasswordReset({
   await endEverySessionBestEffort({ organization, accountId: account.id });
   schedulePasswordChangedNotice(organization, account);
   reportAccountEvent({
+    organizationId: organization,
     event: "password-reset-complete",
     outcome: "succeeded",
   });
@@ -317,6 +333,10 @@ async function endEverySessionBestEffort({
   try {
     await getSessionStore(organization).revokeAllForAccount(accountId);
   } catch {
-    reportAccountEvent({ event: "session-revoke", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-revoke",
+      outcome: "unavailable",
+    });
   }
 }

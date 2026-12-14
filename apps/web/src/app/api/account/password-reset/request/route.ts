@@ -32,11 +32,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }),
   );
   if (blocked !== undefined) return blocked;
-  return answerUnavailableOnFailure("password-reset-request", () =>
-    requestPasswordReset({
-      organization,
-      bodyText: body.text,
-      headers: request.headers,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: "password-reset-request" },
+    () =>
+      requestPasswordReset({
+        organization,
+        bodyText: body.text,
+        headers: request.headers,
+      }),
   );
 }

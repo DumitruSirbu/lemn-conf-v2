@@ -41,7 +41,11 @@ export function scheduleEmailChangeRevertedNotice(
       sendEmailChangeRevertedNotice(notice);
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: notice.organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -65,7 +69,11 @@ function sendEmailChangeRevertedNotice({
 }: EmailChangeRevertedNotice): void {
   try {
     if (!judgeAccountEmail(leftEmail).ok) {
-      reportAccountEvent({ event: "mail", outcome: "refused" });
+      reportAccountEvent({
+        organizationId: organization,
+        event: "mail",
+        outcome: "refused",
+      });
       return;
     }
     const mail = prepareAccountMail(organization);
@@ -76,6 +84,10 @@ function sendEmailChangeRevertedNotice({
       locale,
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }

@@ -20,6 +20,10 @@ import {
   carriesSessionCookie,
   type SessionCookieReader,
 } from "@/lib/server/account/session-cookie";
+import {
+  UNRESOLVED_ORGANIZATION,
+  type LoggedOrganization,
+} from "@/lib/server/organization/log-organization";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 
 // The gate of every signed-in account page (M8B Lot 2 plan, U1; ADR 0172 decisions 3 and 7). A page asks it for the
@@ -88,13 +92,19 @@ async function sessionOrUndefined(
 ): Promise<
   { session: CurrentSession; organization: OrganizationId } | undefined
 > {
+  let organizationId: LoggedOrganization = UNRESOLVED_ORGANIZATION;
   try {
     const { id: organization } = await resolveRequestOrganization();
+    organizationId = organization;
     const session = await readCurrentSessionOrThrow(organization, cookieStore);
     return { session, organization };
   } catch (failure) {
     unstable_rethrow(failure);
-    reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId,
+      event: "session-read",
+      outcome: "unavailable",
+    });
     return undefined;
   }
 }

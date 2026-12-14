@@ -119,6 +119,10 @@ async function revokePresentedSessionBestEffort(
   try {
     await revokePresentedSession(organization, presentedCookies);
   } catch {
-    reportAccountEvent({ event: "logout", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "logout",
+      outcome: "unavailable",
+    });
   }
 }

@@ -59,7 +59,11 @@ export async function countClaimableDesignsAtSignIn(
   try {
     return await countClaimableDesigns(ask);
   } catch {
-    reportAccountEvent({ event: "claim", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: ask.organization,
+      event: "claim",
+      outcome: "unavailable",
+    });
     return NO_CLAIMABLE_DESIGNS;
   }
 }

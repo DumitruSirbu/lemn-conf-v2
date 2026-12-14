@@ -63,7 +63,7 @@ export async function exportOwnAccount({
   const accounts = getAccountStore(organization);
   const kitchenStore = getAccountKitchenStore(organization);
   const size = await kitchenStore.measureExport(session.accountId);
-  if (size.kind === "too-many") return answerTooLarge();
+  if (size.kind === "too-many") return answerTooLarge(organization);
   const limited = await refusalOfAccountBucketUnlessExempt(request, {
     organization,
     purpose: "export",
@@ -78,7 +78,7 @@ export async function exportOwnAccount({
   if (account.kind === "none" || profile.kind === "none") {
     return unauthenticatedResponse();
   }
-  if (kitchens.kind === "too-many") return answerTooLarge();
+  if (kitchens.kind === "too-many") return answerTooLarge(organization);
   const notes = await kitchenStore.exportNotes(
     session.accountId,
     kitchens.kitchens.map(({ id }) => id),
@@ -96,12 +96,20 @@ export async function exportOwnAccount({
     ),
   });
   const response = accountExportResponse(body);
-  reportAccountEvent({ event: "export", outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: "export",
+    outcome: "succeeded",
+  });
   return response;
 }
 
-function answerTooLarge(): NextResponse {
-  reportAccountEvent({ event: "export", outcome: "refused" });
+function answerTooLarge(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "export",
+    outcome: "refused",
+  });
   return exportTooLargeResponse();
 }
 
