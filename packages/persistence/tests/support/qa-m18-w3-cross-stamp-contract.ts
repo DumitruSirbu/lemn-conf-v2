@@ -6,6 +6,7 @@ import type {
   ThumbnailWorld,
 } from "./design-thumbnail-store-contract.js";
 import { expectPlantRefusedBy } from "./refused-plant.js";
+import type { ForbiddenState } from "./refused-plant.js";
 import { taggedWebp } from "./valid-thumbnail-bytes.js";
 
 const FIRST_TAG = 5;
@@ -43,8 +44,24 @@ const THUMBNAIL_DESIGN_KEY = "design_thumbnails_organization_design_fkey";
  *
  * It also pins what an outsider can learn: a write to another organization's design id is answered exactly as one to a
  * design id nobody holds, so an organization's designs are not an oracle for another.
+ *
+ * `pictureOfAnotherOrganization` is stated by the caller: `"is-kept"` for the fake, which plants the state, and
+ * `"is-refused"` for the database, which asserts the 23503 refusal instead.
  */
 export function describeCrossStampedThumbnails(
+  arm: string,
+  newWorld: () => Promise<ThumbnailWorld>,
+  pictureOfAnotherOrganization: ForbiddenState,
+): void {
+  if (pictureOfAnotherOrganization === "is-refused") {
+    describeRefusedCrossStampedThumbnails(arm, newWorld);
+  } else {
+    describeKeptCrossStampedThumbnails(arm, newWorld);
+  }
+  describeWhatAnOutsiderLearns(arm, newWorld);
+}
+
+function describeKeptCrossStampedThumbnails(
   arm: string,
   newWorld: () => Promise<ThumbnailWorld>,
 ): void {
@@ -113,12 +130,10 @@ export function describeCrossStampedThumbnails(
       expect(await worldB.rawRow(design.id)).toEqual(rowOfB);
     });
   });
-
-  describeWhatAnOutsiderLearns(arm, newWorld);
 }
 
 /** What the database arm runs of ruling (e): the plant is refused, and A's own writes then store. */
-export function describeCrossStampedThumbnailsOfTheDatabase(
+function describeRefusedCrossStampedThumbnails(
   arm: string,
   newWorld: () => Promise<ThumbnailWorld>,
 ): void {
@@ -154,8 +169,6 @@ export function describeCrossStampedThumbnailsOfTheDatabase(
       );
     });
   });
-
-  describeWhatAnOutsiderLearns(arm, newWorld);
 }
 
 function describeWhatAnOutsiderLearns(

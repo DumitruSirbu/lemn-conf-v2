@@ -2396,7 +2396,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         ).resolves.toBeDefined();
       }
 
-      // Lemnaria's own executor: a test organization holds no translation draft before `0049`, and the source asks for one row.
+      // Lemnaria's own executor: only organization 2 holds a seeded translation draft (`0050` keys the draft per organization), and the source asks for one row.
       const exportSource = createNeonPriceDashboardRowSource(
         openScopedExecutor(LEMNARIA_ORGANIZATION),
       );

@@ -49,11 +49,12 @@ const MARKED_TABLES = [
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /**
- * Until W8a every table keeps its old global key beside the per-organization index (M18 §7, the expand window). The
+ * Where W8a made a key per organization, the old global key is gone; the
  * random keys (token hash, session hash, design id, account id) stay global: A, handed a key B holds, must change
  * nothing and be refused, and B's rows must be byte-identical. A named conflict target is only safe where no second
  * unique index can fire in a same-organization race, so each statement is also raced against itself within A.
- * The e-mail key is not exercised: its collision across organizations is W8a's (F-3).
+ * The e-mail key is not exercised: its collision across organizations is W8a's F-3, run live by
+ * `describeAccountTwoOrganizationContract` (W8a-14).
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let organizations: TestOrganizationPair;

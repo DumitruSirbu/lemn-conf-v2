@@ -63,5 +63,6 @@ export function newFakeSentKitchenViewWorld(): FakeSentKitchenViewWorld {
       );
     },
     hashOfBNamingBsRequest: "is-refused",
+    refusedRequestCauseCode: undefined,
   };
 }

@@ -2327,7 +2327,7 @@ function sortedIdsOf(page: StaffKitchenPage): readonly string[] {
  *
  * `copyOfOthersRequest` is whether the arm can hold a sent copy of one organization that names a request of the other.
  * The database refuses it since `0052` (`contact_submission_views_organization_request_fkey`); the fake keeps it, to
- * pin the join (plan D12). Absent means the fake's.
+ * pin the join (plan D12). The caller states it.
  */
 export function describeStaffKitchenReaderTwoOrganizationContract(
   suiteName: string,
@@ -2335,7 +2335,7 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
     readonly a: KitchenWorld;
     readonly b: KitchenWorld;
   }>,
-  copyOfOthersRequest: ForbiddenState = "is-kept",
+  copyOfOthersRequest: ForbiddenState,
 ): void {
   describe(`${suiteName}: two organizations`, () => {
     it("lists, counts and reads only the kitchens of its own organization, and keeps a sent kitchen no account owns", async () => {

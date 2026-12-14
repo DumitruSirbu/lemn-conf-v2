@@ -11,7 +11,7 @@ import {
   removeThumbnailSuiteRows,
 } from "./support/neon-thumbnail-world.js";
 import type { ThumbnailSuiteRows } from "./support/neon-thumbnail-world.js";
-import { describeCrossStampedThumbnailsOfTheDatabase } from "./support/qa-m18-w3-cross-stamp-contract.js";
+import { describeCrossStampedThumbnails } from "./support/qa-m18-w3-cross-stamp-contract.js";
 import { createTestOrganizations } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -50,7 +50,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     await removeThumbnailSuiteRows(rows, SLUG_MARKER);
   });
 
-  describeCrossStampedThumbnailsOfTheDatabase("NeonDesignThumbnailStore", () =>
-    Promise.resolve(newNeonThumbnailWorld(rows, rows.organizations.a)),
+  describeCrossStampedThumbnails(
+    "NeonDesignThumbnailStore",
+    () => Promise.resolve(newNeonThumbnailWorld(rows, rows.organizations.a)),
+    "is-refused",
   );
 });

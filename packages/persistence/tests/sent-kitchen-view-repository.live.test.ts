@@ -169,6 +169,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           clientRequestId,
         ),
       hashOfBNamingBsRequest: "is-taken",
+      refusedRequestCauseCode: FOREIGN_KEY_VIOLATION,
     });
   }
 

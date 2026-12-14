@@ -79,9 +79,9 @@ export interface ThumbnailContractOptions {
   readonly propertyRuns: number;
   /**
    * Whether the arm can hold B's picture under a design of A's. The database refuses it since `0051`; the fake keeps
-   * it, to pin the join (plan D12). Absent means the fake's.
+   * it, to pin the join (plan D12). The caller states it.
    */
-  readonly pictureOfAnotherOrganization?: ForbiddenState;
+  readonly pictureOfAnotherOrganization: ForbiddenState;
 }
 
 const LIVE_TEST_TIMEOUT_MS = 120_000;
@@ -465,7 +465,7 @@ export function describeDesignThumbnailStoreContract(
 function describeTwoOrganizations(
   arm: string,
   newWorld: () => Promise<ThumbnailWorld>,
-  pictureOfAnotherOrganization: ForbiddenState = "is-kept",
+  pictureOfAnotherOrganization: ForbiddenState,
 ): void {
   async function worldsWithBsPicture() {
     const worldA = await newWorld();

@@ -120,7 +120,7 @@ async function plantB(world: EmailChangeWorld): Promise<PlantedB> {
  * planted first, with an undo link that reserves an address no account holds, so a predicate that reads the whole table
  * would answer A differently. A is then handed B's real account id, token hashes and reserved address, and every answer
  * must be the ordinary one, with B's rows byte-identical and every row A writes carrying A's organization. No case
- * plants B with a value of a global key that A also uses (M18 section 7, the expand window).
+ * plants B with a value of a global key that A also uses.
  */
 export function describeEmailChangeTwoOrganizationContract(
   arm: string,

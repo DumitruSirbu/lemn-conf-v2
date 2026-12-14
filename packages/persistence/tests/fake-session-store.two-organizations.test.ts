@@ -18,8 +18,10 @@ import { describeSessionTwoOrganizationContract } from "./support/session-two-or
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const ONE_DAY_MS = 86_400_000;
 
-describeSessionTwoOrganizationContract("FakeSessionStore", () =>
-  Promise.resolve(newTwoOrganizationFakeSessionWorld()),
+describeSessionTwoOrganizationContract(
+  "FakeSessionStore",
+  () => Promise.resolve(newTwoOrganizationFakeSessionWorld()),
+  "is-kept",
 );
 
 describe("the joined fakes of two organizations over one database", () => {

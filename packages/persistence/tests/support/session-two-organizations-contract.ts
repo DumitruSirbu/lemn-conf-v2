@@ -84,12 +84,12 @@ async function requireRaw(
 /**
  * `crossedSession` is whether the arm can hold a session of one organization that names an account of the other. The
  * database refuses it since `0051` (`account_sessions_organization_account_fkey`); the fake keeps it, to pin the join
- * (plan D12). Absent means the fake's.
+ * (plan D12). The caller states it.
  */
 export function describeSessionTwoOrganizationContract(
   name: string,
   newWorld: () => Promise<TwoOrganizationSessionWorld>,
-  crossedSession: ForbiddenState = "is-kept",
+  crossedSession: ForbiddenState,
 ): void {
   describe(`${name}: two organizations`, () => {
     let world: TwoOrganizationSessionWorld;

@@ -228,6 +228,9 @@ export interface SentKitchenViewWorld {
   /** B's request's whole row as the owner reads it; absent for the fake, which holds no requests. */
   readonly rawRequestRow?: (clientRequestId: string) => Promise<unknown>;
   readonly hashOfBNamingBsRequest: HashOfBNamingBsRequest;
+  /** The SQLSTATE the repository error carries as its cause when A names B's request (R7): `"23503"` on Neon, none
+   *  for the fake, which refuses before it reaches a database. */
+  readonly refusedRequestCauseCode: string | undefined;
 }
 
 /** The row's own bytes: asserted held (never an empty set) and handed back for a later read to be compared with. */
@@ -375,6 +378,12 @@ export function describeSentKitchenViewRepositoryOfTwoOrganizations(
         );
 
         expect(outcome).toBeInstanceOf(SentKitchenViewRepositoryError);
+        const { refusedRequestCauseCode } = world;
+        if (refusedRequestCauseCode !== undefined) {
+          expect((outcome as Error).cause).toMatchObject({
+            code: refusedRequestCauseCode,
+          });
+        }
         expect(await world.rawViewRow(ofA.tokenHash)).toBeUndefined();
         expect(await world.repositoryOfA.load(ofA.tokenHash)).toEqual({
           kind: "none",
