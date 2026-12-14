@@ -15,6 +15,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { lemnariaPresetExecutor } from "./support/preset-library-live-library.js";
 import { aPresetIn, neighbourhoodOf } from "./support/preset-order-model.js";
 import type { Room } from "./support/preset-order-model.js";
@@ -646,6 +647,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     }
     if (expression === "JSON.stringify(row.design_document)") {
       return JSON.stringify(row.design_document);
+    }
+    // The script's second argument, not the row's own `organization_id` field: the insert binds the argument (W7 B2).
+    if (expression === "organization") {
+      return String(LEMNARIA_ORGANIZATION);
     }
     if (expression === "row.sort_position ?? null") {
       return row.sort_position ?? null;
