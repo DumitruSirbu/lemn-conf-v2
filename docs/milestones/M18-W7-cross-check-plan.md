@@ -262,6 +262,14 @@ wrapper. Test organizations have ids ≥ 3. A directory in a test lists only tha
   source's non-zero count (read under organization 2's context); every other organization's count is 0; the edited file
   naming 3 is refused, with 0 rows written.
 - **C5.4 (B)** The same for presets (R1.1, R1.2).
+  **Amendment to C5.4, 2026-12-14 (coordinator ruling).** The source is `lemn_conf_m18_dev`, not `lemn_conf_m18_test`:
+  rows planted in the shared test database collide with other lanes' preset live files. Dev was migrated to `0047` by
+  the supported adoption path ("applied 0001 … 0047 against lemn_conf_m18_dev (0 already applied)"), and organization 2
+  was seeded with **3 published presets** through the production `NeonPresetRepository.record`. The drill runs with
+  published presets only, and no hand update is made on dev. **The hidden-status round trip is covered by
+  `packages/persistence/tests/qa-m18-w7-presets-restore-round-trip.live.test.ts`**, not by the drill. P2 exports as dev's
+  application role. That needs the `app_m18` privilege set mirrored onto dev, which the coordinator does with the owner's
+  approval. No agent applies a grant.
 
 **C6 W7-5 (D8)**
 - From `origin/main` at a quoted hash, with only D8's two setup edits, main's shared-lock live files run by name
