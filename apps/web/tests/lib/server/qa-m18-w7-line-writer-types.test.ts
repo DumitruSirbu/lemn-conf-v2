@@ -62,20 +62,6 @@ const LOOSE_WRITERS: readonly LooseWriter[] = [
     runLevelSites: 0,
   },
   {
-    key: "app/api/cron/prune-rate-limits/route.ts#writeLine",
-    reason: "The transport behind the prune's per-organization lines.",
-    runLevelSites: 1,
-    runLevelReason:
-      "Handed on as `report`: the night's own line when it could not list its organizations (`rate-limit-prune-organizations-unavailable`), the census's CRON_RUN_LEVEL_LINES. The backup jobs write the same kind of line with UNRESOLVED_ORGANIZATION.",
-  },
-  {
-    key: "app/api/cron/staff-change-digest/route.ts#writeLine",
-    reason: "The transport behind the digest's per-organization lines.",
-    runLevelSites: 1,
-    runLevelReason:
-      "The run's own line when the night could not list its organizations (`status`, `errorCode`, `directoryFailure`): the census's CRON_RUN_LEVEL_LINES. The three backup jobs write the same event with UNRESOLVED_ORGANIZATION.",
-  },
-  {
     key: "proxy.ts#announceHostUnavailable",
     reason: "The host resolver's own failure: no organization is held yet.",
     runLevelSites: 2,
@@ -89,6 +75,13 @@ const BACKUP_WRITERS = [
   "lib/server/backup-designs.ts#writeRunLine",
   "lib/server/backup-presets.ts#writeFailureLine",
   "lib/server/backup-price-dashboard.ts#writeBackupLine",
+] as const;
+
+/** The prune's and the digest's route writers: typed since the listing-failure line carries `UNRESOLVED_ORGANIZATION`
+ *  as the three backups' do, so neither is a loose writer with a run-level site any more. */
+const CRON_ROUTE_WRITERS = [
+  "app/api/cron/prune-rate-limits/route.ts#writeLine",
+  "app/api/cron/staff-change-digest/route.ts#writeLine",
 ] as const;
 
 function keyOf(writer: ConsoleWriter): string {
@@ -170,7 +163,7 @@ describe("every function that writes a line in a module the census calls 'carrie
     expect(problemsOf(carryingWriters, LOOSE_WRITERS)).toEqual([]);
   });
 
-  it.each(BACKUP_WRITERS)(
+  it.each([...BACKUP_WRITERS, ...CRON_ROUTE_WRITERS])(
     "%s is typed by the exported line type, so a writer that went back to `line: object` turns this red",
     (key) => {
       const writer = carryingWriters.find(

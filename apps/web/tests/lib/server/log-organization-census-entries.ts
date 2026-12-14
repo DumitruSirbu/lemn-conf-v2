@@ -35,7 +35,7 @@ export type LogClassification =
 export type OwingSlice = "A1" | "A6" | "B1" | "B4" | "B5a" | "B5b";
 
 const CRON_RUN_LEVEL_LINES =
-  "the line that says the night could not list its organizations is the run's own";
+  "the line that says the night could not list its organizations carries UNRESOLVED_ORGANIZATION";
 
 const BACKUP_RUN_LEVEL_LINES =
   "the lines written before an organization is known (the listing's, and the designs legacy step's) carry UNRESOLVED_ORGANIZATION";

@@ -15,12 +15,15 @@ import { createMailSender } from "@/lib/server/mail/create-mail-sender";
 import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
 import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { presentDirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
 import { loadEffectiveMessagesOverJobExecutor } from "@/lib/server/translations/effective-messages";
 import { readPublicOrigin } from "@/lib/server/public-origin";
 import type { StaffChangeDigestPorts } from "@/lib/server/staff/run-staff-change-digest";
 import {
   runStaffChangeDigestForEveryManufacturer,
+  type DigestOrganizationsFailureCode,
   type EveryManufacturerDigestOutcome,
   type OrganizationDigestOutcome,
 } from "@/lib/server/staff/run-staff-change-digest-for-manufacturers";
@@ -167,10 +170,20 @@ function answerOf(outcome: AnsweredOutcome): NextResponse {
   return NextResponse.json(outcome, { status: DIGEST_FAILED_STATUS });
 }
 
+/** The run's own line, written when no manufacturer could be run for: it belongs to no organization, so it carries
+ *  `UNRESOLVED_ORGANIZATION`, as the backup jobs' listing lines do. */
+interface DigestRunLine extends LineOrganization, DirectoryFailureFields {
+  readonly status: AnsweredOutcome["status"];
+  readonly errorCode: DigestOrganizationsFailureCode;
+}
+
+type DigestLine = DigestRunLine | OrganizationAnswer;
+
 /** One line for each organization that failed, or one for the day when there was none to run for. */
 function reportFailures(outcome: AnsweredOutcome): void {
   if (outcome.errorCode !== undefined) {
     writeLine({
+      organizationId: UNRESOLVED_ORGANIZATION,
       status: outcome.status,
       errorCode: outcome.errorCode,
       ...presentDirectoryFailureFields(outcome),
@@ -182,7 +195,7 @@ function reportFailures(outcome: AnsweredOutcome): void {
 }
 
 /** A diagnostic that can fail must not replace what it reports, so a transport that throws is silent. */
-function writeLine(line: object): void {
+function writeLine(line: DigestLine): void {
   try {
     console.error(DIGEST_LOG_LABEL, line);
   } catch {

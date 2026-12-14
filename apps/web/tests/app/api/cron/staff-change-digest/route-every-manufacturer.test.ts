@@ -12,6 +12,7 @@ import {
   type FakeMailSender,
 } from "@/lib/server/mail/fake-mail-sender";
 import { staffChangeDigestKeyOf } from "@/lib/server/mail/staff-change-digest";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
 import {
@@ -223,6 +224,33 @@ describe("GET /api/cron/staff-change-digest: every manufacturer, each under its 
     });
     expect(sender.sent).toEqual([]);
   });
+
+  it.each([
+    ["lists no manufacturer", () => Promise.resolve([])],
+    [
+      "cannot be asked",
+      () => Promise.reject(new Error("the directory is down")),
+    ],
+  ])(
+    "names no organization but UNRESOLVED_ORGANIZATION on the one line it writes when the directory %s",
+    async (_case, listOrganizations) => {
+      useOrganizationDirectory({
+        resolveHost: () => Promise.reject(new Error("not asked")),
+        listOrganizations,
+      });
+      const logged = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+
+      await GET(nightRequest());
+
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(logged.mock.calls[0]?.[1]).toMatchObject({
+        organizationId: UNRESOLVED_ORGANIZATION,
+        status: "failed",
+      });
+    },
+  );
 
   it("answers 503, not a bare 500, when the directory cannot be asked at all, and writes no cause", async () => {
     useOrganizationDirectory({
