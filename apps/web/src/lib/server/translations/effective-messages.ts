@@ -94,10 +94,12 @@ export interface DirectoryFallbackLine extends FallbackLine {
 }
 
 export interface OverlayTimings {
-  /** How long a request waits for the newest version's id (ADR 0187 d3's figure). */
-  readonly newestVersionDeadlineMs: number;
-  /** How long a request waits for a version's `texts` before serving the files. The fetch is not cancelled. */
-  readonly textsDeadlineMs: number;
+  /** How long a request waits for the newest version's id (ADR 0187 d3's figure). Absent for a job, which has no page
+   *  to keep fast and awaits the read until it settles, so a refusal of its context is never outrun by a deadline. */
+  readonly newestVersionDeadlineMs: number | undefined;
+  /** How long a request waits for a version's `texts` before serving the files. The fetch is not cancelled. Absent for
+   *  a job, as above. */
+  readonly textsDeadlineMs: number | undefined;
   /** How long after a failure the process reads nothing from the store. Bounds what a slow database costs every page. */
   readonly backoffMs: number;
   /** The least time between two lines of one cause. */
@@ -455,9 +457,13 @@ function causeOf(failure: unknown): OverlayFailureCause {
 const NOT_AN_ERROR =
   "The translation store failed with a value that is not an Error.";
 
-/** Settles with `work`, or rejects when the deadline passes first. Never leaves a timer running or `work`'s rejection
- *  unhandled. */
-function withDeadline<T>(work: Promise<T>, milliseconds: number): Promise<T> {
+/** Settles with `work`, or rejects when the deadline passes first; with no deadline, when `work` settles. Never leaves a
+ *  timer running or `work`'s rejection unhandled. */
+function withDeadline<T>(
+  work: Promise<T>,
+  milliseconds: number | undefined,
+): Promise<T> {
+  if (milliseconds === undefined) return settledAsAnError(work);
   return new Promise<T>((settle, reject) => {
     const timer = setTimeout(() => {
       reject(new OverlayDeadlineExceeded());
@@ -474,6 +480,14 @@ function withDeadline<T>(work: Promise<T>, milliseconds: number): Promise<T> {
       },
     );
   });
+}
+
+async function settledAsAnError<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (failure) {
+    throw failure instanceof Error ? failure : new Error(NOT_AN_ERROR);
+  }
 }
 
 const FALLBACK_LOG_LABEL = "[translations]";
@@ -542,8 +556,9 @@ export function loadEffectiveMessages(
  * the price book read for created rows' words, are built over `executor`, the job's one executor of this organization
  * (the one its other stores use, so a refusal of the context latches every later step of the organization). The reads
  * carry the guard and the echo like the job's other statements, and no request-path getter is used. A refusal of the
- * context is thrown to the job and never served as the files; any other failure is the files, as for a request. The
- * loader is made for this call and not held, so its memo, back-off and throttle are one call's. The one state that
+ * context is thrown to the job and never served as the files; any other failure is the files, as for a request. Its
+ * reads have no deadline: a job has no page to keep fast, and a refusal that arrives after a request's wait would
+ * otherwise be dropped with the files served and the organization sent. The loader is made for this call and not held, so its memo, back-off and throttle are one call's. The one state that
  * outlives it is `readActiveCreatedRows`' memo of parsed price books, keyed by organization and by the book's version.
  * `loadEffectiveMessages` itself, and so every request, is unchanged.
  */
@@ -564,7 +579,11 @@ export function loadEffectiveMessagesOverJobExecutor(
       ),
     writeLine: writeLineToConsole,
     requestScoped: onceOf,
-    timings: DEFAULT_OVERLAY_TIMINGS,
+    timings: {
+      ...DEFAULT_OVERLAY_TIMINGS,
+      newestVersionDeadlineMs: undefined,
+      textsDeadlineMs: undefined,
+    },
   }).load(locale);
 }
 
