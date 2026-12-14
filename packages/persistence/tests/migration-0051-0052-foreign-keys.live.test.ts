@@ -31,6 +31,7 @@ import type {
   PlantedOrganizations,
 } from "./support/m18-rehearsal-plants.js";
 import { refusalOf, rowsOf } from "./support/m18-rehearsal-session.js";
+import { clonedFromOrganizationTwo } from "./support/m18-singleton-clone.js";
 import type { Refusal } from "./support/m18-rehearsal-session.js";
 import {
   announceSkippedLiveSuite,
@@ -469,15 +470,4 @@ async function orphanRefusals(client: Client): Promise<TableRefusal[]> {
 
 function insertedTableOf(statement: string): string | undefined {
   return /^\s*insert into (\w+)/.exec(statement)?.[1];
-}
-
-/** A copy of organization 2's seeded row with only the organization changed: nothing else about it can be refused. */
-function clonedFromOrganizationTwo(
-  table: string,
-  organizationId: number,
-): string {
-  return `insert into ${table}
-    select (jsonb_populate_record(null::${table},
-      to_jsonb(seeded) || jsonb_build_object('organization_id', ${String(organizationId)}::bigint))).*
-    from ${table} seeded where seeded.organization_id = ${String(LEMNARIA.id)}`;
 }

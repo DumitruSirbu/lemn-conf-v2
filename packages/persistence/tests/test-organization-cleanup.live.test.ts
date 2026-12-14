@@ -2,12 +2,16 @@ import { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { EXPECTED_COMPOSITE_FOREIGN_KEYS } from "./support/m18-contract-catalogue.js";
-import { plantOneOrganization } from "./support/m18-rehearsal-plants.js";
+import {
+  SEEDED_SINGLETON_TABLES,
+  plantOneOrganization,
+} from "./support/m18-rehearsal-plants.js";
 import type {
   PlantedOrganization,
   PlantedOrganizations,
 } from "./support/m18-rehearsal-plants.js";
 import { rowsOf } from "./support/m18-rehearsal-session.js";
+import { clonedFromOrganizationTwo } from "./support/m18-singleton-clone.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -21,9 +25,9 @@ import {
 } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
-// Shared: the functional arm writes only to two organizations of its own markers and asserts on their rows and on
-// organization 2's counts, never on a whole-table count. This file calls no runner: it reads the schema the database
-// is at, so it cannot apply a migration by being run early.
+// Exclusive: the functional arm writes only to two organizations of its own markers, but it counts organization 2's
+// rows in every table before and after the removal, so another file's write to organization 2 would move its counts.
+// This file calls no runner: it reads the schema the database is at, so it cannot apply a migration by being run early.
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME =
@@ -237,43 +241,57 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     ).toEqual([]);
   });
 
-  it("leaves no row of a removed organization in any table, and every row of the organization it was not asked about", async () => {
+  it("plants a row of each organization in every listed table, then leaves no row of the removed one and every row of the other", async () => {
     const all: PlantedOrganizations = {
       lemnaria: { id: LEMNARIA_ORGANIZATION_ID, ordinal: 1 },
       a: deleted,
       b: kept,
     };
-    await plantOneOrganization(client, deleted, all);
-    await plantOneOrganization(client, kept, all);
-    const before = await countsOf(organizationsHolding);
-    expect(before.deletedRows).toBeGreaterThan(0);
-    expect(before.keptRows).toBeGreaterThan(0);
+    for (const organization of [deleted, kept]) {
+      await plantOneOrganization(client, organization, all);
+      await plantTablesThePlantsLeaveOut(organization);
+    }
+    const before = await countsByTable();
+    expect(tablesWithoutRows(before, deleted.id)).toEqual([]);
+    expect(tablesWithoutRows(before, kept.id)).toEqual([]);
 
     await removeMarkedOrganizations(liveTestDatabaseUrl, DELETED_MARKER);
-    const after = await countsOf(organizationsHolding);
+    const after = await countsByTable();
 
-    expect(after.deletedRows).toBe(0);
-    expect(after.keptRows).toBe(before.keptRows);
-    expect(after.lemnariaRows).toBe(before.lemnariaRows);
+    expect(tablesWithRows(after, deleted.id)).toEqual([]);
+    expect(rowsOfOrganization(after, kept.id)).toEqual(
+      rowsOfOrganization(before, kept.id),
+    );
+    expect(rowsOfOrganization(after, LEMNARIA_ORGANIZATION_ID)).toEqual(
+      rowsOfOrganization(before, LEMNARIA_ORGANIZATION_ID),
+    );
     expect(await organizationRowExists(deleted.id)).toBe(false);
     expect(await organizationRowExists(kept.id)).toBe(true);
   });
 
-  async function countsOf(
-    read: (table: string) => Promise<Map<number, number>>,
-  ): Promise<{
-    deletedRows: number;
-    keptRows: number;
-    lemnariaRows: number;
-  }> {
-    const totals = { deletedRows: 0, keptRows: 0, lemnariaRows: 0 };
-    for (const table of ORGANIZATION_CLEANUP_TABLES) {
-      const byOrganization = await read(table);
-      totals.deletedRows += byOrganization.get(deleted.id) ?? 0;
-      totals.keptRows += byOrganization.get(kept.id) ?? 0;
-      totals.lemnariaRows += byOrganization.get(LEMNARIA_ORGANIZATION_ID) ?? 0;
+  /**
+   * `plantOneOrganization` fills 22 of the 28 listed tables. The other six are reached here, so none is left unplanted:
+   * the five singletons are copies of organization 2's seeded row with the organization changed, and the platform host
+   * map gets a host of its own. No listed table is unreachable.
+   */
+  async function plantTablesThePlantsLeaveOut(
+    organization: PlantedOrganization,
+  ): Promise<void> {
+    for (const table of SEEDED_SINGLETON_TABLES) {
+      await client.query(clonedFromOrganizationTwo(table, organization.id));
     }
-    return totals;
+    await client.query(
+      `insert into organization_domains (host, organization_id, kind)
+       values ('w8a-clean-${String(organization.ordinal)}.invalid', ${String(organization.id)}, 'probe')`,
+    );
+  }
+
+  async function countsByTable(): Promise<CountsByTable> {
+    const counts = new Map<string, Map<number, number>>();
+    for (const table of ORGANIZATION_CLEANUP_TABLES) {
+      counts.set(table, await organizationsHolding(table));
+    }
+    return counts;
   }
 
   async function organizationRowExists(id: number): Promise<boolean> {
@@ -285,3 +303,34 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return rows.length === 1;
   }
 });
+
+type CountsByTable = ReadonlyMap<string, ReadonlyMap<number, number>>;
+
+function rowsOfOrganization(
+  counts: CountsByTable,
+  organizationId: number,
+): Record<string, number> {
+  return Object.fromEntries(
+    [...counts].map(([table, byOrganization]) => [
+      table,
+      byOrganization.get(organizationId) ?? 0,
+    ]),
+  );
+}
+
+function tablesWithRows(
+  counts: CountsByTable,
+  organizationId: number,
+): string[] {
+  return [...counts.keys()].filter(
+    (table) => (counts.get(table)?.get(organizationId) ?? 0) > 0,
+  );
+}
+
+function tablesWithoutRows(
+  counts: CountsByTable,
+  organizationId: number,
+): string[] {
+  const held = tablesWithRows(counts, organizationId);
+  return [...counts.keys()].filter((table) => !held.includes(table));
+}

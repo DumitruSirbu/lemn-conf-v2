@@ -422,13 +422,13 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "moves and deletes renumber positions 1..n under the still-global presets_sort_position_unique until 0050, so no other file may write a positioned preset while it runs; writes presets, accounts, sessions, audit rows and working-copy bindings under two organizations it creates (ids from 3), deletes them by the ids it made and removes the organizations, and holds a row lock on every live preset of one organization from a second connection in one test (M18 wave W6b)",
+      "moves and deletes renumber positions 1..n within one organization under presets_organization_sort_position_unique, the per-organization index 0050 left behind (it is partial, so it was not promoted); writes presets, accounts, sessions, audit rows and working-copy bindings under two organizations it creates (ids from 3), deletes them by the ids it made and removes the organizations, and holds a row lock on every live preset of one organization from a second connection in one test (M18 wave W6b)",
   },
   "qa-m18-w6b-presets.live.adversarial.test.ts": {
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "adversarial QA of M18 W6b: moves and deletes renumber positions 1..n under the still-global presets_sort_position_unique until 0050, so no other file may write a positioned preset while it runs; writes presets (up to 251 in one case), accounts, sessions, bindings and audit rows under two organizations it creates (ids from 3, marker w6b-qa-presets-live-), deletes them by the ids it made and removes the organizations, and holds a row lock on another organization's live presets from a second connection in one test",
+      "adversarial QA of M18 W6b: moves and deletes renumber positions 1..n within one organization under presets_organization_sort_position_unique, the per-organization index 0050 left behind (it is partial, so it was not promoted); writes presets (up to 251 in one case), accounts, sessions, bindings and audit rows under two organizations it creates (ids from 3, marker w6b-qa-presets-live-), deletes them by the ids it made and removes the organizations, and holds a row lock on another organization's live presets from a second connection in one test",
   },
   "qa-m13-w1b-neon-staff-preset-store.live.test.ts": {
     gate: "live test database",
@@ -554,7 +554,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "M18 W8a S2b: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers, and counts every organization's rows per table (organization 2's included), so another file's writes would move its counts",
+      "M18 W8a S2b, QA1.6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 28 listed tables (the five singletons copied from organization 2's seeded row, a host of its own in organization_domains), and counts every organization's rows per table (organization 2's included), so another file's writes would move its counts",
   },
   "migration-0051-0052-foreign-keys.live.test.ts": {
     gate: "live test database",
@@ -566,7 +566,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "DATABASE_URL",
     lock: "none",
     reason:
-      "M18 W8a S2b: the application role's inserts across organizations are refused by the foreign keys; nothing is written",
+      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 22 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused, so nothing is written, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
   },
   "qa-m18-w8a-digest-job-counts.live.test.ts": {
     gate: "live test database",
