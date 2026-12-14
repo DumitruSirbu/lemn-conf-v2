@@ -330,13 +330,52 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ["contact/contact-log.ts", "refusalsWritten"],
     ["contact/sent-kitchen-link.ts", "causesWritten"],
     ["design-failure-log.ts", "announcedShareReadFailures"],
-    ["design-failure-log.ts", "policiesWithARefusalWritten"],
-    ["design-failure-log.ts", "presetPoliciesWithARefusalWritten"],
-    ["design-failure-log.ts", "announcedReadLines"],
     ["design-failure-log.ts", "announcedPresetReadFailures"],
     ["rate-limit/limit-exemption.ts", "causesReported"],
   ]).map(([path, name]) =>
     binding(path, name, "new", "Set", noTenantData(LOG_SUPPRESSION)),
+  ),
+  // Converted by A7: a refusal or a served-unjudged read is written once for an organization, so one organization's line
+  // never hides another's.
+  binding(
+    "design-failure-log.ts",
+    "policiesWithARefusalWritten",
+    "new",
+    "Set",
+    keyedBy({
+      file: "lib/server/design-failure-log-organization.test.ts",
+      title:
+        "keeps A's first save refusal from hiding B's, and still suppresses A's second",
+    }),
+  ),
+  binding(
+    "design-failure-log.ts",
+    "presetPoliciesWithARefusalWritten",
+    "new",
+    "Set",
+    keyedBy({
+      file: "lib/server/design-failure-log-organization.test.ts",
+      title:
+        "keeps A's first preset save refusal from hiding B's, and still suppresses A's second",
+    }),
+  ),
+  binding(
+    "design-failure-log.ts",
+    "announcedReadLines",
+    "new",
+    "Set",
+    keyedBy(
+      {
+        file: "lib/server/design-failure-log-organization.test.ts",
+        title:
+          "keeps A's first read refusal from hiding B's, and still suppresses A's second",
+      },
+      {
+        file: "lib/server/design-failure-log-organization.test.ts",
+        title:
+          "keeps A's first read served unjudged of a cause from hiding B's, and still suppresses A's second",
+      },
+    ),
   ),
   // Converted by A6: each is written once for an organization, so one organization's line never hides another's.
   binding(
@@ -386,7 +425,7 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     "Set",
     noTenantData(
       "Log-suppression state whose keys are a pair of counts of unreadable presets, derived from one organization's rows (two numbers; no row, id or name). " +
-        "It suppresses across organizations, which is C3.3's to fix (W7 log slices A7 and B5).",
+        "It suppresses across organizations, which is C3.3's to fix (W7 log slice B5b).",
     ),
   ),
 

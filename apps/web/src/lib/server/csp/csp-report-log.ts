@@ -1,9 +1,10 @@
 import "server-only";
 
 import type { ReducedCspReport } from "@/lib/server/csp/csp-report";
-import type {
-  LineOrganization,
-  LoggedOrganization,
+import {
+  claimFirstLine,
+  type LineOrganization,
+  type LoggedOrganization,
 } from "@/lib/server/organization/log-organization";
 import {
   UNAVAILABLE_CAUSES,
@@ -77,7 +78,14 @@ export function reportCspReportUnavailable({
   const known =
     UNAVAILABLE_CAUSES.find((candidate) => candidate === cause) ??
     UNEXPECTED_CAUSE;
-  if (!isFirstWrite(organizationId, UNAVAILABLE_EVENT, known)) return;
+  if (
+    !claimFirstLine(
+      linesWritten,
+      organizationId,
+      `${UNAVAILABLE_EVENT}/${known}`,
+    )
+  )
+    return;
   write("error", { event: UNAVAILABLE_EVENT, organizationId, cause: known });
 }
 
@@ -92,7 +100,10 @@ export function reportCspReportUnstored({
   const known =
     UNSTORED_CAUSES.find((candidate) => candidate === cause) ??
     UNEXPECTED_UNSTORED_CAUSE;
-  if (!isFirstWrite(organizationId, UNSTORED_EVENT, known)) return;
+  if (
+    !claimFirstLine(linesWritten, organizationId, `${UNSTORED_EVENT}/${known}`)
+  )
+    return;
   write("error", { event: UNSTORED_EVENT, organizationId, cause: known });
 }
 
@@ -111,17 +122,6 @@ export function reportCspReportLimited({
   if (hourOfLastLimitedLineByOrganization.get(organizationId) === hour) return;
   hourOfLastLimitedLineByOrganization.set(organizationId, hour);
   write("warn", { event: LIMITED_EVENT, organizationId });
-}
-
-function isFirstWrite(
-  organizationId: LoggedOrganization,
-  event: string,
-  cause: string,
-): boolean {
-  const key = `${event}/${String(organizationId)}/${cause}`;
-  if (linesWritten.has(key)) return false;
-  linesWritten.add(key);
-  return true;
 }
 
 /** The one transport choice. The write may not throw: nothing is left to report a failed write with. */

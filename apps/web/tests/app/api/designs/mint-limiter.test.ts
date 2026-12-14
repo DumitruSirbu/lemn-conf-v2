@@ -211,6 +211,7 @@ describe("POST /api/designs: a mint the limiter refuses", () => {
     expect(logs.warn).toHaveBeenCalledTimes(1);
     expect(logs.warn).toHaveBeenCalledWith("[designs]", {
       event: "design-operation-refused",
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       operation: "mint",
       refusalCode: "MINT_LIMIT_REACHED",
       status: 429,
@@ -277,6 +278,7 @@ describe("POST /api/designs: a mint the limiter cannot judge", () => {
 
     expect(logs.error).toHaveBeenCalledWith("[designs]", {
       event: "design-operation-unavailable",
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       operation: "mint",
       refusalCode: "MINT_UNAVAILABLE",
       status: 503,
@@ -326,6 +328,7 @@ describe("POST /api/designs: a mint the limiter cannot judge", () => {
 
     expect(logs.error).toHaveBeenCalledWith("[designs]", {
       event: "design-operation-unavailable",
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       operation: "mint",
       refusalCode: "MINT_UNAVAILABLE",
       status: 503,

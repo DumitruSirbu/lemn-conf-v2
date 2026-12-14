@@ -1,6 +1,9 @@
 import "server-only";
 
-import type { LineOrganization } from "@/lib/server/organization/log-organization";
+import {
+  claimFirstLine,
+  type LineOrganization,
+} from "@/lib/server/organization/log-organization";
 
 /** Why a read of a sent reference was not answered: a closed list, so the line can never carry a thrown value. */
 export const SENT_REFERENCE_CAUSES = [
@@ -33,9 +36,7 @@ export function reportSentReferenceUnread({
   const known =
     SENT_REFERENCE_CAUSES.find((candidate) => candidate === cause) ??
     UNEXPECTED_CAUSE;
-  const key = `${String(organizationId)}/${known}`;
-  if (causesWritten.has(key)) return;
-  causesWritten.add(key);
+  if (!claimFirstLine(causesWritten, organizationId, known)) return;
   writeError({ event: UNREAD_EVENT, organizationId, cause: known });
 }
 

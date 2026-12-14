@@ -15,18 +15,30 @@ export type LogClassification =
     }
   /** About the process or a service shared by every organization, so it names none. */
   | { readonly kind: "allowlisted"; readonly reason: string }
-  /** Still writes a line with no organization, and the slice that converts it. */
-  | { readonly kind: "owed"; readonly slice: OwingSlice };
+  /**
+   * Still writes a line with no organization, and the slice that converts it. A module some of whose lines are
+   * converted names them in `convertedLines`: it then uses the line type, which an owed module otherwise may not.
+   */
+  | {
+      readonly kind: "owed";
+      readonly slice: OwingSlice;
+      readonly convertedLines?: {
+        /** A file under `tests/` holding a test titled `title`, which shows the converted lines name their organization. */
+        readonly test: string;
+        readonly title: string;
+        /** Which lines are converted, and so which are still owed. */
+        readonly which: string;
+      };
+    };
 
 /** The slices of `docs/milestones/M18-W7-cross-check-plan.md` §7 that convert a module. */
 export type OwingSlice =
   | "A1"
   | "A6"
-  | "A7"
-  | "A7 and B5b"
   | "B1"
   | "B4"
   | "B5a"
+  | "B5b"
   /** The plan names no slice for this module's line. */
   | "unassigned Phase A"
   | "unassigned Phase B";
@@ -86,7 +98,16 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
 
     "lib/server/backup-designs.ts": { kind: "owed", slice: "A1" },
     "lib/server/backup-price-dashboard.ts": { kind: "owed", slice: "A1" },
-    "lib/server/design-failure-log.ts": { kind: "owed", slice: "A7 and B5b" },
+    "lib/server/design-failure-log.ts": {
+      kind: "owed",
+      slice: "B5b",
+      convertedLines: {
+        test: "lib/server/design-failure-log-organization.test.ts",
+        title: "names the organization it was written for",
+        which:
+          "the mint, share write, save, preset save and read limit lines (A7); owed to B5b: the failure and refusal lines, the preset read and listing lines, and the unreadable and rejected-body lines",
+      },
+    },
     "lib/server/backup-presets.ts": { kind: "owed", slice: "B1" },
     "lib/server/account/account-log.ts": { kind: "owed", slice: "B4" },
     "lib/server/contact/contact-log.ts": { kind: "owed", slice: "B5a" },

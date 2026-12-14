@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "@/i18n/routing";
 import { selectHostSource } from "@/lib/server/organization/host-source";
+import { claimFirstLine } from "@/lib/server/organization/first-line-claim";
 import { selectNetworkSource } from "@/lib/server/rate-limit/network-source";
 import {
   ACCOUNT_PAGE_HEADERS,
@@ -110,9 +111,11 @@ const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
 const COUNTED_READ_DEADLINE_MS = 300;
 
 /** A failure is announced once per organization, event and error name for the life of the process, so one
- *  organization's first failure never hides another's. The host-resolver line is about no organization and is keyed by
- *  event and error name alone. */
+ *  organization's first failure never hides another's. The host-resolver line is about no organization and is kept
+ *  under `NO_ORGANIZATION_SCOPE`. */
 const announcedFailures = new Set<string>();
+
+const NO_ORGANIZATION_SCOPE = "no-organization";
 
 /**
  * Everything except the immutable build output and static files, which carry no scripts and already receive the static
@@ -519,7 +522,15 @@ async function isExemptFromThePageLimit(
 function announceHostUnavailable(failure: unknown): void {
   const { label, event } = HOST_LABEL_AND_EVENT;
   const errorName = errorNameOf(failure);
-  if (!isFirstAnnouncement(`${event}:${errorName}`)) return;
+  if (
+    !claimFirstLine(
+      announcedFailures,
+      NO_ORGANIZATION_SCOPE,
+      `${event}:${errorName}`,
+    )
+  ) {
+    return;
+  }
   console.warn(label, { event, errorName });
 }
 
@@ -530,7 +541,9 @@ function announceUnavailable(
   failure: unknown,
 ): void {
   const errorName = errorNameOf(failure);
-  if (!isFirstAnnouncement(`${String(organizationId)}:${event}:${errorName}`)) {
+  if (
+    !claimFirstLine(announcedFailures, organizationId, `${event}:${errorName}`)
+  ) {
     return;
   }
   console.warn(label, { event, organizationId, errorName });
@@ -538,12 +551,6 @@ function announceUnavailable(
 
 function errorNameOf(failure: unknown): string {
   return failure instanceof Error ? failure.name : "unknown";
-}
-
-function isFirstAnnouncement(announcement: string): boolean {
-  if (announcedFailures.has(announcement)) return false;
-  announcedFailures.add(announcement);
-  return true;
 }
 
 /**

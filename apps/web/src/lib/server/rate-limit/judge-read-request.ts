@@ -79,7 +79,7 @@ async function judgeReadOf(ask: ReadAsk): Promise<ReadJudgement> {
   try {
     return await judgeUnlessNoSourceIsNamed(ask);
   } catch {
-    return servedUnjudged("judgement-failed");
+    return servedUnjudged(ask.organization, "judgement-failed");
   }
 }
 
@@ -100,16 +100,26 @@ async function judgeUnlessNoSourceIsNamed({
   });
   const decision = await judgeBlockBucket(request);
   if (decision.kind === "allow") return SERVE;
-  if (decision.kind === "unavailable") return servedUnjudged(decision.cause);
+  if (decision.kind === "unavailable") {
+    return servedUnjudged(organization, decision.cause);
+  }
   reportReadLimitOnce({
     kind: "refused",
+    organizationId: organization,
     policy: policyNameOf(request.policy),
   });
   return { kind: "refuse", retryAfterSeconds: decision.retryAfterSeconds };
 }
 
-function servedUnjudged(cause: UnavailableCause): ReadJudgement {
-  reportReadLimitOnce({ kind: "served-unjudged", cause });
+function servedUnjudged(
+  organization: OrganizationId,
+  cause: UnavailableCause,
+): ReadJudgement {
+  reportReadLimitOnce({
+    kind: "served-unjudged",
+    organizationId: organization,
+    cause,
+  });
   return SERVE;
 }
 

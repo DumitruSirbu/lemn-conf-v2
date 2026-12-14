@@ -77,10 +77,18 @@ async function refusalOfTheLimiter(
       refused: mintLimitReachedResponse,
       unavailable: mintUnavailableResponse,
       reportRefused: (policy) => {
-        reportMintLimit({ kind: "refused", policy });
+        reportMintLimit({
+          kind: "refused",
+          organizationId: organization,
+          policy,
+        });
       },
       reportUnavailable: (cause) => {
-        reportMintLimit({ kind: "unavailable", cause });
+        reportMintLimit({
+          kind: "unavailable",
+          organizationId: organization,
+          cause,
+        });
       },
     },
   );

@@ -16,6 +16,10 @@
 import { boundedFailureReason } from "@lemnaria/configurator-domain";
 import { ScopedExecutorError } from "@lemnaria/persistence";
 
+import {
+  claimFirstLine,
+  type LineOrganization,
+} from "@/lib/server/organization/log-organization";
 import type { UnavailableCause } from "@/lib/server/rate-limit/enforce-rate-limit";
 import { E2E_RATE_LIMIT_POLICY_FLAG } from "@/lib/server/rate-limit/limit-policy";
 import {
@@ -127,14 +131,18 @@ export function reportDesignRefusal(
 
 /** What the mint limiter's two answers log: the policy that refused, or the cause that made a judgement impossible.
  *  Nothing else: no address, block, subject, key, count or header value ever reaches the line. */
-export type MintLimitLine =
-  | { readonly kind: "refused"; readonly policy: string }
-  | { readonly kind: "unavailable"; readonly cause: UnavailableCause };
+export type MintLimitLine = LineOrganization &
+  (
+    | { readonly kind: "refused"; readonly policy: string }
+    | { readonly kind: "unavailable"; readonly cause: UnavailableCause }
+  );
 
 export function reportMintLimit(line: MintLimitLine): void {
+  const { organizationId } = line;
   if (line.kind === "refused") {
     emitDesignLogLine("warn", {
       event: "design-operation-refused",
+      organizationId,
       operation: "mint",
       refusalCode: MINT_LIMIT_REACHED_CODE,
       status: MINT_LIMIT_REACHED_STATUS,
@@ -144,6 +152,7 @@ export function reportMintLimit(line: MintLimitLine): void {
   }
   emitDesignLogLine("error", {
     event: "design-operation-unavailable",
+    organizationId,
     operation: "mint",
     refusalCode: MINT_UNAVAILABLE_CODE,
     status: MINT_UNAVAILABLE_STATUS,
@@ -156,24 +165,28 @@ export type ShareWriteOperation = "share-issue" | "share-revoke";
 
 /** A refused share write names its policy; one that could not be judged names its cause. Nothing else: no address,
  *  block, subject, key, count or header value ever reaches the line. */
-export type ShareWriteLimitLine =
-  | {
-      readonly kind: "refused";
-      readonly operation: ShareWriteOperation;
-      readonly policy: string;
-    }
-  | {
-      readonly kind: "unavailable";
-      readonly operation: ShareWriteOperation;
-      readonly cause: UnavailableCause;
-    };
+export type ShareWriteLimitLine = LineOrganization &
+  (
+    | {
+        readonly kind: "refused";
+        readonly operation: ShareWriteOperation;
+        readonly policy: string;
+      }
+    | {
+        readonly kind: "unavailable";
+        readonly operation: ShareWriteOperation;
+        readonly cause: UnavailableCause;
+      }
+  );
 
 /** A line for each refused or unjudgeable share write, as the mint writes one: a write is rare and its refusal is
  *  the signal. */
 export function reportShareWriteLimit(line: ShareWriteLimitLine): void {
+  const { organizationId } = line;
   if (line.kind === "refused") {
     emitDesignLogLine("warn", {
       event: "design-operation-refused",
+      organizationId,
       operation: line.operation,
       refusalCode: SHARE_LIMIT_REACHED_CODE,
       status: LIMIT_REACHED_STATUS,
@@ -183,6 +196,7 @@ export function reportShareWriteLimit(line: ShareWriteLimitLine): void {
   }
   emitDesignLogLine("error", {
     event: "design-operation-unavailable",
+    organizationId,
     operation: line.operation,
     refusalCode: SHARE_UNAVAILABLE_CODE,
     status: SHARE_UNAVAILABLE_STATUS,
@@ -192,21 +206,25 @@ export function reportShareWriteLimit(line: ShareWriteLimitLine): void {
 
 /** A refused save names its policy; one that could not be judged names its cause. Nothing else: no address, block,
  *  credential, count or header value ever reaches the line. */
-export type SaveLimitLine =
-  | { readonly kind: "refused"; readonly policy: string }
-  | { readonly kind: "unavailable"; readonly cause: UnavailableCause };
+export type SaveLimitLine = LineOrganization &
+  (
+    | { readonly kind: "refused"; readonly policy: string }
+    | { readonly kind: "unavailable"; readonly cause: UnavailableCause }
+  );
 
 const policiesWithARefusalWritten = new Set<string>();
 
 /**
  * A save is the commonest write there is, so a flood past a figure must not buy a log write a request: a refusal is
- * written at most once for a process and a policy. A save that could not be judged is written each time, as every
- * other write's is, since the store failing is the signal and no caller can drive it.
+ * written at most once for a process, an organization and a policy. A save that could not be judged is written each
+ * time, as every other write's is, since the store failing is the signal and no caller can drive it.
  */
 export function reportSaveLimit(line: SaveLimitLine): void {
+  const { organizationId } = line;
   if (line.kind === "unavailable") {
     emitDesignLogLine("error", {
       event: "design-operation-unavailable",
+      organizationId,
       operation: "save",
       refusalCode: SAVE_UNAVAILABLE_CODE,
       status: SAVE_UNAVAILABLE_STATUS,
@@ -214,10 +232,14 @@ export function reportSaveLimit(line: SaveLimitLine): void {
     });
     return;
   }
-  if (policiesWithARefusalWritten.has(line.policy)) return;
-  policiesWithARefusalWritten.add(line.policy);
+  if (
+    !claimFirstLine(policiesWithARefusalWritten, organizationId, line.policy)
+  ) {
+    return;
+  }
   emitDesignLogLine("warn", {
     event: "design-operation-refused",
+    organizationId,
     operation: "save",
     refusalCode: SAVE_LIMIT_REACHED_CODE,
     status: LIMIT_REACHED_STATUS,
@@ -227,20 +249,24 @@ export function reportSaveLimit(line: SaveLimitLine): void {
 
 /** A refused preset save names its policy; one that could not be judged, or whose store gave no answer, names its
  *  cause. Nothing else: no address, credential, design, name, image or header value ever reaches the line. */
-export type PresetSaveLimitLine =
-  | { readonly kind: "refused"; readonly policy: string }
-  | { readonly kind: "unavailable"; readonly cause: UnavailableCause };
+export type PresetSaveLimitLine = LineOrganization &
+  (
+    | { readonly kind: "refused"; readonly policy: string }
+    | { readonly kind: "unavailable"; readonly cause: UnavailableCause }
+  );
 
 const presetPoliciesWithARefusalWritten = new Set<string>();
 
 /**
- * A flood past the day's cap must not buy a log write a request: a refusal is written at most once for a process and a
- * policy. A save that could not be judged is written each time, as every other write's is.
+ * A flood past the day's cap must not buy a log write a request: a refusal is written at most once for a process, an organization
+ * and a policy. A save that could not be judged is written each time, as every other write's is.
  */
 export function reportPresetSaveLimit(line: PresetSaveLimitLine): void {
+  const { organizationId } = line;
   if (line.kind === "unavailable") {
     emitDesignLogLine("error", {
       event: "design-operation-unavailable",
+      organizationId,
       operation: "preset-save",
       refusalCode: PRESET_UNAVAILABLE_CODE,
       status: PRESET_UNAVAILABLE_STATUS,
@@ -248,10 +274,18 @@ export function reportPresetSaveLimit(line: PresetSaveLimitLine): void {
     });
     return;
   }
-  if (presetPoliciesWithARefusalWritten.has(line.policy)) return;
-  presetPoliciesWithARefusalWritten.add(line.policy);
+  if (
+    !claimFirstLine(
+      presetPoliciesWithARefusalWritten,
+      organizationId,
+      line.policy,
+    )
+  ) {
+    return;
+  }
   emitDesignLogLine("warn", {
     event: "design-operation-refused",
+    organizationId,
     operation: "preset-save",
     refusalCode: PRESET_LIMIT_REACHED_CODE,
     status: LIMIT_REACHED_STATUS,
@@ -259,21 +293,25 @@ export function reportPresetSaveLimit(line: PresetSaveLimitLine): void {
   });
 }
 
-/** What a read's limiter writes, each at most once in a process: a read served because it could not be judged, by
- *  its cause, and the first refusal. A line for each read would let one flood buy a log write for each request. */
-export type ReadLimitLine =
-  | { readonly kind: "served-unjudged"; readonly cause: UnavailableCause }
-  | { readonly kind: "refused"; readonly policy: string };
+/** What a read's limiter writes, each at most once in a process for an organization: a read served because it could not
+ *  be judged, by its cause, and the first refusal. A line for each read would let one flood buy a log write for each
+ *  request. */
+export type ReadLimitLine = LineOrganization &
+  (
+    | { readonly kind: "served-unjudged"; readonly cause: UnavailableCause }
+    | { readonly kind: "refused"; readonly policy: string }
+  );
 
 const announcedReadLines = new Set<string>();
 
 export function reportReadLimitOnce(line: ReadLimitLine): void {
+  const { organizationId } = line;
   const identity = line.kind === "refused" ? "refused" : `served:${line.cause}`;
-  if (announcedReadLines.has(identity)) return;
-  announcedReadLines.add(identity);
+  if (!claimFirstLine(announcedReadLines, organizationId, identity)) return;
   if (line.kind === "refused") {
     emitDesignLogLine("warn", {
       event: "design-read-refused",
+      organizationId,
       refusalCode: READ_LIMIT_REACHED_CODE,
       status: LIMIT_REACHED_STATUS,
       policy: line.policy,
@@ -282,6 +320,7 @@ export function reportReadLimitOnce(line: ReadLimitLine): void {
   }
   emitDesignLogLine("warn", {
     event: "design-read-served-unjudged",
+    organizationId,
     cause: line.cause,
   });
 }

@@ -151,20 +151,54 @@ describe("a module classified as exempt from naming an organization", () => {
 
 describe("a module whose conversion is owed", () => {
   const owed = classified.flatMap(([path, classification]) =>
-    classification.kind === "owed" ? [path] : [],
+    classification.kind === "owed" ? [[path, classification] as const] : [],
+  );
+  const wholly = owed.filter(
+    ([, classification]) => classification.convertedLines === undefined,
+  );
+  const partly = owed.flatMap(([path, classification]) =>
+    classification.convertedLines === undefined
+      ? []
+      : [[path, classification.convertedLines] as const],
   );
 
   it("does not already use the log-line type, so a converted module cannot stay listed as owed", () => {
-    const alreadyConverted = owed.filter((path) =>
-      readFileSync(join(SRC_ROOT, path), "utf8").includes(LINE_TYPE_MODULE),
-    );
+    const alreadyConverted = wholly
+      .map(([path]) => path)
+      .filter((path) =>
+        readFileSync(join(SRC_ROOT, path), "utf8").includes(LINE_TYPE_MODULE),
+      );
 
     expect(alreadyConverted).toEqual([]);
   });
 
+  it.each(partly)(
+    "%s names a test file that holds a test with the title of its converted lines",
+    (_path, convertedLines) => {
+      const testPath = join(TESTS_ROOT, convertedLines.test);
+
+      expect(existsSync(testPath), convertedLines.test).toBe(true);
+      expect(
+        titlesIn(readFileSync(testPath, "utf8")).some((title) =>
+          title.includes(convertedLines.title),
+        ),
+        `${convertedLines.test} holds no test titled "${convertedLines.title}"`,
+      ).toBe(true);
+    },
+  );
+
+  it.each(partly)(
+    "%s uses the log-line type for the lines it says are converted",
+    (path) => {
+      expect(readFileSync(join(SRC_ROOT, path), "utf8"), path).toContain(
+        LINE_TYPE_MODULE,
+      );
+    },
+  );
+
   // C3.5, owed to Phase B's close (B5b): when the last owed module is converted this goes red, and the flip is to `it`.
   it.fails("is none at M18's close", () => {
-    expect(owed).toEqual([]);
+    expect(owed.map(([path]) => path)).toEqual([]);
   });
 });
 
