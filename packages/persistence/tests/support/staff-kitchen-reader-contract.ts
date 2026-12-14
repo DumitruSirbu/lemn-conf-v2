@@ -22,6 +22,8 @@ import type {
   StaffListedKitchen,
 } from "../../src/staff-kitchen-reader.js";
 import { rejectionOf } from "./rejection-of.js";
+import { expectPlantRefusedBy } from "./refused-plant.js";
+import type { ForbiddenState } from "./refused-plant.js";
 
 export interface ClientAccount {
   readonly accountId: string;
@@ -2319,9 +2321,13 @@ function sortedIdsOf(page: StaffKitchenPage): readonly string[] {
 /**
  * The two-organization arm of the contract (M18 W5 plan, F-1 and F-5): one database, two organizations, each with its
  * own reader and a world of its own that is empty when the case starts, so a list, a count and a total are whole-
- * organization figures. Every case plants the rows of the other organization under the design and request ids of this
- * one, because those keys are global until `0052`: the statement rule is what keeps them apart. A case that fails
- * names a table whose organization conjunct is missing, or one placed in a `where` on a left-joined table.
+ * organization figures. Every case plants the rows of the other organization under the design ids of this one, which
+ * are global keys: the statement rule is what keeps them apart. A case that fails names a table whose organization
+ * conjunct is missing, or one placed in a `where` on a left-joined table.
+ *
+ * `copyOfOthersRequest` is whether the arm can hold a sent copy of one organization that names a request of the other.
+ * The database refuses it since `0052` (`contact_submission_views_organization_request_fkey`); the fake keeps it, to
+ * pin the join (plan D12). Absent means the fake's.
  */
 export function describeStaffKitchenReaderTwoOrganizationContract(
   suiteName: string,
@@ -2329,6 +2335,7 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
     readonly a: KitchenWorld;
     readonly b: KitchenWorld;
   }>,
+  copyOfOthersRequest: ForbiddenState = "is-kept",
 ): void {
   describe(`${suiteName}: two organizations`, () => {
     it("lists, counts and reads only the kitchens of its own organization, and keeps a sent kitchen no account owns", async () => {
@@ -2395,7 +2402,12 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
       expect(idsOf(pageOfA)).toEqual([changedInA]);
     });
 
-    it("does not read the status, the notes, the requests, the copies or the seen mark the other organization holds for its kitchen", async () => {
+    const otherOrganizationsRowsTitle =
+      copyOfOthersRequest === "is-refused"
+        ? "does not read the status, the notes, the requests, the copies or the seen mark the other organization holds for its kitchen, and refuses a copy of B's that names A's request (23503 on contact_submission_views_organization_request_fkey)"
+        : "does not read the status, the notes, the requests, the copies or the seen mark the other organization holds for its kitchen (a copy of B's naming A's request is a state the database refuses since 0052; the fake keeps it to pin the join)";
+
+    it(otherOrganizationsRowsTitle, async () => {
       const { a, b } = await newWorlds();
       const era = a.nextEra();
       const clientA = await a.aClient();
@@ -2418,11 +2430,19 @@ export function describeStaffKitchenReaderTwoOrganizationContract(
           { kind: "cabinet", placementId: "foreign", amountMinor: 1 },
         ],
       });
-      await b.aSentCopy({
+      const copyOfAsRequest = b.aSentCopy({
         clientRequestId: ownRequestId,
         createdAt: at(era, 9),
         design: SENT_DESIGN,
       });
+      if (copyOfOthersRequest === "is-refused") {
+        await expectPlantRefusedBy(
+          copyOfAsRequest,
+          "contact_submission_views_organization_request_fkey",
+        );
+      } else {
+        await copyOfAsRequest;
+      }
       await b.aSentCopy({
         clientRequestId: foreignRequest.clientRequestId,
         createdAt: at(era, 9),

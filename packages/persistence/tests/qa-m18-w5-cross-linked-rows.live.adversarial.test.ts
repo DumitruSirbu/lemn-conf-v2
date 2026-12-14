@@ -5,17 +5,12 @@ import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { DashboardStoreError } from "../src/m10-ports.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
 import { NeonKitchenChangeStore } from "../src/neon-kitchen-change-store.js";
-import { NeonStaffAuditStore } from "../src/neon-staff-audit-store.js";
-import { NeonStaffKitchenActionsStore } from "../src/neon-staff-kitchen-actions-store.js";
 import { NeonStaffKitchenReader } from "../src/neon-staff-kitchen-reader.js";
 import type { OrganizationId } from "../src/organization-directory.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
-import { StaffAuditStoreError } from "../src/staff-audit-store.js";
-import { StaffKitchenActionError } from "../src/staff-kitchen-actions-store.js";
 import {
   plantAccountIn,
   plantKitchenIn,
@@ -24,7 +19,6 @@ import {
 import {
   KITCHEN_SEEN,
   auditRecordOf,
-  dashboardFailureOf,
 } from "./support/dashboard-contract-support.js";
 import {
   aCallbackSubmission,
@@ -36,6 +30,7 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { aDayNobodyClaimed } from "./support/kitchen-change-store-contract.js";
+import { expectPlantRefusedBy } from "./support/refused-plant.js";
 import {
   createTestOrganizations,
   removeMarkedOrganizations,
@@ -71,6 +66,7 @@ const A_DAY_LATER = new Date("2026-10-03T09:00:00.000Z");
 const FIRST_REQUEST_AT = "2026-10-02T09:00:01.000Z";
 const SECOND_REQUEST_AT = "2026-10-02T09:00:02.000Z";
 const RACERS = 8;
+const RACERS_PER_ORGANIZATION = 4;
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -190,13 +186,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         '+37360000001', 'Chisinau', 'phone', '1', 'ro', '{}'::jsonb, '{}'::jsonb, ${organization}::bigint)
     `;
     return reference;
-  }
-
-  async function auditRowCount(organization: OrganizationId): Promise<number> {
-    const rows = await sql()`
-      select id from staff_audit_events where organization_id = ${organization}::bigint
-    `;
-    return rows.length;
   }
 
   describe("a row of B's that names a design of A's", () => {
@@ -341,8 +330,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(digest.map((row) => row.designId)).toContain(designId);
     });
 
-    // EXPAND WINDOW: B's entry hangs on A's round because the entries' foreign key names the day alone until W8a.
-    it("counts only A's entries into the round's sent_count when B holds an entry under the same day key (expand window)", async () => {
+    it("counts only A's entries into A's round's sent_count when B claims the same day and records an entry of its own", async () => {
       const { a, b } = await aFreshPair();
       const [first, second] = [
         await aKitchenIn(a, 5, 2),
@@ -350,126 +338,103 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       ];
       const strayOfB = await aKitchenIn(b, 3, 1);
       const day = aDayNobodyClaimed();
-      const store = changeStoreOf(a);
+      const [storeOfA, storeOfB] = [changeStoreOf(a), changeStoreOf(b)];
 
-      expect(await store.claimDigestDay(day)).toEqual({
+      expect(await storeOfA.claimDigestDay(day)).toEqual({
         kind: "claimed",
         roundId: day,
       });
-      // The foreign key of an entry names the day alone (the old global key), so B's row can hang on A's round.
-      await sql()`
-        insert into staff_change_digest_entries (day_key, design_id, revision, organization_id)
-        values (${day}, ${strayOfB}, 3::bigint, ${b}::bigint)
-      `;
-      await store.recordDigested(day, [{ designId: first, revision: "5" }]);
-      await store.recordDigested(day, [
+      expect(await storeOfB.claimDigestDay(day)).toEqual({
+        kind: "claimed",
+        roundId: day,
+      });
+      await storeOfB.recordDigested(day, [
+        { designId: strayOfB, revision: "3" },
+      ]);
+      await storeOfA.recordDigested(day, [{ designId: first, revision: "5" }]);
+      await storeOfA.recordDigested(day, [
         { designId: first, revision: "5" },
         { designId: second, revision: "5" },
       ]);
 
-      const rounds = await sql()`
-        select sent_count from staff_change_digest_rounds
-        where day_key = ${day} and organization_id = ${a}::bigint
-      `;
-      expect(rounds).toEqual([{ sent_count: 2 }]);
+      const rounds = (await sql()`
+        select organization_id::text as organization_id, sent_count from staff_change_digest_rounds
+        where day_key = ${day}
+      `) as { organization_id: string; sent_count: number }[];
+      expect(
+        Object.fromEntries(
+          rounds.map((round) => [round.organization_id, round.sent_count]),
+        ),
+      ).toEqual({ [String(a)]: 2, [String(b)]: 1 });
+      expect(rounds, "one round each").toHaveLength(2);
       const entriesOfB = await sql()`
         select design_id from staff_change_digest_entries
         where day_key = ${day} and organization_id = ${b}::bigint
       `;
       expect(entriesOfB).toEqual([{ design_id: strayOfB }]);
     });
+
+    it("refuses an entry of B under a day only A claimed, on the entries' composite key to the round (23503), so no entry hangs on A's round", async () => {
+      const { a, b } = await aFreshPair();
+      const strayOfB = await aKitchenIn(b, 3, 1);
+      const ownOfA = await aKitchenIn(a, 5, 2);
+      const day = aDayNobodyClaimed();
+      await changeStoreOf(a).claimDigestDay(day);
+      await changeStoreOf(a).recordDigested(day, [
+        { designId: ownOfA, revision: "5" },
+      ]);
+
+      await expectPlantRefusedBy(
+        sql()`
+          insert into staff_change_digest_entries (day_key, design_id, revision, organization_id)
+          values (${day}, ${strayOfB}, 3::bigint, ${b}::bigint)
+        `,
+        "staff_change_digest_entries_organization_day_fkey",
+      );
+
+      const entries = await sql()`
+        select design_id, organization_id::text as organization_id from staff_change_digest_entries
+        where day_key = ${day}
+      `;
+      expect(entries).toEqual([
+        { design_id: ownOfA, organization_id: String(a) },
+      ]);
+    });
   });
 
-  // EXPAND WINDOW: `account_sessions` has a foreign key to `accounts (id)` alone until W8a's `0051` makes it
-  // `(organization_id, id)`. Then this row cannot be planted (23503), the plant below fails at setup, and W8a turns the
-  // arm into a refused plant by design.
-  describe("a session whose organization and whose account's organization differ (expand window; turns red at W8a by design)", () => {
-    async function aMixedSession(
-      sessionOrganization: OrganizationId,
-      accountOrganization: OrganizationId,
-    ): Promise<Staff> {
-      const { accountId } = await plantAccountIn(
-        liveTestDatabaseUrl,
-        accountOrganization,
-        {
-          role: "operator",
-          name: null,
-        },
-      );
-      const sessionTokenHash = await plantSessionIn(
-        liveTestDatabaseUrl,
-        sessionOrganization,
-        accountId,
-      );
-      return {
-        accountId,
-        session: { sessionTokenHash, idleLifetimeSeconds: LIFETIMES },
-      };
-    }
-
-    /** Every store of the organization answers `not-recorded` to the mixed session. */
-    async function expectEveryStoreRefuses(
-      organization: OrganizationId,
-      designId: string,
-      mixed: Staff,
-    ): Promise<void> {
-      const seen = changeStoreOf(organization).markSeen({
-        designId,
-        displayedRevision: "3",
-        audit: auditRecordOf(mixed, KITCHEN_SEEN),
-      });
-      await dashboardFailureOf(seen, "not-recorded");
-      const note = await new NeonStaffKitchenActionsStore(
-        executorOf(organization),
-      )
-        .addNote({ session: mixed.session, designId, text: "a note" })
-        .catch((failure: unknown) => failure);
-      expect(note).toBeInstanceOf(StaffKitchenActionError);
-      expect((note as StaffKitchenActionError).failure).toBe("not-recorded");
-      const status = await new NeonStaffKitchenActionsStore(
-        executorOf(organization),
-      )
-        .setStatus({
-          session: mixed.session,
-          designId,
-          status: "contacted",
-          seenStatus: "new",
-        })
-        .catch((failure: unknown) => failure);
-      expect(status).toBeInstanceOf(StaffKitchenActionError);
-      expect((status as StaffKitchenActionError).failure).toBe("not-recorded");
-      const audit = await new NeonStaffAuditStore(executorOf(organization))
-        .record({
-          sessionTokenHash: mixed.session.sessionTokenHash,
-          idleLifetimeSeconds: LIFETIMES,
-          entry: { action: "kitchen-opened", detail: null },
-          designId,
-          subjectAccountId: null,
-        })
-        .catch((failure: unknown) => failure);
-      expect(audit).toBeInstanceOf(StaffAuditStoreError);
-      expect((audit as StaffAuditStoreError).failure).toBe("not-recorded");
-    }
-
+  // Since `0051` `account_sessions` references `accounts` by `(organization_id, id)`, so a session of one organization
+  // cannot name an account of the other: the plant is refused by the database (plan D12). The stores then have no such
+  // session to answer, and the cases that used to ask every store about it are the contract's own none (W8a-21).
+  describe("a session whose organization and whose account's organization differ (refused since 0051)", () => {
     it.each([
       ["a session of A over an account of B", "a", "b"],
       ["a session of B over an account of A", "b", "a"],
     ] as const)(
-      "is live in neither organization's stores for %s, and every store writes nothing",
+      "refuses %s with 23503 on the composite account key, and holds only the account's own session",
       async (_label, sessionSide, accountSide) => {
         const pair = await aFreshPair();
-        const mixed = await aMixedSession(pair[sessionSide], pair[accountSide]);
-        const { a, b } = pair;
-        const designOfA = await aKitchenIn(a, 3, 1);
-        const designOfB = await aKitchenIn(b, 3, 1);
-        const before = [await auditRowCount(a), await auditRowCount(b)];
-
-        await expectEveryStoreRefuses(a, designOfA, mixed);
-        await expectEveryStoreRefuses(b, designOfB, mixed);
-
-        expect([await auditRowCount(a), await auditRowCount(b)]).toEqual(
-          before,
+        const { accountId } = await plantAccountIn(
+          liveTestDatabaseUrl,
+          pair[accountSide],
+          { role: "operator", name: null },
         );
+        const ownSession = await plantSessionIn(
+          liveTestDatabaseUrl,
+          pair[accountSide],
+          accountId,
+        );
+
+        await expectPlantRefusedBy(
+          plantSessionIn(liveTestDatabaseUrl, pair[sessionSide], accountId),
+          "account_sessions_organization_account_fkey",
+        );
+
+        const sessions = await sql()`
+          select token_hash from account_sessions where account_id = ${accountId}
+        `;
+        expect(sessions, "only the account's own session is held").toEqual([
+          { token_hash: ownSession },
+        ]);
       },
     );
   });
@@ -494,9 +459,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       }
     });
 
-    // EXPAND WINDOW: `staff_change_digest_rounds` is keyed by `day_key` alone until W8a's `0052`, which turns this arm
-    // red by design, as plan D-2 says of its own.
-    it("lets one organization hold a day two organizations race for (expand window; turns red at W8a): every claim of the other rejects, none answers already-claimed or claimed", async () => {
+    it("lets exactly one claim of each organization win a day the two organizations race for, over six days, and answers the rest of that organization already-claimed", async () => {
       const { a, b } = organizations;
       const storeOfA = changeStoreOf(a);
       const storeOfB = changeStoreOf(b);
@@ -504,32 +467,34 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       for (let attempt = 0; attempt < 6; attempt += 1) {
         const day = aDayNobodyClaimed();
         const settled = await Promise.allSettled([
-          ...Array.from({ length: 4 }, () => storeOfA.claimDigestDay(day)),
-          ...Array.from({ length: 4 }, () => storeOfB.claimDigestDay(day)),
+          ...Array.from({ length: RACERS_PER_ORGANIZATION }, () =>
+            storeOfA.claimDigestDay(day),
+          ),
+          ...Array.from({ length: RACERS_PER_ORGANIZATION }, () =>
+            storeOfB.claimDigestDay(day),
+          ),
         ]);
 
-        const rows = await sql()`
-          select organization_id::text as organization_id from staff_change_digest_rounds where day_key = ${day}
-        `;
-        expect(rows).toHaveLength(1);
-        const holder = (rows[0] as { organization_id: string }).organization_id;
-        const winner = holder === String(a) ? "a" : "b";
-        settled.forEach((result, index) => {
-          const side = index < 4 ? "a" : "b";
-          if (side === winner) {
-            expect(result.status).toBe("fulfilled");
-            return;
-          }
-          expect(result.status).toBe("rejected");
-          expect((result as PromiseRejectedResult).reason).toBeInstanceOf(
-            DashboardStoreError,
+        const kindsOf = (results: typeof settled) =>
+          results.map((result) =>
+            result.status === "fulfilled" ? result.value.kind : "rejected",
           );
-        });
-        const claimed = settled.filter(
-          (result) =>
-            result.status === "fulfilled" && result.value.kind === "claimed",
+        for (const kinds of [
+          kindsOf(settled.slice(0, RACERS_PER_ORGANIZATION)),
+          kindsOf(settled.slice(RACERS_PER_ORGANIZATION)),
+        ]) {
+          expect(kinds.filter((kind) => kind === "claimed")).toHaveLength(1);
+          expect(
+            kinds.filter((kind) => kind === "already-claimed"),
+          ).toHaveLength(RACERS_PER_ORGANIZATION - 1);
+        }
+        const rows = (await sql()`
+          select organization_id::text as organization_id from staff_change_digest_rounds where day_key = ${day}
+        `) as { organization_id: string }[];
+        expect(rows).toHaveLength(2);
+        expect(new Set(rows.map((row) => row.organization_id))).toEqual(
+          new Set([String(a), String(b)]),
         );
-        expect(claimed).toHaveLength(1);
       }
     });
 

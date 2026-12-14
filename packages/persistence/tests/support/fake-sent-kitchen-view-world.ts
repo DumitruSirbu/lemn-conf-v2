@@ -62,6 +62,6 @@ export function newFakeSentKitchenViewWorld(): FakeSentKitchenViewWorld {
             },
       );
     },
-    crossOrganizationRequest: "is-refused",
+    hashOfBNamingBsRequest: "is-refused",
   };
 }

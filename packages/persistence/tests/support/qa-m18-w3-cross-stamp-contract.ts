@@ -5,6 +5,7 @@ import type {
   PlantedDesign,
   ThumbnailWorld,
 } from "./design-thumbnail-store-contract.js";
+import { expectPlantRefusedBy } from "./refused-plant.js";
 import { taggedWebp } from "./valid-thumbnail-bytes.js";
 
 const FIRST_TAG = 5;
@@ -30,12 +31,15 @@ const tokenOf = (design: PlantedDesign): ThumbnailToStore["credential"] => ({
   hash: design.tokenHash,
 });
 
+const THUMBNAIL_DESIGN_KEY = "design_thumbnails_organization_design_fkey";
+
 /**
  * M18 W3-6 beyond F-1 and F-8 (`design-thumbnail-store-contract.ts`): the one state those cases do not plant, a
  * `design_thumbnails` row stamped with organization B under a design id that organization A's `designs` row holds.
- * `design_id` is a global key until 0051, so the state can exist before it, and a statement that trusts either table
- * alone would show or replace B's picture. Coordinator ruling (e): A's write over such a design answers `stored` and
- * leaves B's row unchanged, accepted until W8a's 0051.
+ * `design_thumbnails` references the design by `(organization_id, design_id)` since 0051, so the database refuses the
+ * state (23503) and only the fake keeps it, to pin the join (plan D12): a statement that trusts either table alone
+ * would show or replace B's picture. Coordinator ruling (e): A's write over such a design answers `stored` and leaves
+ * B's row unchanged.
  *
  * It also pins what an outsider can learn: a write to another organization's design id is answered exactly as one to a
  * design id nobody holds, so an organization's designs are not an oracle for another.
@@ -44,7 +48,7 @@ export function describeCrossStampedThumbnails(
   arm: string,
   newWorld: () => Promise<ThumbnailWorld>,
 ): void {
-  describe(`${arm}: a picture stamped B under A's design (before 0051)`, () => {
+  describe(`${arm}: a picture stamped B under A's design, a state the database refuses since 0051; the fake keeps it to pin the join`, () => {
     async function aDesignOfAWithBsPicture() {
       const worldA = await newWorld();
       const worldB = await worldA.rival();
@@ -110,6 +114,54 @@ export function describeCrossStampedThumbnails(
     });
   });
 
+  describeWhatAnOutsiderLearns(arm, newWorld);
+}
+
+/** What the database arm runs of ruling (e): the plant is refused, and A's own writes then store. */
+export function describeCrossStampedThumbnailsOfTheDatabase(
+  arm: string,
+  newWorld: () => Promise<ThumbnailWorld>,
+): void {
+  describe(`${arm}: a picture stamped B under A's design (refused since 0051)`, () => {
+    it("refuses the plant with 23503 on the composite design key and holds no picture under the design, and A's own writes by either credential then store", async () => {
+      const worldA = await newWorld();
+      const worldB = await worldA.rival();
+      const design = await worldA.aDesign({ revision: "5" });
+
+      await expectPlantRefusedBy(
+        worldB.plantThumbnail(design.id, "1"),
+        THUMBNAIL_DESIGN_KEY,
+      );
+
+      expect(await worldB.rawRow(design.id)).toBeUndefined();
+      const withToken = await worldA.store.storeThumbnail(
+        writeBy(design, tokenOf(design), "5", FIRST_TAG),
+      );
+      const withAccount = await worldA.store.storeThumbnail(
+        writeBy(
+          design,
+          { kind: "account", accountId: design.accountId ?? "" },
+          "5",
+          SECOND_TAG,
+        ),
+      );
+      expect([withToken, withAccount]).toEqual([
+        { kind: "stored" },
+        { kind: "stored" },
+      ]);
+      expect((await worldA.rawRow(design.id))?.organizationId).toBe(
+        worldA.organizationId,
+      );
+    });
+  });
+
+  describeWhatAnOutsiderLearns(arm, newWorld);
+}
+
+function describeWhatAnOutsiderLearns(
+  arm: string,
+  newWorld: () => Promise<ThumbnailWorld>,
+): void {
   describe(`${arm}: what another organization's design id tells an outsider`, () => {
     it("answers a write to B's design id as it answers a write to a design id nobody holds", async () => {
       const worldA = await newWorld();

@@ -144,7 +144,7 @@ describe("FakeSentKitchenViewRepository", () => {
 
 /**
  * A-16: a repository bound to one organization answers as if the other did not exist. Each organization draws its token
- * hashes from a pool of its own and records only from it: a hash is a global key until migration `0051`, so one both
+ * hashes from a pool of its own and records only from it: a hash is a global key (ADR 0197 decision 10), so one both
  * recorded would be `taken` for the second, which is the key's own answer (R5) and not a leak. It may load from either
  * pool, and a hash of the other's pool must open nothing.
  */

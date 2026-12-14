@@ -8,12 +8,14 @@ import type {
   SessionStore,
   SessionLookupRequest,
 } from "../../src/session-store.js";
+import { expectPlantRefusedBy } from "./refused-plant.js";
+import type { ForbiddenState } from "./refused-plant.js";
 
 /**
  * The session store's two-organization contract (M18 W4b plan, W4b-6), run by the fake and by Neon over the same
  * cases. Organization B's accounts and sessions are planted as the owner would write them; organization A's store is
- * then handed B's real identifiers (a session hash, an account id), which are still globally unique in the expand
- * window, so a case never plants a value of a global key that A also uses. Each case asserts A's ordinary answer and
+ * then handed B's real identifiers (a session hash, an account id), which are global keys, so a case never plants a
+ * value of a global key that A also uses. Each case asserts A's ordinary answer and
  * that B's rows are byte-identical afterwards.
  */
 export const IDLE_LIFETIMES = {
@@ -25,6 +27,7 @@ export const IDLE_LIFETIMES = {
 /** Old enough that a touch would write, young enough that the session is still within every role's idle lifetime. */
 const DUE_FOR_TOUCH_SECONDS = SESSION_TOUCH_INTERVAL_SECONDS + 600;
 const ONE_DAY_SECONDS = 86_400;
+const SESSION_ACCOUNT_KEY = "account_sessions_organization_account_fkey";
 
 export interface PlantedAccount {
   readonly accountId: string;
@@ -78,9 +81,15 @@ async function requireRaw(
   return raw;
 }
 
+/**
+ * `crossedSession` is whether the arm can hold a session of one organization that names an account of the other. The
+ * database refuses it since `0051` (`account_sessions_organization_account_fkey`); the fake keeps it, to pin the join
+ * (plan D12). Absent means the fake's.
+ */
 export function describeSessionTwoOrganizationContract(
   name: string,
   newWorld: () => Promise<TwoOrganizationSessionWorld>,
+  crossedSession: ForbiddenState = "is-kept",
 ): void {
   describe(`${name}: two organizations`, () => {
     let world: TwoOrganizationSessionWorld;
@@ -229,7 +238,20 @@ export function describeSessionTwoOrganizationContract(
       await expectBUntouched();
     });
 
-    it("a session row of A that names B's account is live in neither organization", async () => {
+    /** D12: the fake's arm keeps the plant and says why; the database's arm names the refusal it asserts. */
+    const crossedSessionTitle = (sessionSide: string, accountSide: string) =>
+      crossedSession === "is-refused"
+        ? `refuses a session row of ${sessionSide} that names ${accountSide}'s account (23503 on ${SESSION_ACCOUNT_KEY})`
+        : `a state the database refuses since 0051; the fake keeps it to pin the join: a session row of ${sessionSide} that names ${accountSide}'s account is live in neither organization`;
+
+    it(crossedSessionTitle("A", "B"), async () => {
+      if (crossedSession === "is-refused") {
+        await expectPlantRefusedBy(
+          world.a.plantSession(bAccount.accountId),
+          SESSION_ACCOUNT_KEY,
+        );
+        return;
+      }
       const crossed = await world.a.plantSession(bAccount.accountId);
 
       await expect(
@@ -240,8 +262,15 @@ export function describeSessionTwoOrganizationContract(
       ).resolves.toEqual({ kind: "none" });
     });
 
-    it("a session row of B that names A's account is live in neither organization", async () => {
+    it(crossedSessionTitle("B", "A"), async () => {
       const aAccount = await world.a.plantAccount();
+      if (crossedSession === "is-refused") {
+        await expectPlantRefusedBy(
+          world.b.plantSession(aAccount.accountId),
+          SESSION_ACCOUNT_KEY,
+        );
+        return;
+      }
       const crossed = await world.b.plantSession(aAccount.accountId);
 
       await expect(

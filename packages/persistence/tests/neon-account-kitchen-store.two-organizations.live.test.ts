@@ -20,6 +20,7 @@ import {
   storedKitchen,
 } from "./support/neon-account-kitchen-world.js";
 import type { KitchenSuiteRows } from "./support/neon-account-kitchen-world.js";
+import { rejectionOf } from "./support/rejection-of.js";
 import {
   createTestOrganizations,
   removeMarkedOrganizations,
@@ -32,6 +33,7 @@ holdSharedTestSchemaLock();
 const SUITE_NAME =
   "NeonAccountKitchenStore and NeonSentMarkStore across two organizations (live test database)";
 const SLUG_MARKER = "w4b-kitchen-two-orgs-live-";
+const FOREIGN_KEY_VIOLATION = "23503";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -43,7 +45,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * a card thumbnail and a note. Each case then hands A's store B's real identifiers (B's account id and B's design ids)
  * and asserts three things: A's ordinary answer, B's rows byte-identical to a snapshot read before (as `to_jsonb` of every
  * column, after a non-zero count), and, for what A writes, that the row carries A's id. No row of B reuses a key A holds:
- * ids, token hashes and account ids are still global in the expand window, so each is minted afresh.
+ * ids, token hashes and account ids are global keys, so each is minted afresh.
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let rows: KitchenSuiteRows;
@@ -205,48 +207,62 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     expect(await snapshotOfOrganization(rows, organizationB())).toEqual(before);
   });
 
-  // In the expand window `design_share_links` and `design_thumbnails` still key on the design id alone, so B can hold a
-  // row that names A's kitchen as long as A holds none of its own there. That is the only way a mark's revoke or
-  // thumbnail delete can reach B's row, so it is the one that proves their `organization_id`. These two plants become
-  // impossible once the composite foreign keys land, and the cases then pass vacuously (statement text still pins them).
-  it("hides A's kitchen without revoking an active share link of B that names it", async () => {
+  // Since 0051 `design_share_links` and `design_thumbnails` reference the design by `(organization_id, design_id)`, so B
+  // can no longer hold a row that names A's kitchen (D12). The plant is refused by the database, and what these cases
+  // keep is that A's mark then moves nothing of B's. A write of A's that reached a row of B's by the design id alone
+  // can no longer be shown live: the statements' own `organization_id` is pinned by their text.
+  it("refuses a share link of B that names A's kitchen (23503), and hiding A's kitchen then leaves B's rows byte-identical", async () => {
     const accountId = nanoid();
     const sent = await plantKitchen(rows, organizationA(), {
       accountId,
       isSent: true,
     });
-    const strayToken = await plantShareLink(rows, organizationB(), sent);
-    const before = await snapshotOfOrganization(rows, organizationB());
-    expect(
-      before.shareLinks.filter((link) =>
-        hasField(link, "token_hash", strayToken),
-      ),
-    ).toHaveLength(1);
+    await plantOrganization(organizationB());
+    const before = await nonEmptySnapshotOfB();
 
+    const refusal = await rejectionOf(
+      plantShareLink(rows, organizationB(), sent),
+    );
     const outcome = await storeOfA().hide({ accountId, designId: sent });
 
+    expect(refusal).toMatchObject({
+      code: FOREIGN_KEY_VIOLATION,
+      constraint: "design_share_links_organization_design_fkey",
+    });
     expect(outcome).toEqual({ kind: "hidden" });
-    expect(await snapshotOfOrganization(rows, organizationB())).toEqual(before);
+    const after = await snapshotOfOrganization(rows, organizationB());
+    expect(after).toEqual(before);
+    expect(
+      after.shareLinks.filter((link) => hasField(link, "design_id", sent)),
+    ).toEqual([]);
   });
 
-  it("deletes A's draft without deleting the thumbnail of B that names it", async () => {
+  it("refuses a thumbnail of B that names A's kitchen (23503), and deleting A's draft then leaves B's rows byte-identical", async () => {
     const accountId = nanoid();
     const draft = await plantKitchen(rows, organizationA(), { accountId });
-    await plantThumbnail(rows, organizationB(), draft);
-    const before = await snapshotOfOrganization(rows, organizationB());
-    expect(
-      before.thumbnails.filter((picture) =>
-        hasField(picture, "design_id", draft),
-      ),
-    ).toHaveLength(1);
+    await plantOrganization(organizationB());
+    const before = await nonEmptySnapshotOfB();
 
+    const refusal = await rejectionOf(
+      plantThumbnail(rows, organizationB(), draft),
+    );
     const outcome = await storeOfA().markDeleted({
       accountId,
       designId: draft,
     });
 
+    expect(refusal).toMatchObject({
+      code: FOREIGN_KEY_VIOLATION,
+      constraint: "design_thumbnails_organization_design_fkey",
+    });
     expect(outcome).toEqual({ kind: "deleted" });
-    expect(await snapshotOfOrganization(rows, organizationB())).toEqual(before);
+    const after = await snapshotOfOrganization(rows, organizationB());
+    expect(after).toEqual(before);
+    expect(
+      after.thumbnails.filter((picture) =>
+        hasField(picture, "design_id", draft),
+      ),
+    ).toEqual([]);
   });
 
   it("answers none to B's design id on every write, under B's account id and under A's own, leaving B byte-identical", async () => {

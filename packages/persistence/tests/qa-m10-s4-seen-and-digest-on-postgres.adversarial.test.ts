@@ -343,7 +343,8 @@ async function aDayNoRoundHolds(): Promise<string> {
 
 async function aClaimedRound(dayKey: string): Promise<void> {
   await run(
-    `insert into staff_change_digest_rounds (day_key) values ($1) on conflict (day_key) do nothing`,
+    `insert into staff_change_digest_rounds (day_key) values ($1)
+     on conflict (organization_id, day_key) do nothing`,
     [dayKey],
   );
 }

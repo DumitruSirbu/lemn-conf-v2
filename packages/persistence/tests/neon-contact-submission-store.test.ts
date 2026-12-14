@@ -3,7 +3,6 @@ import { randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { ContactSubmissionStoreError } from "../src/contact-submission-store.js";
 import { generateSubmissionReference } from "../src/generate-submission-reference.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonContactSubmissionStore } from "../src/neon-contact-submission-store.js";
@@ -36,7 +35,6 @@ import {
   removeMarkedOrganizations,
 } from "./support/test-organizations.js";
 import type { TestOrganizationPair } from "./support/test-organizations.js";
-import { rejectionOf } from "./support/rejection-of.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Shared: this file writes rows under ids only it makes and needs the schema intact while it does.
@@ -97,14 +95,30 @@ async function rowHeldFor(clientRequestId: string): Promise<OwnerView[]> {
   `) as OwnerView[];
 }
 
-/** Every column of the row for an id as its owner holds it, the instants included. */
-async function wholeRowFor(clientRequestId: string): Promise<unknown[]> {
+/** Every column of the organization's row for an id as its owner holds it, the instants included. */
+async function wholeRowFor(
+  clientRequestId: string,
+  organization: OrganizationId,
+): Promise<unknown[]> {
   const rows = (await neon(liveTestDatabaseUrl)`
     select to_jsonb(submission) as held
     from contact_submissions as submission
-    where client_request_id = ${clientRequestId}
+    where client_request_id = ${clientRequestId} and organization_id = ${organization}::bigint
   `) as { held: unknown }[];
   return rows.map((row) => row.held);
+}
+
+/** The organizations that hold a row for the reference, as a set: two organizations are made in no fixed id order. */
+async function organizationsHoldingReference(
+  reference: string,
+): Promise<Set<string>> {
+  const rows = (await neon(liveTestDatabaseUrl)`
+    select organization_id::text as organization_id from contact_submissions where reference = ${reference}
+  `) as { organization_id: string }[];
+  expect(rows, "one row per organization").toHaveLength(
+    new Set(rows.map((row) => row.organization_id)).size,
+  );
+  return new Set(rows.map((row) => row.organization_id));
 }
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
@@ -158,40 +172,53 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   );
 
   describe("what only the real table shows of two organizations", () => {
-    it("draws again when a reference is the other organization's, which the global index still refuses until 0052", async () => {
+    it("stores a reference the other organization holds as a new request, with no second draw: a reference is unique within an organization (0052)", async () => {
       const pair = await aFreshPair();
-      const taken = generateSubmissionReference();
+      const shared = generateSubmissionReference();
       const free = generateSubmissionReference();
-      await storeIn(pair.a, { proposeReference: proposing(taken) }).record(
+      await storeIn(pair.a, { proposeReference: proposing(shared) }).record(
         aDesignSubmission(newClientRequestId()),
       );
 
       const recording = await storeIn(pair.b, {
-        proposeReference: proposing(taken, free),
+        proposeReference: proposing(shared, free),
       }).record(aDesignSubmission(newClientRequestId()));
 
-      expect(recording).toMatchObject({ kind: "stored", reference: free });
+      expect(recording).toEqual({
+        kind: "stored",
+        reference: shared,
+        isNew: true,
+        isNotified: false,
+      });
+      expect(await organizationsHoldingReference(shared)).toEqual(
+        new Set([String(pair.a), String(pair.b)]),
+      );
     });
 
-    it("refuses a request id the other organization holds, answering no success and no replay, and leaves that row byte for byte as it was", async () => {
+    it("stores A's record of a request id B holds as A's own row, new and then not new, and leaves B's row byte for byte as it was", async () => {
       const pair = await aFreshPair();
       const id = newClientRequestId();
       const holder = storeIn(pair.b);
       await holder.record(aDesignSubmission(id));
       await holder.markNotified(id);
-      const before = await wholeRowFor(id);
+      const before = await wholeRowFor(id, pair.b);
       const lookedUpBefore = await holder.lookUp({
         clientRequestId: id,
         payloadDigest: DIGEST_A,
       });
+      expect(before, "B's row is held").toHaveLength(1);
 
-      const failure = await rejectionOf(
-        storeIn(pair.a).record(aDesignSubmission(id)),
-      );
+      const first = await storeIn(pair.a).record(aDesignSubmission(id));
+      const repeat = await storeIn(pair.a).record(aDesignSubmission(id));
 
-      expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
-      expect(await wholeRowFor(id)).toEqual(before);
-      expect(before).toMatchObject([{ organization_id: pair.b }]);
+      expect(first).toMatchObject({ kind: "stored", isNew: true });
+      expect(repeat).toMatchObject({
+        kind: "stored",
+        isNew: false,
+        isNotified: false,
+      });
+      expect(await wholeRowFor(id, pair.a)).toHaveLength(1);
+      expect(await wholeRowFor(id, pair.b)).toEqual(before);
       expect(
         await holder.lookUp({ clientRequestId: id, payloadDigest: DIGEST_A }),
       ).toEqual(lookedUpBefore);

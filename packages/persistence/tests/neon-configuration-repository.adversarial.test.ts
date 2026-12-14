@@ -806,16 +806,25 @@ describe("0006's design_share_links table, read back live", () => {
   );
 
   it.skipIf(!hasLiveDatabase)(
-    "cascades on delete: the design_id foreign key's confdeltype is 'c', not the driver default",
+    "cascades on delete through the composite design key (confdeltype 'c') and no action through the organization key ('a'), the only two foreign keys of the table (0051)",
     async () => {
       const foreignKeys = (await neon(testDatabaseUrl)`
-        select confdeltype
+        select conname, confdeltype
         from pg_constraint
         where conrelid = 'design_share_links'::regclass and contype = 'f'
-      `) as { confdeltype: string }[];
+        order by conname
+      `) as { conname: string; confdeltype: string }[];
 
-      expect(foreignKeys).toHaveLength(1);
-      expect(foreignKeys[0]?.confdeltype).toBe("c");
+      expect(foreignKeys).toEqual([
+        {
+          conname: "design_share_links_organization_design_fkey",
+          confdeltype: "c",
+        },
+        {
+          conname: "design_share_links_organization_id_fkey",
+          confdeltype: "a",
+        },
+      ]);
     },
   );
 

@@ -4,7 +4,8 @@ import type { StatementScope } from "./scoped-executor.js";
 /**
  * `NeonSentKitchenViewRepository`'s statements (ADR 0197 decisions 2 and 7), written once so the privilege test plans
  * what the repository sends. Every reference to `contact_submission_views` names the executor's organization, and none
- * names `contact_submissions`: the table's reference to the request stays global until migration `0051`.
+ * names `contact_submissions`: the table's reference to the request is `(organization_id, client_request_id)` since
+ * migration `0052`, so the database refuses a view that names another organization's request (23503).
  */
 
 /**

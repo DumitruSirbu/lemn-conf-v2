@@ -11,7 +11,7 @@ import {
   removeThumbnailSuiteRows,
 } from "./support/neon-thumbnail-world.js";
 import type { ThumbnailSuiteRows } from "./support/neon-thumbnail-world.js";
-import { describeCrossStampedThumbnails } from "./support/qa-m18-w3-cross-stamp-contract.js";
+import { describeCrossStampedThumbnailsOfTheDatabase } from "./support/qa-m18-w3-cross-stamp-contract.js";
 import { createTestOrganizations } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -25,9 +25,10 @@ const SLUG_MARKER = "w3-cross-stamp-live-";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /**
- * The same cases as `qa-m18-w3-thumbnail-cross-stamp.adversarial.test.ts`, over the database, which plants B's picture
- * under A's design id with the owner credential. Every row names a design id this file minted and one of two
- * organizations it creates (ids from 3, never organization 2); `afterAll` removes those and nothing else (ADR 0151).
+ * Ruling (e) over the database, which refuses the plant of B's picture under A's design id (0051, plan D12), where
+ * `qa-m18-w3-thumbnail-cross-stamp.adversarial.test.ts` keeps it in the fake. The outsider cases are the same. Every
+ * row names a design id this file minted and one of two organizations it creates (ids from 3, never organization 2);
+ * `afterAll` removes those and nothing else (ADR 0151).
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let rows: ThumbnailSuiteRows;
@@ -49,7 +50,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     await removeThumbnailSuiteRows(rows, SLUG_MARKER);
   });
 
-  describeCrossStampedThumbnails("NeonDesignThumbnailStore", () =>
+  describeCrossStampedThumbnailsOfTheDatabase("NeonDesignThumbnailStore", () =>
     Promise.resolve(newNeonThumbnailWorld(rows, rows.organizations.a)),
   );
 });
