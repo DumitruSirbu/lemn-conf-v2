@@ -28,7 +28,9 @@ export function organizationOfFailedRequest(): Promise<LoggedOrganization> {
  * asked; any other failure of the resolution is `UNRESOLVED_ORGANIZATION`, and the page still answers "unavailable".
  */
 export function organizationOfAbsorbedFailure(): Promise<LoggedOrganization> {
-  return resolvedOrganizationOrUnresolved(unstable_rethrow);
+  return resolvedOrganizationOrUnresolved((failure) => {
+    unstable_rethrow(failure);
+  });
 }
 
 /** `beforeUnresolved` sees the resolution's failure first and may rethrow it. */
