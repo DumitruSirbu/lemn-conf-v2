@@ -832,8 +832,9 @@ own:** the export is produced locally from the code the cron runs, **not downloa
 file exists before M18 deploys, so Path 2 steps 1 and 2 stay undrilled until the first production run. It also does not
 exercise policies or the dropped column default (`0054`, `0055` are not written); that re-drill is the owner's at M18's close.
 
-**The wrapper.** `withm18.sh <mode> <command...>` is the coordinator's local script (it lives in the coordinator's
-scratchpad, not in this repository). It exports one database's connection string into the environment of **one command**
+**The wrapper.** `withm18.sh <mode> <command...>` is the coordinator's local script. It lives in the coordinator's
+scratchpad, at `/private/tmp/claude-501/s/867538150314/scratchpad/withm18.sh`, not in this repository and not on `PATH`; step D1 sets `W` to that path once, and every later
+step calls it as `"$W"`, so run all the steps in one terminal session. It exports one database's connection string into the environment of **one command**
 and never prints it, so no step below contains a URL. `drill` exports the drill database's owner URL as
 `MIGRATION_DATABASE_URL` and `TEST_DATABASE_URL`; `dev` exports the dev database's application-role URL as
 `DATABASE_URL`. Commands that need the URL are wrapped as `sh -c '…'` in single quotes, so the variable is expanded by
@@ -843,10 +844,12 @@ the child shell and the string never appears in your terminal history.
 is never dropped by an agent, and **no grant is applied to it**; the drill restores as the owner credential). The source,
 `lemn_conf_m18_dev`, holds organization 2's designs. Run every command from the repository root.
 
-### D1. Save the two scripts and the two queries
+### D1. Set the wrapper and save the three scripts
 
-The restore script is the one in Path 2 step 4, extracted from this file so that nothing is retyped. The export script is
-below. Both land in `packages/persistence/`, where the workspace packages resolve, and step D8 deletes them.
+The restore script is the one in Path 2 step 4, extracted from this file so that nothing is retyped. The export script
+and the counts script are below; the counts script stands in for `psql`, which need not be installed, and runs its two
+fixed queries through the same driver as everything else. All three land in `packages/persistence/`, where the
+workspace packages resolve, and step D8 deletes them.
 
 ```ts
 // drill-export-designs.mts
@@ -890,7 +893,46 @@ async function main(): Promise<void> {
 await main();
 ```
 
+```ts
+// drill-counts.mts
+// Usage: MIGRATION_DATABASE_URL=<owner of the drill database> tsx drill-counts.mts <table|counts>
+// `table` answers whether the designs table exists; `counts` prints the designs per organization, then the whole
+// table's count, so that the first cannot be right by listing too little. Prints counts only, never a row's content.
+import { neon } from "@neondatabase/serverless";
+
+const QUERIES = {
+  table: ["select to_regclass('public.designs') is not null as designs_table_exists"],
+  counts: [
+    "select organization_id, count(*) as designs from designs group by organization_id order by organization_id",
+    "select count(*) as designs_in_total from designs",
+  ],
+} as const;
+
+type Mode = keyof typeof QUERIES;
+
+function isMode(text: string | undefined): text is Mode {
+  return text === "table" || text === "counts";
+}
+
+async function main(): Promise<void> {
+  const [mode] = process.argv.slice(2);
+  if (!isMode(mode)) throw new Error("Usage: tsx drill-counts.mts <table|counts>");
+  const connectionUrl = process.env["MIGRATION_DATABASE_URL"];
+  if (!connectionUrl) throw new Error("Set MIGRATION_DATABASE_URL: run this through the wrapper in drill mode.");
+
+  const sql = neon(connectionUrl);
+  for (const statement of QUERIES[mode]) {
+    console.table(await sql.query(statement));
+  }
+}
+
+await main();
+```
+
 ```bash
+W=/private/tmp/claude-501/s/867538150314/scratchpad/withm18.sh
+test -x "$W" && echo "wrapper found" || echo "wrapper missing: stop and ask the coordinator"
+
 mkdir -p "$HOME/m18-drill" && chmod 700 "$HOME/m18-drill"
 
 python3 - <<'PY'
@@ -899,25 +941,17 @@ markdown = pathlib.Path("docs/runbooks/design-db-restore.md").read_text()
 for first_line, target in [
     ("// restore-designs-from-backup.mts", "restore-designs-from-backup.mts"),
     ("// drill-export-designs.mts", "drill-export-designs.mts"),
+    ("// drill-counts.mts", "drill-counts.mts"),
 ]:
     block = re.search(r"```ts\n(" + re.escape(first_line) + r".*?)```\n", markdown, re.S).group(1)
     pathlib.Path("packages/persistence", target).write_text(block)
 PY
-
-cat > "$HOME/m18-drill/check-table.sql" <<'SQL'
-select to_regclass('public.designs') is not null as designs_table_exists;
-SQL
-
-cat > "$HOME/m18-drill/counts.sql" <<'SQL'
-select organization_id, count(*) as designs from designs group by organization_id order by organization_id;
-select count(*) as designs_in_total from designs;
-SQL
 ```
 
 ### D2. Export organization 2's designs from the source
 
 ```bash
-withm18.sh dev sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-export-designs.mts 2 "$HOME/m18-drill/designs-org2.ndjson"'
+"$W" dev sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-export-designs.mts 2 "$HOME/m18-drill/designs-org2.ndjson"'
 ```
 
 Expect `Exported N designs of organization 2.` with **N greater than 0** (the script refuses an empty source). Write N
@@ -927,19 +961,21 @@ keep it under `$HOME/m18-drill/`, never paste its lines anywhere, and quote coun
 ### D3. Migrate the drill database and confirm the table exists
 
 ```bash
-withm18.sh drill pnpm --filter @lemnaria/persistence run migrate lemn_conf_m18_drill
-withm18.sh drill sh -c 'psql "$MIGRATION_DATABASE_URL" -X -f "$HOME/m18-drill/check-table.sql"'
+"$W" drill pnpm --filter @lemnaria/persistence run migrate lemn_conf_m18_drill
+"$W" drill sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-counts.mts table'
 ```
 
 The label `lemn_conf_m18_drill` passes the runner's environment check as the database's own unclaimed name, so no code
-change is involved. Expect the first command to exit 0 having applied every migration up to `0047` (W7's highest; the
-runner's own output is the evidence, and a silent exit is not: ADR 0013 defect 1) and the second to answer `t`. Do not
-apply any grant afterwards.
+change is involved. The drill database was already migrated to `0047` (W7's highest) on 2026-12-14, so the first
+command is an idempotent re-check: expect it to exit 0 reporting nothing applied, every migration up to `0047` already
+in the ledger (the runner's own output is the evidence, and a silent exit is not: ADR 0013 defect 1). If it applies
+anything, stop and report it. Expect the second to print a table whose `designs_table_exists` is `true`. Do not apply
+any grant afterwards.
 
 ### D4. Restore as organization 2
 
 ```bash
-withm18.sh drill sh -c 'cd packages/persistence && RESTORE_DATABASE_URL="$MIGRATION_DATABASE_URL" ./node_modules/.bin/tsx ./restore-designs-from-backup.mts "$HOME/m18-drill/designs-org2.ndjson" 2'
+"$W" drill sh -c 'cd packages/persistence && RESTORE_DATABASE_URL="$MIGRATION_DATABASE_URL" ./node_modules/.bin/tsx ./restore-designs-from-backup.mts "$HOME/m18-drill/designs-org2.ndjson" 2'
 ```
 
 Expect `Restored N rows into organization 2, skipped 0.` with the same N as D2.
@@ -947,7 +983,7 @@ Expect `Restored N rows into organization 2, skipped 0.` with the same N as D2.
 ### D5. Count, per organization (C5.3, first half)
 
 ```bash
-withm18.sh drill sh -c 'psql "$MIGRATION_DATABASE_URL" -X -f "$HOME/m18-drill/counts.sql"'
+"$W" drill sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-counts.mts counts'
 ```
 
 Expect the first result to hold exactly one line, organization 2 with `designs` equal to N (an organization with no row
@@ -963,11 +999,13 @@ organization 2 named. The restore must refuse before it connects, so it needs no
 sed 's/"organization_id":"2"/"organization_id":"3"/' "$HOME/m18-drill/designs-org2.ndjson" > "$HOME/m18-drill/designs-edited-as-3.ndjson"
 grep -c '"organization_id":"3"' "$HOME/m18-drill/designs-edited-as-3.ndjson"
 (cd packages/persistence && ./node_modules/.bin/tsx ./restore-designs-from-backup.mts "$HOME/m18-drill/designs-edited-as-3.ndjson" 2; echo "exit status $?")
-withm18.sh drill sh -c 'psql "$MIGRATION_DATABASE_URL" -X -f "$HOME/m18-drill/counts.sql"'
+"$W" drill sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-counts.mts counts'
 ```
 
 Expect: the `grep` count equal to N; then `Refused the whole file, nothing was written: N of N rows do not belong to
-organization 2 (lines 1, 2, …)` and a non-zero exit status; then the counts **identical to D5** (organization 2 with N,
+organization 2 (lines 1, 2, …)` and a non-zero exit status. That printed line is the evidence, not the exit status
+alone: this restore runs without the wrapper, so any refusal message other than that one (for example one about
+`RESTORE_DATABASE_URL`) means the file check let the file through, and the step has failed; then the counts **identical to D5** (organization 2 with N,
 no other organization, a total of N): zero rows written.
 
 ### D7. A file with one foreign row among valid ones
@@ -977,7 +1015,7 @@ Needs N of at least 2. The first row is organization 2's, the second says organi
 ```bash
 { sed -n 1p "$HOME/m18-drill/designs-org2.ndjson"; sed -n 2p "$HOME/m18-drill/designs-edited-as-3.ndjson"; } > "$HOME/m18-drill/designs-mixed.ndjson"
 (cd packages/persistence && ./node_modules/.bin/tsx ./restore-designs-from-backup.mts "$HOME/m18-drill/designs-mixed.ndjson" 2; echo "exit status $?")
-withm18.sh drill sh -c 'psql "$MIGRATION_DATABASE_URL" -X -f "$HOME/m18-drill/counts.sql"'
+"$W" drill sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-counts.mts counts'
 ```
 
 Expect `Refused the whole file, nothing was written: 1 of 2 rows do not belong to organization 2 (lines 2)`, a non-zero
@@ -986,7 +1024,7 @@ exit status and the counts unchanged: the valid first row is not written either.
 ### D8. Clean up the local files, and leave the database
 
 ```bash
-rm -rf "$HOME/m18-drill" packages/persistence/restore-designs-from-backup.mts packages/persistence/drill-export-designs.mts
+rm -rf "$HOME/m18-drill" packages/persistence/restore-designs-from-backup.mts packages/persistence/drill-export-designs.mts packages/persistence/drill-counts.mts
 git status --short packages/persistence | grep -E "\.mts$" || echo "no script left in the tree"
 ```
 
