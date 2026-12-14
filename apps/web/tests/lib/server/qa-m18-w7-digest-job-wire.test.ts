@@ -90,6 +90,9 @@ const KITCHENS_OF_SECOND = 1;
 const DIGEST_BATCHES_PER_ORGANIZATION = 3;
 /** One for the newest translation version's id, one for that version's texts. */
 const WORDS_BATCHES_PER_ORGANIZATION = 2;
+/** Far longer than any wait the overlay makes of a hung read, so the run has surely met its deadline. */
+const A_HUNG_READ_RUN_MS = 60_000;
+
 /** Longer than the request path's 1000 ms wait for a version's texts, the longest of its deadlines. */
 const LATER_THAN_EVERY_REQUEST_DEADLINE_MS = 1_100;
 
@@ -603,6 +606,48 @@ describe("the digest's echo (C1.3)", () => {
       expect(sender.sent).toHaveLength(1);
     },
   );
+
+  it("fails only the organization whose words read hangs, by its code and the cause wording-timeout, before any claim, and finishes the other", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(RUN_INSTANT);
+    const wire = installJobWire({
+      replyDelayMsOf: (organization, batchNumber) =>
+        organization === String(FIRST) && batchNumber === 1
+          ? Number.POSITIVE_INFINITY
+          : 0,
+      answerTo: answerToTheDigest,
+    });
+
+    const pending = staffChangeDigest(nightRequest());
+    await vi.advanceTimersByTimeAsync(A_HUNG_READ_RUN_MS);
+    const response = await pending;
+
+    expect(response.status).toBe(503);
+    const body = await answeredBy(response);
+    expect(body.organizations[0]).toEqual({
+      organizationId: FIRST,
+      status: "failed",
+      errorCode: "DIGEST_COMPOSE_FAILED",
+      failureCause: "wording-timeout",
+    });
+    expect(body.organizations[1]).toMatchObject({
+      organizationId: SECOND,
+      status: "sent",
+    });
+    expect(wire.batchesOf(FIRST)).toHaveLength(1);
+    expect(
+      wire.appliedOf(FIRST).filter((text) => text.includes("insert into")),
+    ).toEqual([]);
+    expect(sender.sent).toHaveLength(1);
+    expect(linesNaming(FIRST)).toContainEqual(
+      expect.objectContaining({
+        organizationId: FIRST,
+        status: "failed",
+        failureCause: "wording-timeout",
+      }),
+    );
+    expect(linesNaming(SECOND)).toEqual([]);
+  });
 
   it("names no cause for a run whose organizations all finished", async () => {
     installJobWire({ answerTo: answerToTheDigest });

@@ -41,7 +41,8 @@ export interface JobWireOptions {
   readonly echoRowsOf?: (organization: string) => readonly EchoRow[];
   /** The answer to a statement that is neither the context nor the echo. */
   readonly answerTo?: (query: WireQuery) => WireResult;
-  /** How long the database takes to reply to the nth batch (from 1) an organization sent; by default no time at all. */
+  /** How long the database takes to reply to the nth batch (from 1) an organization sent; by default no time at all,
+   *  and never when it is not finite. */
   readonly replyDelayMsOf?: (
     organization: string,
     batchNumber: number,
@@ -113,8 +114,10 @@ export function installJobWire(options: JobWireOptions = {}): JobWire {
   };
 }
 
+/** A reply that comes after `delayMs`, or never when the delay is not finite: a database that hangs. */
 function repliedAfter(answer: Response, delayMs: number): Promise<Response> {
   return new Promise((reply) => {
+    if (!Number.isFinite(delayMs)) return;
     setTimeout(() => {
       reply(answer);
     }, delayMs);

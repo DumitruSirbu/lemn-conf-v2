@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createEffectiveMessagesLoader,
   DEFAULT_OVERLAY_TIMINGS,
+  isWordingTimeout,
+  JOB_WORDS_READ_DEADLINE_MS,
   type EffectiveMessagesDependencies,
   type OverlayFallbackLine,
 } from "@/lib/server/translations/effective-messages";
@@ -34,7 +36,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const SLOWER_THAN_EVERY_REQUEST_DEADLINE_MS = 5_000;
+/** After every request deadline (250 ms, 1000 ms) and before the job's. */
+const AFTER_THE_REQUEST_DEADLINES_MS = 2_000;
 
 interface Reads {
   readonly newest?: () => Promise<typeof NEWEST>;
@@ -46,8 +49,8 @@ function loaderOf(reads: Reads, options: { readonly isJob: boolean }) {
   const timings = options.isJob
     ? {
         ...DEFAULT_OVERLAY_TIMINGS,
-        newestVersionDeadlineMs: undefined,
-        textsDeadlineMs: undefined,
+        newestVersionDeadlineMs: JOB_WORDS_READ_DEADLINE_MS,
+        textsDeadlineMs: JOB_WORDS_READ_DEADLINE_MS,
       }
     : DEFAULT_OVERLAY_TIMINGS;
   const lines: OverlayFallbackLine[] = [];
@@ -68,7 +71,11 @@ function loaderOf(reads: Reads, options: { readonly isJob: boolean }) {
     requestScoped: (compute) => compute,
     timings,
     ...(options.isJob
-      ? { isRefusal: (failure) => jobFailureCauseOf(failure) !== undefined }
+      ? {
+          mustReachCaller: (failure: unknown) =>
+            jobFailureCauseOf(failure) !== undefined ||
+            isWordingTimeout(failure),
+        }
       : {}),
   };
   return {
@@ -137,7 +144,7 @@ describe("the overlay's deadlines", () => {
       new Promise<T>((settle, reject) => {
         setTimeout(() => {
           read().then(settle, reject);
-        }, SLOWER_THAN_EVERY_REQUEST_DEADLINE_MS);
+        }, AFTER_THE_REQUEST_DEADLINES_MS);
       });
   }
 
@@ -150,7 +157,7 @@ describe("the overlay's deadlines", () => {
 
     const loaded = loader.load("ro");
     await vi.advanceTimersByTimeAsync(
-      DEFAULT_OVERLAY_TIMINGS.newestVersionDeadlineMs ?? 0,
+      DEFAULT_OVERLAY_TIMINGS.newestVersionDeadlineMs,
     );
 
     await expect(loaded).resolves.toBe(roMessages);
@@ -159,7 +166,7 @@ describe("the overlay's deadlines", () => {
 
   it("awaits a job's read past every request deadline, and throws the refusal that arrives then", async () => {
     vi.useFakeTimers();
-    const { loader } = loaderOf(
+    const { loader, lines } = loaderOf(
       { newest: afterTheDeadlines(() => Promise.reject(refusedContext())) },
       { isJob: true },
     );
@@ -167,8 +174,41 @@ describe("the overlay's deadlines", () => {
     const loaded = expect(loader.load("ro")).rejects.toSatisfy(
       (failure) => jobFailureCauseOf(failure) === "context-mismatch",
     );
-    await vi.advanceTimersByTimeAsync(SLOWER_THAN_EVERY_REQUEST_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(AFTER_THE_REQUEST_DEADLINES_MS);
 
     await loaded;
+    expect(lines).toEqual([]);
   });
+
+  it.each([
+    ["the newest version's id", (): Reads => ({ newest: hangs })],
+    ["the version's texts", (): Reads => ({ texts: hangs })],
+    [
+      "the price book's created rows",
+      (): Reads => ({
+        texts: () =>
+          Promise.resolve({ kind: "found", texts: TEXTS_OF_A_CREATED_ROW }),
+        createdRows: hangs,
+      }),
+    ],
+  ])(
+    "throws the timeout, and never the files, when a job's read of %s does not answer within JOB_WORDS_READ_DEADLINE_MS",
+    async (_read, readsOf) => {
+      vi.useFakeTimers();
+      const { loader, lines } = loaderOf(readsOf(), { isJob: true });
+
+      const loaded = expect(loader.load("ro")).rejects.toSatisfy(
+        isWordingTimeout,
+      );
+      await vi.advanceTimersByTimeAsync(JOB_WORDS_READ_DEADLINE_MS);
+
+      await loaded;
+      expect(lines).toEqual([]);
+    },
+  );
 });
+
+/** A read that never answers. */
+function hangs<T>(): Promise<T> {
+  return new Promise<T>(() => undefined);
+}
