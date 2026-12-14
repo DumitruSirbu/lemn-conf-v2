@@ -1,0 +1,227 @@
+import { OrganizationDirectoryError } from "@lemnaria/persistence";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import roMessages from "@/messages/ro.json";
+
+// The real instance, not the test world's fake directory: the persistence package's own `NeonOrganizationDirectory`
+// refuses a missing or malformed DATABASE_URL, and every caller of the directory must meet that as the directory's
+// `misconfigured` failure and fail closed. Each caller kind is shown below: the proxy, the request config, the request's
+// organization (what every route calls), and every cron that lists organizations.
+vi.unmock("@/lib/server/organization/organization-directory-instance");
+vi.unmock("@/lib/server/organization/request-organization");
+
+const world = vi.hoisted(() => ({
+  executorsOpened: [] as unknown[],
+  blobWrites: [] as string[],
+}));
+
+vi.mock("next/root-params", () => ({ locale: vi.fn() }));
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers({ host: "lemnaria.test" })),
+}));
+vi.mock("@vercel/blob", () => ({
+  put: (pathname: string) => {
+    world.blobWrites.push(pathname);
+    return Promise.resolve({});
+  },
+  list: () => Promise.resolve({ blobs: [] }),
+  del: () => Promise.resolve(),
+}));
+vi.mock("@lemnaria/persistence", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lemnaria/persistence")>()),
+  openScopedExecutor: (organization: unknown) => {
+    world.executorsOpened.push(organization);
+    throw new Error("no organization may be run for");
+  },
+  openJobScopedExecutor: (organization: unknown) => {
+    world.executorsOpened.push(organization);
+    throw new Error("no organization may be run for");
+  },
+}));
+
+const SECRET_PASSWORD = "SECRET-PASSWORD-5f3a";
+const CRON_SECRET = "cron-secret-for-the-misconfigured-directory-9c1d";
+const MALFORMED_VALUE = `postgres://someone:${SECRET_PASSWORD}@%ZZ-host/lemn`;
+
+const MISCONFIGURATIONS: readonly [string, string | undefined][] = [
+  ["missing", undefined],
+  ["empty", ""],
+  ["malformed", MALFORMED_VALUE],
+];
+
+function everythingWritten(...spies: { mock: { calls: unknown[] } }[]): string {
+  return JSON.stringify(spies.map((spy) => spy.mock.calls));
+}
+
+let errorLines: ReturnType<typeof vi.spyOn>;
+let warnLines: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  vi.resetModules();
+  world.executorsOpened.length = 0;
+  world.blobWrites.length = 0;
+  vi.stubEnv("CRON_SECRET", CRON_SECRET);
+  errorLines = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  warnLines = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe.each(MISCONFIGURATIONS)(
+  "with DATABASE_URL %s",
+  (_state, databaseUrl) => {
+    beforeEach(() => {
+      vi.stubEnv("DATABASE_URL", databaseUrl);
+    });
+
+    it("hands every caller the directory's misconfigured failure, which names the variable and never its value", async () => {
+      const { getOrganizationDirectory } = await import(
+        "@/lib/server/organization/organization-directory-instance"
+      );
+
+      const failure = (() => {
+        try {
+          getOrganizationDirectory();
+        } catch (thrown) {
+          return thrown;
+        }
+        return undefined;
+      })();
+
+      expect(failure).toBeInstanceOf(OrganizationDirectoryError);
+      expect((failure as OrganizationDirectoryError).failure).toBe(
+        "misconfigured",
+      );
+      expect((failure as OrganizationDirectoryError).message).toContain(
+        "DATABASE_URL",
+      );
+      expect(JSON.stringify(failure)).not.toContain(SECRET_PASSWORD);
+      expect(String((failure as Error).stack)).not.toContain(SECRET_PASSWORD);
+    });
+
+    describe("the request config (i18n/request.ts), the one caller that falls back", () => {
+      it("serves the deploy's files and writes one line whose cause is the misconfiguration, under the unresolved organization", async () => {
+        const { createI18nRequestConfig } = await import("@/i18n/request");
+
+        const config = await createI18nRequestConfig("ro");
+
+        expect(config.messages).toEqual(roMessages);
+        expect(errorLines.mock.calls).toEqual([
+          [
+            "[translations]",
+            {
+              event: "translations-fell-back-to-files",
+              cause: "misconfigured",
+              organizationId: "unresolved",
+            },
+          ],
+        ]);
+        expect(everythingWritten(errorLines, warnLines)).not.toContain(
+          SECRET_PASSWORD,
+        );
+      });
+    });
+
+    describe("the request's organization (what a route or a page asks), which fails closed", () => {
+      it("throws the failure: it is no organization, no 404 and no fallback organization", async () => {
+        const { organizationOfHeaders } = await import(
+          "@/lib/server/organization/request-organization"
+        );
+
+        const failure = await organizationOfHeaders(
+          new Headers({ host: "lemnaria.test" }),
+        ).then(
+          () => undefined,
+          (thrown: unknown) => thrown,
+        );
+
+        expect(failure).toBeInstanceOf(OrganizationDirectoryError);
+        expect((failure as OrganizationDirectoryError).failure).toBe(
+          "misconfigured",
+        );
+      });
+    });
+
+    describe("the proxy, which names no organization when the directory cannot answer", () => {
+      it("passes the request on with no organization forwarded, announces one line by the failure's name, and leaves the route to fail", async () => {
+        vi.stubEnv("TRUSTED_HOST_SOURCE", "host");
+        const { proxy } = await import("@/proxy");
+        const request = new NextRequest(
+          new URL("/api/anything", "https://lemnaria.test"),
+          {
+            headers: {
+              host: "lemnaria.test",
+              "x-lemnaria-organization": "4",
+            },
+          },
+        );
+
+        const answer = await proxy(request);
+
+        expect(answer.status).toBe(200);
+        expect(
+          (answer.headers.get("x-middleware-override-headers") ?? "")
+            .split(",")
+            .filter((name) => name.startsWith("x-lemnaria-organization")),
+        ).toEqual([]);
+        expect(warnLines.mock.calls).toEqual([
+          [
+            "[organization]",
+            expect.objectContaining({
+              errorName: "OrganizationDirectoryMisconfiguredError",
+            }),
+          ],
+        ]);
+        expect(everythingWritten(errorLines, warnLines)).not.toContain(
+          SECRET_PASSWORD,
+        );
+      });
+    });
+
+    describe("every cron that lists the organizations, which runs for none of them", () => {
+      type CronRoute = { GET: (request: NextRequest) => Promise<Response> };
+      const CRONS: readonly [string, () => Promise<CronRoute>][] = [
+        ["backup-designs", () => import("@/app/api/cron/backup-designs/route")],
+        ["backup-presets", () => import("@/app/api/cron/backup-presets/route")],
+        [
+          "backup-price-dashboard",
+          () => import("@/app/api/cron/backup-price-dashboard/route"),
+        ],
+        [
+          "prune-rate-limits",
+          () => import("@/app/api/cron/prune-rate-limits/route"),
+        ],
+        [
+          "staff-change-digest",
+          () => import("@/app/api/cron/staff-change-digest/route"),
+        ],
+      ];
+
+      it.each(CRONS)(
+        "%s answers 503, opens no organization's executor, writes no backup and names no value",
+        async (name, importRoute) => {
+          const { GET } = await importRoute();
+          const request = new NextRequest(
+            `https://deployment.example/api/cron/${name}`,
+            { headers: { authorization: `Bearer ${CRON_SECRET}` } },
+          );
+
+          const answer = await GET(request);
+          const body = await answer.text();
+
+          expect(answer.status).toBe(503);
+          expect(world.executorsOpened).toEqual([]);
+          expect(world.blobWrites).toEqual([]);
+          expect(body).not.toContain(SECRET_PASSWORD);
+          expect(everythingWritten(errorLines, warnLines)).not.toContain(
+            SECRET_PASSWORD,
+          );
+        },
+      );
+    });
+  },
+);

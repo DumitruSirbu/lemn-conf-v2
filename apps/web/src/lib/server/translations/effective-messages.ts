@@ -66,6 +66,7 @@ export const OVERLAY_FAILURE_CAUSES = [
   "unreachable",
   "unparseable",
   "missing-grant",
+  "misconfigured",
 ] as const;
 
 export type OverlayFailureCause = (typeof OVERLAY_FAILURE_CAUSES)[number];
@@ -583,6 +584,7 @@ function directoryCauseOf(
 ): OverlayFailureCause {
   if (failure.failure === "unavailable") return "missing-grant";
   if (failure.failure === "unexpected-answer") return "unparseable";
+  if (failure.failure === "misconfigured") return "misconfigured";
   return "unreachable";
 }
 
