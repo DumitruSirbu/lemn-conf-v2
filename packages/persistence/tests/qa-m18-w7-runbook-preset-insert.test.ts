@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 
 import ts from "typescript";
@@ -194,5 +196,56 @@ describe("control: the extraction fails on a runbook that has lost the function"
     expect(() =>
       blockStartingAt("// restore-presets-from-backup.mts\n", FUNCTION_START),
     ).toThrow(/holds no/);
+  });
+});
+
+const LIVE_ROUND_TRIP = join(
+  import.meta.dirname,
+  "qa-m18-w7-presets-restore-round-trip.live.test.ts",
+);
+
+/** The SQL text of the template literal that follows `name =` in `source`, whitespace collapsed to single spaces. */
+function templateAfter(source: string, name: string): string {
+  const pattern = new RegExp(
+    `${name}\\s*=\\s*await sql(?:\\(\\))?\`([\\s\\S]*?)\``,
+  );
+  const text = pattern.exec(source)?.[1];
+  if (text === undefined) throw new Error(`No template follows ${name}`);
+  return text.replace(/\s+/g, " ").trim();
+}
+
+describe("the live round trip runs the runbook's text and not a stale transcription of it (probe 8)", () => {
+  const runbookScript = presetsScriptOf(readRestoreRunbook());
+  const liveSource = readFileSync(LIVE_ROUND_TRIP, "utf8");
+
+  it("holds the same insert statement, character for character apart from whitespace", () => {
+    expect(templateAfter(liveSource, "const inserted")).toBe(
+      templateAfter(runbookScript, "const inserted"),
+    );
+  });
+
+  it("holds the same holder lookup, so the conflict guard it proves is the one an operator runs", () => {
+    const live = /const holder =\s*await sql(?:\(\))?`([^`]*)`/.exec(
+      liveSource,
+    )?.[1];
+    const runbook = /const holder = await sql`([^`]*)`/.exec(
+      runbookScript,
+    )?.[1];
+
+    expect(live).toBeDefined();
+    expect(live?.replace(/\s+/g, " ").trim()).toBe(
+      runbook?.replace(/\s+/g, " ").trim(),
+    );
+  });
+
+  it("can fail: a runbook with one token of the insert changed no longer equals the live transcription", () => {
+    const drifted = runbookScript.replace(
+      "on conflict (id) do nothing",
+      "on conflict (id) do update set status = excluded.status",
+    );
+
+    expect(templateAfter(drifted, "const inserted")).not.toBe(
+      templateAfter(liveSource, "const inserted"),
+    );
   });
 });
