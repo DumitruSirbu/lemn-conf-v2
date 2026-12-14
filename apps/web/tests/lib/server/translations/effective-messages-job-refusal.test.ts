@@ -1,5 +1,5 @@
 import { jobFailureCauseOf } from "@lemnaria/persistence";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createEffectiveMessagesLoader,
@@ -30,6 +30,12 @@ function refusedContext(): Error {
   });
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const SLOWER_THAN_EVERY_REQUEST_DEADLINE_MS = 5_000;
+
 interface Reads {
   readonly newest?: () => Promise<typeof NEWEST>;
   readonly texts?: () => Promise<{ kind: "found"; texts: unknown }>;
@@ -37,6 +43,13 @@ interface Reads {
 }
 
 function loaderOf(reads: Reads, options: { readonly isJob: boolean }) {
+  const timings = options.isJob
+    ? {
+        ...DEFAULT_OVERLAY_TIMINGS,
+        newestVersionDeadlineMs: undefined,
+        textsDeadlineMs: undefined,
+      }
+    : DEFAULT_OVERLAY_TIMINGS;
   const lines: OverlayFallbackLine[] = [];
   const dependencies: EffectiveMessagesDependencies = {
     store: () => ({
@@ -53,7 +66,7 @@ function loaderOf(reads: Reads, options: { readonly isJob: boolean }) {
       (() => Promise.resolve({ bookVersionId: "book", rows: [] })),
     writeLine: (line) => lines.push(line),
     requestScoped: (compute) => compute,
-    timings: DEFAULT_OVERLAY_TIMINGS,
+    timings,
     ...(options.isJob
       ? { isRefusal: (failure) => jobFailureCauseOf(failure) !== undefined }
       : {}),
@@ -115,5 +128,47 @@ describe("the overlay of a job (isRefusal)", () => {
 
     await expect(loader.load("ro")).resolves.toBe(roMessages);
     expect(lines).toHaveLength(1);
+  });
+});
+
+describe("the overlay's deadlines", () => {
+  function afterTheDeadlines<T>(read: () => Promise<T>): () => Promise<T> {
+    return () =>
+      new Promise<T>((settle, reject) => {
+        setTimeout(() => {
+          read().then(settle, reject);
+        }, SLOWER_THAN_EVERY_REQUEST_DEADLINE_MS);
+      });
+  }
+
+  it("still serves a request the files when the newest version's id is slower than its deadline", async () => {
+    vi.useFakeTimers();
+    const { loader, lines } = loaderOf(
+      { newest: afterTheDeadlines(() => Promise.resolve(NEWEST)) },
+      { isJob: false },
+    );
+
+    const loaded = loader.load("ro");
+    await vi.advanceTimersByTimeAsync(
+      DEFAULT_OVERLAY_TIMINGS.newestVersionDeadlineMs ?? 0,
+    );
+
+    await expect(loaded).resolves.toBe(roMessages);
+    expect(lines).toHaveLength(1);
+  });
+
+  it("awaits a job's read past every request deadline, and throws the refusal that arrives then", async () => {
+    vi.useFakeTimers();
+    const { loader } = loaderOf(
+      { newest: afterTheDeadlines(() => Promise.reject(refusedContext())) },
+      { isJob: true },
+    );
+
+    const loaded = expect(loader.load("ro")).rejects.toSatisfy(
+      (failure) => jobFailureCauseOf(failure) === "context-mismatch",
+    );
+    await vi.advanceTimersByTimeAsync(SLOWER_THAN_EVERY_REQUEST_DEADLINE_MS);
+
+    await loaded;
   });
 });

@@ -90,6 +90,9 @@ const KITCHENS_OF_SECOND = 1;
 const DIGEST_BATCHES_PER_ORGANIZATION = 3;
 /** One for the newest translation version's id, one for that version's texts. */
 const WORDS_BATCHES_PER_ORGANIZATION = 2;
+/** Longer than the request path's 1000 ms wait for a version's texts, the longest of its deadlines. */
+const LATER_THAN_EVERY_REQUEST_DEADLINE_MS = 1_100;
+
 /** An organization refused at its context fails at its first words read: the one executor of its job latches, so no claim
  *  or later read is sent. */
 const REFUSED_AT_THE_FIRST_BATCH = 1;
@@ -548,6 +551,52 @@ describe("the digest's echo (C1.3)", () => {
         ).toBe(true);
       }
       expect(batchesOfFirst.at(-1)).toMatchObject({ isApplied: false });
+      expect(
+        wire.appliedOf(FIRST).filter((text) => text.includes("insert into")),
+      ).toEqual([]);
+      expect(sender.sent).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["the first", 1],
+    ["the second", 2],
+  ])(
+    "fails the organization whose refusal of %s of its words transactions arrives after the request path's deadlines, before any claim, and sends it no mail",
+    async (_which, refusedWordsTransaction) => {
+      const seen = new Map<string, number>();
+      const wire = installJobWire({
+        contextHeldBy: (organization) => {
+          const count = (seen.get(organization) ?? 0) + 1;
+          seen.set(organization, count);
+          return organization === String(FIRST) &&
+            count === refusedWordsTransaction
+            ? null
+            : organization;
+        },
+        replyDelayMsOf: (organization, batchNumber) =>
+          organization === String(FIRST) &&
+          batchNumber === refusedWordsTransaction
+            ? LATER_THAN_EVERY_REQUEST_DEADLINE_MS
+            : 0,
+        answerTo: answerToTheDigest,
+      });
+
+      const response = await staffChangeDigest(nightRequest());
+
+      expect(response.status).toBe(503);
+      const body = await answeredBy(response);
+      expect(body.organizations[0]).toEqual({
+        organizationId: FIRST,
+        status: "failed",
+        errorCode: "DIGEST_COMPOSE_FAILED",
+        failureCause: MISMATCH,
+      });
+      expect(body.organizations[1]).toMatchObject({
+        organizationId: SECOND,
+        status: "sent",
+      });
+      expect(wire.batchesOf(FIRST)).toHaveLength(refusedWordsTransaction);
       expect(
         wire.appliedOf(FIRST).filter((text) => text.includes("insert into")),
       ).toEqual([]);

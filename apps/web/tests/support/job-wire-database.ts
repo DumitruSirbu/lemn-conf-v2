@@ -41,6 +41,11 @@ export interface JobWireOptions {
   readonly echoRowsOf?: (organization: string) => readonly EchoRow[];
   /** The answer to a statement that is neither the context nor the echo. */
   readonly answerTo?: (query: WireQuery) => WireResult;
+  /** How long the database takes to reply to the nth batch (from 1) an organization sent; by default no time at all. */
+  readonly replyDelayMsOf?: (
+    organization: string,
+    batchNumber: number,
+  ) => number;
 }
 
 export const NO_ROWS: WireResult = {
@@ -79,7 +84,20 @@ export function installJobWire(options: JobWireOptions = {}): JobWire {
     if (String(input) !== SQL_ENDPOINT) {
       return Promise.reject(new TypeError("no request may leave this test"));
     }
-    return Promise.resolve(answerBatch(init, options, batches));
+    const answer = answerBatch(init, options, batches);
+    const [sent] = batches.slice(-1);
+    const delayMs =
+      sent === undefined
+        ? 0
+        : (options.replyDelayMsOf?.(
+            sent.organization,
+            batches.filter(
+              ({ organization }) => organization === sent.organization,
+            ).length,
+          ) ?? 0);
+    return delayMs === 0
+      ? Promise.resolve(answer)
+      : repliedAfter(answer, delayMs);
   });
   return {
     batches,
@@ -93,6 +111,14 @@ export function installJobWire(options: JobWireOptions = {}): JobWire {
         )
         .flatMap(({ statements }) => statements.filter(isTheJobsOwn)),
   };
+}
+
+function repliedAfter(answer: Response, delayMs: number): Promise<Response> {
+  return new Promise((reply) => {
+    setTimeout(() => {
+      reply(answer);
+    }, delayMs);
+  });
 }
 
 function isTheJobsOwn(query: string): boolean {
