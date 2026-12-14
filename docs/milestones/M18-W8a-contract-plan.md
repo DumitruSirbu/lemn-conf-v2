@@ -50,8 +50,11 @@ the keys under them become per organization.
   stay as their waves left them.
 - Any change to `migration-safety.ts`, the `migrate:unattended-check` CLI or `deploy.yml` (D1).
 - Any grant. W8a changes no column or table privilege (W8a-25).
-- `it.fails("sends no mail at all")` (W4b-11 b, pending an equal-work ruling) and the four census-evasion `it.fails`
-  (coordinator-assigned). Both are left untouched; see Q9.
+- ~~`it.fails("sends no mail at all")` (W4b-11 b, pending an equal-work ruling) and the four census-evasion `it.fails`
+  (coordinator-assigned). Both are left untouched; see Q9.~~ *Amended 2026-12-14 (coordinator):* the four census-evasion `it.fails`
+  (coordinator-assigned) are left untouched. `it.fails("sends no mail at all")` is moot (Q9 ruling, §13). If it now
+  passes, and so turns red, W8a deletes it and records why: `0048` makes its premise unreachable, so it protects
+  nothing. If it still fails as expected, it is left alone and noted for the test audit.
 - Applying anything to `lemn_conf_m18_test`, `lemn_conf_m18_dev`, preview or production. That is the coordinator's
   call (Q1, Q7, Q8) or the owner's (§5.4).
 
@@ -59,7 +62,9 @@ the keys under them become per organization.
 - A live suite run in a checkout holding `0048` while the run reaches `lemn_conf_m18_test`. Every live file calls
   `runMigrations` in `beforeAll` (e.g. `migrate.test.ts:168`, `qa-m18-w4a-share-issue-over-foreign-link…:53` [src]),
   so one such run applies `0048`–`0053` there and breaks W7 and every pre-W8a branch.
-- **A push of a commit holding `0048` before Q7, unless no database env is present.** `.githooks/pre-push` runs
+- ~~**A push of a commit holding `0048` before Q7, unless no database env is present.**~~ *Amended 2026-12-14 (coordinator):* **Any push by
+  W8a.** W8a never pushes (Q7 ruling, §13); the coordinator merges it into M18 once W7 has merged and the pre-flight
+  is clean. The hazard below is why a push from a checkout holding `0048` is dangerous, whoever makes it: `.githooks/pre-push` runs
   `scripts/local-ci.sh`, whose `test` and `e2e` gates (`:127`, `:143` [src]) run the persistence suites. Those suites
   read `TEST_DATABASE_URL` from the process env, or from `.env.test.local` at the checkout's root (`load-env.ts`
   [src]). The push would therefore apply `0048` wherever that env points.
@@ -338,7 +343,7 @@ Under the rejected alternative of D2 it would not.
 | # | Decision | Alternatives rejected | Why |
 | --- | --- | --- | --- |
 | **D1** | **Attended files are recorded by name in the test; the screen is unchanged.** `migration-safety.test.ts` hard-codes `ATTENDED_MIGRATIONS` = the six file names. It asserts:<br>• the set of files the screen refuses **equals** that list, in both directions;<br>• every refusal of an attended file begins with its file name;<br>• every other shipped file clears.<br>`migration-safety.ts` and the CLI are untouched. From the commit holding `0048`, `migrate:unattended-check` exits 1 naming the six; `deploy.yml:110` stops there, and the owner applies the files by hand per §5.4 (ADR 0096 d5: *"The pipeline must **refuse** such a file rather than run it"* [doc]). `0054` and `0055` will append to the list | (a) An allowlist inside the screen: it bends the screen into accepting `drop`. (b) A list derived from the refusals: it cannot fail. (c) Screening only pending files: it needs a database read in a static check. That is a pipeline design, not a contract, so it is routed (Q5) | ADR 0096 d5 is satisfied as written. The test is independent of the screen's output, so a screen that started accepting a contract, or refusing an expand, goes red |
-| **D1, consequence** | The screen reads **every** file in the checkout, not the pending ones (`migration-safety.ts:648`; the CLI calls `unattendedMigrationRefusals(readMigrationFiles())` [src]). So `deploy.yml`'s check fails on **every** run from `0048` on, even after the owner has applied the files. `deploy.yml` is manual-only and inert (parent §3), so nothing breaks today. Recorded on ADR 0096 (§10) and put to the owner (Q5) | — | `0048` is the first attended file the repository has ever had (the test asserts `0001`–`0047` all clear [src]), so no earlier record covers this |
+| **D1, consequence** | The screen reads **every** file in the checkout, not the pending ones (`migration-safety.ts:648`; the CLI calls `unattendedMigrationRefusals(readMigrationFiles())` [src]). So `deploy.yml`'s check fails on **every** run from `0048` on, even after the owner has applied the files. `deploy.yml` is manual-only and inert (parent §3), so nothing breaks today. ~~Recorded on ADR 0096 (§10) and put to the owner (Q5)~~<br>*Amended 2026-12-14 (coordinator):* this is an **M18 deploy blocker** (Q5 ruling): a pipeline that refuses every run from `0048` means M18 cannot ship. W8a changes neither `deploy.yml` nor the screen. The problem and the fix options are in §5.1; the coordinator raises it with the owner | — | `0048` is the first attended file the repository has ever had (the test asserts `0001`–`0047` all clear [src]), so no earlier record covers this |
 | **D2** | **Promote with no `CONSTRAINT` clause; keep every expand index's name.** Each new PK is named after its index [pg]. Every matcher keeps exactly its per-organization name (§3.9). `qa-m18-w1`'s 18-name index census stays valid | Name each new PK `<table>_pkey`. Rejected on three counts:<br>• A re-run's `drop constraint if exists <table>_pkey` would then drop the **new** key, defeating D3.<br>• It renames 10 indexes that tests and matchers already name.<br>• `contact_submissions_pkey` would silently change meaning from `(client_request_id)` to `(organization_id, client_request_id)` (ADR 0121: a thing is identified by what it is) | One name per matcher, with no re-run hazard and no name whose meaning changes |
 | **D3** | **The attended files are re-runnable** (§3.2). Criterion W8a-3 applies the six twice and compares the catalogue | Plain `drop` and `add`. Rejected: `migrate.test.ts` forgets versions 2..N and re-applies every file (`:256-270`); a second run would fail and wedge the shared database | ADR 0042 d4's adoption by re-run, and the test that exercises it, must keep working. **Known limit, recorded:** re-running `0031` re-creates the global `presets_sort_position_unique` before `0050` drops it again. That re-creation fails if two organizations hold the same positioned `sort_position`, which becomes legal after `0050`. On the test database only organization 2 holds positions between files (test organizations are removed after each file) [inf: falsified by a leftover test organization's positioned preset]. ADR 0042 d4's *"safe for this file set"* claim therefore gains a dated note (§10) |
 | **D4** | **The FK inventory is 27 plus six, from source** (§3.1, §3.6–3.7). No FK is added between tenant tables that have none (§2 *Out*) | The coordinator's brief lists draft→versions, working copies→presets and head→changes. None exists in source, and d10 rules adding one undecided | ADR 0197 d10 [doc] |
@@ -346,10 +351,61 @@ Under the rejected alternative of D2 it would not.
 | **D6** | **`no action` on every FK to `organizations`; each composite keeps its old action** | `cascade` from `organizations`. Rejected: a mistaken organization delete would erase a tenant silently. P2's purge deletes children first (backlog 348) | Deleting an organization that still has rows fails loudly. That is also the test-cleanup tripwire |
 | **D7** | **`set not null` on each `singleton` column whose PK is dropped** (`0049`, `0050`, `0053`) | Rely on whatever PG 18.7 does with `attnotnull`. Rejected: `check (singleton)` passes a NULL, so the column's meaning would hang on an unmeasured behaviour | The result is deterministic, and on a one-row table it costs nothing |
 | **D8** | **The pre-flight ships with W8a; W8b's runbook section embeds it.** It is a new file, `docs/runbooks/m18-contract-preflight.sql`, with two read-only `select` statements:<br>(1) the **name check**: for every name `0048`–`0053` drops or promotes, whether it exists, resolved by `to_regclass` and `pg_constraint … conrelid = '<t>'::regclass`;<br>(2) the **violation counts**: one row per future FK (27 + six), each the count of rows that would fail it. Two kinds of row are counted: an `organization_id` with no `organizations` row, and a child whose `(organization_id, key)` has no parent | (a) W8b writes it. Rejected: S2 needs it before W8b exists, and W8a's own apply would go unchecked. (b) A persistence CLI. Rejected: more production code than a file the owner pastes into the Neon SQL editor. It can follow if W8b wants one | W8b owns "the deploy-order runbook section" (parent §6), and this keeps one writer per section. A violation aborts the runner partway through the invocation, and the pre-flight is what prevents that on a shared database |
-| **D9** | **Database staging.**<br>(1) A **rolled-back rehearsal** on `lemn_conf_m18_test`, in a scratch schema inside one transaction that is always rolled back. It writes nothing that survives, and it reads and writes no ledger. This is `qa-m18-w1-organization-tables…:84-98`'s `inScratchSchema` pattern [src], and it needs Q2.<br>(2) A **read-only** pre-flight against `lemn_conf_m18_test`'s `public`, because the test organizations' orphans live there.<br>(3) The **live apply** on a fresh `lemn_conf_m18_w8a` (Q1), allowlisted on this branch only and removed in W8a's merge commit (W8a-27) | Apply to `lemn_conf_m18_test` now. Rejected: it breaks W7 (open) and every pre-W8a branch, because the runner refuses a checkout older than the ledger (parent §4) | The offline work and the rehearsal run now; nothing shared changes until the coordinator rules |
-| **D10** | **Matchers are trimmed to one name now (§3.9), and the expand-window handling is removed.**<br>**Consequence:** M18 code deploys at §5.4 step 2, onto a database holding only `0036`–`0047`. Until step 3 runs, a same-organization **race** reports the old key's name, or meets the old key as a non-arbiter 23505. In that window:<br>• the e-mail confirm answers a store error, not `invalid`;<br>• a same-id contact race loser answers a store error, not a replay;<br>• a same-day digest claim race fails loudly, not "already claimed";<br>• a same-organization publish race answers `database`, not `changed-meanwhile`.<br>The single-request paths are unchanged: each composite target has its index since `0045` [inf: the arbiter is inferred from a matching unique index, falsified by the rehearsal]. The window is minutes long and attended (Q6 [doc]) | Keep both names until the archive commit. Rejected unless the coordinator prefers it (Q4): every matcher then accepts a name that no database can report after step 3, which §2 forbids | The coordinator's brief asks for one name each. The window's cost is four rare race answers in one attended session; parent §5.4's *"M18 code tolerates? Yes"* at steps 1 and 2 gains this footnote (§10) |
+| **D9** | **Database staging.**<br>*Amended 2026-12-14 (coordinator):* items (1) and (3) are superseded by the Q1 and Q2 rulings (§13); the original text stays struck through below.<br>• **(1′)** The rolled-back rehearsal runs in a scratch schema on **`lemn_conf_m18_w8a`**, not on `lemn_conf_m18_test`.<br>• **(2′)** The read-only pre-flight (`select`s only) runs against `lemn_conf_m18_test` through `withm18.sh owner`, and its counts are quoted.<br>• **(3′)** `lemn_conf_m18_w8a` exists. The coordinator created it on the test endpoint with the owner's approval. It is allowlisted on this branch by commit `d87dce9d` and migrated `0001`–`0047` from this branch before `0048` existed: *"applied 0001…0047 against lemn_conf_m18_w8a (0 already applied)"*; status *"level, ledger [1…47]"*. `app_m18`'s grants were mirrored from `m18_test` (*"source 198, target 198, missing 0, extra 0"*), and the privilege test before the contract gave *"Tests 100 passed (100)"* (`withm18.sh w8a-app`) [doc: the coordinator's ruling]. Wrapper modes: `withm18.sh w8a` (owner; sets no `DATABASE_URL`) and `withm18.sh w8a-app`.<br>~~(1) A **rolled-back rehearsal** on `lemn_conf_m18_test`, in a scratch schema inside one transaction that is always rolled back. It writes nothing that survives, and it reads and writes no ledger. This is `qa-m18-w1-organization-tables…:84-98`'s `inScratchSchema` pattern [src], and it needs Q2.<br>(2) A **read-only** pre-flight against `lemn_conf_m18_test`'s `public`, because the test organizations' orphans live there.<br>(3) The **live apply** on a fresh `lemn_conf_m18_w8a` (Q1), allowlisted on this branch only and removed in W8a's merge commit (W8a-27)~~ | Apply to `lemn_conf_m18_test` now. Rejected: it breaks W7 (open) and every pre-W8a branch, because the runner refuses a checkout older than the ledger (parent §4) | The offline work and the rehearsal run now; nothing shared changes until the coordinator rules |
+| **D10** | **Matchers are trimmed to one name now (§3.9), and the expand-window handling is removed.**<br>**Consequence:** M18 code deploys at §5.4 step 2, onto a database holding only `0036`–`0047`. Until step 3 runs, a same-organization **race** reports the old key's name, or meets the old key as a non-arbiter 23505. In that window:<br>• the e-mail confirm answers a store error, not `invalid`;<br>• a same-id contact race loser answers a store error, not a replay;<br>• a same-day digest claim race fails loudly, not "already claimed";<br>• a same-organization publish race answers `database`, not `changed-meanwhile`.<br>The single-request paths are unchanged: each composite target has its index since `0045` [inf: the arbiter is inferred from a matching unique index, falsified by the rehearsal]. The window is minutes long and attended (Q6 [doc]) | Keep both names until the archive commit. Rejected unless the coordinator prefers it (Q4): every matcher then accepts a name that no database can report after step 3, which §2 forbids | The coordinator's brief asks for one name each. The window's cost is four rare race answers in one attended session; parent §5.4's *"M18 code tolerates? Yes"* at steps 1 and 2 gains this footnote (§10).<br>*Amended 2026-12-14 (coordinator):* accepted (Q4 ruling). The four races and their answers go into the deploy runbook's step notes. That section is W8b's, so W8a hands W8b the text in §5.2 |
 | **D11** | **C4 drops its `do update` guard when its target becomes `(organization_id, client_request_id)`** | Keep it. Rejected: with an organization in the target, the guard is always true. Parent §5.2 asks for the guard only on a global key | Dead logic is removed |
 | **D12** | **A test that plants a state the contract forbids:**<br>• its **Neon** arm asserts the plant is refused 23503, naming the new FK;<br>• its **fake** arm stays (the fakes model no FK) and is re-titled *"a state the database refuses since `00NN`; the fake keeps it to pin the join"* | Delete both arms. Rejected: the fake arm still guards the statement rule (a join naming the organization on both sides) | The Neon arm becomes proof that the contract closed the state. The fake arm still catches a join that drops the organization |
+
+### 5.1 The deploy blocker: the screen refuses every run from `0048` (Q5)
+
+*Amended 2026-12-14 (coordinator):* added for the Q5 ruling.
+
+**The problem** [src]:
+- `deploy.yml:110` runs `migrate:unattended-check`.
+- The CLI screens `readMigrationFiles()`, which is every file in the checkout, not the pending ones
+  (`migration-safety.ts:648`).
+- From the commit holding `0048`, every deploy run therefore stops at that step, including runs made after the owner
+  has applied `0048`–`0053` by hand.
+- So the pipeline can never migrate or deploy M18 or anything after it.
+
+ADR 0096 d5's intent is narrower [doc]: the pipeline must **refuse to run** a file that needs an operator. Once that
+file is applied, there is nothing left to refuse.
+
+W8a changes neither `deploy.yml` nor the screen (D1). The coordinator raises this with the owner. The fix belongs to
+whichever wave the owner names, before M18's §5.4 runs.
+
+| Option | What it does | Cost |
+| --- | --- | --- |
+| **(a) Screen only pending files, via the ledger** | The check reads `schema_migrations` through the migration credential `deploy.yml` already holds for `migrate:status` (`:117-124`). It screens `planPendingMigrations`'s result instead of every file | The screen gains a database read, and with it a connection-failure path. A static run with no credential (the persistence test) can no longer tell "clean" from "unread" without a second mode |
+| **(b) An attended-range acknowledgement on the workflow** | A `workflow_dispatch` input names the attended files the owner has already applied by hand, e.g. `0048-0055`. The check then passes those names and still refuses any other | A typed input can be wrong. The input is not evidence that the files were applied, so it must be cross-checked against the ledger, which is option (a) again |
+| **(c) Split the check in two (recommended)** | **(1) Static, no database:** every file is either clear or on a recorded attended list (D1's list, moved from the test into one exported constant both use). A file in neither fails, so a new destructive file cannot slip through unlisted. **(2) Pending, with the ledger:** in `deploy.yml`, just before `Migrate`, refuse if any **pending** file is attended. The message names the files and §5.4's runbook | Two commands instead of one. The attended list becomes production data, though still hand-written and reviewed |
+
+**Recommendation: (c).** It is exactly ADR 0096 d5: the pipeline refuses to run an attended file and runs normally
+once the owner has applied it. The static half keeps today's "no unreviewed destructive file" guarantee with no
+database. The pending half reuses the ledger reading that `migrate:status` already does in the same job.
+
+(a) alone loses the static guarantee. (b) trusts a typed value.
+
+Whichever option is chosen amends ADR 0096 d5's mechanism, and that amendment is recorded as such (§10).
+
+### 5.2 Hand-off to W8b: the four races in §5.4's step notes (Q4)
+
+*Amended 2026-12-14 (coordinator):* added for the Q4 ruling. The deploy runbook's step section is W8b's (parent §6). W8a gives W8b
+the text below, and W8b's runbook section carries it between step 2 (M18 code live) and step 3 (`0048`–`0053`). W8a
+writes it into no runbook.
+
+> **Between step 2 and step 3** (M18 code on the expand-only schema, minutes, attended), four same-organization
+> **races** answer a store error instead of their normal answer. Single requests are unaffected [inf: D10].
+>
+> | Race | Normal answer | Answer in the window | Why |
+> | --- | --- | --- | --- |
+> | Two confirmations of an e-mail change to one address | `invalid` | `AccountStoreError` (the route's store-failure answer) | `accounts_email_normal_form_is_unique` fires first, and the matcher accepts only `0044`'s name |
+> | Two records of one contact request id | the replay | `ContactSubmissionStoreError` | the old PK `contact_submissions_pkey` is a non-arbiter, so 23505 |
+> | Two digest claims of one day | `already-claimed` | the claim fails loudly (`DIGEST_CLAIM_FAILED`) | the old PK `staff_change_digest_rounds_pkey` is a non-arbiter, so 23505 |
+> | Two publishes at one sequence number (price book or translations) | `changed-meanwhile` | `database` | the old global sequence constraint fires first, and the matcher accepts only the per-organization name |
+>
+> None writes a wrong row; each is a refused request. Run step 3 immediately after step 2 is verified, and do not
+> treat a store error seen in that window as a defect without first checking whether it is one of these four.
 
 ## 6. Deferred items, one by one
 
@@ -362,7 +418,7 @@ Under the rejected alternative of D2 it would not.
 | W4a | R7, a view naming another organization's request | Closed by **`0052`** (not `0051`, §4.3). The Neon arm of A-14 answers `SentKitchenViewRepositoryError` and stores nothing, matching the fake's answer (W4a R7 [doc]) | W8a-21 |
 | W4a / W3 | Thumbnail ruling (e) | The Neon plant is refused 23503 on `design_thumbnails_organization_design_fkey`. The fake arm is kept (D12) | W8a-21 |
 | W4b | F-3 on Neon; W4b-11(b)'s Neon arm | A persistence live arm on test organizations | W8a-14 |
-| W4b | `it.fails` flips | E-mail-change confirm (`email-change-cross-organization.test.ts:347-380`): the spy is deleted and the test becomes `it`. **A7 `address-taken`** is not an `it.fails` in source. It is the fake intercept describe at `organization-gate-…:439-476`, left untouched; F-3's Neon arm is the evidence. The `it.fails("sends no mail")` inside that describe is not W8a's (Q9) | W8a-22 |
+| W4b | `it.fails` flips | E-mail-change confirm (`email-change-cross-organization.test.ts:347-380`): the spy is deleted and the test becomes `it`. **A7 `address-taken`** is not an `it.fails` in source. It is the fake intercept describe at `organization-gate-…:439-476`, left untouched; F-3's Neon arm is the evidence. ~~The `it.fails("sends no mail")` inside that describe is not W8a's (Q9)~~ *Amended 2026-12-14 (coordinator):* that `it.fails` is moot (Q9 ruling): deleted with its reason if it now turns red; otherwise left and noted for the test audit | W8a-22 |
 | W4b | A9, E1, S1 safe while the PK is the only unique index | Re-checked. W8a adds no unique index to `account_email_tokens` or `account_sessions`; the catalogue census lists exactly their PKs (plus `0006`'s partial index, which is not on these tables) | W8a-7 |
 | W4b | K8's targetless `on conflict` | As for the mint: the `designs` unique-index census | W8a-7 |
 | W4b | E4's 0044 name fired live; the old name dropped | Fired live; the old name is dropped (D10) | W8a-13 |
@@ -379,7 +435,7 @@ Under the rejected alternative of D2 it would not.
 | W6b | F-1 with B's draft; F-7 | Live | W8a-18, W8a-19 |
 | W6b | The publish's accepted sequence names | §3.9 | W8a-13 |
 | W6b | D3(b)/(c) bands | Replaced by same-value plants. The "organization 2 holds no positioned preset" precondition is removed | W8a-19 |
-| W6b | Orphans of removed test organizations | Pre-flight, then remediation by the owner (Q6) | W8a-9 |
+| W6b | Orphans of removed test organizations | Pre-flight, then remediation by the owner (Q6). *Amended 2026-12-14 (coordinator):* remediation is not decided now (Q6 ruling). W8a writes an id-bound delete script and does **not** run it; at merge the coordinator takes the counts and ids to the owner | W8a-9 |
 | W7 | Neon arms of `staff-change-digest` (after `0052`) and `backup-price-dashboard` (after `0049`) | S5, after W7 merges | W8a-23 |
 | — | §5.4's pre-M18 tolerance claim for `0048`–`0051` | QA re-greps **`origin/main`** (pre-M18 code), not this branch | W8a-28 |
 
@@ -486,8 +542,17 @@ fast-check, seeded.
   - In the rehearsal, one planted orphan (an `organization_id` deleted from `organizations`) and one planted
     cross-stamped share link each count **1**, against the FK they would break. Applying `0051` with those rows
     present raises 23503, and the transaction leaves no `0051` constraint.
-  - Before any apply to `lemn_conf_m18_test`, the counts read there (read-only) are quoted. A non-zero row is
-    remediated only per Q6, then read again.
+  - Before any apply to `lemn_conf_m18_test`, the counts read there (read-only) are quoted. ~~A non-zero row is
+    remediated only per Q6, then read again.~~ *Amended 2026-12-14 (coordinator):* for every non-zero row, W8a writes
+    `docs/runbooks/m18-test-preflight-remediation.sql`, an id-bound delete script that is ready to run and that W8a
+    does **not** run:
+    - it names each row by its exact key, as read;
+    - it counts before and after;
+    - it aborts unless the before-count equals the count the pre-flight read;
+    - its header says it needs the owner's explicit yes.
+
+    The coordinator takes those counts and ids to the owner at merge (Q6 ruling). If the counts are all zero, no
+    script is written, and that is stated.
 - **W8a-10.** After apply, each of the four `singleton` columns has `attnotnull = true` and its `check (singleton)`.
   Each holds organization 2's row unchanged, by an owner `row_to_json` before and after.
 - **W8a-11 (`designs.id` stays global, SEC S5).**
@@ -564,7 +629,12 @@ fast-check, seeded.
   A grep of the test tree for "expand window" afterwards lists only comments that a reviewer accepted as history.
 - **W8a-22.**
   - The e-mail-change confirm arm is `it`, with no spy, and passes.
-  - `it.fails("sends no mail at all")` and the census-evasion `it.fails` are byte-identical to the base.
+  - ~~`it.fails("sends no mail at all")` and the census-evasion `it.fails` are byte-identical to the base.~~
+    *Amended 2026-12-14 (coordinator):* the census-evasion `it.fails` are byte-identical to the base. `it.fails("sends no mail at
+    all")` is run once after S3b, and the result is quoted:
+    - if it now passes (so the `it.fails` is red), it is deleted, and its commit and the close record give the
+      reason: `0048` makes its premise unreachable, so it protects nothing;
+    - if it still fails as expected, it is left byte-identical and noted for the test audit.
 - **W8a-23 (S5, after W7 merges).** `staff-change-digest` and `backup-price-dashboard` run on Neon over two test
   manufacturers, with a directory listing only them (never organization 2). Each per-organization count equals the
   non-zero owner count under that organization's context. One injected failure leaves the other done, and the run
@@ -582,10 +652,16 @@ fast-check, seeded.
 - **W8a-28.** `rtk proxy git grep -n "on conflict" origin/main -- packages/persistence/src` shows no statement whose
   target or arbiter is a key `0048`–`0051` drops. This re-checks parent §5.4's pre-M18 tolerance claim for those files.
   Expected: only `0052` and `0053` are intolerable.
-- **W8a-29 (M-1 at W8a's close).** The full e2e suite runs green against `lemn_conf_m18_dev`, which is still at `0047`,
+- **W8a-29 (M-1 at W8a's close).** ~~The full e2e suite runs green against `lemn_conf_m18_dev`, which is still at `0047`,
   with W8a's code. No spec is edited except to pass an organization. This is exactly §5.4's step-2 window (M18 code
   on an expand-only schema), so it is also the evidence for D10's claim that single-request paths are unchanged
-  there. `lemn_conf_m18_dev` receives `0048`–`0053` only per Q8, after the merge.
+  there. `lemn_conf_m18_dev` receives `0048`–`0053` only per Q8, after the merge.~~
+  *Amended 2026-12-14 (coordinator):* the full e2e suite runs green against `lemn_conf_m18_dev` **at `0053`**, with W8a's code. No
+  spec is edited except to pass an organization. The coordinator migrates `lemn_conf_m18_dev` to `0053` after W7's
+  e2e at `0047` and before this run; W8a tells the coordinator when it is ready (Q8 ruling).
+  - **Consequence:** this run no longer covers §5.4's step-2 window, so D10's claim that single-request paths are
+    unchanged on an expand-only schema has **no evidence in this plan**. It reverts to [inf].
+  - That is reported to the coordinator, not re-decided here (§13, Q8).
 
 ## 8. Slices
 
@@ -600,8 +676,8 @@ At most five must-fix items each. Excess production files are declared. Every sl
 | --- | --- | --- | --- | --- | --- |
 | **S1 Migrations (offline)** | before W7 merge OK | (1) the six files per §3; (2) `migration-0048-0053-text.test.ts`: exact statements, guard shape (`conname` + `conrelid`), names ≤ 63, `on delete` per FK, the W8a-1 bans; (3) D1's attended test; (4) §4.1's fallout, then the **whole persistence suite offline**, with the red set quoted before and after; (5) `docs/runbooks/m18-contract-preflight.sql` and its offline text test (W8a-9's first two points). **No live run, no `withm18.sh`, no database env** (§2 *Must not happen*) | 6 migrations + 1 SQL file (excess declared: they are the wave's subject) | the text test (new); `migration-safety.test.ts`, `migration-files.test.ts`, `migrate.test.ts`, `migration-0043-0047-text.test.ts`, `migration-0008-text.test.ts`, `qa-m13-w5c-working-copy-table.adversarial.test.ts` | This plan §2, §3, §4.1, D1–D8, W8a-1, -4, -5, -9; parent §5.1, §5.4, §7 W8-1, §8; ADR 0096 d5, d8; ADR 0042 d4; ADR 0197 d10, d11; ADR 0153 d1; migrations `0006`, `0008`–`0010`, `0012`–`0014`, `0023`–`0025`, `0027`, `0029`–`0031`, `0034`–`0047`; `migration-safety.ts` (read only), `migration-files.ts`; `tests/support/tenant-tables.ts`; [pg] ALTER TABLE *ADD table_constraint_using_index*, *DROP CONSTRAINT* |
 | **M1 mini-review** | — | Logic and clean-code read S1's SQL against §3.1's catalogue names, D2–D7 and the re-run rule, before any database sees it | — | — | This plan §3, D2–D8; parent §5.1; the S1 diff |
-| **S2a Rehearsal (rolled back)** | before W7 merge OK | (1) `migration-0048-0053-rehearsal.live.test.ts`: apply `0001`–`0047` into a scratch schema in one always-rolled-back transaction, **populate per W8a-2b**, then apply `0048`–`0053`. It **calls no `runMigrations`** and runs alone, by file name; (2) measure §3.1's *not yet measured* facts and W8a-2b, -3 (including D3's limit), -5, -7 and -10 in scratch, over the populated rows; (3) W8a-9's plants and the `0051` abort; (4) W8a-6's sabotage half; (5) the read-only pre-flight against `lemn_conf_m18_test`'s `public`, owner, output quoted (no write). **Needs Q2** | none (the SQL fallback of §3.7 goes back to S1 if needed) | the rehearsal file (new; census entry appended by the coordinator) | This plan §3, D3, D5, D7–D9, W8a-2, -3, -5, -6, -7, -9, -10; `qa-m18-w1-organization-tables.adversarial.test.ts:29-140` (pattern); `tests/support/live-test-database.ts`, `test-organizations.ts`; ADR 0006, 0151; `environments-and-resources.md` *M18 databases*; `agent-coordination.md` (shared test database) |
-| **S2b Live apply and W8-1** | before W7 merge OK | (1) if Q1 is yes: `lemn_conf_m18_w8a` appended to `ALLOWED_TEST_DATABASE_NAMES` (branch-only, W8a-27); (2) rehearse W8-3's "ledger ends at `0047`" path: migrate the approved database to `0047` **from `ab32b1f9`** (a scratch worktree, as W7 D8 did; nothing committed), populate it by running the existing live suites from that base (the allowlist edit stays uncommitted in that worktree, as in W7 D8), then run the name check and the pre-flight, then **one** runner invocation of `0048`–`0053` from this branch, output and duration quoted; (3) `migration-0051-0052-foreign-keys.live.test.ts` (W8a-6's `public` half, W8a-7, -8, -11); (4) the whole persistence live suite once (owner) and the privilege test (app role). **Every red is classified** — flipped by design (owner slice named), defect, or test fidelity — with no count inferred (R4); (5) §4.2's `0053` arm in `qa-m18-w1-organization-tables` updated to the contracted state. **Needs Q1** | `test-database-url.ts` (if Q1) | the FK live test (new); `qa-m18-w1-organization-tables.adversarial.test.ts` | This plan D9, W8a-2, -5 to -8, -11, -25, -27; parent §7 W8-1, §8; `test-database-url.ts:15-30`; `migrate.ts:155-180`; `migration-target.ts:100-130`; `application-role-privileges.test.ts` (header); `live-suite-census.test.ts` (registration rule only); `tests/support/tenant-tables.ts` |
+| **S2a Rehearsal (rolled back)** | before W7 merge OK | (1) `migration-0048-0053-rehearsal.live.test.ts`: apply `0001`–`0047` into a scratch schema in one always-rolled-back transaction, **populate per W8a-2b**, then apply `0048`–`0053`. It **calls no `runMigrations`** and runs alone, by file name; (2) measure §3.1's *not yet measured* facts and W8a-2b, -3 (including D3's limit), -5, -7 and -10 in scratch, over the populated rows; (3) W8a-9's plants and the `0051` abort; (4) W8a-6's sabotage half; (5) the read-only pre-flight against `lemn_conf_m18_test`'s `public`, owner, output quoted (no write). ~~**Needs Q2**~~<br>*Amended 2026-12-14 (coordinator):* (Q2 ruling) the rehearsal runs on **`lemn_conf_m18_w8a`** through `withm18.sh w8a`. Item (5) runs `select`s only against `lemn_conf_m18_test` through `withm18.sh owner`, with counts quoted. (Q6 ruling) Item (5) also writes the id-bound delete script of W8a-9 for any non-zero count and does **not** run it | none (the SQL fallback of §3.7 goes back to S1 if needed) | the rehearsal file (new; census entry appended by the coordinator) | This plan §3, D3, D5, D7–D9, W8a-2, -3, -5, -6, -7, -9, -10; `qa-m18-w1-organization-tables.adversarial.test.ts:29-140` (pattern); `tests/support/live-test-database.ts`, `test-organizations.ts`; ADR 0006, 0151; `environments-and-resources.md` *M18 databases*; `agent-coordination.md` (shared test database) |
+| **S2b Live apply and W8-1** | before W7 merge OK | ~~(1) if Q1 is yes: `lemn_conf_m18_w8a` appended to `ALLOWED_TEST_DATABASE_NAMES` (branch-only, W8a-27); (2) rehearse W8-3's "ledger ends at `0047`" path: migrate the approved database to `0047` **from `ab32b1f9`** (a scratch worktree, as W7 D8 did; nothing committed), populate it by running the existing live suites from that base (the allowlist edit stays uncommitted in that worktree, as in W7 D8), then run the name check and the pre-flight, then **one** runner invocation of `0048`–`0053` from this branch, output and duration quoted;~~<br>*Amended 2026-12-14 (coordinator):* (Q1 ruling) **(1′)** done: the allowlist entry is commit `d87dce9d`, and the database is at `0047` (*"level, ledger [1…47]"*).<br>**(2′)** Populate, then apply. The files now exist in this checkout, and any live file run from it applies `0048` in `beforeAll`, so population must not run from this checkout through a file that calls the runner. In order:<br>(a) from a **scratch worktree at `ab32b1f9`**, with `lemn_conf_m18_w8a` added to the allowlist **uncommitted** (as W7 D8 did; the worktree is removed afterwards), run the existing live suites through `withm18.sh w8a`. Those files hold no `0048`, so the ledger stays at 47. They leave organization 2's seeded singletons and whatever rows they keep;<br>(b) plant W8a-2b's row set in `public` for organization 2 and two test organizations, with marked ids. The planting uses an owner script in the session scratchpad (not committed) that calls no runner, through `withm18.sh w8a`. It asserts each count non-zero and quotes it, then re-reads `migrate:status` and quotes *"ledger [1…47]"*;<br>(c) run the name check and the pre-flight on `lemn_conf_m18_w8a`; every count must be 0 except the rows (b) planted deliberately, if any;<br>(d) run **one** runner invocation of `0048`–`0053` from this branch, with output and duration quoted. This is W8-3's "ledger ends at `0047`" path. Before it, nothing in this checkout may run live against `w8a`;<br>(e) afterwards, the marked rows of (b) are read back unchanged (W8a-2b's live half), then removed by id; (3) `migration-0051-0052-foreign-keys.live.test.ts` (W8a-6's `public` half, W8a-7, -8, -11); (4) the whole persistence live suite once (owner, `withm18.sh w8a`) and the privilege test (app role, `withm18.sh w8a-app`). **Every red is classified** — flipped by design (owner slice named), defect, or test fidelity — with no count inferred (R4); (5) §4.2's `0053` arm in `qa-m18-w1-organization-tables` updated to the contracted state. ~~**Needs Q1**~~ *Amended 2026-12-14 (coordinator):* Q1 is done | ~~`test-database-url.ts` (if Q1)~~ none (`d87dce9d` already holds the allowlist entry) | the FK live test (new); `qa-m18-w1-organization-tables.adversarial.test.ts` | This plan D9, W8a-2, -5 to -8, -11, -25, -27; parent §7 W8-1, §8; `test-database-url.ts:15-30`; `migrate.ts:155-180`; `migration-target.ts:100-130`; `application-role-privileges.test.ts` (header); `live-suite-census.test.ts` (registration rule only); `tests/support/tenant-tables.ts` |
 | **S3a Contact and digest** | before W7 merge OK | (1) C4 target and guard (D11), the race re-send removed; (2) the reference name set (§3.9); (3) K2 target, the re-send removed; (4) K4 target, `foreign_entries` removed; (5) the fakes' expand-window comments brought to the contracted state. Statement tests pin the texts, offline. Live arms wait for S2b | `contact-submission-statements.ts`, `neon-contact-submission-store.ts`, `kitchen-change-statements.ts`, `neon-kitchen-change-store.ts`, `fake-contact-submission-store.ts` (+ `fake-kitchen-change-store.ts` comment only, declared) | `contact-submission-statements.test.ts`, `neon-contact-submission-store.test.ts`, `.driver.test.ts`, `neon-kitchen-change-store.statements.test.ts`, `.live.test.ts` | W5 plan §4.1 (C4, C5, K2, K4), §7 F-5, D-2, §14.3 A1–A2, §14.4, §14.5 (W8a row); ADR 0197 note 2026-12-13 (W5); ADR 0178 A-13; ADR 0145; this plan §3.9, D10, D11, W8a-12 |
 | **S3b Accounts and price matchers** | before W7 merge OK | (1) E4 to one name, fired live (W8a-13); (2) F-3 live (W8a-14); (3) the e-mail-confirm `it.fails` flip (W8a-22); (4) the price sequence set to one name; (5) A9/E1/S1/K8's catalogue census (W8a-7 last point) | `neon-account-email-change.ts`, `price-book-statements.ts`, `neon-price-book-store.ts` | `account-email-change-statements.test.ts`, `neon-account-email-change.two-organizations.live.test.ts`, `support/account-two-organization-contract.ts`, `apps/web/tests/app/api/account/email-change-cross-organization.test.ts`, `neon-price-book-store.statements.test.ts`, `seed-price-book.test.ts` | W4b plan §3 E4, §5 (A7, A9, E1, E3, S1, K8), §7 W4b-5, W4b-7, W4b-11(b), *Deferred*; W6a plan §5.2, §5.3, W6a-4, W6a-9; ADR 0172 (W4b amendment); this plan §3.9, D10, W8a-7, -13, -14, -22 |
 | **S3c Translation matcher** | **after W7 merge** (`neon-translation-store.statements.test.ts` is in W7's diff) | (1) the translation sequence set to one name; (2) the W6b-9 error table updated; (3) a live same-organization publish race (W8a-13) | `translation-statements.ts`, `neon-translation-store.ts` | `neon-translation-store.statements.test.ts`, `.executor.test.ts`, `qa-m18-w6b-translation-error-mapping.adversarial.test.ts` | W6b plan D3(d), W6b-9; this plan §3.9 |
@@ -616,13 +692,18 @@ At most five must-fix items each. Excess production files are declared. Every sl
 
 **Dependencies.**
 - S1 → M1 → S2a.
-- S2b needs Q1 and S2a.
+- ~~S2b needs Q1 and S2a.~~ *Amended 2026-12-14 (coordinator):* S2b needs S2a (Q1 is done).
 - S3a and S3b can start after M1, offline. Their live arms need S2b.
 - S3c and S4b wait for W7's merge. S4a and S4c need S2b.
 - QA1 needs S1 to S4c green.
 - S5 needs W7 merged and S2b.
-- W8a-29 (M-1's e2e on `lemn_conf_m18_dev` at `0047`) runs at the wave's close, after Review 1 and before the
-  merge (Q7).
+- ~~W8a-29 (M-1's e2e on `lemn_conf_m18_dev` at `0047`) runs at the wave's close, after Review 1 and before the
+  merge (Q7).~~ *Amended 2026-12-14 (coordinator):* W8a-29 runs at the wave's close, after Review 1 and S5, on `lemn_conf_m18_dev`
+  at `0053`.
+  - First W8a tells the coordinator it is ready. The coordinator then migrates dev to `0053`, after W7's e2e at
+    `0047` (Q8 ruling).
+- *Amended 2026-12-14 (coordinator):* the merge into M18 comes after W7 has merged and the pre-flight on `lemn_conf_m18_test` is clean,
+  or the owner has ruled on its rows (Q6). The coordinator does it. **W8a never pushes** (Q7 ruling, binding).
 
 The coordinator owns the shared files: appends to `live-suite-census.test.ts` and `tenant-store-census.test.ts` (both
 also edited by W7), `index.ts`, and the grants runbook (no change expected).
@@ -664,7 +745,7 @@ QA's specific charge:
 | Risk | Mitigation |
 | --- | --- |
 | A live run from this branch applies `0048`–`0053` to `lemn_conf_m18_test` early | S1 bans live runs. S2a's file calls no runner and runs alone. Every report quotes the database its live runs reached |
-| **Merging W8a and pushing applies the contracts to `lemn_conf_m18_test` through CI.** `ci.yml:14-16` triggers on pull requests into main, and PR #28 (M18, draft) is open [git: `gh pr list`]. Every other branch's live suites against that database are then refused | The merge waits for the coordinator (Q7): W7 merged, other open wave branches merged or rebased, pre-flight and Q6 done first |
+| **Merging W8a and pushing applies the contracts to `lemn_conf_m18_test` through CI.** `ci.yml:14-16` triggers on pull requests into main, and PR #28 (M18, draft) is open [git: `gh pr list`]. Every other branch's live suites against that database are then refused | The merge waits for the coordinator (Q7): W7 merged, other open wave branches merged or rebased, pre-flight and Q6 done first. *Amended 2026-12-14 (coordinator):* binding: W8a never pushes, and the coordinator merges only after W7 has merged and the pre-flight is clean |
 | An old FK or PK name differs from the [inf] default, so `drop … if exists` silently skips it | W8a-2's name check before any apply. W8a-5 and W8a-6 after it. A skipped PK drop fails the promotion loudly anyway |
 | PostgreSQL refuses to promote an index that an FK references | Measured in S2a. §3.7's fallback order |
 | An orphan or a cross-stamped row on a shared database aborts the invocation partway | The pre-flight (D8), quoted, before every apply. W8b's runbook embeds it |
@@ -681,7 +762,9 @@ QA's specific charge:
     `m18-expand` tag of §5.4;
   - `0048`–`0053` are the repository's first attended files, recorded by name in `migration-safety.test.ts` (D1);
   - the screen reads every file, so from `0048` on `deploy.yml` refuses every run until the screen considers only
-    pending files (D1 consequence; Q5's answer).
+    pending files (D1 consequence; ~~Q5's answer~~). *Amended 2026-12-14 (coordinator):* this is recorded as an **M18 deploy blocker**,
+    with the option the owner chooses (§5.1). If that option changes what decision 5 asks of the pipeline, the record
+    is an amendment, not a note.
 - **ADR 0162, dated amendment** (parent §6): after `0053`, the ring's key is `(organization_id, slot)` and the cursor's
   is `organization_id`. Each organization's ring holds at most 10,000 rows. The `singleton` column stays, `not null`
   with its check. A new organization's cursor is seeded by the platform path (P2, backlog 343).
@@ -689,7 +772,8 @@ QA's specific charge:
   re-runnable attended files, D5's order, and D10's consequence.
 - **ADR 0042, dated note.** D3's known limit on decision 4's re-run claim.
 - **Parent plan, dated amendments** (scribe):
-  - §5.4: D10's footnote on "M18 code tolerates?" at steps 1 and 2, and the pre-flight before step 3;
+  - §5.4: D10's footnote on "M18 code tolerates?" at steps 1 and 2, and the pre-flight before step 3; *Amended 2026-12-14 (coordinator):* the
+    four races' step notes go into W8b's deploy runbook section, from §5.2's hand-off text;
   - §7 F-5 and the W4a plan's R7: *"closed by `0052`"*.
 
 ## 11. Verification (each slice runs its own; output quoted with `rtk proxy`)
@@ -704,14 +788,18 @@ rtk proxy pnpm --filter @lemnaria/persistence typecheck
 rtk proxy pnpm --filter @lemnaria/persistence lint
 rtk proxy pnpm --filter @lemnaria/persistence run migrate:unattended-check            # expect exit 1, six files named
 
-# S2a: the rehearsal alone, on lemn_conf_m18_test (Q2), through the coordinator's wrapper (W6a plan §10)
-cd packages/persistence && <withm18.sh> owner \
+# ~~S2a: the rehearsal alone, on lemn_conf_m18_test (Q2), through the coordinator's wrapper (W6a plan §10)~~
+# Amended 2026-12-14 (coordinator): the rehearsal alone runs on lemn_conf_m18_w8a (Q2 ruling)
+cd packages/persistence && <withm18.sh> w8a \
   rtk proxy pnpm exec vitest run --config vitest.config.ts tests/migration-0048-0053-rehearsal.live.test.ts
+# S2a item (5): the read-only pre-flight on lemn_conf_m18_test, selects only (no vitest file, no runner)
+<withm18.sh> owner <one-off scratchpad script that runs docs/runbooks/m18-contract-preflight.sql>
 
-# S2b onward: live files on the approved database (Q1), owner; then the privilege test as the application role
-cd packages/persistence && <wrapper pointed at the approved database> owner \
+# S2b onward: live files on lemn_conf_m18_w8a, owner; then the privilege test as the application role
+# Amended 2026-12-14 (coordinator): wrapper modes are `w8a` (owner, no DATABASE_URL) and `w8a-app` (Q1 ruling)
+cd packages/persistence && <withm18.sh> w8a \
   rtk proxy pnpm exec vitest run --config vitest.config.ts <the slice's files>
-cd packages/persistence && <wrapper> app \
+cd packages/persistence && <withm18.sh> w8a-app \
   rtk proxy pnpm exec vitest run --config vitest.config.ts tests/application-role-privileges.test.ts
 
 # apps/web (S3b, S4b): affected files, typecheck, lint
@@ -728,6 +816,8 @@ rtk proxy pnpm format:check
 
 ## 12. Questions only the coordinator or the owner can answer
 
+*Amended 2026-12-14 (coordinator):* every question below is answered; the rulings are in §13 and override the recommendation column.
+
 | # | For | Question | Recommendation |
 | --- | --- | --- | --- |
 | Q1 | Owner (resource) and coordinator | May a fresh `lemn_conf_m18_w8a` be created inside `lemn-conf-v2-staging` (add-only), with `app_m18`'s `CONNECT` and the production grant set? It would be allowlisted on this branch only | Yes. S2b to S4c need a database at `0053`, and none exists |
@@ -739,3 +829,34 @@ rtk proxy pnpm format:check
 | Q7 | Coordinator | When may W8a merge and push? The push applies `0048`–`0053` to `lemn_conf_m18_test` through PR #28's CI | After W7 merges, other open M18 wave branches are merged or rebased, and Q6 is done |
 | Q8 | Coordinator | `lemn_conf_m18_dev` needs `0048`–`0053` for M-1's e2e at W8a's close. Who applies it, and when? | The coordinator, right after Q7's merge |
 | Q9 | Coordinator | `0048` makes the premise of `organization-gate-…:439-476` unreachable: A's insert reading B's address as taken. Is the pending "sends no mail" ruling closed as moot, and the describe retired? | Retire it in a follow-up once ruled. W8a leaves it untouched |
+
+
+## 13. Coordinator rulings, 2026-12-14
+
+Recorded from the coordinator's message of 2026-12-14 [doc: coordinator]. Each ruling's forced edits are marked
+*"Amended 2026-12-14 (coordinator)"* where they fall; superseded text is struck through, not erased.
+
+| Q | Ruling | Edits it forces |
+| --- | --- | --- |
+| **Q1** | **Done.** `lemn_conf_m18_w8a` exists. The coordinator created it on the test endpoint with the owner's approval. It is allowlisted on this branch by commit `d87dce9d`, and it was migrated `0001`→`0047` from this branch: *"applied 0001…0047 against lemn_conf_m18_w8a (0 already applied)"*; status *"level, ledger [1…47]"*. `app_m18`'s grants were mirrored from `m18_test`: *"source 198, target 198, missing 0, extra 0"*. The privilege test before the contract gave *"Tests 100 passed (100)"* (`withm18.sh w8a-app`). Wrapper modes: `withm18.sh w8a` (owner; sets no `DATABASE_URL`) and `w8a-app`. Population before the contract is still owed | D9 (3′); S2b items (1′) and (2′), which add the population method (a scratch worktree at `ab32b1f9` with the allowlist edit uncommitted, as W7 D8 did, then a scratchpad owner script that calls no runner); S2b's production files; Dependencies; §11 |
+| **Q2** | **Yes, with a changed target.** The rolled-back rehearsal runs in a scratch schema on **`lemn_conf_m18_w8a`**, not on `m18_test`. The read-only pre-flight (`select`s only) runs against `lemn_conf_m18_test` through `withm18.sh owner`, with counts quoted | D9 (1′) and (2′); S2a; §11 |
+| **Q3** | **Agreed**, per D8 | none |
+| **Q4** | **Accepted:** each matcher keeps one name (D10). The four races and their store-error answers go into the deploy runbook's step notes. That section is W8b's, so W8a hands over the text | D10; §5.2 (the hand-off text); §10 |
+| **Q5** | **An M18 deploy blocker**, not M9 and not the backlog: a pipeline that refuses every run from `0048` means M18 cannot ship. The coordinator is raising it with the owner. W8a changes neither `deploy.yml` nor the screen | D1 consequence; §5.1 (problem, three options, recommendation (c)); §10 |
+| **Q6** | **Not decided now.** At merge, the coordinator takes the pre-flight counts and the exact row ids to the owner. Any delete on `m18_test` needs the owner's explicit yes. W8a writes an id-bound delete script, ready to run, with counts before and after, and **does not run it** | §6 (W6b orphans row); W8a-9; S2a item (5) |
+| **Q7** | **Agreed, and binding.** W8a merges into M18 only after W7 has merged and the pre-flight is clean. **W8a never pushes** | §2 *Must not happen*; Dependencies; §9 |
+| **Q8** | The coordinator migrates `lemn_conf_m18_dev` to `0053`, after W7's e2e at `0047` and before W8a's close-time M-1 e2e. W8a tells the coordinator when it is ready. W8a-29's e2e runs against dev **at `0053`, not `0047`** | W8a-29; Dependencies |
+| **Q9** | **Moot.** If that `it.fails` now passes, and so turns red, W8a deletes it and records the reason: `0048` makes its premise unreachable, so it protects nothing. If it still fails as expected, leave it and note it for the test audit | §2 *Out*; §6 (W4b row); W8a-22 |
+
+**What the rulings make unmeetable.**
+- **W8a-29 no longer evidences D10's claim.** The claim is that single-request paths are unchanged on the expand-only
+  schema of §5.4's step-2 window. With dev at `0053`, no run in this plan executes W8a's code against a `0047` schema,
+  so the claim reverts to [inf].
+- Options, for the coordinator:
+  - accept it as [inf];
+  - add a rehearsal arm that runs W8a's C4, K2 and K4 statements once for organization 2 in the scratch schema
+    between `0047` and `0048`;
+  - run the e2e once against `lemn_conf_m18_w8a` before its contract. This is not possible now, since S2b applies
+    `0048` there.
+
+No other criterion becomes unmeetable.
