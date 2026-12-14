@@ -679,6 +679,10 @@ const U_DESIGN = composeU(U_3000);
 test("on a U the label is gone with a cut-away run's selection and stands under the foot elsewhere", async ({
   page,
 }) => {
+  // The cut-away witness needs the canvas it was found on: 390 x 653. M19 W2b's compact price block (2026-12-13)
+  // made the phone canvas 697 tall at 390 x 844, and there the narrower horizontal field leaves no preset whose eye
+  // cuts wall B or C. A 390 x 800 viewport gives back the 653 px canvas (ADR 0152: the witness re-found, not dropped).
+  await page.setViewportSize({ width: 390, height: 800 });
   await seedAndOpen(page, U_DESIGN);
   const records = recordsOfDesign(U_DESIGN);
   let cutCases = 0;
