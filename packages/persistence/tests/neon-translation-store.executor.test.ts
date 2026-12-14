@@ -29,7 +29,8 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  * `NeonTranslationStore` over the scoped executor (M18 W6b-9 and the translation part of W6b-11), with a driver that
  * fails as each fixture says: every failure reads exactly as it did before the store moved under the executor (written
  * here by the functions the pre-wave store read it with, which are still in the source), except the one that
- * decision D3 d of the plan changes on purpose; a write is sent once whatever fails, a read is repeated as before, no
+ * decisions D3 d and W8a-13 of the plans change on purpose (the organization's sequence key, then the dropped global
+ * one); a write is sent once whatever fails, a read is repeated as before, no
  * driver text survives, and no call asks the driver for an isolation level.
  */
 const SECRET = "DRIVER-TEXT-SECRET-31c7";
@@ -60,8 +61,12 @@ interface Fixture {
   readonly failure: () => unknown;
   /** The SQLSTATE and constraint the store keeps of the failure, and no more. */
   readonly cause: { name: string; code?: string; constraint?: string };
-  /** True for the one failure the plan reads differently on purpose: D3 d, the organization's own sequence key. */
-  readonly isReadDifferentlyOnPurpose?: true;
+  /**
+   * What `publish` answers for a failure the plans read differently on purpose, where that is not what the store read
+   * before the wave: D3 d made the organization's own sequence key a refusal, and W8a-13 made the dropped global key
+   * (`0050` removed it, so no database names it) an ordinary failure again.
+   */
+  readonly publishAnswersOnPurpose?: "changed-meanwhile" | "database";
 }
 
 const FIXTURES: readonly Fixture[] = [
@@ -76,13 +81,14 @@ const FIXTURES: readonly Fixture[] = [
     cause: { name: "NeonDbError", code: "2201F" },
   },
   {
-    name: "23505 on the old sequence key",
+    name: "23505 on the dropped global sequence key (W8a-13)",
     failure: aDriverFailure("23505", OLD_SEQUENCE_CONSTRAINT),
     cause: {
       name: "NeonDbError",
       code: "23505",
       constraint: OLD_SEQUENCE_CONSTRAINT,
     },
+    publishAnswersOnPurpose: "database",
   },
   {
     name: "23505 on the organization's sequence key",
@@ -92,7 +98,7 @@ const FIXTURES: readonly Fixture[] = [
       code: "23505",
       constraint: ORGANIZATION_SEQUENCE_CONSTRAINT,
     },
-    isReadDifferentlyOnPurpose: true,
+    publishAnswersOnPurpose: "changed-meanwhile",
   },
   {
     name: "23505 on the audit table's key",
@@ -233,6 +239,16 @@ function outcomeBeforeTheWave(operation: string, failure: unknown): Outcome {
   };
 }
 
+function expectedOutcomeOf(operation: string, fixture: Fixture): Outcome {
+  const planned = fixture.publishAnswersOnPurpose;
+  if (operation !== "publish" || planned === undefined) {
+    return outcomeBeforeTheWave(operation, fixture.failure());
+  }
+  return planned === "changed-meanwhile"
+    ? { kind: "changed-meanwhile" }
+    : { kind: planned, cause: fixture.cause };
+}
+
 beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
@@ -242,11 +258,7 @@ describe.each(ALL_CALLS)("%s", (name, call) => {
       failQueryWith(fixture.failure());
       const answered = await outcomeOf(call(translationStoreOnMockedDriver()));
 
-      const isPlannedChange =
-        fixture.isReadDifferentlyOnPurpose === true && name === "publish";
-      const expected: Outcome = isPlannedChange
-        ? { kind: "changed-meanwhile" }
-        : outcomeBeforeTheWave(name, fixture.failure());
+      const expected = expectedOutcomeOf(name, fixture);
       expect(answered).toEqual(expected);
       if (expected.kind !== "changed-meanwhile") {
         expect(expected.cause).toEqual(fixture.cause);
@@ -259,10 +271,6 @@ describe("publish", () => {
   it.each([
     ["2201F", aDriverFailure("2201F")],
     [
-      "23505 on the old sequence key",
-      aDriverFailure("23505", OLD_SEQUENCE_CONSTRAINT),
-    ],
-    [
       "23505 on the organization's sequence key (D3 d)",
       aDriverFailure("23505", ORGANIZATION_SEQUENCE_CONSTRAINT),
     ],
@@ -274,9 +282,10 @@ describe("publish", () => {
     );
   });
 
-  it("is a failure, never changed-meanwhile, for a 23505 on any other key and for 22012", async () => {
+  it("is a failure, never changed-meanwhile, for a 23505 on any other key, on the dropped global sequence key (W8a-13), and for 22012", async () => {
     for (const failure of [
       aDriverFailure("23505", "staff_audit_events_pkey"),
+      aDriverFailure("23505", OLD_SEQUENCE_CONSTRAINT),
       aDriverFailure("23505"),
       aDriverFailure("22012"),
     ]) {

@@ -457,7 +457,7 @@ describe("what a write's reply means", () => {
     const raced = await newStore().publish(publishRequest());
     failQueryWith(
       aDriverError("23505", {
-        constraint: "translation_versions_sequence_number_is_unique",
+        constraint: "translation_versions_organization_sequence_number_unique",
       }),
     );
     const taken = await newStore().publish(publishRequest());
@@ -467,14 +467,24 @@ describe("what a write's reply means", () => {
     const auditTaken = await failureOf(() =>
       newStore().publish(publishRequest()),
     );
+    failQueryWith(
+      aDriverError("23505", {
+        constraint: "translation_versions_sequence_number_is_unique",
+      }),
+    );
+    const droppedGlobalKey = await failureOf(() =>
+      newStore().publish(publishRequest()),
+    );
     failQueryWith(aDriverError("42501"));
     const noGrant = await failureOf(() => newStore().publish(publishRequest()));
 
     expect(raced).toBe(CHANGED_MEANWHILE);
     expect(taken).toBe(CHANGED_MEANWHILE);
     expect(auditTaken.failure).toBe("database");
+    // W8a-13: `0050` dropped `0034`'s global key, so a name no database reports is not a taken sequence number.
+    expect(droppedGlobalKey.failure).toBe("database");
     expect(noGrant.failure).toBe("unavailable");
-    for (const failure of [auditTaken, noGrant]) {
+    for (const failure of [auditTaken, droppedGlobalKey, noGrant]) {
       expect(failure.message).not.toContain(SECRET);
       expect(JSON.stringify(failure.cause)).not.toContain(SECRET);
     }
