@@ -63,7 +63,10 @@ export async function POST(request: Request): Promise<Response> {
   }
   const reduction = reduceCspReport(body.value, new URL(request.url).origin);
   if (reduction.kind === "not-a-report") return emptyAnswer(BAD_REQUEST_STATUS);
-  reportCspViolation(reduction.record);
+  reportCspViolation({
+    organizationId: organization,
+    record: reduction.record,
+  });
   await keepReport(organization, reduction.record);
   return emptyAnswer(ACCEPTED_STATUS);
 }
@@ -85,7 +88,12 @@ async function keepReport(
   record: ReducedCspReport,
 ): Promise<void> {
   const kept = await tryToKeep(organization, record);
-  if ("cause" in kept) reportCspReportUnstored(kept.cause);
+  if ("cause" in kept) {
+    reportCspReportUnstored({
+      organizationId: organization,
+      cause: kept.cause,
+    });
+  }
 }
 
 async function tryToKeep(

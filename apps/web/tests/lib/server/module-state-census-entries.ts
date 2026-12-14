@@ -329,9 +329,6 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   ...pairs([
     ["contact/contact-log.ts", "refusalsWritten"],
     ["contact/sent-kitchen-link.ts", "causesWritten"],
-    ["contact/sent-reference-log.ts", "causesWritten"],
-    ["csp/csp-report-log.ts", "causesWritten"],
-    ["csp/csp-report-log.ts", "unstoredCausesWritten"],
     ["design-failure-log.ts", "announcedShareReadFailures"],
     ["design-failure-log.ts", "policiesWithARefusalWritten"],
     ["design-failure-log.ts", "presetPoliciesWithARefusalWritten"],
@@ -341,14 +338,46 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   ]).map(([path, name]) =>
     binding(path, name, "new", "Set", noTenantData(LOG_SUPPRESSION)),
   ),
+  // Converted by A6: each is written once for an organization, so one organization's line never hides another's.
   binding(
     "csp/csp-report-log.ts",
-    "hourOfLastLimitedLine",
-    "let",
-    NO_VIA,
-    noTenantData(
-      "The hour in which the limited-report line was last written: one number, with the same cross-organization suppression as the sets, owned by C3.3.",
+    "linesWritten",
+    "new",
+    "Set",
+    keyedBy(
+      {
+        file: "lib/server/csp/csp-report-log-organization.test.ts",
+        title:
+          "keeps A's first unavailable line from hiding B's, and still suppresses A's second",
+      },
+      {
+        file: "lib/server/csp/csp-report-log-organization.test.ts",
+        title:
+          "keeps A's first unstored line from hiding B's, and still suppresses A's second",
+      },
     ),
+  ),
+  binding(
+    "csp/csp-report-log.ts",
+    "hourOfLastLimitedLineByOrganization",
+    "new",
+    "Map",
+    keyedBy({
+      file: "lib/server/csp/csp-report-log-organization.test.ts",
+      title:
+        "keeps A's limited line of a window from hiding B's, and still suppresses A's second in that window",
+    }),
+  ),
+  binding(
+    "contact/sent-reference-log.ts",
+    "causesWritten",
+    "new",
+    "Set",
+    keyedBy({
+      file: "lib/server/contact/sent-reference-log.test.ts",
+      title:
+        "does not let A's first line of a cause hide B's first line of that cause",
+    }),
   ),
   binding(
     "design-failure-log.ts",
@@ -643,7 +672,18 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     binding: "announcedFailures",
     form: "new",
     via: "Set",
-    classification: noTenantData(LOG_SUPPRESSION),
+    classification: keyedBy(
+      {
+        file: "proxy-log-organization.test.ts",
+        title:
+          "keeps A's first limiter line from hiding B's, and still suppresses A's second and B's second",
+      },
+      {
+        file: "proxy-log-organization.test.ts",
+        title:
+          "keeps A's first exemption line from hiding B's, and still suppresses A's second and B's second",
+      },
+    ),
   },
   {
     path: "proxy.ts",

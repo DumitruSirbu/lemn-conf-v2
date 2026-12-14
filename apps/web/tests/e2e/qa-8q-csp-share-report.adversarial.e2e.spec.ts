@@ -54,6 +54,7 @@ const LOG_LABEL = "[csp]";
 /** 8Q.3's list, and no other key may appear in a line. */
 const ALLOWED_KEYS: readonly string[] = [
   "event",
+  "organizationId",
   "directive",
   "blocked",
   "source",

@@ -327,7 +327,14 @@ describe("POST /api/csp-reports: a store that fails changes nothing a browser se
       );
       expect(lines.warn).toHaveBeenCalledTimes(1);
       expect(lines.error.mock.calls).toEqual([
-        ["[csp]", JSON.stringify({ event: "csp-report-unstored", cause })],
+        [
+          "[csp]",
+          JSON.stringify({
+            event: "csp-report-unstored",
+            organizationId: LEMNARIA_ORGANIZATION_ID,
+            cause,
+          }),
+        ],
       ]);
       expect(JSON.stringify(lines.error.mock.calls)).not.toContain("Zq7");
     },
@@ -385,7 +392,11 @@ describe("POST /api/csp-reports: a store that fails changes nothing a browser se
       expect(lines.error.mock.calls).toEqual([
         [
           "[csp]",
-          JSON.stringify({ event: "csp-report-unstored", cause: "deadline" }),
+          JSON.stringify({
+            event: "csp-report-unstored",
+            organizationId: LEMNARIA_ORGANIZATION_ID,
+            cause: "deadline",
+          }),
         ],
       ]);
     });

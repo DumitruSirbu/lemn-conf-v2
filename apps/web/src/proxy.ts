@@ -80,12 +80,21 @@ const PASSED_ON_STATUS = 200;
 const UNMAPPED_HOST_STATUS = 404;
 const MISCONFIGURED_HOST_STATUS = 503;
 
+interface LineSource {
+  readonly label: string;
+  readonly event: string;
+}
+
 /** Written here and not through the design log, whose module holds the limiter's chain: this file may import none of
  *  that statically, so a limiter that cannot load can still say so. */
-const LIMITER_LOG_LABEL = "[designs]";
-const LIMITER_UNAVAILABLE_EVENT = "design-read-limiter-unavailable";
-const EXEMPTION_LOG_LABEL = "[page-limit-exemption]";
-const EXEMPTION_UNAVAILABLE_EVENT = "page-read-exemption-unavailable";
+const LIMITER_SOURCE: LineSource = {
+  label: "[designs]",
+  event: "design-read-limiter-unavailable",
+};
+const EXEMPTION_SOURCE: LineSource = {
+  label: "[page-limit-exemption]",
+  event: "page-read-exemption-unavailable",
+};
 const HOST_LABEL_AND_EVENT = {
   label: "[organization]",
   event: "host-resolution-unavailable",
@@ -100,7 +109,9 @@ const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
  *  statically; a test holds it equal to `RATE_LIMIT_READ_DEADLINE_MS`. */
 const COUNTED_READ_DEADLINE_MS = 300;
 
-/** A failure is announced once per event and error name for the life of the process. */
+/** A failure is announced once per organization, event and error name for the life of the process, so one
+ *  organization's first failure never hides another's. The host-resolver line is about no organization and is keyed by
+ *  event and error name alone. */
 const announcedFailures = new Set<string>();
 
 /**
@@ -184,7 +195,7 @@ async function refusalOfHostOrNothing(
     // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
     return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
   } catch (failure) {
-    announceUnavailable(HOST_LABEL_AND_EVENT, failure);
+    announceHostUnavailable(failure);
     return undefined;
   }
 }
@@ -449,7 +460,7 @@ async function organizationOfCountedRead(
       ? { kind: "not-found" }
       : { kind: "unavailable" };
   } catch (failure) {
-    announceUnavailable(HOST_LABEL_AND_EVENT, failure);
+    announceHostUnavailable(failure);
     return { kind: "unavailable" };
   }
 }
@@ -478,7 +489,7 @@ async function refusalOfPageReadOrNothing(
       judge(organization, request.headers, request.nextUrl.pathname),
     );
   } catch (failure) {
-    announceUnavailableLimiter(failure);
+    announceUnavailable(organization, LIMITER_SOURCE, failure);
     return undefined;
   }
 }
@@ -496,30 +507,43 @@ async function isExemptFromThePageLimit(
     );
     return await isExemptFromTheCustomerLimits(organization, request);
   } catch (failure) {
-    announceUnavailable(
-      { label: EXEMPTION_LOG_LABEL, event: EXEMPTION_UNAVAILABLE_EVENT },
-      failure,
-    );
+    announceUnavailable(organization, EXEMPTION_SOURCE, failure);
     return false;
   }
 }
 
-function announceUnavailableLimiter(failure: unknown): void {
-  announceUnavailable(
-    { label: LIMITER_LOG_LABEL, event: LIMITER_UNAVAILABLE_EVENT },
-    failure,
-  );
+/**
+ * The host resolver failed, so no organization is held and the line names none: it is the one line of this file the log
+ * census lists as a line of no organization.
+ */
+function announceHostUnavailable(failure: unknown): void {
+  const { label, event } = HOST_LABEL_AND_EVENT;
+  const errorName = errorNameOf(failure);
+  if (!isFirstAnnouncement(`${event}:${errorName}`)) return;
+  console.warn(label, { event, errorName });
 }
 
+/** A failure of a step that runs for an organization already held, written with that organization's id. */
 function announceUnavailable(
-  { label, event }: { label: string; event: string },
+  organizationId: OrganizationIdOfRead,
+  { label, event }: LineSource,
   failure: unknown,
 ): void {
-  const errorName = failure instanceof Error ? failure.name : "unknown";
-  const announcement = `${event}:${errorName}`;
-  if (announcedFailures.has(announcement)) return;
+  const errorName = errorNameOf(failure);
+  if (!isFirstAnnouncement(`${String(organizationId)}:${event}:${errorName}`)) {
+    return;
+  }
+  console.warn(label, { event, organizationId, errorName });
+}
+
+function errorNameOf(failure: unknown): string {
+  return failure instanceof Error ? failure.name : "unknown";
+}
+
+function isFirstAnnouncement(announcement: string): boolean {
+  if (announcedFailures.has(announcement)) return false;
   announcedFailures.add(announcement);
-  console.warn(label, { event, errorName });
+  return true;
 }
 
 /**

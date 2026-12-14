@@ -58,6 +58,23 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       lineTypeIn: "lib/server/rate-limit/prune-rate-limits.ts",
       runLevelLines: CRON_RUN_LEVEL_LINES,
     },
+    "lib/server/csp/csp-report-log.ts": {
+      kind: "carries",
+      test: "lib/server/csp/csp-report-log-organization.test.ts",
+      title: "names the organization it was written for",
+    },
+    "lib/server/contact/sent-reference-log.ts": {
+      kind: "carries",
+      test: "lib/server/contact/sent-reference-log.test.ts",
+      title: "names the organization it was written for",
+    },
+    "proxy.ts": {
+      kind: "carries",
+      test: "proxy-log-organization.test.ts",
+      title: "names the organization it was written for",
+      runLevelLines:
+        "the host resolver's line is written because no organization is held yet, so it names none",
+    },
     "app/api/cron/staff-change-digest/route.ts": {
       kind: "carries",
       test: "app/api/cron/staff-change-digest/route-every-manufacturer.test.ts",
@@ -69,8 +86,6 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
 
     "lib/server/backup-designs.ts": { kind: "owed", slice: "A1" },
     "lib/server/backup-price-dashboard.ts": { kind: "owed", slice: "A1" },
-    "lib/server/csp/csp-report-log.ts": { kind: "owed", slice: "A6" },
-    "lib/server/contact/sent-reference-log.ts": { kind: "owed", slice: "A6" },
     "lib/server/design-failure-log.ts": { kind: "owed", slice: "A7 and B5b" },
     "lib/server/backup-presets.ts": { kind: "owed", slice: "B1" },
     "lib/server/account/account-log.ts": { kind: "owed", slice: "B4" },
@@ -101,7 +116,4 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       reason:
         "One constant warning that the fake sender is in use: the process.",
     },
-    // The host-resolver line has no organization to name, but the limiter and exemption lines are written for one
-    // that is held (`OrganizationIdOfRead`), and no slice of the plan converts them.
-    "proxy.ts": { kind: "owed", slice: "unassigned Phase A" },
   };
