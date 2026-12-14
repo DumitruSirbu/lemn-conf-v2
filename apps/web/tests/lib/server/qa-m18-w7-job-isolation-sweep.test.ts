@@ -25,6 +25,7 @@ import { backupPriceDashboardOfEveryManufacturer } from "../../../src/lib/server
 import { createFakeMailSender } from "../../../src/lib/server/mail/fake-mail-sender";
 import { readPublicOrigin } from "../../../src/lib/server/public-origin";
 import { PUBLIC_ORIGIN_VARIABLE } from "../../../src/lib/server/public-origin-variable";
+import { TRANSLATIONS_FILES_ONLY_FLAG } from "../../../src/lib/server/translations/files-only-flag";
 import { runStaffChangeDigestForEveryManufacturer } from "../../../src/lib/server/staff/run-staff-change-digest-for-manufacturers";
 import { pruneEveryOrganization } from "../../../src/lib/server/rate-limit/prune-rate-limits";
 import type { OrganizationPruneLine } from "../../../src/lib/server/rate-limit/prune-rate-limits";
@@ -34,6 +35,10 @@ import {
   NO_ROWS,
   rowsOf,
 } from "../../support/job-wire-database";
+import {
+  answerToWordsRead,
+  isWordsRead,
+} from "../../support/qa-m18-w7-translation-wire";
 import type { WireQuery } from "../../support/scoped-executor-wire";
 import { useOrganizationDirectory } from "../../support/request-world";
 import { ACME } from "./organization/directory-for-tests";
@@ -77,10 +82,6 @@ vi.mock("@vercel/blob", () => ({
 vi.mock("@/lib/server/mail/create-mail-sender", () => ({
   createMailSender: () => ({ kind: "sender", sender: edges.sender }),
 }));
-vi.mock("@/lib/server/translations/effective-messages", async () => {
-  const messages = (await import("@/messages/ro.json")).default;
-  return { loadEffectiveMessages: () => Promise.resolve(messages) };
-});
 
 /** Ids of 3 and up, 2 to 4 of them, in the order the directory lists them; a prefix of another id is likely. */
 const organizationIds: fc.Arbitrary<OrganizationId[]> = fc
@@ -155,6 +156,8 @@ function sinkOfLines(): LineSink {
 beforeEach(() => {
   vi.stubEnv("CRON_SECRET", CRON_SECRET);
   vi.stubEnv(PUBLIC_ORIGIN_VARIABLE, "https://lemnaria.example");
+  // The test setup serves the files alone; the digest route here reads its words through the job executor.
+  vi.stubEnv(TRANSLATIONS_FILES_ONLY_FLAG, "");
   edges.sender = createFakeMailSender();
   edges.openScopedExecutor.mockReset().mockImplementation(() => {
     throw new Error("a job reached the request path's executor");
@@ -689,7 +692,9 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
   }
 
   /** No kitchen is eligible: the day is claimed, read back as the day the statement bound, and nothing is listed. */
-  function answerForDigest({ query, params }: WireQuery) {
+  function answerForDigest(wireQuery: WireQuery) {
+    if (isWordsRead(wireQuery)) return answerToWordsRead(wireQuery);
+    const { query, params } = wireQuery;
     return query.includes("sent_ms")
       ? rowsOf([{ name: "design_id", dataTypeID: TEXT_TYPE_ID }], [])
       : rowsOf(
@@ -708,6 +713,9 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
     readonly name: string;
     readonly doneStatus: string;
     readonly organizationDoneStatus?: string;
+    /** The transactions a refused organization sends before its job stops: its first statement, unless its job reads
+     *  something first (the digest reads its words, and an echo that fails there is served the files). */
+    readonly refusedBatches?: number;
     readonly answerTo: (query: WireQuery) => ReturnType<typeof rowsOf>;
     call(): Promise<Response>;
   }
@@ -748,6 +756,7 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
       name: "staff-change-digest",
       doneStatus: "done",
       organizationDoneStatus: "nothing-to-send",
+      refusedBatches: 2,
       answerTo: answerForDigest,
       call: () => staffChangeDigestRoute(cronRequest("staff-change-digest")),
     },
@@ -799,7 +808,9 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
             expect(lines.namingOrganization(other)).toEqual([]);
             expect(wire.batchesOf(other).length).toBeGreaterThan(0);
           }
-          expect(wire.batchesOf(failed)).toHaveLength(1);
+          expect(wire.batchesOf(failed)).toHaveLength(
+            route.refusedBatches ?? 1,
+          );
         }),
         { seed: FIXED_SEED, numRuns: RUNS },
       );

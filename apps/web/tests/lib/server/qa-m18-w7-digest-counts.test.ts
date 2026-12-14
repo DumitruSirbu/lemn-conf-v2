@@ -55,7 +55,10 @@ vi.mock("@/lib/server/mail/create-mail-sender", () => ({
 }));
 vi.mock("@/lib/server/translations/effective-messages", async () => {
   const messages = (await import("@/messages/ro.json")).default;
-  return { loadEffectiveMessages: () => Promise.resolve(messages) };
+  return {
+    loadEffectiveMessages: () => Promise.resolve(messages),
+    loadEffectiveMessagesOverJobExecutor: () => Promise.resolve(messages),
+  };
 });
 
 const CRON_SECRET = "cron-secret-for-the-digest-counts-2290";

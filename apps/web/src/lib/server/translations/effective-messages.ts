@@ -1,6 +1,9 @@
 import "server-only";
 
 import {
+  NeonPriceBookStore,
+  NeonTranslationStore,
+  openJobScopedExecutor,
   TranslationStoreError,
   type NewestTranslationVersion,
   OrganizationDirectoryError,
@@ -516,6 +519,43 @@ export function loadEffectiveMessages(
   locale: AppLocale,
 ): Promise<DeployedMessages> {
   return loaderOf(overlayOrganization).load(locale);
+}
+
+/**
+ * `loadEffectiveMessages` for a job (M18 W7 C1.5): the same overlay over the same files, but the translation store, and
+ * the price book read for created rows' words, are built over `organization`'s `openJobScopedExecutor`, so a job's reads
+ * carry the guard and the echo like its other statements, and no request-path getter is used. The loader is made for
+ * this call and held nowhere, so its memo and back-off are one run's and a job keeps no organization's state in the
+ * module. `loadEffectiveMessages` itself, and so every request, is unchanged.
+ */
+export function loadEffectiveMessagesOverJobExecutor(
+  overlayOrganization: OrganizationId,
+  locale: AppLocale,
+): Promise<DeployedMessages> {
+  return createEffectiveMessagesLoader(overlayOrganization, {
+    store: () =>
+      new NeonTranslationStore(openJobScopedExecutor(overlayOrganization)),
+    environment: () => process.env,
+    deployedMessages: (deployedLocale) => DEPLOYED_MESSAGES[deployedLocale](),
+    now: () => Date.now(),
+    createdRows: () =>
+      readActiveCreatedRows(overlayOrganization, (organization) =>
+        Promise.resolve({
+          priceBook: new NeonPriceBookStore(
+            openJobScopedExecutor(organization),
+          ),
+        }),
+      ),
+    writeLine: writeLineToConsole,
+    requestScoped: onceOf,
+    timings: DEFAULT_OVERLAY_TIMINGS,
+  }).load(locale);
+}
+
+/** `compute`, run on the first call and answered again after: a job has no request to scope it to, so one run. */
+function onceOf<T>(compute: () => Promise<T>): () => Promise<T> {
+  let computed: Promise<T> | undefined;
+  return () => (computed ??= compute());
 }
 
 /**

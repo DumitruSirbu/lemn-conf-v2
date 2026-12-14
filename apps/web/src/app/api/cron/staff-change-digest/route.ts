@@ -16,6 +16,7 @@ import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
 import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { presentDirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
+import { loadEffectiveMessagesOverJobExecutor } from "@/lib/server/translations/effective-messages";
 import { readPublicOrigin } from "@/lib/server/public-origin";
 import type { StaffChangeDigestPorts } from "@/lib/server/staff/run-staff-change-digest";
 import {
@@ -130,7 +131,8 @@ function portsOfOrganization(
     now: () => instant,
     createSender: () => createMailSender(process.env),
     readPublicOrigin: () => readPublicOrigin(process.env),
-    copy: () => staffChangeDigestCopy(organization),
+    copy: () =>
+      staffChangeDigestCopy(organization, loadEffectiveMessagesOverJobExecutor),
   };
 }
 
