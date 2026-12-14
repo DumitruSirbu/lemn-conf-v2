@@ -119,9 +119,7 @@ export function presetNameRefusedResponse(write: RefusalWriter): NextResponse {
 }
 
 /** `422`: the image is not a thumbnail this route accepts, whichever check ended it. */
-export function presetImageRefusedResponse(
-  write: RefusalWriter,
-): NextResponse {
+export function presetImageRefusedResponse(write: RefusalWriter): NextResponse {
   return refusal(
     {
       code: PRESET_IMAGE_REFUSED_CODE,
@@ -133,9 +131,7 @@ export function presetImageRefusedResponse(
 }
 
 /** `422`: the stored kitchen is larger than a preset may be, the size a listing sends. Reached only by the design's author. */
-export function presetTooLargeResponse(
-  write: RefusalWriter,
-): NextResponse {
+export function presetTooLargeResponse(write: RefusalWriter): NextResponse {
   return refusal(
     {
       code: PRESET_TOO_LARGE_CODE,
@@ -173,9 +169,7 @@ export function presetStaleResponse(write: RefusalWriter): NextResponse {
 }
 
 /** `409`: the library holds as many live presets as it may, so no row was made. Deleting one frees a slot. */
-export function presetLibraryFullResponse(
-  write: RefusalWriter,
-): NextResponse {
+export function presetLibraryFullResponse(write: RefusalWriter): NextResponse {
   return refusal(
     {
       code: PRESET_LIBRARY_FULL_CODE,

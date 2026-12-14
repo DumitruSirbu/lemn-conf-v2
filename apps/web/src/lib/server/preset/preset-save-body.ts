@@ -143,7 +143,8 @@ function bodyOf(fields: Fields, write: RefusalWriter): PresetSaveBodyOutcome {
   if (typeof revision !== "string" || !isDesignRevision(revision)) {
     return refused(presetRequestInvalidResponse(write));
   }
-  if (typeof image !== "string") return refused(presetRequestInvalidResponse(write));
+  if (typeof image !== "string")
+    return refused(presetRequestInvalidResponse(write));
   if (name !== undefined && name !== null && typeof name !== "string") {
     return refused(presetRequestInvalidResponse(write));
   }
