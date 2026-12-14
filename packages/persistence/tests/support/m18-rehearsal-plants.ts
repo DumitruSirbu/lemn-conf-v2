@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 import type { Client } from "@neondatabase/serverless";
 
+import { ORPHANS_ON_THE_TEST_DATABASE } from "./m18-test-database-orphans.js";
+import type { RecordedOrphan } from "./m18-test-database-orphans.js";
 import { rowsOf } from "./m18-rehearsal-session.js";
 import { TENANT_TABLES } from "./tenant-tables.js";
 
@@ -302,73 +304,50 @@ function isPlantedAt0047(
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The orphans the pre-flight found on lemn_conf_m18_test, planted in the scratch schema
+// The orphans found on lemn_conf_m18_test, planted in the scratch schema under their own keys
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** What the pre-flight read on `lemn_conf_m18_test` on 2026-12-14: rows whose organization has no row in `organizations`. */
-export const ORPHANS_READ_ON_THE_TEST_DATABASE: Readonly<
-  Record<string, number>
-> = {
-  designs: 18,
-  design_thumbnails: 10,
-  accounts: 2,
-  account_email_tokens: 2,
-};
-
-const ORPHAN_ORDINAL = 9;
-
-/** Plants exactly those orphans, stamped with an organization that is created and then removed. Answers its id. */
-export async function plantOrphansLikeTheTestDatabase(
+/**
+ * Plants every recorded orphan with its exact key and organization id. No `organizations` row exists for those ids in the
+ * scratch schema, so each stays an orphan. A thumbnail's design and a token's account are planted if the list has no row
+ * for them: a thumbnail's design is always a listed design, and a token is given a listed account.
+ */
+export async function plantOrphansOfTheTestDatabase(
   client: Client,
-): Promise<PlantedOrganization> {
-  const removedId = await insertTestOrganization(client, "rehearsal-removed");
-  const removed = { id: removedId, ordinal: ORPHAN_ORDINAL };
-  const designIds = Array.from(
-    { length: ORPHANS_READ_ON_THE_TEST_DATABASE["designs"] ?? 0 },
-    (_, index) => idOf(removed, `design${String(index).padStart(2, "0")}`),
-  );
-  for (const designId of designIds) {
+): Promise<void> {
+  const keysOf = (table: string): RecordedOrphan[] =>
+    ORPHANS_ON_THE_TEST_DATABASE.filter((orphan) => orphan.table === table);
+  for (const design of keysOf("designs")) {
     await client.query(
       `insert into designs (id, schema_version, document, organization_id) values ($1, 1, '{}', $2)`,
-      [designId, removedId],
+      [design.key, design.organizationId],
     );
   }
-  for (const designId of designIds.slice(
-    0,
-    ORPHANS_READ_ON_THE_TEST_DATABASE["design_thumbnails"],
-  )) {
+  for (const thumbnail of keysOf("design_thumbnails")) {
     await client.query(
       `insert into design_thumbnails (design_id, revision, image, image_type, organization_id)
        values ($1, 1, ${PNG_BYTES}, 'image/png', $2)`,
-      [designId, removedId],
+      [thumbnail.key, thumbnail.organizationId],
     );
   }
-  await plantOrphanAccounts(client, removed);
-  await client.query("delete from organizations where id = $1", [removedId]);
-  return removed;
-}
-
-async function plantOrphanAccounts(
-  client: Client,
-  removed: PlantedOrganization,
-): Promise<void> {
-  const count = ORPHANS_READ_ON_THE_TEST_DATABASE["accounts"] ?? 0;
-  for (let index = 0; index < count; index += 1) {
-    const accountId = idOf(removed, `account${String(index)}`);
+  const accounts = keysOf("accounts");
+  for (const [index, account] of accounts.entries()) {
     await client.query(
       `insert into accounts (id, email, email_normal_form, password_hash, locale, privacy_notice_version, organization_id)
        values ($1, $2, $2, $3, 'ro', '2026.1', $4)`,
       [
-        accountId,
+        account.key,
         `orphan${String(index)}@example.test`,
         PASSWORD_HASH,
-        removed.id,
+        account.organizationId,
       ],
     );
+  }
+  for (const [index, token] of keysOf("account_email_tokens").entries()) {
     await client.query(
       `insert into account_email_tokens (token_hash, account_id, purpose, expires_at, organization_id)
        values ($1, $2, 'verify', now() + interval '1 day', $3)`,
-      [sha256Of(removed, `token${String(index)}`), accountId, removed.id],
+      [token.key, accounts[index % accounts.length]?.key, token.organizationId],
     );
   }
 }

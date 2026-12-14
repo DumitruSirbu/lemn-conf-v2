@@ -19,6 +19,7 @@ import {
   singletonFindings,
 } from "./support/m18-contract-catalogue.js";
 import type { CatalogueSnapshot } from "./support/m18-contract-catalogue.js";
+import { ORPHANS_ON_THE_TEST_DATABASE } from "./support/m18-test-database-orphans.js";
 import { KEY_OPENING_CASES } from "./support/m18-key-opening-cases.js";
 import type { KeyOpeningCase } from "./support/m18-key-opening-cases.js";
 import {
@@ -26,10 +27,9 @@ import {
   idOf,
   insertTestOrganization,
   missingPlants,
-  ORPHANS_READ_ON_THE_TEST_DATABASE,
   plantEveryTouchedTable,
   plantOrganizations,
-  plantOrphansLikeTheTestDatabase,
+  plantOrphansOfTheTestDatabase,
   sha256Of,
   snapshotTenantTables,
 } from "./support/m18-rehearsal-plants.js";
@@ -369,60 +369,148 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
     );
 
     it(
-      "W8a-9: the remediation script deletes exactly the orphans in a scratch copy, and keeps every other row",
+      "W8a-9: the remediation script deletes exactly the listed keys in a scratch copy, and keeps every other row",
       async () => {
         const outcome = await withinSavepoint(world.client, async () => {
-          await plantOrphansLikeTheTestDatabase(world.client);
-          return runRemediationScript(world.client);
+          await plantOrphansOfTheTestDatabase(world.client);
+          const result = await runRemediationScript(world.client);
+          return { result, orphansLeft: await countOrphans(world.client) };
         });
 
         const byTable: Record<string, Row | undefined> = Object.fromEntries(
-          outcome.map((row): [string, Row] => [String(row["table_name"]), row]),
+          outcome.result.map((row): [string, Row] => [
+            String(row["table_name"]),
+            row,
+          ]),
         );
         log(
-          `remediation script in scratch: ${JSON.stringify(outcome.filter((row) => Number(row["expected_orphans"]) > 0))}`,
+          `remediation script in scratch: ${JSON.stringify(outcome.result.filter((row) => Number(row["expected_orphans"]) > 0))}`,
         );
-        expect(outcome).toHaveLength(TENANT_TABLES.length);
-        for (const [table, orphans] of Object.entries(
-          ORPHANS_READ_ON_THE_TEST_DATABASE,
-        )) {
+        expect(outcome.result).toHaveLength(TENANT_TABLES.length);
+        for (const [table, listed] of Object.entries(listedKeyCounts())) {
           expect(byTable[table]).toMatchObject({
-            expected_orphans: String(orphans),
-            orphans_before: String(orphans),
+            expected_orphans: String(listed),
+            orphans_before: String(listed),
             orphans_after: "0",
           });
           expect(
             Number(byTable[table]?.["rows_before"]) -
               Number(byTable[table]?.["rows_after"]),
-          ).toBe(orphans);
+          ).toBe(listed);
         }
         expect(
-          outcome.filter((row) => row["rows_before"] !== row["rows_after"]),
-        ).toHaveLength(Object.keys(ORPHANS_READ_ON_THE_TEST_DATABASE).length);
+          outcome.result.filter(
+            (row) => row["rows_before"] !== row["rows_after"],
+          ),
+        ).toHaveLength(Object.keys(listedKeyCounts()).length);
+        expect(outcome.orphansLeft).toBe(0);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it("W8a-9: the remediation script carries exactly the recorded keys and organization ids, and no others", () => {
+      const quoted = [
+        ...remediationScriptText().matchAll(
+          /\('([a-z_]+)', '([A-Za-z0-9_-]+)', (\d+)\)/g,
+        ),
+      ].map(
+        (match) =>
+          `${String(match[1])}|${String(match[2])}|${String(match[3])}`,
+      );
+      const recorded = ORPHANS_ON_THE_TEST_DATABASE.map(
+        ({ table, key, organizationId }) =>
+          `${table}|${key}|${String(organizationId)}`,
+      );
+
+      expect(recorded).toHaveLength(32);
+      expect([...quoted].sort()).toEqual([...recorded].sort());
+    });
+
+    it(
+      "W8a-9: the remediation script deletes nothing when a listed key is missing",
+      async () => {
+        const outcome = await withinSavepoint(world.client, async () => {
+          await plantOrphansOfTheTestDatabase(world.client);
+          const [design] = listedKeys("designs");
+          await world.client.query("delete from designs where id = $1", [
+            design?.key,
+          ]);
+          return refusalAndWhatIsLeft(world.client);
+        });
+
+        log(`remediation script, a listed design missing: ${outcome.message}`);
+        expect(outcome.message).toContain(
+          "listed keys that are missing, stamped differently or no longer orphans: designs",
+        );
+        expect(outcome.orphansLeft).toBe(outcome.orphansBefore);
       },
       TEST_TIMEOUT_MS,
     );
 
     it(
-      "W8a-9: the remediation script deletes nothing when an orphan count differs",
+      "W8a-9: the remediation script deletes nothing when a listed key is stamped with another organization",
       async () => {
         const outcome = await withinSavepoint(world.client, async () => {
-          const removed = await plantOrphansLikeTheTestDatabase(world.client);
-          await world.client.query("delete from designs where id = $1", [
-            idOf(removed, "design17"),
-          ]);
-          const message = await remediationScriptRefusal(world.client);
-          return {
-            message,
-            orphanDesignsLeft: await countOrphanDesigns(world.client),
-          };
+          await plantOrphansOfTheTestDatabase(world.client);
+          const [account] = listedKeys("accounts");
+          await world.client.query(
+            "update accounts set organization_id = organization_id + 1 where id = $1",
+            [account?.key],
+          );
+          return refusalAndWhatIsLeft(world.client);
         });
 
-        log(`remediation script, one orphan design short: ${outcome.message}`);
-        expect(outcome.message).toContain(
-          "the orphan counts differ from the pre-flight of 2026-12-14: designs has 17 orphans, expected 18",
+        log(
+          `remediation script, a listed account restamped: ${outcome.message}`,
         );
-        expect(outcome.orphanDesignsLeft).toBe(17);
+        expect(outcome.message).toContain(
+          "listed keys that are missing, stamped differently or no longer orphans: accounts",
+        );
+        expect(outcome.orphansLeft).toBe(outcome.orphansBefore);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "W8a-9: the remediation script deletes nothing when a listed key's organization exists again",
+      async () => {
+        const outcome = await withinSavepoint(world.client, async () => {
+          await plantOrphansOfTheTestDatabase(world.client);
+          const [design] = listedKeys("designs");
+          await world.client.query(
+            "insert into organizations (id, slug, kind, display_name) values ($1, 'rehearsal-back', 'manufacturer', 'back')",
+            [design?.organizationId],
+          );
+          return refusalAndWhatIsLeft(world.client);
+        });
+
+        log(
+          `remediation script, a listed organization back: ${outcome.message}`,
+        );
+        expect(outcome.message).toContain(
+          "listed keys that are missing, stamped differently or no longer orphans",
+        );
+        expect(outcome.orphansLeft).toBe(outcome.orphansBefore);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "W8a-9: the remediation script deletes nothing when an unlisted orphan exists",
+      async () => {
+        const outcome = await withinSavepoint(world.client, async () => {
+          await plantOrphansOfTheTestDatabase(world.client);
+          await world.client.query(
+            "insert into designs (id, schema_version, document, organization_id) values ('rhunlisteddesign_____', 1, '{}', 2689)",
+          );
+          return refusalAndWhatIsLeft(world.client);
+        });
+
+        log(`remediation script, an unlisted orphan: ${outcome.message}`);
+        expect(outcome.message).toContain(
+          "unlisted orphans exist: designs has 19 orphans, 18 listed",
+        );
+        expect(outcome.orphansLeft).toBe(outcome.orphansBefore);
       },
       TEST_TIMEOUT_MS,
     );
@@ -431,31 +519,26 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
       "W8a-9: the remediation script deletes nothing when a cascade would take a row of a live organization",
       async () => {
         const outcome = await withinSavepoint(world.client, async () => {
-          const removed = await plantOrphansLikeTheTestDatabase(world.client);
+          await plantOrphansOfTheTestDatabase(world.client);
+          const [design] = listedKeys("designs");
           await world.client.query(
             "insert into design_share_links (token_hash, design_id, organization_id) values ($1, $2, $3)",
             [
               sha256Of(world.organizations.a, "cascade"),
-              idOf(removed, "design01"),
+              design?.key,
               world.organizations.a.id,
             ],
           );
-          const message = await remediationScriptRefusal(world.client);
-          return {
-            message,
-            orphanDesignsLeft: await countOrphanDesigns(world.client),
-          };
+          return refusalAndWhatIsLeft(world.client);
         });
 
         log(
-          `remediation script, a live share link on an orphan design: ${outcome.message}`,
+          `remediation script, a live share link on a listed design: ${outcome.message}`,
         );
         expect(outcome.message).toContain(
-          "1 rows of live organizations would be deleted with an orphan parent by a cascade",
+          "1 rows of live organizations would be deleted with a listed parent by a cascade",
         );
-        expect(outcome.orphanDesignsLeft).toBe(
-          ORPHANS_READ_ON_THE_TEST_DATABASE["designs"],
-        );
+        expect(outcome.orphansLeft).toBe(outcome.orphansBefore);
       },
       TEST_TIMEOUT_MS,
     );
@@ -1098,12 +1181,49 @@ async function remediationScriptRefusal(client: Client): Promise<string> {
   });
 }
 
-async function countOrphanDesigns(client: Client): Promise<number> {
-  const [row] = await rowsOf(
-    client,
-    "select count(*)::int as count from designs d where not exists (select 1 from organizations o where o.id = d.organization_id)",
+const ORPHAN_TABLES = [
+  "designs",
+  "design_thumbnails",
+  "accounts",
+  "account_email_tokens",
+];
+
+/** Orphan rows across the four tables the script names: rows whose organization has no row in `organizations`. */
+async function countOrphans(client: Client): Promise<number> {
+  let total = 0;
+  for (const table of ORPHAN_TABLES) {
+    const [row] = await rowsOf(
+      client,
+      `select count(*)::int as count from ${table} t where not exists (select 1 from organizations o where o.id = t.organization_id)`,
+    );
+    total += Number(row?.["count"]);
+  }
+  return total;
+}
+
+/** The refusal message, and the orphans held just before and just after the attempt: equal when nothing was deleted. */
+async function refusalAndWhatIsLeft(
+  client: Client,
+): Promise<{ message: string; orphansBefore: number; orphansLeft: number }> {
+  const orphansBefore = await countOrphans(client);
+  const message = await remediationScriptRefusal(client);
+  return { message, orphansBefore, orphansLeft: await countOrphans(client) };
+}
+
+function remediationScriptText(): string {
+  return readFileSync(REMEDIATION_PATH, "utf8");
+}
+
+function listedKeys(table: string) {
+  return ORPHANS_ON_THE_TEST_DATABASE.filter(
+    (orphan) => orphan.table === table,
   );
-  return Number(row?.["count"]);
+}
+
+function listedKeyCounts(): Record<string, number> {
+  return Object.fromEntries(
+    ORPHAN_TABLES.map((table) => [table, listedKeys(table).length]),
+  );
 }
 
 /**
