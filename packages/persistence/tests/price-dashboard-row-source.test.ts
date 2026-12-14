@@ -38,8 +38,9 @@ import {
   W6A_PLANTED_TABLES,
 } from "./support/w6a-version-plants.js";
 
-// Exclusive: the two-organization arm plants versions of a test organization far above Lemnaria's newest, and a whole-table
-// `max + 1` of another suite's append would take its next number there for good (plan W6a section 5.9).
+// Exclusive: the two-organization arm plants versions of a test organization far above Lemnaria's newest and log rows at
+// free revisions below its head, which a read of Lemnaria's own that ignored the organization would show (plan W6a
+// section 5.9).
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "createNeonPriceDashboardRowSource (live test database)";
@@ -317,8 +318,9 @@ describe.skipIf(!hasLiveDatabase)(
     let plantedVersions: readonly string[];
     let plantedRevisions: readonly string[];
 
-    // B holds what an owner can plant before 0049: versions far above Lemnaria's newest, and log rows at free revisions at or
-    // below Lemnaria's head. An unscoped read of either table would show them to A and to Lemnaria.
+    // B holds what an owner can plant: versions far above Lemnaria's newest, and log rows at free revisions at or below
+    // Lemnaria's head. An unscoped read of either table would show them to A and to Lemnaria. A holds no singleton rows,
+    // as before P2's onboarding, which the export reports as a missing migration.
     beforeAll(async () => {
       await removeEveryW6aVersionPlant(testDatabaseUrl);
       organizations = await createTestOrganizations(

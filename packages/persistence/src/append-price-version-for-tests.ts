@@ -30,9 +30,9 @@ export interface AppendPriceVersionStatementInput {
 }
 
 /**
- * The one insert, for the organization the scope names. **It keeps the whole-table `max(sequence_number) + 1`** while
- * the old key is global: that is what keeps every organization's numbers distinct, so it is the one read of the table
- * that names no organization (ADR 0197 decision 10: it narrows when the key becomes per organization).
+ * The one insert, for the organization the scope names. The next sequence number is that organization's own newest plus
+ * one: `0049` made the key `(organization_id, sequence_number)`, so two organizations may both hold 1 and a number
+ * another organization holds is not this one's to skip.
  */
 export function appendPriceVersionStatement<Statement>(
   scope: StatementScope<Statement>,
@@ -46,6 +46,7 @@ export function appendPriceVersionStatement<Statement>(
       ${TEST_VERSION_LABEL}::text, ''::text, ${input.bookJson}::jsonb, '[]'::jsonb, 0,
       ${input.publishedByAccountId}::text
     from price_book_versions
+    where organization_id = ${scope.organizationId}::bigint
     returning id, sequence_number::text as sequence_number
   `;
 }

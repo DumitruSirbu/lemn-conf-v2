@@ -71,7 +71,7 @@ describe("appendPriceVersionForTests", () => {
     expect(normalised(statement.text)).toBe(
       "insert into price_book_versions ( organization_id, id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id ) " +
         "select ?::bigint, ?::text, coalesce(max(sequence_number), 0) + 1, ?::text, ''::text, ?::jsonb, '[]'::jsonb, 0, ?::text " +
-        "from price_book_versions returning id, sequence_number::text as sequence_number",
+        "from price_book_versions where organization_id = ?::bigint returning id, sequence_number::text as sequence_number",
     );
     expect(statement.values).toEqual([
       ORGANIZATION,
@@ -79,6 +79,7 @@ describe("appendPriceVersionForTests", () => {
       "Test version",
       JSON.stringify({ ...BOOK, version: VERSION_ID }),
       PUBLISHER,
+      ORGANIZATION,
     ]);
   });
 
@@ -87,6 +88,7 @@ describe("appendPriceVersionForTests", () => {
     await appendPriceVersionForTests(LEMNARIA_ORGANIZATION, BOOK, PUBLISHER);
 
     expect(sentInsert().values[0]).toBe(LEMNARIA_ORGANIZATION);
+    expect(sentInsert().values.at(-1)).toBe(LEMNARIA_ORGANIZATION);
     expect(queryDriver.transactions[0]?.statements[0]?.values).toEqual([
       LEMNARIA_ORGANIZATION,
     ]);
@@ -102,16 +104,19 @@ describe("appendPriceVersionForTests", () => {
     expect(queryDriver.transactions).toHaveLength(1);
   });
 
-  it("keeps the whole-table max(sequence_number) while the old key is global: the one table reference that names no organization (plan section 5.1)", async () => {
+  it("numbers from the organization's own newest version: its one read of the table names the organization, so another's numbers are not skipped (0049)", async () => {
     answerWith([{ id: VERSION_ID, sequence_number: "1" }]);
 
     await appendPriceVersionForTests(ORGANIZATION, BOOK, PUBLISHER);
 
     expect(referencesWithoutAnOrganizationPredicate(sentInsert().text)).toEqual(
-      ["price_book_versions"],
+      [],
     );
     expect(normalised(sentInsert().text)).toContain(
       "coalesce(max(sequence_number), 0) + 1",
+    );
+    expect(normalised(sentInsert().text)).toContain(
+      "from price_book_versions where organization_id = ?::bigint returning",
     );
   });
 

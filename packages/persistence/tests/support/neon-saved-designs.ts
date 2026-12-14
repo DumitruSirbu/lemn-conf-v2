@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 
 import type { ItemUsageProbe } from "../../src/m10-ports.js";
 import { NeonKitchenUsageReader } from "../../src/neon-kitchen-usage-reader.js";
+import type { OrganizationId } from "../../src/organization-directory.js";
 import { openScopedExecutor } from "../../src/scoped-executor.js";
 import type { SavedDesignsWorld } from "./dashboard-contract-support.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
@@ -12,9 +13,9 @@ import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
  * Saved designs on the live test database, for the contracts that check the publish's guard: a design that names an
  * item, written to `designs` as the stored document the usage SQL reads, and the usage reader's count of the designs
  * using it. Every row names an id this world minted at random, and `removeTheRowsItPlanted` deletes by those ids
- * alone, on the test database alone. The connection is the test database's owner, which may delete from `designs`. A
- * row names no organization, so it is Lemnaria's (the column's default while the expand window lasts), and the reader
- * counts as Lemnaria.
+ * alone, on the test database alone. The connection is the test database's owner, which may delete from `designs`. Every
+ * row names `organizationId`, which is Lemnaria's unless a suite names a test organization, and the reader counts as that
+ * organization.
  */
 export interface NeonSavedDesigns {
   readonly world: SavedDesignsWorld;
@@ -34,6 +35,7 @@ export interface NeonSavedDesigns {
 export function createNeonSavedDesigns(
   sql: () => NeonQueryFunction<false, false>,
   connectionUrl: string,
+  organizationId: OrganizationId = LEMNARIA_ORGANIZATION,
 ): NeonSavedDesigns {
   const designIds: string[] = [];
 
@@ -77,8 +79,8 @@ export function createNeonSavedDesigns(
     const designId = nanoid();
     designIds.push(designId);
     await sql()`
-      insert into designs (id, schema_version, document, deleted_by_client_at)
-      values (${designId}, ${schemaVersion}, ${JSON.stringify(document)}::jsonb,
+      insert into designs (organization_id, id, schema_version, document, deleted_by_client_at)
+      values (${organizationId}::bigint, ${designId}, ${schemaVersion}, ${JSON.stringify(document)}::jsonb,
         case when ${isDeletedByClient}::boolean then now() end)
     `;
     return designId;
@@ -99,7 +101,7 @@ export function createNeonSavedDesigns(
       },
       async countDesignsUsing(item, buildIds) {
         const reader = new NeonKitchenUsageReader(
-          openScopedExecutor(LEMNARIA_ORGANIZATION, connectionUrl),
+          openScopedExecutor(organizationId, connectionUrl),
         );
         const { counts } = await reader.countEach([probeFor(item, buildIds)]);
         return counts[0]?.designCount ?? NaN;

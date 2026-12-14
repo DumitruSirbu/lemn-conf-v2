@@ -264,7 +264,7 @@ describe("every builder of the price-dashboard family names the scope's organiza
     }
   });
 
-  it("holds the append helper to one ruled exception: its whole-table max, and nothing else unscoped", async () => {
+  it("holds the append helper to the rule as every other builder is: its max reads the organization alone, with no ruled exception left (0049)", async () => {
     const statements = await statementsBuiltUnder(ORGANIZATION, (scope) => [
       appendPriceVersionStatement(scope, {
         versionId: VERSION_ID,
@@ -278,7 +278,7 @@ describe("every builder of the price-dashboard family names the scope's organiza
       statements.flatMap((statement) =>
         scopeProblemsIn(statement, ORGANIZATION),
       ),
-    ).toEqual(["price_book_versions: no predicate in its own scope"]);
+    ).toEqual([]);
   });
 });
 

@@ -52,23 +52,26 @@ export interface SavedDesignsWorld {
 }
 
 /**
- * The world of a second organization over the same tables, which F-1's two-organization cases need (M18 §5.2). These
- * cases are the fakes' arm (W6a-7): they plant B's rows through B's own store writes and expect A's singleton writes to
- * succeed, which a Neon test organization cannot do until W8a drops the singleton keys. An arm that supplies no `rival`
- * is skipped. A Neon arm (W6a-8) needs its own hook that plants B's rows as the owner, plus refusal assertions, and
- * brings them with its store in S2-S4.
+ * The world of a second organization over the same tables, which F-1's two-organization cases need (M18 §5.2). Every arm
+ * supplies one: the fakes plant B's rows through B's own store writes, and a Neon arm plants B's draft, head and
+ * defaults as the owner (`0049` lets a test organization hold its own singletons) and answers a world over B's store.
  */
 export interface SecondOrganizationWorld<World> {
   readonly rival?: () => Promise<World>;
 }
 
-/** The rival world, or the case skipped when the arm supplies none. */
+/**
+ * The rival world. An arm that supplies none is a defect in the arm, so the case throws and names itself: a skipped case
+ * would read as a pass in a suite that proves isolation (W8a-18).
+ */
 export function rivalOf<World>(
   world: SecondOrganizationWorld<World>,
   context: TestContext,
 ): Promise<World> {
   if (world.rival === undefined) {
-    return context.skip("B's singleton rows cannot exist before W8a's 0049");
+    throw new Error(
+      `"${context.task.name}" needs the world of a second organization, and this arm supplies no rival.`,
+    );
   }
   return world.rival();
 }

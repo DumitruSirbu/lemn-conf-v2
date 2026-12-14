@@ -6,10 +6,9 @@ import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 
 /**
  * Owner-credential reads and plantings for the live suites of the price dashboard's stores (the singleton rows, the
- * versions and the designs the usage reader walks), in the expand window of M18: a test organization cannot hold a
- * singleton before `0049`, so what such a suite shows of the isolation is what a **test organization's** statements
- * do against Lemnaria's rows and against log rows a second test organization holds. Every table name here is a
- * constant of this file.
+ * versions and the designs the usage reader walks). Since `0049` a test organization holds its own draft, head and
+ * defaults, which `plantSingletonRows` plants as P2's onboarding will; a suite that leaves an organization without
+ * them shows what a store answers for a missing row. Every table name here is a constant of this file.
  */
 
 const FREE_REVISIONS_WANTED = 2;
@@ -90,8 +89,9 @@ export async function lemnariaDefaultsRevision(
 
 /**
  * Revisions at or below Lemnaria's head that no log row holds (a defaults save and a publish that creates no item
- * move the head without writing one), found by asking the database and never by guessing: the log's revision is still
- * a global key, so only a free one can be planted under another organization.
+ * move the head without writing one), found by asking the database and never by guessing. Since `0049` the log's key
+ * is `(organization_id, revision)`, so any revision could be planted under another organization; a free one is chosen
+ * so that a planted row is told from Lemnaria's own by its organization alone, never by a number Lemnaria holds.
  */
 export async function freeRevisionsBelowLemnariasHead(
   connectionUrl: string,
@@ -127,4 +127,55 @@ export async function plantSwitchedOffMaterials(
     `;
   }
   return itemIds;
+}
+
+/** What an organization's three singleton rows are at the start, as `0009`, `0024`, `0025` and `0029` seeded them. */
+const SINGLETON_ROWS_AT_START = [
+  {
+    table: "price_book_draft",
+    plant: (url: string, organizationId: OrganizationId) =>
+      neon(url)`
+        insert into price_book_draft (organization_id, singleton, revision, changes)
+        values (${organizationId}::bigint, true, 0, '[]'::jsonb)
+      `,
+  },
+  {
+    table: "catalogue_availability_head",
+    plant: (url: string, organizationId: OrganizationId) =>
+      neon(url)`
+        insert into catalogue_availability_head (organization_id, singleton, revision)
+        values (${organizationId}::bigint, true, 0)
+      `,
+  },
+  {
+    table: "kitchen_defaults",
+    plant: (url: string, organizationId: OrganizationId) =>
+      neon(url)`
+        insert into kitchen_defaults (organization_id, singleton, revision, defaults)
+        values (${organizationId}::bigint, true, 0, '{}'::jsonb)
+      `,
+  },
+] as const;
+
+/**
+ * Plants the organization's draft, head and defaults as the owner, the rows P2's onboarding will seed, and asserts
+ * that each table now holds exactly one of them for it: a test that reads a singleton back never reads an empty plant.
+ */
+export async function plantSingletonRows(
+  connectionUrl: string,
+  organizationId: OrganizationId,
+): Promise<void> {
+  for (const { table, plant } of SINGLETON_ROWS_AT_START) {
+    await plant(connectionUrl, organizationId);
+    const planted = await rowCountOfOrganization(
+      connectionUrl,
+      table,
+      organizationId,
+    );
+    if (planted !== 1) {
+      throw new Error(
+        `plantSingletonRows left ${String(planted)} rows in ${table}, not 1.`,
+      );
+    }
+  }
 }

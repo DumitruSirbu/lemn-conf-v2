@@ -1502,18 +1502,22 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       ]);
     });
 
-    it("references no other table", async () => {
+    it("references only organizations, through the organization key 0051 added, and no design", async () => {
       if (sql === undefined) throw new Error("no live test database");
 
       const foreignKeys = (await sql`
-        select constraint_name
-        from information_schema.table_constraints
-        where table_schema = 'public'
-          and table_name = 'rate_limit_counters'
-          and constraint_type = 'FOREIGN KEY'
-      `) as { constraint_name: string }[];
+        select fk.conname as constraint_name, fk.confrelid::regclass::text as referenced_table
+        from pg_constraint fk
+        where fk.conrelid = 'public.rate_limit_counters'::regclass
+          and fk.contype = 'f'
+      `) as { constraint_name: string; referenced_table: string }[];
 
-      expect(foreignKeys).toEqual([]);
+      expect(foreignKeys).toEqual([
+        {
+          constraint_name: "rate_limit_counters_organization_id_fkey",
+          referenced_table: "organizations",
+        },
+      ]);
     });
   });
 });
