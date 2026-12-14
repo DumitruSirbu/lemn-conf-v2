@@ -183,7 +183,9 @@ describe.each(MISCONFIGURATIONS)(
     });
 
     describe("every cron that lists the organizations, which runs for none of them", () => {
-      type CronRoute = { GET: (request: NextRequest) => Promise<Response> };
+      interface CronRoute {
+        readonly GET: (request: NextRequest) => Promise<Response>;
+      }
       const CRONS: readonly [string, () => Promise<CronRoute>][] = [
         ["backup-designs", () => import("@/app/api/cron/backup-designs/route")],
         ["backup-presets", () => import("@/app/api/cron/backup-presets/route")],
