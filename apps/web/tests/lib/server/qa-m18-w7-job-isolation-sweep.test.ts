@@ -1,6 +1,8 @@
 import type {
+  KitchenChangeStore,
   OrganizationDirectory,
   OrganizationId,
+  PresetRowSource,
   PriceDashboardRowSource,
   RateLimitStore,
 } from "@lemnaria/persistence";
@@ -9,16 +11,24 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as backupDesignsRoute } from "../../../src/app/api/cron/backup-designs/route";
+import { GET as backupPresetsRoute } from "../../../src/app/api/cron/backup-presets/route";
 import { GET as backupPriceDashboardRoute } from "../../../src/app/api/cron/backup-price-dashboard/route";
 import { GET as pruneRateLimitsRoute } from "../../../src/app/api/cron/prune-rate-limits/route";
+import { GET as staffChangeDigestRoute } from "../../../src/app/api/cron/staff-change-digest/route";
 import { backupEveryOrganization } from "../../../src/lib/server/backup-designs";
 import type {
   BackupBlobClient,
   DesignRowSource,
 } from "../../../src/lib/server/backup-designs";
+import { backupEveryOrganization as backupPresetsOfEveryOrganization } from "../../../src/lib/server/backup-presets";
 import { backupPriceDashboardOfEveryManufacturer } from "../../../src/lib/server/backup-price-dashboard";
+import { createFakeMailSender } from "../../../src/lib/server/mail/fake-mail-sender";
+import { readPublicOrigin } from "../../../src/lib/server/public-origin";
+import { PUBLIC_ORIGIN_VARIABLE } from "../../../src/lib/server/public-origin-variable";
+import { runStaffChangeDigestForEveryManufacturer } from "../../../src/lib/server/staff/run-staff-change-digest-for-manufacturers";
 import { pruneEveryOrganization } from "../../../src/lib/server/rate-limit/prune-rate-limits";
 import type { OrganizationPruneLine } from "../../../src/lib/server/rate-limit/prune-rate-limits";
+import type { StaffChangeDigestCopy } from "../../../src/i18n/content";
 import {
   installJobWire,
   NO_ROWS,
@@ -34,7 +44,8 @@ import { ACME } from "./organization/directory-for-tests";
  * and on a line (and no other organization is), and the run never answers `ok`, `pruned` or `done`. The three jobs run
  * as their own functions on fakes (store, row source, export) and, for the echo, as their cron routes over the job wire,
  * where the route answers `503`. Listing none, or a listing that throws, is failure for each job. Seeded, so a red run
- * names the case that shrank. Presets and the digest are Phase B (B1).
+ * names the case that shrank. The presets backup and the staff-change digest (slice B1) are swept beside the other three;
+ * the digest's own function writes no line (its route does), so its line assertion runs at the route.
  */
 const FIXED_SEED = 18_070_002;
 const RUNS = 40;
@@ -48,6 +59,7 @@ const LAST_SWEPT_ORGANIZATION = 400;
 
 const edges = vi.hoisted(() => ({
   openScopedExecutor: vi.fn(),
+  sender: undefined as unknown,
   put: vi.fn(),
   list: vi.fn(),
   del: vi.fn(),
@@ -62,6 +74,13 @@ vi.mock("@vercel/blob", () => ({
   list: edges.list,
   del: edges.del,
 }));
+vi.mock("@/lib/server/mail/create-mail-sender", () => ({
+  createMailSender: () => ({ kind: "sender", sender: edges.sender }),
+}));
+vi.mock("@/lib/server/translations/effective-messages", async () => {
+  const messages = (await import("@/messages/ro.json")).default;
+  return { loadEffectiveMessages: () => Promise.resolve(messages) };
+});
 
 /** Ids of 3 and up, 2 to 4 of them, in the order the directory lists them; a prefix of another id is likely. */
 const organizationIds: fc.Arbitrary<OrganizationId[]> = fc
@@ -135,6 +154,8 @@ function sinkOfLines(): LineSink {
 
 beforeEach(() => {
   vi.stubEnv("CRON_SECRET", CRON_SECRET);
+  vi.stubEnv(PUBLIC_ORIGIN_VARIABLE, "https://lemnaria.example");
+  edges.sender = createFakeMailSender();
   edges.openScopedExecutor.mockReset().mockImplementation(() => {
     throw new Error("a job reached the request path's executor");
   });
@@ -208,6 +229,10 @@ interface JobUnderSweep {
   readonly name: string;
   readonly doneStatus: string;
   readonly failedStatus: string;
+  /** What an organization that finished answers, when it is not the run's own `doneStatus`. */
+  readonly organizationDoneStatus?: string;
+  /** Whether the job's own function writes the lines (the digest's route does, and is swept below). */
+  readonly writesLines: boolean;
   readonly kinds: readonly string[];
   run(
     ids: readonly OrganizationId[],
@@ -226,6 +251,7 @@ const designsJob: JobUnderSweep = {
   name: "the designs backup",
   doneStatus: "ok",
   failedStatus: "export-failed",
+  writesLines: true,
   kinds: ["row-source", "export", "cannot-be-made"],
   async run(ids, failure) {
     const lines = sinkOfLines();
@@ -290,6 +316,7 @@ const priceDashboardJob: JobUnderSweep = {
   name: "the price dashboard backup",
   doneStatus: "ok",
   failedStatus: "export-failed",
+  writesLines: true,
   kinds: ["row-source", "export", "cannot-be-made"],
   async run(ids, failure) {
     const lines = sinkOfLines();
@@ -346,6 +373,7 @@ const pruneJob: JobUnderSweep = {
   name: "the rate-limit prune",
   doneStatus: "pruned",
   failedStatus: "failed",
+  writesLines: true,
   kinds: ["store", "read", "cannot-be-made"],
   async run(ids, failure) {
     const lines = sinkOfLines();
@@ -402,7 +430,141 @@ const pruneJob: JobUnderSweep = {
     }),
 };
 
-describe.each([designsJob, priceDashboardJob, pruneJob])(
+const honestPresets: PresetRowSource = {
+  fetchPresetPage: () => Promise.resolve([]),
+};
+
+const presetsJob: JobUnderSweep = {
+  name: "the presets backup",
+  doneStatus: "ok",
+  failedStatus: "export-failed",
+  writesLines: true,
+  kinds: ["row-source", "export", "cannot-be-made"],
+  async run(ids, failure) {
+    const lines = sinkOfLines();
+    const blobs = new BlobsOfOneRun(
+      failure?.kind === "export"
+        ? `backups/organizations/${String(failure.failed)}/presets/`
+        : undefined,
+    );
+    const outcome = await backupPresetsOfEveryOrganization({
+      directory: directoryListing(ids),
+      rowSourceOf: (organization) => {
+        if (organization !== failure?.failed) return honestPresets;
+        if (failure.kind === "cannot-be-made") {
+          throw new Error("no connection");
+        }
+        if (failure.kind === "row-source") {
+          return { fetchPresetPage: () => Promise.reject(new Error("down")) };
+        }
+        return honestPresets;
+      },
+      blobClient: blobs,
+      now: NOW,
+    });
+    return {
+      status: outcome.status,
+      organizations: outcome.organizations,
+      organizationsReached: new Set(
+        ids.filter((id) =>
+          blobs.uploaded.some((pathname) =>
+            pathname.startsWith(`backups/organizations/${String(id)}/presets/`),
+          ),
+        ),
+      ),
+      lines,
+    };
+  },
+  runWithNone: (listing) =>
+    backupPresetsOfEveryOrganization({
+      directory: listing,
+      rowSourceOf: () => honestPresets,
+      blobClient: new BlobsOfOneRun(),
+      now: NOW,
+    }),
+};
+
+/** The digest never composes a message when no kitchen is eligible, so the words it is handed are never read. */
+const UNUSED_COPY = {} as StaffChangeDigestCopy;
+const DIGEST_DAY = "2026-12-14";
+
+/** A kitchen change store with no kitchen eligible; it records the organizations whose day it claimed. */
+function digestStoreOf(
+  claimedFor: Set<OrganizationId>,
+  organization: OrganizationId,
+  failure: { failed: OrganizationId; kind: string } | undefined,
+): KitchenChangeStore {
+  const isFailing = failure?.failed === organization;
+  return {
+    markSeen: () =>
+      Promise.reject(new Error("a job never marks a kitchen seen")),
+    claimDigestDay: () => {
+      if (isFailing && failure.kind === "claim") {
+        return Promise.reject(new Error("down"));
+      }
+      claimedFor.add(organization);
+      return Promise.resolve({ kind: "claimed", roundId: DIGEST_DAY });
+    },
+    listDigestEligible: () =>
+      isFailing && failure.kind === "list"
+        ? Promise.reject(new Error("down"))
+        : Promise.resolve([]),
+    recordDigested: () => Promise.resolve(),
+  } as KitchenChangeStore;
+}
+
+const digestJob: JobUnderSweep = {
+  name: "the staff-change digest",
+  doneStatus: "done",
+  failedStatus: "failed",
+  organizationDoneStatus: "nothing-to-send",
+  writesLines: false,
+  kinds: ["claim", "list", "cannot-be-made"],
+  async run(ids, failure) {
+    const lines = sinkOfLines();
+    const claimedFor = new Set<OrganizationId>();
+    const outcome = await runStaffChangeDigestForEveryManufacturer({
+      directory: directoryListing(ids),
+      portsOf: (organization) => ({
+        organizationId: organization,
+        openStore: () => {
+          if (
+            organization === failure?.failed &&
+            failure.kind === "cannot-be-made"
+          ) {
+            throw new Error("no connection");
+          }
+          return digestStoreOf(claimedFor, organization, failure);
+        },
+        now: () => NOW,
+        createSender: () => ({
+          kind: "sender",
+          sender: createFakeMailSender(),
+        }),
+        readPublicOrigin: () =>
+          readPublicOrigin({
+            [PUBLIC_ORIGIN_VARIABLE]: "https://lemnaria.example",
+          }),
+        copy: () => UNUSED_COPY,
+      }),
+    });
+    return {
+      status: outcome.status,
+      organizations: outcome.organizations,
+      organizationsReached: claimedFor,
+      lines,
+    };
+  },
+  runWithNone: (listing) =>
+    runStaffChangeDigestForEveryManufacturer({
+      directory: listing,
+      portsOf: () => {
+        throw new Error("no organization is listed");
+      },
+    }),
+};
+
+describe.each([designsJob, priceDashboardJob, pruneJob, presetsJob, digestJob])(
   "$name over listed organizations with one injected failure (C1.1)",
   (job) => {
     it("leaves every other organization done, names the failed one by id on a line and in its result, and never answers done", async () => {
@@ -429,12 +591,14 @@ describe.each([designsJob, priceDashboardJob, pruneJob])(
               expect(answer.status).toBe(
                 answer.organizationId === failed
                   ? job.failedStatus
-                  : job.doneStatus,
+                  : (job.organizationDoneStatus ?? job.doneStatus),
               );
             }
-            expect(run.lines.namingOrganization(failed).length).toBeGreaterThan(
-              0,
-            );
+            if (job.writesLines) {
+              expect(
+                run.lines.namingOrganization(failed).length,
+              ).toBeGreaterThan(0);
+            }
             for (const other of ids.filter((id) => id !== failed)) {
               expect(run.lines.namingOrganization(other)).toEqual([]);
               expect(run.organizationsReached.has(other)).toBe(true);
@@ -452,7 +616,9 @@ describe.each([designsJob, priceDashboardJob, pruneJob])(
 
           expect(run.status).toBe(job.doneStatus);
           expect(run.organizations.map(({ status }) => status)).toEqual(
-            run.organizations.map(() => job.doneStatus),
+            run.organizations.map(
+              () => job.organizationDoneStatus ?? job.doneStatus,
+            ),
           );
         }),
         { seed: FIXED_SEED, numRuns: RUNS },
@@ -516,6 +682,22 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
     return query.query.includes("above_figure") ? TOTALS : REMOVED;
   }
 
+  function answerForPresets(query: WireQuery) {
+    return query.query.includes("from presets")
+      ? rowsOf([{ name: "id", dataTypeID: TEXT_TYPE_ID }], [])
+      : NO_ROWS;
+  }
+
+  /** No kitchen is eligible: the day is claimed, read back as the day the statement bound, and nothing is listed. */
+  function answerForDigest({ query, params }: WireQuery) {
+    return query.includes("sent_ms")
+      ? rowsOf([{ name: "design_id", dataTypeID: TEXT_TYPE_ID }], [])
+      : rowsOf(
+          [{ name: "day_key", dataTypeID: TEXT_TYPE_ID }],
+          [[String(params[1])]],
+        );
+  }
+
   /** The echo answers NULL for one organization and its own id for the rest. */
   function nullEchoFor(failed: OrganizationId) {
     return (asked: string): readonly (readonly (string | null)[])[] =>
@@ -525,6 +707,7 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
   interface RouteCase {
     readonly name: string;
     readonly doneStatus: string;
+    readonly organizationDoneStatus?: string;
     readonly answerTo: (query: WireQuery) => ReturnType<typeof rowsOf>;
     call(): Promise<Response>;
   }
@@ -555,9 +738,22 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
       answerTo: answerForPrune,
       call: () => pruneRateLimitsRoute(cronRequest("prune-rate-limits")),
     },
+    {
+      name: "backup-presets",
+      doneStatus: "ok",
+      answerTo: answerForPresets,
+      call: () => backupPresetsRoute(cronRequest("backup-presets")),
+    },
+    {
+      name: "staff-change-digest",
+      doneStatus: "done",
+      organizationDoneStatus: "nothing-to-send",
+      answerTo: answerForDigest,
+      call: () => staffChangeDigestRoute(cronRequest("staff-change-digest")),
+    },
   ];
 
-  const DONE_STATUSES = ["ok", "pruned"];
+  const DONE_STATUSES = ["ok", "pruned", "done"];
 
   it.each(routes)(
     "$name: 503, the failed organization named by id with its cause and on a line, every other organization done",
@@ -592,7 +788,9 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
               expect(answer.status).not.toBe(route.doneStatus);
               expect(answer.failureCause).toBe(MISMATCH);
             } else {
-              expect(answer.status).toBe(route.doneStatus);
+              expect(answer.status).toBe(
+                route.organizationDoneStatus ?? route.doneStatus,
+              );
               expect(answer.failureCause).toBeUndefined();
             }
           }
