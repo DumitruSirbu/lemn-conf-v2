@@ -1030,7 +1030,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     async function fakeBuiltFromTheTables(): Promise<FakeOrganizationDirectory> {
       const organizations = (await sql.query(
         `select id::text as id, slug, kind, display_name, status, is_fallback_for_unmapped_hosts as is_fallback
-         from organizations order by id`,
+         from organizations order by organizations.id`,
       )) as {
         id: string;
         slug: string;

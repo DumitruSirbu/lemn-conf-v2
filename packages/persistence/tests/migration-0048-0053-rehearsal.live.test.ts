@@ -53,6 +53,7 @@ import {
   migrationFilesFrom,
   openRehearsal,
   refusalFrom,
+  refusalOf,
   refusalOfFile,
   rowsOf,
   withinSavepoint,
@@ -294,6 +295,36 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
           rounds: 1,
           sent_count: 2,
           entries: 2,
+        });
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "D10 (QA1): a reference that organization 2's own request holds is refused at 0047 under the one key the trimmed C5 matcher accepts, so a single request still draws again",
+      async () => {
+        const refusal = await withinSavepoint(world.client, async () => {
+          await rowsOf(
+            world.client,
+            CONTACT_UPSERT_TEXT,
+            contactUpsertValues("rehearsal-c5-first", C5_REFERENCE),
+          );
+          return refusalOf(
+            world.client,
+            CONTACT_UPSERT_TEXT,
+            contactUpsertValues("rehearsal-c5-second", C5_REFERENCE),
+          );
+        });
+
+        log(
+          `D10 C5: a second request id under a held reference is refused with ${JSON.stringify(refusal)}`,
+        );
+        // `neon-contact-submission-store.ts` redraws only on this name. 0008's global key is older than 0045's, so
+        // Postgres may report it first: then the trimmed matcher sees a name it does not accept, and `record` answers
+        // `ContactSubmissionStoreError` for one request that only drew an unlucky reference.
+        expect(refusal).toEqual({
+          code: UNIQUE_VIOLATION,
+          constraint: "contact_submissions_organization_reference_unique",
         });
       },
       TEST_TIMEOUT_MS,
@@ -1036,6 +1067,30 @@ function sortPositionPlants(
 const D10_ORGANIZATION = 2;
 const D10_DAY_KEY = "2026-11-30";
 const D10_REQUEST_ID = "rehearsal-d10-request-1";
+
+const C5_REFERENCE = "REH-C5-0001";
+
+function contactUpsertValues(requestId: string, reference: string): unknown[] {
+  return [
+    D10_ORGANIZATION,
+    requestId,
+    reference,
+    null,
+    null,
+    "0".repeat(64),
+    "Name",
+    "+37369000000",
+    "37369000000",
+    "Chisinau",
+    "phone",
+    null,
+    "2026.1",
+    "ro",
+    "callback",
+    null,
+    null,
+  ];
+}
 
 async function runCompositeTargetStatementsOnce(client: Client) {
   const contact = await rowsOf(client, CONTACT_UPSERT_TEXT, [
