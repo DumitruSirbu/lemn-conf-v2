@@ -26,6 +26,8 @@ import type {
   BackupStatus,
   PublishedBackupErrorCode,
 } from "./backup-designs";
+import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
+import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "./organization/organization-directory-instance";
@@ -387,11 +389,11 @@ export type PresetBackupLine = LineOrganization &
         readonly errorName: string;
         readonly failureCause?: JobFailureCause;
       }
-    | {
+    | ({
         readonly stage: "directory";
         readonly cause: "none-listed" | "list-failed";
         readonly errorName?: string;
-      }
+      } & DirectoryFailureFields)
   );
 
 function writeFailureLine(line: PresetBackupLine): void {
@@ -462,6 +464,7 @@ async function listedOrganizations(
       organizationId: UNRESOLVED_ORGANIZATION,
       cause: "list-failed",
       errorName: clampErrorName(error),
+      ...directoryFailureFieldsOf(error),
     });
     return [];
   }

@@ -19,6 +19,8 @@ import type {
 } from "@lemnaria/persistence";
 import { del, list, put } from "@vercel/blob";
 
+import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
+import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
@@ -505,10 +507,10 @@ export interface BackupEveryOrganizationRequest {
  *  so each carries `UNRESOLVED_ORGANIZATION`. */
 export type BackupRunLine = LineOrganization &
   (
-    | {
+    | ({
         readonly event: "designs-backup-organizations-unavailable";
         readonly cause: "none-listed" | "list-failed";
-      }
+      } & DirectoryFailureFields)
     | { readonly event: "designs-backup-legacy-rotation-failed" }
   );
 
@@ -566,11 +568,12 @@ async function listedOrganizations({
       });
     }
     return listed;
-  } catch {
+  } catch (failure) {
     report({
       event: "designs-backup-organizations-unavailable",
       organizationId: UNRESOLVED_ORGANIZATION,
       cause: "list-failed",
+      ...directoryFailureFieldsOf(failure),
     });
     return [];
   }

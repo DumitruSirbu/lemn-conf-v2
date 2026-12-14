@@ -8,6 +8,8 @@ import type {
   WindowTotals,
 } from "@lemnaria/persistence";
 
+import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
+import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import {
   chisinauDateOf,
   chisinauDayOf,
@@ -87,10 +89,10 @@ export interface PruneEveryOrganizationRequest {
 /** A line of one organization's prune carries its id, or says the night could not name its organizations. */
 export type OrganizationPruneLine =
   | (PruneLine & { readonly organizationId: OrganizationId })
-  | {
+  | ({
       readonly event: "rate-limit-prune-organizations-unavailable";
       readonly cause: "none-listed" | "list-failed";
-    };
+    } & DirectoryFailureFields);
 
 export interface OrganizationPruneOutcome {
   readonly organizationId: OrganizationId;
@@ -147,10 +149,11 @@ async function listedOrganizations({
       });
     }
     return listed;
-  } catch {
+  } catch (failure) {
     report({
       event: "rate-limit-prune-organizations-unavailable",
       cause: "list-failed",
+      ...directoryFailureFieldsOf(failure),
     });
     return [];
   }

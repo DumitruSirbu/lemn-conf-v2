@@ -13,6 +13,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
 import { createMailSender } from "@/lib/server/mail/create-mail-sender";
 import { staffChangeDigestCopy } from "@/lib/server/mail/staff-change-digest";
+import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
+import { presentDirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
 import { readPublicOrigin } from "@/lib/server/public-origin";
 import type { StaffChangeDigestPorts } from "@/lib/server/staff/run-staff-change-digest";
@@ -137,7 +139,7 @@ type OrganizationAnswer = OrganizationDigestOutcome & {
   readonly failureCause?: JobFailureCause;
 };
 
-interface AnsweredOutcome {
+interface AnsweredOutcome extends DirectoryFailureFields {
   readonly status: EveryManufacturerDigestOutcome["status"];
   readonly errorCode?: EveryManufacturerDigestOutcome["errorCode"];
   readonly organizations: readonly OrganizationAnswer[];
@@ -166,7 +168,11 @@ function answerOf(outcome: AnsweredOutcome): NextResponse {
 /** One line for each organization that failed, or one for the day when there was none to run for. */
 function reportFailures(outcome: AnsweredOutcome): void {
   if (outcome.errorCode !== undefined) {
-    writeLine({ status: outcome.status, errorCode: outcome.errorCode });
+    writeLine({
+      status: outcome.status,
+      errorCode: outcome.errorCode,
+      ...presentDirectoryFailureFields(outcome),
+    });
   }
   for (const organization of outcome.organizations) {
     if (organization.status === "failed") writeLine(organization);
