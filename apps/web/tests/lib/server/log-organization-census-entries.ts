@@ -35,7 +35,7 @@ export type LogClassification =
 export type OwingSlice = "A1" | "A6" | "B1" | "B4" | "B5a" | "B5b";
 
 const CRON_RUN_LEVEL_LINES =
-  "the line that says the night could not list its organizations is the run's own";
+  "the line that says the night could not list its organizations carries UNRESOLVED_ORGANIZATION";
 
 const BACKUP_RUN_LEVEL_LINES =
   "the lines written before an organization is known (the listing's, and the designs legacy step's) carry UNRESOLVED_ORGANIZATION";
@@ -146,9 +146,11 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
         "One constant line when the hashing module is missing: the process, with no tenant data.",
     },
     "lib/server/account/turnstile-verification.ts": {
-      kind: "allowlisted",
-      reason:
-        "Constant lines naming a missing Turnstile setting, and the test-secret warning: the platform's shared service, not a request's organization.",
+      kind: "carries",
+      test: "lib/server/account/turnstile-verification-organization.test.ts",
+      title: "names the organization it was written for",
+      runLevelLines:
+        "the test-secret warning is the process's configuration, written once per process and never per organization",
     },
     "lib/server/mail/create-mail-sender.ts": {
       kind: "allowlisted",

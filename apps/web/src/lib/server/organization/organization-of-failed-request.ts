@@ -1,5 +1,7 @@
 import "server-only";
 
+import { unstable_rethrow } from "next/navigation";
+
 import {
   UNRESOLVED_ORGANIZATION,
   type LoggedOrganization,
@@ -17,6 +19,21 @@ export async function organizationOfFailedRequest(): Promise<LoggedOrganization>
   try {
     return (await resolveRequestOrganization()).id;
   } catch {
+    return UNRESOLVED_ORGANIZATION;
+  }
+}
+
+/**
+ * `organizationOfFailedRequest` for a page that absorbs a store's failure and answers "unavailable": the framework's own
+ * control flow from the resolution (`notFound` for a host that names no organization, a redirect) still reaches the
+ * framework, so the visitor sees what an unmapped host always shows and no line is written for a store that was never
+ * asked; any other failure of the resolution is `UNRESOLVED_ORGANIZATION`, and the page still answers "unavailable".
+ */
+export async function organizationOfAbsorbedFailure(): Promise<LoggedOrganization> {
+  try {
+    return (await resolveRequestOrganization()).id;
+  } catch (failure) {
+    unstable_rethrow(failure);
     return UNRESOLVED_ORGANIZATION;
   }
 }

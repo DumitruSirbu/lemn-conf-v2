@@ -10,6 +10,8 @@ import type {
 
 import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
 import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import {
   chisinauDateOf,
   chisinauDayOf,
@@ -86,10 +88,11 @@ export interface PruneEveryOrganizationRequest {
   readonly report: (line: OrganizationPruneLine) => void;
 }
 
-/** A line of one organization's prune carries its id, or says the night could not name its organizations. */
+/** A line of one organization's prune carries its id; the one that says the night could not name its organizations
+ *  belongs to no organization, so it carries `UNRESOLVED_ORGANIZATION`. */
 export type OrganizationPruneLine =
   | (PruneLine & { readonly organizationId: OrganizationId })
-  | ({
+  | (LineOrganization & {
       readonly event: "rate-limit-prune-organizations-unavailable";
       readonly cause: "none-listed" | "list-failed";
     } & DirectoryFailureFields);
@@ -145,6 +148,7 @@ async function listedOrganizations({
     if (listed.length === 0) {
       report({
         event: "rate-limit-prune-organizations-unavailable",
+        organizationId: UNRESOLVED_ORGANIZATION,
         cause: "none-listed",
       });
     }
@@ -152,6 +156,7 @@ async function listedOrganizations({
   } catch (failure) {
     report({
       event: "rate-limit-prune-organizations-unavailable",
+      organizationId: UNRESOLVED_ORGANIZATION,
       cause: "list-failed",
       ...directoryFailureFieldsOf(failure),
     });

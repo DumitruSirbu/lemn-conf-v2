@@ -11,6 +11,7 @@ import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organizat
 import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { HostSourceMisconfiguredError } from "@/lib/server/organization/request-organization";
 import { absorbStoreFailure } from "@/lib/server/price-dashboard/admitted-failure";
+import { DashboardStateUnreadableError } from "@/lib/server/price-dashboard/dashboard-state";
 
 import { ACME, BETA } from "./organization/directory-for-tests";
 
@@ -280,19 +281,38 @@ describe("a store failure on an admitted page when the organization cannot then 
   it.each([
     ["a directory outage", () => new OrganizationDirectoryError("unavailable")],
     ["a misconfigured host source", () => new HostSourceMisconfiguredError()],
+    ["a plain error", () => new Error(SECRET_IN_A_FAILURE)],
   ])(
-    "throws %s on instead of absorbing the store failure: the page errors, and the store failure is logged by nobody",
+    "absorbs the store failure and writes it with `unresolved` when the resolver stops with %s: the page answers unavailable, not the error boundary",
     async (_name, makeFailure) => {
-      const resolverFailure = makeFailure();
-      resolution.resolve = () => rejectedWith(resolverFailure);
+      resolution.resolve = () => rejectedWith(makeFailure());
 
-      await expect(absorbStoreFailure(STORE_FAILURE)).rejects.toBe(
-        resolverFailure,
-      );
-      expect(errors).toEqual([]);
-      expect(warnings).toEqual([]);
+      await expect(absorbStoreFailure(STORE_FAILURE)).resolves.toBeUndefined();
+      expect(errors).toEqual([
+        [
+          "[price-book]",
+          {
+            event: "no-price-book",
+            organizationId: UNRESOLVED_ORGANIZATION,
+            cause: "store-failed",
+            operation: "read the price draft",
+            kind: "database",
+          },
+        ],
+      ]);
+      expect(everythingWritten()).not.toContain("s3cr3t");
     },
   );
+
+  it("writes an unreadable state with `unresolved` too, when the resolver stops with a directory outage", async () => {
+    resolution.resolve = () =>
+      rejectedWith(new OrganizationDirectoryError("unavailable"));
+
+    await expect(
+      absorbStoreFailure(new DashboardStateUnreadableError("draft")),
+    ).resolves.toBeUndefined();
+    expect(JSON.stringify(errors)).toContain('"organizationId":"unresolved"');
+  });
 
   it("still throws a defect that is neither a store's failure nor an unreadable state, without asking the resolver", async () => {
     const defect = new TypeError("a defect of ours");

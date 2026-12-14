@@ -40,7 +40,10 @@ vi.mock("@lemnaria/persistence", async (importOriginal) =>
 vi.mock("@/lib/server/translations/effective-messages", async () => {
   const messages = (await import("@/messages/ro.json")).default;
   return {
-    loadEffectiveMessages: (overlayOrganization: unknown) => {
+    // The request path's loader: a job never reads the words through it (M18 W7 C1.5).
+    loadEffectiveMessages: () =>
+      Promise.reject(new Error("the digest used the request path's loader")),
+    loadEffectiveMessagesOverJobExecutor: (overlayOrganization: unknown) => {
       messagesLoadedFor.push(overlayOrganization);
       return Promise.resolve(messages);
     },
