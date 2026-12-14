@@ -8,6 +8,7 @@ import {
   DashboardStoreError,
   type ActivePriceVersion,
   type CatalogueAvailabilityStore,
+  type OrganizationId,
   type PriceBookStore,
 } from "@lemnaria/persistence";
 
@@ -26,6 +27,8 @@ import { NO_PRICE_BOOK, type PriceBookRoot } from "@/price/price-book-root";
 
 export { MAX_DISABLED_ITEMS };
 
+type BookStores = Pick<PriceStores, "priceBook" | "availability">;
+
 /**
  * The application's one price-book root on the server (ADR 0062 seam 1): the active version, parsed once and projected onto
  * the declared book, with the availability current when it was read (A-17). A request calls this once and hands the answer
@@ -38,28 +41,48 @@ export { MAX_DISABLED_ITEMS };
  * and the contact request digests the id, so the two must name one identity. Only a defect propagates, after its line.
  *
  * The stores are an argument, with the stores of the request's organization as the default, so a test of a surface hands
- * in stores it counts. The default is for a page or a route handler alone: the organization is told from the request's
- * host, before any `try`, so the framework's `404` for an unmapped host is not written down as a defect. A job never
- * resolves by host and so hands in the stores of the organization it holds.
+ * in stores it counts. Stores handed in come with the organization they belong to, which every line this read writes
+ * carries. The default is for a page or a route handler alone: the organization is told from the request's host, before
+ * any `try`, so the framework's `404` for an unmapped host is not written down as a defect. A job never resolves by host
+ * and so hands in the stores of the organization it holds.
  */
+export function readActivePriceBook(): Promise<PriceBookRoot>;
+export function readActivePriceBook(
+  stores: BookStores,
+  organization: OrganizationId,
+): Promise<PriceBookRoot>;
 export async function readActivePriceBook(
-  stores?: Pick<PriceStores, "priceBook" | "availability">,
+  stores?: BookStores,
+  heldOrganization?: OrganizationId,
 ): Promise<PriceBookRoot> {
-  if (stores !== undefined) return readRootFrom(() => Promise.resolve(stores));
+  if (stores !== undefined) {
+    if (heldOrganization === undefined)
+      throw new StoresWithoutOrganizationError();
+    return readRootFrom(heldOrganization, () => Promise.resolve(stores));
+  }
   const organization = await requestOrganizationId();
-  return readRootFrom(() => getPriceStores(organization));
+  return readRootFrom(organization, () => getPriceStores(organization));
+}
+
+/** Stores handed in with no organization: reading them as the request's organization's would be another tenant's book. */
+class StoresWithoutOrganizationError extends Error {
+  constructor() {
+    super("readActivePriceBook was handed stores and no organization.");
+    this.name = "StoresWithoutOrganizationError";
+  }
 }
 
 async function readRootFrom(
-  obtainStores: () => Promise<Pick<PriceStores, "priceBook" | "availability">>,
+  organization: OrganizationId,
+  obtainStores: () => Promise<BookStores>,
 ): Promise<PriceBookRoot> {
   try {
     const { priceBook, availability } = await obtainStores();
-    const version = await readActiveVersion(priceBook);
+    const version = await readActiveVersion(priceBook, organization);
     if (version === undefined) return NO_PRICE_BOOK;
-    const book = readBookOf(version);
+    const book = readBookOf(version, organization);
     if (book === undefined) return NO_PRICE_BOOK;
-    const current = await readCurrentAvailability(availability);
+    const current = await readCurrentAvailability(availability, organization);
     if (current === undefined) return NO_PRICE_BOOK;
     return {
       kind: "active",
@@ -68,36 +91,50 @@ async function readRootFrom(
       availability: current,
     };
   } catch (failure) {
-    reportNoPriceBook("unexpected");
+    reportNoPriceBook({ organizationId: organization, cause: "unexpected" });
     throw failure;
   }
 }
 
 async function readActiveVersion(
   store: PriceBookStore,
+  organization: OrganizationId,
 ): Promise<ActivePriceVersion | undefined> {
   try {
     const active = await store.readActive();
     return active.kind === "found" ? active.version : undefined;
   } catch (failure) {
     if (!(failure instanceof DashboardStoreError)) throw failure;
-    reportNoPriceBook(
-      failure.failure === "unavailable" ? "store-unavailable" : "store-failed",
-      factsOf(failure),
-    );
+    reportNoPriceBook({
+      organizationId: organization,
+      cause:
+        failure.failure === "unavailable"
+          ? "store-unavailable"
+          : "store-failed",
+      store: factsOf(failure),
+    });
     return undefined;
   }
 }
 
 /** The stored version's book, parsed, checked against its version's id and projected; the cause is logged when it is not. */
-export function readBookOf(version: ActivePriceVersion): PriceBook | undefined {
+export function readBookOf(
+  version: ActivePriceVersion,
+  organization: OrganizationId,
+): PriceBook | undefined {
   const book = parseStoredBook(version.book);
   if (book === undefined) {
-    reportNoPriceBook("book-unparseable");
+    reportNoPriceBook({
+      organizationId: organization,
+      cause: "book-unparseable",
+    });
     return undefined;
   }
   if (book.version !== version.versionId) {
-    reportNoPriceBook("version-mismatch");
+    reportNoPriceBook({
+      organizationId: organization,
+      cause: "version-mismatch",
+    });
     return undefined;
   }
   return book;
@@ -105,19 +142,26 @@ export function readBookOf(version: ActivePriceVersion): PriceBook | undefined {
 
 async function readCurrentAvailability(
   store: CatalogueAvailabilityStore,
+  organization: OrganizationId,
 ): Promise<CatalogueAvailability | undefined> {
   try {
     const projected = projectAvailability(await store.readCurrent());
     if (projected.ok) return projected.availability;
-    reportNoPriceBook(
-      projected.refusal === "too-large"
-        ? "availability-too-large"
-        : "availability-unreadable",
-    );
+    reportNoPriceBook({
+      organizationId: organization,
+      cause:
+        projected.refusal === "too-large"
+          ? "availability-too-large"
+          : "availability-unreadable",
+    });
     return undefined;
   } catch (failure) {
     if (!(failure instanceof DashboardStoreError)) throw failure;
-    reportNoPriceBook("availability-unreadable", factsOf(failure));
+    reportNoPriceBook({
+      organizationId: organization,
+      cause: "availability-unreadable",
+      store: factsOf(failure),
+    });
     return undefined;
   }
 }

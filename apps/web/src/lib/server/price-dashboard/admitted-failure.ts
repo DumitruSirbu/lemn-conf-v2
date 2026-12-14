@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   DashboardStoreError,
+  type OrganizationId,
   type PriceBookStore,
 } from "@lemnaria/persistence";
 
@@ -21,11 +22,18 @@ import { UNAVAILABLE_PRICE_BOOK_STORE } from "@/lib/server/unavailable-price-sto
 
 export async function absorbStoreFailure(failure: unknown): Promise<void> {
   if (failure instanceof DashboardStoreError) {
-    if (await isStubUnavailable(failure)) return;
-    reportNoPriceBook(
-      failure.failure === "unavailable" ? "store-unavailable" : "store-failed",
-      { operation: failure.operation, kind: failure.failure },
-    );
+    // Resolved outside the swallowing `then` below, so the framework's `404` for an unmapped host is not taken for a
+    // missing store.
+    const organization = await requestOrganizationId();
+    if (await isStubUnavailable(failure, organization)) return;
+    reportNoPriceBook({
+      organizationId: organization,
+      cause:
+        failure.failure === "unavailable"
+          ? "store-unavailable"
+          : "store-failed",
+      store: { operation: failure.operation, kind: failure.failure },
+    });
     return;
   }
   if (failure instanceof DashboardStateUnreadableError) {
@@ -37,10 +45,9 @@ export async function absorbStoreFailure(failure: unknown): Promise<void> {
 
 async function isStubUnavailable(
   failure: DashboardStoreError,
+  organization: OrganizationId,
 ): Promise<boolean> {
   if (failure.failure !== "unavailable") return false;
-  // Resolved outside the swallowing `then`, so the framework's `404` for an unmapped host is not taken for a missing store.
-  const organization = await requestOrganizationId();
   const held: PriceBookStore | undefined = await getPriceStores(
     organization,
   ).then(

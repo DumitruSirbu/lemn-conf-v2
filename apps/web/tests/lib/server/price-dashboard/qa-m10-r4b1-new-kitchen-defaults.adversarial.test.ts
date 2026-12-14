@@ -172,7 +172,11 @@ describe("a failure of any store the customer's read asks", () => {
           expect(Object.keys(line as object).sort()).toEqual([
             "cause",
             "event",
+            "organizationId",
           ]);
+          expect((line as { organizationId: unknown }).organizationId).toBe(
+            LEMNARIA_ORGANIZATION_ID,
+          );
           expect(CAUSES).toContain((line as { cause: string }).cause);
           expect(JSON.stringify(logged.mock.calls)).not.toContain(
             DRIVER_FAILURE_MARKER,

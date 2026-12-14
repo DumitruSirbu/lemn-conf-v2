@@ -11,6 +11,7 @@ import {
   restoreVersion,
 } from "./price-dashboard-requests";
 import { currentPriceDashboardWorld } from "./price-dashboard-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 
 // What the restore route's tests ask of the price dashboard world after publishing version one and planting a draft: the
 // request that restores version one, and what the world holds afterwards. A test file mocks the session, audit and price
@@ -48,7 +49,10 @@ export function restoreAuditRows() {
 }
 
 export async function activeBookOfWorld(): Promise<PriceBook> {
-  const root = await readActivePriceBook(currentPriceDashboardWorld().stores);
+  const root = await readActivePriceBook(
+    currentPriceDashboardWorld().stores,
+    LEMNARIA_ORGANIZATION_ID,
+  );
   if (root.kind !== "active") throw new Error("no active book");
   return root.book;
 }

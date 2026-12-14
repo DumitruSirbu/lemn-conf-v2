@@ -109,7 +109,7 @@ async function performSetActive(
 ): Promise<NextResponse> {
   const stores = await getPriceStores(organization);
   const availability = await readDashboardAvailability(stores);
-  const book = await readActiveBook(stores);
+  const book = await readActiveBook(stores, organization);
   if (book === undefined) {
     return refused(
       PRICE_DRAFT_EVENT,

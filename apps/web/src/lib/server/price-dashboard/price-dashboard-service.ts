@@ -228,7 +228,7 @@ async function readStateWire(
   organization: OrganizationId,
 ): Promise<StateWireReading> {
   const stores = await getPriceStores(organization);
-  const reading = await readDashboardState(stores);
+  const reading = await readDashboardState(stores, organization);
   if (reading.kind !== "ready") return reading;
   const availability = await readDashboardAvailability(stores);
   return {
@@ -682,7 +682,7 @@ async function readStateForWrite(
   organization: OrganizationId,
 ): Promise<StateForWrite> {
   const stores = await getPriceStores(organization);
-  const reading = await readDashboardState(stores);
+  const reading = await readDashboardState(stores, organization);
   if (reading.kind !== "ready") {
     return {
       kind: "refused",

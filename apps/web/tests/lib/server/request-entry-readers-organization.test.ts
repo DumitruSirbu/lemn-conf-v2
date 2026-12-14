@@ -89,7 +89,7 @@ describe("readActivePriceBook() with no stores", () => {
     serveRequestsFrom("unmapped.invalid");
     const lemnaria = await getPriceStores(LEMNARIA);
 
-    const root = await readActivePriceBook(lemnaria);
+    const root = await readActivePriceBook(lemnaria, LEMNARIA_ORGANIZATION_ID);
 
     expect(root.kind).toBe("active");
     await expect(readActivePriceBook()).rejects.toThrow();
@@ -155,9 +155,30 @@ describe("absorbStoreFailure's reading of whether the held stores are the stub",
 
     await absorbStoreFailure(OUTAGE);
 
-    expect(reportNoPriceBook).toHaveBeenCalledExactlyOnceWith(
-      "store-unavailable",
-      { operation: "read the active price version", kind: "unavailable" },
-    );
+    expect(reportNoPriceBook).toHaveBeenCalledExactlyOnceWith({
+      organizationId: LEMNARIA,
+      cause: "store-unavailable",
+      store: {
+        operation: "read the active price version",
+        kind: "unavailable",
+      },
+    });
+  });
+
+  it("names the organization the request's host names on the line it writes, not organization 2", async () => {
+    holdPriceStores(await getPriceStores(LEMNARIA), LEMNARIA);
+    holdPriceStores(await getPriceStores(ACME.id), ACME.id);
+    serveRequestsFrom(ACME_HOST);
+
+    await absorbStoreFailure(OUTAGE);
+
+    expect(reportNoPriceBook).toHaveBeenCalledExactlyOnceWith({
+      organizationId: ACME.id,
+      cause: "store-unavailable",
+      store: {
+        operation: "read the active price version",
+        kind: "unavailable",
+      },
+    });
   });
 });

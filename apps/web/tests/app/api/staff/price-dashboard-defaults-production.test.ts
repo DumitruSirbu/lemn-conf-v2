@@ -119,7 +119,11 @@ describe("the reads in production with no database", () => {
     expect(error.mock.calls).toEqual([
       [
         "[new-kitchen-defaults]",
-        { event: "fixed-fallbacks", cause: "store-unavailable" },
+        {
+          event: "fixed-fallbacks",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          cause: "store-unavailable",
+        },
       ],
     ]);
   });

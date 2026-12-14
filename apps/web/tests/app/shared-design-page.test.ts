@@ -223,7 +223,11 @@ describe("the share view's page component (M7 wave 7E3c D6)", () => {
 
     expect(reportDesignFailure).not.toHaveBeenCalled();
     expect(written.mock.calls.map((call) => call[1] as unknown)).toEqual([
-      { event: "no-price-book", cause: "unexpected" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "unexpected",
+      },
     ]);
     written.mockRestore();
   });

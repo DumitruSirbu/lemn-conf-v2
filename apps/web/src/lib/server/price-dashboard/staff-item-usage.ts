@@ -161,7 +161,7 @@ async function countAndAnswer(
   { organization, signal }: CountScope,
 ): Promise<NextResponse> {
   const stores = await getPriceStores(organization);
-  const book = await readActiveBook(stores);
+  const book = await readActiveBook(stores, organization);
   if (book === undefined) {
     return refused(
       PRICE_USAGE_EVENT,

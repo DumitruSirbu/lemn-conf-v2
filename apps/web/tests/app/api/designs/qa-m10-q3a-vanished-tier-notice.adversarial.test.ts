@@ -33,6 +33,7 @@ import {
   type StubEditableDesigns,
 } from "../../../support/price-notice-stubs";
 import { acknowledge, readNotice } from "../../../support/price-notice-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /**
  * `GET /api/designs/[id]/price-notice`: a stored kitchen naming a material or hardware tier the active
@@ -262,7 +263,12 @@ describe("a stored kitchen naming a tier the active book does not hold", () => {
 
     expect(answer.status).toBe(500);
     expect(await jsonOf(answer)).toEqual({ status: "unexpected" });
-    expect(noticeLines()).toEqual([{ event: "no-replacement-option" }]);
+    expect(noticeLines()).toEqual([
+      {
+        event: "no-replacement-option",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+      },
+    ]);
     expect(await marker()).toEqual({ kind: "never-recorded" });
   });
 });

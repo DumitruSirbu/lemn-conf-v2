@@ -38,6 +38,7 @@ import {
   putChange,
 } from "../../../support/price-versions";
 import { freshStaffWorld, signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -115,7 +116,10 @@ function restoreRows() {
 }
 
 async function activeBook(): Promise<PriceBook> {
-  const root = await readActivePriceBook(prices.stores);
+  const root = await readActivePriceBook(
+    prices.stores,
+    LEMNARIA_ORGANIZATION_ID,
+  );
   if (root.kind !== "active") throw new Error("no active book");
   return root.book;
 }

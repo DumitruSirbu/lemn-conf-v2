@@ -41,6 +41,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -132,7 +133,10 @@ async function archivedBook(versionId: string): Promise<PriceBook> {
 }
 
 async function activeBook(): Promise<PriceBook> {
-  const root = await readActivePriceBook(prices.stores);
+  const root = await readActivePriceBook(
+    prices.stores,
+    LEMNARIA_ORGANIZATION_ID,
+  );
   if (root.kind !== "active") throw new Error("no active book");
   return root.book;
 }
@@ -344,7 +348,10 @@ describe("a restore followed by a publish", () => {
     expect(editableValuesOf(await activeBook())).toEqual(
       editableValuesOf(archived),
     );
-    const root = await readActivePriceBook(prices.stores);
+    const root = await readActivePriceBook(
+      prices.stores,
+      LEMNARIA_ORGANIZATION_ID,
+    );
     expect(root.kind === "active" && root.versionId).toBe(versionId);
     const listed = await prices.stores.priceBook.listVersions({ page: 1 });
     expect(listed.versions.map(({ state }) => state)).toEqual([

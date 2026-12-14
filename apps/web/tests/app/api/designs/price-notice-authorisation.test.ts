@@ -48,6 +48,7 @@ import {
   type NoticeRequestInit,
 } from "../../../support/price-notice-world";
 import { signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /** Who may ask the two price-notice routes, the order their checks run in, and that neither writes a design. */
 
@@ -462,7 +463,11 @@ describe.each(ENDPOINTS)("$label: a read or a store that fails", ({ send }) => {
 });
 
 describe("a throw nothing expects is a defect, not an outage", () => {
-  const DEFECT_LINE = { event: "unexpected-failure", errorName: "TypeError" };
+  const DEFECT_LINE = {
+    event: "unexpected-failure",
+    organizationId: LEMNARIA_ORGANIZATION_ID,
+    errorName: "TypeError",
+  };
 
   function loggedLines(): readonly unknown[] {
     const written: readonly unknown[][] = vi.mocked(console.error).mock.calls;

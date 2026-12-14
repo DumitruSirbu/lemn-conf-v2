@@ -57,3 +57,29 @@ describe("the price notice's stores", () => {
     },
   );
 });
+
+describe("the line a failed price notice writes", () => {
+  it.each([LEMNARIA_ORGANIZATION_ID, ACME.id])(
+    "names the organization the notice was asked in, and nothing the failure said (%i)",
+    async (organization) => {
+      const written = vi.spyOn(console, "error");
+
+      await readPriceNotice({
+        organization,
+        id: "design",
+        credential: CREDENTIAL,
+      });
+
+      expect(written.mock.calls).toEqual([
+        [
+          "[price-notice]",
+          {
+            event: "failed",
+            organizationId: organization,
+            errorName: "InfrastructureFailure",
+          },
+        ],
+      ]);
+    },
+  );
+});

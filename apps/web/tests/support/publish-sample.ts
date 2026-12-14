@@ -38,6 +38,7 @@ async function readRootBook(): Promise<PriceBook> {
   // At import, before any request: the stores are named, so no host is asked for the organization.
   const root = await readActivePriceBook(
     await getPriceStores(LEMNARIA_ORGANIZATION_ID),
+    LEMNARIA_ORGANIZATION_ID,
   );
   if (root.kind !== "active") {
     throw new Error("the application's own root holds no book to show");
