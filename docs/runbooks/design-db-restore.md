@@ -1024,7 +1024,7 @@ const QUERIES = {
 type Mode = keyof typeof QUERIES;
 
 function isMode(text: string | undefined): text is Mode {
-  return text !== undefined && text in QUERIES;
+  return text !== undefined && Object.hasOwn(QUERIES, text);
 }
 
 async function main(): Promise<void> {
@@ -1291,9 +1291,9 @@ exit status and the counts identical to B: the valid first row is not written ei
 "$W" drill sh -c 'cd packages/persistence && RESTORE_DATABASE_URL="$MIGRATION_DATABASE_URL" ./node_modules/.bin/tsx ./restore-presets-from-backup.mts "$HOME/m18-drill/presets-org2.ndjson" 2'
 ```
 
-Expect `Restored N rows into organization 2, restored unplaced U, already present 0, skipped 0.` with N rows restored. `U` is
-the number of presets whose position another preset in the target already held (it should be 0 into an empty table, and
-each such preset is logged by id). The sum of the first and second figures is N.
+Expect `Restored R rows into organization 2, restored unplaced U, already present 0, skipped 0.` with **R plus U equal to
+N**. `U` is the number of presets restored without a place because another preset in the target already held their
+position (it should be 0 into an empty table, and each such preset is logged by id).
 
 ### P7. Count, per organization (C5.4)
 
@@ -1312,6 +1312,7 @@ a second time, which must change nothing:
 ```
 
 Expect `Restored 0 rows into organization 2, restored unplaced 0, already present N, skipped 0.` and the counts unchanged.
+(Presets that were restored unplaced are already present too; their count is still N.)
 
 ### P8. Clean up the local files, and leave the database
 

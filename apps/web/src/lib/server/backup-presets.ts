@@ -26,8 +26,8 @@ import type {
   BackupStatus,
   PublishedBackupErrorCode,
 } from "./backup-designs";
-import { UNRESOLVED_ORGANIZATION } from "./organization/log-organization";
-import type { LineOrganization } from "./organization/log-organization";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "./organization/organization-directory-instance";
 
 /**

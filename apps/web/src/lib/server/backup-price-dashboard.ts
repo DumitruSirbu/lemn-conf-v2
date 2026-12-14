@@ -27,8 +27,8 @@ import type {
   BackupStatus,
   PublishedBackupErrorCode,
 } from "./backup-designs";
-import { UNRESOLVED_ORGANIZATION } from "./organization/log-organization";
-import type { LineOrganization } from "./organization/log-organization";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 
 /**
  * The price dashboard's export: a third, separately scoped export beside
