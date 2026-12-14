@@ -9,6 +9,7 @@ import {
   type DesignRefusal,
   type PresetReadOperation,
 } from "@/lib/server/design-failure-log";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import {
   readOrganizationOrRefuse,
   type OrganizationOrRefusal,
@@ -65,7 +66,11 @@ export function readDesignRouteOrganization(
 ): Promise<OrganizationOrRefusal> {
   return readOrganizationOrRefuse({
     report: () => {
-      reportDesignRefusal(operation, organizationUnresolvedFor(operation));
+      reportDesignRefusal({
+        organizationId: UNRESOLVED_ORGANIZATION,
+        operation,
+        refusal: organizationUnresolvedFor(operation),
+      });
     },
     unavailable: UNAVAILABLE_ANSWER_OF[operation],
   });
@@ -78,7 +83,11 @@ export function readPresetRouteOrganization(
 ): Promise<OrganizationOrRefusal> {
   return readOrganizationOrRefuse({
     report: (failure) => {
-      reportPresetReadFailureOnce(operation, failure);
+      reportPresetReadFailureOnce({
+        organizationId: UNRESOLVED_ORGANIZATION,
+        operation,
+        error: failure,
+      });
     },
     unavailable,
   });

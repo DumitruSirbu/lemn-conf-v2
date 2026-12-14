@@ -331,3 +331,213 @@ describe("a limit line written once for a process", () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });
+
+// B5b: the failure, refusal, preset read and listing, unreadable and rejected-body lines.
+
+const A_FAILURE = Object.assign(new Error("connection reset"), {
+  code: "08006",
+});
+const A_REFUSAL = { code: "WRITE_FORBIDDEN", status: 403 } as const;
+
+describe("every other line of the designs log", () => {
+  it("names the organization it was written for on its failure, refusal, preset, unreadable and rejected-body lines", async () => {
+    const log = await freshLog();
+
+    log.reportDesignFailure({
+      organizationId: ACME_ORGANIZATION,
+      operation: "save",
+      error: A_FAILURE,
+    });
+    log.reportDesignRefusal({
+      organizationId: BETA_ORGANIZATION,
+      operation: "save",
+      refusal: A_REFUSAL,
+    });
+    log.reportPresetReadFailureOnce({
+      organizationId: ACME_ORGANIZATION,
+      operation: "preset-list",
+      error: A_FAILURE,
+    });
+    log.reportStaffPresetListTooManyOnce({ organizationId: BETA_ORGANIZATION });
+    log.reportUnlistedPresetsOnce({
+      organizationId: ACME_ORGANIZATION,
+      unreadableCount: 1,
+      oversizedCount: 0,
+    });
+    log.reportUnreadableDesign({
+      organizationId: BETA_ORGANIZATION,
+      operation: "load",
+      reason: "room: invalid_type",
+    });
+    log.reportRejectedBody({
+      organizationId: ACME_ORGANIZATION,
+      reason: "request body was not parseable JSON",
+    });
+
+    expect(organizationsOf(error)).toEqual([
+      ACME_ORGANIZATION,
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+    expect(organizationsOf(warn)).toEqual([
+      BETA_ORGANIZATION,
+      ACME_ORGANIZATION,
+      ACME_ORGANIZATION,
+    ]);
+  });
+
+  it("names 'unresolved' on a line written because the organization could not be told", async () => {
+    const log = await freshLog();
+
+    log.reportDesignRefusal({
+      organizationId: "unresolved",
+      operation: "resume",
+      refusal: { code: "ORGANIZATION_UNRESOLVED", status: 307 },
+    });
+    log.reportPresetReadFailureOnce({
+      organizationId: "unresolved",
+      operation: "preset-image",
+      error: A_FAILURE,
+    });
+
+    expect(organizationsOf(warn)).toEqual(["unresolved"]);
+    expect(organizationsOf(error)).toEqual(["unresolved"]);
+  });
+
+  it("does not compile when a call names no organization", async () => {
+    const log = await freshLog();
+
+    // @ts-expect-error a failure line without `organizationId` is refused by the compiler.
+    log.reportDesignFailure({ operation: "save", error: A_FAILURE });
+    // @ts-expect-error a refusal line without `organizationId` is refused by the compiler.
+    log.reportDesignRefusal({ operation: "save", refusal: A_REFUSAL });
+    // @ts-expect-error a preset read line without `organizationId` is refused by the compiler.
+    log.reportPresetReadFailureOnce({
+      operation: "preset-list",
+      error: A_FAILURE,
+    });
+    // @ts-expect-error a listing line without `organizationId` is refused by the compiler.
+    log.reportUnlistedPresetsOnce({ unreadableCount: 1, oversizedCount: 0 });
+    // @ts-expect-error an unreadable line without `organizationId` is refused by the compiler.
+    log.reportUnreadableDesign({ operation: "load", reason: "r" });
+    // @ts-expect-error a rejected-body line without `organizationId` is refused by the compiler.
+    log.reportRejectedBody({ reason: "r" });
+
+    expect(error.mock.calls.length + warn.mock.calls.length).toBe(6);
+  });
+});
+
+describe("a failure line written once for a process", () => {
+  it("keeps A's first share read failure from hiding B's, and still suppresses A's second", async () => {
+    const log = await freshLog();
+
+    for (const organizationId of [
+      ACME_ORGANIZATION,
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]) {
+      log.reportDesignFailure({
+        organizationId,
+        operation: "share-read",
+        error: A_FAILURE,
+      });
+    }
+
+    expect(organizationsOf(error)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+  });
+
+  it("writes a failure of any other operation each time, whichever organization it names", async () => {
+    const log = await freshLog();
+
+    for (const organizationId of [ACME_ORGANIZATION, ACME_ORGANIZATION]) {
+      log.reportDesignFailure({
+        organizationId,
+        operation: "share-issue",
+        error: A_FAILURE,
+      });
+    }
+
+    expect(organizationsOf(error)).toEqual([
+      ACME_ORGANIZATION,
+      ACME_ORGANIZATION,
+    ]);
+  });
+
+  it("keeps A's first preset read failure from hiding B's, and still suppresses A's second", async () => {
+    const log = await freshLog();
+
+    for (const organizationId of [
+      ACME_ORGANIZATION,
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]) {
+      log.reportPresetReadFailureOnce({
+        organizationId,
+        operation: "preset-list",
+        error: A_FAILURE,
+      });
+    }
+
+    expect(organizationsOf(error)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+  });
+
+  it("keeps A's first staff preset list overflow from hiding B's, and still suppresses A's second", async () => {
+    const log = await freshLog();
+
+    for (const organizationId of [
+      ACME_ORGANIZATION,
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]) {
+      log.reportStaffPresetListTooManyOnce({ organizationId });
+    }
+
+    expect(organizationsOf(error)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+  });
+
+  it("keeps A's first unlisted preset count from hiding B's, and still suppresses A's second", async () => {
+    const log = await freshLog();
+
+    for (const organizationId of [
+      ACME_ORGANIZATION,
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]) {
+      log.reportUnlistedPresetsOnce({
+        organizationId,
+        unreadableCount: 2,
+        oversizedCount: 1,
+      });
+    }
+
+    expect(organizationsOf(warn)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+  });
+
+  it("writes nothing for a listing with no unreadable and no oversized preset", async () => {
+    const log = await freshLog();
+
+    log.reportUnlistedPresetsOnce({
+      organizationId: ACME_ORGANIZATION,
+      unreadableCount: 0,
+      oversizedCount: 0,
+    });
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

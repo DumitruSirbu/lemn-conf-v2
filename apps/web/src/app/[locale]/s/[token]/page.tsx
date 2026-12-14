@@ -36,8 +36,8 @@ export const metadata: Metadata = {
  * revoked tokens, each answered after both lookups.
  *
  * `InvalidDesignError` is a stored document failing migration on the way out, rendered as `reason="invalid"` as
- * `/d/{id}` does. Anything else is a driver failure, logged as `"share-read"` (a line with no id, since
- * `reportDesignFailure` never takes one) and rethrown, so the platform's 500 still happens and is diagnosable.
+ * `/d/{id}` does. Anything else is a driver failure, logged as `"share-read"` (a line with the organization and no id, since
+ * `reportDesignFailure` takes no id) and rethrown, so the platform's 500 still happens and is diagnosable.
  */
 export default async function SharedDesignPage({
   params,
@@ -56,7 +56,11 @@ export default async function SharedDesignPage({
   } catch (error) {
     if (error instanceof InvalidDesignError)
       return <DesignLoadError reason="invalid" />;
-    reportDesignFailure("share-read", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "share-read",
+      error,
+    });
     throw error;
   }
   if (outcome.kind === "none") return <DesignLoadError reason="not-found" />;

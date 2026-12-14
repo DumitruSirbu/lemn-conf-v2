@@ -5,7 +5,11 @@ import {
   MAX_PRESET_THUMBNAIL_BYTES,
   type PresetThumbnailType,
 } from "@lemnaria/configurator-domain";
-import { isDesignRevision, type DesignRevision } from "@lemnaria/persistence";
+import {
+  isDesignRevision,
+  type DesignRevision,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 import type { NextRequest, NextResponse } from "next/server";
 
 import { payloadTooLargeResponse } from "@/lib/server/design-errors";
@@ -13,6 +17,8 @@ import {
   presetImageRefusedResponse,
   presetNameRefusedResponse,
   presetRequestInvalidResponse,
+  writesPresetSaveLine,
+  type RefusalWriter,
 } from "@/lib/server/preset/preset-save-responses";
 import { checkThumbnail } from "@/lib/server/preset/thumbnail-check";
 import { readUtf8BodyWithLimit } from "@/lib/server/read-body-with-limit";
@@ -89,8 +95,10 @@ const LONGEST_NAME_TEXT_UNITS = 1024;
 const STRICT_BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 export async function readPresetSaveBody(
+  organization: OrganizationId,
   request: NextRequest,
 ): Promise<PresetSaveBodyOutcome> {
+  const write = writesPresetSaveLine(organization);
   const raw = await readUtf8BodyWithLimit(
     request.body,
     MAX_PRESET_SAVE_BODY_BYTES,
@@ -99,12 +107,12 @@ export async function readPresetSaveBody(
     return refused(
       raw.failure === "too-large"
         ? payloadTooLargeResponse()
-        : presetRequestInvalidResponse(),
+        : presetRequestInvalidResponse(write),
     );
   }
   const fields = fieldsOf(raw.value);
-  if (fields === undefined) return refused(presetRequestInvalidResponse());
-  return bodyOf(fields);
+  if (fields === undefined) return refused(presetRequestInvalidResponse(write));
+  return bodyOf(fields, write);
 }
 
 interface Fields {
@@ -130,14 +138,14 @@ function fieldsOf(text: string): Fields | undefined {
   };
 }
 
-function bodyOf(fields: Fields): PresetSaveBodyOutcome {
+function bodyOf(fields: Fields, write: RefusalWriter): PresetSaveBodyOutcome {
   const { revision, name, image } = fields;
   if (typeof revision !== "string" || !isDesignRevision(revision)) {
-    return refused(presetRequestInvalidResponse());
+    return refused(presetRequestInvalidResponse(write));
   }
-  if (typeof image !== "string") return refused(presetRequestInvalidResponse());
+  if (typeof image !== "string") return refused(presetRequestInvalidResponse(write));
   if (name !== undefined && name !== null && typeof name !== "string") {
-    return refused(presetRequestInvalidResponse());
+    return refused(presetRequestInvalidResponse(write));
   }
   return {
     ok: true,
@@ -173,12 +181,14 @@ export function expectedContentRevisionOf(
  * that cannot be a preset is told so before its image is judged.
  */
 export function checkPresetSubmission(
+  organization: OrganizationId,
   body: PresetSaveBody,
 ): PresetSubmissionOutcome {
+  const write = writesPresetSaveLine(organization);
   const name = judgedTypedName(body.name);
-  if (name.kind === "refused") return refused(presetNameRefusedResponse());
+  if (name.kind === "refused") return refused(presetNameRefusedResponse(write));
   const checked = checkPresetImage(body);
-  if (!checked.ok) return refused(presetImageRefusedResponse());
+  if (!checked.ok) return refused(presetImageRefusedResponse(write));
   return {
     ok: true,
     submission: {

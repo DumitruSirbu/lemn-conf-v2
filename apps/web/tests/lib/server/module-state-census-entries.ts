@@ -363,10 +363,7 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   ),
 
   // Log-suppression sets: not caches that answer a read, but they do suppress across organizations (C3.3).
-  ...pairs([
-    ["design-failure-log.ts", "announcedShareReadFailures"],
-    ["design-failure-log.ts", "announcedPresetReadFailures"],
-  ]).map(([path, name]) =>
+  ...pairs([]).map(([path, name]) =>
     binding(path, name, "new", "Set", noTenantData(LOG_SUPPRESSION)),
   ),
   // Converted by B5a: a refusal or a kitchen-link failure is written once for an organization, so one organization's
@@ -497,13 +494,43 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
   ),
   binding(
     "design-failure-log.ts",
+    "announcedShareReadFailures",
+    "new",
+    "Set",
+    keyedBy({
+      file: "lib/server/design-failure-log-organization.test.ts",
+      title:
+        "keeps A's first share read failure from hiding B's, and still suppresses A's second",
+    }),
+  ),
+  binding(
+    "design-failure-log.ts",
+    "announcedPresetReadFailures",
+    "new",
+    "Set",
+    keyedBy(
+      {
+        file: "lib/server/design-failure-log-organization.test.ts",
+        title:
+          "keeps A's first preset read failure from hiding B's, and still suppresses A's second",
+      },
+      {
+        file: "lib/server/design-failure-log-organization.test.ts",
+        title:
+          "keeps A's first staff preset list overflow from hiding B's, and still suppresses A's second",
+      },
+    ),
+  ),
+  binding(
+    "design-failure-log.ts",
     "announcedUnlistedPresetCounts",
     "new",
     "Set",
-    noTenantData(
-      "Log-suppression state whose keys are a pair of counts of unreadable presets, derived from one organization's rows (two numbers; no row, id or name). " +
-        "It suppresses across organizations, which is C3.3's to fix (W7 log slice B5b).",
-    ),
+    keyedBy({
+      file: "lib/server/design-failure-log-organization.test.ts",
+      title:
+        "keeps A's first unlisted preset count from hiding B's, and still suppresses A's second",
+    }),
   ),
 
   // Process flags for lines about the platform.

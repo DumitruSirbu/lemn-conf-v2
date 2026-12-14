@@ -15,6 +15,7 @@ import {
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
 import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
+import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { judgeMintRequest } from "@/lib/server/rate-limit/judge-mint-request";
 import { limitExemptionOf } from "@/lib/server/rate-limit/limit-exemption";
 import { refusalOfWriteLimit } from "@/lib/server/rate-limit/refusal-of-write-limit";
@@ -42,7 +43,7 @@ const CROSS_SITE_MINT_REFUSED: DesignRefusal = {
  * reason is new. `request` is read for its headers and cookies only, never its body.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  if (isCrossSiteRequest(request)) return crossSiteMintRefusedResponse();
+  if (isCrossSiteRequest(request)) return await crossSiteMintRefusedResponse();
   // Outside the `try`: a host that resolves to nothing is the framework's `404`, not a mint that failed.
   const requested = await readDesignRouteOrganization("mint");
   if (requested.kind === "refused") return requested.response;
@@ -52,7 +53,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (refusal !== undefined) return refusal;
     return await mintDesignRow(organization, request);
   } catch (error) {
-    reportDesignFailure("mint", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "mint",
+      error,
+    });
     throw error;
   }
 }
@@ -94,8 +99,12 @@ async function refusalOfTheLimiter(
   );
 }
 
-function crossSiteMintRefusedResponse(): NextResponse {
-  reportDesignRefusal("mint", CROSS_SITE_MINT_REFUSED);
+async function crossSiteMintRefusedResponse(): Promise<NextResponse> {
+  reportDesignRefusal({
+    organizationId: await organizationOfFailedRequest(),
+    operation: "mint",
+    refusal: CROSS_SITE_MINT_REFUSED,
+  });
   return NextResponse.json(
     { error: "Design mint not authorized." },
     { status: CROSS_SITE_MINT_REFUSED.status },

@@ -607,7 +607,9 @@ describe("the save route's source", () => {
 
     const limiterAt = aSave.indexOf("refusalOfSaveLimitUnlessExempt");
     expect(limiterAt).toBeGreaterThan(-1);
-    expect(limiterAt).toBeLessThan(aSave.indexOf("readDesign(request)"));
+    expect(limiterAt).toBeLessThan(
+      aSave.indexOf("readDesign(organization, request)"),
+    );
     expect(aSave.slice(aSave.indexOf("saveAuthorized("))).not.toMatch(
       /limit|judge|enforce/i,
     );

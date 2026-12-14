@@ -53,6 +53,6 @@ export async function POST(
       credential,
       pair: reading.pair,
     }),
-    id,
+    { organization, id },
   );
 }

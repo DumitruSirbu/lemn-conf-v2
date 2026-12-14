@@ -14,6 +14,10 @@ import {
   reportDesignRefusal,
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
+import type {
+  LineOrganization,
+  LoggedOrganization,
+} from "@/lib/server/organization/log-organization";
 import {
   PRESET_CHANGED_CODE,
   PRESET_IMAGE_REFUSED_CODE,
@@ -38,9 +42,17 @@ import {
  *  own event (the staff preset from a kitchen) passes `writesNoLine`, so its refusals are not counted as customers'. */
 export type RefusalWriter = (refusal: DesignRefusal) => void;
 
-const writesPresetSaveLine: RefusalWriter = (refusal) => {
-  reportDesignRefusal("preset-save", refusal);
-};
+export function writesPresetSaveLine(
+  organizationId: LoggedOrganization,
+): RefusalWriter {
+  return (refusal) => {
+    reportDesignRefusal({
+      organizationId,
+      operation: "preset-save",
+      refusal,
+    });
+  };
+}
 
 export const writesNoLine: RefusalWriter = () => undefined;
 
@@ -82,7 +94,7 @@ const CREATED_STATUS = 201;
 
 /** `400`: the body is not the request this route reads. */
 export function presetRequestInvalidResponse(
-  write: RefusalWriter = writesPresetSaveLine,
+  write: RefusalWriter,
 ): NextResponse {
   return refusal(
     {
@@ -95,17 +107,20 @@ export function presetRequestInvalidResponse(
 }
 
 /** `422`: the typed name fails the name rule. The rule is the dialog's to state, not this answer's. */
-export function presetNameRefusedResponse(): NextResponse {
-  return refusal({
-    code: PRESET_NAME_REFUSED_CODE,
-    status: UNPROCESSABLE_STATUS,
-    sentence: "The preset name was refused.",
-  });
+export function presetNameRefusedResponse(write: RefusalWriter): NextResponse {
+  return refusal(
+    {
+      code: PRESET_NAME_REFUSED_CODE,
+      status: UNPROCESSABLE_STATUS,
+      sentence: "The preset name was refused.",
+    },
+    write,
+  );
 }
 
 /** `422`: the image is not a thumbnail this route accepts, whichever check ended it. */
 export function presetImageRefusedResponse(
-  write: RefusalWriter = writesPresetSaveLine,
+  write: RefusalWriter,
 ): NextResponse {
   return refusal(
     {
@@ -119,7 +134,7 @@ export function presetImageRefusedResponse(
 
 /** `422`: the stored kitchen is larger than a preset may be, the size a listing sends. Reached only by the design's author. */
 export function presetTooLargeResponse(
-  write: RefusalWriter = writesPresetSaveLine,
+  write: RefusalWriter,
 ): NextResponse {
   return refusal(
     {
@@ -133,7 +148,7 @@ export function presetTooLargeResponse(
 
 /** `422`: the kitchen's material is one the price book does not offer, so the preset would not be that kitchen. */
 export function presetMaterialNotOfferedResponse(
-  write: RefusalWriter = writesPresetSaveLine,
+  write: RefusalWriter,
 ): NextResponse {
   return refusal(
     {
@@ -146,17 +161,20 @@ export function presetMaterialNotOfferedResponse(
 }
 
 /** `409`: the kitchen the editor shows is not the one stored, so no row was made. Reached only by the design's author. */
-export function presetStaleResponse(): NextResponse {
-  return refusal({
-    code: PRESET_STALE_CODE,
-    status: CONFLICT_STATUS,
-    sentence: "The design changed since it was loaded.",
-  });
+export function presetStaleResponse(write: RefusalWriter): NextResponse {
+  return refusal(
+    {
+      code: PRESET_STALE_CODE,
+      status: CONFLICT_STATUS,
+      sentence: "The design changed since it was loaded.",
+    },
+    write,
+  );
 }
 
 /** `409`: the library holds as many live presets as it may, so no row was made. Deleting one frees a slot. */
 export function presetLibraryFullResponse(
-  write: RefusalWriter = writesPresetSaveLine,
+  write: RefusalWriter,
 ): NextResponse {
   return refusal(
     {
@@ -169,29 +187,39 @@ export function presetLibraryFullResponse(
 }
 
 /** `409`: a stale edit or a lost race: the preset's content is no longer the revision the editor was built from. */
-export function presetChangedResponse(): NextResponse {
-  return refusal({
-    code: PRESET_CHANGED_CODE,
-    status: CONFLICT_STATUS,
-    sentence: "The preset changed since it was loaded.",
-  });
+export function presetChangedResponse(write: RefusalWriter): NextResponse {
+  return refusal(
+    {
+      code: PRESET_CHANGED_CODE,
+      status: CONFLICT_STATUS,
+      sentence: "The preset changed since it was loaded.",
+    },
+    write,
+  );
 }
 
 /** `409`: the preset's room columns were edited outside the app, so they are no longer the design's room. */
-export function presetRoomDiffersResponse(): NextResponse {
-  return refusal({
-    code: PRESET_ROOM_DIFFERS_CODE,
-    status: CONFLICT_STATUS,
-    sentence: "The preset's room is not the design's room.",
-  });
+export function presetRoomDiffersResponse(write: RefusalWriter): NextResponse {
+  return refusal(
+    {
+      code: PRESET_ROOM_DIFFERS_CODE,
+      status: CONFLICT_STATUS,
+      sentence: "The preset's room is not the design's room.",
+    },
+    write,
+  );
 }
 
 /** `404` as `designNotFoundResponse` (ADR 0114 G4), with the reason written down as a fixed-size line. */
 export function presetUpdateRefusedAsNotFound(
-  id: string,
-  reason: { readonly code: string; readonly status: number },
+  { organizationId, id }: LineOrganization & { readonly id: string },
+  reason: DesignRefusal,
 ): NextResponse {
-  reportDesignRefusal("preset-save", reason);
+  reportDesignRefusal({
+    organizationId,
+    operation: "preset-save",
+    refusal: reason,
+  });
   return designNotFoundResponse(id);
 }
 
@@ -212,7 +240,7 @@ export function presetUpdatedResponse(
  */
 export function presetCandidateRefusedResponse(
   candidateRefusal: PresetRefusal,
-  write: RefusalWriter = writesPresetSaveLine,
+  write: RefusalWriter,
 ): NextResponse {
   write({
     code: candidateRefusal.code,
@@ -248,7 +276,7 @@ interface Refusal {
 
 function refusal(
   { code, status, sentence }: Refusal,
-  write: RefusalWriter = writesPresetSaveLine,
+  write: RefusalWriter,
 ): NextResponse {
   write({ code, status });
   return NextResponse.json({ code, error: sentence }, { status });

@@ -347,6 +347,7 @@ describe("the line a resolver failure writes during a resume (M18 W4a, S4a mini-
     expect(warned.mock.calls.map((call) => call[1] as unknown)).toEqual([
       {
         event: "design-operation-refused",
+        organizationId: "unresolved",
         operation: "resume",
         refusalCode: "ORGANIZATION_UNRESOLVED",
         status: response.status,

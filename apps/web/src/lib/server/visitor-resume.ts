@@ -92,9 +92,13 @@ async function resumeLookup(
   try {
     return await getRepository(organization).resume(accessor);
   } catch (error) {
-    // Carries no value, hash or id: `reportDesignFailure` is handed only the operation and the thrown value,
+    // Carries no value, hash or id: `reportDesignFailure` is handed only the organization, the operation and the thrown value,
     // the same guarantee `mint`'s failures rely on.
-    reportDesignFailure("resume", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "resume",
+      error,
+    });
     return undefined;
   }
 }
