@@ -27,6 +27,11 @@ vi.mock("@/lib/server/repository", () =>
     world.presetRepositoriesModule(),
   ),
 );
+vi.mock("@/lib/server/preset/preset-repository-instance", () =>
+  import("../../../support/preset-exemption-world").then((world) =>
+    world.presetRepositoryInstanceModule(),
+  ),
+);
 
 const EDITED_IMAGE = Uint8Array.of(8, 6, 7, 5, 3, 0, 9);
 

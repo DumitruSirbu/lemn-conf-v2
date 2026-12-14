@@ -3,9 +3,15 @@ import { randomBytes } from "node:crypto";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 
+import { NeonStaffPresetStore } from "../../src/neon-staff-preset-store.js";
+import { parseOrganizationId } from "../../src/organization-directory.js";
+import type { OrganizationId } from "../../src/organization-directory.js";
+import { openScopedExecutor } from "../../src/scoped-executor.js";
 import type { StaffPresetStore } from "../../src/staff-preset-store.js";
 import { PRESET_ORDER_SQL } from "../../src/preset-statements.js";
 import { PRESET_IS_LIVE_SQL } from "../../src/staff-preset-statements.js";
+import { capturedScopeOf } from "./captured-scope.js";
+import { liveTestDatabaseUrl } from "./live-test-database.js";
 import type { DeadSessionKind } from "./qa-m13-w1b-attack-contract.js";
 import { rejectionOf } from "./rejection-of.js";
 import {
@@ -24,7 +30,26 @@ const POLL_ATTEMPTS = 150;
 
 export type LiveSql = () => NeonQueryFunction<false, false>;
 
+/** The organization the owner credential's plain inserts land in: `0041`'s column default, until `0055` drops it. */
+export const LEMNARIA_ORGANIZATION_ID = parseOrganizationId(2);
+
+/** An executor over the live test database for Lemnaria's rows, which every pre-M18 live suite reads and writes. */
+export function lemnariaStaffExecutor() {
+  return openScopedExecutor(LEMNARIA_ORGANIZATION_ID, liveTestDatabaseUrl);
+}
+
+/** The staff preset store of Lemnaria over the live test database's owner credential. */
+export function lemnariaStaffPresetStore(): NeonStaffPresetStore {
+  return new NeonStaffPresetStore(lemnariaStaffExecutor());
+}
+
+/** The scope of an executor of Lemnaria, for a test that carries a builder's statements into a transaction of its own. */
+export function liveScope() {
+  return capturedScopeOf(lemnariaStaffExecutor());
+}
+
 export interface LivePresetsWorld extends KitchenPresetWorld {
+  readonly organizationId: OrganizationId;
   readonly accountIds: readonly string[];
   readonly presetIds: string[];
 }
@@ -35,6 +60,8 @@ export interface LiveWorldOptions {
   readonly store: () => StaffPresetStore;
   /** Names the accounts this world makes, so a stray row is traceable to its file. */
   readonly emailPrefix: string;
+  /** The organization every row this world makes names, and every read of it is of: Lemnaria's unless a test says. */
+  readonly organizationId?: OrganizationId;
 }
 
 /**
@@ -45,6 +72,7 @@ export function newLivePresetsWorld({
   sql,
   store,
   emailPrefix,
+  organizationId = LEMNARIA_ORGANIZATION_ID,
 }: LiveWorldOptions): LivePresetsWorld {
   const accountIds: string[] = [];
   const presetIds: string[] = [];
@@ -56,13 +84,14 @@ export function newLivePresetsWorld({
     accountIds.push(accountId);
     const email = `${emailPrefix}-${accountId.toLowerCase()}@example.invalid`;
     await sql()`
-      insert into accounts (id, email, email_normal_form, password_hash, role, locale, privacy_notice_version)
-      values (${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, 'operator', 'ro', '1')
+      insert into accounts (organization_id, id, email, email_normal_form, password_hash, role, locale,
+        privacy_notice_version)
+      values (${organizationId}::bigint, ${accountId}, ${email}, ${email}, ${PASSWORD_HASH}, 'operator', 'ro', '1')
     `;
     const sessionTokenHash = randomBytes(32).toString("hex");
     await sql()`
-      insert into account_sessions (token_hash, account_id, absolute_expires_at)
-      values (${sessionTokenHash}, ${accountId}, now() + interval '30 days')
+      insert into account_sessions (organization_id, token_hash, account_id, absolute_expires_at)
+      values (${organizationId}::bigint, ${sessionTokenHash}, ${accountId}, now() + interval '30 days')
     `;
     return {
       accountId,
@@ -84,6 +113,7 @@ export function newLivePresetsWorld({
   }
 
   const world: LivePresetsWorld = {
+    organizationId,
     accountIds,
     presetIds,
     store: store(),
@@ -106,9 +136,9 @@ export function newLivePresetsWorld({
       const [wallA, wallB, wallC] = wallColumnsOf(shape);
       const createdAt = createdAtOfRank(spec.ageRank ?? nextAgeRank);
       await sql()`
-        insert into presets (id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
-          typed_name, thumbnail, thumbnail_type, status, sort_position, created_at)
-        values (${id}, ${shape}, ${wallA}::integer, ${wallB}::integer, ${wallC}::integer, 2600, 1, '{}'::jsonb,
+        insert into presets (organization_id, id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version,
+          design_document, typed_name, thumbnail, thumbnail_type, status, sort_position, created_at)
+        values (${organizationId}::bigint, ${id}, ${shape}, ${wallA}::integer, ${wallB}::integer, ${wallC}::integer, 2600, 1, '{}'::jsonb,
           ${spec.typedName ?? null}::text, decode(${A_PNG_HEX}::text, 'hex'), 'image/png',
           ${spec.status ?? "published"}::text, ${spec.sortPosition ?? null}::integer, ${createdAt.toISOString()}::timestamptz)
       `;
@@ -248,9 +278,11 @@ export async function restorePositions(
 /** The live presets' ids as the database orders them, which is the order Step 1 reads. */
 export async function liveIdsInTheDatabasesOrder(
   sql: LiveSql,
+  organizationId: OrganizationId = LEMNARIA_ORGANIZATION_ID,
 ): Promise<string[]> {
   const rows = await sql().query(
-    `select id from presets where ${PRESET_IS_LIVE_SQL} order by ${PRESET_ORDER_SQL}`,
+    `select id from presets where ${PRESET_IS_LIVE_SQL} and organization_id = $1::bigint order by ${PRESET_ORDER_SQL}`,
+    [organizationId],
   );
   return rows.map((row) => row["id"] as string);
 }
@@ -266,7 +298,11 @@ export async function aLibraryInTheDatabase(
   for (let index = 0; index < size; index += 1) {
     ids.push(await world.aPreset({ ageRank: index }));
   }
-  return { staff, ids, order: await liveIdsInTheDatabasesOrder(sql) };
+  return {
+    staff,
+    ids,
+    order: await liveIdsInTheDatabasesOrder(sql, world.organizationId),
+  };
 }
 
 export function movedAudit(

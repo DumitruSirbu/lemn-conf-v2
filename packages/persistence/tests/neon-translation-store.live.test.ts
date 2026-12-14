@@ -50,10 +50,26 @@ const INSERT_WITH_NO_AUDIT_ROW = `insert into translation_versions
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
-  // Opened on first use: a skipped suite's `describe` body still runs, and a store opens its connection when built.
+  // Opened on first use: a skipped suite's `describe` body still runs, and an executor opens its connection when built.
+  // Lemnaria's own, organization 2: the only organization that holds a draft until `0050` (M18 W6b, D11).
   let openedStore: NeonTranslationStore | undefined;
   const theStore = () =>
-    (openedStore ??= new NeonTranslationStore(liveTestDatabaseUrl));
+    (openedStore ??= new NeonTranslationStore(
+      openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+    ));
+
+  /** An empty version after the organization's newest, as a test that appended one with no audit row needs. */
+  async function appendEmptyVersionAfterTheNewest(
+    publishedByAccountId: string,
+  ) {
+    const newest = await theStore().readNewestVersionId();
+    return appendTranslationVersionForTests(LEMNARIA_ORGANIZATION, {
+      sequenceNumber: newest.sequenceNumber + 1,
+      texts: {},
+      reviews: {},
+      publishedByAccountId,
+    });
+  }
 
   beforeAll(async () => {
     const [probe] = await staff.sql()`
@@ -82,7 +98,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         key: "contract.never.a.deployed.key",
       }),
     });
-    await appendTranslationVersionForTests({}, {}, member.accountId);
+    await appendEmptyVersionAfterTheNewest(member.accountId);
     await staff.removeTheRowsItMinted();
   });
 
@@ -195,11 +211,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           changeCount: 2,
         }),
       });
-      const appended = await appendTranslationVersionForTests(
-        {},
-        {},
-        member.accountId,
-      );
+      const appended = await appendEmptyVersionAfterTheNewest(member.accountId);
 
       const unaudited = await createNeonPriceDashboardRowSource(
         openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),

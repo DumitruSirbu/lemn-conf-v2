@@ -297,7 +297,7 @@ async function resendConfirmation({
       address: emailNormalForm,
     });
     if (judgement.decision.kind !== "allow") return;
-    const mail = prepareAccountMail();
+    const mail = prepareAccountMail(organization);
     if (mail.kind === "unavailable") return;
     const token = mintEmailToken();
     const issue = await getAccountStore(organization).issueToken({

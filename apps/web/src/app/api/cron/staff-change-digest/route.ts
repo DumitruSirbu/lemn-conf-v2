@@ -58,7 +58,7 @@ function portsOfOrganization(
     now: () => instant,
     createSender: () => createMailSender(process.env),
     readPublicOrigin: () => readPublicOrigin(process.env),
-    copy: staffChangeDigestCopy,
+    copy: () => staffChangeDigestCopy(organization),
   };
 }
 

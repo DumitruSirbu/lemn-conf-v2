@@ -1,9 +1,17 @@
+import type { OrganizationId } from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
 import { getRequestConfig, type RequestConfig } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { locale as getRootLocale } from "next/root-params";
 
-import { loadEffectiveMessagesForRequest } from "@/lib/server/translations/effective-messages";
+import type { AppLocale } from "@/i18n/routing";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
+import {
+  isOrganizationDirectoryFailure,
+  loadDeployedMessagesAfterDirectoryFailure,
+  loadEffectiveMessagesForRequest,
+  type DeployedMessages,
+} from "@/lib/server/translations/effective-messages";
 
 import {
   isPseudoLocaleEnabled,
@@ -19,9 +27,7 @@ export async function createI18nRequestConfig(
   const locale = explicitLocale ?? (await getRootLocale());
   if (!hasLocale(routing.locales, locale)) notFound();
 
-  // The published texts over the deploy's files, or the files alone when the overlay cannot be had: a translation
-  // failure never changes what a page's status is (`effective-messages.ts`).
-  const messages = await loadEffectiveMessagesForRequest(locale);
+  const messages = await messagesOfRequest(locale);
   return {
     locale,
     // The length-stress catalogue is a transform over a real locale rather than a locale of its own,
@@ -37,3 +43,22 @@ export async function createI18nRequestConfig(
 export default getRequestConfig(({ locale }) =>
   createI18nRequestConfig(locale),
 );
+
+/**
+ * The published texts over the deploy's files, or the files alone when the directory cannot say which organization the
+ * request's host names (ADR 0188 D3 step 4, ADR 0197 decision 6). Only a failure of the directory falls back: an
+ * unmapped host (`notFound()`), a misconfigured host source and Next's own control flow (all rethrown as they are) end
+ * the request as they would anywhere else.
+ */
+async function messagesOfRequest(locale: AppLocale): Promise<DeployedMessages> {
+  let organization: OrganizationId;
+  try {
+    ({ id: organization } = await resolveRequestOrganization());
+  } catch (failure) {
+    if (isOrganizationDirectoryFailure(failure)) {
+      return loadDeployedMessagesAfterDirectoryFailure(failure, locale);
+    }
+    throw failure;
+  }
+  return loadEffectiveMessagesForRequest(organization, locale);
+}

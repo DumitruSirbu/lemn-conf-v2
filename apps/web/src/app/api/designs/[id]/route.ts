@@ -149,7 +149,12 @@ export async function GET(
         presetToUpdate:
           session === undefined
             ? null
-            : await presetToUpdateOf(id, outcome.design, session),
+            : await presetToUpdateOf({
+                organization,
+                designId: id,
+                design: outcome.design,
+                session,
+              }),
       },
       { headers: PER_CREDENTIAL_HEADERS },
     );

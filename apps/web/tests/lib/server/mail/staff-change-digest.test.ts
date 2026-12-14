@@ -23,7 +23,7 @@ import type { PublicOrigin } from "@/lib/server/public-origin";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const ORIGIN = "https://lemnaria.example" as PublicOrigin;
-const DIGEST_COPY = await staffChangeDigestCopy();
+const DIGEST_COPY = await staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID);
 const NOW_MS = Date.parse("2026-10-20T05:00:00.000Z");
 const SENT_MS = Date.parse("2026-10-18T09:00:00.000Z");
 const UPDATED_MS = Date.parse("2026-10-19T12:00:00.000Z");

@@ -96,8 +96,8 @@ export async function completeEmailRevert({
     organization,
     accountId: reverted.accountId,
   });
-  schedulePasswordChangedNotice(reverted);
-  scheduleLeftAddressNotice(reverted);
+  schedulePasswordChangedNotice(organization, reverted);
+  scheduleLeftAddressNotice(organization, reverted);
   reportAccountEvent({
     event: "email-change-revert",
     outcome: "succeeded",
@@ -203,13 +203,17 @@ async function revertAlreadyTakenEffect({
  * password-changed one, whose remedy leads nowhere there). Best-effort, like the notice to the restored address. The
  * store cannot say what was left after a lost acknowledgement, and then no notice is sent.
  */
-function scheduleLeftAddressNotice({
-  leftEmail,
-  email,
-  locale,
-}: Extract<EmailChangeRevertOutcome, { kind: "reverted" }>): void {
+function scheduleLeftAddressNotice(
+  organization: OrganizationId,
+  {
+    leftEmail,
+    email,
+    locale,
+  }: Extract<EmailChangeRevertOutcome, { kind: "reverted" }>,
+): void {
   if (leftEmail === undefined) return;
   scheduleEmailChangeRevertedNotice({
+    organization,
     leftEmail,
     restoredEmail: email,
     locale,

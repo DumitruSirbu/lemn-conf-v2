@@ -15,6 +15,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import { lemnariaPresetExecutor } from "./support/preset-library-live-library.js";
 import { aPresetIn, neighbourhoodOf } from "./support/preset-order-model.js";
 import type { Room } from "./support/preset-order-model.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
@@ -77,7 +78,7 @@ interface ComparableRow {
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const sql = () => neon(liveTestDatabaseUrl);
-  const repository = () => new NeonPresetRepository(liveTestDatabaseUrl);
+  const repository = () => new NeonPresetRepository(lemnariaPresetExecutor());
   const madeIds: string[] = [];
 
   beforeAll(async () => {
@@ -589,7 +590,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   async function exportedRows(
     ids: readonly string[],
   ): Promise<PresetBackupRow[]> {
-    const source = createNeonPresetRowSource(liveTestDatabaseUrl);
+    const source = createNeonPresetRowSource(lemnariaPresetExecutor());
     const everything: PresetBackupRow[] = [];
     let afterId: string | undefined;
     for (;;) {

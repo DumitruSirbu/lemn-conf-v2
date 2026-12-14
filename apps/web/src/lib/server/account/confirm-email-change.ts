@@ -54,7 +54,7 @@ export async function completeEmailChange({
   if (!isWellFormedEmailToken(token)) return linkInvalidResponse();
   // Before any row changes, as E8 does: once the address has moved, an undo link that cannot be written is lost for good,
   // and a reset at the old address reaches no account. The token is still unconsumed, so the person can click again.
-  const mail = prepareAccountMail();
+  const mail = prepareAccountMail(organization);
   if (mail.kind === "unavailable") return unavailableResponse();
   // Minted once, here, so every attempt inside the store's retry names the same row. The store writes the row only if
   // it consumes `token`. The value goes to the old address, in the undo link, and nowhere else.

@@ -52,6 +52,11 @@ vi.mock("@/lib/server/repository", () =>
     world.presetRepositoriesModule(),
   ),
 );
+vi.mock("@/lib/server/preset/preset-repository-instance", () =>
+  import("../../../support/preset-exemption-world").then((world) =>
+    world.presetRepositoryInstanceModule(),
+  ),
+);
 
 const SAVE_BY_BLOCK = SAVE_BY_BLOCK_POLICY.name;
 const SAVE_BY_CREDENTIAL = SAVE_BY_CREDENTIAL_POLICY.name;

@@ -17,11 +17,15 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { LIBRARY_MIXES } from "./support/preset-library-bound-support.js";
-import { livePresetLibrary } from "./support/preset-library-live-library.js";
+import {
+  lemnariaPresetExecutor,
+  livePresetLibrary,
+} from "./support/preset-library-live-library.js";
 import { aPresetIn } from "./support/preset-order-model.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
-// Exclusive: the bound counts every live preset in the table, so no other file may write a preset while this one runs.
+// Exclusive: the bound counts organization 2's live presets, which the planted fillers share with every other
+// pre-M18 preset file, so no other file may write one of its presets while this one runs.
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME =
@@ -139,16 +143,16 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       };
       madeIds.push(input.id);
 
-      const first = await insertUnlessHeldStatement(sql(), input);
+      const executor = lemnariaPresetExecutor();
+      const insertReplyTo = (sent: typeof input) =>
+        executor.queryOne((scope) => insertUnlessHeldStatement(scope, sent));
+      const first = await insertReplyTo(input);
       const filledTheLibrary = await liveCount();
-      const retriedInAFullLibrary = await insertUnlessHeldStatement(
-        sql(),
-        input,
-      );
-      const anotherPresetUnderTheSameId = await insertUnlessHeldStatement(
-        sql(),
-        { ...input, documentJson: JSON.stringify({ another: "document" }) },
-      );
+      const retriedInAFullLibrary = await insertReplyTo(input);
+      const anotherPresetUnderTheSameId = await insertReplyTo({
+        ...input,
+        documentJson: JSON.stringify({ another: "document" }),
+      });
 
       expect(first).toEqual([{ is_recorded: true, is_library_full: false }]);
       expect(filledTheLibrary).toBe(PRESET_LIBRARY_BOUND);

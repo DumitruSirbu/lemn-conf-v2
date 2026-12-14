@@ -48,14 +48,6 @@ const ALLOWLIST: readonly Opener[] = [
     "migrate-status.ts",
     "test-database-url.ts",
   ),
-  // Tenant stores still on a connection, each with the wave of the M18 plan (section 6) that converts it.
-  ...owedTo(
-    "W6b",
-    "neon-preset-repository.ts",
-    "neon-staff-preset-store.ts",
-    "preset-row-source.ts",
-    "neon-translation-store.ts",
-  ),
 ];
 
 function unlistedOpeners(
@@ -117,7 +109,7 @@ describe("the tenant store census: no store opens its own connection", () => {
   it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
     const owners = new Set(ALLOWLIST.map(({ owner }) => owner));
 
-    expect([...owners].sort()).toEqual(["W6b", PLATFORM]);
+    expect([...owners].sort()).toEqual([PLATFORM]);
   });
 });
 
@@ -200,7 +192,6 @@ const QUERY_FUNCTION_ALLOWLIST: readonly Opener[] = [
     "migrate-status.ts",
     "neon-organization-directory.ts",
   ),
-  ...owedTo("W6b", "neon-staff-preset-store.ts", "neon-translation-store.ts"),
 ];
 
 function unlistedQueryFunctionFiles(
@@ -256,7 +247,7 @@ describe("the tenant store census: no store is handed the driver's query functio
   it("owns every entry by the platform or by a wave of the plan that has stores to convert", () => {
     const owners = new Set(QUERY_FUNCTION_ALLOWLIST.map(({ owner }) => owner));
 
-    expect([...owners].sort()).toEqual(["W6b", PLATFORM]);
+    expect([...owners].sort()).toEqual([PLATFORM]);
   });
 });
 

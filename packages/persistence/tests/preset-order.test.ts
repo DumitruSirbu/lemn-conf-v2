@@ -6,8 +6,10 @@ import {
   PRESET_ORDER_SQL,
   selectPublishedNearStatement,
 } from "../src/preset-statements.js";
-import type { StatementTag } from "../src/preset-statements.js";
 import type { PresetNeighbourhood } from "../src/preset-repository.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
+import { builtStatement } from "./support/preset-library-bound-support.js";
+import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   MAX_PRESETS,
   STEP_ONE_LIMIT,
@@ -34,26 +36,18 @@ const PROPERTY_RUNS = 200;
 const WALL_LENGTHS_MM = [2400, 2800, 3200, 3600];
 const AN_L_ROOM: Room = { shape: "L", walls: { aMm: 3560, bMm: 2600 } };
 
-interface Recorded {
-  readonly text: string;
-  readonly values: readonly unknown[];
-}
-
-const recorder: StatementTag<Recorded> = (strings, ...values) => ({
-  text: strings.join("?"),
-  values,
-});
-
 function listingStatement(
   overrides: Partial<PresetNeighbourhood> = {},
-): Recorded {
-  return selectPublishedNearStatement(recorder, {
-    shape: "L",
-    walls: { aMm: 3000, bMm: 2600 },
-    windowMm: 600,
-    limit: STEP_ONE_LIMIT,
-    ...overrides,
-  });
+): Promise<RecordedStatement> {
+  return builtStatement((scope) =>
+    selectPublishedNearStatement(scope, {
+      shape: "L",
+      walls: { aMm: 3000, bMm: 2600 },
+      windowMm: 600,
+      limit: STEP_ONE_LIMIT,
+      ...overrides,
+    }),
+  );
 }
 
 function normalised(text: string): string {
@@ -61,30 +55,31 @@ function normalised(text: string): string {
 }
 
 describe("the listing statement's order", () => {
-  it("writes the exported order fragment, whole, in its own text: a template binds an interpolation as a value", () => {
-    expect(normalised(listingStatement().text)).toContain(
+  it("writes the exported order fragment, whole, in its own text: a template binds an interpolation as a value", async () => {
+    expect(normalised((await listingStatement()).text)).toContain(
       `order by ${PRESET_ORDER_SQL} limit ?`,
     );
   });
 
-  it("orders before it limits, and binds the limit as the last value", () => {
-    const { text, values } = listingStatement();
+  it("orders before it limits, and binds the limit as the last value", async () => {
+    const { text, values } = await listingStatement();
 
     expect(text.indexOf("order by")).toBeLessThan(text.indexOf("limit"));
     expect(values.at(-1)).toBe(STEP_ONE_LIMIT);
   });
 
-  it("keeps the filters it had: published only, a schema this build reads, and the room's window", () => {
-    const text = normalised(listingStatement().text);
+  it("keeps the filters it had: published only, a schema this build reads, the organization's rows and the room's window", async () => {
+    const text = normalised((await listingStatement()).text);
 
     expect(text).toContain("where status = 'published'");
     expect(text).toContain("and schema_version <= ?::integer");
+    expect(text).toContain("and organization_id = ?::bigint");
     expect(text).toContain("and shape = ?");
     expect(text).toContain("abs(wall_a_mm - ?::integer) <= ?::integer");
   });
 
-  it("orders by sort_position without selecting it, and selects content_revision (0032) for the image address", () => {
-    const text = normalised(listingStatement().text);
+  it("orders by sort_position without selecting it, and selects content_revision (0032) for the image address", async () => {
+    const text = normalised((await listingStatement()).text);
     const selected = text.slice(
       "select ".length,
       text.indexOf(" from presets"),
@@ -108,7 +103,7 @@ describe("the listing statement's order", () => {
 
 describe("the fake repository's listing", () => {
   it("gives a listed preset no position, and the revision its image address needs (0032)", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const { id } = await presets.record(aPresetIn(AN_L_ROOM));
     presets.place(id, 1);
 
@@ -130,7 +125,7 @@ describe("the fake repository's listing", () => {
   });
 
   it("puts a placed preset before a newer unplaced one, and unplaced ones newest first", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const oldest = await presets.record(aPresetIn(AN_L_ROOM));
     const middle = await presets.record(aPresetIn(AN_L_ROOM));
     const newest = await presets.record(aPresetIn(AN_L_ROOM));
@@ -156,7 +151,7 @@ describe("the fake repository's listing", () => {
         fc.constantFrom(0, 200, 600, 100_000),
         fc.integer({ min: 1, max: 12 }),
         async (heldPresets, askedRoom, windowMm, limit) => {
-          const presets = new FakePresetRepository();
+          const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
           const library = await recordedLibrary(presets, heldPresets);
 
           const { presets: listed, unreadableCount } =

@@ -21,10 +21,12 @@ import {
   assertDeclaredEnvironmentReaches,
   databaseNameOf,
   loadEnvLocal,
+  openScopedExecutor,
   printReachedDatabaseName,
   type TranslationStore,
 } from "@lemnaria/persistence";
 
+import { readFallbackOrganizationId } from "./fallback-organization";
 import { routing, type AppLocale } from "@/i18n/routing";
 import { mergeTexts } from "@/translations/text-overlay";
 
@@ -51,8 +53,13 @@ export interface TranslationsPullPorts {
   readonly environment: string;
   /** The name `databaseNameOf` gives the URL the run holds; compared, never printed. */
   readonly databaseName: string;
-  /** Called only after the environment check, so a refusal has connected to nothing. */
-  readonly openStore: () => ReadableTranslationStore;
+  /**
+   * Called only after the environment check, so a refusal has connected to nothing. It may ask the organization directory
+   * which organization the run reads for, which is why it may answer later.
+   */
+  readonly openStore: () =>
+    | ReadableTranslationStore
+    | Promise<ReadableTranslationStore>;
   readonly messagesDirectory: string;
 }
 
@@ -99,7 +106,7 @@ export async function runTranslationsPull(
     environment: ports.environment,
     databaseName: ports.databaseName,
   });
-  const store = ports.openStore();
+  const store = await ports.openStore();
   const newest = await store.readNewestVersionId();
   const stored = await store.readTexts(newest.versionId);
   if (stored.kind !== "found") {
@@ -224,7 +231,13 @@ async function main(): Promise<void> {
     const report = await runTranslationsPull({
       environment,
       databaseName,
-      openStore: () => new NeonTranslationStore(connectionUrl),
+      openStore: async () =>
+        new NeonTranslationStore(
+          openScopedExecutor(
+            await readFallbackOrganizationId(connectionUrl),
+            connectionUrl,
+          ),
+        ),
       messagesDirectory: fileURLToPath(
         new URL("../src/messages/", import.meta.url),
       ),

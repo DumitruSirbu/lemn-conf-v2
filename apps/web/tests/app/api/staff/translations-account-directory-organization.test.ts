@@ -87,10 +87,11 @@ async function administratorOf(
 
 /** B's translation store: a version whose publisher is B's administrator, written as the store writes it. */
 async function publishAsAdministratorOfB(): Promise<void> {
-  const store = new FakeTranslationStore({
+  const store = new FakeTranslationStore(BETA.id, {
     sessions: world.storesOf(BETA.id).sessions,
     now: world.now,
   });
+  store.seedLemnariaLikeOrganization();
   held.store = store;
   const draft = await store.readDraft();
   const newest = await store.readNewestVersionId();

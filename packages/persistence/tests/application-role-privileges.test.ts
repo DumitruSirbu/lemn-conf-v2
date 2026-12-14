@@ -207,10 +207,7 @@ import {
 import { builtOnAttempt } from "./support/built-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
-import {
-  recordedStatement,
-  statementsBuiltUnder,
-} from "./support/recording-scoped-executor.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
@@ -428,10 +425,15 @@ const PRESETS = "public.presets";
 /** The table-level grant is `SELECT` (ADR 0112 decision 1), plus `DELETE` once the owner's runbook-only grant is issued
  *  (ADR 0186 decision 11); `presetsDeleteGrantStateOf` reads which. Column updates are asserted separately. */
 const PRESETS_DELETE_PROBE = `explain delete from ${PRESETS} where id = '${"0".repeat(21)}'`;
-/** The eleven columns the grant names for `INSERT`, written out here and not read from the repository, so a column
- *  added to the table or to the grant is unnoticed until someone names it. Sorted in the test, as `READABLE_COLUMNS`
- *  is, because the catalog's order depends on the collation. */
+/** Added to every tenant table by `0037` to `0042`. It is readable wherever `SELECT` is granted on the whole table and
+ *  writable wherever `INSERT` or `UPDATE` is, until the family waves narrow the grants; a table granted by column does
+ *  not expose it. */
+const ORGANIZATION_ID = "organization_id";
+/** The twelve columns the grant names for `INSERT` (`0011`'s eleven, and `organization_id` once the W6b grant is issued),
+ *  written out here and not read from the repository, so a column added to the table or to the grant is unnoticed until
+ *  someone names it. Sorted in the test, as `READABLE_COLUMNS` is, because the catalog's order depends on the collation. */
 const PRESETS_INSERTABLE_COLUMNS = [
+  ORGANIZATION_ID,
   "id",
   "shape",
   "wall_a_mm",
@@ -444,10 +446,6 @@ const PRESETS_INSERTABLE_COLUMNS = [
   "thumbnail",
   "thumbnail_type",
 ];
-/** Added to every tenant table by `0037` to `0042`. It is readable wherever `SELECT` is granted on the whole table and
- *  writable wherever `INSERT` or `UPDATE` is, until the family waves narrow the grants; a table granted by column does
- *  not expose it. */
-const ORGANIZATION_ID = "organization_id";
 
 /** The organization the planned statements are built under: a plan reads the catalogue, never a row. */
 const PROBE_ORGANIZATION = parseOrganizationId(3);
@@ -603,23 +601,57 @@ async function skipUnlessDeleteOnPresetsIsGranted(
   );
 }
 
+const STAFF_AUDIT_EVENTS = "public.staff_audit_events";
+
+/** Skips, with the reason named, while the role cannot name `organization_id` in an insert of an audit row (W5's grant):
+ *  the statements that write one are refused with 42501 until then. Never a pass without the plan, never a failure. */
+async function skipUnlessAuditRowsMayNameTheOrganization(
+  context: TestContext,
+): Promise<void> {
+  await skipUnlessTheTableExists(context, STAFF_AUDIT_EVENTS);
+  const insertable = await columnsHolding(
+    neon(readDatabaseUrl()),
+    STAFF_AUDIT_EVENTS,
+    "INSERT",
+  );
+  context.skip(
+    !insertable.includes(ORGANIZATION_ID),
+    `${STAFF_AUDIT_EVENTS}.${ORGANIZATION_ID} has no INSERT grant for this role yet (the W5 grant), so an audit row cannot be planned`,
+  );
+}
+
+/** One statement of a builder that takes the executor's scope, built under the probe organization. A builder is given its
+ *  scope only by an executor, so this goes through a recording one. */
+async function statementBuiltUnderProbe(
+  build: (scope: StatementScope<RecordedStatement>) => RecordedStatement,
+): Promise<RecordedStatement> {
+  const [statement] = await statementsBuiltUnder(
+    PROBE_ORGANIZATION,
+    (scope) => [build(scope)],
+  );
+  if (statement === undefined) throw new Error("the builder made no statement");
+  return statement;
+}
+
 /** The staff preset store's delete, built by the function the store sends it from, for two presets. */
-function deleteStatementUnderProbe(): RecordedStatement {
+function deleteStatementUnderProbe(): Promise<RecordedStatement> {
   const presetId = "0".repeat(21);
   const ids = [presetId, "1".repeat(21)];
-  return deleteAndClearStatement(recordedStatement, {
-    session: {
-      sessionTokenHash: "a".repeat(64),
-      idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
-    },
-    presetId,
-    expectedOrder: ids,
-    remaining: ids.slice(1),
-    audit: {
-      eventId: "2".repeat(21),
-      entry: { action: "preset-deleted", detail: { presetId, from: 1 } },
-    },
-  });
+  return statementBuiltUnderProbe((scope) =>
+    deleteAndClearStatement(scope, {
+      session: {
+        sessionTokenHash: "a".repeat(64),
+        idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+      },
+      presetId,
+      expectedOrder: ids,
+      remaining: ids.slice(1),
+      audit: {
+        eventId: "2".repeat(21),
+        entry: { action: "preset-deleted", detail: { presetId, from: 1 } },
+      },
+    }),
+  );
 }
 
 /** How many grants to `PUBLIC` (grantee 0) the table's access list holds. A null list holds none. */
@@ -673,11 +705,21 @@ const PROBES_NEEDING_CONTENT_COLUMNS: readonly string[] = [
   LIST_LIVE_PROBE_NAME,
   LOAD_CONTENT_PROBE_NAME,
 ];
+/** The staff statements that write an audit row, so that name `organization_id` in an insert into the audit table. */
+const PROBES_WRITING_AN_AUDIT_ROW: readonly string[] = [
+  "visibility change with its audit row",
+  "first pass of a move with its audit row",
+  "second pass of a move",
+];
 
 /** The staff preset store's statements, each built by the function the store sends it from, with values of the shape it
- *  sends. Named by what each does, so a statement the store gains is a name added here. */
+ *  sends. Named by what each does, so a statement the store gains is a name added here. Each is a builder of the
+ *  executor's scope, so the statement is made under the probe organization, as the store makes it. */
 function staffPresetStatementsUnderProbe(): Readonly<
-  Record<string, RecordedStatement>
+  Record<
+    string,
+    (scope: StatementScope<RecordedStatement>) => RecordedStatement
+  >
 > {
   const session = {
     sessionTokenHash: "a".repeat(64),
@@ -687,19 +729,14 @@ function staffPresetStatementsUnderProbe(): Readonly<
   const ids = [presetId, "1".repeat(21)];
   const eventId = "2".repeat(21);
   return {
-    [LIST_LIVE_PROBE_NAME]: listLiveStatement(recordedStatement),
-    "image of a live preset": loadLiveImageStatement(
-      recordedStatement,
-      presetId,
-    ),
-    [LOAD_CONTENT_PROBE_NAME]: loadLiveContentStatement(
-      recordedStatement,
-      presetId,
-    ),
-    "lock on every live preset": lockLivePresetsStatement(recordedStatement),
-    "visibility change with its audit row": setVisibilityStatement(
-      recordedStatement,
-      {
+    [LIST_LIVE_PROBE_NAME]: (scope) => listLiveStatement(scope),
+    "image of a live preset": (scope) =>
+      loadLiveImageStatement(scope, presetId),
+    [LOAD_CONTENT_PROBE_NAME]: (scope) =>
+      loadLiveContentStatement(scope, presetId),
+    "lock on every live preset": (scope) => lockLivePresetsStatement(scope),
+    "visibility change with its audit row": (scope) =>
+      setVisibilityStatement(scope, {
         session,
         presetId,
         status: "hidden",
@@ -707,11 +744,9 @@ function staffPresetStatementsUnderProbe(): Readonly<
           eventId,
           entry: { action: "preset-hidden", detail: { presetId } },
         },
-      },
-    ),
-    "first pass of a move with its audit row": moveShiftStatement(
-      recordedStatement,
-      {
+      }),
+    "first pass of a move with its audit row": (scope) =>
+      moveShiftStatement(scope, {
         session,
         expectedOrder: ids,
         nextOrder: [...ids].reverse(),
@@ -722,37 +757,79 @@ function staffPresetStatementsUnderProbe(): Readonly<
             detail: { presetId, from: 1, to: 2 },
           },
         },
-      },
-    ),
-    "second pass of a move": moveSettleStatement(recordedStatement, {
-      session,
-      nextOrder: [...ids].reverse(),
-      eventId,
-    }),
+      }),
+    "second pass of a move": (scope) =>
+      moveSettleStatement(scope, {
+        session,
+        nextOrder: [...ids].reverse(),
+        eventId,
+      }),
   };
 }
 
 /** The staff preset store's content replacement, built by the function the store sends it from, for the reference
  *  kitchen's own room and no typed name (so the cleared-name value is planned too). */
-function contentReplacementStatementUnderProbe(): RecordedStatement {
+function contentReplacementStatementUnderProbe(): Promise<RecordedStatement> {
   const presetId = "0".repeat(21);
-  return replaceContentStatement(recordedStatement, {
-    plan: planReplacement({
+  return statementBuiltUnderProbe((scope) =>
+    replaceContentStatement(scope, {
+      plan: planReplacement({
+        session: {
+          sessionTokenHash: "a".repeat(64),
+          idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+        },
+        presetId,
+        expectedRevision: 1,
+        design: KITCHEN_L_DESIGN,
+        thumbnail: Uint8Array.of(1, 2, 3),
+        thumbnailType: "image/png",
+      }),
+      audit: {
+        eventId: "2".repeat(21),
+        entry: { action: "preset-edited", detail: { presetId } },
+      },
+    }),
+  );
+}
+
+/** The staff preset store's preset-from-a-kitchen insert with its audit row, built by the function the store sends it
+ *  from, for the reference kitchen. */
+function recordFromKitchenStatementUnderProbe(
+  scope: StatementScope<RecordedStatement>,
+): RecordedStatement {
+  const preset = aPresetToRecord();
+  return recordFromKitchenStatement(scope, {
+    session: {
+      sessionTokenHash: "a".repeat(64),
+      idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
+    },
+    presetId: "0".repeat(21),
+    preset,
+    documentJson: requireValidPresetToRecord(preset),
+    finishJson: storedFinishJsonOf(preset.design),
+    kitchen: { designId: A_PROBE_ID, subjectAccountId: A_PROBE_ID },
+    audit: {
+      eventId: "2".repeat(21),
+      entry: madeFromKitchenEntryOf("0".repeat(21)),
+    },
+  });
+}
+
+/** The staff preset store's working-copy binding and the read of it, built by the functions the store sends them from. */
+function bindingStatementsUnderProbe(
+  scope: StatementScope<RecordedStatement>,
+): readonly RecordedStatement[] {
+  return [
+    bindWorkingCopyStatement(scope, {
       session: {
         sessionTokenHash: "a".repeat(64),
         idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
       },
-      presetId,
-      expectedRevision: 1,
-      design: KITCHEN_L_DESIGN,
-      thumbnail: Uint8Array.of(1, 2, 3),
-      thumbnailType: "image/png",
+      designId: A_PROBE_ID,
+      presetId: A_PROBE_ID,
     }),
-    audit: {
-      eventId: "2".repeat(21),
-      entry: { action: "preset-edited", detail: { presetId } },
-    },
-  });
+    bindingOfStatement(scope, A_PROBE_ID),
+  ];
 }
 
 /** A repository statement, planned and never run, with the values it sends. */
@@ -898,10 +975,12 @@ const DESIGN_THUMBNAILS_UPDATABLE_COLUMNS = [
 ];
 
 const PRESET_WORKING_COPIES = "public.preset_working_copies";
+const TRANSLATION_VERSIONS = "public.translation_versions";
 /** The `INSERT` grant of `0033`, sorted, written out here and not read from the migration or the statement. */
 const PRESET_WORKING_COPIES_INSERTABLE_COLUMNS = [
   "created_by_account_id",
   "design_id",
+  ORGANIZATION_ID,
   "preset_id",
 ];
 
@@ -1086,6 +1165,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "published_by_account_id",
     ],
     insertable: [
+      "organization_id",
       "id",
       "sequence_number",
       "texts",
@@ -1262,14 +1342,19 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "created_by_account_id",
       "created_at",
     ],
-    insertable: ["design_id", "preset_id", "created_by_account_id"],
+    insertable: [
+      "organization_id",
+      "design_id",
+      "preset_id",
+      "created_by_account_id",
+    ],
     updatable: [],
     refusedInsertTail: "(created_at) values (now())",
     notUpdatable: "preset_id",
     updateTail: null,
     insertTail:
-      `(design_id, preset_id, created_by_account_id) values ('${A_PROBE_ID}', '${A_PROBE_ID}', '${A_PROBE_ID}') ` +
-      "on conflict (design_id) do nothing",
+      `(organization_id, design_id, preset_id, created_by_account_id) values (1, '${A_PROBE_ID}', '${A_PROBE_ID}', '${A_PROBE_ID}') ` +
+      "on conflict do nothing",
   },
 ];
 
@@ -1755,7 +1840,8 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // the database reached, and the role could not remove it. The last probe is `explain`, which plans a statement and
   // never runs it: a delete the role may not make must be refused with 42501, or `explain` is not checking privileges.
   // The column `UPDATE` set is asserted exactly: none before `0031`, `status` and `sort_position` after (M13, ADR 0186
-  // decision 2), and the arm that probes each column is the next test.
+  // decision 2), and the arm that probes each column is the next test. The insert list is `0011`'s eleven columns, `0032`'s
+  // `finish` and, since W6b, `organization_id`; the title is the one the runbook's `DELETE` section quotes, so it stays.
   guardedTest(
     "effectively holds select on public.presets, insert on exactly eleven named columns and not on created_at or status, update on exactly the columns the applied migrations grant, nothing through PUBLIC, and has a delete planned only where the owner has granted it, once it exists",
     async (context) => {
@@ -1776,7 +1862,6 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         [
           ...PRESETS_INSERTABLE_COLUMNS,
           ...PRESETS_COLUMNS_THE_ROLE_CANNOT_INSERT,
-          ORGANIZATION_ID,
           ...(hasSortPosition ? [PRESETS_SORT_POSITION] : []),
           ...(hasContentColumns
             ? [PRESETS_CONTENT_REVISION, PRESETS_FINISH]
@@ -1825,7 +1910,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       await expectTheServerToAgreeWithTheCatalogOnDeletingPresets(state);
       if (state === "not-granted" && (await presetsHaveSortPosition())) {
         expect(
-          await failureOfPlanning(deleteStatementUnderProbe()),
+          await failureOfPlanning(await deleteStatementUnderProbe()),
           "without the grant the store's delete statement must be refused, so the store fails closed",
         ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
       }
@@ -1848,9 +1933,10 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     "can have the staff preset store's delete of a preset with its audit row planned, once DELETE on presets is granted",
     async (context) => {
       await skipUnlessDeleteOnPresetsIsGranted(context);
+      await skipUnlessAuditRowsMayNameTheOrganization(context);
 
       await expect(
-        explainOfThePresetStatement(deleteStatementUnderProbe()),
+        explainOfThePresetStatement(await deleteStatementUnderProbe()),
       ).resolves.toBeDefined();
     },
   );
@@ -1949,12 +2035,14 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
       await expect(
         explainOfThePresetStatement(
-          insertUnlessHeldStatement(recordedStatement, {
-            id: "0".repeat(21),
-            preset,
-            documentJson: requireValidPresetToRecord(preset),
-            finishJson: storedFinishJsonOf(preset.design),
-          }),
+          await statementBuiltUnderProbe((scope) =>
+            insertUnlessHeldStatement(scope, {
+              id: "0".repeat(21),
+              preset,
+              documentJson: requireValidPresetToRecord(preset),
+              finishJson: storedFinishJsonOf(preset.design),
+            }),
+          ),
         ),
       ).resolves.toBeDefined();
 
@@ -1979,12 +2067,14 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
       await expect(
         explainOfThePresetStatement(
-          selectPublishedNearStatement(recordedStatement, {
-            shape: "L",
-            walls: aPresetToRecord().walls,
-            windowMm: 600,
-            limit: 8,
-          }),
+          await statementBuiltUnderProbe((scope) =>
+            selectPublishedNearStatement(scope, {
+              shape: "L",
+              walls: aPresetToRecord().walls,
+              windowMm: 600,
+              limit: 8,
+            }),
+          ),
         ),
       ).resolves.toBeDefined();
     },
@@ -1995,7 +2085,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   // two updates and for `select ... for update`; the six audit columns for the insert) fails its own arm. `explain`
   // plans and never runs. Like the grant of `0031`, they skip only while the column is absent, and are red on a database
   // that has it but not the grant.
-  for (const [name, statement] of Object.entries(
+  for (const [name, build] of Object.entries(
     staffPresetStatementsUnderProbe(),
   )) {
     guardedTest(
@@ -2006,9 +2096,12 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         } else {
           await skipUnlessPresetsHaveSortPosition(context);
         }
+        if (PROBES_WRITING_AN_AUDIT_ROW.includes(name)) {
+          await skipUnlessAuditRowsMayNameTheOrganization(context);
+        }
 
         await expect(
-          explainOfThePresetStatement(statement),
+          explainOfThePresetStatement(await statementBuiltUnderProbe(build)),
         ).resolves.toBeDefined();
       },
     );
@@ -2021,9 +2114,12 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     "can have the staff preset store's content replacement with its audit row planned, once 0032 is applied",
     async (context) => {
       await skipUnlessPresetsHaveContentColumns(context);
+      await skipUnlessAuditRowsMayNameTheOrganization(context);
 
       await expect(
-        explainOfThePresetStatement(contentReplacementStatementUnderProbe()),
+        explainOfThePresetStatement(
+          await contentReplacementStatementUnderProbe(),
+        ),
       ).resolves.toBeDefined();
     },
   );
@@ -2246,55 +2342,56 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           subjectAccountId: null,
         });
 
-      for (const statement of [
-        translationStatements.readNewestVersionIdStatement(recordedStatement),
-        translationStatements.readTextsStatement(recordedStatement, A_PROBE_ID),
-        translationStatements.readReviewsStatement(
-          recordedStatement,
-          A_PROBE_ID,
-        ),
-        translationStatements.readVersionStatement(
-          recordedStatement,
-          A_PROBE_ID,
-        ),
-        translationStatements.listVersionsStatement(recordedStatement, {
-          offset: 0,
-          limit: 20,
-        }),
-        translationStatements.readDraftStatement(recordedStatement),
-        translationStatements.writeDraftStatement(recordedStatement, {
-          expectedRevision: "0",
-          changesJson: "{}",
-          detailJson: JSON.stringify({ locale: "ro", kind: "set", key: "a.b" }),
-          audit: prepared("translation-draft-changed", {
-            locale: "ro",
-            kind: "set",
-            key: "a.b",
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          translationStatements.readNewestVersionIdStatement(scope),
+          translationStatements.readTextsStatement(scope, A_PROBE_ID),
+          translationStatements.readReviewsStatement(scope, A_PROBE_ID),
+          translationStatements.readVersionStatement(scope, A_PROBE_ID),
+          translationStatements.listVersionsStatement(scope, {
+            offset: 0,
+            limit: 20,
           }),
-        }),
-        translationStatements.publishStatement(recordedStatement, {
-          expectedDraftRevision: "0",
-          expectedSequenceNumber: "1",
-          versionId: A_PROBE_ID,
-          textsJson: "{}",
-          reviewsJson: "{}",
-          changeCount: 0,
-          detailJson: "{}",
-          audit: prepared("translation-published", {
-            sequenceNumber: 2,
+          translationStatements.readDraftStatement(scope),
+          translationStatements.writeDraftStatement(scope, {
+            expectedRevision: "0",
+            changesJson: "{}",
+            detailJson: JSON.stringify({
+              locale: "ro",
+              kind: "set",
+              key: "a.b",
+            }),
+            audit: prepared("translation-draft-changed", {
+              locale: "ro",
+              kind: "set",
+              key: "a.b",
+            }),
+          }),
+          translationStatements.publishStatement(scope, {
+            expectedDraftRevision: "0",
+            expectedSequenceNumber: "1",
+            versionId: A_PROBE_ID,
+            textsJson: "{}",
+            reviewsJson: "{}",
             changeCount: 0,
+            detailJson: "{}",
+            audit: prepared("translation-published", {
+              sequenceNumber: 2,
+              changeCount: 0,
+            }),
           }),
-        }),
-        translationStatements.restoreToDraftStatement(recordedStatement, {
-          expectedDraftRevision: "0",
-          expectedNewestSequenceNumber: "1",
-          changesJson: "{}",
-          detailJson: JSON.stringify({ fromSequenceNumber: 1 }),
-          audit: prepared("translation-restored-to-draft", {
-            fromSequenceNumber: 1,
+          translationStatements.restoreToDraftStatement(scope, {
+            expectedDraftRevision: "0",
+            expectedNewestSequenceNumber: "1",
+            changesJson: "{}",
+            detailJson: JSON.stringify({ fromSequenceNumber: 1 }),
+            audit: prepared("translation-restored-to-draft", {
+              fromSequenceNumber: 1,
+            }),
           }),
-        }),
-      ]) {
+        ],
+      )) {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
@@ -2957,7 +3054,8 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   );
 
   // Adds to the staff table loop what it does not read: a column privilege held by `PUBLIC` lives in the column's own ACL,
-  // which `grantsToPublicOn` does not see.
+  // which `grantsToPublicOn` does not see. The title is the one `0033`'s runbook section and text test quote, so it stays;
+  // the insert list it asserts is `0033`'s three columns and `organization_id` (W6b).
   guardedTest(
     "holds exactly select and insert of design_id, preset_id and created_by_account_id on public.preset_working_copies, and no update, delete, truncate, column privilege to PUBLIC or grant option, once 0033 is applied",
     async (context) => {
@@ -3059,19 +3157,11 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
       ]) {
         await skipUnlessTheTableExists(context, table);
       }
-      const session = {
-        sessionTokenHash: "a".repeat(64),
-        idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
-      };
 
-      for (const statement of [
-        bindWorkingCopyStatement(recordedStatement, {
-          session,
-          designId: A_PROBE_ID,
-          presetId: A_PROBE_ID,
-        }),
-        bindingOfStatement(recordedStatement, A_PROBE_ID),
-      ]) {
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        bindingStatementsUnderProbe,
+      )) {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
@@ -3086,34 +3176,168 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     "can have the staff preset store's preset-from-a-kitchen insert planned, once 0032 is applied",
     async (context) => {
       await skipUnlessPresetsHaveContentColumns(context);
+      for (const table of ["public.account_sessions", "public.accounts"]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      await skipUnlessAuditRowsMayNameTheOrganization(context);
+
+      await expect(
+        explainOfThePresetStatement(
+          await statementBuiltUnderProbe(recordFromKitchenStatementUnderProbe),
+        ),
+      ).resolves.toBeDefined();
+    },
+  );
+
+  // M18 W6b (plan 8.2): the one column the family adds to each preset table is granted for `INSERT` and never for
+  // `UPDATE`, so the organization of a row is written once, by the statement that makes it. `explain update` of it must
+  // be refused with 42501, or `explain` is not checking the column.
+  guardedTest(
+    "holds insert of organization_id on public.presets and public.preset_working_copies, and no update of it, once the W6b grants are issued",
+    async (context) => {
+      for (const table of [PRESETS, PRESET_WORKING_COPIES]) {
+        await skipUnlessTheTableExists(context, table);
+        context.skip(
+          !(await columnsOf(neon(readDatabaseUrl()), table)).includes(
+            ORGANIZATION_ID,
+          ),
+          `${table}.${ORGANIZATION_ID} does not exist yet on this database`,
+        );
+      }
+      const sql = neon(readDatabaseUrl());
+
+      for (const table of [PRESETS, PRESET_WORKING_COPIES]) {
+        expect(
+          await columnsHolding(sql, table, "INSERT"),
+          `${table} insert`,
+        ).toContain(ORGANIZATION_ID);
+        expect(
+          await columnsHolding(sql, table, "UPDATE"),
+          `${table} update`,
+        ).not.toContain(ORGANIZATION_ID);
+        expect(
+          await failureOf(
+            `explain update ${table} set ${ORGANIZATION_ID} = ${ORGANIZATION_ID}`,
+          ),
+          `an update of ${table}.${ORGANIZATION_ID} must be refused`,
+        ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+      }
+    },
+  );
+
+  // W6b-16, the translation half: the publish names the organization in its insert into `translation_versions`, whose
+  // `INSERT` is granted by column, so the role needs `INSERT (organization_id)` there and never `UPDATE` of it.
+  guardedTest(
+    "holds insert of organization_id on public.translation_versions, and no update of it, once the W6b translations grant is issued",
+    async (context) => {
+      await skipUnlessTheTableExists(context, TRANSLATION_VERSIONS);
+      const sql = neon(readDatabaseUrl());
+      context.skip(
+        !(await columnsOf(sql, TRANSLATION_VERSIONS)).includes(ORGANIZATION_ID),
+        `${TRANSLATION_VERSIONS}.${ORGANIZATION_ID} does not exist yet on this database`,
+      );
+
+      expect(
+        await columnsHolding(sql, TRANSLATION_VERSIONS, "INSERT"),
+      ).toContain(ORGANIZATION_ID);
+      expect(
+        await columnsHolding(sql, TRANSLATION_VERSIONS, "UPDATE"),
+      ).not.toContain(ORGANIZATION_ID);
+      expect(
+        await failureOf(
+          `explain update ${TRANSLATION_VERSIONS} set ${ORGANIZATION_ID} = ${ORGANIZATION_ID}`,
+        ),
+        `an update of ${TRANSLATION_VERSIONS}.${ORGANIZATION_ID} must be refused`,
+      ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+    },
+  );
+
+  // W6b-16, the preset half, in two arms so that each new grant is proven on its own: every converted public and staff
+  // preset statement, built through an executor under one organization, planned as the application role. A column a
+  // statement names that the role lacks (the organization in the preset and binding inserts) is a 42501 here and not at
+  // the first request. This arm holds the statements that write no audit row, so it needs `INSERT (organization_id)` on
+  // `presets` and `preset_working_copies` only. Planned, never run.
+  guardedTest(
+    "can have every converted preset and staff preset statement that writes no audit row planned under one organization as the application role",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
       for (const table of [
+        PRESET_WORKING_COPIES,
         "public.account_sessions",
         "public.accounts",
-        "public.staff_audit_events",
       ]) {
         await skipUnlessTheTableExists(context, table);
       }
       const preset = aPresetToRecord();
+      const staffBuilders = Object.entries(staffPresetStatementsUnderProbe())
+        .filter(([name]) => !PROBES_WRITING_AN_AUDIT_ROW.includes(name))
+        .map(([, build]) => build);
 
-      await expect(
-        explainOfThePresetStatement(
-          recordFromKitchenStatement(recordedStatement, {
-            session: {
-              sessionTokenHash: "a".repeat(64),
-              idleLifetimeSeconds: { client: 1, operator: 1, administrator: 1 },
-            },
-            presetId: "0".repeat(21),
+      const statements = await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          insertUnlessHeldStatement(scope, {
+            id: "0".repeat(21),
             preset,
             documentJson: requireValidPresetToRecord(preset),
             finishJson: storedFinishJsonOf(preset.design),
-            kitchen: { designId: A_PROBE_ID, subjectAccountId: A_PROBE_ID },
-            audit: {
-              eventId: "2".repeat(21),
-              entry: madeFromKitchenEntryOf("0".repeat(21)),
-            },
           }),
-        ),
-      ).resolves.toBeDefined();
+          selectPublishedNearStatement(scope, {
+            shape: "L",
+            walls: preset.walls,
+            windowMm: 600,
+            limit: 8,
+          }),
+          ...bindingStatementsUnderProbe(scope),
+          ...staffBuilders.map((build) => build(scope)),
+        ],
+      );
+
+      expect(statements).toHaveLength(4 + staffBuilders.length);
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+          statement.text,
+        ).resolves.toBeDefined();
+      }
+    },
+  );
+
+  // The other half: the statements that write an audit row, which need the audit table's `INSERT (organization_id)` (W5's
+  // grant) as well, so they skip, naming why, until it is held. The delete is planned too where `DELETE` on presets is
+  // granted, which is the owner's own option (ADR 0186 decision 11) and is not required here.
+  guardedTest(
+    "can have every converted staff preset statement that writes an audit row planned under one organization as the application role",
+    async (context) => {
+      await skipUnlessPresetsHaveContentColumns(context);
+      await skipUnlessAuditRowsMayNameTheOrganization(context);
+      for (const table of ["public.account_sessions", "public.accounts"]) {
+        await skipUnlessTheTableExists(context, table);
+      }
+      const auditBuilders = Object.entries(staffPresetStatementsUnderProbe())
+        .filter(([name]) => PROBES_WRITING_AN_AUDIT_ROW.includes(name))
+        .map(([, build]) => build);
+      const isDeletePlannable =
+        (await presetsDeleteGrantStateNow()) === "granted";
+
+      const statements = [
+        ...(await statementsBuiltUnder(PROBE_ORGANIZATION, (scope) => [
+          recordFromKitchenStatementUnderProbe(scope),
+          ...auditBuilders.map((build) => build(scope)),
+        ])),
+        await contentReplacementStatementUnderProbe(),
+        ...(isDeletePlannable ? [await deleteStatementUnderProbe()] : []),
+      ];
+
+      expect(statements).toHaveLength(
+        auditBuilders.length + 2 + (isDeletePlannable ? 1 : 0),
+      );
+      for (const statement of statements) {
+        await expect(
+          explainOfThePresetStatement(statement),
+          statement.text,
+        ).resolves.toBeDefined();
+      }
     },
   );
 
@@ -3263,18 +3487,6 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 });
-
-/** The statement one builder makes under the probe organization, as the executor would hand it its scope. */
-async function statementBuiltUnderProbe(
-  build: (scope: StatementScope<RecordedStatement>) => RecordedStatement,
-): Promise<RecordedStatement> {
-  const [statement] = await statementsBuiltUnder(
-    PROBE_ORGANIZATION,
-    (scope) => [build(scope)],
-  );
-  if (statement === undefined) throw new Error("the builder made no statement");
-  return statement;
-}
 
 /**
  * M18 W4b-15: the statements the converted account, e-mail change, session and kitchen stores send, built by their own

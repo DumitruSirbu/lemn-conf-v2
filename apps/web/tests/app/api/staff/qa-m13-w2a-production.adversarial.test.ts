@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 
+import { ACME } from "../../../lib/server/organization/directory-for-tests";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import {
   DRIVER_FAILURE_MARKER,
   accountRequest,
@@ -91,15 +93,16 @@ describe("a read with no database to connect to", () => {
     },
   );
 
-  it("hands every caller the one store instance", async () => {
+  it("hands every caller of one organization the one store instance, and another organization another", async () => {
     const instance = await import(
       "@/lib/server/staff/staff-preset-store-instance"
     );
     vi.stubEnv("DATABASE_URL", "postgresql://user:secret@localhost:1/none");
 
-    const first = instance.getStaffPresetStore();
-    const second = instance.getStaffPresetStore();
+    const first = instance.getStaffPresetStore(LEMNARIA_ORGANIZATION_ID);
+    const second = instance.getStaffPresetStore(LEMNARIA_ORGANIZATION_ID);
 
     expect(first).toBe(second);
+    expect(instance.getStaffPresetStore(ACME.id)).not.toBe(first);
   });
 });

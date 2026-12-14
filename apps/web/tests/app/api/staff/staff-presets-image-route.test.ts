@@ -27,11 +27,12 @@ import {
   plantStaffPreset,
   type StaffPresetWorld,
 } from "../../../support/staff-preset-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { signedInAs } from "../../../support/staff-world";
 
 const publicPresets = vi.hoisted(() => ({ current: undefined as unknown }));
 
-vi.mock("@/lib/server/repository", () => ({
+vi.mock("@/lib/server/preset/preset-repository-instance", () => ({
   getPresetRepository: () => publicPresets.current,
 }));
 vi.mock("@/lib/server/account/session-store-instance", () =>
@@ -63,7 +64,7 @@ let publicRepository: FakePresetRepository;
 beforeEach(() => {
   freshAccountWorld();
   presetWorld = freshStaffPresetWorld();
-  publicRepository = new FakePresetRepository();
+  publicRepository = new FakePresetRepository(LEMNARIA_ORGANIZATION_ID);
   publicPresets.current = publicRepository;
   captureConsole();
   vi.stubEnv(CLIENT_NETWORK_SOURCE_VARIABLE, "vercel");

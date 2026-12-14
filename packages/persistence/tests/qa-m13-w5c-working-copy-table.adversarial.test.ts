@@ -101,7 +101,7 @@ describe("which source names preset_working_copies", () => {
     ]);
   });
 
-  it("is written by exactly one statement, a three-column insert, and read by exactly one select; no other verb reaches it", () => {
+  it("is written by exactly one statement, an insert of the three granted columns and the organization, and read by exactly one select; no other verb reaches it", () => {
     const statements = withoutComments(
       readFileSync(
         join(
@@ -127,7 +127,7 @@ describe("which source names preset_working_copies", () => {
     expect(mentions).toHaveLength(2);
     expect(verbPhrases).toEqual(["insert into", "from"]);
     expect(statements).toContain(
-      `insert into ${TABLE} (design_id, preset_id, created_by_account_id)`,
+      `insert into ${TABLE} (organization_id, design_id, preset_id, created_by_account_id)`,
     );
     expect(statements).not.toMatch(
       new RegExp(`(?:update|delete from|truncate(?: table)?)\\s+${TABLE}`),

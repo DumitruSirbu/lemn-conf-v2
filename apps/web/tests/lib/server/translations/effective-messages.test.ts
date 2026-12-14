@@ -1,15 +1,21 @@
 import {
+  OrganizationDirectoryError,
   TranslationStoreError,
   VERSION_NOT_FOUND,
+  type OrganizationId,
 } from "@lemnaria/persistence";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AppLocale } from "@/i18n/routing";
 import {
+  createDirectoryFailureReporter,
   createEffectiveMessagesLoader,
+  createEffectiveMessagesLoaders,
   DEFAULT_OVERLAY_TIMINGS,
   type DeployedMessages,
+  type DirectoryFallbackLine,
+  loadDeployedMessagesAfterDirectoryFailure,
   type EffectiveMessagesDependencies,
   type OverlayFallbackLine,
   type OverlayTimings,
@@ -17,9 +23,13 @@ import {
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+
 // The loader of the catalogue a customer reads (M14 W3; ADR 0188 D3, R2, S3): the newest published version's texts over the
 // files, and the files whenever the overlay cannot be had. Every test builds its own loader over a counted store, so a
 // memo, a back-off or a throttle never reaches the next test.
+
+const ORGANIZATION = LEMNARIA_ORGANIZATION_ID;
 
 const FILES: Readonly<Record<AppLocale, DeployedMessages>> = {
   ro: roMessages,
@@ -111,7 +121,7 @@ function loaderOver(
   const lines: OverlayFallbackLine[] = [];
   const clock = aClock();
   const requests = manualRequests();
-  const loader = createEffectiveMessagesLoader({
+  const loader = createEffectiveMessagesLoader(ORGANIZATION, {
     store: () => store,
     environment: () => ({}),
     deployedMessages: (locale) => Promise.resolve(FILES[locale]),
@@ -257,7 +267,11 @@ describe("a store that cannot answer (A3-1)", () => {
 
     expect(messages).toBe(roMessages);
     expect(lines).toEqual([
-      { event: "translations-fell-back-to-files", cause: "unreachable" },
+      {
+        event: "translations-fell-back-to-files",
+        cause: "unreachable",
+        organizationId: ORGANIZATION,
+      },
     ]);
   });
 
@@ -331,6 +345,7 @@ describe("a store that cannot answer (A3-1)", () => {
     const baseline = JSON.stringify({
       event: "translations-fell-back-to-files",
       cause: "unreachable",
+      organizationId: ORGANIZATION,
     });
     await fc.assert(
       fc.asyncProperty(
@@ -748,5 +763,385 @@ describe("the created rows of the active book (M14 W6, A6-1, A6-2, security read
 
     expect(createdRows).not.toHaveBeenCalled();
     expect(ro).toBe(roMessages);
+  });
+});
+
+describe("each organization's overlay is its own (M18 W6b-12, I4)", () => {
+  const ORGANIZATION_A = ORGANIZATION;
+  const ORGANIZATION_B = 3 as OrganizationId;
+  const BRAND_OF_A = "Brand published by A";
+  const BRAND_OF_B = "Brand published by B";
+  const SHARED_VERSION = {
+    versionId: "translationVersion002",
+    sequenceNumber: 2,
+  };
+
+  const textsPublishing = (brand: string) => ({
+    ro: { brand: { text: brand, base: roMessages.brand } },
+  });
+  const storeOf = (brand: string, newest: () => Promise<typeof VERSION>) =>
+    countedStore({
+      newest,
+      texts: () =>
+        Promise.resolve({
+          kind: "found" as const,
+          texts: textsPublishing(brand),
+        }),
+    });
+  const storeOfA = (newest = () => Promise.resolve(SHARED_VERSION)) =>
+    storeOf(BRAND_OF_A, newest);
+  const storeOfB = (newest = () => Promise.resolve(SHARED_VERSION)) =>
+    storeOf(BRAND_OF_B, newest);
+
+  function storeOfOrganization(
+    stores: ReadonlyMap<OrganizationId, CountedStore>,
+    organization: OrganizationId,
+  ): CountedStore {
+    const store = stores.get(organization);
+    if (store === undefined) throw new Error("no store planted for it");
+    return store;
+  }
+
+  /** The loaders of both organizations, each over its own store, sharing one clock, one request boundary and one log. */
+  function loadersOver(
+    stores: ReadonlyMap<OrganizationId, CountedStore>,
+    overrides: Partial<EffectiveMessagesDependencies> = {},
+    createdRowsOf: (
+      organization: OrganizationId,
+    ) => EffectiveMessagesDependencies["createdRows"] = () => () =>
+      Promise.resolve({ bookVersionId: "book-1", rows: [] }),
+  ) {
+    const lines: OverlayFallbackLine[] = [];
+    const clock = aClock();
+    const requests = manualRequests();
+    const loaderOf = createEffectiveMessagesLoaders((organization) => ({
+      store: () => storeOfOrganization(stores, organization),
+      environment: () => ({}),
+      deployedMessages: (locale) => Promise.resolve(FILES[locale]),
+      now: clock.now,
+      createdRows: createdRowsOf(organization),
+      writeLine: (line) => lines.push(line),
+      requestScoped: requests.requestScoped,
+      timings: FAST_TIMINGS,
+      ...overrides,
+    }));
+    return { loaderOf, lines, clock, requests };
+  }
+
+  it.each([
+    ["A first", [ORGANIZATION_A, ORGANIZATION_B]],
+    ["B first", [ORGANIZATION_B, ORGANIZATION_A]],
+  ])(
+    "gives two organizations whose newest versions share one id a catalogue each, and fetches only its own texts (%s)",
+    async (_order, organizations) => {
+      const storeA = storeOfA();
+      const storeB = storeOfB();
+      const { loaderOf } = loadersOver(
+        new Map([
+          [ORGANIZATION_A, storeA],
+          [ORGANIZATION_B, storeB],
+        ]),
+      );
+
+      const catalogues = new Map<OrganizationId, DeployedMessages>();
+      for (const organization of organizations) {
+        catalogues.set(organization, await loaderOf(organization).load("ro"));
+      }
+
+      expect(catalogues.get(ORGANIZATION_A)?.brand).toBe(BRAND_OF_A);
+      expect(catalogues.get(ORGANIZATION_B)?.brand).toBe(BRAND_OF_B);
+      expect(storeA.readTexts).toHaveBeenCalledExactlyOnceWith(
+        SHARED_VERSION.versionId,
+      );
+      expect(storeB.readTexts).toHaveBeenCalledExactlyOnceWith(
+        SHARED_VERSION.versionId,
+      );
+    },
+  );
+
+  it("causes one readTexts for A for fifty concurrent requests at a new version, and none for B", async () => {
+    const answer = deferred<Awaited<Texts>>();
+    const storeA = countedStore({
+      newest: () => Promise.resolve(SHARED_VERSION),
+      texts: () => answer.promise,
+    });
+    const storeB = storeOfB();
+    const { loaderOf } = loadersOver(
+      new Map([
+        [ORGANIZATION_A, storeA],
+        [ORGANIZATION_B, storeB],
+      ]),
+      {
+        requestScoped: (compute) => compute,
+        timings: { ...FAST_TIMINGS, textsDeadlineMs: 2_000 },
+      },
+    );
+
+    const loads = Array.from({ length: 50 }, () =>
+      loaderOf(ORGANIZATION_A).load("ro"),
+    );
+    await vi.waitFor(() => {
+      expect(storeA.readTexts).toHaveBeenCalled();
+    });
+    answer.settle({ kind: "found", texts: textsPublishing(BRAND_OF_A) });
+    const all = await Promise.all(loads);
+
+    expect(storeA.readTexts).toHaveBeenCalledTimes(1);
+    expect(all.map(({ brand }) => brand)).toEqual(
+      Array.from({ length: 50 }, () => BRAND_OF_A),
+    );
+    expect(storeB.readTexts).not.toHaveBeenCalled();
+  });
+
+  it("starts the back-off of the organization whose store threw and no other's: B still reads B's store and serves B's texts", async () => {
+    const storeA = storeOfA(() =>
+      Promise.reject(new Error("A's store is down")),
+    );
+    const storeB = storeOfB();
+    const { loaderOf, requests } = loadersOver(
+      new Map([
+        [ORGANIZATION_A, storeA],
+        [ORGANIZATION_B, storeB],
+      ]),
+    );
+
+    const firstOfA = await loaderOf(ORGANIZATION_A).load("ro");
+    requests.startNextRequest();
+    const secondOfA = await loaderOf(ORGANIZATION_A).load("ro");
+    const ofB = await loaderOf(ORGANIZATION_B).load("ro");
+
+    expect(firstOfA).toBe(roMessages);
+    expect(secondOfA).toBe(roMessages);
+    expect(
+      storeA.readNewestVersionId,
+      "A is in its back-off",
+    ).toHaveBeenCalledTimes(1);
+    expect(storeB.readNewestVersionId).toHaveBeenCalledTimes(1);
+    expect(ofB.brand).toBe(BRAND_OF_B);
+  });
+
+  it("writes A's fallback line with A's id, throttled per organization and cause", async () => {
+    const down = () => Promise.reject(new Error("down"));
+    const { loaderOf, lines, clock, requests } = loadersOver(
+      new Map([
+        [ORGANIZATION_A, storeOfA(down)],
+        [ORGANIZATION_B, storeOfB(down)],
+      ]),
+    );
+    const everyOrganizationLoadsOnceAfterItsBackOff = async () => {
+      clock.advance(DEFAULT_OVERLAY_TIMINGS.backoffMs + 1);
+      requests.startNextRequest();
+      await loaderOf(ORGANIZATION_A).load("ro");
+      await loaderOf(ORGANIZATION_B).load("ro");
+    };
+
+    await everyOrganizationLoadsOnceAfterItsBackOff();
+    await everyOrganizationLoadsOnceAfterItsBackOff();
+    expect(
+      lines,
+      "A's line did not throttle B's, and B's did not throttle A's",
+    ).toEqual([
+      lineOf(ORGANIZATION_A, "unreachable"),
+      lineOf(ORGANIZATION_B, "unreachable"),
+    ]);
+
+    clock.advance(DEFAULT_OVERLAY_TIMINGS.logThrottleMs);
+    requests.startNextRequest();
+    await loaderOf(ORGANIZATION_A).load("ro");
+
+    expect(lines.slice(2)).toEqual([lineOf(ORGANIZATION_A, "unreachable")]);
+  });
+
+  it("keeps B's memoised version when A's memo is filled past its cap, and never serves it to A", async () => {
+    let newestOfA = SHARED_VERSION;
+    const storeA = storeOfA(() => Promise.resolve(newestOfA));
+    const storeB = storeOfB();
+    const { loaderOf, requests } = loadersOver(
+      new Map([
+        [ORGANIZATION_A, storeA],
+        [ORGANIZATION_B, storeB],
+      ]),
+    );
+    const loadBoth = async () => {
+      requests.startNextRequest();
+      return {
+        ofA: await loaderOf(ORGANIZATION_A).load("ro"),
+        ofB: await loaderOf(ORGANIZATION_B).load("ro"),
+      };
+    };
+
+    const atSharedId = await loadBoth();
+    for (const sequenceNumber of [3, 4, 5]) {
+      newestOfA = {
+        versionId: `translationVersion00${String(sequenceNumber)}`,
+        sequenceNumber,
+      };
+      await loadBoth();
+    }
+    newestOfA = SHARED_VERSION;
+    const backAtSharedId = await loadBoth();
+
+    expect(
+      atSharedId.ofA.brand,
+      "A at B's version id is served A's texts",
+    ).toBe(BRAND_OF_A);
+    expect(
+      backAtSharedId.ofA.brand,
+      "A's evicted version is fetched again, not taken from B",
+    ).toBe(BRAND_OF_A);
+    expect(backAtSharedId.ofB.brand).toBe(BRAND_OF_B);
+    expect(
+      storeB.readTexts,
+      "B's memo was never evicted",
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      storeA.readTexts,
+      "A's own cap evicted A's own",
+    ).toHaveBeenCalledTimes(5);
+  });
+
+  it("backs off A's created-rows reads only: B's book is still read and B's created row's words are injected", async () => {
+    const rowOf = (name: string) => ({
+      id: "ClassTier000000000001",
+      kind: "hardware" as const,
+      name,
+      description: "",
+    });
+    const rowKey = "createdRow.ClassTier000000000001.name";
+    const storeHolding = () =>
+      countedStore({
+        texts: () =>
+          Promise.resolve({
+            kind: "found" as const,
+            texts: { ro: { [rowKey]: { text: "Published", base: "Clasa B" } } },
+          }),
+      });
+    const createdRowsOfA = vi.fn(() =>
+      Promise.reject(new Error("A's price store is down")),
+    );
+    const createdRowsOfB = vi.fn(() =>
+      Promise.resolve({ bookVersionId: "book-of-b", rows: [rowOf("Clasa B")] }),
+    );
+    const { loaderOf, requests, lines } = loadersOver(
+      new Map([
+        [ORGANIZATION_A, storeHolding()],
+        [ORGANIZATION_B, storeHolding()],
+      ]),
+      {},
+      (organization) =>
+        organization === ORGANIZATION_A ? createdRowsOfA : createdRowsOfB,
+    );
+
+    const ofA = await loaderOf(ORGANIZATION_A).load("ro");
+    requests.startNextRequest();
+    await loaderOf(ORGANIZATION_A).load("ro");
+    const ofB = await loaderOf(ORGANIZATION_B).load("ro");
+
+    expect(
+      createdRowsOfA,
+      "A is in its created-rows back-off",
+    ).toHaveBeenCalledTimes(1);
+    expect(createdRowsOfB).toHaveBeenCalledTimes(1);
+    expect((ofA as Record<string, unknown>).createdRow).toBeUndefined();
+    expect((ofB as Record<string, unknown>).createdRow).toEqual({
+      [rowOf("").id]: { name: "Published" },
+    });
+    expect(lines).toEqual([]);
+  });
+
+  function lineOf(
+    organizationId: OrganizationId,
+    cause: OverlayFallbackLine["cause"],
+  ): OverlayFallbackLine {
+    return { event: "translations-fell-back-to-files", cause, organizationId };
+  }
+});
+
+describe("the line written when the directory cannot say which organization the request is of", () => {
+  const LOG_THROTTLE_MS = 60_000;
+
+  function reporterOverClock() {
+    const lines: DirectoryFallbackLine[] = [];
+    const clock = { now: 1_000 };
+    const report = createDirectoryFailureReporter({
+      now: () => clock.now,
+      writeLine: (line) => lines.push(line),
+      logThrottleMs: LOG_THROTTLE_MS,
+    });
+    return { lines, clock, report };
+  }
+
+  it.each([
+    ["database", "unreachable"],
+    ["unavailable", "missing-grant"],
+    ["unexpected-answer", "unparseable"],
+  ] as const)(
+    "names the closed cause of a %s failure and no organization",
+    (failure, cause) => {
+      const { lines, report } = reporterOverClock();
+
+      report(new OrganizationDirectoryError(failure));
+
+      expect(lines).toEqual([
+        { event: "translations-fell-back-to-files", cause },
+      ]);
+    },
+  );
+
+  it("carries nothing of the failure's message or cause", () => {
+    const { lines, report } = reporterOverClock();
+
+    report(
+      new OrganizationDirectoryError("database", {
+        cause: { name: "TypeError", code: "DRIVER-TEXT-SECRET" },
+      }),
+    );
+
+    expect(JSON.stringify(lines)).not.toContain("DRIVER-TEXT-SECRET");
+    expect(Object.keys(lines[0] ?? {}).sort()).toEqual(["cause", "event"]);
+  });
+
+  it("writes one line a window for a cause, and again once the window has passed", () => {
+    const { lines, clock, report } = reporterOverClock();
+    const failure = new OrganizationDirectoryError("database");
+
+    report(failure);
+    clock.now += LOG_THROTTLE_MS - 1;
+    report(failure);
+    clock.now += 1;
+    report(failure);
+
+    expect(lines).toHaveLength(2);
+  });
+
+  it("throttles each cause on its own", () => {
+    const { lines, report } = reporterOverClock();
+
+    report(new OrganizationDirectoryError("database"));
+    report(new OrganizationDirectoryError("unavailable"));
+
+    expect(lines.map(({ cause }) => cause)).toEqual([
+      "unreachable",
+      "missing-grant",
+    ]);
+  });
+
+  it("is written to the console beside the deploy's files, which are what the page is served", async () => {
+    const written = vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    const messages = await loadDeployedMessagesAfterDirectoryFailure(
+      new OrganizationDirectoryError("database"),
+      "ru",
+    );
+    const writtenArguments = written.mock.calls;
+    written.mockRestore();
+
+    expect(messages).toEqual(ruMessages);
+    expect(writtenArguments).toEqual([
+      [
+        "[translations]",
+        { event: "translations-fell-back-to-files", cause: "unreachable" },
+      ],
+    ]);
   });
 });

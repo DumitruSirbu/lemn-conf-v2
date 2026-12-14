@@ -3,6 +3,7 @@ import "server-only";
 import {
   TranslationStoreError,
   type NewestTranslationVersion,
+  OrganizationDirectoryError,
   type OrganizationId,
   type TranslationStore,
 } from "@lemnaria/persistence";
@@ -10,6 +11,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import type { AppLocale } from "@/i18n/routing";
+import { perOrganization } from "@/lib/server/organization/per-organization";
 import type roMessages from "@/messages/ro.json";
 import { isRecord } from "@/translations/is-record";
 import { isInCreatedRowNamespace } from "@/translations/created-row-keys";
@@ -27,8 +29,11 @@ import { getTranslationStore } from "./translation-stores";
 // (ADR 0188 D3, R2). The files are the baseline and the fallback: a translation failure never changes a page's
 // status code and never breaks a page, it serves the files and writes one line of its cause.
 //
+// **Everything mutable is per organization** (ADR 0197): the version memo, in-flight texts, back-offs and log throttle
+// of one organization are its own, so one organization's failure never puts another on the files.
+//
 // What a request costs. Each request reads only the newest version's id (250 ms deadline, once per request). On a miss of
-// the per-process memo it also fetches that version's `texts` and nothing else of the row, **as one in-flight promise
+// the organization's memo it also fetches that version's `texts` and nothing else of the row, **as one in-flight promise
 // shared by every request at that version id**: fifty requests that arrive at a new version cause one
 // read. The memo keeps the newest two versions, each with its merged catalogue per locale (versions are immutable, so a
 // memoised merge never goes stale).
@@ -65,7 +70,12 @@ export type OverlayFailureCause = (typeof OVERLAY_FAILURE_CAUSES)[number];
 export interface OverlayFallbackLine {
   readonly event: "translations-fell-back-to-files";
   readonly cause: OverlayFailureCause;
+  /** The organization whose overlay was not used. */
+  readonly organizationId: OrganizationId;
 }
+
+/** What is written when the request's organization could not be learnt: the same line, with no organization to name. */
+export type DirectoryFallbackLine = Omit<OverlayFallbackLine, "organizationId">;
 
 export interface OverlayTimings {
   /** How long a request waits for the newest version's id (ADR 0187 d3's figure). */
@@ -85,7 +95,8 @@ export const DEFAULT_OVERLAY_TIMINGS: OverlayTimings = Object.freeze({
   logThrottleMs: 60_000,
 });
 
-/** How many versions the memo keeps: the live one, and the one a request that read the id just before a publish needs. */
+/** How many versions each organization's memo keeps: the live one, and the one a request that read the id just before a
+ *  publish needs. */
 const MEMOISED_VERSION_COUNT = 2;
 
 type ReadableStore = Pick<
@@ -176,6 +187,7 @@ function createBackOff(now: () => number, windowMs: number): BackOff {
 
 /** Every failure of the overlay, reported by cause and at most once per throttle window; the store's back-off starts. */
 function createFailureReporter(
+  overlayOrganization: OrganizationId,
   dependencies: EffectiveMessagesDependencies,
   storeBackOff: BackOff,
 ) {
@@ -188,7 +200,11 @@ function createFailureReporter(
       return;
     }
     lastLineAtByCause.set(cause, now);
-    dependencies.writeLine({ event: "translations-fell-back-to-files", cause });
+    dependencies.writeLine({
+      event: "translations-fell-back-to-files",
+      cause,
+      organizationId: overlayOrganization,
+    });
   }
 
   function fail(failure: unknown): void {
@@ -281,7 +297,9 @@ function filesMergeOf(parts: MergeParts): MessageCatalogue {
   return messages;
 }
 
+/** The loader of `overlayOrganization`'s overlay, with the state of that organization alone. */
 export function createEffectiveMessagesLoader(
+  overlayOrganization: OrganizationId,
   dependencies: EffectiveMessagesDependencies,
 ): EffectiveMessagesLoader {
   const { timings } = dependencies;
@@ -289,7 +307,11 @@ export function createEffectiveMessagesLoader(
   // The price store's own window, apart from the files': a slow price store costs one deadline per window and not one per
   // request, and it never stops the overlay of the files.
   const createdRowsBackOff = createBackOff(dependencies.now, timings.backoffMs);
-  const { report, fail } = createFailureReporter(dependencies, storeBackOff);
+  const { report, fail } = createFailureReporter(
+    overlayOrganization,
+    dependencies,
+    storeBackOff,
+  );
   const versions = createVersionMemo(fail);
   const newestOfRequest = dependencies.requestScoped(readNewestOutcome);
   const createdRowsOfRequest = dependencies.requestScoped(readCreatedRows);
@@ -427,7 +449,9 @@ function withDeadline<T>(work: Promise<T>, milliseconds: number): Promise<T> {
 const FALLBACK_LOG_LABEL = "[translations]";
 
 /** A diagnostic that can fail must not replace the answer it explains, so a transport that throws is silent. */
-function writeLineToConsole(line: OverlayFallbackLine): void {
+function writeLineToConsole(
+  line: OverlayFallbackLine | DirectoryFallbackLine,
+): void {
   try {
     console.error(FALLBACK_LOG_LABEL, line);
   } catch {
@@ -446,31 +470,43 @@ const DEPLOYED_MESSAGES = {
 } satisfies Record<AppLocale, () => Promise<DeployedMessages>>;
 
 /**
- * A temporary bridge from M18 W6a for the not-yet-threaded loader: the loader runs in crons and `after()`, where no host
- * may be resolved, so until it takes an organization it reads Lemnaria's created rows. M18 W6b deletes it when
- * `loadEffectiveMessages(organization, locale)` lands. It is the only organization literal allowed in `src` until then.
+ * One loader per organization, made on first use: the module-scope map of every organization's overlay state, with at
+ * most one entry per organization the directory issued.
  */
-const UNTHREADED_TRANSLATION_ORGANIZATION = 2 as OrganizationId;
+export function createEffectiveMessagesLoaders(
+  dependenciesOf: (
+    overlayOrganization: OrganizationId,
+  ) => EffectiveMessagesDependencies,
+): (overlayOrganization: OrganizationId) => EffectiveMessagesLoader {
+  return perOrganization((overlayOrganization) =>
+    createEffectiveMessagesLoader(
+      overlayOrganization,
+      dependenciesOf(overlayOrganization),
+    ),
+  );
+}
 
-const processLoader = createEffectiveMessagesLoader({
-  store: getTranslationStore,
+const loaderOf = createEffectiveMessagesLoaders((overlayOrganization) => ({
+  store: () => getTranslationStore(overlayOrganization),
   environment: () => process.env,
   deployedMessages: (locale) => DEPLOYED_MESSAGES[locale](),
   now: () => Date.now(),
-  createdRows: () => readActiveCreatedRows(UNTHREADED_TRANSLATION_ORGANIZATION),
+  createdRows: () => readActiveCreatedRows(overlayOrganization),
   writeLine: writeLineToConsole,
   requestScoped: (compute) => cache(compute),
   timings: DEFAULT_OVERLAY_TIMINGS,
-});
+}));
 
 /**
- * The catalogue of `locale` as a customer reads it: the published texts over the files, or the files. Free of the request
- * (it never calls `connection()`), so a mail composed inside `after()`, the shop's notice and a cron route use it.
+ * The catalogue of `locale` as a customer reads it, with the texts published under `overlayOrganization` over the files,
+ * or the files. Free of the request (it never calls `connection()`), so a mail composed inside `after()`, the shop's
+ * notice and a cron route use it.
  */
 export function loadEffectiveMessages(
+  overlayOrganization: OrganizationId,
   locale: AppLocale,
 ): Promise<DeployedMessages> {
-  return processLoader.load(locale);
+  return loaderOf(overlayOrganization).load(locale);
 }
 
 /**
@@ -480,8 +516,66 @@ export function loadEffectiveMessages(
  * (`:25-26`), inside a build-time generator (`:59-60`) and with no request at all (`:101`).
  */
 export async function loadEffectiveMessagesForRequest(
+  overlayOrganization: OrganizationId,
   locale: AppLocale,
 ): Promise<DeployedMessages> {
   await connection();
-  return loadEffectiveMessages(locale);
+  return loadEffectiveMessages(overlayOrganization, locale);
 }
+
+/** Whether a failure is the organization directory's own: the one failure the request config answers with the files.
+ *  Asked here, in a server-only module, so the request config imports nothing but types from the persistence package. */
+export function isOrganizationDirectoryFailure(
+  failure: unknown,
+): failure is OrganizationDirectoryError {
+  return failure instanceof OrganizationDirectoryError;
+}
+
+/**
+ * The deploy's own catalogue, under no organization: what the request config serves when the directory cannot say which
+ * organization the host names. That is a failure of the overlay and never of the page (ADR 0188 R2); it writes one line
+ * of its cause, throttled like the overlay's own. It needs no `connection()`: it is reached only after the request's
+ * headers were read, which already keeps the route from being prerendered.
+ */
+export function loadDeployedMessagesAfterDirectoryFailure(
+  failure: OrganizationDirectoryError,
+  locale: AppLocale,
+): Promise<DeployedMessages> {
+  reportDirectoryFailure(failure);
+  return DEPLOYED_MESSAGES[locale]();
+}
+
+/** Throttles per cause, so a directory that is down costs one line a window and not one per page. */
+export function createDirectoryFailureReporter(dependencies: {
+  readonly now: () => number;
+  readonly writeLine: (line: DirectoryFallbackLine) => void;
+  readonly logThrottleMs: number;
+}): (failure: OrganizationDirectoryError) => void {
+  const lastLineAtByCause = new Map<OverlayFailureCause, number>();
+  return (failure) => {
+    const cause = directoryCauseOf(failure);
+    const now = dependencies.now();
+    const last = lastLineAtByCause.get(cause);
+    if (last !== undefined && now - last < dependencies.logThrottleMs) return;
+    lastLineAtByCause.set(cause, now);
+    dependencies.writeLine({
+      event: "translations-fell-back-to-files",
+      cause,
+    });
+  };
+}
+
+/** The closed code of a directory failure, as `causeOf` gives one for the store's. */
+function directoryCauseOf(
+  failure: OrganizationDirectoryError,
+): OverlayFailureCause {
+  if (failure.failure === "unavailable") return "missing-grant";
+  if (failure.failure === "unexpected-answer") return "unparseable";
+  return "unreachable";
+}
+
+const reportDirectoryFailure = createDirectoryFailureReporter({
+  now: () => Date.now(),
+  writeLine: writeLineToConsole,
+  logThrottleMs: DEFAULT_OVERLAY_TIMINGS.logThrottleMs,
+});

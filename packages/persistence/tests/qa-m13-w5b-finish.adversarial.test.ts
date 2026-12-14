@@ -12,21 +12,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakePresetRepository } from "../src/fake-preset-repository.js";
 import type { HeldStaffPreset } from "../src/fake-staff-preset-store.js";
-import { NeonPresetRepository } from "../src/neon-preset-repository.js";
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
 import type { PresetShape } from "../src/preset-repository.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
 import { storedFinishJsonOf } from "../src/preset-validation.js";
 import { planReplacement } from "../src/staff-preset-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { newFakeStaffPresetWorld } from "./support/fake-staff-preset-world.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
 import {
   answerQueryWith,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { neonRepository } from "./support/preset-library-bound-support.js";
 import { rejectionOf } from "./support/rejection-of.js";
+import { staffStoreOnMockedDriver } from "./support/staff-store-on-mocked-driver.js";
 import {
   A_PNG,
   WALLS_OF,
@@ -142,14 +142,14 @@ function valueBoundToTheInsertsLastColumn(
 async function finishJsonTheNeonSaveBinds(design: Design): Promise<unknown> {
   resetQueryDriver();
   answerQueryWith([{ is_recorded: true, is_library_full: false }]);
-  await new NeonPresetRepository(WELL_FORMED_UNREACHABLE_VALUE).record(
-    presetOf(design),
+  await neonRepository().record(presetOf(design));
+  return valueBoundToTheInsertsLastColumn(
+    queryDriver.transactions[0]?.statements[1],
   );
-  return valueBoundToTheInsertsLastColumn(queryDriver.statements[0]);
 }
 
 async function finishJsonTheFakeSaveHolds(design: Design): Promise<unknown> {
-  const presets = new FakePresetRepository();
+  const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
   await presets.record(presetOf(design));
   const held = presets.heldPresets()[0]?.finish;
   return held === undefined ? null : JSON.stringify(held);
@@ -211,8 +211,8 @@ describe("a design whose finish is no finish is refused before any statement (pr
       fc.asyncProperty(notAFinish, async (finish) => {
         resetQueryDriver();
         const preset = presetOf(designCarrying(finish));
-        const fake = new FakePresetRepository();
-        const neon = new NeonPresetRepository(WELL_FORMED_UNREACHABLE_VALUE);
+        const fake = new FakePresetRepository(FAKE_ORGANIZATION_A);
+        const neon = neonRepository();
 
         const refusedByFake = await rejectionOf(fake.record(preset));
         const refusedByNeon = await rejectionOf(neon.record(preset));
@@ -220,6 +220,7 @@ describe("a design whose finish is no finish is refused before any statement (pr
         expect(refusedByFake).toBeInstanceOf(Error);
         expect(refusedByNeon).toBeInstanceOf(Error);
         expect(queryDriver.statements).toEqual([]);
+        expect(queryDriver.transactions).toEqual([]);
         expect(fake.heldPresets()).toEqual([]);
       }),
       { seed: 20261120, numRuns: 150 },
@@ -326,9 +327,7 @@ describe("a stored finish that is no finish degrades its row, in the database's 
       { ...ROW, finish },
       { ...ROW, id: "S".padEnd(21, "0"), finish: A_GOOD_FINISH },
     ]);
-    const listing = await new NeonStaffPresetStore(
-      WELL_FORMED_UNREACHABLE_VALUE,
-    ).listLive();
+    const listing = await staffStoreOnMockedDriver().listLive();
     expect(listing.kind).toBe("listed");
     return listing.kind === "listed" ? listing.presets : [];
   }

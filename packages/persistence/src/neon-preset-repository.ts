@@ -5,7 +5,7 @@ import {
 
 import { generateDesignId } from "./generate-design-id.js";
 import { reducedCauseOf } from "./migration-errors.js";
-import { openApplicationDatabase } from "./open-application-database.js";
+import type { Row } from "./neon-row-guards.js";
 import {
   insertUnlessHeldStatement,
   selectPublishedImageStatement,
@@ -38,7 +38,12 @@ import {
 } from "./preset-validation.js";
 import { readablePresetOf } from "./readable-preset.js";
 import type { PresetFields } from "./readable-preset.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import { ScopedExecutorError } from "./scoped-executor.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementBuilder,
+} from "./scoped-executor.js";
 
 interface RecordedRow {
   readonly is_recorded: boolean;
@@ -88,16 +93,17 @@ const IMAGE_ROW_KEYS = ["thumbnail_hex", "thumbnail_type"];
 const EVEN_LENGTH_LOWERCASE_HEX = /^(?:[0-9a-f]{2})+$/;
 
 /**
- * `PresetRepository` on Neon Postgres, in `presets` (migration `0011`). Every query is a tagged-template `sql`, which
- * parameterises values; every read adds `status = 'published'` and a schema version this build can read. The
- * statements are those of `preset-statements.ts`. It logs nothing.
+ * `PresetRepository` on Neon Postgres, in `presets` (migration `0011`), for the one organization its executor is bound
+ * to. Every query is a tagged-template `sql`, which parameterises values; every read adds `status = 'published'` and a
+ * schema version this build can read. The statements are those of `preset-statements.ts`. It logs nothing. Every call
+ * runs under the executor's default repeat policy (ADR 0145): `record` mints its id before the executor builds the
+ * statement, so a repeat sends the same id.
  */
 export class NeonPresetRepository implements PresetRepository {
-  private readonly sql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   /**
@@ -110,8 +116,8 @@ export class NeonPresetRepository implements PresetRepository {
     const documentJson = requireValidPresetToRecord(preset);
     const finishJson = storedFinishJsonOf(preset.design);
     const id = generateDesignId();
-    const rows = await this.queryRows("record a preset", () =>
-      insertUnlessHeldStatement(this.sql, {
+    const rows = await this.queryRows("record a preset", (scope) =>
+      insertUnlessHeldStatement(scope, {
         id,
         preset,
         documentJson,
@@ -134,8 +140,8 @@ export class NeonPresetRepository implements PresetRepository {
     neighbourhood: PresetNeighbourhood,
   ): Promise<PresetListing> {
     requireValidPresetNeighbourhood(neighbourhood);
-    const rows = await this.queryRows("list published presets", () =>
-      selectPublishedNearStatement(this.sql, neighbourhood),
+    const rows = await this.queryRows("list published presets", (scope) =>
+      selectPublishedNearStatement(scope, neighbourhood),
     );
     const readable = rows
       .map((row) => readablePresetOf(fieldsOf(row, "list published presets")))
@@ -148,8 +154,8 @@ export class NeonPresetRepository implements PresetRepository {
 
   async loadPublished(id: string): Promise<PresetLookup> {
     if (!isIdShape(id)) return { kind: "none" };
-    const rows = await this.queryRows("load a published preset", () =>
-      selectPublishedStatement(this.sql, id),
+    const rows = await this.queryRows("load a published preset", (scope) =>
+      selectPublishedStatement(scope, id),
     );
     const [row, ...others] = rows;
     if (row === undefined) return { kind: "none" };
@@ -163,8 +169,8 @@ export class NeonPresetRepository implements PresetRepository {
   async loadPublishedImage(id: string): Promise<PresetImageLookup> {
     if (!isIdShape(id)) return { kind: "none" };
     const operation = "load a published preset's image";
-    const rows = await this.queryRows(operation, () =>
-      selectPublishedImageStatement(this.sql, id),
+    const rows = await this.queryRows(operation, (scope) =>
+      selectPublishedImageStatement(scope, id),
     );
     const [row, ...others] = rows;
     if (row === undefined) return { kind: "none" };
@@ -178,31 +184,27 @@ export class NeonPresetRepository implements PresetRepository {
     };
   }
 
-  /** The rows of a statement, copied in one guarded step, or the repository error holding a built cause: nothing the
-   *  driver threw or answered leaves this module (ADR 0146 B3). */
+  /** The rows of a statement, or the repository error holding a built cause: nothing the driver threw or answered
+   *  leaves this module (ADR 0146 B3). The executor has already copied the rows and sent the call as often as ADR 0145
+   *  allows. */
   private async queryRows(
     operation: PresetOperation,
-    runQuery: () => Promise<unknown>,
-  ): Promise<object[]> {
-    let reply: unknown;
+    build: StatementBuilder<NeonStatement>,
+  ): Promise<readonly Row[]> {
     try {
-      reply = await retryOnTransientFailure(runQuery);
+      return await this.executor.queryOne(build);
     } catch (failure) {
-      throw new PresetRepositoryError(operation, reducedCauseOf(failure));
+      throw new PresetRepositoryError(operation, causeOf(failure));
     }
-    return copiedRowsOf(reply, operation);
   }
 }
 
-function copiedRowsOf(reply: unknown, operation: PresetOperation): object[] {
-  try {
-    if (Array.isArray(reply) && reply.every(isObject)) {
-      return Array.from(reply, (row) => ({ ...row }));
-    }
-  } catch {
-    // A row that throws when read is no answer; refused below.
+/** The executor's failures already hold a built cause; anything else gets one built here. */
+function causeOf(failure: unknown): ErrorOptions {
+  if (failure instanceof ScopedExecutorError) {
+    return failure.cause === undefined ? {} : { cause: failure.cause };
   }
-  throw new PresetRepositoryError(operation);
+  return reducedCauseOf(failure);
 }
 
 /** `is_recorded` wins: a retried save whose first attempt landed is recorded even when that row filled the library. */

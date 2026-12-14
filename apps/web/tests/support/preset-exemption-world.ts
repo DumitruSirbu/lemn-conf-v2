@@ -7,8 +7,10 @@ import {
 } from "@lemnaria/configurator-domain";
 import {
   FakePresetRepository,
+  FakePresetTables,
   StaffPresetStoreError,
   type LoadOwnedOutcome,
+  type OrganizationId,
   type RecordPresetFromKitchenRequest,
 } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
@@ -33,6 +35,7 @@ import {
   endDesignRoutesWorld,
   startDesignRoutesWorld,
 } from "./design-routes-world";
+import { LEMNARIA_ORGANIZATION_ID } from "./lemnaria-organization";
 import { base64Of, pngOf } from "./png-fixture";
 import {
   clearStaffPresetStore,
@@ -51,17 +54,46 @@ import { currentStaffWorld } from "./staff-world";
 const STORED_REVISION = "1";
 const FROZEN_INSTANT = new Date("2026-11-15T10:00:00.000Z");
 
-/** What the preset routes reached behind them. */
+/** What the preset routes reached behind them: one database, and Lemnaria's repository over it. */
 export const presetWorld = {
-  presets: new FakePresetRepository(),
+  tables: new FakePresetTables(),
+  presets: new FakePresetRepository(LEMNARIA_ORGANIZATION_ID),
   /** How many times the design's own credentials were checked against the store. */
   authorizedLoads: 0,
 };
 
+const repositoriesOfOtherOrganizations = new Map<
+  OrganizationId,
+  FakePresetRepository
+>();
+
+/**
+ * The repository an organization's preset reads and writes go through, over the world's one database. It throws for an
+ * organization that is not a number, so a route that forgot to pass one fails where it asks and is never answered with
+ * a default's rows.
+ */
+export function presetRepositoryOf(
+  organization: OrganizationId,
+): FakePresetRepository {
+  if (typeof organization !== "number") {
+    throw new Error("The preset repository was asked for no organization.");
+  }
+  if (organization === LEMNARIA_ORGANIZATION_ID) return presetWorld.presets;
+  const existing = repositoriesOfOtherOrganizations.get(organization);
+  if (existing !== undefined) return existing;
+  const created = new FakePresetRepository(organization, presetWorld.tables);
+  repositoriesOfOtherOrganizations.set(organization, created);
+  return created;
+}
+
+/** The factory of `vi.mock("@/lib/server/preset/preset-repository-instance", …)`. */
+export function presetRepositoryInstanceModule() {
+  return { getPresetRepository: presetRepositoryOf };
+}
+
 /** The factory of `vi.mock("@/lib/server/repository", …)`. */
 export function presetRepositoriesModule() {
   return {
-    getPresetRepository: () => presetWorld.presets,
     getAuthorizedDesignRepository: () => ({
       loadAuthorized: (): Promise<LoadOwnedOutcome> => {
         presetWorld.authorizedLoads += 1;
@@ -118,7 +150,12 @@ async function recordPresetFromKitchen(
 /** A fresh account world and limiter, an empty preset store and the network named. Pair it with `endPresetWorld`. */
 export function startPresetWorld(): void {
   startDesignRoutesWorld();
-  presetWorld.presets = new FakePresetRepository();
+  presetWorld.tables = new FakePresetTables();
+  presetWorld.presets = new FakePresetRepository(
+    LEMNARIA_ORGANIZATION_ID,
+    presetWorld.tables,
+  );
+  repositoriesOfOtherOrganizations.clear();
   presetWorld.authorizedLoads = 0;
   registerStaffPresetStore(() =>
     staffPresetStoreOf({ recordPresetFromKitchen }),
@@ -256,9 +293,10 @@ export function imageParams(id: string): { params: Promise<{ id: string }> } {
 /** Stores one published preset and answers its id, so the image route has a 200 to give. */
 export async function seedPublishedPreset(
   design: Design = KITCHEN_L_DESIGN,
+  organization: OrganizationId = LEMNARIA_ORGANIZATION_ID,
 ): Promise<string> {
   const { shape, walls, heightMm } = presetRoomOf(design);
-  const recorded = await presetWorld.presets.record({
+  const recorded = await presetRepositoryOf(organization).record({
     shape,
     walls,
     heightMm,
@@ -314,8 +352,9 @@ export function saveRequest({
   });
 }
 
+/** Every organization's stored presets, so a save that went to the wrong organization is still counted. */
 export function storedPresetCount(): number {
-  return presetWorld.presets.heldPresets().length;
+  return presetWorld.tables.rawRows().length;
 }
 
 export function saveParams(): { params: Promise<{ id: string }> } {
