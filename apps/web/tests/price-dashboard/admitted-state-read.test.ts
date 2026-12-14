@@ -11,6 +11,7 @@ import { UNAVAILABLE_PRICE_BOOK_STORE } from "@/lib/server/unavailable-price-sto
 import { readAdmitted } from "@/price-dashboard/admitted-state-read";
 
 import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import { LEMNARIA_ORGANIZATION } from "../support/test-organizations";
 
 const world = vi.hoisted(() => ({
   accountLines: [] as unknown[],
@@ -99,7 +100,11 @@ describe("a read for an admitted page", () => {
     );
 
     expect(world.accountLines).toEqual([
-      { event: "staff-prices", outcome: "unavailable" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-prices",
+        outcome: "unavailable",
+      },
     ]);
   });
 

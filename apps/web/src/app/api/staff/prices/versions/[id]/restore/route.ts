@@ -1,7 +1,7 @@
 import { type NextRequest, type NextResponse } from "next/server";
 
 import {
-  answerUnavailableOnFailure,
+  answerUnavailableOnFailureOfRequest,
   readGuardedBody,
 } from "@/lib/server/account/account-request";
 import {
@@ -29,7 +29,7 @@ export async function POST(
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
   const { id } = await params;
-  return answerUnavailableOnFailure(PRICE_DRAFT_EVENT, () =>
+  return answerUnavailableOnFailureOfRequest(PRICE_DRAFT_EVENT, () =>
     restoreAsStaff({
       cookies: request.cookies,
       headers: request.headers,

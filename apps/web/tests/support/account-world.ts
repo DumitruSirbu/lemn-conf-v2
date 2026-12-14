@@ -31,6 +31,7 @@ import {
   longestWaitSecondsOf,
 } from "@/lib/server/rate-limit/limit-policy";
 import type { RateLimitStore } from "@lemnaria/persistence";
+import type { LoggedOrganization } from "@/lib/server/organization/log-organization";
 import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 import {
   ACME,
@@ -666,6 +667,7 @@ export function setCookieLinesOf(answer: Response | NextResponse): string[] {
 // The account log
 
 export interface CapturedAccountLine {
+  readonly organizationId: LoggedOrganization;
   readonly event: string;
   readonly outcome: string;
   readonly policy?: string;

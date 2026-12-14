@@ -224,6 +224,7 @@ describe("mayAuthorPresets: a session read that fails", () => {
 
     expect(error).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledWith("[account]", {
+      organizationId: ORGANIZATION,
       event: "session-read",
       outcome: "unavailable",
     });

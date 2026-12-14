@@ -131,7 +131,8 @@ export async function readTranslationsAsStaff({
   return servedAsStaff(event, request, async (staff) => {
     const { organization } = staff;
     const judged = judgedPanelQuery(request.nextUrl.searchParams);
-    if (judged.kind === "refused") return refusal(event, judged.response);
+    if (judged.kind === "refused")
+      return refusal({ organization, event }, judged.response);
     const limited = await refusalOfBucket(event, staff, request.headers);
     if (limited !== undefined) return limited;
     const store = getTranslationStore(organization);
@@ -145,13 +146,13 @@ export async function readTranslationsAsStaff({
         accountDirectoryOf(organization),
         catalogue,
       );
-      return succeeded(event, pending);
+      return succeeded({ organization, event }, pending);
     }
     const labels = panelLabelsOf(
       await loadEffectiveMessages(organization, query.uiLocale),
     );
     return succeeded(
-      event,
+      { organization, event },
       await readTranslationPage(store, labels, query, catalogue),
     );
   });
@@ -164,7 +165,8 @@ export async function readTranslationVersionsAsStaff({
   return servedAsStaff(event, request, async (staff) => {
     const { organization } = staff;
     const judged = judgedVersionsQuery(request.nextUrl.searchParams);
-    if (judged.kind === "refused") return refusal(event, judged.response);
+    if (judged.kind === "refused")
+      return refusal({ organization, event }, judged.response);
     const limited = await refusalOfBucket(event, staff, request.headers);
     if (limited !== undefined) return limited;
     const { page, uiLocale } = judged.value;
@@ -178,7 +180,7 @@ export async function readTranslationVersionsAsStaff({
       page,
       keyCatalogueOf((await readActiveCreatedRows(organization)).rows),
     );
-    return succeeded(event, versions);
+    return succeeded({ organization, event }, versions);
   });
 }
 
@@ -186,6 +188,11 @@ export async function readTranslationVersionsAsStaff({
  * Who a panel request is, and the organization its host named: resolved once, by the admission, and passed down from there
  * to every store, cache and bucket the request touches.
  */
+interface TranslationScope {
+  readonly organization: OrganizationId;
+  readonly event: TranslationEvent;
+}
+
 interface AdmittedStaff {
   readonly session: SignedInSession;
   readonly organization: OrganizationId;
@@ -202,7 +209,10 @@ async function servedAsStaff(
     capability: CAPABILITY,
   });
   if (admission.kind === "refused") return admission.response;
-  return answeringStoreErrors(event, () => serve(admission));
+  return answeringStoreErrors(
+    { organization: admission.organization, event },
+    () => serve(admission),
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -234,14 +244,21 @@ export function saveTranslationDraftAsStaff(
       switch (saved.kind) {
         case "saved":
         case "unchanged":
-          return succeeded(event, savedBody(saved.draftRevision));
+          return succeeded(
+            { organization, event },
+            savedBody(saved.draftRevision),
+          );
         case "refused":
-          return refusedWith(event, 422, {
+          return refusedWith({ organization, event }, 422, {
             status: "refused",
             code: saved.code,
           });
         case "changed-meanwhile":
-          return statusAnswer(event, 409, "changed-meanwhile");
+          return statusAnswer(
+            { organization, event },
+            409,
+            "changed-meanwhile",
+          );
       }
     },
   });
@@ -269,14 +286,22 @@ export function publishTranslationsAsStaff(
             sequenceNumber: published.sequenceNumber,
             changeCount: published.changeCount,
           };
-          return succeeded(event, body);
+          return succeeded({ organization, event }, body);
         }
         case "changed-meanwhile":
-          return statusAnswer(event, 409, "changed-meanwhile");
+          return statusAnswer(
+            { organization, event },
+            409,
+            "changed-meanwhile",
+          );
         case "nothing-to-publish":
-          return statusAnswer(event, 409, "nothing-to-publish");
+          return statusAnswer(
+            { organization, event },
+            409,
+            "nothing-to-publish",
+          );
         case "too-large":
-          return statusAnswer(event, 413, "too-large");
+          return statusAnswer({ organization, event }, 413, "too-large");
       }
     },
   });
@@ -316,19 +341,27 @@ export function restoreTranslationVersionAsStaff(
             draftRevision: restored.draftRevision,
             fromSequenceNumber: restored.fromSequenceNumber,
           };
-          return succeeded(event, body);
+          return succeeded({ organization, event }, body);
         }
         case "changed-meanwhile":
-          return statusAnswer(event, 409, "changed-meanwhile");
+          return statusAnswer(
+            { organization, event },
+            409,
+            "changed-meanwhile",
+          );
         case "version-not-found":
-          return statusAnswer(event, 404, "version-not-found");
+          return statusAnswer(
+            { organization, event },
+            404,
+            "version-not-found",
+          );
         case "confirm-required":
-          return refusedWith(event, 409, {
+          return refusedWith({ organization, event }, 409, {
             status: "confirm-required",
             pendingCount: restored.pendingCount,
           });
         case "too-large":
-          return statusAnswer(event, 413, "too-large");
+          return statusAnswer({ organization, event }, 413, "too-large");
       }
     },
   });
@@ -353,7 +386,7 @@ export function previewTranslationMailAsStaff(
         },
       );
       if (previewed.kind === "refused") {
-        return refusedWith(event, 422, {
+        return refusedWith({ organization, event }, 422, {
           status: "refused",
           code: previewed.code,
         });
@@ -364,7 +397,7 @@ export function previewTranslationMailAsStaff(
         text: previewed.content.text,
         html: previewed.content.html,
       };
-      return succeeded(event, body);
+      return succeeded({ organization, event }, body);
     },
   });
 }
@@ -388,10 +421,11 @@ async function writtenAsStaff<Input>(parts: {
   });
   if (admission.kind === "refused") return admission.response;
   const judged = judge(request.bodyText);
-  if (judged.kind === "refused") return refusal(event, judged.response);
+  const scope = { organization: admission.organization, event };
+  if (judged.kind === "refused") return refusal(scope, judged.response);
   const limited = await refusalOfBucket(event, admission, request.headers);
   if (limited !== undefined) return limited;
-  return answeringStoreErrors(event, () =>
+  return answeringStoreErrors(scope, () =>
     work({
       session: admission.session,
       organization: admission.organization,
@@ -432,7 +466,7 @@ async function refusalOfBucket(
  * refused is `400`, every other kind is rethrown to the route's `503`, with no detail.
  */
 async function answeringStoreErrors(
-  event: TranslationEvent,
+  scope: TranslationScope,
   work: () => Promise<NextResponse>,
 ): Promise<NextResponse> {
   try {
@@ -440,10 +474,10 @@ async function answeringStoreErrors(
   } catch (error) {
     if (!(error instanceof TranslationStoreError)) throw error;
     if (error.failure === "not-recorded") {
-      return refusal(event, unauthenticatedResponse());
+      return refusal(scope, unauthenticatedResponse());
     }
     if (error.failure === "invalid-request") {
-      return refusal(event, invalidRequestResponse());
+      return refusal(scope, invalidRequestResponse());
     }
     throw error;
   }
@@ -493,32 +527,43 @@ function savedBody(draftRevision: string): DraftSavedWire {
 }
 
 function refusal(
-  event: TranslationEvent,
+  { organization, event }: TranslationScope,
   response: NextResponse,
 ): NextResponse {
-  reportAccountEvent({ event, outcome: "refused" });
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   return response;
 }
 
-function succeeded(event: TranslationEvent, body: object): NextResponse {
-  reportAccountEvent({ event, outcome: "succeeded" });
+function succeeded(
+  { organization, event }: TranslationScope,
+  body: object,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "succeeded",
+  });
   return jsonOf(body, 200);
 }
 
 function statusAnswer(
-  event: TranslationEvent,
+  scope: TranslationScope,
   status: number,
   word: TranslationRefusalStatus,
 ): NextResponse {
-  return refusal(event, jsonOf({ status: word }, status));
+  return refusal(scope, jsonOf({ status: word }, status));
 }
 
 function refusedWith(
-  event: TranslationEvent,
+  scope: TranslationScope,
   status: number,
   body: object,
 ): NextResponse {
-  return refusal(event, jsonOf(body, status));
+  return refusal(scope, jsonOf(body, status));
 }
 
 function jsonOf(body: object, status: number): NextResponse {

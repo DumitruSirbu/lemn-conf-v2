@@ -358,7 +358,7 @@ async function replaceContentFromStored({
       submission: checked.submission,
     }),
   );
-  return answerOfReplacement(result, id, target);
+  return answerOfReplacement(result, { organization, id, target });
 }
 
 interface ReplacementInput {
@@ -393,12 +393,20 @@ function replacementOf({
  *  does not exist. */
 function answerOfReplacement(
   result: ReplacePresetContentResult,
-  id: string,
-  target: PresetUpdateTarget,
+  {
+    organization,
+    id,
+    target,
+  }: {
+    organization: OrganizationId;
+    id: string;
+    target: PresetUpdateTarget;
+  },
 ): NextResponse {
   switch (result.kind) {
     case "replaced":
       reportAccountEvent({
+        organizationId: organization,
         event: "staff-preset-update",
         outcome: "succeeded",
       });

@@ -32,7 +32,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }),
   );
   if (blocked !== undefined) return blocked;
-  return answerUnavailableOnFailure("password-reset-complete", () =>
-    completePasswordReset({ organization, bodyText: body.text }),
+  return answerUnavailableOnFailure(
+    { organization, event: "password-reset-complete" },
+    () => completePasswordReset({ organization, bodyText: body.text }),
   );
 }

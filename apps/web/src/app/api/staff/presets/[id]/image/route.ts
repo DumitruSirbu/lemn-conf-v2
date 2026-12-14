@@ -29,13 +29,15 @@ export async function GET(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure("staff-preset-image", () =>
-    loadPresetImageForStaff({
-      organization,
-      cookies: request.cookies,
-      headers: request.headers,
-      presetId: id,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: "staff-preset-image" },
+    () =>
+      loadPresetImageForStaff({
+        organization,
+        cookies: request.cookies,
+        headers: request.headers,
+        presetId: id,
+      }),
   );
 }
 

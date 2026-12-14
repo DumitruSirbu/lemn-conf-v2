@@ -24,17 +24,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const requested = await readRouteOrganization("export");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
-  return answerUnavailableOnFailure("export", async () => {
-    const own = await sessionThatMayManageOwnAccount({
-      organization,
-      cookies: request.cookies,
-      event: "export",
-    });
-    if (own.kind === "refused") return own.response;
-    return exportOwnAccount({
-      organization,
-      session: own.session,
-      request,
-    });
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "export" },
+    async () => {
+      const own = await sessionThatMayManageOwnAccount({
+        organization,
+        cookies: request.cookies,
+        event: "export",
+      });
+      if (own.kind === "refused") return own.response;
+      return exportOwnAccount({
+        organization,
+        session: own.session,
+        request,
+      });
+    },
+  );
 }

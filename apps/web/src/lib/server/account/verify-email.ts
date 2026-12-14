@@ -57,7 +57,7 @@ export async function verifyEmail({
     account: await findAccountOfLiveToken({ organization, tokenHash }),
     password,
   });
-  if (holding.kind === "unverifiable") return answerUnavailable();
+  if (holding.kind === "unverifiable") return answerUnavailable(organization);
   if (holding.kind === "not-held") return linkOrPasswordInvalidResponse();
   return confirmAndSignIn({
     organization,
@@ -71,8 +71,12 @@ export async function verifyEmail({
  * The password is compared on the platform that computes it; a platform that could not compute is not a wrong password,
  * so it is answered `503` with the token untouched, and the line says `unavailable`.
  */
-function answerUnavailable(): NextResponse {
-  reportAccountEvent({ event: "confirm-email", outcome: "unavailable" });
+function answerUnavailable(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "confirm-email",
+    outcome: "unavailable",
+  });
   return unavailableResponse();
 }
 
@@ -160,6 +164,7 @@ async function confirmAndSignIn({
     presentedCookies,
   });
   reportAccountEvent({
+    organizationId: organization,
     event: "confirm-email",
     outcome: outcome === "started" ? "succeeded" : "refused",
   });

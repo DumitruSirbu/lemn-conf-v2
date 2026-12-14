@@ -22,6 +22,7 @@ import {
   type SeededAccount,
   type SeededSession,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -395,6 +396,7 @@ describe("a notes read that does not answer", () => {
     expect(text).not.toContain(DRIVER_FAILURE_MARKER);
     expect(console_.everything()).not.toContain(DRIVER_FAILURE_MARKER);
     expect(console_.accountLines()).not.toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "export",
       outcome: "succeeded",
     });
@@ -413,6 +415,7 @@ describe("a notes read that does not answer", () => {
 
     expect(answer.status).toBe(503);
     expect(console_.accountLines()).not.toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "export",
       outcome: "succeeded",
     });

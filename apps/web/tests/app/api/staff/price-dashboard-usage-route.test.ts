@@ -56,6 +56,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -742,7 +743,13 @@ describe("the designs a walk could not read", () => {
     expect(Object.keys((await jsonOf(answer)) as object)).toEqual(["counts"]);
     expect(
       console_.accountLines().filter((line) => "unreadableDesigns" in line),
-    ).toEqual([{ event: "staff-price-usage", unreadableDesigns: 1 }]);
+    ).toEqual([
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-price-usage",
+        unreadableDesigns: 1,
+      },
+    ]);
   });
 
   it("write no line when none were left out, and none when no item is walked", async () => {

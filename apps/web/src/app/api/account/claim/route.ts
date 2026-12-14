@@ -52,14 +52,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const claiming = await sessionThatMayClaim(request);
   if (claiming.kind === "refused") return claiming.response;
   const { organization, session } = claiming;
-  return answerUnavailableOnFailure("claim", async () =>
-    claimableResponse(
-      await countClaimableDesigns({
-        organization,
-        holder: session,
-        cookies: request.cookies,
-      }),
-    ),
+  return answerUnavailableOnFailure(
+    { organization, event: "claim" },
+    async () =>
+      claimableResponse(
+        await countClaimableDesigns({
+          organization,
+          holder: session,
+          cookies: request.cookies,
+        }),
+      ),
   );
 }
 
@@ -73,7 +75,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const claiming = await sessionThatMayClaim(request);
   if (claiming.kind === "refused") return claiming.response;
   const { organization, session } = claiming;
-  return answerUnavailableOnFailure("claim", () =>
+  return answerUnavailableOnFailure({ organization, event: "claim" }, () =>
     claimForSession({ organization, session, request }),
   );
 }
@@ -91,9 +93,10 @@ async function sessionThatMayClaim(
   const { organization } = requested;
   const session = await readCurrentSession(organization, request.cookies);
   const check = requireCapability(session, "design.edit.own");
-  if (check.kind === "refused") return refusedForCapability(check.refusal);
+  if (check.kind === "refused")
+    return refusedForCapability(organization, check.refusal);
   if (session.kind !== "signed-in")
-    return refusedForCapability("unauthenticated");
+    return refusedForCapability(organization, "unauthenticated");
   return { kind: "may-claim", organization, session };
 }
 
@@ -126,12 +129,23 @@ async function claimForSession({
     visitorHash,
     accountId: session.accountId,
   });
-  reportAccountEvent({ event: "claim", outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: "claim",
+    outcome: "succeeded",
+  });
   return claimedResponse(claimed.length);
 }
 
-function refusedForCapability(refusal: CapabilityRefusal): ClaimingSession {
-  reportAccountEvent({ event: "claim", outcome: "refused" });
+function refusedForCapability(
+  organization: OrganizationId,
+  refusal: CapabilityRefusal,
+): ClaimingSession {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "claim",
+    outcome: "refused",
+  });
   return refused(
     refusal === "forbidden" ? forbiddenResponse() : unauthenticatedResponse(),
   );

@@ -115,12 +115,16 @@ async function answerChange({
   if (lookup.kind === "none") return unauthenticatedResponse();
   const { account } = lookup;
   const refused = await refusalOfCurrentPassword({
+    organization,
     currentPassword: passwords.currentPassword,
     account,
     event: "password-change",
   });
   if (refused !== undefined) return refused;
-  if ((await isBreachedPassword(passwords.newPassword)) === "breached") {
+  if (
+    (await isBreachedPassword(organization, passwords.newPassword)) ===
+    "breached"
+  ) {
     return invalidInputResponse([
       { field: NEW_PASSWORD_MEMBER, code: "PASSWORD_BREACHED" },
     ]);
@@ -131,7 +135,7 @@ async function answerChange({
     expectedPasswordHash: account.passwordHash,
     passwordHash,
   });
-  if (outcome.kind === "stale") return answerWrongPassword();
+  if (outcome.kind === "stale") return answerWrongPassword(organization);
   schedulePasswordChangedNotice(organization, account);
   return replacingSessionResponse({
     organization,
@@ -141,8 +145,12 @@ async function answerChange({
   });
 }
 
-function answerWrongPassword(): NextResponse {
-  reportAccountEvent({ event: "password-change", outcome: "refused" });
+function answerWrongPassword(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "password-change",
+    outcome: "refused",
+  });
   return wrongPasswordResponse();
 }
 
@@ -208,10 +216,18 @@ async function replacingSessionResponse({
     presentedCookies,
   });
   if (outcome === "started") {
-    reportAccountEvent({ event: "password-change", outcome: "succeeded" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "password-change",
+      outcome: "succeeded",
+    });
     return response;
   }
-  reportAccountEvent({ event: "password-change", outcome: "unavailable" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: "password-change",
+    outcome: "unavailable",
+  });
   const signedOut = passwordChangedSignInResponse();
   clearSessionCookie(signedOut);
   return signedOut;

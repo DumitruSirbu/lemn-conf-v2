@@ -29,12 +29,14 @@ export async function GET(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure("staff-kitchen", () =>
-    openKitchenForStaff({
-      organization,
-      request,
-      designId: id,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: "staff-kitchen" },
+    () =>
+      openKitchenForStaff({
+        organization,
+        request,
+        designId: id,
+      }),
   );
 }
 

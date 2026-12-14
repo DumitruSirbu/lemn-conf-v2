@@ -27,18 +27,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const requested = await readRouteOrganization("email-change");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
-  return answerUnavailableOnFailure("email-change", async () => {
-    const own = await sessionThatMayManageOwnAccount({
-      organization,
-      cookies: request.cookies,
-      event: "email-change",
-    });
-    if (own.kind === "refused") return own.response;
-    return requestEmailChange({
-      organization,
-      session: own.session,
-      bodyText: body.text,
-      headers: request.headers,
-    });
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "email-change" },
+    async () => {
+      const own = await sessionThatMayManageOwnAccount({
+        organization,
+        cookies: request.cookies,
+        event: "email-change",
+      });
+      if (own.kind === "refused") return own.response;
+      return requestEmailChange({
+        organization,
+        session: own.session,
+        bodyText: body.text,
+        headers: request.headers,
+      });
+    },
+  );
 }

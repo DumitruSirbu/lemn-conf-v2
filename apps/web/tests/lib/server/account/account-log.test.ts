@@ -8,8 +8,13 @@ import {
   type AccountEvent,
   type AccountOutcome,
 } from "@/lib/server/account/account-log";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import { ALL_LIMIT_POLICIES } from "@/lib/server/rate-limit/limit-policy";
 
+import {
+  ACME_ORGANIZATION,
+  BETA_ORGANIZATION,
+} from "../../../support/test-organizations";
 import { readSource, sourceFilesMatching } from "../server-source-support";
 
 /**
@@ -130,12 +135,16 @@ describe("a line", () => {
   it.each(EVENT_BY_OUTCOME)(
     "is [account] and an event and an outcome alone for %s, %s",
     (event, outcome) => {
-      reportAccountEvent({ event, outcome });
+      reportAccountEvent({ organizationId: ACME_ORGANIZATION, event, outcome });
 
       const sink = outcome === "unavailable" ? error : warn;
       const other = outcome === "unavailable" ? warn : error;
       expect(sink).toHaveBeenCalledTimes(1);
-      expect(sink).toHaveBeenCalledWith("[account]", { event, outcome });
+      expect(sink).toHaveBeenCalledWith("[account]", {
+        organizationId: ACME_ORGANIZATION,
+        event,
+        outcome,
+      });
       expect(other).not.toHaveBeenCalled();
     },
   );
@@ -144,12 +153,14 @@ describe("a line", () => {
     const [policy] = ALL_LIMIT_POLICIES;
 
     reportAccountEvent({
+      organizationId: ACME_ORGANIZATION,
       event: "login",
       outcome: "limited",
       policy: policy?.name ?? "",
     });
 
     expect(warn).toHaveBeenCalledWith("[account]", {
+      organizationId: ACME_ORGANIZATION,
       event: "login",
       outcome: "limited",
       policy: policy?.name,
@@ -160,9 +171,15 @@ describe("a line", () => {
     for (const { name } of ALL_LIMIT_POLICIES) {
       warn.mockClear();
 
-      reportAccountEvent({ event: "login", outcome: "limited", policy: name });
+      reportAccountEvent({
+        organizationId: ACME_ORGANIZATION,
+        event: "login",
+        outcome: "limited",
+        policy: name,
+      });
 
       expect(warn, name).toHaveBeenCalledWith("[account]", {
+        organizationId: ACME_ORGANIZATION,
         event: "login",
         outcome: "limited",
         policy: name,
@@ -184,9 +201,15 @@ describe("a line", () => {
   ])(
     "writes a policy of %s as none: a name that is not shaped like a policy's cannot carry text",
     (_label, policy) => {
-      reportAccountEvent({ event: "login", outcome: "limited", policy });
+      reportAccountEvent({
+        organizationId: ACME_ORGANIZATION,
+        event: "login",
+        outcome: "limited",
+        policy,
+      });
 
       expect(warn).toHaveBeenCalledWith("[account]", {
+        organizationId: ACME_ORGANIZATION,
         event: "login",
         outcome: "limited",
         policy: "none",
@@ -196,18 +219,21 @@ describe("a line", () => {
 
   it("writes an event or an outcome outside the lists as other, which only a cast reaches", () => {
     reportAccountEvent({
+      organizationId: ACME_ORGANIZATION,
       event: "someone@example.test" as AccountEvent,
       outcome: "forged" as AccountOutcome,
     });
 
     expect(warn).toHaveBeenCalledWith("[account]", {
+      organizationId: ACME_ORGANIZATION,
       event: "other",
       outcome: "other",
     });
   });
 
-  it("writes nothing but what its three parameters name: any further member is dropped", () => {
+  it("writes nothing but what its four parameters name: any further member is dropped", () => {
     reportAccountEvent({
+      organizationId: ACME_ORGANIZATION,
       event: "login",
       outcome: "refused",
       email: "someone@example.test",
@@ -216,6 +242,7 @@ describe("a line", () => {
     } as never);
 
     expect(warn).toHaveBeenCalledWith("[account]", {
+      organizationId: ACME_ORGANIZATION,
       event: "login",
       outcome: "refused",
     });
@@ -233,20 +260,29 @@ describe("a line", () => {
     });
 
     expect(() => {
-      reportAccountEvent({ event: "login", outcome: "refused" });
+      reportAccountEvent({
+        organizationId: ACME_ORGANIZATION,
+        event: "login",
+        outcome: "refused",
+      });
     }).not.toThrow();
     expect(() => {
-      reportAccountEvent({ event: "login", outcome: "unavailable" });
+      reportAccountEvent({
+        organizationId: ACME_ORGANIZATION,
+        event: "login",
+        outcome: "unavailable",
+      });
     }).not.toThrow();
   });
 });
 
 describe("the line of designs a usage read left out", () => {
   it("is the event and the count alone", () => {
-    reportUnreadableDesigns(3);
+    reportUnreadableDesigns({ organizationId: ACME_ORGANIZATION, count: 3 });
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith("[account]", {
+      organizationId: ACME_ORGANIZATION,
       event: "staff-price-usage",
       unreadableDesigns: 3,
     });
@@ -261,7 +297,7 @@ describe("the line of designs a usage read left out", () => {
     ["beyond a safe integer", Number.MAX_SAFE_INTEGER + 1],
     ["not a number at all", "3" as never],
   ])("writes nothing for %s", (_label, count) => {
-    reportUnreadableDesigns(count);
+    reportUnreadableDesigns({ organizationId: ACME_ORGANIZATION, count });
 
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
@@ -273,7 +309,64 @@ describe("the line of designs a usage read left out", () => {
     });
 
     expect(() => {
-      reportUnreadableDesigns(2);
+      reportUnreadableDesigns({ organizationId: ACME_ORGANIZATION, count: 2 });
     }).not.toThrow();
+  });
+});
+
+function organizationsOf(spy: ReturnType<typeof vi.spyOn>): unknown[] {
+  return spy.mock.calls.map(
+    ([, line]) => (line as { organizationId: unknown }).organizationId,
+  );
+}
+
+describe("the organization a line names (M18 W7 D3)", () => {
+  it("names the organization it was written for", () => {
+    reportAccountEvent({
+      organizationId: ACME_ORGANIZATION,
+      event: "login",
+      outcome: "succeeded",
+    });
+    reportAccountEvent({
+      organizationId: BETA_ORGANIZATION,
+      event: "login",
+      outcome: "unavailable",
+    });
+    reportUnreadableDesigns({ organizationId: BETA_ORGANIZATION, count: 2 });
+
+    expect(organizationsOf(warn)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+    expect(organizationsOf(error)).toEqual([BETA_ORGANIZATION]);
+  });
+
+  it("names 'unresolved' on a line written because the organization could not be told", () => {
+    reportAccountEvent({
+      organizationId: UNRESOLVED_ORGANIZATION,
+      event: "logout",
+      outcome: "unavailable",
+    });
+
+    expect(error).toHaveBeenCalledWith("[account]", {
+      organizationId: "unresolved",
+      event: "logout",
+      outcome: "unavailable",
+    });
+  });
+
+  it("does not compile for a call that names no organization, or names a text that is not one", () => {
+    const naming = { event: "login", outcome: "refused" } as const;
+    const hostLabel = { ...naming, organizationId: "acme.example" } as const;
+    const usage = { count: 1 };
+
+    // @ts-expect-error `organizationId` is required: a line that names none is refused by the compiler.
+    reportAccountEvent(naming);
+    // @ts-expect-error a host or a label is neither an id nor the unresolved marker.
+    reportAccountEvent(hostLabel);
+    // @ts-expect-error the usage line needs its organization as well.
+    reportUnreadableDesigns(usage);
+
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 });

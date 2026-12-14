@@ -73,6 +73,18 @@ export interface StaffBodyActionRequest extends StaffActionRequest {
   readonly bodyText: string;
 }
 
+/** Where an answer is written down: the organization it was given in, and the write's event. */
+interface WriteScope {
+  readonly organization: OrganizationId;
+  readonly event: StaffWriteEvent;
+}
+
+/** What an answer is made of: the organization the write ran in, and the kitchen it was about. */
+interface AnsweredKitchen {
+  readonly organization: OrganizationId;
+  readonly designId: string;
+}
+
 interface StoreTarget {
   readonly session: StaffActingSession;
   readonly designId: string;
@@ -102,7 +114,7 @@ interface StaffWrite<Input, Result> {
     target: StoreTarget,
     input: Input,
   ) => Promise<Result>;
-  readonly answer: (result: Result, designId: string) => NextResponse;
+  readonly answer: (result: Result, answered: AnsweredKitchen) => NextResponse;
   /** The refusals of its input this write's store may throw, each answered under its own field. */
   readonly storeRefusals: readonly StoreRefusalAnswer[];
 }
@@ -176,15 +188,15 @@ async function runStaffWrite<Input, Result>(
   request: StaffActionRequest,
   bodyText: string,
 ): Promise<NextResponse> {
-  const { cookies, designId } = request;
+  const { organization, cookies, designId } = request;
   const { event, capability } = write;
   const admission = await admitStaff({ cookies, event, capability });
   if (admission.kind === "refused") return admission.response;
-  if (!isDesignId(designId)) return notFound(event, designId);
+  if (!isDesignId(designId)) return notFound({ organization, event }, designId);
   try {
     return await performWrite(write, request, bodyText);
   } catch (failure) {
-    return answerOfStoreFailure(write, failure);
+    return answerOfStoreFailure({ ...write, organization }, failure);
   }
 }
 
@@ -194,14 +206,16 @@ async function performWrite<Input, Result>(
   bodyText: string,
 ): Promise<NextResponse> {
   const judged = write.judge(bodyText);
-  if (judged.kind === "refused") return refusal(write.event, judged.response);
+  if (judged.kind === "refused") {
+    return refusal({ organization, event: write.event }, judged.response);
+  }
   const target = { session: actingSessionOf(cookies), designId };
   const result = await write.call(
     getStaffKitchenActionsStore(organization),
     target,
     judged.value,
   );
-  return write.answer(result, designId);
+  return write.answer(result, { organization, designId });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -246,44 +260,44 @@ function refusedInputs(issues: readonly StaffWriteIssue[]): Judged<never> {
 
 function answerOfNote(
   result: AddStaffNoteResult,
-  designId: string,
+  { organization, designId }: AnsweredKitchen,
 ): NextResponse {
-  const event = STAFF_WRITE_EVENTS.note;
-  if (result.kind === "kitchen-not-found") return notFound(event, designId);
-  return succeeded(event, staffNoteAddedResponse(result.note));
+  const scope = { organization, event: STAFF_WRITE_EVENTS.note };
+  if (result.kind === "kitchen-not-found") return notFound(scope, designId);
+  return succeeded(scope, staffNoteAddedResponse(result.note));
 }
 
 function answerOfStatus(
   result: SetRequestStatusResult,
-  designId: string,
+  { organization, designId }: AnsweredKitchen,
 ): NextResponse {
-  const event = STAFF_WRITE_EVENTS.status;
+  const scope = { organization, event: STAFF_WRITE_EVENTS.status };
   switch (result.kind) {
     case "saved":
-      return succeeded(event, staffStatusResponse(result.saved));
+      return succeeded(scope, staffStatusResponse(result.saved));
     case "unchanged":
-      return succeeded(event, staffStatusResponse(result.current));
+      return succeeded(scope, staffStatusResponse(result.current));
     case "kitchen-not-found":
-      return notFound(event, designId);
+      return notFound(scope, designId);
     case "not-sent":
     case "status-not-recognised":
     case "changed-meanwhile":
-      return refusal(event, staffConflictResponse(result.kind));
+      return refusal(scope, staffConflictResponse(result.kind));
   }
 }
 
 function answerOfUnhide(
   result: UnhideKitchenResult,
-  designId: string,
+  { organization, designId }: AnsweredKitchen,
 ): NextResponse {
-  const event = STAFF_WRITE_EVENTS.unhide;
+  const scope = { organization, event: STAFF_WRITE_EVENTS.unhide };
   switch (result.kind) {
     case "unhidden":
-      return succeeded(event, staffUnhiddenResponse());
+      return succeeded(scope, staffUnhiddenResponse());
     case "not-hidden":
-      return refusal(event, staffConflictResponse("not-hidden"));
+      return refusal(scope, staffConflictResponse("not-hidden"));
     case "kitchen-not-found":
-      return notFound(event, designId);
+      return notFound(scope, designId);
   }
 }
 
@@ -296,14 +310,16 @@ function answerOfUnhide(
  */
 function answerOfStoreFailure(
   {
+    organization,
     event,
     storeRefusals,
-  }: Pick<StaffWrite<unknown, unknown>, "event" | "storeRefusals">,
+  }: Pick<StaffWrite<unknown, unknown>, "event" | "storeRefusals"> &
+    Pick<WriteScope, "organization">,
   failure: unknown,
 ): NextResponse {
   if (!(failure instanceof StaffKitchenActionError)) throw failure;
   if (failure.failure === "not-recorded") {
-    return refusal(event, unauthenticatedResponse());
+    return refusal({ organization, event }, unauthenticatedResponse());
   }
   const own = storeRefusals.find(
     (candidate) =>
@@ -311,23 +327,44 @@ function answerOfStoreFailure(
       failure.refusal === candidate.refusal,
   );
   if (own === undefined) throw failure;
-  return refusal(event, staffInvalidInputResponse([own.issue]));
+  return refusal(
+    { organization, event },
+    staffInvalidInputResponse([own.issue]),
+  );
 }
 
-function notFound(event: StaffWriteEvent, designId: string): NextResponse {
-  reportAccountEvent({ event, outcome: "refused" });
+function notFound(
+  { organization, event }: WriteScope,
+  designId: string,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   return designNotFoundResponse(designId);
 }
 
-function refusal(event: StaffWriteEvent, response: NextResponse): NextResponse {
-  reportAccountEvent({ event, outcome: "refused" });
+function refusal(
+  { organization, event }: WriteScope,
+  response: NextResponse,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   return response;
 }
 
 function succeeded(
-  event: StaffWriteEvent,
+  { organization, event }: WriteScope,
   response: NextResponse,
 ): NextResponse {
-  reportAccountEvent({ event, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "succeeded",
+  });
   return response;
 }

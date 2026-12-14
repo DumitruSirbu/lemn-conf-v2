@@ -44,7 +44,11 @@ export async function sessionThatMayEditOwnKitchens({
   if (check.kind === "allowed" && session.kind === "signed-in") {
     return { kind: "may-edit", session };
   }
-  reportAccountEvent({ event, outcome: "refused" });
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   const isForbidden = check.kind === "refused" && check.refusal === "forbidden";
   return {
     kind: "refused",

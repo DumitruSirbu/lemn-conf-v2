@@ -59,8 +59,9 @@ export async function listPresetsForStaff({
     headers,
   );
   if (limited !== undefined) return limited;
-  return answeringStaffPresetStoreErrors(LIST_EVENT, () =>
-    serveList(organization),
+  return answeringStaffPresetStoreErrors(
+    { organization, event: LIST_EVENT },
+    () => serveList(organization),
   );
 }
 
@@ -89,8 +90,9 @@ export async function loadPresetImageForStaff({
     headers,
   );
   if (limited !== undefined) return limited;
-  return answeringStaffPresetStoreErrors(IMAGE_EVENT, () =>
-    serveImage(organization, presetId),
+  return answeringStaffPresetStoreErrors(
+    { organization, event: IMAGE_EVENT },
+    () => serveImage(organization, presetId),
   );
 }
 
@@ -98,13 +100,21 @@ async function serveList(organization: OrganizationId): Promise<NextResponse> {
   const listing = await getStaffPresetStore(organization).listLive();
   if (listing.kind === "too-many") {
     reportStaffPresetListTooManyOnce();
-    reportAccountEvent({ event: LIST_EVENT, outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: LIST_EVENT,
+      outcome: "unavailable",
+    });
     return unavailableResponse();
   }
   const body: StaffPresetListWire = {
     presets: listing.presets.map(staffPresetWireOf),
   };
-  reportAccountEvent({ event: LIST_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: LIST_EVENT,
+    outcome: "succeeded",
+  });
   return NextResponse.json(body, {
     status: 200,
     headers: ACCOUNT_RESPONSE_HEADERS,

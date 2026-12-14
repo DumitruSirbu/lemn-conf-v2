@@ -30,8 +30,9 @@ export async function POST(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure(STAFF_PRESET_WORKING_COPY_EVENT, () =>
-    startWorkingCopyAsStaff({ organization, request, presetId: id }),
+  return answerUnavailableOnFailure(
+    { organization, event: STAFF_PRESET_WORKING_COPY_EVENT },
+    () => startWorkingCopyAsStaff({ organization, request, presetId: id }),
   );
 }
 

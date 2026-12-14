@@ -177,7 +177,10 @@ export async function answerReadForStaff(
   if (admission.kind === "refused") return admission.response;
   const answer = await read(admission.organization);
   if (answer.kind === "refused") {
-    return refused(PRICE_READ_EVENT, answer.response);
+    return refused(
+      { organization: admission.organization, event: PRICE_READ_EVENT },
+      answer.response,
+    );
   }
   return serveAudited(admission.organization, request.cookies, answer);
 }
@@ -256,7 +259,7 @@ export async function listVersionsForStaff({
   const page = readVersionPage(searchParams);
   if (!page.ok) {
     return refused(
-      PRICE_READ_EVENT,
+      { organization: admission.organization, event: PRICE_READ_EVENT },
       dashboardInvalidInputResponse([{ field: "page", code: page.code }]),
     );
   }
@@ -279,12 +282,18 @@ export async function readVersionForStaff({
   const admission = await admitReader(request);
   if (admission.kind === "refused") return admission.response;
   if (!isVersionId(versionId)) {
-    return refused(PRICE_READ_EVENT, versionNotFoundResponse());
+    return refused(
+      { organization: admission.organization, event: PRICE_READ_EVENT },
+      versionNotFoundResponse(),
+    );
   }
   const stores = await getPriceStores(admission.organization);
   const found = await stores.priceBook.readVersion(versionId);
   if (found.kind !== "found") {
-    return refused(PRICE_READ_EVENT, versionNotFoundResponse());
+    return refused(
+      { organization: admission.organization, event: PRICE_READ_EVENT },
+      versionNotFoundResponse(),
+    );
   }
   return serveAudited(admission.organization, request.cookies, {
     response: versionResponse(versionWireOf(found.version)),
@@ -333,7 +342,7 @@ async function serveAudited(
     designId: null,
     subjectAccountId: null,
   });
-  return succeeded(PRICE_READ_EVENT, response);
+  return succeeded({ organization, event: PRICE_READ_EVENT }, response);
 }
 
 function stateWireOf(
@@ -608,7 +617,12 @@ async function runAdmittedStaffRequest<Input>(
   });
   if (admission.kind === "refused") return admission.response;
   const reading = write.judge(bodyText);
-  if (!reading.ok) return refused(event, answerOfRefusal(reading.refusal));
+  if (!reading.ok) {
+    return refused(
+      { organization: admission.organization, event },
+      answerOfRefusal(reading.refusal),
+    );
+  }
   const caller: StaffCaller = {
     organization: admission.organization,
     accountId: admission.session.accountId,
@@ -623,7 +637,10 @@ async function runAdmittedStaffRequest<Input>(
       chargeUsageCount: () => refusalOfUsageCharge(caller, headers),
     });
   } catch (failure) {
-    return answerOfStoreFailure(failure, event);
+    return answerOfStoreFailure(failure, {
+      organization: caller.organization,
+      event,
+    });
   }
 }
 
@@ -638,9 +655,10 @@ async function performPlanned<
   const ready = await readStateForWrite(organization);
   if (ready.kind === "refused") return ready.response;
   const { stores, state } = ready;
-  const stale = refusalOfStaleRevision(state, input.expectedDraftRevision);
+  const stale = refusalOfStaleRevision(organization, state, input);
   if (stale !== undefined) return stale;
   return writePlanned(stores, {
+    organization,
     plan: await planOf(input, state, stores),
     expectedDraftRevision: input.expectedDraftRevision,
     cookies,
@@ -686,7 +704,10 @@ async function readStateForWrite(
   if (reading.kind !== "ready") {
     return {
       kind: "refused",
-      response: refusalOfUnreadyState(PRICE_DRAFT_EVENT, reading),
+      response: refusalOfUnreadyState(
+        { organization, event: PRICE_DRAFT_EVENT },
+        reading,
+      ),
     };
   }
   return { kind: "ready", stores, state: reading.state };
@@ -694,17 +715,18 @@ async function readStateForWrite(
 
 /** `changed-meanwhile` when the draft moved since the page read `expectedDraftRevision`; otherwise `undefined`. */
 function refusalOfStaleRevision(
+  organization: OrganizationId,
   { draft }: ActiveDashboardState,
-  expectedDraftRevision: string,
+  { expectedDraftRevision }: { readonly expectedDraftRevision: string },
 ): NextResponse | undefined {
   return draft.draftRevision === expectedDraftRevision
     ? undefined
-    : changedMeanwhile();
+    : changedMeanwhile(organization);
 }
 
-export function changedMeanwhile(): NextResponse {
+export function changedMeanwhile(organization: OrganizationId): NextResponse {
   return refused(
-    PRICE_DRAFT_EVENT,
+    { organization, event: PRICE_DRAFT_EVENT },
     dashboardConflictResponse("changed-meanwhile"),
   );
 }
@@ -713,17 +735,21 @@ export function changedMeanwhile(): NextResponse {
 async function writePlanned(
   stores: PriceStores,
   {
+    organization,
     plan,
     expectedDraftRevision,
     cookies,
   }: {
+    readonly organization: OrganizationId;
     readonly plan: DraftPlan;
     readonly expectedDraftRevision: string;
     readonly cookies: SessionCookieReader;
   },
 ): Promise<NextResponse> {
-  if (plan.kind === "refused") return refused(PRICE_DRAFT_EVENT, plan.response);
+  if (plan.kind === "refused")
+    return refused({ organization, event: PRICE_DRAFT_EVENT }, plan.response);
   return writeDraft(stores, {
+    organization,
     expectedDraftRevision,
     changes: plan.changes,
     audit: { session: actingSessionOf(cookies), entry: plan.entry },
@@ -741,11 +767,15 @@ async function performRestore(
   const { stores, state } = ready;
   const found = await stores.priceBook.readVersion(input.versionId);
   if (found.kind !== "found") {
-    return refused(PRICE_DRAFT_EVENT, versionNotFoundResponse());
+    return refused(
+      { organization, event: PRICE_DRAFT_EVENT },
+      versionNotFoundResponse(),
+    );
   }
-  const stale = refusalOfStaleRevision(state, input.expectedDraftRevision);
+  const stale = refusalOfStaleRevision(organization, state, input);
   if (stale !== undefined) return stale;
   return writePlanned(stores, {
+    organization,
     plan: planRestore(found.version, state),
     expectedDraftRevision: input.expectedDraftRevision,
     cookies,
@@ -766,13 +796,15 @@ async function performPublish(
   if (ready.kind === "refused") return ready.response;
   const { stores, state } = ready;
   const plan = planPublish(input, state);
-  if (plan.kind === "refused") return refused(PRICE_DRAFT_EVENT, plan.response);
+  if (plan.kind === "refused")
+    return refused({ organization, event: PRICE_DRAFT_EVENT }, plan.response);
   const refusal = await refusalOfDeletions(plan, {
     stores,
     book: state.book,
     chargeUsageCount,
   });
-  if (refusal !== undefined) return refused(PRICE_DRAFT_EVENT, refusal);
+  if (refusal !== undefined)
+    return refused({ organization, event: PRICE_DRAFT_EVENT }, refusal);
   const result = await stores.priceBook.publish({
     expectedDraftRevision: input.expectedDraftRevision,
     expectedActiveSequence: input.expectedActiveSequence,
@@ -788,18 +820,27 @@ async function performPublish(
       entry: publishedEntry(plan.book.amountsProvisional),
     },
   });
-  return answerOfPublish(result);
+  return answerOfPublish(result, organization);
 }
 
-function answerOfPublish(result: PublishPriceBookResult): NextResponse {
+function answerOfPublish(
+  result: PublishPriceBookResult,
+  organization: OrganizationId,
+): NextResponse {
   if (result.kind === "item-in-use") {
-    return refused(PRICE_DRAFT_EVENT, itemInUseResponse(result.items));
+    return refused(
+      { organization, event: PRICE_DRAFT_EVENT },
+      itemInUseResponse(result.items),
+    );
   }
   if (result.kind !== "ok") {
-    return refused(PRICE_DRAFT_EVENT, dashboardConflictResponse(result.kind));
+    return refused(
+      { organization, event: PRICE_DRAFT_EVENT },
+      dashboardConflictResponse(result.kind),
+    );
   }
   return succeeded(
-    PRICE_DRAFT_EVENT,
+    { organization, event: PRICE_DRAFT_EVENT },
     publishedResponse({
       versionId: result.versionId,
       sequenceNumber: result.sequenceNumber,
@@ -819,11 +860,12 @@ async function performDiscard(
   const stores = await getPriceStores(organization);
   const stored = await readRawDraft(stores);
   if (stored.draftRevision !== input.expectedDraftRevision) {
-    return changedMeanwhile();
+    return changedMeanwhile(organization);
   }
   const held = readStoredDraft(stored.changes);
   const revertedCount = held.ok ? countPendingPrices(held.changes) : 0;
   return writeDraft(stores, {
+    organization,
     expectedDraftRevision: input.expectedDraftRevision,
     changes: [],
     audit: {
@@ -836,16 +878,21 @@ async function performDiscard(
 }
 
 type DraftWriteToMake = WriteDraftRequest & {
+  readonly organization: OrganizationId;
   readonly answer: (draftRevision: string) => NextResponse;
 };
 
 async function writeDraft(
   stores: PriceStores,
-  { answer, ...request }: DraftWriteToMake,
+  { organization, answer, ...request }: DraftWriteToMake,
 ): Promise<NextResponse> {
   const result = await stores.priceBook.writeDraft(request);
-  if (result.kind === "changed-meanwhile") return changedMeanwhile();
-  return succeeded(PRICE_DRAFT_EVENT, answer(result.draftRevision));
+  if (result.kind === "changed-meanwhile")
+    return changedMeanwhile(organization);
+  return succeeded(
+    { organization, event: PRICE_DRAFT_EVENT },
+    answer(result.draftRevision),
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -853,10 +900,10 @@ async function writeDraft(
 
 /** What a read or a write answers when there is no book to judge against, or the draft cannot be read: both are states of the data. */
 function refusalOfUnreadyState(
-  event: AccountEvent,
+  scope: AnswerScope,
   reading: Exclude<DashboardStateReading, { readonly kind: "ready" }>,
 ): NextResponse {
-  return refused(event, responseOfUnreadyState(reading));
+  return refused(scope, responseOfUnreadyState(reading));
 }
 
 function responseOfUnreadyState(
@@ -884,31 +931,45 @@ function answerOfRefusal(refusal: RequestRefusal<string>): NextResponse {
  */
 function answerOfStoreFailure(
   failure: unknown,
-  event: AccountEvent,
+  scope: AnswerScope,
 ): NextResponse {
   if (
     failure instanceof DashboardStoreError &&
     failure.failure === "not-recorded"
   ) {
-    return refused(event, unauthenticatedResponse());
+    return refused(scope, unauthenticatedResponse());
   }
   throw failure;
 }
 
+/** Where an answer is written down: the organization the request ran in, and the flow's event. */
+export interface AnswerScope {
+  readonly organization: OrganizationId;
+  readonly event: AccountEvent;
+}
+
 export function refused(
-  event: AccountEvent,
+  { organization, event }: AnswerScope,
   response: NextResponse,
 ): NextResponse {
   if (!REPORTED_BY_THE_BUCKET.has(response)) {
-    reportAccountEvent({ event, outcome: "refused" });
+    reportAccountEvent({
+      organizationId: organization,
+      event,
+      outcome: "refused",
+    });
   }
   return response;
 }
 
 export function succeeded(
-  event: AccountEvent,
+  { organization, event }: AnswerScope,
   response: NextResponse,
 ): NextResponse {
-  reportAccountEvent({ event, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "succeeded",
+  });
   return response;
 }

@@ -130,7 +130,11 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
         "names the organization on every failure line the presets backup writes",
       runLevelLines: BACKUP_RUN_LEVEL_LINES,
     },
-    "lib/server/account/account-log.ts": { kind: "owed", slice: "B4" },
+    "lib/server/account/account-log.ts": {
+      kind: "carries",
+      test: "lib/server/account/account-log.test.ts",
+      title: "names the organization it was written for",
+    },
     "lib/server/contact/contact-log.ts": { kind: "owed", slice: "B5a" },
     "lib/server/contact/sent-kitchen-link.ts": { kind: "owed", slice: "B5a" },
     "lib/server/translations/effective-messages.ts": {
