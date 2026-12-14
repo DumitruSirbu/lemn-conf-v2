@@ -207,10 +207,7 @@ import {
 import { builtOnAttempt } from "./support/built-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
-import {
-  recordedStatement,
-  statementsBuiltUnder,
-} from "./support/recording-scoped-executor.js";
+import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
 import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import {
   PERSONAL_COLUMNS,
@@ -978,6 +975,7 @@ const DESIGN_THUMBNAILS_UPDATABLE_COLUMNS = [
 ];
 
 const PRESET_WORKING_COPIES = "public.preset_working_copies";
+const TRANSLATION_VERSIONS = "public.translation_versions";
 /** The `INSERT` grant of `0033`, sorted, written out here and not read from the migration or the statement. */
 const PRESET_WORKING_COPIES_INSERTABLE_COLUMNS = [
   "created_by_account_id",
@@ -1167,6 +1165,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
       "published_by_account_id",
     ],
     insertable: [
+      "organization_id",
       "id",
       "sequence_number",
       "texts",
@@ -2343,55 +2342,56 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           subjectAccountId: null,
         });
 
-      for (const statement of [
-        translationStatements.readNewestVersionIdStatement(recordedStatement),
-        translationStatements.readTextsStatement(recordedStatement, A_PROBE_ID),
-        translationStatements.readReviewsStatement(
-          recordedStatement,
-          A_PROBE_ID,
-        ),
-        translationStatements.readVersionStatement(
-          recordedStatement,
-          A_PROBE_ID,
-        ),
-        translationStatements.listVersionsStatement(recordedStatement, {
-          offset: 0,
-          limit: 20,
-        }),
-        translationStatements.readDraftStatement(recordedStatement),
-        translationStatements.writeDraftStatement(recordedStatement, {
-          expectedRevision: "0",
-          changesJson: "{}",
-          detailJson: JSON.stringify({ locale: "ro", kind: "set", key: "a.b" }),
-          audit: prepared("translation-draft-changed", {
-            locale: "ro",
-            kind: "set",
-            key: "a.b",
+      for (const statement of await statementsBuiltUnder(
+        PROBE_ORGANIZATION,
+        (scope) => [
+          translationStatements.readNewestVersionIdStatement(scope),
+          translationStatements.readTextsStatement(scope, A_PROBE_ID),
+          translationStatements.readReviewsStatement(scope, A_PROBE_ID),
+          translationStatements.readVersionStatement(scope, A_PROBE_ID),
+          translationStatements.listVersionsStatement(scope, {
+            offset: 0,
+            limit: 20,
           }),
-        }),
-        translationStatements.publishStatement(recordedStatement, {
-          expectedDraftRevision: "0",
-          expectedSequenceNumber: "1",
-          versionId: A_PROBE_ID,
-          textsJson: "{}",
-          reviewsJson: "{}",
-          changeCount: 0,
-          detailJson: "{}",
-          audit: prepared("translation-published", {
-            sequenceNumber: 2,
+          translationStatements.readDraftStatement(scope),
+          translationStatements.writeDraftStatement(scope, {
+            expectedRevision: "0",
+            changesJson: "{}",
+            detailJson: JSON.stringify({
+              locale: "ro",
+              kind: "set",
+              key: "a.b",
+            }),
+            audit: prepared("translation-draft-changed", {
+              locale: "ro",
+              kind: "set",
+              key: "a.b",
+            }),
+          }),
+          translationStatements.publishStatement(scope, {
+            expectedDraftRevision: "0",
+            expectedSequenceNumber: "1",
+            versionId: A_PROBE_ID,
+            textsJson: "{}",
+            reviewsJson: "{}",
             changeCount: 0,
+            detailJson: "{}",
+            audit: prepared("translation-published", {
+              sequenceNumber: 2,
+              changeCount: 0,
+            }),
           }),
-        }),
-        translationStatements.restoreToDraftStatement(recordedStatement, {
-          expectedDraftRevision: "0",
-          expectedNewestSequenceNumber: "1",
-          changesJson: "{}",
-          detailJson: JSON.stringify({ fromSequenceNumber: 1 }),
-          audit: prepared("translation-restored-to-draft", {
-            fromSequenceNumber: 1,
+          translationStatements.restoreToDraftStatement(scope, {
+            expectedDraftRevision: "0",
+            expectedNewestSequenceNumber: "1",
+            changesJson: "{}",
+            detailJson: JSON.stringify({ fromSequenceNumber: 1 }),
+            audit: prepared("translation-restored-to-draft", {
+              fromSequenceNumber: 1,
+            }),
           }),
-        }),
-      ]) {
+        ],
+      )) {
         await expect(
           explainOfThePresetStatement(statement),
         ).resolves.toBeDefined();
@@ -3222,6 +3222,33 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
           `an update of ${table}.${ORGANIZATION_ID} must be refused`,
         ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
       }
+    },
+  );
+
+  // W6b-16, the translation half: the publish names the organization in its insert into `translation_versions`, whose
+  // `INSERT` is granted by column, so the role needs `INSERT (organization_id)` there and never `UPDATE` of it.
+  guardedTest(
+    "holds insert of organization_id on public.translation_versions, and no update of it, once the W6b translations grant is issued",
+    async (context) => {
+      await skipUnlessTheTableExists(context, TRANSLATION_VERSIONS);
+      const sql = neon(readDatabaseUrl());
+      context.skip(
+        !(await columnsOf(sql, TRANSLATION_VERSIONS)).includes(ORGANIZATION_ID),
+        `${TRANSLATION_VERSIONS}.${ORGANIZATION_ID} does not exist yet on this database`,
+      );
+
+      expect(
+        await columnsHolding(sql, TRANSLATION_VERSIONS, "INSERT"),
+      ).toContain(ORGANIZATION_ID);
+      expect(
+        await columnsHolding(sql, TRANSLATION_VERSIONS, "UPDATE"),
+      ).not.toContain(ORGANIZATION_ID);
+      expect(
+        await failureOf(
+          `explain update ${TRANSLATION_VERSIONS} set ${ORGANIZATION_ID} = ${ORGANIZATION_ID}`,
+        ),
+        `an update of ${TRANSLATION_VERSIONS}.${ORGANIZATION_ID} must be refused`,
+      ).toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
     },
   );
 

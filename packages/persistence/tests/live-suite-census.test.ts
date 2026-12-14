@@ -454,6 +454,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "the translation contract asserts over global singletons (the draft and the newest version, which every publish moves), and each publish leaves a version no test can remove: versions are append-only and the application role has no DELETE, so no other run may read the newest one meanwhile (M14 wave W2)",
   },
+  "neon-translation-store.cross-organization.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "plants translation versions at sequence numbers it chooses under two organizations it creates (ids from 3) and reads organization 2's draft and newest version to assert they are unchanged, so no publish may run meanwhile; deletes the versions, sessions, accounts and audit rows it planted by their ids, as the owner, before it removes the organizations (M18 wave W6b)",
+  },
   "qa-m10-s2c-guard.live.test.ts": {
     gate: "live test database",
     lock: "exclusive",

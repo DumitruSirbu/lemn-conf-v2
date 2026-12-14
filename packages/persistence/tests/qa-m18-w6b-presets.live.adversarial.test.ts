@@ -144,7 +144,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         const hybridOwnSession = "1".repeat(64);
         const hybridRivalSession = "2".repeat(64);
-        await plantSession(own.organizationId, rivalStaff.accountId, hybridOwnSession);
+        await plantSession(
+          own.organizationId,
+          rivalStaff.accountId,
+          hybridOwnSession,
+        );
         await plantSession(
           rival.organizationId,
           ownStaff.accountId,
@@ -166,70 +170,79 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           for (const [arm, store] of [
             ["A", own.store],
             ["B", rival.store],
-          ] as const satisfies readonly (readonly [string, StaffPresetStore])[]) {
-            const targetId = arm === "A" ? (ownIds[0] ?? "") : (rivalIds[0] ?? "");
+          ] as const satisfies readonly (readonly [
+            string,
+            StaffPresetStore,
+          ])[]) {
+            const targetId =
+              arm === "A" ? (ownIds[0] ?? "") : (rivalIds[0] ?? "");
             const targetOrder = arm === "A" ? order : [targetId];
-            const attempts: readonly (readonly [string, () => Promise<unknown>])[] =
+            const attempts: readonly (readonly [
+              string,
+              () => Promise<unknown>,
+            ])[] = [
               [
-                [
-                  "setVisibility",
-                  () =>
-                    store.setVisibility({
-                      session,
-                      presetId: targetId,
-                      status: "hidden",
-                    }),
-                ],
-                [
-                  "moveTo",
-                  () =>
-                    store.moveTo({
-                      session,
-                      presetId: targetOrder[0] ?? "",
-                      toPosition: targetOrder.length,
-                      expectedOrder: targetOrder,
-                    }),
-                ],
-                [
-                  "deletePreset",
-                  () =>
-                    store.deletePreset({
-                      session,
-                      presetId: targetId,
-                      expectedOrder: targetOrder,
-                    }),
-                ],
-                [
-                  "replaceContent",
-                  () =>
-                    store.replaceContent({
-                      session,
-                      presetId: targetId,
-                      expectedRevision: 1,
-                      design: designInRoomOf("L"),
-                      thumbnail: A_PNG,
-                      thumbnailType: "image/png",
-                    }),
-                ],
-                [
-                  "recordPresetFromKitchen",
-                  () =>
-                    store.recordPresetFromKitchen({
-                      session,
-                      preset: aKitchenPreset(),
-                      kitchen: { designId: own.aDesignId(), subjectAccountId: null },
-                    }),
-                ],
-                [
-                  "bindWorkingCopy",
-                  () =>
-                    store.bindWorkingCopy({
-                      session,
-                      designId,
-                      presetId: targetId,
-                    }),
-                ],
-              ];
+                "setVisibility",
+                () =>
+                  store.setVisibility({
+                    session,
+                    presetId: targetId,
+                    status: "hidden",
+                  }),
+              ],
+              [
+                "moveTo",
+                () =>
+                  store.moveTo({
+                    session,
+                    presetId: targetOrder[0] ?? "",
+                    toPosition: targetOrder.length,
+                    expectedOrder: targetOrder,
+                  }),
+              ],
+              [
+                "deletePreset",
+                () =>
+                  store.deletePreset({
+                    session,
+                    presetId: targetId,
+                    expectedOrder: targetOrder,
+                  }),
+              ],
+              [
+                "replaceContent",
+                () =>
+                  store.replaceContent({
+                    session,
+                    presetId: targetId,
+                    expectedRevision: 1,
+                    design: designInRoomOf("L"),
+                    thumbnail: A_PNG,
+                    thumbnailType: "image/png",
+                  }),
+              ],
+              [
+                "recordPresetFromKitchen",
+                () =>
+                  store.recordPresetFromKitchen({
+                    session,
+                    preset: aKitchenPreset(),
+                    kitchen: {
+                      designId: own.aDesignId(),
+                      subjectAccountId: null,
+                    },
+                  }),
+              ],
+              [
+                "bindWorkingCopy",
+                () =>
+                  store.bindWorkingCopy({
+                    session,
+                    designId,
+                    presetId: targetId,
+                  }),
+              ],
+            ];
             for (const [name, attempt] of attempts) {
               const failure = await failureOf(attempt());
               expect(failure.failure, `${arm} ${name}`).toBe("not-recorded");
@@ -426,7 +439,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
             presetId: ownPreset,
           });
           for (const designId of [crossesToRival, crossesToOwn]) {
-            expect(await own.store.bindingOf(designId)).toEqual({ kind: "none" });
+            expect(await own.store.bindingOf(designId)).toEqual({
+              kind: "none",
+            });
             expect(await rival.store.bindingOf(designId)).toEqual({
               kind: "none",
             });

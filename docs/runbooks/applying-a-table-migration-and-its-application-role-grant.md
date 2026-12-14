@@ -2663,3 +2663,29 @@ that sequence, never on its own.
 **What this does not bound.** `organization_id` stays unwritable by `UPDATE`, so a row cannot be moved between organizations by the
 application. A statement that omits the column still lands in organization 2 through the column's default until W8a's contract migrations; the
 statement text census in the persistence tests is what catches such an insert.
+
+## For M18 wave W6b: the translations' organization column (added 2026-12-14)
+
+No migration: `0037` to `0042` already added `organization_id bigint not null default 2` to `translation_versions`. W6b's
+publish now **names the column** in its insert, and `translation_versions` has its `INSERT` granted by column (`0034`), so the
+publish is refused with SQLSTATE **`42501`** until the role holds `INSERT (organization_id)` there. Like the presets section
+above, this is the **owner-run step 1b of the parent plan's section 5.4**, before the merge deploys; it only widens
+`app_designs` (`app_m18` on M18's own databases), so the code on `main` before the merge works with it applied.
+`translation_draft` needs nothing: the application updates its row and never inserts one.
+
+- **Pre-check, on each database.** Run `0031`'s column-level `PUBLIC` check with `public.translation_versions`: **expect no
+  rows**, before and after the grant. A row is a stop-and-report.
+- **Issue exactly this statement, preview first, then production, as the owner role:**
+
+  ```sql
+  GRANT INSERT (organization_id) ON TABLE public.translation_versions TO app_designs;
+  ```
+
+  **Never:** `UPDATE (organization_id)`, a table-wide `INSERT`, `WITH GRANT OPTION`, anything to `PUBLIC`. Idempotent and
+  add-only, as above.
+- **Verify, as `app_designs` (`app_m18` on M18's databases),** with the privilege test file, quoting its `reached database "…"
+  as role "…"` line. These arms must have **run and passed, not skipped**: *holds insert of organization_id on
+  public.translation_versions, and no update of it, once the W6b translations grant is issued*; *the staff table
+  'public.translation_versions' > effectively holds select, insert and update on exactly its named columns*; and *can have the
+  translation store's statements planned, and the export's translation reads run, once the tables exist*. Before the grant the
+  last of these is **red** with `42501` on `translation_versions` (observed on `lemn_conf_m18_test`, 2026-12-14).
