@@ -199,6 +199,15 @@ describe("the price dashboard export's statements", () => {
     },
   );
 
+  it.each(EVERY_STATEMENT)(
+    "$name selects the organization as text, so a file says whose rows it holds (M18 W7 D4)",
+    async (statement) => {
+      expect(normalised(await sentBy(statement))).toMatch(
+        /\b[a-z]\.organization_id::text as organization_id\b/,
+      );
+    },
+  );
+
   it.each(PAGED_STATEMENTS)(
     "$name sorts by the column, never by the text output of the same name",
     async (statement) => {
@@ -292,6 +301,19 @@ describe("the translation reads and the cross-check (W6a-1, W6a-2)", () => {
       "from staff_audit_events e where e.organization_id = ?::bigint",
     );
     expect(organizationValuesNeededBy(crossCheck?.text ?? "")).toBe(2);
+  });
+
+  it("selects the organization as text on the translation reads too, and not on the cross-check, whose answer never enters the file", async () => {
+    const [versions, laterVersions, draft, crossCheck] = (await BUILT).map(
+      normalised,
+    );
+    const exportsItsOrganization =
+      /\b[a-z]\.organization_id::text as organization_id\b/;
+
+    expect(versions).toMatch(exportsItsOrganization);
+    expect(laterVersions).toMatch(exportsItsOrganization);
+    expect(draft).toMatch(exportsItsOrganization);
+    expect(crossCheck).not.toMatch(exportsItsOrganization);
   });
 
   it("takes the organization from the scope alone: a second organization handed to a builder does not compile", async () => {

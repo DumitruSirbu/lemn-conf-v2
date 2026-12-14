@@ -7,6 +7,10 @@ import type { StatementScope } from "./scoped-executor.js";
  * of the one join names `organization_id`. They are builders, not inline templates, so the privilege test can plan
  * each as the application role.
  *
+ * Every export row also says which organization owns it (`organization_id`, as text; ADR 0012 amendment, M18 W7 D4).
+ * It is the database's own column, not the job's variable, so a restore compares two sources: the folder a file sat in
+ * and the rows inside it.
+ *
  * A bigint is read as text (`::text`) and a keyset bound is compared as a `bigint`, so no digit is lost to a
  * JavaScript number. An `order by` names the column through its alias, never the bare name: a bare name binds to the
  * `::text` output column and sorts version 9 after version 10.
@@ -34,16 +38,18 @@ export function versionPageStatement<Statement>(
   const organization = scope.organizationId;
   return afterSequenceNumber === undefined
     ? scope.sql`
-        select v.id, v.sequence_number::text as sequence_number, v.label, v.note, v.book, v.change_summary,
-               v.change_count, v.published_at, v.published_by_account_id
+        select v.id, v.organization_id::text as organization_id, v.sequence_number::text as sequence_number,
+               v.label, v.note, v.book, v.change_summary, v.change_count, v.published_at,
+               v.published_by_account_id
         from price_book_versions v
         where v.organization_id = ${organization}::bigint
         order by v.sequence_number
         limit ${pageSize}
       `
     : scope.sql`
-        select v.id, v.sequence_number::text as sequence_number, v.label, v.note, v.book, v.change_summary,
-               v.change_count, v.published_at, v.published_by_account_id
+        select v.id, v.organization_id::text as organization_id, v.sequence_number::text as sequence_number,
+               v.label, v.note, v.book, v.change_summary, v.change_count, v.published_at,
+               v.published_by_account_id
         from price_book_versions v
         where v.organization_id = ${organization}::bigint
           and v.sequence_number > ${afterSequenceNumber}::bigint
@@ -59,7 +65,8 @@ export function changePageStatement<Statement>(
   const organization = scope.organizationId;
   return afterRevision === undefined
     ? scope.sql`
-        select c.revision::text as revision, c.item_kind, c.item_id, c.active, c.changed_at,
+        select c.organization_id::text as organization_id, c.revision::text as revision, c.item_kind, c.item_id,
+               c.active, c.changed_at,
                c.changed_by_account_id
         from catalogue_availability_changes c
         where c.organization_id = ${organization}::bigint
@@ -67,7 +74,8 @@ export function changePageStatement<Statement>(
         limit ${pageSize}
       `
     : scope.sql`
-        select c.revision::text as revision, c.item_kind, c.item_id, c.active, c.changed_at,
+        select c.organization_id::text as organization_id, c.revision::text as revision, c.item_kind, c.item_id,
+               c.active, c.changed_at,
                c.changed_by_account_id
         from catalogue_availability_changes c
         where c.organization_id = ${organization}::bigint
@@ -81,7 +89,7 @@ export function availabilityHeadStatement<Statement>(
   scope: StatementScope<Statement>,
 ): Statement {
   return scope.sql`
-    select h.revision::text as revision
+    select h.organization_id::text as organization_id, h.revision::text as revision
     from catalogue_availability_head h
     where h.organization_id = ${scope.organizationId}::bigint
   `;
@@ -91,7 +99,8 @@ export function kitchenDefaultsExportStatement<Statement>(
   scope: StatementScope<Statement>,
 ): Statement {
   return scope.sql`
-    select d.revision::text as revision, d.defaults, d.saved_at, d.saved_by_account_id
+    select d.organization_id::text as organization_id, d.revision::text as revision, d.defaults, d.saved_at,
+           d.saved_by_account_id
     from kitchen_defaults d
     where d.organization_id = ${scope.organizationId}::bigint
   `;
@@ -104,7 +113,8 @@ export function translationVersionPageStatement<Statement>(
   const organization = scope.organizationId;
   return afterSequenceNumber === undefined
     ? scope.sql`
-        select v.id, v.sequence_number::text as sequence_number, v.texts, v.reviews, v.change_count,
+        select v.id, v.organization_id::text as organization_id, v.sequence_number::text as sequence_number,
+               v.texts, v.reviews, v.change_count,
                v.published_at, v.published_by_account_id
         from translation_versions v
         where v.organization_id = ${organization}::bigint
@@ -112,7 +122,8 @@ export function translationVersionPageStatement<Statement>(
         limit ${pageSize}
       `
     : scope.sql`
-        select v.id, v.sequence_number::text as sequence_number, v.texts, v.reviews, v.change_count,
+        select v.id, v.organization_id::text as organization_id, v.sequence_number::text as sequence_number,
+               v.texts, v.reviews, v.change_count,
                v.published_at, v.published_by_account_id
         from translation_versions v
         where v.organization_id = ${organization}::bigint
@@ -126,7 +137,8 @@ export function translationDraftStatement<Statement>(
   scope: StatementScope<Statement>,
 ): Statement {
   return scope.sql`
-    select d.revision::text as revision, d.changes, d.base_sequence_number::text as base_sequence_number,
+    select d.organization_id::text as organization_id, d.revision::text as revision, d.changes,
+           d.base_sequence_number::text as base_sequence_number,
            d.updated_at, d.updated_by_account_id
     from translation_draft d
     where d.organization_id = ${scope.organizationId}::bigint

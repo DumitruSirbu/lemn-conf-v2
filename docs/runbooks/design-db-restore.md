@@ -137,17 +137,18 @@ guarantees two runs of the same millisecond are two different blobs, so that one
 itself can never delete the other's export.
 
 Each line carries `organization_id`, the owning organization's id as text, so a file moved out of its folder still says
-whose rows it holds. The restore statement in step 4 does not insert the column yet; until it does, the column's default
-stamps every restored row, which is organization 2 (restore procedure for the new layout: M18 W7 item 4). So until
-W7 item 4, **do not use step 4 for a file or a line whose `organization_id` is not 2**: it would be stored as
-organization 2's. Once ADR 0197 d11 drops the column default, step 4 fails on `not null` until W7 rewrites it.
+whose rows it holds. **The restore in step 4 takes the organization as an argument and checks it against every line
+before it writes anything**: a file in which any row names another organization (or names none, unless the argument is
+2) is refused whole, with nothing written. Name the organization whose folder the file came from; it is the second
+source, and the two must agree. The insert names `organization_id` itself and never relies on a column default, so it
+keeps working once ADR 0197 d11 drops the default.
 
 **Files written before M18 sit flat in `backups/designs/`** (`backups/designs/2026-08-24T03:00:00.000Z-9f3c1a07.ndjson`),
 have no `organization_id` on their lines, and are organization 2's rows: that was the only organization then. The job
 no longer writes there. It deletes those flat files once they are older than 14 days, so they disappear 14 days after
 the M18 merge reached production. Until then, list `--prefix backups/designs/` as well and compare the newest of each: a
 legacy file is a valid recovery point for organization 2 until it ages out, and it is never the newest once the
-per-organization folder holds a file written after it.
+per-organization folder holds a file written after it. Restore it with organization `2` named; any other argument refuses it.
 
 **A flat file uploaded after the M18 production deploy was written by a rolled-back deployment**, the pre-M18 code
 running against a database that now holds several organizations. It carries every organization's rows and no
@@ -227,11 +228,11 @@ running it for real on 2026-08-25 (ADR 0013) — the instructions here were wron
   at the root, so `@lemnaria/configurator-domain` does not resolve there. `packages/persistence`
   has both it and `@neondatabase/serverless` linked, and its own `node_modules/.bin/tsx`.
 
-Save it, then run it against the ndjson file from step 2:
+Save it, then run it against the ndjson file from step 2 and the organization whose folder the file came from:
 
 ```ts
-// restore-designs-from-backup.ts
-// Usage: RESTORE_DATABASE_URL=... tsx restore-designs-from-backup.ts ./restore-2026-08-24.ndjson
+// restore-designs-from-backup.mts
+// Usage: RESTORE_DATABASE_URL=... tsx restore-designs-from-backup.mts <ndjson file> <organization id>
 import { readFileSync } from "node:fs";
 
 import { migrateDesign, DesignSchema } from "@lemnaria/configurator-domain";
@@ -245,6 +246,10 @@ const CURRENT_SCHEMA_VERSION = 3;
 
 interface BackupRow {
   id: string;
+  // The owning organization's id as text. Absent in a file written before M18, which holds organization 2's rows.
+  // `fileRefusalOf` has already checked it against the argument by the time a row is inserted; the insert binds the
+  // argument, never this field.
+  organization_id?: string;
   schema_version: number;
   document: unknown;
   created_at: string;
@@ -271,32 +276,94 @@ interface BackupRow {
   name?: string | null;
 }
 
+// begin file-refusal (a test runs this block as written: keep it free of imports and of anything but types)
+interface NumberedLine {
+  readonly lineNumber: number;
+  readonly row: unknown;
+}
+
+const ORGANIZATION_ID_TEXT = /^[1-9][0-9]*$/;
+// Lemnaria, the only organization before M18: a line with no `organization_id` is accepted for it alone.
+const LEGACY_ORGANIZATION = "2";
+const MOST_LINE_NUMBERS_NAMED = 20;
+
+/** Why the whole file is refused, or `undefined` when every line belongs to `organization`. It names line numbers and
+ *  counts only: the file is personal data, so no row content goes into a message or a log. */
+function fileRefusalOf(lines: readonly NumberedLine[], organization: string): string | undefined {
+  if (!ORGANIZATION_ID_TEXT.test(organization)) {
+    return "the organization argument is not a positive whole number written without leading zeros";
+  }
+  const foreignLineNumbers = lines
+    .filter(({ row }) => !belongsTo(row, organization))
+    .map(({ lineNumber }) => lineNumber);
+  if (foreignLineNumbers.length === 0) return undefined;
+  const named = foreignLineNumbers.slice(0, MOST_LINE_NUMBERS_NAMED).join(", ");
+  const more = foreignLineNumbers.length > MOST_LINE_NUMBERS_NAMED ? ", and more" : "";
+  return (
+    `${String(foreignLineNumbers.length)} of ${String(lines.length)} rows do not belong to organization ` +
+    `${organization} (lines ${named}${more})`
+  );
+}
+
+function belongsTo(row: unknown, organization: string): boolean {
+  if (typeof row !== "object" || row === null || Array.isArray(row)) return false;
+  if (!("organization_id" in row)) return organization === LEGACY_ORGANIZATION;
+  return row.organization_id === organization;
+}
+// end file-refusal
+
+function readLinesOf(filePath: string): { rows: NumberedLine[]; unreadableLineNumbers: number[] } {
+  const rows: NumberedLine[] = [];
+  const unreadableLineNumbers: number[] = [];
+  readFileSync(filePath, "utf8")
+    .split("\n")
+    .forEach((line, index) => {
+      if (line.length === 0) return;
+      try {
+        rows.push({ lineNumber: index + 1, row: JSON.parse(line) as unknown });
+      } catch {
+        unreadableLineNumbers.push(index + 1);
+      }
+    });
+  return { rows, unreadableLineNumbers };
+}
+
 async function main(): Promise<void> {
-  const filePath = process.argv[2];
-  if (!filePath) throw new Error("Usage: tsx restore-designs-from-backup.ts <path-to-ndjson>");
+  const [filePath, organization] = process.argv.slice(2);
+  if (!filePath || !organization) {
+    throw new Error("Usage: tsx restore-designs-from-backup.mts <path-to-ndjson> <organization-id>");
+  }
+
+  // The whole file is checked before the database is even opened: a refused file writes nothing, and a row of another
+  // organization is never "one skipped row" in the loop below.
+  const { rows, unreadableLineNumbers } = readLinesOf(filePath);
+  const refusal = fileRefusalOf(rows, organization);
+  if (refusal !== undefined) throw new Error(`Refused the whole file, nothing was written: ${refusal}`);
 
   const connectionUrl = process.env["RESTORE_DATABASE_URL"];
   if (!connectionUrl) throw new Error("Set RESTORE_DATABASE_URL to the throwaway restore target.");
 
   const sql = neon(connectionUrl);
-  const lines = readFileSync(filePath, "utf8").split("\n").filter((line) => line.length > 0);
 
   let restored = 0;
-  let failed = 0;
+  let failed = unreadableLineNumbers.length;
 
-  for (const line of lines) {
+  for (const { lineNumber, row: parsed } of rows) {
     // Each row fails on its own — a single corrupt or stale line must not abort the whole restore.
     try {
-      const row = JSON.parse(line) as BackupRow;
+      const row = parsed as BackupRow;
       const design = migrateDesign(row.schema_version, row.document);
       DesignSchema.parse(design); // belt-and-braces: migrateDesign already validates internally.
 
-      await sql`
-        insert into designs (id, schema_version, document, created_at, updated_at, write_token_hash,
+      // `organization_id` is the argument, checked above against the line, and is never in the `set` list: a re-run
+      // cannot move a row between organizations. The `where` makes a row that already exists under another organization
+      // update nothing, so `returning` is empty for it and the loop counts it as skipped.
+      const written = await sql`
+        insert into designs (organization_id, id, schema_version, document, created_at, updated_at, write_token_hash,
                               visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name)
-        values (${row.id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${row.created_at}, ${row.updated_at},
-                ${row.write_token_hash ?? null}, ${row.visitor_hash ?? null}, ${row.sent_at ?? null},
-                ${row.hidden_by_client_at ?? null}, ${row.deleted_by_client_at ?? null},
+        values (${organization}::bigint, ${row.id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${row.created_at},
+                ${row.updated_at}, ${row.write_token_hash ?? null}, ${row.visitor_hash ?? null},
+                ${row.sent_at ?? null}, ${row.hidden_by_client_at ?? null}, ${row.deleted_by_client_at ?? null},
                 ${row.account_id ?? null}, ${row.name ?? null})
         on conflict (id) do update
           set schema_version = excluded.schema_version,
@@ -308,15 +375,18 @@ async function main(): Promise<void> {
               hidden_by_client_at = coalesce(designs.hidden_by_client_at, excluded.hidden_by_client_at),
               deleted_by_client_at = coalesce(designs.deleted_by_client_at, excluded.deleted_by_client_at),
               name = coalesce(designs.name, excluded.name)
+          where designs.organization_id = excluded.organization_id
+        returning id
       `;
+      if (written.length === 0) throw new Error("the id already belongs to another organization in the target");
       restored += 1;
     } catch (error) {
       failed += 1;
-      console.error("Skipped one row that failed parse/validate/migrate:", error);
+      console.error(`Skipped the row on line ${String(lineNumber)}:`, error);
     }
   }
 
-  console.log(`Restored ${String(restored)} rows, skipped ${String(failed)}.`);
+  console.log(`Restored ${String(restored)} rows into organization ${organization}, skipped ${String(failed)}.`);
   if (failed > 0) {
     console.warn(
       "Rows were skipped. Investigate before treating the restore as complete — a skipped row " +
@@ -331,11 +401,27 @@ await main();
 ```bash
 cd packages/persistence
 RESTORE_DATABASE_URL="<restore-drill connection string>" \
-  ./node_modules/.bin/tsx ./restore-designs-from-backup.mts ../../restore-2026-08-24.ndjson
+  ./node_modules/.bin/tsx ./restore-designs-from-backup.mts ../../restore-2026-08-24.ndjson 2
 ```
 
 Use the workspace's own `tsx` rather than `npx tsx`: `npx` may resolve a globally installed copy
 running under a different Node version than the one `.nvmrc` pins.
+
+**The organization argument is a check, not a label.** The script compares it with every line before it opens the
+database. It refuses the whole file, with nothing written and a message that names line numbers and counts but never
+row content, when:
+
+- any line names another organization, however written (`"02"`, `"2 "`, a number instead of text and `null` are all
+  other organizations);
+- a line names none and the argument is not `2` (a file written before M18 is organization 2's, and nobody else's);
+- a line is a JSON value that is not an object;
+- the argument is not a positive whole number without leading zeros.
+
+A line that is not JSON at all is counted as skipped, like any corrupt row: it cannot name an organization and writes
+nothing. A file of a single newline (a real snapshot of an empty table) restores nothing, correctly. An id that already
+exists in the target under **another** organization is skipped and counted: the `on conflict` branch is guarded by
+`where designs.organization_id = excluded.organization_id`, so restoring organization 3's file can never overwrite a row
+of organization 2 that happens to share an id.
 
 **The client's marks (`0016`), the owner link (`0015`) and the kitchen's name (`0016`) travel with the row.** The
 export carries `sent_at`, `hidden_by_client_at`, `deleted_by_client_at`, `account_id` and `name` (owner ruling O21,
@@ -399,8 +485,11 @@ handling a design document alone needed:
 ### 5. Verify the restored target
 
 ```bash
-psql "<restore-drill connection string>" -c "select count(*) from designs;"
+psql "<restore-drill connection string>" -c "select organization_id, count(*) from designs group by organization_id;"
 ```
+
+The count is **per organization**: the organization you named must hold exactly the number of rows the script reported as
+restored, and no other organization may hold any that this restore wrote.
 
 A row count proves a row exists, not that the design survived. The real bar is M2's round-trip
 invariant: load the restored design through the repository, canonically serialise it, and require
@@ -427,7 +516,7 @@ DATABASE_URL="<restore-drill connection string>" node -e '
 ### 6. Promote to production, only after the drill target checks out
 
 Point the application's `DATABASE_URL` at the now-verified data. Depending on the incident, that
-means either running this same script against the production database (still using
+means either running this same script against the production database, with the same organization argument (still using
 `on conflict (id) do update`, so it repairs in place without touching rows the export didn't cover)
 or, if the whole database needs replacing, following Neon's project-level restore-from-branch
 procedure to promote the restored branch. Prefer the narrower, row-level repair; reach for a
@@ -438,7 +527,7 @@ cover" is not a meaningful distinction anymore.
 
 **Wave M10 S6b, 2026-11-11. No restore recipe exists and nothing here was executed** [the scribe wrote this from the
 coordinator's report; it read no restore code]. What is known: route `/api/cron/backup-price-dashboard`, `vercel.json`
-`45 3 * * *`; Blob prefix `backups/price-dashboard/`; retention 14 days, at most 30 files; each line is one tagged
+`45 3 * * *`; Blob prefix `backups/organizations/<id>/price-dashboard/` (see the M18 note below); retention 14 days, at most 30 files; each line is one tagged
 `{table, row}` object; file order is price-book versions, availability log, availability head (read after the log walk),
 kitchen defaults. **The head and the defaults come from this file on restore.** Migration `0023`'s header still says
 versions are not in the nightly export; that is stale. Write the steps and drill them against a throwaway target before
@@ -469,6 +558,49 @@ administrators' unpublished wording and who wrote it. Restore notes for the two 
   `translation-published` audit row with its own sequence number and an equal change count; version 1 is exempt) or
   `TRANSLATION_AUDIT_CHECK_FAILED` (the check could not run). It never changes the export's status or HTTP answer. Its
   answer never enters the file, and the audit rows are not part of this export.
+
+**M18 wave W7 (written 2026-12-14; nothing here was executed): the layout and the rows changed, the recipe did not.** The
+export runs once per organization and the file of each lives under its own folder, with the trailing slash that keeps
+organization 3 from matching `…/30/`:
+
+```bash
+BLOB_READ_WRITE_TOKEN="$BLOB_READ_WRITE_TOKEN" vercel blob list --prefix backups/organizations/<organization id>/price-dashboard/
+```
+
+- **Every record's `row` carries `organization_id`**, the owning organization's id as text, read from the database by the
+  export's own statements (`price-dashboard-row-statements.ts`), not stamped by the job. A restore written for this export
+  must do what the designs restore does (step 4 of Path 2): take the organization as an argument, refuse the **whole file**
+  when any record's `row.organization_id` differs from it, and name `organization_id` in its inserts instead of relying on a
+  default (ADR 0197 d11 drops it). A record with no `organization_id` is a pre-M18 file's and is organization 2's alone.
+  That recipe is still owed (backlog 300); this paragraph is its requirement, not a procedure.
+- **Each of the three singleton tables is one organization's row, read under that organization's context.**
+  `catalogue_availability_head`, `kitchen_defaults` and `translation_draft` hold one row for Lemnaria today; the export
+  throws on any organization whose count is not exactly one, and a second organization can hold one only after W8a's
+  migration `0049` [doc: W7 plan §9.2]. The "update the seeded singleton" notes above are read as that organization's row.
+
+**Files written before M18 sit flat in `backups/price-dashboard/`** (and the presets' in `backups/presets/`). The M18 jobs
+write, list and delete only under `backups/organizations/`, so no M18 run touches them (decision D5 of the W7 plan).
+They are organization 2's rows, have no `organization_id`, and stay as the restore point of the deploy until the owner
+removes them by hand.
+
+| Family | Legacy location | Who removes it | When |
+| --- | --- | --- | --- |
+| `designs` | `backups/designs/` | The nightly job, automatically | Once a file is older than 14 days, in a run where every organization exported (ADR 0012 amendment) |
+| price dashboard | `backups/price-dashboard/` | The owner, by hand | 14 days after the M18 merge reached production |
+| presets | `backups/presets/` | The owner, by hand | 14 days after the M18 merge reached production |
+
+The owner's removal is two commands for each prefix: list it, then delete each pathname the listing returned
+(`vercel blob del` takes pathnames, not a prefix, so it cannot delete a prefix by accident). Keep the trailing slash, and
+read the list before deleting anything:
+
+```bash
+BLOB_READ_WRITE_TOKEN="$BLOB_READ_WRITE_TOKEN" vercel blob list --prefix backups/price-dashboard/
+BLOB_READ_WRITE_TOKEN="$BLOB_READ_WRITE_TOKEN" vercel blob del "<a pathname from that list>" "<another>"
+```
+
+Once the recipe above exists, each of those files is restored by it with organization `2` named: a legacy file is
+refused for any other organization, and a file a rolled-back deployment wrote after the M18 deploy holds every
+organization's rows and must be filtered to organization 2's before it is used (see step 1 of Path 2).
 
 ## Restoring the `presets` table
 
@@ -685,6 +817,181 @@ field, which is expected. Into a table that already held rows, expect `diff` to 
   each logged preset again from the staff screen.
 - **The row-level restore above keeps whatever is in the live table** (`on conflict do nothing`), so a preset the owner
   has since hidden stays hidden, and a preset edited by hand since the export is not overwritten.
+
+## Drill: the per-organization restore into `lemn_conf_m18_drill` (M18 W7, owner-run; written 2026-12-14, NOT RUN)
+
+**Nothing in this section has been executed.** It is written for the owner to paste, and its output is what closes
+criterion C5.3 of the W7 plan. ADR 0013 requires the drill to be repeated whenever the export format, the restore script
+or the migration path changes, and M18 changed all three: the rows now carry `organization_id`, the script takes the
+organization as an argument and refuses a foreign file, and the migrations add the organization tables.
+
+**What it proves, and what it does not.** It proves that organization 2's designs, exported through the production row
+source under organization 2's context, restore into a fresh database as organization 2 and nobody else's, and that the
+same file edited to say organization 3 is refused whole with nothing written. **Stated deviation, as ADR 0013 stated its
+own:** the export is produced locally from the code the cron runs, **not downloaded from Blob**. No per-organization Blob
+file exists before M18 deploys, so Path 2 steps 1 and 2 stay undrilled until the first production run. It also does not
+exercise policies or the dropped column default (`0054`, `0055` are not written); that re-drill is the owner's at M18's close.
+
+**The wrapper.** `withm18.sh <mode> <command...>` is the coordinator's local script (it lives in the coordinator's
+scratchpad, not in this repository). It exports one database's connection string into the environment of **one command**
+and never prints it, so no step below contains a URL. `drill` exports the drill database's owner URL as
+`MIGRATION_DATABASE_URL` and `TEST_DATABASE_URL`; `dev` exports the dev database's application-role URL as
+`DATABASE_URL`. Commands that need the URL are wrapped as `sh -c '…'` in single quotes, so the variable is expanded by
+the child shell and the string never appears in your terminal history.
+
+**Preconditions.** The owner has created the database `lemn_conf_m18_drill` inside `lemn-conf-v2-staging` (add-only: it
+is never dropped by an agent, and **no grant is applied to it**; the drill restores as the owner credential). The source,
+`lemn_conf_m18_dev`, holds organization 2's designs. Run every command from the repository root.
+
+### D1. Save the two scripts and the two queries
+
+The restore script is the one in Path 2 step 4, extracted from this file so that nothing is retyped. The export script is
+below. Both land in `packages/persistence/`, where the workspace packages resolve, and step D8 deletes them.
+
+```ts
+// drill-export-designs.mts
+// Usage: DATABASE_URL=<application role of the source database> tsx drill-export-designs.mts <organization id> <output file>
+// Reads one organization's designs through the production row source and the job executor (the code the nightly export
+// runs), and writes them the way `backup-designs.ts` does: one JSON object per line, newline-terminated.
+import { writeFileSync } from "node:fs";
+
+import { createNeonDesignRowSource } from "./src/design-row-source.js";
+import { openJobScopedExecutor } from "./src/job-scoped-executor.js";
+import { parseOrganizationId } from "./src/organization-directory.js";
+
+const PAGE_SIZE = 200;
+const OWNER_ONLY_FILE = 0o600;
+
+async function main(): Promise<void> {
+  const [organizationText, outputPath] = process.argv.slice(2);
+  if (!organizationText || !outputPath) {
+    throw new Error("Usage: tsx drill-export-designs.mts <organization-id> <output-file>");
+  }
+
+  const source = createNeonDesignRowSource(openJobScopedExecutor(parseOrganizationId(Number(organizationText))));
+  const lines: string[] = [];
+  let afterId: string | undefined;
+  for (;;) {
+    const page = await source.fetchDesignPage(
+      afterId === undefined ? { pageSize: PAGE_SIZE } : { afterId, pageSize: PAGE_SIZE },
+    );
+    lines.push(...page.map((row) => `${JSON.stringify(row)}\n`));
+    if (page.length < PAGE_SIZE) break;
+    afterId = page.at(-1)?.id;
+  }
+
+  // A drill over an empty source proves nothing: the counts below would all be 0 and equal.
+  if (lines.length === 0) throw new Error(`Organization ${organizationText} has no designs in the source: nothing to drill.`);
+
+  writeFileSync(outputPath, lines.join(""), { mode: OWNER_ONLY_FILE });
+  console.log(`Exported ${String(lines.length)} designs of organization ${organizationText}.`);
+}
+
+await main();
+```
+
+```bash
+mkdir -p "$HOME/m18-drill" && chmod 700 "$HOME/m18-drill"
+
+python3 - <<'PY'
+import pathlib, re
+markdown = pathlib.Path("docs/runbooks/design-db-restore.md").read_text()
+for first_line, target in [
+    ("// restore-designs-from-backup.mts", "restore-designs-from-backup.mts"),
+    ("// drill-export-designs.mts", "drill-export-designs.mts"),
+]:
+    block = re.search(r"```ts\n(" + re.escape(first_line) + r".*?)```\n", markdown, re.S).group(1)
+    pathlib.Path("packages/persistence", target).write_text(block)
+PY
+
+cat > "$HOME/m18-drill/check-table.sql" <<'SQL'
+select to_regclass('public.designs') is not null as designs_table_exists;
+SQL
+
+cat > "$HOME/m18-drill/counts.sql" <<'SQL'
+select organization_id, count(*) as designs from designs group by organization_id order by organization_id;
+select count(*) as designs_in_total from designs;
+SQL
+```
+
+### D2. Export organization 2's designs from the source
+
+```bash
+withm18.sh dev sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-export-designs.mts 2 "$HOME/m18-drill/designs-org2.ndjson"'
+```
+
+Expect `Exported N designs of organization 2.` with **N greater than 0** (the script refuses an empty source). Write N
+down: it is the figure everything below is compared with. The file is personal data (owner links and kitchen names):
+keep it under `$HOME/m18-drill/`, never paste its lines anywhere, and quote counts only.
+
+### D3. Migrate the drill database and confirm the table exists
+
+```bash
+withm18.sh drill pnpm --filter @lemnaria/persistence run migrate lemn_conf_m18_drill
+withm18.sh drill sh -c 'psql "$MIGRATION_DATABASE_URL" -X -f "$HOME/m18-drill/check-table.sql"'
+```
+
+The label `lemn_conf_m18_drill` passes the runner's environment check as the database's own unclaimed name, so no code
+change is involved. Expect the first command to exit 0 having applied every migration up to `0047` (W7's highest; the
+runner's own output is the evidence, and a silent exit is not: ADR 0013 defect 1) and the second to answer `t`. Do not
+apply any grant afterwards.
+
+### D4. Restore as organization 2
+
+```bash
+withm18.sh drill sh -c 'cd packages/persistence && RESTORE_DATABASE_URL="$MIGRATION_DATABASE_URL" ./node_modules/.bin/tsx ./restore-designs-from-backup.mts "$HOME/m18-drill/designs-org2.ndjson" 2'
+```
+
+Expect `Restored N rows into organization 2, skipped 0.` with the same N as D2.
+
+### D5. Count, per organization (C5.3, first half)
+
+```bash
+withm18.sh drill sh -c 'psql "$MIGRATION_DATABASE_URL" -X -f "$HOME/m18-drill/counts.sql"'
+```
+
+Expect the first result to hold exactly one line, organization 2 with `designs` equal to N (an organization with no row
+does not appear, so **every other organization's count is 0**), and the second, which counts the whole table so that
+the first cannot be true by listing too little, to read `designs_in_total` equal to N. Quote the whole output. These are also the drilled counts the W7-5 run (C6) must find unchanged afterwards.
+
+### D6. The refused file (C5.3, second half)
+
+Make a copy of the same file in which every row says organization 3, check that the edit took, and restore it with
+organization 2 named. The restore must refuse before it connects, so it needs no database at all:
+
+```bash
+sed 's/"organization_id":"2"/"organization_id":"3"/' "$HOME/m18-drill/designs-org2.ndjson" > "$HOME/m18-drill/designs-edited-as-3.ndjson"
+grep -c '"organization_id":"3"' "$HOME/m18-drill/designs-edited-as-3.ndjson"
+(cd packages/persistence && ./node_modules/.bin/tsx ./restore-designs-from-backup.mts "$HOME/m18-drill/designs-edited-as-3.ndjson" 2; echo "exit status $?")
+withm18.sh drill sh -c 'psql "$MIGRATION_DATABASE_URL" -X -f "$HOME/m18-drill/counts.sql"'
+```
+
+Expect: the `grep` count equal to N; then `Refused the whole file, nothing was written: N of N rows do not belong to
+organization 2 (lines 1, 2, …)` and a non-zero exit status; then the counts **identical to D5** (organization 2 with N,
+no other organization, a total of N): zero rows written.
+
+### D7. A file with one foreign row among valid ones
+
+Needs N of at least 2. The first row is organization 2's, the second says organization 3:
+
+```bash
+{ sed -n 1p "$HOME/m18-drill/designs-org2.ndjson"; sed -n 2p "$HOME/m18-drill/designs-edited-as-3.ndjson"; } > "$HOME/m18-drill/designs-mixed.ndjson"
+(cd packages/persistence && ./node_modules/.bin/tsx ./restore-designs-from-backup.mts "$HOME/m18-drill/designs-mixed.ndjson" 2; echo "exit status $?")
+withm18.sh drill sh -c 'psql "$MIGRATION_DATABASE_URL" -X -f "$HOME/m18-drill/counts.sql"'
+```
+
+Expect `Refused the whole file, nothing was written: 1 of 2 rows do not belong to organization 2 (lines 2)`, a non-zero
+exit status and the counts unchanged: the valid first row is not written either.
+
+### D8. Clean up the local files, and leave the database
+
+```bash
+rm -rf "$HOME/m18-drill" packages/persistence/restore-designs-from-backup.mts packages/persistence/drill-export-designs.mts
+git status --short packages/persistence | grep -E "\.mts$" || echo "no script left in the tree"
+```
+
+The database `lemn_conf_m18_drill` stays: it is add-only, the owner keeps or removes it, and W7-5 (C6) runs against it
+next. Quote D2 to D7's output, and the three counts tables, in the W7 close report; do not quote any row's content.
 
 ## Drill record — Path 2 executed 2026-08-25
 

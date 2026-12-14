@@ -34,6 +34,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
  */
 const RESTORED_COLUMNS = [
   "id",
+  "organization_id",
   "schema_version",
   "document",
   "created_at",
@@ -46,13 +47,9 @@ const RESTORED_COLUMNS = [
   "account_id",
   "name",
 ];
-/** The runbook's restore statement is W7 item 4's to change: until then it inserts `RESTORED_COLUMNS` and the column
- *  default stamps the organization, so only the exported list gains the field. */
-const EXPORTED_COLUMNS = [
-  "id",
-  "organization_id",
-  ...RESTORED_COLUMNS.filter((column) => column !== "id"),
-];
+/** The runbook's restore names `organization_id` itself, bound from the operator's argument (M18 W7 D4), so the list
+ *  the backup exports and the list the restore inserts are one. */
+const EXPORTED_COLUMNS = RESTORED_COLUMNS;
 const COLUMNS_ADDED_BY_LOT_2 = [
   "sent_at",
   "hidden_by_client_at",
@@ -323,6 +320,35 @@ function problemsInRestoreOf(markdown: string): string[] {
         (column) => !conflictClause.includes(`${column} = excluded.${column}`),
       )
       .map((column) => `a re-run does not restore ${column}`),
+    ...problemsInOrganizationOf(conflictClause),
+    ...(markdown.includes("if (written.length === 0) throw new Error")
+      ? []
+      : ["a row the guard left unwritten is not counted as skipped"]),
+  ];
+}
+
+/** What is wrong with how the restore statement names the organization (M18 W7 D4): it binds the operator's argument,
+ *  never the line's own field and never a column default, and a re-run can neither move a row between organizations nor
+ *  overwrite one that another organization holds under the same id. */
+function problemsInOrganizationOf(afterTheColumns: string): string[] {
+  const [insertValues = "", conflict = ""] =
+    afterTheColumns.split(/\bon conflict\b/);
+  const [assignments = ""] = conflict.split(/\bwhere\b/);
+  return [
+    ...(insertValues.includes("values (${organization}::bigint, ")
+      ? []
+      : ["organization_id is not bound from the organization argument"]),
+    ...(/\borganization_id\s*=/.test(assignments)
+      ? ["a re-run can move a row between organizations"]
+      : []),
+    ...(conflict.includes(
+      "where designs.organization_id = excluded.organization_id",
+    )
+      ? []
+      : ["a re-run can overwrite another organization's row"]),
+    ...(/\breturning id\b/.test(conflict)
+      ? []
+      : ["a row left unwritten by the guard is counted as restored"]),
   ];
 }
 
@@ -385,6 +411,69 @@ describe("the restore runbook restores every column the backup exports", () => {
           ),
         ),
       ).toEqual(["a re-run can overwrite name"]);
+    });
+
+    it("when the organization is taken from the line instead of the operator's argument", () => {
+      expect(
+        problemsInRestoreOf(
+          runbook.replace(
+            "values (${organization}::bigint, ",
+            "values (${row.organization_id}::bigint, ",
+          ),
+        ),
+      ).toEqual([
+        "organization_id is not bound from the organization argument",
+      ]);
+    });
+
+    it("when the restore does not insert organization_id and leaves it to a default", () => {
+      const problems = problemsInRestoreOf(
+        runbook.replace(
+          "insert into designs (organization_id, id,",
+          "insert into designs (id,",
+        ),
+      );
+
+      expect(problems).toContain("does not insert organization_id");
+    });
+
+    it("when a re-run moves a row to the organization of the dump", () => {
+      expect(
+        problemsInRestoreOf(
+          runbook.replace(
+            "name = coalesce(designs.name, excluded.name)\n",
+            "name = coalesce(designs.name, excluded.name),\n              organization_id = excluded.organization_id\n",
+          ),
+        ),
+      ).toEqual(["a re-run can move a row between organizations"]);
+    });
+
+    it("when a re-run overwrites a row another organization holds under the same id", () => {
+      expect(
+        problemsInRestoreOf(
+          runbook.replace(
+            "          where designs.organization_id = excluded.organization_id\n",
+            "",
+          ),
+        ),
+      ).toEqual(["a re-run can overwrite another organization's row"]);
+    });
+
+    it("when a row the guard left unwritten is counted as restored", () => {
+      expect(
+        problemsInRestoreOf(runbook.replace("        returning id\n", "")),
+      ).toEqual(["a row left unwritten by the guard is counted as restored"]);
+    });
+
+    it("when a row the guard left unwritten is not counted as skipped", () => {
+      expect(
+        problemsInRestoreOf(
+          runbook.replace(
+            "if (written.length === 0) throw",
+            "if (written.length < 0) throw",
+          ),
+        ),
+      ).toEqual(["a row the guard left unwritten is not counted as skipped"]);
     });
 
     it("when a re-run moves a claim to the dump's account", () => {

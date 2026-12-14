@@ -31,6 +31,8 @@ export { UNAUDITED_TRANSLATION_VERSIONS_LIMIT };
  */
 export interface PriceBookVersionBackupRow {
   readonly id: string;
+  /** The owning organization's id as text: a file says whose rows it holds (ADR 0012 amendment, M18 W7 D4). */
+  readonly organization_id: string;
   readonly sequence_number: string;
   readonly label: string;
   readonly note: string;
@@ -43,6 +45,8 @@ export interface PriceBookVersionBackupRow {
 
 /** Raw `catalogue_availability_changes` rows, every column of `0025`; `revision` is text, as above. */
 export interface AvailabilityChangeBackupRow {
+  /** The owning organization's id as text: a file says whose rows it holds (ADR 0012 amendment, M18 W7 D4). */
+  readonly organization_id: string;
   readonly revision: string;
   readonly item_kind: string;
   readonly item_id: string;
@@ -58,11 +62,15 @@ export interface AvailabilityChangeBackupRow {
  * log's primary key.
  */
 export interface AvailabilityHeadBackupRow {
+  /** The owning organization's id as text: a file says whose rows it holds (ADR 0012 amendment, M18 W7 D4). */
+  readonly organization_id: string;
   readonly revision: string;
 }
 
 /** The one `kitchen_defaults` row, every column of `0029`. `saved_by_account_id` is `null` until the first save. */
 export interface KitchenDefaultsBackupRow {
+  /** The owning organization's id as text: a file says whose rows it holds (ADR 0012 amendment, M18 W7 D4). */
+  readonly organization_id: string;
   readonly revision: string;
   readonly defaults: unknown;
   readonly saved_at: string;
@@ -76,6 +84,8 @@ export interface KitchenDefaultsBackupRow {
  */
 export interface TranslationVersionBackupRow {
   readonly id: string;
+  /** The owning organization's id as text: a file says whose rows it holds (ADR 0012 amendment, M18 W7 D4). */
+  readonly organization_id: string;
   readonly sequence_number: string;
   readonly texts: unknown;
   readonly reviews: unknown;
@@ -90,6 +100,8 @@ export interface TranslationVersionBackupRow {
  * the seeded singleton; it never inserts one.
  */
 export interface TranslationDraftBackupRow {
+  /** The owning organization's id as text: a file says whose rows it holds (ADR 0012 amendment, M18 W7 D4). */
+  readonly organization_id: string;
   readonly revision: string;
   readonly changes: unknown;
   readonly base_sequence_number: string | null;
