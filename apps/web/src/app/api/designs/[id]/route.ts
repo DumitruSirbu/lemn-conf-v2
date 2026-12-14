@@ -159,7 +159,11 @@ export async function GET(
       { headers: PER_CREDENTIAL_HEADERS },
     );
   } catch (error) {
-    return designErrorResponse("load", error);
+    return designErrorResponse({
+      organizationId: organization,
+      operation: "load",
+      error,
+    });
   }
 }
 
@@ -194,11 +198,12 @@ async function saveDesign(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const credential = await saveCredentialOf(organization, request, id);
-  if (credential === undefined) return writeForbiddenResponse();
+  if (credential === undefined) return writeForbiddenResponse(organization);
   // After the credential check and before the body is read: an unauthorised caller must not be able
   // to tell this refusal from the 403.
   const expectedRevision = readExpectedRevision(request);
-  if (expectedRevision === undefined) return revisionRequiredResponse();
+  if (expectedRevision === undefined)
+    return revisionRequiredResponse(organization);
 
   // Counted after the two refusals that are not, and before the body is read: a refusal reads no body, writes no row
   // and touches no cookie, and nothing of the limiter runs between the write and its answer. An exempt session is not
@@ -217,7 +222,7 @@ async function saveDesign(
 
   try {
     // Inside the try: `readDesign` is not expected to throw, but nothing above a `try` has a handler.
-    const body = await readDesign(request);
+    const body = await readDesign(organization, request);
     if (!body.ok) return body.response;
 
     const saved = await getRepository(organization).saveAuthorized({
@@ -237,7 +242,11 @@ async function saveDesign(
     }
     return response;
   } catch (error) {
-    return designErrorResponse("save", error);
+    return designErrorResponse({
+      organizationId: organization,
+      operation: "save",
+      error,
+    });
   }
 }
 
@@ -310,15 +319,22 @@ function readExpectedRevision(
  * The client is told only that the payload was rejected, with a stable code, never why. Reasons are
  * logged as bounded shapes, not the body, which is attacker-supplied and unbounded.
  */
-async function readDesign(request: NextRequest): Promise<ReadDesignOutcome> {
+async function readDesign(
+  organization: OrganizationId,
+  request: NextRequest,
+): Promise<ReadDesignOutcome> {
   const raw = await readUtf8BodyWithLimit(request.body, MAX_DESIGN_BYTES);
-  if (!raw.ok) return { ok: false, response: refuseUnreadBody(raw.failure) };
+  if (!raw.ok)
+    return { ok: false, response: refuseUnreadBody(organization, raw.failure) };
 
   const parsed = parseJson(raw.value);
   if (!parsed.ok) {
     return {
       ok: false,
-      response: invalidBodyResponse("request body was not parseable JSON"),
+      response: invalidBodyResponse({
+        organizationId: organization,
+        reason: "request body was not parseable JSON",
+      }),
     };
   }
 
@@ -326,11 +342,14 @@ async function readDesign(request: NextRequest): Promise<ReadDesignOutcome> {
   if (!result.success) {
     return {
       ok: false,
-      response: invalidBodyResponse(describeSchemaIssues(result.error.issues)),
+      response: invalidBodyResponse({
+        organizationId: organization,
+        reason: describeSchemaIssues(result.error.issues),
+      }),
     };
   }
   return (
-    refuseUnexecutableDesign(result.data) ?? {
+    refuseUnexecutableDesign(organization, result.data) ?? {
       ok: true,
       design: result.data,
     }
@@ -339,14 +358,21 @@ async function readDesign(request: NextRequest): Promise<ReadDesignOutcome> {
 
 /** A body that never arrived, as a handled response: an oversized payload answers 413; a stream that
  *  broke mid-flight produced no document and answers 400, like truncated JSON. */
-function refuseUnreadBody(failure: BoundedBodyFailure): NextResponse {
+function refuseUnreadBody(
+  organization: OrganizationId,
+  failure: BoundedBodyFailure,
+): NextResponse {
   return failure === "too-large"
     ? payloadTooLargeResponse()
-    : invalidBodyResponse("request body stream failed before it completed");
+    : invalidBodyResponse({
+        organizationId: organization,
+        reason: "request body stream failed before it completed",
+      });
 }
 
 /** The load path's validator, at the write seam: reject here, not on every later read. */
 function refuseUnexecutableDesign(
+  organization: OrganizationId,
   design: Design,
 ): { readonly ok: false; readonly response: NextResponse } | undefined {
   const issues = fatalDesignValidationIssues(
@@ -358,7 +384,10 @@ function refuseUnexecutableDesign(
   if (issues.length === 0) return undefined;
   return {
     ok: false,
-    response: invalidBodyResponse(describeDesignValidationIssues(issues)),
+    response: invalidBodyResponse({
+      organizationId: organization,
+      reason: describeDesignValidationIssues(issues),
+    }),
   };
 }
 

@@ -51,7 +51,11 @@ async function readSessionOrNothing(
   try {
     return await readCurrentSessionOrThrow(organization, request.cookies);
   } catch {
-    reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-read",
+      outcome: "unavailable",
+    });
     return undefined;
   }
 }

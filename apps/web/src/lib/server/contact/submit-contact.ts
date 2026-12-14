@@ -8,6 +8,7 @@ import {
 import type {
   ContactSubmissionStore,
   ContactSubmissionToRecord,
+  OrganizationId,
   SentMarkStore,
   SubmissionLookup,
 } from "@lemnaria/persistence";
@@ -36,6 +37,7 @@ import {
   deliverNotice,
   inTheRegionOfAReference,
   proveTheNoticeIsBuildable,
+  type StoredReference,
   type KitchenLinkSources,
 } from "@/lib/server/contact/deliver-notice";
 import type { ContactJudge } from "@/lib/server/contact/judge-contact-request";
@@ -58,6 +60,8 @@ import { contactUnavailableResponse } from "@/lib/server/rate-limit/rate-limited
  *  there was one, and a reader of its session that is asked only once the request is stored. Nothing here has been
  *  judged or parsed. */
 export interface ContactBody {
+  /** The organization of the request's host, which every line written for the request names. */
+  readonly organization: OrganizationId;
   readonly text: string;
   readonly visitorHash: string | undefined;
   readonly readSession: SessionReader;
@@ -94,6 +98,7 @@ interface HeldRequest {
   readonly sender: MailSender;
   readonly request: ContactSubmissionRequest;
   readonly payloadDigest: string;
+  readonly organization: OrganizationId;
   readonly readSession: SessionReader;
   /** What was stored, when this request stored it; absent for a retry, which reads the design again. */
   readonly stored: PreparedSubmission | undefined;
@@ -147,7 +152,10 @@ async function takeBeforeAReference(
     if (limited !== undefined) return endWithAnswer(limited);
     return await readAndLookUp({ body, ports, judge });
   } catch (thrown) {
-    reportContactUnavailable(causeOf(thrown));
+    reportContactUnavailable({
+      organizationId: body.organization,
+      cause: causeOf(thrown),
+    });
     return endWithAnswer(contactUnavailableResponse());
   }
 }
@@ -159,7 +167,9 @@ async function readAndLookUp(intake: Intake): Promise<Reached> {
     intake.ports.servedLocales,
   );
   if (parsed.kind === "refused") {
-    return endWithAnswer(refuseWithLine(parsed.refusal));
+    return endWithAnswer(
+      refuseWithLine(intake.body.organization, parsed.refusal),
+    );
   }
   if (isRejectedAsAutomatic(parsed.request)) {
     return endWithAnswer(rejectedAnswer());
@@ -196,7 +206,9 @@ async function answerKnownRequest(
   const { judge, request } = admission;
   const limited = await judge.triesOfStoredRequest(request.clientRequestId);
   if (limited !== undefined) return endWithAnswer(limited);
-  if (lookup.kind === "conflict") return endWithAnswer(refuseAsConflict());
+  if (lookup.kind === "conflict") {
+    return endWithAnswer(refuseAsConflict(admission.body.organization));
+  }
   return lookup.isNotified
     ? endWithAnswer(sentAnswer(lookup.reference))
     : holdForDelivery(admission, {
@@ -211,7 +223,9 @@ async function takeNewRequest(admission: Admission): Promise<Reached> {
   const { ports, request, payloadDigest } = admission;
   const prepared = await prepareSubmission(request, payloadDigest, ports);
   if (prepared.kind === "refused") {
-    return endWithAnswer(refuseWithLine(prepared.refusal));
+    return endWithAnswer(
+      refuseWithLine(admission.body.organization, prepared.refusal),
+    );
   }
   proveTheNoticeIsBuildable(prepared.submission, ports.noticeContent);
   return countAndRecord(admission, prepared);
@@ -229,16 +243,18 @@ async function countAndRecord(
   });
   if (limited !== undefined) return endWithAnswer(limited);
   const recording = await ports.store.record(prepared.submission);
-  if (recording.kind === "conflict") return endWithAnswer(refuseAsConflict());
-  await markDesignSent(
-    ports.sentMarks,
-    prepared.submission,
-    recording.reference,
-  );
+  if (recording.kind === "conflict") {
+    return endWithAnswer(refuseAsConflict(body.organization));
+  }
+  const stored = {
+    organization: body.organization,
+    reference: recording.reference,
+  };
+  await markDesignSent(ports.sentMarks, prepared.submission, stored);
   await fillSubmittersProfileBlanks(
     { readSession: body.readSession, profiles: ports.profiles },
     request,
-    recording.reference,
+    stored,
   );
   return recording.isNotified
     ? endWithAnswer(sentAnswer(recording.reference))
@@ -261,7 +277,7 @@ const SENT_MARK_DEADLINE_MS = 1000;
 async function markDesignSent(
   sentMarks: SentMarkStore,
   { target }: ContactSubmissionToRecord,
-  reference: string,
+  stored: StoredReference,
 ): Promise<void> {
   if (target.kind !== "design") return;
   try {
@@ -270,7 +286,10 @@ async function markDesignSent(
       SENT_MARK_DEADLINE_MS,
     );
   } catch {
-    reportContactSentMarkFailed(reference);
+    reportContactSentMarkFailed({
+      organizationId: stored.organization,
+      reference: stored.reference,
+    });
   }
 }
 
@@ -285,6 +304,7 @@ function holdForDelivery(
       sender,
       request,
       payloadDigest,
+      organization: body.organization,
       readSession: body.readSession,
       stored,
     },
@@ -299,21 +319,23 @@ function passOn(
   heldRequest: HeldRequest,
   ports: SubmitContactPorts,
 ): Promise<NextResponse> {
-  const { reference } = heldRequest;
-  return inTheRegionOfAReference(reference, async () => {
+  const { organization, reference } = heldRequest;
+  const stored = { organization, reference };
+  return inTheRegionOfAReference(stored, async () => {
     const prepared = await storedOrPrepared(heldRequest, ports);
     if (prepared.kind === "refused") {
-      return refuseStoredWithLine(prepared.refusal, reference);
+      return refuseStoredWithLine(prepared.refusal, stored);
     }
     if (heldRequest.stored === undefined) {
-      await markDesignSent(ports.sentMarks, prepared.submission, reference);
+      await markDesignSent(ports.sentMarks, prepared.submission, stored);
       await fillSubmittersProfileBlanks(
         { readSession: heldRequest.readSession, profiles: ports.profiles },
         heldRequest.request,
-        reference,
+        stored,
       );
     }
     return deliverNotice({
+      organization,
       reference,
       submission: prepared.submission,
       sender: heldRequest.sender,
@@ -341,8 +363,8 @@ function endWithAnswer(answer: NextResponse): Reached {
 }
 
 /** A request's id stored with another payload: written as a line and answered, with no reference. */
-function refuseAsConflict(): NextResponse {
-  return refuseWithLine({ code: "CONTACT_REQUEST_CONFLICT" });
+function refuseAsConflict(organization: OrganizationId): NextResponse {
+  return refuseWithLine(organization, { code: "CONTACT_REQUEST_CONFLICT" });
 }
 
 /** The sender, made once for the request and before the lookup, so no factory runs after the record. */

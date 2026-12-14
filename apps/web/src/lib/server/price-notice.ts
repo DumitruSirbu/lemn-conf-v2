@@ -28,6 +28,7 @@ import {
   readActivePriceBook,
   readBookOf,
 } from "@/lib/server/active-price-book";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
 import { getEditableDesignRepository } from "@/lib/server/repository";
 import { projectAvailability } from "@/lib/server/project-availability";
@@ -108,11 +109,15 @@ export interface AcknowledgementRequest extends PriceNoticeRequest {
 export function readPriceNotice(
   request: PriceNoticeRequest,
 ): Promise<PriceNoticeOutcome> {
-  return settled(async () => {
+  return settled(request.organization, async () => {
     const editable = await loadEditable(request);
     if (editable.kind === "none") return NOT_EDITABLE;
     const stores = await priceStores(request.organization);
-    return noticeFor(stores, request.id, editable);
+    return noticeFor(
+      { organization: request.organization, stores },
+      request.id,
+      editable,
+    );
   });
 }
 
@@ -120,7 +125,7 @@ export function readPriceNotice(
 export function acknowledgePrices(
   request: AcknowledgementRequest,
 ): Promise<AcknowledgementOutcome> {
-  return settled(async () => {
+  return settled(request.organization, async () => {
     const editable = await loadEditable(request);
     if (editable.kind === "none") return NOT_EDITABLE;
     const { notices } = await priceStores(request.organization);
@@ -159,28 +164,39 @@ async function reached<Result>(read: () => Promise<Result>): Promise<Result> {
 }
 
 async function settled<Outcome>(
+  organization: OrganizationId,
   work: () => Promise<Outcome>,
 ): Promise<Outcome | FailedOutcome> {
   try {
     return await work();
   } catch (error) {
-    return failedOutcomeOf(error);
+    return failedOutcomeOf(error, organization);
   }
 }
 
-function failedOutcomeOf(error: unknown): FailedOutcome {
+function failedOutcomeOf(
+  error: unknown,
+  organization: OrganizationId,
+): FailedOutcome {
   if (error instanceof InvalidDesignError) {
     return { kind: "unreadable", error };
   }
   if (error instanceof NoReplacementOptionError) {
-    reportPriceNotice({ event: "no-replacement-option" });
+    reportPriceNotice({
+      organizationId: organization,
+      event: "no-replacement-option",
+    });
     return DEFECTIVE;
   }
   if (isOutage(error)) {
-    reportPriceNotice(failureLineOf(error));
+    reportPriceNotice({
+      organizationId: organization,
+      ...failureLineOf(error),
+    });
     return UNAVAILABLE;
   }
   reportPriceNotice({
+    organizationId: organization,
     event: "unexpected-failure",
     errorName: error instanceof Error ? error.name : "NotAnError",
   });
@@ -241,12 +257,18 @@ export type SeenSide =
     }
   | { readonly kind: "unreadable" };
 
+/** The stores a notice reads, and the organization they belong to. */
+interface HeldStores {
+  readonly organization: OrganizationId;
+  readonly stores: PriceStores;
+}
+
 async function noticeFor(
-  stores: PriceStores,
+  held: HeldStores,
   id: string,
   { design, isSent }: Editable,
 ): Promise<PriceNoticeOutcome> {
-  const active = await readActivePriceBook(stores);
+  const active = await readActivePriceBook(held.stores, held.organization);
   if (active.kind === "none") {
     return notice({ kind: "no-active-version", isSent });
   }
@@ -263,7 +285,7 @@ async function noticeFor(
     book: active.book,
     availability: active.availability,
   });
-  const verdict = await verdictOn(stores, id, kitchen);
+  const verdict = await verdictOn(held, id, kitchen);
   return notice(activeNotice({ isSent, active, replacements }, verdict));
 }
 
@@ -282,10 +304,11 @@ const QUIET: Verdict = { pricesChanged: false, removedAccessories: [] };
 /** The first open records the pair in force and says nothing; a marker that is the pair in force says nothing; any other
  *  marker is compared. */
 async function verdictOn(
-  stores: PriceStores,
+  held: HeldStores,
   id: string,
   kitchen: Kitchen,
 ): Promise<Verdict> {
+  const { stores } = held;
   const current = stampOf(kitchen.active);
   const marker = await stores.notices.readAcknowledged(id);
   if (marker.kind !== "recorded") {
@@ -293,7 +316,7 @@ async function verdictOn(
     return QUIET;
   }
   if (isSameStamp(marker.acknowledged, current)) return QUIET;
-  const seen = await readSeenSide(stores, marker.acknowledged);
+  const seen = await readSeenSide(held, marker.acknowledged);
   return {
     pricesChanged: pricesChangedFor(kitchen, seen),
     removedAccessories: removedAccessoriesFor(kitchen, seen),
@@ -346,21 +369,25 @@ function isSameStamp(marker: PriceStampWire, current: PriceStampWire): boolean {
  * append-only), so an unreadable one never clears by itself.
  */
 async function readSeenSide(
-  stores: PriceStores,
+  { organization, stores }: HeldStores,
   { versionId, availabilityRevision }: PriceStampWire,
 ): Promise<SeenSide> {
   const version = await stores.priceBook.readVersion(versionId);
   const availability = await stores.availability.readAt(availabilityRevision);
-  const book = seenBookOf(version);
-  const seenAvailability = seenAvailabilityOf(availability);
+  const book = seenBookOf(version, organization);
+  const seenAvailability = seenAvailabilityOf(availability, organization);
   return book === undefined || seenAvailability === undefined
     ? { kind: "unreadable" }
     : { kind: "readable", book, availability: seenAvailability };
 }
 
-function seenBookOf(read: ReadVersionResult): PriceBook | undefined {
-  if (read.kind === "found") return readBookOf(read.version);
+function seenBookOf(
+  read: ReadVersionResult,
+  organization: OrganizationId,
+): PriceBook | undefined {
+  if (read.kind === "found") return readBookOf(read.version, organization);
   reportPriceNotice({
+    organizationId: organization,
     event: "seen-side-unreadable",
     cause: "version-not-found",
   });
@@ -369,9 +396,11 @@ function seenBookOf(read: ReadVersionResult): PriceBook | undefined {
 
 function seenAvailabilityOf(
   read: ReadAvailabilityAtResult,
+  organization: OrganizationId,
 ): CatalogueAvailability | undefined {
   if (read.kind !== "found") {
     reportPriceNotice({
+      organizationId: organization,
       event: "seen-side-unreadable",
       cause: "availability-not-found",
     });
@@ -380,6 +409,7 @@ function seenAvailabilityOf(
   const projected = projectAvailability(read.availability);
   if (projected.ok) return projected.availability;
   reportPriceNotice({
+    organizationId: organization,
     event: "seen-side-unreadable",
     cause: `availability-${projected.refusal}`,
   });
@@ -458,9 +488,9 @@ function removedAccessoryWire(
 // ---------------------------------------------------------------------------------------------------------------------
 // The log
 
-/** Every line this module writes: an event and a cause of a closed list, or a failure's name and, for a store's, its
- *  operation and kind. Never a message, a value, an id or a book. */
-type PriceNoticeLine =
+/** What a line says: an event and a cause of a closed list, or a failure's name and, for a store's, its operation and
+ *  kind. Never a message, a value, an id or a book. */
+type PriceNoticeEvent =
   | { readonly event: "no-replacement-option" }
   | {
       readonly event: "seen-side-unreadable";
@@ -478,9 +508,12 @@ type PriceNoticeLine =
       readonly kind?: string;
     };
 
+/** Every line this module writes: what it says, and the organization it is about. */
+type PriceNoticeLine = LineOrganization & PriceNoticeEvent;
+
 const LOG_LABEL = "[price-notice]";
 
-function failureLineOf(error: unknown): PriceNoticeLine {
+function failureLineOf(error: unknown): PriceNoticeEvent {
   if (error instanceof DashboardStoreError) {
     return {
       event: "failed",

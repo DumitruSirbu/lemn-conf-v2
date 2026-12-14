@@ -148,9 +148,10 @@ describe("a contact request with no book to price under (R-b)", () => {
     await POST(contactRequest());
 
     expect(spies.reportContactUnavailable).toHaveBeenCalledTimes(1);
-    expect(spies.reportContactUnavailable).toHaveBeenCalledWith(
-      "no-price-book",
-    );
+    expect(spies.reportContactUnavailable).toHaveBeenCalledWith({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      cause: "no-price-book",
+    });
   });
 
   it("is not asked for a text that does not parse as a request, which is invalid and not unavailable", async () => {

@@ -69,6 +69,7 @@ function withoutComments(source: string): string {
 async function readRoot(): Promise<ActivePriceBook> {
   const root = await readActivePriceBook(
     await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
+    LEMNARIA_ORGANIZATION_ID,
   );
   if (root.kind !== "active") throw new Error("the seeded book was not read");
   return root;

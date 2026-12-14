@@ -62,9 +62,6 @@ const lemnariaSource = () => sourceOf(LEMNARIA_ORGANIZATION);
 /** The singleton tables' key: `check (singleton)` makes it `true` in the one row, so it carries nothing to restore. */
 const CONSTANT_KEY_COLUMN = "singleton";
 
-/** The tenant key M18 added to every tenant table (ADR 0197): which organization owns the row, not data to restore. */
-const TENANT_KEY_COLUMN = "organization_id";
-
 /** The export's column list against the deployed table: a column a later migration adds must be added to the export
  *  too, or a restore silently loses it. */
 async function deployedColumnsOf(tableName: string): Promise<string[]> {
@@ -75,7 +72,6 @@ async function deployedColumnsOf(tableName: string): Promise<string[]> {
   return rows
     .map((row) => String(row["column_name"]))
     .filter((column) => column !== CONSTANT_KEY_COLUMN)
-    .filter((column) => column !== TENANT_KEY_COLUMN)
     .sort();
 }
 
@@ -90,7 +86,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
     ["catalogue_availability_head", HEAD_COLUMNS],
     ["kitchen_defaults", DEFAULTS_COLUMNS],
   ])(
-    "the export of %s carries every deployed column but the constant singleton key and the organization_id tenant key, and no other",
+    "the export of %s carries every deployed column but the constant singleton key, the organization_id tenant key included, and no other",
     async (tableName, exportedColumns) => {
       expect([...exportedColumns].sort()).toEqual(
         await deployedColumnsOf(tableName),
@@ -104,9 +100,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
     ["catalogue_availability_head", HEAD_COLUMNS],
     ["kitchen_defaults", DEFAULTS_COLUMNS],
   ])(
-    "the export of %s does not carry the organization_id tenant key",
+    "the export of %s carries the organization_id tenant key, so a file says whose rows it holds (M18 W7 D4)",
     (_tableName, exportedColumns) => {
-      expect(exportedColumns).not.toContain(TENANT_KEY_COLUMN);
+      expect(exportedColumns).toContain("organization_id");
     },
   );
 
@@ -299,7 +295,8 @@ describe.skipIf(!hasLiveDatabase)(
     it("reads the head's digits as the oracle reads them, one row, whatever the log holds", async () => {
       const head = await lemnariaSource().fetchAvailabilityHead();
       const oracle = await neon(testDatabaseUrl)`
-        select revision::text as revision from catalogue_availability_head
+        select organization_id::text as organization_id, revision::text as revision
+        from catalogue_availability_head
         where organization_id = ${LEMNARIA_ORGANIZATION}::bigint
       `;
 
@@ -417,6 +414,12 @@ describe.skipIf(!hasLiveDatabase)(
       for (const planted of plantedRevisions) {
         expect(changes.map((row) => row.revision)).not.toContain(planted);
       }
+      for (const row of [...versions, ...changes]) {
+        expect(row.organization_id).toBe(String(LEMNARIA_ORGANIZATION));
+      }
+      expect((await source.fetchAvailabilityHead()).organization_id).toBe(
+        String(LEMNARIA_ORGANIZATION),
+      );
       expect((await source.fetchAvailabilityHead()).revision).toBe(
         await lemnariaHeadRevision(testDatabaseUrl),
       );

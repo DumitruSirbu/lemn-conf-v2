@@ -87,29 +87,36 @@ export function makeContactJudge(ask: ContactJudgeAsk): ContactJudge {
     everyRequest: () =>
       refusalOfWriteLimit(
         () => judgeEveryRequest(ask),
-        answersFor(CONTACT_EVERY_BY_BLOCK_POLICY.window),
+        answersFor(ask.organization, CONTACT_EVERY_BY_BLOCK_POLICY.window),
       ),
     triesOfStoredRequest: (clientRequestId) =>
       refusalOfWriteLimit(
         () => judgeTriesOfStoredRequest(ask, clientRequestId),
-        answersFor(CONTACT_TRIES_BY_REQUEST_POLICY.window),
+        answersFor(ask.organization, CONTACT_TRIES_BY_REQUEST_POLICY.window),
       ),
     newRequest: (subjects) =>
       refusalOfWriteLimit(
         () => judgeNewRequest(ask, subjects),
-        answersFor(CONTACT_NEW_BY_BLOCK_DAY_POLICY.window),
+        answersFor(ask.organization, CONTACT_NEW_BY_BLOCK_DAY_POLICY.window),
       ),
   };
 }
 
 /** The two answers and the two lines, with a wait checked against the longest window of the judgement that refused. */
-function answersFor(window: WindowRule): WriteAnswers {
+function answersFor(
+  organization: OrganizationId,
+  window: WindowRule,
+): WriteAnswers {
   return {
     refused: (retryAfterSeconds) =>
       contactLimitReachedResponse(retryAfterSeconds, window),
     unavailable: contactUnavailableResponse,
-    reportRefused: reportContactLimitRefused,
-    reportUnavailable: reportContactUnavailable,
+    reportRefused: (policyName) => {
+      reportContactLimitRefused({ organizationId: organization, policyName });
+    },
+    reportUnavailable: (cause) => {
+      reportContactUnavailable({ organizationId: organization, cause });
+    },
   };
 }
 

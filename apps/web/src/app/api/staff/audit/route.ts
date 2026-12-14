@@ -21,12 +21,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const requested = await readRouteOrganization("staff-audit");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
-  return answerUnavailableOnFailure("staff-audit", () =>
-    readAuditLogForStaff({
-      organization,
-      request,
-      searchParams: request.nextUrl.searchParams,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: "staff-audit" },
+    () =>
+      readAuditLogForStaff({
+        organization,
+        request,
+        searchParams: request.nextUrl.searchParams,
+      }),
   );
 }
 

@@ -15,6 +15,14 @@ import {
 } from "../../../../lib/server/organization/directory-for-tests";
 import { useOrganizationDirectory } from "../../../../support/request-world";
 
+vi.mock("@lemnaria/persistence", async (importOriginal) =>
+  (
+    await import("../../../../support/fake-job-rate-limit-stores")
+  ).withFakeJobRateLimitStores(
+    await importOriginal<typeof import("@lemnaria/persistence")>(),
+  ),
+);
+
 /**
  * M18 W1b T-4 through the route: the night prunes every organization the directory lists, a suspended one included,
  * under that organization's own store, and answers a result for each. A host is never asked: a cron's host is the

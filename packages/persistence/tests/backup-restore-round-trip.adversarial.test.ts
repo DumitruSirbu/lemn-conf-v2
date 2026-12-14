@@ -10,7 +10,7 @@
 //
 // The restore statement below is copied from `docs/runbooks/design-db-restore.md`. Copying it is
 // the point: the runbook is what a person runs at 3 a.m., and it was half of the defect.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import {
   KITCHEN_L_DESIGN,
@@ -35,6 +35,11 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { readAllDesignRows } from "./support/read-all-design-rows.js";
+import {
+  fileRefusalOfRunbook,
+  numberedLinesOf,
+  readRestoreRunbook,
+} from "./support/runbook-file-refusal.js";
 import {
   createTestOrganizations,
   removeMarkedOrganizations,
@@ -74,6 +79,9 @@ function hashWriteToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
+/** The runbook's own refusal, extracted from the markdown and run as written (`support/runbook-file-refusal.ts`). */
+const fileRefusalOf = fileRefusalOfRunbook(readRestoreRunbook());
+
 /** `backup-designs.ts`'s `toNdjson`, for one row. */
 function toNdjsonLine(row: DesignBackupRow): string {
   return `${JSON.stringify(row)}\n`;
@@ -84,6 +92,7 @@ describe(SUITE_NAME, () => {
   const sql = hasLiveDatabase ? neon(testDatabaseUrl) : undefined;
 
   let organization: OrganizationId;
+  let otherOrganization: OrganizationId;
 
   function repository(): NeonConfigurationRepository {
     return new NeonConfigurationRepository(
@@ -92,50 +101,70 @@ describe(SUITE_NAME, () => {
   }
 
   /**
-   * The runbook's restore statement (`docs/runbooks/design-db-restore.md`, "Restore"), marks, owner link and name included. Not verbatim in
-   * two respects: the runbook script migrates each row with `migrateDesign` and stores `CURRENT_SCHEMA_VERSION`, where
-   * this stores the dump's document at version 1 as the earlier copy did; and it runs inside the script's own loop.
-   * The restored row is stamped with the organization the export line carries (`organization_id`, R10): left out, the
-   * column's default would put the row in organization 2. A line written before M18 carries none, and holds organization
-   * 2's rows: this suite never writes there, so it stamps such a line with its own organization.
-   * The statement text itself, columns and conflict clause, is the runbook's, and
+   * The runbook's restore script (`docs/runbooks/design-db-restore.md`, step 4), marks, owner link and name included, as
+   * it runs on one file: the whole file is checked against the organization argument first (`fileRefusalOf` is the
+   * runbook's own code), and only then is any row written. Not verbatim in two respects: the runbook script migrates
+   * each row with `migrateDesign` and stores `CURRENT_SCHEMA_VERSION`, where this stores the dump's document at version 1
+   * as the earlier copy did; and it runs inside the script's own loop. The row is stamped with the **argument**, never
+   * with the line's own field and never with a column default. A line with no `organization_id` is organization 2's
+   * alone, and this suite never writes there, so no test here restores one: the offline
+   * `design-restore-file-refusal.test.ts` covers it. The statement text, columns and conflict clause, is the runbook's, and
    * `design-row-source.statements.test.ts` pins that the runbook's text restores every column the backup exports.
+   * Answers how many rows the statement wrote.
    */
+  async function restoreFile(
+    ndjson: string,
+    organizationArgument: string,
+  ): Promise<number> {
+    if (!sql) return 0;
+    const lines = numberedLinesOf(ndjson);
+    const refusal = fileRefusalOf(lines, organizationArgument);
+    if (refusal !== undefined) throw new Error(`Refused: ${refusal}`);
+
+    let written = 0;
+    for (const { row: parsed } of lines) {
+      const row = parsed as {
+        id: string;
+        schema_version: number;
+        document: unknown;
+        created_at: string;
+        updated_at: string;
+        write_token_hash?: string | null;
+        visitor_hash?: string | null;
+        sent_at?: string | null;
+        hidden_by_client_at?: string | null;
+        deleted_by_client_at?: string | null;
+        account_id?: string | null;
+        name?: string | null;
+      };
+      const returned = await sql`
+        insert into designs (organization_id, id, schema_version, document, created_at, updated_at, write_token_hash,
+                              visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name)
+        values (${organizationArgument}::bigint, ${row.id}, 1, ${row.document as Design}, ${row.created_at}, ${row.updated_at},
+                ${row.write_token_hash ?? null}, ${row.visitor_hash ?? null}, ${row.sent_at ?? null},
+                ${row.hidden_by_client_at ?? null}, ${row.deleted_by_client_at ?? null},
+                ${row.account_id ?? null}, ${row.name ?? null})
+        on conflict (id) do update
+          set schema_version = excluded.schema_version,
+              document = excluded.document,
+              updated_at = excluded.updated_at,
+              write_token_hash = excluded.write_token_hash,
+              visitor_hash = excluded.visitor_hash,
+              sent_at = coalesce(designs.sent_at, excluded.sent_at),
+              hidden_by_client_at = coalesce(designs.hidden_by_client_at, excluded.hidden_by_client_at),
+              deleted_by_client_at = coalesce(designs.deleted_by_client_at, excluded.deleted_by_client_at),
+              name = coalesce(designs.name, excluded.name)
+          where designs.organization_id = excluded.organization_id
+        returning id
+      `;
+      written += returned.length;
+    }
+    return written;
+  }
+
+  /** The restore of one organization's own export line, as that organization. */
   async function restoreRow(line: string): Promise<void> {
-    if (!sql) return;
-    const row = JSON.parse(line) as {
-      id: string;
-      organization_id?: string;
-      schema_version: number;
-      document: unknown;
-      created_at: string;
-      updated_at: string;
-      write_token_hash?: string | null;
-      visitor_hash?: string | null;
-      sent_at?: string | null;
-      hidden_by_client_at?: string | null;
-      deleted_by_client_at?: string | null;
-      account_id?: string | null;
-      name?: string | null;
-    };
-    await sql`
-      insert into designs (organization_id, id, schema_version, document, created_at, updated_at, write_token_hash,
-                            visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name)
-      values (${row.organization_id ?? organization}::bigint, ${row.id}, 1, ${row.document as Design}, ${row.created_at}, ${row.updated_at},
-              ${row.write_token_hash ?? null}, ${row.visitor_hash ?? null}, ${row.sent_at ?? null},
-              ${row.hidden_by_client_at ?? null}, ${row.deleted_by_client_at ?? null},
-              ${row.account_id ?? null}, ${row.name ?? null})
-      on conflict (id) do update
-        set schema_version = excluded.schema_version,
-            document = excluded.document,
-            updated_at = excluded.updated_at,
-            write_token_hash = excluded.write_token_hash,
-            visitor_hash = excluded.visitor_hash,
-            sent_at = coalesce(designs.sent_at, excluded.sent_at),
-            hidden_by_client_at = coalesce(designs.hidden_by_client_at, excluded.hidden_by_client_at),
-            deleted_by_client_at = coalesce(designs.deleted_by_client_at, excluded.deleted_by_client_at),
-            name = coalesce(designs.name, excluded.name)
-    `;
+    await restoreFile(line, String(organization));
   }
 
   async function exportedLineFor(id: DesignId): Promise<string> {
@@ -157,7 +186,7 @@ describe(SUITE_NAME, () => {
       SLUG_MARKER,
       ORGANIZATION_TABLES,
     );
-    ({ a: organization } = await createTestOrganizations(
+    ({ a: organization, b: otherOrganization } = await createTestOrganizations(
       testDatabaseUrl,
       SLUG_MARKER,
     ));
@@ -338,6 +367,7 @@ describe(SUITE_NAME, () => {
       mintedIds.push(id);
       const legacyLine = `${JSON.stringify({
         id,
+        organization_id: String(organization),
         schema_version: 1,
         document: KITCHEN_L_DESIGN,
         created_at: "2026-08-01T00:00:00.000Z",
@@ -588,6 +618,7 @@ describe(SUITE_NAME, () => {
         if (!sql) return;
         const dumpBeforeTheMarks = `${JSON.stringify({
           id,
+          organization_id: String(organization),
           schema_version: 1,
           document: KITCHEN_L_DESIGN,
           created_at: "2026-08-01T00:00:00.000Z",
@@ -734,6 +765,7 @@ describe(SUITE_NAME, () => {
         mintedIds.push(id);
         const dumpBeforeO21 = `${JSON.stringify({
           id,
+          organization_id: String(organization),
           schema_version: 1,
           document: KITCHEN_L_DESIGN,
           created_at: "2026-08-01T00:00:00.000Z",
@@ -777,6 +809,109 @@ describe(SUITE_NAME, () => {
           account_id: null,
           name: KITCHEN_NAME,
         });
+      },
+      30_000,
+    );
+  });
+
+  // M18 W7 D4 and C5.1: the restore takes the organization as an argument and refuses a whole file with a foreign row.
+  describe("restore names its organization and refuses a foreign row", () => {
+    function stampedAs(line: string, organizationId: string, id?: string) {
+      const row = JSON.parse(line) as Record<string, unknown>;
+      return `${JSON.stringify({ ...row, organization_id: organizationId, ...(id === undefined ? {} : { id }) })}\n`;
+    }
+
+    async function designsNamed(id: string): Promise<number> {
+      if (!sql) return 0;
+      const rows = await sql`select id from designs where id = ${id}`;
+      return rows.length;
+    }
+
+    async function mintAndExport(
+      holder: OrganizationId,
+    ): Promise<{ id: DesignId; line: string }> {
+      const { id } = await new NeonConfigurationRepository(
+        openScopedExecutor(holder, testDatabaseUrl),
+      ).mint({
+        design: KITCHEN_L_DESIGN,
+        writeTokenHash: hashWriteToken(
+          `qa-restore-organization-${randomUUID()}`,
+        ),
+        visitor: { kind: "fresh", visitorHash: VISITOR_HASH },
+      });
+      mintedIds.push(id);
+      const rows = await readAllDesignRows(
+        createNeonDesignRowSource(openScopedExecutor(holder, testDatabaseUrl)),
+      );
+      const row = rows.find((candidate) => candidate.id === id);
+      if (!row) throw new Error(`The export did not contain design "${id}"`);
+      return { id, line: toNdjsonLine(row) };
+    }
+
+    it.skipIf(!hasLiveDatabase)(
+      "refuses A's file when one row in it is stamped B's, and writes nothing, the valid rows of the file included",
+      async () => {
+        if (!sql) return;
+        const mine = await mintAndExport(organization);
+        const foreign = await mintAndExport(organization);
+        await sql`delete from designs where id = any(${[mine.id, foreign.id]})`;
+        const file = `${mine.line}${stampedAs(foreign.line, String(otherOrganization))}`;
+        expect(await designsNamed(mine.id)).toBe(0);
+        expect(await designsNamed(foreign.id)).toBe(0);
+
+        await expect(restoreFile(file, String(organization))).rejects.toThrow(
+          /Refused: 1 of 2 rows/,
+        );
+
+        expect(await designsNamed(mine.id)).toBe(0);
+        expect(await designsNamed(foreign.id)).toBe(0);
+      },
+      30_000,
+    );
+
+    it.skipIf(!hasLiveDatabase)(
+      "restores A's file only as A: named as B, the same file is refused whole",
+      async () => {
+        if (!sql) return;
+        const { id, line } = await mintAndExport(organization);
+        await sql`delete from designs where id = ${id}`;
+
+        await expect(
+          restoreFile(line, String(otherOrganization)),
+        ).rejects.toThrow(/Refused: 1 of 1 rows/);
+        expect(await designsNamed(id)).toBe(0);
+
+        expect(await restoreFile(line, String(organization))).toBe(1);
+        expect(await designsNamed(id)).toBe(1);
+      },
+      30_000,
+    );
+
+    it.skipIf(!hasLiveDatabase)(
+      "leaves another organization's row alone when an id of the file already exists there",
+      async () => {
+        if (!sql) return;
+        const theirs = await mintAndExport(otherOrganization);
+        const mine = await mintAndExport(organization);
+        const claimingTheirId = stampedAs(
+          mine.line,
+          String(organization),
+          theirs.id,
+        );
+        const before = (await sql`
+          select organization_id::text as organization_id, document from designs where id = ${theirs.id}
+        `) as { organization_id: string; document: unknown }[];
+
+        expect(await restoreFile(claimingTheirId, String(organization))).toBe(
+          0,
+        );
+
+        expect(
+          (await sql`
+            select organization_id::text as organization_id, document from designs where id = ${theirs.id}
+          `) as unknown[],
+        ).toEqual(before);
+        expect(before[0]?.organization_id).toBe(String(otherOrganization));
       },
       30_000,
     );

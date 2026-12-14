@@ -56,10 +56,20 @@ export function refusalOfShareWriteLimit(
     refused: shareLimitReachedResponse,
     unavailable: shareUnavailableResponse,
     reportRefused: (policy) => {
-      reportShareWriteLimit({ kind: "refused", operation, policy });
+      reportShareWriteLimit({
+        kind: "refused",
+        organizationId: organization,
+        operation,
+        policy,
+      });
     },
     reportUnavailable: (cause) => {
-      reportShareWriteLimit({ kind: "unavailable", operation, cause });
+      reportShareWriteLimit({
+        kind: "unavailable",
+        organizationId: organization,
+        operation,
+        cause,
+      });
     },
   });
 }

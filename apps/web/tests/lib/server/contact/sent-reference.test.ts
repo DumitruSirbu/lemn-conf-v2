@@ -193,7 +193,11 @@ describe("readSentReference with a deadline", () => {
     expect(consoleError.mock.calls).toEqual([
       [
         LOG_LABEL,
-        JSON.stringify({ event: "sent-reference-unread", cause: "deadline" }),
+        JSON.stringify({
+          event: "sent-reference-unread",
+          organizationId: ORGANIZATION,
+          cause: "deadline",
+        }),
       ],
     ]);
   });
@@ -271,7 +275,7 @@ describe("the line a failed read writes", () => {
     expect(consoleError).toHaveBeenCalledTimes(1);
   });
 
-  it("names the store's own error as store-error, with the label, the event and the cause and no more", async () => {
+  it("names the store's own error as store-error, with the label, the event, the organization and the cause and no more", async () => {
     const { readSentReference: read, ContactSubmissionStoreError: StoreError } =
       await freshRead();
     findSentReference.mockRejectedValue(
@@ -285,6 +289,7 @@ describe("the line a failed read writes", () => {
         LOG_LABEL,
         JSON.stringify({
           event: "sent-reference-unread",
+          organizationId: ORGANIZATION,
           cause: "store-error",
         }),
       ],
@@ -293,7 +298,7 @@ describe("the line a failed read writes", () => {
       Object.keys(
         JSON.parse(String(consoleError.mock.calls[0]?.[1])) as object,
       ),
-    ).toEqual(["event", "cause"]);
+    ).toEqual(["event", "organizationId", "cause"]);
   });
 
   it("writes each cause once: a store error, a deadline and anything else are three lines", async () => {
@@ -347,7 +352,11 @@ describe("the line a failed read writes", () => {
     expect(consoleError.mock.calls).toEqual([
       [
         LOG_LABEL,
-        JSON.stringify({ event: "sent-reference-unread", cause: "unexpected" }),
+        JSON.stringify({
+          event: "sent-reference-unread",
+          organizationId: ORGANIZATION,
+          cause: "unexpected",
+        }),
       ],
     ]);
   });
@@ -367,10 +376,28 @@ describe("the line a failed read writes", () => {
         LOG_LABEL,
         JSON.stringify({
           event: "sent-reference-unread",
+          organizationId: ORGANIZATION,
           cause: "unexpected",
         }),
       ],
     ]);
+  });
+
+  it("is one line per organization: A's failed read does not hide B's, and A's second is still suppressed", async () => {
+    const { readSentReference: read } = await freshRead();
+    findSentReference.mockRejectedValue(new Error("connection reset"));
+
+    await read(ACME.id, REQUEST);
+    await read(ORGANIZATION, REQUEST);
+    await read(ACME.id, REQUEST);
+
+    expect(
+      consoleError.mock.calls.map(
+        ([, line]) =>
+          (JSON.parse(String(line)) as { organizationId: number })
+            .organizationId,
+      ),
+    ).toEqual([ACME.id, ORGANIZATION]);
   });
 
   it("is not written for a read that answered", async () => {

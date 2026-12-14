@@ -161,6 +161,7 @@ async function answerVerifiedRequest({
   if (lookup.kind === "none") return unauthenticatedResponse();
   const { account } = lookup;
   const refused = await refusalOfCurrentPassword({
+    organization,
     currentPassword: change.currentPassword,
     account,
     event: "email-change",
@@ -179,7 +180,11 @@ async function answerVerifiedRequest({
     target: change.target,
     readiness,
   });
-  reportAccountEvent({ event: "email-change", outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: "email-change",
+    outcome: "succeeded",
+  });
   return checkInboxResponse();
 }
 
@@ -230,7 +235,11 @@ function scheduleChangeMail(job: ChangeMailJob): void {
   try {
     after(() => sendChangeMail(job));
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: job.organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -260,7 +269,11 @@ async function sendChangeMail(job: ChangeMailJob): Promise<void> {
     if (await isReservedAgainstRequester(job)) return;
     await sendChangeLink(job);
   } catch {
-    reportAccountEvent({ event: "email-change", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: job.organization,
+      event: "email-change",
+      outcome: "unavailable",
+    });
   }
 }
 

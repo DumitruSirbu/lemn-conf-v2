@@ -2,14 +2,19 @@ import "server-only";
 
 import type { ReducedCspReport } from "@/lib/server/csp/csp-report";
 import {
+  claimFirstLine,
+  type LineOrganization,
+  type LoggedOrganization,
+} from "@/lib/server/organization/log-organization";
+import {
   UNAVAILABLE_CAUSES,
   type UnavailableCause,
 } from "@/lib/server/rate-limit/enforce-rate-limit";
 import { CSP_REPORT_WINDOW_MINUTES } from "@/lib/server/rate-limit/limit-policy";
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
 
-// Handed only closed values, bounded integers and an instant: no request, body, header, address or thrown value reaches
-// this module, so none can be logged.
+// Handed only closed values, bounded integers, an instant and the id of the organization the line is about: no request,
+// body, header, address or thrown value reaches this module, so none can be logged.
 
 /** Grepped for in a platform log view, so it is one literal. */
 const CSP_REPORT_LABEL = "[csp]";
@@ -30,44 +35,93 @@ export const UNSTORED_CAUSES = [
 
 export type UnstoredCause = (typeof UNSTORED_CAUSES)[number];
 
-const causesWritten = new Set<UnavailableCause>();
-const unstoredCausesWritten = new Set<UnstoredCause>();
-let hourOfLastLimitedLine: number | undefined;
+/** The lines written so far, one key for each organization, event and cause: a line written for A never hides B's first. */
+const linesWritten = new Set<string>();
+const hourOfLastLimitedLineByOrganization = new Map<
+  LoggedOrganization,
+  number
+>();
 
-/** The one line an accepted report is written as: `[csp]` and the record under the event's name. */
-export function reportCspViolation(record: ReducedCspReport): void {
-  write("warn", { event: VIOLATION_EVENT, ...record });
+/** An accepted report, with the organization whose host received it. */
+export interface CspViolationReport extends LineOrganization {
+  readonly record: ReducedCspReport;
 }
 
-/** A report could not be judged and so was not taken: written once per process and cause, so a flood buys one write. */
-export function reportCspReportUnavailable(cause: UnavailableCause): void {
+export interface CspUnavailableReport extends LineOrganization {
+  readonly cause: UnavailableCause;
+}
+
+export interface CspUnstoredReport extends LineOrganization {
+  readonly cause: UnstoredCause;
+}
+
+export interface CspLimitedReport extends LineOrganization {
+  readonly instant: Date;
+}
+
+/** The one line an accepted report is written as: `[csp]` and the record under the event's name. */
+export function reportCspViolation({
+  organizationId,
+  record,
+}: CspViolationReport): void {
+  write("warn", { event: VIOLATION_EVENT, organizationId, ...record });
+}
+
+/**
+ * A report could not be judged and so was not taken: written once per process, organization and cause, so a flood buys
+ * one write for each organization.
+ */
+export function reportCspReportUnavailable({
+  organizationId,
+  cause,
+}: CspUnavailableReport): void {
   const known =
     UNAVAILABLE_CAUSES.find((candidate) => candidate === cause) ??
     UNEXPECTED_CAUSE;
-  if (causesWritten.has(known)) return;
-  causesWritten.add(known);
-  write("error", { event: UNAVAILABLE_EVENT, cause: known });
+  if (
+    !claimFirstLine(
+      linesWritten,
+      organizationId,
+      `${UNAVAILABLE_EVENT}/${known}`,
+    )
+  )
+    return;
+  write("error", { event: UNAVAILABLE_EVENT, organizationId, cause: known });
 }
 
-/** An accepted report was not stored: written once per process and cause, never with the error, the row or the mark. */
-export function reportCspReportUnstored(cause: UnstoredCause): void {
+/**
+ * An accepted report was not stored: written once per process, organization and cause, never with the error, the row
+ * or the mark.
+ */
+export function reportCspReportUnstored({
+  organizationId,
+  cause,
+}: CspUnstoredReport): void {
   const known =
     UNSTORED_CAUSES.find((candidate) => candidate === cause) ??
     UNEXPECTED_UNSTORED_CAUSE;
-  if (unstoredCausesWritten.has(known)) return;
-  unstoredCausesWritten.add(known);
-  write("error", { event: UNSTORED_EVENT, cause: known });
+  if (
+    !claimFirstLine(linesWritten, organizationId, `${UNSTORED_EVENT}/${known}`)
+  )
+    return;
+  write("error", { event: UNSTORED_EVENT, organizationId, cause: known });
 }
 
-/** The limiter refused a report: written once per process and limiter window; the memo is one number, so it cannot grow. */
-export function reportCspReportLimited(instant: Date): void {
+/**
+ * The limiter refused a report: written once per process, organization and limiter window; the memo is one number for
+ * each organization, so it cannot grow beyond the organizations.
+ */
+export function reportCspReportLimited({
+  organizationId,
+  instant,
+}: CspLimitedReport): void {
   const hour = utcWindowOf(
     instant,
     CSP_REPORT_WINDOW_MINUTES,
   ).startsAt.getTime();
-  if (hour === hourOfLastLimitedLine) return;
-  hourOfLastLimitedLine = hour;
-  write("warn", { event: LIMITED_EVENT });
+  if (hourOfLastLimitedLineByOrganization.get(organizationId) === hour) return;
+  hourOfLastLimitedLineByOrganization.set(organizationId, hour);
+  write("warn", { event: LIMITED_EVENT, organizationId });
 }
 
 /** The one transport choice. The write may not throw: nothing is left to report a failed write with. */

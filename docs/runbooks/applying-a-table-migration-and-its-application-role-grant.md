@@ -2689,3 +2689,13 @@ above, this is the **owner-run step 1b of the parent plan's section 5.4**, befor
   'public.translation_versions' > effectively holds select, insert and update on exactly its named columns*; and *can have the
   translation store's statements planned, and the export's translation reads run, once the tables exist*. Before the grant the
   last of these is **red** with `42501` on `translation_versions` (observed on `lemn_conf_m18_test`, 2026-12-14).
+
+## M18 §5.4 step 1: what pre-M18 code does on the expand schema (M18 wave W7, added 2026-12-14)
+
+W7-5 ran main's pre-M18 shared live suites against a database migrated to `0047` and found no store or statement of
+main's refusing the expand schema (W7 plan, amendment to D8 and C6). One behaviour of main's code matters while
+production sits between steps 1 and 2. **The nightly price-dashboard export omits `organization_id`.** Main's six
+export statements name their columns, and the new column is not among them. That is acceptable: every row in that
+window is organization 2's (the column's default), and the designs and price-dashboard restore read a file without the
+field as organization 2 (D4, D5 of the W7 plan). Do not treat a price-dashboard export file from that window as
+missing data. Its rows belong to organization 2, and once the M18 code deploys, exports carry the field.

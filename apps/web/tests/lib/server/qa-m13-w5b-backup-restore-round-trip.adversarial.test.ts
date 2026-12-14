@@ -50,6 +50,7 @@ function aBackupRow(
 ): PresetBackupRow {
   return {
     id,
+    organization_id: String(ACME.id),
     shape: "L",
     wall_a_mm: 3000,
     wall_b_mm: 2600,
@@ -136,6 +137,8 @@ function restoreInsertOfRunbook(): {
   };
 }
 
+/** The script's own argument: the insert binds it, and never the line's field (the file was checked against it). */
+const ORGANIZATION_ARGUMENT = "organization";
 const FINISH_EXPRESSION =
   "row.finish == null ? null : JSON.stringify(row.finish)";
 const PLAIN_MEMBER = /^row\.([a-z_]+)$/;
@@ -143,7 +146,12 @@ const STRINGIFIED_MEMBER = /^JSON\.stringify\(row\.([a-z_]+)\)$/;
 const MEMBER_OR_DEFAULT = /^row\.([a-z_]+) \?\? (null|\d+)$/;
 
 /** The value the runbook's expression is worth for a parsed line of an export; an expression it does not know throws. */
-function valueOfExpression(expression: string, line: LineOfAnExport): unknown {
+function valueOfExpression(
+  expression: string,
+  line: LineOfAnExport,
+  organization: string,
+): unknown {
+  if (expression === ORGANIZATION_ARGUMENT) return organization;
   if (expression === FINISH_EXPRESSION) {
     return line.finish == null ? null : JSON.stringify(line.finish);
   }
@@ -159,13 +167,16 @@ function valueOfExpression(expression: string, line: LineOfAnExport): unknown {
 }
 
 /** What the runbook's insert binds for each column, for a row parsed from an export. */
-function restoredColumnsOf(line: LineOfAnExport): LineOfAnExport {
+function restoredColumnsOf(
+  line: LineOfAnExport,
+  organization = String(ACME.id),
+): LineOfAnExport {
   const { columns, expressions } = restoreInsertOfRunbook();
   expect(expressions).toHaveLength(columns.length);
   return Object.fromEntries(
     columns.map((column, index) => [
       column,
-      valueOfExpression(expressions[index] ?? "", line),
+      valueOfExpression(expressions[index] ?? "", line, organization),
     ]),
   );
 }
@@ -220,6 +231,19 @@ describe("backup then restore keeps the content revision and the finish", () => 
     expect(JSON.parse(String(restored.design_document))).toEqual(
       row.design_document,
     );
+  });
+
+  it("restores a row as the organization the script is run for, the line's own field never read by the insert", async () => {
+    const line = await exportedLine(aBackupRow("a", {}));
+
+    expect(line.organization_id).toBe(String(ACME.id));
+    expect(restoredColumnsOf(line, String(ACME.id)).organization_id).toBe(
+      String(ACME.id),
+    );
+    expect(
+      restoredColumnsOf({ ...line, organization_id: "999" }, "3")
+        .organization_id,
+    ).toBe("3");
   });
 
   it("restores an export from before 0032, with neither key, as revision 1 and no finish", async () => {

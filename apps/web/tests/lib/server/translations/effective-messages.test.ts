@@ -8,6 +8,7 @@ import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AppLocale } from "@/i18n/routing";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import {
   createDirectoryFailureReporter,
   createEffectiveMessagesLoader,
@@ -1076,14 +1077,18 @@ describe("the line written when the directory cannot say which organization the 
     ["unavailable", "missing-grant"],
     ["unexpected-answer", "unparseable"],
   ] as const)(
-    "names the closed cause of a %s failure and no organization",
+    "names the closed cause of a %s failure and the unresolved organization",
     (failure, cause) => {
       const { lines, report } = reporterOverClock();
 
       report(new OrganizationDirectoryError(failure));
 
       expect(lines).toEqual([
-        { event: "translations-fell-back-to-files", cause },
+        {
+          event: "translations-fell-back-to-files",
+          cause,
+          organizationId: UNRESOLVED_ORGANIZATION,
+        },
       ]);
     },
   );
@@ -1098,7 +1103,11 @@ describe("the line written when the directory cannot say which organization the 
     );
 
     expect(JSON.stringify(lines)).not.toContain("DRIVER-TEXT-SECRET");
-    expect(Object.keys(lines[0] ?? {}).sort()).toEqual(["cause", "event"]);
+    expect(Object.keys(lines[0] ?? {}).sort()).toEqual([
+      "cause",
+      "event",
+      "organizationId",
+    ]);
   });
 
   it("writes one line a window for a cause, and again once the window has passed", () => {
@@ -1140,7 +1149,11 @@ describe("the line written when the directory cannot say which organization the 
     expect(writtenArguments).toEqual([
       [
         "[translations]",
-        { event: "translations-fell-back-to-files", cause: "unreachable" },
+        {
+          event: "translations-fell-back-to-files",
+          cause: "unreachable",
+          organizationId: UNRESOLVED_ORGANIZATION,
+        },
       ],
     ]);
   });

@@ -32,7 +32,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }),
   );
   if (blocked !== undefined) return blocked;
-  return answerUnavailableOnFailure("login", () =>
+  return answerUnavailableOnFailure({ organization, event: "login" }, () =>
     signIn({
       organization,
       bodyText: body.text,

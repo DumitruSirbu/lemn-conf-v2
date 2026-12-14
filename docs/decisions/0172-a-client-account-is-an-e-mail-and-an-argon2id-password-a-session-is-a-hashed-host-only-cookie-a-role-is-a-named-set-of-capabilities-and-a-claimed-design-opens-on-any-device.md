@@ -1193,3 +1193,18 @@ organization):
 - "A claimed design opens on any device" now reads "on any device signed in to the same organization's hosts", because
   sessions are per organization.
 - The design rows themselves are scoped by W4a, which merges before W4b.
+
+## Dated note, 2026-12-14, on decision 5 — an account line may also carry `organizationId`, or `"unresolved"` (M18 W7, D3; the scribe; the earlier text is not edited)
+
+Recorded from the [W7 plan](../milestones/M18-W7-cross-check-plan.md) (§4 D3) and
+`apps/web/src/lib/server/account/account-log.ts` at `17b96777` [src]. The scribe ran no test.
+
+Decision 5 (and the file's own header, which cites it) bounds what an account line may hold: an event kind, an outcome and
+the name of a limiter policy, so that no line can hold a password, a token, a session value, an e-mail address or a phone
+number. **One value is added: the organization.** `reportAccountEvent` and `reportUnreadableDesigns` now take
+`organizationId` (`AccountEventReport` and `UnreadableDesignsReport` extend `LineOrganization`, `account-log.ts:75`, `:116`),
+and both write it first in the line (`:101`, `:131`). It is **required**, not optional, so a call that names no organization
+does not compile. Its value is an organization id, or `"unresolved"` (`UNRESOLVED_ORGANIZATION`) on the line written
+because the organization could not be told. No other field is added, and the closed lists of events and outcomes and the
+policy-name shape check are unchanged. This is the rule of [ADR 0197](0197-the-platform-is-one-shared-schema-of-organizations-isolated-by-row-level-security-org-1-is-the-consumer-platform-and-lemnaria-is-its-own-organization.md)'s
+2026-12-14 note (D3); the plan assigned the call sites to its Phase B slices (B4a, B4b).

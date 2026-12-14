@@ -39,7 +39,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await judgeReadRequest(organization, request.headers),
   );
   if (limited !== undefined) return limited;
-  return answerUnavailableOnFailure("kitchens", () =>
+  return answerUnavailableOnFailure({ organization, event: "kitchens" }, () =>
     listForSession(organization, request),
   );
 }

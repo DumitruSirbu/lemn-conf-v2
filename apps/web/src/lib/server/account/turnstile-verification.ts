@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import {
   isLoopbackPublicOrigin,
@@ -65,6 +67,8 @@ export const PUBLIC_ORIGIN_MISSING_LINE =
 let hasWarnedOfTestSecret = false;
 
 export interface TurnstileVerificationRequest {
+  /** The organization the attempt was made in, which the account lines the verdict writes name. */
+  readonly organization: OrganizationId;
   /** The token the widget produced, as the client sent it. */
   readonly token: string;
   /** The `action` the widget on this route was rendered with; siteverify must echo it. */
@@ -89,12 +93,12 @@ interface SiteverifyAnswer {
 export async function verifyTurnstile(
   request: TurnstileVerificationRequest,
 ): Promise<TurnstileOutcome> {
-  const configuration = readConfiguration();
+  const configuration = readConfiguration(request.organization);
   if (configuration.kind === "not-configured") return "not-configured";
   const { secret, expectedHostname, isTestSecret } = configuration;
   if (!isPlausibleToken(request.token)) return "failed";
   const answer = await askSiteverify({ secret, request });
-  if (answer === undefined) return reportUnreachable();
+  if (answer === undefined) return reportUnreachable(request.organization);
   return judgeAnswer({ answer, request, expectedHostname, isTestSecret });
 }
 
@@ -109,13 +113,16 @@ type TurnstileConfiguration =
     };
 
 /** Everything the deployment must hold for a challenge to mean anything; each gap is logged loudly, each call. */
-function readConfiguration(): TurnstileConfiguration {
+function readConfiguration(
+  organization: OrganizationId,
+): TurnstileConfiguration {
   const secret = secretFromEnvironment();
-  if (secret === undefined) return reportNotConfigured(SECRET_MISSING_LINE);
+  if (secret === undefined)
+    return reportNotConfigured(organization, SECRET_MISSING_LINE);
   const isTestSecret = DOCUMENTED_TEST_SECRETS.has(secret);
   if (isTestSecret) {
     if (!isLoopbackPublicOrigin(process.env)) {
-      return reportNotConfigured(TEST_SECRET_REFUSED_LINE);
+      return reportNotConfigured(organization, TEST_SECRET_REFUSED_LINE);
     }
     warnOnceOfTestSecret();
     return {
@@ -127,7 +134,7 @@ function readConfiguration(): TurnstileConfiguration {
   }
   const expectedHostname = expectedHostnameFromEnvironment();
   if (expectedHostname === undefined) {
-    return reportNotConfigured(PUBLIC_ORIGIN_MISSING_LINE);
+    return reportNotConfigured(organization, PUBLIC_ORIGIN_MISSING_LINE);
   }
   return { kind: "configured", secret, expectedHostname, isTestSecret };
 }
@@ -144,12 +151,12 @@ function judgeAnswer({
   /** True only in the loopback e2e environment: readConfiguration refuses a test secret anywhere else. */
   isTestSecret: boolean;
 }): TurnstileOutcome {
-  if (!answer.success) return reportRefused();
+  if (!answer.success) return reportRefused(request.organization);
   if (isTestSecret) return "passed";
   const isExpected =
     answer.action === request.expectedAction &&
     answer.hostname?.toLowerCase() === expectedHostname;
-  return isExpected ? "passed" : reportRefused();
+  return isExpected ? "passed" : reportRefused(request.organization);
 }
 
 async function askSiteverify({
@@ -215,22 +222,38 @@ function warnOnceOfTestSecret(): void {
   console.warn(TEST_SECRET_WARNING);
 }
 
-/** Misconfiguration is never quiet: one constant line naming the gap, then the account event, on every attempt. */
-function reportNotConfigured(line: string): {
+/** Misconfiguration is never quiet: one constant line naming the gap and the organization whose attempt met it, then the
+ *  account event, on every attempt. */
+function reportNotConfigured(
+  organizationId: OrganizationId,
+  line: string,
+): {
   readonly kind: "not-configured";
 } {
-  console.error(line);
-  reportAccountEvent({ event: "turnstile", outcome: "unavailable" });
+  console.error(line, { organizationId });
+  reportAccountEvent({
+    organizationId,
+    event: "turnstile",
+    outcome: "unavailable",
+  });
   return { kind: "not-configured" };
 }
 
-function reportRefused(): "failed" {
-  reportAccountEvent({ event: "turnstile", outcome: "refused" });
+function reportRefused(organization: OrganizationId): "failed" {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "turnstile",
+    outcome: "refused",
+  });
   return "failed";
 }
 
 /** One `turnstile`/`unavailable` line per occurrence, so an outage is visible. The line holds no token and no address. */
-function reportUnreachable(): "unreachable" {
-  reportAccountEvent({ event: "turnstile", outcome: "unavailable" });
+function reportUnreachable(organization: OrganizationId): "unreachable" {
+  reportAccountEvent({
+    organizationId: organization,
+    event: "turnstile",
+    outcome: "unavailable",
+  });
   return "unreachable";
 }

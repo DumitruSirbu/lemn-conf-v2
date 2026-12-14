@@ -136,7 +136,7 @@ async function performCount(
 ): Promise<NextResponse> {
   if (ACCOUNTS_COUNTING.has(accountId)) {
     return refused(
-      PRICE_USAGE_EVENT,
+      { organization, event: PRICE_USAGE_EVENT },
       rateLimitedResponse(BUSY_RETRY_AFTER_SECONDS),
     );
   }
@@ -161,10 +161,10 @@ async function countAndAnswer(
   { organization, signal }: CountScope,
 ): Promise<NextResponse> {
   const stores = await getPriceStores(organization);
-  const book = await readActiveBook(stores);
+  const book = await readActiveBook(stores, organization);
   if (book === undefined) {
     return refused(
-      PRICE_USAGE_EVENT,
+      { organization, event: PRICE_USAGE_EVENT },
       dashboardConflictResponse("no-active-version"),
     );
   }
@@ -175,8 +175,14 @@ async function countAndAnswer(
   });
   // A count that finishes after the deadline is neither logged nor answered.
   signal.throwIfAborted();
-  reportUnreadableDesigns(unreadableDesigns);
-  return succeeded(PRICE_USAGE_EVENT, countsResponse(usage));
+  reportUnreadableDesigns({
+    organizationId: organization,
+    count: unreadableDesigns,
+  });
+  return succeeded(
+    { organization, event: PRICE_USAGE_EVENT },
+    countsResponse(usage),
+  );
 }
 
 /** `200`: each item as the server rebuilt it, with the number of designs that use it. */

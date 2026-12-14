@@ -30,6 +30,8 @@ import { ACME_ORGANIZATION } from "../../support/test-organizations";
 const A_DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-11-11T03:45:00.000Z");
 const PREFIX = "backups/organizations/3/price-dashboard/";
+/** Every row the database exports says whose it is (M18 W7 D4). */
+const ORGANIZATION_ID = String(ACME_ORGANIZATION);
 const SECRET_URL =
   "postgresql://app_user:pA55w0rd-not-real@ep-secret-123.eu-central-1.aws.neon.tech/neondb";
 const BOUNDARY_CHANGE_COUNTS = [0, 1, 499, 500, 501, 999, 1000, 1001, 1500];
@@ -40,6 +42,7 @@ function versionRow(
 ): PriceBookVersionBackupRow {
   return {
     id: `version-${sequenceNumber}`,
+    organization_id: ORGANIZATION_ID,
     sequence_number: sequenceNumber,
     label: `Book ${sequenceNumber}`,
     note: "",
@@ -54,6 +57,7 @@ function versionRow(
 
 function changeRow(revision: string): AvailabilityChangeBackupRow {
   return {
+    organization_id: ORGANIZATION_ID,
     revision,
     item_kind: "front",
     item_id: `item-${revision}`,
@@ -64,6 +68,7 @@ function changeRow(revision: string): AvailabilityChangeBackupRow {
 }
 
 const DEFAULTS: KitchenDefaultsBackupRow = {
+  organization_id: ORGANIZATION_ID,
   revision: "3",
   defaults: { marker: "defaults" },
   saved_at: "2026-11-02T00:00:00.000Z",
@@ -72,6 +77,7 @@ const DEFAULTS: KitchenDefaultsBackupRow = {
 
 /** The translation tables are empty here but for their one singleton row: M10's walk is what these tests attack. */
 const TRANSLATION_DRAFT: TranslationDraftBackupRow = {
+  organization_id: ORGANIZATION_ID,
   revision: "0",
   changes: {},
   base_sequence_number: null,
@@ -131,7 +137,7 @@ class RecordingRowSource implements PriceDashboardRowSource {
 
   fetchAvailabilityHead(): Promise<AvailabilityHeadBackupRow> {
     this.enter("head");
-    return Promise.resolve({ revision: "9" });
+    return Promise.resolve({ organization_id: ORGANIZATION_ID, revision: "9" });
   }
 
   fetchKitchenDefaults(): Promise<KitchenDefaultsBackupRow> {
@@ -815,6 +821,7 @@ describe("rotation edges", () => {
         operation: "backup-price-dashboard",
         stage: "rotation",
         errorName: "Error",
+        organizationId: ACME_ORGANIZATION,
       }),
     );
     expect(JSON.stringify([result, consoleError.mock.calls])).not.toContain(
@@ -1016,6 +1023,7 @@ describe("no cause or secret in answers or logs", () => {
         errorName: expect.stringMatching(
           /^[A-Za-z][A-Za-z0-9]{0,63}$/,
         ) as string,
+        organizationId: ACME_ORGANIZATION,
       });
     }
   });

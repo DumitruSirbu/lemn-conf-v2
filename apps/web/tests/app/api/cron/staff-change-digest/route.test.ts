@@ -31,18 +31,23 @@ const store = vi.hoisted(() => ({ failClaim: false }));
 vi.mock("@/lib/server/mail/create-mail-sender", () => ({
   createMailSender: () => ({ kind: "sender", sender: mail.sender }),
 }));
-vi.mock("@/lib/server/staff/kitchen-change-store-instance", () => ({
-  getKitchenChangeStore: (organization: OrganizationId): KitchenChangeStore => {
-    const port = seenWorldOf(organization).port;
-    return {
-      ...port,
-      claimDigestDay: (dayKey: string) =>
-        store.failClaim
-          ? Promise.reject(new Error(DRIVER_FAILURE_MARKER))
-          : port.claimDigestDay(dayKey),
-    };
-  },
-}));
+vi.mock("@lemnaria/persistence", async (importOriginal) =>
+  (
+    await import("../../../../support/fake-job-kitchen-change-stores")
+  ).withFakeJobKitchenChangeStores(
+    await importOriginal<typeof import("@lemnaria/persistence")>(),
+    (organization: OrganizationId): KitchenChangeStore => {
+      const port = seenWorldOf(organization).port;
+      return {
+        ...port,
+        claimDigestDay: (dayKey: string) =>
+          store.failClaim
+            ? Promise.reject(new Error(DRIVER_FAILURE_MARKER))
+            : port.claimDigestDay(dayKey),
+      };
+    },
+  ),
+);
 
 const { GET } = await import("@/app/api/cron/staff-change-digest/route");
 

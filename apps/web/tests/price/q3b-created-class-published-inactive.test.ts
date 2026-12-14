@@ -27,7 +27,7 @@ async function offerWithAClassPublishedInactive() {
   if (!(stores.availability instanceof FakeCatalogueAvailabilityStore))
     throw new Error("the seeded availability store is not the fake");
   stores.availability.appendInactive(tierRef("hardware", PUBLISHED_INACTIVE));
-  const root = await readActivePriceBook(stores);
+  const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
   if (root.kind !== "active") throw new Error("the seeded book was not read");
   return offerTiersAgainstBook(
     root,

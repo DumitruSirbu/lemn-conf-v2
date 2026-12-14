@@ -20,6 +20,7 @@ import {
   expectAWaitWithinTheWindowOf,
 } from "../../../support/account-world";
 import { EXEMPTION_LOOKUP } from "../../../support/exemption-sessions";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -607,8 +608,16 @@ describe("the file", () => {
     await download();
 
     expect(console_.accountLines()).toEqual([
-      { event: "export", outcome: "succeeded" },
-      { event: "export", outcome: "refused" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "export",
+        outcome: "succeeded",
+      },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "export",
+        outcome: "refused",
+      },
     ]);
     expect(console_.everything()).not.toContain(client.email);
   });

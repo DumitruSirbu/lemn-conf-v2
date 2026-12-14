@@ -5,9 +5,11 @@ import { randomUUID } from "node:crypto";
 import {
   createNeonPresetRowSource,
   EVERY,
-  openScopedExecutor,
+  jobFailureCauseOf,
+  openJobScopedExecutor,
 } from "@lemnaria/persistence";
 import type {
+  JobFailureCause,
   OrganizationDirectory,
   OrganizationFilter,
   OrganizationId,
@@ -24,6 +26,10 @@ import type {
   BackupStatus,
   PublishedBackupErrorCode,
 } from "./backup-designs";
+import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
+import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "./organization/organization-directory-instance";
 
 /**
@@ -122,6 +128,7 @@ export async function backupPresets(
       status: "export-failed",
       deletedPathnames: [],
       errorCode: exportOutcome.errorCode,
+      ...failureCausePart(exportOutcome.failureCause),
     };
   }
 
@@ -142,7 +149,17 @@ export async function backupPresets(
 
 type ExportOutcome =
   | { ok: true; pathname: string; rowCount: number }
-  | { ok: false; errorCode: PublishedBackupErrorCode };
+  | {
+      ok: false;
+      errorCode: PublishedBackupErrorCode;
+      failureCause: JobFailureCause | undefined;
+    };
+
+function failureCausePart(cause: JobFailureCause | undefined): {
+  failureCause?: JobFailureCause;
+} {
+  return cause === undefined ? {} : { failureCause: cause };
+}
 
 interface ExportRequest {
   rowSource: PresetRowSource;
@@ -155,8 +172,8 @@ async function tryExportPresets(
   { rowSource, blobClient, prefix, now }: ExportRequest,
   failures: FailureLogger,
 ): Promise<ExportOutcome> {
+  const ndjson = streamRowsAsNdjson(rowSource);
   try {
-    const ndjson = streamRowsAsNdjson(rowSource);
     const pathname = buildBackupPathname(prefix, now);
     await blobClient.upload(pathname, ndjson.body);
     const rowCount = ndjson.writtenRowCount();
@@ -166,8 +183,14 @@ async function tryExportPresets(
     }
     return { ok: true, pathname, rowCount };
   } catch (error) {
-    failures("export", error);
-    return { ok: false, errorCode: EXPORT_FAILED };
+    // The storage client may wrap what its stream raised, so the walk's own failure is what names the cause.
+    const failure = ndjson.readFailure() ?? error;
+    failures("export", failure);
+    return {
+      ok: false,
+      errorCode: EXPORT_FAILED,
+      failureCause: jobFailureCauseOf(failure),
+    };
   }
 }
 
@@ -212,6 +235,8 @@ interface NdjsonExport {
   writtenRowCount(): number;
   /** True only once a short or empty page proved the walk reached the end of the table. */
   isWalkComplete(): boolean;
+  /** What a page read raised, if one did. */
+  readFailure(): unknown;
 }
 
 /** The export as ndjson bytes pulled one bounded page at a time, so the upload's pace sets the read pace. */
@@ -221,10 +246,14 @@ function streamRowsAsNdjson(rowSource: PresetRowSource): NdjsonExport {
   let writtenRowCount = 0;
   let hasReachedEndOfTable = false;
   let isCancelled = false;
+  let readFailure: unknown;
 
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
-      const page = await readNextPage();
+      const page = await readNextPage().catch((error: unknown) => {
+        readFailure = error;
+        throw error;
+      });
       if (page.length === 0) {
         if (writtenRowCount === 0) {
           controller.enqueue(encoder.encode(EMPTY_EXPORT_BODY));
@@ -245,6 +274,7 @@ function streamRowsAsNdjson(rowSource: PresetRowSource): NdjsonExport {
     body,
     writtenRowCount: () => writtenRowCount,
     isWalkComplete: () => hasReachedEndOfTable && !isCancelled,
+    readFailure: () => readFailure,
   };
 }
 
@@ -343,11 +373,30 @@ function failureLoggerOf(organizationId: OrganizationId): FailureLogger {
       stage,
       organizationId,
       errorName: clampErrorName(cause),
+      ...failureCausePart(jobFailureCauseOf(cause)),
     });
   };
 }
 
-function writeFailureLine(line: object): void {
+/**
+ * Every line this job writes, as a type: each names its organization, and a call that names none does not compile. The
+ * lines written before an organization is known, the listing's, carry `UNRESOLVED_ORGANIZATION`.
+ */
+export type PresetBackupLine = LineOrganization &
+  (
+    | {
+        readonly stage: FailureStage;
+        readonly errorName: string;
+        readonly failureCause?: JobFailureCause;
+      }
+    | ({
+        readonly stage: "directory";
+        readonly cause: "none-listed" | "list-failed";
+        readonly errorName?: string;
+      } & DirectoryFailureFields)
+  );
+
+function writeFailureLine(line: PresetBackupLine): void {
   console.error(JSON.stringify({ operation: LOG_OPERATION, ...line }));
 }
 
@@ -402,14 +451,20 @@ async function listedOrganizations(
   try {
     const listed = await directory.listOrganizations(EVERY_ORGANIZATION);
     if (listed.length === 0) {
-      writeFailureLine({ stage: "directory", cause: "none-listed" });
+      writeFailureLine({
+        stage: "directory",
+        organizationId: UNRESOLVED_ORGANIZATION,
+        cause: "none-listed",
+      });
     }
     return listed;
   } catch (error) {
     writeFailureLine({
       stage: "directory",
+      organizationId: UNRESOLVED_ORGANIZATION,
       cause: "list-failed",
       errorName: clampErrorName(error),
+      ...directoryFailureFieldsOf(error),
     });
     return [];
   }
@@ -435,6 +490,7 @@ async function backupOrganization(
       status: "export-failed",
       deletedPathnames: [],
       errorCode: EXPORT_FAILED,
+      ...failureCausePart(jobFailureCauseOf(error)),
     };
   }
 }
@@ -471,7 +527,7 @@ export async function runPresetsBackup(
         getOrganizationDirectory().listOrganizations(filter),
     },
     rowSourceOf: (organization) =>
-      createNeonPresetRowSource(openScopedExecutor(organization)),
+      createNeonPresetRowSource(openJobScopedExecutor(organization)),
     blobClient: createVercelBlobClient(),
     ...(now ? { now } : {}),
   });

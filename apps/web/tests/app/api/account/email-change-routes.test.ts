@@ -38,6 +38,7 @@ import {
   type SeededSession,
   expectAWaitWithinTheWindowOf,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 const flag = vi.hoisted(() => ({ on: false }));
 
@@ -760,6 +761,7 @@ describe("E8 with the flag on: what the queued job does", () => {
     expect(answer.status).toBe(202);
     expect(world.mail.sent).toEqual([]);
     expect(console_.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "email-change",
       outcome: "unavailable",
     });
@@ -1114,7 +1116,11 @@ describe("E9 with the flag on: a link that works", () => {
     await confirm({ token: await issueLink() });
 
     expect(console_.accountLines()).toEqual([
-      { event: "email-change-confirm", outcome: "succeeded" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "email-change-confirm",
+        outcome: "succeeded",
+      },
     ]);
   });
 
@@ -1143,6 +1149,7 @@ describe("E9 with the flag on: a link that works", () => {
 
     expect(answer.status).toBe(200);
     expect(console_.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "session-revoke",
       outcome: "unavailable",
     });

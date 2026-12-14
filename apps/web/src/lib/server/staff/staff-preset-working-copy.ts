@@ -65,7 +65,8 @@ export async function startWorkingCopyAsStaff(
     },
   });
   if (admission.kind === "refused") return admission.response;
-  if (!isDesignId(presetId)) return refusal(presetNotFoundResponse());
+  if (!isDesignId(presetId))
+    return refusal(organization, presetNotFoundResponse());
   const limited = await refusalOfBucket(
     organization,
     "staff-preset-working-copy",
@@ -73,7 +74,9 @@ export async function startWorkingCopyAsStaff(
     request.headers,
   );
   if (limited !== undefined) return limited;
-  return answeringStaffPresetStoreErrors(event, () => mintAndBind(input));
+  return answeringStaffPresetStoreErrors({ organization, event }, () =>
+    mintAndBind(input),
+  );
 }
 
 async function mintAndBind(
@@ -82,18 +85,16 @@ async function mintAndBind(
   const { organization, request, presetId } = input;
   const store = getStaffPresetStore(organization);
   const lookup = await store.loadLiveContent(presetId);
-  if (lookup.kind === "none") return refusal(presetNotFoundResponse());
+  if (lookup.kind === "none")
+    return refusal(organization, presetNotFoundResponse());
   const minted = await mintPrivateDesign({
     organization,
     request,
     design: lookup.content.design,
   });
-  const response = await answerUnavailableOnFailure(
-    STAFF_PRESET_WORKING_COPY_EVENT,
-    () =>
-      answeringStaffPresetStoreErrors(STAFF_PRESET_WORKING_COPY_EVENT, () =>
-        bindAndAnswer(input, minted),
-      ),
+  const scope = { organization, event: STAFF_PRESET_WORKING_COPY_EVENT };
+  const response = await answerUnavailableOnFailure(scope, () =>
+    answeringStaffPresetStoreErrors(scope, () => bindAndAnswer(input, minted)),
   );
   // A rotating mint has already moved this browser's designs to the new hash: without the cookie a failed bind would
   // lock it out of them.
@@ -111,10 +112,10 @@ async function bindAndAnswer(
       designId: minted.designId,
       presetId,
     });
-    return answerOfBinding(result, minted);
+    return answerOfBinding(result, minted, organization);
   } catch (error) {
     // The ids are server-made, so a refused request here is a fault of this route, never the caller's `400`.
-    if (isRefusedRequest(error)) return unavailable();
+    if (isRefusedRequest(error)) return unavailable(organization);
     throw error;
   }
 }
@@ -154,26 +155,33 @@ async function mintPrivateDesign({
 function answerOfBinding(
   result: BindWorkingCopyResult,
   minted: MintedWorkingCopy,
+  organization: OrganizationId,
 ): NextResponse {
   switch (result.kind) {
     case "bound":
-      return boundResponse(minted);
+      return boundResponse(minted, organization);
     case "preset-not-found":
-      return refusal(presetNotFoundResponse());
+      return refusal(organization, presetNotFoundResponse());
     case "already-bound":
-      return unavailable();
+      return unavailable(organization);
     default:
-      return unavailableForUnknownBinding(result);
+      return unavailableForUnknownBinding(result, organization);
   }
 }
 
 /** A result this route does not know is never taken for a bound copy. */
-function unavailableForUnknownBinding(unknownResult: never): NextResponse {
+function unavailableForUnknownBinding(
+  unknownResult: never,
+  organization: OrganizationId,
+): NextResponse {
   void unknownResult;
-  return unavailable();
+  return unavailable(organization);
 }
 
-function boundResponse(minted: MintedWorkingCopy): NextResponse {
+function boundResponse(
+  minted: MintedWorkingCopy,
+  organization: OrganizationId,
+): NextResponse {
   const body: StaffPresetWorkingCopyWire = { id: minted.designId };
   const response = NextResponse.json(body, {
     status: 200,
@@ -184,22 +192,28 @@ function boundResponse(minted: MintedWorkingCopy): NextResponse {
     token: minted.writeToken,
   });
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_WORKING_COPY_EVENT,
     outcome: "succeeded",
   });
   return response;
 }
 
-function refusal(response: NextResponse): NextResponse {
+function refusal(
+  organization: OrganizationId,
+  response: NextResponse,
+): NextResponse {
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_WORKING_COPY_EVENT,
     outcome: "refused",
   });
   return response;
 }
 
-function unavailable(): NextResponse {
+function unavailable(organization: OrganizationId): NextResponse {
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_WORKING_COPY_EVENT,
     outcome: "unavailable",
   });

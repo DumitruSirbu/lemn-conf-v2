@@ -18,6 +18,14 @@ import { LEMNARIA_ORGANIZATION_ID } from "../../../../support/lemnaria-organizat
 import { directoryOfLemnariaAlone } from "../../../../lib/server/organization/directory-for-tests";
 import { useOrganizationDirectory } from "../../../../support/request-world";
 
+vi.mock("@lemnaria/persistence", async (importOriginal) =>
+  (
+    await import("../../../../support/fake-job-rate-limit-stores")
+  ).withFakeJobRateLimitStores(
+    await importOriginal<typeof import("@lemnaria/persistence")>(),
+  ),
+);
+
 const CRON_SECRET = "qa-cron-secret-5d81c0";
 /** Half past three in the morning in Chisinau, in winter: 01:30 UTC. */
 const NOW = new Date("2026-11-04T01:30:00.000Z");

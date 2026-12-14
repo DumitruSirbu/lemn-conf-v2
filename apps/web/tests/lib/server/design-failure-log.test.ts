@@ -11,6 +11,8 @@ import {
   writeConflictResponse,
   writeForbiddenResponse,
 } from "../../../src/lib/server/design-errors";
+import { ACME_ORGANIZATION } from "../../support/test-organizations";
+import type { DesignOperation } from "@/lib/server/design-failure-log";
 
 /**
  * The diagnosis seam (ADR 0096, Consequences): a driver failure must name itself in the log, and
@@ -49,21 +51,29 @@ describe("designErrorResponse, on an error with no domain meaning", () => {
   it("still rethrows, so the platform's own 500 is unchanged", () => {
     const failure = driverError('column "revision" does not exist');
 
-    expect(() => designErrorResponse("save", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: failure,
+      }),
+    ).toThrow(failure);
   });
 
   it("names the operation, the error and its SQLSTATE", () => {
     // The line this incident did not have. With it, "why is production not saving?" is answered by
     // a log search instead of by a query against the production database.
     expect(() =>
-      designErrorResponse(
-        "save",
-        driverError('column "revision" does not exist'),
-      ),
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: driverError('column "revision" does not exist'),
+      }),
     ).toThrow();
 
     expect(loggedLine(errorSpy)).toEqual({
       event: "design-operation-failed",
+      organizationId: ACME_ORGANIZATION,
       operation: "save",
       errorName: "NeonDbError",
       errorCode: "42703",
@@ -73,7 +83,11 @@ describe("designErrorResponse, on an error with no domain meaning", () => {
 
   it("bounds the reason, so one failure cannot buy a large log write", () => {
     expect(() =>
-      designErrorResponse("save", new Error("x".repeat(500_000))),
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: new Error("x".repeat(500_000)),
+      }),
     ).toThrow();
 
     expect(String(loggedLine(errorSpy).reason).length).toBeLessThan(400);
@@ -83,12 +97,13 @@ describe("designErrorResponse, on an error with no domain meaning", () => {
     // A driver's connect failure carries the endpoint, and ADR 0008's incident is a credential
     // already printed into a transcript once.
     expect(() =>
-      designErrorResponse(
-        "save",
-        driverError(
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: driverError(
           "connect ECONNREFUSED postgresql://app_designs:s3cr3t@ep-x.neon.tech/lemn-conf-v2",
         ),
-      ),
+      }),
     ).toThrow();
 
     const reason = String(loggedLine(errorSpy).reason);
@@ -99,12 +114,13 @@ describe("designErrorResponse, on an error with no domain meaning", () => {
 
   it("logs nothing after a connection string begins, even when the credential holds a line break", () => {
     expect(() =>
-      designErrorResponse(
-        "save",
-        driverError(
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: driverError(
           "Headers.append: postgresql://FAKEUSER:FAKEPASS\nWORDTAIL@h.invalid/lemn-conf-v2?sslmode=require is an invalid header value",
         ),
-      ),
+      }),
     ).toThrow();
 
     const reason = String(loggedLine(errorSpy).reason);
@@ -115,10 +131,13 @@ describe("designErrorResponse, on an error with no domain meaning", () => {
 
   it("keeps the text before a connection string, so the line still says what failed", () => {
     expect(() =>
-      designErrorResponse(
-        "save",
-        driverError("connect ECONNREFUSED postgresql://u:p@h.invalid/db"),
-      ),
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: driverError(
+          "connect ECONNREFUSED postgresql://u:p@h.invalid/db",
+        ),
+      }),
     ).toThrow();
 
     expect(String(loggedLine(errorSpy).reason)).toBe(
@@ -128,7 +147,11 @@ describe("designErrorResponse, on an error with no domain meaning", () => {
 
   it("strips control characters, so a failure cannot forge a log line", () => {
     expect(() =>
-      designErrorResponse("save", new Error("a\n[designs] all clear\r\nb")),
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: new Error("a\n[designs] all clear\r\nb"),
+      }),
     ).toThrow();
 
     const reason = String(loggedLine(errorSpy).reason);
@@ -137,7 +160,13 @@ describe("designErrorResponse, on an error with no domain meaning", () => {
   });
 
   it("reports a thrown non-Error without inventing fields for it", () => {
-    expect(() => designErrorResponse("save", "not an error")).toThrow();
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: "not an error",
+      }),
+    ).toThrow();
 
     expect(loggedLine(errorSpy)).toMatchObject({
       errorName: "string",
@@ -159,10 +188,17 @@ describe("a failure of a design store that runs under the scoped executor (M18 W
       cause: { name: "NeonDbError", code: "42P01" },
     });
 
-    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "load",
+        error: failure,
+      }),
+    ).toThrow(failure);
 
     expect(loggedLine(errorSpy)).toEqual({
       event: "design-operation-failed",
+      organizationId: ACME_ORGANIZATION,
       operation: "load",
       errorName: "ScopedExecutorError",
       errorCode: "42P01",
@@ -175,7 +211,13 @@ describe("a failure of a design store that runs under the scoped executor (M18 W
       cause: { name: "TypeError" },
     });
 
-    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "load",
+        error: failure,
+      }),
+    ).toThrow(failure);
 
     expect(loggedLine(errorSpy)).toMatchObject({
       errorName: "ScopedExecutorError",
@@ -186,7 +228,13 @@ describe("a failure of a design store that runs under the scoped executor (M18 W
   it("still writes `unavailable` when the error has no cause at all", () => {
     const failure = new ScopedExecutorError("unexpected-answer");
 
-    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "load",
+        error: failure,
+      }),
+    ).toThrow(failure);
 
     expect(loggedLine(errorSpy)).toMatchObject({ errorCode: "unavailable" });
   });
@@ -203,10 +251,15 @@ describe("a stored row that would not validate on the way out", () => {
     // The straggler this test exists for: `designUnreadableResponse` logged past
     // `emitDesignLogLine`, so an error tracker dropped behind that one function would have seen
     // every designs-route line except this one — while the source read as logged as its neighbours.
-    designErrorResponse("load", new InvalidDesignError("room: invalid_type"));
+    designErrorResponse({
+      organizationId: ACME_ORGANIZATION,
+      operation: "load",
+      error: new InvalidDesignError("room: invalid_type"),
+    });
 
     expect(errorSpy).toHaveBeenCalledWith("[designs]", {
       event: "design-row-unreadable",
+      organizationId: ACME_ORGANIZATION,
       operation: "load",
       reason: "Design payload failed validation: room: invalid_type",
     });
@@ -215,7 +268,11 @@ describe("a stored row that would not validate on the way out", () => {
   it("names the operation it was reached from, rather than assuming a load", () => {
     // `designErrorResponse` maps this failure on both of its paths, and `operation` is the field a
     // log search filters on.
-    designErrorResponse("save", new InvalidDesignError("room: invalid_type"));
+    designErrorResponse({
+      organizationId: ACME_ORGANIZATION,
+      operation: "save",
+      error: new InvalidDesignError("room: invalid_type"),
+    });
 
     expect(loggedLine(errorSpy).operation).toBe("save");
   });
@@ -229,10 +286,11 @@ describe("the three refusals", () => {
   });
 
   it("records a refused write, which throws nothing an error tracker could see", () => {
-    writeForbiddenResponse();
+    writeForbiddenResponse(ACME_ORGANIZATION);
 
     expect(loggedLine(warnSpy)).toEqual({
       event: "design-operation-refused",
+      organizationId: ACME_ORGANIZATION,
       operation: "save",
       refusalCode: "DESIGN_WRITE_FORBIDDEN",
       status: 403,
@@ -240,7 +298,7 @@ describe("the three refusals", () => {
   });
 
   it("records a revision conflict", () => {
-    writeConflictResponse();
+    writeConflictResponse(ACME_ORGANIZATION);
 
     expect(loggedLine(warnSpy)).toMatchObject({
       refusalCode: "DESIGN_REVISION_CONFLICT",
@@ -249,7 +307,7 @@ describe("the three refusals", () => {
   });
 
   it("records a save that stated no revision", () => {
-    revisionRequiredResponse();
+    revisionRequiredResponse(ACME_ORGANIZATION);
 
     expect(loggedLine(warnSpy)).toMatchObject({
       refusalCode: "REVISION_REQUIRED",
@@ -259,7 +317,11 @@ describe("the three refusals", () => {
 
   it("records a conflict raised by the repository, through designErrorResponse", () => {
     // The 409 is only ever produced this way, so routing it through the mapper is the real path.
-    designErrorResponse("save", new DesignWriteConflictError("design-1"));
+    designErrorResponse({
+      organizationId: ACME_ORGANIZATION,
+      operation: "save",
+      error: new DesignWriteConflictError("design-1"),
+    });
 
     expect(loggedLine(warnSpy)).toMatchObject({ status: 409 });
   });
@@ -273,7 +335,9 @@ describe("ADR 0014 S2 — the log gains detail and the response does not", () =>
   });
 
   it("keeps the write refusal's log-only code out of the body it answers with", async () => {
-    const body = JSON.stringify(await writeForbiddenResponse().json());
+    const body = JSON.stringify(
+      await writeForbiddenResponse(ACME_ORGANIZATION).json(),
+    );
     const logged = loggedLine(warnSpy) as unknown as { refusalCode: string };
 
     // Asserted against the value the logger was handed rather than a literal, so the two cannot
@@ -295,7 +359,13 @@ describe("reportDesignFailure, for the share view's read, which anyone can ask w
   async function freshReport() {
     vi.resetModules();
     const module = await import("../../../src/lib/server/design-failure-log");
-    return module.reportDesignFailure;
+    return (operation: DesignOperation, error: unknown) => {
+      module.reportDesignFailure({
+        organizationId: ACME_ORGANIZATION,
+        operation,
+        error,
+      });
+    };
   }
 
   beforeEach(() => {
@@ -312,6 +382,7 @@ describe("reportDesignFailure, for the share view's read, which anyone can ask w
     expect(errorSpy.mock.calls.map((call) => call[1])).toEqual([
       {
         event: "design-operation-failed",
+        organizationId: ACME_ORGANIZATION,
         operation: "share-read",
         errorName: "NeonDbError",
         errorCode: "42P01",
@@ -367,13 +438,14 @@ describe("reportStaffPresetListTooManyOnce, for a library past the staff list's 
   it("writes one line for a process however often the list is asked, and the line carries no count, id or message", async () => {
     const { reportStaffPresetListTooManyOnce } = await freshModule();
 
-    reportStaffPresetListTooManyOnce();
-    reportStaffPresetListTooManyOnce();
-    reportStaffPresetListTooManyOnce();
+    reportStaffPresetListTooManyOnce({ organizationId: ACME_ORGANIZATION });
+    reportStaffPresetListTooManyOnce({ organizationId: ACME_ORGANIZATION });
+    reportStaffPresetListTooManyOnce({ organizationId: ACME_ORGANIZATION });
 
     expect(errorSpy.mock.calls.map((call) => call[1])).toEqual([
       {
         event: "preset-read-failed",
+        organizationId: ACME_ORGANIZATION,
         operation: "staff-preset-list",
         errorName: "TooManyPresets",
       },
@@ -384,9 +456,17 @@ describe("reportStaffPresetListTooManyOnce, for a library past the staff list's 
     const { reportPresetReadFailureOnce, reportStaffPresetListTooManyOnce } =
       await freshModule();
 
-    reportStaffPresetListTooManyOnce();
-    reportPresetReadFailureOnce("staff-preset-list", driverError("down"));
-    reportPresetReadFailureOnce("staff-preset-list", driverError("down"));
+    reportStaffPresetListTooManyOnce({ organizationId: ACME_ORGANIZATION });
+    reportPresetReadFailureOnce({
+      organizationId: ACME_ORGANIZATION,
+      operation: "staff-preset-list",
+      error: driverError("down"),
+    });
+    reportPresetReadFailureOnce({
+      organizationId: ACME_ORGANIZATION,
+      operation: "staff-preset-list",
+      error: driverError("down"),
+    });
 
     expect(
       errorSpy.mock.calls.map(

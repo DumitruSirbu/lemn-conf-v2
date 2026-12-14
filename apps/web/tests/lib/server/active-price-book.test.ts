@@ -8,6 +8,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NO_PRICE_BOOK } from "@/price/price-book-root";
+import { LEMNARIA_ORGANIZATION_ID } from "../../support/lemnaria-organization";
+import { ACME_ORGANIZATION } from "../../support/test-organizations";
 
 // The one price-book root of the server: the active version read and parsed once per call, projected onto the declared
 // book, with the availability current at that read; and every way of having no book one answer that carries no book and
@@ -92,7 +94,7 @@ describe("reading the active price book", () => {
   it("hands the version id, the book and the availability together, and nothing else", async () => {
     const stores = storesHolding(STORED_BOOK);
 
-    const root = await readActivePriceBook(stores);
+    const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(root).toEqual({
       kind: "active",
@@ -112,7 +114,7 @@ describe("reading the active price book", () => {
   it("asks each store once and parses the book once for one call", async () => {
     const stores = storesHolding(STORED_BOOK);
 
-    await readActivePriceBook(stores);
+    await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(stores.readActive).toHaveBeenCalledTimes(1);
     expect(stores.readCurrent).toHaveBeenCalledTimes(1);
@@ -121,7 +123,7 @@ describe("reading the active price book", () => {
 
   it("reads again for the next call, so a publish between two requests is seen by the second alone", async () => {
     const stores = storesHolding(STORED_BOOK);
-    await readActivePriceBook(stores);
+    await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
     stores.readActive.mockResolvedValueOnce({
       kind: "found",
       version: {
@@ -133,7 +135,7 @@ describe("reading the active price book", () => {
       },
     });
 
-    const second = await readActivePriceBook(stores);
+    const second = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(second.kind === "active" && second.versionId).toBe(
       "the-next-version",
@@ -161,7 +163,7 @@ describe("a book is handed over as declared and nothing more (security)", () => 
   it("drops a member the book does not declare, at the book, each rule, each group and the accessory section", async () => {
     const stores = storesHolding(withUndeclaredMembers(STORED_BOOK));
 
-    const root = await readActivePriceBook(stores);
+    const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(root.kind === "active" && root.book).toEqual(STORED_BOOK);
     expect(JSON.stringify(root)).not.toContain(SECRET_MARKER);
@@ -203,7 +205,10 @@ describe("a book is handed over as declared and nothing more (security)", () => 
     ];
 
     for (const book of strayRows) {
-      const root = await readActivePriceBook(storesHolding(book));
+      const root = await readActivePriceBook(
+        storesHolding(book),
+        LEMNARIA_ORGANIZATION_ID,
+      );
 
       expect(root).toBe(NO_PRICE_BOOK);
       expect(JSON.stringify(linesWritten())).not.toContain(SECRET_MARKER);
@@ -213,7 +218,7 @@ describe("a book is handed over as declared and nothing more (security)", () => 
   it("keeps every declared member of the sample book, so a price is never lost to the projection", async () => {
     const stores = storesHolding(STORED_BOOK);
 
-    const root = await readActivePriceBook(stores);
+    const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(root.kind === "active" && root.book).toStrictEqual(STORED_BOOK);
   });
@@ -223,11 +228,15 @@ describe("a book whose version is not its version's id (one identity)", () => {
   it("is no book, with the cause written once and nothing of the book", async () => {
     const stores = storesHolding({ ...SAMPLE_PRICE_BOOK, version: "another" });
 
-    const root = await readActivePriceBook(stores);
+    const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(root).toBe(NO_PRICE_BOOK);
     expect(linesWritten()).toEqual([
-      { event: "no-price-book", cause: "version-mismatch" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "version-mismatch",
+      },
     ]);
     expect(stores.readCurrent).not.toHaveBeenCalled();
   });
@@ -242,7 +251,7 @@ describe("the availability is bounded", () => {
     );
     const stores = storesHolding(STORED_BOOK, { revision: "3", disabled });
 
-    const root = await readActivePriceBook(stores);
+    const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(root.kind).toBe("active");
   });
@@ -268,11 +277,15 @@ describe("the availability is bounded", () => {
   ])("is no book for %s, with its cause written once", async (_, bound) => {
     const stores = storesHolding(STORED_BOOK, bound);
 
-    const root = await readActivePriceBook(stores);
+    const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(root).toBe(NO_PRICE_BOOK);
     expect(linesWritten()).toEqual([
-      { event: "no-price-book", cause: "availability-too-large" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "availability-too-large",
+      },
     ]);
   });
 });
@@ -288,7 +301,7 @@ describe("the availability is handed over as the catalogue declares it", () => {
     ];
     const stores = storesHolding(STORED_BOOK, { revision: "3", disabled });
 
-    const root = await readActivePriceBook(stores);
+    const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(root.kind === "active" && root.availability).toEqual({
       revision: "3",
@@ -322,9 +335,15 @@ describe("the availability is handed over as the catalogue declares it", () => {
   ])("is no book for %s, as unreadable", async (_, disabled) => {
     const stores = storesHolding(STORED_BOOK, { revision: "3", disabled });
 
-    expect(await readActivePriceBook(stores)).toBe(NO_PRICE_BOOK);
+    expect(await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID)).toBe(
+      NO_PRICE_BOOK,
+    );
     expect(linesWritten()).toEqual([
-      { event: "no-price-book", cause: "availability-unreadable" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "availability-unreadable",
+      },
     ]);
   });
 
@@ -338,9 +357,15 @@ describe("the availability is handed over as the catalogue declares it", () => {
     async (_, answer) => {
       const stores = storesHolding(STORED_BOOK, answer);
 
-      expect(await readActivePriceBook(stores)).toBe(NO_PRICE_BOOK);
+      expect(await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID)).toBe(
+        NO_PRICE_BOOK,
+      );
       expect(linesWritten()).toEqual([
-        { event: "no-price-book", cause: "availability-unreadable" },
+        {
+          event: "no-price-book",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          cause: "availability-unreadable",
+        },
       ]);
     },
   );
@@ -352,7 +377,7 @@ describe("having no book to price from (A-10)", () => {
       vi.fn(() => Promise.resolve(NO_ACTIVE_VERSION)),
     );
 
-    const root = await readActivePriceBook(stores);
+    const root = await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID);
 
     expect(root).toBe(NO_PRICE_BOOK);
     expect(parse.parsePriceBook).not.toHaveBeenCalled();
@@ -372,10 +397,13 @@ describe("having no book to price from (A-10)", () => {
       ),
     );
 
-    expect(await readActivePriceBook(stores)).toBe(NO_PRICE_BOOK);
+    expect(await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID)).toBe(
+      NO_PRICE_BOOK,
+    );
     expect(linesWritten()).toEqual([
       {
         event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "store-unavailable",
         operation: "read the active price version",
         kind: "unavailable",
@@ -394,10 +422,13 @@ describe("having no book to price from (A-10)", () => {
       ),
     );
 
-    expect(await readActivePriceBook(stores)).toBe(NO_PRICE_BOOK);
+    expect(await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID)).toBe(
+      NO_PRICE_BOOK,
+    );
     expect(linesWritten()).toEqual([
       {
         event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "store-failed",
         operation: "read the active price version",
         kind: "database",
@@ -412,10 +443,13 @@ describe("having no book to price from (A-10)", () => {
       new DashboardStoreError("read the catalogue availability", "database"),
     );
 
-    expect(await readActivePriceBook(stores)).toBe(NO_PRICE_BOOK);
+    expect(await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID)).toBe(
+      NO_PRICE_BOOK,
+    );
     expect(linesWritten()).toEqual([
       {
         event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "availability-unreadable",
         operation: "read the catalogue availability",
         kind: "database",
@@ -429,11 +463,44 @@ describe("having no book to price from (A-10)", () => {
       marker: SECRET_MARKER,
     });
 
-    expect(await readActivePriceBook(stores)).toBe(NO_PRICE_BOOK);
+    expect(await readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID)).toBe(
+      NO_PRICE_BOOK,
+    );
     expect(linesWritten()).toEqual([
-      { event: "no-price-book", cause: "book-unparseable" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "book-unparseable",
+      },
     ]);
     expect(JSON.stringify(written.mock.calls)).not.toContain(SECRET_MARKER);
+  });
+
+  it("names the organization the stores were handed in, not organization 2", async () => {
+    const stores = storesHolding({ ...SAMPLE_PRICE_BOOK, version: "another" });
+
+    await readActivePriceBook(stores, ACME_ORGANIZATION);
+
+    expect(linesWritten()).toEqual([
+      {
+        event: "no-price-book",
+        organizationId: ACME_ORGANIZATION,
+        cause: "version-mismatch",
+      },
+    ]);
+  });
+
+  it("refuses stores handed in with no organization, and never reads the request's organization's instead", async () => {
+    const stores = storesHolding(STORED_BOOK);
+    const handedNoOrganization = readActivePriceBook as unknown as (
+      stores: unknown,
+    ) => Promise<unknown>;
+
+    await expect(handedNoOrganization(stores)).rejects.toThrow(
+      "handed stores and no organization",
+    );
+    expect(stores.readActive).not.toHaveBeenCalled();
+    expect(linesWritten()).toEqual([]);
   });
 
   it("lets a failure that is not the store's propagate, as a defect, after one line", async () => {
@@ -441,9 +508,15 @@ describe("having no book to price from (A-10)", () => {
       vi.fn(() => Promise.reject(new TypeError("a defect"))),
     );
 
-    await expect(readActivePriceBook(stores)).rejects.toThrow("a defect");
+    await expect(
+      readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID),
+    ).rejects.toThrow("a defect");
     expect(linesWritten()).toEqual([
-      { event: "no-price-book", cause: "unexpected" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "unexpected",
+      },
     ]);
   });
 });

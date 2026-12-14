@@ -177,9 +177,9 @@ describe.each(NO_BOOK_STATES)("with no book (%s)", (stored) => {
     expect(priceBookLines.length).toBe(stored === "none" ? 0 : 1);
     for (const line of priceBookLines) {
       expect(Object.keys(line).sort()).toEqual(
-        expect.arrayContaining(["cause", "event", "label"]),
+        expect.arrayContaining(["cause", "event", "label", "organizationId"]),
       );
-      expect(Object.keys(line).length).toBeLessThanOrEqual(5);
+      expect(Object.keys(line).length).toBeLessThanOrEqual(6);
     }
     for (const marker of [...SUBMITTED_MARKERS, ...BOOK_CONTENT_MARKERS]) {
       expect(text).not.toContain(marker);

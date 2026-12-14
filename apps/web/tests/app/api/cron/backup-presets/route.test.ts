@@ -42,7 +42,7 @@ vi.mock("@vercel/blob", () => ({
 
 vi.mock("@lemnaria/persistence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lemnaria/persistence")>()),
-  openScopedExecutor: (organizationId: number) => {
+  openJobScopedExecutor: (organizationId: number) => {
     world.openedFor.push(organizationId);
     return { organizationId };
   },
@@ -57,6 +57,7 @@ const EVERY_LISTED = [LEMNARIA, ACME, BETA, SUSPENDED];
 function aRow(id: string): PresetBackupRow {
   return {
     id,
+    organization_id: "3",
     shape: "L",
     wall_a_mm: 3000,
     wall_b_mm: 2600,

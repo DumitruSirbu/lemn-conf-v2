@@ -17,6 +17,7 @@ import {
   type OrganizationPruneLine,
   type PruneEveryOrganizationRequest,
 } from "@/lib/server/rate-limit/prune-rate-limits";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import { chisinauDayOf } from "@/lib/server/rate-limit/chisinau-day";
 import { utcWindowOf } from "@/lib/server/rate-limit/utc-window";
 
@@ -272,6 +273,7 @@ describe("pruneEveryOrganization: a night with nobody to prune (T-4)", () => {
     expect(lines).toEqual([
       {
         event: "rate-limit-prune-organizations-unavailable",
+        organizationId: UNRESOLVED_ORGANIZATION,
         cause: "none-listed",
       },
     ]);
@@ -297,6 +299,7 @@ describe("pruneEveryOrganization: a night with nobody to prune (T-4)", () => {
     expect(lines).toEqual([
       {
         event: "rate-limit-prune-organizations-unavailable",
+        organizationId: UNRESOLVED_ORGANIZATION,
         cause: "list-failed",
       },
     ]);

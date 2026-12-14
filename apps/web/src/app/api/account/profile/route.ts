@@ -34,16 +34,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     request,
   );
   if (limited !== undefined) return limited;
-  return answerUnavailableOnFailure("profile", async () => {
-    const own = await sessionThatMayManageOwnAccount({
-      organization,
-      cookies: request.cookies,
-      event: "profile",
-    });
-    return own.kind === "refused"
-      ? own.response
-      : readOwnProfile({ organization, session: own.session });
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "profile" },
+    async () => {
+      const own = await sessionThatMayManageOwnAccount({
+        organization,
+        cookies: request.cookies,
+        event: "profile",
+      });
+      return own.kind === "refused"
+        ? own.response
+        : readOwnProfile({ organization, session: own.session });
+    },
+  );
 }
 
 /**
@@ -57,18 +60,21 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   const requested = await readRouteOrganization("profile");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
-  return answerUnavailableOnFailure("profile", async () => {
-    const own = await sessionThatMayManageOwnAccount({
-      organization,
-      cookies: request.cookies,
-      event: "profile",
-    });
-    if (own.kind === "refused") return own.response;
-    return saveOwnProfile({
-      organization,
-      session: own.session,
-      bodyText: body.text,
-      request,
-    });
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "profile" },
+    async () => {
+      const own = await sessionThatMayManageOwnAccount({
+        organization,
+        cookies: request.cookies,
+        event: "profile",
+      });
+      if (own.kind === "refused") return own.response;
+      return saveOwnProfile({
+        organization,
+        session: own.session,
+        bodyText: body.text,
+        request,
+      });
+    },
+  );
 }

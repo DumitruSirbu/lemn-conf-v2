@@ -521,6 +521,7 @@ describe("the translation reads of the nightly export", () => {
     const later = sentThroughTheExecutor();
 
     expect(selectedColumnsOf(draft)).toEqual([
+      "organization_id",
       "revision",
       "changes",
       "base_sequence_number",
@@ -533,6 +534,7 @@ describe("the translation reads of the nightly export", () => {
     for (const sent of [first, later]) {
       expect(selectedColumnsOf(sent)).toEqual([
         "id",
+        "organization_id",
         "sequence_number",
         "texts",
         "reviews",

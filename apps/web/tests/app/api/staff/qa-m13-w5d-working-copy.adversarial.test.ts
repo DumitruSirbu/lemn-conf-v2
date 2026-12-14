@@ -737,7 +737,9 @@ describe("what the logs of any outcome hold", () => {
       expect(lines[0]).toMatchObject({ event: "staff-preset-working-copy" });
       expect(Object.keys(lines[0] ?? {}).sort()).toEqual(
         Object.keys(lines[0] ?? {})
-          .filter((key) => ["event", "outcome", "policy"].includes(key))
+          .filter((key) =>
+            ["event", "organizationId", "outcome", "policy"].includes(key),
+          )
           .sort(),
       );
       const everything = run.console_.everything();

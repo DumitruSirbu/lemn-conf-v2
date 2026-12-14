@@ -2,7 +2,7 @@ import type { OrganizationId } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
-  answerUnavailableOnFailure,
+  answerUnavailableOnFailureOfRequest,
   readGuardedBody,
 } from "@/lib/server/account/account-request";
 import {
@@ -35,7 +35,7 @@ const ALLOWED_METHODS = "GET, PUT";
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isCrossSiteRequest(request)) return crossSiteResponse();
-  return answerUnavailableOnFailure(PRICE_READ_EVENT, () =>
+  return answerUnavailableOnFailureOfRequest(PRICE_READ_EVENT, () =>
     answerReadForStaff({ request }, readDefaultsAnswer),
   );
 }
@@ -55,7 +55,7 @@ export function HEAD(): NextResponse {
 export async function PUT(request: NextRequest): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
-  return answerUnavailableOnFailure(PRICE_DRAFT_EVENT, () =>
+  return answerUnavailableOnFailureOfRequest(PRICE_DRAFT_EVENT, () =>
     saveKitchenDefaultsAsStaff({
       cookies: request.cookies,
       headers: request.headers,

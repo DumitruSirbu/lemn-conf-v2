@@ -26,6 +26,7 @@ import {
 } from "../../../support/price-dashboard-world";
 import { freshStaffWorld } from "../../../support/staff-world";
 import { bookOf } from "../../../support/usage-parity-model";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -112,6 +113,12 @@ describe("a saved design the product cannot open", () => {
     expect(counts).toEqual([0, 0, 0]);
     expect(
       console_.accountLines().filter((line) => "unreadableDesigns" in line),
-    ).toEqual([{ event: "staff-price-usage", unreadableDesigns: 1 }]);
+    ).toEqual([
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-price-usage",
+        unreadableDesigns: 1,
+      },
+    ]);
   });
 });

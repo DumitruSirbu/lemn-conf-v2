@@ -12,6 +12,7 @@ import {
   type FakeMailSender,
 } from "@/lib/server/mail/fake-mail-sender";
 import { staffChangeDigestKeyOf } from "@/lib/server/mail/staff-change-digest";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 
 import {
@@ -40,19 +41,24 @@ const openedStores = vi.hoisted(() => [] as number[]);
 vi.mock("@/lib/server/mail/create-mail-sender", () => ({
   createMailSender: () => ({ kind: "sender", sender: mail.sender }),
 }));
-vi.mock("@/lib/server/staff/kitchen-change-store-instance", () => ({
-  getKitchenChangeStore: (organization: OrganizationId): KitchenChangeStore => {
-    openedStores.push(organization);
-    const port = seenWorldOf(organization).port;
-    return {
-      ...port,
-      claimDigestDay: (dayKey: string) =>
-        failingClaims.has(organization)
-          ? Promise.reject(new Error("the store is down"))
-          : port.claimDigestDay(dayKey),
-    };
-  },
-}));
+vi.mock("@lemnaria/persistence", async (importOriginal) =>
+  (
+    await import("../../../../support/fake-job-kitchen-change-stores")
+  ).withFakeJobKitchenChangeStores(
+    await importOriginal<typeof import("@lemnaria/persistence")>(),
+    (organization: OrganizationId): KitchenChangeStore => {
+      openedStores.push(organization);
+      const port = seenWorldOf(organization).port;
+      return {
+        ...port,
+        claimDigestDay: (dayKey: string) =>
+          failingClaims.has(organization)
+            ? Promise.reject(new Error("the store is down"))
+            : port.claimDigestDay(dayKey),
+      };
+    },
+  ),
+);
 
 const { GET } = await import("@/app/api/cron/staff-change-digest/route");
 
@@ -218,6 +224,33 @@ describe("GET /api/cron/staff-change-digest: every manufacturer, each under its 
     });
     expect(sender.sent).toEqual([]);
   });
+
+  it.each([
+    ["lists no manufacturer", () => Promise.resolve([])],
+    [
+      "cannot be asked",
+      () => Promise.reject(new Error("the directory is down")),
+    ],
+  ])(
+    "names no organization but UNRESOLVED_ORGANIZATION on the one line it writes when the directory %s",
+    async (_case, listOrganizations) => {
+      useOrganizationDirectory({
+        resolveHost: () => Promise.reject(new Error("not asked")),
+        listOrganizations,
+      });
+      const logged = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+
+      await GET(nightRequest());
+
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(logged.mock.calls[0]?.[1]).toMatchObject({
+        organizationId: UNRESOLVED_ORGANIZATION,
+        status: "failed",
+      });
+    },
+  );
 
   it("answers 503, not a bare 500, when the directory cannot be asked at all, and writes no cause", async () => {
     useOrganizationDirectory({

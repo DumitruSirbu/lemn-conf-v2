@@ -94,6 +94,7 @@ describe("a stored book states its version's id as its own version", () => {
   it("is the book of the request when it does", async () => {
     const root = await readActivePriceBook(
       storesHolding({ versionId: VERSION_ID, book: stampedSample() }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(root.kind === "active" && root.book.version).toBe(VERSION_ID);
@@ -111,17 +112,26 @@ describe("a stored book states its version's id as its own version", () => {
   ])("is refused when the book says %s", async (_, authored) => {
     const root = await readActivePriceBook(
       storesHolding({ versionId: VERSION_ID, book: stampedSample(authored) }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(root).toBe(NO_PRICE_BOOK);
     expect(written).toEqual([
-      ["[price-book]", { event: "no-price-book", cause: "version-mismatch" }],
+      [
+        "[price-book]",
+        {
+          event: "no-price-book",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          cause: "version-mismatch",
+        },
+      ],
     ]);
   });
 
   it("is never taken from the version's id by changing the book: the book handed on says the id, not the text it was stored with", async () => {
     const root = await readActivePriceBook(
       storesHolding({ versionId: VERSION_ID, book: stampedSample() }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(root.kind === "active" && root.versionId).toBe(
@@ -143,12 +153,14 @@ describe("what the store may say is switched off is bounded", () => {
         revision: "1",
         disabled: itemsOf(MAX_DISABLED_ITEMS),
       }),
+      LEMNARIA_ORGANIZATION_ID,
     );
     const oneMore = await readActivePriceBook(
       storesWithAvailability({
         revision: "1",
         disabled: itemsOf(MAX_DISABLED_ITEMS + 1),
       }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(atTheMost.kind).toBe("active");
@@ -168,12 +180,14 @@ describe("what the store may say is switched off is bounded", () => {
           revision: "1",
           disabled: [itemOf("x".repeat(MAX_ID_LENGTH))],
         }),
+        LEMNARIA_ORGANIZATION_ID,
       );
       const oneMore = await readActivePriceBook(
         storesWithAvailability({
           revision: "1",
           disabled: [itemOf("x".repeat(MAX_ID_LENGTH + 1))],
         }),
+        LEMNARIA_ORGANIZATION_ID,
       );
 
       expect(atTheMost.kind).toBe("active");
@@ -187,12 +201,14 @@ describe("what the store may say is switched off is bounded", () => {
         revision: "9".repeat(MAX_REVISION_DIGITS),
         disabled: [],
       }),
+      LEMNARIA_ORGANIZATION_ID,
     );
     const tooWide = await readActivePriceBook(
       storesWithAvailability({
         revision: "9".repeat(MAX_REVISION_DIGITS + 1),
         disabled: [],
       }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(widest.kind).toBe("active");
@@ -205,12 +221,17 @@ describe("what the store may say is switched off is bounded", () => {
         revision: "1",
         disabled: [{ kind: "material", tierId: `${SECRET}${"x".repeat(80)}` }],
       }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(written).toEqual([
       [
         "[price-book]",
-        { event: "no-price-book", cause: "availability-too-large" },
+        {
+          event: "no-price-book",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          cause: "availability-too-large",
+        },
       ],
     ]);
   });
@@ -218,6 +239,7 @@ describe("what the store may say is switched off is bounded", () => {
   it("refuses a revision that is not text, rather than passing it on", async () => {
     const root = await readActivePriceBook(
       storesWithAvailability({ revision: 12, disabled: [] }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(root).toBe(NO_PRICE_BOOK);
@@ -233,13 +255,20 @@ describe("what the store may say is switched off is bounded", () => {
     ]) {
       written = [];
 
-      const root = await readActivePriceBook(storesWithAvailability(answer));
+      const root = await readActivePriceBook(
+        storesWithAvailability(answer),
+        LEMNARIA_ORGANIZATION_ID,
+      );
 
       expect(root, JSON.stringify(answer)).toBe(NO_PRICE_BOOK);
       expect(written).toEqual([
         [
           "[price-book]",
-          { event: "no-price-book", cause: "availability-unreadable" },
+          {
+            event: "no-price-book",
+            organizationId: LEMNARIA_ORGANIZATION_ID,
+            cause: "availability-unreadable",
+          },
         ],
       ]);
     }
@@ -253,6 +282,7 @@ describe("what the store may say is switched off is bounded", () => {
         revision: "1",
         disabled: [{ kind: "material", tierId: { deep: "x".repeat(100_000) } }],
       }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(root).toBe(NO_PRICE_BOOK);
@@ -270,21 +300,25 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
     [
       "store-unavailable",
       () =>
-        readActivePriceBook({
-          ...storesHolding("none"),
-          priceBook: {
-            readActive: () =>
-              Promise.reject(
-                new DashboardStoreError(
-                  "read the active price version",
-                  "unavailable",
-                  { cause: FAILURE_WITH_A_SECRET },
+        readActivePriceBook(
+          {
+            ...storesHolding("none"),
+            priceBook: {
+              readActive: () =>
+                Promise.reject(
+                  new DashboardStoreError(
+                    "read the active price version",
+                    "unavailable",
+                    { cause: FAILURE_WITH_A_SECRET },
+                  ),
                 ),
-              ),
-          } as unknown as PriceBookStore,
-        }),
+            } as unknown as PriceBookStore,
+          },
+          LEMNARIA_ORGANIZATION_ID,
+        ),
       {
         event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "store-unavailable",
         operation: "read the active price version",
         kind: "unavailable",
@@ -293,21 +327,25 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
     [
       "store-failed",
       () =>
-        readActivePriceBook({
-          ...storesHolding("none"),
-          priceBook: {
-            readActive: () =>
-              Promise.reject(
-                new DashboardStoreError(
-                  "read the active price version",
-                  "database",
-                  { cause: FAILURE_WITH_A_SECRET },
+        readActivePriceBook(
+          {
+            ...storesHolding("none"),
+            priceBook: {
+              readActive: () =>
+                Promise.reject(
+                  new DashboardStoreError(
+                    "read the active price version",
+                    "database",
+                    { cause: FAILURE_WITH_A_SECRET },
+                  ),
                 ),
-              ),
-          } as unknown as PriceBookStore,
-        }),
+            } as unknown as PriceBookStore,
+          },
+          LEMNARIA_ORGANIZATION_ID,
+        ),
       {
         event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "store-failed",
         operation: "read the active price version",
         kind: "database",
@@ -321,8 +359,13 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
             versionId: VERSION_ID,
             book: { label: SECRET, version: VERSION_ID },
           }),
+          LEMNARIA_ORGANIZATION_ID,
         ),
-      { event: "no-price-book", cause: "book-unparseable" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "book-unparseable",
+      },
     ],
     [
       "version-mismatch",
@@ -332,8 +375,13 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
             versionId: VERSION_ID,
             book: { ...(stampedSample(SECRET) as object) },
           }),
+          LEMNARIA_ORGANIZATION_ID,
         ),
-      { event: "no-price-book", cause: "version-mismatch" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "version-mismatch",
+      },
     ],
     [
       "availability-unreadable",
@@ -348,9 +396,11 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
               ),
             ),
           ),
+          LEMNARIA_ORGANIZATION_ID,
         ),
       {
         event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "availability-unreadable",
         operation: "read the catalogue availability",
         kind: "database",
@@ -364,8 +414,13 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
             revision: SECRET.repeat(5),
             disabled: [],
           }),
+          LEMNARIA_ORGANIZATION_ID,
         ),
-      { event: "no-price-book", cause: "availability-too-large" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "availability-too-large",
+      },
     ],
   ];
 
@@ -381,9 +436,12 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
   );
 
   it("writes no line for a version that was never published", async () => {
-    expect(await readActivePriceBook(storesHolding("none"))).toBe(
-      NO_PRICE_BOOK,
-    );
+    expect(
+      await readActivePriceBook(
+        storesHolding("none"),
+        LEMNARIA_ORGANIZATION_ID,
+      ),
+    ).toBe(NO_PRICE_BOOK);
 
     expect(written).toEqual([]);
   });
@@ -396,10 +454,19 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
       } as unknown as PriceBookStore,
     };
 
-    await expect(readActivePriceBook(stores)).rejects.toThrow(SECRET);
+    await expect(
+      readActivePriceBook(stores, LEMNARIA_ORGANIZATION_ID),
+    ).rejects.toThrow(SECRET);
 
     expect(written).toEqual([
-      ["[price-book]", { event: "no-price-book", cause: "unexpected" }],
+      [
+        "[price-book]",
+        {
+          event: "no-price-book",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          cause: "unexpected",
+        },
+      ],
     ]);
   });
 
@@ -410,6 +477,7 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
 
     const root = await readActivePriceBook(
       storesHolding({ versionId: VERSION_ID, book: { not: "a book" } }),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(root).toBe(NO_PRICE_BOOK);
@@ -425,6 +493,7 @@ describe("the lines a refused book writes are of a closed list and hold nothing 
             storesHolding({ versionId: VERSION_ID, book }, () =>
               Promise.resolve(availability),
             ),
+            LEMNARIA_ORGANIZATION_ID,
           );
         } catch {
           // A defect is allowed to escape; what it wrote must still be of the list.

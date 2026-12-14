@@ -61,8 +61,13 @@ export function refusalOfCspReportLimit(
         headers: limitedAnswerHeaders(),
       }),
     reportRefused: () => {
-      reportCspReportLimited(new Date());
+      reportCspReportLimited({
+        organizationId: organization,
+        instant: new Date(),
+      });
     },
-    reportUnavailable: reportCspReportUnavailable,
+    reportUnavailable: (cause) => {
+      reportCspReportUnavailable({ organizationId: organization, cause });
+    },
   });
 }

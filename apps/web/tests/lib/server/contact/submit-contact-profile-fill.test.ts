@@ -22,6 +22,7 @@ import {
   type Harness,
   type HarnessOptions,
 } from "./submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /** The profile fill after a request is stored: gated, best-effort, bounded, answer unchanged (ADR 0179 d2). */
 
@@ -596,7 +597,12 @@ describe("a fill that fails is a line from a closed list and never an answer", (
     const body = (await answer.json()) as { reference: string };
     expect(scenario.harness.sender.sent).toHaveLength(1);
     expect(linesOfEvent(FILL_EVENT)).toEqual([
-      { event: FILL_EVENT, cause: "unexpected", reference: body.reference },
+      {
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        event: FILL_EVENT,
+        cause: "unexpected",
+        reference: body.reference,
+      },
     ]);
   });
 

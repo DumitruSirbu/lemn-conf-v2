@@ -382,7 +382,9 @@ function expectOneLine(
   const [only] = lines;
   expect(only?.outcome).toBe(line.outcome);
   expect(Object.keys(only ?? {}).sort()).toEqual(
-    line.hasPolicy ? ["event", "outcome", "policy"] : ["event", "outcome"],
+    line.hasPolicy
+      ? ["event", "organizationId", "outcome", "policy"]
+      : ["event", "organizationId", "outcome"],
   );
 }
 

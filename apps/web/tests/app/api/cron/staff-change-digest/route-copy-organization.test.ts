@@ -28,14 +28,22 @@ const messagesLoadedFor = vi.hoisted(() => [] as unknown[]);
 vi.mock("@/lib/server/mail/create-mail-sender", () => ({
   createMailSender: () => ({ kind: "sender", sender: mail.sender }),
 }));
-vi.mock("@/lib/server/staff/kitchen-change-store-instance", () => ({
-  getKitchenChangeStore: (organization: OrganizationId): KitchenChangeStore =>
-    seenWorldOf(organization).port,
-}));
+vi.mock("@lemnaria/persistence", async (importOriginal) =>
+  (
+    await import("../../../../support/fake-job-kitchen-change-stores")
+  ).withFakeJobKitchenChangeStores(
+    await importOriginal<typeof import("@lemnaria/persistence")>(),
+    (organization: OrganizationId): KitchenChangeStore =>
+      seenWorldOf(organization).port,
+  ),
+);
 vi.mock("@/lib/server/translations/effective-messages", async () => {
   const messages = (await import("@/messages/ro.json")).default;
   return {
-    loadEffectiveMessages: (overlayOrganization: unknown) => {
+    // The request path's loader: a job never reads the words through it (M18 W7 C1.5).
+    loadEffectiveMessages: () =>
+      Promise.reject(new Error("the digest used the request path's loader")),
+    loadEffectiveMessagesOverJobExecutor: (overlayOrganization: unknown) => {
       messagesLoadedFor.push(overlayOrganization);
       return Promise.resolve(messages);
     },

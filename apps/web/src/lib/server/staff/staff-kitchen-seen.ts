@@ -57,9 +57,10 @@ export async function markKitchenSeenAsStaff(
     capability: "contact.read",
   });
   if (admission.kind === "refused") return admission.response;
-  if (!isDesignId(designId)) return refused(designNotFoundResponse(designId));
+  if (!isDesignId(designId))
+    return refused(organization, designNotFoundResponse(designId));
   const judged = judgedDisplayedRevision(bodyText);
-  if (judged.kind === "refused") return refused(judged.response);
+  if (judged.kind === "refused") return refused(organization, judged.response);
   const result = await getKitchenChangeStore(organization).markSeen({
     designId,
     displayedRevision: judged.value,
@@ -68,7 +69,7 @@ export async function markKitchenSeenAsStaff(
       entry: { action: "kitchen-seen", detail: {} },
     },
   });
-  return answerOfSeen(result, designId);
+  return answerOfSeen(result, { organization, designId });
 }
 
 function judgedDisplayedRevision(bodyText: string): Judged<DesignRevision> {
@@ -84,20 +85,34 @@ function judgedDisplayedRevision(bodyText: string): Judged<DesignRevision> {
 
 function answerOfSeen(
   result: MarkKitchenSeenResult,
-  designId: string,
+  {
+    organization,
+    designId,
+  }: { organization: OrganizationId; designId: string },
 ): NextResponse {
   switch (result.kind) {
     case "ok":
-      reportAccountEvent({ event: STAFF_SEEN_EVENT, outcome: "succeeded" });
+      reportAccountEvent({
+        organizationId: organization,
+        event: STAFF_SEEN_EVENT,
+        outcome: "succeeded",
+      });
       return staffSeenMarkedResponse(result.changedAfterSeen);
     case "not-found":
-      return refused(designNotFoundResponse(designId));
+      return refused(organization, designNotFoundResponse(designId));
     case "displayed-revision-ahead":
-      return refused(staffSeenConflictResponse());
+      return refused(organization, staffSeenConflictResponse());
   }
 }
 
-function refused(response: NextResponse): NextResponse {
-  reportAccountEvent({ event: STAFF_SEEN_EVENT, outcome: "refused" });
+function refused(
+  organization: OrganizationId,
+  response: NextResponse,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: STAFF_SEEN_EVENT,
+    outcome: "refused",
+  });
   return response;
 }

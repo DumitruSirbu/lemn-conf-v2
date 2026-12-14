@@ -43,6 +43,7 @@ const ALLOWLIST: readonly Opener[] = [
     "open-database.ts",
     "open-application-database.ts",
     "scoped-executor.ts",
+    "job-scoped-executor.ts",
     "neon-organization-directory.ts",
     "migrate.ts",
     "migrate-status.ts",

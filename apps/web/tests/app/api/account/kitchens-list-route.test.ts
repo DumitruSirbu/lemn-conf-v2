@@ -20,6 +20,7 @@ import {
   type AccountWorld,
   expectAWaitWithinTheWindowOf,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -260,6 +261,7 @@ describe("the order of the checks", () => {
     expect(answer.status).toBe(503);
     expect(await jsonOf(answer)).toEqual({ status: "unavailable" });
     expect(console_.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "kitchens",
       outcome: "unavailable",
     });

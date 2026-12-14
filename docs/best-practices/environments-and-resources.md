@@ -110,6 +110,14 @@ To actually reach preview, pass `PREVIEW_OWNER_DATABASE_URL` (from `.env.prod.lo
 
 Inside the `lemn-conf-v2-staging` branch, at the owner's request: databases `lemn_conf_m18_test` (M18 live suites) and `lemn_conf_m18_dev` (M18 dev server and e2e), and the SQL-created role `app_m18` (no `BYPASSRLS`, `CONNECT` on both). Strings live only in the main checkout's gitignored `.env.m18.local` (names: `M18_TEST_DATABASE_URL`, `M18_TEST_APPLICATION_DATABASE_URL`, `M18_DEV_DATABASE_URL`, `M18_DEV_APPLICATION_DATABASE_URL`). Add-only like every resource here: when M18 is archived, retiring them is the owner's decision. The two test strings are also GitHub repository secrets of the same names (added 2026-12-11). See the M18 plan, gates E3 and E4.
 
+Added 2026-12-14 for M18 W7, all owner-approved and add-only:
+- The database `lemn_conf_m18_drill`, in the same branch, created by the owner as the restore drill's target. It holds no
+  grants.
+- `lemn_conf_m18_dev` migrated to `0047`.
+- `app_m18`'s privilege set mirrored onto `lemn_conf_m18_dev` from `lemn_conf_m18_test`.
+
+Retiring the drill database is the owner's decision, as above. The W7 plan records it under D9, C5.3 and C5.4.
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database

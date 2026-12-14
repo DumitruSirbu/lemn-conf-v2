@@ -11,6 +11,7 @@ import {
   type DesignRefusal,
 } from "@/lib/server/design-failure-log";
 import { readDesignRouteOrganization } from "@/lib/server/design-route-organization";
+import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import {
   refusalOfReadLimitUnlessExempt,
   refusalOfShareWriteLimitUnlessExempt,
@@ -51,7 +52,7 @@ export async function POST(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   const { id } = await params;
-  const refused = refusedShareRequest(request, id, "share-issue");
+  const refused = await refusedShareRequest(request, id, "share-issue");
   if (refused) return refused;
   const requested = await readDesignRouteOrganization("share-issue");
   if (requested.kind === "refused") return requested.response;
@@ -78,7 +79,11 @@ export async function POST(
       { status: 201, headers: SHARE_RESPONSE_HEADERS },
     );
   } catch (error) {
-    reportDesignFailure("share-issue", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "share-issue",
+      error,
+    });
     throw error;
   }
 }
@@ -90,7 +95,7 @@ export async function DELETE(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   const { id } = await params;
-  const refused = refusedShareRequest(request, id, "share-revoke");
+  const refused = await refusedShareRequest(request, id, "share-revoke");
   if (refused) return refused;
   const requested = await readDesignRouteOrganization("share-revoke");
   if (requested.kind === "refused") return requested.response;
@@ -115,7 +120,11 @@ export async function DELETE(
       headers: SHARE_RESPONSE_HEADERS,
     });
   } catch (error) {
-    reportDesignFailure("share-revoke", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "share-revoke",
+      error,
+    });
     throw error;
   }
 }
@@ -128,7 +137,7 @@ export async function GET(
   { params }: RouteParams,
 ): Promise<NextResponse> {
   const { id } = await params;
-  const refused = refusedShareRequest(request, id, "share-status");
+  const refused = await refusedShareRequest(request, id, "share-status");
   if (refused) return refused;
   const requested = await readDesignRouteOrganization("share-status");
   if (requested.kind === "refused") return requested.response;
@@ -149,7 +158,11 @@ export async function GET(
       headers: SHARE_RESPONSE_HEADERS,
     });
   } catch (error) {
-    reportDesignFailure("share-status", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "share-status",
+      error,
+    });
     throw error;
   }
 }
@@ -160,13 +173,17 @@ export async function GET(
  * otherwise re-issue or revoke the owner's link. It answers with the route's own refusal shape, never a distinct
  * status.
  */
-function refusedShareRequest(
+async function refusedShareRequest(
   request: NextRequest,
   id: string,
   operation: DesignOperation,
-): NextResponse | undefined {
+): Promise<NextResponse | undefined> {
   if (!isCrossSiteRequest(request)) return undefined;
-  reportDesignRefusal(operation, SHARE_CROSS_SITE_REFUSED);
+  reportDesignRefusal({
+    organizationId: await organizationOfFailedRequest(),
+    operation,
+    refusal: SHARE_CROSS_SITE_REFUSED,
+  });
   return designNotFoundResponse(id);
 }
 

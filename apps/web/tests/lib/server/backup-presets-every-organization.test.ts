@@ -40,6 +40,7 @@ function prefixOf(organization: { id: OrganizationId }): string {
 function aRow(id: string): PresetBackupRow {
   return {
     id,
+    organization_id: "3",
     shape: "L",
     wall_a_mm: 3000,
     wall_b_mm: 2600,

@@ -41,7 +41,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const requested = await readRouteOrganization("logout");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
-  return answerUnavailableOnFailure("logout", () =>
+  return answerUnavailableOnFailure({ organization, event: "logout" }, () =>
     logOut({ organization, scope, request }),
   );
 }

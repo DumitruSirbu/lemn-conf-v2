@@ -55,11 +55,13 @@ function rowSourceFor(
   failure?: Error,
 ): PriceDashboardRowSource {
   const marker = `rows-of-${String(organization)}`;
+  const organizationId = String(organization);
   return {
     fetchVersionPage: () =>
       Promise.resolve([
         {
           id: marker,
+          organization_id: organizationId,
           sequence_number: "1",
           label: marker,
           note: "",
@@ -72,9 +74,12 @@ function rowSourceFor(
       ]),
     fetchAvailabilityChangePage: () => Promise.resolve([]),
     fetchAvailabilityHead: () =>
-      failure ? Promise.reject(failure) : Promise.resolve({ revision: "1" }),
+      failure
+        ? Promise.reject(failure)
+        : Promise.resolve({ organization_id: organizationId, revision: "1" }),
     fetchKitchenDefaults: () =>
       Promise.resolve({
+        organization_id: organizationId,
         revision: "1",
         defaults: { marker },
         saved_at: "2026-11-02T00:00:00.000Z",
@@ -82,6 +87,7 @@ function rowSourceFor(
       }),
     fetchTranslationDraft: () =>
       Promise.resolve({
+        organization_id: organizationId,
         revision: "1",
         changes: {},
         base_sequence_number: null,
@@ -251,6 +257,34 @@ describe("backupPriceDashboardOfEveryManufacturer", () => {
       prefixOf(ACME_ORGANIZATION),
       prefixOf(BETA_ORGANIZATION),
     ]);
+  });
+
+  it("writes a record of every table that says whose it is, so a file moved out of its folder still names its organization (M18 W7 D4)", async () => {
+    const blobClient = new SharedBlobStore();
+
+    await backupPriceDashboardOfEveryManufacturer({
+      directory: directoryOf([ACME, BETA]),
+      rowSourceOf: recordingSourceMaker().rowSourceOf,
+      blobClient,
+      now: NOW,
+    });
+
+    for (const organization of [ACME_ORGANIZATION, BETA_ORGANIZATION]) {
+      const [pathname] = blobClient.uploadsUnder(prefixOf(organization));
+      const records = (blobClient.uploads.get(pathname ?? "") ?? "")
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as { table: string; row: object });
+      expect(records.map(({ table }) => table)).toEqual([
+        "price_book_versions",
+        "catalogue_availability_head",
+        "kitchen_defaults",
+        "translation_draft",
+      ]);
+      for (const { row } of records) {
+        expect(row).toHaveProperty("organization_id", String(organization));
+      }
+    }
   });
 
   it("backs up a suspended manufacturer, leaves a consumer out, and never touches organization 2", async () => {

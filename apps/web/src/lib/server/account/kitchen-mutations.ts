@@ -35,6 +35,12 @@ import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 type MarkEvent = "kitchen-hide" | "kitchen-delete";
 type ChangeEvent = MarkEvent | "kitchen-rename" | "kitchen-duplicate";
 
+/** Where an answer is written down: the organization it was given in, and the flow's event. */
+interface KitchenEventScope {
+  readonly organization: OrganizationId;
+  readonly event: ChangeEvent;
+}
+
 export interface KitchenChange {
   readonly organization: OrganizationId;
   readonly session: SignedInSession;
@@ -56,6 +62,10 @@ export async function renameOwnKitchen(
   change: KitchenNaming,
 ): Promise<NextResponse> {
   const event = "kitchen-rename";
+  const scope: KitchenEventScope = {
+    organization: change.organization,
+    event,
+  };
   const judged = judgedNameOf(event, change);
   if (judged.kind === "refused") return judged.response;
   const limited = await refusalOfChangeLimit(event, change);
@@ -65,8 +75,8 @@ export async function renameOwnKitchen(
     designId: change.designId,
     name: judged.name,
   });
-  if (outcome.kind === "none") return notFound(event, change.designId);
-  return succeeded(event, kitchenRenamedResponse(judged.name));
+  if (outcome.kind === "none") return notFound(scope, change.designId);
+  return succeeded(scope, kitchenRenamedResponse(judged.name));
 }
 
 /** E3. The copy is named as the client composed it; the mint's per-network bucket is counted before the account's. */
@@ -74,6 +84,10 @@ export async function duplicateOwnKitchen(
   change: KitchenNaming,
 ): Promise<NextResponse> {
   const event = "kitchen-duplicate";
+  const scope: KitchenEventScope = {
+    organization: change.organization,
+    event,
+  };
   const judged = judgedNameOf(event, change);
   if (judged.kind === "refused") return judged.response;
   const limited = await refusalOfCopyLimit(change);
@@ -83,8 +97,8 @@ export async function duplicateOwnKitchen(
     designId: change.designId,
     name: judged.name,
   });
-  if (outcome.kind === "none") return notFound(event, change.designId);
-  return succeeded(event, kitchenDuplicatedResponse(outcome.id));
+  if (outcome.kind === "none") return notFound(scope, change.designId);
+  return succeeded(scope, kitchenDuplicatedResponse(outcome.id));
 }
 
 /** E5. Hides a sent kitchen from its owner's list; the store stops its share link in the same step. */
@@ -92,17 +106,21 @@ export async function hideOwnKitchen(
   change: KitchenChange,
 ): Promise<NextResponse> {
   const event = "kitchen-hide";
+  const scope: KitchenEventScope = {
+    organization: change.organization,
+    event,
+  };
   const refusal = await refusalBeforeMark(event, change);
   if (refusal !== undefined) return refusal;
   const outcome = await getAccountKitchenStore(change.organization).hide({
     accountId: change.session.accountId,
     designId: change.designId,
   });
-  if (outcome.kind === "none") return notFound(event, change.designId);
+  if (outcome.kind === "none") return notFound(scope, change.designId);
   if (outcome.kind === "not-sent") {
-    return conflict(event, kitchenNotSentResponse());
+    return conflict(scope, kitchenNotSentResponse());
   }
-  return succeeded(event, kitchenMarkedResponse());
+  return succeeded(scope, kitchenMarkedResponse());
 }
 
 /** E4. Deletes an unsent kitchen from its owner's list by a mark; the store stops its share link in the same step. */
@@ -110,6 +128,10 @@ export async function deleteOwnKitchen(
   change: KitchenChange,
 ): Promise<NextResponse> {
   const event = "kitchen-delete";
+  const scope: KitchenEventScope = {
+    organization: change.organization,
+    event,
+  };
   const refusal = await refusalBeforeMark(event, change);
   if (refusal !== undefined) return refusal;
   const outcome = await getAccountKitchenStore(change.organization).markDeleted(
@@ -118,14 +140,14 @@ export async function deleteOwnKitchen(
       designId: change.designId,
     },
   );
-  if (outcome.kind === "none") return notFound(event, change.designId);
-  if (outcome.kind === "sent") return conflict(event, kitchenSentResponse());
-  return succeeded(event, kitchenMarkedResponse());
+  if (outcome.kind === "none") return notFound(scope, change.designId);
+  if (outcome.kind === "sent") return conflict(scope, kitchenSentResponse());
+  return succeeded(scope, kitchenMarkedResponse());
 }
 
 /** The id's shape first, then the body's name: both cost nothing and count nothing. */
 function judgedNameOf(event: ChangeEvent, change: KitchenNaming): JudgedName {
-  const unknown = refusalOfIdShape(event, change.designId);
+  const unknown = refusalOfIdShape(change, event);
   if (unknown !== undefined) return refusedWith(unknown);
   const body = parseJsonObject(change.bodyText);
   if (body === undefined) return refusedWith(invalidRequestResponse());
@@ -143,16 +165,18 @@ async function refusalBeforeMark(
   change: KitchenChange,
 ): Promise<NextResponse | undefined> {
   return (
-    refusalOfIdShape(event, change.designId) ??
+    refusalOfIdShape(change, event) ??
     (await refusalOfChangeLimit(event, change))
   );
 }
 
 function refusalOfIdShape(
+  { organization, designId }: KitchenChange,
   event: ChangeEvent,
-  designId: string,
 ): NextResponse | undefined {
-  return isDesignId(designId) ? undefined : notFound(event, designId);
+  return isDesignId(designId)
+    ? undefined
+    : notFound({ organization, event }, designId);
 }
 
 /** Rename, hide and delete are counted in the account's saves bucket, once, before the store is asked. */
@@ -199,17 +223,38 @@ function refusedWith(response: NextResponse): JudgedName {
   return { kind: "refused", response };
 }
 
-function notFound(event: ChangeEvent, designId: string): NextResponse {
-  reportAccountEvent({ event, outcome: "refused" });
+function notFound(
+  { organization, event }: KitchenEventScope,
+  designId: string,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   return designNotFoundResponse(designId);
 }
 
-function conflict(event: MarkEvent, response: NextResponse): NextResponse {
-  reportAccountEvent({ event, outcome: "refused" });
+function conflict(
+  { organization, event }: KitchenEventScope,
+  response: NextResponse,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   return response;
 }
 
-function succeeded(event: ChangeEvent, response: NextResponse): NextResponse {
-  reportAccountEvent({ event, outcome: "succeeded" });
+function succeeded(
+  { organization, event }: KitchenEventScope,
+  response: NextResponse,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "succeeded",
+  });
   return response;
 }

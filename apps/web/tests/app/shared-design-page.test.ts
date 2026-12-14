@@ -223,7 +223,11 @@ describe("the share view's page component (M7 wave 7E3c D6)", () => {
 
     expect(reportDesignFailure).not.toHaveBeenCalled();
     expect(written.mock.calls.map((call) => call[1] as unknown)).toEqual([
-      { event: "no-price-book", cause: "unexpected" },
+      {
+        event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "unexpected",
+      },
     ]);
     written.mockRestore();
   });
@@ -251,9 +255,13 @@ describe("the share view's page component (M7 wave 7E3c D6)", () => {
       }),
     ).rejects.toBe(failure);
 
-    // `reportDesignFailure`'s own signature carries no id parameter at all (criterion 15) — the
+    // `reportDesignFailure`'s own argument carries no id at all (criterion 15) — the
     // call above is the whole of what this line can log.
-    expect(reportDesignFailure).toHaveBeenCalledWith("share-read", failure);
+    expect(reportDesignFailure).toHaveBeenCalledWith({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      operation: "share-read",
+      error: failure,
+    });
     expect(reportDesignFailure).toHaveBeenCalledTimes(1);
   });
 });
@@ -376,7 +384,15 @@ describe("the share view's page: the frozen copy sent to the shop", () => {
 
     await expect(renderPageFor(WELL_FORMED_TOKEN)).rejects.toBe(failure);
 
-    expect(reportDesignFailure.mock.calls).toEqual([["share-read", failure]]);
+    expect(reportDesignFailure.mock.calls).toEqual([
+      [
+        {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          operation: "share-read",
+          error: failure,
+        },
+      ],
+    ]);
   });
 });
 

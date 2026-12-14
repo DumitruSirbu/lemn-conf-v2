@@ -779,7 +779,7 @@ describe("what the log and the audit rows may hold", () => {
       expect(rest).toEqual([]);
       expect(
         Object.keys(line as object).every((key) =>
-          ["event", "outcome", "policy"].includes(key),
+          ["event", "organizationId", "outcome", "policy"].includes(key),
         ),
       ).toBe(true);
       expect(ACCOUNT_EVENTS).toContain((line as { event: string }).event);

@@ -32,14 +32,16 @@ export async function POST(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure(STAFF_PRESET_WRITE_EVENTS.delete, () =>
-    deletePresetAsStaff({
-      organization,
-      cookies: request.cookies,
-      headers: request.headers,
-      presetId: id,
-      bodyText: body.text,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: STAFF_PRESET_WRITE_EVENTS.delete },
+    () =>
+      deletePresetAsStaff({
+        organization,
+        cookies: request.cookies,
+        headers: request.headers,
+        presetId: id,
+        bodyText: body.text,
+      }),
   );
 }
 

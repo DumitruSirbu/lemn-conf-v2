@@ -1,6 +1,7 @@
 import { CspReportStoreError } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CSP_REPORTS_PER_BLOCK_FIGURE } from "@/lib/server/rate-limit/limit-policy";
 import { CLIENT_NETWORK_SOURCE_VARIABLE } from "@/lib/server/rate-limit/network-source";
 import { CSP_REPORT_PATH } from "@/lib/security-headers";
 
@@ -177,6 +178,76 @@ describe("POST /api/csp-reports: the ring of the host that received the report (
   });
 });
 
+describe("POST /api/csp-reports: every line names the organization of the host that received the report (D3)", () => {
+  beforeEach(() => {
+    seedCursorsOfTheTwoTestOrganizations();
+  });
+
+  /** The lines one report on `host` writes, from a module graph of its own, as the objects their JSON text holds. */
+  async function linesOfAReportOn(host: string, arrange: () => void = noop) {
+    vi.resetModules();
+    const { POST: freshPost } = await import(
+      "../../../../src/app/api/csp-reports/route"
+    );
+    const lines = consoleLines();
+    serveRequestsFrom(host);
+    arrange();
+    await freshPost(reportRequest());
+    const parsed = (spy: typeof lines.warn) =>
+      spy.mock.calls.map(
+        ([, line]) => JSON.parse(String(line)) as Record<string, unknown>,
+      );
+    return { warn: parsed(lines.warn), error: parsed(lines.error) };
+  }
+
+  function noop(): void {
+    // Nothing to arrange: the report is accepted and stored.
+  }
+
+  it.each([
+    ["A's host", ACME_HOST, ACME.id],
+    ["B's host", BETA_HOST, BETA.id],
+  ])(
+    "writes the accepted report's line with the id of the organization of %s",
+    async (_label, host, id) => {
+      const { warn, error } = await linesOfAReportOn(host);
+
+      expect(warn.map((line) => [line.event, line.organizationId])).toEqual([
+        ["csp-violation", id],
+      ]);
+      expect(error).toEqual([]);
+    },
+  );
+
+  it("writes the limiter's refusal line with the id of the organization whose bucket refused", async () => {
+    const { warn } = await linesOfAReportOn(ACME_HOST, () => {
+      vi.spyOn(rateLimitStoreOf(ACME.id), "recordHits").mockResolvedValue([
+        CSP_REPORTS_PER_BLOCK_FIGURE + 1,
+      ]);
+    });
+
+    expect(warn).toEqual([
+      { event: "csp-report-limited", organizationId: ACME.id },
+    ]);
+  });
+
+  it("writes the limiter's unavailable line with the id of the organization whose bucket could not be read", async () => {
+    const { error } = await linesOfAReportOn(BETA_HOST, () => {
+      vi.spyOn(rateLimitStoreOf(BETA.id), "recordHits").mockRejectedValue(
+        new Error("the store is down"),
+      );
+    });
+
+    expect(error).toEqual([
+      {
+        event: "csp-report-unavailable",
+        organizationId: BETA.id,
+        cause: "store-failed",
+      },
+    ]);
+  });
+});
+
 describe("POST /api/csp-reports: a host that resolves to nothing (T-5, T-6)", () => {
   beforeEach(() => {
     seedCursorsOfTheTwoTestOrganizations();
@@ -270,7 +341,11 @@ describe("POST /api/csp-reports: an organization with no cursor row (T-5)", () =
     expect(withNoCursor.unstored).toEqual([
       [
         "[csp]",
-        JSON.stringify({ event: "csp-report-unstored", cause: "store-failed" }),
+        JSON.stringify({
+          event: "csp-report-unstored",
+          organizationId: ACME.id,
+          cause: "store-failed",
+        }),
       ],
     ]);
     expect(JSON.parse(ringsAfterNoCursor[ACME.id] ?? "null")).toEqual({

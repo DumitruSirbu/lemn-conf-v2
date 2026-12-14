@@ -55,10 +55,18 @@ export function refusalOfPresetCreationCap(
     refused: presetLimitReachedResponse,
     unavailable: presetUnavailableResponse,
     reportRefused: (policy) => {
-      reportPresetSaveLimit({ kind: "refused", policy });
+      reportPresetSaveLimit({
+        kind: "refused",
+        organizationId: organization,
+        policy,
+      });
     },
     reportUnavailable: (cause) => {
-      reportPresetSaveLimit({ kind: "unavailable", cause });
+      reportPresetSaveLimit({
+        kind: "unavailable",
+        organizationId: organization,
+        cause,
+      });
     },
   });
 }

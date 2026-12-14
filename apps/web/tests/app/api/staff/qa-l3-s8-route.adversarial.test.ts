@@ -38,6 +38,7 @@ import {
 } from "../../../support/staff-audit-world";
 import { signedInAs, type StaffCaller } from "../../../support/staff-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -181,7 +182,11 @@ describe("a refused caller is refused with nothing counted for the page and noth
       expect(world.calls).not.toContain(SESSION_TOUCH);
       expect(auditWorld.calls).toEqual([]);
       expect(console_.accountLines()).toEqual([
-        { event: "staff-audit", outcome: "refused" },
+        {
+          organizationId: LEMNARIA_ORGANIZATION,
+          event: "staff-audit",
+          outcome: "refused",
+        },
       ]);
     },
   );
@@ -1152,36 +1157,112 @@ describe("what the log holds for each way a request can end", () => {
     }
   }
 
-  const ENDS: readonly [string, number, readonly Record<string, string>[]][] = [
-    ["served", 200, [{ event: "staff-audit", outcome: "succeeded" }]],
-    ["anonymous", 401, [{ event: "staff-audit", outcome: "refused" }]],
-    ["forbidden", 403, [{ event: "staff-audit", outcome: "refused" }]],
-    ["wrong query", 400, [{ event: "staff-audit", outcome: "refused" }]],
+  const ENDS: readonly [string, number, readonly Record<string, unknown>[]][] =
     [
-      "page limit",
-      429,
-      [{ event: "staff-audit", outcome: "limited", policy: AUDIT_POLICY_NAME }],
-    ],
-    // The network's read limit is the shared one and logs nothing of its own (`judgeReadRequest`): pinned so a line
-    // that named the account here would be seen.
-    ["read limit", 429, []],
-    [
-      "page limit down",
-      503,
-      [{ event: "staff-audit", outcome: "unavailable" }],
-    ],
-    [
-      "session store down",
-      503,
-      [{ event: "staff-audit", outcome: "unavailable" }],
-    ],
-    [
-      "audit store down",
-      503,
-      [{ event: "staff-audit", outcome: "unavailable" }],
-    ],
-    ["audit row down", 503, [{ event: "staff-audit", outcome: "unavailable" }]],
-  ];
+      [
+        "served",
+        200,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "succeeded",
+          },
+        ],
+      ],
+      [
+        "anonymous",
+        401,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "refused",
+          },
+        ],
+      ],
+      [
+        "forbidden",
+        403,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "refused",
+          },
+        ],
+      ],
+      [
+        "wrong query",
+        400,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "refused",
+          },
+        ],
+      ],
+      [
+        "page limit",
+        429,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "limited",
+            policy: AUDIT_POLICY_NAME,
+          },
+        ],
+      ],
+      // The network's read limit is the shared one and logs nothing of its own (`judgeReadRequest`): pinned so a line
+      // that named the account here would be seen.
+      ["read limit", 429, []],
+      [
+        "page limit down",
+        503,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "unavailable",
+          },
+        ],
+      ],
+      [
+        "session store down",
+        503,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "unavailable",
+          },
+        ],
+      ],
+      [
+        "audit store down",
+        503,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "unavailable",
+          },
+        ],
+      ],
+      [
+        "audit row down",
+        503,
+        [
+          {
+            organizationId: LEMNARIA_ORGANIZATION,
+            event: "staff-audit",
+            outcome: "unavailable",
+          },
+        ],
+      ],
+    ];
 
   it.each(ENDS)(
     "ends '%s' as %i with the log lines %j, every answer private and no-store with no cookie set, and an audit row only for the page that was served",

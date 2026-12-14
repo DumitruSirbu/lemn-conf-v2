@@ -114,7 +114,11 @@ export async function presetToUpdateOf({
     const judgement = await judgeUpdateTarget(organization, presetId, design);
     return judgement.kind === "target" ? wireOf(judgement.target) : null;
   } catch (error) {
-    reportDesignFailure("load", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "load",
+      error,
+    });
     return null;
   }
 }

@@ -502,6 +502,7 @@ describe("every combination of the flag, the source and the secret, at the route
         JSON.stringify(fixed) ===
           JSON.stringify({
             event: "design-operation-unavailable",
+            organizationId: LEMNARIA_ORGANIZATION_ID,
             operation: "mint",
             refusalCode: "MINT_UNAVAILABLE",
             status: 503,
@@ -758,6 +759,7 @@ describe("a store that answers something that is no count", () => {
           "[designs]",
           {
             event: "design-operation-unavailable",
+            organizationId: LEMNARIA_ORGANIZATION_ID,
             operation: "mint",
             refusalCode: "MINT_UNAVAILABLE",
             status: 503,

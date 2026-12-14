@@ -8,6 +8,7 @@ import {
   readVersion,
 } from "@/lib/server/price-dashboard/admitted-page-reads";
 import { absorbStoreFailure } from "@/lib/server/price-dashboard/admitted-failure";
+import { DashboardStateUnreadableError } from "@/lib/server/price-dashboard/dashboard-state";
 import { getPriceStores, type PriceStores } from "@/lib/server/price-stores";
 import { UNAVAILABLE_PRICE_BOOK_STORE } from "@/lib/server/unavailable-price-stores";
 
@@ -89,7 +90,7 @@ describe("readActivePriceBook() with no stores", () => {
     serveRequestsFrom("unmapped.invalid");
     const lemnaria = await getPriceStores(LEMNARIA);
 
-    const root = await readActivePriceBook(lemnaria);
+    const root = await readActivePriceBook(lemnaria, LEMNARIA_ORGANIZATION_ID);
 
     expect(root.kind).toBe("active");
     await expect(readActivePriceBook()).rejects.toThrow();
@@ -155,9 +156,45 @@ describe("absorbStoreFailure's reading of whether the held stores are the stub",
 
     await absorbStoreFailure(OUTAGE);
 
-    expect(reportNoPriceBook).toHaveBeenCalledExactlyOnceWith(
-      "store-unavailable",
-      { operation: "read the active price version", kind: "unavailable" },
-    );
+    expect(reportNoPriceBook).toHaveBeenCalledExactlyOnceWith({
+      organizationId: LEMNARIA,
+      cause: "store-unavailable",
+      store: {
+        operation: "read the active price version",
+        kind: "unavailable",
+      },
+    });
+  });
+
+  it("names the organization the request's host names on the line it writes, not organization 2", async () => {
+    holdPriceStores(await getPriceStores(LEMNARIA), LEMNARIA);
+    holdPriceStores(await getPriceStores(ACME.id), ACME.id);
+    serveRequestsFrom(ACME_HOST);
+
+    await absorbStoreFailure(OUTAGE);
+
+    expect(reportNoPriceBook).toHaveBeenCalledExactlyOnceWith({
+      organizationId: ACME.id,
+      cause: "store-unavailable",
+      store: {
+        operation: "read the active price version",
+        kind: "unavailable",
+      },
+    });
+  });
+
+  it("names the organization the request's host names on the account line of a stored value that is not what the store declares", async () => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    serveRequestsFrom(ACME_HOST);
+
+    await absorbStoreFailure(new DashboardStateUnreadableError("book"));
+
+    expect(error).toHaveBeenCalledExactlyOnceWith("[account]", {
+      organizationId: ACME.id,
+      event: "staff-prices",
+      outcome: "unavailable",
+    });
   });
 });

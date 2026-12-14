@@ -42,6 +42,7 @@ function kitchenAt(depthMm: number): Design {
 async function readRoot(): Promise<ActivePriceBook> {
   const root = await readActivePriceBook(
     await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
+    LEMNARIA_ORGANIZATION_ID,
   );
   if (root.kind !== "active") throw new Error("the seeded book was not read");
   return root;
@@ -92,6 +93,7 @@ describe("the seeded book reaches the root whole", () => {
   it("projects the percentage-form sample onto its declared members and drops none of it", async () => {
     const root = await readActivePriceBook(
       await seedFakePriceStores(LEMNARIA_ORGANIZATION_ID),
+      LEMNARIA_ORGANIZATION_ID,
     );
 
     expect(root.kind).toBe("active");

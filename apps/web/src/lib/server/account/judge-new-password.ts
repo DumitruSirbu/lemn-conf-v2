@@ -1,6 +1,7 @@
 import "server-only";
 
 import { judgePassword } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import type { AccountInputIssue } from "@/lib/server/account/account-responses";
 import { isBreachedPassword } from "@/lib/server/account/breached-password";
@@ -10,6 +11,7 @@ export type NewPasswordJudgement =
   | { readonly ok: false; readonly issue: AccountInputIssue };
 
 export interface NewPasswordToJudge {
+  readonly organization: OrganizationId;
   readonly password: string | undefined;
   /** The address the password protects: the policy refuses a password equal to it. */
   readonly email: string;
@@ -20,6 +22,7 @@ export interface NewPasswordToJudge {
 /** The registration's rules: NFKC and the length cap first, then the policy, then the breach corpus. When the corpus
  *  cannot be reached the length rule alone decides (owner decision Q-L2). */
 export async function judgeNewPassword({
+  organization,
   password,
   email,
   field,
@@ -29,7 +32,9 @@ export async function judgeNewPassword({
   }
   const judgement = judgePassword({ password, email });
   if (!judgement.ok) return refusalOf(field, judgement.code);
-  if ((await isBreachedPassword(judgement.password)) === "breached") {
+  if (
+    (await isBreachedPassword(organization, judgement.password)) === "breached"
+  ) {
     return refusalOf(field, "PASSWORD_BREACHED");
   }
   return judgement;

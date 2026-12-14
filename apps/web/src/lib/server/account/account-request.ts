@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { OrganizationId } from "@lemnaria/persistence";
 import { unstable_rethrow } from "next/navigation";
 import type { NextRequest, NextResponse } from "next/server";
 
@@ -17,6 +18,8 @@ import {
 } from "@/lib/server/account/account-responses";
 import { verifyTurnstile } from "@/lib/server/account/turnstile-verification";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
+import type { LoggedOrganization } from "@/lib/server/organization/log-organization";
+import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { readUtf8BodyWithLimit } from "@/lib/server/read-body-with-limit";
 
 // What every account `POST` does the same way (M8B plan section 5, common order). Steps 1 to 3 are `readGuardedBody`;
@@ -86,13 +89,16 @@ export function textMemberOf(
  * and subject limiters still run in full as the compensating control.
  */
 export async function refusalOfChallenge({
+  organization,
   body,
   expectedAction,
 }: {
+  organization: OrganizationId;
   body: AccountRequestBody;
   expectedAction: string;
 }): Promise<NextResponse | undefined> {
   const outcome = await verifyTurnstile({
+    organization,
     token: textMemberOf(body, "turnstileToken") ?? "",
     expectedAction,
   });
@@ -113,14 +119,46 @@ export async function refusalOfChallenge({
  * own log never holds it either.
  */
 export async function answerUnavailableOnFailure(
+  {
+    organization,
+    event,
+  }: { organization: OrganizationId; event: AccountEvent },
+  work: () => Promise<NextResponse>,
+): Promise<NextResponse> {
+  return answerFailureOf(event, () => Promise.resolve(organization), work);
+}
+
+/**
+ * `answerUnavailableOnFailure` for a route that holds no organization: its handler resolves one inside its own
+ * admission, so none is in scope where the failure lands. The organization is read from the request **only when the
+ * `503` line is about to be written**, never before the work, so the order of the route's own steps is unchanged. It
+ * names the organization the request's host names at that moment, which is usually the one the handler ran under but
+ * can differ if the host directory changed in between (it is cached, and a remap or a suspension takes effect on
+ * expiry). A resolution that itself fails writes `UNRESOLVED_ORGANIZATION`: the line is then written because the
+ * organization could not be told. A framework control-flow throw from the work (`notFound`, a redirect)
+ * passes through exactly as it does for `answerUnavailableOnFailure`.
+ */
+export async function answerUnavailableOnFailureOfRequest(
   event: AccountEvent,
+  work: () => Promise<NextResponse>,
+): Promise<NextResponse> {
+  return answerFailureOf(event, organizationOfFailedRequest, work);
+}
+
+async function answerFailureOf(
+  event: AccountEvent,
+  organizationOf: () => Promise<LoggedOrganization>,
   work: () => Promise<NextResponse>,
 ): Promise<NextResponse> {
   try {
     return await work();
   } catch (failure) {
     unstable_rethrow(failure);
-    reportAccountEvent({ event, outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: await organizationOf(),
+      event,
+      outcome: "unavailable",
+    });
     return unavailableResponse();
   }
 }

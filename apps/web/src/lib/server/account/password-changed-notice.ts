@@ -29,7 +29,11 @@ export function schedulePasswordChangedNotice(
       sendPasswordChangedNotice(organization, account);
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }
 
@@ -41,7 +45,11 @@ function sendPasswordChangedNotice(
 ): void {
   try {
     if (!judgeAccountEmail(account.email).ok) {
-      reportAccountEvent({ event: "mail", outcome: "refused" });
+      reportAccountEvent({
+        organizationId: organization,
+        event: "mail",
+        outcome: "refused",
+      });
       return;
     }
     const mail = prepareAccountMail(organization);
@@ -52,6 +60,10 @@ function sendPasswordChangedNotice(
       locale: account.locale,
     });
   } catch {
-    reportAccountEvent({ event: "mail", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "mail",
+      outcome: "unavailable",
+    });
   }
 }

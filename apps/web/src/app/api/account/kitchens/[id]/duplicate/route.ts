@@ -31,19 +31,22 @@ export async function POST(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure("kitchen-duplicate", async () => {
-    const own = await sessionThatMayEditOwnKitchens({
-      organization,
-      cookies: request.cookies,
-      event: "kitchen-duplicate",
-    });
-    if (own.kind === "refused") return own.response;
-    return duplicateOwnKitchen({
-      organization,
-      session: own.session,
-      designId: id,
-      bodyText: body.text,
-      headers: request.headers,
-    });
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "kitchen-duplicate" },
+    async () => {
+      const own = await sessionThatMayEditOwnKitchens({
+        organization,
+        cookies: request.cookies,
+        event: "kitchen-duplicate",
+      });
+      if (own.kind === "refused") return own.response;
+      return duplicateOwnKitchen({
+        organization,
+        session: own.session,
+        designId: id,
+        bodyText: body.text,
+        headers: request.headers,
+      });
+    },
+  );
 }

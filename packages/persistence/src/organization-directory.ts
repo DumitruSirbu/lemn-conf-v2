@@ -130,22 +130,44 @@ export function isStoredHostShape(host: unknown): boolean {
   );
 }
 
-/** The failures a directory can raise: `unavailable` (table or grant missing), `unexpected-answer`, `database`. */
+/**
+ * The failures a directory can raise: `unavailable` (table or grant missing), `unexpected-answer`, `database`, and
+ * `misconfigured`: the application's connection variable is missing or is not a Postgres connection string, which a
+ * deployment's owner fixes and a retry never does.
+ */
 export type OrganizationDirectoryFailure =
   | "unavailable"
   | "unexpected-answer"
-  | "database";
+  | "database"
+  | "misconfigured";
 
-/** Its message is fixed text and holds no host or driver text; its `cause`, when present, is a `ReducedCause`. */
+/** The one variable a misconfigured directory names. Its value is never in an error, and is never shown. */
+const DIRECTORY_CONNECTION_VARIABLE = "DATABASE_URL";
+
+const MISCONFIGURED_NAME = "OrganizationDirectoryMisconfiguredError";
+
+function messageOf(failure: OrganizationDirectoryFailure): string {
+  return failure === "misconfigured"
+    ? `The organization directory could not resolve a host: misconfigured. ${DIRECTORY_CONNECTION_VARIABLE} is missing ` +
+        `or is not a valid Postgres connection string. Its value is deliberately not shown.`
+    : `The organization directory could not resolve a host: ${failure}.`;
+}
+
+/**
+ * Its message is fixed text and holds no host or driver text; its `cause`, when present, is a `ReducedCause`. A
+ * misconfiguration is the same class, so a caller that falls back on the directory's failure still can, and it is named
+ * apart (`name`, `failure`, the message naming the variable) so a log line that keeps only a name still tells an
+ * owner's mistake from an outage.
+ */
 export class OrganizationDirectoryError extends Error {
   readonly failure: OrganizationDirectoryFailure;
 
   constructor(failure: OrganizationDirectoryFailure, options?: ErrorOptions) {
-    super(
-      `The organization directory could not resolve a host: ${failure}.`,
-      options,
-    );
-    this.name = "OrganizationDirectoryError";
+    super(messageOf(failure), options);
+    this.name =
+      failure === "misconfigured"
+        ? MISCONFIGURED_NAME
+        : "OrganizationDirectoryError";
     this.failure = failure;
   }
 }

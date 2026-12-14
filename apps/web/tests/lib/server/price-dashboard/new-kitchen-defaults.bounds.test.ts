@@ -153,10 +153,11 @@ describe("the read waits on the stores no longer than its deadline", () => {
 
     expect(await pending).toEqual(WITHOUT_TIERS);
     expect(logged).toHaveBeenCalledTimes(1);
-    expect(Object.keys(logged.mock.calls[0]?.[1] as object).sort()).toEqual([
-      "cause",
-      "event",
-    ]);
+    expect(logged.mock.calls[0]?.[1]).toEqual({
+      event: "fixed-fallbacks",
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      cause: "store-unavailable",
+    });
   });
 
   it("waits for a store that answers inside the deadline", async () => {
