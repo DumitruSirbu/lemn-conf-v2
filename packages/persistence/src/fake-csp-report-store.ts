@@ -29,7 +29,7 @@ export interface HeldCspReport extends CspReportPlacement {
 export interface FakeCspReportTablesOptions {
   /** How many reports the ring keeps; a test passes a few to wrap it in a few writes. */
   readonly capacity?: number | undefined;
-  /** The organizations that own a cursor row. Any other organization stores nothing, as on the database before `0053`. */
+  /** The organizations that own a cursor row. Any other organization stores nothing, as on the database for an organization the owner planted no cursor for. */
   readonly cursorsOf?: readonly OrganizationId[];
 }
 

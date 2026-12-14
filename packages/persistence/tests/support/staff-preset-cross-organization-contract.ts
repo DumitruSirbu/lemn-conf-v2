@@ -39,8 +39,6 @@ export interface CrossOrganizationWorld extends KitchenPresetWorld {
   ): Promise<string[]>;
   /** The id the next `nanoid()` of any organization's store answers instead of a fresh one. */
   forceNextId(id: string): void;
-  /** How many live presets Lemnaria (organization 2) holds at a position: the still-global key makes any a collision. */
-  lemnariaPositionedLiveCount(): Promise<number>;
 }
 
 export interface CrossOrganizationContractOptions {
@@ -48,8 +46,8 @@ export interface CrossOrganizationContractOptions {
   readonly testTimeoutMs: number;
 }
 
-/** In the band 900-999 of the plan's D3 (b): far above 1..n, which the other organization's moves settle to. */
-const RIVAL_PLACED_AT = [941, 942];
+/** The same values the other organization's moves settle to: the key is per organization since `0050`. */
+const RIVAL_PLACED_AT = [1, 2];
 
 function aKitchenPreset(): PresetToRecord {
   const design = designInRoomOf("L");
@@ -131,7 +129,7 @@ export function describeStaffPresetCrossOrganizationContract(
   describeReads(arm, newWorld, testTimeoutMs);
   describeWrites(arm, newWorld, testTimeoutMs);
   describeSessionsOfAnotherOrganization(arm, newWorld, testTimeoutMs);
-  describeExpandWindow(arm, newWorld, testTimeoutMs);
+  describeSharedPositions(arm, newWorld, testTimeoutMs);
   describeGlobalKeys(arm, newWorld, testTimeoutMs);
   describeLibraryBound(arm, newWorld, testTimeoutMs);
 }
@@ -475,18 +473,16 @@ function describeSessionsOfAnotherOrganization(
   });
 }
 
-function describeExpandWindow(
+function describeSharedPositions(
   arm: string,
   newWorld: () => Promise<CrossOrganizationWorld>,
   timeout: number,
 ): void {
-  describe(`${arm}: moves and deletes while the sort position is still a global key`, () => {
+  describe(`${arm}: moves and deletes while the other organization holds the same sort positions`, () => {
     it(
-      "settles its own rows to 1..n beside the other organization's unplaced and 900-999 positions, which stay as they are",
+      "settles its own rows to 1..n beside the other organization's unplaced and 1..2 positions, which stay as they are",
       async () => {
         await inTwoOrganizations(newWorld, async (own, rival) => {
-          // The precondition is asserted, not assumed: Lemnaria's positions would collide with 1..n.
-          expect(await own.lemnariaPositionedLiveCount()).toBe(0);
           const ownStaff = await own.aStaffMember();
           const rivalIds = [
             await rival.aPreset({ sortPosition: null }),

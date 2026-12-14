@@ -29,7 +29,7 @@ import {
 } from "./support/translation-store-contract.js";
 import type { TranslationWorld } from "./support/translation-store-contract.js";
 
-// Exclusive: the contract asserts over global singletons (the draft and the newest version), and every publish leaves a
+// Exclusive: the contract asserts over organization 2's singletons (its draft and its newest version), and every publish leaves a
 // version that no test can remove: versions are append-only, and the application role has no DELETE (M14 W2 item 4).
 holdExclusiveTestSchemaLock();
 
@@ -63,7 +63,7 @@ const INSERT_WITH_NO_AUDIT_ROW = `insert into translation_versions
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
   // Opened on first use: a skipped suite's `describe` body still runs, and an executor opens its connection when built.
-  // Lemnaria's own, organization 2: the only organization that holds a draft until `0050` (M18 W6b, D11).
+  // Lemnaria's own, organization 2: the organization whose draft and version 1 the migrations seeded (M18 W6b, D11).
   let openedStore: NeonTranslationStore | undefined;
   const theStore = () =>
     (openedStore ??= new NeonTranslationStore(

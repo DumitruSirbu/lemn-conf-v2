@@ -1,7 +1,15 @@
 import { randomBytes } from "node:crypto";
 
 import { neon } from "@neondatabase/serverless";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 
 import { CSP_REPORT_CAPACITY } from "../src/csp-report-store.js";
 import { deleteCspReportsForTests } from "../src/delete-csp-reports-for-tests.js";
@@ -29,7 +37,7 @@ import {
 import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
-// Exclusive: the wrap test moves the one shared cursor and the suite asserts a whole-table row count, and neither may
+// Exclusive: the wrap test moves Lemnaria's cursor and the suite asserts the size of Lemnaria's ring, and neither may
 // have another file's writes between its statements.
 holdExclusiveTestSchemaLock();
 
@@ -39,7 +47,7 @@ const hasLiveDatabase = isLiveTestDatabaseConfigured;
 const testDatabaseUrl = liveTestDatabaseUrl;
 if (!hasLiveDatabase) announceSkippedLiveSuite(SUITE_NAME);
 
-/** The one organization that owns a cursor row until `0053`: a test organization cannot own one before then. */
+/** Lemnaria, whose cursor the migrations seeded: a test organization owns one only when the owner plants it (T-5). */
 const ORGANIZATION_WITH_CURSOR = parseOrganizationId(2);
 const SLUG_MARKER = "w1b-csp-live-";
 const CONCURRENT_WRITES = 20;
@@ -73,6 +81,9 @@ const RAW_MARK = newMark();
 const FOREIGN_MARK = newMark();
 const WRAP_MARK = newMark();
 const CONCURRENCY_MARK = newMark();
+const OWN_RING_MARK = newMark();
+const RIVAL_RING_MARK = newMark();
+const OWN_WRAP_MARK = newMark();
 const OVERWRITTEN_MARK = newMark();
 const OVERWRITING_MARK = newMark();
 
@@ -106,10 +117,10 @@ async function storedColumnsUnder(mark: string): Promise<StoredColumns[]> {
   return rows as StoredColumns[];
 }
 
-async function rowCount(): Promise<number> {
+async function ringSizeOfLemnaria(): Promise<number> {
   const rows = await neon(
     testDatabaseUrl,
-  )`select count(*)::int as held from csp_reports`;
+  )`select count(*)::int as held from csp_reports where organization_id = ${ORGANIZATION_WITH_CURSOR}::bigint`;
   return (rows[0] as { held: number }).held;
 }
 
@@ -124,7 +135,7 @@ function insertRaw(columns: CspReportColumns): Promise<unknown> {
       ${columns.slot}, ${columns.report_number}, now(), ${columns.writer_mark}, ${columns.directive},
       ${columns.blocked}, ${columns.source}, ${columns.line_number}, ${columns.column_number}, ${columns.page},
       ${columns.locale}, ${columns.origin}, ${columns.disposition}, ${columns.status_code}
-    ) on conflict (slot) do nothing
+    ) on conflict (organization_id, slot) do nothing
   `;
 }
 
@@ -140,7 +151,7 @@ function placeForeignRow(): Promise<unknown> {
       slot, report_number, received_at, writer_mark, directive, blocked, page, locale, origin, disposition
     ) values (
       ${slot}, ${reportNumber}, now(), ${FOREIGN_MARK}, 'other', 'inline', 'other', 'none', 'none', 'report'
-    ) on conflict (slot) do nothing
+    ) on conflict (organization_id, slot) do nothing
   `;
 }
 
@@ -156,20 +167,21 @@ function removeThisRunsEarlierRows(): Promise<number> {
   ]);
 }
 
-/** Moves the cursor forward, never back, so the next report is numbered one lap after the last one written. */
+/** Moves Lemnaria's cursor forward, never back, so the next report is numbered one lap after the last one written. */
 async function moveCursorToTheSlotJustWritten(): Promise<void> {
   await neon(testDatabaseUrl)`
-    update csp_report_cursor set last_number = last_number + ${CAPACITY}::bigint - 1 where singleton
+    update csp_report_cursor set last_number = last_number + ${CAPACITY}::bigint - 1
+    where organization_id = ${ORGANIZATION_WITH_CURSOR}::bigint
   `;
 }
 
-/** Moves the cursor forward, never back, to the next number that leaves the following writes at slots N - 1, 0, 1. */
+/** Moves Lemnaria's cursor forward, never back, to the next number that leaves the following writes at slots N - 1, 0, 1. */
 async function moveCursorToTwoBeforeTheWrap(): Promise<number> {
   const rows = await neon(testDatabaseUrl)`
     update csp_report_cursor
     set last_number = last_number + (((${CAPACITY}::bigint - 2 - last_number % ${CAPACITY}::bigint) % ${CAPACITY}::bigint)
       + ${CAPACITY}::bigint) % ${CAPACITY}::bigint
-    where singleton
+    where organization_id = ${ORGANIZATION_WITH_CURSOR}::bigint
     returning last_number
   `;
   return Number((rows[0] as { last_number: string }).last_number);
@@ -197,6 +209,9 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       CONCURRENCY_MARK,
       OVERWRITTEN_MARK,
       OVERWRITING_MARK,
+      OWN_RING_MARK,
+      RIVAL_RING_MARK,
+      OWN_WRAP_MARK,
     ]);
   });
 
@@ -205,6 +220,169 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
     createStoreWithoutCursor: () => storeOf(organizations.a),
     readRingsAndCursors,
     mark: CONTRACT_MARK,
+  });
+
+  describe("a ring and a cursor for each organization (W8a-20, T-5 after 0053)", () => {
+    const FIRST_SLOT = 1;
+    const ROWS_IN_FIRST_LAP = 1;
+
+    const cursorOf = async (organization: OrganizationId): Promise<string> => {
+      const [row] = await neon(testDatabaseUrl)`
+        select last_number::text as last_number from csp_report_cursor
+        where organization_id = ${organization}::bigint
+      `;
+      return (row as { last_number: string }).last_number;
+    };
+
+    /** An organization's ring and cursor, every column, as one text two readings compare byte for byte. */
+    const ringAndCursorOf = async (
+      organization: OrganizationId,
+    ): Promise<string> => {
+      const [row] = await neon(testDatabaseUrl)`
+        select
+          (select coalesce(string_agg(c::text, '|'), '') from csp_report_cursor c
+            where c.organization_id = ${organization}::bigint) as cursor,
+          (select coalesce(string_agg(r::text, '|' order by r.slot), '') from csp_reports r
+            where r.organization_id = ${organization}::bigint) as ring
+      `;
+      return JSON.stringify(row);
+    };
+
+    const slotsOf = async (organization: OrganizationId): Promise<number[]> => {
+      const rows = (await neon(testDatabaseUrl)`
+        select slot from csp_reports where organization_id = ${organization}::bigint order by slot
+      `) as { slot: number }[];
+      return rows.map((row) => row.slot);
+    };
+
+    const setCursorOf = async (
+      organization: OrganizationId,
+      lastNumber: number,
+    ): Promise<void> => {
+      await neon(testDatabaseUrl)`
+        update csp_report_cursor set last_number = ${lastNumber}::bigint
+        where organization_id = ${organization}::bigint
+      `;
+    };
+
+    const removeBothRingsAndCursors = async (): Promise<void> => {
+      const both = [organizations.a, organizations.b];
+      await neon(
+        testDatabaseUrl,
+      )`delete from csp_reports where organization_id = any(${both}::bigint[])`;
+      await neon(
+        testDatabaseUrl,
+      )`delete from csp_report_cursor where organization_id = any(${both}::bigint[])`;
+    };
+
+    beforeEach(async () => {
+      await removeBothRingsAndCursors();
+      for (const organization of [organizations.a, organizations.b]) {
+        await neon(testDatabaseUrl)`
+          insert into csp_report_cursor (organization_id, last_number) values (${organization}::bigint, 0)
+        `;
+      }
+      const planted = (await neon(testDatabaseUrl)`
+        select count(*)::int as cursors from csp_report_cursor
+        where organization_id = any(${[organizations.a, organizations.b]}::bigint[])
+      `) as { cursors: number }[];
+      expect(planted[0]?.cursors).toBe(2);
+    });
+
+    afterEach(async () => {
+      await removeBothRingsAndCursors();
+    });
+
+    it("advances only its own organization's cursor, and numbers its report from that cursor", async () => {
+      const lemnariaBefore = await ringAndCursorOf(ORGANIZATION_WITH_CURSOR);
+
+      await storeOf(organizations.a).recordReport(aBareRow(OWN_RING_MARK));
+
+      expect(await cursorOf(organizations.a)).toBe("1");
+      expect(await cursorOf(organizations.b)).toBe("0");
+      expect(await slotsOf(organizations.a)).toEqual([FIRST_SLOT]);
+      expect(await slotsOf(organizations.b)).toEqual([]);
+      expect(await ringAndCursorOf(ORGANIZATION_WITH_CURSOR)).toBe(
+        lemnariaBefore,
+      );
+    });
+
+    it("holds the same slot in two organizations at once, each with its own report", async () => {
+      await storeOf(organizations.a).recordReport(aBareRow(OWN_RING_MARK));
+      await storeOf(organizations.b).recordReport(aBareRow(RIVAL_RING_MARK));
+
+      expect(await slotsOf(organizations.a)).toEqual([FIRST_SLOT]);
+      expect(await slotsOf(organizations.b)).toEqual([FIRST_SLOT]);
+      expect(await storedRowsUnder(OWN_RING_MARK)).toHaveLength(
+        ROWS_IN_FIRST_LAP,
+      );
+      expect(await storedRowsUnder(RIVAL_RING_MARK)).toHaveLength(
+        ROWS_IN_FIRST_LAP,
+      );
+    });
+
+    it("overwrites slot 1 within its own organization on report number 10 001, and leaves the other organization's slot 1 as it was", async () => {
+      await storeOf(organizations.a).recordReport(aBareRow(OWN_RING_MARK));
+      await storeOf(organizations.b).recordReport(aBareRow(RIVAL_RING_MARK));
+      await setCursorOf(organizations.a, CAPACITY);
+      const rivalBefore = await ringAndCursorOf(organizations.b);
+      const lemnariaBefore = await ringAndCursorOf(ORGANIZATION_WITH_CURSOR);
+
+      await storeOf(organizations.a).recordReport(aBareRow(OWN_WRAP_MARK));
+
+      expect(await storedRowsUnder(OWN_RING_MARK)).toEqual([]);
+      expect(await storedRowsUnder(OWN_WRAP_MARK)).toMatchObject([
+        { slot: FIRST_SLOT, report_number: String(CAPACITY + 1) },
+      ]);
+      expect(await slotsOf(organizations.a)).toEqual([FIRST_SLOT]);
+      expect(await ringAndCursorOf(organizations.b)).toBe(rivalBefore);
+      expect(await ringAndCursorOf(ORGANIZATION_WITH_CURSOR)).toBe(
+        lemnariaBefore,
+      );
+    });
+
+    it("shows the key (organization_id, slot) on the ring, the one on organization_id on the cursor, and both checks that tie a slot to its report number", async () => {
+      const constraints = (await neon(testDatabaseUrl)`
+        select conrelid::regclass::text as table_name, conname, pg_get_constraintdef(oid) as definition
+        from pg_constraint
+        where conrelid in ('public.csp_reports'::regclass, 'public.csp_report_cursor'::regclass)
+          and (contype = 'p' or conname in ('csp_reports_slot_is_within_capacity', 'csp_reports_slot_follows_report_number'))
+        order by table_name, conname
+      `) as {
+        table_name: string;
+        conname: string;
+        definition: string;
+      }[];
+
+      expect(
+        constraints.map(({ table_name, conname, definition }) => [
+          table_name,
+          conname,
+          definition,
+        ]),
+      ).toEqual([
+        [
+          "csp_report_cursor",
+          "csp_report_cursor_organization_unique",
+          "PRIMARY KEY (organization_id)",
+        ],
+        [
+          "csp_reports",
+          "csp_reports_organization_slot_unique",
+          "PRIMARY KEY (organization_id, slot)",
+        ],
+        [
+          "csp_reports",
+          "csp_reports_slot_follows_report_number",
+          "CHECK ((slot = (report_number % (10000)::bigint)))",
+        ],
+        [
+          "csp_reports",
+          "csp_reports_slot_is_within_capacity",
+          "CHECK (((slot >= 0) AND (slot < 10000)))",
+        ],
+      ]);
+    });
   });
 
   describe("the table's own constraints, for a writer that is not this store (criterion 3)", () => {
@@ -252,7 +430,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       expect(await storedRowsUnder(FOREIGN_MARK)).toMatchObject([
         { slot: THIRD_SLOT },
       ]);
-      expect(await rowCount()).toBeLessThanOrEqual(CAPACITY);
+      expect(await ringSizeOfLemnaria()).toBeLessThanOrEqual(CAPACITY);
     });
   });
 
@@ -306,7 +484,7 @@ describe.skipIf(!hasLiveDatabase)(SUITE_NAME, () => {
       expect(new Set(written.map((row) => row.slot)).size).toBe(
         CONCURRENT_WRITES,
       );
-      expect(await rowCount()).toBeLessThanOrEqual(CAPACITY);
+      expect(await ringSizeOfLemnaria()).toBeLessThanOrEqual(CAPACITY);
     });
   });
 });

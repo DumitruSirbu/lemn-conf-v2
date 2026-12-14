@@ -318,7 +318,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         expect(swap).toMatchObject({
           code: UNIQUE_VIOLATION,
-          constraint: "presets_sort_position_unique",
+          constraint: "presets_organization_sort_position_unique",
         });
       },
       TEST_TIMEOUT_MS,
@@ -360,7 +360,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         expect(taken).toMatchObject({
           code: UNIQUE_VIOLATION,
-          constraint: "presets_sort_position_unique",
+          constraint: "presets_organization_sort_position_unique",
         });
       },
       TEST_TIMEOUT_MS,
@@ -380,60 +380,124 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
   });
 
-  describe("migration 0031 run a second time", () => {
-    async function runInOneTransaction(text: string): Promise<void> {
+  describe("migration 0031 run a second time, in a scratch schema that is rolled back", () => {
+    const SCRATCH_SCHEMA = "preset_order_0031_rerun";
+    const CONTRACTED_PRESET_INDEXES = [
+      "presets_organization_sort_position_unique",
+      "presets_pkey",
+    ];
+
+    /** `0031` creates the global sort-position index that `0050` dropped, so it is never applied to `public`: it runs on
+     *  a `presets` table of `0011`'s shape in a private schema, on a path that is that schema alone, and nothing is
+     *  ever committed. */
+    async function inScratchPresetsTable<Result>(
+      work: (client: Client) => Promise<Result>,
+    ): Promise<Result> {
       const client = new Client(liveTestDatabaseUrl);
+      client.on("error", () => undefined);
       await client.connect();
       try {
         await client.query("begin");
-        await client.query(text);
-        await client.query("commit");
-      } catch (failure) {
-        await client.query("rollback");
-        throw failure;
+        await client.query(`create schema ${SCRATCH_SCHEMA}`);
+        await client.query(`set local search_path to ${SCRATCH_SCHEMA}`);
+        await expectSearchPathIsScratchAlone(client);
+        await client.query(migrationSql(11));
+        return await work(client);
       } finally {
-        await client.end();
+        await client.query("rollback").catch(() => undefined);
+        await client.end().catch(() => undefined);
       }
     }
 
-    async function schemaFactsOfPresets() {
-      const columns = await sql()`
+    async function expectSearchPathIsScratchAlone(client: Client) {
+      const { rows } = await client.query(
+        "select array_to_string(current_schemas(false), ',') as path",
+      );
+      expect((rows[0] as { path: string }).path).toBe(SCRATCH_SCHEMA);
+    }
+
+    function migrationSql(version: number): string {
+      const migration = readMigrationFiles().find(
+        (file) => file.version === version,
+      );
+      if (migration === undefined)
+        throw new Error(`no migration ${String(version)}`);
+      return migration.sql;
+    }
+
+    async function schemaFactsOfPresets(client: Client) {
+      const columns = await client.query(`
         select column_name, data_type, is_nullable, column_default from information_schema.columns
-        where table_schema = 'public' and table_name = 'presets' order by column_name
-      `;
-      const constraints = await sql()`
+        where table_schema = current_schema() and table_name = 'presets' order by column_name
+      `);
+      const constraints = await client.query(`
         select conname, pg_get_constraintdef(oid) as definition from pg_constraint
-        where conrelid = 'public.presets'::regclass order by conname
-      `;
-      const indexes = await sql()`
+        where conrelid = 'presets'::regclass order by conname
+      `);
+      const indexes = await client.query(`
         select indexname, indexdef from pg_indexes
+        where schemaname = current_schema() and tablename = 'presets' order by indexname
+      `);
+      return {
+        columns: columns.rows,
+        constraints: constraints.rows,
+        indexes: indexes.rows,
+      };
+    }
+
+    async function publicPresetIndexNames(): Promise<string[]> {
+      const rows = (await sql()`
+        select indexname from pg_indexes
         where schemaname = 'public' and tablename = 'presets' order by indexname
-      `;
-      return { columns, constraints, indexes };
+      `) as { indexname: string }[];
+      return rows.map((row) => row.indexname);
     }
 
     it(
-      "changes nothing: the same column, check and index, and every placed row untouched",
+      "changes nothing: the same column, check and index, and every placed row untouched, and leaves public's indexes as it found them",
       async () => {
-        const [placed = "", unplaced = ""] = await recordPresets(2);
-        await setPosition(placed, 7);
-        const before = await schemaFactsOfPresets();
-        const migration = readMigrationFiles().find(
-          (file) => file.version === 31,
-        );
-        if (migration === undefined) throw new Error("no migration 31");
+        const indexesBefore = await publicPresetIndexNames();
 
-        await runInOneTransaction(migration.sql);
-        await runInOneTransaction(migration.sql);
+        const { afterFirstRun, afterSecondRun, rowsAfter } =
+          await inScratchPresetsTable(async (client) => {
+            await client.query(migrationSql(31));
+            await client.query(`
+              insert into presets (id, shape, wall_a_mm, height_mm, schema_version, design_document, thumbnail,
+                                   thumbnail_type, sort_position)
+              values ('${"a".repeat(21)}', 'linear', 3200, 2600, 1, '{}'::jsonb, '\\x89'::bytea, 'image/png', 7),
+                     ('${"b".repeat(21)}', 'linear', 3200, 2600, 1, '{}'::jsonb, '\\x89'::bytea, 'image/png', null)
+            `);
+            const first = await schemaFactsOfPresets(client);
+            await client.query(migrationSql(31));
+            await client.query(migrationSql(31));
+            const second = await schemaFactsOfPresets(client);
+            const rows = await client.query(
+              "select id, sort_position from presets order by id",
+            );
+            return {
+              afterFirstRun: first,
+              afterSecondRun: second,
+              rowsAfter: rows.rows,
+            };
+          });
 
-        expect(await schemaFactsOfPresets()).toEqual(before);
-        const rows = (await sql()`
-        select id, sort_position from presets where id = any(${[placed, unplaced]}) order by created_at
-      `) as { id: string; sort_position: number | null }[];
-        expect(rows.map((row) => row.sort_position)).toEqual([
-          PRIVATE_POSITION_BASE + 7,
-          null,
+        expect(afterFirstRun.indexes).toHaveLength(2);
+        expect(afterSecondRun).toEqual(afterFirstRun);
+        expect(rowsAfter).toEqual([
+          { id: "a".repeat(21), sort_position: 7 },
+          { id: "b".repeat(21), sort_position: null },
         ]);
+        expect(await publicPresetIndexNames()).toEqual(indexesBefore);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "holds in public only the per-organization sort-position index and the primary key, whatever ran before",
+      async () => {
+        expect(await publicPresetIndexNames()).toEqual(
+          CONTRACTED_PRESET_INDEXES,
+        );
       },
       TEST_TIMEOUT_MS,
     );
@@ -537,7 +601,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         expect(refused).toMatchObject({
           code: UNIQUE_VIOLATION,
-          constraint: "presets_sort_position_unique",
+          constraint: "presets_organization_sort_position_unique",
         });
         expect(afterRefusal.map((held) => held.id)).toEqual([squatter]);
         expect(afterRefusal[0]?.sort_position).toBe(PRIVATE_POSITION_BASE + 21);

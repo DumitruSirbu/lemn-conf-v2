@@ -341,7 +341,6 @@ export function newFakeStaffPresetWorld({
     forceNextId(id) {
       forcedEventId.next = id;
     },
-    lemnariaPositionedLiveCount: () => Promise.resolve(0),
     dispose: () => Promise.resolve(),
   };
 }

@@ -110,14 +110,26 @@ describe("what the fake decides itself about two organizations", () => {
     ]);
   });
 
-  it("refuses a position the other organization holds, because the sort-position key is global until the contract migration", async () => {
+  it("takes a position the other organization holds, because the sort-position key is per organization since 0050", async () => {
     const { a, b } = twoRepositories();
     const { id: ownId } = await a.record(aPresetToRecord());
     const { id: rivalId } = await b.record(aPresetToRecord());
     b.place(rivalId, 1);
 
+    a.place(ownId, 1);
+
+    expect(a.heldPresets()[0]?.sortPosition).toBe(1);
+    expect(b.heldPresets()[0]?.sortPosition).toBe(1);
+  });
+
+  it("refuses a position a preset of the same organization holds", async () => {
+    const { a } = twoRepositories();
+    const { id: firstId } = await a.record(aPresetToRecord());
+    const { id: secondId } = await a.record(aPresetToRecord());
+    a.place(firstId, 1);
+
     expect(() => {
-      a.place(ownId, 1);
+      a.place(secondId, 1);
     }).toThrow(/already held/);
   });
 

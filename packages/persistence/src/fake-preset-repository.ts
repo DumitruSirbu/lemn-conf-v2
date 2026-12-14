@@ -59,8 +59,9 @@ export interface RawPresetRow extends HeldPreset {
 }
 
 /**
- * The `presets` table, one row per global `id` and `sort_position`: repositories over one instance share one database
- * (the keys are still global until the contract migration, as on Neon). Oldest first, so the newest is the last.
+ * The `presets` table, one row per global `id` and one per organization and `sort_position`: repositories over one
+ * instance share one database (`presets_pkey` is `(id)` and `presets_organization_sort_position_unique` is
+ * `(organization_id, sort_position)`, as on Neon after `0050`). Oldest first, so the newest is the last.
  */
 export class FakePresetTables {
   readonly rowsOldestFirst: RawPresetRow[] = [];
@@ -206,8 +207,9 @@ export class FakePresetRepository implements PresetRepository {
 
   /**
    * Test support only, standing for the administrator's move on the staff screen, which the port does not have. It
-   * refuses what the table refuses: a position below 1, a fraction, and a position another preset holds. Until the
-   * contract migration drops `presets_sort_position_unique`, "another preset" is any organization's, as on Neon.
+   * refuses what the table refuses: a position below 1, a fraction, and a position another preset of the same
+   * organization holds. Since `0050` dropped `presets_sort_position_unique`, another organization's preset is no
+   * collision, as on Neon.
    */
   place(id: string, sortPosition: number | null): void {
     const index = this.indexOfHeld(id);
@@ -269,7 +271,10 @@ export class FakePresetRepository implements PresetRepository {
       );
     }
     const isTaken = this.tables.rowsOldestFirst.some(
-      (other) => other.id !== held.id && other.sortPosition === sortPosition,
+      (other) =>
+        this.isOwn(other) &&
+        other.id !== held.id &&
+        other.sortPosition === sortPosition,
     );
     if (isTaken) {
       throw new Error(`sort_position ${String(sortPosition)} is already held`);

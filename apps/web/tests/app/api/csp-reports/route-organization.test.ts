@@ -85,8 +85,8 @@ function hasDigest(failure: unknown, digest: string): boolean {
   );
 }
 
-/** Each of these organizations owns a cursor, as on the database once `0053` has run; before it only organization 2
- *  does, and the last describe below is about that. */
+/** Each of these organizations owns a cursor, as on the database once the owner has planted one for it (`0053` gave
+ *  every organization its own); an organization without one stores nothing, and the last describe below is about that. */
 function seedCursorsOfTheTwoTestOrganizations(): void {
   cspReportTablesOfTest().seedCursor(ACME.id);
   cspReportTablesOfTest().seedCursor(BETA.id);
