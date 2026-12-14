@@ -48,6 +48,7 @@ import {
   type HarnessOptions,
   readAnonymousSession,
 } from "./submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const KITCHEN_HREF = /^https:\/\/lemnaria\.example\/ro\/s\/([0-9A-Za-z]{12})$/;
 const KITCHEN_PATH = "/ro/s/";
@@ -272,7 +273,11 @@ describe("a link that cannot be had never stops the notice", () => {
       expect(consoleCallsOf(consoleSpies)).toEqual([
         [
           LINK_LABEL,
-          JSON.stringify({ event: "sent-kitchen-link-unavailable", cause }),
+          JSON.stringify({
+            event: "sent-kitchen-link-unavailable",
+            organizationId: LEMNARIA_ORGANIZATION_ID,
+            cause,
+          }),
         ],
       ]);
     },
@@ -308,6 +313,7 @@ describe("a link that cannot be had never stops the notice", () => {
         LINK_LABEL,
         JSON.stringify({
           event: "sent-kitchen-link-unavailable",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           cause: "deadline",
         }),
       ],
@@ -491,6 +497,7 @@ describe("the notice is never priced again", () => {
 
     const answer = await submitContact(
       {
+        organization: LEMNARIA_ORGANIZATION_ID,
         text: bodyOf(),
         visitorHash: undefined,
         readSession: readAnonymousSession,
@@ -528,6 +535,7 @@ describe("the notice is never priced again", () => {
     const submit = () =>
       submitContact(
         {
+          organization: LEMNARIA_ORGANIZATION_ID,
           text: bodyOf(),
           visitorHash: undefined,
           readSession: readAnonymousSession,

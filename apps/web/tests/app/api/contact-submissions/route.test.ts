@@ -208,9 +208,10 @@ describe("the guard and the content type, before a byte of the body is read", ()
       expect(request.bodyUsed).toBe(false);
       expect(spies.submitContact).not.toHaveBeenCalled();
       expect(spies.getContactSubmissionStore).not.toHaveBeenCalled();
-      expect(spies.reportContactRefused).toHaveBeenCalledWith(
-        "CONTACT_CROSS_SITE",
-      );
+      expect(spies.reportContactRefused).toHaveBeenCalledWith({
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        code: "CONTACT_CROSS_SITE",
+      });
     },
   );
 
@@ -239,9 +240,10 @@ describe("the guard and the content type, before a byte of the body is read", ()
       expect(request.bodyUsed).toBe(false);
       expect(spies.submitContact).not.toHaveBeenCalled();
       expect(spies.getContactSubmissionStore).not.toHaveBeenCalled();
-      expect(spies.reportContactRefused).toHaveBeenCalledWith(
-        "CONTACT_NOT_JSON",
-      );
+      expect(spies.reportContactRefused).toHaveBeenCalledWith({
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        code: "CONTACT_NOT_JSON",
+      });
     },
   );
 
@@ -294,9 +296,10 @@ describe("the body is read to its bound, counted as it is read", () => {
     expect(spies.submitContact).not.toHaveBeenCalled();
     expect(spies.getContactSubmissionStore).not.toHaveBeenCalled();
     expect(spies.parsePriceBook).not.toHaveBeenCalled();
-    expect(spies.reportContactRefused).toHaveBeenCalledWith(
-      "CONTACT_BODY_TOO_LARGE",
-    );
+    expect(spies.reportContactRefused).toHaveBeenCalledWith({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      code: "CONTACT_BODY_TOO_LARGE",
+    });
   });
 
   it("counts bytes and not characters: two-byte characters are past the bound at half as many", async () => {
@@ -493,7 +496,10 @@ describe("a request that cannot be given its ports", () => {
 
     expect(answer.status).toBe(503);
     expect(await codeOf(answer)).toBe("CONTACT_UNAVAILABLE");
-    expect(spies.reportContactUnavailable).toHaveBeenCalledWith("unexpected");
+    expect(spies.reportContactUnavailable).toHaveBeenCalledWith({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      cause: "unexpected",
+    });
     expect(
       JSON.stringify(spies.reportContactUnavailable.mock.calls),
     ).not.toContain(FAILURE_MARKER);
@@ -513,9 +519,10 @@ describe("a request that cannot be given its ports", () => {
 
     expect(answer.status).toBe(503);
     expect(await codeOf(answer)).toBe("CONTACT_UNAVAILABLE");
-    expect(spies.reportContactUnavailable).toHaveBeenCalledWith(
-      "no-price-book",
-    );
+    expect(spies.reportContactUnavailable).toHaveBeenCalledWith({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      cause: "no-price-book",
+    });
     expect(JSON.stringify(await answer.clone().text())).not.toContain(
       FAILURE_MARKER,
     );

@@ -364,12 +364,41 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
 
   // Log-suppression sets: not caches that answer a read, but they do suppress across organizations (C3.3).
   ...pairs([
-    ["contact/contact-log.ts", "refusalsWritten"],
-    ["contact/sent-kitchen-link.ts", "causesWritten"],
     ["design-failure-log.ts", "announcedShareReadFailures"],
     ["design-failure-log.ts", "announcedPresetReadFailures"],
   ]).map(([path, name]) =>
     binding(path, name, "new", "Set", noTenantData(LOG_SUPPRESSION)),
+  ),
+  // Converted by B5a: a refusal or a kitchen-link failure is written once for an organization, so one organization's
+  // line never hides another's.
+  binding(
+    "contact/contact-log.ts",
+    "refusalsWritten",
+    "new",
+    "Set",
+    keyedBy(
+      {
+        file: "lib/server/contact/contact-log.test.ts",
+        title:
+          "keeps A's first limit refusal from hiding B's, and still suppresses A's second",
+      },
+      {
+        file: "lib/server/contact/contact-log.test.ts",
+        title:
+          "keeps A's first refusal of a code from hiding B's, and still suppresses A's second",
+      },
+    ),
+  ),
+  binding(
+    "contact/sent-kitchen-link.ts",
+    "causesWritten",
+    "new",
+    "Set",
+    keyedBy({
+      file: "lib/server/contact/sent-kitchen-link.test.ts",
+      title:
+        "keeps A's first line from hiding B's, and still suppresses A's second",
+    }),
   ),
   // Converted by B4: the exemption lookup's failure is written once for an organization and cause.
   binding(

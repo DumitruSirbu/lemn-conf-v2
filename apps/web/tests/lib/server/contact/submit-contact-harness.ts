@@ -243,7 +243,12 @@ export function aHarness(options: HarnessOptions = {}): Harness {
     recorded: spyOnCounters(),
     submit: (body = bodyOf(), visitorHash) =>
       submitContact(
-        { text: body, visitorHash, readSession } satisfies ContactBody,
+        {
+          organization: LEMNARIA_ORGANIZATION_ID,
+          text: body,
+          visitorHash,
+          readSession,
+        } satisfies ContactBody,
         ports,
       ),
   };

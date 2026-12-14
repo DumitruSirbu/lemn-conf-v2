@@ -2,11 +2,13 @@ import "server-only";
 
 import {
   SentKitchenViewRepositoryError,
+  type OrganizationId,
   type SentKitchenViewRepository,
   type SentKitchenViewToRecord,
 } from "@lemnaria/persistence";
 
 import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
+import { claimFirstLine } from "@/lib/server/organization/log-organization";
 import type { PublicOriginOutcome } from "@/lib/server/public-origin";
 import { createShareToken, type ByteSource } from "@/lib/server/share-token";
 
@@ -33,6 +35,8 @@ export type SentKitchenLink =
 export type SentKitchen = Omit<SentKitchenViewToRecord, "tokenHash">;
 
 export interface SentKitchenLinkPorts {
+  /** The organization the notice is sent for: the one the line, if any, is written under. */
+  readonly organization: OrganizationId;
   readonly origin: PublicOriginOutcome;
   readonly repository: SentKitchenViewRepository;
   /** Defaults to `KITCHEN_LINK_DEADLINE_MS`. */
@@ -44,7 +48,7 @@ export interface SentKitchenLinkPorts {
 /**
  * A fresh view-only link to the kitchen as sent: a new token each call, only its hash stored, and the link answered
  * only when the row is this request's and was recorded in time. Anything else is `unavailable` with its cause, written
- * once per process and cause. It never throws, and nothing of the token, hash, request, origin or document is logged.
+ * once per process, organization and cause. It never throws, and nothing of the token, hash, request, origin or document is logged.
  * A deadline stops the wait, not the statement: a row recorded late is held by no notice.
  */
 export async function mintSentKitchenLink(
@@ -52,17 +56,20 @@ export async function mintSentKitchenLink(
   ports: SentKitchenLinkPorts,
 ): Promise<SentKitchenLink> {
   try {
-    if (ports.origin.status !== "configured")
-      return unavailable("origin-unset");
+    if (ports.origin.status !== "configured") {
+      return unavailable(ports.organization, "origin-unset");
+    }
     const { token, hash } = createShareToken(ports.drawBytes);
     const recording = await beforeDeadline(
       ports.repository.record({ ...kitchen, tokenHash: hash }),
       ports.deadlineMs ?? KITCHEN_LINK_DEADLINE_MS,
     );
-    if (recording !== "recorded") return unavailable("record-failed");
+    if (recording !== "recorded") {
+      return unavailable(ports.organization, "record-failed");
+    }
     return { kind: "link", url: kitchenUrlOf(ports.origin.origin, token) };
   } catch (failure) {
-    return unavailable(causeOf(failure));
+    return unavailable(ports.organization, causeOf(failure));
   }
 }
 
@@ -101,8 +108,11 @@ function causeOf(failure: unknown): KitchenLinkCause {
   return "unexpected";
 }
 
-function unavailable(cause: KitchenLinkCause): SentKitchenLink {
-  reportKitchenLinkUnavailable(cause);
+function unavailable(
+  organization: OrganizationId,
+  cause: KitchenLinkCause,
+): SentKitchenLink {
+  reportKitchenLinkUnavailable(organization, cause);
   return { kind: "unavailable", cause };
 }
 
@@ -110,18 +120,20 @@ function unavailable(cause: KitchenLinkCause): SentKitchenLink {
 const KITCHEN_LINK_LABEL = "[sent-kitchen-link]";
 const UNAVAILABLE_EVENT = "sent-kitchen-link-unavailable";
 
-const causesWritten = new Set<KitchenLinkCause>();
+const causesWritten = new Set<string>();
 
-/** Written once per process and cause, so a flood buys one write. Only this module names a cause, and only from the
- *  list. */
-function reportKitchenLinkUnavailable(cause: KitchenLinkCause): void {
-  if (causesWritten.has(cause)) return;
-  causesWritten.add(cause);
-  writeError({ event: UNAVAILABLE_EVENT, cause });
+/** Written once per process, organization and cause, so a flood buys one write and one organization's first never
+ *  hides another's. Only this module names a cause, and only from the list. */
+function reportKitchenLinkUnavailable(
+  organization: OrganizationId,
+  cause: KitchenLinkCause,
+): void {
+  if (!claimFirstLine(causesWritten, organization, cause)) return;
+  writeError({ event: UNAVAILABLE_EVENT, organizationId: organization, cause });
 }
 
 /** The write may not throw: the notice must still be sent. */
-function writeError(line: Readonly<Record<string, string>>): void {
+function writeError(line: Readonly<Record<string, string | number>>): void {
   try {
     console.error(KITCHEN_LINK_LABEL, JSON.stringify(line));
   } catch {

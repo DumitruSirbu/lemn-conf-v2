@@ -21,6 +21,10 @@ import {
   type ConsoleSpy,
 } from "../mail/mail-test-support";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import {
+  ACME_ORGANIZATION,
+  BETA_ORGANIZATION,
+} from "../../../support/test-organizations";
 
 const ORIGIN = "https://lemnaria.example";
 const CONFIGURED: PublicOriginOutcome = {
@@ -90,6 +94,7 @@ describe("mintSentKitchenLink: a recorded link", () => {
     );
 
     const answer = await link.mintSentKitchenLink(KITCHEN, {
+      organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
       repository,
       drawBytes: fixedBytes,
@@ -111,6 +116,7 @@ describe("mintSentKitchenLink: a recorded link", () => {
     );
 
     await link.mintSentKitchenLink(KITCHEN, {
+      organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
       repository,
       drawBytes: fixedBytes,
@@ -124,7 +130,11 @@ describe("mintSentKitchenLink: a recorded link", () => {
     const repository = new persistence.FakeSentKitchenViewRepository(
       LEMNARIA_ORGANIZATION_ID,
     );
-    const ports = { origin: CONFIGURED, repository };
+    const ports = {
+      organization: ACME_ORGANIZATION,
+      origin: CONFIGURED,
+      repository,
+    };
 
     const first = await link.mintSentKitchenLink(KITCHEN, ports);
     const second = await link.mintSentKitchenLink(KITCHEN, ports);
@@ -146,6 +156,7 @@ describe("mintSentKitchenLink: a recorded link", () => {
     const { link, persistence } = await freshModules();
 
     await link.mintSentKitchenLink(KITCHEN, {
+      organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
       repository: new persistence.FakeSentKitchenViewRepository(
         LEMNARIA_ORGANIZATION_ID,
@@ -165,6 +176,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
     const record = vi.spyOn(repository, "record");
 
     const answer = await link.mintSentKitchenLink(KITCHEN, {
+      organization: ACME_ORGANIZATION,
       origin: UNSET,
       repository,
     });
@@ -183,7 +195,11 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
     );
 
     await expect(
-      link.mintSentKitchenLink(KITCHEN, { origin: CONFIGURED, repository }),
+      link.mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
+        origin: CONFIGURED,
+        repository,
+      }),
     ).resolves.toEqual({ kind: "unavailable", cause: "record-failed" });
   });
 
@@ -199,6 +215,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
     });
 
     const answer = await link.mintSentKitchenLink(KITCHEN, {
+      organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
       repository,
       drawBytes: fixedBytes,
@@ -213,6 +230,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
     const answer = await link.mintSentKitchenLink(
       { ...KITCHEN, document: "not the JSON text of an object" },
       {
+        organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
         repository: new persistence.FakeSentKitchenViewRepository(
           LEMNARIA_ORGANIZATION_ID,
@@ -233,7 +251,11 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
     };
 
     await expect(
-      link.mintSentKitchenLink(KITCHEN, { origin: CONFIGURED, repository }),
+      link.mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
+        origin: CONFIGURED,
+        repository,
+      }),
     ).resolves.toEqual({ kind: "unavailable", cause: "unexpected" });
   });
 
@@ -242,6 +264,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
 
     await expect(
       link.mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
         repository: new persistence.FakeSentKitchenViewRepository(
           LEMNARIA_ORGANIZATION_ID,
@@ -263,6 +286,7 @@ describe("mintSentKitchenLink: no link, and the cause", () => {
 
     await expect(
       link.mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
         origin: UNSET,
         repository: {} as SentKitchenViewRepository,
       }),
@@ -303,6 +327,7 @@ describe("mintSentKitchenLink: the deadline", () => {
 
     void link
       .mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
         repository: recordingAfter(link.KITCHEN_LINK_DEADLINE_MS + 1, inner),
         drawBytes: fixedBytes,
@@ -327,6 +352,7 @@ describe("mintSentKitchenLink: the deadline", () => {
 
     void link
       .mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
         repository: recordingAfter(
           link.KITCHEN_LINK_DEADLINE_MS - 1,
@@ -355,6 +381,7 @@ describe("mintSentKitchenLink: the deadline", () => {
 
     void link
       .mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
         repository: recordingAfter(
           deadlineMs + 1,
@@ -389,6 +416,7 @@ describe("mintSentKitchenLink: the log line", () => {
     const { link, persistence } = await freshModules();
 
     await link.mintSentKitchenLink(KITCHEN, {
+      organization: ACME_ORGANIZATION,
       origin: CONFIGURED,
       repository: new persistence.FakeSentKitchenViewRepository(
         LEMNARIA_ORGANIZATION_ID,
@@ -403,6 +431,7 @@ describe("mintSentKitchenLink: the log line", () => {
         LOG_LABEL,
         JSON.stringify({
           event: "sent-kitchen-link-unavailable",
+          organizationId: ACME_ORGANIZATION,
           cause: "record-failed",
         }),
       ],
@@ -421,10 +450,12 @@ describe("mintSentKitchenLink: the log line", () => {
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await link.mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
         origin: UNSET,
         repository: refusing,
       });
       await link.mintSentKitchenLink(KITCHEN, {
+        organization: ACME_ORGANIZATION,
         origin: CONFIGURED,
         repository: refusing,
       });
@@ -435,10 +466,12 @@ describe("mintSentKitchenLink: the log line", () => {
     ).toEqual([
       JSON.stringify({
         event: "sent-kitchen-link-unavailable",
+        organizationId: ACME_ORGANIZATION,
         cause: "origin-unset",
       }),
       JSON.stringify({
         event: "sent-kitchen-link-unavailable",
+        organizationId: ACME_ORGANIZATION,
         cause: "record-failed",
       }),
     ]);
@@ -447,7 +480,11 @@ describe("mintSentKitchenLink: the log line", () => {
   it("logs no token, hash, request id, origin or document on any cause", async () => {
     vi.useFakeTimers();
     const { link, persistence } = await freshModules();
-    const ports = { origin: CONFIGURED, drawBytes: fixedBytes };
+    const ports = {
+      organization: ACME_ORGANIZATION,
+      origin: CONFIGURED,
+      drawBytes: fixedBytes,
+    };
     const taken = new persistence.FakeSentKitchenViewRepository(
       LEMNARIA_ORGANIZATION_ID,
     );
@@ -490,5 +527,62 @@ describe("mintSentKitchenLink: the log line", () => {
     ]) {
       expect(written).not.toContain(value);
     }
+  });
+});
+
+describe("mintSentKitchenLink: the organization a line names (M18 W7 D3)", () => {
+  const REFUSING_OPTIONS = { isRequestStored: () => false };
+
+  it("names the organization it was written for", async () => {
+    const { link, persistence } = await freshModules();
+
+    await link.mintSentKitchenLink(KITCHEN, {
+      organization: BETA_ORGANIZATION,
+      origin: UNSET,
+      repository: new persistence.FakeSentKitchenViewRepository(
+        LEMNARIA_ORGANIZATION_ID,
+        REFUSING_OPTIONS,
+      ),
+    });
+
+    expect(consoleCallsOf(consoleSpies)).toEqual([
+      [
+        LOG_LABEL,
+        JSON.stringify({
+          event: "sent-kitchen-link-unavailable",
+          organizationId: BETA_ORGANIZATION,
+          cause: "origin-unset",
+        }),
+      ],
+    ]);
+  });
+
+  it("keeps A's first line from hiding B's, and still suppresses A's second", async () => {
+    const { link, persistence } = await freshModules();
+    const repository = new persistence.FakeSentKitchenViewRepository(
+      LEMNARIA_ORGANIZATION_ID,
+      REFUSING_OPTIONS,
+    );
+
+    for (const organization of [
+      ACME_ORGANIZATION,
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]) {
+      await link.mintSentKitchenLink(KITCHEN, {
+        organization,
+        origin: UNSET,
+        repository,
+      });
+    }
+
+    expect(
+      consoleCallsOf(consoleSpies).map(
+        ([, line]) =>
+          (JSON.parse(String(line)) as { organizationId: unknown })
+            .organizationId,
+      ),
+    ).toEqual([ACME_ORGANIZATION, BETA_ORGANIZATION]);
   });
 });

@@ -16,6 +16,11 @@ import {
   MAIL_FAILURE_KINDS,
   type MailFailureKind,
 } from "@/lib/server/mail/mail-sender";
+import {
+  claimFirstLine,
+  type LineOrganization,
+  type LoggedOrganization,
+} from "@/lib/server/organization/log-organization";
 import { UNAVAILABLE_CAUSES } from "@/lib/server/rate-limit/enforce-rate-limit";
 import { ALL_LIMIT_POLICIES } from "@/lib/server/rate-limit/limit-policy";
 import {
@@ -26,8 +31,9 @@ import {
 } from "@/lib/server/rate-limit/rate-limited-response";
 
 // The contact route's lines, over closed lists and with a label of their own. This module is handed no request, no
-// contact, no snapshot and no id, so it cannot write one: a line holds a code, a status, a policy's name, a cause from
-// a closed list, a mail failure's kind, the provider's status, and a reference of a reference's shape. Nothing a thrown
+// contact, no snapshot and no id, so it cannot write one: a line holds the organization it is about (an id, M18 W7 D3),
+// a code, a status, a policy's name, a cause from a closed list, a mail failure's kind, the provider's status, and a
+// reference of a reference's shape. Nothing a thrown
 // value said is ever a parameter, so nothing of one is written but which cause it became. The honeypot's refusal and
 // the time's write no line, and there is no function that could.
 
@@ -69,41 +75,66 @@ const POLICY_NAMES: ReadonlySet<string> = new Set(
   ALL_LIMIT_POLICIES.map(({ name }) => name),
 );
 
-/** The only state of this module: what has been written already, so a flood of one refusal writes one line. */
+/** The only state of this module: what has been written already for an organization, so a flood of one refusal writes
+ *  one line, and one organization's first never hides another's. */
 const refusalsWritten = new Set<string>();
 
 type ContactLine = Readonly<Record<string, string | number>>;
 
+export interface ContactLimitRefused extends LineOrganization {
+  readonly policyName: string;
+}
+
 /**
- * A limit refused the request: the code, the status and the policy of the step that ended it, once for a process and
- * a policy, so that a flood past a figure buys no log write a request. A name that is not one of the policies' own is
- * written as none.
+ * A limit refused the request: the code, the status and the policy of the step that ended it, once for a process, an
+ * organization and a policy, so that a flood past a figure buys no log write a request. A name that is not one of the
+ * policies' own is written as none.
  */
-export function reportContactLimitRefused(policyName: string): void {
+export function reportContactLimitRefused({
+  organizationId,
+  policyName,
+}: ContactLimitRefused): void {
   const policy = POLICY_NAMES.has(policyName) ? policyName : NO_POLICY_NAME;
-  writeOnce(`policy:${policy}`, "warn", {
+  writeOnce(organizationId, `policy:${policy}`, "warn", {
     event: REFUSED_EVENT,
+    organizationId,
     refusalCode: CONTACT_LIMIT_REACHED_CODE,
     status: LIMIT_REACHED_STATUS,
     policy,
   });
 }
 
-/** Any other refusal a line is written for, once for a process and a code. */
-export function reportContactRefused(code: ContactRefusalCode): void {
+export interface ContactRefused extends LineOrganization {
+  readonly code: ContactRefusalCode;
+}
+
+/** Any other refusal a line is written for, once for a process, an organization and a code. */
+export function reportContactRefused({
+  organizationId,
+  code,
+}: ContactRefused): void {
   if (!CONTACT_REFUSAL_CODES.includes(code)) return;
-  writeOnce(`code:${code}`, "warn", {
+  writeOnce(organizationId, `code:${code}`, "warn", {
     event: REFUSED_EVENT,
+    organizationId,
     refusalCode: code,
     status: statusOfContactRefusal(code),
   });
 }
 
+export interface ContactUnavailable extends LineOrganization {
+  readonly cause: ContactUnavailableCause;
+}
+
 /** The request could not be judged or taken: each time, since the store failing is the signal, with the cause it
  *  became. A value that is not on the list is `unexpected`, and nothing of it is kept. */
-export function reportContactUnavailable(cause: ContactUnavailableCause): void {
+export function reportContactUnavailable({
+  organizationId,
+  cause,
+}: ContactUnavailable): void {
   write("error", {
     event: "contact-request-unavailable",
+    organizationId,
     refusalCode: CONTACT_UNAVAILABLE_CODE,
     status: CONTACT_UNAVAILABLE_STATUS,
     cause: causeOnTheList(cause),
@@ -121,7 +152,7 @@ export type ContactNoticeFailure =
   | { readonly kind: "cause"; readonly cause: ContactUnavailableCause };
 
 /** What a notice that was not passed on is written with. */
-export interface ContactNoticeNotSent {
+export interface ContactNoticeNotSent extends LineOrganization {
   readonly code: ContactNoticeNotSentCode;
   readonly failure: ContactNoticeFailure;
   /** The stored request's reference: the line holds it, and the answer never does. */
@@ -131,12 +162,14 @@ export interface ContactNoticeNotSent {
 /** The request is stored and its notice was not passed on: each time, with the mail failure's kind and the provider's
  *  status when there was one, or the cause, and the reference. */
 export function reportContactNoticeNotSent({
+  organizationId,
   code,
   failure,
   reference,
 }: ContactNoticeNotSent): void {
   write("error", {
     event: "contact-notice-not-sent",
+    organizationId,
     refusalCode: noticeCodeOnTheList(code),
     status: CONTACT_NOTICE_NOT_SENT_STATUS,
     ...failureFields(failure),
@@ -144,44 +177,66 @@ export function reportContactNoticeNotSent({
   });
 }
 
+export interface ContactStoredRequestRefused extends LineOrganization {
+  readonly code: DesignRefusalCode;
+  readonly reference: string;
+}
+
 /** A stored request whose retry was refused for its design: it is never notified unless the design returns, so the
  *  line names it each time, with the code and the reference. */
-export function reportContactStoredRequestRefused(
-  code: DesignRefusalCode,
-  reference: string,
-): void {
+export function reportContactStoredRequestRefused({
+  organizationId,
+  code,
+  reference,
+}: ContactStoredRequestRefused): void {
   write("error", {
     event: "contact-stored-request-refused",
+    organizationId,
     refusalCode: code,
     status: statusOfContactRefusal(code),
     ...referenceField(reference),
   });
 }
 
+/** A stored request, named by its reference. */
+export interface ContactReferenced extends LineOrganization {
+  readonly reference: string;
+}
+
 /** The notice was accepted and the mark that says so failed: still a success, each time, with the reference. */
-export function reportContactMarkFailed(reference: string): void {
+export function reportContactMarkFailed({
+  organizationId,
+  reference,
+}: ContactReferenced): void {
   write("error", {
     event: "contact-mark-failed",
+    organizationId,
     ...referenceField(reference),
   });
 }
 
 /** The request is stored and marking its design sent failed: still a success, each time, with the reference. */
-export function reportContactSentMarkFailed(reference: string): void {
+export function reportContactSentMarkFailed({
+  organizationId,
+  reference,
+}: ContactReferenced): void {
   write("error", {
     event: "contact-sent-mark-failed",
+    organizationId,
     ...referenceField(reference),
   });
 }
 
 /** The request is stored and filling the signed-in customer's profile failed: still a success, each time, with the
  *  reference and a cause from the closed list. A value outside the list is `unexpected`, and nothing of it is kept. */
-export function reportContactProfileFillFailed(
-  reference: string,
-  cause: ProfileFillFailureCause,
-): void {
+export function reportContactProfileFillFailed({
+  organizationId,
+  reference,
+  cause,
+}: ContactReferenced & { readonly cause: ProfileFillFailureCause }): void {
   write("error", {
     event: "contact-profile-fill-failed",
+    organizationId,
     cause:
       PROFILE_FILL_FAILURE_CAUSES.find((known) => known === cause) ??
       UNEXPECTED_CAUSE,
@@ -238,12 +293,12 @@ function referenceField(reference: unknown): ContactLine {
 }
 
 function writeOnce(
+  organizationId: LoggedOrganization,
   identity: string,
   severity: "warn" | "error",
   line: ContactLine,
 ): void {
-  if (refusalsWritten.has(identity)) return;
-  refusalsWritten.add(identity);
+  if (!claimFirstLine(refusalsWritten, organizationId, identity)) return;
   write(severity, line);
 }
 

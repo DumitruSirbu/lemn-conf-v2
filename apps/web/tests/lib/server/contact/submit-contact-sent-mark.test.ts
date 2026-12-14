@@ -258,7 +258,11 @@ describe("a mark that fails is never the customer's failure", () => {
     expect(sentAtOf(harness)).toBeUndefined();
     const lines = linesOfEvent("contact-sent-mark-failed");
     expect(lines).toEqual([
-      { event: "contact-sent-mark-failed", reference: body.reference },
+      {
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        event: "contact-sent-mark-failed",
+        reference: body.reference,
+      },
     ]);
   });
 
