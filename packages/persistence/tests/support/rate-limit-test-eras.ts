@@ -34,3 +34,12 @@ export const TOTALS_SUITE_ERA: RateLimitTestEra = {
   startsAtMs: Date.UTC(2015, 0, 1),
   endsAtMs: Date.UTC(2016, 0, 1),
 };
+
+/**
+ * `qa-m18-w7-prune-job-counts.live.test.ts`. The latest era, so a prune of another suite never reaches it; its own prunes
+ * are scoped to organizations it creates, so they reach no other suite's rows either.
+ */
+export const W7_PRUNE_JOB_COUNTS_ERA: RateLimitTestEra = {
+  startsAtMs: Date.UTC(2020, 0, 1),
+  endsAtMs: Date.UTC(2021, 0, 1),
+};
