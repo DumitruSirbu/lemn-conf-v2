@@ -28,14 +28,27 @@ const NO_ROWS: ActiveCreatedRows = Object.freeze({
   rows: [],
 });
 
-/** The active book and the one a request that read its id just before a price publish still needs. */
+/** The active book and the one a request that read its id just before a price publish still needs, per organization. */
 const MEMOISED_BOOK_COUNT = 2;
 
+/** What this module asks of an organization's price stores: the book it reads the active version from. */
+type PriceBookReader = (
+  organization: OrganizationId,
+) => Promise<{ readonly priceBook: Pick<PriceBookStore, "readActive"> }>;
+
+const readPriceBookOfProcess: PriceBookReader = (organization) =>
+  getPriceStores(organization);
+
 /**
- * The rows parsed out of a book, per price version id, oldest first. A version's book is immutable, so a memoised parse
- * never goes stale, and the whole book is parsed once per version and not once per page.
+ * The rows parsed out of each organization's books, per price version id, oldest first. A version's book is immutable, so
+ * a memoised parse never goes stale, and the whole book is parsed once per version and not once per page. Keyed by
+ * organization first, because two organizations' books may carry one version id and hold different rows: an entry is
+ * never read or evicted across organizations. At most one entry per organization the directory issued (I4).
  */
-const rowsByBookVersionId = new Map<string, ActiveCreatedRows>();
+const rowsByOrganization = new Map<
+  OrganizationId,
+  Map<string, ActiveCreatedRows>
+>();
 
 /**
  * The created rows of the active price version of `organization`. Before any version is published there are none. A store
@@ -44,19 +57,27 @@ const rowsByBookVersionId = new Map<string, ActiveCreatedRows>();
  */
 export async function readActiveCreatedRows(
   organization: OrganizationId,
-  store?: Pick<PriceBookStore, "readActive">,
+  priceBookOf: PriceBookReader = readPriceBookOfProcess,
 ): Promise<ActiveCreatedRows> {
-  const priceBook = store ?? (await getPriceStores(organization)).priceBook;
+  const { priceBook } = await priceBookOf(organization);
   const active = await priceBook.readActive();
   if (active.kind !== "found") return NO_ROWS;
-  const memoised = rowsByBookVersionId.get(active.version.versionId);
-  return memoised ?? parsedRowsOf(active.version);
+  const memoised = memoOf(organization).get(active.version.versionId);
+  return memoised ?? parsedRowsOf(organization, active.version);
 }
 
-function parsedRowsOf(version: {
-  readonly versionId: string;
-  readonly book: unknown;
-}): ActiveCreatedRows {
+function memoOf(organization: OrganizationId): Map<string, ActiveCreatedRows> {
+  const existing = rowsByOrganization.get(organization);
+  if (existing !== undefined) return existing;
+  const created = new Map<string, ActiveCreatedRows>();
+  rowsByOrganization.set(organization, created);
+  return created;
+}
+
+function parsedRowsOf(
+  organization: OrganizationId,
+  version: { readonly versionId: string; readonly book: unknown },
+): ActiveCreatedRows {
   const book = parseStoredBook(version.book);
   if (book?.version !== version.versionId) {
     throw new Error("The active price book is not readable.");
@@ -65,15 +86,16 @@ function parsedRowsOf(version: {
     bookVersionId: version.versionId,
     rows: createdRowsOf(book),
   };
-  rowsByBookVersionId.set(version.versionId, parsed);
-  evictOldestBooks();
+  const memo = memoOf(organization);
+  memo.set(version.versionId, parsed);
+  evictOldestBooks(memo);
   return parsed;
 }
 
-function evictOldestBooks(): void {
-  while (rowsByBookVersionId.size > MEMOISED_BOOK_COUNT) {
-    const [oldest] = rowsByBookVersionId.keys();
+function evictOldestBooks(memo: Map<string, ActiveCreatedRows>): void {
+  while (memo.size > MEMOISED_BOOK_COUNT) {
+    const [oldest] = memo.keys();
     if (oldest === undefined) return;
-    rowsByBookVersionId.delete(oldest);
+    memo.delete(oldest);
   }
 }
