@@ -62,6 +62,14 @@ const LOOSE_WRITERS: readonly LooseWriter[] = [
     runLevelSites: 0,
   },
   {
+    key: "lib/server/account/turnstile-verification.ts#warnOnceOfTestSecret",
+    reason:
+      "The one warning that a documented test secret is configured, written once per process behind a module flag.",
+    runLevelSites: 1,
+    runLevelReason:
+      "It is about the process's configuration (`TURNSTILE_SECRET_KEY`), not about the attempt that happened to be first; the three lines that are about an attempt (`reportNotConfigured`) carry the organization.",
+  },
+  {
     key: "proxy.ts#announceHostUnavailable",
     reason: "The host resolver's own failure: no organization is held yet.",
     runLevelSites: 2,

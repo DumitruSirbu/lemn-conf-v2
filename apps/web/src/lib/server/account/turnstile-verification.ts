@@ -222,16 +222,17 @@ function warnOnceOfTestSecret(): void {
   console.warn(TEST_SECRET_WARNING);
 }
 
-/** Misconfiguration is never quiet: one constant line naming the gap, then the account event, on every attempt. */
+/** Misconfiguration is never quiet: one constant line naming the gap and the organization whose attempt met it, then the
+ *  account event, on every attempt. */
 function reportNotConfigured(
-  organization: OrganizationId,
+  organizationId: OrganizationId,
   line: string,
 ): {
   readonly kind: "not-configured";
 } {
-  console.error(line);
+  console.error(line, { organizationId });
   reportAccountEvent({
-    organizationId: organization,
+    organizationId,
     event: "turnstile",
     outcome: "unavailable",
   });
