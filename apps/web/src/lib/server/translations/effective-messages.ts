@@ -11,6 +11,10 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import type { AppLocale } from "@/i18n/routing";
+import {
+  UNRESOLVED_ORGANIZATION,
+  type LineOrganization,
+} from "@/lib/server/organization/log-organization";
 import { perOrganization } from "@/lib/server/organization/per-organization";
 import type roMessages from "@/messages/ro.json";
 import { isRecord } from "@/translations/is-record";
@@ -66,16 +70,22 @@ export const OVERLAY_FAILURE_CAUSES = [
 
 export type OverlayFailureCause = (typeof OVERLAY_FAILURE_CAUSES)[number];
 
-/** What the loader writes when it falls back to the files. */
-export interface OverlayFallbackLine {
+/** The fields of the line written whenever the overlay was not used, whoever's it was. */
+interface FallbackLine extends LineOrganization {
   readonly event: "translations-fell-back-to-files";
   readonly cause: OverlayFailureCause;
+}
+
+/** What the loader writes when it falls back to the files. */
+export interface OverlayFallbackLine extends FallbackLine {
   /** The organization whose overlay was not used. */
   readonly organizationId: OrganizationId;
 }
 
-/** What is written when the request's organization could not be learnt: the same line, with no organization to name. */
-export type DirectoryFallbackLine = Omit<OverlayFallbackLine, "organizationId">;
+/** What is written when the request's organization could not be learnt: the same line, naming no organization. */
+export interface DirectoryFallbackLine extends FallbackLine {
+  readonly organizationId: typeof UNRESOLVED_ORGANIZATION;
+}
 
 export interface OverlayTimings {
   /** How long a request waits for the newest version's id (ADR 0187 d3's figure). */
@@ -449,9 +459,7 @@ function withDeadline<T>(work: Promise<T>, milliseconds: number): Promise<T> {
 const FALLBACK_LOG_LABEL = "[translations]";
 
 /** A diagnostic that can fail must not replace the answer it explains, so a transport that throws is silent. */
-function writeLineToConsole(
-  line: OverlayFallbackLine | DirectoryFallbackLine,
-): void {
+function writeLineToConsole(line: FallbackLine): void {
   try {
     console.error(FALLBACK_LOG_LABEL, line);
   } catch {
@@ -545,7 +553,10 @@ export function loadDeployedMessagesAfterDirectoryFailure(
   return DEPLOYED_MESSAGES[locale]();
 }
 
-/** Throttles per cause, so a directory that is down costs one line a window and not one per page. */
+/**
+ * Throttles per cause, so a directory that is down costs one line a window and not one per page. The line is written
+ * because the organization could not be told, so it names none and no organization is part of the throttle's key.
+ */
 export function createDirectoryFailureReporter(dependencies: {
   readonly now: () => number;
   readonly writeLine: (line: DirectoryFallbackLine) => void;
@@ -561,6 +572,7 @@ export function createDirectoryFailureReporter(dependencies: {
     dependencies.writeLine({
       event: "translations-fell-back-to-files",
       cause,
+      organizationId: UNRESOLVED_ORGANIZATION,
     });
   };
 }

@@ -26,7 +26,7 @@ import { CENSUS_ENTRIES } from "./module-state-census-entries";
 
 // M-6 (M18 plan) and W7 D7: every top-level `let`, `var`, `new`, factory call and `globalThis` reference under
 // `lib/server`, and in `proxy.ts`, is keyed by organization (with a named two-organization test), holds no tenant
-// data (with the reason), or is owed to W6b. The census can fail: the first two blocks plant what it must see.
+// data (with the reason); none is owed to a wave since W7 B3. The census can fail: the first two blocks plant what it must see.
 
 const TESTS_ROOT = join(import.meta.dirname, "../..");
 const SERVER_SOURCE = join(import.meta.dirname, "../../../src/lib/server");
@@ -547,6 +547,14 @@ describe("module state in lib/server and proxy.ts (M-6, C4.2)", () => {
     });
 
     expect(problems).toEqual([]);
+  });
+
+  it("has no entry owed to a wave, so the census is closed (C4.3)", () => {
+    const owed = CENSUS_ENTRIES.filter(
+      ({ classification }) => classification.kind === "owed",
+    );
+
+    expect(owed).toEqual([]);
   });
 
   it("goes red when one real classification is taken away", () => {
