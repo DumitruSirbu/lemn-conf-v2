@@ -31,9 +31,13 @@ type ApplicationSql = NeonQueryFunction<false, false>;
 export class NeonOrganizationDirectory implements OrganizationDirectory {
   private readonly sql: ApplicationSql;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
+  /**
+   * `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. A
+   * `DATABASE_URL` that is missing or not a connection string is the directory's `misconfigured` failure, so a caller
+   * that answers the directory's failures meets one error type; a value handed in is refused as it always was.
+   */
   constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+    this.sql = openOrRefuse(connectionUrl);
   }
 
   async resolveHost(host: string): Promise<HostResolution> {
@@ -115,6 +119,19 @@ function listStatement(
       and (${isEveryStatus}::boolean or status = any(${isEveryStatus ? [] : statuses}::text[]))
     order by id
   `;
+}
+
+function openOrRefuse(connectionUrl: string | undefined): ApplicationSql {
+  if (connectionUrl !== undefined)
+    return openApplicationDatabase(connectionUrl);
+  try {
+    return openApplicationDatabase();
+  } catch (failure) {
+    throw new OrganizationDirectoryError(
+      "misconfigured",
+      reducedCauseOf(failure),
+    );
+  }
 }
 
 function failureFrom(failure: unknown): OrganizationDirectoryError {

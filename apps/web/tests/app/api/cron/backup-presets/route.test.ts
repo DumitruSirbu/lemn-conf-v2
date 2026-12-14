@@ -42,7 +42,7 @@ vi.mock("@vercel/blob", () => ({
 
 vi.mock("@lemnaria/persistence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lemnaria/persistence")>()),
-  openScopedExecutor: (organizationId: number) => {
+  openJobScopedExecutor: (organizationId: number) => {
     world.openedFor.push(organizationId);
     return { organizationId };
   },

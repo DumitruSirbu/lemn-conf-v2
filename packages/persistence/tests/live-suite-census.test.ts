@@ -328,6 +328,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "runs the rate-limit prune's store over the job executor for two organizations it creates under the marker w7-prune-job-counts-live- (ids from 3, never organization 2), plants and moves counter rows under random keys in the year 2020, compares what each prune removed with the owner's count of that organization's expired rows only, removes those rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
   },
+  "qa-m18-w7-presets-job-counts.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "walks the presets backup's read path over the job executor for two organizations it creates under the marker w7-presets-job-counts-live- (ids from 3, never organization 2), plants and moves presets under random ids, compares each walk with the owner's count of that organization's rows only, removes those rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
+  },
   "neon-preset-repository.cross-organization.live.test.ts": {
     gate: "live test database",
     lock: "shared",

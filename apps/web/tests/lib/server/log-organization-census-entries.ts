@@ -108,7 +108,14 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
           "the mint, share write, save, preset save and read limit lines (A7); owed to B5b: the failure and refusal lines, the preset read and listing lines, and the unreadable and rejected-body lines",
       },
     },
-    "lib/server/backup-presets.ts": { kind: "owed", slice: "B1" },
+    "lib/server/backup-presets.ts": {
+      kind: "carries",
+      test: "lib/server/qa-m18-w7-presets-job-wire.test.ts",
+      title:
+        "names the organization on every failure line the presets backup writes",
+      runLevelLines:
+        "the lines that say the night listed no organization, or could not list them, are the run's own",
+    },
     "lib/server/account/account-log.ts": {
       kind: "carries",
       test: "lib/server/account/account-log.test.ts",
@@ -117,8 +124,9 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
     "lib/server/contact/contact-log.ts": { kind: "owed", slice: "B5a" },
     "lib/server/contact/sent-kitchen-link.ts": { kind: "owed", slice: "B5a" },
     "lib/server/translations/effective-messages.ts": {
-      kind: "owed",
-      slice: "unassigned Phase B",
+      kind: "carries",
+      test: "lib/server/translations/effective-messages-log-organization.test.ts",
+      title: "names the organization it was written for",
     },
 
     "lib/server/account/password-hash.ts": {

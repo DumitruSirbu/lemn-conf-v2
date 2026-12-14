@@ -7,9 +7,9 @@ import type { ModuleStateForm } from "../../support/module-state-scanner";
 
 /**
  * M-6's classification of every module-level state under `apps/web/src/lib/server` and in `proxy.ts` (M18 W7 D7). A
- * binding is one of three things: keyed by organization with a two-organization test that is named here and checked by
- * the census; holding no tenant data, with the reason; or owed to a wave that has not merged. Adding state to a module
- * adds a finding, which is red until it is classified here.
+ * binding is one of two things: keyed by organization with a two-organization test that is named here and checked by
+ * the census, or holding no tenant data, with the reason. No entry is owed to a wave: W6b's bindings are classified at
+ * its merge (W7 B3). Adding state to a module adds a finding, which is red until it is classified here.
  */
 
 const SERVER = "lib/server";
@@ -26,10 +26,6 @@ function keyedBy(...tests: TestReference[]): Classification {
 
 function noTenantData(reason: string): Classification {
   return { kind: "no-tenant-data", reason };
-}
-
-function owedToW6b(reason: string): Classification {
-  return { kind: "owed", owner: "W6b", reason };
 }
 
 function binding(
@@ -212,54 +208,95 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     }),
   ),
 
-  // Owed to W6b (presets and translations), which converts each of these. B3 reclassifies them after the merge.
+  // W6b's bindings (presets and translations), classified against the merged code (W7 B3). Each keyed entry's proof is
+  // the line that keys it and the test that makes two organizations meet on one key.
+
+  // `preset/preset-repository-instance.ts:17-19`: `getPresetRepository = perOrganization<PresetRepository>((organization)
+  // => new NeonPresetRepository(openScopedExecutor(organization)))`; the one Map, `per-organization.ts:10`, is keyed by
+  // `OrganizationId`. It replaced `repository.ts`'s singleton, which no longer mentions a preset repository.
   binding(
-    "repository.ts",
-    "presetRepository",
-    "let",
-    NO_VIA,
-    owedToW6b(
-      "The preset repository is still one module-level singleton; at 0ebb0a40 (W6b) it is replaced by a per-organization getter in preset/preset-repository-instance.ts.",
-    ),
+    "preset/preset-repository-instance.ts",
+    "getPresetRepository",
+    "call",
+    "perOrganization",
+    keyedBy({
+      file: "lib/server/preset/preset-repository-instance.test.ts",
+      title:
+        "makes another repository for another organization, each over its own executor",
+    }),
   ),
+  // `staff/staff-preset-store-instance.ts:16-18`: the same shape over `NeonStaffPresetStore`.
   binding(
     "staff/staff-preset-store-instance.ts",
-    "staffPresetStore",
-    "let",
-    NO_VIA,
-    owedToW6b(
-      "The staff preset store is still one module-level singleton; at 0ebb0a40 (W6b) it is replaced by a per-organization getter.",
-    ),
+    "getStaffPresetStore",
+    "call",
+    "perOrganization",
+    keyedBy({
+      file: "lib/server/staff/staff-preset-store-instance.test.ts",
+      title: STORE_GETTER_TEST,
+    }),
   ),
+  // `translations/translation-stores.ts:37-39`: `madeStoreOf = perOrganization<TranslationStore>((organization) => new
+  // NeonTranslationStore(openScopedExecutor(organization)))`, read at `:54` as `madeStoreOf(organization)`. It replaced
+  // the `madeStore` handle, which was one store for the process.
   binding(
     "translations/translation-stores.ts",
-    "madeStore",
-    "let",
-    NO_VIA,
-    owedToW6b(
-      "A handle with no state of its own (its comment says so), but not yet bound to an organization: W6b converts the translation store.",
-    ),
-  ),
-  binding(
-    "translations/effective-messages.ts",
-    "processLoader",
+    "madeStoreOf",
     "call",
-    "createEffectiveMessagesLoader",
-    owedToW6b(
-      "The loader's memo of a version's texts sits inside the factory, keyed by version id alone, and it reads Lemnaria's created rows through a temporary organization-2 bridge; W6b threads the organization (M18 plan, W6b row).",
-    ),
+    "perOrganization",
+    keyedBy({
+      file: "lib/server/translations/translation-stores.test.ts",
+      title: "is a store of its own for each organization",
+    }),
   ),
+  // R3.3, closed: `rowsByBookVersionId`, keyed by price version id alone and capped at two for the process, is now
+  // `translations/translation-created-rows.ts:49-51` `rowsOfOrganization = perOrganization(() => new Map<string,
+  // ActiveCreatedRows>())`. Every read (`:65`) and write (`:83`) goes through `rowsOfOrganization(organization)`, and the
+  // cap of two (`:33`, evicted at `:85` and `:89-94`) applies to that organization's map alone.
   binding(
     "translations/translation-created-rows.ts",
-    "rowsByBookVersionId",
-    "new",
-    "Map",
-    owedToW6b(
-      "R3.3: keyed by price version id alone and capped at two process-wide, so one organization's versions can evict another's. W6b's branch at 0ebb0a40 changes no file under translations/ (git diff e46fbc2e 0ebb0a40), so it is not yet re-keyed; the W7 plan records W6b D4 (c) as doing so.",
+    "rowsOfOrganization",
+    "call",
+    "perOrganization",
+    keyedBy(
+      {
+        file: "lib/server/translations/translation-created-rows.test.ts",
+        title:
+          "answers each organization its own rows, and never B's for A, when both books carry one version id",
+      },
+      {
+        file: "lib/server/translations/translation-created-rows.test.ts",
+        title: "evicts none of B's books when A's memo is filled past its cap",
+      },
     ),
+  ),
+  // `translations/effective-messages.ts:497`: `loaderOf = createEffectiveMessagesLoaders(...)`, whose
+  // `perOrganization(...)` (`:489-494`) makes one loader, with its own version memo, back-offs and throttle, per
+  // organization; the module reads it as `loaderOf(overlayOrganization)` (`:517`). This was `processLoader`, one loader
+  // keyed by version id alone. The test goes through this module-level `loaderOf`.
+  binding(
+    "translations/effective-messages.ts",
+    "loaderOf",
+    "call",
+    "createEffectiveMessagesLoaders",
+    keyedBy({
+      file: "lib/server/translations/effective-messages-process-wiring.test.ts",
+      title:
+        "serves each organization the texts of its own store, though both newest versions share one id",
+    }),
   ),
 
   // Holds no tenant data.
+  binding(
+    "translations/effective-messages.ts",
+    "reportDirectoryFailure",
+    "call",
+    "createDirectoryFailureReporter",
+    noTenantData(
+      "The throttle of the one line written when the directory could not say which organization a request is of (`effective-messages.ts:565`, `lastLineAtByCause`): its keys are the closed list of causes and its values are times. " +
+        "No organization is known on that path, so it has none to key by and its line names `UNRESOLVED_ORGANIZATION` (`:575`). It holds no row, id or text.",
+    ),
+  ),
   binding(
     "organization/host-resolution-cache.ts",
     "answersByDirectory",
