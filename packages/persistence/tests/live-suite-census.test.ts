@@ -104,6 +104,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "exclusive",
     reason: "drops the ledger, forgets rows and synthesises versions",
   },
+  "migration-0048-0053-rehearsal.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M18 W8a S2a: applies 0001 to 0053 to a scratch schema inside one transaction it always rolls back, reads the whole catalogue, calls no runner and never touches public.schema_migrations",
+  },
   "neon-configuration-repository.test.ts": {
     gate: "live test database",
     lock: "shared",
