@@ -1,6 +1,6 @@
 # M18 W6b — Presets and translations per organization (wave plan)
 
-> **STATUS: PLANNED — 2026-12-12.** Wave plan for M18 wave W6b (`docs/WORKFLOW.md` step 1). The parent plan is
+> **STATUS: CLOSED BY THE WAVE — 2026-12-14; merge into `m18-multi-tenant-foundation` pending (coordinator).** Wave plan for M18 wave W6b (`docs/WORKFLOW.md` step 1). The parent plan is
 > [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md): §5.1 (the `0047` row), §5.2, §5.3, §6 (the W6b row
 > and its 2026-12-12 amendment: family waves run in parallel, expands first, the coordinator owns shared files), §7
 > (*W4a, W4b, W5, W6a, W6b*, *Column grants*, *The expand window*) and §8. Governing record: ADR 0197. Branch
@@ -544,3 +544,27 @@ Getter mocks (`vi.mock` of the instance modules) keep working: an extra argument
   - dated amendments to 0112, 0186 (d3, d10: per organization) and 0188 (one overlay and one draft per organization; D1's
     module scope kept);
   - a dated note on 0142 d1: the explicit level survives under the executor's `isolation` option (D1).
+
+## 13. Close record (2026-12-14)
+
+Every claim below was run in this worktree on 2026-12-14 and its result line is quoted [src].
+
+- **Slices.** S1, S2, S4a, S4b, S5 (presets) and S3, S6, S7 (translations) are committed, with QA, the logic and
+  clean-code full rounds (the S7 mini-review inside the logic round) and their fix rounds. Foundation merged in twice
+  (`0e9bda56`, `47e543fe`).
+- **Gates.** `pnpm format:check`: "All matched files use Prettier code style!". apps/web and persistence `tsc --noEmit`:
+  exit 0. apps/web vitest, whole: `Test Files 1597 passed (1597)`, `Tests 39101 passed | 2 skipped (39103)`. W6b's
+  persistence non-live files with both censuses: `Test Files 35 passed (35)`, `Tests 1940 passed (1940)`. Privilege test
+  as `app_m18` on `lemn_conf_m18_test`: `Tests 100 passed (100)`. W6b live files, shared lock: `Tests 27 passed (27)`;
+  exclusive lock: `Tests 261 passed (261)`.
+- **Grant applied** on `lemn_conf_m18_test` only: `GRANT INSERT (organization_id) ON TABLE public.translation_versions TO
+  app_m18` (runbook section *the translations' organization column*). Preview and production are the owner's (§5.4 step
+  1b).
+- **Leftover rows.** Five organization-2 presets left by an earlier crashed staff-preset run were deleted by id, as the
+  owner, with the owner's approval (5 rows). After the runs: 0 presets, 0 organizations from 3, 0 translation versions
+  outside organization 2. Eleven `preset_working_copies` rows of organization 2 (orphans, created 2026-12-11 to
+  2026-12-13, before this run) remain and were not touched.
+- **Not done here.** The e2e preset and translation specs on `lemn_conf_m18_dev` (coordinator). The live W6b-8 sabotage
+  run (it would write organization 2's draft; unit-level substitutes are in the QA files). The ADR amendments of §12
+  (scribe).
+
