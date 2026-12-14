@@ -14,6 +14,9 @@
 -- through its one invocation, so do not delete a row to make it pass: report the counts and let the owner decide.
 --
 -- A table or column missing from the database makes statement 2 fail loudly, which is also a reason not to apply.
+--
+-- Run it as the database owner, or another role that bypasses row security, before 0054. Under forced row-level security
+-- any other role sees no rows, so every count reads 0 and every violation is hidden.
 select
   found.migration_file,
   found.kind,

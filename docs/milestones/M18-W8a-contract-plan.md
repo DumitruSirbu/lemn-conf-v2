@@ -400,7 +400,7 @@ writes it into no runbook.
 >
 > | Race | Normal answer | Answer in the window | Why |
 > | --- | --- | --- | --- |
-> | Two confirmations of an e-mail change to one address | `invalid` | `AccountStoreError` (the route's store-failure answer) | `accounts_email_normal_form_is_unique` fires first, and the matcher accepts only `0044`'s name |
+> | A confirmation or a revert of an e-mail change racing any write that takes the same address (another confirmation, a revert, a registration) | `invalid` | `AccountStoreError` (the route's store-failure answer) | `accounts_email_normal_form_is_unique` fires first, and the matcher accepts only `0044`'s name |
 > | Two records of one contact request id | the replay | `ContactSubmissionStoreError` | the old PK `contact_submissions_pkey` is a non-arbiter, so 23505 |
 > | Two digest claims of one day | `already-claimed` | the claim fails loudly (`DIGEST_CLAIM_FAILED`) | the old PK `staff_change_digest_rounds_pkey` is a non-arbiter, so 23505 |
 > | Two publishes at one sequence number (price book or translations) | `changed-meanwhile` | `database` | the old global sequence constraint fires first, and the matcher accepts only the per-organization name |
@@ -654,6 +654,9 @@ fast-check, seeded.
 - **W8a-25.** After the apply, `application-role-privileges.test.ts` passes **as the application role** with no
   expectation edited. It plans C4, K2 and K4's new targets. The grant set is unchanged, and no `REFERENCES` privilege
   is granted (`0036`'s header rule).
+  *Amended 2026-12-15 (Review 1, N3):* one deviation from "no expectation edited". Two probes
+  (`application-role-privileges.test.ts`, the C4 and K4 `insertTail`s) also name `organization_id` as an explicit
+  column. The composite conflict target needs that column in the row; the grant asserted is unchanged.
 - **W8a-26.** `git diff --name-only` of each slice committed before W7 merges contains no path in W7's diff
   (`git diff --name-only ab32b1f9...<W7 head>`).
 - **W8a-27.** If `lemn_conf_m18_w8a` is used, `ALLOWED_TEST_DATABASE_NAMES` in W8a's merge commit equals its value at
@@ -882,3 +885,18 @@ Recorded from the coordinator's message of 2026-12-14 [doc: coordinator]. Each r
     `0048` there.
 
 No other criterion becomes unmeetable.
+
+## 14. Review 1 (2026-12-15): findings not fixed in W8a
+
+Logic review and clean-code review at `ec0f8c45` found no blockers. Fix rounds A and B land the rest. Not fixed here:
+
+- **S1 (logic): `docs/runbooks/design-db-restore.md:809-814, :925-927`.** The restore recipe still lists
+  `presets_sort_position_unique`, a name no database reports after `0050`, and its prose still says "one preset per
+  position across the whole table". The behaviour is correct, because the per-organization name is in the list. The
+  file is W7's, so the coordinator assigns it (QA1.4 found the same line).
+- **N2 (logic): the pre-flight's index rows do not check the column list or the ordering.** A wrong index would still
+  fail loudly inside the runner's one transaction, so this is recorded as a limit, not changed.
+- **Clean-code 3, 7 and 10 (structure).** These are deferred to the M18 test audit and are not correctness issues:
+  - a per-table valid-row builder to replace the hand-copied inserts in five files;
+  - moving W7/W8a's job-count scaffolding into one support module;
+  - splitting the rehearsal file into a suite and support, with table-driven remediation arms.
