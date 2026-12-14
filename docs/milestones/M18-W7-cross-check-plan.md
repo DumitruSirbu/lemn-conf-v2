@@ -270,6 +270,15 @@ wrapper. Test organizations have ids ≥ 3. A directory in a test lists only tha
   `packages/persistence/tests/qa-m18-w7-presets-restore-round-trip.live.test.ts`**, not by the drill. P2 exports as dev's
   application role. That needs the `app_m18` privilege set mirrored onto dev, which the coordinator does with the owner's
   approval. No agent applies a grant.
+  **C5.4 passed (2026-12-14, run by the coordinator at `d0c8af6e`).**
+  - Dev's application-role grants were mirrored from `lemn_conf_m18_test` with the owner's approval: "source 198, target
+    198, missing 0, extra 0".
+  - P2: "Exported 3 presets of organization 2."
+  - P4 and P5 refused the whole file: "3 of 3 rows do not belong to organization 2 (lines 1, 2, 3)" and "1 of 2 rows do
+    not belong to organization 2 (lines 2)". The total stayed 0 after each.
+  - P6: "Restored 3 rows into organization 2, restored unplaced 0, already present 0, skipped 0."
+  - P7: organization 2 = 3, total 3. The re-run gave "already present 3", with counts unchanged.
+  - P8: "no script left in the tree".
 
 **C6 W7-5 (D8)**
 - From `origin/main` at a quoted hash, with only D8's two setup edits, main's shared-lock live files run by name

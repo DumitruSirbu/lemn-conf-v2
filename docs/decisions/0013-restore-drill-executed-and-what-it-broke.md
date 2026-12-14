@@ -119,3 +119,21 @@ been migrated and holds no tables, so the export was read from the test database
 application role instead. Its rows are test rows. (3) No policies and no dropped default yet (`0054`, `0055`); that
 re-drill belongs to M18's close.
 
+## Note, 2026-12-14: the presets drill (M18 W7, C5.4)
+
+The same drill for `presets`, run by the coordinator from `docs/runbooks/design-db-restore.md` ("Drill: the
+per-organization restore of presets into `lemn_conf_m18_drill`", steps P1 to P8) at `d0c8af6e`. The source was
+`lemn_conf_m18_dev`, migrated to `0047` for the purpose and seeded with three published organization-2 presets through
+the production repository. It was read as its application role, after the owner approved mirroring `app_m18`'s
+privilege set from the test database. **Passed:**
+- 3 presets exported.
+- Both edited files refused whole with nothing written: all 3 rows organization 3, and 1 of 2 rows organization 3.
+- "Restored 3 rows into organization 2, restored unplaced 0, already present 0, skipped 0."
+- Counts: organization 2 = 3, total 3.
+- A second restore of the same file wrote nothing ("already present 3").
+
+**Stated deviations.**
+1. As above, the export was local, not from Blob.
+2. Only published presets. The hidden status's round trip is covered by
+   `packages/persistence/tests/qa-m18-w7-presets-restore-round-trip.live.test.ts`, not by this drill.
+3. No policies and no dropped default yet.
