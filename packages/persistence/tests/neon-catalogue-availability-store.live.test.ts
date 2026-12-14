@@ -111,6 +111,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       return rows[0];
     }
 
+    /** The log rows one account wrote: the table holds every organization's and every run's, so only these are this test's. */
+    async function logRowsWrittenBy(accountId: string): Promise<number> {
+      const rows = await staff.sql()`
+        select count(*)::int as log_rows from catalogue_availability_changes
+        where changed_by_account_id = ${accountId}
+      `;
+      return Number(rows[0]?.["log_rows"]);
+    }
+
     it("writes the log row at the revision the head reached, so no logged revision is above the head and the audit row names the same one", async () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
@@ -181,7 +190,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     it("lets exactly one of five writes racing at one revision win, and moves the head by one", async () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
-      const before = await logAndHead();
       const expectedRevision = (await world.store.readCurrent()).revision;
 
       const answers = await Promise.all(
@@ -197,9 +205,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       );
 
       expect(answers.filter((answer) => answer.kind === "ok")).toHaveLength(1);
-      const after = await logAndHead();
-      expect(after?.["log_rows"]).toBe((before?.["log_rows"] as number) + 1);
-      expect(after?.["head"]).toBe(
+      expect(await logRowsWrittenBy(member.accountId)).toBe(1);
+      expect((await logAndHead())?.["head"]).toBe(
         await world.aRevisionAfter(expectedRevision, 1),
       );
       expect(await world.auditEventsOf(member.accountId)).toHaveLength(1);

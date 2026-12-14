@@ -2,7 +2,7 @@ import type { DraftChange, ItemRef } from "@lemnaria/configurator-domain";
 import { nanoid } from "nanoid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { DeletedItem, ItemUsageProbe } from "../src/m10-ports.js";
+import type { DeletedItem } from "../src/m10-ports.js";
 import { DashboardStoreError } from "../src/m10-ports.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonCatalogueAvailabilityStore } from "../src/neon-catalogue-availability-store.js";
@@ -29,6 +29,11 @@ import {
 import { newFakeDashboardWorld } from "./support/fake-dashboard-world.js";
 import { createNeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
 import { createNeonSavedDesigns } from "./support/neon-saved-designs.js";
+import {
+  countPlantedDesignsUsing,
+  expectGuardVerdict,
+} from "./support/planted-design-usage.js";
+import type { SqlCountedProbe } from "./support/planted-design-usage.js";
 import type { PriceBookWorld } from "./support/price-book-store-contract.js";
 import { describeS2cGuardArms } from "./support/qa-m10-s2c-guard-arms.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
@@ -103,20 +108,26 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     { readonly kind: "material" | "hardware" | "accessory" }
   >;
 
+  function probeOf(
+    countedItem: ItemRef,
+    buildIds: readonly string[],
+    isFallback: boolean,
+  ): SqlCountedProbe {
+    const item = countedItem as CountedItem;
+    return item.kind === "accessory"
+      ? { via: "placed-bodies", item, buildIds }
+      : { via: "settings-tier", item, isFallback };
+  }
+
   function countOf(
     countedItem: ItemRef,
     buildIds: readonly string[],
     isFallback: boolean,
   ) {
-    const item = countedItem as CountedItem;
-    const probe: ItemUsageProbe =
-      item.kind === "accessory"
-        ? { via: "placed-bodies", item, buildIds }
-        : { via: "settings-tier", item, isFallback };
     return new NeonKitchenUsageReader(
       openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
     )
-      .countEach([probe])
+      .countEach([probeOf(countedItem, buildIds, isFallback)])
       .then(({ counts }) => counts[0]?.designCount ?? NaN);
   }
 
@@ -139,17 +150,37 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       return { world, member };
     }
 
+    /**
+     * The guard and the count, for a fallback tier, which every design of Lemnaria that names no tier uses, so that
+     * the organization-wide count is the table's and other writers move it. What this test planted is counted by id
+     * (answered), and the organization-wide count and the guard are held to it: the count is no lower, and the guard
+     * says "in use" whenever a planted design uses the tier, and otherwise what the count said just before or after.
+     */
     async function theGuardAgreesWithTheCount(
       world: PriceBookWorld,
       member: DashboardStaffMember,
       item: ItemRef,
+      plantedIds: readonly string[],
     ): Promise<number> {
-      const count = await countOf(item, [], true);
+      const plantedUsing = await countPlantedDesignsUsing(
+        liveTestDatabaseUrl,
+        probeOf(item, [], true),
+        plantedIds,
+      );
+      const countBeforeVerdict = await countOf(item, [], true);
       const verdict = await isInUseAtAStaleHead(world, member, {
         item,
       } as DeletedItem);
-      expect(verdict, JSON.stringify(item)).toBe(count > 0);
-      return count;
+      const countAfterVerdict = await countOf(item, [], true);
+
+      const label = JSON.stringify(item);
+      expect(countBeforeVerdict, label).toBeGreaterThanOrEqual(plantedUsing);
+      expectGuardVerdict(
+        verdict,
+        { plantedUsing, countBeforeVerdict, countAfterVerdict },
+        label,
+      );
+      return plantedUsing;
     }
 
     it.each(KINDS)(
@@ -163,19 +194,23 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           { settings: { [thisKey]: null }, placements: [] },
           { settings: { [otherKey]: "something-else" }, placements: [] },
         ];
-        let expected = await theGuardAgreesWithTheCount(world, member, item);
+        const plantedIds: string[] = [];
+        expect(
+          await theGuardAgreesWithTheCount(world, member, item, plantedIds),
+        ).toBe(0);
 
         for (const document of noChoices) {
-          await designs.plantStoredDesign({
-            schemaVersion: 5,
-            document,
-            isDeletedByClient: false,
-          });
-          expected += 1;
+          plantedIds.push(
+            await designs.plantStoredDesign({
+              schemaVersion: 5,
+              document,
+              isDeletedByClient: false,
+            }),
+          );
           expect(
-            await theGuardAgreesWithTheCount(world, member, item),
+            await theGuardAgreesWithTheCount(world, member, item, plantedIds),
             JSON.stringify(document),
-          ).toBe(expected);
+          ).toBe(plantedIds.length);
         }
         expect(
           await isInUseAtAStaleHead(world, member, { item } as DeletedItem),
@@ -188,27 +223,30 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       async (kind, defaultId, thisKey) => {
         const { world, member } = await worldWithDefaults();
         const item = { kind, tierId: defaultId } as ItemRef;
-        const before = await theGuardAgreesWithTheCount(world, member, item);
+        const plantedIds = [
+          await designs.plantStoredDesign({
+            schemaVersion: 5,
+            document: {
+              settings: { [thisKey]: "another-tier" },
+              placements: [],
+            },
+            isDeletedByClient: false,
+          }),
+          await designs.plantStoredDesign({
+            schemaVersion: 5,
+            document: { placements: [] },
+            isDeletedByClient: true,
+          }),
+          await designs.plantStoredDesign({
+            schemaVersion: 5,
+            document: { settings: { [thisKey]: "" }, placements: [] },
+            isDeletedByClient: false,
+          }),
+        ];
 
-        await designs.plantStoredDesign({
-          schemaVersion: 5,
-          document: { settings: { [thisKey]: "another-tier" }, placements: [] },
-          isDeletedByClient: false,
-        });
-        await designs.plantStoredDesign({
-          schemaVersion: 5,
-          document: { placements: [] },
-          isDeletedByClient: true,
-        });
-        await designs.plantStoredDesign({
-          schemaVersion: 5,
-          document: { settings: { [thisKey]: "" }, placements: [] },
-          isDeletedByClient: false,
-        });
-
-        expect(await theGuardAgreesWithTheCount(world, member, item)).toBe(
-          before,
-        );
+        expect(
+          await theGuardAgreesWithTheCount(world, member, item, plantedIds),
+        ).toBe(0);
       },
     );
 
@@ -255,7 +293,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   describe("stored documents of every odd shape", () => {
-    const ROW = "row-for-odd-documents";
+    // Per run: Lemnaria's count of designs placing a body of this row holds this run's designs only.
+    const ROW = `row-for-odd-documents-${nanoid(8)}`;
     const ODD_DOCUMENTS: readonly (readonly [string, unknown])[] = [
       ["a null", null],
       ["an array", []],

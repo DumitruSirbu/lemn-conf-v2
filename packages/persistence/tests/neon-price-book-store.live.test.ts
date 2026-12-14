@@ -1,8 +1,4 @@
-import {
-  isSameItem,
-  migrateDesign,
-  usesItem,
-} from "@lemnaria/configurator-domain";
+import { migrateDesign, usesItem } from "@lemnaria/configurator-domain";
 import type { DraftChange, ItemRef } from "@lemnaria/configurator-domain";
 import { Client } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
@@ -65,6 +61,10 @@ import {
   rowsOfOrganizationAsJson,
 } from "./support/neon-singleton-rows.js";
 import { createNeonSavedDesigns } from "./support/neon-saved-designs.js";
+import {
+  countPlantedDesignsUsing,
+  expectGuardVerdict,
+} from "./support/planted-design-usage.js";
 import { describePriceBookStoreContract } from "./support/price-book-store-contract.js";
 import type { PriceBookWorld } from "./support/price-book-store-contract.js";
 import { rejectionOf } from "./support/rejection-of.js";
@@ -183,12 +183,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       USAGE_BASIS,
     ).filter(isGuardable);
 
-    function countsOfEachItem() {
+    function readerOfLemnaria() {
       return new NeonKitchenUsageReader(
         openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
-      )
-        .countEach(probes)
-        .then(({ counts }) => counts);
+      );
+    }
+
+    /** The reader's count over every design Lemnaria holds, which no one test owns: other writers move it. */
+    function organizationWideCountOf(probe: GuardableProbe): Promise<number> {
+      return readerOfLemnaria()
+        .countEach([probe])
+        .then(({ counts }) => counts[0]?.designCount ?? NaN);
     }
 
     function fixtureDesignsUsing(item: ItemRef): number {
@@ -233,7 +238,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       return result.kind === "item-in-use";
     }
 
-    it("finds each deletable item in use exactly when usesItem says a fixture design uses it or a design the table already held did, and as the usage reader's count says", async () => {
+    it("finds each deletable item in use exactly when usesItem says a fixture design this test planted uses it, or a design the table held does, and the usage reader's count is no lower", async () => {
       const world = await newWorld();
       const member = await world.aStaffMember();
       await publishNextVersion(
@@ -242,26 +247,28 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         member,
         USAGE_BASIS.book,
       );
-      const before = await countsOfEachItem();
+      const plantedIds: string[] = [];
       for (const fixture of USAGE_FIXTURES)
-        await designs.plantStoredDesign(fixture);
-      const after = await countsOfEachItem();
+        plantedIds.push(await designs.plantStoredDesign(fixture));
 
       for (const probe of probes) {
-        const { item } = probe;
-        const countBefore =
-          before.find((c) => isSameItem(c.item, item))?.designCount ?? NaN;
-        const countAfter =
-          after.find((c) => isSameItem(c.item, item))?.designCount ?? NaN;
+        const label = JSON.stringify(probe.item);
+        const plantedUsing = await countPlantedDesignsUsing(
+          liveTestDatabaseUrl,
+          probe,
+          plantedIds,
+        );
+        const countBeforeVerdict = await organizationWideCountOf(probe);
         const verdict = await isInUse(world, member, probe);
+        const countAfterVerdict = await organizationWideCountOf(probe);
 
-        expect(countAfter - countBefore, JSON.stringify(item)).toBe(
-          fixtureDesignsUsing(item),
+        expect(plantedUsing, label).toBe(fixtureDesignsUsing(probe.item));
+        expect(countBeforeVerdict, label).toBeGreaterThanOrEqual(plantedUsing);
+        expectGuardVerdict(
+          verdict,
+          { plantedUsing, countBeforeVerdict, countAfterVerdict },
+          label,
         );
-        expect(verdict, JSON.stringify(item)).toBe(
-          countBefore + fixtureDesignsUsing(item) > 0,
-        );
-        expect(verdict, JSON.stringify(item)).toBe(countAfter > 0);
       }
     });
 
