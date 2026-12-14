@@ -19,6 +19,7 @@ const NOW = new Date("2026-11-15T03:15:00.000Z");
 function aRow(id: string, sortPosition: number | null): PresetBackupRow {
   return {
     id,
+    organization_id: "3",
     shape: "L",
     wall_a_mm: 3000,
     wall_b_mm: 2600,

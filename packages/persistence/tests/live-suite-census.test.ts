@@ -334,6 +334,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "walks the presets backup's read path over the job executor for two organizations it creates under the marker w7-presets-job-counts-live- (ids from 3, never organization 2), plants and moves presets under random ids, compares each walk with the owner's count of that organization's rows only, removes those rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
   },
+  "qa-m18-w7-presets-restore-round-trip.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "exports presets of two organizations it creates under the marker w7-presets-restore-round-trip-live- (ids from 3, never organization 2) through the job executor's row source, deletes and restores the first one's rows by the runbook's insert, asserts the refused and foreign-held cases write nothing, removes those rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
+  },
   "neon-preset-repository.cross-organization.live.test.ts": {
     gate: "live test database",
     lock: "shared",
