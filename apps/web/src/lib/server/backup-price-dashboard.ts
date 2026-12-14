@@ -44,7 +44,7 @@ import type { LineOrganization } from "@/lib/server/organization/log-organizatio
  * `translation_draft`, `translation_versions` (the translations' draft and every published version; no sixth cron).
  * Each row carries `organization_id` as text, read from the database (`price-dashboard-row-statements.ts`) and not
  * stamped here, so a restore can compare the file's rows with the folder they sat in and refuse a file where the two
- * disagree (ADR 0012 amendment, M18 W7 D4).
+ * disagree (ADR 0012 amendment).
  *
  * **The head is read after the log walk, never before.** A publish moves the head and appends log rows between two reads
  * of this export. Read first, the head could sit below the largest revision the log then carries, and a restore would

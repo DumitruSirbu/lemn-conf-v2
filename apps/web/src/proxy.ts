@@ -137,7 +137,8 @@ export const config = {
 
 /**
  * Answers the request, after the host's organization is resolved where the owner names a host source. A cron path is
- * the one exception: it skips that resolution and nothing else (M18 W7 decision D6).
+ * the one exception: it skips that resolution and nothing else: the header strip and the security
+ * headers still run.
  */
 export function proxy(
   request: NextRequest,

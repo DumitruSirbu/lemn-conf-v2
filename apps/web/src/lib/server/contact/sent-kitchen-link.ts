@@ -8,7 +8,10 @@ import {
 } from "@lemnaria/persistence";
 
 import { NOTICE_LOCALE } from "@/lib/server/mail/lead-notification";
-import { claimFirstLine } from "@/lib/server/organization/log-organization";
+import {
+  claimFirstLine,
+  type LineOrganization,
+} from "@/lib/server/organization/log-organization";
 import type { PublicOriginOutcome } from "@/lib/server/public-origin";
 import { createShareToken, type ByteSource } from "@/lib/server/share-token";
 
@@ -122,6 +125,11 @@ const UNAVAILABLE_EVENT = "sent-kitchen-link-unavailable";
 
 const causesWritten = new Set<string>();
 
+interface KitchenLinkLine extends LineOrganization {
+  readonly event: typeof UNAVAILABLE_EVENT;
+  readonly cause: KitchenLinkCause;
+}
+
 /** Written once per process, organization and cause, so a flood buys one write and one organization's first never
  *  hides another's. Only this module names a cause, and only from the list. */
 function reportKitchenLinkUnavailable(
@@ -133,7 +141,7 @@ function reportKitchenLinkUnavailable(
 }
 
 /** The write may not throw: the notice must still be sent. */
-function writeError(line: Readonly<Record<string, string | number>>): void {
+function writeError(line: KitchenLinkLine): void {
   try {
     console.error(KITCHEN_LINK_LABEL, JSON.stringify(line));
   } catch {

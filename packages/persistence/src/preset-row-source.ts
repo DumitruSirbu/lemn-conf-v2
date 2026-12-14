@@ -13,7 +13,7 @@ import type {
  * rows, which a restore reads as `null`; one taken before `0032` has no `content_revision` or `finish`, which a restore
  * reads as revision 1 and no finish. `finish` is the generated name's finish as stored (an object, or `null` for none),
  * which a restore writes back as `jsonb`. `organization_id` is the owning organization's id as text, read from the
- * table and not stamped by the job (M18 W7 D4): a restore names the organization it restores as and refuses a file with
+ * table and not stamped by the job (ADR 0012 amendment): a restore names the organization it restores as and refuses a file with
  * a row of another. A file written before M18 has no such field and is organization 2's alone. `thumbnail_hex` is the
  * image as lowercase hex text (`encode(thumbnail, 'hex')`), the same way the repository reads and writes it:
  * `JSON.stringify` of the driver's byte value is not the bytes, and a restore turns the text back with

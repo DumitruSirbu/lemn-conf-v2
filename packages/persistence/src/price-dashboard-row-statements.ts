@@ -7,7 +7,7 @@ import type { StatementScope } from "./scoped-executor.js";
  * of the one join names `organization_id`. They are builders, not inline templates, so the privilege test can plan
  * each as the application role.
  *
- * Every export row also says which organization owns it (`organization_id`, as text; ADR 0012 amendment, M18 W7 D4).
+ * Every export row also says which organization owns it (`organization_id`, as text; ADR 0012 amendment).
  * It is the database's own column, not the job's variable, so a restore compares two sources: the folder a file sat in
  * and the rows inside it.
  *

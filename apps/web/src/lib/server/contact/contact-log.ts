@@ -31,11 +31,10 @@ import {
 } from "@/lib/server/rate-limit/rate-limited-response";
 
 // The contact route's lines, over closed lists and with a label of their own. This module is handed no request, no
-// contact, no snapshot and no id, so it cannot write one: a line holds the organization it is about (an id, M18 W7 D3),
-// a code, a status, a policy's name, a cause from a closed list, a mail failure's kind, the provider's status, and a
-// reference of a reference's shape. Nothing a thrown
-// value said is ever a parameter, so nothing of one is written but which cause it became. The honeypot's refusal and
-// the time's write no line, and there is no function that could.
+// contact, no snapshot and no id, so it cannot write one: a line holds the organization it is about (an id), a code, a
+// status, a policy's name, a cause from a closed list, a mail failure's kind, the provider's status, and a reference of
+// a reference's shape. Nothing a thrown value said is ever a parameter, so nothing of one is written but which cause it
+// became. The honeypot's refusal and the time's write no line, and there is no function that could.
 
 /** The limiter's own causes, and the four a contact request adds. A closed list that types the line too. */
 export const CONTACT_UNAVAILABLE_CAUSES = [

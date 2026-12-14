@@ -6,7 +6,7 @@ import { isWholeCount } from "@/lib/server/whole-count";
 // The account routes' lines, over closed lists. `reportAccountEvent` is handed the organization, an event kind, an
 // outcome and the name of a limiter policy, and nothing else, so no line can hold a password, a token, a session value,
 // an e-mail address or a phone number: there is no parameter to carry one (ADR 0172 decision 5; flow rules in M8B plan
-// section 5). The organization is the one value a line gains (M18 W7 D3): an id, or `"unresolved"` on the line written
+// section 5). The organization is the one value a line gains: an id, or `"unresolved"` on the line written
 // because the organization could not be told.
 
 /** What happened, by kind. A closed list that also types the line. */

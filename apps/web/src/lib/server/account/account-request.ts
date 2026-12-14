@@ -131,10 +131,11 @@ export async function answerUnavailableOnFailure(
 /**
  * `answerUnavailableOnFailure` for a route that holds no organization: its handler resolves one inside its own
  * admission, so none is in scope where the failure lands. The organization is read from the request **only when the
- * `503` line is about to be written**, never before the work, so the order of the route's own steps is unchanged. The
- * resolution is deterministic for one request (the same headers and directory), so it names the organization the
- * handler ran under. A resolution that itself fails writes `UNRESOLVED_ORGANIZATION`: the line is then written
- * because the organization could not be told. A framework control-flow throw from the work (`notFound`, a redirect)
+ * `503` line is about to be written**, never before the work, so the order of the route's own steps is unchanged. It
+ * names the organization the request's host names at that moment, which is usually the one the handler ran under but
+ * can differ if the host directory changed in between (it is cached, and a remap or a suspension takes effect on
+ * expiry). A resolution that itself fails writes `UNRESOLVED_ORGANIZATION`: the line is then written because the
+ * organization could not be told. A framework control-flow throw from the work (`notFound`, a redirect)
  * passes through exactly as it does for `answerUnavailableOnFailure`.
  */
 export async function answerUnavailableOnFailureOfRequest(
