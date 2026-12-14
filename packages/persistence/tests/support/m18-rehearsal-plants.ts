@@ -78,9 +78,18 @@ export async function plantEveryTouchedTable(
   organizations: PlantedOrganizations,
 ): Promise<void> {
   for (const organization of organizationsOf(organizations)) {
-    for (const statement of plantStatementsFor(organization, organizations)) {
-      await client.query(statement);
-    }
+    await plantOneOrganization(client, organization, organizations);
+  }
+}
+
+/** One organization's rows in every table `plantEveryTouchedTable` fills, for a caller that must not touch the others. */
+export async function plantOneOrganization(
+  client: Client,
+  organization: PlantedOrganization,
+  all: PlantedOrganizations,
+): Promise<void> {
+  for (const statement of plantStatementsFor(organization, all)) {
+    await client.query(statement);
   }
 }
 
@@ -104,7 +113,7 @@ const PASSWORD_HASH =
   "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 const PNG_BYTES = "decode('89504e470d0a1a0a', 'hex')";
 
-function plantStatementsFor(
+export function plantStatementsFor(
   organization: PlantedOrganization,
   all: PlantedOrganizations,
 ): string[] {

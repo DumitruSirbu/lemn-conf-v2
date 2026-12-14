@@ -211,7 +211,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       );
     });
 
-    it("makes both new unique indexes valid, ready, unconditional, over the plan's columns in order, and keeps the old primary keys", async () => {
+    it("makes both of 0042's unique indexes the primary keys of the CSP tables after 0053, valid, ready and unconditional over the plan's columns in order, and leaves no old key (W8a-5)", async () => {
       const indexes = (await sql.query(
         `select i.indexrelid::regclass::text as name, i.indisunique as is_unique, i.indisprimary as is_primary,
                 i.indisvalid as is_valid, i.indisready as is_ready, i.indpred is null as is_unconditional,
@@ -234,7 +234,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       expect(byName.get("csp_reports_organization_slot_unique")).toMatchObject({
         is_unique: true,
-        is_primary: false,
+        is_primary: true,
         is_valid: true,
         is_ready: true,
         is_unconditional: true,
@@ -243,21 +243,22 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(byName.get("csp_report_cursor_organization_unique")).toMatchObject(
         {
           is_unique: true,
-          is_primary: false,
+          is_primary: true,
           is_valid: true,
           is_ready: true,
           is_unconditional: true,
           columns: "organization_id",
         },
       );
-      expect(byName.get("csp_reports_pkey")).toMatchObject({
-        is_primary: true,
-        columns: "slot",
-      });
-      expect(byName.get("csp_report_cursor_pkey")).toMatchObject({
-        is_primary: true,
-        columns: "singleton",
-      });
+      // 0053 drops the old keys and promotes the two indexes above: one primary key per table, keeping its index's name.
+      expect(byName.has("csp_reports_pkey")).toBe(false);
+      expect(byName.has("csp_report_cursor_pkey")).toBe(false);
+      expect(
+        indexes.filter((index) => index.is_primary).map(({ name }) => name),
+      ).toEqual([
+        "csp_report_cursor_organization_unique",
+        "csp_reports_organization_slot_unique",
+      ]);
     });
 
     it("lets an insert that omits the column land in organization 2, and removes what it wrote", async () => {

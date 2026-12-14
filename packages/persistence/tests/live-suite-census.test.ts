@@ -550,6 +550,24 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "interleaves writes on fresh per-test designs with lost replies and needs the schema intact (M7C CE S4 QA)",
   },
+  "test-organization-cleanup.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M18 W8a S2b: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers, and counts every organization's rows per table (organization 2's included), so another file's writes would move its counts",
+  },
+  "migration-0051-0052-foreign-keys.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M18 W8a S2b: reads public's catalogue after 0053; every insert is in a rolled-back transaction; calls no runner",
+  },
+  "migration-0051-0052-foreign-keys.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W8a S2b: the application role's inserts across organizations are refused by the foreign keys; nothing is written",
+  },
   "application-role-privileges.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",
@@ -722,7 +740,7 @@ describe("the live-suite census (T-J7)", () => {
     expect(setupFilesThatConnect(tree, setupFiles)).toEqual([]);
   });
 
-  it("gates every test-database file through live-test-database.ts, and only two on DATABASE_URL", () => {
+  it("gates every test-database file through live-test-database.ts, and only the three the table names on DATABASE_URL", () => {
     const observed = Object.fromEntries(
       databaseReaching.map((name) => [name, gateOf(sourceOf(tree, name))]),
     );
