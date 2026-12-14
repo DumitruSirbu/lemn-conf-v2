@@ -1,4 +1,4 @@
-import type { PresetListing } from "@lemnaria/persistence";
+import type { OrganizationId, PresetListing } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
@@ -57,16 +57,24 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const listing = await getPresetRepository(organization).listPublishedNear(
       query.neighbourhood,
     );
-    return listingResponse(listing);
+    return listingResponse(organization, listing);
   } catch (error) {
-    reportPresetReadFailureOnce("preset-list", error);
+    reportPresetReadFailureOnce({
+      organizationId: organization,
+      operation: "preset-list",
+      error,
+    });
     return unavailableResponse();
   }
 }
 
-function listingResponse(listing: PresetListing): NextResponse {
+function listingResponse(
+  organization: OrganizationId,
+  listing: PresetListing,
+): NextResponse {
   const { summaries, oversizedCount } = summariesOf(listing.presets);
   reportUnlistedPresetsOnce({
+    organizationId: organization,
     unreadableCount: listing.unreadableCount,
     oversizedCount,
   });

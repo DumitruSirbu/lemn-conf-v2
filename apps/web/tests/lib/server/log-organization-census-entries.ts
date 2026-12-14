@@ -32,16 +32,7 @@ export type LogClassification =
     };
 
 /** The slices of `docs/milestones/M18-W7-cross-check-plan.md` §7 that convert a module. */
-export type OwingSlice =
-  | "A1"
-  | "A6"
-  | "B1"
-  | "B4"
-  | "B5a"
-  | "B5b"
-  /** The plan names no slice for this module's line. */
-  | "unassigned Phase A"
-  | "unassigned Phase B";
+export type OwingSlice = "A1" | "A6" | "B1" | "B4" | "B5a" | "B5b";
 
 const CRON_RUN_LEVEL_LINES =
   "the line that says the night could not list its organizations is the run's own";
@@ -114,14 +105,12 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       runLevelLines: BACKUP_RUN_LEVEL_LINES,
     },
     "lib/server/design-failure-log.ts": {
-      kind: "owed",
-      slice: "B5b",
-      convertedLines: {
-        test: "lib/server/design-failure-log-organization.test.ts",
-        title: "names the organization it was written for",
-        which:
-          "the mint, share write, save, preset save and read limit lines (A7); owed to B5b: the failure and refusal lines, the preset read and listing lines, and the unreadable and rejected-body lines",
-      },
+      kind: "carries",
+      test: "lib/server/design-failure-log-organization.test.ts",
+      title:
+        "names the organization it was written for on its failure, refusal, preset, unreadable and rejected-body lines",
+      runLevelLines:
+        "the e2e rate-limit policy notice is about the process's configuration, not an organization (it stays allowlisted by the module-state census as a process flag)",
     },
     "lib/server/backup-presets.ts": {
       kind: "carries",
@@ -135,8 +124,16 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       test: "lib/server/account/account-log.test.ts",
       title: "names the organization it was written for",
     },
-    "lib/server/contact/contact-log.ts": { kind: "owed", slice: "B5a" },
-    "lib/server/contact/sent-kitchen-link.ts": { kind: "owed", slice: "B5a" },
+    "lib/server/contact/contact-log.ts": {
+      kind: "carries",
+      test: "lib/server/contact/contact-log.test.ts",
+      title: "names the organization it was written for",
+    },
+    "lib/server/contact/sent-kitchen-link.ts": {
+      kind: "carries",
+      test: "lib/server/contact/sent-kitchen-link.test.ts",
+      title: "names the organization it was written for",
+    },
     "lib/server/translations/effective-messages.ts": {
       kind: "carries",
       test: "lib/server/translations/effective-messages-log-organization.test.ts",

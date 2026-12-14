@@ -2,6 +2,7 @@ import { ScopedExecutorError } from "@lemnaria/persistence";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { designErrorResponse } from "../../../src/lib/server/design-errors";
+import { ACME_ORGANIZATION } from "../../support/test-organizations";
 
 /**
  * A-20's fallback reads a SQLSTATE from the reduced cause of a `ScopedExecutorError` and from nothing else. Any other
@@ -29,7 +30,13 @@ describe("the failure log's SQLSTATE fallback (M18 W4a, A-20)", () => {
       cause: { name: "NeonDbError", code: "42P01" },
     });
 
-    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "load",
+        error: failure,
+      }),
+    ).toThrow(failure);
 
     expect(loggedErrorCode()).toBe("unavailable");
   });
@@ -42,7 +49,13 @@ describe("the failure log's SQLSTATE fallback (M18 W4a, A-20)", () => {
       { code: "57014" },
     );
 
-    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "load",
+        error: failure,
+      }),
+    ).toThrow(failure);
 
     expect(loggedErrorCode()).toBe("57014");
   });
@@ -52,7 +65,13 @@ describe("the failure log's SQLSTATE fallback (M18 W4a, A-20)", () => {
       cause: { name: "NeonDbError", code: { nested: "42P01" } } as never,
     });
 
-    expect(() => designErrorResponse("load", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "load",
+        error: failure,
+      }),
+    ).toThrow(failure);
 
     expect(loggedErrorCode()).toBe("unavailable");
   });

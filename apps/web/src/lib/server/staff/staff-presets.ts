@@ -99,7 +99,7 @@ export async function loadPresetImageForStaff({
 async function serveList(organization: OrganizationId): Promise<NextResponse> {
   const listing = await getStaffPresetStore(organization).listLive();
   if (listing.kind === "too-many") {
-    reportStaffPresetListTooManyOnce();
+    reportStaffPresetListTooManyOnce({ organizationId: organization });
     reportAccountEvent({
       organizationId: organization,
       event: LIST_EVENT,

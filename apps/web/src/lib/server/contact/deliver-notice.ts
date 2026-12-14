@@ -4,6 +4,7 @@ import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
 import type {
   ContactSubmissionStore,
   ContactSubmissionToRecord,
+  OrganizationId,
   SentKitchenViewRepository,
 } from "@lemnaria/persistence";
 import type { NextResponse } from "next/server";
@@ -66,6 +67,8 @@ export interface KitchenLinkSources {
 
 /** What a stored request needs to be passed on: its reference, what was stored, the sender, the notice's language. */
 export interface Delivery {
+  /** The organization the request is stored for, which every line written for it names. */
+  readonly organization: OrganizationId;
   readonly reference: string;
   readonly submission: ContactSubmissionToRecord;
   readonly sender: MailSender;
@@ -106,18 +109,24 @@ function noticeFor(input: LeadNoticeInput): MailMessage {
   }
 }
 
+/** A held reference, and the organization it is stored for. */
+export interface StoredReference {
+  readonly organization: OrganizationId;
+  readonly reference: string;
+}
+
 /**
  * Everything from the moment a reference is held. A throw here is the answer a retry may follow, with its line and the
  * reference, and never "cannot be taken": the row exists.
  */
 export async function inTheRegionOfAReference(
-  reference: string,
+  stored: StoredReference,
   run: () => Promise<NextResponse>,
 ): Promise<NextResponse> {
   try {
     return await run();
   } catch (thrown) {
-    return notPassedOnBecauseOfOurs(reference, thrown);
+    return notPassedOnBecauseOfOurs(stored, thrown);
   }
 }
 
@@ -128,8 +137,9 @@ export async function inTheRegionOfAReference(
  * a success, with its line.
  */
 export async function deliverNotice(delivery: Delivery): Promise<NextResponse> {
-  const { reference, submission, sender, noticeContent, kitchenLinks } =
+  const { organization, reference, submission, sender, noticeContent } =
     delivery;
+  const { kitchenLinks } = delivery;
   const publicOrigin = kitchenLinks.readPublicOrigin();
   const kitchenLink = await kitchenLinkFor(delivery, publicOrigin);
   const outcome = await sender.send(
@@ -141,7 +151,9 @@ export async function deliverNotice(delivery: Delivery): Promise<NextResponse> {
       publicOrigin,
     }),
   );
-  if (!outcome.ok) return notPassedOnByTheMail(reference, outcome);
+  if (!outcome.ok) {
+    return notPassedOnByTheMail({ organization, reference }, outcome);
+  }
   return markedAsSent(delivery);
 }
 
@@ -149,7 +161,7 @@ export async function deliverNotice(delivery: Delivery): Promise<NextResponse> {
  *  came, so no other string can stand for it; the notice holds it only under the origin it was minted under. The
  *  snapshot was made from a design read at the current schema. */
 function kitchenLinkFor(
-  { submission, kitchenLinks }: Delivery,
+  { organization, submission, kitchenLinks }: Delivery,
   origin: PublicOriginOutcome,
 ): Promise<NoticeKitchenLink> {
   const { clientRequestId, target, snapshot } = submission;
@@ -162,12 +174,13 @@ function kitchenLinkFor(
       schemaVersion: CURRENT_SCHEMA_VERSION,
       document: snapshot.document,
     },
-    { origin, repository: kitchenLinks.sentKitchenViews },
+    { organization, origin, repository: kitchenLinks.sentKitchenViews },
   );
 }
 
 /** The notice was accepted, so whatever the mark does the request is a success: a mark that fails is a line. */
 async function markedAsSent({
+  organization,
   reference,
   submission,
   store,
@@ -175,17 +188,18 @@ async function markedAsSent({
   try {
     await store.markNotified(submission.clientRequestId);
   } catch {
-    reportContactMarkFailed(reference);
+    reportContactMarkFailed({ organizationId: organization, reference });
   }
   return sentAnswer(reference);
 }
 
 function notPassedOnByTheMail(
-  reference: string,
+  { organization, reference }: StoredReference,
   outcome: Extract<MailOutcome, { ok: false }>,
 ): NextResponse {
   const mayRetry = isRetryableMailFailure(outcome.kind);
   reportContactNoticeNotSent({
+    organizationId: organization,
     code: mayRetry
       ? CONTACT_NOTICE_NOT_SENT_RETRY_CODE
       : CONTACT_NOTICE_NOT_SENT_CODE,
@@ -200,10 +214,11 @@ function notPassedOnByTheMail(
 }
 
 function notPassedOnBecauseOfOurs(
-  reference: string,
+  { organization, reference }: StoredReference,
   thrown: unknown,
 ): NextResponse {
   reportContactNoticeNotSent({
+    organizationId: organization,
     code: CONTACT_NOTICE_NOT_SENT_RETRY_CODE,
     failure: { kind: "cause", cause: causeOf(thrown) },
     reference,

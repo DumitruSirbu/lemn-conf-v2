@@ -196,8 +196,8 @@ describe("a module whose conversion is owed", () => {
     },
   );
 
-  // C3.5, owed to Phase B's close (B5b): when the last owed module is converted this goes red, and the flip is to `it`.
-  it.fails("is none at M18's close", () => {
+  // C3.5: no module is still owed at M18's close.
+  it("is none at M18's close", () => {
     expect(owed.map(([path]) => path)).toEqual([]);
   });
 });

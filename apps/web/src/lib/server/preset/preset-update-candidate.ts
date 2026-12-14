@@ -39,7 +39,11 @@ async function isBound(
   try {
     return (await liveBindingOf(organization, designId)) !== undefined;
   } catch (error) {
-    reportDesignFailure("load", error);
+    reportDesignFailure({
+      organizationId: organization,
+      operation: "load",
+      error,
+    });
     return false;
   }
 }

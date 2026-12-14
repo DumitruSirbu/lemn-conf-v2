@@ -31,6 +31,7 @@ import {
   type Outside,
   type Post,
 } from "./qa-8k-support";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 const outside = vi.hoisted(() => ({}) as Outside);
 
@@ -62,6 +63,7 @@ const PAST_EVERY_FIGURE = 40;
 const LINE_VALUES: Readonly<Record<string, RegExp>> = {
   event:
     /^(contact-(request-refused|request-unavailable|notice-not-sent|mark-failed|stored-request-refused)|sent-kitchen-link-unavailable)$/,
+  organizationId: /^(\d+|unresolved)$/,
   refusalCode: /^CONTACT_[A-Z_]+$/,
   status: /^(400|403|409|413|415|422|429|502|503)$/,
   policy: /^contact-[a-z0-9-]+$/,
@@ -106,6 +108,7 @@ const INJECTED_HEADER = "Bcc: qa8k-injected@example.invalid";
 const KITCHEN_LINK_LABEL = "[sent-kitchen-link]";
 const NO_ORIGIN_LINE = {
   event: "sent-kitchen-link-unavailable",
+  organizationId: LEMNARIA_ORGANIZATION_ID,
   cause: "origin-unset",
 } as const;
 
@@ -452,6 +455,7 @@ describe("a throw once a reference is held", () => {
     expect(retried.status).toBe(502);
     expect(await codeOf(retried)).toBe("CONTACT_NOTICE_NOT_SENT_RETRY");
     expect(linesWritten().at(-1)).toMatchObject({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       event: "contact-notice-not-sent",
       reference: outside.heldStore.heldSubmissions()[0]?.reference,
     });
@@ -727,6 +731,7 @@ describe("how often a line is written", () => {
       expect.arrayContaining([
         NO_ORIGIN_LINE,
         {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           event: "contact-request-refused",
           refusalCode: "CONTACT_REQUEST_CONFLICT",
           status: 409,
@@ -769,6 +774,7 @@ describe("how often a line is written", () => {
       ),
     ).toEqual(
       Array.from({ length: 3 }, () => ({
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         event: "contact-stored-request-refused",
         refusalCode: "CONTACT_DESIGN_NOT_CURRENT",
         status: 409,

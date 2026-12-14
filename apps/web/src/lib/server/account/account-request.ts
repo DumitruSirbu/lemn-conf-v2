@@ -18,11 +18,8 @@ import {
 } from "@/lib/server/account/account-responses";
 import { verifyTurnstile } from "@/lib/server/account/turnstile-verification";
 import { isCrossSiteRequest } from "@/lib/server/cross-site-request";
-import {
-  UNRESOLVED_ORGANIZATION,
-  type LoggedOrganization,
-} from "@/lib/server/organization/log-organization";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
+import type { LoggedOrganization } from "@/lib/server/organization/log-organization";
+import { organizationOfFailedRequest } from "@/lib/server/organization/organization-of-failed-request";
 import { readUtf8BodyWithLimit } from "@/lib/server/read-body-with-limit";
 
 // What every account `POST` does the same way (M8B plan section 5, common order). Steps 1 to 3 are `readGuardedBody`;
@@ -162,14 +159,6 @@ async function answerFailureOf(
       outcome: "unavailable",
     });
     return unavailableResponse();
-  }
-}
-
-async function organizationOfFailedRequest(): Promise<LoggedOrganization> {
-  try {
-    return (await resolveRequestOrganization()).id;
-  } catch {
-    return UNRESOLVED_ORGANIZATION;
   }
 }
 

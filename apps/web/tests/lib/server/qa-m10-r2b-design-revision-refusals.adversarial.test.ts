@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readPresetSaveBody } from "@/lib/server/preset/preset-save-body";
 
 import { DESIGN_ID, aHarness, bodyOf } from "./contact/submit-contact-harness";
+import { ACME_ORGANIZATION } from "../../support/test-organizations";
 
 /**
  * A design revision above a `bigint`'s range, or `0`, is refused where the request enters, as every other malformed
@@ -102,9 +103,13 @@ describe("the preset save's revision", () => {
     "%s is refused as the request is invalid, equal on the wire to a malformed revision",
     async (_name, revision) => {
       const malformed = await readPresetSaveBody(
+        ACME_ORGANIZATION,
         presetRequest(MALFORMED_REFERENCE),
       );
-      const refused = await readPresetSaveBody(presetRequest(revision));
+      const refused = await readPresetSaveBody(
+        ACME_ORGANIZATION,
+        presetRequest(revision),
+      );
 
       expect(malformed.ok).toBe(false);
       expect(refused.ok).toBe(false);
@@ -119,7 +124,10 @@ describe("the preset save's revision", () => {
   it.each([["1"], [WIDEST_REVISION]])(
     "the revision %s is read",
     async (revision) => {
-      const read = await readPresetSaveBody(presetRequest(revision));
+      const read = await readPresetSaveBody(
+        ACME_ORGANIZATION,
+        presetRequest(revision),
+      );
 
       expect(read.ok && read.body.revision).toBe(revision);
     },

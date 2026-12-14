@@ -14,9 +14,11 @@ import {
   reportDesignRefusal,
   reportRejectedBody,
   reportUnreadableDesign,
-  type DesignOperation,
+  type DesignFailure,
   type DesignRefusal,
+  type RejectedBodyLine,
 } from "@/lib/server/design-failure-log";
+import type { LoggedOrganization } from "@/lib/server/organization/log-organization";
 import { PAYLOAD_TOO_LARGE_STATUS } from "@/preset/preset-wire-contract";
 
 /** The public codes a rejected save answers with: stable, enumerable and free of detail from the rejected
@@ -72,23 +74,21 @@ export const PER_CREDENTIAL_HEADERS = {
  * is a genuine bug: it is logged (`reportDesignFailure`) and rethrown, because the platform alone would answer 500
  * with a digest and no name (ADR 0096, Consequences).
  */
-export function designErrorResponse(
-  operation: DesignOperation,
-  error: unknown,
-): NextResponse {
+export function designErrorResponse(failure: DesignFailure): NextResponse {
+  const { organizationId, error } = failure;
   if (error instanceof DesignWriteForbiddenError) {
-    return writeForbiddenResponse();
+    return writeForbiddenResponse(organizationId);
   }
   if (error instanceof DesignWriteConflictError) {
-    return writeConflictResponse();
+    return writeConflictResponse(organizationId);
   }
   if (error instanceof DesignNotFoundError) {
     return notFoundResponseForMessage(error.message);
   }
   if (error instanceof InvalidDesignError) {
-    return designUnreadableResponse(operation, error);
+    return designUnreadableResponse({ ...failure, error });
   }
-  reportDesignFailure(operation, error);
+  reportDesignFailure(failure);
   throw error;
 }
 
@@ -116,11 +116,12 @@ function notFoundResponseForMessage(message: string): NextResponse {
  * bound and through `design-failure-log`, the only place a transport is chosen, so an error tracker sees every
  * designs-route line or none.
  */
-function designUnreadableResponse(
-  operation: DesignOperation,
-  error: InvalidDesignError,
-): NextResponse {
-  reportUnreadableDesign(operation, error.message);
+function designUnreadableResponse({
+  organizationId,
+  operation,
+  error,
+}: DesignFailure & { readonly error: InvalidDesignError }): NextResponse {
+  reportUnreadableDesign({ organizationId, operation, reason: error.message });
   return NextResponse.json(
     { code: DESIGN_UNREADABLE_CODE, error: "Design could not be loaded." },
     { status: 500 },
@@ -133,8 +134,14 @@ function designUnreadableResponse(
  * oracle for design ids. The message names no id or reason; the log names the refusal, since this response throws
  * nothing and an error tracker would otherwise never see it.
  */
-export function writeForbiddenResponse(): NextResponse {
-  reportDesignRefusal("save", WRITE_FORBIDDEN);
+export function writeForbiddenResponse(
+  organizationId: LoggedOrganization,
+): NextResponse {
+  reportDesignRefusal({
+    organizationId,
+    operation: "save",
+    refusal: WRITE_FORBIDDEN,
+  });
   return NextResponse.json(
     { error: "Design write not authorized." },
     { status: WRITE_FORBIDDEN.status },
@@ -147,8 +154,14 @@ export function writeForbiddenResponse(): NextResponse {
  * gets the 403, so the 403/409 pair is not an oracle. It names no id, revision or reason: an overwrite re-reads
  * the revision, and a value quoted here would be stale before anyone acted on it.
  */
-export function writeConflictResponse(): NextResponse {
-  reportDesignRefusal("save", WRITE_CONFLICT);
+export function writeConflictResponse(
+  organizationId: LoggedOrganization,
+): NextResponse {
+  reportDesignRefusal({
+    organizationId,
+    operation: "save",
+    refusal: WRITE_CONFLICT,
+  });
   return NextResponse.json(
     {
       code: REVISION_CONFLICT_CODE,
@@ -164,8 +177,14 @@ export function writeConflictResponse(): NextResponse {
  * amplification rule forbids a log line whose size depends on an attacker-supplied body, and this is a
  * fixed-size record of an operation and a code, so a client stuck sending saves with no revision is visible.
  */
-export function revisionRequiredResponse(): NextResponse {
-  reportDesignRefusal("save", REVISION_REQUIRED);
+export function revisionRequiredResponse(
+  organizationId: LoggedOrganization,
+): NextResponse {
+  reportDesignRefusal({
+    organizationId,
+    operation: "save",
+    refusal: REVISION_REQUIRED,
+  });
   return NextResponse.json(
     {
       code: REVISION_REQUIRED_CODE,
@@ -181,8 +200,8 @@ export function revisionRequiredResponse(): NextResponse {
  * by `boundedFailureReason` (applied in `reportRejectedBody`) because this is the one path a caller can drive with
  * an arbitrary body, and its log line must not scale with that body's size.
  */
-export function invalidBodyResponse(reason: string): NextResponse {
-  reportRejectedBody(reason);
+export function invalidBodyResponse(line: RejectedBodyLine): NextResponse {
+  reportRejectedBody(line);
   return NextResponse.json(
     { code: DESIGN_INVALID_CODE, error: "Design payload failed validation." },
     { status: 400 },

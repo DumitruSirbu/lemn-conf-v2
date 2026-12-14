@@ -2,6 +2,8 @@ import { DesignNotFoundError } from "@lemnaria/configurator-domain";
 import { fc, test as propertyTest } from "@fast-check/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ACME_ORGANIZATION } from "../../support/test-organizations";
+
 import {
   designErrorResponse,
   writeForbiddenResponse,
@@ -36,7 +38,13 @@ function driverError(message: string, code: unknown = "42703"): Error {
 
 /** Every emitted field, for an error the mapper has no domain meaning for. */
 function emitFailure(error: unknown): void {
-  expect(() => designErrorResponse("save", error)).toThrow();
+  expect(() =>
+    designErrorResponse({
+      organizationId: ACME_ORGANIZATION,
+      operation: "save",
+      error,
+    }),
+  ).toThrow();
 }
 
 afterEach(() => {
@@ -165,7 +173,13 @@ describe("what a credential may never survive", () => {
         `postgresql://app_designs:${password}@ep-x.neon.tech/lemn-conf-v2 ` +
         "b".repeat(trailingLength);
 
-      expect(() => designErrorResponse("save", driverError(message))).toThrow();
+      expect(() =>
+        designErrorResponse({
+          organizationId: ACME_ORGANIZATION,
+          operation: "save",
+          error: driverError(message),
+        }),
+      ).toThrow();
 
       expect(emittedText(spy)).not.toContain(password);
       spy.mockRestore();
@@ -230,7 +244,13 @@ describe("what a failure may never do to the line's shape", () => {
       },
     });
 
-    expect(() => designErrorResponse("save", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: failure,
+      }),
+    ).toThrow(failure);
     expect(errorSpy).toHaveBeenCalled();
   });
 
@@ -238,7 +258,13 @@ describe("what a failure may never do to the line's shape", () => {
     const failure = driverError("placeholder");
     Object.defineProperty(failure, "message", { value: 12_345 });
 
-    expect(() => designErrorResponse("save", failure)).toThrow(failure);
+    expect(() =>
+      designErrorResponse({
+        organizationId: ACME_ORGANIZATION,
+        operation: "save",
+        error: failure,
+      }),
+    ).toThrow(failure);
     expect(errorSpy).toHaveBeenCalled();
   });
 });
@@ -249,7 +275,11 @@ describe("the seam is not entered by an error the mapper already answers for", (
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
 
-    const response = designErrorResponse("load", new DesignNotFoundError("d1"));
+    const response = designErrorResponse({
+      organizationId: ACME_ORGANIZATION,
+      operation: "load",
+      error: new DesignNotFoundError("d1"),
+    });
 
     expect(response.status).toBe(404);
     expect(errorSpy).not.toHaveBeenCalled();
@@ -262,7 +292,7 @@ describe("ADR 0014 S2 — the refusal's reason reaches no part of the response",
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
 
-    const response = writeForbiddenResponse();
+    const response = writeForbiddenResponse(ACME_ORGANIZATION);
     const logged = loggedLine(warnSpy) as { refusalCode: string };
     const wholeResponse = `${JSON.stringify([...response.headers])} ${JSON.stringify(
       await response.json(),

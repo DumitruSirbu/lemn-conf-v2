@@ -445,7 +445,7 @@ describe("both best-effort steps hang", () => {
 });
 
 describe("a thrown value is never read, whatever it is", () => {
-  const ALL_THREE_KEYS = ["cause", "event", "reference"];
+  const ALL_FOUR_KEYS = ["cause", "event", "organizationId", "reference"];
 
   function poisonedObject(): object {
     return new Proxy(
@@ -474,7 +474,7 @@ describe("a thrown value is never read, whatever it is", () => {
       { message: SENTINEL, cause: SENTINEL },
     ],
   ])(
-    "%s thrown by the store is cause unexpected, in one three-key line",
+    "%s thrown by the store is cause unexpected, in one four-key line",
     async (_label, thrown) => {
       const scenario = await aScenario();
       scenario.asAClient();
@@ -488,7 +488,7 @@ describe("a thrown value is never read, whatever it is", () => {
       const [line, ...rest] = linesOfEvent(FILL_EVENT);
       expect(rest).toEqual([]);
       expect(line?.cause).toBe("unexpected");
-      expect(Object.keys(line ?? {}).sort()).toEqual(ALL_THREE_KEYS);
+      expect(Object.keys(line ?? {}).sort()).toEqual(ALL_FOUR_KEYS);
       expect(JSON.stringify(consoleCallsOf(consoleSpies))).not.toContain(
         SENTINEL,
       );
