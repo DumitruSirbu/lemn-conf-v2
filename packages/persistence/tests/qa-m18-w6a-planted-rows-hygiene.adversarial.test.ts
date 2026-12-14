@@ -57,10 +57,11 @@ function markerConstantsNamedIn(source: string): string[] {
 }
 
 describe("a live file that plants, appends or publishes versions", () => {
-  it("is found: the scan sees the two planting files, the appending one and the files that publish", () => {
+  it("is found: the scan sees the three planting files, the appending one and the files that publish", () => {
     expect(FILES_THAT_PLANT.sort()).toEqual([
       "neon-price-book-store.live.test.ts",
       "price-dashboard-row-source.test.ts",
+      "qa-m18-w8a-price-dashboard-job-counts.live.test.ts",
     ]);
     expect(FILES_THAT_APPEND).toContain("neon-price-book-store.live.test.ts");
     expect(FILES_THAT_WRITE_VERSIONS).toEqual(

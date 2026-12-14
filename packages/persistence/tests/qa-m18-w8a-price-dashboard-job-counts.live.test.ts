@@ -29,6 +29,11 @@ import {
 } from "./support/test-organizations.js";
 import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
+import { PRICE_DASHBOARD_JOB_COUNTS_MARKER } from "./support/w6a-planting-markers.js";
+import {
+  W6A_PLANTED_TABLES,
+  removeEveryW6aVersionPlant,
+} from "./support/w6a-version-plants.js";
 
 // Shared: this file writes only price-book, availability, defaults and translation rows under ids it mints for organizations it creates, asserts no whole-table figure and needs the schema intact.
 holdSharedTestSchemaLock();
@@ -56,10 +61,9 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * refused reads nothing and fails with the job cause, while the other organization's walk equals its owner counts.
  *
  * The directory handed to the jobs is a fake listing the test pair only: no `NeonOrganizationDirectory` is constructed here,
- * which a test below checks in this file's text. `afterAll` removes the rows and the organizations of this file's marker and
- * nothing else (ADR 0151).
+ * which a test below checks in this file's text. `afterAll` removes the rows and the organizations of this file's marker,
+ * one the W6a shared sweep covers (`w6a-planting-markers.ts`), and nothing else (ADR 0151).
  */
-const SLUG_MARKER = "w8a-price-dashboard-job-counts-live-";
 const FIRST_TEST_ORGANIZATION_ID = 3;
 /** Short pages, so the first organization's walks take three pages (the last one short) and the second's two. */
 const PAGE_SIZE = 2;
@@ -109,9 +113,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
     organizations = await createTestOrganizations(
       liveTestDatabaseUrl,
-      SLUG_MARKER,
+      PRICE_DASHBOARD_JOB_COUNTS_MARKER,
     );
     await plantDashboardRows(organizations.a, PLANTED.a);
     await plantDashboardRows(organizations.b, PLANTED.b);
@@ -119,7 +124,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
-    await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER);
+    await removeMarkedOrganizations(
+      liveTestDatabaseUrl,
+      PRICE_DASHBOARD_JOB_COUNTS_MARKER,
+      W6A_PLANTED_TABLES,
+    );
   });
 
   const jobSourceOf = (which: Which): PriceDashboardRowSource =>

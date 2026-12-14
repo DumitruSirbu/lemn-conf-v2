@@ -7,8 +7,11 @@
  */
 export const PRICE_BOOK_LIVE_MARKER = "w6a-price-book-live-";
 export const ROW_SOURCE_LIVE_MARKER = "w6a-row-source-live-";
+export const PRICE_DASHBOARD_JOB_COUNTS_MARKER =
+  "w6a-price-dashboard-job-counts-live-";
 
 export const W6A_VERSION_PLANTING_MARKERS: readonly string[] = [
   PRICE_BOOK_LIVE_MARKER,
   ROW_SOURCE_LIVE_MARKER,
+  PRICE_DASHBOARD_JOB_COUNTS_MARKER,
 ];
