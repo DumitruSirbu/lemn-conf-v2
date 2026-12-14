@@ -39,12 +39,14 @@ export async function POST(
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
   const { id } = await params;
-  return answerUnavailableOnFailure(STAFF_SEEN_EVENT, () =>
-    markKitchenSeenAsStaff({
-      organization,
-      cookies: request.cookies,
-      designId: id,
-      bodyText: body.text,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: STAFF_SEEN_EVENT },
+    () =>
+      markKitchenSeenAsStaff({
+        organization,
+        cookies: request.cookies,
+        designId: id,
+        bodyText: body.text,
+      }),
   );
 }

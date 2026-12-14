@@ -31,12 +31,14 @@ export async function POST(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure(STAFF_PRESET_FROM_KITCHEN_EVENT, () =>
-    makePresetFromKitchenAsStaff({
-      organization,
-      request,
-      designId: id,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: STAFF_PRESET_FROM_KITCHEN_EVENT },
+    () =>
+      makePresetFromKitchenAsStaff({
+        organization,
+        request,
+        designId: id,
+      }),
   );
 }
 

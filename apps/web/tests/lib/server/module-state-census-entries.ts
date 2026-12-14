@@ -331,9 +331,20 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ["contact/sent-kitchen-link.ts", "causesWritten"],
     ["design-failure-log.ts", "announcedShareReadFailures"],
     ["design-failure-log.ts", "announcedPresetReadFailures"],
-    ["rate-limit/limit-exemption.ts", "causesReported"],
   ]).map(([path, name]) =>
     binding(path, name, "new", "Set", noTenantData(LOG_SUPPRESSION)),
+  ),
+  // Converted by B4: the exemption lookup's failure is written once for an organization and cause.
+  binding(
+    "rate-limit/limit-exemption.ts",
+    "causesReported",
+    "new",
+    "Set",
+    keyedBy({
+      file: "lib/server/rate-limit/limit-exemption.test.ts",
+      title:
+        "keeps A's first line from hiding B's, and still suppresses A's second",
+    }),
   ),
   // Converted by A7: a refusal or a served-unjudged read is written once for an organization, so one organization's line
   // never hides another's.

@@ -24,6 +24,7 @@ import {
   type StaffWorld,
 } from "../../../support/staff-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -168,6 +169,7 @@ describe("the bucket is the account's, whatever session or network asks", () => 
     expect(lines).toContainEqual([
       "[account]",
       {
+        organizationId: LEMNARIA_ORGANIZATION,
         event: "staff-kitchens",
         outcome: "limited",
         policy: STAFF_LIST_POLICY_NAME,

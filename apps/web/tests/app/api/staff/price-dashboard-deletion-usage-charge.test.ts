@@ -29,6 +29,7 @@ import {
   type PriceDashboardWorld,
 } from "../../../support/price-dashboard-world";
 import { freshStaffWorld, signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -59,11 +60,13 @@ const RATE_LIMITED = { status: "rate-limited" };
 const UNAVAILABLE = { status: "unavailable" };
 /** One line for the one refusal, under the bucket's own event: the draft event writes none for it. */
 const USAGE_BUCKET_LIMITED_LINE = {
+  organizationId: LEMNARIA_ORGANIZATION,
   event: "staff-price-usage",
   outcome: "limited",
   policy: USAGE_BUCKET.name,
 };
 const USAGE_BUCKET_UNAVAILABLE_LINE = {
+  organizationId: LEMNARIA_ORGANIZATION,
   event: "staff-price-usage",
   outcome: "unavailable",
 };

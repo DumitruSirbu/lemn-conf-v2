@@ -110,7 +110,11 @@ async function admitSeenStaff(
       lastSeenAt,
     };
   }
-  reportAccountEvent({ event, outcome: "refused" });
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "refused",
+  });
   const isForbidden = check.kind === "refused" && check.refusal === "forbidden";
   const response = isForbidden
     ? forbiddenResponse()

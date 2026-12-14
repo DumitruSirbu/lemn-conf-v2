@@ -64,7 +64,7 @@ export async function readAuditLogForStaff(
   });
   if (admission.kind === "refused") return admission.response;
   const reading = readStaffAuditQuery(searchParams);
-  if (!reading.ok) return refusedQuery(reading.issues);
+  if (!reading.ok) return refusedQuery(organization, reading.issues);
   const refusal = answerOfJudgement(
     await judgeAccountSubject({
       organization,
@@ -88,7 +88,11 @@ async function servePage(
     designId: null,
     subjectAccountId: null,
   });
-  reportAccountEvent({ event: AUDIT_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: AUDIT_EVENT,
+    outcome: "succeeded",
+  });
   return response;
 }
 
@@ -110,8 +114,13 @@ function auditViewedEntryOf(
 }
 
 function refusedQuery(
+  organization: OrganizationId,
   issues: Parameters<typeof staffAuditInvalidQueryResponse>[0],
 ): NextResponse {
-  reportAccountEvent({ event: AUDIT_EVENT, outcome: "refused" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: AUDIT_EVENT,
+    outcome: "refused",
+  });
   return staffAuditInvalidQueryResponse(issues);
 }

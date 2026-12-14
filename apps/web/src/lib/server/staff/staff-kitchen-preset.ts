@@ -119,9 +119,10 @@ export async function makePresetFromKitchenAsStaff(
   });
   if (admission.kind === "refused") return admission.response;
   if (!isCapabilityHeld(admission.session, "design.read.any")) {
-    return refused(forbiddenResponse());
+    return refused(organization, forbiddenResponse());
   }
-  if (!isDesignId(designId)) return refused(designNotFoundResponse(designId));
+  if (!isDesignId(designId))
+    return refused(organization, designNotFoundResponse(designId));
   const limited = await refusalOfBucket(
     organization,
     "staff-preset-from-kitchen",
@@ -130,7 +131,7 @@ export async function makePresetFromKitchenAsStaff(
   );
   if (limited !== undefined) return limited;
   const body = await readBody(request);
-  if (body.kind === "refused") return refused(body.response);
+  if (body.kind === "refused") return refused(organization, body.response);
   return makeFromKitchen(fromKitchen, body.value);
 }
 
@@ -174,12 +175,15 @@ async function makeFromKitchen(
 ): Promise<NextResponse> {
   const { designId, organization } = fromKitchen;
   const reading = await getStaffKitchenReader(organization).readOne(designId);
-  if (reading.kind === "none") return refused(designNotFoundResponse(designId));
+  if (reading.kind === "none")
+    return refused(organization, designNotFoundResponse(designId));
   const { kitchen } = reading;
   const shown = shownDesignOf(kitchen, body.version);
-  if (shown === undefined) return refused(staffKitchenUnreadableResponse());
-  const projected = await projectedPresetDesign(shown.design);
-  if (projected.kind === "refused") return refused(projected.response);
+  if (shown === undefined)
+    return refused(organization, staffKitchenUnreadableResponse());
+  const projected = await projectedPresetDesign(organization, shown.design);
+  if (projected.kind === "refused")
+    return refused(organization, projected.response);
   return recordWithAudit(fromKitchen, kitchen, projected.design, body.image);
 }
 
@@ -192,10 +196,14 @@ type Projection =
  * book is unavailable, never a reset of the tiers to a guess. A material the book does not hold is refused, not reset:
  * the default material would be another kitchen, and its finish could be one that material does not offer.
  */
-async function projectedPresetDesign(design: Design): Promise<Projection> {
+async function projectedPresetDesign(
+  organization: OrganizationId,
+  design: Design,
+): Promise<Projection> {
   const root = await readActivePriceBook();
   const catalog = buildCatalogAtDepthOf(design);
-  if (root.kind === "none") return { kind: "refused", response: unavailable() };
+  if (root.kind === "none")
+    return { kind: "refused", response: unavailable(organization) };
   if (catalog === undefined) {
     return { kind: "refused", response: staffKitchenUnreadableResponse() };
   }
@@ -290,7 +298,7 @@ async function recordWithAudit(
   { image, imageType }: CheckedPresetImage,
 ): Promise<NextResponse> {
   const capped = await refusalOfPresetCreationCap(organization);
-  if (capped !== undefined) return refused(capped);
+  if (capped !== undefined) return refused(organization, capped);
   const recording = await recordPreset(organization, {
     session: actingSessionOf(request.cookies),
     preset: presetToRecord(design, image, imageType),
@@ -300,9 +308,10 @@ async function recordWithAudit(
     },
   });
   if (recording.kind === "full") {
-    return refused(presetLibraryFullResponse(writesNoLine));
+    return refused(organization, presetLibraryFullResponse(writesNoLine));
   }
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_FROM_KITCHEN_EVENT,
     outcome: "succeeded",
   });
@@ -348,16 +357,21 @@ function presetToRecord(
   };
 }
 
-function refused(response: NextResponse): NextResponse {
+function refused(
+  organization: OrganizationId,
+  response: NextResponse,
+): NextResponse {
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_FROM_KITCHEN_EVENT,
     outcome: "refused",
   });
   return response;
 }
 
-function unavailable(): NextResponse {
+function unavailable(organization: OrganizationId): NextResponse {
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_PRESET_FROM_KITCHEN_EVENT,
     outcome: "unavailable",
   });

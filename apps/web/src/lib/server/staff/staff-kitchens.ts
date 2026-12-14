@@ -91,7 +91,7 @@ export async function listKitchensForStaff(
   const admission = await admitReader(staffRequest, LIST_EVENT);
   if (admission.kind === "refused") return admission.response;
   const reading = readStaffKitchenQuery(queryMembersOf(searchParams));
-  if (!reading.ok) return refusedQuery(reading.issues);
+  if (!reading.ok) return refusedQuery(organization, reading.issues);
   const limited = await refusalOfBucket(
     organization,
     "staff-kitchens-list",
@@ -115,7 +115,7 @@ export async function openKitchenForStaff(
   const { organization, request, designId } = staffRequest;
   const admission = await admitReader(staffRequest, ONE_EVENT);
   if (admission.kind === "refused") return admission.response;
-  if (!isDesignId(designId)) return notFound(designId);
+  if (!isDesignId(designId)) return notFound(organization, designId);
   const limited = await refusalOfBucket(
     organization,
     "staff-kitchen-open",
@@ -124,7 +124,7 @@ export async function openKitchenForStaff(
   );
   if (limited !== undefined) return limited;
   const reading = await getStaffKitchenReader(organization).readOne(designId);
-  if (reading.kind === "none") return notFound(designId);
+  if (reading.kind === "none") return notFound(organization, designId);
   return serveKitchen(staffRequest, reading.kitchen);
 }
 
@@ -141,8 +141,8 @@ export async function openKitchenIn3dForStaff(
   const admission = await admitReader(staffRequest, ONE_EVENT);
   if (admission.kind === "refused") return admission.response;
   const requested = readRequestedVersion(searchParams);
-  if (!requested.ok) return refusedVersion();
-  if (!isDesignId(designId)) return notFound(designId);
+  if (!requested.ok) return refusedVersion(organization);
+  if (!isDesignId(designId)) return notFound(organization, designId);
   const limited = await refusalOfBucket(
     organization,
     "staff-kitchen-open",
@@ -151,9 +151,9 @@ export async function openKitchenIn3dForStaff(
   );
   if (limited !== undefined) return limited;
   const reading = await getStaffKitchenReader(organization).readOne(designId);
-  if (reading.kind === "none") return notFound(designId);
+  if (reading.kind === "none") return notFound(organization, designId);
   const shown = shownDesignOf(reading.kitchen, requested.version);
-  if (shown === undefined) return unreadable();
+  if (shown === undefined) return unreadable(organization);
   return serveKitchenIn3d(staffRequest, reading.kitchen, shown);
 }
 
@@ -168,7 +168,11 @@ async function servePage(
     designId: null,
     subjectAccountId: null,
   });
-  reportAccountEvent({ event: LIST_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: LIST_EVENT,
+    outcome: "succeeded",
+  });
   return response;
 }
 
@@ -185,7 +189,11 @@ async function serveKitchen(
     designId: kitchen.id,
     subjectAccountId: kitchen.client?.id ?? null,
   });
-  reportAccountEvent({ event: ONE_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "succeeded",
+  });
   return response;
 }
 
@@ -203,7 +211,11 @@ async function serveKitchenIn3d(
     designId: kitchen.id,
     subjectAccountId: kitchen.client?.id ?? null,
   });
-  reportAccountEvent({ event: ONE_EVENT, outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "succeeded",
+  });
   return response;
 }
 
@@ -291,22 +303,44 @@ function kitchensListedEntryOf(
   };
 }
 
-function refusedQuery(issues: readonly StaffKitchenQueryIssue[]): NextResponse {
-  reportAccountEvent({ event: LIST_EVENT, outcome: "refused" });
+function refusedQuery(
+  organization: OrganizationId,
+  issues: readonly StaffKitchenQueryIssue[],
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: LIST_EVENT,
+    outcome: "refused",
+  });
   return staffInvalidQueryResponse(issues);
 }
 
-function refusedVersion(): NextResponse {
-  reportAccountEvent({ event: ONE_EVENT, outcome: "refused" });
+function refusedVersion(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "refused",
+  });
   return staffInvalidVersionResponse();
 }
 
-function unreadable(): NextResponse {
-  reportAccountEvent({ event: ONE_EVENT, outcome: "refused" });
+function unreadable(organization: OrganizationId): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "refused",
+  });
   return staffKitchenUnreadableResponse();
 }
 
-function notFound(designId: string): NextResponse {
-  reportAccountEvent({ event: ONE_EVENT, outcome: "refused" });
+function notFound(
+  organization: OrganizationId,
+  designId: string,
+): NextResponse {
+  reportAccountEvent({
+    organizationId: organization,
+    event: ONE_EVENT,
+    outcome: "refused",
+  });
   return designNotFoundResponse(designId);
 }
