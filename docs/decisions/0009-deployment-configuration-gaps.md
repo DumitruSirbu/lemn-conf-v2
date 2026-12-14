@@ -139,3 +139,20 @@ ADR 0042); preview is migrated only when someone happens to notice it is stale, 
 next migration that ships will recreate this exact breakage — on preview deploys and on local
 development alike — unless a migration step is added to the preview deploy process before then. Recorded
 also in `docs/BACKLOG.md`.
+
+## Dated note, 2026-12-14 — cron paths are exempt from the host check; `CRON_SECRET` stays their only gate (M18 W7, D6; item 4 above is unchanged)
+
+Recorded by the scribe from the [W7 plan](../milestones/M18-W7-cross-check-plan.md) (§4 D6) and `apps/web/src/proxy.ts` at
+`17b96777` [src: `proxy()` `:143-152`, `isCronPath` `:161-170`]. Nothing above is edited. The scribe ran no test.
+
+- Under a `TRUSTED_HOST_SOURCE` the proxy resolves the request's host to an organization. The platform's scheduler calls a
+  cron on the deployment's own host, which no organization maps, so once the fallback is off a host check would answer
+  `404` to every cron. A path whose parts are `""`, `api`, `cron` and a non-empty name therefore **skips the host check and
+  nothing else**: the inbound `x-lemnaria-organization*` headers are still stripped and the security headers still set.
+- **`CRON_SECRET` is the only gate of those routes** (`isAuthorizedCronRequest`, item 4 above); the host is no second
+  factor and the routes never resolve by host.
+- **A bare `/api/cron` is not exempt**, and neither is `/api/cronx`, `/API/cron/x`, `/api/%63ron/x`, `//api/cron/x`,
+  `/api//cron/x` or `/ro/api/cron/x`: the path is read as the framework normalises it and never decoded or collapsed. They
+  keep the host check [src: the comment on `isCronPath`]. A misconfigured host source is still refused first (`:147`).
+- Not a new `vercel.json` key and not a vendor import (M-7). The exemption also takes the crons out of backlog 388's
+  unbounded host pre-check.

@@ -556,15 +556,15 @@ export function loadEffectiveMessages(
 }
 
 /**
- * `loadEffectiveMessages` for a job (M18 W7 C1.5): the same overlay over the same files, but the translation store, and
- * the price book read for created rows' words, are built over `executor`, the job's one executor of this organization
- * (the one its other stores use, so a refusal of the context latches every later step of the organization). The reads
- * carry the guard and the echo like the job's other statements, and no request-path getter is used. A refusal of the
- * context is thrown to the job and never served as the files; any other failure is the files, as for a request. Its
- * reads have no deadline: a job has no page to keep fast, and a refusal that arrives after a request's wait would
- * otherwise be dropped with the files served and the organization sent. The loader is made for this call and not held, so its memo, back-off and throttle are one call's. The one state that
- * outlives it is `readActiveCreatedRows`' memo of parsed price books, keyed by organization and by the book's version.
- * `loadEffectiveMessages` itself, and so every request, is unchanged.
+ * `loadEffectiveMessages` for a job: the same overlay over the same files, but the translation store, and the price book
+ * read for created rows' words, are built over `executor`, the job's one executor of this organization (the one its other
+ * stores use, so a refusal of the context latches every later step of the organization). The reads carry the guard and
+ * the echo like the job's other statements, and no request-path getter is used. A refusal of the context, and a read that
+ * outlasts `JOB_WORDS_READ_DEADLINE_MS`, are thrown to the job and never served as the files: a deadline that fell back
+ * to the files would let a refusal arriving late go unseen and the organization be sent. Any other failure is the files,
+ * as for a request. The loader is made for this call and not held, so its memo, back-off and throttle are one call's.
+ * The one state that outlives it is `readActiveCreatedRows`' memo of parsed price books, keyed by organization and by
+ * the book's version. `loadEffectiveMessages` itself, and so every request, is unchanged.
  */
 export function loadEffectiveMessagesOverJobExecutor(
   overlayOrganization: OrganizationId,

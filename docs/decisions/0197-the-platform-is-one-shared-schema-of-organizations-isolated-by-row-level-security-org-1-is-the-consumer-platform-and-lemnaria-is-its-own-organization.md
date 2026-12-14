@@ -440,3 +440,111 @@ read-back naming `organization_id`; a cross-organization conflict yields no row 
 exactly the non-arbiter index is sent once more (two attempts in total). W8a removes this for C4, K2 and K4. The K1
 (`design_id`) and A2 targets are permanent and rely on `designs.id` staying globally unique. W8b asserts the `do update`
 guard is evaluated before the row-security conflict check (inference).
+
+## Dated note — 2026-12-14, M18 wave W7, on decisions 6, 7 and 11 (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W7-cross-check-plan.md`](../milestones/M18-W7-cross-check-plan.md) §4 (D1, D3, D6, D7 and their
+dated amendments) and the code on branch `claude/m18-w7-cross-check-85309c` at `17b96777`. Tiers: **[plan]** quoted from
+the plan; **[src]** read by the scribe at this commit. The scribe ran no test; the plan's QA and review evidence is not
+restated here.
+
+**D1: the job executor and the context echo (decision 11).** `packages/persistence/src/job-scoped-executor.ts` exports
+`openJobScopedExecutor(organizationId, connectionUrl?)`, which builds an ordinary `ScopedExecutor` over a driver decorated
+by `withContextEcho`. `scoped-executor.ts` and its statement lists are unchanged, and the request paths keep
+`openScopedExecutor` [src; plan D1].
+- **The guard, in the transaction.** Behind the executor's context statement the decorator sends a **guard**: `select
+  (case when current_setting('app.org_id', true) is not distinct from $1::text then '1' else 'context-mismatch'::text
+  end)::int`. It makes Postgres abort the transaction (SQLSTATE `22P02`, message naming `context-mismatch`) unless the
+  context is the job's organization, `NULL` and the empty text included, so **no later statement of that transaction
+  takes effect** (`job-scoped-executor.ts:114`). This is the coordinator's amendment to D1 (prevention, not detection): the
+  batch is one `sql.transaction`, so a check made only after it returned could not stop a prune's `delete`.
+- **The echo.** A third statement reads `current_setting('app.org_id', true)` back. Its reply must be one row naming the
+  organization, or the decorator refuses it; this is the second layer, for a driver that never ran the guard. Both replies
+  are stripped before the executor reads its own (`withoutGuardAndEcho`). The decorator relies on the context statement
+  being first, and refuses a transaction with none.
+- **The latch.** After the first refusal `hasMismatched` stays set and the decorator sends **nothing further**: every later
+  call throws the same error without reaching the database.
+- **A mismatch is never repeated.** It is a `JobContextMismatchError` named `JobContextMismatchError` with code
+  `CONTEXT_MISMATCH`, fixed text kept through the executor's reduced cause; `jobFailureCauseOf` answers
+  `"context-mismatch"` for it or for an error whose `cause` is it. A job reports that code and not the generic `database`
+  [src: `jobFailureCauseOf`, `:146`; the retry classification is the plan's C1.3, not re-read].
+- **Used by** the three backups and the prune and digest routes: `backup-designs.ts`, `backup-presets.ts`,
+  `backup-price-dashboard.ts`, `app/api/cron/prune-rate-limits/route.ts` and `app/api/cron/staff-change-digest/route.ts`
+  [src: grep for `openJobScopedExecutor`].
+- **The digest shares one job executor per organization per run.** `refusedOrganizationsOfOneRun` in
+  `apps/web/src/app/api/cron/staff-change-digest/route.ts:94` opens one executor per organization on first use and gives it
+  to that organization's kitchen-change store **and** to its words' reads
+  (`loadEffectiveMessagesOverJobExecutor`, `apps/web/src/lib/server/translations/effective-messages.ts:569`), so a refusal
+  at any step latches every later step of that organization. The map lives in the call, never in the module.
+- **The words' reads fail closed at a deadline.** `JOB_WORDS_READ_DEADLINE_MS = 3_000`
+  (`effective-messages.ts:115`) is both the newest-version and the texts deadline of a job's loader. A read that does not
+  answer in time throws `OverlayDeadlineExceeded`, which the loader's `mustReachCaller` lets through to the job (`:575`),
+  and the route answers it as that organization's `failureCause` **`"wording-timeout"`**. An organization that refused its
+  context has `failureCause` **`"context-mismatch"`** (`route.ts:43-47`, `:166-169`). Neither is served as the files. The
+  other organizations still run, and the run answers `503`. The pairing with a long deadline is deliberate: a refusal that
+  arrives later than a request would wait must still reach the job, and a read that never answers must not hold the run.
+  The deadline's own consequence for the run's length is in the backlog (the route sets no `maxDuration`).
+- **Not proved on a live database here.** The guard's two live properties (a matching context passes, a mismatched one
+  leaves no later write) are the plan's **[N]** arm on `lemn_conf_m18_test`; this note cites no result for them.
+
+**D3: the log rule (decision 6, the organization is never ambient).** Every structured line a server module writes carries
+`organizationId`; the value is the id or the constant `UNRESOLVED_ORGANIZATION = "unresolved"`
+(`apps/web/src/lib/server/organization/log-organization.ts:8`). Each module's line type extends `LineOrganization`, whose
+`organizationId` is required and never optional (`:18-20`), so a call that names neither does not compile [src]. No
+`AsyncLocalStorage` (M-5).
+- **"Once" lines are once per organization.** `claimFirstLine(written, scope, key)` (`first-line-claim.ts:9`) stores
+  `"<scope>/<key>"`, so one organization's first line never hides another's. It imports nothing because `proxy.ts` may
+  reach no type of the persistence package.
+- **`"unresolved"` is for a line written because the organization could not be told**: the resolver's own failure, and
+  **run-level** lines that belong to no single organization (the amendment to C3.2): a cron's listing failure and the
+  designs backup's rotation of the flat files. A literal `2` is not written for them, which the test
+  `qa-m18-w7-no-default-organization` forbids [plan C3.2 amendment]. The digest route's run line does this at
+  `route.ts:232`; the directory-fallback line of the translations does it at `effective-messages.ts:656`.
+- **Process-level lines are allowlisted with a reason** (the password hasher, the mail senders, Turnstile's test-secret
+  warning, `proxy.ts`'s resolver-unavailable line, a cron's "none listed" line) [plan D3]. The census is
+  `apps/web/tests/lib/server/log-organization-census.test.ts` [src: file exists; body not read].
+- **The failure path resolves the organization late.** `apps/web/src/lib/server/organization/organization-of-failed-request.ts`
+  reads it from the request **only when the line is about to be written**: `organizationOfFailedRequest()` for a route that
+  fails or refuses, `organizationOfAbsorbedFailure()` for a page that answers "unavailable" (Next's own control flow still
+  reaches the framework). A resolution that itself fails is `"unresolved"`. **Caveat (source-verified):** the host answers
+  are cached for `HOST_ANSWER_TTL_MS = 30_000` per directory (`host-resolution-cache.ts:8`), so within 30 s the line names
+  the organization the route ran under, but a remap, a suspension or an eviction in between can name another or none, and the
+  file's own comment says so. A caller that holds its admitted organization passes that one instead.
+- **C3.4 (what a line may not gain).** A line gains `organizationId` and nothing else, never a key, token, e-mail or error
+  message. The one amendment: a cron's organization-listing failure line gains `directoryFailure` (a closed kind) and, only
+  for `misconfigured`, `variable: "DATABASE_URL"`, both fixed text from
+  `apps/web/src/lib/server/organization/directory-failure-fields.ts`, never a value, message or cause. The five jobs'
+  listing lines use it: `backup-designs.ts:576`, `backup-presets.ts:467`, `backup-price-dashboard.ts:619`,
+  `rate-limit/prune-rate-limits.ts:161` and the digest (`staff/run-staff-change-digest-for-manufacturers.ts:109`, written by
+  `route.ts:235`).
+
+**The `misconfigured` directory failure.** `packages/persistence/src/organization-directory.ts:138-173` adds a fourth
+`OrganizationDirectoryFailure`, `"misconfigured"`: the application's connection variable is missing or not a Postgres
+connection string, which a retry never fixes. It is the same `OrganizationDirectoryError` class, named apart
+(`OrganizationDirectoryMisconfiguredError`), and its message names `DATABASE_URL` and never its value. Consequences at
+HEAD: `i18n/request.ts` falls back to the deployed files for any directory failure, `misconfigured` included, and the
+fallback line carries cause `misconfigured` and `organizationId: "unresolved"` (`effective-messages.ts:667`, `:656`); the
+cron listing lines above carry `directoryFailure` and `variable: "DATABASE_URL"`. It is distinct from the host source's
+`HostSourceMisconfiguredError` (`TRUSTED_HOST_SOURCE`, which `i18n/request.ts` rethrows): the directory's failure concerns
+`DATABASE_URL`.
+
+**D6: the cron exemption (decision 6; closes the parent plan's :68-69).** `apps/web/src/proxy.ts:143-152` skips **only the
+host check** (`answerUnlessHostIsRefused`) for a cron path; the header strip and the security headers still run
+(`answerRequest`). The match (`isCronPath`, `:161`) splits the path as the framework normalises it and requires an empty
+leading segment, then `api`, then `cron`, then a **non-empty** fourth part; it never decodes or collapses. So `/API/cron/x`,
+`/api/%63ron/x`, `//api/cron/x`, `/api//cron/x`, `/ro/api/cron/x`, `/api/cronx` and a bare `/api/cron` keep the host check.
+`/api/cron/x/y` passes it, since only the third and fourth parts are read [src: `isCronPath`]. A misconfigured host source
+is still refused before the cron test (`:147`). `CRON_SECRET` stays the routes' only gate (see ADR 0009's note of this
+date). The tests are `apps/web/tests/qa-m18-w7-cron-host-exemption.adversarial.test.ts` [src: file exists; body not read].
+
+**D7: what the module-state census counts as a cache (M-6).** The scanner
+(`apps/web/tests/support/module-state-scanner.ts`) uses the TypeScript compiler API over `apps/web/src/lib/server/**` and
+`proxy.ts`. It counts every top-level `let` or `var`; a `const` initialised by `new`; a `const` initialised by **any call
+not on the short pure list** (`Object.freeze`, `Symbol`, `Symbol.for`), which is how a cache held inside a factory is seen;
+an empty `{}` or `[]` a caller can fill; a `static` class member or default export built the same way; and **any reference
+to `globalThis`**. A `const` that is a function or only literals is not a finding, and neither is what a function body
+builds when it runs [src: `scanModuleState` header comment]. The census
+(`apps/web/tests/lib/server/module-state-census.test.ts`, entries in `module-state-census-entries.ts`) classifies each
+finding as **keyed by organization** (a named test that must exist, be live and name the module), **holds no tenant data**
+(a reason), or **owed**; an unclassified finding is red and so is an entry that matches nothing. **No entry is owed at HEAD**
+(test `has no entry owed to a wave, so the census is closed`). Planted fixtures prove each form is seen.
