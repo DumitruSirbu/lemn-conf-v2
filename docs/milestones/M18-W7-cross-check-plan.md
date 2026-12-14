@@ -235,10 +235,19 @@ wrapper. Test organizations have ids ≥ 3. A directory in a test lists only tha
 - **C3.2** For each converted module: a line written for A carries `organizationId: A`. A line from the resolver-failure
   path carries `"unresolved"` and nothing else does. A call naming neither does not compile; QA proves this with a
   `@ts-expect-error` fixture.
+  **Amendment to C3.2, 2026-12-14 (after adversarial QA).** "Nothing else" is narrower than it reads. A job's
+  **run-level** line also carries `"unresolved"`: a line that belongs to no single organization, such as a listing of
+  organizations that failed or the designs backup's rotation of pre-M18 flat files. Those files are organization 2's by D5,
+  but the run that rotates them writes for no organization, and a literal 2 is what `qa-m18-w7-no-default-organization`
+  forbids. Every job writes its run-level lines this way, so the five crons agree. `qa-m18-w7-line-writer-types` pins by
+  name the lines that still carry no organization.
 - **C3.3** For each "once" line: A's line does not suppress B's first line of the same kind; A's second line is still
   suppressed.
 - **C3.4** No line gains a value it did not carry before except `organizationId`. A key, token, e-mail or error message
   is never added.
+  **Amendment to C3.4, 2026-12-14 (coordinator ruling on the DATABASE_URL fix).** The crons' organization-listing
+  failure lines also gain `directoryFailure` (a closed kind) and, only for `misconfigured`, `variable: "DATABASE_URL"`. Both
+  are fixed text from `directory-failure-fields.ts`. Never a value, a message or a cause.
 - **C3.5 (close, B)** The census has no *owed* entry left.
 
 **C4 Cache census (W7-4, D7)**
