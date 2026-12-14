@@ -52,7 +52,6 @@ import type { Row } from "./neon-row-guards.js";
 import {
   ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
   PUBLISH_RACED,
-  SEQUENCE_NUMBER_IS_UNIQUE,
   deletedItemsJsonOf,
   listVersionsStatement,
   publishStatement,
@@ -82,12 +81,6 @@ const DRAFT_WRITE_ACTIONS = Object.freeze([
 ] as const);
 
 const UNIQUE_VIOLATION = "23505";
-
-/** The two keys a version's sequence number meets: the global one of `0023` and the per-organization one of `0046`. */
-const SEQUENCE_KEYS = Object.freeze([
-  SEQUENCE_NUMBER_IS_UNIQUE,
-  ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
-]);
 
 /** The members of the `price-published` detail the statement stamps from the version row it inserted. */
 const STAMPED_PUBLISH_KEYS = ["sequenceNumber", "changeCount"] as const;
@@ -272,8 +265,9 @@ function draftWriteResultFrom(row: Row): WriteDraftResult {
 }
 
 /**
- * A race lost inside the statement is the refusal `changed-meanwhile`, whichever sequence-number key Postgres names of
- * the two a same-organization race violates; any other failure answers `undefined`, which is a failure to answer.
+ * A race lost inside the statement is the refusal `changed-meanwhile`: the statement's own raise, or the violation of
+ * the organization's one sequence-number key (`0049` dropped the global one, so Postgres names no other). Any other
+ * failure answers `undefined`, which is a failure to answer.
  */
 function publishRefusalOf(
   failure: unknown,
@@ -283,7 +277,7 @@ function publishRefusalOf(
   const isRaced = code === PUBLISH_RACED;
   const isSequenceTaken =
     code === UNIQUE_VIOLATION &&
-    SEQUENCE_KEYS.some((name) => name === failure.constraint);
+    failure.constraint === ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE;
   return isRaced || isSequenceTaken ? CHANGED_MEANWHILE : undefined;
 }
 

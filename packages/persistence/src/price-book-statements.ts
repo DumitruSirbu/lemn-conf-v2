@@ -27,14 +27,9 @@ import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
  */
 export const PUBLISH_RACED = "2201F";
 
-/** The unique constraint of `0023` that two publishes at one sequence number meet. */
-export const SEQUENCE_NUMBER_IS_UNIQUE =
-  "price_book_versions_sequence_number_is_unique";
-
 /**
- * The unique index of `0046` that two publishes of one organization at one sequence number meet. Both this and the
- * old constraint are named while the old key is global (the expand window of M18): Postgres names whichever it checks
- * first.
+ * The unique index of `0046` that two publishes of one organization at one sequence number meet: the only key on the
+ * sequence number since `0049` dropped `0023`'s global constraint, so no other name is a taken sequence number.
  */
 export const ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE =
   "price_book_versions_organization_sequence_number_unique";
@@ -411,8 +406,7 @@ export interface SeedPriceBookStatementInput {
  * only for an account of the organization that exists, and its draft pointed at it (`base_version_id`). It writes no
  * audit row. The reply says what was there before the statement ran, so a refusal can be told apart: `seeded_id` is
  * null when nothing was inserted. A second seed racing this one meets the uniqueness of the sequence number and
- * fails. While the old key is global (the expand window of M18) sequence number 1 is also taken by any organization
- * that holds one.
+ * fails on the organization's own sequence-number key.
  */
 export function seedPriceBookStatement<Statement>(
   scope: StatementScope<Statement>,

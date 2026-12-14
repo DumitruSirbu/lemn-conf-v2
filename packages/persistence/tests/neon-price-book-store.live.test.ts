@@ -24,7 +24,7 @@ import { NeonKitchenDefaultsStore } from "../src/neon-kitchen-defaults-store.js"
 import { NeonKitchenUsageReader } from "../src/neon-kitchen-usage-reader.js";
 import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
 import type { OrganizationId } from "../src/organization-directory.js";
-import { SEQUENCE_NUMBER_IS_UNIQUE } from "../src/price-book-statements.js";
+import { ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE } from "../src/price-book-statements.js";
 import { seedPriceBook } from "../src/seed-price-book.js";
 import {
   ScopedExecutorError,
@@ -92,6 +92,9 @@ holdExclusiveTestSchemaLock();
 const SUITE_NAME = "NeonPriceBookStore (live test database)";
 const SLUG_MARKER = PRICE_BOOK_LIVE_MARKER;
 const LEMNARIA_SLUG = "lemnaria";
+// `0023`'s global key, which `0049` drops. Only the seed's expand-window arm below still names it, and S4a (W8a-17)
+// replaces that arm with the success arm; the constant goes with it.
+const OLD_GLOBAL_SEQUENCE_KEY = "price_book_versions_sequence_number_is_unique";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -409,7 +412,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       expect(failure).toMatchObject({
         code: "23505",
-        constraint: SEQUENCE_NUMBER_IS_UNIQUE,
+        constraint: ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
       });
       expect(await tablesOf()).toEqual(before);
     });
@@ -1104,7 +1107,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         expect(failure).toBeInstanceOf(ScopedExecutorError);
         expect(failure).toMatchObject({
           failure: "database",
-          constraint: SEQUENCE_NUMBER_IS_UNIQUE,
+          constraint: OLD_GLOBAL_SEQUENCE_KEY,
         });
         expect(await singletonRowsOfLemnaria()).toEqual(lemnariaBefore);
         expect(await versionsOfB()).toBe(bBefore);
