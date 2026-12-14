@@ -14,7 +14,8 @@ export interface StatementListExpectation {
   readonly batchCounts: Readonly<Record<string, number>>;
 }
 
-const CONTEXT_TEXT = "set_config('app.org_id'";
+/** The text every job transaction begins with: the statement that sets the organization the rows are read under. */
+export const CONTEXT_TEXT = "set_config('app.org_id'";
 const ORGANIZATION_COLUMN = "organization_id";
 const LEGACY_ORGANIZATION = "2";
 
