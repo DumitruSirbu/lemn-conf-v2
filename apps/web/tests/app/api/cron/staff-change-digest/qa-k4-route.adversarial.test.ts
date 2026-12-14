@@ -74,14 +74,19 @@ vi.mock("@/lib/server/mail/create-mail-sender", async (importActual) => {
     },
   };
 });
-vi.mock("@/lib/server/staff/kitchen-change-store-instance", () => ({
-  getKitchenChangeStore: (organization: OrganizationId): KitchenChangeStore => {
-    controls.storeOpens += 1;
-    if (controls.openFails) throw new Error("DRIVER-FAILURE-MARKER-5531");
-    const port = seenWorldOf(organization).port;
-    return { ...port, ...controls.storeOverrides };
-  },
-}));
+vi.mock("@lemnaria/persistence", async (importOriginal) =>
+  (
+    await import("../../../../support/fake-job-kitchen-change-stores")
+  ).withFakeJobKitchenChangeStores(
+    await importOriginal<typeof import("@lemnaria/persistence")>(),
+    (organization: OrganizationId): KitchenChangeStore => {
+      controls.storeOpens += 1;
+      if (controls.openFails) throw new Error("DRIVER-FAILURE-MARKER-5531");
+      const port = seenWorldOf(organization).port;
+      return { ...port, ...controls.storeOverrides };
+    },
+  ),
+);
 
 const routeModule = await import("@/app/api/cron/staff-change-digest/route");
 const { GET } = routeModule;

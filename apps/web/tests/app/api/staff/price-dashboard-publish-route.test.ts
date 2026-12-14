@@ -25,6 +25,7 @@ import {
   type PriceDashboardWorld,
 } from "../../../support/price-dashboard-world";
 import { freshStaffWorld, signedInAs } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -182,7 +183,10 @@ describe("a publish that is accepted", () => {
     const answer = await publish(cookie);
     const { versionId } = (await jsonOf(answer)) as { versionId: string };
 
-    const root = await readActivePriceBook(prices.stores);
+    const root = await readActivePriceBook(
+      prices.stores,
+      LEMNARIA_ORGANIZATION_ID,
+    );
     expect(root.kind).toBe("active");
     if (root.kind !== "active") return;
     expect(root.versionId).toBe(versionId);
@@ -252,7 +256,10 @@ describe("a publish that is accepted", () => {
     expect(publishedRows().at(-1)?.detail).toMatchObject({
       provisional: !PUBLISHED_BOOK.amountsProvisional,
     });
-    const root = await readActivePriceBook(prices.stores);
+    const root = await readActivePriceBook(
+      prices.stores,
+      LEMNARIA_ORGANIZATION_ID,
+    );
     expect(root.kind === "active" && root.book.amountsProvisional).toBe(
       !PUBLISHED_BOOK.amountsProvisional,
     );

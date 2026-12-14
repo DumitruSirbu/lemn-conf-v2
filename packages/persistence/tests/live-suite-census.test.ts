@@ -310,6 +310,36 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "runs the scoped executor's transactions over two organizations it creates (ids from 3) and one design it mints and removes by id, asserts no whole-table figure and needs the schema intact (M18 wave W3)",
   },
+  "job-scoped-executor.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the job executor's echo over two organizations it creates (ids from 3), writes no row, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
+  },
+  "qa-m18-w7-designs-job-counts.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "walks the designs backup's read path over the job executor for two organizations it creates under the marker w7-designs-job-counts-live- (ids from 3, never organization 2), plants and moves designs under random ids, compares each walk with the owner's count of that organization's rows only, removes those rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
+  },
+  "qa-m18-w7-prune-job-counts.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the rate-limit prune's store over the job executor for two organizations it creates under the marker w7-prune-job-counts-live- (ids from 3, never organization 2), plants and moves counter rows under random keys in the year 2020, compares what each prune removed with the owner's count of that organization's expired rows only, removes those rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
+  },
+  "qa-m18-w7-presets-job-counts.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "walks the presets backup's read path over the job executor for two organizations it creates under the marker w7-presets-job-counts-live- (ids from 3, never organization 2), plants and moves presets under random ids, compares each walk with the owner's count of that organization's rows only, removes those rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
+  },
+  "qa-m18-w7-presets-restore-round-trip.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "exports presets of two organizations it creates under the marker w7-presets-restore-round-trip-live- (ids from 3, never organization 2) through the job executor's row source, deletes and restores the first one's rows by the runbook's insert, asserts the refused and foreign-held cases write nothing, removes those rows and the organizations when it finishes, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
+  },
   "neon-preset-repository.cross-organization.live.test.ts": {
     gate: "live test database",
     lock: "shared",

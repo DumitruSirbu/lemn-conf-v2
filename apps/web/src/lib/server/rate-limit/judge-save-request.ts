@@ -98,10 +98,18 @@ export function refusalOfSaveLimit(
       refused: saveLimitReachedResponse,
       unavailable: saveUnavailableResponse,
       reportRefused: (policy) => {
-        reportSaveLimit({ kind: "refused", policy });
+        reportSaveLimit({
+          kind: "refused",
+          organizationId: organization,
+          policy,
+        });
       },
       reportUnavailable: (cause) => {
-        reportSaveLimit({ kind: "unavailable", cause });
+        reportSaveLimit({
+          kind: "unavailable",
+          organizationId: organization,
+          cause,
+        });
       },
     },
   );

@@ -152,6 +152,7 @@ describe("a contact request in a production process whose database cannot answer
     expect(priceBookLines(written)).toEqual([
       {
         event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "store-unavailable",
         operation: "read the active price version",
         kind: "unavailable",
@@ -178,6 +179,7 @@ describe("a page read of the dashboard that meets 'unavailable'", () => {
     expect(priceBookLines(written)).toEqual([
       {
         event: "no-price-book",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "store-unavailable",
         operation: "read the price draft",
         kind: "unavailable",

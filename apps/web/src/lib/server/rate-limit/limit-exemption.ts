@@ -10,6 +10,7 @@ import {
 } from "@/lib/server/account/session-cookie";
 import { IDLE_LIFETIME_SECONDS_BY_ROLE } from "@/lib/server/account/session-lifetimes";
 import { getSessionStore } from "@/lib/server/account/session-store-instance";
+import { claimFirstLine } from "@/lib/server/organization/log-organization";
 import { sha256Hex } from "@/lib/server/sha256-hex";
 
 /** Below the guarded limiter's own bounds (300 ms for a read, 3,000 ms for a write). The ask can still add up to this
@@ -49,23 +50,29 @@ export async function limitExemptionOf(
     if (sessionValue === undefined) return false;
     return await isExemptWithinDeadline(organization, sessionValue);
   } catch (failure) {
-    reportUnavailableOnce(failure);
+    reportUnavailableOnce(organization, failure);
     return false;
   }
 }
 
 type UnavailableCause = "deadline-passed" | "lookup-failed";
 
-const causesReported = new Set<UnavailableCause>();
+const causesReported = new Set<string>();
 
-function reportUnavailableOnce(failure: unknown): void {
+function reportUnavailableOnce(
+  organization: OrganizationId,
+  failure: unknown,
+): void {
   const cause: UnavailableCause =
     failure instanceof LimitExemptionDeadlineError
       ? "deadline-passed"
       : "lookup-failed";
-  if (causesReported.has(cause)) return;
-  causesReported.add(cause);
-  reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+  if (!claimFirstLine(causesReported, organization, cause)) return;
+  reportAccountEvent({
+    organizationId: organization,
+    event: "session-read",
+    outcome: "unavailable",
+  });
 }
 
 /** Forgets which causes were reported, as a fresh process would. For tests only; the application never calls it. */

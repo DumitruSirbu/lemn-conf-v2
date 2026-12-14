@@ -44,7 +44,10 @@ export async function readSentReference(
       ? { kind: "sent", reference: answer.reference }
       : { kind: "none" };
   } catch (failure) {
-    reportSentReferenceUnread(causeOf(failure));
+    reportSentReferenceUnread({
+      organizationId: organization,
+      cause: causeOf(failure),
+    });
     return { kind: "unknown" };
   }
 }

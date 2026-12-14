@@ -28,13 +28,15 @@ export async function GET(
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
   const { id } = await params;
-  return answerUnavailableOnFailure("staff-kitchen", () =>
-    openKitchenIn3dForStaff({
-      organization,
-      request,
-      searchParams: request.nextUrl.searchParams,
-      designId: id,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: "staff-kitchen" },
+    () =>
+      openKitchenIn3dForStaff({
+        organization,
+        request,
+        searchParams: request.nextUrl.searchParams,
+        designId: id,
+      }),
   );
 }
 

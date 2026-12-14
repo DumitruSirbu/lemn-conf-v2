@@ -17,6 +17,10 @@ import {
   type SeededAccount,
 } from "../../../support/account-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import {
+  ACME_ORGANIZATION,
+  BETA_ORGANIZATION,
+} from "../../../support/test-organizations";
 
 /**
  * `limitExemptionOf` (ADR 0187 decisions 1-3; A7-1 to A7-5, A7a-2). The session store is the persistence
@@ -266,7 +270,14 @@ describe("it fails toward limiting (A7-3)", () => {
       DRIVER_FAILURE_MARKER,
     );
     expect(vi.mocked(console.error).mock.calls).toEqual([
-      ["[account]", { event: "session-read", outcome: "unavailable" }],
+      [
+        "[account]",
+        {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          event: "session-read",
+          outcome: "unavailable",
+        },
+      ],
     ]);
   });
 
@@ -282,7 +293,14 @@ describe("it fails toward limiting (A7-3)", () => {
     ).resolves.toBe(false);
 
     expect(vi.mocked(console.error).mock.calls).toEqual([
-      ["[account]", { event: "session-read", outcome: "unavailable" }],
+      [
+        "[account]",
+        {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          event: "session-read",
+          outcome: "unavailable",
+        },
+      ],
     ]);
     expect(currentAccountWorld().calls).toEqual([]);
   });
@@ -370,7 +388,11 @@ describe("it fails toward limiting (A7-3)", () => {
 describe("the failure line is written once for each cause in a process, never once for each request", () => {
   const UNAVAILABLE_LINE = [
     "[account]",
-    { event: "session-read", outcome: "unavailable" },
+    {
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      event: "session-read",
+      outcome: "unavailable",
+    },
   ];
 
   async function operatorCookies() {
@@ -420,6 +442,26 @@ describe("the failure line is written once for each cause in a process, never on
       UNAVAILABLE_LINE,
       UNAVAILABLE_LINE,
     ]);
+  });
+
+  it("keeps A's first line from hiding B's, and still suppresses A's second", async () => {
+    const throwingReader = {
+      get: (): never => {
+        throw new Error(DRIVER_FAILURE_MARKER);
+      },
+    };
+
+    await limitExemptionOf(ACME_ORGANIZATION, throwingReader);
+    await limitExemptionOf(ACME_ORGANIZATION, throwingReader);
+    await limitExemptionOf(BETA_ORGANIZATION, throwingReader);
+    await limitExemptionOf(BETA_ORGANIZATION, throwingReader);
+
+    expect(vi.mocked(console.error).mock.calls).toEqual(
+      [ACME_ORGANIZATION, BETA_ORGANIZATION].map((organizationId) => [
+        "[account]",
+        { organizationId, event: "session-read", outcome: "unavailable" },
+      ]),
+    );
   });
 
   it("a request the store answers writes no line, however many came before", async () => {

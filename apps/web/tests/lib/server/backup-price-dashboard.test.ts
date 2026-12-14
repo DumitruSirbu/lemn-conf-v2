@@ -24,12 +24,15 @@ import { ACME_ORGANIZATION } from "../../support/test-organizations";
 const A_DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-11-11T03:45:00.000Z");
 const PREFIX = "backups/organizations/3/price-dashboard/";
+/** Every row the database exports says whose it is (M18 W7 D4). */
+const ORGANIZATION_ID = String(ACME_ORGANIZATION);
 const SYNTHETIC_SECRET =
   "postgresql://app_user:pA55w0rd-not-real@ep-secret-123.eu-central-1.aws.neon.tech/neondb";
 
 function buildVersion(sequenceNumber: number): PriceBookVersionBackupRow {
   return {
     id: `version-${String(sequenceNumber).padStart(3, "0")}`,
+    organization_id: ORGANIZATION_ID,
     sequence_number: String(sequenceNumber),
     label: `Book ${String(sequenceNumber)}`,
     note: "",
@@ -43,6 +46,7 @@ function buildVersion(sequenceNumber: number): PriceBookVersionBackupRow {
 
 function buildChange(revision: number): AvailabilityChangeBackupRow {
   return {
+    organization_id: ORGANIZATION_ID,
     revision: String(revision),
     item_kind: "front",
     item_id: `item-${String(revision)}`,
@@ -53,6 +57,7 @@ function buildChange(revision: number): AvailabilityChangeBackupRow {
 }
 
 const DEFAULTS: KitchenDefaultsBackupRow = {
+  organization_id: ORGANIZATION_ID,
   revision: "3",
   defaults: { marker: "defaults" },
   saved_at: "2026-11-02T00:00:00.000Z",
@@ -64,6 +69,7 @@ function buildTranslationVersion(
 ): TranslationVersionBackupRow {
   return {
     id: `translation-${String(sequenceNumber).padStart(3, "0")}`,
+    organization_id: ORGANIZATION_ID,
     sequence_number: String(sequenceNumber),
     texts: { ro: { "a.b": { text: "Text", base: "Baza" } } },
     reviews: {},
@@ -74,6 +80,7 @@ function buildTranslationVersion(
 }
 
 const TRANSLATION_DRAFT: TranslationDraftBackupRow = {
+  organization_id: ORGANIZATION_ID,
   revision: "4",
   changes: { texts: { ru: { "a.b": { kind: "set", text: "Текст" } } } },
   base_sequence_number: "2",
@@ -126,7 +133,10 @@ class StubRowSource implements PriceDashboardRowSource {
 
   fetchAvailabilityHead(): Promise<AvailabilityHeadBackupRow> {
     this.record("head");
-    return Promise.resolve({ revision: this.headRevision });
+    return Promise.resolve({
+      organization_id: ORGANIZATION_ID,
+      revision: this.headRevision,
+    });
   }
 
   fetchKitchenDefaults(): Promise<KitchenDefaultsBackupRow> {
@@ -300,7 +310,10 @@ describe("backupPriceDashboard export", () => {
       "translation_versions",
     ]);
     expect(records[0]?.row).toEqual(buildVersion(1));
-    expect(records[4]?.row).toEqual({ revision: "9" });
+    expect(records[4]?.row).toEqual({
+      organization_id: ORGANIZATION_ID,
+      revision: "9",
+    });
     expect(records[5]?.row).toEqual(DEFAULTS);
     expect(records[6]?.row).toEqual(TRANSLATION_DRAFT);
     expect(records[7]?.row).toEqual(buildTranslationVersion(1));
@@ -561,6 +574,7 @@ describe("backupPriceDashboard failure", () => {
         operation: "backup-price-dashboard",
         stage: "export",
         errorName: "NeonDbError",
+        organizationId: ACME_ORGANIZATION,
       }),
     );
   });
@@ -767,6 +781,7 @@ describe("backupPriceDashboard translation cross-check (M14 A2-9)", () => {
       operation: "backup-price-dashboard",
       stage: "translation-audit",
       code: "TRANSLATION_AUDIT_MISMATCH",
+      organizationId: ACME_ORGANIZATION,
       mismatchedVersions: 2,
     });
   });

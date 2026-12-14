@@ -40,6 +40,7 @@ import {
   type StubEditableDesigns,
 } from "../../../support/price-notice-stubs";
 import { acknowledge, readNotice } from "../../../support/price-notice-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 /** The notice judgement over the seeded world, one test per row of its table. */
 
@@ -318,7 +319,11 @@ describe("the judgement table", () => {
     expect(notice.pricesChanged).toBe(true);
     expect(notice.removedAccessories).toEqual([]);
     expect(noticeLines()).toEqual([
-      { event: "seen-side-unreadable", cause: "version-not-found" },
+      {
+        event: "seen-side-unreadable",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "version-not-found",
+      },
     ]);
     expect(vi.mocked(console.error)).toHaveBeenCalledTimes(1);
   });
@@ -391,7 +396,11 @@ describe("a seen availability the projection refuses", () => {
     expect(notice.pricesChanged).toBe(true);
     expect(notice.removedAccessories).toEqual([]);
     expect(noticeLines()).toEqual([
-      { event: "seen-side-unreadable", cause: "availability-unreadable" },
+      {
+        event: "seen-side-unreadable",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "availability-unreadable",
+      },
     ]);
   });
 
@@ -484,7 +493,12 @@ describe("a state the domain forbids", () => {
 
     expect(answer.status).toBe(500);
     expect(await jsonOf(answer)).toEqual({ status: "unexpected" });
-    expect(noticeLines()).toEqual([{ event: "no-replacement-option" }]);
+    expect(noticeLines()).toEqual([
+      {
+        event: "no-replacement-option",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+      },
+    ]);
     expect(await marker()).toEqual({ kind: "never-recorded" });
   });
 });

@@ -7,6 +7,8 @@ import type {
   OrganizationId,
 } from "@lemnaria/persistence";
 
+import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
+import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import {
   runStaffChangeDigest,
   type StaffChangeDigestOutcome,
@@ -33,7 +35,7 @@ export type OrganizationDigestOutcome = StaffChangeDigestOutcome & {
 };
 
 /** `failed` when the list was empty or could not be read, or when any organization's run failed. */
-export interface EveryManufacturerDigestOutcome {
+export interface EveryManufacturerDigestOutcome extends DirectoryFailureFields {
   readonly status: "done" | "failed";
   /** Present only when no manufacturer could be run for. */
   readonly errorCode?: DigestOrganizationsFailureCode;
@@ -61,7 +63,12 @@ export async function runStaffChangeDigestForEveryManufacturer(
 ): Promise<EveryManufacturerDigestOutcome> {
   const listed = await listedManufacturers(request.directory);
   if (listed.kind === "unlisted") {
-    return { status: "failed", errorCode: listed.errorCode, organizations: [] };
+    return {
+      status: "failed",
+      errorCode: listed.errorCode,
+      ...listed.directoryFailure,
+      organizations: [],
+    };
   }
   const organizations: OrganizationDigestOutcome[] = [];
   for (const { id } of listed.manufacturers) {
@@ -79,6 +86,7 @@ type ListedManufacturers =
   | {
       readonly kind: "unlisted";
       readonly errorCode: DigestOrganizationsFailureCode;
+      readonly directoryFailure: DirectoryFailureFields;
     };
 
 async function listedManufacturers(
@@ -87,11 +95,19 @@ async function listedManufacturers(
   try {
     const manufacturers = await directory.listOrganizations(EVERY_MANUFACTURER);
     if (manufacturers.length === 0) {
-      return { kind: "unlisted", errorCode: "DIGEST_NO_MANUFACTURER_LISTED" };
+      return {
+        kind: "unlisted",
+        errorCode: "DIGEST_NO_MANUFACTURER_LISTED",
+        directoryFailure: {},
+      };
     }
     return { kind: "listed", manufacturers };
-  } catch {
-    return { kind: "unlisted", errorCode: "DIGEST_ORGANIZATIONS_UNAVAILABLE" };
+  } catch (failure) {
+    return {
+      kind: "unlisted",
+      errorCode: "DIGEST_ORGANIZATIONS_UNAVAILABLE",
+      directoryFailure: directoryFailureFieldsOf(failure),
+    };
   }
 }
 

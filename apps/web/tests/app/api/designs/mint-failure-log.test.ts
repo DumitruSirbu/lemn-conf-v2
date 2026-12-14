@@ -10,6 +10,7 @@ import type {
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { SEEDED_MINT_DESIGN } from "../../../support/seeded-mint-design";
 
 /**
@@ -124,6 +125,7 @@ describe("POST /api/designs, when the driver fails", () => {
 
     expect(loggedLine(errorSpy)).toEqual({
       event: "design-operation-failed",
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       operation: "mint",
       errorName: "NeonDbError",
       errorCode: "42703",
@@ -150,7 +152,7 @@ describe("ADR 0014 S2 — the line carries no secret and no document", () => {
 
     await expect(POST(mintRequest())).rejects.toThrow();
 
-    // The document is excluded *structurally* — the logger is handed the operation and the thrown
+    // The document is excluded *structurally* — the logger is handed the organization, the operation and the thrown
     // value and nothing else — so the falsifiable form of that claim is the line's own key set.
     // Any field carrying design content would have to appear here first.
     expect(Object.keys(loggedLine(errorSpy) ?? {}).sort()).toEqual([
@@ -158,6 +160,7 @@ describe("ADR 0014 S2 — the line carries no secret and no document", () => {
       "errorName",
       "event",
       "operation",
+      "organizationId",
       "reason",
     ]);
     expect(JSON.stringify(loggedLine(errorSpy))).not.toContain(

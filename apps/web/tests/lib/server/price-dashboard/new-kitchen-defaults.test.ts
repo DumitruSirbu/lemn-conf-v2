@@ -20,7 +20,10 @@ import {
   type ItemRef,
   type NewKitchenSettings,
 } from "@lemnaria/configurator-domain";
-import { DashboardStoreError } from "@lemnaria/persistence";
+import {
+  DashboardStoreError,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 
 import {
   completedDefaultsOf,
@@ -49,6 +52,10 @@ import {
 } from "../../../support/price-dashboard-world";
 import { freshStaffWorld } from "../../../support/staff-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import {
+  ACME_ORGANIZATION,
+  BETA_ORGANIZATION,
+} from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -556,7 +563,14 @@ describe("the customer's read when something cannot be read", () => {
 
   function expectOneLineNamingOnly(cause: string): void {
     expect(linesWritten()).toEqual([
-      ["[new-kitchen-defaults]", { event: "fixed-fallbacks", cause }],
+      [
+        "[new-kitchen-defaults]",
+        {
+          event: "fixed-fallbacks",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          cause,
+        },
+      ],
     ]);
     expect(JSON.stringify(linesWritten())).not.toContain(DRIVER_FAILURE_MARKER);
     expect(JSON.stringify(linesWritten())).not.toContain("black");
@@ -602,6 +616,7 @@ describe("the customer's read when something cannot be read", () => {
       expect(linesWritten()).toHaveLength(1);
       expect(linesWritten()[0]?.[1]).toEqual({
         event: "fixed-fallbacks",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         cause: "state-unreadable",
       });
     },
@@ -649,6 +664,51 @@ describe("the customer's read when something cannot be read", () => {
       "topRowHandle",
     ]);
     expect(linesWritten()).toEqual([]);
+  });
+
+  describe("the lines of a store that stays down, for two organizations", () => {
+    const LINES_PER_WINDOW = 3;
+
+    async function readWithDefaultsDown(
+      organization: OrganizationId,
+      times: number,
+    ): Promise<void> {
+      for (let read = 0; read < times; read += 1) {
+        await readNewKitchenDefaults(organization);
+      }
+    }
+
+    function organizationsWritten(): unknown[] {
+      return linesWritten().map(
+        ([, line]) => (line as { organizationId: number }).organizationId,
+      );
+    }
+
+    beforeEach(() => {
+      vi.spyOn(prices.defaults, "read").mockRejectedValue(
+        new Error(DRIVER_FAILURE_MARKER),
+      );
+    });
+
+    it("writes each line for the organization that was read, whichever read came before it", async () => {
+      await readWithDefaultsDown(ACME_ORGANIZATION, 1);
+      await readWithDefaultsDown(BETA_ORGANIZATION, 1);
+
+      expect(organizationsWritten()).toEqual([
+        ACME_ORGANIZATION,
+        BETA_ORGANIZATION,
+      ]);
+    });
+
+    it("keeps one organization's lines from spending another's budget, and still stops the first at its own", async () => {
+      await readWithDefaultsDown(ACME_ORGANIZATION, LINES_PER_WINDOW + 1);
+      await readWithDefaultsDown(BETA_ORGANIZATION, 1);
+
+      expect(organizationsWritten()).toEqual([
+        ...Array<number>(LINES_PER_WINDOW).fill(ACME_ORGANIZATION),
+        BETA_ORGANIZATION,
+      ]);
+    });
   });
 
   it("does not throw when the line itself cannot be written", async () => {

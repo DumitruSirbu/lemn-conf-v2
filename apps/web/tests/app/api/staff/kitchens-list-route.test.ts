@@ -22,6 +22,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -442,6 +443,7 @@ describe("every list view is audited before the page is sent", () => {
     expect(answer.headers.get("cache-control")).toBe("private, no-store");
     expect(heldRows()).toEqual([]);
     expect(console_.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: "staff-kitchens",
       outcome: "unavailable",
     });

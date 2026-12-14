@@ -49,6 +49,7 @@ export async function readChangedCountForStaff({
     Date.now(),
   );
   reportAccountEvent({
+    organizationId: organization,
     event: STAFF_CHANGED_COUNT_EVENT,
     outcome: "succeeded",
   });

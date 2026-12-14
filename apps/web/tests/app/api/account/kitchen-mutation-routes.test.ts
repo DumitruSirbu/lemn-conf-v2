@@ -26,6 +26,7 @@ import {
   type SeededSession,
   expectAWaitWithinTheWindowOf,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/account-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -259,6 +260,7 @@ describe.each(MUTATIONS)("$label: the order of the checks", (mutation) => {
     expect(limiterLedger.counted).toEqual([]);
     expect(console_.accountLines()).toEqual(
       Array.from({ length: 3 }, () => ({
+        organizationId: LEMNARIA_ORGANIZATION,
         event: mutation.event,
         outcome: "refused",
       })),
@@ -279,7 +281,11 @@ describe.each(MUTATIONS)("$label: the order of the checks", (mutation) => {
       cookie: staffSession.cookie,
     });
     expect(console_.accountLines()).toEqual([
-      { event: mutation.event, outcome: "refused" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: mutation.event,
+        outcome: "refused",
+      },
     ]);
 
     expect(answer.status).toBe(403);
@@ -344,6 +350,7 @@ describe.each(MUTATIONS)("$label: the order of the checks", (mutation) => {
     expect(await jsonOf(answer)).toEqual({ status: "unavailable" });
     expect(console_.everything()).not.toContain(DRIVER_FAILURE_MARKER);
     expect(console_.accountLines()).toContainEqual({
+      organizationId: LEMNARIA_ORGANIZATION,
       event: mutation.event,
       outcome: "unavailable",
     });
@@ -961,8 +968,16 @@ describe("delete and hide: a mark, the share link stops with it, and a conflict 
     await hide.send("bbbbbbbbbbbbbbbbbbbbb");
 
     expect(console_.accountLines()).toEqual([
-      { event: "kitchen-delete", outcome: "refused" },
-      { event: "kitchen-hide", outcome: "refused" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "kitchen-delete",
+        outcome: "refused",
+      },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "kitchen-hide",
+        outcome: "refused",
+      },
     ]);
   });
 
@@ -1117,7 +1132,11 @@ describe("the log line of a refusal and a success names the event and the outcom
         "refused",
       ]);
       for (const line of lines) {
-        expect(Object.keys(line).sort()).toEqual(["event", "outcome"]);
+        expect(Object.keys(line).sort()).toEqual([
+          "event",
+          "organizationId",
+          "outcome",
+        ]);
       }
       expect(console_.everything()).not.toContain(KITCHEN_ID);
       expect(console_.everything()).not.toContain(NEW_NAME);

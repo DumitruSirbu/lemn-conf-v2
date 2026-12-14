@@ -56,7 +56,11 @@ async function storedProfileOf(
     const { name, address, phone } = lookup.profile;
     return { name: name ?? "", address: address ?? "", phone: phone ?? "" };
   } catch {
-    reportAccountEvent({ event: "profile", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "profile",
+      outcome: "unavailable",
+    });
     return undefined;
   }
 }

@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "@/i18n/routing";
 import { selectHostSource } from "@/lib/server/organization/host-source";
+import { claimFirstLine } from "@/lib/server/organization/first-line-claim";
 import { selectNetworkSource } from "@/lib/server/rate-limit/network-source";
 import {
   ACCOUNT_PAGE_HEADERS,
@@ -80,12 +81,21 @@ const PASSED_ON_STATUS = 200;
 const UNMAPPED_HOST_STATUS = 404;
 const MISCONFIGURED_HOST_STATUS = 503;
 
+interface LineSource {
+  readonly label: string;
+  readonly event: string;
+}
+
 /** Written here and not through the design log, whose module holds the limiter's chain: this file may import none of
  *  that statically, so a limiter that cannot load can still say so. */
-const LIMITER_LOG_LABEL = "[designs]";
-const LIMITER_UNAVAILABLE_EVENT = "design-read-limiter-unavailable";
-const EXEMPTION_LOG_LABEL = "[page-limit-exemption]";
-const EXEMPTION_UNAVAILABLE_EVENT = "page-read-exemption-unavailable";
+const LIMITER_SOURCE: LineSource = {
+  label: "[designs]",
+  event: "design-read-limiter-unavailable",
+};
+const EXEMPTION_SOURCE: LineSource = {
+  label: "[page-limit-exemption]",
+  event: "page-read-exemption-unavailable",
+};
 const HOST_LABEL_AND_EVENT = {
   label: "[organization]",
   event: "host-resolution-unavailable",
@@ -100,8 +110,12 @@ const ORGANIZATION_HEADER_PREFIX = "x-lemnaria-organization";
  *  statically; a test holds it equal to `RATE_LIMIT_READ_DEADLINE_MS`. */
 const COUNTED_READ_DEADLINE_MS = 300;
 
-/** A failure is announced once per event and error name for the life of the process. */
+/** A failure is announced once per organization, event and error name for the life of the process, so one
+ *  organization's first failure never hides another's. The host-resolver line is about no organization and is kept
+ *  under `NO_ORGANIZATION_SCOPE`. */
 const announcedFailures = new Set<string>();
+
+const NO_ORGANIZATION_SCOPE = "no-organization";
 
 /**
  * Everything except the immutable build output and static files, which carry no scripts and already receive the static
@@ -121,14 +135,38 @@ export const config = {
   ],
 };
 
-/** Answers the request, after the host's organization is resolved where the owner names a host source. */
+/**
+ * Answers the request, after the host's organization is resolved where the owner names a host source. A cron path is
+ * the one exception: it skips that resolution and nothing else: the header strip and the security
+ * headers still run.
+ */
 export function proxy(
   request: NextRequest,
 ): NextResponse | Promise<NextResponse> {
   const hostSource = selectHostSource(process.env);
   if (hostSource.kind === "misconfigured") return refusalOfMisconfiguredHost();
-  if (hostSource.kind === "none") return answerRequest(request);
+  if (hostSource.kind === "none" || isCronPath(request.nextUrl.pathname)) {
+    return answerRequest(request);
+  }
   return answerUnlessHostIsRefused(request);
+}
+
+/**
+ * A cron route, `/api/cron/{name}`: the platform's scheduler calls it on the deployment's own host, which no
+ * organization maps, so a host check would answer `404` once the fallback is off. `CRON_SECRET` is the route's only
+ * gate (`cron-auth.ts`) and no cron route resolves by host. Read from the path as the framework normalises it and
+ * never decoded or collapsed: `/API/cron/x`, `/api/%63ron/x`, `//api/cron/x`, `/api//cron/x`, `/ro/api/cron/x`,
+ * `/api/cronx` and a bare `/api/cron` are not one, and keep the host check.
+ */
+function isCronPath(pathname: string): boolean {
+  const [leading, api, cron, name] = pathname.split("/");
+  return (
+    leading === "" &&
+    api === "api" &&
+    cron === "cron" &&
+    name !== undefined &&
+    name !== ""
+  );
 }
 
 /** The resolver runs ahead of the page limiter, so a refused host is answered before any page read is counted. */
@@ -161,7 +199,7 @@ async function refusalOfHostOrNothing(
     // `proxy` refused a misconfigured source before this ran, so what is left is not-found.
     return new NextResponse(null, { status: UNMAPPED_HOST_STATUS });
   } catch (failure) {
-    announceUnavailable(HOST_LABEL_AND_EVENT, failure);
+    announceHostUnavailable(failure);
     return undefined;
   }
 }
@@ -426,7 +464,7 @@ async function organizationOfCountedRead(
       ? { kind: "not-found" }
       : { kind: "unavailable" };
   } catch (failure) {
-    announceUnavailable(HOST_LABEL_AND_EVENT, failure);
+    announceHostUnavailable(failure);
     return { kind: "unavailable" };
   }
 }
@@ -455,7 +493,7 @@ async function refusalOfPageReadOrNothing(
       judge(organization, request.headers, request.nextUrl.pathname),
     );
   } catch (failure) {
-    announceUnavailableLimiter(failure);
+    announceUnavailable(organization, LIMITER_SOURCE, failure);
     return undefined;
   }
 }
@@ -473,30 +511,47 @@ async function isExemptFromThePageLimit(
     );
     return await isExemptFromTheCustomerLimits(organization, request);
   } catch (failure) {
-    announceUnavailable(
-      { label: EXEMPTION_LOG_LABEL, event: EXEMPTION_UNAVAILABLE_EVENT },
-      failure,
-    );
+    announceUnavailable(organization, EXEMPTION_SOURCE, failure);
     return false;
   }
 }
 
-function announceUnavailableLimiter(failure: unknown): void {
-  announceUnavailable(
-    { label: LIMITER_LOG_LABEL, event: LIMITER_UNAVAILABLE_EVENT },
-    failure,
-  );
+/**
+ * The host resolver failed, so no organization is held and the line names none: it is the one line of this file the log
+ * census lists as a line of no organization.
+ */
+function announceHostUnavailable(failure: unknown): void {
+  const { label, event } = HOST_LABEL_AND_EVENT;
+  const errorName = errorNameOf(failure);
+  if (
+    !claimFirstLine(
+      announcedFailures,
+      NO_ORGANIZATION_SCOPE,
+      `${event}:${errorName}`,
+    )
+  ) {
+    return;
+  }
+  console.warn(label, { event, errorName });
 }
 
+/** A failure of a step that runs for an organization already held, written with that organization's id. */
 function announceUnavailable(
-  { label, event }: { label: string; event: string },
+  organizationId: OrganizationIdOfRead,
+  { label, event }: LineSource,
   failure: unknown,
 ): void {
-  const errorName = failure instanceof Error ? failure.name : "unknown";
-  const announcement = `${event}:${errorName}`;
-  if (announcedFailures.has(announcement)) return;
-  announcedFailures.add(announcement);
-  console.warn(label, { event, errorName });
+  const errorName = errorNameOf(failure);
+  if (
+    !claimFirstLine(announcedFailures, organizationId, `${event}:${errorName}`)
+  ) {
+    return;
+  }
+  console.warn(label, { event, organizationId, errorName });
+}
+
+function errorNameOf(failure: unknown): string {
+  return failure instanceof Error ? failure.name : "unknown";
 }
 
 /**

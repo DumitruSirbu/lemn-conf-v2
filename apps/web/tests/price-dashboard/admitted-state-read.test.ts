@@ -10,6 +10,9 @@ import { DashboardStateUnreadableError } from "@/lib/server/price-dashboard/dash
 import { UNAVAILABLE_PRICE_BOOK_STORE } from "@/lib/server/unavailable-price-stores";
 import { readAdmitted } from "@/price-dashboard/admitted-state-read";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+import { LEMNARIA_ORGANIZATION } from "../support/test-organizations";
+
 const world = vi.hoisted(() => ({
   accountLines: [] as unknown[],
   priceBook: undefined as unknown,
@@ -67,6 +70,7 @@ describe("a read for an admitted page", () => {
     expect(written).toHaveBeenCalledTimes(1);
     expect(written.mock.calls[0]?.[1]).toEqual({
       event: "no-price-book",
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       cause: "store-unavailable",
       operation: "read the price draft",
       kind: "unavailable",
@@ -84,6 +88,7 @@ describe("a read for an admitted page", () => {
     );
 
     expect(written.mock.calls[0]?.[1]).toMatchObject({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
       cause: "store-failed",
       kind: "invalid-request",
     });
@@ -95,7 +100,11 @@ describe("a read for an admitted page", () => {
     );
 
     expect(world.accountLines).toEqual([
-      { event: "staff-prices", outcome: "unavailable" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-prices",
+        outcome: "unavailable",
+      },
     ]);
   });
 

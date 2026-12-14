@@ -17,6 +17,7 @@ import {
   type EveryOrganizationBackupOutcome,
 } from "../../../src/lib/server/backup-designs";
 import { ACME, BETA, SUSPENDED } from "./organization/directory-for-tests";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 
 /**
  * M18 W4a R9 to R11 (criteria A-22 and A-24): one export per organization under its own folder, a rotation that can
@@ -341,7 +342,12 @@ describe("backupEveryOrganization's run-level legacy step (A-22, R9)", () => {
     expect(outcome.status).toBe("rotation-failed");
     expect(outcome.errorCode).toBe("BACKUP_ROTATION_FAILED");
     expect(outcome.organizations.map(({ status }) => status)).toEqual(["ok"]);
-    expect(lines).toEqual([{ event: "designs-backup-legacy-rotation-failed" }]);
+    expect(lines).toEqual([
+      {
+        event: "designs-backup-legacy-rotation-failed",
+        organizationId: UNRESOLVED_ORGANIZATION,
+      },
+    ]);
   });
 
   describe("while exports are failing (a failed backup never leaves fewer recovery points)", () => {
@@ -504,6 +510,7 @@ describe("backupEveryOrganization over several organizations (A-24, R11)", () =>
     expect(lines).toEqual([
       {
         event: "designs-backup-organizations-unavailable",
+        organizationId: UNRESOLVED_ORGANIZATION,
         cause: "none-listed",
       },
     ]);
@@ -525,6 +532,7 @@ describe("backupEveryOrganization over several organizations (A-24, R11)", () =>
     expect(lines).toEqual([
       {
         event: "designs-backup-organizations-unavailable",
+        organizationId: UNRESOLVED_ORGANIZATION,
         cause: "list-failed",
       },
     ]);

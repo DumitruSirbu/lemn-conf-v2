@@ -2,6 +2,8 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
+import type { OrganizationId } from "@lemnaria/persistence";
+
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { readUtf8BodyWithLimit } from "@/lib/server/read-body-with-limit";
 
@@ -29,6 +31,7 @@ const RANGE_LINE = /^([0-9A-F]{35}):(\d{1,10})$/;
  * match nothing.
  */
 export async function isBreachedPassword(
+  organization: OrganizationId,
   password: string,
 ): Promise<BreachCheckOutcome> {
   const digest = createHash("sha1").update(password, "utf8").digest("hex");
@@ -36,7 +39,11 @@ export async function isBreachedPassword(
   const suffix = digest.slice(PREFIX_LENGTH).toUpperCase();
   const listing = await fetchRangeListing(prefix);
   if (listing === undefined) {
-    reportAccountEvent({ event: "breach-check", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "breach-check",
+      outcome: "unavailable",
+    });
     return "unknown";
   }
   return listsSuffix(listing, suffix) ? "breached" : "not-breached";

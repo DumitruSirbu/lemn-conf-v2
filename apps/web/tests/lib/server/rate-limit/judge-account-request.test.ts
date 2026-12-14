@@ -627,6 +627,7 @@ describe("what a judgement writes down", () => {
 
     expect(console_.accountLines()).toEqual([
       {
+        organizationId: LEMNARIA_ORGANIZATION,
         event: "export",
         outcome: "limited",
         policy: ACCOUNT_EXPORT_BY_ACCOUNT_POLICY.name,
@@ -646,7 +647,11 @@ describe("what a judgement writes down", () => {
     });
 
     expect(console_.accountLines()).toEqual([
-      { event: "profile", outcome: "unavailable" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "profile",
+        outcome: "unavailable",
+      },
     ]);
     expect(console_.everything()).not.toContain(ACCOUNT_ID);
   });

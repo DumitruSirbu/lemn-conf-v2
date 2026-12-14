@@ -57,7 +57,11 @@ export async function GET(
     }
     return presetImageResponse(lookup.bytes, lookup.type, IMAGE_CACHE_CONTROL);
   } catch (error) {
-    reportPresetReadFailureOnce("preset-image", error);
+    reportPresetReadFailureOnce({
+      organizationId: organization,
+      operation: "preset-image",
+      error,
+    });
     return notFoundResponse();
   }
 }

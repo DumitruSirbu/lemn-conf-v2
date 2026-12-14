@@ -74,6 +74,7 @@ export async function completeEmailRevert({
   const holder = await getAccountStore(organization).findById(lookup.accountId);
   if (holder.kind === "none") return linkInvalidResponse();
   const judgement = await judgeNewPassword({
+    organization,
     password: textMemberOf(body, NEW_PASSWORD_MEMBER),
     email: lookup.email,
     field: NEW_PASSWORD_MEMBER,
@@ -99,6 +100,7 @@ export async function completeEmailRevert({
   schedulePasswordChangedNotice(organization, reverted);
   scheduleLeftAddressNotice(organization, reverted);
   reportAccountEvent({
+    organizationId: organization,
     event: "email-change-revert",
     outcome: "succeeded",
   });
@@ -235,6 +237,10 @@ async function endEverySessionBestEffort({
   try {
     await getSessionStore(organization).revokeAllForAccount(accountId);
   } catch {
-    reportAccountEvent({ event: "session-revoke", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-revoke",
+      outcome: "unavailable",
+    });
   }
 }

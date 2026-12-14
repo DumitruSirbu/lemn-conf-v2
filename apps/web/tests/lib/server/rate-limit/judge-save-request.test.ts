@@ -369,6 +369,7 @@ describe("refusalOfSaveLimit: the answer that stops a save", () => {
         "[designs]",
         {
           event: "design-operation-unavailable",
+          organizationId: LEMNARIA_ORGANIZATION,
           operation: "save",
           refusalCode: "SAVE_UNAVAILABLE",
           status: 503,
@@ -428,6 +429,7 @@ describe("refusalOfSaveLimit: at most one refusal line for a process and a polic
         "[designs]",
         {
           event: "design-operation-refused",
+          organizationId: LEMNARIA_ORGANIZATION,
           operation: "save",
           refusalCode: "SAVE_LIMIT_REACHED",
           status: 429,
@@ -438,6 +440,7 @@ describe("refusalOfSaveLimit: at most one refusal line for a process and a polic
         "[designs]",
         {
           event: "design-operation-refused",
+          organizationId: LEMNARIA_ORGANIZATION,
           operation: "save",
           refusalCode: "SAVE_LIMIT_REACHED",
           status: 429,

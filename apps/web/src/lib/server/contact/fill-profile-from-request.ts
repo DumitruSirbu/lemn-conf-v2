@@ -4,7 +4,11 @@ import {
   profileFillOf,
   type ContactSubmissionRequest,
 } from "@lemnaria/configurator-domain";
-import { AccountStoreError, type AccountStore } from "@lemnaria/persistence";
+import {
+  AccountStoreError,
+  type AccountStore,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 
 import type { CurrentSession } from "@/lib/server/account/current-session";
 import { isCapabilityHeld } from "@/lib/server/account/require-capability";
@@ -42,7 +46,7 @@ export interface ProfileFillPorts {
 export async function fillSubmittersProfileBlanks(
   ports: ProfileFillPorts,
   request: ContactSubmissionRequest,
-  reference: string,
+  stored: { readonly organization: OrganizationId; readonly reference: string },
 ): Promise<void> {
   try {
     await beforeDeadline(
@@ -50,7 +54,11 @@ export async function fillSubmittersProfileBlanks(
       PROFILE_FILL_DEADLINE_MS,
     );
   } catch (thrown) {
-    reportContactProfileFillFailed(reference, causeOfFillFailure(thrown));
+    reportContactProfileFillFailed({
+      organizationId: stored.organization,
+      reference: stored.reference,
+      cause: causeOfFillFailure(thrown),
+    });
   }
 }
 

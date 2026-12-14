@@ -43,6 +43,6 @@ export async function GET(
   if (credential === undefined) return designNotFoundResponse(id);
   return priceNoticeResponse(
     await readPriceNotice({ organization, id, credential }),
-    id,
+    { organization, id },
   );
 }

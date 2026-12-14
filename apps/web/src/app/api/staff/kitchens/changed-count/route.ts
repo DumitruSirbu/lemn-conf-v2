@@ -24,8 +24,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const requested = await readRouteOrganization(STAFF_CHANGED_COUNT_EVENT);
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
-  return answerUnavailableOnFailure(STAFF_CHANGED_COUNT_EVENT, () =>
-    readChangedCountForStaff({ organization, request }),
+  return answerUnavailableOnFailure(
+    { organization, event: STAFF_CHANGED_COUNT_EVENT },
+    () => readChangedCountForStaff({ organization, request }),
   );
 }
 

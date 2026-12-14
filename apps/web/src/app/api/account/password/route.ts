@@ -23,19 +23,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const requested = await readRouteOrganization("password-change");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
-  return answerUnavailableOnFailure("password-change", async () => {
-    const own = await sessionThatMayManageOwnAccount({
-      organization,
-      cookies: request.cookies,
-      event: "password-change",
-    });
-    if (own.kind === "refused") return own.response;
-    return changeOwnPassword({
-      organization,
-      session: own.session,
-      bodyText: body.text,
-      headers: request.headers,
-      presentedCookies: request.cookies,
-    });
-  });
+  return answerUnavailableOnFailure(
+    { organization, event: "password-change" },
+    async () => {
+      const own = await sessionThatMayManageOwnAccount({
+        organization,
+        cookies: request.cookies,
+        event: "password-change",
+      });
+      if (own.kind === "refused") return own.response;
+      return changeOwnPassword({
+        organization,
+        session: own.session,
+        bodyText: body.text,
+        headers: request.headers,
+        presentedCookies: request.cookies,
+      });
+    },
+  );
 }

@@ -6,6 +6,7 @@ import {
   type ItemRef,
   type PriceBook,
 } from "@lemnaria/configurator-domain";
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import { readBookOf } from "@/lib/server/active-price-book";
 import { DashboardStateUnreadableError } from "@/lib/server/price-dashboard/dashboard-state";
@@ -44,10 +45,11 @@ export function readItemRef(declared: unknown): ItemRef | undefined {
 /** The active version's book, or `undefined` before any version was published. A stored book that is not one is thrown. */
 export async function readActiveBook(
   stores: Pick<PriceStores, "priceBook">,
+  organization: OrganizationId,
 ): Promise<PriceBook | undefined> {
   const active = await stores.priceBook.readActive();
   if (active.kind !== "found") return undefined;
-  const book = readBookOf(active.version);
+  const book = readBookOf(active.version, organization);
   if (book === undefined) throw new DashboardStateUnreadableError("book");
   return book;
 }

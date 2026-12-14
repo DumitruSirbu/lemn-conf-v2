@@ -78,6 +78,7 @@ const SECRETS = [
 ];
 const ALLOWED_KEYS = [
   "event",
+  "organizationId",
   "directive",
   "blocked",
   "source",
@@ -635,7 +636,10 @@ test.describe("the sink on a running server, under hostile requests", () => {
       (line) => line.record.event === "csp-report-limited",
     );
     expect(limited, "one limited line for four refusals").toHaveLength(1);
-    expect(Object.keys(limited[0]?.record ?? {})).toEqual(["event"]);
+    expect(Object.keys(limited[0]?.record ?? {})).toEqual([
+      "event",
+      "organizationId",
+    ]);
     expect(
       lines.filter((line) => line.record.event === "csp-violation"),
       "one line for each report taken, none for a refusal",

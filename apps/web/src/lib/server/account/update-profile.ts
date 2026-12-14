@@ -71,6 +71,10 @@ export async function saveOwnProfile({
     changes: validation.changes,
   });
   if (outcome.kind === "none") return unauthenticatedResponse();
-  reportAccountEvent({ event: "profile", outcome: "succeeded" });
+  reportAccountEvent({
+    organizationId: organization,
+    event: "profile",
+    outcome: "succeeded",
+  });
   return profileSavedResponse();
 }

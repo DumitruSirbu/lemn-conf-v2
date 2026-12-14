@@ -26,6 +26,7 @@ import { createConfiguratorStore } from "@/store/configurator-store";
 
 import { createFakeProbeFactory } from "../support/fake-body-probe";
 import { renderHook } from "../support/render-hook";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 const VERSION_ID = "the-stored-version";
 
@@ -83,7 +84,10 @@ describe("a stored book that cannot be read", () => {
     // customer loses is the figure; what they keep is the application.
     const malformed = { ...KITCHEN_L_DESIGN };
 
-    const root = await readActivePriceBook(storesHoldingStoredBook(malformed));
+    const root = await readActivePriceBook(
+      storesHoldingStoredBook(malformed),
+      LEMNARIA_ORGANIZATION_ID,
+    );
 
     expect(root).toBe(NO_PRICE_BOOK);
     const hook = renderHook(usePricedDesign, (children) => children, root);
@@ -100,7 +104,10 @@ describe("a stored book that cannot be read", () => {
     const unrenderable = { version: 1n };
 
     await expect(
-      readActivePriceBook(storesHoldingStoredBook(unrenderable)),
+      readActivePriceBook(
+        storesHoldingStoredBook(unrenderable),
+        LEMNARIA_ORGANIZATION_ID,
+      ),
     ).resolves.toBe(NO_PRICE_BOOK);
   });
 
@@ -121,6 +128,7 @@ describe("a stored book that cannot be read", () => {
         async (section, value) => {
           const root = await readActivePriceBook(
             storesHoldingStoredBook(aSampleBookWith(section, value)),
+            LEMNARIA_ORGANIZATION_ID,
           );
 
           expect(root.kind === "none" || root.versionId === VERSION_ID).toBe(
@@ -139,6 +147,7 @@ describe("a stored book that cannot be read", () => {
         async (stored) => {
           const root = await readActivePriceBook(
             storesHoldingStoredBook(stored),
+            LEMNARIA_ORGANIZATION_ID,
           );
 
           expect(root.kind === "none" || root.versionId === VERSION_ID).toBe(

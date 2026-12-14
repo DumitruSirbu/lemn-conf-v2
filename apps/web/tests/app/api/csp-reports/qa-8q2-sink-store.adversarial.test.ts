@@ -154,7 +154,11 @@ describe("the deadline, either side of its boundary (criterion 10)", () => {
 
     expect(response.status).toBe(204);
     expect(unstoredLinesIn(calls)).toEqual([
-      { event: "csp-report-unstored", cause: "deadline" },
+      {
+        event: "csp-report-unstored",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "deadline",
+      },
     ]);
   });
 
@@ -317,7 +321,11 @@ describe("whatever a store does, the browser is told the same thing (criterion 1
       );
       expect(response.headers.has("set-cookie")).toBe(false);
       for (const line of unstoredLinesIn(calls)) {
-        expect(Object.keys(line).sort()).toEqual(["cause", "event"]);
+        expect(Object.keys(line).sort()).toEqual([
+          "cause",
+          "event",
+          "organizationId",
+        ]);
         expect(UNSTORED_CAUSES).toContain(line.cause);
       }
     },
@@ -377,7 +385,11 @@ describe("whatever a store does, the browser is told the same thing (criterion 1
               planted,
             );
             expect(unstoredLinesIn(calls)).toEqual([
-              { event: "csp-report-unstored", cause: "store-failed" },
+              {
+                event: "csp-report-unstored",
+                organizationId: LEMNARIA_ORGANIZATION_ID,
+                cause: "store-failed",
+              },
             ]);
             vi.restoreAllMocks();
           },
@@ -408,8 +420,16 @@ describe("whatever a store does, the browser is told the same thing (criterion 1
     await route(reportRequest());
 
     expect(unstoredLinesIn(calls)).toEqual([
-      { event: "csp-report-unstored", cause: "store-failed" },
-      { event: "csp-report-unstored", cause: "deadline" },
+      {
+        event: "csp-report-unstored",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "store-failed",
+      },
+      {
+        event: "csp-report-unstored",
+        organizationId: LEMNARIA_ORGANIZATION_ID,
+        cause: "deadline",
+      },
     ]);
   });
 

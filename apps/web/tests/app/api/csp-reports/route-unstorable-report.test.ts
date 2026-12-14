@@ -89,7 +89,14 @@ describe.each([
     expect(store).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(error.mock.calls).toEqual([
-      ["[csp]", JSON.stringify({ event: "csp-report-unstored", cause })],
+      [
+        "[csp]",
+        JSON.stringify({
+          event: "csp-report-unstored",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
+          cause,
+        }),
+      ],
     ]);
   });
 });

@@ -87,7 +87,11 @@ describe("a read whose judgement throws before anything is counted", () => {
     expect(lines).toEqual([
       [
         "[designs]",
-        { event: "design-read-served-unjudged", cause: "judgement-failed" },
+        {
+          event: "design-read-served-unjudged",
+          organizationId: LEMNARIA_ORGANIZATION,
+          cause: "judgement-failed",
+        },
       ],
     ]);
     expect(everyReadingOf(lines)).not.toContain(THROWN_MARKER);

@@ -207,7 +207,14 @@ describe("judgeReadRequest: a read that cannot be judged is served, once announc
       );
       expect(recorded).not.toHaveBeenCalled();
       expect(warn.mock.calls).toEqual([
-        ["[designs]", { event: "design-read-served-unjudged", cause }],
+        [
+          "[designs]",
+          {
+            event: "design-read-served-unjudged",
+            organizationId: LEMNARIA_ORGANIZATION,
+            cause,
+          },
+        ],
       ]);
     },
   );
@@ -228,7 +235,11 @@ describe("judgeReadRequest: a read that cannot be judged is served, once announc
     expect(warn.mock.calls).toEqual([
       [
         "[designs]",
-        { event: "design-read-served-unjudged", cause: "store-failed" },
+        {
+          event: "design-read-served-unjudged",
+          organizationId: LEMNARIA_ORGANIZATION,
+          cause: "store-failed",
+        },
       ],
     ]);
   });
@@ -261,6 +272,7 @@ describe("judgeReadRequest: a read that cannot be judged is served, once announc
         "[designs]",
         {
           event: "design-read-refused",
+          organizationId: LEMNARIA_ORGANIZATION,
           refusalCode: "READ_LIMIT_REACHED",
           status: 429,
           policy: "read-by-block-per-60-utc-minutes",
@@ -317,7 +329,11 @@ describe("judgeReadRequest: a read waits for the store no longer than its deadli
     expect(warn.mock.calls).toEqual([
       [
         "[designs]",
-        { event: "design-read-served-unjudged", cause: "deadline-passed" },
+        {
+          event: "design-read-served-unjudged",
+          organizationId: LEMNARIA_ORGANIZATION,
+          cause: "deadline-passed",
+        },
       ],
     ]);
   });

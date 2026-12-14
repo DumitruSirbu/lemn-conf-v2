@@ -422,6 +422,11 @@ status corrections, in one of these two files:
 | 389 | `qa-m14-c1-admission-and-merge.adversarial.test.ts:328` is a pre-existing flake | open.md — recorded 2026-12-12 (M18 W1b QA) |
 | 390 | Five `apps/web` test files block the vitest worker for 10 to 17 s | open.md — recorded 2026-12-12 (M18 W1b QA) |
 | 391 | One bad `kind` row fails `listOrganizations` and the whole prune night | open.md — recorded 2026-12-12 (M18 W1b review); P2, low |
+| 392 | The staff-change digest route sets no `maxDuration` | open.md — recorded 2026-12-14 (M18 W7 close); before the manufacturer count grows |
+| 393 | The restore accepts a flat file with no `organization_id` for organization 2, whatever rows it holds | open.md — recorded 2026-12-14 (M18 W7 close) |
+| 394 | No test covers a prune that removes fewer rows because a repeat lost a reply | open.md — recorded 2026-12-14 (M18 W7 close; plan §9.1) |
+| 395 | `ACCOUNTS_COUNTING`'s census reason rests on `accounts.id` being a primary key | open.md — recorded 2026-12-14 (M18 W7 close); for W8a's planner |
+| 396 | The 18 staff price and translation routes re-resolve the organization on their failure line | open.md — recorded 2026-12-14 (M18 W7 close) |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 

@@ -2,7 +2,10 @@ import "server-only";
 
 import type { NextResponse } from "next/server";
 
-import { StaffPresetStoreError } from "@lemnaria/persistence";
+import {
+  StaffPresetStoreError,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 
 import {
   reportAccountEvent,
@@ -17,15 +20,21 @@ import {
 // Two catches, in this order: this one answers what the staff preset store says about itself, and an error that is
 // not the store's is rethrown to the route's `answerUnavailableOnFailure`, which answers `503` and drops the cause.
 
+/** Where a store failure is written down: the organization the call ran in, and the flow's event. */
+export interface StoreFailureScope {
+  readonly organization: OrganizationId;
+  readonly event: AccountEvent;
+}
+
 /** Runs a store call and answers a `StaffPresetStoreError` as `answerOfStaffPresetStoreError` does. */
 export async function answeringStaffPresetStoreErrors(
-  event: AccountEvent,
+  scope: StoreFailureScope,
   work: () => Promise<NextResponse>,
 ): Promise<NextResponse> {
   try {
     return await work();
   } catch (error) {
-    return answerOfStaffPresetStoreError(event, error);
+    return answerOfStaffPresetStoreError(scope, error);
   }
 }
 
@@ -35,18 +44,30 @@ export async function answeringStaffPresetStoreErrors(
  * store's is rethrown.
  */
 export function answerOfStaffPresetStoreError(
-  event: AccountEvent,
+  { organization, event }: StoreFailureScope,
   error: unknown,
 ): NextResponse {
   if (!(error instanceof StaffPresetStoreError)) throw error;
   if (error.failure === "not-recorded") {
-    reportAccountEvent({ event, outcome: "refused" });
+    reportAccountEvent({
+      organizationId: organization,
+      event,
+      outcome: "refused",
+    });
     return unauthenticatedResponse();
   }
   if (error.failure === "invalid-request") {
-    reportAccountEvent({ event, outcome: "refused" });
+    reportAccountEvent({
+      organizationId: organization,
+      event,
+      outcome: "refused",
+    });
     return invalidRequestResponse();
   }
-  reportAccountEvent({ event, outcome: "unavailable" });
+  reportAccountEvent({
+    organizationId: organization,
+    event,
+    outcome: "unavailable",
+  });
   return unavailableResponse();
 }

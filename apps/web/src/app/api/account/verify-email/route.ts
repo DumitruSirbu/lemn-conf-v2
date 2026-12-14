@@ -32,11 +32,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }),
   );
   if (blocked !== undefined) return blocked;
-  return answerUnavailableOnFailure("confirm-email", () =>
-    verifyEmail({
-      organization,
-      bodyText: body.text,
-      presentedCookies: request.cookies,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: "confirm-email" },
+    () =>
+      verifyEmail({
+        organization,
+        bodyText: body.text,
+        presentedCookies: request.cookies,
+      }),
   );
 }

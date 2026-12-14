@@ -1,16 +1,25 @@
 import "server-only";
 
 import {
+  jobFailureCauseOf,
+  NeonPriceBookStore,
+  NeonTranslationStore,
   TranslationStoreError,
+  type NeonStatement,
   type NewestTranslationVersion,
   OrganizationDirectoryError,
   type OrganizationId,
+  type ScopedExecutor,
   type TranslationStore,
 } from "@lemnaria/persistence";
 import { connection } from "next/server";
 import { cache } from "react";
 
 import type { AppLocale } from "@/i18n/routing";
+import {
+  UNRESOLVED_ORGANIZATION,
+  type LineOrganization,
+} from "@/lib/server/organization/log-organization";
 import { perOrganization } from "@/lib/server/organization/per-organization";
 import type roMessages from "@/messages/ro.json";
 import { isRecord } from "@/translations/is-record";
@@ -62,20 +71,27 @@ export const OVERLAY_FAILURE_CAUSES = [
   "unreachable",
   "unparseable",
   "missing-grant",
+  "misconfigured",
 ] as const;
 
 export type OverlayFailureCause = (typeof OVERLAY_FAILURE_CAUSES)[number];
 
-/** What the loader writes when it falls back to the files. */
-export interface OverlayFallbackLine {
+/** The fields of the line written whenever the overlay was not used, whoever's it was. */
+interface FallbackLine extends LineOrganization {
   readonly event: "translations-fell-back-to-files";
   readonly cause: OverlayFailureCause;
+}
+
+/** What the loader writes when it falls back to the files. */
+export interface OverlayFallbackLine extends FallbackLine {
   /** The organization whose overlay was not used. */
   readonly organizationId: OrganizationId;
 }
 
-/** What is written when the request's organization could not be learnt: the same line, with no organization to name. */
-export type DirectoryFallbackLine = Omit<OverlayFallbackLine, "organizationId">;
+/** What is written when the request's organization could not be learnt: the same line, naming no organization. */
+export interface DirectoryFallbackLine extends FallbackLine {
+  readonly organizationId: typeof UNRESOLVED_ORGANIZATION;
+}
 
 export interface OverlayTimings {
   /** How long a request waits for the newest version's id (ADR 0187 d3's figure). */
@@ -87,6 +103,16 @@ export interface OverlayTimings {
   /** The least time between two lines of one cause. */
   readonly logThrottleMs: number;
 }
+
+/**
+ * How long a job waits for each of its words reads (the newest version's id, the created rows, the texts) before it
+ * fails the organization, never serving the files: a refusal of the job's context that arrives later than a request
+ * would wait must still reach the job, so the job's deadline is long, and it is closed, because a read that never answers
+ * must not hold the run. `staff-change-digest/route.ts` sets no `maxDuration` (nor does `vercel.json`; ADR 0142 records
+ * that no route does), so the platform's default limit applies and this repository does not state it: three reads of an
+ * organization at this figure, nine seconds, are the most a hung organization can cost the run before it fails alone.
+ */
+export const JOB_WORDS_READ_DEADLINE_MS = 3_000;
 
 export const DEFAULT_OVERLAY_TIMINGS: OverlayTimings = Object.freeze({
   newestVersionDeadlineMs: 250,
@@ -116,6 +142,12 @@ export interface EffectiveMessagesDependencies {
   /** Makes `compute` run once per request: React's `cache` in the application. */
   readonly requestScoped: <T>(compute: () => Promise<T>) => () => Promise<T>;
   readonly timings: OverlayTimings;
+  /**
+   * Whether a failure of a read must reach the caller instead of being served as the files: a job's refusal of its
+   * context (`jobFailureCauseOf`), which means the job cannot tell whose rows it reads, and the lapse of its deadline,
+   * which means it cannot tell either. Absent for a request, whose every failure is the files.
+   */
+  readonly mustReachCaller?: (failure: unknown) => boolean;
 }
 
 export interface EffectiveMessagesLoader {
@@ -123,7 +155,8 @@ export interface EffectiveMessagesLoader {
   load(locale: AppLocale): Promise<DeployedMessages>;
 }
 
-class OverlayDeadlineExceeded extends Error {
+/** A words read that did not answer within its deadline. A job's loader throws it; a request's serves the files. */
+export class OverlayDeadlineExceeded extends Error {
   constructor() {
     super("The translation overlay did not answer in time.");
     this.name = "OverlayDeadlineExceeded";
@@ -190,6 +223,7 @@ function createFailureReporter(
   overlayOrganization: OrganizationId,
   dependencies: EffectiveMessagesDependencies,
   storeBackOff: BackOff,
+  isRefusal: (failure: unknown) => boolean,
 ) {
   const lastLineAtByCause = new Map<OverlayFailureCause, number>();
 
@@ -208,6 +242,8 @@ function createFailureReporter(
   }
 
   function fail(failure: unknown): void {
+    // A refusal is thrown to the job by the read that met it; the loader's line would call it unreachable.
+    if (isRefusal(failure)) return;
     storeBackOff.start();
     report(causeOf(failure));
   }
@@ -307,10 +343,12 @@ export function createEffectiveMessagesLoader(
   // The price store's own window, apart from the files': a slow price store costs one deadline per window and not one per
   // request, and it never stops the overlay of the files.
   const createdRowsBackOff = createBackOff(dependencies.now, timings.backoffMs);
+  const isRefusal = dependencies.mustReachCaller ?? (() => false);
   const { report, fail } = createFailureReporter(
     overlayOrganization,
     dependencies,
     storeBackOff,
+    isRefusal,
   );
   const versions = createVersionMemo(fail);
   const newestOfRequest = dependencies.requestScoped(readNewestOutcome);
@@ -351,7 +389,8 @@ export function createEffectiveMessagesLoader(
         dependencies.createdRows(),
         timings.newestVersionDeadlineMs,
       );
-    } catch {
+    } catch (failure) {
+      if (isRefusal(failure)) throw failure;
       createdRowsBackOff.start();
       return undefined;
     }
@@ -367,6 +406,7 @@ export function createEffectiveMessagesLoader(
       );
       return { kind: "version", version, store };
     } catch (failure) {
+      if (isRefusal(failure)) throw failure;
       fail(failure);
       return SERVE_FILES;
     }
@@ -378,6 +418,7 @@ export function createEffectiveMessagesLoader(
     try {
       return await withDeadline(version.texts, timings.textsDeadlineMs);
     } catch (failure) {
+      if (isRefusal(failure)) throw failure;
       // A fetch that rejected was reported and evicted by its own handler; only the lapse is this request's to report.
       if (failure instanceof OverlayDeadlineExceeded) report("timeout");
       return undefined;
@@ -446,12 +487,17 @@ function withDeadline<T>(work: Promise<T>, milliseconds: number): Promise<T> {
   });
 }
 
+/** Whether a failure is a words read's lapse, which a job answers with the cause `wording-timeout`. */
+export function isWordingTimeout(
+  failure: unknown,
+): failure is OverlayDeadlineExceeded {
+  return failure instanceof OverlayDeadlineExceeded;
+}
+
 const FALLBACK_LOG_LABEL = "[translations]";
 
 /** A diagnostic that can fail must not replace the answer it explains, so a transport that throws is silent. */
-function writeLineToConsole(
-  line: OverlayFallbackLine | DirectoryFallbackLine,
-): void {
+function writeLineToConsole(line: FallbackLine): void {
   try {
     console.error(FALLBACK_LOG_LABEL, line);
   } catch {
@@ -510,6 +556,49 @@ export function loadEffectiveMessages(
 }
 
 /**
+ * `loadEffectiveMessages` for a job: the same overlay over the same files, but the translation store, and the price book
+ * read for created rows' words, are built over `executor`, the job's one executor of this organization (the one its other
+ * stores use, so a refusal of the context latches every later step of the organization). The reads carry the guard and
+ * the echo like the job's other statements, and no request-path getter is used. A refusal of the context, and a read that
+ * outlasts `JOB_WORDS_READ_DEADLINE_MS`, are thrown to the job and never served as the files: a deadline that fell back
+ * to the files would let a refusal arriving late go unseen and the organization be sent. Any other failure is the files,
+ * as for a request. The loader is made for this call and not held, so its memo, back-off and throttle are one call's.
+ * The one state that outlives it is `readActiveCreatedRows`' memo of parsed price books, keyed by organization and by
+ * the book's version. `loadEffectiveMessages` itself, and so every request, is unchanged.
+ */
+export function loadEffectiveMessagesOverJobExecutor(
+  overlayOrganization: OrganizationId,
+  locale: AppLocale,
+  executor: ScopedExecutor<NeonStatement>,
+): Promise<DeployedMessages> {
+  return createEffectiveMessagesLoader(overlayOrganization, {
+    mustReachCaller: (failure) =>
+      jobFailureCauseOf(failure) !== undefined || isWordingTimeout(failure),
+    store: () => new NeonTranslationStore(executor),
+    environment: () => process.env,
+    deployedMessages: (deployedLocale) => DEPLOYED_MESSAGES[deployedLocale](),
+    now: () => Date.now(),
+    createdRows: () =>
+      readActiveCreatedRows(overlayOrganization, () =>
+        Promise.resolve({ priceBook: new NeonPriceBookStore(executor) }),
+      ),
+    writeLine: writeLineToConsole,
+    requestScoped: onceOf,
+    timings: {
+      ...DEFAULT_OVERLAY_TIMINGS,
+      newestVersionDeadlineMs: JOB_WORDS_READ_DEADLINE_MS,
+      textsDeadlineMs: JOB_WORDS_READ_DEADLINE_MS,
+    },
+  }).load(locale);
+}
+
+/** `compute`, run on the first call and answered again after: a job has no request to scope it to, so one run. */
+function onceOf<T>(compute: () => Promise<T>): () => Promise<T> {
+  let computed: Promise<T> | undefined;
+  return () => (computed ??= compute());
+}
+
+/**
  * The same catalogue for the request config. `connection()` first, so a route that reads copy cannot be prerendered with
  * the files' text frozen into it: Next stops a static render at that call (`next/dist/server/request/connection.js:74-77`
  * for the legacy prerender this app builds with). It is not in `loadEffectiveMessages`, because it throws inside `after()`
@@ -545,7 +634,10 @@ export function loadDeployedMessagesAfterDirectoryFailure(
   return DEPLOYED_MESSAGES[locale]();
 }
 
-/** Throttles per cause, so a directory that is down costs one line a window and not one per page. */
+/**
+ * Throttles per cause, so a directory that is down costs one line a window and not one per page. The line is written
+ * because the organization could not be told, so it names none and no organization is part of the throttle's key.
+ */
 export function createDirectoryFailureReporter(dependencies: {
   readonly now: () => number;
   readonly writeLine: (line: DirectoryFallbackLine) => void;
@@ -561,6 +653,7 @@ export function createDirectoryFailureReporter(dependencies: {
     dependencies.writeLine({
       event: "translations-fell-back-to-files",
       cause,
+      organizationId: UNRESOLVED_ORGANIZATION,
     });
   };
 }
@@ -571,6 +664,7 @@ function directoryCauseOf(
 ): OverlayFailureCause {
   if (failure.failure === "unavailable") return "missing-grant";
   if (failure.failure === "unexpected-answer") return "unparseable";
+  if (failure.failure === "misconfigured") return "misconfigured";
   return "unreachable";
 }
 

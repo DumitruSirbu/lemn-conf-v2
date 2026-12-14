@@ -29,6 +29,7 @@ import {
   type WriteRouteName,
 } from "../../../support/staff-write-routes";
 import { freshStaffWorld } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -144,7 +145,11 @@ describe.each(WRITE_ROUTES)("$name", (route) => {
     await ask(route, failureOfRoute(route, "database"));
 
     expect(console_.accountLines()).toEqual([
-      { event: route.event, outcome: "unavailable" },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: route.event,
+        outcome: "unavailable",
+      },
     ]);
   });
 });

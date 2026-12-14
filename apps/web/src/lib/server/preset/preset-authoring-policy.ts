@@ -53,7 +53,11 @@ export async function readSessionFailingClosed(
     return await readCurrentSessionOrThrow(organization, request.cookies);
   } catch (failure) {
     unstable_rethrow(failure);
-    reportAccountEvent({ event: "session-read", outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: organization,
+      event: "session-read",
+      outcome: "unavailable",
+    });
     return { kind: "anonymous" };
   }
 }

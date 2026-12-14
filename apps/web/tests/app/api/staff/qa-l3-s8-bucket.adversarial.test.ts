@@ -29,6 +29,7 @@ import {
 } from "../../../support/staff-audit-world";
 import { signedInAs } from "../../../support/staff-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
+import { LEMNARIA_ORGANIZATION } from "../../../support/test-organizations";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -226,7 +227,12 @@ describe("the bucket is the account's, whatever session or network asks", () => 
 
     expect(refused.status).toBe(429);
     expect(console_.accountLines()).toEqual([
-      { event: "staff-audit", outcome: "limited", policy: AUDIT_POLICY_NAME },
+      {
+        organizationId: LEMNARIA_ORGANIZATION,
+        event: "staff-audit",
+        outcome: "limited",
+        policy: AUDIT_POLICY_NAME,
+      },
     ]);
     for (const secret of [account.id, "note-added", "2026-10-01"]) {
       expect(console_.everything()).not.toContain(secret);

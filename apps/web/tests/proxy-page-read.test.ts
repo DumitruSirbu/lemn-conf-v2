@@ -277,6 +277,7 @@ describe("proxy: a read that cannot be judged, or is late, is served", () => {
         "[designs]",
         {
           event: "design-read-limiter-unavailable",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           errorName: expect.stringMatching(/Error$/) as string,
         },
       ],
@@ -392,6 +393,7 @@ describe("proxy: a counted read waits for its resolution and its limiter togethe
         "[designs]",
         {
           event: "design-read-limiter-unavailable",
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           errorName: "ReadDeadlinePassedError",
         },
       ],

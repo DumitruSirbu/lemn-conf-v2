@@ -5,7 +5,11 @@ import type {
   DraftChange,
   PriceBook,
 } from "@lemnaria/configurator-domain";
-import type { ActivePriceVersion, PriceDraft } from "@lemnaria/persistence";
+import type {
+  ActivePriceVersion,
+  OrganizationId,
+  PriceDraft,
+} from "@lemnaria/persistence";
 
 import { readBookOf } from "@/lib/server/active-price-book";
 import { isRevisionShape } from "@/lib/server/price-dashboard/revision-shape";
@@ -48,13 +52,14 @@ export class DashboardStateUnreadableError extends Error {
 
 export async function readDashboardState(
   stores: PriceStores,
+  organization: OrganizationId,
 ): Promise<DashboardStateReading> {
   // The draft is read first: a publish advances its revision, so a version newer than the draft read here is caught by the
   // revision the write names, and never by a book the draft was not judged against (the `PriceBookStore` contract).
   const stored = await readRawDraft(stores);
   const active = await stores.priceBook.readActive();
   if (active.kind !== "found") return { kind: "no-active-version" };
-  const book = readBookOf(active.version);
+  const book = readBookOf(active.version, organization);
   if (book === undefined) throw new DashboardStateUnreadableError("book");
   const draft = readDraftOf(stored);
   if (draft.kind !== "ready") return draft;

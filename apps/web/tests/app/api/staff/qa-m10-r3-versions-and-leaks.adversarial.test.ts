@@ -42,6 +42,7 @@ import {
   signedInAs,
   type StaffWorld,
 } from "../../../support/staff-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 vi.mock("@/lib/server/account/session-store-instance", () =>
   import("../../../support/account-world").then((world) =>
@@ -523,7 +524,10 @@ describe("a draft or an archive reaches no customer (R-d)", () => {
     await publishAnchor(cookie, 540_000, "Newest");
     await putChange(cookie, ANCHOR_ADDRESS, PENDING_ANCHOR);
 
-    const root = await readActivePriceBook(prices.stores);
+    const root = await readActivePriceBook(
+      prices.stores,
+      LEMNARIA_ORGANIZATION_ID,
+    );
 
     expect(root.kind).toBe("active");
     const customerText = JSON.stringify(root);

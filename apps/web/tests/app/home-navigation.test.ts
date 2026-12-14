@@ -2,6 +2,8 @@ import type { VisitorResumeLookup } from "@lemnaria/persistence";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
+
 /**
  * M7 wave 7E3a S3 — `[locale]/route.ts`, criterion 4's resume matrix and criterion 6's "before any
  * cookie is read" 404, each branch against a repository double (criterion 4: "each branch is also
@@ -119,10 +121,11 @@ describe.each(["ro", "ru"] as const)("locale %s", (locale) => {
       `/${locale}/configurator/room`,
     );
     expect(response.headers.get("set-cookie")).toBeNull();
-    expect(reportDesignFailure).toHaveBeenCalledExactlyOnceWith(
-      "resume",
-      expect.any(Error),
-    );
+    expect(reportDesignFailure).toHaveBeenCalledExactlyOnceWith({
+      organizationId: LEMNARIA_ORGANIZATION_ID,
+      operation: "resume",
+      error: expect.any(Error) as unknown,
+    });
   });
 
   it("every branch: an empty body, private no-store, and a relative Location with no query", async () => {

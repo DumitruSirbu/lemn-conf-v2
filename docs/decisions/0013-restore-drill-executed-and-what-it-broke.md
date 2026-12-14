@@ -102,3 +102,38 @@ created and **have not been deleted** — dropping a database is exactly the kin
 operation the add-only rule reserves for a human
 (`docs/best-practices/environments-and-resources.md`). They are empty of production data and cost
 nothing on Neon's free tier. Removing them is a human decision.
+
+## Note, 2026-12-14: the per-organization drill (M18 W7, C5.3)
+
+The drill was repeated, as this record's first decision requires, because M18 changed the export format (rows carry
+`organization_id`), the restore script (it takes the organization and refuses a whole file with any foreign row) and the
+migration path. Run by the coordinator on the owner's instruction, following `docs/runbooks/design-db-restore.md`
+("Drill: the per-organization restore into `lemn_conf_m18_drill`") at `eab4b35b`, into the fresh database
+`lemn_conf_m18_drill` migrated to `0047`. **Passed:** 84 organization-2 designs exported, 84 restored as organization 2
+with 0 skipped, the per-organization counts one row (organization 2, 84) with a total of 84, and both edited files (all
+rows organization 3; 1 of 2 rows organization 3) refused whole with nothing written.
+
+**Stated deviations.** (1) As in 2026-08, the export was produced locally from the code the cron runs, not downloaded
+from Blob: no per-organization Blob file exists before M18 deploys. (2) The planned source, `lemn_conf_m18_dev`, has never
+been migrated and holds no tables, so the export was read from the test database `lemn_conf_m18_test` under the
+application role instead. Its rows are test rows. (3) No policies and no dropped default yet (`0054`, `0055`); that
+re-drill belongs to M18's close.
+
+## Note, 2026-12-14: the presets drill (M18 W7, C5.4)
+
+The same drill for `presets`, run by the coordinator from `docs/runbooks/design-db-restore.md` ("Drill: the
+per-organization restore of presets into `lemn_conf_m18_drill`", steps P1 to P8) at `d0c8af6e`. The source was
+`lemn_conf_m18_dev`, migrated to `0047` for the purpose and seeded with three published organization-2 presets through
+the production repository. It was read as its application role, after the owner approved mirroring `app_m18`'s
+privilege set from the test database. **Passed:**
+- 3 presets exported.
+- Both edited files refused whole with nothing written: all 3 rows organization 3, and 1 of 2 rows organization 3.
+- "Restored 3 rows into organization 2, restored unplaced 0, already present 0, skipped 0."
+- Counts: organization 2 = 3, total 3.
+- A second restore of the same file wrote nothing ("already present 3").
+
+**Stated deviations.**
+1. As above, the export was local, not from Blob.
+2. Only published presets. The hidden status's round trip is covered by
+   `packages/persistence/tests/qa-m18-w7-presets-restore-round-trip.live.test.ts`, not by this drill.
+3. No policies and no dropped default yet.

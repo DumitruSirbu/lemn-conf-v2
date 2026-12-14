@@ -650,6 +650,7 @@ describe("every unavailable is byte-equal, whichever cause", () => {
 
     expect(judge.error.mock.calls.map(([, line]) => line as unknown)).toEqual(
       Array.from({ length: 3 }, () => ({
+        organizationId: LEMNARIA_ORGANIZATION_ID,
         event: "contact-request-unavailable",
         refusalCode: "CONTACT_UNAVAILABLE",
         status: 503,
@@ -675,6 +676,7 @@ describe("a flood of one refusal writes one line", () => {
       [
         "[contact]",
         {
+          organizationId: LEMNARIA_ORGANIZATION_ID,
           event: "contact-request-refused",
           refusalCode: "CONTACT_LIMIT_REACHED",
           status: 429,

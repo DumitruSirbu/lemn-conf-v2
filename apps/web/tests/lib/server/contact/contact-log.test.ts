@@ -4,6 +4,10 @@ import { MAIL_FAILURE_KINDS } from "@/lib/server/mail/mail-sender";
 import { UNAVAILABLE_CAUSES } from "@/lib/server/rate-limit/enforce-rate-limit";
 import { ALL_LIMIT_POLICIES } from "@/lib/server/rate-limit/limit-policy";
 
+import {
+  ACME_ORGANIZATION,
+  BETA_ORGANIZATION,
+} from "../../../support/test-organizations";
 import { readSource } from "../server-source-support";
 
 const A_REFERENCE = "LM-7K3QWXY2";
@@ -34,12 +38,16 @@ describe("a limit refused: once for a process and a policy", () => {
     const { reportContactLimitRefused, warn } = await freshLog();
     const policy = ALL_LIMIT_POLICIES[0]?.name ?? "";
 
-    reportContactLimitRefused(policy);
+    reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName: policy,
+    });
 
     expect(warn.mock.calls).toEqual([
       [
         "[contact]",
         {
+          organizationId: ACME_ORGANIZATION,
           event: "contact-request-refused",
           refusalCode: "CONTACT_LIMIT_REACHED",
           status: 429,
@@ -54,10 +62,19 @@ describe("a limit refused: once for a process and a policy", () => {
     const [first, second] = ALL_LIMIT_POLICIES;
 
     for (let refusal = 0; refusal < 200; refusal += 1) {
-      reportContactLimitRefused(first?.name ?? "");
+      reportContactLimitRefused({
+        organizationId: ACME_ORGANIZATION,
+        policyName: first?.name ?? "",
+      });
     }
-    reportContactLimitRefused(second?.name ?? "");
-    reportContactLimitRefused(second?.name ?? "");
+    reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName: second?.name ?? "",
+    });
+    reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName: second?.name ?? "",
+    });
 
     expect(warn).toHaveBeenCalledTimes(2);
   });
@@ -65,8 +82,14 @@ describe("a limit refused: once for a process and a policy", () => {
   it("writes a name that is no policy's own as none, once, and never the text", async () => {
     const { reportContactLimitRefused, warn } = await freshLog();
 
-    reportContactLimitRefused(MARKER);
-    reportContactLimitRefused(`${MARKER}-another`);
+    reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName: MARKER,
+    });
+    reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName: `${MARKER}-another`,
+    });
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(warn.mock.calls)).not.toContain("MARKER");
@@ -76,10 +99,16 @@ describe("a limit refused: once for a process and a policy", () => {
   it("writes the same line again in a new process, which is a fresh module graph", async () => {
     const policy = ALL_LIMIT_POLICIES[0]?.name ?? "";
     const first = await freshLog();
-    first.reportContactLimitRefused(policy);
+    first.reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName: policy,
+    });
     const second = await freshLog();
 
-    second.reportContactLimitRefused(policy);
+    second.reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName: policy,
+    });
 
     expect(first.warn.mock.calls).toHaveLength(1);
     expect(second.warn.mock.calls).toHaveLength(1);
@@ -91,7 +120,8 @@ describe("any other refusal that has a line: once for a process and a code", () 
     const { CONTACT_REFUSAL_CODES, reportContactRefused, warn } =
       await freshLog();
 
-    for (const code of CONTACT_REFUSAL_CODES) reportContactRefused(code);
+    for (const code of CONTACT_REFUSAL_CODES)
+      reportContactRefused({ organizationId: ACME_ORGANIZATION, code });
 
     expect(warn.mock.calls.map(([, line]) => line as unknown)).toEqual(
       [
@@ -103,6 +133,7 @@ describe("any other refusal that has a line: once for a process and a code", () 
         ["CONTACT_DESIGN_NOT_CURRENT", 409],
         ["CONTACT_DESIGN_DOES_NOT_FIT", 422],
       ].map(([refusalCode, status]) => ({
+        organizationId: ACME_ORGANIZATION,
         event: "contact-request-refused",
         refusalCode,
         status,
@@ -114,9 +145,18 @@ describe("any other refusal that has a line: once for a process and a code", () 
     const { reportContactRefused, warn } = await freshLog();
 
     for (let request = 0; request < 300; request += 1) {
-      reportContactRefused("CONTACT_CROSS_SITE");
-      reportContactRefused("CONTACT_NOT_JSON");
-      reportContactRefused("CONTACT_BODY_TOO_LARGE");
+      reportContactRefused({
+        organizationId: ACME_ORGANIZATION,
+        code: "CONTACT_CROSS_SITE",
+      });
+      reportContactRefused({
+        organizationId: ACME_ORGANIZATION,
+        code: "CONTACT_NOT_JSON",
+      });
+      reportContactRefused({
+        organizationId: ACME_ORGANIZATION,
+        code: "CONTACT_BODY_TOO_LARGE",
+      });
     }
 
     expect(warn).toHaveBeenCalledTimes(3);
@@ -127,7 +167,10 @@ describe("any other refusal that has a line: once for a process and a code", () 
     async (code) => {
       const { reportContactRefused, warn, error } = await freshLog();
 
-      reportContactRefused(code as never);
+      reportContactRefused({
+        organizationId: ACME_ORGANIZATION,
+        code: code as never,
+      });
 
       expect(warn).not.toHaveBeenCalled();
       expect(error).not.toHaveBeenCalled();
@@ -149,11 +192,12 @@ describe("unavailable: each time, with a cause from a closed list", () => {
       await freshLog();
 
     for (const cause of CONTACT_UNAVAILABLE_CAUSES) {
-      reportContactUnavailable(cause);
+      reportContactUnavailable({ organizationId: ACME_ORGANIZATION, cause });
     }
 
     expect(error.mock.calls.map(([, line]) => line as unknown)).toEqual(
       CONTACT_UNAVAILABLE_CAUSES.map((cause) => ({
+        organizationId: ACME_ORGANIZATION,
         event: "contact-request-unavailable",
         refusalCode: "CONTACT_UNAVAILABLE",
         status: 503,
@@ -180,7 +224,10 @@ describe("unavailable: each time, with a cause from a closed list", () => {
     const { reportContactUnavailable, error } = await freshLog();
 
     for (let request = 0; request < 5; request += 1) {
-      reportContactUnavailable("store-failed");
+      reportContactUnavailable({
+        organizationId: ACME_ORGANIZATION,
+        cause: "store-failed",
+      });
     }
 
     expect(error).toHaveBeenCalledTimes(5);
@@ -196,7 +243,10 @@ describe("unavailable: each time, with a cause from a closed list", () => {
     async (_label, thrown) => {
       const { reportContactUnavailable, error } = await freshLog();
 
-      reportContactUnavailable(thrown as never);
+      reportContactUnavailable({
+        organizationId: ACME_ORGANIZATION,
+        cause: thrown as never,
+      });
 
       expect(error.mock.calls[0]?.[1]).toMatchObject({ cause: "unexpected" });
       expect(JSON.stringify(error.mock.calls)).not.toContain("MARKER");
@@ -209,6 +259,7 @@ describe("a notice not accepted: each time, with the kind, the provider's status
     const { reportContactNoticeNotSent, error } = await freshLog();
 
     reportContactNoticeNotSent({
+      organizationId: ACME_ORGANIZATION,
       code: "CONTACT_NOTICE_NOT_SENT_RETRY",
       failure: { kind: "mail", failureKind: "busy", providerStatus: 409 },
       reference: A_REFERENCE,
@@ -218,6 +269,7 @@ describe("a notice not accepted: each time, with the kind, the provider's status
       [
         "[contact]",
         {
+          organizationId: ACME_ORGANIZATION,
           event: "contact-notice-not-sent",
           refusalCode: "CONTACT_NOTICE_NOT_SENT_RETRY",
           status: 502,
@@ -233,6 +285,7 @@ describe("a notice not accepted: each time, with the kind, the provider's status
     const { reportContactNoticeNotSent, error } = await freshLog();
 
     reportContactNoticeNotSent({
+      organizationId: ACME_ORGANIZATION,
       code: "CONTACT_NOTICE_NOT_SENT",
       failure: {
         kind: "mail",
@@ -251,6 +304,7 @@ describe("a notice not accepted: each time, with the kind, the provider's status
       const { reportContactNoticeNotSent, error } = await freshLog();
 
       reportContactNoticeNotSent({
+        organizationId: ACME_ORGANIZATION,
         code: "CONTACT_NOTICE_NOT_SENT",
         failure: { kind: "mail", failureKind: "refused", providerStatus },
         reference: A_REFERENCE,
@@ -265,6 +319,7 @@ describe("a notice not accepted: each time, with the kind, the provider's status
 
     for (let request = 0; request < 3; request += 1) {
       reportContactNoticeNotSent({
+        organizationId: ACME_ORGANIZATION,
         code: "CONTACT_NOTICE_NOT_SENT",
         failure: {
           kind: "mail",
@@ -295,6 +350,7 @@ describe("a notice not accepted: each time, with the kind, the provider's status
       const { reportContactNoticeNotSent, error } = await freshLog();
 
       reportContactNoticeNotSent({
+        organizationId: ACME_ORGANIZATION,
         code: "CONTACT_NOTICE_NOT_SENT",
         failure: {
           kind: "mail",
@@ -320,6 +376,7 @@ describe("a notice not passed on holds a mail failure's kind or a cause, never b
     const { reportContactNoticeNotSent, error } = await freshLog();
 
     reportContactNoticeNotSent({
+      organizationId: ACME_ORGANIZATION,
       ...BASE,
       failure: { kind: "mail", failureKind: "timed-out", providerStatus: 504 },
     });
@@ -338,6 +395,7 @@ describe("a notice not passed on holds a mail failure's kind or a cause, never b
       const { reportContactNoticeNotSent, error } = await freshLog();
 
       reportContactNoticeNotSent({
+        organizationId: ACME_ORGANIZATION,
         ...BASE,
         failure: { kind: "cause", cause },
       });
@@ -358,7 +416,11 @@ describe("a notice not passed on holds a mail failure's kind or a cause, never b
     async (_label, failure) => {
       const { reportContactNoticeNotSent, error } = await freshLog();
 
-      reportContactNoticeNotSent({ ...BASE, failure: failure as never });
+      reportContactNoticeNotSent({
+        organizationId: ACME_ORGANIZATION,
+        ...BASE,
+        failure: failure as never,
+      });
 
       const line = error.mock.calls[0]?.[1] as Record<string, unknown>;
       expect(line).toMatchObject({ cause: "unexpected" });
@@ -378,13 +440,18 @@ describe("a stored request refused for its design: each time, the code and the r
       const { reportContactStoredRequestRefused, error } = await freshLog();
 
       for (let attempt = 0; attempt < 4; attempt += 1) {
-        reportContactStoredRequestRefused(code, A_REFERENCE);
+        reportContactStoredRequestRefused({
+          organizationId: ACME_ORGANIZATION,
+          code,
+          reference: A_REFERENCE,
+        });
       }
 
       expect(error).toHaveBeenCalledTimes(4);
       expect(error.mock.calls[0]).toEqual([
         "[contact]",
         {
+          organizationId: ACME_ORGANIZATION,
           event: "contact-stored-request-refused",
           refusalCode: code,
           status,
@@ -397,7 +464,11 @@ describe("a stored request refused for its design: each time, the code and the r
   it("writes no reference that has not the table's shape, and holds no design's id", async () => {
     const { reportContactStoredRequestRefused, error } = await freshLog();
 
-    reportContactStoredRequestRefused("CONTACT_DESIGN_NOT_CURRENT", UNSHAPED);
+    reportContactStoredRequestRefused({
+      organizationId: ACME_ORGANIZATION,
+      code: "CONTACT_DESIGN_NOT_CURRENT",
+      reference: UNSHAPED,
+    });
 
     expect(error.mock.calls[0]?.[1]).not.toHaveProperty("reference");
     expect(JSON.stringify(error.mock.calls)).not.toContain("forbidden");
@@ -408,21 +479,47 @@ describe("a mark that failed after an accepted send: each time, the reference", 
   it("writes the reference alone", async () => {
     const { reportContactMarkFailed, error } = await freshLog();
 
-    reportContactMarkFailed(A_REFERENCE);
-    reportContactMarkFailed(A_REFERENCE);
+    reportContactMarkFailed({
+      organizationId: ACME_ORGANIZATION,
+      reference: A_REFERENCE,
+    });
+    reportContactMarkFailed({
+      organizationId: ACME_ORGANIZATION,
+      reference: A_REFERENCE,
+    });
 
     expect(error.mock.calls).toEqual([
-      ["[contact]", { event: "contact-mark-failed", reference: A_REFERENCE }],
-      ["[contact]", { event: "contact-mark-failed", reference: A_REFERENCE }],
+      [
+        "[contact]",
+        {
+          organizationId: ACME_ORGANIZATION,
+          event: "contact-mark-failed",
+          reference: A_REFERENCE,
+        },
+      ],
+      [
+        "[contact]",
+        {
+          organizationId: ACME_ORGANIZATION,
+          event: "contact-mark-failed",
+          reference: A_REFERENCE,
+        },
+      ],
     ]);
   });
 
   it("writes no reference of another shape", async () => {
     const { reportContactMarkFailed, error } = await freshLog();
 
-    reportContactMarkFailed(UNSHAPED);
+    reportContactMarkFailed({
+      organizationId: ACME_ORGANIZATION,
+      reference: UNSHAPED,
+    });
 
-    expect(error.mock.calls[0]?.[1]).toEqual({ event: "contact-mark-failed" });
+    expect(error.mock.calls[0]?.[1]).toEqual({
+      organizationId: ACME_ORGANIZATION,
+      event: "contact-mark-failed",
+    });
   });
 });
 
@@ -430,17 +527,31 @@ describe("a design whose sent mark could not be made after the request was store
   it("writes the reference alone", async () => {
     const { reportContactSentMarkFailed, error } = await freshLog();
 
-    reportContactSentMarkFailed(A_REFERENCE);
-    reportContactSentMarkFailed(A_REFERENCE);
+    reportContactSentMarkFailed({
+      organizationId: ACME_ORGANIZATION,
+      reference: A_REFERENCE,
+    });
+    reportContactSentMarkFailed({
+      organizationId: ACME_ORGANIZATION,
+      reference: A_REFERENCE,
+    });
 
     expect(error.mock.calls).toEqual([
       [
         "[contact]",
-        { event: "contact-sent-mark-failed", reference: A_REFERENCE },
+        {
+          organizationId: ACME_ORGANIZATION,
+          event: "contact-sent-mark-failed",
+          reference: A_REFERENCE,
+        },
       ],
       [
         "[contact]",
-        { event: "contact-sent-mark-failed", reference: A_REFERENCE },
+        {
+          organizationId: ACME_ORGANIZATION,
+          event: "contact-sent-mark-failed",
+          reference: A_REFERENCE,
+        },
       ],
     ]);
   });
@@ -448,9 +559,13 @@ describe("a design whose sent mark could not be made after the request was store
   it("writes no reference of another shape", async () => {
     const { reportContactSentMarkFailed, error } = await freshLog();
 
-    reportContactSentMarkFailed(UNSHAPED);
+    reportContactSentMarkFailed({
+      organizationId: ACME_ORGANIZATION,
+      reference: UNSHAPED,
+    });
 
     expect(error.mock.calls[0]?.[1]).toEqual({
+      organizationId: ACME_ORGANIZATION,
       event: "contact-sent-mark-failed",
     });
   });
@@ -462,13 +577,22 @@ describe("a profile that could not be filled after the request was stored: each 
     async (cause) => {
       const { reportContactProfileFillFailed, error } = await freshLog();
 
-      reportContactProfileFillFailed(A_REFERENCE, cause);
-      reportContactProfileFillFailed(A_REFERENCE, cause);
+      reportContactProfileFillFailed({
+        organizationId: ACME_ORGANIZATION,
+        reference: A_REFERENCE,
+        cause,
+      });
+      reportContactProfileFillFailed({
+        organizationId: ACME_ORGANIZATION,
+        reference: A_REFERENCE,
+        cause,
+      });
 
       expect(error.mock.calls).toEqual([
         [
           "[contact]",
           {
+            organizationId: ACME_ORGANIZATION,
             event: "contact-profile-fill-failed",
             cause,
             reference: A_REFERENCE,
@@ -477,6 +601,7 @@ describe("a profile that could not be filled after the request was stored: each 
         [
           "[contact]",
           {
+            organizationId: ACME_ORGANIZATION,
             event: "contact-profile-fill-failed",
             cause,
             reference: A_REFERENCE,
@@ -489,9 +614,14 @@ describe("a profile that could not be filled after the request was stored: each 
   it("writes a cause outside the list as unexpected and a reference of another shape not at all", async () => {
     const { reportContactProfileFillFailed, error } = await freshLog();
 
-    reportContactProfileFillFailed(UNSHAPED, MARKER as never);
+    reportContactProfileFillFailed({
+      organizationId: ACME_ORGANIZATION,
+      reference: UNSHAPED,
+      cause: MARKER as never,
+    });
 
     expect(error.mock.calls[0]?.[1]).toEqual({
+      organizationId: ACME_ORGANIZATION,
       event: "contact-profile-fill-failed",
       cause: "unexpected",
     });
@@ -519,17 +649,37 @@ describe("what no line holds, and a transport that fails", () => {
     });
 
     expect(() => {
-      reportContactLimitRefused(ALL_LIMIT_POLICIES[0]?.name ?? "");
-      reportContactRefused("CONTACT_INVALID");
-      reportContactUnavailable("store-failed");
+      reportContactLimitRefused({
+        organizationId: ACME_ORGANIZATION,
+        policyName: ALL_LIMIT_POLICIES[0]?.name ?? "",
+      });
+      reportContactRefused({
+        organizationId: ACME_ORGANIZATION,
+        code: "CONTACT_INVALID",
+      });
+      reportContactUnavailable({
+        organizationId: ACME_ORGANIZATION,
+        cause: "store-failed",
+      });
       reportContactNoticeNotSent({
+        organizationId: ACME_ORGANIZATION,
         code: "CONTACT_NOTICE_NOT_SENT",
         failure: { kind: "mail", failureKind: "refused", providerStatus: 503 },
         reference: A_REFERENCE,
       });
-      reportContactMarkFailed(A_REFERENCE);
-      reportContactSentMarkFailed(A_REFERENCE);
-      reportContactProfileFillFailed(A_REFERENCE, "timeout");
+      reportContactMarkFailed({
+        organizationId: ACME_ORGANIZATION,
+        reference: A_REFERENCE,
+      });
+      reportContactSentMarkFailed({
+        organizationId: ACME_ORGANIZATION,
+        reference: A_REFERENCE,
+      });
+      reportContactProfileFillFailed({
+        organizationId: ACME_ORGANIZATION,
+        reference: A_REFERENCE,
+        cause: "timeout",
+      });
     }).not.toThrow();
   });
 
@@ -543,13 +693,33 @@ describe("what no line holds, and a transport that fails", () => {
     ];
 
     for (const text of forbidden) {
-      log.reportContactLimitRefused(text);
-      log.reportContactUnavailable(text as never);
-      log.reportContactRefused(text as never);
-      log.reportContactMarkFailed(text);
-      log.reportContactSentMarkFailed(text);
-      log.reportContactProfileFillFailed(text, text as never);
+      log.reportContactLimitRefused({
+        organizationId: ACME_ORGANIZATION,
+        policyName: text,
+      });
+      log.reportContactUnavailable({
+        organizationId: ACME_ORGANIZATION,
+        cause: text as never,
+      });
+      log.reportContactRefused({
+        organizationId: ACME_ORGANIZATION,
+        code: text as never,
+      });
+      log.reportContactMarkFailed({
+        organizationId: ACME_ORGANIZATION,
+        reference: text,
+      });
+      log.reportContactSentMarkFailed({
+        organizationId: ACME_ORGANIZATION,
+        reference: text,
+      });
+      log.reportContactProfileFillFailed({
+        organizationId: ACME_ORGANIZATION,
+        reference: text,
+        cause: text as never,
+      });
       log.reportContactNoticeNotSent({
+        organizationId: ACME_ORGANIZATION,
         code: "CONTACT_NOTICE_NOT_SENT",
         failure: {
           kind: "mail",
@@ -586,6 +756,7 @@ describe("the mail's own list of failure kinds", () => {
       const { reportContactNoticeNotSent, error } = await freshLog();
 
       reportContactNoticeNotSent({
+        organizationId: ACME_ORGANIZATION,
         code: "CONTACT_NOTICE_NOT_SENT",
         failure: { kind: "mail", failureKind, providerStatus: undefined },
         reference: A_REFERENCE,
@@ -607,5 +778,138 @@ describe("the mail's own list of failure kinds", () => {
     expect(imports.filter((path) => path?.includes("/mail/"))).toEqual([
       "@/lib/server/mail/mail-sender",
     ]);
+  });
+});
+
+describe("the organization a contact line names (M18 W7 D3)", () => {
+  function organizationsOf(spy: { mock: { calls: unknown[][] } }): unknown[] {
+    return spy.mock.calls.map(
+      ([, line]) => (line as { organizationId: unknown }).organizationId,
+    );
+  }
+
+  it("names the organization it was written for", async () => {
+    const log = await freshLog();
+    const policyName = ALL_LIMIT_POLICIES[0]?.name ?? "";
+
+    log.reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName,
+    });
+    log.reportContactRefused({
+      organizationId: BETA_ORGANIZATION,
+      code: "CONTACT_NOT_JSON",
+    });
+    log.reportContactUnavailable({
+      organizationId: ACME_ORGANIZATION,
+      cause: "store-failed",
+    });
+    log.reportContactNoticeNotSent({
+      organizationId: BETA_ORGANIZATION,
+      code: "CONTACT_NOTICE_NOT_SENT",
+      failure: { kind: "cause", cause: "unexpected" },
+      reference: A_REFERENCE,
+    });
+    log.reportContactStoredRequestRefused({
+      organizationId: ACME_ORGANIZATION,
+      code: "CONTACT_DESIGN_NOT_CURRENT",
+      reference: A_REFERENCE,
+    });
+    log.reportContactMarkFailed({
+      organizationId: BETA_ORGANIZATION,
+      reference: A_REFERENCE,
+    });
+    log.reportContactSentMarkFailed({
+      organizationId: ACME_ORGANIZATION,
+      reference: A_REFERENCE,
+    });
+    log.reportContactProfileFillFailed({
+      organizationId: BETA_ORGANIZATION,
+      reference: A_REFERENCE,
+      cause: "timeout",
+    });
+
+    expect(organizationsOf(log.warn)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+    expect(organizationsOf(log.error)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+  });
+
+  it("names 'unresolved' on a line written because the organization could not be told", async () => {
+    const { reportContactUnavailable, error } = await freshLog();
+
+    reportContactUnavailable({
+      organizationId: "unresolved",
+      cause: "unexpected",
+    });
+
+    expect(organizationsOf(error)).toEqual(["unresolved"]);
+  });
+
+  it("keeps A's first limit refusal from hiding B's, and still suppresses A's second", async () => {
+    const { reportContactLimitRefused, warn } = await freshLog();
+    const policyName = ALL_LIMIT_POLICIES[0]?.name ?? "";
+
+    reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName,
+    });
+    reportContactLimitRefused({
+      organizationId: ACME_ORGANIZATION,
+      policyName,
+    });
+    reportContactLimitRefused({
+      organizationId: BETA_ORGANIZATION,
+      policyName,
+    });
+    reportContactLimitRefused({
+      organizationId: BETA_ORGANIZATION,
+      policyName,
+    });
+
+    expect(organizationsOf(warn)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+  });
+
+  it("keeps A's first refusal of a code from hiding B's, and still suppresses A's second", async () => {
+    const { reportContactRefused, warn } = await freshLog();
+
+    reportContactRefused({
+      organizationId: ACME_ORGANIZATION,
+      code: "CONTACT_CROSS_SITE",
+    });
+    reportContactRefused({
+      organizationId: ACME_ORGANIZATION,
+      code: "CONTACT_CROSS_SITE",
+    });
+    reportContactRefused({
+      organizationId: BETA_ORGANIZATION,
+      code: "CONTACT_CROSS_SITE",
+    });
+
+    expect(organizationsOf(warn)).toEqual([
+      ACME_ORGANIZATION,
+      BETA_ORGANIZATION,
+    ]);
+  });
+
+  it("does not compile for a call that names no organization", async () => {
+    const { reportContactUnavailable, error } = await freshLog();
+    const naming = { cause: "unexpected" } as const;
+
+    // @ts-expect-error `organizationId` is required: a line that names none is refused by the compiler.
+    reportContactUnavailable(naming);
+
+    expect(error).toHaveBeenCalledTimes(1);
   });
 });

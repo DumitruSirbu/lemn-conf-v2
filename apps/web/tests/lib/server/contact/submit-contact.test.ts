@@ -27,6 +27,7 @@ import {
   wireOf,
   readAnonymousSession,
 } from "./submit-contact-harness";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -217,6 +218,7 @@ describe("nothing is counted, looked up, stored or sent before its check", () =>
 
     await submitContact(
       {
+        organization: LEMNARIA_ORGANIZATION_ID,
         text: bodyOf(),
         visitorHash: undefined,
         readSession: readAnonymousSession,

@@ -21,12 +21,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const requested = await readRouteOrganization("staff-presets");
   if (requested.kind === "refused") return requested.response;
   const { organization } = requested;
-  return answerUnavailableOnFailure("staff-presets", () =>
-    listPresetsForStaff({
-      organization,
-      cookies: request.cookies,
-      headers: request.headers,
-    }),
+  return answerUnavailableOnFailure(
+    { organization, event: "staff-presets" },
+    () =>
+      listPresetsForStaff({
+        organization,
+        cookies: request.cookies,
+        headers: request.headers,
+      }),
   );
 }
 

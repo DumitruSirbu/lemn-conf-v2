@@ -272,6 +272,7 @@ describe("refusalOfShareWriteLimit: the answer that stops a share write", () => 
       "[designs]",
       {
         event: "design-operation-refused",
+        organizationId: LEMNARIA_ORGANIZATION,
         operation: "share-issue",
         refusalCode: "SHARE_LIMIT_REACHED",
         status: 429,
@@ -301,6 +302,7 @@ describe("refusalOfShareWriteLimit: the answer that stops a share write", () => 
         "[designs]",
         {
           event: "design-operation-unavailable",
+          organizationId: LEMNARIA_ORGANIZATION,
           operation: "share-revoke",
           refusalCode: "SHARE_UNAVAILABLE",
           status: 503,
