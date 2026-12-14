@@ -1,0 +1,741 @@
+# M18 W8a — Contract and foreign keys (wave plan)
+
+> **STATUS: PLANNED 2026-12-14, nothing built.** Wave plan for M18 wave W8a (`docs/WORKFLOW.md` step 1). The parent
+> plan is [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md): §5.1 (rows `0048`–`0053`), §5.4, §6 (the
+> W8a row and *ADR amendments owed*), §7 (F-1, F-3, F-5 to F-8, *The expand window*, *Column grants*, T-5, W7-1, W7-2,
+> W8-1) and §8 (*W8a–W9*). Governing records: ADR 0197 (d10, d11), ADR 0096 (d5, d8), ADR 0042 (d4), ADR 0008, ADR 0162.
+> Branch `claude/m18-w8a-contract-fks-02c6ac`, base `ab32b1f9` (= `m18-multi-tenant-foundation`). **Tier: Full +
+> mini-review** (persistence, schema, customer data). The parent plan wins wherever this file disagrees with it; a
+> disagreement found while working goes back to the architect and is not re-decided in place.
+
+**Evidence tiers.** **[src]** = read at `ab32b1f9` on 2026-12-14 (file and line). **[doc]** = quoted from a document,
+named. **[inf]** = the architect's reasoning, given with what would falsify it. **[git]** = a `git` or `gh` command run by
+the architect on 2026-12-14. **[pg]** = the PostgreSQL 18 manual, fetched 2026-12-14 from
+`postgresql.org/docs/18/sql-altertable.html` and `…/protocol-error-fields.html`.
+
+## 1. Goal
+
+Make every key that ADR 0197 d10 calls per-organization **only** per-organization. Give every tenant table a foreign
+key to `organizations`. Make every foreign key that references a tenant table include `organization_id`. All of this is
+in six **attended** migrations, `0048`–`0053`, applied in one runner invocation (§5.4 step 3).
+
+Then remove the expand-window code that W4a–W6b wrote for the old keys. Flip every test arm that pinned an
+expand-window state. Run the success arms that could not run before the contracts: F-1 with B's singletons and draft,
+F-3, F-5's same-key cases, F-6, F-7, F-8.3, T-5, the digest's Neon success arm, and W7's two deferred job arms.
+
+**Nothing Lemnaria's users see changes.** Organization 2's rows, answers and conflict behaviour stay as they are; only
+the keys under them become per organization.
+
+## 2. Scope
+
+**In.**
+- Migrations `0048`–`0053` (§3), their text tests, the attended-file mechanism (D1) and the static test fallout (§4.1).
+- The pre-flight query (D8) and its tests.
+- A rolled-back rehearsal of `0001`–`0053` in a scratch schema (D9). Then a live apply on the database the
+  coordinator approves (Q1).
+- W8-1 (parent §7), checked against the catalogue and an independent table list.
+- Persistence code: the expand-window handling of W5 (C4, K2, K4) and the matcher name sets of W4b, W6a, W6b and W5
+  (§3.8).
+- Every item earlier waves deferred to W8a. Each is listed in §6 with its criterion, or with the reason it is dropped.
+
+**Out (named so nobody builds them here).**
+- `0054` (policies, W8b) and `0055` (no default, W9). The deploy-order runbook section and the break-glass runbook
+  (W8b). The pre-flight is **embedded** by W8b's section, not written there (D8).
+- **New foreign keys between tenant tables that have none today.** This covers the draft or head to versions, the
+  working copies to presets, the head to changes, and the six shape-checked tables of ADR 0197 d10 (`design_notes`,
+  `design_request_states`, `design_staff_seen`, `design_price_notices`, `preset_working_copies`,
+  `staff_audit_events`). None of these exists in source: the only foreign keys in `migrations/` are `0006:61`,
+  `0010:43`, `0013:45`, `0014:41`, `0027:78`, `0030:51` and `0036:39` [src]. ADR 0197 d10 says adding one *"is a new
+  behaviour (it blocks deletes) and is not decided here"* [doc]. So W6a's notice cross-stamp (W6a Q8), F-8.1 and F-8.2
+  stay as their waves left them.
+- Any change to `migration-safety.ts`, the `migrate:unattended-check` CLI or `deploy.yml` (D1).
+- Any grant. W8a changes no column or table privilege (W8a-25).
+- `it.fails("sends no mail at all")` (W4b-11 b, pending an equal-work ruling) and the four census-evasion `it.fails`
+  (coordinator-assigned). Both are left untouched; see Q9.
+- Applying anything to `lemn_conf_m18_test`, `lemn_conf_m18_dev`, preview or production. That is the coordinator's
+  call (Q1, Q7, Q8) or the owner's (§5.4).
+
+**Must not happen.**
+- A live suite run in a checkout holding `0048` while the run reaches `lemn_conf_m18_test`. Every live file calls
+  `runMigrations` in `beforeAll` (e.g. `migrate.test.ts:168`, `qa-m18-w4a-share-issue-over-foreign-link…:53` [src]),
+  so one such run applies `0048`–`0053` there and breaks W7 and every pre-W8a branch.
+- **A push of a commit holding `0048` before Q7, unless no database env is present.** `.githooks/pre-push` runs
+  `scripts/local-ci.sh`, whose `test` and `e2e` gates (`:127`, `:143` [src]) run the persistence suites. Those suites
+  read `TEST_DATABASE_URL` from the process env, or from `.env.test.local` at the checkout's root (`load-env.ts`
+  [src]). The push would therefore apply `0048` wherever that env points.
+- A test whose expected FK or table list is derived from the migration it checks (parent §8).
+- A pre-flight that counts 0 because nothing was planted.
+- A matcher left accepting a name no database can report after W8a.
+- A W7-touched file edited before W7 merges (§7, *W7 overlap*).
+- A test writing into organization 2 outside an existing Lemnaria arm. A test organization with id 2 (ADR 0151).
+
+## 3. The migrations
+
+### 3.1 Facts the SQL rests on
+
+**Key and constraint names.** Each name below must be read from the catalogue before any apply (W8a-2). An **[inf]**
+name is PostgreSQL's default and is not spelled out in its file.
+
+| Object | Name | Kind | Source |
+| --- | --- | --- | --- |
+| accounts e-mail key | `accounts_email_normal_form_is_unique` | constraint (inline `unique`) | `0012` [src] |
+| the three singleton PKs | `price_book_draft_pkey`, `catalogue_availability_head_pkey`, `kitchen_defaults_pkey` | PK | `0024`, `0025`, `0029` [inf] |
+| price version sequence | `price_book_versions_sequence_number_is_unique` | constraint | `0023` [src] |
+| availability change PK | `catalogue_availability_changes_pkey` | PK | `0025` [inf] |
+| preset sort position | `presets_sort_position_unique` | **index**, not a constraint (`create unique index`) | `0031` [src] |
+| translation sequence | `translation_versions_sequence_number_is_unique` | constraint | `0034` [src] |
+| translation PK | `translation_versions_pkey` | PK | `0034` [inf] |
+| translation draft PK | `translation_draft_pkey` | PK | `0035` [inf] |
+| contact PK | `contact_submissions_pkey` | PK | `0008` [inf] |
+| contact reference | `contact_submissions_reference_is_unique` | constraint | `0008` [src] |
+| digest round PK | `staff_change_digest_rounds_pkey` | PK | `0027` [inf] |
+| digest entry PK | `staff_change_digest_entries_pkey` | PK, named in the file | `0027` [src] |
+| CSP ring PK, cursor PK | `csp_reports_pkey`, `csp_report_cursor_pkey` | PK | `0009` [inf; asserted live by `qa-m18-w1-organization-tables…:257-264` [src]] |
+| share-link FK | `design_share_links_design_id_fkey` | FK | `0006` [inf] |
+| thumbnail FK | `design_thumbnails_design_id_fkey` | FK, named in the file | `0030` [src] |
+| session FK, token FK | `account_sessions_account_id_fkey`, `account_email_tokens_account_id_fkey` | FK | `0013`, `0014` [inf] |
+| view FK | `contact_submission_views_client_request_id_fkey` | FK | `0010` [inf] |
+| digest entry FK | `staff_change_digest_entries_day_key_fkey` | FK | `0027` [inf] |
+| expand indexes | the 16 of `0043`–`0047` and the 2 of `0042` | unique indexes | [src; listed in `qa-m18-w1-organization-tables…:55-75`] |
+
+**What PostgreSQL does** [pg]:
+- `ADD [CONSTRAINT name] PRIMARY KEY USING INDEX index_name`: *"If a constraint name is provided then the index will be
+  renamed to match the constraint name. Otherwise the constraint will be named the same as the index."*
+- The index *"cannot have expression columns nor be a partial index"*.
+- *"If PRIMARY KEY is specified, and the index's columns are not already marked NOT NULL, then this command will
+  attempt to do ALTER COLUMN SET NOT NULL against each such column."*
+- *"DROP CONSTRAINT … drops the specified constraint on a table, along with any index underlying the constraint."*
+- In an error report, *"Constraint name … (For this purpose, indexes are treated as constraints, even if they weren't
+  created with constraint syntax.)"*. So a violation of a unique index that is not a constraint reports the index's name.
+
+**Which FKs block a drop.** Six foreign keys exist [src, above]. Only two reference a key that W8a drops:
+- views → `contact_submissions (client_request_id)`;
+- entries → `staff_change_digest_rounds (day_key)`.
+
+Both are in `0052`. The four in `0051` reference `designs (id)` and `accounts (id)`, which stay (ADR 0197 d10). They
+are replaced because a foreign-key check bypasses row security (d10 [doc]), not because their target goes.
+
+**Not yet measured** [inf, each falsified by the rehearsal, D9]:
+- A foreign key may reference a plain unique index; `0043`'s header assumes so.
+- A unique index that a foreign key already references can be promoted to a primary key.
+- On PostgreSQL 18.7, `singleton` keeps or loses `attnotnull` when its primary key is dropped. PostgreSQL 18 moved
+  `NOT NULL` into `pg_constraint` (release notes [pg]); the manual read does not settle it.
+
+### 3.2 Rules every file follows (D2, D3, D5, D6)
+
+- **Promotion takes no `CONSTRAINT` clause**, so each new PK keeps its expand index's name (D2).
+- **Every statement is re-runnable** (D3):
+  - `drop constraint if exists` or `drop index if exists`;
+  - each promotion and each new FK inside a `DO` block guarded on `pg_constraint` by `conname` **and**
+    `conrelid = '<table>'::regclass`.
+
+  The `conrelid` clause is load-bearing. Without it, a scratch-schema rehearsal would see `public`'s constraint of the
+  same name and skip its own.
+- Per table, the order is: add the composite FK beside the old one; drop the old FK; drop the old key; promote. FKs
+  are added **valid**: no `not valid` (D5).
+- `on delete`: `no action` for every FK to `organizations`. Each composite keeps its old FK's action: `cascade` on four,
+  `no action` on the digest entries (D6).
+- Each header states: attended (ADR 0096 d5); applied only by the runner in §5.4 step 3's one invocation; frozen once
+  applied anywhere; and, for `0052` and `0053`, *pre-M18 code does not tolerate it*.
+
+### 3.3 `0048_accounts_keys_contract.sql`
+
+```sql
+alter table accounts drop constraint if exists accounts_email_normal_form_is_unique;
+```
+
+After it, `accounts_organization_email_normal_form_unique` (`0044`) is the only e-mail key. It stays an index, and its
+name is what a violation reports [pg].
+
+### 3.4 `0049_price_dashboard_keys_contract.sql`
+
+```sql
+alter table price_book_draft drop constraint if exists price_book_draft_pkey;
+alter table price_book_draft alter column singleton set not null;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'price_book_draft_organization_unique'
+                 and conrelid = 'price_book_draft'::regclass) then
+    alter table price_book_draft add primary key using index price_book_draft_organization_unique;
+  end if;
+end $$;
+-- the same three statements for catalogue_availability_head (…_organization_unique)
+-- and kitchen_defaults (…_organization_unique)
+alter table price_book_versions drop constraint if exists price_book_versions_sequence_number_is_unique;
+alter table catalogue_availability_changes drop constraint if exists catalogue_availability_changes_pkey;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'catalogue_availability_changes_organization_revision_unique'
+                 and conrelid = 'catalogue_availability_changes'::regclass) then
+    alter table catalogue_availability_changes
+      add primary key using index catalogue_availability_changes_organization_revision_unique;
+  end if;
+end $$;
+```
+
+The `singleton` column, its default `true` and its `check (singleton)` stay (parent §5.1;
+`price-book-statements.ts:411` returns it). `set not null` makes "the column is never null" hold whatever PG 18.7 does
+to `attnotnull` on the PK drop (D7). `price_book_versions_organization_sequence_number_unique` stays a unique index.
+
+### 3.5 `0050_presets_and_translations_keys_contract.sql`
+
+```sql
+drop index if exists presets_sort_position_unique;
+alter table translation_versions drop constraint if exists translation_versions_sequence_number_is_unique;
+alter table translation_versions drop constraint if exists translation_versions_pkey;
+do $$ … add primary key using index translation_versions_organization_id_unique … $$;   -- guarded as in 3.4
+alter table translation_draft drop constraint if exists translation_draft_pkey;
+alter table translation_draft alter column singleton set not null;
+do $$ … add primary key using index translation_draft_organization_unique … $$;
+```
+
+`presets_organization_sort_position_unique` is partial, so it cannot be promoted [pg]. It stays the per-organization
+sort key as an index; no statement uses `sort_position` as a conflict target (W6b D3 d [doc]).
+
+### 3.6 `0051_organization_foreign_keys.sql`
+
+One guarded `DO` block per foreign key, so a re-run skips it. For each of the 27 tables in
+`tests/support/tenant-tables.ts` [src]:
+
+```sql
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = '<table>_organization_id_fkey'
+                 and conrelid = '<table>'::regclass) then
+    alter table <table> add constraint <table>_organization_id_fkey
+      foreign key (organization_id) references organizations (id);
+  end if;
+end $$;
+```
+
+Then the four composites, each followed by the drop of the FK it replaces:
+
+| New FK (guarded add) | Columns → parent | On delete | Then drop |
+| --- | --- | --- | --- |
+| `design_share_links_organization_design_fkey` | `(organization_id, design_id)` → `designs (organization_id, id)` | cascade | `design_share_links_design_id_fkey` |
+| `design_thumbnails_organization_design_fkey` | same → `designs (organization_id, id)` | cascade | `design_thumbnails_design_id_fkey` |
+| `account_sessions_organization_account_fkey` | `(organization_id, account_id)` → `accounts (organization_id, id)` | cascade | `account_sessions_account_id_fkey` |
+| `account_email_tokens_organization_account_fkey` | same → `accounts (organization_id, id)` | cascade | `account_email_tokens_account_id_fkey` |
+
+The parents' keys are `0043`'s `designs_organization_id_unique` and `0044`'s `accounts_organization_id_unique`. Both
+stay unique indexes, and `designs_pkey (id)` and `accounts_pkey (id)` stay global (ADR 0197 d10; SEC S5). The longest
+name here is `catalogue_availability_changes_organization_id_fkey`, at 51 characters; the text test asserts that every
+name is at most 63.
+
+### 3.7 `0052_contact_and_digest_keys_contract.sql`
+
+```sql
+do $$ … add constraint contact_submission_views_organization_request_fkey
+        foreign key (organization_id, client_request_id)
+        references contact_submissions (organization_id, client_request_id) on delete cascade … $$;
+alter table contact_submission_views drop constraint if exists contact_submission_views_client_request_id_fkey;
+alter table contact_submissions drop constraint if exists contact_submissions_pkey;
+alter table contact_submissions drop constraint if exists contact_submissions_reference_is_unique;
+do $$ … add primary key using index contact_submissions_organization_client_request_id_unique … $$;
+do $$ … add constraint staff_change_digest_entries_organization_day_fkey
+        foreign key (organization_id, day_key)
+        references staff_change_digest_rounds (organization_id, day_key) … $$;   -- no action, as 0027's
+alter table staff_change_digest_entries drop constraint if exists staff_change_digest_entries_day_key_fkey;
+alter table staff_change_digest_entries drop constraint if exists staff_change_digest_entries_pkey;
+do $$ … add primary key using index staff_change_digest_entries_organization_day_design_unique … $$;
+alter table staff_change_digest_rounds drop constraint if exists staff_change_digest_rounds_pkey;
+do $$ … add primary key using index staff_change_digest_rounds_organization_day_key_unique … $$;
+```
+
+`contact_submissions_organization_reference_unique` stays an index. It is now the only reference key.
+
+**Fallback order (D5),** used only if the rehearsal shows PostgreSQL refusing to promote an index that a foreign key
+references:
+1. drop the old FK;
+2. drop the old key;
+3. promote;
+4. add the composite FK.
+
+The file is still one transaction, so no other session sees the state between the steps.
+
+### 3.8 `0053_csp_keys_contract.sql`
+
+```sql
+alter table csp_reports drop constraint if exists csp_reports_pkey;
+do $$ … add primary key using index csp_reports_organization_slot_unique … $$;
+alter table csp_report_cursor drop constraint if exists csp_report_cursor_pkey;
+alter table csp_report_cursor alter column singleton set not null;
+do $$ … add primary key using index csp_report_cursor_organization_unique … $$;
+```
+
+The ring's checks stay: `slot` between 0 and 9 999, and `slot = report_number % 10000` [src: `0009`]. So each
+organization's ring holds at most 10,000 rows (ADR 0162, parent §5.1).
+
+### 3.9 Matchers after W8a: each accepts exactly one name (D2)
+
+| Matcher | File [src] | Accepted after W8a | Dropped |
+| --- | --- | --- | --- |
+| E4 `isAddressTakenViolation` | `neon-account-email-change.ts:50-53,177-186` | `accounts_organization_email_normal_form_unique` | `accounts_email_normal_form_is_unique` |
+| C5 reference redraw | `neon-contact-submission-store.ts:70-73,236-242` | `contact_submissions_organization_reference_unique` | `contact_submissions_reference_is_unique` |
+| C4 lost same-id race | `neon-contact-submission-store.ts:83-84,244-250` | **removed**: the composite PK is the arbiter | the constant and `LOST_SAME_ID_RACE` |
+| K2 lost same-day race | `neon-kitchen-change-store.ts:76-77,251-258` | **removed** | the constant and `LostSameDayRace` |
+| Price publish sequence | `price-book-statements.ts:31-41`, `neon-price-book-store.ts:280-287` | `price_book_versions_organization_sequence_number_unique` | `SEQUENCE_NUMBER_IS_UNIQUE` |
+| Translation publish sequence | `translation-statements.ts:27-36`, `neon-translation-store.ts:84,295-300` | `translation_versions_organization_sequence_number_unique` | `TRANSLATION_SEQUENCE_NUMBER_IS_UNIQUE` |
+
+The W5 close record speaks of *"the `MAX_REFERENCE_PROPOSALS` handling of `contact_submissions_pkey`"* (W5 plan
+§14.4–14.5 [doc]). HEAD differs. Source handles the race as `LOST_SAME_ID_RACE` on the **per-organization** index
+name. The name `contact_submissions_pkey` appears only in `neon-contact-submission-store.driver.test.ts` [src: grep].
+The checklist item is therefore read as "remove C4's race re-send", which is the row above. The driver test's fixture
+is updated with it.
+
+No production matcher reads `catalogue_availability_changes_pkey`, `staff_change_digest_rounds_pkey` or
+`translation_versions_pkey`. They appear only as fixture strings in mocked-driver tests [src: grep], which keep passing
+because the name is not read.
+
+## 4. Fallout and inventory
+
+### 4.1 Static tests that go red when `0048` exists [src; S1 measures the full set, R4]
+
+- `migration-safety.test.ts:29-37` — every file clears the screen → replaced by D1's test.
+- `migration-files.test.ts:23-27` and its file-name list — versions 1..47 → append 48–53.
+- `migrate.test.ts`, `ALL_MIGRATION_FILE_NAMES` (`:61-109`) → append six names.
+- `migration-0043-0047-text.test.ts:226` — `version >= 43` has no upper bound → bound it at 47. The bound narrows
+  the selection; it does not weaken the assertion.
+- `migration-0008-text.test.ts:31-40,273-290` — the tripwire: `0051` and `0052` name `contact_submissions`. Both are
+  read against ADR 0153 d1: no constraint may read `notified_at` or a personal column. Then they are added to
+  `LATER_MIGRATIONS_READ_AGAINST_THE_RULE`, with a check per file as for the earlier entries.
+- `qa-m13-w5c-working-copy-table.adversarial.test.ts:80-89` — "named by no other migration but 0041". `0051` names
+  `preset_working_copies` → the test gains `0051` with a check that its one statement on the table is the FK to
+  `organizations`.
+
+**Checked and clear** [src]: `support/migration-ledger-probe.ts:75-86` and `support/synthesised-migration-file.ts:15-27`
+compute the highest version. `qa-m18-w1-directory…:146` is bounded to 36–42; `qa-m18-w1-organization-tables…:47` to
+36–42. `neon-configuration-repository.revision-migration.test.ts:120` filters `>= 4` and is dynamic.
+`qa-7t-s3-schema-status` is dynamic. `presets-delete-grant-runbook.test.ts:213` looks for `delete from presets` and
+`grant`, neither of which appears.
+
+### 4.2 Live tests that the contract turns red (by design, flipped in S3 and S4)
+
+This is a first list, not the whole one; S2b measures the rest. One plant per migration:
+- **`0049`** — W6a-11's expand-window seed arm and `dashboard-contract-support.ts:57-72` (`rivalOf` skips).
+- **`0050`** — W6b's band arms (D3 b, c).
+- **`0051`** — `qa-m18-w5-cross-linked-rows…:383-470` (mixed session);
+  `support/qa-m18-w4a-share-cross-stamp-contract.ts`; `qa-m18-w4a-share-issue-over-foreign-link…`;
+  `support/qa-m18-w3-cross-stamp-contract.ts` live runner (thumbnail ruling e).
+- **`0052`** — `qa-m18-w5-cross-linked-rows…:344-385` (an entry on A's round) and `:499-535` (the two-organization
+  claim race); D-2 in `neon-kitchen-change-store.live.test.ts`; `neon-contact-submission-store.test.ts:161`;
+  `support/sent-kitchen-view-repository-contract.ts:210-260` (R7 / A-14).
+- **`0053`** — `qa-m18-w1-organization-tables…:213-264`, which asserts the old `csp_*_pkey` and `is_primary: false`.
+
+`qa-m18-w1-organization-tables…:198-211` asserts the 18 index names touching `organization_id`. Under D2 it stays green.
+Under the rejected alternative of D2 it would not.
+
+### 4.3 Comment drift to correct (each is wrong today) [src]
+
+- `qa-m18-w4a-mint-foreign-id…:52` reads *"`designs.id` is a global key until `0052`"*. It is global permanently
+  (ADR 0197 d10; SEC S5).
+- `price-notice-statements.ts:9-12` reads *"Both conflict clauses are owed to W8a … until `0049`"*. No migration
+  changes `design_price_notices`' key, so the clauses are permanent.
+- `sent-kitchen-view-statements.ts:7`, `contact-parent-of-organization.ts:19` and
+  `fake-sent-kitchen-view-repository.test.ts:147` read *"until `0051`"*. The view and request keys change in `0052`.
+  The W4a plan's R7 *"closed by 0051"* is likewise `0052`.
+- `application-role-privileges.test.ts:2400` reads *"before `0049`"* for the translation draft. It is `0050`.
+
+## 5. Decisions (all dated 2026-12-14)
+
+| # | Decision | Alternatives rejected | Why |
+| --- | --- | --- | --- |
+| **D1** | **Attended files are recorded by name in the test; the screen is unchanged.** `migration-safety.test.ts` hard-codes `ATTENDED_MIGRATIONS` = the six file names. It asserts:<br>• the set of files the screen refuses **equals** that list, in both directions;<br>• every refusal of an attended file begins with its file name;<br>• every other shipped file clears.<br>`migration-safety.ts` and the CLI are untouched. From the commit holding `0048`, `migrate:unattended-check` exits 1 naming the six; `deploy.yml:110` stops there, and the owner applies the files by hand per §5.4 (ADR 0096 d5: *"The pipeline must **refuse** such a file rather than run it"* [doc]). `0054` and `0055` will append to the list | (a) An allowlist inside the screen: it bends the screen into accepting `drop`. (b) A list derived from the refusals: it cannot fail. (c) Screening only pending files: it needs a database read in a static check. That is a pipeline design, not a contract, so it is routed (Q5) | ADR 0096 d5 is satisfied as written. The test is independent of the screen's output, so a screen that started accepting a contract, or refusing an expand, goes red |
+| **D1, consequence** | The screen reads **every** file in the checkout, not the pending ones (`migration-safety.ts:648`; the CLI calls `unattendedMigrationRefusals(readMigrationFiles())` [src]). So `deploy.yml`'s check fails on **every** run from `0048` on, even after the owner has applied the files. `deploy.yml` is manual-only and inert (parent §3), so nothing breaks today. Recorded on ADR 0096 (§10) and put to the owner (Q5) | — | `0048` is the first attended file the repository has ever had (the test asserts `0001`–`0047` all clear [src]), so no earlier record covers this |
+| **D2** | **Promote with no `CONSTRAINT` clause; keep every expand index's name.** Each new PK is named after its index [pg]. Every matcher keeps exactly its per-organization name (§3.9). `qa-m18-w1`'s 18-name index census stays valid | Name each new PK `<table>_pkey`. Rejected on three counts:<br>• A re-run's `drop constraint if exists <table>_pkey` would then drop the **new** key, defeating D3.<br>• It renames 10 indexes that tests and matchers already name.<br>• `contact_submissions_pkey` would silently change meaning from `(client_request_id)` to `(organization_id, client_request_id)` (ADR 0121: a thing is identified by what it is) | One name per matcher, with no re-run hazard and no name whose meaning changes |
+| **D3** | **The attended files are re-runnable** (§3.2). Criterion W8a-3 applies the six twice and compares the catalogue | Plain `drop` and `add`. Rejected: `migrate.test.ts` forgets versions 2..N and re-applies every file (`:256-270`); a second run would fail and wedge the shared database | ADR 0042 d4's adoption by re-run, and the test that exercises it, must keep working. **Known limit, recorded:** re-running `0031` re-creates the global `presets_sort_position_unique` before `0050` drops it again. That re-creation fails if two organizations hold the same positioned `sort_position`, which becomes legal after `0050`. On the test database only organization 2 holds positions between files (test organizations are removed after each file) [inf: falsified by a leftover test organization's positioned preset]. ADR 0042 d4's *"safe for this file set"* claim therefore gains a dated note (§10) |
+| **D4** | **The FK inventory is 27 plus six, from source** (§3.1, §3.6–3.7). No FK is added between tenant tables that have none (§2 *Out*) | The coordinator's brief lists draft→versions, working copies→presets and head→changes. None exists in source, and d10 rules adding one undecided | ADR 0197 d10 [doc] |
+| **D5** | **Order: the composite FK beside the old FK, then drop the old FK, drop the old key, promote. FKs are added valid.** The rehearsal measures the order; §3.7's fallback applies only if PostgreSQL refuses | `not valid` plus a later `validate`. Rejected: each file is one transaction (`migrate.ts:163-171` [src]), so the lock is held until commit either way, and the tables are small. An FK left unvalidated would be a silent gap, which W8a-7 forbids. The pre-flight (D8) answers "would validation fail?" before the apply | Integrity is never weaker inside the transaction, and the apply either validates every row or aborts |
+| **D6** | **`no action` on every FK to `organizations`; each composite keeps its old action** | `cascade` from `organizations`. Rejected: a mistaken organization delete would erase a tenant silently. P2's purge deletes children first (backlog 348) | Deleting an organization that still has rows fails loudly. That is also the test-cleanup tripwire |
+| **D7** | **`set not null` on each `singleton` column whose PK is dropped** (`0049`, `0050`, `0053`) | Rely on whatever PG 18.7 does with `attnotnull`. Rejected: `check (singleton)` passes a NULL, so the column's meaning would hang on an unmeasured behaviour | The result is deterministic, and on a one-row table it costs nothing |
+| **D8** | **The pre-flight ships with W8a; W8b's runbook section embeds it.** It is a new file, `docs/runbooks/m18-contract-preflight.sql`, with two read-only `select` statements:<br>(1) the **name check**: for every name `0048`–`0053` drops or promotes, whether it exists, resolved by `to_regclass` and `pg_constraint … conrelid = '<t>'::regclass`;<br>(2) the **violation counts**: one row per future FK (27 + six), each the count of rows that would fail it. Two kinds of row are counted: an `organization_id` with no `organizations` row, and a child whose `(organization_id, key)` has no parent | (a) W8b writes it. Rejected: S2 needs it before W8b exists, and W8a's own apply would go unchecked. (b) A persistence CLI. Rejected: more production code than a file the owner pastes into the Neon SQL editor. It can follow if W8b wants one | W8b owns "the deploy-order runbook section" (parent §6), and this keeps one writer per section. A violation aborts the runner partway through the invocation, and the pre-flight is what prevents that on a shared database |
+| **D9** | **Database staging.**<br>(1) A **rolled-back rehearsal** on `lemn_conf_m18_test`, in a scratch schema inside one transaction that is always rolled back. It writes nothing that survives, and it reads and writes no ledger. This is `qa-m18-w1-organization-tables…:84-98`'s `inScratchSchema` pattern [src], and it needs Q2.<br>(2) A **read-only** pre-flight against `lemn_conf_m18_test`'s `public`, because the test organizations' orphans live there.<br>(3) The **live apply** on a fresh `lemn_conf_m18_w8a` (Q1), allowlisted on this branch only and removed in W8a's merge commit (W8a-27) | Apply to `lemn_conf_m18_test` now. Rejected: it breaks W7 (open) and every pre-W8a branch, because the runner refuses a checkout older than the ledger (parent §4) | The offline work and the rehearsal run now; nothing shared changes until the coordinator rules |
+| **D10** | **Matchers are trimmed to one name now (§3.9), and the expand-window handling is removed.**<br>**Consequence:** M18 code deploys at §5.4 step 2, onto a database holding only `0036`–`0047`. Until step 3 runs, a same-organization **race** reports the old key's name, or meets the old key as a non-arbiter 23505. In that window:<br>• the e-mail confirm answers a store error, not `invalid`;<br>• a same-id contact race loser answers a store error, not a replay;<br>• a same-day digest claim race fails loudly, not "already claimed";<br>• a same-organization publish race answers `database`, not `changed-meanwhile`.<br>The single-request paths are unchanged: each composite target has its index since `0045` [inf: the arbiter is inferred from a matching unique index, falsified by the rehearsal]. The window is minutes long and attended (Q6 [doc]) | Keep both names until the archive commit. Rejected unless the coordinator prefers it (Q4): every matcher then accepts a name that no database can report after step 3, which §2 forbids | The coordinator's brief asks for one name each. The window's cost is four rare race answers in one attended session; parent §5.4's *"M18 code tolerates? Yes"* at steps 1 and 2 gains this footnote (§10) |
+| **D11** | **C4 drops its `do update` guard when its target becomes `(organization_id, client_request_id)`** | Keep it. Rejected: with an organization in the target, the guard is always true. Parent §5.2 asks for the guard only on a global key | Dead logic is removed |
+| **D12** | **A test that plants a state the contract forbids:**<br>• its **Neon** arm asserts the plant is refused 23503, naming the new FK;<br>• its **fake** arm stays (the fakes model no FK) and is re-titled *"a state the database refuses since `00NN`; the fake keeps it to pin the join"* | Delete both arms. Rejected: the fake arm still guards the statement rule (a join naming the organization on both sides) | The Neon arm becomes proof that the contract closed the state. The fake arm still catches a join that drops the organization |
+
+## 6. Deferred items, one by one
+
+| From | Item | Disposition | Criterion |
+| --- | --- | --- | --- |
+| W4a | Share `issue` statement (3), "on both arms" | Read as the fake and Neon arms of A-9 (R5). Their plant (B's link on **B's own** design under hash T) stays legal, because `token_hash` stays global (d10). Both are re-run unchanged after `0051` | W8a-21 |
+| W4a | Mint's two targetless inserts | Stay targetless. After W8a, `designs`' unique indexes are exactly `designs_pkey (id)` and `designs_organization_id_unique` (catalogue); both are random-id keys | W8a-7 |
+| W4a | The view insert | `on conflict (token_hash) do nothing` stays. A-13 stays green: the arbiter conflict skips the row before the FK check [inf]. A-14 / R7 flips (next row) | W8a-21 |
+| W4a | R6, the cross-stamped share links | Neon arms assert 23503 on `design_share_links_organization_design_fkey`. Fake arms are kept and re-titled (D12). `qa-m18-w4a-share-issue-over-foreign-link` asserts the plant is refused | W8a-21 |
+| W4a | R7, a view naming another organization's request | Closed by **`0052`** (not `0051`, §4.3). The Neon arm of A-14 answers `SentKitchenViewRepositoryError` and stores nothing, matching the fake's answer (W4a R7 [doc]) | W8a-21 |
+| W4a / W3 | Thumbnail ruling (e) | The Neon plant is refused 23503 on `design_thumbnails_organization_design_fkey`. The fake arm is kept (D12) | W8a-21 |
+| W4b | F-3 on Neon; W4b-11(b)'s Neon arm | A persistence live arm on test organizations | W8a-14 |
+| W4b | `it.fails` flips | E-mail-change confirm (`email-change-cross-organization.test.ts:347-380`): the spy is deleted and the test becomes `it`. **A7 `address-taken`** is not an `it.fails` in source. It is the fake intercept describe at `organization-gate-…:439-476`, left untouched; F-3's Neon arm is the evidence. The `it.fails("sends no mail")` inside that describe is not W8a's (Q9) | W8a-22 |
+| W4b | A9, E1, S1 safe while the PK is the only unique index | Re-checked. W8a adds no unique index to `account_email_tokens` or `account_sessions`; the catalogue census lists exactly their PKs (plus `0006`'s partial index, which is not on these tables) | W8a-7 |
+| W4b | K8's targetless `on conflict` | As for the mint: the `designs` unique-index census | W8a-7 |
+| W4b | E4's 0044 name fired live; the old name dropped | Fired live; the old name is dropped (D10) | W8a-13 |
+| W5 | Remove the expand-window handling | C4, K2, K4 and the C4 race. K1 and A2 stay permanent | W8a-12 |
+| W5 | Flip: the claim race, `sent_count`, mixed session, D-2 | Each flipped (§4.2) | W8a-16, W8a-21 |
+| W5 | `designs.id` stays global (SEC S5) | Catalogue check plus a live refusal | W8a-11 |
+| W5 | F-5's same-key cases; F-8.3 | Live and fake | W8a-15 |
+| W5 | D-2 replaced by the digest's Neon success arm | Store level | W8a-16 |
+| W6a | Singleton success arms: F-6, F-1 with B's singletons | `rivalOf` throws instead of skipping; the Neon worlds supply a rival | W8a-17, W8a-18 |
+| W6a | The notice acknowledgement under a test organization; the seed's success arm | Live | W8a-17 |
+| W6a | `append-price-version-for-tests.ts`, per organization | `max(sequence_number)` filtered by `organization_id` | W8a-17 |
+| W6a | The old name dropped from §5.3's accepted set | §3.9 | W8a-13 |
+| W6a | The backup job's Neon arm (W7-2) | S5 | W8a-23 |
+| W6b | F-1 with B's draft; F-7 | Live | W8a-18, W8a-19 |
+| W6b | The publish's accepted sequence names | §3.9 | W8a-13 |
+| W6b | D3(b)/(c) bands | Replaced by same-value plants. The "organization 2 holds no positioned preset" precondition is removed | W8a-19 |
+| W6b | Orphans of removed test organizations | Pre-flight, then remediation by the owner (Q6) | W8a-9 |
+| W7 | Neon arms of `staff-change-digest` (after `0052`) and `backup-price-dashboard` (after `0049`) | S5, after W7 merges | W8a-23 |
+| — | §5.4's pre-M18 tolerance claim for `0048`–`0051` | QA re-greps **`origin/main`** (pre-M18 code), not this branch | W8a-28 |
+
+## 7. Acceptance criteria
+
+"Live" means a Neon run as the **owner credential** on the approved database, unless "app role" is said. Every owner
+read-back first asserts that the planted count is non-zero, and reads under the planted organization's context (parent
+§7). Test organizations come from `createTestOrganizations` (ids ≥ 3, never 2; ADR 0151). Property tests use
+fast-check, seeded.
+
+**Migrations and their text (offline unless said)**
+- **W8a-1.** Exactly six new files exist, `0048`–`0053`, named as in parent §5.1, contiguous after `0047`. Each
+  file's `executableStatementsOf` equals §3's statements in order (text test). No executable statement **begins**
+  with `insert`, `update`, `delete`, `grant`, `revoke` or `truncate`. No file contains `concurrently`, `create table`
+  or `not valid`. `0051` and `0052` legitimately contain `on delete cascade`, so `delete` is judged by
+  `migration-safety.ts`'s own rule: `rewritesExistingRows` strips an `on delete <action>` clause before testing [src:
+  `:605-624`]. The text test removes `on delete (cascade|restrict|no action|set null|set default)` and then asserts
+  that no `\bdelete\b` and no `\bupdate\b` remain. That rule excludes the bare word `on update`, which no W8a FK uses.
+- **W8a-2.** **Before any apply**, the pre-flight's name check (D8 1) reports every name in §3.1 as present on the
+  target database (quoted). This holds for the rehearsal's scratch schema, the approved database, and
+  `lemn_conf_m18_test`'s `public` (read-only). A missing name stops the apply and goes back to S1.
+- **W8a-2b (the apply runs over rows, never over empty tables).** In the rehearsal the sequence is:
+  1. apply `0001`–`0047`;
+  2. plant rows for organization 2 and two test organizations in **every table §3 touches**: each singleton (the seeds
+     give organization 2's), the translation seed, a positioned preset, a price version, an availability change, a
+     contact request with a view, a digest round with entries, a share link, a thumbnail, a session, an e-mail token
+     and a CSP report with its cursor;
+  3. assert each planted count is non-zero;
+  4. apply `0048`–`0053`.
+
+  Each planted row is still present afterwards (`row_to_json` before equals after), and every FK validated over it.
+  An empty-table apply is not evidence for this criterion (parent §8).
+- **W8a-3 (re-run).** In the rehearsal, over W8a-2b's populated tables, applying `0048`–`0053` a second time leaves
+  the catalogue identical to after the first application. The catalogue is compared over:
+  - `pg_constraint` (`conname`, `contype`, `conkey`, `confrelid`, `confkey`, `confdeltype`, `convalidated`);
+  - `pg_index` (index name, `indisprimary`, `indisunique`, columns, predicate);
+  - `attnotnull` of every column §3 touches.
+
+  On the approved database, `migrate.test.ts`'s forget-and-reapply arm passes.
+
+  D3's known limit is **measured, not inferred**, in the rehearsal. With two test organizations holding the same
+  positioned `sort_position` after `0050`, `0001`–`0053` are re-applied. The expectation is that the re-run fails at
+  `0031` with 23505. The measured outcome is quoted either way, and ADR 0042's note records what was measured, not
+  the expectation.
+- **W8a-4 (attended, D1).**
+  - The set of files the screen refuses equals the hand-written six, in both directions.
+  - Every refusal of those six starts with `"<fileName>"`, **including the double quotes**
+    (`migration-safety.ts:161` builds it as `` `"${file.fileName}" ${refusal}` `` [src]). It is asserted with
+    `startsWith`, never `toContain`.
+  - Every other file's refusals are `[]`.
+  - `migrate:unattended-check` exits 1 and names exactly the six (output quoted).
+  - `git diff ab32b1f9 -- packages/persistence/src/migration-safety.ts .github/workflows/deploy.yml` is empty.
+- **W8a-5 (names, D2).** After apply:
+  - each promoted PK's `conname` equals its expand index's name;
+  - no constraint named `price_book_draft_pkey`, `catalogue_availability_head_pkey`, `kitchen_defaults_pkey`,
+    `catalogue_availability_changes_pkey`, `translation_versions_pkey`, `translation_draft_pkey`,
+    `contact_submissions_pkey`, `staff_change_digest_rounds_pkey`, `staff_change_digest_entries_pkey`,
+    `csp_reports_pkey` or `csp_report_cursor_pkey` exists;
+  - no index named `presets_sort_position_unique` exists, and no constraint named
+    `accounts_email_normal_form_is_unique`, `*_sequence_number_is_unique` or
+    `contact_submissions_reference_is_unique` exists;
+  - every name in §3.1 that W8a does not touch is unchanged.
+
+**Foreign keys (W8-1 and around it)**
+- **W8a-6 (W8-1, both directions, cannot pass vacuously).** One check function, parameterised by schema, compares the
+  catalogue with the hand-written lists:
+  - the set of base tables in the schema with an `organization_id` column equals `TENANT_TABLES`
+    (`tests/support/tenant-tables.ts`, written out and not read from a migration [src]) **plus `organization_domains`
+    exactly**. That table is the one hand-written exception: a platform host map whose `organization_id` points at an
+    organization rather than stamping a tenant row (`0036:39` [src]). The exception mirrors
+    `qa-m18-w1-organization-tables…:169-181`, which expects `[...TENANT_TABLES, "organization_domains"]` [src]. Of the
+    other `PLATFORM_TABLES`, neither `organizations` nor `schema_migrations` has the column;
+  - every tenant table has exactly one FK with `conkey = {organization_id}` to `organizations (id)`;
+  - the set of FKs whose `confrelid` is a tenant table equals a hand-written `EXPECTED_COMPOSITE_FKS` of six entries
+    (child, columns, parent, parent columns, on delete). It is checked in both directions, and in each,
+    `organization_id` sits at the same position in `conkey` and `confkey`;
+  - `organization_domains`' only FK is `0036`'s to `organizations (id)` (name read from the catalogue), and it is the
+    only FK to `organizations` that is not one of the 27.
+
+  The function runs once against the approved database's `public`, where it must find nothing missing. It also runs
+  once against the rehearsal's scratch schema after a sabotage that drops one organization FK and adds one global FK to
+  a tenant table, where it must report both (R6). A check that reports nothing under sabotage fails the criterion.
+- **W8a-7.**
+  - Every FK in the schema has `convalidated = true`.
+  - The four `0051` composites and the views composite have `confdeltype = 'c'`; the entries composite and every FK to
+    `organizations` have `'a'`.
+  - The six d10 tables gain no FK other than the one to `organizations`.
+  - Unique-index census: `designs` has exactly `designs_pkey (id)` and `designs_organization_id_unique`;
+    `account_sessions` and `account_email_tokens` each have only their `token_hash` PK. This keeps A9, E1, S1, K8 and
+    the mint safe.
+- **W8a-8 (refusal, property).** For each of the six composite FKs, and for random distinct test organizations A and B:
+  a child row stamped B that names A's parent is refused 23503, and the constraint is that composite. A row naming an
+  `organization_id` absent from `organizations` is refused 23503 by `<table>_organization_id_fkey`.
+  - **Every refusal asserts SQLSTATE 23503 and the exact constraint name**, never "refused".
+  - The owner arm covers all 33 FKs.
+  - The application-role arm covers only the tables `app_m18` may insert into, read from the privilege test's
+    expected grant set; it cannot insert into the singletons or the CSP cursor. There, a 42501 would pass a bare
+    "refused" vacuously. Each insert lists only columns the role holds `INSERT` on.
+  - FK checks bind both roles, so the §8 anti-invariant holds.
+  - Nothing persists.
+- **W8a-9 (pre-flight).**
+  - Both statements are `select`-only: `executableStatementsOf` shows two statements, both starting `select`.
+  - The violation rows cover exactly the 27 + six future FKs, by a hand-written list.
+  - In the rehearsal, one planted orphan (an `organization_id` deleted from `organizations`) and one planted
+    cross-stamped share link each count **1**, against the FK they would break. Applying `0051` with those rows
+    present raises 23503, and the transaction leaves no `0051` constraint.
+  - Before any apply to `lemn_conf_m18_test`, the counts read there (read-only) are quoted. A non-zero row is
+    remediated only per Q6, then read again.
+- **W8a-10.** After apply, each of the four `singleton` columns has `attnotnull = true` and its `check (singleton)`.
+  Each holds organization 2's row unchanged, by an owner `row_to_json` before and after.
+- **W8a-11 (`designs.id` stays global, SEC S5).**
+  - `designs_pkey` is `(id)` alone; `design_staff_seen_pkey` and `design_request_states_pkey` are `(design_id)`
+    alone.
+  - A design row of B planted with an id that A holds is refused 23505 on `designs_pkey`.
+  - `qa-m18-w4a-mint-foreign-id` stays green with its comment corrected.
+
+**Code (S3)**
+- **W8a-12 (W5's expand window removed).**
+  - C4's target is `(organization_id, client_request_id)`, with no guard (D11).
+  - `EXPAND_WINDOW_NON_ARBITER_NAME`, `LOST_SAME_ID_RACE` and `hasResentAfterRace` are gone from the contact store.
+  - K2's target is `(organization_id, day_key)` and **named** (never targetless); the store's `LostSameDayRace`
+    re-send is gone.
+  - K4's target is `(organization_id, day_key, design_id)`; `foreign_entries` is gone from the statement and the store.
+  - Statement tests pin the exact texts.
+  - **Sabotage (R6):** restoring any one old target turns a live S4 test red. QA quotes the run.
+- **W8a-13 (one name each).** Each matcher in §3.9 accepts exactly its one name:
+  - a unit test feeds each dropped name and gets the non-matching answer (`AccountStoreError`, `database`, or no
+    redraw);
+  - live, a same-organization collision reports the kept name. For E4, the collision must reach the database (not the
+    predicate) and `confirmEmailChange` answers `invalid`. Price and translation publish races answer
+    `changed-meanwhile`;
+  - the W6a §5.3 publish table and W6b D3(d) read one name.
+- **W8a-14 (F-3, live).**
+  - The same e-mail registers in test organizations A and B as two accounts.
+  - A second registration in A answers `address-taken`, as before.
+  - A's answer for an address B holds equals its answer for an unknown address.
+  - B's row is byte-identical afterwards.
+- **W8a-15 (F-5 same-key, F-8.3; live and fake).**
+  - The same `reference` (forced proposer) and the same `client_request_id` are stored in A and B, each `isNew: true`.
+  - A's record of B's `client_request_id` stores A's own row and leaves B's byte-identical.
+  - A's repeat answers `isNew: false`.
+  - A day key is claimed once per organization: A's second claim is `already-claimed`, and B's first is `claimed`.
+- **W8a-16 (digest, live).** D-2's expand-window arm is replaced by the success arm on `aDayNobodyClaimed()`:
+  - A, then B, each claim and record their own round;
+  - the owner read shows exactly two rounds for the day, one each, with no organization 2;
+  - each round's `sent_count` counts only its own entries.
+
+  `qa-m18-w5-cross-linked-rows`' claim-race arm becomes: both organizations win their own day, and none answers
+  `already-claimed`.
+- **W8a-17 (price dashboard after `0049`, live).** F-6:
+  - A's first-publish seed seeds version 1 at sequence 1 while B holds versions and a draft (both planted by the owner);
+  - **A's own draft row is planted by the owner first**, as P2's onboarding would seed it. The seed's `based` CTE is
+    `update price_book_draft … where organization_id = $org` (`price-book-statements.ts:~440-445` [src]), so with no
+    draft row it updates 0 rows and A's book is seeded with no draft pointing at it. A second arm pins exactly that
+    answer for an A with no draft, asserted against what the statement returns and not assumed;
+  - A's draft's `base_version_id` is A's version 1 afterwards; B's draft is byte-identical;
+  - organization 2's existing contract passes unedited.
+
+  A test organization's notice acknowledgement answers `ok` with A's row. `appendPriceVersionForTests` numbers per
+  organization: two organizations may both hold 1.
+- **W8a-18 (F-1 with B's singletons and draft, live).**
+  - `rivalOf` throws when no rival is supplied; it no longer skips.
+  - Every Neon dashboard and translation contract run supplies a rival whose draft, head and defaults are planted.
+  - The run reports **0 skipped** cases in those files (vitest output quoted).
+  - A's writes leave B's singletons byte-identical.
+- **W8a-19 (F-7, live).**
+  - A's and B's preset positions both run 1..n.
+  - Translation sequence 1 and the seed id `translationVersion001` exist in both A and B.
+  - Organization 2's order and overlay are unchanged.
+  - W6b's band plants are replaced by same-value plants.
+- **W8a-20 (T-5 after `0053`, live).**
+  - A and B each own a cursor (owner-planted).
+  - A's report advances only A's cursor.
+  - A and B hold the same slot at once.
+  - A wraparound (report number 10 001) overwrites slot 1 within A only.
+  - The catalogue shows the PK `(organization_id, slot)` and both ring checks.
+  - Organization 2's ring is touched only by writer-marked rows the test removes (ADR 0162).
+- **W8a-21 (plants the contract forbids, D12).** Every arm listed in §4.2 for `0051`/`0052` either:
+  - asserts 23503 naming its new FK (Neon); or
+  - is a fake arm re-titled per D12.
+
+  A grep of the test tree for "expand window" afterwards lists only comments that a reviewer accepted as history.
+- **W8a-22.**
+  - The e-mail-change confirm arm is `it`, with no spy, and passes.
+  - `it.fails("sends no mail at all")` and the census-evasion `it.fails` are byte-identical to the base.
+- **W8a-23 (S5, after W7 merges).** `staff-change-digest` and `backup-price-dashboard` run on Neon over two test
+  manufacturers, with a directory listing only them (never organization 2). Each per-organization count equals the
+  non-zero owner count under that organization's context. One injected failure leaves the other done, and the run
+  answers failure (W7-1, W7-2).
+
+**Process and privilege**
+- **W8a-24.** Every drift in §4.3 is corrected.
+- **W8a-25.** After the apply, `application-role-privileges.test.ts` passes **as the application role** with no
+  expectation edited. It plans C4, K2 and K4's new targets. The grant set is unchanged, and no `REFERENCES` privilege
+  is granted (`0036`'s header rule).
+- **W8a-26.** `git diff --name-only` of each slice committed before W7 merges contains no path in W7's diff
+  (`git diff --name-only ab32b1f9...<W7 head>`).
+- **W8a-27.** If `lemn_conf_m18_w8a` is used, `ALLOWED_TEST_DATABASE_NAMES` in W8a's merge commit equals its value at
+  `ab32b1f9`.
+- **W8a-28.** `rtk proxy git grep -n "on conflict" origin/main -- packages/persistence/src` shows no statement whose
+  target or arbiter is a key `0048`–`0051` drops. This re-checks parent §5.4's pre-M18 tolerance claim for those files.
+  Expected: only `0052` and `0053` are intolerable.
+- **W8a-29 (M-1 at W8a's close).** The full e2e suite runs green against `lemn_conf_m18_dev`, which is still at `0047`,
+  with W8a's code. No spec is edited except to pass an organization. This is exactly §5.4's step-2 window (M18 code
+  on an expand-only schema), so it is also the evidence for D10's claim that single-request paths are unchanged
+  there. `lemn_conf_m18_dev` receives `0048`–`0053` only per Q8, after the merge.
+
+## 8. Slices
+
+At most five must-fix items each. Excess production files are declared. Every slice:
+- bans `git stash`, `git checkout -- .`, `git reset --hard` and `git clean`;
+- leads its report with the complete changed-file list;
+- names the database its live runs reached, quoting the guard's line.
+
+**Before W7 merge OK** means the slice's files are absent from W7's diff (§7 W8a-26; checked at dispatch).
+
+| Slice | W7 | Items | Production files | Paired tests | Reading |
+| --- | --- | --- | --- | --- | --- |
+| **S1 Migrations (offline)** | before W7 merge OK | (1) the six files per §3; (2) `migration-0048-0053-text.test.ts`: exact statements, guard shape (`conname` + `conrelid`), names ≤ 63, `on delete` per FK, the W8a-1 bans; (3) D1's attended test; (4) §4.1's fallout, then the **whole persistence suite offline**, with the red set quoted before and after; (5) `docs/runbooks/m18-contract-preflight.sql` and its offline text test (W8a-9's first two points). **No live run, no `withm18.sh`, no database env** (§2 *Must not happen*) | 6 migrations + 1 SQL file (excess declared: they are the wave's subject) | the text test (new); `migration-safety.test.ts`, `migration-files.test.ts`, `migrate.test.ts`, `migration-0043-0047-text.test.ts`, `migration-0008-text.test.ts`, `qa-m13-w5c-working-copy-table.adversarial.test.ts` | This plan §2, §3, §4.1, D1–D8, W8a-1, -4, -5, -9; parent §5.1, §5.4, §7 W8-1, §8; ADR 0096 d5, d8; ADR 0042 d4; ADR 0197 d10, d11; ADR 0153 d1; migrations `0006`, `0008`–`0010`, `0012`–`0014`, `0023`–`0025`, `0027`, `0029`–`0031`, `0034`–`0047`; `migration-safety.ts` (read only), `migration-files.ts`; `tests/support/tenant-tables.ts`; [pg] ALTER TABLE *ADD table_constraint_using_index*, *DROP CONSTRAINT* |
+| **M1 mini-review** | — | Logic and clean-code read S1's SQL against §3.1's catalogue names, D2–D7 and the re-run rule, before any database sees it | — | — | This plan §3, D2–D8; parent §5.1; the S1 diff |
+| **S2a Rehearsal (rolled back)** | before W7 merge OK | (1) `migration-0048-0053-rehearsal.live.test.ts`: apply `0001`–`0047` into a scratch schema in one always-rolled-back transaction, **populate per W8a-2b**, then apply `0048`–`0053`. It **calls no `runMigrations`** and runs alone, by file name; (2) measure §3.1's *not yet measured* facts and W8a-2b, -3 (including D3's limit), -5, -7 and -10 in scratch, over the populated rows; (3) W8a-9's plants and the `0051` abort; (4) W8a-6's sabotage half; (5) the read-only pre-flight against `lemn_conf_m18_test`'s `public`, owner, output quoted (no write). **Needs Q2** | none (the SQL fallback of §3.7 goes back to S1 if needed) | the rehearsal file (new; census entry appended by the coordinator) | This plan §3, D3, D5, D7–D9, W8a-2, -3, -5, -6, -7, -9, -10; `qa-m18-w1-organization-tables.adversarial.test.ts:29-140` (pattern); `tests/support/live-test-database.ts`, `test-organizations.ts`; ADR 0006, 0151; `environments-and-resources.md` *M18 databases*; `agent-coordination.md` (shared test database) |
+| **S2b Live apply and W8-1** | before W7 merge OK | (1) if Q1 is yes: `lemn_conf_m18_w8a` appended to `ALLOWED_TEST_DATABASE_NAMES` (branch-only, W8a-27); (2) rehearse W8-3's "ledger ends at `0047`" path: migrate the approved database to `0047` **from `ab32b1f9`** (a scratch worktree, as W7 D8 did; nothing committed), populate it by running the existing live suites from that base (the allowlist edit stays uncommitted in that worktree, as in W7 D8), then run the name check and the pre-flight, then **one** runner invocation of `0048`–`0053` from this branch, output and duration quoted; (3) `migration-0051-0052-foreign-keys.live.test.ts` (W8a-6's `public` half, W8a-7, -8, -11); (4) the whole persistence live suite once (owner) and the privilege test (app role). **Every red is classified** — flipped by design (owner slice named), defect, or test fidelity — with no count inferred (R4); (5) §4.2's `0053` arm in `qa-m18-w1-organization-tables` updated to the contracted state. **Needs Q1** | `test-database-url.ts` (if Q1) | the FK live test (new); `qa-m18-w1-organization-tables.adversarial.test.ts` | This plan D9, W8a-2, -5 to -8, -11, -25, -27; parent §7 W8-1, §8; `test-database-url.ts:15-30`; `migrate.ts:155-180`; `migration-target.ts:100-130`; `application-role-privileges.test.ts` (header); `live-suite-census.test.ts` (registration rule only); `tests/support/tenant-tables.ts` |
+| **S3a Contact and digest** | before W7 merge OK | (1) C4 target and guard (D11), the race re-send removed; (2) the reference name set (§3.9); (3) K2 target, the re-send removed; (4) K4 target, `foreign_entries` removed; (5) the fakes' expand-window comments brought to the contracted state. Statement tests pin the texts, offline. Live arms wait for S2b | `contact-submission-statements.ts`, `neon-contact-submission-store.ts`, `kitchen-change-statements.ts`, `neon-kitchen-change-store.ts`, `fake-contact-submission-store.ts` (+ `fake-kitchen-change-store.ts` comment only, declared) | `contact-submission-statements.test.ts`, `neon-contact-submission-store.test.ts`, `.driver.test.ts`, `neon-kitchen-change-store.statements.test.ts`, `.live.test.ts` | W5 plan §4.1 (C4, C5, K2, K4), §7 F-5, D-2, §14.3 A1–A2, §14.4, §14.5 (W8a row); ADR 0197 note 2026-12-13 (W5); ADR 0178 A-13; ADR 0145; this plan §3.9, D10, D11, W8a-12 |
+| **S3b Accounts and price matchers** | before W7 merge OK | (1) E4 to one name, fired live (W8a-13); (2) F-3 live (W8a-14); (3) the e-mail-confirm `it.fails` flip (W8a-22); (4) the price sequence set to one name; (5) A9/E1/S1/K8's catalogue census (W8a-7 last point) | `neon-account-email-change.ts`, `price-book-statements.ts`, `neon-price-book-store.ts` | `account-email-change-statements.test.ts`, `neon-account-email-change.two-organizations.live.test.ts`, `support/account-two-organization-contract.ts`, `apps/web/tests/app/api/account/email-change-cross-organization.test.ts`, `neon-price-book-store.statements.test.ts`, `seed-price-book.test.ts` | W4b plan §3 E4, §5 (A7, A9, E1, E3, S1, K8), §7 W4b-5, W4b-7, W4b-11(b), *Deferred*; W6a plan §5.2, §5.3, W6a-4, W6a-9; ADR 0172 (W4b amendment); this plan §3.9, D10, W8a-7, -13, -14, -22 |
+| **S3c Translation matcher** | **after W7 merge** (`neon-translation-store.statements.test.ts` is in W7's diff) | (1) the translation sequence set to one name; (2) the W6b-9 error table updated; (3) a live same-organization publish race (W8a-13) | `translation-statements.ts`, `neon-translation-store.ts` | `neon-translation-store.statements.test.ts`, `.executor.test.ts`, `qa-m18-w6b-translation-error-mapping.adversarial.test.ts` | W6b plan D3(d), W6b-9; this plan §3.9 |
+| **M2 mini-review** | — | Logic and clean-code read S3a to S3c together: every target named, no dead name, no surviving expand-window comment | — | — | This plan §3.9, D10, D11; W5 plan §4.1; the diff |
+| **S4a Price dashboard success arms** | before W7 merge OK, **except** an edit to `price-dashboard-row-source.test.ts` (W7), which waits | (1) `rivalOf` throws; the Neon worlds plant B's singletons (W8a-18); (2) F-6 and the seed success arm, replacing W6a-11's expand-window arm; (3) the notice acknowledgement under A, plus the comment fix at `price-notice-statements.ts:9-12`; (4) `appendPriceVersionForTests` per organization; (5) W8a-17's owner read-backs | `append-price-version-for-tests.ts`, `price-notice-statements.ts` (comment) | `support/dashboard-contract-support.ts`, `support/neon-singleton-rows.ts`, `support/neon-price-book-rows.ts`, `neon-price-book-store.live.test.ts`, `neon-kitchen-defaults-store.live.test.ts`, `neon-catalogue-availability-store.live.test.ts`, `neon-price-notice-store.live.test.ts`, `seed-price-book.test.ts` | W6a plan §5.2, §5.9, W6a-7 to W6a-11; parent F-1, F-6; ADR 0178 (W6a amendment); this plan W8a-17, -18 |
+| **S4b Presets, translations, CSP** | **after W7 merge** (`preset-row-source.statements.test.ts` and `apps/web/tests/app/api/csp-reports/route-organization.test.ts` are in W7's diff) | (1) F-7 (W8a-19); (2) F-1 with B's draft; (3) W6b's D3(b)/(c) bands replaced, and the fake preset repository's sort-position check made per organization; (4) T-5 (W8a-20); (5) the `0050`/`0053` comment drift in tests and fakes | `fake-preset-repository.ts` (`requireFreePosition` per organization), `fake-csp-report-store.ts` (comment only) | `neon-preset-order*.live.test.ts`, `neon-staff-preset-store.cross-organization.live.test.ts`, `neon-translation-store{,.cross-organization}.live.test.ts`, `support/csp-report-store-contract.ts`, `neon-csp-report-store.test.ts`, `count-/delete-csp-reports-for-tests.live.test.ts` | W6b plan D3, D11, D12, W6b-8; parent F-1, F-7, T-5; ADR 0162; ADR 0186, 0188 (W6b amendments); this plan W8a-18 to -20 |
+| **S4c Contact same-key, cross-stamp flips, `designs.id`** | before W7 merge OK | (1) F-5's same-key cases and F-8.3 (W8a-15); (2) D-2's success arm, the claim race and `sent_count` (W8a-16); (3) R6, R7 / A-14, thumbnail (e) and mixed session flipped per D12 (W8a-21); (4) W8a-11's live refusal and the mint comment; (5) §4.3's remaining comment drift | `sent-kitchen-view-statements.ts` (comment) | `qa-m18-w5-cross-linked-rows.live.adversarial.test.ts`, `support/contact-submission-store-contract.ts`, `support/kitchen-change-store-contract.ts`, `support/qa-m18-w4a-share-cross-stamp-contract.ts`, `qa-m18-w4a-share-issue-over-foreign-link.live.adversarial.test.ts`, `support/qa-m18-w3-cross-stamp-contract.ts`, `support/sent-kitchen-view-repository-contract.ts`, `qa-m18-w4a-mint-foreign-id.live.adversarial.test.ts`, `support/contact-parent-of-organization.ts`, `fake-sent-kitchen-view-repository.test.ts` | W4a plan R5–R7, A-9, A-10, A-13, A-14; parent W3 ruling (e); W5 plan §7 F-5, F-8.3, D-2, §14.5; ADR 0197 d10; this plan D12, W8a-11, -15, -16, -21 |
+| **QA1** | — | Adversarial QA of S1–S4c (Reading below). Gates review | — | — | below |
+| **Review 1** | — | Logic and clean-code in parallel (Full) | — | — | below |
+| **S5 W7's deferred job arms** | **after W7 merge** | (1) `qa-m18-w8a-digest-job-counts.live.test.ts`; (2) `qa-m18-w8a-price-dashboard-job-counts.live.test.ts`. Both follow W7's `qa-m18-w7-*-job-counts.live.test.ts` and `job-scoped-executor.ts` (W7 D1) [git: W7's diff] | none expected | the two files | W7 plan D1, D2, §9.2; parent §7 W7-1, W7-2, *The expand window*; W5 plan D-1, D-3; W6a-16; this plan W8a-23 |
+| **QA2 + M3 mini-review** | — | QA of S5, then one combined logic and clean-code pass | — | — | as QA1, limited to S5 |
+
+**Dependencies.**
+- S1 → M1 → S2a.
+- S2b needs Q1 and S2a.
+- S3a and S3b can start after M1, offline. Their live arms need S2b.
+- S3c and S4b wait for W7's merge. S4a and S4c need S2b.
+- QA1 needs S1 to S4c green.
+- S5 needs W7 merged and S2b.
+- W8a-29 (M-1's e2e on `lemn_conf_m18_dev` at `0047`) runs at the wave's close, after Review 1 and before the
+  merge (Q7).
+
+The coordinator owns the shared files: appends to `live-suite-census.test.ts` and `tenant-store-census.test.ts` (both
+also edited by W7), `index.ts`, and the grants runbook (no change expected).
+
+**QA reading (QA1).**
+- This plan §2 (*Must not happen*), §3, §4, D1–D12 and §7.
+- Parent §5.4, §7 F-rows, *The expand window*, W8-1 and §8 (*W8a–W9*).
+- ADR 0197 d10, d11; ADR 0096 d5; ADR 0042 d4; ADR 0006, 0151.
+- `engineering-conventions.md`, *Coverage an adversarial pass owes* and *Three guards that look thorough and cannot
+  fail*.
+- `tests/support/tenant-tables.ts`, `test-organizations.ts`, `recording-scoped-executor.ts`.
+
+QA's specific charge:
+- a check whose expected list is read from the migration it checks;
+- the pre-flight or W8-1 passing over an empty or unsabotaged set;
+- a re-run that is not identical;
+- a matcher still accepting a dead name;
+- a targetless `on conflict` introduced;
+- a Neon arm still planting a forbidden state;
+- an owner-only test where the application role must be proved (W8a-25);
+- a live run that reached `lemn_conf_m18_test` with `0048` present;
+- a test organization deleted before its rows (now 23503 at cleanup);
+- W8a-28 run against `origin/main`.
+
+**Logic reviewer reading.**
+- This plan §3, §5, §6 and §7.
+- ADR 0197 (d2, d4, d10, d11, d12, and the dated notes of 2026-12-13); ADR 0096 d5, d8; ADR 0042 d4; ADR 0162; ADR 0153
+  d1; ADR 0178 A-13.
+- Parent §5.1, §5.4, §7 F-1, F-3, F-5 to F-8, T-5, W8-1.
+- W5 plan §14.4–14.5; W4a plan R5–R7; W4b plan §7 W4b-7.
+
+**Clean-code reviewer reading.**
+- `best-practices/engineering-conventions.md`.
+- The wave's diff.
+- This plan §3.2 (the statement rules) and §3.9.
+
+## 9. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| A live run from this branch applies `0048`–`0053` to `lemn_conf_m18_test` early | S1 bans live runs. S2a's file calls no runner and runs alone. Every report quotes the database its live runs reached |
+| **Merging W8a and pushing applies the contracts to `lemn_conf_m18_test` through CI.** `ci.yml:14-16` triggers on pull requests into main, and PR #28 (M18, draft) is open [git: `gh pr list`]. Every other branch's live suites against that database are then refused | The merge waits for the coordinator (Q7): W7 merged, other open wave branches merged or rebased, pre-flight and Q6 done first |
+| An old FK or PK name differs from the [inf] default, so `drop … if exists` silently skips it | W8a-2's name check before any apply. W8a-5 and W8a-6 after it. A skipped PK drop fails the promotion loudly anyway |
+| PostgreSQL refuses to promote an index that an FK references | Measured in S2a. §3.7's fallback order |
+| An orphan or a cross-stamped row on a shared database aborts the invocation partway | The pre-flight (D8), quoted, before every apply. W8b's runbook embeds it |
+| ADR 0042 d4's re-run of `0031` fails once two organizations share a sort position (D3) | Recorded on ADR 0042. Test organizations are removed after each file. QA checks for leftovers |
+| Race answers degrade between §5.4 steps 2 and 3 (D10) | An attended window of minutes. Q4 offers the alternative. Parent §5.4 gains a footnote |
+| Cleanup that deletes an organization before its rows now fails with 23503 | Measured in S2b's full live run, and fixed in the owning helper (`removeMarkedOrganizations` deletes children first [src: `contact-and-staff-organization-rows.ts:12,136`]) |
+| W7 overlap | Per-slice W7 column, W8a-26, and S3c, S4b and S5 placed after the merge |
+| Lock time of the invocation on a shared database | S2b quotes the measured duration on the approved database. Tables are small [inf] |
+
+## 10. ADR amendments and notes owed (scribe, at W8a's close)
+
+- **ADR 0096, dated note** (parent §6):
+  - the step-ordered numbering (`0036`–`0047` expand, `0048`–`0053` contract, `0054`, `0055`) and the single
+    `m18-expand` tag of §5.4;
+  - `0048`–`0053` are the repository's first attended files, recorded by name in `migration-safety.test.ts` (D1);
+  - the screen reads every file, so from `0048` on `deploy.yml` refuses every run until the screen considers only
+    pending files (D1 consequence; Q5's answer).
+- **ADR 0162, dated amendment** (parent §6): after `0053`, the ring's key is `(organization_id, slot)` and the cursor's
+  is `organization_id`. Each organization's ring holds at most 10,000 rows. The `singleton` column stays, `not null`
+  with its check. A new organization's cursor is seeded by the platform path (P2, backlog 343).
+- **ADR 0197, dated note.** The FK inventory (27 + six, none added among d10's tables), D2's naming rule, D3's
+  re-runnable attended files, D5's order, and D10's consequence.
+- **ADR 0042, dated note.** D3's known limit on decision 4's re-run claim.
+- **Parent plan, dated amendments** (scribe):
+  - §5.4: D10's footnote on "M18 code tolerates?" at steps 1 and 2, and the pre-flight before step 3;
+  - §7 F-5 and the W4a plan's R7: *"closed by `0052`"*.
+
+## 11. Verification (each slice runs its own; output quoted with `rtk proxy`)
+
+```bash
+# Offline: no database env reaches the run (S1, S3 statement tests). Both must print nothing
+# (the shell loads the user's profile, so the process env is checked as well as the files):
+rtk proxy ls -a "$(git rev-parse --show-toplevel)" | rtk proxy grep -E '^\.env.*local$'
+rtk proxy printenv | rtk proxy grep -E 'DATABASE_URL|M18_' | rtk proxy cut -d= -f1   # names only, never values
+cd packages/persistence && rtk proxy pnpm exec vitest run --config vitest.config.ts   # S1: whole suite, live files skip
+rtk proxy pnpm --filter @lemnaria/persistence typecheck
+rtk proxy pnpm --filter @lemnaria/persistence lint
+rtk proxy pnpm --filter @lemnaria/persistence run migrate:unattended-check            # expect exit 1, six files named
+
+# S2a: the rehearsal alone, on lemn_conf_m18_test (Q2), through the coordinator's wrapper (W6a plan §10)
+cd packages/persistence && <withm18.sh> owner \
+  rtk proxy pnpm exec vitest run --config vitest.config.ts tests/migration-0048-0053-rehearsal.live.test.ts
+
+# S2b onward: live files on the approved database (Q1), owner; then the privilege test as the application role
+cd packages/persistence && <wrapper pointed at the approved database> owner \
+  rtk proxy pnpm exec vitest run --config vitest.config.ts <the slice's files>
+cd packages/persistence && <wrapper> app \
+  rtk proxy pnpm exec vitest run --config vitest.config.ts tests/application-role-privileges.test.ts
+
+# apps/web (S3b, S4b): affected files, typecheck, lint
+cd apps/web && rtk proxy pnpm exec vitest run --config vitest.config.ts <files>
+rtk proxy pnpm --filter @lemnaria/web typecheck && rtk proxy pnpm --filter @lemnaria/web lint
+
+# W7 overlap (W8a-26), at each commit before W7 merges
+rtk proxy git diff --name-only ab32b1f9...claude/m18-w7-cross-check-85309c > w7.txt   # scratchpad
+rtk proxy git diff --name-only HEAD~1 | rtk proxy grep -Fx -f w7.txt                    # must print nothing
+
+# Wave close
+rtk proxy pnpm format:check
+```
+
+## 12. Questions only the coordinator or the owner can answer
+
+| # | For | Question | Recommendation |
+| --- | --- | --- | --- |
+| Q1 | Owner (resource) and coordinator | May a fresh `lemn_conf_m18_w8a` be created inside `lemn-conf-v2-staging` (add-only), with `app_m18`'s `CONNECT` and the production grant set? It would be allowlisted on this branch only | Yes. S2b to S4c need a database at `0053`, and none exists |
+| Q2 | Coordinator | May S2a run its always-rolled-back scratch-schema transaction on `lemn_conf_m18_test` (W1 QA's precedent), plus a read-only pre-flight there? | Yes. Nothing persists and no ledger row is read or written |
+| Q3 | Coordinator | Pre-flight: W8a ships the query file; W8b's runbook section embeds it (D8)? | Yes |
+| Q4 | Coordinator | Trim each matcher to one name now, accepting D10's four degraded race answers between §5.4 steps 2 and 3? Or keep both names until the archive commit? | Trim now |
+| Q5 | Owner | After `0048`, `deploy.yml`'s screen refuses every run forever, until it screens only pending files (D1 consequence). Accept it, and route the pipeline change to the backlog or M9? | Accept and route |
+| Q6 | Owner | If the pre-flight on `lemn_conf_m18_test` finds orphans or cross-stamped pairs, may the owner delete exactly those rows (test organizations' rows, ids ≥ 3; ADR 0151), with counts quoted before and after? | Yes, only those rows |
+| Q7 | Coordinator | When may W8a merge and push? The push applies `0048`–`0053` to `lemn_conf_m18_test` through PR #28's CI | After W7 merges, other open M18 wave branches are merged or rebased, and Q6 is done |
+| Q8 | Coordinator | `lemn_conf_m18_dev` needs `0048`–`0053` for M-1's e2e at W8a's close. Who applies it, and when? | The coordinator, right after Q7's merge |
+| Q9 | Coordinator | `0048` makes the premise of `organization-gate-…:439-476` unreachable: A's insert reading B's address as taken. Is the pending "sends no mail" ruling closed as moot, and the describe retired? | Retire it in a follow-up once ruled. W8a leaves it untouched |
