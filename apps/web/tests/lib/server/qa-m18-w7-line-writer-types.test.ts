@@ -64,7 +64,9 @@ const LOOSE_WRITERS: readonly LooseWriter[] = [
   {
     key: "app/api/cron/prune-rate-limits/route.ts#writeLine",
     reason: "The transport behind the prune's per-organization lines.",
-    runLevelSites: 0,
+    runLevelSites: 1,
+    runLevelReason:
+      "Handed on as `report`: the night's own line when it could not list its organizations (`rate-limit-prune-organizations-unavailable`), the census's CRON_RUN_LEVEL_LINES. The backup jobs write the same kind of line with UNRESOLVED_ORGANIZATION.",
   },
   {
     key: "app/api/cron/staff-change-digest/route.ts#writeLine",
@@ -279,6 +281,18 @@ describe("control: the analysis sees what it is meant to (R6)", () => {
 
     expect(writer?.guarantee).toBe("typed");
     expect(writer?.castSites).toHaveLength(3);
+  });
+
+  it("sees a writer handed on as a callback whose line type names no organization, and one whose type requires it", () => {
+    const [handedOnLoose] = writersOfPlanted(
+      "function write(line: object): void { console.error(line); }\nfunction run(report: (line: { event: string }) => void): void { report({ event: 'x' }); }\nexport function go(): void { run(write); }",
+    );
+    const [handedOnTyped] = writersOfPlanted(
+      "function write(line: object): void { console.error(line); }\nfunction run(report: (line: Line) => void): void { report({ organizationId: 'unresolved', cause: 'x' }); }\nexport function go(): void { run(write); }",
+    );
+
+    expect(handedOnLoose?.guarantee).toBe("uncarrying");
+    expect(handedOnTyped?.guarantee).toBe("loose");
   });
 
   it("finds no writer in a module that never reaches console", () => {

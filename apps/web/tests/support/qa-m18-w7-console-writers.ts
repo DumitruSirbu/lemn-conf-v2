@@ -195,27 +195,67 @@ function callSitesOf(
   const sites: { line: number; carries: boolean }[] = [];
   for (const file of context.program.getSourceFiles()) {
     if (file.isDeclarationFile) continue;
-    visitCalls(file, (call) => {
-      if (context.checker.getSymbolAtLocation(call.expression) !== symbol)
-        return;
-      sites.push({
-        line: file.getLineAndCharacterOfPosition(call.getStart()).line + 1,
-        carries: argumentsCarry(context, call, forwards),
-      });
+    visitNodes(file, (node) => {
+      const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+      if (ts.isCallExpression(node)) {
+        if (context.checker.getSymbolAtLocation(node.expression) !== symbol)
+          return;
+        sites.push({ line, carries: argumentsCarry(context, node, forwards) });
+      } else if (isHandedOn(context.checker, node, symbol)) {
+        sites.push({ line, carries: callbackCarries(context.checker, node) });
+      }
     });
   }
   return sites;
+}
+
+/** A reference to the writer that is not a call: it is passed as a callback (`report: writeLine`). */
+function isHandedOn(
+  checker: ts.TypeChecker,
+  node: ts.Node,
+  symbol: ts.Symbol,
+): node is ts.Identifier {
+  if (!ts.isIdentifier(node) || checker.getSymbolAtLocation(node) !== symbol) {
+    return false;
+  }
+  const parent = node.parent;
+  const isCallee = ts.isCallExpression(parent) && parent.expression === node;
+  const isDeclaration =
+    ts.isFunctionDeclaration(parent) || ts.isVariableDeclaration(parent);
+  return !isCallee && !isDeclaration;
+}
+
+/** Whether the callback's first parameter, as the receiver declares it, requires the organization in every alternative. */
+function callbackCarries(
+  checker: ts.TypeChecker,
+  reference: ts.Identifier,
+): boolean {
+  const expected = checker.getContextualType(reference);
+  const [signature] = expected?.getCallSignatures() ?? [];
+  const [parameter] = signature?.getParameters() ?? [];
+  if (parameter === undefined) return false;
+  const type = checker.getTypeOfSymbolAtLocation(parameter, reference);
+  return requiresOrganization(checker, type);
+}
+
+function visitNodes(
+  file: ts.SourceFile,
+  onNode: (node: ts.Node) => void,
+): void {
+  const visit = (node: ts.Node): void => {
+    onNode(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
 }
 
 function visitCalls(
   file: ts.SourceFile,
   onCall: (call: ts.CallExpression) => void,
 ): void {
-  const visit = (node: ts.Node): void => {
+  visitNodes(file, (node) => {
     if (ts.isCallExpression(node)) onCall(node);
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
+  });
 }
 
 function symbolOfFunction(
