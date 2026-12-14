@@ -121,14 +121,37 @@ export const config = {
   ],
 };
 
-/** Answers the request, after the host's organization is resolved where the owner names a host source. */
+/**
+ * Answers the request, after the host's organization is resolved where the owner names a host source. A cron path is
+ * the one exception: it skips that resolution and nothing else (M18 W7 decision D6).
+ */
 export function proxy(
   request: NextRequest,
 ): NextResponse | Promise<NextResponse> {
   const hostSource = selectHostSource(process.env);
   if (hostSource.kind === "misconfigured") return refusalOfMisconfiguredHost();
-  if (hostSource.kind === "none") return answerRequest(request);
+  if (hostSource.kind === "none" || isCronPath(request.nextUrl.pathname)) {
+    return answerRequest(request);
+  }
   return answerUnlessHostIsRefused(request);
+}
+
+/**
+ * A cron route, `/api/cron/{name}`: the platform's scheduler calls it on the deployment's own host, which no
+ * organization maps, so a host check would answer `404` once the fallback is off. `CRON_SECRET` is the route's only
+ * gate (`cron-auth.ts`) and no cron route resolves by host. Read from the path as the framework normalises it and
+ * never decoded or collapsed: `/API/cron/x`, `/api/%63ron/x`, `//api/cron/x`, `/api//cron/x`, `/ro/api/cron/x`,
+ * `/api/cronx` and a bare `/api/cron` are not one, and keep the host check.
+ */
+function isCronPath(pathname: string): boolean {
+  const [leading, api, cron, name] = pathname.split("/");
+  return (
+    leading === "" &&
+    api === "api" &&
+    cron === "cron" &&
+    name !== undefined &&
+    name !== ""
+  );
 }
 
 /** The resolver runs ahead of the page limiter, so a refused host is answered before any page read is counted. */
