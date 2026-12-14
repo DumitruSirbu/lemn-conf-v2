@@ -1,13 +1,15 @@
 import "server-only";
 
 import {
+  jobFailureCauseOf,
   NeonPriceBookStore,
   NeonTranslationStore,
-  openJobScopedExecutor,
   TranslationStoreError,
+  type NeonStatement,
   type NewestTranslationVersion,
   OrganizationDirectoryError,
   type OrganizationId,
+  type ScopedExecutor,
   type TranslationStore,
 } from "@lemnaria/persistence";
 import { connection } from "next/server";
@@ -130,6 +132,12 @@ export interface EffectiveMessagesDependencies {
   /** Makes `compute` run once per request: React's `cache` in the application. */
   readonly requestScoped: <T>(compute: () => Promise<T>) => () => Promise<T>;
   readonly timings: OverlayTimings;
+  /**
+   * Whether a failure of a read must reach the caller instead of being served as the files: a job's refusal of its
+   * context (`jobFailureCauseOf`), which means the job cannot tell whose rows it reads. Absent for a request, whose
+   * every failure is the files.
+   */
+  readonly isRefusal?: (failure: unknown) => boolean;
 }
 
 export interface EffectiveMessagesLoader {
@@ -204,6 +212,7 @@ function createFailureReporter(
   overlayOrganization: OrganizationId,
   dependencies: EffectiveMessagesDependencies,
   storeBackOff: BackOff,
+  isRefusal: (failure: unknown) => boolean,
 ) {
   const lastLineAtByCause = new Map<OverlayFailureCause, number>();
 
@@ -222,6 +231,8 @@ function createFailureReporter(
   }
 
   function fail(failure: unknown): void {
+    // A refusal is thrown to the job by the read that met it; the loader's line would call it unreachable.
+    if (isRefusal(failure)) return;
     storeBackOff.start();
     report(causeOf(failure));
   }
@@ -321,10 +332,12 @@ export function createEffectiveMessagesLoader(
   // The price store's own window, apart from the files': a slow price store costs one deadline per window and not one per
   // request, and it never stops the overlay of the files.
   const createdRowsBackOff = createBackOff(dependencies.now, timings.backoffMs);
+  const isRefusal = dependencies.isRefusal ?? (() => false);
   const { report, fail } = createFailureReporter(
     overlayOrganization,
     dependencies,
     storeBackOff,
+    isRefusal,
   );
   const versions = createVersionMemo(fail);
   const newestOfRequest = dependencies.requestScoped(readNewestOutcome);
@@ -365,7 +378,8 @@ export function createEffectiveMessagesLoader(
         dependencies.createdRows(),
         timings.newestVersionDeadlineMs,
       );
-    } catch {
+    } catch (failure) {
+      if (isRefusal(failure)) throw failure;
       createdRowsBackOff.start();
       return undefined;
     }
@@ -381,6 +395,7 @@ export function createEffectiveMessagesLoader(
       );
       return { kind: "version", version, store };
     } catch (failure) {
+      if (isRefusal(failure)) throw failure;
       fail(failure);
       return SERVE_FILES;
     }
@@ -392,6 +407,7 @@ export function createEffectiveMessagesLoader(
     try {
       return await withDeadline(version.texts, timings.textsDeadlineMs);
     } catch (failure) {
+      if (isRefusal(failure)) throw failure;
       // A fetch that rejected was reported and evicted by its own handler; only the lapse is this request's to report.
       if (failure instanceof OverlayDeadlineExceeded) report("timeout");
       return undefined;
@@ -523,28 +539,28 @@ export function loadEffectiveMessages(
 
 /**
  * `loadEffectiveMessages` for a job (M18 W7 C1.5): the same overlay over the same files, but the translation store, and
- * the price book read for created rows' words, are built over `organization`'s `openJobScopedExecutor`, so a job's reads
- * carry the guard and the echo like its other statements, and no request-path getter is used. The loader is made for
- * this call and held nowhere, so its memo and back-off are one run's and a job keeps no organization's state in the
- * module. `loadEffectiveMessages` itself, and so every request, is unchanged.
+ * the price book read for created rows' words, are built over `executor`, the job's one executor of this organization
+ * (the one its other stores use, so a refusal of the context latches every later step of the organization). The reads
+ * carry the guard and the echo like the job's other statements, and no request-path getter is used. A refusal of the
+ * context is thrown to the job and never served as the files; any other failure is the files, as for a request. The
+ * loader is made for this call and not held, so its memo, back-off and throttle are one call's. The one state that
+ * outlives it is `readActiveCreatedRows`' memo of parsed price books, keyed by organization and by the book's version.
+ * `loadEffectiveMessages` itself, and so every request, is unchanged.
  */
 export function loadEffectiveMessagesOverJobExecutor(
   overlayOrganization: OrganizationId,
   locale: AppLocale,
+  executor: ScopedExecutor<NeonStatement>,
 ): Promise<DeployedMessages> {
   return createEffectiveMessagesLoader(overlayOrganization, {
-    store: () =>
-      new NeonTranslationStore(openJobScopedExecutor(overlayOrganization)),
+    isRefusal: (failure) => jobFailureCauseOf(failure) !== undefined,
+    store: () => new NeonTranslationStore(executor),
     environment: () => process.env,
     deployedMessages: (deployedLocale) => DEPLOYED_MESSAGES[deployedLocale](),
     now: () => Date.now(),
     createdRows: () =>
-      readActiveCreatedRows(overlayOrganization, (organization) =>
-        Promise.resolve({
-          priceBook: new NeonPriceBookStore(
-            openJobScopedExecutor(organization),
-          ),
-        }),
+      readActiveCreatedRows(overlayOrganization, () =>
+        Promise.resolve({ priceBook: new NeonPriceBookStore(executor) }),
       ),
     writeLine: writeLineToConsole,
     requestScoped: onceOf,

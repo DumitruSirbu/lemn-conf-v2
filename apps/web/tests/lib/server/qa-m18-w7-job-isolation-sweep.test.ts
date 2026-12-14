@@ -713,9 +713,6 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
     readonly name: string;
     readonly doneStatus: string;
     readonly organizationDoneStatus?: string;
-    /** The transactions a refused organization sends before its job stops: its first statement, unless its job reads
-     *  something first (the digest reads its words, and an echo that fails there is served the files). */
-    readonly refusedBatches?: number;
     readonly answerTo: (query: WireQuery) => ReturnType<typeof rowsOf>;
     call(): Promise<Response>;
   }
@@ -756,7 +753,6 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
       name: "staff-change-digest",
       doneStatus: "done",
       organizationDoneStatus: "nothing-to-send",
-      refusedBatches: 2,
       answerTo: answerForDigest,
       call: () => staffChangeDigestRoute(cronRequest("staff-change-digest")),
     },
@@ -808,9 +804,7 @@ describe("each cron route answers 503 for an organization whose echo answers NUL
             expect(lines.namingOrganization(other)).toEqual([]);
             expect(wire.batchesOf(other).length).toBeGreaterThan(0);
           }
-          expect(wire.batchesOf(failed)).toHaveLength(
-            route.refusedBatches ?? 1,
-          );
+          expect(wire.batchesOf(failed)).toHaveLength(1);
         }),
         { seed: FIXED_SEED, numRuns: RUNS },
       );

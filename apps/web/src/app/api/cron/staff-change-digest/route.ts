@@ -6,7 +6,9 @@ import {
 import type {
   JobFailureCause,
   KitchenChangeStore,
+  NeonStatement,
   OrganizationId,
+  ScopedExecutor,
 } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -61,26 +63,55 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         getOrganizationDirectory().listOrganizations(filter),
     },
     portsOf: (organization) =>
-      portsOfOrganization(organization, instant, refusals.watchedStoreOf),
+      portsOfOrganization(organization, instant, refusals),
   });
   return answerOf(namingRefusals(outcome, refusals.organizations()));
 }
 
-/**
- * The organizations whose job transaction did not read back their id, noted as their store is used. Kept in this call
- * and never in the module: the next day's organizations are listed afresh. The run's own outcome names a step's code
- * and never why it failed, so the route is where this cause is still known.
- */
-function refusedOrganizationsOfOneRun(): {
+/** What one run holds of its organizations: their executors, and which of them refused the job's context. */
+interface RunOfOrganizations {
   readonly watchedStoreOf: (organization: OrganizationId) => KitchenChangeStore;
+  readonly wordsOf: (
+    organization: OrganizationId,
+  ) => ReturnType<typeof staffChangeDigestCopy>;
   readonly organizations: () => ReadonlySet<OrganizationId>;
-} {
+}
+
+/**
+ * One job executor for each organization, shared by its kitchen-change store and its words' reads, so a refusal of the
+ * context at any step latches every later step of that organization. The organizations whose job transaction did not read
+ * back their id are noted as their store or their words are used. Kept in this call and never in the module: the next
+ * day's organizations are listed afresh. The run's own outcome names a step's code and never why it failed, so the route
+ * is where this cause is still known.
+ */
+function refusedOrganizationsOfOneRun(): RunOfOrganizations {
   const refused = new Set<OrganizationId>();
+  const executors = new Map<OrganizationId, ScopedExecutor<NeonStatement>>();
+  const executorOf = (organization: OrganizationId) => {
+    const held = executors.get(organization);
+    if (held !== undefined) return held;
+    const opened = openJobScopedExecutor(organization);
+    executors.set(organization, opened);
+    return opened;
+  };
+  const noteRefused = (organization: OrganizationId) => () =>
+    refused.add(organization);
   return {
     watchedStoreOf: (organization) =>
       watched(
-        new NeonKitchenChangeStore(openJobScopedExecutor(organization)),
-        () => refused.add(organization),
+        new NeonKitchenChangeStore(executorOf(organization)),
+        noteRefused(organization),
+      ),
+    wordsOf: (organization) =>
+      noteRefusal(
+        staffChangeDigestCopy(organization, (overlayOrganization, locale) =>
+          loadEffectiveMessagesOverJobExecutor(
+            overlayOrganization,
+            locale,
+            executorOf(organization),
+          ),
+        ),
+        noteRefused(organization),
       ),
     organizations: () => refused,
   };
@@ -126,16 +157,15 @@ async function noteRefusal<Answer>(
 function portsOfOrganization(
   organization: OrganizationId,
   instant: Date,
-  storeOf: (organization: OrganizationId) => KitchenChangeStore,
+  run: RunOfOrganizations,
 ): StaffChangeDigestPorts {
   return {
     organizationId: organization,
-    openStore: () => storeOf(organization),
+    openStore: () => run.watchedStoreOf(organization),
     now: () => instant,
     createSender: () => createMailSender(process.env),
     readPublicOrigin: () => readPublicOrigin(process.env),
-    copy: () =>
-      staffChangeDigestCopy(organization, loadEffectiveMessagesOverJobExecutor),
+    copy: () => run.wordsOf(organization),
   };
 }
 
