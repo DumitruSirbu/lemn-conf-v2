@@ -62,7 +62,7 @@ function portsOver(store: KitchenChangeStore): StaffChangeDigestPorts {
             status: "unavailable",
             variable: "NEXT_PUBLIC_SITE_ORIGIN" as never,
           },
-    copy: staffChangeDigestCopy,
+    copy: () => staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID),
   };
 }
 
@@ -219,7 +219,7 @@ describe("the staff change digest run", () => {
       ...portsOver(currentSeenWorld().port),
       copy: () => {
         if (isCopyBroken) throw new Error(DRIVER_FAILURE_MARKER);
-        return staffChangeDigestCopy();
+        return staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID);
       },
     };
 

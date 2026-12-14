@@ -5,6 +5,7 @@ import { readPublicOrigin } from "@/lib/server/public-origin";
 import roMessages from "@/messages/ro.json";
 import ruMessages from "@/messages/ru.json";
 
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { SAMPLE_PRICE_ROOT } from "../../../support/sample-price-root";
 import { bodyOf } from "../contact/submit-contact-harness";
 
@@ -96,7 +97,11 @@ describe("the account mail", () => {
     );
     const send = vi.fn(() => Promise.resolve({ ok: true as const }));
     queueAccountMail(
-      { sender: { audience: "customer", send } as never, origin: ORIGIN },
+      {
+        sender: { audience: "customer", send } as never,
+        origin: ORIGIN,
+        organization: LEMNARIA_ORGANIZATION_ID,
+      },
       { kind: "password-changed", recipient: "ana@example.test", locale },
     );
     for (const task of afterTasks.splice(0)) await task();
@@ -250,7 +255,8 @@ describe("the staff change digest", () => {
     const { staffChangeDigestCopy } = await import(
       "@/lib/server/mail/staff-change-digest"
     );
-    return (await staffChangeDigestCopy()).unnamedKitchen;
+    return (await staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID))
+      .unnamedKitchen;
   }
 
   it("is written in the published Romanian", async () => {
@@ -276,7 +282,9 @@ describe("the price dashboard's name sources", () => {
     const { romanianCabinetNamesOf } = await import(
       "@/price-dashboard/romanian-cabinet-names"
     );
-    return Object.values(await romanianCabinetNamesOf(SAMPLE_PRICE_BOOK));
+    return Object.values(
+      await romanianCabinetNamesOf(LEMNARIA_ORGANIZATION_ID, SAMPLE_PRICE_BOOK),
+    );
   }
 
   it("names the cabinets in the published Romanian, building the translator for each call", async () => {
@@ -308,7 +316,7 @@ describe("the price dashboard's name sources", () => {
     });
     translationStore.readTexts.mockResolvedValue({ kind: "found", texts: {} });
     const first = Object.values(
-      await romanianCabinetNamesOf(SAMPLE_PRICE_BOOK),
+      await romanianCabinetNamesOf(LEMNARIA_ORGANIZATION_ID, SAMPLE_PRICE_BOOK),
     );
 
     translationStore.readNewestVersionId.mockResolvedValue({
@@ -327,7 +335,7 @@ describe("the price dashboard's name sources", () => {
       },
     });
     const second = Object.values(
-      await romanianCabinetNamesOf(SAMPLE_PRICE_BOOK),
+      await romanianCabinetNamesOf(LEMNARIA_ORGANIZATION_ID, SAMPLE_PRICE_BOOK),
     );
 
     expect(first.some((name) => name.endsWith(MARK))).toBe(false);

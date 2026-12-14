@@ -148,6 +148,22 @@ describe("resolving a host that is not of the stored shape", () => {
 });
 
 describe("a failure to ask", () => {
+  it("is the directory error for a request that never reached the database, as an unresolvable host gives", async () => {
+    failQueryWith(
+      Object.assign(new TypeError(`fetch failed ${SECRET}`), {
+        cause: new Error("getaddrinfo ENOTFOUND translations-store.invalid"),
+      }),
+    );
+
+    const error = await failureOf(
+      () => newDirectory().resolveHost("north.example"),
+      "database",
+    );
+
+    expect(error.message).not.toContain(SECRET);
+    expect(JSON.stringify(error.cause)).not.toContain(SECRET);
+  });
+
   it.each([
     ["a missing table", "42P01", "unavailable"],
     ["a missing grant", "42501", "unavailable"],

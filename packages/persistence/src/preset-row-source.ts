@@ -1,5 +1,8 @@
-import { openApplicationDatabase } from "./open-application-database.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import type {
+  NeonStatement,
+  ScopedExecutor,
+  StatementScope,
+} from "./scoped-executor.js";
 
 /**
  * Raw `presets` rows mirroring the table's columns (`migrations/0011_create_presets.sql`, `0031` for `sort_position`,
@@ -45,41 +48,49 @@ export interface PresetRowSource {
 }
 
 /**
- * Reads `presets` rows for the scheduled backup, one bounded page at a time. Scoped to the `presets` table alone and to
- * every row of it: there is no `where status` filter, because a hidden preset is the owner's work and a backup that
- * dropped it would lose it. Never widen it to another table: `designs` and the contact tables are backed up, or
- * deliberately not, by their own exports (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). It lives
- * here because this package is the only place allowed to import a Postgres driver.
+ * Reads one organization's `presets` rows for the scheduled backup, one bounded page at a time. Scoped to the `presets`
+ * table alone and to every row of the executor's organization: there is no `where status` filter, because a hidden
+ * preset is the owner's work and a backup that dropped it would lose it. Never widen it to another table: `designs` and
+ * the contact tables are backed up, or deliberately not, by their own exports
+ * (`docs/decisions/0012-scheduled-export-is-a-scoped-sql-select.md`). It lives here because this package is the only
+ * place allowed to import a Postgres driver. Each page is one read under the executor's default repeat policy.
  */
 export function createNeonPresetRowSource(
-  connectionUrl?: string,
+  executor: ScopedExecutor<NeonStatement>,
 ): PresetRowSource {
   return {
-    async fetchPresetPage({ afterId, pageSize }) {
-      // Resolved per call, as `createNeonDesignRowSource` does: a missing `DATABASE_URL` must surface where the caller
-      // can catch and report it, not throw while wiring dependencies.
-      const sql = openApplicationDatabase(connectionUrl);
-      const rows = await retryOnTransientFailure(() =>
-        afterId === undefined
-          ? sql`
-              select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
-                     typed_name, encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type, status, created_at,
-                     sort_position, content_revision, finish
-              from presets
-              order by id
-              limit ${pageSize}
-            `
-          : sql`
-              select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
-                     typed_name, encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type, status, created_at,
-                     sort_position, content_revision, finish
-              from presets
-              where id > ${afterId}
-              order by id
-              limit ${pageSize}
-            `,
+    async fetchPresetPage(query) {
+      const rows = await executor.queryOne((scope) =>
+        presetRowPageStatement(scope, query),
       );
-      return rows as PresetBackupRow[];
+      return rows as readonly object[] as PresetBackupRow[];
     },
   };
+}
+
+/** The page of the organization's rows after `afterId` (or the first page), in `id` order. */
+export function presetRowPageStatement<Statement>(
+  scope: StatementScope<Statement>,
+  { afterId, pageSize }: PresetRowPageQuery,
+): Statement {
+  const { sql, organizationId } = scope;
+  return afterId === undefined
+    ? sql`
+        select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
+               typed_name, encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type, status, created_at,
+               sort_position, content_revision, finish
+        from presets
+        where organization_id = ${organizationId}::bigint
+        order by id
+        limit ${pageSize}
+      `
+    : sql`
+        select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
+               typed_name, encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type, status, created_at,
+               sort_position, content_revision, finish
+        from presets
+        where organization_id = ${organizationId}::bigint and id > ${afterId}
+        order by id
+        limit ${pageSize}
+      `;
 }

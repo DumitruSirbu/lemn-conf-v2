@@ -1,3 +1,4 @@
+import { CURRENT_SCHEMA_VERSION } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,6 +14,7 @@ import {
 } from "../src/preset-statements.js";
 import { PRESET_IS_LIVE_SQL } from "../src/staff-preset-statements.js";
 import { STAFF_PRESET_LIST_CEILING } from "../src/staff-preset-store.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
   answerQueryWith,
   failQueryWith,
@@ -21,13 +23,14 @@ import {
 } from "./support/mocked-neon-query-driver.js";
 import {
   LIBRARY_MIXES,
+  RECORDED_ID_VALUE_INDEX,
   aPresetToRecord,
+  builtStatement,
   fakeLibraryOf,
   neonRepository,
   normalised,
-  recorder,
 } from "./support/preset-library-bound-support.js";
-import type { Recorded } from "./support/preset-library-bound-support.js";
+import type { RecordedStatement } from "./support/recording-scoped-executor.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
@@ -36,13 +39,24 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
   ),
 );
 
-function insertStatement(): Recorded {
-  return insertUnlessHeldStatement(recorder, {
-    id: "I".repeat(21),
-    preset: aPresetToRecord(),
-    documentJson: "{}",
-    finishJson: null,
-  });
+function insertStatement(): Promise<RecordedStatement> {
+  return builtStatement((scope) =>
+    insertUnlessHeldStatement(scope, {
+      id: "I".repeat(21),
+      preset: aPresetToRecord(),
+      documentJson: "{}",
+      finishJson: null,
+    }),
+  );
+}
+
+/** The statement a save sent after the executor's context statement, in the one transaction it sent. */
+function sentInsert(): { text: string; values: readonly unknown[] } {
+  expect(queryDriver.statements).toEqual([]);
+  expect(queryDriver.transactions).toHaveLength(1);
+  const statements = queryDriver.transactions[0]?.statements ?? [];
+  expect(statements).toHaveLength(2);
+  return statements[1] ?? { text: "", values: [] };
 }
 
 beforeEach(resetQueryDriver);
@@ -54,45 +68,45 @@ describe("the insert statement's bound", () => {
     expect(PRESET_LIBRARY_BOUND).toBeLessThan(STAFF_PRESET_LIST_CEILING);
   });
 
-  it("counts the live rows with the words of PRESET_IS_LIVE_SQL, written out in its own text", () => {
-    expect(normalised(insertStatement().text)).toContain(
-      `with room as ( select count(*) < ?::integer as has_room from presets where ${PRESET_IS_LIVE_SQL} )`,
+  it("counts the organization's live rows with the words of PRESET_IS_LIVE_SQL, written out in its own text", async () => {
+    expect(normalised((await insertStatement()).text)).toContain(
+      `with room as ( select count(*) < ?::integer as has_room from presets where ${PRESET_IS_LIVE_SQL} and organization_id = ?::bigint )`,
     );
   });
 
-  it("inserts only from a room that has space, and still does nothing on a held id", () => {
-    expect(normalised(insertStatement().text)).toContain(
-      "from room where room.has_room on conflict (id) do nothing returning id",
+  it("inserts only from a room that has space, and still does nothing on a held id", async () => {
+    expect(normalised((await insertStatement()).text)).toContain(
+      "from room where room.has_room on conflict do nothing returning id",
     );
   });
 
-  it("answers is_recorded and is_library_full, full only when nothing is recorded, there is no room and no row holds the id", () => {
-    expect(normalised(insertStatement().text)).toContain(
+  it("answers is_recorded and is_library_full, full only when nothing is recorded, there is no room and no row of the organization holds the id", async () => {
+    expect(normalised((await insertStatement()).text)).toContain(
       "select recorded.is_recorded, ( not recorded.is_recorded and not room.has_room " +
-        "and not exists (select 1 from presets where id = ?) ) as is_library_full from recorded, room",
+        "and not exists ( select 1 from presets where organization_id = ?::bigint and id = ? ) ) " +
+        "as is_library_full from recorded, room",
     );
   });
 
-  it("counts and inserts in one statement: the repository sends exactly one for a save", async () => {
+  it("counts and inserts in one statement: the repository sends exactly one for a save, after the context statement", async () => {
     answerQueryWith([{ is_recorded: true, is_library_full: false }]);
 
     await neonRepository().record(aPresetToRecord());
 
-    const text = normalised(queryDriver.statements[0]?.text ?? "");
-    expect(queryDriver.statements).toHaveLength(1);
-    expect(queryDriver.transactions).toEqual([]);
+    const text = normalised(sentInsert().text);
     expect(text).toContain("count(*)");
     expect(text).toContain("insert into presets");
   });
 });
 
 describe("the statements a visitor's reads send", () => {
-  const BASELINE_LISTING = `
+  const LISTING_WITH_THE_ORGANIZATION = `
     select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
       typed_name, thumbnail_type, content_revision
     from presets
     where status = 'published'
       and schema_version <= ?::integer
+      and organization_id = ?::bigint
       and shape = ?
       and abs(wall_a_mm - ?::integer) <= ?::integer
       and (
@@ -106,31 +120,44 @@ describe("the statements a visitor's reads send", () => {
     order by sort_position asc nulls last, created_at desc, id
     limit ?::integer
   `;
-  const BASELINE_LOAD = `
+  const LOAD_WITH_THE_ORGANIZATION = `
     select id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
       typed_name, thumbnail_type, content_revision
     from presets
     where id = ? and status = 'published' and schema_version <= ?::integer
+      and organization_id = ?::bigint
   `;
-  const BASELINE_IMAGE = `
+  const IMAGE_WITH_THE_ORGANIZATION = `
     select encode(thumbnail, 'hex') as thumbnail_hex, thumbnail_type
     from presets
     where id = ? and status = 'published' and schema_version <= ?::integer
+      and organization_id = ?::bigint
   `;
 
-  it("are byte for byte what they were before the bound: the listing, the load and the image", () => {
-    const listing = selectPublishedNearStatement(recorder, {
-      shape: "L",
-      walls: { aMm: 3000, bMm: 2600 },
-      windowMm: 600,
-      limit: 8,
-    });
-
-    expect(listing.text).toBe(BASELINE_LISTING);
-    expect(selectPublishedStatement(recorder, "x").text).toBe(BASELINE_LOAD);
-    expect(selectPublishedImageStatement(recorder, "x").text).toBe(
-      BASELINE_IMAGE,
+  it("are what they were before the bound with one added predicate, the executor's organization: the listing, the load and the image", async () => {
+    const listing = await builtStatement((scope) =>
+      selectPublishedNearStatement(scope, {
+        shape: "L",
+        walls: { aMm: 3000, bMm: 2600 },
+        windowMm: 600,
+        limit: 8,
+      }),
     );
+    const load = await builtStatement((scope) =>
+      selectPublishedStatement(scope, "x"),
+    );
+    const image = await builtStatement((scope) =>
+      selectPublishedImageStatement(scope, "x"),
+    );
+
+    expect(listing.text).toBe(LISTING_WITH_THE_ORGANIZATION);
+    expect(load.text).toBe(LOAD_WITH_THE_ORGANIZATION);
+    expect(image.text).toBe(IMAGE_WITH_THE_ORGANIZATION);
+    expect(load.values).toEqual([
+      "x",
+      CURRENT_SCHEMA_VERSION,
+      FAKE_ORGANIZATION_A,
+    ]);
   });
 });
 
@@ -176,7 +203,7 @@ describe("the Neon repository's reading of the insert's reply", () => {
 
     const recorded = await neonRepository().record(aPresetToRecord());
 
-    expect(recorded.id).toBe(queryDriver.statements[0]?.values[1]);
+    expect(recorded.id).toBe(sentInsert().values[RECORDED_ID_VALUE_INDEX]);
   });
 
   it("refuses a full library with the typed refusal, which is no repository error", async () => {
@@ -197,11 +224,15 @@ describe("the Neon repository's reading of the insert's reply", () => {
 
     const recorded = await neonRepository().record(aPresetToRecord());
 
-    expect(queryDriver.statements).toHaveLength(2);
-    expect(queryDriver.statements[1]?.values).toEqual(
-      queryDriver.statements[0]?.values,
+    expect(queryDriver.transactions).toHaveLength(2);
+    expect(queryDriver.transactions[1]?.statements).toEqual(
+      queryDriver.transactions[0]?.statements,
     );
-    expect(recorded.id).toBe(queryDriver.statements[0]?.values[1]);
+    expect(recorded.id).toBe(
+      queryDriver.transactions[0]?.statements[1]?.values[
+        RECORDED_ID_VALUE_INDEX
+      ],
+    );
   });
 
   it.each([
@@ -267,6 +298,6 @@ describe("the Neon repository's reading of the insert's reply", () => {
     const failure = await rejectionOf(neonRepository().record(invalidHeight));
 
     expect(failure).not.toBeInstanceOf(PresetLibraryFullError);
-    expect(queryDriver.statements).toEqual([]);
+    expect(queryDriver.transactions).toEqual([]);
   });
 });

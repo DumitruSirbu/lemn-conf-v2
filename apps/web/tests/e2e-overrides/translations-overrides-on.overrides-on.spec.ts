@@ -16,10 +16,10 @@
 // the draft through the store's own `writeDraft` and appending an **empty** version, so the files are what every later
 // reader renders; version 1 is untouched. The administrator's account, sessions and counters are removed as every staff
 // spec's are, after that. The draft is one row for the whole database, so run this alone on the test database.
-import { appendTranslationVersionForTests } from "@lemnaria/persistence";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 import {
+  appendVersionForLemnaria,
   fieldOf,
   leaveTheFilesLive,
   numberedWords,
@@ -135,14 +135,14 @@ test.describe("the loader: versions appended to the test database, read by the n
     page,
     request,
   }, testInfo) => {
-    await appendTranslationVersionForTests(
-      {
+    await appendVersionForLemnaria({
+      texts: {
         ro: { [KEY]: { text: romanianText, base: wordsOf("ro", KEY) } },
         ru: { [KEY]: { text: russianText, base: wordsOf("ru", KEY) } },
       },
-      {},
-      world.administrator.accountId,
-    );
+      reviews: {},
+      publishedByAccountId: world.administrator.accountId,
+    });
 
     const askedRomanian = await requestsUntil(
       request,
@@ -194,11 +194,11 @@ test.describe("the loader: versions appended to the test database, read by the n
   test("shows the files again once an empty version is appended", async ({
     request,
   }) => {
-    await appendTranslationVersionForTests(
-      {},
-      {},
-      world.administrator.accountId,
-    );
+    await appendVersionForLemnaria({
+      texts: {},
+      reviews: {},
+      publishedByAccountId: world.administrator.accountId,
+    });
 
     await expectTheFilesLive(request);
   });

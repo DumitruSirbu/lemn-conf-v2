@@ -51,11 +51,10 @@ interface MintedWorkingCopy {
 }
 
 /** The visitor cookie goes out after every committed mint, the write token only on a bind; see the M13 W5d rulings. */
-export async function startWorkingCopyAsStaff({
-  organization,
-  request,
-  presetId,
-}: StaffPresetWorkingCopyRequest): Promise<NextResponse> {
+export async function startWorkingCopyAsStaff(
+  input: StaffPresetWorkingCopyRequest,
+): Promise<NextResponse> {
+  const { organization, request, presetId } = input;
   const event = STAFF_PRESET_WORKING_COPY_EVENT;
   const admission = await admitStaffUnder({
     organization,
@@ -74,17 +73,14 @@ export async function startWorkingCopyAsStaff({
     request.headers,
   );
   if (limited !== undefined) return limited;
-  return answeringStaffPresetStoreErrors(event, () =>
-    mintAndBind({ organization, request, presetId }),
-  );
+  return answeringStaffPresetStoreErrors(event, () => mintAndBind(input));
 }
 
-async function mintAndBind({
-  organization,
-  request,
-  presetId,
-}: StaffPresetWorkingCopyRequest): Promise<NextResponse> {
-  const store = getStaffPresetStore();
+async function mintAndBind(
+  input: StaffPresetWorkingCopyRequest,
+): Promise<NextResponse> {
+  const { organization, request, presetId } = input;
+  const store = getStaffPresetStore(organization);
   const lookup = await store.loadLiveContent(presetId);
   if (lookup.kind === "none") return refusal(presetNotFoundResponse());
   const minted = await mintPrivateDesign({
@@ -96,7 +92,7 @@ async function mintAndBind({
     STAFF_PRESET_WORKING_COPY_EVENT,
     () =>
       answeringStaffPresetStoreErrors(STAFF_PRESET_WORKING_COPY_EVENT, () =>
-        bindAndAnswer(request, presetId, minted),
+        bindAndAnswer(input, minted),
       ),
   );
   // A rotating mint has already moved this browser's designs to the new hash: without the cookie a failed bind would
@@ -106,12 +102,11 @@ async function mintAndBind({
 }
 
 async function bindAndAnswer(
-  request: NextRequest,
-  presetId: string,
+  { organization, request, presetId }: StaffPresetWorkingCopyRequest,
   minted: MintedWorkingCopy,
 ): Promise<NextResponse> {
   try {
-    const result = await getStaffPresetStore().bindWorkingCopy({
+    const result = await getStaffPresetStore(organization).bindWorkingCopy({
       session: actingSessionOf(request.cookies),
       designId: minted.designId,
       presetId,

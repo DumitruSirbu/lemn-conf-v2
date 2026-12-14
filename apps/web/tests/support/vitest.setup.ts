@@ -115,8 +115,9 @@ vi.mock(
     );
     return {
       ...original,
-      getStaffPresetStore: () =>
-        registeredStaffPresetStore() ?? original.getStaffPresetStore(),
+      getStaffPresetStore: (organization: OrganizationId) =>
+        registeredStaffPresetStore() ??
+        original.getStaffPresetStore(organization),
     };
   },
 );

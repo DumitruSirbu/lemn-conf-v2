@@ -1,5 +1,7 @@
 import "server-only";
 
+import { requestOrganizationId } from "@/lib/server/price-stores-of-request";
+
 import { readStateOrNothing } from "./admitted-state-read";
 import {
   deriveCabinetList,
@@ -46,7 +48,10 @@ async function readPage(): Promise<CabinetListPageInput | undefined> {
   if (state === undefined) return undefined;
   const page = {
     state,
-    cabinetNames: await romanianCabinetNamesOf(state.active.book),
+    cabinetNames: await romanianCabinetNamesOf(
+      await requestOrganizationId(),
+      state.active.book,
+    ),
   };
   // The seam's own check: a list that cannot be worked out here would not be worked out in the browser either.
   return deriveCabinetList(page).kind === "ready" ? page : undefined;

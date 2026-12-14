@@ -5,6 +5,7 @@ import { FakePresetRepository } from "../src/fake-preset-repository.js";
 import { readMigrationFiles } from "../src/migration-files.js";
 import type { MigrationFile } from "../src/migration-files.js";
 import { unattendedMigrationRefusals } from "../src/migration-safety.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import { aPresetIn, neighbourhoodOf } from "./support/preset-order-model.js";
 import type { Room } from "./support/preset-order-model.js";
 
@@ -27,12 +28,15 @@ async function listedIds(presets: FakePresetRepository): Promise<string[]> {
 describe("the fake's place refuses what the table refuses", () => {
   it("refuses a preset it does not hold", () => {
     expect(() => {
-      new FakePresetRepository().place("a-preset-nobody-recorded", 1);
+      new FakePresetRepository(FAKE_ORGANIZATION_A).place(
+        "a-preset-nobody-recorded",
+        1,
+      );
     }).toThrow(/no preset/);
   });
 
   it("refuses a position that is not a finite whole number", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const { id } = await presets.record(aPresetIn(AN_L_ROOM));
 
     for (const position of [
@@ -50,7 +54,7 @@ describe("the fake's place refuses what the table refuses", () => {
   });
 
   it("refuses a position past the largest integer, as the integer column does (22003)", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const { id } = await presets.record(aPresetIn(AN_L_ROOM));
 
     expect(() => {
@@ -62,7 +66,7 @@ describe("the fake's place refuses what the table refuses", () => {
   });
 
   it("holds a position for a hidden preset too, as the index covers every status", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const hidden = await presets.record(aPresetIn(AN_L_ROOM));
     const published = await presets.record(aPresetIn(AN_L_ROOM));
     presets.place(hidden.id, 3);
@@ -74,7 +78,7 @@ describe("the fake's place refuses what the table refuses", () => {
   });
 
   it("frees a position when its preset is unplaced", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const first = await presets.record(aPresetIn(AN_L_ROOM));
     const second = await presets.record(aPresetIn(AN_L_ROOM));
     presets.place(first.id, 4);
@@ -85,7 +89,7 @@ describe("the fake's place refuses what the table refuses", () => {
   });
 
   it("does not list a hidden preset however early its position, and lists it again unchanged when its place stays", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const early = await presets.record(aPresetIn(AN_L_ROOM));
     const late = await presets.record(aPresetIn(AN_L_ROOM));
     presets.place(early.id, 1);
@@ -100,7 +104,7 @@ describe("the fake's place refuses what the table refuses", () => {
   });
 
   it("loads a placed preset by id whatever its place in the order", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const ids: string[] = [];
     for (let count = 0; count < 12; count += 1) {
       ids.push((await presets.record(aPresetIn(AN_L_ROOM))).id);
@@ -117,7 +121,7 @@ describe("the fake's place refuses what the table refuses", () => {
       fc.asyncProperty(
         fc.shuffledSubarray([...Array(10).keys()], { minLength: 10 }),
         async (placingOrder) => {
-          const presets = new FakePresetRepository();
+          const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
           const ids: string[] = [];
           for (let count = 0; count < 10; count += 1) {
             ids.push((await presets.record(aPresetIn(AN_L_ROOM))).id);

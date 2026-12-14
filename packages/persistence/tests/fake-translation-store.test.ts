@@ -20,7 +20,10 @@ function newTranslationWorld(): TranslationWorld & {
   readonly fake: FakeTranslationStore;
 } {
   const world = newFakeDashboardWorld();
-  const fake = new FakeTranslationStore({ sessions: world.sessions });
+  const fake = new FakeTranslationStore(world.organizationId, {
+    sessions: world.sessions,
+  });
+  fake.seedLemnariaLikeOrganization();
   return {
     ...world,
     store: fake,

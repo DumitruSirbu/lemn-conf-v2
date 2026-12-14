@@ -2,7 +2,10 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { TranslationStoreError } from "@lemnaria/persistence";
+import {
+  TranslationStoreError,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 
 import {
   reportAccountEvent,
@@ -21,7 +24,6 @@ import {
   judgeAccountSubject,
   type AccountKeyedPurpose,
 } from "@/lib/server/rate-limit/judge-account-request";
-import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import type { HeaderReader } from "@/lib/server/rate-limit/network-source";
 import { PUBLIC_ORIGIN_VARIABLE } from "@/lib/server/public-origin-variable";
 import {
@@ -40,10 +42,7 @@ import type {
 } from "@/translations/panel-wire";
 
 import { loadEffectiveMessages } from "./effective-messages";
-import {
-  readActiveCreatedRows,
-  type ActiveCreatedRows,
-} from "./translation-created-rows";
+import { readActiveCreatedRows } from "./translation-created-rows";
 import { keyCatalogueOf } from "./translation-deployed";
 import { saveDraftChange } from "./translation-draft-service";
 import {
@@ -129,23 +128,28 @@ export async function readTranslationsAsStaff({
   request,
 }: TranslationReadRequest): Promise<NextResponse> {
   const event = TRANSLATION_EVENTS.read;
-  return servedAsStaff(event, request, async (session) => {
+  return servedAsStaff(event, request, async (staff) => {
+    const { organization } = staff;
     const judged = judgedPanelQuery(request.nextUrl.searchParams);
     if (judged.kind === "refused") return refusal(event, judged.response);
-    const limited = await refusalOfBucket(event, session, request.headers);
+    const limited = await refusalOfBucket(event, staff, request.headers);
     if (limited !== undefined) return limited;
-    const store = getTranslationStore();
+    const store = getTranslationStore(organization);
     const query = judged.value;
-    const catalogue = keyCatalogueOf((await activeCreatedRowsOfRequest()).rows);
+    const catalogue = keyCatalogueOf(
+      (await readActiveCreatedRows(organization)).rows,
+    );
     if (query.view === "pending") {
       const pending = await readPendingChanges(
         store,
-        await accountDirectoryOfRequest(),
+        accountDirectoryOf(organization),
         catalogue,
       );
       return succeeded(event, pending);
     }
-    const labels = panelLabelsOf(await loadEffectiveMessages(query.uiLocale));
+    const labels = panelLabelsOf(
+      await loadEffectiveMessages(organization, query.uiLocale),
+    );
     return succeeded(
       event,
       await readTranslationPage(store, labels, query, catalogue),
@@ -157,34 +161,40 @@ export async function readTranslationVersionsAsStaff({
   request,
 }: TranslationReadRequest): Promise<NextResponse> {
   const event = TRANSLATION_EVENTS.read;
-  return servedAsStaff(event, request, async (session) => {
+  return servedAsStaff(event, request, async (staff) => {
+    const { organization } = staff;
     const judged = judgedVersionsQuery(request.nextUrl.searchParams);
     if (judged.kind === "refused") return refusal(event, judged.response);
-    const limited = await refusalOfBucket(event, session, request.headers);
+    const limited = await refusalOfBucket(event, staff, request.headers);
     if (limited !== undefined) return limited;
     const { page, uiLocale } = judged.value;
-    const labels = panelLabelsOf(await loadEffectiveMessages(uiLocale));
+    const labels = panelLabelsOf(
+      await loadEffectiveMessages(organization, uiLocale),
+    );
     const versions = await readVersionsPage(
-      getTranslationStore(),
-      await accountDirectoryOfRequest(),
+      getTranslationStore(organization),
+      accountDirectoryOf(organization),
       labels,
       page,
-      keyCatalogueOf((await activeCreatedRowsOfRequest()).rows),
+      keyCatalogueOf((await readActiveCreatedRows(organization)).rows),
     );
     return succeeded(event, versions);
   });
 }
 
-/** The panel's routes read the created rows of the organization of their host, like every other read they make. */
-async function activeCreatedRowsOfRequest(): Promise<ActiveCreatedRows> {
-  const { id: organization } = await resolveRequestOrganization();
-  return readActiveCreatedRows(organization);
+/**
+ * Who a panel request is, and the organization its host named: resolved once, by the admission, and passed down from there
+ * to every store, cache and bucket the request touches.
+ */
+interface AdmittedStaff {
+  readonly session: SignedInSession;
+  readonly organization: OrganizationId;
 }
 
 async function servedAsStaff(
   event: TranslationEvent,
   request: NextRequest,
-  serve: (session: SignedInSession) => Promise<NextResponse>,
+  serve: (staff: AdmittedStaff) => Promise<NextResponse>,
 ): Promise<NextResponse> {
   const admission = await admitStaff({
     cookies: request.cookies,
@@ -192,7 +202,7 @@ async function servedAsStaff(
     capability: CAPABILITY,
   });
   if (admission.kind === "refused") return admission.response;
-  return answeringStoreErrors(event, () => serve(admission.session));
+  return answeringStoreErrors(event, () => serve(admission));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -206,12 +216,13 @@ export function saveTranslationDraftAsStaff(
     event,
     request,
     judge: judgedDraftSave,
-    work: async ({ session, request: { cookies }, value }) => {
+    work: async ({ session, organization, request: { cookies }, value }) => {
       const saved = await saveDraftChange(
         {
-          store: getTranslationStore(),
+          store: getTranslationStore(organization),
           now: () => new Date(),
-          createdRows: async () => (await activeCreatedRowsOfRequest()).rows,
+          createdRows: async () =>
+            (await readActiveCreatedRows(organization)).rows,
         },
         {
           command: value.command,
@@ -244,8 +255,8 @@ export function publishTranslationsAsStaff(
     event,
     request,
     judge: judgedPublish,
-    work: async ({ session, request: { cookies }, value }) => {
-      const published = await publishDraft(getTranslationStore(), {
+    work: async ({ session, organization, request: { cookies }, value }) => {
+      const published = await publishDraft(getTranslationStore(organization), {
         expectedDraftRevision: value.expectedDraftRevision,
         expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
         accountId: session.accountId,
@@ -282,17 +293,22 @@ export function restoreTranslationVersionAsStaff(
       isVersionIdShape(request.versionId)
         ? judgedRestore(bodyText)
         : notFoundJudgement(),
-    work: async ({ session, request: { cookies }, value }) => {
-      const restored = await restoreVersionToDraft(getTranslationStore(), {
-        versionId: request.versionId,
-        expectedDraftRevision: value.expectedDraftRevision,
-        expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
-        confirmDropped: value.confirmDropped,
-        catalogue: keyCatalogueOf((await activeCreatedRowsOfRequest()).rows),
-        accountId: session.accountId,
-        session: actingSessionOf(cookies),
-        at: new Date(),
-      });
+    work: async ({ session, organization, request: { cookies }, value }) => {
+      const restored = await restoreVersionToDraft(
+        getTranslationStore(organization),
+        {
+          versionId: request.versionId,
+          expectedDraftRevision: value.expectedDraftRevision,
+          expectedNewestSequenceNumber: value.expectedNewestSequenceNumber,
+          confirmDropped: value.confirmDropped,
+          catalogue: keyCatalogueOf(
+            (await readActiveCreatedRows(organization)).rows,
+          ),
+          accountId: session.accountId,
+          session: actingSessionOf(cookies),
+          at: new Date(),
+        },
+      );
       switch (restored.kind) {
         case "restored": {
           const body: RestoredWire = {
@@ -326,13 +342,16 @@ export function previewTranslationMailAsStaff(
     event,
     request,
     judge: judgedPreview,
-    work: async ({ value }) => {
-      const previewed = await previewAccountMail(getTranslationStore(), {
-        mail: value.mail,
-        locale: value.locale,
-        fields: value.fields,
-        origin: previewOriginOf(process.env),
-      });
+    work: async ({ organization, value }) => {
+      const previewed = await previewAccountMail(
+        getTranslationStore(organization),
+        {
+          mail: value.mail,
+          locale: value.locale,
+          fields: value.fields,
+          origin: previewOriginOf(process.env),
+        },
+      );
       if (previewed.kind === "refused") {
         return refusedWith(event, 422, {
           status: "refused",
@@ -350,8 +369,7 @@ export function previewTranslationMailAsStaff(
   });
 }
 
-interface WriteWork<Input> {
-  readonly session: SignedInSession;
+interface WriteWork<Input> extends AdmittedStaff {
   readonly request: TranslationWriteRequest;
   readonly value: Input;
 }
@@ -371,14 +389,15 @@ async function writtenAsStaff<Input>(parts: {
   if (admission.kind === "refused") return admission.response;
   const judged = judge(request.bodyText);
   if (judged.kind === "refused") return refusal(event, judged.response);
-  const limited = await refusalOfBucket(
-    event,
-    admission.session,
-    request.headers,
-  );
+  const limited = await refusalOfBucket(event, admission, request.headers);
   if (limited !== undefined) return limited;
   return answeringStoreErrors(event, () =>
-    work({ session: admission.session, request, value: judged.value }),
+    work({
+      session: admission.session,
+      organization: admission.organization,
+      request,
+      value: judged.value,
+    }),
   );
 }
 
@@ -395,10 +414,9 @@ function notFoundJudgement(): Judged<never> {
 /** One request counted in the account's own bucket, in the organization of its host, before the store is asked; a bucket that cannot be counted is `503`. */
 async function refusalOfBucket(
   event: TranslationEvent,
-  session: SignedInSession,
+  { session, organization }: AdmittedStaff,
   headers: HeaderReader,
 ): Promise<NextResponse | undefined> {
-  const { id: organization } = await resolveRequestOrganization();
   return answerOfJudgement(
     await judgeAccountSubject({
       organization,
@@ -431,9 +449,8 @@ async function answeringStoreErrors(
   }
 }
 
-/** The directory of the organization of the request's host: an account id of another organization finds no e-mail. */
-async function accountDirectoryOfRequest(): Promise<AccountDirectory> {
-  const { id: organization } = await resolveRequestOrganization();
+/** The directory of the request's organization: an account id of another organization finds no e-mail. */
+function accountDirectoryOf(organization: OrganizationId): AccountDirectory {
   const accounts = getAccountStore(organization);
   return {
     async emailsOf(accountIds) {

@@ -6,10 +6,10 @@ import {
   reportUnlistedPresetsOnce,
 } from "@/lib/server/design-failure-log";
 import { readPresetRouteOrganization } from "@/lib/server/design-route-organization";
+import { getPresetRepository } from "@/lib/server/preset/preset-repository-instance";
 import { parsePresetListQuery } from "@/lib/server/preset/preset-list-query";
 import { summariesOf } from "@/lib/server/preset/preset-summary";
 import { refusalOfPresetReadLimit } from "@/lib/server/rate-limit/judge-read-request";
-import { getPresetRepository } from "@/lib/server/repository";
 import type { PresetListResponse } from "@/preset/preset-summary-wire";
 import { SERVICE_UNAVAILABLE_STATUS } from "@/preset/preset-wire-contract";
 
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (query.kind === "invalid") return invalidQueryResponse();
 
   try {
-    const listing = await getPresetRepository().listPublishedNear(
+    const listing = await getPresetRepository(organization).listPublishedNear(
       query.neighbourhood,
     );
     return listingResponse(listing);

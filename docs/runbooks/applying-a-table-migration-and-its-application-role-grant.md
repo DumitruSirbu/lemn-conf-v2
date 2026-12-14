@@ -2375,6 +2375,62 @@ a column and two indexes and need no grant.
 run, as it does every migration. The privilege test needs the application role, which the shared test database does not hold,
 so its arms for these tables run only where steps 5 to 7 are run.
 
+## For M18 wave W6b: the presets' organization column (added 2026-12-13)
+
+No migration: `0037` to `0042` already added `organization_id bigint not null default 2` to `presets` and
+`preset_working_copies`. What W6b's code adds is an `insert` that **names the column**, and `presets` and
+`preset_working_copies` have their `INSERT` granted by column (`0011`, `0032`, `0033`), so the new statements are refused with
+SQLSTATE **`42501`** until the role holds `INSERT (organization_id)` on each of them [src: parent plan section 7, *Column
+grants*; plan `M18-W6b-presets-and-translations.md` section 8.2]. This section is the **owner-run step 1b of the parent plan's
+section 5.4**: after the expand (step 1) has put `organization_id` on the tables, and **before the merge deploys** (step 2). It
+is an additive widening of `app_designs`, so the code on `main` before the merge works with it applied.
+
+**The translations half follows.** `public.translation_versions` takes the same statement when W6b's translations half lands;
+it is not issued from this section, which is not edited then: that half appends a section of its own.
+
+**Role names.** `app_designs` on the shared test database, preview and production; **`app_m18` on M18's own databases**
+(`lemn_conf_m18_test`, `lemn_conf_m18_dev`): read `app_designs` below as `app_m18` there. The statements are issued as the
+owner (migration) role of that environment, its connection value supplied for that one invocation and never printed or written
+into a file.
+
+- **Pre-check, on each database.** Run `0031`'s column-level `PUBLIC` check with `public.presets` and with
+  `public.preset_working_copies`: **expect no rows**, before and after the grant. A row is a stop-and-report.
+- **Step 4 equivalent: issue exactly these two statements, preview first, then production, as the owner role:**
+
+  ```sql
+  GRANT INSERT (organization_id) ON TABLE public.presets TO app_designs;
+  GRANT INSERT (organization_id) ON TABLE public.preset_working_copies TO app_designs;
+  ```
+
+  **Never:** `UPDATE (organization_id)` (a row's organization is written once, by the statement that makes it), a table-wide
+  `INSERT`, `WITH GRANT OPTION`, anything to `PUBLIC`, anything on `ALL TABLES IN SCHEMA`. **No `SELECT (organization_id)` is
+  needed**: both tables hold table-level `SELECT` (`0011` and `0033`), which covers a column added later. `staff_audit_events`'
+  `INSERT (organization_id)`, which the preset statements that write an audit row also need, is W5's grant, issued with W5's own
+  statements.
+- **Idempotent.** A `GRANT` of a privilege already held changes nothing and raises nothing, so the statements are safe to run
+  again and need no guard. They are **add-only**: nothing is revoked, and no other privilege changes.
+- **Verify, as `app_designs` (`app_m18` on M18's databases).** Run the privilege test file with `DATABASE_URL` set to that
+  environment's application-role URL, for that one invocation. Quote the run's own line `reached database "…" as role "…"`
+  with the outcome. These arms must have **run and passed, not skipped**:
+  - *holds insert of organization_id on public.presets and public.preset_working_copies, and no update of it, once the W6b
+    grants are issued*: column `INSERT` on `organization_id` of each table, no column `UPDATE` of it, and `explain update` of it
+    refused with **`42501`**.
+  - *can have every converted preset and staff preset statement that writes no audit row planned under one organization as the
+    application role*: the public record and list statements, the binding and its read, and the staff reads and locks, built
+    through an executor and planned by `explain`. It needs these two grants only, and must not skip.
+  - *can have every converted staff preset statement that writes an audit row planned under one organization as the
+    application role*: the preset-from-a-kitchen insert, the visibility change, both passes of a move and the content
+    replacement, and the delete where `DELETE` on `presets` is granted (the owner's own option, never required here). It also
+    needs `INSERT (organization_id)` on `staff_audit_events`, which is **W5's grant**, issued with W5's own statements; until
+    then it **skips**, naming that reason. **A skip here is not a pass**: it says the audit-row statements are unproven, so
+    quote the skip and the arm that follows once W5's grant is in.
+  - The arms of the `0011`, `0032` and `0033` sections that plan the record, the preset-from-a-kitchen insert and the binding
+    plan the same statements one by one [inf: PostgreSQL refuses an insert naming a column the role cannot insert, so they are
+    expected to fail on a database without these two grants; not observed, because on `app_m18` the grants were issued before
+    these arms were first run].
+- **Before the grant, on a database that has the expand,** the arms above that plan an insert are expected to be **red**
+  (`42501`), not skipped [inf, as above]. After it they are green.
+
 ## For M18 W4b: `INSERT (organization_id)` on `accounts` (M18 wave W4b, added 2026-12-13)
 
 The steps at the top stand, with no migration of its own: **this is one grant, owner-run, at step 1b of M18's section 5.4**
@@ -2608,6 +2664,32 @@ that sequence, never on its own.
 application. A statement that omits the column still lands in organization 2 through the column's default until W8a's contract migrations; the
 statement text census in the persistence tests is what catches such an insert.
 
+## For M18 wave W6b: the translations' organization column (added 2026-12-14)
+
+No migration: `0037` to `0042` already added `organization_id bigint not null default 2` to `translation_versions`. W6b's
+publish now **names the column** in its insert, and `translation_versions` has its `INSERT` granted by column (`0034`), so the
+publish is refused with SQLSTATE **`42501`** until the role holds `INSERT (organization_id)` there. Like the presets section
+above, this is the **owner-run step 1b of the parent plan's section 5.4**, before the merge deploys; it only widens
+`app_designs` (`app_m18` on M18's own databases), so the code on `main` before the merge works with it applied.
+`translation_draft` needs nothing: the application updates its row and never inserts one.
+
+- **Pre-check, on each database.** Run `0031`'s column-level `PUBLIC` check with `public.translation_versions`: **expect no
+  rows**, before and after the grant. A row is a stop-and-report.
+- **Issue exactly this statement, preview first, then production, as the owner role:**
+
+  ```sql
+  GRANT INSERT (organization_id) ON TABLE public.translation_versions TO app_designs;
+  ```
+
+  **Never:** `UPDATE (organization_id)`, a table-wide `INSERT`, `WITH GRANT OPTION`, anything to `PUBLIC`. Idempotent and
+  add-only, as above.
+- **Verify, as `app_designs` (`app_m18` on M18's databases),** with the privilege test file, quoting its `reached database "…"
+  as role "…"` line. These arms must have **run and passed, not skipped**: *holds insert of organization_id on
+  public.translation_versions, and no update of it, once the W6b translations grant is issued*; *the staff table
+  'public.translation_versions' > effectively holds select, insert and update on exactly its named columns*; and *can have the
+  translation store's statements planned, and the export's translation reads run, once the tables exist*. Before the grant the
+  last of these is **red** with `42501` on `translation_versions` (observed on `lemn_conf_m18_test`, 2026-12-14).
+
 ## M18 §5.4 step 1: what pre-M18 code does on the expand schema (M18 wave W7, added 2026-12-14)
 
 W7-5 ran main's pre-M18 shared live suites against a database migrated to `0047` and found no store or statement of
@@ -2617,4 +2699,3 @@ export statements name their columns, and the new column is not among them. That
 window is organization 2's (the column's default), and the designs and price-dashboard restore read a file without the
 field as organization 2 (D4, D5 of the W7 plan). Do not treat a price-dashboard export file from that window as
 missing data. Its rows belong to organization 2, and once the M18 code deploys, exports carry the field.
-

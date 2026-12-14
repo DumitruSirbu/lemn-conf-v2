@@ -25,6 +25,7 @@ import {
   currentAccountWorld,
   freshAccountWorld,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { signedInAs } from "../../../support/staff-world";
 
 // A4-6 (M14 W4): a version holds the complete documents, so restoring version *n* and publishing yields a newest version
@@ -101,7 +102,12 @@ beforeEach(async () => {
 
 function newStore() {
   const { sessions, now } = currentAccountWorld();
-  return new FakeTranslationStore({ sessions, now });
+  const store = new FakeTranslationStore(LEMNARIA_ORGANIZATION_ID, {
+    sessions,
+    now,
+  });
+  store.seedLemnariaLikeOrganization();
+  return store;
 }
 
 async function perform(store: FakeTranslationStore, operation: Operation) {

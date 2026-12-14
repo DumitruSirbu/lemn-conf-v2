@@ -94,7 +94,7 @@ export async function registerAccount({
   if (challenged !== undefined) return challenged;
   const input = await judgeRegistrationInput(body);
   if (!input.ok) return invalidInputResponse(input.issues);
-  const mail = prepareAccountMail();
+  const mail = prepareAccountMail(organization);
   if (mail.kind === "unavailable") return unavailableResponse();
   const limited = answerOfJudgement(
     await judgeAccountSubject({

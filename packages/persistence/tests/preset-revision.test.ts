@@ -5,14 +5,14 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakePresetRepository } from "../src/fake-preset-repository.js";
-import { NeonPresetRepository } from "../src/neon-preset-repository.js";
 import { PresetRepositoryError } from "../src/preset-repository.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
   answerQueryWith,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
+import { neonRepository } from "./support/preset-library-bound-support.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
@@ -73,10 +73,6 @@ const NEIGHBOURHOOD = {
   limit: 8,
 } as const;
 
-function neonRepository(): NeonPresetRepository {
-  return new NeonPresetRepository(WELL_FORMED_UNREACHABLE_VALUE);
-}
-
 beforeEach(resetQueryDriver);
 afterEach(resetQueryDriver);
 
@@ -120,7 +116,7 @@ describe("the Neon repository reads the content revision", () => {
 
 describe("the fake repository versions a preset's content", () => {
   it("saves a preset at revision 1", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
 
     const { id } = await presets.record(aPresetToRecord());
 
@@ -131,7 +127,7 @@ describe("the fake repository versions a preset's content", () => {
   });
 
   it("moves the revision up by one with each update and serves the bytes of the last", async () => {
-    const presets = new FakePresetRepository();
+    const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
     const { id } = await presets.record(aPresetToRecord());
 
     presets.reviseContent(id, {

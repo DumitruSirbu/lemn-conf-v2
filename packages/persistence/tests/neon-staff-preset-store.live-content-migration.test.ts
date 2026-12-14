@@ -6,8 +6,8 @@ import {
 } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import type { NeonStaffPresetStore } from "../src/neon-staff-preset-store.js";
+import { staffStoreOnMockedDriver } from "./support/staff-store-on-mocked-driver.js";
 import {
   answerQueryWith,
   queryDriver,
@@ -49,7 +49,7 @@ function rowOf(schemaVersion: number, document: unknown) {
 }
 
 function aStore(): NeonStaffPresetStore {
-  return new NeonStaffPresetStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return staffStoreOnMockedDriver();
 }
 
 beforeEach(resetQueryDriver);
@@ -121,7 +121,7 @@ describe("loading a live preset's content from an older stored document", () => 
 
     await aStore().loadLiveContent(PRESET_ID);
 
-    const sent = queryDriver.statements.at(-1);
+    const sent = queryDriver.transactions.at(-1)?.statements.at(-1);
     expect(sent?.text).not.toContain(PRESET_ID);
     expect(sent?.values).toContain(PRESET_ID);
   });

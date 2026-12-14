@@ -81,6 +81,9 @@ vi.mock("@/lib/server/repository", () => ({
     organizationsAsked.push(organization);
     return authorizedDesigns;
   },
+}));
+
+vi.mock("@/lib/server/preset/preset-repository-instance", () => ({
   getPresetRepository: () => presets.current,
 }));
 
@@ -100,7 +103,7 @@ let administrator: SeededPresetSession;
 
 beforeEach(async () => {
   organizationsAsked.length = 0;
-  fakePresets = new FakePresetRepository();
+  fakePresets = new FakePresetRepository(ACME.id);
   presets.current = fakePresets;
   storedDesign.current = KITCHEN_L_DESIGN;
   world = freshPresetAuthorWorld();

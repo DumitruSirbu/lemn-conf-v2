@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { NeonDbError } from "@neondatabase/serverless";
 import {
   afterEach,
   beforeAll,
@@ -24,19 +25,20 @@ import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-marke
 import {
   answerQueryWith,
   failQueryWith,
+  mockedScopedDriver,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
-import { openScopedExecutor } from "../src/scoped-executor.js";
+import { ScopedExecutor, openScopedExecutor } from "../src/scoped-executor.js";
 import { statementsSentThroughTheExecutor } from "./support/executor-sent-statements.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
+import { orderByNamesOfAnOutputColumn } from "./support/order-by-output-aliases.js";
 import {
-  orderByNamesOfAnOutputColumn,
-  statementText,
-} from "./support/order-by-output-aliases.js";
-import { statementsBuiltUnder } from "./support/recording-scoped-executor.js";
+  asNeonExecutor,
+  statementsBuiltUnder,
+} from "./support/recording-scoped-executor.js";
 import { translationAuditOf } from "./support/translation-store-contract.js";
 
 const mintedIds = vi.hoisted(() => ({ count: 0 }));
@@ -72,6 +74,8 @@ const STAFF = {
   },
 };
 const SECRET = "DRIVER-TEXT-SECRET-77d1";
+/** A test organization: the store is bound to it, and every statement it sends names it. */
+const ORGANIZATION = parseOrganizationId(5);
 const MINTED_VERSION_ID = "000000000000000000001";
 const AUDIT_ID = "audit-row-id-0000000001";
 const DRAFT_AUDIT = translationAuditOf(
@@ -112,16 +116,21 @@ function normalised(statement: SentQuery): string {
   return statement.text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+/** The store over the recording driver, handed to the executor directly, so no connection is opened. */
 function newStore(): NeonTranslationStore {
-  return new NeonTranslationStore(WELL_FORMED_UNREACHABLE_VALUE);
+  return new NeonTranslationStore(
+    asNeonExecutor(new ScopedExecutor(ORGANIZATION, mockedScopedDriver)),
+  );
 }
 
+/** The one statement a call sent, after the context statement every executor transaction starts with. */
 function loneStatement(): SentQuery {
-  const [statement, ...others] = queryDriver.statements;
+  const [statement, ...others] = statementsSentThroughTheExecutor();
   if (statement === undefined || others.length > 0) {
-    throw new Error("the call did not send exactly one lone statement");
+    throw new Error("the call did not send exactly one statement");
   }
-  expect(queryDriver.transactions).toHaveLength(0);
+  expect(queryDriver.transactions).toHaveLength(1);
+  expect(queryDriver.statements).toHaveLength(0);
   return statement;
 }
 
@@ -134,21 +143,23 @@ function selectedColumnsOf(statement: SentQuery): string[] {
   });
 }
 
-/** The part of a statement from its session join to the end of the liveness test (`price-book-statements.ts`' own). */
+/**
+ * The part of a statement from its session join to the end of the actor's test (`price-book-statements.ts`' own): the
+ * liveness test, the organization of the session and of the account, and the administrator role.
+ */
 function livenessPredicateOf(text: string): string {
   const normal = text.replace(/\s+/g, " ").trim().toLowerCase();
   const start = normal.indexOf("from account_sessions s");
-  const terminator =
-    "interval '1 second') > now() and a.role = 'administrator'";
-  return normal.slice(
-    start,
-    normal.indexOf(terminator, start) + terminator.length,
-  );
+  const terminator = "and a.role = 'administrator'";
+  const terminatorStart = normal.indexOf(terminator, start);
+  if (start === -1 || terminatorStart === -1) {
+    throw new Error("the statement holds no actor test to read");
+  }
+  return normal.slice(start, terminatorStart + terminator.length);
 }
 
 function aDriverError(code: string, extra: Record<string, unknown> = {}) {
-  return Object.assign(new Error(`driver text ${SECRET}`), {
-    name: "NeonDbError",
+  return Object.assign(new NeonDbError(`driver text ${SECRET}`), {
     code,
     ...extra,
   });
@@ -208,7 +219,7 @@ describe("the reads send the columns they are for (A2-5)", () => {
     expect(normalised(texts)).not.toContain("reviews");
     expect(selectedColumnsOf(reviews)).toEqual(["reviews"]);
     expect(normalised(reviews)).not.toContain("texts");
-    expect(texts.values).toEqual(["x".repeat(21)]);
+    expect(texts.values).toEqual(["x".repeat(21), ORGANIZATION]);
   });
 
   it("sends nothing for an id no table holds", async () => {
@@ -265,31 +276,18 @@ describe("a document over 2 MiB is refused before any statement (A2-6)", () => {
 });
 
 describe("the writes: one statement each, whose actor is the session's own (S9)", () => {
-  // The price book's actor now also names the organization of the session and of the account (M18 W6a, ADR 0197
-  // decision 7); the translation store takes that pair with its own conversion (W6b), so until then the two are compared
-  // without it.
   let PRICE_ACTOR = "";
 
   beforeAll(async () => {
-    const [statement] = await statementsBuiltUnder(
-      parseOrganizationId(5),
-      (scope) => [
-        priceWriteDraftStatement(scope, {
-          expectedRevision: "0",
-          changesJson: "[]",
-          detailJson: "{}",
-          audit: DRAFT_AUDIT,
-        }),
-      ],
-    );
-    PRICE_ACTOR = livenessPredicateOf(
-      (statement?.text ?? "")
-        .replace(/\s+/g, " ")
-        .replace(
-          / and s\.organization_id = \?::bigint and a\.organization_id = \?::bigint/,
-          "",
-        ),
-    );
+    const [statement] = await statementsBuiltUnder(ORGANIZATION, (scope) => [
+      priceWriteDraftStatement(scope, {
+        expectedRevision: "0",
+        changesJson: "[]",
+        detailJson: "{}",
+        audit: DRAFT_AUDIT,
+      }),
+    ]);
+    PRICE_ACTOR = livenessPredicateOf(statement?.text ?? "");
   });
 
   it("sends the draft write as one lone statement that repeats the price book's actor test verbatim", async () => {
@@ -305,12 +303,38 @@ describe("the writes: one statement each, whose actor is the session's own (S9)"
 
     const sent = loneStatement();
     expect(PRICE_ACTOR).toContain("a.role = 'administrator'".toLowerCase());
+    expect(PRICE_ACTOR).toContain(
+      "and s.organization_id = ?::bigint and a.organization_id = ?::bigint and a.role",
+    );
     expect(livenessPredicateOf(sent.text)).toBe(PRICE_ACTOR);
-    expect(normalised(sent)).toContain("where revision = ?::bigint");
+    expect(normalised(sent)).toContain(
+      "where revision = ?::bigint and organization_id = ?::bigint",
+    );
     expect(normalised(sent)).toContain("and exists (select 1 from actor)");
     expect(normalised(sent)).toContain(
       "from actor a where exists (select 1 from moved)",
     );
+  });
+
+  it("would find the actors different if the translation's lost the organization of the session or of the account", async () => {
+    answerQueryWith([
+      { revision: "4", is_session_live: true, audited_rows: 1 },
+    ]);
+    await newStore().writeDraft({
+      expectedDraftRevision: "3",
+      changes: {},
+      audit: DRAFT_AUDIT,
+    });
+    const sent = loneStatement().text;
+
+    for (const pair of [
+      "and s.organization_id = ?::bigint",
+      "and a.organization_id = ?::bigint",
+    ]) {
+      const withoutIt = sent.replace(pair, "");
+      expect(withoutIt).not.toBe(sent);
+      expect(livenessPredicateOf(withoutIt)).not.toBe(PRICE_ACTOR);
+    }
   });
 
   it("sends the publish as one lone statement: the draft reset guarded by the shown revision and the newest number, the version and the audit row chained on it", async () => {
@@ -322,7 +346,7 @@ describe("the writes: one statement each, whose actor is the session's own (S9)"
     const text = normalised(sent);
     expect(livenessPredicateOf(sent.text)).toBe(PRICE_ACTOR);
     expect(text).toMatch(
-      /reset_draft as \( update translation_draft set revision = revision \+ 1, changes = '\{\}'::jsonb, base_sequence_number = \?::bigint \+ 1, updated_at = now\(\), updated_by_account_id = \(select account_id from actor\) where revision = \?::bigint and exists \(select 1 from actor\) and \(select coalesce\(max\(v\.sequence_number\), 0\) from translation_versions v\) = \?::bigint returning revision \)/,
+      /reset_draft as \( update translation_draft set revision = revision \+ 1, changes = '\{\}'::jsonb, base_sequence_number = \?::bigint \+ 1, updated_at = now\(\), updated_by_account_id = \(select account_id from actor\) where revision = \?::bigint and organization_id = \?::bigint and exists \(select 1 from actor\) and \( select coalesce\(max\(v\.sequence_number\), 0\) from translation_versions v where v\.organization_id = \?::bigint \) = \?::bigint returning revision \)/,
     );
     expect(text).toContain("from reset_draft cross join actor a returning id");
     expect(text).toContain(
@@ -347,10 +371,10 @@ describe("the writes: one statement each, whose actor is the session's own (S9)"
     const text = normalised(sent);
     expect(livenessPredicateOf(sent.text)).toBe(PRICE_ACTOR);
     expect(text).toContain(
-      "where revision = ?::bigint and exists (select 1 from actor)",
+      "where revision = ?::bigint and organization_id = ?::bigint and exists (select 1 from actor)",
     );
     expect(text).toContain(
-      "and (select coalesce(max(v.sequence_number), 0) from translation_versions v) = ?::bigint",
+      "and ( select coalesce(max(v.sequence_number), 0) from translation_versions v where v.organization_id = ?::bigint ) = ?::bigint",
     );
     expect(text).toContain("from actor a where exists (select 1 from moved)");
   });
@@ -360,7 +384,7 @@ describe("the writes: one statement each, whose actor is the session's own (S9)"
 
     await failureOf(() => newStore().publish(publishRequest()));
 
-    expect(queryDriver.statements).toHaveLength(1);
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 });
 
@@ -568,9 +592,9 @@ describe("what the sources of the store and its statements never do", () => {
 });
 
 describe("the publish statement's own text", () => {
-  it("inserts exactly the granted columns: never published_at, the table's own", () => {
-    const text = statements
-      .publishStatement(statementText, {
+  it("inserts exactly the granted columns: the organization first, and never published_at, the table's own", async () => {
+    const [statement] = await statementsBuiltUnder(ORGANIZATION, (scope) => [
+      statements.publishStatement(scope, {
         expectedDraftRevision: "0",
         expectedSequenceNumber: "1",
         versionId: "x",
@@ -579,12 +603,13 @@ describe("the publish statement's own text", () => {
         changeCount: 0,
         detailJson: "{}",
         audit: PUBLISH_AUDIT,
-      })
-      .replace(/\s+/g, " ");
+      }),
+    ]);
+    const text = (statement?.text ?? "").replace(/\s+/g, " ");
 
     expect(text).not.toContain("published_at");
     expect(text).toContain(
-      "insert into translation_versions (id, sequence_number, texts, reviews, change_count, published_by_account_id)",
+      "insert into translation_versions (organization_id, id, sequence_number, texts, reviews, change_count, published_by_account_id)",
     );
   });
 });

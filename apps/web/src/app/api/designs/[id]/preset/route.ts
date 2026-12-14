@@ -64,10 +64,8 @@ import { readDesignRouteOrganization } from "@/lib/server/design-route-organizat
 import { refusalOfPresetCreationCap } from "@/lib/server/rate-limit/judge-preset-creation";
 import { refusalOfSaveLimitUnlessExempt } from "@/lib/server/rate-limit/limits-unless-exempt";
 import { presetUnavailableResponse } from "@/lib/server/rate-limit/rate-limited-response";
-import {
-  getAuthorizedDesignRepository,
-  getPresetRepository,
-} from "@/lib/server/repository";
+import { getPresetRepository } from "@/lib/server/preset/preset-repository-instance";
+import { getAuthorizedDesignRepository } from "@/lib/server/repository";
 import { actingSessionOf } from "@/lib/server/staff/staff-acting-session";
 import { refusalOfBucket } from "@/lib/server/staff/staff-preset-request";
 import { getStaffPresetStore } from "@/lib/server/staff/staff-preset-store-instance";
@@ -177,7 +175,7 @@ async function saveAsPreset({
   const capped = await refusalOfPresetCreationCap(organization);
   if (capped) return capped;
 
-  const recorded = await getPresetRepository().record(
+  const recorded = await getPresetRepository(organization).record(
     presetToRecord(stored.design, checked.submission),
   );
   return presetSavedResponse(recorded.id);
@@ -288,7 +286,7 @@ async function updatePreset({
     ...credentials,
   });
   if (stored.kind === "none") return designNotFoundResponse(id);
-  const presetId = await liveBindingOf(id);
+  const presetId = await liveBindingOf(organization, id);
   if (presetId === undefined) {
     return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_NO_BINDING);
   }
@@ -302,7 +300,11 @@ async function updatePreset({
   if (stored.revision !== read.body.revision) {
     return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_DESIGN_STALE);
   }
-  const judgement = await judgeUpdateTarget(presetId, stored.design);
+  const judgement = await judgeUpdateTarget(
+    organization,
+    presetId,
+    stored.design,
+  );
   if (judgement.kind === "refused") {
     return presetUpdateRefusedAsNotFound(id, PRESET_UPDATE_ROOM_REFUSED);
   }
@@ -311,6 +313,7 @@ async function updatePreset({
     return presetChangedResponse();
   }
   return replaceContentFromStored({
+    organization,
     request,
     id,
     design: stored.design,
@@ -321,6 +324,7 @@ async function updatePreset({
 }
 
 interface StoredContentUpdate {
+  readonly organization: OrganizationId;
   readonly request: NextRequest;
   readonly id: string;
   /** The stored design as read, never the body's. */
@@ -332,6 +336,7 @@ interface StoredContentUpdate {
 }
 
 async function replaceContentFromStored({
+  organization,
   request,
   id,
   design,
@@ -344,7 +349,7 @@ async function replaceContentFromStored({
   const checked = checkPresetSubmission(body);
   if (!checked.ok) return checked.response;
 
-  const result = await getStaffPresetStore().replaceContent(
+  const result = await getStaffPresetStore(organization).replaceContent(
     replacementOf({
       session: actingSessionOf(request.cookies),
       target,

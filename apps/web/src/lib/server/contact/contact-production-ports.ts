@@ -49,6 +49,7 @@ export async function makeContactProductionPorts(
 ): Promise<PricedContactPorts> {
   const { id } = await resolveRequestOrganization();
   const ports = await withNoticeContent(
+    id,
     makeContactPortsWithoutBook(id, headers),
   );
   return { ...ports, ...(await readTheRequestsBook()) };
@@ -135,7 +136,7 @@ export async function admitContactRequest(
     everyRequest: () => Promise.resolve(undefined),
   };
   const admittedPorts = {
-    ...(await withNoticeContent(ports)),
+    ...(await withNoticeContent(id, ports)),
     makeJudge: () => admitted,
   };
   if (!namesADesign(text)) return { kind: "ports", ports: admittedPorts };
@@ -195,23 +196,24 @@ function profilesOnFirstUse(organization: OrganizationId): ProfileFillStore {
 }
 
 async function withNoticeContent(
+  organization: OrganizationId,
   ports: Omit<SubmitContactPorts, "noticeContent">,
 ): Promise<SubmitContactPorts> {
-  return { ...ports, noticeContent: await noticeContent() };
+  return { ...ports, noticeContent: await noticeContent(organization) };
 }
 
 /**
  * The shop's notice is written in its own language, whatever the customer's, never through the request's locale; its
- * words are the effective Romanian, the published texts over the files, and the files alone when the translation store
- * cannot answer. The translator's own handler writes a failed leaf to the console, outside the closed lists of lines, and
+ * words are the effective Romanian of the route's organization, the published texts over the files, and the files alone
+ * when the translation store cannot answer. The translator's own handler writes a failed leaf to the console, outside the closed lists of lines, and
  * answers the leaf's path as text; this one throws instead, so a leaf that fails is the notice that cannot be built and
  * the one unavailable answer, and nothing is written of it.
  */
-async function noticeContent(): Promise<Content> {
+async function noticeContent(organization: OrganizationId): Promise<Content> {
   return resolveContent(
     createTranslator({
       locale: NOTICE_LOCALE,
-      messages: await loadEffectiveMessages(NOTICE_LOCALE),
+      messages: await loadEffectiveMessages(organization, NOTICE_LOCALE),
       onError: throwTheFailedLeaf,
     }),
   );

@@ -97,7 +97,7 @@ function portsOver(
     now: () => runAt,
     createSender: () => ({ kind: "sender", sender }),
     readPublicOrigin: () => ({ status: "configured", origin: ORIGIN }),
-    copy: staffChangeDigestCopy,
+    copy: () => staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID),
     ...overrides,
   };
 }

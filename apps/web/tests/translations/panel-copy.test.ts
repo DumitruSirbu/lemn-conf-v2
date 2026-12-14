@@ -25,6 +25,7 @@ import {
   currentAccountWorld,
   freshAccountWorld,
 } from "../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../support/lemnaria-organization";
 
 // M14 W4 copy coverage: the panel's own words exist, in both languages, for everything the server can say. A word the
 // server can answer with and the catalogue lacks would reach the page as a bare key, so each closed list the routes answer
@@ -126,7 +127,11 @@ describe("the e-mail preview covers every account e-mail the catalogue holds", (
     "renders each of the nine in %s with its own subject and no real token",
     async (language) => {
       const { sessions, now } = currentAccountWorld();
-      const store = new FakeTranslationStore({ sessions, now });
+      const store = new FakeTranslationStore(LEMNARIA_ORGANIZATION_ID, {
+        sessions,
+        now,
+      });
+      store.seedLemnariaLikeOrganization();
       const origin = readPublicOrigin({
         [PUBLIC_ORIGIN_VARIABLE]: "https://example.com",
       });

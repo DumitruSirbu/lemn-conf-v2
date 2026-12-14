@@ -4,11 +4,21 @@ import { nanoid } from "nanoid";
 import { expect } from "vitest";
 
 import { NeonPresetRepository } from "../../src/neon-preset-repository.js";
+import { parseOrganizationId } from "../../src/organization-directory.js";
+import { openScopedExecutor } from "../../src/scoped-executor.js";
 import { PRESET_IS_LIVE_SQL } from "../../src/staff-preset-statements.js";
 import { liveTestDatabaseUrl } from "./live-test-database.js";
 import type { LibraryMix } from "./preset-library-bound-support.js";
 
 const FILLER_HEIGHT_MM = 2600;
+
+/** The organization the owner credential's plain inserts land in: `0041`'s column default, until `0055` drops it. */
+const LEMNARIA_ORGANIZATION_ID = parseOrganizationId(2);
+
+/** An executor over the live test database for Lemnaria's rows, which every pre-M18 live suite reads and writes. */
+export function lemnariaPresetExecutor() {
+  return openScopedExecutor(LEMNARIA_ORGANIZATION_ID, liveTestDatabaseUrl);
+}
 
 export interface LivePresetLibrary {
   readonly sql: () => NeonQueryFunction<false, false>;
@@ -24,7 +34,7 @@ export interface LivePresetLibrary {
 /** Runs over the owner credential: it checks what the statement does with rows, not the application role's grants. */
 export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
   const sql = () => neon(liveTestDatabaseUrl);
-  const repository = () => new NeonPresetRepository(liveTestDatabaseUrl);
+  const repository = () => new NeonPresetRepository(lemnariaPresetExecutor());
   const madeIds: string[] = [];
 
   async function deleteMade(): Promise<void> {
@@ -34,7 +44,8 @@ export function livePresetLibrary(fillerWallMm: number): LivePresetLibrary {
 
   async function liveCount(): Promise<number> {
     const [row] = await sql().query(
-      `select count(*)::int as live from presets where ${PRESET_IS_LIVE_SQL}`,
+      `select count(*)::int as live from presets
+       where ${PRESET_IS_LIVE_SQL} and organization_id = ${String(LEMNARIA_ORGANIZATION_ID)}`,
     );
     return row?.["live"] as number;
   }

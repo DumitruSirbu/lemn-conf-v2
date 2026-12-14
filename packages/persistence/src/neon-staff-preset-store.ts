@@ -6,17 +6,11 @@ import {
 } from "@lemnaria/configurator-domain";
 import type { Design } from "@lemnaria/configurator-domain";
 import type { PresetAuditEntry } from "@lemnaria/configurator-domain";
-import type {
-  NeonQueryFunction,
-  NeonQueryPromise,
-} from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 
 import { generateDesignId } from "./generate-design-id.js";
-import { isCount, isRecord } from "./neon-row-guards.js";
+import { isCount, isMissingGrantOrTable } from "./neon-row-guards.js";
 import type { Row } from "./neon-row-guards.js";
-import { staffAuditStoreErrorFrom } from "./neon-staff-audit-store.js";
-import { openApplicationDatabase } from "./open-application-database.js";
 import { PresetLibraryFullError } from "./preset-repository.js";
 import type {
   PresetImageLookup,
@@ -28,7 +22,15 @@ import {
   isIdShape,
   isPositiveColumnInteger,
 } from "./preset-validation.js";
-import { retryOnTransientFailure } from "./retry-on-transient-failure.js";
+import { ScopedExecutorError } from "./scoped-executor.js";
+import type {
+  ExecutionOptions,
+  NeonStatement,
+  ScopedExecutor,
+  StatementBuilder,
+  StatementListBuilder,
+} from "./scoped-executor.js";
+import { failureFactsOf } from "./scoped-failure-facts.js";
 import {
   bindWorkingCopyStatement,
   bindingOfStatement,
@@ -85,47 +87,55 @@ import type {
   WorkingCopyBinding,
 } from "./staff-preset-store.js";
 
-type ApplicationSql = NeonQueryFunction<false, false>;
-
 const LIST = "list live presets";
 const SET_VISIBILITY = "set a preset's visibility";
 const LOAD_IMAGE = "load a live preset's image";
 const LOAD_CONTENT = "load a live preset's content";
 const READ_BINDING = "read a working copy's binding";
 
-const BATCH_OPTIONS = { isolationLevel: "ReadCommitted" } as const;
-/** A move and a delete are each three statements: the lock, the compare with its first pass, and the settle. */
-const RENUMBERING_BATCH_SIZE = 3;
+/**
+ * Every write: read committed (ADR 0142 d1), so a move that waited on the lock re-reads the order and answers
+ * `order-changed`; and sent once, since the audit event's id is minted once and a repeat after a lost acknowledgement
+ * would insert a second row or hit the primary key.
+ */
+const WRITE_OPTIONS = {
+  isolation: "ReadCommitted",
+  repeat: "never",
+} as const satisfies ExecutionOptions;
+/** The replies of a move and of a delete (the lock, the compare with its first pass, the settle) by statement. */
 const COMPARE_REPLY_INDEX = 1;
 const SETTLE_REPLY_INDEX = 2;
 
 const EVEN_LENGTH_LOWERCASE_HEX = /^(?:[0-9a-f]{2})+$/;
 
+/** SQLSTATE 22012, which the statements raise when no live session stands or a change would commit without its row. */
+const DIVISION_BY_ZERO = "22012";
+
 /**
- * `StaffPresetStore` on Neon Postgres, over `presets` and the audit row of `staff_audit_events`. Every statement is a
- * tagged-template `sql`, which parameterises values, and every one is in `staff-preset-statements.ts`.
+ * `StaffPresetStore` on Neon Postgres, over `presets` and the audit row of `staff_audit_events`, for the one
+ * organization its executor is bound to. Every statement is built by `staff-preset-statements.ts` under that
+ * organization.
  *
- * Each write is **one `sql.transaction`, never retried**: the audit event's id is minted once, and the repeat of a batch
- * whose acknowledgement was lost would insert a second row or hit the primary key. A move is three statements: the lock
- * on every live row, the compare and first renumbering pass with its audit row, and the second pass. A delete is the same
- * three, its second statement also removing the row; it fails closed (`unavailable`) without the owner's `DELETE` grant. A
- * visibility change and a content replacement are one each, and so is a working-copy binding, which writes no audit row.
- * A plain read may be retried, because it writes nothing.
+ * Each write is **one transaction, never retried** (`WRITE_OPTIONS`): the audit event's id is minted once, and the
+ * repeat of a batch whose acknowledgement was lost would insert a second row or hit the primary key. A move is three
+ * statements: the lock on every live row of the organization, the compare and first renumbering pass with its audit
+ * row, and the second pass. A delete is the same three, its second statement also removing the row; it fails closed
+ * (`unavailable`) without the owner's `DELETE` grant. A visibility change and a content replacement are one each, and
+ * so is a working-copy binding, which writes no audit row. A plain read may be repeated, because it writes nothing.
  *
- * The actor is the account of the live session in the statement that writes, so no caller can name another account. A
- * session that is not live raises 22012 in the statement, which rolls the batch back and reads as `not-recorded`; so
- * does a change whose audit row did not land with it.
+ * The actor is the account of the live session of this organization in the statement that writes, so no caller can name
+ * another account. A session that is not live raises 22012 in the statement, which rolls the batch back and reads as
+ * `not-recorded`; so does a change whose audit row did not land with it.
  */
 export class NeonStaffPresetStore implements StaffPresetStore {
-  private readonly sql: ApplicationSql;
+  private readonly executor: ScopedExecutor<NeonStatement>;
 
-  /** `connectionUrl` defaults to `DATABASE_URL`; only the live tests pass it, to target their own database. */
-  constructor(connectionUrl?: string) {
-    this.sql = openApplicationDatabase(connectionUrl);
+  constructor(executor: ScopedExecutor<NeonStatement>) {
+    this.executor = executor;
   }
 
   async listLive(): Promise<StaffPresetListing> {
-    const rows = await this.readRows(LIST, () => listLiveStatement(this.sql));
+    const rows = await this.readRows(LIST, (scope) => listLiveStatement(scope));
     if (rows.length > STAFF_PRESET_LIST_CEILING) return { kind: "too-many" };
     return {
       kind: "listed",
@@ -137,13 +147,13 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     request: SetPresetVisibilityRequest,
   ): Promise<SetPresetVisibilityResult> {
     const { session, presetId, status } = judgeVisibilityRequest(request);
-    const statement = setVisibilityStatement(this.sql, {
-      session,
-      presetId,
-      status,
-      audit: { eventId: nanoid(), entry: visibilityEntryOf(presetId, status) },
-    });
-    const [reply] = await this.commit(SET_VISIBILITY, [statement], 1);
+    const audit = {
+      eventId: nanoid(),
+      entry: visibilityEntryOf(presetId, status),
+    };
+    const [reply] = await this.write(SET_VISIBILITY, (scope) => [
+      setVisibilityStatement(scope, { session, presetId, status, audit }),
+    ]);
     return visibilityResultFrom(onlyRow(reply, SET_VISIBILITY));
   }
 
@@ -151,24 +161,20 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     const plan = planMove(request);
     const { session } = plan;
     const audit = { eventId: nanoid(), entry: movedEntryOf(plan) };
-    const replies = await this.commit(
-      MOVE_PRESET,
-      [
-        lockLivePresetsStatement(this.sql),
-        moveShiftStatement(this.sql, {
-          session,
-          expectedOrder: plan.expectedOrder,
-          nextOrder: plan.nextOrder,
-          audit,
-        }),
-        moveSettleStatement(this.sql, {
-          session,
-          nextOrder: plan.nextOrder,
-          eventId: audit.eventId,
-        }),
-      ],
-      RENUMBERING_BATCH_SIZE,
-    );
+    const replies = await this.write(MOVE_PRESET, (scope) => [
+      lockLivePresetsStatement(scope),
+      moveShiftStatement(scope, {
+        session,
+        expectedOrder: plan.expectedOrder,
+        nextOrder: plan.nextOrder,
+        audit,
+      }),
+      moveSettleStatement(scope, {
+        session,
+        nextOrder: plan.nextOrder,
+        eventId: audit.eventId,
+      }),
+    ]);
     return moveResultFrom(
       onlyRow(replies[COMPARE_REPLY_INDEX], MOVE_PRESET),
       onlyRow(replies[SETTLE_REPLY_INDEX], MOVE_PRESET),
@@ -185,25 +191,21 @@ export class NeonStaffPresetStore implements StaffPresetStore {
       eventId: nanoid(),
       entry: deletedEntryOf(presetId, plan.from),
     };
-    const replies = await this.commit(
-      DELETE_PRESET,
-      [
-        lockLivePresetsStatement(this.sql),
-        deleteAndClearStatement(this.sql, {
-          session,
-          presetId,
-          expectedOrder,
-          remaining,
-          audit,
-        }),
-        moveSettleStatement(this.sql, {
-          session,
-          nextOrder: remaining,
-          eventId: audit.eventId,
-        }),
-      ],
-      RENUMBERING_BATCH_SIZE,
-    );
+    const replies = await this.write(DELETE_PRESET, (scope) => [
+      lockLivePresetsStatement(scope),
+      deleteAndClearStatement(scope, {
+        session,
+        presetId,
+        expectedOrder,
+        remaining,
+        audit,
+      }),
+      moveSettleStatement(scope, {
+        session,
+        nextOrder: remaining,
+        eventId: audit.eventId,
+      }),
+    ]);
     return deletionResultFrom(
       onlyRow(replies[COMPARE_REPLY_INDEX], DELETE_PRESET),
       onlyRow(replies[SETTLE_REPLY_INDEX], DELETE_PRESET),
@@ -215,11 +217,10 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     request: ReplacePresetContentRequest,
   ): Promise<ReplacePresetContentResult> {
     const plan = planReplacement(request);
-    const statement = replaceContentStatement(this.sql, {
-      plan,
-      audit: { eventId: nanoid(), entry: editedEntryOf(plan.presetId) },
-    });
-    const [reply] = await this.commit(REPLACE_PRESET_CONTENT, [statement], 1);
+    const audit = { eventId: nanoid(), entry: editedEntryOf(plan.presetId) };
+    const [reply] = await this.write(REPLACE_PRESET_CONTENT, (scope) => [
+      replaceContentStatement(scope, { plan, audit }),
+    ]);
     return replacementResultFrom(onlyRow(reply, REPLACE_PRESET_CONTENT));
   }
 
@@ -233,20 +234,18 @@ export class NeonStaffPresetStore implements StaffPresetStore {
   ): Promise<{ readonly id: string }> {
     const plan = planKitchenPreset(request);
     const id = generateDesignId();
-    const statement = recordFromKitchenStatement(this.sql, {
-      session: plan.session,
-      presetId: id,
-      preset: plan.preset,
-      documentJson: plan.documentJson,
-      finishJson: plan.finishJson,
-      kitchen: plan.kitchen,
-      audit: { eventId: nanoid(), entry: madeFromKitchenEntryOf(id) },
-    });
-    const [reply] = await this.commit(
-      RECORD_PRESET_FROM_KITCHEN,
-      [statement],
-      1,
-    );
+    const audit = { eventId: nanoid(), entry: madeFromKitchenEntryOf(id) };
+    const [reply] = await this.write(RECORD_PRESET_FROM_KITCHEN, (scope) => [
+      recordFromKitchenStatement(scope, {
+        session: plan.session,
+        presetId: id,
+        preset: plan.preset,
+        documentJson: plan.documentJson,
+        finishJson: plan.finishJson,
+        kitchen: plan.kitchen,
+        audit,
+      }),
+    ]);
     const outcome = kitchenPresetOutcomeFrom(
       onlyRow(reply, RECORD_PRESET_FROM_KITCHEN),
     );
@@ -258,18 +257,16 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     request: BindWorkingCopyRequest,
   ): Promise<BindWorkingCopyResult> {
     const judged = judgeBindingRequest(request);
-    const [reply] = await this.commit(
-      BIND_WORKING_COPY,
-      [bindWorkingCopyStatement(this.sql, judged)],
-      1,
-    );
+    const [reply] = await this.write(BIND_WORKING_COPY, (scope) => [
+      bindWorkingCopyStatement(scope, judged),
+    ]);
     return bindingResultFrom(onlyRow(reply, BIND_WORKING_COPY));
   }
 
   async bindingOf(designId: string): Promise<WorkingCopyBinding> {
     if (!isIdShape(designId)) return { kind: "none" };
-    const rows = await this.readRows(READ_BINDING, () =>
-      bindingOfStatement(this.sql, designId),
+    const rows = await this.readRows(READ_BINDING, (scope) =>
+      bindingOfStatement(scope, designId),
     );
     const [row, ...others] = rows;
     if (row === undefined) return { kind: "none" };
@@ -279,8 +276,8 @@ export class NeonStaffPresetStore implements StaffPresetStore {
 
   async loadLiveContent(presetId: string): Promise<LivePresetContentLookup> {
     if (!isIdShape(presetId)) return { kind: "none" };
-    const rows = await this.readRows(LOAD_CONTENT, () =>
-      loadLiveContentStatement(this.sql, presetId),
+    const rows = await this.readRows(LOAD_CONTENT, (scope) =>
+      loadLiveContentStatement(scope, presetId),
     );
     const [row, ...others] = rows;
     if (row === undefined) return { kind: "none" };
@@ -290,8 +287,8 @@ export class NeonStaffPresetStore implements StaffPresetStore {
 
   async loadImage(presetId: string): Promise<PresetImageLookup> {
     if (!isIdShape(presetId)) return { kind: "none" };
-    const rows = await this.readRows(LOAD_IMAGE, () =>
-      loadLiveImageStatement(this.sql, presetId),
+    const rows = await this.readRows(LOAD_IMAGE, (scope) =>
+      loadLiveImageStatement(scope, presetId),
     );
     const [row, ...others] = rows;
     if (row === undefined) return { kind: "none" };
@@ -299,36 +296,28 @@ export class NeonStaffPresetStore implements StaffPresetStore {
     return imageFrom(row);
   }
 
-  /** A plain read: retried like any other, and its failure built into the store's error. */
+  /** A plain read: repeated by the executor as ADR 0145 allows, and its failure built into the store's error. */
   private async readRows(
     operation: StaffPresetOperation,
-    statement: () => NeonQueryPromise<false, false>,
+    build: StatementBuilder<NeonStatement>,
   ): Promise<readonly Row[]> {
-    let reply: unknown;
     try {
-      reply = await retryOnTransientFailure(statement);
+      return await this.executor.queryOne(build);
     } catch (failure) {
       throw failureFrom(operation, failure);
     }
-    return plainRowsOf(reply, operation);
   }
 
-  /** The statements in one transaction, in order, sent once. */
-  private async commit(
+  /** The statements in one transaction, in order, sent once (`WRITE_OPTIONS`): the rows of each, without the context's. */
+  private async write(
     operation: StaffPresetOperation,
-    statements: readonly NeonQueryPromise<false, false>[],
-    expectedReplies: number,
-  ): Promise<readonly unknown[]> {
-    let replies: unknown;
+    build: StatementListBuilder<NeonStatement>,
+  ): Promise<readonly (readonly Row[])[]> {
     try {
-      replies = await this.sql.transaction([...statements], BATCH_OPTIONS);
+      return await this.executor.queryAll(build, WRITE_OPTIONS);
     } catch (failure) {
       throw failureFrom(operation, failure);
     }
-    if (!Array.isArray(replies) || replies.length !== expectedReplies) {
-      throw unexpectedAnswer(operation);
-    }
-    return replies as unknown[];
   }
 }
 
@@ -340,16 +329,28 @@ function movedEntryOf(plan: PlannedMove): PresetAuditEntry {
 }
 
 /**
- * The failure with a built cause (type name, SQLSTATE, constraint name), by the audit store's reading of a driver
- * error: 42501 and 42P01 become `unavailable`, 22012 `not-recorded`, anything else `database`.
+ * The failure with a built cause (type name, SQLSTATE, constraint name): 42501 and 42P01 become `unavailable`, 22012
+ * `not-recorded`, anything else `database`. The executor's own refusal of a reply it cannot read, and anything else
+ * that is not the executor's failure (a row that throws when read, which escapes it), is `unexpected-answer`.
  */
 function failureFrom(
   operation: StaffPresetOperation,
   failure: unknown,
 ): StaffPresetStoreError {
-  const audit = staffAuditStoreErrorFrom("record a staff audit event", failure);
-  const kind = audit.failure === "invalid-record" ? "database" : audit.failure;
-  return new StaffPresetStoreError(operation, kind, { cause: audit.cause });
+  if (!(failure instanceof ScopedExecutorError)) {
+    return unexpectedAnswer(operation);
+  }
+  if (failure.failure === "unexpected-answer")
+    return unexpectedAnswer(operation);
+  const { cause, code } = failureFactsOf(failure);
+  return new StaffPresetStoreError(operation, failureKindOf(code), { cause });
+}
+
+function failureKindOf(
+  sqlState: string | undefined,
+): "unavailable" | "not-recorded" | "database" {
+  if (isMissingGrantOrTable(sqlState)) return "unavailable";
+  return sqlState === DIVISION_BY_ZERO ? "not-recorded" : "database";
 }
 
 function unexpectedAnswer(
@@ -358,23 +359,12 @@ function unexpectedAnswer(
   return new StaffPresetStoreError(operation, "unexpected-answer");
 }
 
-/** Each row is copied in one guarded step, so a row that throws when read is the store error with no cause. */
-function plainRowsOf(
-  reply: unknown,
+/** The one row a statement answers: no row, or more than one, is an answer the statement cannot give. */
+function onlyRow(
+  rows: readonly Row[] | undefined,
   operation: StaffPresetOperation,
-): readonly Row[] {
-  try {
-    if (!Array.isArray(reply) || !reply.every(isRecord)) {
-      throw unexpectedAnswer(operation);
-    }
-    return Array.from(reply, (row) => ({ ...row }));
-  } catch {
-    throw unexpectedAnswer(operation);
-  }
-}
-
-function onlyRow(reply: unknown, operation: StaffPresetOperation): Row {
-  const [row, ...others] = plainRowsOf(reply, operation);
+): Row {
+  const [row, ...others] = rows ?? [];
   if (row === undefined || others.length > 0) throw unexpectedAnswer(operation);
   return row;
 }

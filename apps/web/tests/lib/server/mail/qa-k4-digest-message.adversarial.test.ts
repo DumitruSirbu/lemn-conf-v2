@@ -25,7 +25,7 @@ import { parseNotice, tagSequenceOf } from "./notice-html-dom-support";
 // subject, its plain-text lines, its markup and its links (ADR 0178 A-13 F6; plan K4-c).
 
 const ORIGIN = "https://lemnaria.example" as PublicOrigin;
-const DIGEST_COPY = await staffChangeDigestCopy();
+const DIGEST_COPY = await staffChangeDigestCopy(LEMNARIA_ORGANIZATION_ID);
 const NOW_MS = Date.parse("2026-10-20T05:00:00.000Z");
 const SENT_MS = Date.parse("2026-10-18T09:00:00.000Z");
 const UPDATED_MS = Date.parse("2026-10-19T12:00:00.000Z");

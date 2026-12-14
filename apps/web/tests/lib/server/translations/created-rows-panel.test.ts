@@ -34,6 +34,7 @@ import {
   currentAccountWorld,
   freshAccountWorld,
 } from "../../../support/account-world";
+import { LEMNARIA_ORGANIZATION_ID } from "../../../support/lemnaria-organization";
 import { signedInAs } from "../../../support/staff-world";
 
 // M14 W6 items 3 and 6: the panel lists the created rows of the **active** book, in both languages, and writes only to
@@ -84,7 +85,12 @@ beforeEach(async () => {
 
 function newStore() {
   const { sessions, now } = currentAccountWorld();
-  return new FakeTranslationStore({ sessions, now });
+  const store = new FakeTranslationStore(LEMNARIA_ORGANIZATION_ID, {
+    sessions,
+    now,
+  });
+  store.seedLemnariaLikeOrganization();
+  return store;
 }
 
 async function save(

@@ -6,17 +6,19 @@ import type { Design, Finish } from "@lemnaria/configurator-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakePresetRepository } from "../src/fake-preset-repository.js";
-import { NeonPresetRepository } from "../src/neon-preset-repository.js";
 import type { PresetToRecord } from "../src/preset-repository.js";
 import { planReplacement } from "../src/staff-preset-store.js";
-import { WELL_FORMED_UNREACHABLE_VALUE } from "./support/leaked-connection-markers.js";
+import { FAKE_ORGANIZATION_A } from "./support/fake-organizations.js";
 import {
   answerQueryWith,
   queryDriver,
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
-import { normalised } from "./support/preset-library-bound-support.js";
+import {
+  neonRepository,
+  normalised,
+} from "./support/preset-library-bound-support.js";
 import { rejectionOf } from "./support/rejection-of.js";
 import { designInRoomOf } from "./support/staff-preset-fixtures.js";
 
@@ -114,11 +116,9 @@ describe("the save writes the finish the content replacement would", () => {
       resetQueryDriver();
       answerQueryWith([{ is_recorded: true, is_library_full: false }]);
 
-      await new NeonPresetRepository(WELL_FORMED_UNREACHABLE_VALUE).record(
-        presetOf(design),
-      );
+      await neonRepository().record(presetOf(design));
 
-      const [sent] = queryDriver.statements;
+      const sent = queryDriver.transactions[0]?.statements[1];
       expect(sent?.text).toMatch(
         /typed_name, thumbnail, thumbnail_type, finish\s*\)/,
       );
@@ -132,7 +132,7 @@ describe("the save writes the finish the content replacement would", () => {
   it.each(DESIGNS_BY_FINISH)(
     "holds the same finish in the fake for %s",
     async (_name, design) => {
-      const presets = new FakePresetRepository();
+      const presets = new FakePresetRepository(FAKE_ORGANIZATION_A);
 
       await presets.record(presetOf(design));
 
@@ -151,8 +151,8 @@ describe("the save writes the finish the content replacement would", () => {
     "refuses a design whose finish is %s, in both repositories and before any statement",
     async (_name, finish) => {
       const preset = presetOf(designWithFinish(finish));
-      const fake = new FakePresetRepository();
-      const neon = new NeonPresetRepository(WELL_FORMED_UNREACHABLE_VALUE);
+      const fake = new FakePresetRepository(FAKE_ORGANIZATION_A);
+      const neon = neonRepository();
 
       const refusedByFake = await rejectionOf(fake.record(preset));
       const refusedByNeon = await rejectionOf(neon.record(preset));
@@ -161,6 +161,7 @@ describe("the save writes the finish the content replacement would", () => {
       expect(refusedByNeon).toBeInstanceOf(Error);
       expect((refusedByNeon as Error).message).toContain("finish");
       expect(queryDriver.statements).toEqual([]);
+      expect(queryDriver.transactions).toEqual([]);
       expect(fake.heldPresets()).toEqual([]);
     },
   );
