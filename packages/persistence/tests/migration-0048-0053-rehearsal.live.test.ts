@@ -301,7 +301,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
     );
 
     it(
-      "D10 (QA1): a reference that organization 2's own request holds is refused at 0047 under the one key the trimmed C5 matcher accepts, so a single request still draws again",
+      "D10 (QA1): a reference that organization 2's own request holds is refused at 0047 under 0008's global key, a name the trimmed C5 matcher does not accept, so a single unlucky draw answers a store error in the window",
       async () => {
         const refusal = await withinSavepoint(world.client, async () => {
           await rowsOf(
@@ -319,12 +319,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         log(
           `D10 C5: a second request id under a held reference is refused with ${JSON.stringify(refusal)}`,
         );
-        // `neon-contact-submission-store.ts` redraws only on this name. 0008's global key is older than 0045's, so
-        // Postgres may report it first: then the trimmed matcher sees a name it does not accept, and `record` answers
-        // `ContactSubmissionStoreError` for one request that only drew an unlucky reference.
+        // `neon-contact-submission-store.ts` redraws only on 0045's per-organization name. 0008's global key is older,
+        // and Postgres reports it first, so between deploy steps 2 and 3 `record` answers `ContactSubmissionStoreError`
+        // for a request that drew a held reference (plan §5.2's fifth row). 0052 drops this key, which ends the window.
         expect(refusal).toEqual({
           code: UNIQUE_VIOLATION,
-          constraint: "contact_submissions_organization_reference_unique",
+          constraint: "contact_submissions_reference_is_unique",
         });
       },
       TEST_TIMEOUT_MS,
