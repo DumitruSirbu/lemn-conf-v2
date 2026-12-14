@@ -51,11 +51,6 @@ const LOOSE_WRITERS: readonly LooseWriter[] = [
     runLevelSites: 0,
   },
   {
-    key: "lib/server/contact/sent-kitchen-link.ts#writeError",
-    reason: "One call, from the function that holds the organization.",
-    runLevelSites: 0,
-  },
-  {
     key: "lib/server/contact/sent-reference-log.ts#writeError",
     reason:
       "One call, from the function that takes `SentReferenceUnreadReport`.",
