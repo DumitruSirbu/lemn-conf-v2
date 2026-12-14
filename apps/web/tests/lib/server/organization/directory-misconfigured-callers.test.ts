@@ -186,22 +186,61 @@ describe.each(MISCONFIGURATIONS)(
       interface CronRoute {
         readonly GET: (request: NextRequest) => Promise<Response>;
       }
-      const CRONS: readonly [string, () => Promise<CronRoute>][] = [
-        ["backup-designs", () => import("@/app/api/cron/backup-designs/route")],
-        ["backup-presets", () => import("@/app/api/cron/backup-presets/route")],
+      type LineObject = Record<string, unknown>;
+      /** What each cron writes when it cannot list its organizations: the line that says so, as an object. */
+      const CRONS: readonly [
+        string,
+        () => Promise<CronRoute>,
+        (line: LineObject) => boolean,
+      ][] = [
+        [
+          "backup-designs",
+          () => import("@/app/api/cron/backup-designs/route"),
+          (line) => line.event === "designs-backup-organizations-unavailable",
+        ],
+        [
+          "backup-presets",
+          () => import("@/app/api/cron/backup-presets/route"),
+          (line) => line.stage === "directory",
+        ],
         [
           "backup-price-dashboard",
           () => import("@/app/api/cron/backup-price-dashboard/route"),
+          (line) => line.stage === "organizations",
         ],
         [
           "prune-rate-limits",
           () => import("@/app/api/cron/prune-rate-limits/route"),
+          (line) => line.event === "rate-limit-prune-organizations-unavailable",
         ],
         [
           "staff-change-digest",
           () => import("@/app/api/cron/staff-change-digest/route"),
+          (line) => line.errorCode === "DIGEST_ORGANIZATIONS_UNAVAILABLE",
         ],
       ];
+
+      function linesWritten(): LineObject[] {
+        return errorLines.mock.calls.flatMap((call: unknown[]) =>
+          call.flatMap((argument) => {
+            const value: unknown =
+              typeof argument === "string"
+                ? parsedOrUndefined(argument)
+                : argument;
+            return typeof value === "object" && value !== null
+              ? [value as LineObject]
+              : [];
+          }),
+        );
+      }
+
+      function parsedOrUndefined(text: string): unknown {
+        try {
+          return JSON.parse(text);
+        } catch {
+          return undefined;
+        }
+      }
 
       it.each(CRONS)(
         "%s answers 503, opens no organization's executor, writes no backup and names no value",
@@ -222,6 +261,27 @@ describe.each(MISCONFIGURATIONS)(
           expect(everythingWritten(errorLines, warnLines)).not.toContain(
             SECRET_PASSWORD,
           );
+        },
+      );
+
+      it.each(CRONS)(
+        "%s writes its listing line with the misconfigured kind and DATABASE_URL, and the line holds no value",
+        async (name, importRoute, isListingLine) => {
+          const { GET } = await importRoute();
+
+          await GET(
+            new NextRequest(`https://deployment.example/api/cron/${name}`, {
+              headers: { authorization: `Bearer ${CRON_SECRET}` },
+            }),
+          );
+
+          const listingLines = linesWritten().filter(isListingLine);
+          expect(listingLines).toHaveLength(1);
+          expect(listingLines[0]).toMatchObject({
+            directoryFailure: "misconfigured",
+            variable: "DATABASE_URL",
+          });
+          expect(JSON.stringify(listingLines)).not.toContain(SECRET_PASSWORD);
         },
       );
     });

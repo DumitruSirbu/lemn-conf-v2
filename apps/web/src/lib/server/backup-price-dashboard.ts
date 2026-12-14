@@ -27,6 +27,8 @@ import type {
   BackupStatus,
   PublishedBackupErrorCode,
 } from "./backup-designs";
+import { directoryFailureFieldsOf } from "@/lib/server/organization/directory-failure-fields";
+import type { DirectoryFailureFields } from "@/lib/server/organization/directory-failure-fields";
 import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import type { LineOrganization } from "@/lib/server/organization/log-organization";
 
@@ -550,10 +552,10 @@ export type PriceDashboardBackupLine = LineOrganization &
         readonly status: BackupStatus;
         readonly translationAuditCode?: TranslationAuditCode;
       }
-    | {
+    | ({
         readonly stage: "organizations";
         readonly cause: "none-listed" | "list-failed";
-      }
+      } & DirectoryFailureFields)
   );
 
 function writeBackupLine(line: PriceDashboardBackupLine): void {
@@ -611,8 +613,11 @@ async function listedManufacturerIds(
     const listed = await directory.listOrganizations(EVERY_MANUFACTURER);
     if (listed.length === 0) logOrganizationsUnavailable("none-listed");
     return listed.map(({ id }) => id).sort((left, right) => left - right);
-  } catch {
-    logOrganizationsUnavailable("list-failed");
+  } catch (failure) {
+    logOrganizationsUnavailable(
+      "list-failed",
+      directoryFailureFieldsOf(failure),
+    );
     return [];
   }
 }
@@ -680,11 +685,13 @@ function logOrganizationOutcome(result: OrganizationBackupResult): void {
 
 function logOrganizationsUnavailable(
   cause: "none-listed" | "list-failed",
+  directoryFailure: DirectoryFailureFields = {},
 ): void {
   writeBackupLine({
     stage: "organizations",
     organizationId: UNRESOLVED_ORGANIZATION,
     cause,
+    ...directoryFailure,
   });
 }
 
