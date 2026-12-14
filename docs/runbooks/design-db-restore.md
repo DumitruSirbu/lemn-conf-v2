@@ -1156,9 +1156,12 @@ are refused whole when the file says another organization (every row edited, or 
 write nothing when refused, and restore into the drill database as organization 2 and nobody else's.
 
 **Preconditions.** The designs drill (D1 to D8) has run, or at least `lemn_conf_m18_drill` is migrated to `0047` (D3). The
-source, `lemn_conf_m18_test`, holds at least one preset of organization 2; **on 2026-12-14 it held none** (the owner saves
-a first preset from the staff screen, or the coordinator seeds one, before this drill is meaningful): P2 refuses an empty
-source, so the drill cannot pass over an empty table. The restore needs **N of at least 2** for P5.
+source is `lemn_conf_m18_dev`, read as its application role (`"$W" dev`, which exports that database's `DATABASE_URL`),
+migrated to `0047` and seeded on 2026-12-14 with three published presets of organization 2, recorded through the
+production preset repository. **`lemn_conf_m18_test` is not the source: it held no preset** (its suites make and delete
+their own). P2 refuses an empty source, so the drill cannot pass over an empty table. The restore needs **N of at least 2**
+for P5. The application role needs `SELECT` on `presets` on that database; a `42501` at P2 means the grant is missing and
+**no grant is applied from this runbook** (stop and report).
 
 ### P1. Set the wrapper and save the three scripts
 
@@ -1230,7 +1233,7 @@ PY
 ### P2. Export organization 2's presets from the source
 
 ```bash
-"$W" app sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-export-presets.mts 2 "$HOME/m18-drill/presets-org2.ndjson"'
+"$W" dev sh -c 'cd packages/persistence && ./node_modules/.bin/tsx ./drill-export-presets.mts 2 "$HOME/m18-drill/presets-org2.ndjson"'
 ```
 
 Expect `Exported N presets of organization 2.` with **N greater than 0**, and **write N down**: it is the figure everything
