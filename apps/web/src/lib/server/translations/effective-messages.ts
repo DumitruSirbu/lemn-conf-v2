@@ -3,7 +3,7 @@ import "server-only";
 import {
   TranslationStoreError,
   type NewestTranslationVersion,
-  type OrganizationDirectoryError,
+  OrganizationDirectoryError,
   type OrganizationId,
   type TranslationStore,
 } from "@lemnaria/persistence";
@@ -521,6 +521,14 @@ export async function loadEffectiveMessagesForRequest(
 ): Promise<DeployedMessages> {
   await connection();
   return loadEffectiveMessages(overlayOrganization, locale);
+}
+
+/** Whether a failure is the organization directory's own: the one failure the request config answers with the files.
+ *  Asked here, in a server-only module, so the request config imports nothing but types from the persistence package. */
+export function isOrganizationDirectoryFailure(
+  failure: unknown,
+): failure is OrganizationDirectoryError {
+  return failure instanceof OrganizationDirectoryError;
 }
 
 /**

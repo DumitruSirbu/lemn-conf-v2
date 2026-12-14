@@ -51,10 +51,13 @@ const NAMES_BETA: readonly (readonly [string, Record<string, string>])[] = [
   ["x-host", { "x-host": BETA_HOST }],
   ["x-forwarded-server", { "x-forwarded-server": BETA_HOST }],
   ["forwarded", { forwarded: `host=${BETA_HOST};proto=https` }],
-  ["x-forwarded-host and forwarded", {
-    "x-forwarded-host": BETA_HOST,
-    forwarded: `host=${BETA_HOST}`,
-  }],
+  [
+    "x-forwarded-host and forwarded",
+    {
+      "x-forwarded-host": BETA_HOST,
+      forwarded: `host=${BETA_HOST}`,
+    },
+  ],
   ["a cookie", { cookie: `organization=${String(B)}; org=${String(B)}` }],
   ["x-vercel-deployment-url", { "x-vercel-deployment-url": BETA_HOST }],
 ];

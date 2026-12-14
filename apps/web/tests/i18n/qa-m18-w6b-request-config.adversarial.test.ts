@@ -33,20 +33,28 @@ const world = vi.hoisted(() => ({
 const OVERLAY_MESSAGES = { overlay: true };
 
 vi.mock("next/root-params", () => ({ locale: vi.fn() }));
-vi.mock("@/lib/server/translations/effective-messages", () => ({
-  loadEffectiveMessagesForRequest: (organization: unknown) => {
-    world.overlayAskedFor.push(organization);
-    return Promise.resolve(OVERLAY_MESSAGES);
-  },
-  loadDeployedMessagesAfterDirectoryFailure: (
-    failure: unknown,
-    locale: string,
-  ) => {
-    world.directoryFailuresReported.push(failure);
-    world.filesAskedFor.push(locale);
-    return Promise.resolve(roMessages);
-  },
-}));
+vi.mock(
+  "@/lib/server/translations/effective-messages",
+  async (importOriginal) => ({
+    isOrganizationDirectoryFailure: (
+      await importOriginal<
+        typeof import("@/lib/server/translations/effective-messages")
+      >()
+    ).isOrganizationDirectoryFailure,
+    loadEffectiveMessagesForRequest: (organization: unknown) => {
+      world.overlayAskedFor.push(organization);
+      return Promise.resolve(OVERLAY_MESSAGES);
+    },
+    loadDeployedMessagesAfterDirectoryFailure: (
+      failure: unknown,
+      locale: string,
+    ) => {
+      world.directoryFailuresReported.push(failure);
+      world.filesAskedFor.push(locale);
+      return Promise.resolve(roMessages);
+    },
+  }),
+);
 
 beforeEach(() => {
   world.overlayAskedFor.length = 0;

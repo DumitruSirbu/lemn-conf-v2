@@ -122,8 +122,7 @@ describe("backupEveryOrganization over any organizations and any files already i
             list: () => store.list("backups/"),
             delete: (pathnames) => store.delete(pathnames),
           };
-          const countOf = (id: number) =>
-            rowCounts[ids.indexOf(id)] ?? 0;
+          const countOf = (id: number) => rowCounts[ids.indexOf(id)] ?? 0;
 
           const result = await backupEveryOrganization({
             directory: new FakeOrganizationDirectory({
@@ -151,19 +150,30 @@ describe("backupEveryOrganization over any organizations and any files already i
             const exported = body.split("\n").filter((line) => line !== "");
             expect(exported).toHaveLength(countOf(id));
             for (const line of exported) {
-              expect((JSON.parse(line) as { id: string }).id.startsWith(`o${String(id)}-`)).toBe(true);
+              expect(
+                (JSON.parse(line) as { id: string }).id.startsWith(
+                  `o${String(id)}-`,
+                ),
+              ).toBe(true);
             }
             for (const deleted of entry.deletedPathnames) {
               expect(deleted.startsWith(prefixOf(id))).toBe(true);
             }
-            expect(store.pathnamesUnder(prefixOf(id)).length).toBeLessThanOrEqual(30);
+            expect(
+              store.pathnamesUnder(prefixOf(id)).length,
+            ).toBeLessThanOrEqual(30);
           }
           const ran = new Set(ids.map(prefixOf));
-          for (const gone of before.filter((pathname) => !store.pathnames().includes(pathname))) {
-            expect([...ran].some((prefix) => gone.startsWith(prefix))).toBe(true);
+          for (const gone of before.filter(
+            (pathname) => !store.pathnames().includes(pathname),
+          )) {
+            expect([...ran].some((prefix) => gone.startsWith(prefix))).toBe(
+              true,
+            );
           }
           for (const kept of before.filter(
-            (pathname) => ![...ran].some((prefix) => pathname.startsWith(prefix)),
+            (pathname) =>
+              ![...ran].some((prefix) => pathname.startsWith(prefix)),
           )) {
             expect(store.pathnames()).toContain(kept);
           }

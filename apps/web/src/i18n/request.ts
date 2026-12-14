@@ -1,7 +1,4 @@
-import {
-  OrganizationDirectoryError,
-  type OrganizationId,
-} from "@lemnaria/persistence";
+import type { OrganizationId } from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
 import { getRequestConfig, type RequestConfig } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -10,6 +7,7 @@ import { locale as getRootLocale } from "next/root-params";
 import type { AppLocale } from "@/i18n/routing";
 import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
+  isOrganizationDirectoryFailure,
   loadDeployedMessagesAfterDirectoryFailure,
   loadEffectiveMessagesForRequest,
   type DeployedMessages,
@@ -57,7 +55,7 @@ async function messagesOfRequest(locale: AppLocale): Promise<DeployedMessages> {
   try {
     ({ id: organization } = await resolveRequestOrganization());
   } catch (failure) {
-    if (failure instanceof OrganizationDirectoryError) {
+    if (isOrganizationDirectoryFailure(failure)) {
       return loadDeployedMessagesAfterDirectoryFailure(failure, locale);
     }
     throw failure;
