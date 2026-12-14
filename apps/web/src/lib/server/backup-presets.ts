@@ -26,6 +26,8 @@ import type {
   BackupStatus,
   PublishedBackupErrorCode,
 } from "./backup-designs";
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "./organization/organization-directory-instance";
 
 /**
@@ -374,7 +376,25 @@ function failureLoggerOf(organizationId: OrganizationId): FailureLogger {
   };
 }
 
-function writeFailureLine(line: object): void {
+/**
+ * Every line this job writes, as a type: each names its organization, and a call that names none does not compile. The
+ * lines written before an organization is known, the listing's, carry `UNRESOLVED_ORGANIZATION`.
+ */
+export type PresetBackupLine = LineOrganization &
+  (
+    | {
+        readonly stage: FailureStage;
+        readonly errorName: string;
+        readonly failureCause?: JobFailureCause;
+      }
+    | {
+        readonly stage: "directory";
+        readonly cause: "none-listed" | "list-failed";
+        readonly errorName?: string;
+      }
+  );
+
+function writeFailureLine(line: PresetBackupLine): void {
   console.error(JSON.stringify({ operation: LOG_OPERATION, ...line }));
 }
 
@@ -429,12 +449,17 @@ async function listedOrganizations(
   try {
     const listed = await directory.listOrganizations(EVERY_ORGANIZATION);
     if (listed.length === 0) {
-      writeFailureLine({ stage: "directory", cause: "none-listed" });
+      writeFailureLine({
+        stage: "directory",
+        organizationId: UNRESOLVED_ORGANIZATION,
+        cause: "none-listed",
+      });
     }
     return listed;
   } catch (error) {
     writeFailureLine({
       stage: "directory",
+      organizationId: UNRESOLVED_ORGANIZATION,
       cause: "list-failed",
       errorName: clampErrorName(error),
     });

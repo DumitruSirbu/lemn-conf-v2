@@ -39,10 +39,41 @@ export function readRestoreRunbook(): string {
  * markdown, strips its types and evaluates it. The block holds no import, which is what makes that possible.
  */
 export function fileRefusalOfRunbook(markdown: string): FileRefusalOf {
+  return evaluatedRefusal(refusalBlockOf(markdown));
+}
+
+/** The script a restore recipe is saved as, named by the comment on its first line: one runbook, two scripts. */
+export type RestoreScript =
+  | "restore-designs-from-backup.mts"
+  | "restore-presets-from-backup.mts";
+
+/** The text of the refusal block of one restore script, as written between its `begin` and `end` markers. */
+export function refusalBlockOfScript(
+  markdown: string,
+  script: RestoreScript,
+): string {
+  const start = markdown.indexOf(`// ${script}\n`);
+  if (start < 0) throw new Error(`The runbook holds no script ${script}`);
+  return refusalBlockOf(markdown.slice(start));
+}
+
+/** The refusal of one restore script, run as written. */
+export function fileRefusalOfScript(
+  markdown: string,
+  script: RestoreScript,
+): FileRefusalOf {
+  return evaluatedRefusal(refusalBlockOfScript(markdown, script));
+}
+
+function refusalBlockOf(markdown: string): string {
   const block = REFUSAL_BLOCK.exec(markdown)?.[1];
   if (block === undefined) {
     throw new Error("The runbook holds no file-refusal block to run");
   }
+  return block;
+}
+
+function evaluatedRefusal(block: string): FileRefusalOf {
   const { outputText } = ts.transpileModule(block, {
     compilerOptions: {
       target: ts.ScriptTarget.ES2022,

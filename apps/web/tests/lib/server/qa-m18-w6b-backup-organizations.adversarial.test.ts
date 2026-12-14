@@ -48,6 +48,7 @@ function prefixOf(id: number): string {
 function rowOf(organizationId: number, index: number): PresetBackupRow {
   return {
     id: `o${String(organizationId)}-r${String(index).padStart(3, "0")}`,
+    organization_id: String(organizationId),
     shape: "L",
     wall_a_mm: 3000,
     wall_b_mm: 2600,

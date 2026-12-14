@@ -46,6 +46,9 @@ export type OwingSlice =
 const CRON_RUN_LEVEL_LINES =
   "the line that says the night could not list its organizations is the run's own";
 
+const BACKUP_RUN_LEVEL_LINES =
+  "the lines written before an organization is known (the listing's, and the designs legacy step's) carry UNRESOLVED_ORGANIZATION";
+
 export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
   {
     "lib/server/price-book-log.ts": {
@@ -96,8 +99,20 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       runLevelLines: CRON_RUN_LEVEL_LINES,
     },
 
-    "lib/server/backup-designs.ts": { kind: "owed", slice: "A1" },
-    "lib/server/backup-price-dashboard.ts": { kind: "owed", slice: "A1" },
+    "lib/server/backup-designs.ts": {
+      kind: "carries",
+      test: "lib/server/qa-m18-w7-backup-lines-organization.test.ts",
+      title:
+        "names the organization on every line the designs backup writes for a listed organization",
+      runLevelLines: BACKUP_RUN_LEVEL_LINES,
+    },
+    "lib/server/backup-price-dashboard.ts": {
+      kind: "carries",
+      test: "lib/server/qa-m18-w7-backup-lines-organization.test.ts",
+      title:
+        "names the organization on every line the price dashboard backup writes for a listed organization",
+      runLevelLines: BACKUP_RUN_LEVEL_LINES,
+    },
     "lib/server/design-failure-log.ts": {
       kind: "owed",
       slice: "B5b",
@@ -113,8 +128,7 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       test: "lib/server/qa-m18-w7-presets-job-wire.test.ts",
       title:
         "names the organization on every failure line the presets backup writes",
-      runLevelLines:
-        "the lines that say the night listed no organization, or could not list them, are the run's own",
+      runLevelLines: BACKUP_RUN_LEVEL_LINES,
     },
     "lib/server/account/account-log.ts": { kind: "owed", slice: "B4" },
     "lib/server/contact/contact-log.ts": { kind: "owed", slice: "B5a" },

@@ -34,8 +34,8 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * The owner count is the oracle (the job cannot read as owner) and is asserted greater than 0 before any comparison,
  * since a count read under no context is 0 and would equal an empty walk. **What this does not run:** `backupPresets`'
  * own counter and the cron route, which are `apps/web` code and which the web tests cover on fakes and at the job wire;
- * `apps/web` has no live harness (no schema lock, no census). A preset row does not carry its organization until B2, so
- * the walk is compared by the ids planted for each organization, not by a stamp. Every row names one of two
+ * `apps/web` has no live harness (no schema lock, no census). A preset row carries its organization (M18 W7 B2), so the
+ * walk is compared by the ids planted for each organization and by the stamp on every row. Every row names one of two
  * organizations this file creates (ids from 3, never organization 2); `afterAll` removes those and nothing else
  * (ADR 0151).
  */
@@ -88,13 +88,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return row?.total ?? 0;
   }
 
+  const walkOf = (source: PresetRowSource) =>
+    readAllPresetRows(source, PAGE_SIZE);
+
   /** The walk the job's export makes, as the ids of the rows it answered. */
   const walkedIdsOf = async (source: PresetRowSource): Promise<string[]> =>
-    (await readAllPresetRows(source, PAGE_SIZE)).map((row) => row.id);
+    (await walkOf(source)).map((row) => row.id);
 
   /**
    * The comparison of C1.4: the oracle is non-zero, and the walk holds exactly that many rows, every one of them an id
-   * planted for the organization. Returns whether the walk matched, so a sabotaged source can be shown to fail it.
+   * planted for the organization and stamped with that organization's id. Returns whether the walk matched, so a
+   * sabotaged source can be shown to fail it.
    */
   async function walkMatchesOwner(
     organization: Which,
@@ -102,9 +106,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   ): Promise<boolean> {
     const owner = await ownerCountOf(organization);
     expect(owner).toBeGreaterThan(0);
-    const walked = await walkedIdsOf(source);
-    const isOwn = walked.every((id) => planted[organization].includes(id));
-    return isOwn && walked.length === owner;
+    const rows = await walkOf(source);
+    const isOwn = rows.every(
+      (row) =>
+        planted[organization].includes(row.id) &&
+        row.organization_id === String(organizations[organization]),
+    );
+    return isOwn && rows.length === owner;
   }
 
   beforeAll(async () => {
