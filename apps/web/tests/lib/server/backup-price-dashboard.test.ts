@@ -561,6 +561,7 @@ describe("backupPriceDashboard failure", () => {
         operation: "backup-price-dashboard",
         stage: "export",
         errorName: "NeonDbError",
+        organizationId: ACME_ORGANIZATION,
       }),
     );
   });
@@ -767,6 +768,7 @@ describe("backupPriceDashboard translation cross-check (M14 A2-9)", () => {
       operation: "backup-price-dashboard",
       stage: "translation-audit",
       code: "TRANSLATION_AUDIT_MISMATCH",
+      organizationId: ACME_ORGANIZATION,
       mismatchedVersions: 2,
     });
   });

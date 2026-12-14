@@ -13,6 +13,14 @@ import { directoryOfLemnariaAlone } from "../../../../lib/server/organization/di
 import { useOrganizationDirectory } from "../../../../support/request-world";
 import { LEMNARIA_ORGANIZATION_ID } from "../../../../support/lemnaria-organization";
 
+vi.mock("@lemnaria/persistence", async (importOriginal) =>
+  (
+    await import("../../../../support/fake-job-rate-limit-stores")
+  ).withFakeJobRateLimitStores(
+    await importOriginal<typeof import("@lemnaria/persistence")>(),
+  ),
+);
+
 /** A runtime that cannot name the zone, made on demand: the real days otherwise. */
 const zone = vi.hoisted(() => ({ isNameable: true }));
 

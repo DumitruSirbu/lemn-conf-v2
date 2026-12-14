@@ -582,6 +582,7 @@ describe("backupDesigns error redaction", () => {
         stage: "export",
         code: "BACKUP_EXPORT_FAILED",
         errorName: "NeonDbError",
+        organizationId: ORGANIZATION,
       }),
     );
   });
@@ -783,6 +784,7 @@ describe("backupDesigns truncation guard", () => {
         stage: "cleanup",
         code: "BACKUP_CLEANUP_FAILED",
         errorName: "Error",
+        organizationId: ORGANIZATION,
       }),
     );
   });
@@ -813,6 +815,7 @@ describe("backupDesigns error-name clamping", () => {
         stage: "export",
         code: "BACKUP_EXPORT_FAILED",
         errorName: "UnknownError",
+        organizationId: ORGANIZATION,
       }),
     );
   });

@@ -310,6 +310,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "runs the scoped executor's transactions over two organizations it creates (ids from 3) and one design it mints and removes by id, asserts no whole-table figure and needs the schema intact (M18 wave W3)",
   },
+  "job-scoped-executor.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "runs the job executor's echo over two organizations it creates (ids from 3), writes no row, asserts no whole-table figure and needs the schema intact (M18 wave W7)",
+  },
   "neon-account-store.two-organizations.live.test.ts": {
     gate: "live test database",
     lock: "shared",

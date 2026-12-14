@@ -5,12 +5,14 @@ import { randomUUID } from "node:crypto";
 import {
   createNeonDesignRowSource,
   EVERY,
-  openScopedExecutor,
+  jobFailureCauseOf,
+  openJobScopedExecutor,
 } from "@lemnaria/persistence";
 import type {
   DesignBackupRow,
   DesignRowPageQuery,
   DesignRowSource,
+  JobFailureCause,
   OrganizationDirectory,
   OrganizationFilter,
   OrganizationId,
@@ -116,6 +118,8 @@ export interface BackupResult {
   rowCount?: number;
   deletedPathnames: string[];
   errorCode?: PublishedBackupErrorCode;
+  /** Present when the job's transaction did not read back its organization; `errorCode` stays the stage's. */
+  failureCause?: JobFailureCause;
 }
 
 /** One organization's snapshot, named by whose it is. */
@@ -149,13 +153,21 @@ export class BackupStageError extends Error {
   readonly stage: BackupStage;
   readonly code: BackupErrorCode;
   readonly errorName: string;
+  readonly organizationId: OrganizationId;
+  readonly failureCause: JobFailureCause | undefined;
 
-  constructor(stage: BackupStage, cause: unknown) {
+  constructor(
+    stage: BackupStage,
+    cause: unknown,
+    organizationId: OrganizationId,
+  ) {
     super(`Backup ${stage} failed`);
     this.name = "BackupStageError";
     this.stage = stage;
     this.code = BACKUP_ERROR_CODES[stage];
     this.errorName = clampErrorName(cause);
+    this.organizationId = organizationId;
+    this.failureCause = jobFailureCauseOf(cause);
   }
 }
 
@@ -175,10 +187,12 @@ export async function backupDesigns(
   const { organizationId } = deps;
   const prefix = organizationBackupPrefix(organizationId);
 
+  const place: BackupPlace = { organizationId, prefix, now };
+
   const exportOutcome = await tryExportDesigns(
     deps.rowSource,
     deps.blobClient,
-    { prefix, now },
+    place,
   );
   if (!exportOutcome.ok) {
     return {
@@ -186,13 +200,11 @@ export async function backupDesigns(
       status: "export-failed",
       deletedPathnames: [],
       errorCode: exportOutcome.errorCode,
+      ...failureCausePart(exportOutcome.failureCause),
     };
   }
 
-  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, {
-    prefix,
-    now,
-  });
+  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, place);
   return {
     organizationId,
     status: rotationOutcome.errorCode ? "rotation-failed" : "ok",
@@ -210,35 +222,52 @@ function organizationBackupPrefix(organizationId: OrganizationId): string {
   return `${ORGANIZATIONS_BACKUP_ROOT}${String(organizationId)}/${DESIGNS_BACKUP_SEGMENT}`;
 }
 
-/** Where one backup goes and what it is measured against: the folder it lives in and the run's clock. */
+/** Whose backup it is, where it goes and what it is measured against: the folder it lives in and the run's clock. */
 interface BackupPlace {
+  readonly organizationId: OrganizationId;
   readonly prefix: string;
   readonly now: Date;
 }
 
 type ExportOutcome =
   | { ok: true; pathname: string; rowCount: number }
-  | { ok: false; errorCode: PublishedBackupErrorCode };
+  | {
+      ok: false;
+      errorCode: PublishedBackupErrorCode;
+      failureCause: JobFailureCause | undefined;
+    };
+
+function failureCausePart(cause: JobFailureCause | undefined): {
+  failureCause?: JobFailureCause;
+} {
+  return cause === undefined ? {} : { failureCause: cause };
+}
 
 async function tryExportDesigns(
   rowSource: DesignRowSource,
   blobClient: BackupBlobClient,
-  { prefix, now }: BackupPlace,
+  { organizationId, prefix, now }: BackupPlace,
 ): Promise<ExportOutcome> {
+  const ndjson = streamRowsAsNdjson(rowSource);
   try {
-    const ndjson = streamRowsAsNdjson(rowSource);
     const pathname = buildBackupPathname(prefix, now);
     await blobClient.upload(pathname, ndjson.body);
     const rowCount = ndjson.writtenRowCount();
     // An upload that resolves is not a finished export: a consumer can stop reading and still resolve
     // (multipart committing the parts it has), committing a short file under a name that claims the whole table.
     if (!ndjson.isWalkComplete()) {
-      await discardTruncatedBackup(blobClient, pathname);
+      await discardTruncatedBackup(blobClient, organizationId, pathname);
       throw new IncompleteBackupWalkError(rowCount);
     }
     return { ok: true, pathname, rowCount };
   } catch (error) {
-    return { ok: false, errorCode: reportStageFailure("export", error) };
+    // The storage client may wrap what its stream raised, so the walk's own failure is what names the cause.
+    const failure = ndjson.readFailure() ?? error;
+    return {
+      ok: false,
+      errorCode: reportStageFailure("export", failure, organizationId),
+      failureCause: jobFailureCauseOf(failure),
+    };
   }
 }
 
@@ -249,12 +278,13 @@ async function tryExportDesigns(
  */
 async function discardTruncatedBackup(
   blobClient: BackupBlobClient,
+  organizationId: OrganizationId,
   pathname: string,
 ): Promise<void> {
   try {
     await blobClient.delete([pathname]);
   } catch (error) {
-    logBackupFailure(new BackupStageError("cleanup", error));
+    logBackupFailure(new BackupStageError("cleanup", error, organizationId));
   }
 }
 
@@ -271,7 +301,7 @@ async function tryRotateOldBackups(
   } catch (error) {
     return {
       deletedPathnames: [],
-      errorCode: reportStageFailure("rotation", error),
+      errorCode: reportStageFailure("rotation", error, place.organizationId),
     };
   }
 }
@@ -283,6 +313,8 @@ interface NdjsonExport {
   /** True only once a short or empty page proved the walk reached the end of the table. A consumer
    *  that stops early, or a page that failed, leaves this false. */
   isWalkComplete(): boolean;
+  /** What a page read raised, if one did. */
+  readFailure(): unknown;
 }
 
 /**
@@ -295,10 +327,14 @@ function streamRowsAsNdjson(rowSource: DesignRowSource): NdjsonExport {
   let writtenRowCount = 0;
   let hasReachedEndOfTable = false;
   let isCancelled = false;
+  let readFailure: unknown;
 
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
-      const page = await readNextPage();
+      const page = await readNextPage().catch((error: unknown) => {
+        readFailure = error;
+        throw error;
+      });
       if (page.length === 0) {
         if (writtenRowCount === 0) {
           controller.enqueue(encoder.encode(EMPTY_EXPORT_BODY));
@@ -321,6 +357,7 @@ function streamRowsAsNdjson(rowSource: DesignRowSource): NdjsonExport {
     body,
     writtenRowCount: () => writtenRowCount,
     isWalkComplete: () => hasReachedEndOfTable && !isCancelled,
+    readFailure: () => readFailure,
   };
 }
 
@@ -414,8 +451,9 @@ function surplusBackups(
 function reportStageFailure<Stage extends BackupStage>(
   stage: Stage,
   cause: unknown,
+  organizationId: OrganizationId,
 ): (typeof BACKUP_ERROR_CODES)[Stage] {
-  logBackupFailure(new BackupStageError(stage, cause));
+  logBackupFailure(new BackupStageError(stage, cause, organizationId));
   return BACKUP_ERROR_CODES[stage];
 }
 
@@ -428,6 +466,8 @@ function logBackupFailure(failure: BackupStageError): void {
       stage: failure.stage,
       code: failure.code,
       errorName: failure.errorName,
+      organizationId: failure.organizationId,
+      ...failureCausePart(failure.failureCause),
     }),
   );
 }
@@ -536,7 +576,8 @@ async function backupOrganization(
       organizationId,
       status: "export-failed",
       deletedPathnames: [],
-      errorCode: reportStageFailure("export", error),
+      errorCode: reportStageFailure("export", error, organizationId),
+      ...failureCausePart(jobFailureCauseOf(error)),
     };
   }
 }
@@ -625,7 +666,7 @@ export async function runDesignsBackup(
         getOrganizationDirectory().listOrganizations(filter),
     },
     rowSourceOf: (organization) =>
-      createNeonDesignRowSource(openScopedExecutor(organization)),
+      createNeonDesignRowSource(openJobScopedExecutor(organization)),
     blobClient: createVercelBlobClient(),
     now: now ?? new Date(),
     report: writeRunLine,

@@ -5,10 +5,12 @@ import { randomUUID } from "node:crypto";
 import {
   EVERY,
   createNeonPriceDashboardRowSource,
-  openScopedExecutor,
+  jobFailureCauseOf,
+  openJobScopedExecutor,
 } from "@lemnaria/persistence";
 import type {
   AvailabilityChangeBackupRow,
+  JobFailureCause,
   OrganizationDirectory,
   OrganizationFilter,
   OrganizationId,
@@ -112,6 +114,21 @@ export type {
   PriceDashboardRowSource,
 };
 
+/** The six tables of the export, each with no record counted yet; its keys are the tables, in the file's order. */
+const NO_RECORDS_BY_TABLE = {
+  price_book_versions: 0,
+  catalogue_availability_changes: 0,
+  catalogue_availability_head: 0,
+  kitchen_defaults: 0,
+  translation_draft: 0,
+  translation_versions: 0,
+};
+
+export type PriceDashboardTable = keyof typeof NO_RECORDS_BY_TABLE;
+
+/** How many records of each table a file holds. */
+export type RowCountByTable = Readonly<Record<PriceDashboardTable, number>>;
+
 /** A version after the first has no audit row that accounts for it: the stored texts did not go live by a publish. */
 export const TRANSLATION_AUDIT_MISMATCH = "TRANSLATION_AUDIT_MISMATCH";
 /** The cross-check could not run. Not a clean bill: the next run may. */
@@ -124,6 +141,9 @@ export type TranslationAuditCode =
 /** The export's answer, and the cross-check's beside it, present only when the check found something. */
 export interface PriceDashboardBackupResult extends BackupResult {
   translationAuditCode?: TranslationAuditCode;
+  /** Present with `rowCount` on a written export: each table's own count, so a table dropped from the file and another
+   *  doubled cannot hide behind a right total. */
+  rowCountByTable?: RowCountByTable;
 }
 
 /** What one organization's backup is handed: whose it is, that organization's own rows and the shared Blob store. */
@@ -156,7 +176,7 @@ export interface PriceDashboardBackupRun {
 }
 
 interface TaggedRecord {
-  readonly table: string;
+  readonly table: PriceDashboardTable;
   readonly row: unknown;
 }
 
@@ -179,36 +199,42 @@ export async function backupPriceDashboard(
   deps: BackupPriceDashboardDeps,
 ): Promise<PriceDashboardBackupResult> {
   const now = deps.now ?? new Date();
-  const prefix = priceDashboardPrefixOf(deps.organization);
-
-  const auditCode = await tryCrossCheckTranslations(deps.rowSource);
-  const exportOutcome = await tryExport(deps.rowSource, deps.blobClient, {
-    prefix,
+  const place: BackupPlace = {
+    organization: deps.organization,
+    prefix: priceDashboardPrefixOf(deps.organization),
     now,
-  });
+  };
+
+  const auditCode = await tryCrossCheckTranslations(deps.rowSource, place);
+  const exportOutcome = await tryExport(deps.rowSource, deps.blobClient, place);
   if (!exportOutcome.ok) {
     return {
       status: "export-failed",
       deletedPathnames: [],
       errorCode: exportOutcome.errorCode,
+      ...failureCausePart(exportOutcome.failureCause),
       ...translationAuditPart(auditCode),
     };
   }
 
-  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, {
-    prefix,
-    now,
-  });
+  const rotationOutcome = await tryRotateOldBackups(deps.blobClient, place);
   return {
     status: rotationOutcome.errorCode ? "rotation-failed" : "ok",
     backupPathname: exportOutcome.pathname,
     rowCount: exportOutcome.rowCount,
+    rowCountByTable: exportOutcome.rowCountByTable,
     deletedPathnames: rotationOutcome.deletedPathnames,
     ...(rotationOutcome.errorCode
       ? { errorCode: rotationOutcome.errorCode }
       : {}),
     ...translationAuditPart(auditCode),
   };
+}
+
+function failureCausePart(cause: JobFailureCause | undefined): {
+  failureCause?: JobFailureCause;
+} {
+  return cause === undefined ? {} : { failureCause: cause };
 }
 
 function translationAuditPart(code: TranslationAuditCode | undefined): {
@@ -223,24 +249,35 @@ function translationAuditPart(code: TranslationAuditCode | undefined): {
  */
 async function tryCrossCheckTranslations(
   rowSource: PriceDashboardRowSource,
+  { organization }: BackupPlace,
 ): Promise<TranslationAuditCode | undefined> {
   try {
     const unaudited = await rowSource.findUnauditedTranslationVersions();
     if (unaudited.length === 0) return undefined;
-    logTranslationMismatch(unaudited.length);
+    logTranslationMismatch(organization, unaudited.length);
     return TRANSLATION_AUDIT_MISMATCH;
   } catch (error) {
-    logFailure("translation-audit", error);
+    logFailure("translation-audit", error, organization);
     return TRANSLATION_AUDIT_CHECK_FAILED;
   }
 }
 
 type ExportOutcome =
-  | { ok: true; pathname: string; rowCount: number }
-  | { ok: false; errorCode: PublishedBackupErrorCode };
+  | {
+      ok: true;
+      pathname: string;
+      rowCount: number;
+      rowCountByTable: RowCountByTable;
+    }
+  | {
+      ok: false;
+      errorCode: PublishedBackupErrorCode;
+      failureCause: JobFailureCause | undefined;
+    };
 
-/** Where an organization's files go and the clock their names and ages are read from. */
+/** Whose files they are, where they go and the clock their names and ages are read from. */
 interface BackupPlace {
+  readonly organization: OrganizationId;
   readonly prefix: string;
   readonly now: Date;
 }
@@ -250,19 +287,30 @@ async function tryExport(
   blobClient: BackupBlobClient,
   place: BackupPlace,
 ): Promise<ExportOutcome> {
+  const ndjson = streamRecordsAsNdjson(rowSource);
   try {
-    const ndjson = streamRecordsAsNdjson(rowSource);
     const pathname = buildBackupPathname(place);
     await blobClient.upload(pathname, ndjson.body);
     const rowCount = ndjson.writtenRecordCount();
     if (!ndjson.isWalkComplete()) {
-      await discardTruncatedBackup(blobClient, pathname);
+      await discardTruncatedBackup(blobClient, place.organization, pathname);
       throw new IncompletePriceDashboardBackupWalkError(rowCount);
     }
-    return { ok: true, pathname, rowCount };
+    return {
+      ok: true,
+      pathname,
+      rowCount,
+      rowCountByTable: ndjson.writtenRecordCountByTable(),
+    };
   } catch (error) {
-    logFailure("export", error);
-    return { ok: false, errorCode: EXPORT_FAILED };
+    // The storage client may wrap what its stream raised, so the walk's own failure is what names the cause.
+    const failure = ndjson.readFailure() ?? error;
+    logFailure("export", failure, place.organization);
+    return {
+      ok: false,
+      errorCode: EXPORT_FAILED,
+      failureCause: jobFailureCauseOf(failure),
+    };
   }
 }
 
@@ -270,12 +318,13 @@ async function tryExport(
  *  restore runbook tells the operator to pick. Best effort: the truncation stays the reported cause. */
 async function discardTruncatedBackup(
   blobClient: BackupBlobClient,
+  organization: OrganizationId,
   pathname: string,
 ): Promise<void> {
   try {
     await blobClient.delete([pathname]);
   } catch (error) {
-    logFailure("cleanup", error);
+    logFailure("cleanup", error, organization);
   }
 }
 
@@ -289,7 +338,7 @@ async function tryRotateOldBackups(
   try {
     return { deletedPathnames: await rotateOldBackups(blobClient, place) };
   } catch (error) {
-    logFailure("rotation", error);
+    logFailure("rotation", error, place.organization);
     return { deletedPathnames: [], errorCode: ROTATION_FAILED };
   }
 }
@@ -298,6 +347,9 @@ interface NdjsonExport {
   readonly body: ReadableStream<Uint8Array>;
   /** Meaningful only once the stream has been fully consumed, which an awaited upload guarantees. */
   writtenRecordCount(): number;
+  writtenRecordCountByTable(): RowCountByTable;
+  /** What a table read raised, if one did. */
+  readFailure(): unknown;
   /** True only once the walk ran to its last table. A consumer that stops early, or a read that failed, leaves this
    *  false. The body is never empty, since each singleton table always yields its one record or throws. */
   isWalkComplete(): boolean;
@@ -309,18 +361,24 @@ function streamRecordsAsNdjson(
 ): NdjsonExport {
   const chunks = walkTables(rowSource);
   const encoder = new TextEncoder();
+  const writtenByTable = { ...NO_RECORDS_BY_TABLE };
   let writtenRecordCount = 0;
   let hasReachedEnd = false;
+  let readFailure: unknown;
 
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
-      const next = await chunks.next();
+      const next = await chunks.next().catch((error: unknown) => {
+        readFailure = error;
+        throw error;
+      });
       if (next.done) {
         hasReachedEnd = true;
         controller.close();
         return;
       }
       writtenRecordCount += next.value.length;
+      for (const { table } of next.value) writtenByTable[table] += 1;
       controller.enqueue(encoder.encode(toNdjson(next.value)));
     },
     async cancel() {
@@ -331,6 +389,8 @@ function streamRecordsAsNdjson(
   return {
     body,
     writtenRecordCount: () => writtenRecordCount,
+    writtenRecordCountByTable: () => ({ ...writtenByTable }),
+    readFailure: () => readFailure,
     isWalkComplete: () => hasReachedEnd,
   };
 }
@@ -389,7 +449,7 @@ async function* walkTables(
 
 /** A keyset walk resuming from the last key of the previous page; a page shorter than `pageSize` is the end. */
 async function* walkKeyset<Row>(
-  table: string,
+  table: PriceDashboardTable,
   pageSize: number,
   lastKeyOf: (rows: readonly Row[]) => string | undefined,
   fetchPage: (after: string | undefined, pageSize: number) => Promise<Row[]>,
@@ -464,12 +524,16 @@ function clampErrorName(cause: unknown): string {
   return ERROR_NAME_PATTERN.test(name) ? name : UNKNOWN_ERROR_NAME;
 }
 
-function logTranslationMismatch(mismatchedVersions: number): void {
+function logTranslationMismatch(
+  organization: OrganizationId,
+  mismatchedVersions: number,
+): void {
   console.error(
     JSON.stringify({
       operation: LOG_OPERATION,
       stage: "translation-audit",
       code: TRANSLATION_AUDIT_MISMATCH,
+      organizationId: organization,
       mismatchedVersions,
     }),
   );
@@ -478,12 +542,15 @@ function logTranslationMismatch(mismatchedVersions: number): void {
 function logFailure(
   stage: "export" | "rotation" | "cleanup" | "translation-audit",
   cause: unknown,
+  organization: OrganizationId,
 ): void {
   console.error(
     JSON.stringify({
       operation: LOG_OPERATION,
       stage,
       errorName: clampErrorName(cause),
+      organizationId: organization,
+      ...failureCausePart(jobFailureCauseOf(cause)),
     }),
   );
 }
@@ -536,12 +603,13 @@ async function backupOneManufacturer(
     });
     return { organizationId: organization, ...result };
   } catch (error) {
-    logFailure("export", error);
+    logFailure("export", error, organization);
     return {
       organizationId: organization,
       status: "export-failed",
       deletedPathnames: [],
       errorCode: EXPORT_FAILED,
+      ...failureCausePart(jobFailureCauseOf(error)),
       translationAuditCode: TRANSLATION_AUDIT_CHECK_FAILED,
     };
   }
@@ -566,8 +634,8 @@ function runOutcomeOf(
   };
 }
 
-/** The stage lines carry no organization, so an organization whose run did not end `ok`, or whose cross-check found
- *  something, writes one line naming it. */
+/** One line per organization whose run did not end `ok`, or whose cross-check found something, so a monitor can read
+ *  the outcome without joining the stage lines. */
 function logOrganizationOutcome(result: OrganizationBackupResult): void {
   if (result.status === "ok" && result.translationAuditCode === undefined) {
     return;
@@ -599,7 +667,7 @@ export async function runPriceDashboardBackup(
   return backupPriceDashboardOfEveryManufacturer({
     directory,
     rowSourceOf: (organization) =>
-      createNeonPriceDashboardRowSource(openScopedExecutor(organization)),
+      createNeonPriceDashboardRowSource(openJobScopedExecutor(organization)),
     blobClient: createVercelBlobClient(),
     ...(now ? { now } : {}),
   });

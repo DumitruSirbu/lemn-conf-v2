@@ -815,6 +815,7 @@ describe("rotation edges", () => {
         operation: "backup-price-dashboard",
         stage: "rotation",
         errorName: "Error",
+        organizationId: ACME_ORGANIZATION,
       }),
     );
     expect(JSON.stringify([result, consoleError.mock.calls])).not.toContain(
@@ -1016,6 +1017,7 @@ describe("no cause or secret in answers or logs", () => {
         errorName: expect.stringMatching(
           /^[A-Za-z][A-Za-z0-9]{0,63}$/,
         ) as string,
+        organizationId: ACME_ORGANIZATION,
       });
     }
   });

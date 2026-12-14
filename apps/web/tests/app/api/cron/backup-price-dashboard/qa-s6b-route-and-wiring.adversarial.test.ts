@@ -30,7 +30,7 @@ const edges = vi.hoisted(() => ({
 
 vi.mock("@lemnaria/persistence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lemnaria/persistence")>()),
-  openScopedExecutor: edges.openExecutor,
+  openJobScopedExecutor: edges.openExecutor,
   createNeonPriceDashboardRowSource: edges.createRowSource,
 }));
 vi.mock("@vercel/blob", () => ({

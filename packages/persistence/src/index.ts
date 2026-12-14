@@ -707,3 +707,8 @@ export { FakeStaffKitchenActionsTables } from "./fake-staff-kitchen-actions-stor
 export { FakeKitchenChangeTables } from "./fake-kitchen-change-store.js";
 export { FakeContactSubmissionTables } from "./fake-contact-submission-store.js";
 export { FakeSentKitchenViewTables } from "./fake-sent-kitchen-view-repository.js";
+export {
+  jobFailureCauseOf,
+  openJobScopedExecutor,
+} from "./job-scoped-executor.js";
+export type { JobFailureCause } from "./job-scoped-executor.js";

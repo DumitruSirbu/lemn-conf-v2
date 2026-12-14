@@ -1,3 +1,9 @@
+import {
+  jobFailureCauseOf,
+  NeonRateLimitStore,
+  openJobScopedExecutor,
+} from "@lemnaria/persistence";
+import type { JobFailureCause, OrganizationId } from "@lemnaria/persistence";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/server/cron-auth";
@@ -6,8 +12,8 @@ import {
   pruneEveryOrganization,
   type EveryOrganizationPruneOutcome,
   type OrganizationPruneLine,
+  type PruneRequest,
 } from "@/lib/server/rate-limit/prune-rate-limits";
-import { getRateLimitStore } from "@/lib/server/rate-limit/rate-limit-store-instance";
 
 // Talks to Postgres through the persistence package's driver; must not run on the Edge runtime.
 export const runtime = "nodejs";
@@ -20,6 +26,16 @@ const PRUNE_FAILED_STATUS = 503;
 
 /** Grepped for in a platform log view, so it is one literal and not assembled. */
 const PRUNE_LOG_LABEL = "[rate-limit]";
+
+type PruneStore = PruneRequest["store"];
+
+/** Written once for an organization whose job transaction did not read back its id: the prune's own lines name a step
+ *  and a count, never why the step failed. */
+interface ContextMismatchLine {
+  readonly event: "rate-limit-prune-context-mismatch";
+  readonly organizationId: OrganizationId;
+  readonly failureCause: JobFailureCause;
+}
 
 /**
  * Nightly removal of counter rows whose window ended more than an hour before the server's own clock, triggered by
@@ -34,20 +50,86 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const jobStores = jobStoresOfOneRun();
   const outcome = await pruneEveryOrganization({
     directory: {
       listOrganizations: (filter) =>
         getOrganizationDirectory().listOrganizations(filter),
     },
-    storeOf: getRateLimitStore,
+    storeOf: jobStores.storeOf,
     instant: new Date(),
     report: writeLine,
   });
-  return answerOf(outcome);
+  const refused = jobStores.organizationsRefused();
+  for (const organizationId of refused) {
+    writeLine({
+      event: "rate-limit-prune-context-mismatch",
+      organizationId,
+      failureCause: "context-mismatch",
+    });
+  }
+  return answerOf(outcome, refused);
 }
 
-function answerOf(outcome: EveryOrganizationPruneOutcome): NextResponse {
-  const { removedAtLeast, organizations } = outcome;
+/**
+ * One store per organization for this run, each over its own job executor, so the executor that refuses a context stays
+ * the one the rest of that organization's steps use. Kept in this call and never in the module: the next night's
+ * organizations are listed afresh.
+ */
+function jobStoresOfOneRun(): {
+  readonly storeOf: (organization: OrganizationId) => PruneStore;
+  readonly organizationsRefused: () => readonly OrganizationId[];
+} {
+  const stores = new Map<OrganizationId, PruneStore>();
+  const refused = new Set<OrganizationId>();
+  const watched = (
+    organization: OrganizationId,
+    store: PruneStore,
+  ): PruneStore => ({
+    pruneExpired: (cutoff) =>
+      noteRefusal(store.pruneExpired(cutoff), () => refused.add(organization)),
+    totalsOfWindow: (window, figure) =>
+      noteRefusal(store.totalsOfWindow(window, figure), () =>
+        refused.add(organization),
+      ),
+  });
+  return {
+    storeOf(organization) {
+      const existing = stores.get(organization);
+      if (existing !== undefined) return existing;
+      const created = watched(
+        organization,
+        new NeonRateLimitStore(openJobScopedExecutor(organization)),
+      );
+      stores.set(organization, created);
+      return created;
+    },
+    organizationsRefused: () => [...refused],
+  };
+}
+
+async function noteRefusal<Answer>(
+  call: Promise<Answer>,
+  noteRefused: () => void,
+): Promise<Answer> {
+  try {
+    return await call;
+  } catch (failure) {
+    if (jobFailureCauseOf(failure) !== undefined) noteRefused();
+    throw failure;
+  }
+}
+
+function answerOf(
+  outcome: EveryOrganizationPruneOutcome,
+  refused: readonly OrganizationId[],
+): NextResponse {
+  const { removedAtLeast } = outcome;
+  const organizations = outcome.organizations.map((result) =>
+    refused.includes(result.organizationId)
+      ? { ...result, failureCause: "context-mismatch" }
+      : result,
+  );
   if (outcome.status === "pruned") {
     return NextResponse.json({ status: "ok", removedAtLeast, organizations });
   }
@@ -63,7 +145,7 @@ function answerOf(outcome: EveryOrganizationPruneOutcome): NextResponse {
 }
 
 /** A diagnostic that can fail must not replace what it reports, so a transport that throws is silent. */
-function writeLine(line: OrganizationPruneLine): void {
+function writeLine(line: OrganizationPruneLine | ContextMismatchLine): void {
   const write =
     line.event === "rate-limit-day-totals" ? console.info : console.error;
   try {
