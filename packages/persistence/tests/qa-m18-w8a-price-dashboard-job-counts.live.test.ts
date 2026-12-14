@@ -24,6 +24,7 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import {
+  FIRST_TEST_ORGANIZATION_ID,
   createTestOrganizations,
   removeMarkedOrganizations,
 } from "./support/test-organizations.js";
@@ -64,7 +65,6 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * which a test below checks in this file's text. `afterAll` removes the rows and the organizations of this file's marker,
  * one the W6a shared sweep covers (`w6a-planting-markers.ts`), and nothing else (ADR 0151).
  */
-const FIRST_TEST_ORGANIZATION_ID = 3;
 /** Short pages, so the first organization's walks take three pages (the last one short) and the second's two. */
 const PAGE_SIZE = 2;
 const ACCOUNT_ID_LENGTH = 21;

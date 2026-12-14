@@ -1,4 +1,4 @@
-// Live, after migrations 0048 to 0053: public's catalogue judged against hand-written lists (W8a-5, -6, -7, -10), every foreign key refusing what it guards (W8a-8), and designs.id and accounts.id still global (W8a-11). Every insert runs in a transaction that is rolled back; the application-role arm only sends inserts that are refused.
+// Live, after migrations 0048 to 0053: public's catalogue judged against hand-written lists (W8a-5, -6, -7, -10), every foreign key refusing what it guards (W8a-8), and designs.id and accounts.id still global (W8a-11). Every insert runs in a transaction that is rolled back; the application-role file sends only inserts that are refused, each in a transaction forced to fail.
 import { randomBytes } from "node:crypto";
 
 import { Client } from "@neondatabase/serverless";
@@ -20,16 +20,19 @@ import type {
   ExpectedCompositeForeignKey,
 } from "./support/m18-contract-catalogue.js";
 import {
+  SEEDED_SINGLETON_TABLES,
   idOf,
   insertTestOrganization,
   plantOneOrganization,
   plantStatementsFor,
   sha256Of,
 } from "./support/m18-rehearsal-plants.js";
+import { PNG_BYTES } from "./support/png-probe-bytes.js";
 import type {
   PlantedOrganization,
   PlantedOrganizations,
 } from "./support/m18-rehearsal-plants.js";
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { refusalOf, rowsOf } from "./support/m18-rehearsal-session.js";
 import { clonedFromOrganizationTwo } from "./support/m18-singleton-clone.js";
 import type { Refusal } from "./support/m18-rehearsal-session.js";
@@ -38,6 +41,10 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
+import {
+  FOREIGN_KEY_VIOLATION,
+  UNIQUE_VIOLATION,
+} from "./support/refused-plant.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -51,26 +58,17 @@ const SUITE_NAME =
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
-const FOREIGN_KEY_VIOLATION = "23503";
-const UNIQUE_VIOLATION = "23505";
 const SETUP_TIMEOUT_MS = 60_000;
 const PROPERTY_TIMEOUT_MS = 240_000;
 /** Ordinals of the planted organizations: clear of 1 to 3 (the live apply's own plants) and 7, 8 (the cleanup census). */
 const FREE_ORDINALS = [4, 5, 6, 9] as const;
 const PROPERTY_RUNS = 4;
 const PROPERTY_SEED = 18_081_214;
-const LEMNARIA: PlantedOrganization = { id: 2, ordinal: 1 };
-const PNG_BYTES = "decode('89504e470d0a1a0a', 'hex')";
+const LEMNARIA: PlantedOrganization = {
+  id: LEMNARIA_ORGANIZATION,
+  ordinal: 1,
+};
 const GLOBAL_KEY_TABLES = ["designs", "accounts"] as const;
-
-/** The singleton tables hold only the seeded row of organization 2, so a row for another organization is cloned from it. */
-const SINGLETON_TABLES = [
-  "price_book_draft",
-  "catalogue_availability_head",
-  "kitchen_defaults",
-  "translation_draft",
-  "csp_report_cursor",
-] as const;
 
 function foreignKeysOf(snapshot: CatalogueSnapshot): ConstraintRow[] {
   return snapshot.constraints.filter(({ type }) => type === "f");
@@ -97,7 +95,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   }, SETUP_TIMEOUT_MS);
 
   afterAll(async () => {
-    if (!isLiveTestDatabaseConfigured) return;
     await catalogue.end().catch(() => undefined);
   });
 
@@ -457,7 +454,7 @@ async function orphanRefusals(client: Client): Promise<TableRefusal[]> {
     );
     const statement =
       own ??
-      ((SINGLETON_TABLES as readonly string[]).includes(table)
+      (SEEDED_SINGLETON_TABLES.includes(table)
         ? clonedFromOrganizationTwo(table, missing)
         : undefined);
     if (statement === undefined) {

@@ -12,7 +12,8 @@ export interface TestOrganizationPair {
 }
 
 const SLUG_RANDOM_BYTES = 5;
-const FIRST_TEST_ORGANIZATION_ID = 3;
+/** A statement that removes test organizations cannot reach an id below this one, so organization 2 is never touched. */
+export const FIRST_TEST_ORGANIZATION_ID = 3;
 
 /**
  * Makes the pair after removing what an earlier, interrupted run of the same `slugMarker` left: a marker names one

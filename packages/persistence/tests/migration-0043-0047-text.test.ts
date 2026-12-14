@@ -6,6 +6,7 @@ import {
   executableStatementsOf,
   unattendedMigrationRefusals,
 } from "../src/migration-safety.js";
+import { POSTGRES_NAME_LIMIT } from "./support/m18-contract-migrations.js";
 
 /**
  * Migrations `0043` to `0047` read as text, with no database: the expand indexes of each key family, why each is
@@ -14,7 +15,6 @@ import {
  */
 const migrations = readMigrationFiles();
 
-const POSTGRES_NAME_LIMIT = 63;
 const PRESETS_PREDICATE = "where sort_position is not null";
 
 interface OldKey {

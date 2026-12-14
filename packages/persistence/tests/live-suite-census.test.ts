@@ -566,7 +566,7 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "DATABASE_URL",
     lock: "none",
     reason:
-      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 22 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused, so nothing is written, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
+      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 22 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused and sent in one transaction forced to fail after it, so nothing is written even if a key regressed, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
   },
   "qa-m18-w8a-digest-job-counts.live.test.ts": {
     gate: "live test database",

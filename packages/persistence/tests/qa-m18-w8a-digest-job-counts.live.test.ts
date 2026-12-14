@@ -28,6 +28,7 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import {
+  FIRST_TEST_ORGANIZATION_ID,
   createTestOrganizations,
   removeMarkedOrganizations,
 } from "./support/test-organizations.js";
@@ -66,7 +67,6 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 const SLUG_MARKER = "w8a-digest-job-counts-live-";
 const FAILURE_MARKER = "w8a-digest-job-failure-live-";
 const DAY_KEY = "2026-12-14";
-const FIRST_TEST_ORGANIZATION_ID = 3;
 const KITCHENS_OF_FIRST = 3;
 const KITCHENS_OF_SECOND = 2;
 const DESIGN_REVISION = "2";
@@ -114,7 +114,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   afterAll(async () => {
-    if (!isLiveTestDatabaseConfigured) return;
     for (const marker of [SLUG_MARKER, FAILURE_MARKER]) {
       await removeMarkedOrganizations(liveTestDatabaseUrl, marker, [
         "contact_submissions",
@@ -307,7 +306,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   it("never constructs the Neon directory: this file's text holds no such construction", () => {
     const text = readFileSync(fileURLToPath(import.meta.url), "utf8");
-    const construction = new RegExp(`new NeonOrganizationDirectory\\(`);
+    const construction = /new NeonOrganizationDirectory\(/;
 
     expect(text).not.toMatch(construction);
   });
@@ -461,7 +460,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         expect(await ownerCountOf(pair.a, "staff_change_digest_entries")).toBe(
           entriesOfFirst,
         );
-        if (second?.status !== "fulfilled") return;
+        if (second?.status !== "fulfilled") {
+          throw new Error(
+            `the second manufacturer's job is ${second?.status ?? "missing"}, not fulfilled`,
+          );
+        }
         expect(await tablesDifferingFromOwner(pair.b, second.value)).toEqual(
           [],
         );

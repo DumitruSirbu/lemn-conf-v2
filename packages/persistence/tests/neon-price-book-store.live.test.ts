@@ -128,7 +128,11 @@ vi.mock("nanoid", async (importOriginal) => {
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
-  const designs = createNeonSavedDesigns(staff.sql, liveTestDatabaseUrl);
+  const designs = createNeonSavedDesigns(
+    staff.sql,
+    liveTestDatabaseUrl,
+    LEMNARIA_ORGANIZATION,
+  );
   let rival: RivalOrganization;
 
   // The tables of 0023 to 0025 must exist: nothing else in a run of this file migrates the test database first. What a

@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 
 import type { Client } from "@neondatabase/serverless";
 
+import { SINGLETON_TABLES } from "./m18-contract-catalogue.js";
 import { ORPHANS_ON_THE_TEST_DATABASE } from "./m18-test-database-orphans.js";
 import type { RecordedOrphan } from "./m18-test-database-orphans.js";
 import { rowsOf } from "./m18-rehearsal-session.js";
+import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
+import { PNG_BYTES } from "./png-probe-bytes.js";
 import { TENANT_TABLES } from "./tenant-tables.js";
 
 /**
@@ -26,8 +29,6 @@ export interface PlantedOrganizations {
   readonly b: PlantedOrganization;
 }
 
-export const LEMNARIA_ORGANIZATION_ID = 2;
-
 export function organizationsOf(
   organizations: PlantedOrganizations,
 ): PlantedOrganization[] {
@@ -35,13 +36,9 @@ export function organizationsOf(
 }
 
 /** The tables organization 2 holds only through the seeds of `0009`, `0024`, `0025`, `0029` and `0035`. */
-export const SEEDED_SINGLETON_TABLES: readonly string[] = [
-  "price_book_draft",
-  "catalogue_availability_head",
-  "kitchen_defaults",
-  "translation_draft",
-  "csp_report_cursor",
-];
+export const SEEDED_SINGLETON_TABLES: readonly string[] = SINGLETON_TABLES.map(
+  ({ table }) => table,
+);
 
 const ID_LENGTH = 21;
 const TEST_ORGANIZATION_KIND = "manufacturer";
@@ -54,7 +51,7 @@ export async function plantOrganizations(
     await insertTestOrganization(client, "rehearsal-b"),
   ];
   return {
-    lemnaria: { id: LEMNARIA_ORGANIZATION_ID, ordinal: 1 },
+    lemnaria: { id: LEMNARIA_ORGANIZATION, ordinal: 1 },
     a: { id: a, ordinal: 2 },
     b: { id: b, ordinal: 3 },
   };
@@ -111,7 +108,6 @@ export function sha256Of(
 
 const PASSWORD_HASH =
   "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
-const PNG_BYTES = "decode('89504e470d0a1a0a', 'hex')";
 
 export function plantStatementsFor(
   organization: PlantedOrganization,

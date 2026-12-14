@@ -1,37 +1,36 @@
-// Against the application database, as the application role, after migrations 0048 to 0053: the 22 organization keys the role can reach refuse a row of an organization that does not exist, and the six composite keys refuse a row of a real organization that names a parent which does not exist. Every statement here is refused, so nothing is written.
+// Against the application database, as the application role, after migrations 0048 to 0053: the 22 organization keys the role can reach refuse a row of an organization that does not exist, and the six composite keys refuse a row of a real organization that names a parent which does not exist. Every statement here is refused, and each is sent in a transaction that is forced to fail, so nothing is written even if a key regressed.
 import { neon } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
-import { EXPECTED_COMPOSITE_FOREIGN_KEYS } from "./support/m18-contract-catalogue.js";
+import {
+  EXPECTED_COMPOSITE_FOREIGN_KEYS,
+  SINGLETON_TABLES,
+} from "./support/m18-contract-catalogue.js";
+import { PNG_BYTES } from "./support/png-probe-bytes.js";
+import { FOREIGN_KEY_VIOLATION } from "./support/refused-plant.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 const hasLiveDatabase = Boolean(process.env["DATABASE_URL"]);
 
-const FOREIGN_KEY_VIOLATION = "23503";
 const ORGANIZATION_ID_GAP = 1_000_000;
+const FORCED_FAILURE_STATEMENT = "select 1/0";
 
 const PROBE_ID = "0".repeat(21);
 const PROBE_HASH = "a".repeat(64);
 const PROBE_REQUEST_ID = "w8a-role-probe-request";
-const PNG_BYTES = "decode('89504e470d0a1a0a', 'hex')";
 /** The privileges test plans a round for 2000-01-01, so the entry's day is another one. */
 const PROBE_ROUND_DAY = "2000-01-01";
 const PROBE_ENTRY_DAY = "2000-01-02";
 
 /**
- * The tables the role cannot insert into: four seeded singletons that are only updated, and the CSP cursor, which is
- * only advanced. A statement here would be refused 42501 and not by a key, so no case asserts one; the live arm below
- * reads the role's grants and fails if one of these gains an `INSERT`.
+ * The tables the role cannot insert into: the five singletons, four seeded and only updated and the CSP cursor, which
+ * is only advanced. A statement here would be refused 42501 and not by a key, so no case asserts one; the live arm
+ * below reads the role's grants and fails if one of these gains an `INSERT`.
  */
-const TABLES_THE_ROLE_CANNOT_INSERT_INTO: readonly string[] = [
-  "price_book_draft",
-  "catalogue_availability_head",
-  "kitchen_defaults",
-  "translation_draft",
-  "csp_report_cursor",
-];
+const TABLES_THE_ROLE_CANNOT_INSERT_INTO: readonly string[] =
+  SINGLETON_TABLES.map(({ table }) => table);
 
 /**
  * One insert per table the role can insert into, naming only columns its grants hold (the columns each store sends,
@@ -205,14 +204,24 @@ interface Refusal {
   readonly constraint: string | undefined;
 }
 
-async function refusalOf(statement: string): Promise<Refusal | undefined> {
+/**
+ * Sends the insert in one transaction that is made to fail after it: if a key regressed and the insert were accepted,
+ * the division by zero rolls it back and the probe reports 22012, so a regression turns the test red and commits no
+ * row. A refused insert reports its own 23503 and the statement after it never runs.
+ */
+async function refusalOf(statement: string): Promise<Refusal> {
   try {
-    await neon(readDatabaseUrl()).query(statement);
-    return undefined;
+    await neon(readDatabaseUrl()).transaction((transaction) => [
+      transaction.query(statement),
+      transaction.query(FORCED_FAILURE_STATEMENT),
+    ]);
   } catch (failure) {
     const { code, constraint } = failure as Refusal;
     return { code, constraint };
   }
+  throw new Error(
+    `the transaction of ${statement} did not fail, though it ends in a division by zero`,
+  );
 }
 
 describe("W8a-8, as the application role: the inserts are written for exactly the tables the role can reach", () => {
@@ -279,7 +288,9 @@ describe.skipIf(!hasLiveDatabase)(
         // A child of a composite names a parent that cannot exist under an organization that does not, so both its keys
         // refuse it. The organization key reports first, measured on the owner side 2026-12-14 (the live arm of
         // migration-0051-0052-foreign-keys.live.test.ts, one insert into each of the 27 tables); the composite is pinned
-        // by the arm below.
+        // by the arm below. That the organization key reports before the composite relies on the order of the
+        // referential-integrity triggers, which fire by name; it was measured once (N6) and is not a documented
+        // guarantee.
         expect(refusal).toEqual({
           code: FOREIGN_KEY_VIOLATION,
           constraint: `${table}_organization_id_fkey`,

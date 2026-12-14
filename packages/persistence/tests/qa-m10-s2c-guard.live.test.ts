@@ -55,7 +55,11 @@ function deletion(item: ItemRef): DraftChange {
 
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
-  const designs = createNeonSavedDesigns(staff.sql, liveTestDatabaseUrl);
+  const designs = createNeonSavedDesigns(
+    staff.sql,
+    liveTestDatabaseUrl,
+    LEMNARIA_ORGANIZATION,
+  );
 
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);

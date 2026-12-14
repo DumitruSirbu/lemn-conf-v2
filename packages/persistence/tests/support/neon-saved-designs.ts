@@ -7,14 +7,13 @@ import { NeonKitchenUsageReader } from "../../src/neon-kitchen-usage-reader.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
 import { openScopedExecutor } from "../../src/scoped-executor.js";
 import type { SavedDesignsWorld } from "./dashboard-contract-support.js";
-import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 
 /**
  * Saved designs on the live test database, for the contracts that check the publish's guard: a design that names an
  * item, written to `designs` as the stored document the usage SQL reads, and the usage reader's count of the designs
  * using it. Every row names an id this world minted at random, and `removeTheRowsItPlanted` deletes by those ids
  * alone, on the test database alone. The connection is the test database's owner, which may delete from `designs`. Every
- * row names `organizationId`, which is Lemnaria's unless a suite names a test organization, and the reader counts as that
+ * row names `organizationId`, which a suite names: Lemnaria or a test organization of its own. The reader counts as that
  * organization.
  */
 export interface NeonSavedDesigns {
@@ -35,7 +34,7 @@ export interface NeonSavedDesigns {
 export function createNeonSavedDesigns(
   sql: () => NeonQueryFunction<false, false>,
   connectionUrl: string,
-  organizationId: OrganizationId = LEMNARIA_ORGANIZATION,
+  organizationId: OrganizationId,
 ): NeonSavedDesigns {
   const designIds: string[] = [];
 

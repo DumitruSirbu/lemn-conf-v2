@@ -73,7 +73,7 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
-  const usage = createNeonUsageWorld(staff.sql);
+  const usage = createNeonUsageWorld(staff.sql, LEMNARIA_ORGANIZATION);
   let rival: RivalOrganization;
 
   interface RivalOrganization {

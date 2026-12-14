@@ -19,6 +19,7 @@ import {
   singletonFindings,
 } from "./support/m18-contract-catalogue.js";
 import type { CatalogueSnapshot } from "./support/m18-contract-catalogue.js";
+import { FIRST_CONTRACT_VERSION } from "./support/m18-contract-migrations.js";
 import { ORPHANS_ON_THE_TEST_DATABASE } from "./support/m18-test-database-orphans.js";
 import { KEY_OPENING_CASES } from "./support/m18-key-opening-cases.js";
 import type { KeyOpeningCase } from "./support/m18-key-opening-cases.js";
@@ -63,6 +64,10 @@ import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
 } from "./support/live-test-database.js";
+import {
+  FOREIGN_KEY_VIOLATION,
+  UNIQUE_VIOLATION,
+} from "./support/refused-plant.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
@@ -76,12 +81,9 @@ const SUITE_NAME =
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 const LAST_EXPAND_VERSION = 47;
-const FIRST_CONTRACT_VERSION = 48;
 const LAST_CONTRACT_VERSION = 53;
 const SETUP_TIMEOUT_MS = 300_000;
 const TEST_TIMEOUT_MS = 180_000;
-const UNIQUE_VIOLATION = "23505";
-const FOREIGN_KEY_VIOLATION = "23503";
 const FILE_0051 = "0051_organization_foreign_keys.sql";
 const SHARE_LINK_COMPOSITE = "design_share_links_organization_design_fkey";
 const DESIGNS_ORGANIZATION_FK = "designs_organization_id_fkey";
@@ -537,14 +539,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
         const outcome = await withinSavepoint(world.client, async () => {
           await plantOrphansOfTheTestDatabase(world.client);
           await world.client.query(
-            "insert into designs (id, schema_version, document, organization_id) values ('rhunlisteddesign_____', 1, '{}', 2689)",
+            "insert into designs (id, schema_version, document, organization_id) values ('rhunlisteddesign_____', 1, '{}', $1)",
+            [organizationOfListedOrphans("designs")],
           );
           return refusalAndWhatIsLeft(world.client);
         });
 
+        const listedDesigns = listedKeys("designs").length;
+
         log(`remediation script, an unlisted orphan: ${outcome.message}`);
         expect(outcome.message).toContain(
-          "unlisted orphans exist: designs has 19 orphans, 18 listed",
+          `unlisted orphans exist: designs has ${String(listedDesigns + 1)} orphans, ${String(listedDesigns)} listed`,
         );
         expect(outcome.orphansLeft).toBe(outcome.orphansBefore);
       },
@@ -1069,6 +1074,7 @@ const D10_DAY_KEY = "2026-11-30";
 const D10_REQUEST_ID = "rehearsal-d10-request-1";
 
 const C5_REFERENCE = "REH-C5-0001";
+const D10_CONTACT_REFERENCE = "REH-D10-0001";
 
 function contactUpsertValues(requestId: string, reference: string): unknown[] {
   return [
@@ -1093,25 +1099,11 @@ function contactUpsertValues(requestId: string, reference: string): unknown[] {
 }
 
 async function runCompositeTargetStatementsOnce(client: Client) {
-  const contact = await rowsOf(client, CONTACT_UPSERT_TEXT, [
-    D10_ORGANIZATION,
-    D10_REQUEST_ID,
-    "REH-D10-0001",
-    null,
-    null,
-    "0".repeat(64),
-    "Name",
-    "+37369000000",
-    "37369000000",
-    "Chisinau",
-    "phone",
-    null,
-    "2026.1",
-    "ro",
-    "callback",
-    null,
-    null,
-  ]);
+  const contact = await rowsOf(
+    client,
+    CONTACT_UPSERT_TEXT,
+    contactUpsertValues(D10_REQUEST_ID, D10_CONTACT_REFERENCE),
+  );
   const claim = await rowsOf(client, CLAIM_DAY_TEXT, [
     D10_ORGANIZATION,
     D10_DAY_KEY,
@@ -1138,9 +1130,13 @@ const REMEDIATION_PATH = new URL(
   import.meta.url,
 );
 
+function remediationScriptText(): string {
+  return readFileSync(REMEDIATION_PATH, "utf8");
+}
+
 /** The script as a scratch-schema copy: its own begin and commit lines removed so the rehearsal's transaction is never ended. */
 function remediationScriptForScratchSchema(): string {
-  const text = readFileSync(REMEDIATION_PATH, "utf8");
+  const text = remediationScriptText();
   const withoutTransactionControl = text.replace(/^(begin|commit);$/gm, "");
   const inScratch = withoutTransactionControl.replace(
     "'public'::regnamespace",
@@ -1211,8 +1207,12 @@ async function refusalAndWhatIsLeft(
   return { message, orphansBefore, orphansLeft: await countOrphans(client) };
 }
 
-function remediationScriptText(): string {
-  return readFileSync(REMEDIATION_PATH, "utf8");
+function organizationOfListedOrphans(table: string): number {
+  const [orphan] = listedKeys(table);
+  if (orphan === undefined) {
+    throw new Error(`the recorded orphans list no ${table} row`);
+  }
+  return orphan.organizationId;
 }
 
 function listedKeys(table: string) {

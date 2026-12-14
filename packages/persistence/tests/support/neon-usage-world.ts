@@ -9,7 +9,6 @@ import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { usageProbesFor } from "../../src/item-usage-probes.js";
 import type { ItemUsageProbe } from "../../src/m10-ports.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
-import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { insertStoredDesigns } from "./neon-price-book-rows.js";
 
 /**
@@ -42,10 +41,10 @@ const LINKABLE_ROW_IDS = [...CATALOG.keys()].filter(
   (buildId) => pricedAsBuildId(CATALOG, buildId) === buildId,
 );
 
-/** The designs are `organizationId`'s, which is Lemnaria's unless a suite names a test organization. */
+/** The designs are `organizationId`'s: a suite names Lemnaria or a test organization of its own. */
 export function createNeonUsageWorld(
   sql: () => NeonQueryFunction<false, false>,
-  organizationId: OrganizationId = LEMNARIA_ORGANIZATION,
+  organizationId: OrganizationId,
 ): NeonUsageWorld {
   const rowIdByAccessoryId = new Map<string, string>();
   const designIds: string[] = [];

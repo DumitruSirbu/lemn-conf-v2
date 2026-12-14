@@ -1,6 +1,7 @@
 import { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import { EXPECTED_COMPOSITE_FOREIGN_KEYS } from "./support/m18-contract-catalogue.js";
 import {
   SEEDED_SINGLETON_TABLES,
@@ -34,8 +35,6 @@ const SUITE_NAME =
   "test-organization cleanup covers every tenant table (live test database)";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
-
-const LEMNARIA_ORGANIZATION_ID = 2;
 
 /** The tables that hold a row of an organization, written out by hand and read from neither the cleanup nor a migration. */
 const EXPECTED_TABLES_WITH_ORGANIZATION_ID: readonly string[] = [
@@ -210,7 +209,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   });
 
   afterAll(async () => {
-    if (!isLiveTestDatabaseConfigured) return;
     await removeMarkedOrganizations(liveTestDatabaseUrl, DELETED_MARKER);
     await removeMarkedOrganizations(liveTestDatabaseUrl, KEPT_MARKER);
     await client.end().catch(() => undefined);
@@ -243,7 +241,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   it("plants a row of each organization in every listed table, then leaves no row of the removed one and every row of the other", async () => {
     const all: PlantedOrganizations = {
-      lemnaria: { id: LEMNARIA_ORGANIZATION_ID, ordinal: 1 },
+      lemnaria: { id: LEMNARIA_ORGANIZATION, ordinal: 1 },
       a: deleted,
       b: kept,
     };
@@ -262,8 +260,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     expect(rowsOfOrganization(after, kept.id)).toEqual(
       rowsOfOrganization(before, kept.id),
     );
-    expect(rowsOfOrganization(after, LEMNARIA_ORGANIZATION_ID)).toEqual(
-      rowsOfOrganization(before, LEMNARIA_ORGANIZATION_ID),
+    expect(rowsOfOrganization(after, LEMNARIA_ORGANIZATION)).toEqual(
+      rowsOfOrganization(before, LEMNARIA_ORGANIZATION),
     );
     expect(await organizationRowExists(deleted.id)).toBe(false);
     expect(await organizationRowExists(kept.id)).toBe(true);
