@@ -26,6 +26,16 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 397. Two runs of one live file sweep each other's test organizations: the marker sweep is not run-scoped — RECORDED 2026-12-15 (M18 W8a QA1.7)
+
+**What.** [source-verified] `removeMarkedOrganizations` (`packages/persistence/tests/support/test-organizations.ts`) deletes every organization whose slug starts with the file's marker and whose id is 3 or more, together with its rows in the 28 `ORGANIZATION_CLEANUP_TABLES`. A file sweeps its marker before it creates its pair and again when it ends. The marker is per file, not per run, so a second run of the same file, started while the first is live, deletes the first run's organizations and rows mid-test.
+
+**Evidence.** [live, `lemn_conf_m18_w8a`, 2026-12-15] A scratchpad repro made one marked organization and one design as "run 1", then swept the same marker as "run 2": *"run 1 live, before run 2 starts: { organizations: 1, designs: 1 }"*, then *"run 1's pair after run 2's sweep: { organizations: 0, designs: 0 }"*. The W8a S4c verify was a real instance: two sessions ran the same files concurrently and the design-thumbnail arms went red with 26 errors (`designs_organization_id_fkey` at plant). A serial re-run gave 511/511.
+
+**Why it matters.** Locally, the single-live-runner rule hides it. CI can hit it after M18 merges when two pipelines share the test database, for example a `main` push alongside a PR run, or sharded runs of one file. Since `0051`, a swept parent makes the other run's plants fail 23503 rather than pass silently.
+
+**Fix direction (undecided).** Scope the marker to the run: append a per-process random suffix to the slug marker and sweep only the run's own suffix at the end, plus a time-bounded sweep, by organization age, for crashed runs. Alternatively, keep the per-file sweep only in a global setup that runs once per CI job.
+
 ## 396. The 18 staff price and translation routes re-resolve the organization on their failure line instead of passing the one they admitted — RECORDED 2026-12-14 (M18 W7 close; the scribe)
 
 **What.** [source-verified by the scribe at `17b96777`] `answerUnavailableOnFailureOfRequest` (`apps/web/src/lib/server/account/account-request.ts:141-145`) calls `answerFailureOf(event, organizationOfFailedRequest, work)`, so the failure line's `organizationId` is resolved from the request's host **when the line is about to be written**, not taken from the organization the route admitted. Eighteen route files call it: twelve under `apps/web/src/app/api/staff/prices/**` and six under `apps/web/src/app/api/staff/translations/**` [counted by the scribe from a grep for the function name]. Within the 30 s host cache (`host-resolution-cache.ts:8`) it names the same organization; a remap, a suspension or an eviction in between can name another or `"unresolved"`. `organization-of-failed-request.ts` says a caller that holds its admitted organization should pass that one. **What closing it costs:** the routes would be restructured so the held organization reaches the failure line. **Owner:** unassigned; before a second organization has staff.

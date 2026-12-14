@@ -427,6 +427,7 @@ status corrections, in one of these two files:
 | 394 | No test covers a prune that removes fewer rows because a repeat lost a reply | open.md — recorded 2026-12-14 (M18 W7 close; plan §9.1) |
 | 395 | `ACCOUNTS_COUNTING`'s census reason rests on `accounts.id` being a primary key | open.md — recorded 2026-12-14 (M18 W7 close); for W8a's planner |
 | 396 | The 18 staff price and translation routes re-resolve the organization on their failure line | open.md — recorded 2026-12-14 (M18 W7 close) |
+| 397 | Two runs of one live file sweep each other's test organizations | open.md — recorded 2026-12-15 (M18 W8a QA1.7); before CI shares the test database across concurrent pipelines |
 
 *Notes at the 8J2, 8U and 8V close (2026-10-17) on existing entries:* 145 (facing-labels flaky again), 160 (closed), 232 (the non-live recipe does not hold) carry dated notes in `open.md`.
 
