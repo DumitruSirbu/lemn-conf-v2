@@ -113,8 +113,9 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
     "lib/server/contact/contact-log.ts": { kind: "owed", slice: "B5a" },
     "lib/server/contact/sent-kitchen-link.ts": { kind: "owed", slice: "B5a" },
     "lib/server/translations/effective-messages.ts": {
-      kind: "owed",
-      slice: "unassigned Phase B",
+      kind: "carries",
+      test: "lib/server/translations/effective-messages-log-organization.test.ts",
+      title: "names the organization it was written for",
     },
 
     "lib/server/account/password-hash.ts": {
