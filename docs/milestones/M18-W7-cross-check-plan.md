@@ -122,6 +122,39 @@ and the counts unchanged. The drill database now holds those 84 rows, the baseli
 no tables. That plan is reopened with the coordinator before the close.
 ## 5. The Phase boundary (W6b)
 
+**Amendment to D8 and C6, 2026-12-14 (W7-5 executed; coordinator ruling): passed, with every red named.** The run used
+`origin/main` at **`8df73a02`**, not D8's `544f3108`, because main had moved by then. It ran from a scratch worktree with
+D8's two uncommitted edits: `lemn_conf_m18_drill` was added to `ALLOWED_TEST_DATABASE_NAMES`, and `0036` to `0047` were
+copied in from W7's HEAD (`cmp` showed all 12 identical). Main's `migrate:status` read "test (lemn_conf_m18_drill) —
+level", with ledger [1…47]. The files were the 39 that main's live-suite census classes `gate: "live test database"`,
+`lock: "shared"`, run by name:
+`neon-configuration-repository.test.ts`, `design-row-source.test.ts`, `price-dashboard-row-source.test.ts`, `backup-restore-round-trip.adversarial.test.ts`, `test-database-schema-status.test.ts`, `share-link-repository.test.ts`, `neon-contact-submission-store.test.ts`, `sent-kitchen-view-repository.live.test.ts`, `delete-csp-reports-for-tests.live.test.ts`, `count-csp-reports-for-tests.live.test.ts`, `neon-rate-limit-store.test.ts`, `qa-8e-rate-limit-live.adversarial.test.ts`, `qa-8i-contact-submission-live.adversarial.test.ts`, `qa-l3-s1-staff-tables.adversarial.test.ts`, `qa-l3-s3-statements-on-postgres.adversarial.test.ts`, `qa-l3-s3-contract-parity.adversarial.test.ts`, `qa-m12-w6d-sent-lines-on-postgres.adversarial.test.ts`, `qa-m10-s4-seen-and-digest-on-postgres.adversarial.test.ts`, `qa-m10-k3-seen-at.live.adversarial.test.ts`, `neon-configuration-repository.editable.live.test.ts`, `neon-staff-audit-store.live.test.ts`, `neon-account-store.fill-profile.live.test.ts`, `qa-w2a-fill-profile-concurrency.adversarial.test.ts`, `neon-design-thumbnail-store.live.test.ts`, `neon-preset-order.live.test.ts`, `neon-preset-order.adversarial.live.test.ts`, `neon-account-kitchen-store.thumbnail-delete.live.test.ts`, `qa-m11-w4a-design-thumbnails.live.adversarial.test.ts`, `neon-account-kitchen-store.notes.live.test.ts`, `neon-staff-kitchen-actions-store.live.test.ts`, `qa-l3-s5-actions-sweep.adversarial.test.ts`, `retried-writes-leave-no-trace.test.ts`, `qa-ce-s4-retry.adversarial.test.ts`, `delete-rate-limit-counters-for-tests.live.test.ts`, `neon-rate-limit-totals.live.test.ts`, `delete-contact-submissions-for-tests.live.test.ts`, `count-contact-submissions-for-tests.live.test.ts`, `find-write-token-hashes-for-tests.live.test.ts`, `staff-fixtures-for-tests.live.test.ts`.
+No exclusive, application-role or application-database file ran. Result: **"Test Files 4 failed | 35 passed (39) / Tests 60
+failed | 1087 passed | 1 skipped (1148)"**. The skip is "targets a database that is not the application's own", which
+needs `DATABASE_URL`, unset in drill mode. The per-organization counts of all 30 tables carrying `organization_id` were
+byte-identical before and after (`designs` organization 2 = 84, the drill's baseline). An earlier attempt is void: an
+unbuilt workspace package failed 33 files at import, before any of them reached its store. The reds were not named
+before the run. The coordinator ruled them as follows, so C6 records a pass and does not return to planning. The
+question C6 answers is whether pre-M18 production code works against the expand schema, and no red shows production
+code refusing it:
+- **A, test fidelity (18 tests).** These tests compare exact column sets or whole rows: `price-dashboard-row-source.test.ts`
+  "the export of … carries every deployed column" ×4, `qa-8e-rate-limit-live.adversarial.test.ts` "has exactly the four
+  columns of a counter" ×1, and `qa-8i-contact-submission-live.adversarial.test.ts` ×13 (whole-row `to_jsonb` equality and
+  the owner's column lists). A pure expand adds a column, and these tests reject it. **The one production fact:** main's
+  price-dashboard export omits `organization_id` during the expand window. That is acceptable, because every row is
+  organization 2 and the restore reads a file without the field as organization 2 (D4, D5). It is recorded in the
+  table-migration runbook's notes for §5.4 step 1.
+- **B, UNVERIFIED, not passed (7 tests).** `price-dashboard-row-source.test.ts`'s paging walks "… with 5 rows above the
+  bound and page size 2/5/6" ×6 (versions and log), and "returns every bigint as the decimal text of its digits". They
+  depend on rows in `price_book_versions` and `catalogue_availability_changes`, which the fresh database lacks, so C6
+  did not exercise them.
+- **C, test-only (33 tests).** In `qa-l3-s1-staff-tables.adversarial.test.ts`, the sweep inserts through
+  `insert … select * from jsonb_populate_record(…)`. That sends an explicit NULL for `organization_id`, which is
+  `not null default 2`. The probe catches only `check_violation`, so the transaction aborts, and every later test of
+  the file reads 25P02. The coordinator confirmed on `origin/main`: `jsonb_populate_record` appears only in that test,
+  and main's `packages/*/src` and `apps/web/src` contain no `select * from` and no `insert … select *`.
+The scratch worktree is kept until W7 closes, then removed.
+
 **W6b-owned, Phase A must not edit** [W6b: plan §2, §8.1; branch diff]:
 - The preset and translation stores and statements, `preset-row-source.ts`, and `scoped-failure-facts.ts`.
 - `backup-presets.ts` and its cron route.
