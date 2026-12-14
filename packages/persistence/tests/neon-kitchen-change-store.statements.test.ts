@@ -488,7 +488,7 @@ describe("the claim of a digest day", () => {
     return { context, insert, readBack, options: transaction.options };
   }
 
-  it("inserts the organization and the day's key, with on conflict do nothing on the old key, and returns it", async () => {
+  it("inserts the organization and the day's key, with on conflict do nothing on the organization's day, and returns it", async () => {
     answerClaimWith([{ day_key: DAY }], [{ day_key: DAY }]);
 
     const result = await newStore().claimDigestDay(DAY);
@@ -496,18 +496,18 @@ describe("the claim of a digest day", () => {
     expect(result).toEqual({ kind: "claimed", roundId: DAY });
     const { insert } = sentClaim();
     expect(normalised(insert)).toBe(
-      "insert into staff_change_digest_rounds (organization_id, day_key) values (?::bigint, ?) on conflict (day_key) do nothing returning day_key",
+      "insert into staff_change_digest_rounds (organization_id, day_key) values (?::bigint, ?) on conflict (organization_id, day_key) do nothing returning day_key",
     );
     expect(insert.values).toEqual([ORGANIZATION, DAY]);
   });
 
-  it("never names the conflict target loosely: a targetless do nothing would skip another organization's round without a word", async () => {
+  it("never names the conflict target loosely: a targetless do nothing would skip a conflict on any other key without a word", async () => {
     answerClaimWith([{ day_key: DAY }], [{ day_key: DAY }]);
 
     await newStore().claimDigestDay(DAY);
 
     expect(normalised(sentClaim().insert)).toMatch(
-      /on conflict \(day_key\) do nothing/,
+      /on conflict \(organization_id, day_key\) do nothing/,
     );
   });
 
@@ -539,7 +539,7 @@ describe("the claim of a digest day", () => {
     expect(await newStore().claimDigestDay(DAY)).toBe(ALREADY_CLAIMED);
   });
 
-  it("fails, and does not answer already-claimed, when the insert returned no row and this organization holds no round: another organization has the day", async () => {
+  it("fails, and does not answer already-claimed, when the insert returned no row and this organization holds no round", async () => {
     answerClaimWith([], []);
 
     await failureOf(() => newStore().claimDigestDay(DAY), "unexpected-answer");
@@ -599,38 +599,11 @@ describe("the claim of a digest day", () => {
     expect(queryDriver.transactions).toHaveLength(1);
   });
 
-  describe("the non-arbiter per-organization index of the expand window", () => {
-    const NON_ARBITER =
-      "staff_change_digest_rounds_organization_day_key_unique";
-    const lostRace = () => aDriverError("23505", { constraint: NON_ARBITER });
+  describe("a unique violation is never sent again: the primary key is the arbiter, so a race is the do nothing's", () => {
+    const ROUNDS_KEY = "staff_change_digest_rounds_organization_day_key_unique";
 
-    it("sends the claim once more after a unique violation on it, and answers what the read-back of the second send says", async () => {
-      failQueryWith(lostRace());
-      answerClaimWith([], [{ day_key: DAY }]);
-
-      const result = await newStore().claimDigestDay(DAY);
-
-      expect(result).toBe(ALREADY_CLAIMED);
-      expect(queryDriver.transactions).toHaveLength(2);
-      expect(queryDriver.transactions.map(({ options }) => options)).toEqual([
-        { isolationLevel: "ReadCommitted" },
-        { isolationLevel: "ReadCommitted" },
-      ]);
-    });
-
-    it("claims the day when the second send's insert wrote it", async () => {
-      failQueryWith(lostRace());
-      answerClaimWith([{ day_key: DAY }], [{ day_key: DAY }]);
-
-      expect(await newStore().claimDigestDay(DAY)).toEqual({
-        kind: "claimed",
-        roundId: DAY,
-      });
-    });
-
-    it("fails, never already-claimed, when the second send meets the index again, and sends no third", async () => {
-      failQueryWith(lostRace());
-      failQueryWith(lostRace());
+    it("is the database failure with its SQLSTATE and constraint after one transaction, for the per-organization key", async () => {
+      failQueryWith(aDriverError("23505", { constraint: ROUNDS_KEY }));
 
       const failure = await failureOf(
         () => newStore().claimDigestDay(DAY),
@@ -639,18 +612,9 @@ describe("the claim of a digest day", () => {
 
       expect(failure.cause).toMatchObject({
         code: "23505",
-        constraint: NON_ARBITER,
+        constraint: ROUNDS_KEY,
       });
-      expect(queryDriver.transactions).toHaveLength(2);
-    });
-
-    it("fails when the second send fails otherwise", async () => {
-      failQueryWith(lostRace());
-      failQueryWith(aDriverError("40001"));
-
-      await failureOf(() => newStore().claimDigestDay(DAY), "database");
-
-      expect(queryDriver.transactions).toHaveLength(2);
+      expect(queryDriver.transactions).toHaveLength(1);
     });
 
     it.each([
@@ -668,7 +632,7 @@ describe("the claim of a digest day", () => {
     );
 
     it("does not send again after the same constraint under another SQLSTATE", async () => {
-      failQueryWith(aDriverError("23514", { constraint: NON_ARBITER }));
+      failQueryWith(aDriverError("23514", { constraint: ROUNDS_KEY }));
 
       await failureOf(() => newStore().claimDigestDay(DAY), "database");
 
@@ -907,9 +871,7 @@ describe("the entries of a round", () => {
   ];
 
   async function recordAndCapture(
-    reply: unknown = [
-      { is_claimed: true, listed_rows: 2, counted_rows: 1, foreign_entries: 0 },
-    ],
+    reply: unknown = [{ is_claimed: true, listed_rows: 2, counted_rows: 1 }],
     entries = ENTRIES,
   ) {
     resetQueryDriver();
@@ -923,7 +885,7 @@ describe("the entries of a round", () => {
 
     const text = normalised(statement);
     expect(text).toContain(
-      "insert into staff_change_digest_entries (organization_id, day_key, design_id, revision) select ?::bigint, r.day_key, e.design_id, e.revision::bigint from round r cross join unnest(?::text[], ?::text[]) as e(design_id, revision) on conflict (day_key, design_id) do nothing returning design_id",
+      "insert into staff_change_digest_entries (organization_id, day_key, design_id, revision) select ?::bigint, r.day_key, e.design_id, e.revision::bigint from round r cross join unnest(?::text[], ?::text[]) as e(design_id, revision) on conflict (organization_id, day_key, design_id) do nothing returning design_id",
     );
     expect(text).toContain(
       "set sent_count = ( select count(*) from staff_change_digest_entries held where held.organization_id = r.organization_id and held.day_key = r.day_key ) + (select count(*) from listed) where r.organization_id = ?::bigint and r.day_key = ?",
@@ -936,9 +898,6 @@ describe("the entries of a round", () => {
       ["12", "3"],
       ORGANIZATION,
       DAY,
-      [DESIGN_ID, OTHER_DESIGN_ID],
-      DAY,
-      ORGANIZATION,
     ]);
   });
 
@@ -950,12 +909,14 @@ describe("the entries of a round", () => {
     );
   });
 
-  it("counts the requested entries another organization holds under the same day and design, which its own insert skipped", async () => {
+  it("ends on the round's counts and reads no entry of another organization: no `<>` on the organization, no foreign count", async () => {
     const text = normalised(await recordAndCapture());
 
-    expect(text).toContain(
-      "(select count(*) from unnest(?::text[]) as f(design_id) join staff_change_digest_entries x on x.day_key = ? and x.design_id = f.design_id where x.organization_id <> ?::bigint)::int as foreign_entries",
+    expect(text).toMatch(
+      /select exists \(select 1 from round\) as is_claimed, \(select count\(\*\) from listed\)::int as listed_rows, \(select count\(\*\) from counted\)::int as counted_rows$/,
     );
+    expect(text).not.toContain("foreign_entries");
+    expect(text).not.toContain("<>");
   });
 
   it("never updates an entry and never deletes one, and writes no column of a round but the count", async () => {
@@ -976,7 +937,6 @@ describe("the entries of a round", () => {
           is_claimed: true,
           listed_rows: 0,
           counted_rows: 1,
-          foreign_entries: 0,
         },
       ],
       [],
@@ -990,9 +950,6 @@ describe("the entries of a round", () => {
       [],
       ORGANIZATION,
       DAY,
-      [],
-      DAY,
-      ORGANIZATION,
     ]);
   });
 
@@ -1003,7 +960,6 @@ describe("the entries of a round", () => {
         is_claimed: false,
         listed_rows: 0,
         counted_rows: 0,
-        foreign_entries: 0,
       },
     ]);
 
@@ -1016,23 +972,15 @@ describe("the entries of a round", () => {
   it.each([
     [
       "no count of the round written",
-      { is_claimed: true, listed_rows: 2, counted_rows: 0, foreign_entries: 0 },
+      { is_claimed: true, listed_rows: 2, counted_rows: 0 },
     ],
     [
       "a count written twice",
-      { is_claimed: true, listed_rows: 2, counted_rows: 2, foreign_entries: 0 },
+      { is_claimed: true, listed_rows: 2, counted_rows: 2 },
     ],
     [
       "a claim flag that is not a boolean",
-      { is_claimed: 1, listed_rows: 2, counted_rows: 1, foreign_entries: 0 },
-    ],
-    [
-      "an entry another organization holds, which the insert skipped",
-      { is_claimed: true, listed_rows: 1, counted_rows: 1, foreign_entries: 1 },
-    ],
-    [
-      "no count of foreign entries",
-      { is_claimed: true, listed_rows: 2, counted_rows: 1 },
+      { is_claimed: 1, listed_rows: 2, counted_rows: 1 },
     ],
   ])("refuses a reply with %s as an unexpected answer", async (_name, row) => {
     resetQueryDriver();
@@ -1042,6 +990,15 @@ describe("the entries of a round", () => {
       () => newStore().recordDigested(DAY, ENTRIES),
       "unexpected-answer",
     );
+  });
+
+  it("reads no count of foreign entries: the reply of the round's three counts alone is the whole answer", async () => {
+    resetQueryDriver();
+    answerQueryWith([{ is_claimed: true, listed_rows: 2, counted_rows: 1 }]);
+
+    await expect(
+      newStore().recordDigested(DAY, ENTRIES),
+    ).resolves.toBeUndefined();
   });
 
   it.each([
@@ -1078,9 +1035,7 @@ describe("the entries of a round", () => {
 
   it("is never retried, even after a reply the driver loses", async () => {
     failQueryWith(new SyntaxError("Unexpected end of JSON input"));
-    answerQueryWith([
-      { is_claimed: true, listed_rows: 2, counted_rows: 1, foreign_entries: 0 },
-    ]);
+    answerQueryWith([{ is_claimed: true, listed_rows: 2, counted_rows: 1 }]);
 
     await failureOf(() => newStore().recordDigested(DAY, ENTRIES), "database");
 

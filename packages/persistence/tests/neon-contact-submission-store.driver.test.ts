@@ -61,10 +61,13 @@ const REFERENCES = [
   THIRD_REFERENCE,
   FOURTH_REFERENCE,
 ];
-const REFERENCE_UNIQUENESS = "contact_submissions_reference_is_unique";
-const ORGANIZATION_REFERENCE_UNIQUENESS =
+const REFERENCE_UNIQUENESS =
   "contact_submissions_organization_reference_unique";
-const NON_ARBITER_INDEX =
+/** The global index `0052` drops: no database reports it afterwards, so the store no longer reads it (D10). */
+const DROPPED_GLOBAL_REFERENCE_UNIQUENESS =
+  "contact_submissions_reference_is_unique";
+/** The primary key `0052` promotes from this index, keeping its name (D2): the upsert's arbiter, never a race. */
+const REQUEST_ID_PRIMARY_KEY =
   "contact_submissions_organization_client_request_id_unique";
 const ORGANIZATION = parseOrganizationId(4242);
 const STORED_REVISION = "7";
@@ -167,7 +170,7 @@ afterEach(() => {
 });
 
 describe("a reference that is another request's", () => {
-  it("is drawn again with a new proposal, and the answer is the second one's row", async () => {
+  it("is drawn again with a new proposal when the per-organization reference index is met, and the answer is the second one's row", async () => {
     failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
     answerQueryWith([recordedRow(SECOND_REFERENCE)]);
 
@@ -185,85 +188,49 @@ describe("a reference that is another request's", () => {
       FIRST_REFERENCE,
       SECOND_REFERENCE,
     ]);
-  });
-
-  it.each([
-    ["the global index, which stays until 0052", REFERENCE_UNIQUENESS],
-    ["the per-organization index of 0045", ORGANIZATION_REFERENCE_UNIQUENESS],
-  ])("is drawn again when %s is the one met", async (_name, constraint) => {
-    failQueryWith(databaseRefusal("23505", constraint));
-    answerQueryWith([recordedRow(SECOND_REFERENCE)]);
-
-    const recording = await newStore(...REFERENCES).record(
-      aDesignSubmission(CLIENT_REQUEST_ID),
-    );
-
-    expect(recording).toMatchObject({
-      kind: "stored",
-      reference: SECOND_REFERENCE,
-    });
     expect(statementsSent().map((statement) => statement?.values[0])).toEqual([
       ORGANIZATION,
       ORGANIZATION,
     ]);
   });
 
-  it("is sent again, once, when the per-organization request id index is the one met by a concurrent record of the same id, and answers the replay", async () => {
-    failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
-    answerQueryWith([recordedRow(FIRST_REFERENCE, { is_new: false })]);
-
-    const recording = await newStore(...REFERENCES).record(
-      aDesignSubmission(CLIENT_REQUEST_ID),
+  it("is not drawn again for the global reference index `0052` dropped: one statement, the store error with the code only", async () => {
+    failQueryWith(
+      databaseRefusal("23505", DROPPED_GLOBAL_REFERENCE_UNIQUENESS),
     );
-
-    expect(recording).toEqual({
-      kind: "stored",
-      reference: FIRST_REFERENCE,
-      isNew: false,
-      isNotified: false,
-    });
-    expect(queryDriver.transactions).toHaveLength(2);
-    expect([referenceSentIn(0), referenceSentIn(1)]).toEqual([
-      FIRST_REFERENCE,
-      FIRST_REFERENCE,
-    ]);
-  });
-
-  it("is given up on when the re-send meets the same index again: the store error after two sends in all", async () => {
-    for (let send = 0; send < 3; send += 1) {
-      failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
-    }
 
     const failure = await rejectionOf(
       newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
     );
 
     expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
-    expect((failure as Error).cause).toBeUndefined();
-    expect(queryDriver.transactions).toHaveLength(2);
+    expect((failure as Error).cause).toEqual({
+      name: "NeonDbError",
+      code: "23505",
+    });
+    expect(queryDriver.transactions).toHaveLength(1);
   });
 
-  it("counts the race's re-send apart from the reference's draws: a collision, then a race, still gets all three draws", async () => {
+  it("ends the record at a primary-key refusal that follows a reference collision: no re-send of either proposal", async () => {
     failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
-    failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
-    failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
-    answerQueryWith([recordedRow(THIRD_REFERENCE)]);
+    failQueryWith(databaseRefusal("23505", REQUEST_ID_PRIMARY_KEY));
 
-    const recording = await newStore(...REFERENCES).record(
-      aDesignSubmission(CLIENT_REQUEST_ID),
+    const failure = await rejectionOf(
+      newStore(...REFERENCES).record(aDesignSubmission(CLIENT_REQUEST_ID)),
     );
 
-    expect(recording).toMatchObject({
-      kind: "stored",
-      reference: THIRD_REFERENCE,
-    });
-    expect(queryDriver.transactions).toHaveLength(4);
+    expect(failure).toBeInstanceOf(ContactSubmissionStoreError);
+    expect(queryDriver.transactions).toHaveLength(2);
+    expect([referenceSentIn(0), referenceSentIn(1)]).toEqual([
+      FIRST_REFERENCE,
+      SECOND_REFERENCE,
+    ]);
   });
 
   it("does not send a look-up or a mark again for the per-organization index", async () => {
     const store = newStore(...REFERENCES);
-    failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
-    failQueryWith(databaseRefusal("23505", NON_ARBITER_INDEX));
+    failQueryWith(databaseRefusal("23505", REQUEST_ID_PRIMARY_KEY));
+    failQueryWith(databaseRefusal("23505", REQUEST_ID_PRIMARY_KEY));
 
     const failures = [
       await rejectionOf(
@@ -281,7 +248,7 @@ describe("a reference that is another request's", () => {
     expect(queryDriver.transactions).toHaveLength(2);
   });
 
-  it("answers a store error and no replay when the upsert returns no row, as it does for another organization's request id", async () => {
+  it("answers a store error and no replay when the upsert returns no row", async () => {
     answerQueryWith([]);
 
     const failure = await rejectionOf(
@@ -294,9 +261,7 @@ describe("a reference that is another request's", () => {
 
   it("is given up on after three proposals when each one met the per-organization index, and no more are drawn", async () => {
     for (let draw = 0; draw < MAX_REFERENCE_PROPOSALS + 1; draw += 1) {
-      failQueryWith(
-        databaseRefusal("23505", ORGANIZATION_REFERENCE_UNIQUENESS),
-      );
+      failQueryWith(databaseRefusal("23505", REFERENCE_UNIQUENESS));
     }
 
     const failure = await rejectionOf(
@@ -331,9 +296,9 @@ describe("a reference that is another request's", () => {
   it.each([
     ["another constraint", "23505", "contact_submissions_some_other_key"],
     [
-      "the old primary key, which is the arbiter and so never met by a race",
+      "the request id's primary key, which is the arbiter and so never met by a race",
       "23505",
-      "contact_submissions_pkey",
+      REQUEST_ID_PRIMARY_KEY,
     ],
     [
       "the reference's constraint under another code",
@@ -628,7 +593,7 @@ const FAILURE_SHAPES: readonly (readonly [string, () => unknown])[] = [
   ],
   [
     "a unique violation of the primary key, whose detail holds the key",
-    () => databaseRefusal("23505", "contact_submissions_pkey"),
+    () => databaseRefusal("23505", REQUEST_ID_PRIMARY_KEY),
   ],
   [
     "a refusal whose cause chain holds the fields",

@@ -45,7 +45,8 @@ const MARKERS = [FAKE_NAME, FAKE_PHONE, FAKE_EMAIL, CLIENT_REQUEST_ID];
 const LEAKING_TEXT = MARKERS.join(" ");
 const READS_OF_ONE_WALK_AND_ONE_ENCODING = 2;
 const UNIQUE_VIOLATION = "23505";
-const REFERENCE_UNIQUENESS = "contact_submissions_reference_is_unique";
+const REFERENCE_UNIQUENESS =
+  "contact_submissions_organization_reference_unique";
 const ORGANIZATION = parseOrganizationId(4242);
 
 function storeProposing(...proposals: string[]): NeonContactSubmissionStore {
@@ -306,7 +307,7 @@ describe("the snapshot the Neon store sends", () => {
     failQueryWith(
       Object.assign(new NeonDbError("collision"), {
         code: "23505",
-        constraint: "contact_submissions_reference_is_unique",
+        constraint: REFERENCE_UNIQUENESS,
       }),
     );
     answerQueryWith([{ ...recordedRow, reference: "LM-BBBBBBBB" }]);
