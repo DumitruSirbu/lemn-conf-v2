@@ -223,7 +223,9 @@ describe("migrations 0043 to 0047 follow 0042 without a gap", () => {
   it("are the next five versions, under the names of the key families they expand", () => {
     expect(
       migrations
-        .filter((migration) => migration.version >= 43)
+        .filter(
+          (migration) => migration.version >= 43 && migration.version <= 47,
+        )
         .map((migration) => [migration.version, migration.fileName]),
     ).toEqual(
       EXPECTED_EXPANDS.map(({ fileName }, position) => [

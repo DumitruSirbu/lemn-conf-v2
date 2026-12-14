@@ -13,6 +13,25 @@ import {
  * operator action with the owner's authorisation.
  */
 
+/**
+ * Each of these drops a key, which the screen refuses (ADR 0096 decision 5), so the owner applies it by hand. Written out
+ * and not derived from the screen's output, which would agree with itself. A later attended file is appended here.
+ */
+const ATTENDED_MIGRATIONS: readonly string[] = [
+  "0048_accounts_keys_contract.sql",
+  "0049_price_dashboard_keys_contract.sql",
+  "0050_presets_and_translations_keys_contract.sql",
+  "0051_organization_foreign_keys.sql",
+  "0052_contact_and_digest_keys_contract.sql",
+  "0053_csp_keys_contract.sql",
+];
+
+function shippedFileNamed(fileName: string): MigrationFile {
+  const found = readMigrationFiles().find((file) => file.fileName === fileName);
+  if (found === undefined) throw new Error(`no migration named ${fileName}`);
+  return found;
+}
+
 function fileContaining(sql: string): MigrationFile {
   return {
     version: 9,
@@ -27,14 +46,39 @@ function refusalsFor(sql: string): string[] {
 }
 
 describe("unattendedMigrationRefusals", () => {
-  it("clears the four migrations this repository actually ships", () => {
-    // The load-bearing case. ADR 0096 decision 5 automates the pipeline on the claim that 0001-0004
-    // are all additive and idempotent; a screen that refuses them would make the pipeline
-    // unusable on the day it is switched on, and this is where that claim is checked.
+  it("clears every migration this repository ships except the attended ones, which it refuses by name", () => {
     const files = readMigrationFiles();
+    const refusedFileNames = files
+      .filter((file) => unattendedMigrationRefusals([file]).length > 0)
+      .map((file) => file.fileName);
 
-    expect(files.length).toBeGreaterThanOrEqual(4);
-    expect(unattendedMigrationRefusals(files)).toEqual([]);
+    expect(files.length).toBeGreaterThanOrEqual(ATTENDED_MIGRATIONS.length + 4);
+    expect(refusedFileNames).toEqual([...ATTENDED_MIGRATIONS]);
+  });
+
+  it.each(ATTENDED_MIGRATIONS)(
+    "begins every refusal of %s with the file's own name, in double quotes",
+    (fileName) => {
+      const file = shippedFileNamed(fileName);
+
+      const refusals = unattendedMigrationRefusals([file]);
+
+      expect(refusals.length).toBeGreaterThan(0);
+      for (const refusal of refusals) {
+        expect(refusal.startsWith(`"${fileName}" `)).toBe(true);
+      }
+    },
+  );
+
+  it("gives every other shipped file no refusal at all", () => {
+    const others = readMigrationFiles().filter(
+      (file) => !ATTENDED_MIGRATIONS.includes(file.fileName),
+    );
+
+    expect(others.length).toBeGreaterThanOrEqual(47);
+    for (const file of others) {
+      expect(unattendedMigrationRefusals([file]), file.fileName).toEqual([]);
+    }
   });
 
   it("refuses a dropped column", () => {

@@ -36,6 +36,8 @@ const LATER_MIGRATIONS_READ_AGAINST_THE_RULE: readonly string[] = [
   "0026_create_design_staff_seen.sql",
   "0039_add_organization_to_contact_and_staff.sql",
   "0045_contact_and_digest_keys_expand.sql",
+  "0051_organization_foreign_keys.sql",
+  "0052_contact_and_digest_keys_contract.sql",
 ];
 
 const ALLOWED_NAMES_BEFORE_A_PARENTHESIS = [
@@ -268,6 +270,49 @@ describe("migration 0008's text", () => {
         /\bwhere\b|\bcheck\b|\bgenerated\b|\btrigger\b/,
       );
     }
+  });
+
+  it("is named by 0051 only in the one guarded foreign key from its organization_id to organizations, which reads no personal column and not notified_at", () => {
+    const foreignKeys = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === LATER_MIGRATIONS_READ_AGAINST_THE_RULE[5],
+    );
+    const namingTheTable = executableStatementsOf(
+      foreignKeys?.sql ?? "",
+    ).filter((statement) => /\bcontact_submissions\b/.test(statement));
+
+    expect(foreignKeys).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "do $$ begin if not exists (select 1 from pg_constraint where conname = 'contact_submissions_organization_id_fkey' and conrelid = 'contact_submissions'::regclass) then alter table contact_submissions add constraint contact_submissions_organization_id_fkey foreign key (organization_id) references organizations (id); end if; end $$",
+    ]);
+    expect(
+      [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
+        wordsOf(namingTheTable.join(" ")).has(column),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is named by 0052 only in the statements that swap its two global keys for the per-organization ones and the view's composite key to it, none reading a personal column or notified_at", () => {
+    const contract = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === LATER_MIGRATIONS_READ_AGAINST_THE_RULE[6],
+    );
+    const namingTheTable = executableStatementsOf(contract?.sql ?? "").filter(
+      (statement) => /\bcontact_submissions\b/.test(statement),
+    );
+
+    expect(contract).toBeDefined();
+    expect(namingTheTable).toEqual([
+      "do $$ begin if not exists (select 1 from pg_constraint where conname = 'contact_submission_views_organization_request_fkey' and conrelid = 'contact_submission_views'::regclass) then alter table contact_submission_views add constraint contact_submission_views_organization_request_fkey foreign key (organization_id, client_request_id) references contact_submissions (organization_id, client_request_id) on delete cascade; end if; end $$",
+      "alter table contact_submissions drop constraint if exists contact_submissions_pkey",
+      "alter table contact_submissions drop constraint if exists contact_submissions_reference_is_unique",
+      "do $$ begin if not exists (select 1 from pg_constraint where conname = 'contact_submissions_organization_client_request_id_unique' and conrelid = 'contact_submissions'::regclass) then alter table contact_submissions add primary key using index contact_submissions_organization_client_request_id_unique; end if; end $$",
+    ]);
+    expect(
+      [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
+        wordsOf(namingTheTable.join(" ")).has(column),
+      ),
+    ).toEqual([]);
   });
 
   it("is the last migration to name the table, or its author has read the rule that no constraint reads a column the role may update", () => {
