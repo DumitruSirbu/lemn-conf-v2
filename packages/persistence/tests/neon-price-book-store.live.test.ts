@@ -1534,12 +1534,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         select organization_id::text as organization_id, array_agg(sequence_number order by sequence_number) as numbers
         from price_book_versions
         where organization_id in (${organizations.a}::bigint, ${organizations.b}::bigint)
-        group by organization_id order by organization_id
+        group by organization_id
       `;
-      expect(rows).toEqual([
-        { organization_id: String(organizations.a), numbers: ["1", "2"] },
-        { organization_id: String(organizations.b), numbers: ["1"] },
-      ]);
+      // Keyed by organization, not by position: the pair is created concurrently, so A's id may be the higher one.
+      expect(
+        Object.fromEntries(
+          rows.map((row) => [String(row["organization_id"]), row["numbers"]]),
+        ),
+      ).toEqual({
+        [String(organizations.a)]: ["1", "2"],
+        [String(organizations.b)]: ["1"],
+      });
     });
   });
 });
