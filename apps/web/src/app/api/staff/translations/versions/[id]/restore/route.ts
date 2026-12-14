@@ -1,7 +1,7 @@
 import { type NextRequest, type NextResponse } from "next/server";
 
 import {
-  answerUnavailableOnFailure,
+  answerUnavailableOnFailureOfRequest,
   readGuardedBody,
 } from "@/lib/server/account/account-request";
 import { staffHeadRefusedResponse } from "@/lib/server/staff/staff-responses";
@@ -31,7 +31,7 @@ export async function POST(
   const body = await readGuardedBody(request, TRANSLATION_BODY_MAX_BYTES);
   if (body.kind === "refused") return body.response;
   const { id } = await params;
-  return answerUnavailableOnFailure(TRANSLATION_EVENTS.restore, () =>
+  return answerUnavailableOnFailureOfRequest(TRANSLATION_EVENTS.restore, () =>
     restoreTranslationVersionAsStaff({
       cookies: request.cookies,
       headers: request.headers,

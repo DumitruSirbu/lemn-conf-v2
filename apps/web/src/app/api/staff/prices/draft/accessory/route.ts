@@ -1,7 +1,7 @@
 import { type NextRequest, type NextResponse } from "next/server";
 
 import {
-  answerUnavailableOnFailure,
+  answerUnavailableOnFailureOfRequest,
   readGuardedBody,
 } from "@/lib/server/account/account-request";
 import {
@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await readGuardedBody(request);
   if (body.kind === "refused") return body.response;
-  return answerUnavailableOnFailure(PRICE_DRAFT_EVENT, () =>
+  return answerUnavailableOnFailureOfRequest(PRICE_DRAFT_EVENT, () =>
     createAccessoryAsStaff({
       cookies: request.cookies,
       headers: request.headers,

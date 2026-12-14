@@ -37,7 +37,11 @@ export async function absorbStoreFailure(failure: unknown): Promise<void> {
     return;
   }
   if (failure instanceof DashboardStateUnreadableError) {
-    reportAccountEvent({ event: PRICE_READ_EVENT, outcome: "unavailable" });
+    reportAccountEvent({
+      organizationId: await requestOrganizationId(),
+      event: PRICE_READ_EVENT,
+      outcome: "unavailable",
+    });
     return;
   }
   throw failure;

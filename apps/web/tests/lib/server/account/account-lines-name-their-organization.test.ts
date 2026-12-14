@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { answerUnavailableOnFailure } from "@/lib/server/account/account-request";
+import {
+  answerUnavailableOnFailure,
+  answerUnavailableOnFailureOfRequest,
+} from "@/lib/server/account/account-request";
 import { readRouteOrganization } from "@/lib/server/account/route-organization";
 import { readSignedInPage } from "@/lib/server/account/signed-in-page";
 
@@ -102,5 +105,72 @@ describe("the page gate's unavailable line", () => {
       outcome: "unavailable",
     });
     expect(readCurrentSessionOrThrow).not.toHaveBeenCalled();
+  });
+});
+
+describe("the `503` of a route that holds no organization (answerUnavailableOnFailureOfRequest)", () => {
+  const FAILING_WORK = () =>
+    Promise.reject(new Error("someone@example.test lost"));
+
+  it("writes the organization the request's host names when its work throws", async () => {
+    resolveRequestOrganization.mockResolvedValue({ id: ACME_ORGANIZATION });
+
+    const response = await answerUnavailableOnFailureOfRequest(
+      "staff-prices",
+      FAILING_WORK,
+    );
+
+    expect(response.status).toBe(503);
+    expect(error).toHaveBeenCalledExactlyOnceWith("[account]", {
+      organizationId: ACME_ORGANIZATION,
+      event: "staff-prices",
+      outcome: "unavailable",
+    });
+    expect(JSON.stringify(error.mock.calls)).not.toContain("someone");
+  });
+
+  it("writes 'unresolved' when the resolution on the failure path itself throws, and still answers 503", async () => {
+    resolveRequestOrganization.mockRejectedValue(new Error("db.internal down"));
+
+    const response = await answerUnavailableOnFailureOfRequest(
+      "staff-translations",
+      FAILING_WORK,
+    );
+
+    expect(response.status).toBe(503);
+    expect(error).toHaveBeenCalledExactlyOnceWith("[account]", {
+      organizationId: "unresolved",
+      event: "staff-translations",
+      outcome: "unavailable",
+    });
+    expect(JSON.stringify(error.mock.calls)).not.toContain("db.internal");
+  });
+
+  it("resolves nothing when the work succeeds, so the route's own order of steps is unchanged", async () => {
+    const answered = new Response(null, { status: 204 }) as never;
+
+    await expect(
+      answerUnavailableOnFailureOfRequest("staff-prices", () =>
+        Promise.resolve(answered),
+      ),
+    ).resolves.toBe(answered);
+
+    expect(resolveRequestOrganization).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("lets a framework control-flow throw through, as the other wrapper does, resolving and writing nothing", async () => {
+    const redirectSignal = Object.assign(new Error("NEXT_REDIRECT"), {
+      digest: "NEXT_REDIRECT;replace;/x;307;",
+    });
+
+    await expect(
+      answerUnavailableOnFailureOfRequest("staff-prices", () =>
+        Promise.reject(redirectSignal),
+      ),
+    ).rejects.toBe(redirectSignal);
+
+    expect(resolveRequestOrganization).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 });
