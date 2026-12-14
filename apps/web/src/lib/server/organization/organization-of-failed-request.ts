@@ -15,12 +15,8 @@ import { resolveRequestOrganization } from "@/lib/server/organization/request-or
  * directory), so it names the organization the route would have run under. A resolution that itself fails, `notFound`
  * included, is `UNRESOLVED_ORGANIZATION`: the line is then written because the organization could not be told.
  */
-export async function organizationOfFailedRequest(): Promise<LoggedOrganization> {
-  try {
-    return (await resolveRequestOrganization()).id;
-  } catch {
-    return UNRESOLVED_ORGANIZATION;
-  }
+export function organizationOfFailedRequest(): Promise<LoggedOrganization> {
+  return resolvedOrganizationOrUnresolved(() => undefined);
 }
 
 /**
@@ -29,11 +25,18 @@ export async function organizationOfFailedRequest(): Promise<LoggedOrganization>
  * framework, so the visitor sees what an unmapped host always shows and no line is written for a store that was never
  * asked; any other failure of the resolution is `UNRESOLVED_ORGANIZATION`, and the page still answers "unavailable".
  */
-export async function organizationOfAbsorbedFailure(): Promise<LoggedOrganization> {
+export function organizationOfAbsorbedFailure(): Promise<LoggedOrganization> {
+  return resolvedOrganizationOrUnresolved(unstable_rethrow);
+}
+
+/** `beforeUnresolved` sees the resolution's failure first and may rethrow it. */
+async function resolvedOrganizationOrUnresolved(
+  beforeUnresolved: (failure: unknown) => void,
+): Promise<LoggedOrganization> {
   try {
     return (await resolveRequestOrganization()).id;
   } catch (failure) {
-    unstable_rethrow(failure);
+    beforeUnresolved(failure);
     return UNRESOLVED_ORGANIZATION;
   }
 }
