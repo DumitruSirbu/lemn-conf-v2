@@ -3,6 +3,18 @@ import { describe, expect, it } from "vitest";
 import { readMigrationFiles } from "../src/migration-files.js";
 import type { MigrationFile } from "../src/migration-files.js";
 import { executableStatementsOf } from "../src/migration-safety.js";
+import {
+  CONTRACT_MIGRATION_FILE_NAMES,
+  DROPPED_CONSTRAINT_COUNT,
+  FIRST_CONTRACT_VERSION,
+  FOREIGN_KEY_COUNT,
+  POSTGRES_NAME_LIMIT,
+  PROMOTION_COUNT,
+  REFERENTIAL_ACTION,
+  contractStatements,
+  droppedConstraintsOf,
+  promotionsOf,
+} from "./support/m18-contract-migrations.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
@@ -11,9 +23,6 @@ import { TENANT_TABLES } from "./support/tenant-tables.js";
  * database does with them is the rehearsal's and the live catalogue test's.
  */
 const migrations = readMigrationFiles();
-
-const POSTGRES_NAME_LIMIT = 63;
-const FIRST_CONTRACT_VERSION = 48;
 
 type Step =
   | {
@@ -279,13 +288,6 @@ const EXPECTED_FILES: readonly {
   },
 ];
 
-/** 27 to the organizations, four composites in 0051, two in 0052. */
-const FOREIGN_KEY_COUNT = 33;
-/** 0049 four, 0050 two, 0052 three, 0053 two. */
-const PROMOTION_COUNT = 11;
-
-const EXPECTED_FILE_NAMES = EXPECTED_FILES.map(({ fileName }) => fileName);
-
 /** `on delete` per foreign key, written out: the five composites that keep a cascade, everything else none. */
 const CASCADING_FOREIGN_KEYS = [
   "design_share_links_organization_design_fkey",
@@ -310,8 +312,7 @@ function statementsOfFile(fileName: string): string[] {
   return executableStatementsOf(migrationNamed(fileName).sql);
 }
 
-const CONTRACT_FILES = EXPECTED_FILE_NAMES.map(migrationNamed);
-const ALL_STATEMENTS = EXPECTED_FILE_NAMES.flatMap(statementsOfFile);
+const ALL_STATEMENTS = contractStatements();
 
 const FOREIGN_KEY_STATEMENT =
   /add constraint (\S+) foreign key \(([^)]*)\) references (\S+) \(([^)]*)\)( on delete \w+)?;/;
@@ -320,13 +321,24 @@ describe("migrations 0048 to 0053 follow 0047 without a gap", () => {
   it("are the next six versions, under the names of the key families they contract", () => {
     expect(
       migrations
-        .filter((migration) => migration.version >= FIRST_CONTRACT_VERSION)
+        .filter(
+          (migration) =>
+            migration.version >= FIRST_CONTRACT_VERSION &&
+            migration.version <
+              FIRST_CONTRACT_VERSION + CONTRACT_MIGRATION_FILE_NAMES.length,
+        )
         .map((migration) => [migration.version, migration.fileName]),
     ).toEqual(
-      EXPECTED_FILE_NAMES.map((fileName, position) => [
+      CONTRACT_MIGRATION_FILE_NAMES.map((fileName, position) => [
         FIRST_CONTRACT_VERSION + position,
         fileName,
       ]),
+    );
+  });
+
+  it("holds exactly the six files this file expects, in the same order as the shared list", () => {
+    expect(EXPECTED_FILES.map(({ fileName }) => fileName)).toEqual(
+      CONTRACT_MIGRATION_FILE_NAMES,
     );
   });
 });
@@ -418,6 +430,8 @@ describe("every statement is re-runnable (ADR 0042 decision 4)", () => {
 
     expect(adds).toHaveLength(FOREIGN_KEY_COUNT + PROMOTION_COUNT);
     for (const statement of adds) {
+      const match = GUARDED_ADD.exec(statement);
+      expect(match, statement).not.toBeNull();
       const [
         ,
         guardedName,
@@ -425,7 +439,8 @@ describe("every statement is re-runnable (ADR 0042 decision 4)", () => {
         alteredTable,
         addedForeignKey,
         usedIndex,
-      ] = GUARDED_ADD.exec(statement) ?? [];
+      ] = match ?? [];
+      expect(guardedName, statement).toBeTruthy();
       expect(guardedName, statement).toBe(addedForeignKey ?? usedIndex);
       expect(guardedTable, statement).toBe(alteredTable);
     }
@@ -579,9 +594,6 @@ describe("the W8a-1 bans", () => {
   });
 
   it("holds no `delete` and no `update` once an `on delete <action>` clause is removed", () => {
-    const REFERENTIAL_ACTION =
-      /\bon delete (?:cascade|restrict|no action|set null|set default)\b/g;
-
     for (const statement of ALL_STATEMENTS) {
       expect(statement.replace(REFERENTIAL_ACTION, " "), statement).not.toMatch(
         /\bdelete\b|\bupdate\b/,
@@ -590,9 +602,6 @@ describe("the W8a-1 bans", () => {
   });
 
   it("is a control: the strip leaves a `delete from` in place and ignores a cascade", () => {
-    const REFERENTIAL_ACTION =
-      /\bon delete (?:cascade|restrict|no action|set null|set default)\b/g;
-
     expect(
       "references t (id) on delete cascade".replace(REFERENTIAL_ACTION, " "),
     ).not.toMatch(/\bdelete\b/);
@@ -621,18 +630,8 @@ describe("every key the files drop or promote is one that an earlier migration m
     })),
   );
 
-  function promotedIndexes(): { table: string; index: string }[] {
-    return CONTRACT_FILES.flatMap((file) =>
-      [
-        ...executableStatementsOf(file.sql)
-          .join("\n")
-          .matchAll(/alter table (\S+) add primary key using index (\S+);/g),
-      ].map((match) => ({ table: match[1] ?? "", index: match[2] ?? "" })),
-    );
-  }
-
   it("promotes only a plain unique index over its own table that 0042 to 0047 created, with no predicate, which Postgres would refuse", () => {
-    const promoted = promotedIndexes();
+    const promoted = promotionsOf(ALL_STATEMENTS);
 
     expect(promoted).toHaveLength(PROMOTION_COUNT);
     for (const { table, index } of promoted) {
@@ -648,7 +647,15 @@ describe("every key the files drop or promote is one that an earlier migration m
     }
   });
 
-  it("drops a constraint or an index only where an earlier migration made one by that name, or made the table with an unnamed key", () => {
+  function creationOf(table: string): string {
+    const creation = earlierStatements.find(({ statement }) =>
+      statement.startsWith(`create table if not exists ${table} (`),
+    );
+    expect(creation, table).toBeDefined();
+    return creation?.statement ?? "";
+  }
+
+  it("drops a constraint only where an earlier migration declared one by that name on that table, or made the table with an unnamed key on that column", () => {
     const explicitlyNamed = [
       "accounts_email_normal_form_is_unique",
       "price_book_versions_sequence_number_is_unique",
@@ -657,38 +664,37 @@ describe("every key the files drop or promote is one that an earlier migration m
       "staff_change_digest_entries_pkey",
       "design_thumbnails_design_id_fkey",
     ];
-    const drops = ALL_STATEMENTS.flatMap((statement) =>
-      [
-        ...statement.matchAll(
-          /alter table (\S+) drop constraint if exists (\S+)/g,
-        ),
-      ].map((match) => ({
-        table: match[1] ?? "",
-        name: match[2] ?? "",
-      })),
-    );
+    const drops = droppedConstraintsOf(ALL_STATEMENTS);
+    const unnamedKinds = { primaryKey: 0, foreignKey: 0, named: 0 };
 
     for (const { table, name } of drops) {
+      const creation = creationOf(table);
       if (explicitlyNamed.includes(name)) {
+        unnamedKinds.named += 1;
+        expect(creation, name).toMatch(new RegExp(`\\bconstraint ${name}\\b`));
+      } else if (name === `${table}_pkey`) {
+        unnamedKinds.primaryKey += 1;
+        expect(creation, name).toContain("primary key");
+        expect(creation, name).not.toMatch(
+          new RegExp(`\\bconstraint ${name}\\b`),
+        );
+      } else {
+        unnamedKinds.foreignKey += 1;
+        const column = name.slice(`${table}_`.length, -"_fkey".length);
         expect(
-          earlierStatements.some(({ statement }) => statement.includes(name)),
+          name.startsWith(`${table}_`) && name.endsWith("_fkey"),
           name,
         ).toBe(true);
-      } else if (name.endsWith("_pkey")) {
-        const creation = earlierStatements.find(({ statement }) =>
-          statement.startsWith(`create table if not exists ${table} (`),
+        expect(creation, name).toMatch(
+          new RegExp(`\\b${column} text not null references \\w+ \\(`),
         );
-        expect(name, name).toBe(`${table}_pkey`);
-        expect(creation?.statement, name).toContain("primary key");
-      } else {
-        const creation = earlierStatements.find(({ statement }) =>
-          statement.startsWith(`create table if not exists ${table} (`),
-        );
-        expect(name.endsWith("_fkey"), name).toBe(true);
-        expect(creation?.statement, name).toContain("references");
       }
     }
-    expect(drops).toHaveLength(21);
+
+    expect(drops).toHaveLength(DROPPED_CONSTRAINT_COUNT);
+    expect(unnamedKinds.named).toBe(explicitlyNamed.length);
+    expect(unnamedKinds.primaryKey).toBeGreaterThan(0);
+    expect(unnamedKinds.foreignKey).toBeGreaterThan(0);
   });
 
   it("drops the one global sort-position index that 0031 created, with the predicate 0047's partial index repeats", () => {

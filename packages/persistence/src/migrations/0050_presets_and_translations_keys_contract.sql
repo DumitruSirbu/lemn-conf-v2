@@ -1,6 +1,6 @@
 -- M18 wave W8a, ADR 0197 decision 10. Contract step of the presets and translations keys: the global sort-position index goes,
 -- the translation versions' global sequence-number key goes and their primary key becomes `(organization_id, id)`, and the
--- translation draft trades its singleton primary key for the one over `organization_id`. All three promotions use the unique
+-- translation draft trades its singleton primary key for the one over `organization_id`. Both promotions use the unique
 -- indexes 0047 prepared and keep their names. The presets' per-organization sort key stays a partial unique index, which cannot
 -- become a primary key, and no statement uses the sort position as a conflict target. The draft's `singleton` column stays with
 -- its default and its check, and is made `not null` explicitly because a check passes a null.

@@ -275,7 +275,7 @@ describe("migration 0008's text", () => {
   it("is named by 0051 only in the one guarded foreign key from its organization_id to organizations, which reads no personal column and not notified_at", () => {
     const foreignKeys = readMigrationFiles().find(
       (migration) =>
-        migration.fileName === LATER_MIGRATIONS_READ_AGAINST_THE_RULE[5],
+        migration.fileName === "0051_organization_foreign_keys.sql",
     );
     const namingTheTable = executableStatementsOf(
       foreignKeys?.sql ?? "",
@@ -295,7 +295,7 @@ describe("migration 0008's text", () => {
   it("is named by 0052 only in the statements that swap its two global keys for the per-organization ones and the view's composite key to it, none reading a personal column or notified_at", () => {
     const contract = readMigrationFiles().find(
       (migration) =>
-        migration.fileName === LATER_MIGRATIONS_READ_AGAINST_THE_RULE[6],
+        migration.fileName === "0052_contact_and_digest_keys_contract.sql",
     );
     const namingTheTable = executableStatementsOf(contract?.sql ?? "").filter(
       (statement) => /\bcontact_submissions\b/.test(statement),

@@ -4,6 +4,19 @@ import { describe, expect, it } from "vitest";
 
 import { readMigrationFiles } from "../src/migration-files.js";
 import { executableStatementsOf } from "../src/migration-safety.js";
+import {
+  DROPPED_CONSTRAINT_COUNT,
+  DROPPED_INDEX_COUNT,
+  FIRST_CONTRACT_VERSION,
+  FOREIGN_KEY_COUNT,
+  POSTGRES_NAME_LIMIT,
+  PROMOTION_COUNT,
+  addedForeignKeyNamesOf,
+  contractStatements,
+  droppedConstraintsOf,
+  droppedIndexNamesOf,
+  promotionsOf,
+} from "./support/m18-contract-migrations.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
@@ -18,10 +31,8 @@ const PREFLIGHT = readFileSync(
 const [NAME_CHECK = "", VIOLATION_COUNTS = "", ...EXTRA_STATEMENTS] =
   executableStatementsOf(PREFLIGHT);
 
-const POSTGRES_NAME_LIMIT = 63;
-const FIRST_CONTRACT_VERSION = 48;
-
-type Kind = "constraint" | "index";
+/** `new constraint` rows must be absent, the others present; `partial index` rows must carry a predicate. */
+type Kind = "constraint" | "index" | "partial index" | "new constraint";
 
 interface NameCheckRow {
   readonly migrationFile: string;
@@ -40,7 +51,7 @@ function row(
 }
 
 /** Every constraint and index the six files drop, promote or point a foreign key at, written out by hand. */
-const EXPECTED_NAME_CHECKS: readonly NameCheckRow[] = [
+const KEY_NAME_CHECKS: readonly NameCheckRow[] = [
   row("0048", "constraint", "accounts", "accounts_email_normal_form_is_unique"),
   row(
     "0048",
@@ -98,8 +109,13 @@ const EXPECTED_NAME_CHECKS: readonly NameCheckRow[] = [
     "catalogue_availability_changes",
     "catalogue_availability_changes_organization_revision_unique",
   ),
-  row("0050", "index", "presets", "presets_sort_position_unique"),
-  row("0050", "index", "presets", "presets_organization_sort_position_unique"),
+  row("0050", "partial index", "presets", "presets_sort_position_unique"),
+  row(
+    "0050",
+    "partial index",
+    "presets",
+    "presets_organization_sort_position_unique",
+  ),
   row(
     "0050",
     "constraint",
@@ -224,6 +240,7 @@ const EXPECTED_NAME_CHECKS: readonly NameCheckRow[] = [
 ];
 
 interface CompositeCount {
+  readonly migrationFile: string;
   readonly name: string;
   readonly child: string;
   readonly parent: string;
@@ -233,6 +250,7 @@ interface CompositeCount {
 /** The six composite foreign keys, each with the join that finds a child's parent, written out by hand. */
 const COMPOSITE_COUNTS: readonly CompositeCount[] = [
   {
+    migrationFile: "0051",
     name: "design_share_links_organization_design_fkey",
     child: "design_share_links",
     parent: "designs",
@@ -240,6 +258,7 @@ const COMPOSITE_COUNTS: readonly CompositeCount[] = [
       "p.organization_id = child.organization_id and p.id = child.design_id",
   },
   {
+    migrationFile: "0051",
     name: "design_thumbnails_organization_design_fkey",
     child: "design_thumbnails",
     parent: "designs",
@@ -247,6 +266,7 @@ const COMPOSITE_COUNTS: readonly CompositeCount[] = [
       "p.organization_id = child.organization_id and p.id = child.design_id",
   },
   {
+    migrationFile: "0051",
     name: "account_sessions_organization_account_fkey",
     child: "account_sessions",
     parent: "accounts",
@@ -254,6 +274,7 @@ const COMPOSITE_COUNTS: readonly CompositeCount[] = [
       "p.organization_id = child.organization_id and p.id = child.account_id",
   },
   {
+    migrationFile: "0051",
     name: "account_email_tokens_organization_account_fkey",
     child: "account_email_tokens",
     parent: "accounts",
@@ -261,6 +282,7 @@ const COMPOSITE_COUNTS: readonly CompositeCount[] = [
       "p.organization_id = child.organization_id and p.id = child.account_id",
   },
   {
+    migrationFile: "0052",
     name: "contact_submission_views_organization_request_fkey",
     child: "contact_submission_views",
     parent: "contact_submissions",
@@ -268,12 +290,24 @@ const COMPOSITE_COUNTS: readonly CompositeCount[] = [
       "p.organization_id = child.organization_id and p.client_request_id = child.client_request_id",
   },
   {
+    migrationFile: "0052",
     name: "staff_change_digest_entries_organization_day_fkey",
     child: "staff_change_digest_entries",
     parent: "staff_change_digest_rounds",
     match:
       "p.organization_id = child.organization_id and p.day_key = child.day_key",
   },
+];
+
+/** Every foreign key the files add, which must not exist yet: the 27 to the organizations, then the six composites. */
+const EXPECTED_NAME_CHECKS: readonly NameCheckRow[] = [
+  ...KEY_NAME_CHECKS,
+  ...TENANT_TABLES.map((table) =>
+    row("0051", "new constraint", table, `${table}_organization_id_fkey`),
+  ),
+  ...COMPOSITE_COUNTS.map(({ migrationFile, child, name }) =>
+    row(migrationFile, "new constraint", child, name),
+  ),
 ];
 
 function organizationCountBranch(table: string): string {
@@ -301,7 +335,7 @@ const EXPECTED_VIOLATION_COUNTS =
 function nameCheckRowsOf(statement: string): NameCheckRow[] {
   return [
     ...statement.matchAll(
-      /\('(\d{4})', '(constraint|index)', '([^']*)', '([^']*)'\)/g,
+      /\('(\d{4})', '(constraint|index|partial index|new constraint)', '([^']*)', '([^']*)'\)/g,
     ),
   ].map((match) =>
     row(
@@ -319,9 +353,94 @@ function violationNamesOf(statement: string): string[] {
   );
 }
 
-const CONTRACT_STATEMENTS = readMigrationFiles()
-  .filter((migration) => migration.version >= FIRST_CONTRACT_VERSION)
-  .flatMap((migration) => executableStatementsOf(migration.sql));
+const CONTRACT_STATEMENTS = contractStatements();
+
+/** The table a dropped index was created on, read from the earlier migration that created it: `drop index` names none. */
+function tableOfEarlierIndex(indexName: string): string {
+  const pattern = new RegExp(
+    `^create unique index if not exists ${indexName} on (\\S+) \\(`,
+  );
+  const earlierStatements = readMigrationFiles()
+    .filter((migration) => migration.version < FIRST_CONTRACT_VERSION)
+    .flatMap((migration) => executableStatementsOf(migration.sql));
+  for (const statement of earlierStatements) {
+    const table = pattern.exec(statement)?.[1];
+    if (table !== undefined) return table;
+  }
+  throw new Error(`no earlier migration creates index ${indexName}`);
+}
+
+describe("the helpers that build the expected rows are pinned by hand-written rows", () => {
+  it("reads one hand-written tuple of each kind into the row it names", () => {
+    const tuples = [
+      "('0049', 'constraint', 'kitchen_defaults', 'kitchen_defaults_pkey')",
+      "('0049', 'index', 'kitchen_defaults', 'kitchen_defaults_organization_unique')",
+      "('0050', 'partial index', 'presets', 'presets_sort_position_unique')",
+      "('0051', 'new constraint', 'designs', 'designs_organization_id_fkey')",
+    ].join(", ");
+
+    expect(nameCheckRowsOf(tuples)).toEqual([
+      row("0049", "constraint", "kitchen_defaults", "kitchen_defaults_pkey"),
+      row(
+        "0049",
+        "index",
+        "kitchen_defaults",
+        "kitchen_defaults_organization_unique",
+      ),
+      row("0050", "partial index", "presets", "presets_sort_position_unique"),
+      row("0051", "new constraint", "designs", "designs_organization_id_fkey"),
+    ]);
+  });
+
+  it("builds an organization branch and a composite branch as the query writes them", () => {
+    expect(organizationCountBranch("designs")).toBe(
+      "select 'designs_organization_id_fkey' as foreign_key, count(*) as violation_count from designs as child " +
+        "where not exists (select 1 from organizations as o where o.id = child.organization_id)",
+    );
+    const sessions = COMPOSITE_COUNTS.find(
+      ({ child }) => child === "account_sessions",
+    );
+
+    if (sessions === undefined) throw new Error("no account_sessions entry");
+    expect(compositeCountBranch(sessions)).toBe(
+      "select 'account_sessions_organization_account_fkey' as foreign_key, count(*) as violation_count " +
+        "from account_sessions as child where not exists (select 1 from accounts as p " +
+        "where p.organization_id = child.organization_id and p.id = child.account_id)",
+    );
+  });
+
+  it("derives the expected new-constraint rows from the tenant tables and the composites, in the query's order", () => {
+    const newRows = EXPECTED_NAME_CHECKS.filter(
+      ({ kind }) => kind === "new constraint",
+    );
+
+    expect(newRows).toHaveLength(FOREIGN_KEY_COUNT);
+    expect(newRows[0]).toEqual(
+      row("0051", "new constraint", "designs", "designs_organization_id_fkey"),
+    );
+    expect(newRows[27]).toEqual(
+      row(
+        "0051",
+        "new constraint",
+        "design_share_links",
+        "design_share_links_organization_design_fkey",
+      ),
+    );
+    expect(newRows[32]).toEqual(
+      row(
+        "0052",
+        "new constraint",
+        "staff_change_digest_entries",
+        "staff_change_digest_entries_organization_day_fkey",
+      ),
+    );
+  });
+
+  it("reads a dropped index's table from the migration that created it", () => {
+    expect(tableOfEarlierIndex("presets_sort_position_unique")).toBe("presets");
+    expect(() => tableOfEarlierIndex("no_such_index_anywhere")).toThrow();
+  });
+});
 
 describe("the pre-flight is two select statements and nothing else", () => {
   it("holds exactly two statements, the name check and the violation counts, each beginning with select", () => {
@@ -338,23 +457,26 @@ describe("the pre-flight is two select statements and nothing else", () => {
     }
   });
 
-  it("calls no function but to_regclass and count; `from`, `exists` and `values` are keywords before a parenthesis, and `checked` is an alias", () => {
+  it("calls no function but to_regclass and count: every other word before a parenthesis is a keyword or an alias", () => {
+    const keywordsAndAliases = new Set([
+      "and",
+      "checked",
+      "exists",
+      "from",
+      "in",
+      "values",
+    ]);
     const callHeads = new Set(
       [NAME_CHECK, VIOLATION_COUNTS].flatMap((statement) =>
         [...statement.matchAll(/\b([a-z_][a-z0-9_]*) ?\(/g)].map(
-          (match) => match[1],
+          (match) => match[1] ?? "",
         ),
       ),
     );
 
-    expect([...callHeads].sort()).toEqual([
-      "checked",
-      "count",
-      "exists",
-      "from",
-      "to_regclass",
-      "values",
-    ]);
+    expect(
+      [...callHeads].filter((head) => !keywordsAndAliases.has(head)).sort(),
+    ).toEqual(["count", "to_regclass"]);
   });
 });
 
@@ -365,45 +487,58 @@ describe("the name check", () => {
     expect(rows).toEqual(EXPECTED_NAME_CHECKS);
   });
 
-  it("reads a constraint by its name and its table, and an index by its name, as the files' guards do", () => {
+  it("reads a constraint by its name and its table, as the files' guards do, and an index by its name, table, uniqueness, validity and predicate", () => {
     expect(NAME_CHECK).toContain(
-      "when 'constraint' then exists ( select 1 from pg_constraint where conname = checked.name and conrelid = to_regclass(checked.table_name) )",
+      "when checked.kind in ('constraint', 'new constraint') then exists ( select 1 from pg_constraint where conname = checked.name and conrelid = to_regclass(checked.table_name) )",
     );
     expect(NAME_CHECK).toContain(
-      "else to_regclass(checked.name) is not null end as is_present",
+      "else exists ( select 1 from pg_index as i join pg_class as c on c.oid = i.indexrelid where c.relname = checked.name and i.indrelid = to_regclass(checked.table_name) and i.indisunique and i.indisvalid and i.indexprs is null and (i.indpred is not null) = (checked.kind = 'partial index') ) end as is_present",
     );
   });
 
-  it("covers every constraint and index the six files drop or promote", () => {
-    const dropped = CONTRACT_STATEMENTS.flatMap((statement) =>
-      [
-        ...statement.matchAll(
-          /alter table (\S+) drop constraint if exists (\S+)/g,
-        ),
-      ].map((match) => `constraint ${match[1] ?? ""} ${match[2] ?? ""}`),
+  it("expects every row present but a new constraint, which must be absent", () => {
+    expect(NAME_CHECK).toContain(
+      "found.is_present = (found.kind <> 'new constraint') as is_as_expected",
     );
-    const droppedIndexes = CONTRACT_STATEMENTS.flatMap((statement) =>
-      [...statement.matchAll(/drop index if exists (\S+)/g)].map(
-        (match) => `index presets ${match[1] ?? ""}`,
-      ),
+  });
+
+  it("marks as partial exactly the two presets indexes, the only partial indexes among the names", () => {
+    expect(
+      rows
+        .filter(({ kind }) => kind === "partial index")
+        .map(({ name }) => name),
+    ).toEqual([
+      "presets_sort_position_unique",
+      "presets_organization_sort_position_unique",
+    ]);
+  });
+
+  it("covers every constraint and index the six files drop or promote, and every foreign key they add", () => {
+    const dropped = droppedConstraintsOf(CONTRACT_STATEMENTS).map(
+      ({ table, name }) => `constraint ${table} ${name}`,
     );
-    const promoted = CONTRACT_STATEMENTS.flatMap((statement) =>
-      [
-        ...statement.matchAll(
-          /alter table (\S+) add primary key using index (\S+);/g,
-        ),
-      ].map((match) => `index ${match[1] ?? ""} ${match[2] ?? ""}`),
+    const droppedIndexes = droppedIndexNamesOf(CONTRACT_STATEMENTS).map(
+      (name) => `partial index ${tableOfEarlierIndex(name)} ${name}`,
     );
+    const promoted = promotionsOf(CONTRACT_STATEMENTS).map(
+      ({ table, index }) => `index ${table} ${index}`,
+    );
+    const added = addedForeignKeyNamesOf(CONTRACT_STATEMENTS);
     const checked = new Set(
       rows.map(({ kind, table, name }) => `${kind} ${table} ${name}`),
     );
+    const checkedNewConstraints = rows
+      .filter(({ kind }) => kind === "new constraint")
+      .map(({ name }) => name);
 
-    expect(dropped).toHaveLength(21);
-    expect(droppedIndexes).toHaveLength(1);
-    expect(promoted).toHaveLength(11);
+    expect(dropped).toHaveLength(DROPPED_CONSTRAINT_COUNT);
+    expect(droppedIndexes).toHaveLength(DROPPED_INDEX_COUNT);
+    expect(promoted).toHaveLength(PROMOTION_COUNT);
+    expect(added).toHaveLength(FOREIGN_KEY_COUNT);
     for (const key of [...dropped, ...droppedIndexes, ...promoted]) {
       expect(checked.has(key), key).toBe(true);
     }
+    expect([...checkedNewConstraints].sort()).toEqual([...added].sort());
   });
 
   it("holds each name once and within Postgres's 63-character limit", () => {
@@ -423,7 +558,7 @@ describe("the violation counts", () => {
       ...TENANT_TABLES.map((table) => `${table}_organization_id_fkey`),
       ...COMPOSITE_COUNTS.map(({ name }) => name),
     ]);
-    expect(names).toHaveLength(33);
+    expect(names).toHaveLength(FOREIGN_KEY_COUNT);
   });
 
   it("counts, per key, the rows that would fail it: an organization_id with no organization, or a child with no parent in its organization", () => {
@@ -431,11 +566,7 @@ describe("the violation counts", () => {
   });
 
   it("is a row for every foreign key 0051 and 0052 add, and for no other", () => {
-    const added = CONTRACT_STATEMENTS.flatMap((statement) =>
-      [...statement.matchAll(/add constraint (\S+) foreign key/g)].map(
-        (match) => match[1] ?? "",
-      ),
-    );
+    const added = addedForeignKeyNamesOf(CONTRACT_STATEMENTS);
 
     expect([...names].sort()).toEqual([...added].sort());
   });
