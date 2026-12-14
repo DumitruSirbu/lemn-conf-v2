@@ -94,17 +94,25 @@ export interface DirectoryFallbackLine extends FallbackLine {
 }
 
 export interface OverlayTimings {
-  /** How long a request waits for the newest version's id (ADR 0187 d3's figure). Absent for a job, which has no page
-   *  to keep fast and awaits the read until it settles, so a refusal of its context is never outrun by a deadline. */
-  readonly newestVersionDeadlineMs: number | undefined;
-  /** How long a request waits for a version's `texts` before serving the files. The fetch is not cancelled. Absent for
-   *  a job, as above. */
-  readonly textsDeadlineMs: number | undefined;
+  /** How long a request waits for the newest version's id (ADR 0187 d3's figure). */
+  readonly newestVersionDeadlineMs: number;
+  /** How long a request waits for a version's `texts` before serving the files. The fetch is not cancelled. */
+  readonly textsDeadlineMs: number;
   /** How long after a failure the process reads nothing from the store. Bounds what a slow database costs every page. */
   readonly backoffMs: number;
   /** The least time between two lines of one cause. */
   readonly logThrottleMs: number;
 }
+
+/**
+ * How long a job waits for each of its words reads (the newest version's id, the created rows, the texts) before it
+ * fails the organization, never serving the files: a refusal of the job's context that arrives later than a request
+ * would wait must still reach the job, so the job's deadline is long, and it is closed, because a read that never answers
+ * must not hold the run. `staff-change-digest/route.ts` sets no `maxDuration` (nor does `vercel.json`; ADR 0142 records
+ * that no route does), so the platform's default limit applies and this repository does not state it: three reads of an
+ * organization at this figure, nine seconds, are the most a hung organization can cost the run before it fails alone.
+ */
+export const JOB_WORDS_READ_DEADLINE_MS = 3_000;
 
 export const DEFAULT_OVERLAY_TIMINGS: OverlayTimings = Object.freeze({
   newestVersionDeadlineMs: 250,
@@ -136,10 +144,10 @@ export interface EffectiveMessagesDependencies {
   readonly timings: OverlayTimings;
   /**
    * Whether a failure of a read must reach the caller instead of being served as the files: a job's refusal of its
-   * context (`jobFailureCauseOf`), which means the job cannot tell whose rows it reads. Absent for a request, whose
-   * every failure is the files.
+   * context (`jobFailureCauseOf`), which means the job cannot tell whose rows it reads, and the lapse of its deadline,
+   * which means it cannot tell either. Absent for a request, whose every failure is the files.
    */
-  readonly isRefusal?: (failure: unknown) => boolean;
+  readonly mustReachCaller?: (failure: unknown) => boolean;
 }
 
 export interface EffectiveMessagesLoader {
@@ -147,7 +155,8 @@ export interface EffectiveMessagesLoader {
   load(locale: AppLocale): Promise<DeployedMessages>;
 }
 
-class OverlayDeadlineExceeded extends Error {
+/** A words read that did not answer within its deadline. A job's loader throws it; a request's serves the files. */
+export class OverlayDeadlineExceeded extends Error {
   constructor() {
     super("The translation overlay did not answer in time.");
     this.name = "OverlayDeadlineExceeded";
@@ -334,7 +343,7 @@ export function createEffectiveMessagesLoader(
   // The price store's own window, apart from the files': a slow price store costs one deadline per window and not one per
   // request, and it never stops the overlay of the files.
   const createdRowsBackOff = createBackOff(dependencies.now, timings.backoffMs);
-  const isRefusal = dependencies.isRefusal ?? (() => false);
+  const isRefusal = dependencies.mustReachCaller ?? (() => false);
   const { report, fail } = createFailureReporter(
     overlayOrganization,
     dependencies,
@@ -457,13 +466,9 @@ function causeOf(failure: unknown): OverlayFailureCause {
 const NOT_AN_ERROR =
   "The translation store failed with a value that is not an Error.";
 
-/** Settles with `work`, or rejects when the deadline passes first; with no deadline, when `work` settles. Never leaves a
- *  timer running or `work`'s rejection unhandled. */
-function withDeadline<T>(
-  work: Promise<T>,
-  milliseconds: number | undefined,
-): Promise<T> {
-  if (milliseconds === undefined) return settledAsAnError(work);
+/** Settles with `work`, or rejects when the deadline passes first. Never leaves a timer running or `work`'s rejection
+ *  unhandled. */
+function withDeadline<T>(work: Promise<T>, milliseconds: number): Promise<T> {
   return new Promise<T>((settle, reject) => {
     const timer = setTimeout(() => {
       reject(new OverlayDeadlineExceeded());
@@ -482,12 +487,11 @@ function withDeadline<T>(
   });
 }
 
-async function settledAsAnError<T>(work: Promise<T>): Promise<T> {
-  try {
-    return await work;
-  } catch (failure) {
-    throw failure instanceof Error ? failure : new Error(NOT_AN_ERROR);
-  }
+/** Whether a failure is a words read's lapse, which a job answers with the cause `wording-timeout`. */
+export function isWordingTimeout(
+  failure: unknown,
+): failure is OverlayDeadlineExceeded {
+  return failure instanceof OverlayDeadlineExceeded;
 }
 
 const FALLBACK_LOG_LABEL = "[translations]";
@@ -568,7 +572,8 @@ export function loadEffectiveMessagesOverJobExecutor(
   executor: ScopedExecutor<NeonStatement>,
 ): Promise<DeployedMessages> {
   return createEffectiveMessagesLoader(overlayOrganization, {
-    isRefusal: (failure) => jobFailureCauseOf(failure) !== undefined,
+    mustReachCaller: (failure) =>
+      jobFailureCauseOf(failure) !== undefined || isWordingTimeout(failure),
     store: () => new NeonTranslationStore(executor),
     environment: () => process.env,
     deployedMessages: (deployedLocale) => DEPLOYED_MESSAGES[deployedLocale](),
@@ -581,8 +586,8 @@ export function loadEffectiveMessagesOverJobExecutor(
     requestScoped: onceOf,
     timings: {
       ...DEFAULT_OVERLAY_TIMINGS,
-      newestVersionDeadlineMs: undefined,
-      textsDeadlineMs: undefined,
+      newestVersionDeadlineMs: JOB_WORDS_READ_DEADLINE_MS,
+      textsDeadlineMs: JOB_WORDS_READ_DEADLINE_MS,
     },
   }).load(locale);
 }

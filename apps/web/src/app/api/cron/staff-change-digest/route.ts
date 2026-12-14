@@ -20,7 +20,10 @@ import { presentDirectoryFailureFields } from "@/lib/server/organization/directo
 import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
 import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
-import { loadEffectiveMessagesOverJobExecutor } from "@/lib/server/translations/effective-messages";
+import {
+  isWordingTimeout,
+  loadEffectiveMessagesOverJobExecutor,
+} from "@/lib/server/translations/effective-messages";
 import { readPublicOrigin } from "@/lib/server/public-origin";
 import type { StaffChangeDigestPorts } from "@/lib/server/staff/run-staff-change-digest";
 import {
@@ -37,7 +40,11 @@ export const dynamic = "force-dynamic";
 
 const DIGEST_FAILED_STATUS = 503;
 
-const CONTEXT_MISMATCH: JobFailureCause = "context-mismatch";
+const WORDING_TIMEOUT = "wording-timeout";
+
+/** Why an organization's digest failed beyond the step's own code: a closed list, never an exception's message. The job
+ *  refused its context, or its words' read did not answer within `JOB_WORDS_READ_DEADLINE_MS`. */
+type DigestFailureCause = JobFailureCause | typeof WORDING_TIMEOUT;
 
 /** Grepped for in a platform log view, so it is one literal and not assembled. */
 const DIGEST_LOG_LABEL = "[staff-change-digest]";
@@ -74,7 +81,7 @@ interface RunOfOrganizations {
   readonly wordsOf: (
     organization: OrganizationId,
   ) => ReturnType<typeof staffChangeDigestCopy>;
-  readonly organizations: () => ReadonlySet<OrganizationId>;
+  readonly organizations: () => ReadonlyMap<OrganizationId, DigestFailureCause>;
 }
 
 /**
@@ -85,7 +92,7 @@ interface RunOfOrganizations {
  * is where this cause is still known.
  */
 function refusedOrganizationsOfOneRun(): RunOfOrganizations {
-  const refused = new Set<OrganizationId>();
+  const refused = new Map<OrganizationId, DigestFailureCause>();
   const executors = new Map<OrganizationId, ScopedExecutor<NeonStatement>>();
   const executorOf = (organization: OrganizationId) => {
     const held = executors.get(organization);
@@ -94,8 +101,10 @@ function refusedOrganizationsOfOneRun(): RunOfOrganizations {
     executors.set(organization, opened);
     return opened;
   };
-  const noteRefused = (organization: OrganizationId) => () =>
-    refused.add(organization);
+  const noteRefused =
+    (organization: OrganizationId) => (cause: DigestFailureCause) => {
+      if (!refused.has(organization)) refused.set(organization, cause);
+    };
   return {
     watchedStoreOf: (organization) =>
       watched(
@@ -128,7 +137,7 @@ class DigestMarkedAKitchenSeenError extends Error {
 /** The store, with each call's refusal of the job's context noted before the failure goes on to the run. */
 function watched(
   store: KitchenChangeStore,
-  noteRefused: () => void,
+  noteRefused: (cause: DigestFailureCause) => void,
 ): KitchenChangeStore {
   return {
     markSeen: () => Promise.reject(new DigestMarkedAKitchenSeenError()),
@@ -143,14 +152,20 @@ function watched(
 
 async function noteRefusal<Answer>(
   call: Promise<Answer>,
-  noteRefused: () => void,
+  noteRefused: (cause: DigestFailureCause) => void,
 ): Promise<Answer> {
   try {
     return await call;
   } catch (failure) {
-    if (jobFailureCauseOf(failure) !== undefined) noteRefused();
+    const cause = failureCauseOf(failure);
+    if (cause !== undefined) noteRefused(cause);
     throw failure;
   }
+}
+
+function failureCauseOf(failure: unknown): DigestFailureCause | undefined {
+  if (isWordingTimeout(failure)) return WORDING_TIMEOUT;
+  return jobFailureCauseOf(failure);
 }
 
 /** One instant for every organization, so none of them can name a different day than the others. */
@@ -171,7 +186,7 @@ function portsOfOrganization(
 
 /** What the answer and the failure lines say of an organization the job refused: the cause, beside its own code. */
 type OrganizationAnswer = OrganizationDigestOutcome & {
-  readonly failureCause?: JobFailureCause;
+  readonly failureCause?: DigestFailureCause;
 };
 
 interface AnsweredOutcome extends DirectoryFailureFields {
@@ -182,15 +197,16 @@ interface AnsweredOutcome extends DirectoryFailureFields {
 
 function namingRefusals(
   outcome: EveryManufacturerDigestOutcome,
-  refused: ReadonlySet<OrganizationId>,
+  refused: ReadonlyMap<OrganizationId, DigestFailureCause>,
 ): AnsweredOutcome {
   return {
     ...outcome,
-    organizations: outcome.organizations.map((organization) =>
-      refused.has(organization.organizationId)
-        ? { ...organization, failureCause: CONTEXT_MISMATCH }
-        : organization,
-    ),
+    organizations: outcome.organizations.map((organization) => {
+      const failureCause = refused.get(organization.organizationId);
+      return failureCause === undefined
+        ? organization
+        : { ...organization, failureCause };
+    }),
   };
 }
 
