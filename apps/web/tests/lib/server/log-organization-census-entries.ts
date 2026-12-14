@@ -109,6 +109,8 @@ export const LOG_CLASSIFICATIONS: Readonly<Record<string, LogClassification>> =
       test: "lib/server/design-failure-log-organization.test.ts",
       title:
         "names the organization it was written for on its failure, refusal, preset, unreadable and rejected-body lines",
+      runLevelLines:
+        "the e2e rate-limit policy notice is about the process's configuration, not an organization (it stays allowlisted by the module-state census as a process flag)",
     },
     "lib/server/backup-presets.ts": {
       kind: "carries",

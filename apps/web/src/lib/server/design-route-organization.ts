@@ -76,7 +76,7 @@ export function readDesignRouteOrganization(
   });
 }
 
-/** The same for a preset read, which writes the failure's name once for a process and an operation. */
+/** The same for a preset read, which writes the failure's name once for a process, an organization and an operation. */
 export function readPresetRouteOrganization(
   operation: PresetReadOperation,
   unavailable: () => NextResponse,

@@ -70,10 +70,6 @@ function storeMapOf(
   return binding(path, name, "new", "Map", keyedBy({ file: testFile, title }));
 }
 
-const LOG_SUPPRESSION =
-  "Log-suppression state: it records which lines this process has written, and holds no row, id, address or secret. " +
-  "It suppresses a line across organizations, which is C3.3's to fix (W7 log slices A5 to A7 and B5), not a cache that answers a read.";
-
 const PROCESS_FLAG =
   "A process-wide flag for a line about the platform (a missing library, a test secret, an e2e policy), which names " +
   "no organization; the W7 log rule (D3) allowlists these lines.";
@@ -362,10 +358,6 @@ export const CENSUS_ENTRIES: readonly CensusEntry[] = [
     ),
   ),
 
-  // Log-suppression sets: not caches that answer a read, but they do suppress across organizations (C3.3).
-  ...pairs([]).map(([path, name]) =>
-    binding(path, name, "new", "Set", noTenantData(LOG_SUPPRESSION)),
-  ),
   // Converted by B5a: a refusal or a kitchen-link failure is written once for an organization, so one organization's
   // line never hides another's.
   binding(
