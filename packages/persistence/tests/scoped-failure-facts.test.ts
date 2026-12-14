@@ -2,7 +2,10 @@ import { NeonDbError } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
 import { ScopedExecutorError } from "../src/scoped-executor.js";
-import { failureFactsOf } from "../src/scoped-failure-facts.js";
+import {
+  failureFactsOf,
+  isUniqueViolationOf,
+} from "../src/scoped-failure-facts.js";
 
 const SECRET = "DRIVER-TEXT-SECRET-31fe";
 
@@ -90,5 +93,39 @@ describe("failureFactsOf", () => {
     expect(facts.code).toBeUndefined();
     expect(facts.constraint).toBeUndefined();
     expect(JSON.stringify(facts)).not.toContain(SECRET);
+  });
+});
+
+describe("isUniqueViolationOf", () => {
+  const KEY = "organization_sequence_number_unique";
+
+  it("is true for a unique violation of the named constraint, whether it is an executor's failure or a driver's", () => {
+    const executorFailure = new ScopedExecutorError("database", {
+      cause: { name: "NeonDbError", code: "23505" },
+      constraint: KEY,
+    });
+
+    expect(isUniqueViolationOf(executorFailure, KEY)).toBe(true);
+    expect(isUniqueViolationOf(aDriverError("23505", KEY), KEY)).toBe(true);
+  });
+
+  it("is false for a unique violation of another constraint, and for one that names none", () => {
+    expect(
+      isUniqueViolationOf(aDriverError("23505", "some_other_key"), KEY),
+    ).toBe(false);
+    expect(isUniqueViolationOf(aDriverError("23505"), KEY)).toBe(false);
+  });
+
+  it("is false for the named constraint under another SQLSTATE", () => {
+    expect(isUniqueViolationOf(aDriverError("23503", KEY), KEY)).toBe(false);
+    expect(isUniqueViolationOf(aDriverError("40001", KEY), KEY)).toBe(false);
+  });
+
+  it("is false for an executor's failure without a cause and for a value that is no error", () => {
+    expect(
+      isUniqueViolationOf(new ScopedExecutorError("unexpected-answer"), KEY),
+    ).toBe(false);
+    expect(isUniqueViolationOf(`a string ${SECRET}`, KEY)).toBe(false);
+    expect(isUniqueViolationOf(undefined, KEY)).toBe(false);
   });
 });

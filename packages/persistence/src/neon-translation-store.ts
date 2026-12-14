@@ -17,7 +17,7 @@ import type {
   ScopedExecutor,
   StatementBuilder,
 } from "./scoped-executor.js";
-import { failureFactsOf } from "./scoped-failure-facts.js";
+import { failureFactsOf, isUniqueViolationOf } from "./scoped-failure-facts.js";
 import {
   CHANGED_MEANWHILE,
   TRANSLATION_VERSION_PAGE_SIZE,
@@ -79,8 +79,6 @@ const RESTORE = "restore a translation version to the draft";
  * preset batch's, which reads and then writes).
  */
 const WRITE_OPTIONS = { repeat: "never" } as const satisfies ExecutionOptions;
-
-const UNIQUE_VIOLATION = "23505";
 
 /** The members of the `translation-published` detail the statement stamps from the version row it inserted. */
 const STAMPED_PUBLISH_KEYS = ["sequenceNumber", "changeCount"] as const;
@@ -289,11 +287,11 @@ function publishInputOf(
  * failure is a failure to answer.
  */
 function publishRefusalOf(failure: unknown): typeof CHANGED_MEANWHILE {
-  const { code, constraint } = failureFactsOf(failure);
-  const isRaced = code === TRANSLATION_PUBLISH_RACED;
-  const isSequenceTaken =
-    code === UNIQUE_VIOLATION &&
-    constraint === TRANSLATION_ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE;
+  const isRaced = failureFactsOf(failure).code === TRANSLATION_PUBLISH_RACED;
+  const isSequenceTaken = isUniqueViolationOf(
+    failure,
+    TRANSLATION_ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
+  );
   if (isRaced || isSequenceTaken) return CHANGED_MEANWHILE;
   throw failureFrom(PUBLISH, failure);
 }

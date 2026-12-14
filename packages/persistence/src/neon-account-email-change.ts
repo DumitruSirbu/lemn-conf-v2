@@ -29,7 +29,6 @@ import {
   revokeSessionsOfUsedTokenStatement,
 } from "./account-email-change-statements.js";
 import type { TokenSubject } from "./account-email-change-statements.js";
-import type { ReducedCause } from "./migration-errors.js";
 import { causeOptionsOf, isDone } from "./neon-account-rows.js";
 import type { Row } from "./neon-row-guards.js";
 import { ScopedExecutorError } from "./scoped-executor.js";
@@ -38,8 +37,7 @@ import type {
   StatementBuilder,
   StatementListBuilder,
 } from "./scoped-executor.js";
-
-const UNIQUE_VIOLATION = "23505";
+import { isUniqueViolationOf } from "./scoped-failure-facts.js";
 
 /**
  * The one key that makes an address unique: `0044`'s index on `(organization_id, email_normal_form)`, which `0048`
@@ -174,16 +172,10 @@ const REVERT_ADDRESS_TAKEN_ROWS: readonly Row[] = Object.freeze([
  * (the dropped global address key included), and any other code, is no taken address.
  */
 function isAddressTakenViolation(failure: unknown): boolean {
-  if (!(failure instanceof ScopedExecutorError)) return false;
   return (
-    causeCodeOf(failure) === UNIQUE_VIOLATION &&
-    failure.constraint === ADDRESS_UNIQUENESS_CONSTRAINT
+    failure instanceof ScopedExecutorError &&
+    isUniqueViolationOf(failure, ADDRESS_UNIQUENESS_CONSTRAINT)
   );
-}
-
-function causeCodeOf(failure: ScopedExecutorError): string | undefined {
-  const cause = failure.cause as ReducedCause | undefined;
-  return cause?.code;
 }
 
 /** The old address and language arrive together or not at all: both null is the retry arm. */

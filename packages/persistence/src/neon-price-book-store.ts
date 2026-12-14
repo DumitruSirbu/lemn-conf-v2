@@ -64,6 +64,7 @@ import type { PublishStatementInput } from "./price-book-statements.js";
 import { readScoped, writeScoped } from "./scoped-dashboard-rows.js";
 import { ScopedExecutorError } from "./scoped-executor.js";
 import type { NeonStatement, ScopedExecutor } from "./scoped-executor.js";
+import { isUniqueViolationOf } from "./scoped-failure-facts.js";
 import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
 
 const READ_ACTIVE = "read the active price version";
@@ -79,8 +80,6 @@ const DRAFT_WRITE_ACTIONS = Object.freeze([
   "price-bulk-changed",
   "price-restored-to-draft",
 ] as const);
-
-const UNIQUE_VIOLATION = "23505";
 
 /** The members of the `price-published` detail the statement stamps from the version row it inserted. */
 const STAMPED_PUBLISH_KEYS = ["sequenceNumber", "changeCount"] as const;
@@ -275,9 +274,10 @@ function publishRefusalOf(
   if (!(failure instanceof ScopedExecutorError)) return undefined;
   const code = (failure.cause as ReducedCause | undefined)?.code;
   const isRaced = code === PUBLISH_RACED;
-  const isSequenceTaken =
-    code === UNIQUE_VIOLATION &&
-    failure.constraint === ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE;
+  const isSequenceTaken = isUniqueViolationOf(
+    failure,
+    ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
+  );
   return isRaced || isSequenceTaken ? CHANGED_MEANWHILE : undefined;
 }
 

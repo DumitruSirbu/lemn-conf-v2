@@ -158,8 +158,9 @@ export interface AccountToCreate {
  * organization holds the address, and no live `email-change-revert` row of this organization names it (the address is
  * reserved, ADR 0172 Amendment H). The reservation is read in one `materialized` CTE that the insert and the answer both
  * refer to, so `account_email_tokens` is scanned at most once. `on conflict do nothing` takes no target and stays as the
- * backstop for a racing registration: while the old global e-mail key stands it arbitrates, so another organization's
- * address reads as taken (M18 §7, the expand window). The final `select` finds the row by this call's own id, which is
+ * backstop for a racing registration: since `0048` the only unique key on the address is `(organization_id,
+ * email_normal_form)`, so that key alone arbitrates it and another organization's address is no conflict (ADR 0197
+ * decision 10). The final `select` finds the row by this call's own id, which is
  * what tells a retry that landed from an address that was already taken. No `on conflict do update` appears, so the
  * grant never needs more than INSERT.
  */

@@ -27,9 +27,9 @@ import {
 import type { ProposedRecord } from "./contact-submission-statements.js";
 import { reducedCauseOptionsOf } from "./executor-failure-cause.js";
 import { generateSubmissionReference } from "./generate-submission-reference.js";
-import type { ReducedCause } from "./migration-errors.js";
 import type { Row } from "./neon-row-guards.js";
 import { ScopedExecutorError } from "./scoped-executor.js";
+import { isUniqueViolationOf } from "./scoped-failure-facts.js";
 import type {
   NeonStatement,
   StatementBuilder,
@@ -62,8 +62,6 @@ interface SentReferenceRow {
 const LOOKUP_ROW_KEYS = ["is_notified", "is_same_payload", "reference"];
 const SENT_REFERENCE_ROW_KEYS = ["reference"];
 const RECORD_ROW_KEYS = ["is_new", ...LOOKUP_ROW_KEYS];
-
-const UNIQUE_VIOLATION = "23505";
 
 /** `0045`'s per-organization unique index over a reference, the only one left once `0052` dropped the global one: it
  *  is met by another request's reference of the same organization, so the draw is made again. */
@@ -210,16 +208,9 @@ export class NeonContactSubmissionStore
  *  index's name beside it, both plain values. */
 function isReferenceCollision(failure: unknown): boolean {
   return (
-    isUniqueViolation(failure) &&
-    failure.constraint === REFERENCE_UNIQUENESS_NAME
-  );
-}
-
-function isUniqueViolation(failure: unknown): failure is ScopedExecutorError {
-  return (
     failure instanceof ScopedExecutorError &&
     failure.failure === "database" &&
-    (failure.cause as ReducedCause | undefined)?.code === UNIQUE_VIOLATION
+    isUniqueViolationOf(failure, REFERENCE_UNIQUENESS_NAME)
   );
 }
 

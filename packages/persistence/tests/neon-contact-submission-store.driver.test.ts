@@ -227,7 +227,7 @@ describe("a reference that is another request's", () => {
     ]);
   });
 
-  it("does not send a look-up or a mark again for the per-organization index", async () => {
+  it("does not send a look-up or a mark again for the request-id primary key", async () => {
     const store = newStore(...REFERENCES);
     failQueryWith(databaseRefusal("23505", REQUEST_ID_PRIMARY_KEY));
     failQueryWith(databaseRefusal("23505", REQUEST_ID_PRIMARY_KEY));

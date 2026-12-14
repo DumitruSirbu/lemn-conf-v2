@@ -5,6 +5,9 @@ import { ScopedExecutorError } from "./scoped-executor.js";
 /** A constraint's name as Postgres spells one of ours; anything else is dropped, never kept as free text. */
 const CONSTRAINT_NAME_SHAPE = /^[a-z][a-z0-9_]{0,62}$/;
 
+/** SQLSTATE class 23's unique violation, the one code a store's "taken" matcher answers for. */
+const UNIQUE_VIOLATION = "23505";
+
 /** The cause a store keeps on its error: the failure's type name, its SQLSTATE and the constraint it violated. */
 export type FailureCause = ReducedCause & { readonly constraint?: string };
 
@@ -25,6 +28,19 @@ export function failureFactsOf(failure: unknown): FailureFacts {
   return failure instanceof ScopedExecutorError
     ? factsOfExecutorFailure(failure)
     : factsOfDriverFailure(failure);
+}
+
+/**
+ * Whether a failed call is a unique violation of the one constraint a store names: SQLSTATE `23505` and that
+ * constraint's name, read as `failureFactsOf` reads them. The caller passes its own single name, so a matcher that
+ * answers for more than one key stays visible at the call site; a violation of any other key is no match.
+ */
+export function isUniqueViolationOf(
+  failure: unknown,
+  constraintName: string,
+): boolean {
+  const { code, constraint } = failureFactsOf(failure);
+  return code === UNIQUE_VIOLATION && constraint === constraintName;
 }
 
 function factsOfExecutorFailure(failure: ScopedExecutorError): FailureFacts {
