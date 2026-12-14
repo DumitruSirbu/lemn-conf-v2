@@ -27,6 +27,8 @@ import type {
   BackupStatus,
   PublishedBackupErrorCode,
 } from "./backup-designs";
+import { UNRESOLVED_ORGANIZATION } from "./organization/log-organization";
+import type { LineOrganization } from "./organization/log-organization";
 
 /**
  * The price dashboard's export: a third, separately scoped export beside
@@ -527,19 +529,47 @@ function clampErrorName(cause: unknown): string {
   return ERROR_NAME_PATTERN.test(name) ? name : UNKNOWN_ERROR_NAME;
 }
 
+/**
+ * Every line this job writes, as a type: each names its organization, and a call that names none does not compile. The
+ * one line written before an organization is known, the listing's, carries `UNRESOLVED_ORGANIZATION`.
+ */
+export type PriceDashboardBackupLine = LineOrganization &
+  (
+    | {
+        readonly stage: "translation-audit";
+        readonly code: typeof TRANSLATION_AUDIT_MISMATCH;
+        readonly mismatchedVersions: number;
+      }
+    | {
+        readonly stage: "export" | "rotation" | "cleanup" | "translation-audit";
+        readonly errorName: string;
+        readonly failureCause?: JobFailureCause;
+      }
+    | {
+        readonly stage: "organization";
+        readonly status: BackupStatus;
+        readonly translationAuditCode?: TranslationAuditCode;
+      }
+    | {
+        readonly stage: "organizations";
+        readonly cause: "none-listed" | "list-failed";
+      }
+  );
+
+function writeBackupLine(line: PriceDashboardBackupLine): void {
+  console.error(JSON.stringify({ operation: LOG_OPERATION, ...line }));
+}
+
 function logTranslationMismatch(
   organization: OrganizationId,
   mismatchedVersions: number,
 ): void {
-  console.error(
-    JSON.stringify({
-      operation: LOG_OPERATION,
-      stage: "translation-audit",
-      code: TRANSLATION_AUDIT_MISMATCH,
-      organizationId: organization,
-      mismatchedVersions,
-    }),
-  );
+  writeBackupLine({
+    stage: "translation-audit",
+    code: TRANSLATION_AUDIT_MISMATCH,
+    organizationId: organization,
+    mismatchedVersions,
+  });
 }
 
 function logFailure(
@@ -547,15 +577,12 @@ function logFailure(
   cause: unknown,
   organization: OrganizationId,
 ): void {
-  console.error(
-    JSON.stringify({
-      operation: LOG_OPERATION,
-      stage,
-      errorName: clampErrorName(cause),
-      organizationId: organization,
-      ...failureCausePart(jobFailureCauseOf(cause)),
-    }),
-  );
+  writeBackupLine({
+    stage,
+    errorName: clampErrorName(cause),
+    organizationId: organization,
+    ...failureCausePart(jobFailureCauseOf(cause)),
+  });
 }
 
 /**
@@ -643,23 +670,22 @@ function logOrganizationOutcome(result: OrganizationBackupResult): void {
   if (result.status === "ok" && result.translationAuditCode === undefined) {
     return;
   }
-  console.error(
-    JSON.stringify({
-      operation: LOG_OPERATION,
-      stage: "organization",
-      organizationId: result.organizationId,
-      status: result.status,
-      ...translationAuditPart(result.translationAuditCode),
-    }),
-  );
+  writeBackupLine({
+    stage: "organization",
+    organizationId: result.organizationId,
+    status: result.status,
+    ...translationAuditPart(result.translationAuditCode),
+  });
 }
 
 function logOrganizationsUnavailable(
   cause: "none-listed" | "list-failed",
 ): void {
-  console.error(
-    JSON.stringify({ operation: LOG_OPERATION, stage: "organizations", cause }),
-  );
+  writeBackupLine({
+    stage: "organizations",
+    organizationId: UNRESOLVED_ORGANIZATION,
+    cause,
+  });
 }
 
 /** Wires the production dependencies and runs a backup. The route handler calls only this, handing it the directory. */

@@ -19,6 +19,8 @@ import type {
 } from "@lemnaria/persistence";
 import { del, list, put } from "@vercel/blob";
 
+import { UNRESOLVED_ORGANIZATION } from "@/lib/server/organization/log-organization";
+import type { LineOrganization } from "@/lib/server/organization/log-organization";
 import { getOrganizationDirectory } from "@/lib/server/organization/organization-directory-instance";
 
 /** Scoped to the `designs` table, not a whole-database dump: a database-wide export would sweep M8's contact
@@ -460,16 +462,25 @@ function reportStageFailure<Stage extends BackupStage>(
 // A redacted structured event, never the error itself: a raw driver or storage object can carry a connection
 // string or request URL. Serialised by hand because the repo has no logging convention yet.
 function logBackupFailure(failure: BackupStageError): void {
-  console.error(
-    JSON.stringify({
-      operation: "backup",
-      stage: failure.stage,
-      code: failure.code,
-      errorName: failure.errorName,
-      organizationId: failure.organizationId,
-      ...failureCausePart(failure.failureCause),
-    }),
-  );
+  writeBackupLine({
+    stage: failure.stage,
+    code: failure.code,
+    errorName: failure.errorName,
+    organizationId: failure.organizationId,
+    ...failureCausePart(failure.failureCause),
+  });
+}
+
+/** A stage's own failure line: it names its organization, and a call that names none does not compile. */
+export interface BackupFailureLine extends LineOrganization {
+  readonly stage: BackupStage;
+  readonly code: BackupErrorCode;
+  readonly errorName: string;
+  readonly failureCause?: JobFailureCause;
+}
+
+function writeBackupLine(line: BackupFailureLine): void {
+  console.error(JSON.stringify({ operation: "backup", ...line }));
 }
 
 /** The predicate of the run, named: every organization, whatever its kind or status, since a suspended organization's
@@ -490,13 +501,16 @@ export interface BackupEveryOrganizationRequest {
 }
 
 /** The lines a run writes beside each stage's own failure line: no organization could be named, or the legacy step
- *  failed. A fixed event and a fixed cause, never an exception's message. */
-export type BackupRunLine =
-  | {
-      readonly event: "designs-backup-organizations-unavailable";
-      readonly cause: "none-listed" | "list-failed";
-    }
-  | { readonly event: "designs-backup-legacy-rotation-failed" };
+ *  failed. A fixed event and a fixed cause, never an exception's message. Neither belongs to one listed organization,
+ *  so each carries `UNRESOLVED_ORGANIZATION`. */
+export type BackupRunLine = LineOrganization &
+  (
+    | {
+        readonly event: "designs-backup-organizations-unavailable";
+        readonly cause: "none-listed" | "list-failed";
+      }
+    | { readonly event: "designs-backup-legacy-rotation-failed" }
+  );
 
 /** The run's answer: `ok` only when at least one organization was listed and every one was exported and rotated, and
  *  the legacy step did not fail. `errorCode` is a stable code, never a message. */
@@ -547,6 +561,7 @@ async function listedOrganizations({
     if (listed.length === 0) {
       report({
         event: "designs-backup-organizations-unavailable",
+        organizationId: UNRESOLVED_ORGANIZATION,
         cause: "none-listed",
       });
     }
@@ -554,6 +569,7 @@ async function listedOrganizations({
   } catch {
     report({
       event: "designs-backup-organizations-unavailable",
+      organizationId: UNRESOLVED_ORGANIZATION,
       cause: "list-failed",
     });
     return [];
@@ -620,7 +636,10 @@ async function removeExpiredLegacyBackups({
     await blobClient.delete(deletedPathnames);
     return { deletedPathnames, hasFailed: false };
   } catch {
-    report({ event: "designs-backup-legacy-rotation-failed" });
+    report({
+      event: "designs-backup-legacy-rotation-failed",
+      organizationId: UNRESOLVED_ORGANIZATION,
+    });
     return { deletedPathnames: [], hasFailed: true };
   }
 }
