@@ -560,6 +560,10 @@ fast-check, seeded.
     alone.
   - A design row of B planted with an id that A holds is refused 23505 on `designs_pkey`.
   - `qa-m18-w4a-mint-foreign-id` stays green with its comment corrected.
+  - *Amended 2026-12-14 (coordinator, W7 QA handover):* `accounts_pkey` is `(id)` alone after `0048`–`0053` (no W8a
+    file touches it; `0051`'s composite target is the `0044` unique index `accounts_organization_id_unique`), and an
+    account row of B planted with an id that A holds is refused 23505 on `accounts_pkey`. W7's module-state census
+    allowlists `ACCOUNTS_COUNTING` on exactly this invariant, so a W8a change to it would have to be reported to W7.
 
 **Code (S3)**
 - **W8a-12 (W5's expand window removed).**
