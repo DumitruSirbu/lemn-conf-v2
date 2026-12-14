@@ -1,6 +1,6 @@
 /**
- * What every server module that writes to `console` says about the organization on its lines. A module is one of three
- * things, and a module that is none of them fails the census.
+ * What every server module that writes to `console` says about the organization on its lines. A module is one of two
+ * things, and a module that is neither fails the census.
  */
 export type LogClassification =
   /** Every line it writes names its organization, shown by `test` (a file under `tests/`) holding a test titled `title`. */
@@ -14,25 +14,7 @@ export type LogClassification =
       readonly runLevelLines?: string;
     }
   /** About the process or a service shared by every organization, so it names none. */
-  | { readonly kind: "allowlisted"; readonly reason: string }
-  /**
-   * Still writes a line with no organization, and the slice that converts it. A module some of whose lines are
-   * converted names them in `convertedLines`: it then uses the line type, which an owed module otherwise may not.
-   */
-  | {
-      readonly kind: "owed";
-      readonly slice: OwingSlice;
-      readonly convertedLines?: {
-        /** A file under `tests/` holding a test titled `title`, which shows the converted lines name their organization. */
-        readonly test: string;
-        readonly title: string;
-        /** Which lines are converted, and so which are still owed. */
-        readonly which: string;
-      };
-    };
-
-/** The slices of `docs/milestones/M18-W7-cross-check-plan.md` §7 that convert a module. */
-export type OwingSlice = "A1" | "A6" | "B1" | "B4" | "B5a" | "B5b";
+  | { readonly kind: "allowlisted"; readonly reason: string };
 
 const CRON_RUN_LEVEL_LINES =
   "the line that says the night could not list its organizations carries UNRESOLVED_ORGANIZATION";
