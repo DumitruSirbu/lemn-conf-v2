@@ -1,4 +1,5 @@
 import {
+  OrganizationDirectoryError,
   TranslationStoreError,
   VERSION_NOT_FOUND,
   type OrganizationId,
@@ -8,10 +9,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AppLocale } from "@/i18n/routing";
 import {
+  createDirectoryFailureReporter,
   createEffectiveMessagesLoader,
   createEffectiveMessagesLoaders,
   DEFAULT_OVERLAY_TIMINGS,
   type DeployedMessages,
+  type DirectoryFallbackLine,
+  loadDeployedMessagesAfterDirectoryFailure,
   type EffectiveMessagesDependencies,
   type OverlayFallbackLine,
   type OverlayTimings,
@@ -1051,4 +1055,93 @@ describe("each organization's overlay is its own (M18 W6b-12, I4)", () => {
   ): OverlayFallbackLine {
     return { event: "translations-fell-back-to-files", cause, organizationId };
   }
+});
+
+describe("the line written when the directory cannot say which organization the request is of", () => {
+  const LOG_THROTTLE_MS = 60_000;
+
+  function reporterOverClock() {
+    const lines: DirectoryFallbackLine[] = [];
+    const clock = { now: 1_000 };
+    const report = createDirectoryFailureReporter({
+      now: () => clock.now,
+      writeLine: (line) => lines.push(line),
+      logThrottleMs: LOG_THROTTLE_MS,
+    });
+    return { lines, clock, report };
+  }
+
+  it.each([
+    ["database", "unreachable"],
+    ["unavailable", "missing-grant"],
+    ["unexpected-answer", "unparseable"],
+  ] as const)(
+    "names the closed cause of a %s failure and no organization",
+    (failure, cause) => {
+      const { lines, report } = reporterOverClock();
+
+      report(new OrganizationDirectoryError(failure));
+
+      expect(lines).toEqual([
+        { event: "translations-fell-back-to-files", cause },
+      ]);
+    },
+  );
+
+  it("carries nothing of the failure's message or cause", () => {
+    const { lines, report } = reporterOverClock();
+
+    report(
+      new OrganizationDirectoryError("database", {
+        cause: { name: "TypeError", code: "DRIVER-TEXT-SECRET" },
+      }),
+    );
+
+    expect(JSON.stringify(lines)).not.toContain("DRIVER-TEXT-SECRET");
+    expect(Object.keys(lines[0] ?? {}).sort()).toEqual(["cause", "event"]);
+  });
+
+  it("writes one line a window for a cause, and again once the window has passed", () => {
+    const { lines, clock, report } = reporterOverClock();
+    const failure = new OrganizationDirectoryError("database");
+
+    report(failure);
+    clock.now += LOG_THROTTLE_MS - 1;
+    report(failure);
+    clock.now += 1;
+    report(failure);
+
+    expect(lines).toHaveLength(2);
+  });
+
+  it("throttles each cause on its own", () => {
+    const { lines, report } = reporterOverClock();
+
+    report(new OrganizationDirectoryError("database"));
+    report(new OrganizationDirectoryError("unavailable"));
+
+    expect(lines.map(({ cause }) => cause)).toEqual([
+      "unreachable",
+      "missing-grant",
+    ]);
+  });
+
+  it("is written to the console beside the deploy's files, which are what the page is served", async () => {
+    const written = vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    const messages = await loadDeployedMessagesAfterDirectoryFailure(
+      new OrganizationDirectoryError("database"),
+      "ru",
+    );
+    const writtenArguments = written.mock.calls;
+    written.mockRestore();
+
+    expect(messages).toEqual(ruMessages);
+    expect(writtenArguments).toEqual([
+      [
+        "[translations]",
+        { event: "translations-fell-back-to-files", cause: "unreachable" },
+      ],
+    ]);
+  });
 });

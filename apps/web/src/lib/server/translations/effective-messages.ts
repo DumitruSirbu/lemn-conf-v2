@@ -3,6 +3,7 @@ import "server-only";
 import {
   TranslationStoreError,
   type NewestTranslationVersion,
+  type OrganizationDirectoryError,
   type OrganizationId,
   type TranslationStore,
 } from "@lemnaria/persistence";
@@ -28,10 +29,8 @@ import { getTranslationStore } from "./translation-stores";
 // (ADR 0188 D3, R2). The files are the baseline and the fallback: a translation failure never changes a page's
 // status code and never breaks a page, it serves the files and writes one line of its cause.
 //
-// **Everything mutable is per organization** (M18 D4): the overlay is read under one `overlayOrganization`, and its version
-// memo, in-flight texts, back-offs and log throttle belong to that organization alone. A version id is not a key across
-// organizations, and one organization's failure never puts another on the files. Those states are held in one
-// module-scope map with at most one entry per organization the directory issued.
+// **Everything mutable is per organization** (ADR 0197): the version memo, in-flight texts, back-offs and log throttle
+// of one organization are its own, so one organization's failure never puts another on the files.
 //
 // What a request costs. Each request reads only the newest version's id (250 ms deadline, once per request). On a miss of
 // the organization's memo it also fetches that version's `texts` and nothing else of the row, **as one in-flight promise
@@ -74,6 +73,9 @@ export interface OverlayFallbackLine {
   /** The organization whose overlay was not used. */
   readonly organizationId: OrganizationId;
 }
+
+/** What is written when the request's organization could not be learnt: the same line, with no organization to name. */
+export type DirectoryFallbackLine = Omit<OverlayFallbackLine, "organizationId">;
 
 export interface OverlayTimings {
   /** How long a request waits for the newest version's id (ADR 0187 d3's figure). */
@@ -447,7 +449,9 @@ function withDeadline<T>(work: Promise<T>, milliseconds: number): Promise<T> {
 const FALLBACK_LOG_LABEL = "[translations]";
 
 /** A diagnostic that can fail must not replace the answer it explains, so a transport that throws is silent. */
-function writeLineToConsole(line: OverlayFallbackLine): void {
+function writeLineToConsole(
+  line: OverlayFallbackLine | DirectoryFallbackLine,
+): void {
   try {
     console.error(FALLBACK_LOG_LABEL, line);
   } catch {
@@ -496,7 +500,7 @@ const loaderOf = createEffectiveMessagesLoaders((overlayOrganization) => ({
 /**
  * The catalogue of `locale` as a customer reads it, with the texts published under `overlayOrganization` over the files,
  * or the files. Free of the request (it never calls `connection()`), so a mail composed inside `after()`, the shop's
- * notice and a cron route use it. In M18 every caller passes its own organization.
+ * notice and a cron route use it.
  */
 export function loadEffectiveMessages(
   overlayOrganization: OrganizationId,
@@ -520,13 +524,50 @@ export async function loadEffectiveMessagesForRequest(
 }
 
 /**
- * The deploy's own catalogue, under no organization: what the request config serves when the organization its host names
- * cannot be learnt, because the directory did not answer. That is a failure of the overlay and never of the page (ADR
- * 0188 R2). It needs no `connection()`: it is reached only after the request's headers were read, which already keeps
- * the route from being prerendered.
+ * The deploy's own catalogue, under no organization: what the request config serves when the directory cannot say which
+ * organization the host names. That is a failure of the overlay and never of the page (ADR 0188 R2); it writes one line
+ * of its cause, throttled like the overlay's own. It needs no `connection()`: it is reached only after the request's
+ * headers were read, which already keeps the route from being prerendered.
  */
-export function loadDeployedMessages(
+export function loadDeployedMessagesAfterDirectoryFailure(
+  failure: OrganizationDirectoryError,
   locale: AppLocale,
 ): Promise<DeployedMessages> {
+  reportDirectoryFailure(failure);
   return DEPLOYED_MESSAGES[locale]();
 }
+
+/** Throttles per cause, so a directory that is down costs one line a window and not one per page. */
+export function createDirectoryFailureReporter(dependencies: {
+  readonly now: () => number;
+  readonly writeLine: (line: DirectoryFallbackLine) => void;
+  readonly logThrottleMs: number;
+}): (failure: OrganizationDirectoryError) => void {
+  const lastLineAtByCause = new Map<OverlayFailureCause, number>();
+  return (failure) => {
+    const cause = directoryCauseOf(failure);
+    const now = dependencies.now();
+    const last = lastLineAtByCause.get(cause);
+    if (last !== undefined && now - last < dependencies.logThrottleMs) return;
+    lastLineAtByCause.set(cause, now);
+    dependencies.writeLine({
+      event: "translations-fell-back-to-files",
+      cause,
+    });
+  };
+}
+
+/** The closed code of a directory failure, as `causeOf` gives one for the store's. */
+function directoryCauseOf(
+  failure: OrganizationDirectoryError,
+): OverlayFailureCause {
+  if (failure.failure === "unavailable") return "missing-grant";
+  if (failure.failure === "unexpected-answer") return "unparseable";
+  return "unreachable";
+}
+
+const reportDirectoryFailure = createDirectoryFailureReporter({
+  now: () => Date.now(),
+  writeLine: writeLineToConsole,
+  logThrottleMs: DEFAULT_OVERLAY_TIMINGS.logThrottleMs,
+});

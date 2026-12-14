@@ -51,20 +51,13 @@ export function appendTranslationVersionStatement<Statement>(
 }
 
 /**
- * Appends one published translation version of `organizationId` to the **test database**, at `sequenceNumber`, and
- * answers it, so a live suite, an e2e run or a manual smoke check that needs texts live seeds its own: versions are
- * append-only, so a test must not assume the texts an earlier run left. The caller names the number, which the table
- * refuses when it is taken or above its bound (the organization's own newest plus one, for a test that stands in for a
- * publish; a number from 500 000 for a test that plants another organization's). It writes **no audit row**, so the
- * cross-check of the nightly export reports it as a mismatch, which is what the check is for.
+ * Appends one published version of `organizationId` to the **test database** and answers it. Versions are append-only,
+ * so a test seeds the texts it needs and never assumes an earlier run's.
  *
- * **Tests never delete a version through the application role**, which has no `DELETE` and is given none. A test that
- * published restores the files by appending an **empty** version (`{}`, `{}`) and resets the draft through the store's own
- * `writeDraft`; a test that planted versions of an organization it made removes them by their ids, as the owner, before it
- * removes the organization. Version 1 is never touched. The connection is never accepted and the publisher is a
- * shape-checked account id, so nothing here reaches another database or row.
- *
- * One statement, never repeated.
+ * - The caller owns `sequenceNumber`; the table refuses one that is taken or above its bound.
+ * - It writes no audit row, so the nightly export's cross-check reports a mismatch, which is what that check is for.
+ * - The application role cannot delete: a test that published appends an empty version (`{}`, `{}`) and resets the
+ *   draft through `writeDraft`; a test that planted another organization's versions removes them as the owner.
  */
 export async function appendTranslationVersionForTests(
   organizationId: OrganizationId,

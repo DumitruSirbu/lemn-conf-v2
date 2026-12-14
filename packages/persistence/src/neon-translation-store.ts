@@ -62,6 +62,7 @@ import {
   restoreToDraftStatement,
   writeDraftStatement,
 } from "./translation-statements.js";
+import type { PublishStatementInput } from "./translation-statements.js";
 
 const READ_NEWEST = "read the newest translation version";
 const READ_TEXTS = "read the texts of a translation version";
@@ -82,7 +83,7 @@ const WRITE_OPTIONS = { repeat: "never" } as const satisfies ExecutionOptions;
 
 const UNIQUE_VIOLATION = "23505";
 
-/** Both keys a second publish at one sequence number can meet, whichever Postgres checks first (D3 d of the W6b plan). */
+/** Both keys a second publish at one sequence number can meet, whichever Postgres checks first (ADR 0197). */
 const SEQUENCE_NUMBER_CONSTRAINTS: readonly string[] = [
   TRANSLATION_SEQUENCE_NUMBER_IS_UNIQUE,
   TRANSLATION_ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
@@ -273,7 +274,10 @@ function isRefusal(outcome: unknown): outcome is typeof CHANGED_MEANWHILE {
   return outcome === CHANGED_MEANWHILE;
 }
 
-function publishInputOf(judged: JudgedPublish, versionId: string) {
+function publishInputOf(
+  judged: JudgedPublish,
+  versionId: string,
+): PublishStatementInput {
   return {
     expectedDraftRevision: judged.expectedDraftRevision,
     expectedSequenceNumber: String(judged.expectedSequenceNumber),

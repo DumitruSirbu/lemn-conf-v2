@@ -35,6 +35,7 @@ import type {
   TranslationStoreOperation,
   TranslationVersionPage,
   TranslationVersionPageRequest,
+  TranslationVersionSummary,
   WriteTranslationDraftRequest,
   WriteTranslationDraftResult,
 } from "./translation-store.js";
@@ -193,10 +194,7 @@ export class FakeTranslationStore implements TranslationStore {
     return this.tables
       .rawAuditEvents()
       .filter((event) => event.organizationId === this.organizationId)
-      .map(({ organizationId, ...event }) => {
-        void organizationId;
-        return event;
-      });
+      .map(heldEventOf);
   }
 
   /** Every read so far, with the columns it selected. */
@@ -447,7 +445,7 @@ export class FakeTranslationStore implements TranslationStore {
     return this.versions().find((version) => version.versionId === versionId);
   }
 
-  private summaryOf(held: HeldTranslationVersion) {
+  private summaryOf(held: HeldTranslationVersion): TranslationVersionSummary {
     return {
       versionId: held.versionId,
       sequenceNumber: held.sequenceNumber,
@@ -524,4 +522,14 @@ export class FakeTranslationStore implements TranslationStore {
       detail: { ...(audit.entry.detail ?? {}), ...stamped },
     });
   }
+}
+
+/** The event without the organization it was stamped with. */
+function heldEventOf({
+  id,
+  actorAccountId,
+  action,
+  detail,
+}: StampedTranslationAuditEvent): HeldTranslationAuditEvent {
+  return { id, actorAccountId, action, detail };
 }

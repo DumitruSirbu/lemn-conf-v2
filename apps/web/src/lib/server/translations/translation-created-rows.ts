@@ -2,6 +2,7 @@ import "server-only";
 
 import type { OrganizationId, PriceBookStore } from "@lemnaria/persistence";
 
+import { perOrganization } from "@/lib/server/organization/per-organization";
 import { parseStoredBook } from "@/lib/server/stored-price-book";
 import { getPriceStores } from "@/lib/server/price-stores";
 import {
@@ -43,12 +44,11 @@ const readPriceBookOfProcess: PriceBookReader = (organization) =>
  * The rows parsed out of each organization's books, per price version id, oldest first. A version's book is immutable, so
  * a memoised parse never goes stale, and the whole book is parsed once per version and not once per page. Keyed by
  * organization first, because two organizations' books may carry one version id and hold different rows: an entry is
- * never read or evicted across organizations. At most one entry per organization the directory issued (I4).
+ * never read or evicted across organizations (ADR 0197).
  */
-const rowsByOrganization = new Map<
-  OrganizationId,
-  Map<string, ActiveCreatedRows>
->();
+const rowsOfOrganization = perOrganization(
+  () => new Map<string, ActiveCreatedRows>(),
+);
 
 /**
  * The created rows of the active price version of `organization`. Before any version is published there are none. A store
@@ -62,16 +62,10 @@ export async function readActiveCreatedRows(
   const { priceBook } = await priceBookOf(organization);
   const active = await priceBook.readActive();
   if (active.kind !== "found") return NO_ROWS;
-  const memoised = memoOf(organization).get(active.version.versionId);
+  const memoised = rowsOfOrganization(organization).get(
+    active.version.versionId,
+  );
   return memoised ?? parsedRowsOf(organization, active.version);
-}
-
-function memoOf(organization: OrganizationId): Map<string, ActiveCreatedRows> {
-  const existing = rowsByOrganization.get(organization);
-  if (existing !== undefined) return existing;
-  const created = new Map<string, ActiveCreatedRows>();
-  rowsByOrganization.set(organization, created);
-  return created;
 }
 
 function parsedRowsOf(
@@ -86,7 +80,7 @@ function parsedRowsOf(
     bookVersionId: version.versionId,
     rows: createdRowsOf(book),
   };
-  const memo = memoOf(organization);
+  const memo = rowsOfOrganization(organization);
   memo.set(version.versionId, parsed);
   evictOldestBooks(memo);
   return parsed;

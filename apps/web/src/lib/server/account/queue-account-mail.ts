@@ -1,7 +1,8 @@
 import "server-only";
 
-import type { OrganizationId } from "@lemnaria/persistence";
 import { after } from "next/server";
+
+import type { OrganizationId } from "@lemnaria/persistence";
 
 import { reportAccountEvent } from "@/lib/server/account/account-log";
 import { createCustomerMailSender } from "@/lib/server/mail/create-customer-mail-sender";
@@ -26,7 +27,7 @@ import { loadEffectiveMessages } from "@/lib/server/translations/effective-messa
 /**
  * What is needed to write and send an account mail, made before any row is changed. It holds the organization whose
  * words the mail is written in, taken from the request's own resolution **before** `after()`: the job that runs after the
- * response never resolves an organization by host (M18 §5.3).
+ * response never resolves an organization by host (ADR 0197 decision 6).
  */
 export interface AccountMailReadiness {
   readonly sender: CustomerMailSender;

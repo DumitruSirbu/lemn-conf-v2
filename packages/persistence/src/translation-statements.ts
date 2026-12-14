@@ -29,7 +29,7 @@ export const TRANSLATION_SEQUENCE_NUMBER_IS_UNIQUE =
 
 /**
  * The unique index of `0047` that two publishes of one organization at one sequence number meet. Both this and the old
- * constraint are named while the old key is global (the expand window of M18): Postgres names whichever it checks first.
+ * constraint are named while the old key is global: Postgres names whichever it checks first (ADR 0197).
  */
 export const TRANSLATION_ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE =
   "translation_versions_organization_sequence_number_unique";

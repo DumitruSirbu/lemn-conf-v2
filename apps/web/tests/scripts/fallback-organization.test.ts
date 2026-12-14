@@ -10,7 +10,8 @@ import {
 } from "../lib/server/organization/directory-for-tests";
 
 // The organization an owner-run command or a live test acts for is the directory's fallback, asked of the database the
-// command reached, and never a number written in the command (M18 W6b D11). The directory is a stand-in over the fake.
+// command reached, and never a number written in the command (ADR 0197 decision 6). The directory is a stand-in over
+// the fake.
 
 const stand = vi.hoisted(() => ({
   directory: undefined as OrganizationDirectory | undefined,

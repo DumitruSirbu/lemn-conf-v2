@@ -1,15 +1,16 @@
+import {
+  OrganizationDirectoryError,
+  type OrganizationId,
+} from "@lemnaria/persistence";
 import { hasLocale } from "next-intl";
 import { getRequestConfig, type RequestConfig } from "next-intl/server";
-import { notFound, unstable_rethrow } from "next/navigation";
+import { notFound } from "next/navigation";
 import { locale as getRootLocale } from "next/root-params";
 
 import type { AppLocale } from "@/i18n/routing";
+import { resolveRequestOrganization } from "@/lib/server/organization/request-organization";
 import {
-  HostSourceMisconfiguredError,
-  resolveRequestOrganization,
-} from "@/lib/server/organization/request-organization";
-import {
-  loadDeployedMessages,
+  loadDeployedMessagesAfterDirectoryFailure,
   loadEffectiveMessagesForRequest,
   type DeployedMessages,
 } from "@/lib/server/translations/effective-messages";
@@ -46,19 +47,20 @@ export default getRequestConfig(({ locale }) =>
 );
 
 /**
- * The published texts over the deploy's files, or the files alone when the overlay cannot be had: a translation failure
- * never changes what a page's status is (`effective-messages.ts`). The overlay is the one of the organization the
- * request's host names, resolved here once (ADR 0197 decision 6). A directory that cannot answer is such a failure, so
- * the files are served under no organization; an unmapped host (`notFound()`) and a misconfigured host source still end
+ * The published texts over the deploy's files, or the files alone when the directory cannot say which organization the
+ * request's host names (ADR 0188 D3 step 4, ADR 0197 decision 6). Only a failure of the directory falls back: an
+ * unmapped host (`notFound()`), a misconfigured host source and Next's own control flow (all rethrown as they are) end
  * the request as they would anywhere else.
  */
 async function messagesOfRequest(locale: AppLocale): Promise<DeployedMessages> {
+  let organization: OrganizationId;
   try {
-    const { id: organization } = await resolveRequestOrganization();
-    return await loadEffectiveMessagesForRequest(organization, locale);
+    ({ id: organization } = await resolveRequestOrganization());
   } catch (failure) {
-    unstable_rethrow(failure);
-    if (failure instanceof HostSourceMisconfiguredError) throw failure;
-    return loadDeployedMessages(locale);
+    if (failure instanceof OrganizationDirectoryError) {
+      return loadDeployedMessagesAfterDirectoryFailure(failure, locale);
+    }
+    throw failure;
   }
+  return loadEffectiveMessagesForRequest(organization, locale);
 }
