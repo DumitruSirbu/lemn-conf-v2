@@ -64,9 +64,12 @@
 
 /* **M6-AUD-014's prompt, where the figure would be.** Set at the label's weight rather than the
  * amount's: it is a sentence telling the customer what to do, not a figure, and giving it the
- * amount's 21 px bold would make an instruction look like a price. It takes `.bar`'s own box, so the
- * bar measures the same with the prompt as with a total and nothing below it moves when the first
- * cabinet arrives. */
+ * amount's 21 px bold would make an instruction look like a price. It takes `.bar`'s own box.
+ *
+ * **Since the owner's 2026-12-13 compaction (M19 W2b) the bar is taller with the prompt than with a total on the
+ * phone:** the floor is the 32 px priced band, and the prompt wraps to two lines (about 51 px, estimated from its 12.5 px / 1.45 lines, not measured), so the scene gains
+ * about 19 px once, when the first cabinet arrives. Accepted by the coordinator for the owner's "maximum less height"
+ * ruling; raising the floor to the prompt would give those pixels back on every priced design. */
 .emptyPrompt {
   max-width: 42ch;
   margin: 0;

@@ -42,6 +42,7 @@ import {
   pagePointOf,
   selectedId,
   tapScene,
+  type Vec3,
 } from "./u-cutaway-scene";
 
 export type ScreenSide = "left" | "right";
@@ -58,6 +59,29 @@ const PRESET_LABELS = [
  *  unreachable at the floor and reachable a metre up; a height that misses the body selects another or nothing, and the
  *  next is tried. */
 const TAP_HEIGHTS_M = [0.65, 0.4, 0.8, 1.2, 1.8] as const;
+
+/** Where along its front a body is tapped: the middle first, then a quarter in from each side. A body at the edge of
+ *  a preset's frame (M19 W2b's taller phone canvas narrows the horizontal field) can have its middle in the canvas's
+ *  unsafe margin and still show a side well inside it. */
+const ALONG_FRONT_FRACTIONS = [0.5, 0.25, 0.75] as const;
+
+const TAP_SPOTS = ALONG_FRONT_FRACTIONS.flatMap((along) =>
+  TAP_HEIGHTS_M.map((height) => [height, along] as const),
+);
+
+/** `frontPointOf`, moved `along` the front's run: 0 is the body's low end on the wall's run axis, 1 its high end. */
+function frontPointAlong(
+  body: SceneBodyBounds,
+  wall: DesignWall,
+  heightM: number,
+  along: number,
+): Vec3 {
+  const [x, y, z] = frontPointOf(body, wall, heightM);
+  const runAxis = wall === "A" ? 0 : 2;
+  const atRun =
+    body.min[runAxis] + (body.max[runAxis] - body.min[runAxis]) * along;
+  return runAxis === 0 ? [atRun, y, z] : [x, y, atRun];
+}
 
 /** A base body's bottom is on the floor; a wall cabinet's is not. */
 const FLOOR_STANDING_BELOW_M = 0.05;
@@ -209,7 +233,11 @@ async function trySelectingByTap(
   trail: string[] = [],
 ): Promise<boolean> {
   await closePanelAndAwaitFullCanvas(page);
-  for (const label of PRESET_LABELS) {
+  // The overview again, last: the scene republishes body bounds only when the camera settles, so after a move made
+  // without a camera move the first overview pass aims at where the body was. Coming back to it after a wall preset
+  // reads bounds published after the move (seen 2026-12-14, once M19 W2b's taller canvas framed p1 near the edge of
+  // wall A's preset, where the pass that used to refresh them found it off screen).
+  for (const label of [...PRESET_LABELS, PRESET_LABELS[0]]) {
     await standStillAt(page, label);
     if (await tapFindsIt(page, id, wall, label, trail)) return true;
   }
@@ -225,13 +253,13 @@ async function tapFindsIt(
 ): Promise<boolean> {
   const { bodies } = await readScene(page);
   const body = bodyIn(bodies, id);
-  for (const height of TAP_HEIGHTS_M) {
-    const point = await pagePointOf(page, frontPointOf(body, wall, height));
+  for (const [height, along] of TAP_SPOTS) {
+    const where = frontPointAlong(body, wall, height, along);
+    const point = await pagePointOf(page, where);
     if (point === undefined) {
       const scene = await readScene(page);
-      const where = frontPointOf(body, wall, height);
       trail.push(
-        `${presetLabel} ${String(height)} m: off screen (canvas ${String(scene.canvasWidthPx)}x${String(scene.canvasHeightPx)}, ` +
+        `${presetLabel} ${String(height)} m ${String(along)}: off screen (canvas ${String(scene.canvasWidthPx)}x${String(scene.canvasHeightPx)}, ` +
           `x ${projectToCanvasX(where, scene.camera, scene.canvasWidthPx).toFixed(0)}, ` +
           `y ${projectToCanvasY(where, scene.camera, scene.canvasHeightPx).toFixed(0)}, ` +
           `settles ${String(await readSettleCount(page))})`,
@@ -240,7 +268,7 @@ async function tapFindsIt(
     }
     await tapScene(page, point);
     trail.push(
-      `${presetLabel} ${String(height)} m at (${point.x.toFixed(0)}, ${point.y.toFixed(0)}): answered "${await selectedId(page)}"`,
+      `${presetLabel} ${String(height)} m ${String(along)} at (${point.x.toFixed(0)}, ${point.y.toFixed(0)}): answered "${await selectedId(page)}"`,
     );
     if (await isSelectedWithinAWhile(page, id)) {
       await expect(page.getByTestId("position-row")).toBeVisible();
