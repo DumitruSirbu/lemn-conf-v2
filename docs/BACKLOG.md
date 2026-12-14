@@ -432,6 +432,8 @@ status corrections, in one of these two files:
 
 *Notes at 8M2's close on existing entries:* 196 (second caller, new triggers, the deadline seen once) and 198 (`SentReferenceAnswer` in `@/done/result-to-show`) carry dated notes in `open.md`.
 
+*Note at the M18 W8a S2b live run (2026-12-14):* `NeonOrganizationDirectory.listOrganizations` sorted `organizations` ids as text (`id::text as id … order by id`), found on `lemn_conf_m18_w8a`, where ids 1, 2, 109, 110 came back as 1, 109, 110, 2; fixed in place with `order by organizations.id` and a statement-census arm, so it has no entry.
+
 ## 2026-09-06 audit note
 
 This pass re-checked every entry's status against the tree, the relevant ADR, and `docs/STATUS.md`,

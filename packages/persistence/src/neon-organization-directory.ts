@@ -117,7 +117,7 @@ function listStatement(
     from organizations
     where (${isEveryKind}::boolean or kind = any(${isEveryKind ? [] : kinds}::text[]))
       and (${isEveryStatus}::boolean or status = any(${isEveryStatus ? [] : statuses}::text[]))
-    order by id
+    order by organizations.id
   `;
 }
 
