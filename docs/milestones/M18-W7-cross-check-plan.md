@@ -406,8 +406,9 @@ W7-5 (C6). B1 to B5 follow W6b's merge; B4 and B5 can run in parallel worktrees.
 | `backup-price-dashboard`: W7-1 and W7-2 on Neon | W8a after `0049`; again at the W8b dry run | No test organization can hold the singletons before `0049`, and the job throws on any count but one (parent :714-716; W6a plan :328-330, :605) [doc] |
 | Every job's W7-2 "after `0054`" arm (parent :711) | The W8b dry run | Policies do not exist until `0054` [doc] |
 | The restore drill with policies and no default | M18 close (§11), owner | `0054` and `0055` are not written in W7 [doc: parent :821-823] |
+| The two runbook restore scripts setting `app.org_id` (logic review N4) | The drill with policies and no default (above) | Both scripts send each statement as its own transaction through the tagged `sql`. After `0054`, with FORCE, they need `set_config('app.org_id', …, true)` inside a `sql.transaction` with the insert [src: `design-db-restore.md`] |
 
-QA lists these four in its report, by name.
+QA lists the first four in its report, by name. The fifth was added after review.
 
 ## 10. Review tier and ADR amendments
 

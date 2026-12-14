@@ -382,7 +382,9 @@ async function main(): Promise<void> {
       restored += 1;
     } catch (error) {
       failed += 1;
-      console.error(`Skipped the row on line ${String(lineNumber)}:`, error);
+      // The name and SQLSTATE only: a constraint's detail repeats the whole row, hashes included, and a schema error
+      // can echo the values it was given.
+      console.error(`Skipped the row on line ${String(lineNumber)}:`, nameAndCodeOf(error));
     }
   }
 
@@ -393,6 +395,12 @@ async function main(): Promise<void> {
         "may be the corruption you're recovering from, or evidence the dump itself is damaged.",
     );
   }
+}
+
+function nameAndCodeOf(error: unknown): string {
+  if (!(error instanceof Error)) return "error";
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" ? `${error.name} ${code}` : error.name;
 }
 
 await main();
@@ -972,10 +980,13 @@ import { parseOrganizationId } from "./src/organization-directory.js";
 const PAGE_SIZE = 200;
 const OWNER_ONLY_FILE = 0o600;
 
+/** A refusal the script itself raises; its text is fixed and safe to print. */
+class DrillRefusal extends Error {}
+
 async function main(): Promise<void> {
   const [organizationText, outputPath] = process.argv.slice(2);
   if (!organizationText || !outputPath) {
-    throw new Error("Usage: tsx drill-export-designs.mts <organization-id> <output-file>");
+    throw new DrillRefusal("Usage: tsx drill-export-designs.mts <organization-id> <output-file>");
   }
 
   const source = createNeonDesignRowSource(openJobScopedExecutor(parseOrganizationId(Number(organizationText))));
@@ -991,13 +1002,17 @@ async function main(): Promise<void> {
   }
 
   // A drill over an empty source proves nothing: the counts below would all be 0 and equal.
-  if (lines.length === 0) throw new Error(`Organization ${organizationText} has no designs in the source: nothing to drill.`);
+  if (lines.length === 0) throw new DrillRefusal(`Organization ${organizationText} has no designs in the source: nothing to drill.`);
 
   writeFileSync(outputPath, lines.join(""), { mode: OWNER_ONLY_FILE });
   console.log(`Exported ${String(lines.length)} designs of organization ${organizationText}.`);
 }
 
-await main();
+// Only the script's own refusals print their text: a driver failure can carry connection or row text (ADR 0146).
+await main().catch((failure: unknown) => {
+  console.error(failure instanceof DrillRefusal ? failure.message : `Failed: ${failure instanceof Error ? failure.name : "error"}`);
+  process.exitCode = 1;
+});
 ```
 
 ```ts
@@ -1027,11 +1042,14 @@ function isMode(text: string | undefined): text is Mode {
   return text !== undefined && Object.hasOwn(QUERIES, text);
 }
 
+/** A refusal the script itself raises; its text is fixed and safe to print. */
+class DrillRefusal extends Error {}
+
 async function main(): Promise<void> {
   const [mode] = process.argv.slice(2);
-  if (!isMode(mode)) throw new Error("Usage: tsx drill-counts.mts <table|counts|presets-table|presets-counts>");
+  if (!isMode(mode)) throw new DrillRefusal("Usage: tsx drill-counts.mts <table|counts|presets-table|presets-counts>");
   const connectionUrl = process.env["MIGRATION_DATABASE_URL"];
-  if (!connectionUrl) throw new Error("Set MIGRATION_DATABASE_URL: run this through the wrapper in drill mode.");
+  if (!connectionUrl) throw new DrillRefusal("Set MIGRATION_DATABASE_URL: run this through the wrapper in drill mode.");
 
   const sql = neon(connectionUrl);
   for (const statement of QUERIES[mode]) {
@@ -1039,7 +1057,11 @@ async function main(): Promise<void> {
   }
 }
 
-await main();
+// Only the script's own refusals print their text: a driver failure can carry connection or row text (ADR 0146).
+await main().catch((failure: unknown) => {
+  console.error(failure instanceof DrillRefusal ? failure.message : `Failed: ${failure instanceof Error ? failure.name : "error"}`);
+  process.exitCode = 1;
+});
 ```
 
 ```bash
@@ -1183,10 +1205,13 @@ import { createNeonPresetRowSource } from "./src/preset-row-source.js";
 const PAGE_SIZE = 5;
 const OWNER_ONLY_FILE = 0o600;
 
+/** A refusal the script itself raises; its text is fixed and safe to print. */
+class DrillRefusal extends Error {}
+
 async function main(): Promise<void> {
   const [organizationText, outputPath] = process.argv.slice(2);
   if (!organizationText || !outputPath) {
-    throw new Error("Usage: tsx drill-export-presets.mts <organization-id> <output-file>");
+    throw new DrillRefusal("Usage: tsx drill-export-presets.mts <organization-id> <output-file>");
   }
 
   const source = createNeonPresetRowSource(openJobScopedExecutor(parseOrganizationId(Number(organizationText))));
@@ -1202,13 +1227,17 @@ async function main(): Promise<void> {
   }
 
   // A drill over an empty source proves nothing: the counts below would all be 0 and equal.
-  if (lines.length === 0) throw new Error(`Organization ${organizationText} has no presets in the source: nothing to drill.`);
+  if (lines.length === 0) throw new DrillRefusal(`Organization ${organizationText} has no presets in the source: nothing to drill.`);
 
   writeFileSync(outputPath, lines.join(""), { mode: OWNER_ONLY_FILE });
   console.log(`Exported ${String(lines.length)} presets of organization ${organizationText}.`);
 }
 
-await main();
+// Only the script's own refusals print their text: a driver failure can carry connection or row text (ADR 0146).
+await main().catch((failure: unknown) => {
+  console.error(failure instanceof DrillRefusal ? failure.message : `Failed: ${failure instanceof Error ? failure.name : "error"}`);
+  process.exitCode = 1;
+});
 ```
 
 ```bash
