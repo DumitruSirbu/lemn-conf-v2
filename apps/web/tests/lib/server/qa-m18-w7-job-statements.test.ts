@@ -19,6 +19,10 @@ import {
   rowsOf,
 } from "../../support/job-wire-database";
 import {
+  CONTEXT_TEXT,
+  problemsWithStatementList,
+} from "../../support/qa-m18-w7-job-statement-checks";
+import {
   batchesOf,
   recordRequests,
 } from "../../support/qa-m18-w7-recorded-wire";
@@ -67,12 +71,9 @@ vi.mock("@vercel/blob", () => ({
 const CRON_SECRET = "cron-secret-for-statement-lists-5512";
 const NOW = new Date("2026-12-14T03:00:00.000Z");
 const LISTED = [ACME.id, BETA.id];
-const LEGACY_ORGANIZATION = "2";
 const TEXT_TYPE_ID = 25;
 const INT_TYPE_ID = 23;
 
-const CONTEXT_TEXT = "set_config('app.org_id'";
-const ORGANIZATION_COLUMN = "organization_id";
 /** The second organization's designs fill less than a page, so its walk is one batch and the first's is two. */
 const DESIGNS_OF_SECOND = 50;
 const DESIGNS_OF_FIRST = BACKUP_PAGE_SIZE;
@@ -133,53 +134,15 @@ function crossTheStores(): void {
   );
 }
 
-/** What is wrong with the batches a job sent, one sentence each; an empty list is a job that passed every check. */
+/** What is wrong with the batches a job sent, by the shared judgement of the statement list (`C1.2`). */
 function problemsWith(
   batches: readonly RecordedBatch[],
   expectedBatchCounts: Readonly<Record<string, number>>,
 ): string[] {
-  const problems: string[] = [];
-  if (batches.length === 0) problems.push("no batch was sent");
-  for (const batch of batches) {
-    if (!batch.isBatch) problems.push("a statement was sent with no executor");
-    if (!batch.queries[0]?.query.includes(CONTEXT_TEXT)) {
-      problems.push("a batch does not begin with the context statement");
-    }
-    if (!LISTED.map(String).includes(batch.organization)) {
-      problems.push(`a batch names an unlisted organization`);
-    }
-    if (batch.organization === LEGACY_ORGANIZATION) {
-      problems.push("a batch names organization 2");
-    }
-    if (batch.jobStatements.length === 0) {
-      problems.push("a batch carries no statement of the job");
-    }
-    for (const statement of batch.jobStatements) {
-      if (!statement.query.includes(ORGANIZATION_COLUMN)) {
-        problems.push("a statement does not name organization_id");
-      }
-      if (!statement.params.map(String).includes(batch.organization)) {
-        problems.push("a statement does not bind its batch's organization");
-      }
-    }
-  }
-  const counts = batchCountsByOrganization(batches);
-  for (const organization of Object.keys(expectedBatchCounts)) {
-    if (counts[organization] !== expectedBatchCounts[organization]) {
-      problems.push(`organization ${organization} has the wrong batch count`);
-    }
-  }
-  return problems;
-}
-
-function batchCountsByOrganization(
-  batches: readonly RecordedBatch[],
-): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const { organization } of batches) {
-    counts[organization] = (counts[organization] ?? 0) + 1;
-  }
-  return counts;
+  return problemsWithStatementList(batches, {
+    listed: LISTED.map(String),
+    batchCounts: expectedBatchCounts,
+  });
 }
 
 describe("the designs backup's statement list", () => {

@@ -90,9 +90,9 @@ const KITCHENS_OF_SECOND = 1;
 const DIGEST_BATCHES_PER_ORGANIZATION = 3;
 /** One for the newest translation version's id, one for that version's texts. */
 const WORDS_BATCHES_PER_ORGANIZATION = 2;
-/** An organization refused at its context sends its first words read (the loader serves the files and reads no more) and
- *  its claim, which the job fails; nothing follows. */
-const REFUSED_AT_THE_CLAIM_BATCHES = 2;
+/** An organization refused at its context fails at its first words read: the one executor of its job latches, so no claim
+ *  or later read is sent. */
+const REFUSED_AT_THE_FIRST_BATCH = 1;
 const BATCHES_PER_ORGANIZATION =
   DIGEST_BATCHES_PER_ORGANIZATION + WORDS_BATCHES_PER_ORGANIZATION;
 const EXPECTED_BATCHES = {
@@ -407,7 +407,7 @@ describe("the digest's echo (C1.3)", () => {
         {
           organizationId: FIRST,
           status: "failed",
-          errorCode: "DIGEST_CLAIM_FAILED",
+          errorCode: "DIGEST_COMPOSE_FAILED",
           failureCause: MISMATCH,
         },
         {
@@ -416,7 +416,7 @@ describe("the digest's echo (C1.3)", () => {
           kitchenCount: KITCHENS_OF_SECOND,
         },
       ]);
-      expect(wire.batchesOf(FIRST)).toHaveLength(REFUSED_AT_THE_CLAIM_BATCHES);
+      expect(wire.batchesOf(FIRST)).toHaveLength(REFUSED_AT_THE_FIRST_BATCH);
       expect(sender.sent).toHaveLength(1);
       expect(linesNaming(FIRST)).toContainEqual(
         expect.objectContaining({
@@ -429,7 +429,7 @@ describe("the digest's echo (C1.3)", () => {
     },
   );
 
-  it("aborts the claim of an organization whose context the database does not hold, so none of its statements is applied and the other's is", async () => {
+  it("aborts the first transaction of an organization whose context the database does not hold, so none of its statements is applied and the other's is", async () => {
     const wire = installJobWire({
       contextHeldBy: (organization) =>
         organization === String(FIRST) ? null : organization,
@@ -449,7 +449,7 @@ describe("the digest's echo (C1.3)", () => {
       organizationId: SECOND,
       status: "sent",
     });
-    expect(wire.batchesOf(FIRST)).toHaveLength(REFUSED_AT_THE_CLAIM_BATCHES);
+    expect(wire.batchesOf(FIRST)).toHaveLength(REFUSED_AT_THE_FIRST_BATCH);
     expect(wire.batchesOf(FIRST).every(({ isApplied }) => !isApplied)).toBe(
       true,
     );
@@ -504,6 +504,54 @@ describe("the digest's echo (C1.3)", () => {
       expect(wire.batchesOf(FIRST)).toHaveLength(batchesSent);
       expect(wire.batchesOf(FIRST).at(-1)).toMatchObject({ isApplied: false });
       expect(sender.sent).toHaveLength(mailsSent + 1);
+    },
+  );
+
+  it.each([
+    ["the first", 1],
+    ["the second", 2],
+  ])(
+    "fails the organization whose context is lost at %s of its words transactions before any claim, sends it no mail and marks nothing, and finishes the other",
+    async (_which, refusedWordsTransaction) => {
+      const seen = new Map<string, number>();
+      const wire = installJobWire({
+        contextHeldBy: (organization) => {
+          const count = (seen.get(organization) ?? 0) + 1;
+          seen.set(organization, count);
+          return organization === String(FIRST) &&
+            count === refusedWordsTransaction
+            ? null
+            : organization;
+        },
+        answerTo: answerToTheDigest,
+      });
+
+      const response = await staffChangeDigest(nightRequest());
+
+      expect(response.status).toBe(503);
+      const body = await answeredBy(response);
+      expect(body.organizations[0]).toEqual({
+        organizationId: FIRST,
+        status: "failed",
+        errorCode: "DIGEST_COMPOSE_FAILED",
+        failureCause: MISMATCH,
+      });
+      expect(body.organizations[1]).toMatchObject({
+        organizationId: SECOND,
+        status: "sent",
+      });
+      const batchesOfFirst = wire.batchesOf(FIRST);
+      expect(batchesOfFirst).toHaveLength(refusedWordsTransaction);
+      for (const { statements } of batchesOfFirst) {
+        expect(
+          statements.some((text) => text.includes("translation_versions")),
+        ).toBe(true);
+      }
+      expect(batchesOfFirst.at(-1)).toMatchObject({ isApplied: false });
+      expect(
+        wire.appliedOf(FIRST).filter((text) => text.includes("insert into")),
+      ).toEqual([]);
+      expect(sender.sent).toHaveLength(1);
     },
   );
 
