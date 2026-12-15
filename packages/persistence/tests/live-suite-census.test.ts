@@ -81,6 +81,9 @@ interface ExpectedClassification {
   readonly gate: Gate;
   readonly lock: LockDeclaration;
   readonly reason: string;
+  /** Set only on a "none" file that calls a connection opener and still reaches nothing, for
+   *  example by constructing a handle on a `.invalid` host and never querying it. Says why. */
+  readonly constructsWithoutConnecting?: string;
 }
 
 /** The literal table (T-J7): three exclusive, four shared, two application-database files, and the
@@ -708,6 +711,8 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "none",
     reason:
       "fake values only, every host ends in .invalid: no database is reachable",
+    constructsWithoutConnecting:
+      "calls openDatabase and openDatabaseSession on .invalid hosts only to show they construct without throwing; the driver connects lazily and no query is ever sent (M18 W8b census ruling, 2026-12-15)",
   },
   "qa-8b-test-database-guard.adversarial.test.ts": {
     gate: "none",
@@ -741,6 +746,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
   },
 };
 
+/** The only files allowed to call a connection opener while connecting nowhere. A new one needs a
+ *  ruling, not just a table edit, so the set is pinned here as well as in the table. */
+const EXPECTED_CONSTRUCTS_WITHOUT_CONNECTING: readonly string[] = [
+  "test-database-connection-errors.test.ts",
+];
+
 /** Every module `vitest.config.ts` lists in `setupFiles`, as written there. Vitest runs each before
  *  every test file, so one that connects would reach the database outside any file's lock. */
 const EXPECTED_SETUP_FILES: readonly string[] = [];
@@ -765,13 +776,48 @@ describe("the live-suite census (T-J7)", () => {
   it("finds no connection in a file the table says connects nowhere", () => {
     const connectingNowhere = Object.entries(EXPECTED_CLASSIFICATION)
       .filter(
-        ([, expected]) => expected.gate === "none" && expected.lock === "none",
+        ([, expected]) =>
+          expected.gate === "none" &&
+          expected.lock === "none" &&
+          expected.constructsWithoutConnecting === undefined,
       )
       .map(([name]) => name);
 
     expect(connectingNowhere.length).toBeGreaterThan(0);
     expect(
       connectingNowhere.filter((name) => opensConnection(tree, name)),
+    ).toEqual([]);
+  });
+
+  it("exempts exactly the pinned files that construct without connecting, each with a reason", () => {
+    const exempt = Object.entries(EXPECTED_CLASSIFICATION).filter(
+      ([, expected]) => expected.constructsWithoutConnecting !== undefined,
+    );
+
+    expect(exempt.map(([name]) => name).sort()).toEqual(
+      [...EXPECTED_CONSTRUCTS_WITHOUT_CONNECTING].sort(),
+    );
+    expect(
+      exempt.filter(
+        ([, expected]) => expected.constructsWithoutConnecting?.trim() === "",
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds an opener in every exempt file, and each is a file that connects nowhere", () => {
+    const exempt = Object.entries(EXPECTED_CLASSIFICATION).filter(
+      ([, expected]) => expected.constructsWithoutConnecting !== undefined,
+    );
+
+    expect(
+      exempt
+        .filter(
+          ([name, expected]) =>
+            !opensConnection(tree, name) ||
+            expected.gate !== "none" ||
+            expected.lock !== "none",
+        )
+        .map(([name]) => name),
     ).toEqual([]);
   });
 

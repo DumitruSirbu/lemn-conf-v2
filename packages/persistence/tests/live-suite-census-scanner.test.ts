@@ -219,6 +219,31 @@ describe("the scanner's connection reader, on synthetic trees", () => {
     expect(opensConnection(tree, "unit.test.ts")).toBe(true);
   });
 
+  it.each(["openDatabase", "openDatabaseSession"])(
+    "finds the guarded opener %s in a file that should connect nowhere",
+    (opener) => {
+      const tree: TestTree = new Map([
+        ["unit.test.ts", `const executor = ${opener}(url);\n`],
+      ]);
+
+      expect(opensConnection(tree, "unit.test.ts")).toBe(true);
+    },
+  );
+
+  it("treats a test whose support module only calls the guarded opener as database-reaching", () => {
+    const tree: TestTree = new Map([
+      [
+        "plain.test.ts",
+        'import { scoped } from "./support/scoped.js";\nit("x", () => scoped());\n',
+      ],
+      ["support/scoped.ts", "export const scoped = () => openDatabase(url);\n"],
+    ]);
+
+    expect(databaseReachingFiles(tree, ["plain.test.ts"])).toEqual([
+      "plain.test.ts",
+    ]);
+  });
+
   it("follows a support module's re-exports to the module that connects", () => {
     const tree: TestTree = new Map([
       ["rogue.test.ts", 'import { rogueSql } from "./support/index.js";\n'],
