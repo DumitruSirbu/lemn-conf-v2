@@ -690,14 +690,22 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     `) as ComparableRow[];
   }
 
-  /** The runbook's own `insert ... on conflict (id) do nothing returning id`, text and bound values as it writes them. */
+  /**
+   * The runbook's own `insert ... on conflict (id) do nothing returning id`, text and bound values as it writes them, in
+   * one transaction behind the runbook's own context statement (D11). The owner bypasses the policy, so the context
+   * changes no answer here: `restore-scripts-set-context.test.ts` proves the shape, and this keeps the text the same.
+   */
   async function restoreOne(row: PresetBackupRow): Promise<unknown[]> {
     madeIds.push(row.id);
-    const { text, valueExpressions } = restoreStatementOfRunbook();
+    const { text, valueExpressions, contextText } = restoreStatementOfRunbook();
     const values = valueExpressions.map((expression) =>
       valueOfRunbookExpression(expression, row),
     );
-    return (await sql().query(text, values)) as unknown[];
+    const [, inserted] = await sql().transaction((transaction) => [
+      transaction.query(contextText, [String(LEMNARIA_ORGANIZATION)]),
+      transaction.query(text, values),
+    ]);
+    return (inserted ?? []) as unknown[];
   }
 
   /** The runbook's bound expressions, each by its own text: a new or reworded one fails here rather than run unseen. */
@@ -736,11 +744,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   function restoreStatementOfRunbook(): {
     text: string;
     valueExpressions: string[];
+    contextText: string;
   } {
     const sectionStart = RESTORE_RUNBOOK.indexOf(
       "## Restoring the `presets` table",
     );
-    const opening = "const inserted = await sql`";
+    const opening = "const insertStatement = sql`";
     const start = RESTORE_RUNBOOK.indexOf(opening, sectionStart);
     expect(start, "the presets restore has its insert").toBeGreaterThan(-1);
     const bodyStart = start + opening.length;
@@ -756,6 +765,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         return `$${String(valueExpressions.length)}`;
       },
     );
-    return { text, valueExpressions };
+    const contextText = /sql`(select set_config\([^`]*\))`/
+      .exec(RESTORE_RUNBOOK.slice(start))?.[1]
+      ?.replace("${organization}", "$1");
+    expect(contextText, "the presets restore sets its context").toContain(
+      "set_config('app.org_id', $1::text, true)",
+    );
+    return { text, valueExpressions, contextText: contextText ?? "" };
   }
 });

@@ -131,14 +131,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   }
 
   /**
-   * The runbook's `insertPreset`, the insert and the holder check as written there, bound to the organization the script
-   * was run for. Answers `true` when the row was inserted and `false` when this organization already held its id.
+   * The runbook's `insertPreset`, the insert and the holder check as written there, each in one transaction behind the
+   * context statement, bound to the organization the script was run for. Answers `true` when the row was inserted and
+   * `false` when this organization already held its id. The owner bypasses the policy, so the context changes no answer
+   * here; `restore-scripts-set-context.test.ts` is what proves the shape.
    */
   async function insertPreset(
     row: LineOfAnExport,
     organization: string,
   ): Promise<boolean> {
-    const inserted = await sql()`
+    const connection = sql();
+    const insertStatement = connection`
       insert into presets (
         id, organization_id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
         typed_name, thumbnail, thumbnail_type, status, created_at, sort_position, content_revision, finish
@@ -154,10 +157,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       on conflict (id) do nothing
       returning id
     `;
-    if (inserted.length === 1) return true;
-    const holder =
-      await sql()`select organization_id::text as organization_id from presets where id = ${row.id}`;
-    if (holder[0]?.["organization_id"] !== organization) {
+    const [, inserted] = await connection.transaction([
+      connection`select set_config('app.org_id', ${organization}::text, true)`,
+      insertStatement,
+    ]);
+    if (inserted?.length === 1) return true;
+    const holderStatement = connection`select organization_id::text as organization_id from presets where id = ${row.id}`;
+    const [, holder] = await connection.transaction([
+      connection`select set_config('app.org_id', ${organization}::text, true)`,
+      holderStatement,
+    ]);
+    if (holder?.[0]?.["organization_id"] !== organization) {
       throw new Error("the id already belongs to another organization");
     }
     return false;

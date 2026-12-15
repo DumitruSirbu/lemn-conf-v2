@@ -212,6 +212,17 @@ describe("the restore recipe for presets", () => {
     expect(section).toContain("Restored unplaced, position taken: ${row.id}");
   });
 
+  it("names 0050 as the boundary of the 0031 index name, which a restore target from before it still reports (D12)", () => {
+    const section = restoreSection().replace(/\n\s*(\/\/)?\s*/g, " ");
+
+    expect(section).toContain(
+      "`presets_sort_position_unique` (`0031`, one per position across the whole table) exists only on a target that has not applied `0050`",
+    );
+    expect(section).toContain(
+      "which `0050` drops, so only that kind of target can report the `0031` name",
+    );
+  });
+
   it("says the export is paged and can straddle a reorder, so an empty table can collide too", () => {
     expect(restoreSection().replace(/\s+/g, " ")).toContain(
       "reorder between two pages can put the same position in two lines",
@@ -276,7 +287,7 @@ function restoreInsertOfRunbook(): {
   readonly expressions: readonly string[];
 } {
   const section = restoreSection();
-  const opening = "const inserted = await sql`";
+  const opening = "const insertStatement = sql`";
   const start = section.indexOf(opening);
   expect(start, "the presets restore has its insert").toBeGreaterThan(-1);
   const body = section.slice(
