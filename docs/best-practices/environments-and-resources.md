@@ -119,6 +119,14 @@ Added 2026-12-14 for M18 W7, all owner-approved and add-only:
 
 Retiring the drill database is the owner's decision, as above. The W7 plan records it under D9, C5.3 and C5.4.
 
+Used 2026-12-15 by M18 W8b, coordinator-approved, nothing created or removed:
+- `lemn_conf_m18_w8a` (W8a's database) was reused for W8b's live proofs (W8b plan Q1). `0054` was applied there,
+  and the break-glass drill ran there (Q2). Its name is on the test-URL allowlist only until W8b merges (`f8d9066a`,
+  reverted at merge).
+- E2E rows the app-role run left on it were deleted with the coordinator's yes. Only that run's rows were deleted,
+  one transaction per table with a count guard. The W8b plan §13 records the counts.
+- `lemn_conf_m18_test` was not touched by W8b. The coordinator applies `0054` there at merge.
+
 ## Test-database isolation
 
 `resolveTestDatabaseUrl` refuses to run the live suite if its target resolves to the same database

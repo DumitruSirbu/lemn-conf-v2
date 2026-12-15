@@ -839,6 +839,21 @@ environment by the owner with M-2 and M-3 counts quoted; the restore drill (ADR 
 fresh database on the staging branch; STATUS, the roadmap's P1 row and the archive updated by the scribe; ADR 0197
 accepted or its open points carried.
 
+## Dated amendments, 2026-12-15 (W8b close; the text above is not edited)
+
+Recorded from [`M18-W8b-rls-and-deploy-plan.md`](M18-W8b-rls-and-deploy-plan.md) §13 and §16 [coord, relayed; the scribe
+re-ran nothing].
+
+- **W8-5.** The break-glass drill ran on `lemn_conf_m18_w8a`, not `lemn_conf_m18_test`, by the Q2 ruling (D16). The
+  `m18_test` drill is the coordinator's at merge.
+- **M-3.** The equality rule (*"the per-table row counts read before step 1 … equal the counts `where organization_id = 2`
+  read after step 5"*) is replaced by **"nothing that existed at step 0 was lost or moved"**: *"coordinator ruling
+  2026-12-15; the equality rule cannot hold on a live site."* The plan's R1.7 classes the tables from the code: exact 14,
+  weaker 10, pruned 3.
+- **W8b row (§6).** Implemented, QA'd and reviewed (no blockers), **not merged**, on branch `m18-w8b-rls` at `e7f93f79`.
+  Migration `0054` was applied and drilled on `w8a` only. Open: S0.1 on preview and production; the `m18_test` apply and
+  drill at merge.
+
 ## 12. Review disposition (2026-12-11)
 
 The review's findings, each checked against source at `8c977f4b` before acting. Migration numbers in this table are

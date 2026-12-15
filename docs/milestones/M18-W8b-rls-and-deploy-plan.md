@@ -1,6 +1,10 @@
 # M18 W8b — Policies, break-glass and the deploy blocker (wave plan)
 
-> **STATUS: PLANNED 2026-12-15, nothing built.** Wave plan for M18 wave W8b (`docs/WORKFLOW.md` step 1). The coordinator's
+> **STATUS (updated 2026-12-15, W8b close): IMPLEMENTED, QA'd and REVIEWED (logic, clean-code, security: no blockers), NOT
+> MERGED; branch `m18-w8b-rls`, HEAD `e7f93f79`.** The close is §16; the rulings after Q7 are in §13; D5, D8, D10 and R1.4
+> carry dated amendments below their rows (§5 end). The paragraph below is the planning-day banner, kept as written.
+>
+> **Planned 2026-12-15, nothing built.** Wave plan for M18 wave W8b (`docs/WORKFLOW.md` step 1). The coordinator's
 > rulings on Q1–Q7 (2026-12-15) are recorded in §13 and already folded into the D-rows, criteria and slices. The
 > parent plan is [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md). The sections used are:
 > - §5.1, row `0054`;
@@ -282,6 +286,42 @@ alter table designs force row level security;
 | **D16** | **The W8-5 drill runs on `lemn_conf_m18_w8a` (Q2).** It is timed; then `0054`'s text is re-executed and W8-2 re-checked. The coordinator runs the `m18_test` drill at the merge | Drill on `m18_test` (parent W8-5's text). Rejected: applying `0054` there before the merge breaks every un-rebased branch | **It departs from parent W8-5 and §6** (§15 item 1), so a parent amendment is owed |
 | **D17** | **`migration-0051-0052-foreign-keys.application-role.test.ts` sets the stamped organization's context in each probe transaction.** Its probes insert with no context [src: header and `INSERT_STATEMENTS`]. After `0054`, `with check` refuses them 42501 before the foreign key is checked [inf: row-security checks precede the deferred FK triggers], which would turn the file red or, worse, let a 42501 stand in for the 23503 it asserts | Leave it red as "flipped by design". Rejected: the file proves W8-1 as the application role, and that proof must survive `0054` | The context equals the row's stamp, so the policy passes and only the foreign key can refuse |
 | **D18** | **The app-role e2e (Q3) is evidence only with owner counts around it.** Run as the application role with no context, a teardown deletes 0 rows and still "succeeds". So the coordinator reads the owner counts of the marked test rows before and after. A failure seen only as the app role is classified as a *privilege* error (42501 from a missing grant) or a *policy* failure, and goes to the coordinator first. Grants are not widened | Trust the teardown's exit status | `FORCE` makes a missing context look like success (parent §8, W1b's QA focus) |
+
+### Dated amendments to §5 (2026-12-15, W8b close; the rows above are not edited)
+
+Every figure below is **[coord, relayed]**: coordinator-run on `lemn_conf_m18_w8a`, 2026-12-15; the scribe re-ran nothing.
+
+**D5, rewritten from the measured results.** The row's *"`ScopedExecutorError` `unavailable`"* and *"500-class"* wording
+was [inf until W8b-9]. As `app_m18` after `0054`, measured:
+- An `INSERT … ON CONFLICT DO UPDATE` naming another organization's row answers **42501** (an error, not a skip).
+- The price-notice store turns it into `DashboardStoreError` `unavailable`; the route answers 503 `unavailable`.
+- The rate-limit store turns it into `RateLimitStoreError`; writes fail closed with 503, reads fail open.
+- Thumbnails and `markSeen` reach no conflict at all: the CTE reads only A's designs, so there is no error and B is
+  unchanged.
+- Staff `saveStatus` raises **22003**, not 42501.
+- `ON CONFLICT (id) DO NOTHING` on presets naming B's id under A gives 0 rows and no error.
+- B's rows were byte-identical afterwards (on-conflict file 14/14).
+
+| Site | Normal path? | Before 0054 | After 0054 | User sees |
+| --- | --- | --- | --- | --- |
+| Thumbnails | Unreachable | n/a | n/a | none (the store has no consumer in `apps/web/src` yet) |
+| Price notices | Only if the edit-credential layer fails | n/a | 42501 | 503 `unavailable` |
+| Staff `saveStatus` | Unreachable | 22003 | 22003 | 503 |
+| `markSeen` | Unreachable | 404 | 404 | 404 |
+| Rate limit | Only on a digest collision | n/a | 42501 | write 503, read fails open |
+
+Source: the S3 developer's reading of the call sites [coord, relayed]. **No site turns a normal-path input into a
+user-visible failure.** 42501 is not retried. The `n/a` cells are cells the relayed table left as a dash. This replaces
+the row's `500-class` wording; the fail-closed decision itself (Q10) stands.
+
+**D8, amended.** The runbook keeps only *`rolbypassrls` true* as the validity rule. That is **stricter** than the row's
+*"`rolbypassrls` is true or `tables_with_row_security` is 0"* (R1.1).
+
+**D10, amended.** Re-enable runs in **one transaction**. The drill ran it that way on `w8a` (§16: 441 ms, 27/27, digest
+unchanged).
+
+**R1.4.** `0054`'s header says *"the W8b plan's section 5.4"* but means the **parent plan's** §5.4. The file stays frozen,
+deliberately (ADR 0042: no edit, no checksum change); this record is the correction.
 
 ## 6. The deploy blocker, option (c) (W8a §5.1, D6, D7)
 
@@ -699,6 +739,23 @@ Recorded from the coordinator's messages of 2026-12-15 [doc: coordinator]. All s
 | **Q6** | W8-3 is runbook pre-checks with explicit stop conditions, plus option (c)'s gate, whose refusal path is tested offline | §7.1, W8b-12, W8b-14 |
 | **Q7** | The name is `organization_isolation`. The migration test checks every listed table has `organization_id`. The catalogue test fails on a `public` table with `organization_id` that is not listed (the exclusion is `organization_domains`). The guard compares the policy text, and a test proves it. The normalized text was measured [pg-live] and the guard compares against it | D1–D3, §3.3, §4, W8b-3, W8b-4 |
 
+### Later rulings (coordinator, 2026-12-15; added at W8b close)
+
+Q8 to Q11 answer §14's questions; the rest were made while the wave ran. Relayed by the coordinator and recorded from the
+coordinator's notes; none is a quotation.
+
+| Q | Ruling | Folded into |
+| --- | --- | --- |
+| **Q8** | Option (c) is accepted as ADR 0096 d5's amended mechanism. It is a **coordinator ruling under the owner's standing delegation (2026-12-15), not an explicit owner ruling**, and is to be surfaced to the owner at close | ADR 0096 note, §16 |
+| **Q9** | No run on `m18_test`. Merge note: the coordinator runs `migrate:attended-pending-check test` read-only on `m18_test` before applying `0054` there, expecting exit 1 naming `0054` alone | STATUS, §16 |
+| **Q10** | Fail-closed `unavailable` accepted, `rate-limit-statements.ts:39` included. D5 states what the user sees per upsert, and any site that turns a cross-organization id collision into a user-visible failure on a normal path is flagged, not fixed silently | D5 amendment |
+| **Q11** | W0's database is recorded as **unknown**. Both readings are recorded with database and date, and go to the open S0.1 gate | ADR 0197 note, STATUS |
+| **Cleanup** | After the first app-role e2e, the coordinator said yes to deleting the test rows it left (counts in §16) | §16 |
+| **2a** | `E2E_SERVER_DATABASE_URL` (commit `5d4e8c51`), wrapper mode `w8a-e2e-split`: the server and the fixtures run as different roles | §16 |
+| **R1.7** | The deploy runbook's after-counts read *"nothing that existed at step 0 was lost or moved"*, in three classes classified from the code: **exact 14, weaker 10, pruned 3** [coord, relayed]. Dated amendment of the parent's M-3: *"coordinator ruling 2026-12-15; the equality rule cannot hold on a live site"* | parent M-3 amendment |
+| **Cascade** | A test that a delete of a pruned table cannot cascade into an exact one (`cf2a4e9e`), plus a live arm: `pg_constraint`'s on-delete-cascade keys equal the five the offline test names (`e7f93f79`) | §16 |
+| **Census** | Census scanner's guarded-opener gap: **option (a)**, implemented and committed as `3f7952f6`. `openDatabase` and `openDatabaseSession` were added to `CONNECTION_OPENERS`; a new field `constructsWithoutConnecting` requires a reason, and the exempt set is pinned to exactly `test-database-connection-errors.test.ts`. Mutation-proved [coord-run]: removing the openers gave 4 failed; removing the field gave 2 failed; an empty reason gave 1 failed; a second exemption gave 2 failed; restored 45/45. Option (d), enrolling any opener-calling file as database-reaching, is an item for the M18 test audit, not W8b scope | backlog entry 399 |
+
 ## 14. Questions still open
 
 | # | For | Question | Recommendation |
@@ -707,6 +764,8 @@ Recorded from the coordinator's messages of 2026-12-15 [doc: coordinator]. All s
 | Q9 | Coordinator | May S3 run `migrate:attended-pending-check test` **read-only** against `lemn_conf_m18_test`, expecting exit 1 naming `0054` alone? (Ledger 53 per the 2026-12-15 measurement; W8a §15 still says 47, §15 item 11. If the run finds 47, it must name `0048`–`0054`, and that is reported.) It reads the ledger only and runs no runner, like W8a's read-only pre-flight there | Yes. It is the only database where the refusal path meets a real ledger before the merge |
 | Q10 | Coordinator | D5: a known foreign design id now answers `unavailable` instead of not-found at the five upserts. Accept it as fail-closed, or open a later wave to distinguish a policy refusal? | Accept for M18. W8b-9's measurements decide whether any route needs it |
 | Q11 | Coordinator | The ADR 0197 W0 note says `staging-boss` *"owns no table in `public`"*, while the 2026-12-15 measurement says it owns all 30. Which database did W0 read? | The coordinator states it, so the 0197 note records both with their databases |
+
+*Answered 2026-12-15 (W8b close): Q8 to Q11 are ruled in §13, *Later rulings*. The table above is the planning-day text.*
 
 ## 15. Where this plan departs from a record, or the brief from one
 
@@ -742,3 +801,91 @@ Recorded from the coordinator's messages of 2026-12-15 [doc: coordinator]. All s
     *"`staging-boss@lemn_conf_m18_test` and `@lemn_conf_m18_w8a` … Ledger max 53"* [coord]. W8a is merged into the
     foundation (`06f604ba`), so 53 is plausibly current and W8a §15 and STATUS (*"NOT merged"*) lag. This plan uses 53
     (§2, §10, W8b-12, Q9). If Q9's run finds 47, that is reported, not absorbed.
+
+    *Settled 2026-12-15 (W8b close):* W8a was merged as `06f604ba` and pushed at `ee0ca75e`, and `m18_test` is at ledger
+    53, not 47 [coord, relayed].
+
+## 16. W8b close (2026-12-15, scribe)
+
+**Status:** implemented, QA'd, reviewed (logic, clean-code, security: no blockers). **Not merged.** Branch `m18-w8b-rls`,
+HEAD `e7f93f79`. **Every figure below is [coord, relayed]**: coordinator-run on `lemn_conf_m18_w8a` unless noted; the
+scribe re-ran nothing and calculated nothing. `pnpm check` was run at `e7f93f79`; every commit was made with `--no-verify`.
+
+**Commits.** `f8d9066a` (allowlist, **revert at merge**), `b4ba6d02` plan, `66aa801e` S1, `2244a61d` S4a, `c3f97382` S2,
+`c32befb5` M1 fixes, `01c316d1` S4b, `3f8346c2` S3, `cd73ef1c` QA, `f2868c5d` QA fixes, `5d4e8c51` e2e override,
+`f96cebed` R1 code round, `ff3f04b3` / `99113445` / `cf2a4e9e` runbook fixes (merged as `97a71224`), `e7f93f79` cascade arm.
+
+**Migration apply and ledger.**
+- Before the apply: `migrate:status` said *"behind by 1 migration(s): 0054_enable_row_level_security.sql"*, and the pending
+  check refused, naming `0054`.
+- The apply said *"applied 0054_enable_row_level_security.sql against lemn_conf_m18_w8a (53 already applied)"*, in 13.6 s.
+  Status then read level; the pending check exits 0 (*"no attended migration is pending"*).
+
+**Catalogue and policy.**
+- W8-2 catalogue query: 27/27 `is_as_expected`; the generator emitted 54 lines and no STOP.
+- Catalogue file: 10/10, including the live cascade arm (the `pg_constraint` cascades equal the 5 named). Digest
+  `821b91108848b98a`, unchanged after `migrate.test.ts` 27/27 re-applied everything.
+- Post-`0055` default check today: 0 rows.
+
+**Application-role and isolation tests.**
+- Before D17's fix, as the app role: 29 failed | 103 passed (a 42501 where a 23503 was expected).
+- After: privilege + foreign keys 134/134; isolation 86/86 (the no-context insert per table gets 42501,
+  `rls-organization-isolation.application-role.test.ts` around `:129-182`); on-conflict 14/14.
+- Final re-run after review: app-role files 245/245; owner QA guard-drift + migrate 48/48.
+- QA live: guard-drift 21/21, do-nothing 11/11.
+
+**Full suites and gates.**
+- Full persistence suite as owner: 380 passed | 4 skipped files; 12964 passed | 235 skipped tests; exit 0. This is
+  regression evidence, not RLS evidence (D4).
+- `pnpm check` (offline) exit 0: domain 15954; persistence 10512 (2838 skipped); 4660; web 39645 (2 skipped).
+
+**Drill (W8b-16, on `w8a` by D16).**
+- Disable: 211 ms. After it, 0 tables with RLS and 0 forced; the app role sees 1320 price-book versions.
+- F-1 as owner while disabled: 94/94.
+- Re-enable: 441 ms, 27/27, digest unchanged.
+
+**E2E.**
+- First app-role run (`w8a-e2e-app`): 791 failed | 515 passed. Every database error was a "permission denied" from fixtures
+  running as the app role (QA1.1); none mentioned row-level security. The server wrote correctly: 936 org-2 designs, 31
+  CSP reports, 31 contacts, 487 rate-limit counters.
+  - **Cleanup** (coordinator yes): 936 designs (plus 111 share links by cascade), 31 CSP reports, 31 contacts, 481
+    rate-limit counters. The coordinator expected 487 counters; the 6 whose windows closed before the run were left
+    (deviation).
+- Split run (`w8a-e2e-split`, at `5d4e8c51`, ruling 2a): 2 failed | 27 skipped | 1617 passed (30.9 min). Zero RLS, 42501 or
+  "permission denied" messages. The two reds were `cabinet-canvas-handles.desktop` timing budgets (1491 and 1884 ms
+  against 1200); a re-run alone passed 14/14.
+  - Owner counts afterwards were back to 0 for test organizations, designs, share links, org-2 accounts and org-2 CSP
+    reports. Contacts went 2 to 3 and rate-limit counters 6 to 15: pre-existing behaviour (backlog 398).
+
+**Raw-driver openers (the close-report list).** Every one in W8b's own files was fixed to use the guarded opener, and a
+source test now forbids raw openers in those nine files. About 350 pre-existing raw calls were left, mostly in
+`application-role-privileges.test.ts`, plus `src/migrate-status.ts`. The runbook scripts in
+`docs/runbooks/design-db-restore.md` (lines 346, 790, 1121) use `neon(` by design. The census scanner's gap was closed by option (a), `3f7952f6` (§13); option (d) is backlog 399, for the M18 test audit.
+
+**Deviations, with rationale.**
+- Drill on `w8a`, not `m18_test` (Q2, D16): applying `0054` on the shared database before the merge breaks every un-rebased
+  branch. The `m18_test` drill is the coordinator's at merge.
+- D5 rewritten from measurement (above); D8's validity rule is stricter; R1.4's wrong section reference left frozen.
+- Cleanup left 6 rate-limit counters (above).
+- M-3's equality rule replaced (R1.7; parent amendment).
+- Option (c) rests on Q8, a coordinator ruling and not an owner ruling.
+
+**Open gates and deferred work.**
+- **S0.1 on preview and production** (owner-run). W0's database is recorded as unknown; both readings of `staging-boss`
+  are in ADR 0197's note. Owed before §5.4 runs there (D15).
+- **`m18_test`**: the coordinator applies `0054` and runs the drill at merge. First run `migrate:attended-pending-check
+  test` read-only and expect exit 1 naming `0054` alone (Q9).
+- **At merge:** revert `f8d9066a`.
+- **Owner to be told:** option (c) as d5's mechanism is not an owner ruling (Q8).
+- **W9:** `0055`, and the reapply arm's reliance on the owner's `BYPASSRLS` (ADR 0042 note).
+- **Backlog 398 to 400** (new, no owner yet).
+- ADR 0013's note (restore scripts changed, D11): the drills are owed by the owner at M18's close.
+
+**Documentation updated:** this file (banner, §5 amendments, §13, §14, §15 item 11, §16); the parent plan (three dated
+amendments); ADR 0096, 0197, 0008 and 0042 (dated notes); `docs/STATUS.md`; `docs/BACKLOG.md` and `docs/backlog/open.md`
+(398 to 400); the W8a plan's §15 (one dated line). Not touched: the runbooks, `docs/milestones/done`, `docs/archive`, any
+code or test.
+**Done by the coordinator of this wave, not the scribe:**
+- `ci-and-local-gates.md`: the unattended check's two halves, done in S2 (`c3f97382`).
+- `environments-and-resources.md`, *M18 databases*: the W8b use of `w8a`.
+- ADR 0013: the dated note.

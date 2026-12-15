@@ -287,3 +287,15 @@ source-verified: `0052:12-49`, `0053:10-24`, read at `2a3a0a9d`]. Two limits rem
 Decision 4's invariant ("every file adopted by re-running is idempotent") is not weakened; its *"no drops"* premise,
 which described the first three files, no longer describes the set.
 
+## Dated note — 2026-12-15, M18 wave W8b, on decision 4: `0054` and the reapply's need for a bypassing owner (the scribe; the earlier text is not edited)
+
+From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (D2, §10, §16), branch `m18-w8b-rls` at `e7f93f79`, **not merged**. Figures are [coord, relayed]; the scribe ran nothing.
+
+- **`0054` is re-runnable by a text guard (D2).** A drifted `organization_isolation` policy is dropped and re-created; a
+  policy of any other name on a listed table aborts the file. `migrate.test.ts` forgetting and re-applying every file
+  passed 27/27 on `lemn_conf_m18_w8a`, with the catalogue digest unchanged afterwards.
+- **After `0054`, the reapply needs a bypassing owner.** The seed inserts of `0009`, `0024`, `0025`, `0029`, `0034` and `0035`
+  name no organization context, so a non-bypassing owner would fail `with check` on a reapply [inference, plan §10]. The
+  reapply passes today because the staging owner `staging-boss` holds `BYPASSRLS` [coord, 2026-12-15]. This is the second
+  reapply limit beside `0055`'s (the limit-2 note above), and W9 decides both together.
+
