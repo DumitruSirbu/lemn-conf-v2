@@ -5,10 +5,13 @@ import { Client } from "@neondatabase/serverless";
 import { readMigrationFiles } from "../../src/migration-files.js";
 import type { MigrationFile } from "../../src/migration-files.js";
 import { liveTestDatabaseUrl } from "./live-test-database.js";
+import { rowsOf } from "./rows-of.js";
+import type { Row } from "./rows-of.js";
+
+export { rowsOf };
+export type { Row };
 
 export const REHEARSAL_SCHEMA = "rehearsal_m18_w8a";
-
-export type Row = Record<string, unknown>;
 
 /** A statement the database refused, as a test reads it: the SQLSTATE and the name of the constraint it names. */
 export interface Refusal {
@@ -39,14 +42,6 @@ export async function openRehearsal(): Promise<{
     await client.end().catch(() => undefined);
   };
   return { client, close };
-}
-
-export async function rowsOf(
-  client: Client,
-  statement: string,
-  values: unknown[] = [],
-): Promise<Row[]> {
-  return (await client.query(statement, values)).rows as Row[];
 }
 
 export async function currentSearchPath(client: Client): Promise<string> {

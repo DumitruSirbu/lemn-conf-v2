@@ -580,6 +580,24 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M18 W8a S5: walks the price-dashboard backup's six-table read path over the job executor for two manufacturers it creates under its own marker (ids from 3, never organization 2), compares each table's count with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure",
   },
+  "migration-0054-catalogue.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M18 W8b S3: reads public's row-security catalogue after 0054 and re-runs 0054's text, a drifted policy and a stray policy, each in a transaction it always rolls back; compares the catalogue with its start-of-file snapshot, so another file's DDL would move it",
+  },
+  "rls-organization-isolation.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W8b S3: as the application role, each tenant table's no-context insert is refused 42501 and reads, updates and deletes see only their own organization; plants and removes two test organizations of its own (ids from 3) as the owner through MIGRATION_DATABASE_URL, so it is run alone",
+  },
+  "rls-on-conflict.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W8b S3, W8b-9: as the application role, each guarded upsert of another organization's id under the scoped executor is measured, and the other organization's row is compared before and after; commits control writes on two test organizations of its own and removes them",
+  },
   "application-role-privileges.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",
@@ -752,7 +770,7 @@ describe("the live-suite census (T-J7)", () => {
     expect(setupFilesThatConnect(tree, setupFiles)).toEqual([]);
   });
 
-  it("gates every test-database file through live-test-database.ts, and only the three the table names on DATABASE_URL", () => {
+  it("gates every test-database file through live-test-database.ts, and only the files the table names on DATABASE_URL", () => {
     const observed = Object.fromEntries(
       databaseReaching.map((name) => [name, gateOf(sourceOf(tree, name))]),
     );
