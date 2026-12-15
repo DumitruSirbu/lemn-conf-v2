@@ -112,6 +112,7 @@ const ALL_MIGRATION_FILE_NAMES = [
   "0051_organization_foreign_keys.sql",
   "0052_contact_and_digest_keys_contract.sql",
   "0053_csp_keys_contract.sql",
+  "0054_enable_row_level_security.sql",
 ];
 
 /** Every version after the first, read from disk. Forgetting a *suffix* of the ledger is the only

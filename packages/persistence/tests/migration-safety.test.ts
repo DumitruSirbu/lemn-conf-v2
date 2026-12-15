@@ -14,8 +14,9 @@ import {
  */
 
 /**
- * Each of these drops a key, which the screen refuses (ADR 0096 decision 5), so the owner applies it by hand. Written out
- * and not derived from the screen's output, which would agree with itself. A later attended file is appended here.
+ * Each of these drops a key or changes row security (0054), which the screen refuses (ADR 0096 decision 5), so the
+ * owner applies it by hand. Written out and not derived from the screen's output, which would agree with itself. A
+ * later attended file is appended here.
  */
 const ATTENDED_MIGRATIONS: readonly string[] = [
   "0048_accounts_keys_contract.sql",
@@ -24,6 +25,7 @@ const ATTENDED_MIGRATIONS: readonly string[] = [
   "0051_organization_foreign_keys.sql",
   "0052_contact_and_digest_keys_contract.sql",
   "0053_csp_keys_contract.sql",
+  "0054_enable_row_level_security.sql",
 ];
 
 function shippedFileNamed(fileName: string): MigrationFile {
