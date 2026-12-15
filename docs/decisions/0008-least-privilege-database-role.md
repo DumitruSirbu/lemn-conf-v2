@@ -111,8 +111,10 @@ M7 wave 7E3c adds `design_share_links` (migration `0006`). By this record's *"gr
 From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) §11 and §16, branch `m18-w8b-rls` at `e7f93f79`, **not merged**. The scribe ran nothing; figures are [coord, relayed].
 
 - **What W8b asserts of the application role** (plan W8b-7): it holds no `BYPASSRLS`, owns no relation, and has no grant
-  outside `public`. Measured on 2026-12-15, `app_m18` has `rolbypassrls` false [coord]. The scribe did not confirm which test
-  file carries the other two assertions.
+  outside `public`. All three are in `packages/persistence/tests/application-role-privileges.test.ts`: the role-attribute
+  test (`rolbypassrls` false), *owns no relation in any schema*, and *holds no privilege on any schema other than public*
+  [source-verified]. On 2026-12-15 they passed as `app_m18` on `lemn_conf_m18_w8a` (privilege + FK files 134/134)
+  [coord].
 - **The policy needs no grant** (W0 S0.4, ADR 0197's note of 2026-12-11): `0054`'s policy is an inline expression, with no
   schema, function or grant. This record's grant list is unchanged by `0054`.
 - **The other side of the line.** Row security binds `app_m18`; it does not bind the owner, who holds `BYPASSRLS` on the
