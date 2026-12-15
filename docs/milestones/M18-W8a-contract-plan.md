@@ -1,7 +1,7 @@
 # M18 W8a — Contract and foreign keys (wave plan)
 
 > **STATUS (amended 2026-12-15): implemented, QA'd and reviewed on branch `claude/m18-w8a-contract-fks-02c6ac` at
-> `2a3a0a9d`; NOT MERGED. The close gates and W8a-29 have not run; see §15.** *(Original banner, kept:)*
+> `422d98d2`; NOT MERGED. Closed: the close gates and W8a-29 have run; see §15.** *(Original banner, kept:)*
 > **PLANNED 2026-12-14, nothing built.** Wave plan for M18 wave W8a (`docs/WORKFLOW.md` step 1). The parent
 > plan is [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md): §5.1 (rows `0048`–`0053`), §5.4, §6 (the
 > W8a row and *ADR amendments owed*), §7 (F-1, F-3, F-5 to F-8, *The expand window*, *Column grants*, T-5, W7-1, W7-2,
@@ -954,9 +954,27 @@ composite conflict target needs it in the row (Review 1, N3); (3) W8a-29 moved t
 single-request claim on a `0047` schema has no run behind it and stays [inf] apart from the C5 case; (4) the §5.2 row for
 e-mail widened to reverts and registrations (Review 1).
 
-**Pending: not run.**
-- **W8a-29**, the M-1 e2e against `lemn_conf_m18_dev` at `0053`. The coordinator migrates dev first.
-- **The close gates** (`pnpm check`, `pnpm ci:local`, `pnpm format:check`).
+**Close gates (2026-12-15, at `422d98d2`)** [doc: coordinating session]:
+- **Full persistence live suite** on w8a: "Test Files 371 passed | 2 skipped (373)", "Tests 12802 passed | 133 skipped
+  (12935)", exit 0.
+- **Privilege test plus the app-role foreign-key file**, as the application role: 132/132.
+- **Pre-flight on the contracted w8a:** 33 foreign keys, 0 violations. The name check finds 55 of 73 rows not as
+  expected: 21 dropped constraints absent, 33 new foreign keys present and 1 dropped partial index absent. That is the
+  post-contract state.
+- **`pnpm check`**, offline: format, boundary, lint and typecheck pass. Tests: "1 failed | 15952 passed". The red is
+  `pricing-seams.test.ts` in `configurator-domain`, inherited from M21/M22 (`b5f2d9fc`) and owned by the coordinator.
+  `ci:local` was not run, because W8a does not push.
+- **W8a-29** ran on **`lemn_conf_m18_w8a`, not dev**, as the owner. The coordinator chose this rather than routing
+  around the test-database allowlist; dev is at `0053` all the same. Result: "2 failed, 27 skipped, 2 did not run, 1615
+  passed (31.5m)". Neither red is W8a's:
+  - `cabinet-canvas-handles.desktop…:1060` went over its outline time budget, and re-run on its own it passed. The
+    coordinator accepts it as a timing flake.
+  - `qa-8q-failed-render…:103` (ro) fails with "production-policy server was not ready in time". The coordinator got the
+    same failure at the foundation tip `fcd49ed0` on `lemn_conf_m18_test`. It is an M18 defect: the spec came in with W1b
+    (`cd7fffb1`), and the coordinator owns it. A failed run also leaves its second server orphaned on the port, so a
+    re-run inherits a stale server.
+- **Teardown:** test organizations, designs, organization-2 accounts and organization-2 CSP rows on w8a were 0 before the
+  run and 0 after.
 
 **Further runs** [doc: coordinating session, `lemn_conf_m18_w8a` unless named; added after the scribe's pass]:
 - S5 / W8a-23, the digest and price-dashboard job-count files: 29/29.

@@ -45,9 +45,10 @@ scribe; no test counts are restated.
   ADR amendments dated 2026-12-13 on 0002, 0012, 0114, 0145 and 0197. The coordinator records the merge and its gate
   numbers.
 - **M18 W8a (contract and foreign keys; migrations `0048` to `0053`) is implemented, QA'd and reviewed on branch
-  `claude/m18-w8a-contract-fks-02c6ac` (HEAD `2a3a0a9d`) and is NOT merged** [coord, relayed]. Merge waits on the close
-  gates (not yet run), the dev e2e W8a-29 (not yet run, needs `lemn_conf_m18_dev` at `0053`) and the coordinator (W7 merged,
-  `lemn_conf_m18_test` pre-flight clean; W8a never pushes). Counts and deviations: the plan's
+  `claude/m18-w8a-contract-fks-02c6ac` and is NOT merged; its close gates have run** [coord, relayed]. The e2e ran on
+  `lemn_conf_m18_w8a` (the coordinator's choice) with two reds, neither W8a's: a timing flake and the M18 W1b qa-8q
+  defect, which the coordinator owns. `pnpm check`'s one red is inherited from M21/M22. Merge is the coordinator's
+  (W8a never pushes). Counts and deviations: the plan's
   [section 15](milestones/M18-W8a-contract-plan.md). Open handoffs:
   - **W8b:** the `deploy.yml` unattended check refuses every run from `0048`: an **M18 deploy blocker**. Option (c)
     ships in W8b, plan section 5.1 is its spec.
@@ -115,7 +116,7 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   consent text version (backlog 155) and privacy-notice wording; the shop's real number (`pnpm gate:launch-placeholders`
   stays red by design); replace the ungated save-as-preset policy with `preset.create` (backlog 334); the hosting
   migration off Vercel must re-home the 5 crons (backlog 306). M9 owns the gate and is a stub.
-- **M18 W8a, unmerged:** close gates and W8a-29 not run; the seven handoffs (W8b deploy blocker, runbook notes and
+- **M18 W8a, unmerged:** closed, awaiting the coordinator's merge; the seven handoffs (W8b deploy blocker, runbook notes and
   pre-flight; W9; backlog 397; W7's restore runbook; the test audit) are listed in section 1.
 - **M17 follow-ups:** backlog 378 (phone refusal text clamped to one line, an owner decision) and 379 (seeded-L reload
   float noise); the M17 audit's near-duplicates D1 to D4 are deferred.
