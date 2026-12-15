@@ -22,8 +22,6 @@ export const ALLOWED_TEST_DATABASE_NAMES: readonly string[] = [
   // can reach a shared database (docs/best-practices/environments-and-resources.md, "M18 databases"). `lemnaria_test`
   // (ADR 0006's default) and `lemn-conf-v2-staging` (its amendment) return in M18's last commit before the merge.
   "lemn_conf_m18_test",
-  // W8b's development database, removed at W8b's merge.
-  "lemn_conf_m18_w8a",
 ];
 
 /** The name a test URL derives to when none is supplied. Not allowlisted on M18's branch, so the derived path is refused. */
