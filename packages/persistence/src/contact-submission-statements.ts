@@ -14,10 +14,9 @@ import type { StatementScope } from "./scoped-executor.js";
  * seven the store has always read.
  *
  * **Every statement is for the one organization of its scope** (ADR 0197 decision 7). A request id and a reference
- * are unique across organizations until `0052`, so a row is found, marked and conflicted with only through the
- * organization: the `where` of each read and of the mark names it, and the insert writes it. The insert's conflict
- * target is the old key `(client_request_id)` until W8a's `0052`, which switches it to
- * `(organization_id, client_request_id)`, `0045`'s unique index and not a constraint (see
+ * are unique per organization (`0052`), so a row is found, marked and conflicted with only through the organization:
+ * the `where` of each read and of the mark names it, and the insert writes it. The insert's conflict target is
+ * `(organization_id, client_request_id)`, the primary key `0052` promoted from `0045`'s unique index (see
  * `upsertContactSubmissionStatement`).
  */
 
@@ -76,11 +75,9 @@ export function markNotifiedStatement<Statement>(
 }
 
 /**
- * One statement answers a new request, a replay and a conflict. EXPAND WINDOW ONLY: the conflict target is the old
- * primary key `(client_request_id)`, the key that still exists beside `0045`'s per-organization index until `0052`
- * drops it. W8a switches the target back to `(organization_id, client_request_id)` in that step. The guard makes a
- * conflict with another organization's row update nothing and return no row, which the store reads as a refusal and
- * never as a replay.
+ * One statement answers a new request, a replay and a conflict. The conflict target is the primary key
+ * `(organization_id, client_request_id)`, so a conflict can only be with this organization's own row and needs no
+ * guard: the `do update` changes nothing but exists so that the replay returns the stored row.
  */
 export function upsertContactSubmissionStatement<Statement>(
   scope: StatementScope<Statement>,
@@ -100,9 +97,8 @@ export function upsertContactSubmissionStatement<Statement>(
       ${contact.email ?? null}, ${contact.consentTextVersion}, ${submission.locale},
       ${design.intent}, ${snapshotJson?.document ?? null}::jsonb, ${snapshotJson?.priced ?? null}::jsonb
     )
-    on conflict (client_request_id)
+    on conflict (organization_id, client_request_id)
     do update set notified_at = submission.notified_at
-    where submission.organization_id = excluded.organization_id
     returning submission.reference,
       (submission.reference = ${reference}) as is_new,
       (submission.payload_digest = ${submission.payloadDigest}) as is_same_payload,

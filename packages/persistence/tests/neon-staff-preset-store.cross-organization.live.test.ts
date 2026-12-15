@@ -32,8 +32,8 @@ import { LIVE_TEST_TIMEOUT_MS } from "./support/staff-preset-live-world.js";
 import { createTestOrganizations } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
-// Exclusive: moves and deletes renumber positions 1..n under the still-global `presets_sort_position_unique`, so no other
-// file may write a positioned preset while this one runs.
+// Exclusive: moves and deletes renumber an organization's positions 1..n, and the lock arm holds a row lock on every live
+// preset of one organization, so no other file may write presets while this one runs.
 holdExclusiveTestSchemaLock();
 
 vi.mock("nanoid", async (importOriginal) =>

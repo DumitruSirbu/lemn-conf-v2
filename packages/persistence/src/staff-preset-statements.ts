@@ -24,9 +24,9 @@ import type {
  * scope's organization on every tenant table it reads or writes: the presets and bindings, the audit rows, and the
  * session and account the actor is taken from (the liveness test is `NeonSessionStore.findLive`'s, then `and
  * s.organization_id = $org and a.organization_id = $org`, so a session of another organization is not live here). An
- * audit row names it as its last column. `id` and `design_id` are still global keys until the contract migration. Both
- * inserts say `on conflict do nothing` with no target, so a collision on any unique key reads as a row that was not
- * written, and what they read back names the organization, so another organization's row is never read as this one's.
+ * audit row names it as its last column. `id` and `design_id` are global keys. Both inserts say `on conflict do nothing`
+ * with no target, so a collision on any unique key reads as a row that was not written, and what they read back names
+ * the organization, so another organization's row is never read as this one's.
  */
 export const PRESET_IS_LIVE_SQL = "status in ('published','hidden')";
 

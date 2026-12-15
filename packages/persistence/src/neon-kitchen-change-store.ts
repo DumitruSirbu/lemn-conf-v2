@@ -41,9 +41,7 @@ import {
   requiredText,
   unexpectedAnswer,
 } from "./neon-dashboard-store-support.js";
-import type { ReducedCause } from "./migration-errors.js";
 import type { Row } from "./neon-row-guards.js";
-import { ScopedExecutorError } from "./scoped-executor.js";
 import type {
   ExecutionOptions,
   NeonStatement,
@@ -64,27 +62,6 @@ const CLAIM_ONCE_READ_COMMITTED: ExecutionOptions = {
   isolation: "ReadCommitted",
 };
 
-const UNIQUE_VIOLATION = "23505";
-
-/**
- * `0045`'s per-organization unique index over `(organization_id, day_key)`. It exists in this module only for the
- * expand window: until `0052` the claim's conflict target is the old key `(day_key)`, so this index is not the arbiter,
- * and two runs of one organization racing for a day meet it as a plain 23505 instead of the `do nothing`. The claim
- * sends again once, and the read-back then settles it. W8a's `0052` removes this constant and its use, and switches the
- * statement's target to `(organization_id, day_key)`.
- */
-const EXPAND_WINDOW_NON_ARBITER_NAME =
-  "staff_change_digest_rounds_organization_day_key_unique";
-
-/** What a claim that lost a same-day race to a concurrent run of its organization answers, so it is sent once more. */
-class LostSameDayRace {
-  readonly failure: unknown;
-
-  constructor(failure: unknown) {
-    this.failure = failure;
-  }
-}
-
 type ClaimReplies = readonly (readonly Row[])[];
 
 const MARK_SEEN = "mark a kitchen as seen";
@@ -96,9 +73,8 @@ const RECORD_DIGEST = "record a digest";
  * `KitchenChangeStore` on Neon Postgres (migrations `0026` and `0027`, ADR 0178 A-12 and A-13), for the one
  * organization its executor is bound to (ADR 0197): a kitchen, a seen mark, a round and an entry of another
  * organization are not found, marked, claimed or counted. Every write is one executor transaction and is never retried,
- * so a repeat after a lost reply cannot write twice (the one send again of a claim that met the expand window's
- * non-arbiter index follows a rolled-back transaction, not a lost reply); the digest list is a read, repeated on a
- * transient failure by the executor's default policy. A revision is opaque text: it is compared only in SQL, and the
+ * so a repeat after a lost reply cannot write twice; the digest list is a read, repeated on a transient failure by the
+ * executor's default policy. A revision is opaque text: it is compared only in SQL, and the
  * answers that depend on a comparison (`changedAfterSeen`, the digest's membership) come back from the statement as
  * booleans and as rows.
  *
@@ -147,23 +123,23 @@ export class NeonKitchenChangeStore implements KitchenChangeStore {
   /**
    * The claim and its read-back are one transaction: the insert answers a day this organization just claimed, and the
    * read-back, which sees what a concurrent winner committed, says whether the round the insert did not write is this
-   * organization's. The insert's conflict target is the old key (expand window), so a round of another organization
-   * makes it write nothing too, and that is a failure here and never `already-claimed`. Two runs of this organization
-   * racing meet the non-arbiter per-organization index (expand window): the claim is sent once more, and the read-back
-   * of that second send settles it.
+   * organization's. The insert's conflict target is the rounds' primary key `(organization_id, day_key)`, so two runs
+   * of this organization racing for a day are settled by the `do nothing`: the loser's read-back finds the winner's
+   * round and answers `already-claimed`. A read-back without a round of this organization is a failure.
    */
   async claimDigestDay(dayKey: DigestDayKey): Promise<ClaimDigestDayResult> {
     if (!isCalendarDay(dayKey)) {
       throw new DashboardStoreError(CLAIM_DAY, "invalid-request");
     }
-    let outcome = await this.sendClaim(dayKey);
-    if (outcome instanceof LostSameDayRace) {
-      outcome = await this.sendClaim(dayKey);
-    }
-    if (outcome instanceof LostSameDayRace) {
-      throw failureFrom(CLAIM_DAY, outcome.failure);
-    }
-    return claimResultFrom(dayKey, outcome);
+    const replies = await this.send(
+      CLAIM_DAY,
+      (scope) => [
+        claimDigestDayStatement(scope, dayKey),
+        claimedDayStatement(scope, dayKey),
+      ],
+      CLAIM_ONCE_READ_COMMITTED,
+    );
+    return claimResultFrom(dayKey, replies);
   }
 
   async listDigestEligible(
@@ -208,28 +184,6 @@ export class NeonKitchenChangeStore implements KitchenChangeStore {
     if (requiredCount(row["counted_rows"], RECORD_DIGEST) !== 1) {
       throw unexpectedAnswer(RECORD_DIGEST);
     }
-    // Expand window only: W8a removes this check with the target switch.
-    if (requiredCount(row["foreign_entries"], RECORD_DIGEST) > 0) {
-      throw unexpectedAnswer(RECORD_DIGEST);
-    }
-  }
-
-  /** One send of the claim: its replies, or the lost race as a value for `claimDigestDay` to act on. */
-  private async sendClaim(
-    dayKey: DigestDayKey,
-  ): Promise<ClaimReplies | LostSameDayRace> {
-    try {
-      return await this.executor.queryAll(
-        (scope) => [
-          claimDigestDayStatement(scope, dayKey),
-          claimedDayStatement(scope, dayKey),
-        ],
-        CLAIM_ONCE_READ_COMMITTED,
-      );
-    } catch (failure) {
-      if (isLostSameDayRace(failure)) return new LostSameDayRace(failure);
-      throw failureFrom(CLAIM_DAY, failure);
-    }
   }
 
   /** The replies of the statements `build` makes, or the store error of the executor's failure. */
@@ -246,21 +200,11 @@ export class NeonKitchenChangeStore implements KitchenChangeStore {
   }
 }
 
-/** Whether a failure is the non-arbiter per-organization index met by a concurrent claim of the same day. */
-function isLostSameDayRace(failure: unknown): boolean {
-  return (
-    failure instanceof ScopedExecutorError &&
-    failure.failure === "database" &&
-    (failure.cause as ReducedCause | undefined)?.code === UNIQUE_VIOLATION &&
-    failure.constraint === EXPAND_WINDOW_NON_ARBITER_NAME
-  );
-}
-
 /**
  * The insert's rows and the read-back's, told together. A day is claimed when the insert wrote it. It is already
  * claimed only when the read-back holds a round of this organization that the insert did not write. A read-back without
- * one means another organization holds the day (the old key is global until `0052`): the claim did not happen, and the
- * answer is a failure so that the run cannot take it for a day this organization sent already.
+ * one is an answer the statements cannot give: the claim did not happen, and the answer is a failure so that the run
+ * cannot take it for a day this organization sent already.
  */
 function claimResultFrom(
   dayKey: DigestDayKey,

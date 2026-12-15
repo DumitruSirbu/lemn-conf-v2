@@ -49,9 +49,9 @@ export interface HeldRow {
 
 /**
  * `contact_submissions` across every organization, each organization's rows apart: a request id and a reference are
- * unique within an organization, as `0045`'s indexes have them. Stores over one instance share one database, each as
- * its own organization. The old global keys (the primary key and `contact_submissions_reference_is_unique`) stay in the
- * real table until `0052`, and a test does not rely on the fake to refuse across organizations what they refuse.
+ * unique within an organization only, as the table's keys have them since `0052`: the primary key
+ * `(organization_id, client_request_id)` and the unique index `(organization_id, reference)`. Stores over one instance
+ * share one database, each as its own organization.
  */
 export class FakeContactSubmissionTables {
   private readonly rowsByOrganization = new Map<

@@ -17,7 +17,7 @@ import type {
   ScopedExecutor,
   StatementBuilder,
 } from "./scoped-executor.js";
-import { failureFactsOf } from "./scoped-failure-facts.js";
+import { failureFactsOf, isUniqueViolationOf } from "./scoped-failure-facts.js";
 import {
   CHANGED_MEANWHILE,
   TRANSLATION_VERSION_PAGE_SIZE,
@@ -51,7 +51,6 @@ import type {
 import {
   TRANSLATION_ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
   TRANSLATION_PUBLISH_RACED,
-  TRANSLATION_SEQUENCE_NUMBER_IS_UNIQUE,
   listVersionsStatement,
   publishStatement,
   readDraftStatement,
@@ -80,14 +79,6 @@ const RESTORE = "restore a translation version to the draft";
  * preset batch's, which reads and then writes).
  */
 const WRITE_OPTIONS = { repeat: "never" } as const satisfies ExecutionOptions;
-
-const UNIQUE_VIOLATION = "23505";
-
-/** Both keys a second publish at one sequence number can meet, whichever Postgres checks first (ADR 0197). */
-const SEQUENCE_NUMBER_CONSTRAINTS: readonly string[] = [
-  TRANSLATION_SEQUENCE_NUMBER_IS_UNIQUE,
-  TRANSLATION_ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
-];
 
 /** The members of the `translation-published` detail the statement stamps from the version row it inserted. */
 const STAMPED_PUBLISH_KEYS = ["sequenceNumber", "changeCount"] as const;
@@ -290,14 +281,17 @@ function publishInputOf(
   };
 }
 
-/** A race lost inside the statement is the refusal `changed-meanwhile`; any other failure is a failure to answer. */
+/**
+ * A race lost inside the statement is the refusal `changed-meanwhile`: the statement's own raise, or the violation of
+ * the organization's one sequence-number key (`0050` dropped the global one, so Postgres names no other). Any other
+ * failure is a failure to answer.
+ */
 function publishRefusalOf(failure: unknown): typeof CHANGED_MEANWHILE {
-  const { code, constraint } = failureFactsOf(failure);
-  const isRaced = code === TRANSLATION_PUBLISH_RACED;
-  const isSequenceTaken =
-    code === UNIQUE_VIOLATION &&
-    constraint !== undefined &&
-    SEQUENCE_NUMBER_CONSTRAINTS.includes(constraint);
+  const isRaced = failureFactsOf(failure).code === TRANSLATION_PUBLISH_RACED;
+  const isSequenceTaken = isUniqueViolationOf(
+    failure,
+    TRANSLATION_ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
+  );
   if (isRaced || isSequenceTaken) return CHANGED_MEANWHILE;
   throw failureFrom(PUBLISH, failure);
 }

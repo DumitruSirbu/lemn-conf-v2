@@ -35,10 +35,11 @@ const REVERT_HASH = "cd".repeat(32);
 const PASSWORD_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"B".repeat(43)}`;
 const LATER = new Date("2027-01-01T00:00:00.000Z");
 
-const ADDRESS_KEYS = [
-  "accounts_email_normal_form_is_unique",
-  "accounts_organization_email_normal_form_unique",
-] as const;
+/** The one unique key on an address after `0048` (W8a-13). */
+const ADDRESS_KEY = "accounts_organization_email_normal_form_unique";
+
+/** `0012`'s global constraint, which `0048` drops: no database reports it any more (W8a-13). */
+const DROPPED_ADDRESS_KEY = "accounts_email_normal_form_is_unique";
 
 const COLD_START_FAILURE = new SyntaxError("Unexpected end of JSON input");
 
@@ -383,15 +384,31 @@ describe("the unique violation that answers invalid (W4b-7)", () => {
     }
   }
 
-  it.each(
-    ADDRESS_KEYS.flatMap((key) =>
-      [confirm, revert].map((call) => [call.name, key, call] as const),
-    ),
-  )("%s answers invalid for a 23505 on %s", async (_name, key, call) => {
-    const answer = await answerTo(call, driverError("23505", key));
+  it.each([confirm, revert].map((call) => [call.name, call] as const))(
+    "%s answers invalid for a 23505 on the address key",
+    async (_name, call) => {
+      const answer = await answerTo(call, driverError("23505", ADDRESS_KEY));
 
-    expect(answer).toEqual({ kind: "invalid" });
-  });
+      expect(answer).toEqual({ kind: "invalid" });
+    },
+  );
+
+  it.each([confirm, revert].map((call) => [call.name, call] as const))(
+    "%s propagates a 23505 on the dropped global address key as the store error (W8a-13)",
+    async (_name, call) => {
+      const answer = await answerTo(
+        call,
+        driverError("23505", DROPPED_ADDRESS_KEY),
+      );
+
+      expect(answer).toBeInstanceOf(AccountStoreError);
+      expect((answer as AccountStoreError).cause).toEqual({
+        name: "NeonDbError",
+        code: "23505",
+      });
+      expect((answer as AccountStoreError).message).not.toContain(SECRET);
+    },
+  );
 
   it.each([confirm, revert].map((call) => [call.name, call] as const))(
     "%s propagates a 23505 on a key that is not an address's (an undo-link hash already held) as the store error",
@@ -410,14 +427,10 @@ describe("the unique violation that answers invalid (W4b-7)", () => {
     },
   );
 
-  it.each(
-    ADDRESS_KEYS.flatMap((key) =>
-      [confirm, revert].map((call) => [call.name, key, call] as const),
-    ),
-  )(
-    "%s propagates another code on the address key %s as the store error",
-    async (_name, key, call) => {
-      const answer = await answerTo(call, driverError("40001", key));
+  it.each([confirm, revert].map((call) => [call.name, call] as const))(
+    "%s propagates another code on the address key as the store error",
+    async (_name, call) => {
+      const answer = await answerTo(call, driverError("40001", ADDRESS_KEY));
 
       expect(answer).toBeInstanceOf(AccountStoreError);
     },
@@ -428,7 +441,7 @@ describe("the unique violation that answers invalid (W4b-7)", () => {
     async (_name, call) => {
       const answer = await answerTo(
         call,
-        driverError("23505", "accounts_email_normal_form_is_unique; drop"),
+        driverError("23505", `${ADDRESS_KEY}; drop`),
       );
 
       expect(answer).toBeInstanceOf(AccountStoreError);
@@ -442,7 +455,7 @@ describe("the unique violation that answers invalid (W4b-7)", () => {
         call,
         Object.assign(new Error("duplicate key"), {
           code: "23505",
-          constraint: ADDRESS_KEYS[0],
+          constraint: ADDRESS_KEY,
         }),
       );
 
@@ -461,7 +474,7 @@ describe("the unique violation that answers invalid (W4b-7)", () => {
   });
 
   it("does not read the same violation from a one-statement call, which has no address to take", async () => {
-    const answer = await answerTo(issue, driverError("23505", ADDRESS_KEYS[0]));
+    const answer = await answerTo(issue, driverError("23505", ADDRESS_KEY));
 
     expect(answer).toBeInstanceOf(AccountStoreError);
   });

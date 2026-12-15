@@ -264,6 +264,7 @@ describeStaffKitchenReaderTwoOrganizationContract(
       b: newFakeWorld(FAKE_ORGANIZATION_B, tables),
     });
   },
+  "is-kept",
 );
 
 describe("FakeStaffKitchenReader: one database of two organizations", () => {

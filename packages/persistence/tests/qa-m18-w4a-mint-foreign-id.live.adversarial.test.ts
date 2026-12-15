@@ -49,10 +49,11 @@ const ORGANIZATION_TABLES = [
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /**
- * `designs.id` is a global key until `0052`, and a mint draws its id on the server, so the one way an id reaches
- * another organization's row is a draw that collides. This pins what then happens (QA charge, M18 W4a): the mint
- * answers no row of its own, never B's id and revision, and B's row is untouched. B's row carries the very visitor hash
- * A mints under, which is not a key and so legal: it is the one value that would let a final read that dropped the
+ * `designs.id` stays a global key (ADR 0197 decision 10, SEC S5): `designs_pkey` is `(id)` alone, and a row of B planted
+ * under an id A holds is refused 23505. A mint draws its id on the server, so the one way an id reaches another
+ * organization's row is a draw that collides. This pins what then happens (QA charge, M18 W4a): the mint answers no
+ * row of its own, never B's id and revision, and B's row is untouched. B's row carries the very visitor hash A mints
+ * under, which is not a key and so legal: it is the one value that would let a final read that dropped the
  * organization find B's row and adopt it. Every row here is one of two organizations this file creates (ids from 3,
  * never organization 2).
  */

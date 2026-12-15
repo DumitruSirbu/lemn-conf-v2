@@ -57,7 +57,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       newTwoOrganizationNeonSessionWorld(liveTestDatabaseUrl, organizations),
     );
 
-  describeSessionTwoOrganizationContract("NeonSessionStore", newWorld);
+  describeSessionTwoOrganizationContract(
+    "NeonSessionStore",
+    newWorld,
+    "is-refused",
+  );
 
   describe("what only a database shows", () => {
     it("reads a planted live session of its own organization, so the contract's none is not a broken plant", async () => {

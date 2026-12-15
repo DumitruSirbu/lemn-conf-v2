@@ -310,6 +310,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       const pair = await aFreshPair();
       return { a: await newWorld(pair.a), b: await newWorld(pair.b) };
     },
+    "is-refused",
   );
 
   async function foundOne(world: KitchenWorld, designId: string) {

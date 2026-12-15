@@ -16,6 +16,7 @@ import {
   resetQueryDriver,
 } from "./support/mocked-neon-query-driver.js";
 import type { SentQuery } from "./support/mocked-neon-query-driver.js";
+import { orderByNamesOfAnOutputColumn } from "./support/order-by-output-aliases.js";
 import { rejectionOf } from "./support/rejection-of.js";
 
 vi.mock("@neondatabase/serverless", async (importOriginal) =>
@@ -206,7 +207,7 @@ describe("a failure to ask", () => {
 describe("listing organizations", () => {
   const LIST_STATEMENT =
     "select id::text as id, slug, kind, display_name, status from organizations " +
-    "where (?::boolean or kind = any(?::text[])) and (?::boolean or status = any(?::text[])) order by id";
+    "where (?::boolean or kind = any(?::text[])) and (?::boolean or status = any(?::text[])) order by organizations.id";
 
   it("is one read of `organizations` alone, in id order, whose predicates are the filter's", async () => {
     answerQueryWith([NORTH_ROW]);
@@ -224,6 +225,17 @@ describe("listing organizations", () => {
       false,
       ["active", "suspended"],
     ]);
+  });
+
+  it("sorts by the id column and never by the `id::text` output of the same name, so that 2 precedes 10", async () => {
+    answerQueryWith([]);
+
+    await newDirectory().listOrganizations({ kinds: EVERY, statuses: EVERY });
+
+    // `id::text as id … order by id` sorts the text, and ids 1, 2, 109, 110 come back as 1, 109, 110, 2.
+    expect(orderByNamesOfAnOutputColumn(normalised(loneStatement()))).toEqual(
+      [],
+    );
   });
 
   it("sends no list for a dimension that is EVERY, and says so as a flag the statement tests first", async () => {

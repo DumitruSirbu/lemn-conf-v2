@@ -23,10 +23,11 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 
 /**
  * QA for M18 W6b-9 on the translation store, as an exhaustive grid instead of the fixtures' ten rows: every SQLSTATE in
- * a spread of classes against every constraint name that could be mistaken for the publish's two sequence keys, thrown
+ * a spread of classes against every constraint name that could be mistaken for the publish's one sequence key, thrown
  * as the driver's own error through the real executor. The oracle is written from the plan's table and not from the
- * store's code: `publish` answers `changed-meanwhile` for 2201F, or for 23505 **on** one of the two sequence keys, and
- * for nothing else; every other failure is `unavailable` for 42501 and 42P01 and `database` otherwise.
+ * store's code: `publish` answers `changed-meanwhile` for 2201F, or for 23505 **on** the organization's sequence key
+ * (W8a-13: `0050` dropped `0034`'s global one, so no database reports it), and for nothing else; every other failure is
+ * `unavailable` for 42501 and 42P01 and `database` otherwise.
  */
 const OLD_KEY = "translation_versions_sequence_number_is_unique";
 const ORGANIZATION_KEY =
@@ -69,7 +70,7 @@ const CONSTRAINTS: readonly (string | undefined)[] = [
 ];
 
 const isSequenceKey = (constraint: string | undefined) =>
-  constraint === OLD_KEY || constraint === ORGANIZATION_KEY;
+  constraint === ORGANIZATION_KEY;
 
 type Kind = "changed-meanwhile" | "unavailable" | "database";
 

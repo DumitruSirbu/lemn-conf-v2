@@ -66,7 +66,7 @@ const { POST: revertChange } = await import(
 /**
  * M18 W4b-11 (f) and (g), with the W4b-10 getter-honesty assertions for the two entry points. A and B share one
  * database; B's tokens are planted through B's stores, and the request goes to A's host. A is handed B's real
- * identifiers (the tokens, which are globally unique in the expand window), so each case asserts A's ordinary answer,
+ * identifiers (the tokens, which stay globally unique), so each case asserts A's ordinary answer,
  * B's rows byte-identical, and no mail. The positive control is the same request on B's host. No still-global key is
  * planted in both organizations.
  */
@@ -341,41 +341,31 @@ describe("(g) B's undo link through the revert flow's lookup", () => {
   });
 });
 
-describe("the expand window: an address another organization's account holds", () => {
+describe("an address another organization's account holds", () => {
   const ADDRESS_HELD_IN_B = B_OWNER_ADDRESS;
 
-  // W8a owes the flip (M18 section 7, "The expand window"). On Neon before `0048` the confirm's update violates the
-  // old global address key, the store answers `invalid` and the link reads "link invalid"; the spy stands for that,
-  // as the register pin's `address-taken` does. W8a deletes the spy and turns this into `it`.
-  it.fails(
-    "confirms a change to an address B holds, because A's address space is A's alone",
-    async () => {
-      const ownerOfA = await plantClient(
-        world,
-        ORGANIZATION_A.id,
-        "a-owner@example.test",
-      );
-      const tokenOfA = await plantPendingEmailChange(
-        world,
-        ownerOfA,
-        ADDRESS_HELD_IN_B,
-      );
-      const rowsOfBBefore = rowsOfB();
-      vi.spyOn(
-        world.storesOf(ORGANIZATION_A.id).accounts,
-        "confirmEmailChange",
-      ).mockResolvedValue({ kind: "invalid" });
+  it("confirms a change to an address B holds, because A's address space is A's alone", async () => {
+    const ownerOfA = await plantClient(
+      world,
+      ORGANIZATION_A.id,
+      "a-owner@example.test",
+    );
+    const tokenOfA = await plantPendingEmailChange(
+      world,
+      ownerOfA,
+      ADDRESS_HELD_IN_B,
+    );
+    const rowsOfBBefore = rowsOfB();
 
-      const answer = await confirmOn(HOST_OF_A, tokenOfA);
+    const answer = await confirmOn(HOST_OF_A, tokenOfA);
 
-      expect(answer.status).toBe(200);
-      expect(await jsonOf(answer)).toEqual({ status: "email-changed" });
-      expect(
-        await world
-          .storesOf(ORGANIZATION_A.id)
-          .accounts.findByNormalForm(ADDRESS_HELD_IN_B.toLowerCase()),
-      ).toMatchObject({ kind: "found", account: { id: ownerOfA.accountId } });
-      expect(rowsOfB()).toBe(rowsOfBBefore);
-    },
-  );
+    expect(answer.status).toBe(200);
+    expect(await jsonOf(answer)).toEqual({ status: "email-changed" });
+    expect(
+      await world
+        .storesOf(ORGANIZATION_A.id)
+        .accounts.findByNormalForm(ADDRESS_HELD_IN_B.toLowerCase()),
+    ).toMatchObject({ kind: "found", account: { id: ownerOfA.accountId } });
+    expect(rowsOfB()).toBe(rowsOfBBefore);
+  });
 });

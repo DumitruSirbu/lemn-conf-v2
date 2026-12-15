@@ -19,7 +19,6 @@ import { NeonPriceBookStore } from "../src/neon-price-book-store.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import {
   ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
-  SEQUENCE_NUMBER_IS_UNIQUE,
   listVersionsStatement,
   publishStatement,
   readActiveVersionStatement,
@@ -63,6 +62,8 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 const ORGANIZATION = parseOrganizationId(5);
 const BUILT_UNDER_ANOTHER = parseOrganizationId(9);
 const SECRET = "DRIVER-TEXT-SECRET-4f1c";
+/** `0023`'s global constraint, which `0049` drops: no database reports it any more. */
+const DROPPED_SEQUENCE_KEY = "price_book_versions_sequence_number_is_unique";
 const LIFETIMES = {
   client: 2_592_000,
   operator: 43_200,
@@ -284,16 +285,13 @@ describe("the organization every statement names (W6a-1, W6a-2, W6a-3)", () => {
 });
 
 describe("the executor's failures, answered by the store (W6a-4)", () => {
-  it("answers the statement's own raise, and a sequence number two publishes both took under either key's name, as changed-meanwhile", async () => {
+  it("answers the statement's own raise, and a sequence number two publishes of one organization both took, as changed-meanwhile", async () => {
     const raised = aDriverError("2201F");
-    const globalKey = aDriverError("23505", {
-      constraint: SEQUENCE_NUMBER_IS_UNIQUE,
-    });
     const organizationKey = aDriverError("23505", {
       constraint: ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
     });
 
-    for (const failure of [raised, globalKey, organizationKey]) {
+    for (const failure of [raised, organizationKey]) {
       resetQueryDriver();
       failQueryWith(failure);
 
@@ -311,9 +309,14 @@ describe("the executor's failures, answered by the store (W6a-4)", () => {
     ],
     ["a unique violation that names no constraint", "23505", undefined],
     [
+      "a unique violation on the dropped global sequence key (W8a-13)",
+      "23505",
+      DROPPED_SEQUENCE_KEY,
+    ],
+    [
       "a check violation on the sequence key's name",
       "23514",
-      SEQUENCE_NUMBER_IS_UNIQUE,
+      ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE,
     ],
     ["a lost connection", "08006", undefined],
   ])("does not read %s as a refusal", async (_name, code, constraint) => {

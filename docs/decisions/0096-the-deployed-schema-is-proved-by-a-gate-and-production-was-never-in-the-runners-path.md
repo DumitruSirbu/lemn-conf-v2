@@ -480,3 +480,33 @@ pipeline puts them**, not whether to automate.
 - The adjudication's item 5 (production observability) is now sharper, not less urgent: this took a
   database query because nothing captured the thrown `NeonDbError`. A structured log at
   `designErrorResponse`'s rethrow would have named the missing column on the first failed save.
+
+## Dated note — 2026-12-15, M18 wave W8a, on decisions 5 and 8: the first attended files, and a deploy blocker (the scribe; the earlier text is not edited)
+
+Recorded from the [W8a plan](../milestones/M18-W8a-contract-plan.md) (D1, §5.1, §13 Q5) and the branch
+`claude/m18-w8a-contract-fks-02c6ac` at `2a3a0a9d`. **The branch is not merged**, and nothing below changes the pipeline.
+This is a note, not an amendment: decision 5's mechanism is unchanged today.
+
+- **Step-ordered numbering.** M18's migrations are numbered by deploy step, not by family: `0036` to `0047` expand,
+  `0048` to `0053` contract and foreign keys, `0054` policies, `0055` the dropped default. The runner applies every file in
+  the checkout in order and refuses a gap, so each step is one contiguous range. Step 1 runs from the single tag
+  `m18-expand` (highest migration `0047`); steps 3 to 5 run as one runner invocation from the merge commit [doc-quoted:
+  M18 plan §5.4]. Only `0048` to `0053` exist at this commit.
+- **The first attended files.** `0048` to `0053` are the first files this repository has that the unattended screen
+  refuses; the plan's test asserted `0001` to `0047` all clear [doc-quoted: plan D1]. They are recorded **by name** in
+  `migration-safety.test.ts` (`ATTENDED_MIGRATIONS`), and the test asserts the screen's refusals equal that list in both
+  directions. `migration-safety.ts`, the CLI and `deploy.yml` are untouched [doc-quoted: plan D1, W8a-4]. Decision 5's
+  rule is applied as written: the pipeline refuses the file and the owner applies it by hand.
+- **The blocker.** The screen reads **every** file in the checkout (`migration-safety.ts:648`, as the plan read it at
+  `ab32b1f9`), not the pending ones, and `deploy.yml:110` runs it. From the commit holding `0048`, `migrate:unattended-check`
+  exits 1, so every deploy run stops there, **including runs made after the owner applied the files by hand**
+  [doc-quoted: plan D1 consequence, §5.1]. `deploy.yml` is manual-only today, so nothing has broken. The coordinator ruled
+  it an **M18 deploy blocker**, not M9 and not the backlog (Q5) [doc-quoted: plan §13].
+- **The fix, and who owns it.** Plan §5.1 recommends option **(c)**: a static check that every file is clear or on one
+  exported attended list, plus, in `deploy.yml` before `Migrate`, a refusal when a **pending** file is attended. The coordinator's
+  close brief assigns option (c) to **W8b**, with §5.1 as its spec [relayed from the coordinator; **not an owner ruling**,
+  and the owner has not been recorded as choosing an option].
+- **What is owed when (c) ships.** Decision 5 says the pipeline *"must refuse such a file rather than run it"*; (c) refuses a
+  pending attended file and runs normally once it is applied, which changes the mechanism of decision 5. **That change is
+  an amendment to decision 5 and is owed when (c) ships.** If the owner picks another option, the amendment records that
+  one. Until then this record stands as written.

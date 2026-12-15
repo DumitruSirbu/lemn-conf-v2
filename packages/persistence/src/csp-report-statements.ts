@@ -6,8 +6,9 @@ import { SqlFragment, statementFrom } from "./sql-fragment.js";
 
 /**
  * `NeonCspReportStore`'s round trip on `csp_reports` and `csp_report_cursor` (migrations `0009` and `0042`), written once
- * so the privilege test plans what the store sends. The ring and its cursor are one organization's: until `0053` the
- * cursor keeps its singleton key, so only organization 2 holds one, and an organization with none gets no number.
+ * so the privilege test plans what the store sends. The ring and its cursor are one organization's: the ring is keyed by
+ * `(organization_id, slot)` and the cursor by `organization_id` (`0053`), and an organization with no cursor row gets no
+ * number.
  */
 
 /**

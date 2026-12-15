@@ -10,6 +10,8 @@ import type {
   ThumbnailToStore,
 } from "../../src/design-thumbnail-store.js";
 import { rejectionOf } from "./rejection-of.js";
+import { expectPlantRefusedBy } from "./refused-plant.js";
+import type { ForbiddenState } from "./refused-plant.js";
 import {
   animatedPngBytes,
   taggedWebp,
@@ -75,6 +77,11 @@ export interface ThumbnailWorld {
 export interface ThumbnailContractOptions {
   /** How many random write orders the property tries: the database arm pays a round trip per write. */
   readonly propertyRuns: number;
+  /**
+   * Whether the arm can hold B's picture under a design of A's. The database refuses it since `0051`; the fake keeps
+   * it, to pin the join (plan D12). The caller states it.
+   */
+  readonly pictureOfAnotherOrganization: ForbiddenState;
 }
 
 const LIVE_TEST_TIMEOUT_MS = 120_000;
@@ -115,7 +122,7 @@ function accountWrite(
 export function describeDesignThumbnailStoreContract(
   arm: string,
   newWorld: () => Promise<ThumbnailWorld>,
-  { propertyRuns }: ThumbnailContractOptions,
+  { propertyRuns, pictureOfAnotherOrganization }: ThumbnailContractOptions,
 ): void {
   describe(`${arm}: storeThumbnail`, () => {
     it("stores for the current revision under the write token, and reads back for the owner", async () => {
@@ -393,7 +400,7 @@ export function describeDesignThumbnailStoreContract(
     });
   });
 
-  describeTwoOrganizations(arm, newWorld);
+  describeTwoOrganizations(arm, newWorld, pictureOfAnotherOrganization);
 
   describe(`${arm}: loadOwnThumbnail`, () => {
     it("answers for the owning account's kitchen only, and none for another account's", async () => {
@@ -458,6 +465,7 @@ export function describeDesignThumbnailStoreContract(
 function describeTwoOrganizations(
   arm: string,
   newWorld: () => Promise<ThumbnailWorld>,
+  pictureOfAnotherOrganization: ForbiddenState,
 ): void {
   async function worldsWithBsPicture() {
     const worldA = await newWorld();
@@ -524,10 +532,30 @@ function describeTwoOrganizations(
       ).toEqual({ kind: "none" });
     });
 
-    it("never replaces a row B holds under a design id of A's: the conflict's guard (F-8)", async () => {
+    const conflictGuardTitle =
+      pictureOfAnotherOrganization === "is-refused"
+        ? "refuses a picture of B's under a design id of A's (23503 on design_thumbnails_organization_design_fkey), and A's own writes then store (F-8)"
+        : "a state the database refuses since 0051; the fake keeps it to pin the join: never replaces a picture B holds under a design id of A's, the conflict's guard (F-8)";
+
+    it(conflictGuardTitle, async () => {
       const worldA = await newWorld();
       const worldB = await worldA.rival();
       const designA = await worldA.aDesign({ revision: "5" });
+
+      if (pictureOfAnotherOrganization === "is-refused") {
+        await expectPlantRefusedBy(
+          worldB.plantThumbnail(designA.id, "1"),
+          "design_thumbnails_organization_design_fkey",
+        );
+        expect(await worldA.rawRow(designA.id)).toBeUndefined();
+        expect(
+          await worldA.store.storeThumbnail(tokenWrite(designA, "5", 3)),
+        ).toEqual({ kind: "stored" });
+        expect((await worldA.rawRow(designA.id))?.organizationId).toBe(
+          worldA.organizationId,
+        );
+        return;
+      }
       await worldB.plantThumbnail(designA.id, "1");
       const rowOfB = await worldB.rawRow(designA.id);
       expect(rowOfB?.organizationId).toBe(worldB.organizationId);

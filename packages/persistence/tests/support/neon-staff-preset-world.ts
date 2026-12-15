@@ -5,10 +5,7 @@ import { NeonStaffPresetStore } from "../../src/neon-staff-preset-store.js";
 import type { OrganizationId } from "../../src/organization-directory.js";
 import { openScopedExecutor } from "../../src/scoped-executor.js";
 import { forcedEventId } from "./forced-event-id.js";
-import {
-  LEMNARIA_ORGANIZATION_ID,
-  newLivePresetsWorld,
-} from "./staff-preset-live-world.js";
+import { newLivePresetsWorld } from "./staff-preset-live-world.js";
 import type { LivePresetsWorld } from "./staff-preset-live-world.js";
 import type { CrossOrganizationWorld } from "./staff-preset-cross-organization-contract.js";
 import { A_PNG_HEX } from "./staff-preset-fixtures.js";
@@ -123,14 +120,6 @@ export function newNeonStaffPresetWorld(
     },
     forceNextId(id) {
       forcedEventId.next = id;
-    },
-    async lemnariaPositionedLiveCount() {
-      const [row] = (await sql()`
-        select count(*)::int as positioned from presets
-        where organization_id = ${LEMNARIA_ORGANIZATION_ID}::bigint and status in ('published', 'hidden')
-          and sort_position is not null
-      `) as { positioned: number }[];
-      return row?.positioned ?? 0;
     },
   };
 }

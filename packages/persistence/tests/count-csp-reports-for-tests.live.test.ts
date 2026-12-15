@@ -20,7 +20,7 @@ import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 // Shared: this file writes report rows under marks only it makes and needs the schema intact while it does.
 holdSharedTestSchemaLock();
 
-/** The one organization that owns a cursor row until `0053`. */
+/** Lemnaria, whose cursor the migrations seeded: the ring these files plant into. */
 const ORGANIZATION_WITH_CURSOR = parseOrganizationId(2);
 const SUITE_NAME = "countCspReportsForTests (live test database)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);

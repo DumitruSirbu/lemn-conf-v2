@@ -23,7 +23,7 @@ describe("readMigrationFiles", () => {
     expect(migrations.map((migration) => migration.version)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
       22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
-      40, 41, 42, 43, 44, 45, 46, 47,
+      40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53,
     ]);
     expect(migrations.map((migration) => migration.fileName)).toEqual([
       "0001_create_designs.sql",
@@ -73,6 +73,12 @@ describe("readMigrationFiles", () => {
       "0045_contact_and_digest_keys_expand.sql",
       "0046_price_dashboard_keys_expand.sql",
       "0047_presets_and_translations_keys_expand.sql",
+      "0048_accounts_keys_contract.sql",
+      "0049_price_dashboard_keys_contract.sql",
+      "0050_presets_and_translations_keys_contract.sql",
+      "0051_organization_foreign_keys.sql",
+      "0052_contact_and_digest_keys_contract.sql",
+      "0053_csp_keys_contract.sql",
     ]);
   });
 

@@ -12,7 +12,8 @@ export interface TestOrganizationPair {
 }
 
 const SLUG_RANDOM_BYTES = 5;
-const FIRST_TEST_ORGANIZATION_ID = 3;
+/** A statement that removes test organizations cannot reach an id below this one, so organization 2 is never touched. */
+export const FIRST_TEST_ORGANIZATION_ID = 3;
 
 /**
  * Makes the pair after removing what an earlier, interrupted run of the same `slugMarker` left: a marker names one
@@ -48,23 +49,78 @@ async function insertOrganization(
   return parseOrganizationId(rows[0]?.id);
 }
 
-/** Removes every tenant row the marked organizations hold in `tables`, then the organizations themselves. */
+/**
+ * Every table that can hold a row of an organization, children before parents, written out by hand. Each of these has
+ * a foreign key to `organizations`, so an organization deleted before its rows fails with 23503.
+ * `test-organization-cleanup.live.test.ts` compares this list with the catalogue in both directions, so a tenant table
+ * added without a line here turns that test red. `organization_domains` is the platform host map: it
+ * names an organization without stamping a tenant row.
+ *
+ * The one real dependency is `staff_change_digest_entries` before `staff_change_digest_rounds` (`no action`); the
+ * other composite foreign keys cascade, and their children are still listed before their parents.
+ */
+export const ORGANIZATION_CLEANUP_TABLES: readonly string[] = [
+  "staff_change_digest_entries",
+  "staff_change_digest_rounds",
+  "contact_submission_views",
+  "contact_submissions",
+  "design_price_notices",
+  "design_staff_seen",
+  "design_request_states",
+  "design_notes",
+  "design_share_links",
+  "design_thumbnails",
+  "designs",
+  "account_email_tokens",
+  "account_sessions",
+  "accounts",
+  "staff_audit_events",
+  "price_book_versions",
+  "price_book_draft",
+  "catalogue_availability_head",
+  "catalogue_availability_changes",
+  "kitchen_defaults",
+  "preset_working_copies",
+  "presets",
+  "translation_versions",
+  "translation_draft",
+  "rate_limit_counters",
+  "csp_reports",
+  "csp_report_cursor",
+  "organization_domains",
+];
+
+/**
+ * Removes every row the marked organizations hold in any tenant table, then the organizations themselves, in one
+ * transaction. A statement here names only organizations whose slug starts with the marker and whose id is 3 or more,
+ * so it cannot reach organization 2 or any row of a production user (ADR 0151).
+ *
+ * `ORGANIZATION_CLEANUP_TABLES` is always cleared in full, so a caller's partial list can no longer leave orphans.
+ * A table in `extraTables` that the list does not name is cleared after it.
+ */
 export async function removeMarkedOrganizations(
   connectionUrl: string,
   slugMarker: string,
-  tables: readonly string[] = [],
+  extraTables: readonly string[] = [],
 ): Promise<void> {
-  const sql = neon(connectionUrl);
   const pattern = `${slugMarker}%`;
-  for (const table of tables) {
-    await sql.query(
-      `delete from ${table}
-       where organization_id in (select id from organizations where slug like $1 and id >= ${String(FIRST_TEST_ORGANIZATION_ID)})`,
+  const tables = [
+    ...ORGANIZATION_CLEANUP_TABLES,
+    ...extraTables.filter(
+      (table) => !ORGANIZATION_CLEANUP_TABLES.includes(table),
+    ),
+  ];
+  const markedOrganizationIds = `select id from organizations where slug like $1 and id >= ${String(FIRST_TEST_ORGANIZATION_ID)}`;
+  await neon(connectionUrl).transaction((transaction) => [
+    ...tables.map((table) =>
+      transaction.query(
+        `delete from ${table} where organization_id in (${markedOrganizationIds})`,
+        [pattern],
+      ),
+    ),
+    transaction.query(
+      `delete from organizations where slug like $1 and id >= ${String(FIRST_TEST_ORGANIZATION_ID)}`,
       [pattern],
-    );
-  }
-  await sql.query(
-    `delete from organizations where slug like $1 and id >= ${String(FIRST_TEST_ORGANIZATION_ID)}`,
-    [pattern],
-  );
+    ),
+  ]);
 }

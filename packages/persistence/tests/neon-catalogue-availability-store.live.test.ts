@@ -28,6 +28,7 @@ import type { NeonDashboardStaffWorld } from "./support/neon-dashboard-world.js"
 import {
   freeRevisionsBelowLemnariasHead,
   lemnariaHeadRevision,
+  plantSingletonRows,
   plantSwitchedOffMaterials,
   rowCountOfOrganization,
   rowsOfOrganizationAsJson,
@@ -39,12 +40,15 @@ import {
 import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
-// Exclusive: the contract asserts over a global singleton (the availability head, which every write moves by exactly one)
+// Exclusive: the contract asserts over Lemnaria's singleton (the availability head, which every write moves by exactly one)
 // and the log is append-only (plan S2, ex-S2b, recorded choice).
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonCatalogueAvailabilityStore (live test database)";
 const SLUG_MARKER = "w6a-availability-live-";
+// The markers differ and none is a prefix of another: a marker removes every organization whose slug starts with it.
+const RIVAL_MARKER = "w8a-availability-rival-";
+const SAVED_MARKER = "w8a-availability-saved-";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -71,15 +75,29 @@ vi.mock("nanoid", async (importOriginal) => {
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
+  let rival: { organization: OrganizationId; staff: NeonDashboardStaffWorld };
 
-  // The tables of 0023 to 0025 must exist: nothing else in a run of this file migrates the test database first.
+  // The tables of 0023 to 0025 must exist: nothing else in a run of this file migrates the test database first. The rival
+  // of the contract's F-1 cases is a test organization that holds its own draft, head and defaults for the whole of the
+  // file (W8a-18).
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
+    const { a: organization } = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      RIVAL_MARKER,
+    );
+    await plantSingletonRows(liveTestDatabaseUrl, organization);
+    rival = {
+      organization,
+      staff: createNeonDashboardStaffWorld(liveTestDatabaseUrl, organization),
+    };
   });
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
     await staff.removeTheRowsItMinted();
+    await rival.staff.removeTheRowsItMinted();
+    await removeMarkedOrganizations(liveTestDatabaseUrl, RIVAL_MARKER);
   });
 
   function storeOf(organization: OrganizationId) {
@@ -88,11 +106,17 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
   }
 
-  // The Lemnaria arm: the single-organization contract keeps running as organization 2, with no expectation edited.
+  // The Lemnaria arm: the single-organization contract keeps running as organization 2, with no expectation edited, and
+  // its F-1 cases meet a rival that holds its own rows.
   function newWorld(): Promise<AvailabilityWorld> {
     return Promise.resolve({
       ...staff.world,
       store: storeOf(LEMNARIA_ORGANIZATION),
+      rival: () =>
+        Promise.resolve({
+          ...rival.staff.world,
+          store: storeOf(rival.organization),
+        }),
     });
   }
 
@@ -102,11 +126,15 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   );
 
   describe("what only the database can show", () => {
+    /** Lemnaria's head and log, read from the tables: the rival holds a head and a log of its own beside them. */
     async function logAndHead() {
       const rows = await staff.sql()`
-        select (select revision::text from catalogue_availability_head) as head,
-          (select coalesce(max(revision), 0)::text from catalogue_availability_changes) as newest_logged,
-          (select count(*)::int from catalogue_availability_changes) as log_rows
+        select (select revision::text from catalogue_availability_head
+            where organization_id = ${LEMNARIA_ORGANIZATION}::bigint) as head,
+          (select coalesce(max(revision), 0)::text from catalogue_availability_changes
+            where organization_id = ${LEMNARIA_ORGANIZATION}::bigint) as newest_logged,
+          (select count(*)::int from catalogue_availability_changes
+            where organization_id = ${LEMNARIA_ORGANIZATION}::bigint) as log_rows
       `;
       return rows[0];
     }
@@ -136,9 +164,12 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(result.kind).toBe("ok");
       const revision = result.kind === "ok" ? result.revision : "";
       const rows = await staff.sql()`
-        select (select count(*)::int from catalogue_availability_changes where revision = ${revision}::bigint) as rows_at_the_head,
-          (select revision::text from catalogue_availability_head) as head,
-          (select coalesce(max(revision), 0)::text from catalogue_availability_changes) as newest_logged
+        select (select count(*)::int from catalogue_availability_changes
+            where organization_id = ${LEMNARIA_ORGANIZATION}::bigint and revision = ${revision}::bigint) as rows_at_the_head,
+          (select revision::text from catalogue_availability_head
+            where organization_id = ${LEMNARIA_ORGANIZATION}::bigint) as head,
+          (select coalesce(max(revision), 0)::text from catalogue_availability_changes
+            where organization_id = ${LEMNARIA_ORGANIZATION}::bigint) as newest_logged
       `;
       expect(rows).toEqual([
         { rows_at_the_head: 1, head: revision, newest_logged: revision },
@@ -225,7 +256,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       const rows = await staff.sql()`
         select changed_at between now() - interval '2 minutes' and now() as is_just_now
-        from catalogue_availability_changes order by revision desc limit 1
+        from catalogue_availability_changes where organization_id = ${LEMNARIA_ORGANIZATION}::bigint
+        order by revision desc limit 1
       `;
 
       expect(rows).toEqual([{ is_just_now: true }]);
@@ -239,8 +271,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     let plantedRevisions: string[];
     let plantedItemIds: string[];
 
-    // B has no head before 0049, so B holds what an owner can plant: log rows at revisions no row holds, at or below
-    // Lemnaria's head, which an unscoped read of Lemnaria's log would show as switched off.
+    // These organizations hold no head, as before P2's onboarding, so B holds what an owner can plant beside that: log
+    // rows at revisions no row holds, at or below Lemnaria's head, which an unscoped read of Lemnaria's log would show
+    // as switched off.
     // An interrupted run of this suite may have left rows under its marked organizations: they go before new ones are made.
     beforeAll(async () => {
       await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
@@ -425,6 +458,88 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       expect(result.kind).toBe("ok");
       expect(await changesOfB()).toBe(bBefore);
+    });
+  });
+
+  describe("two test organizations that hold their own heads (W8a-18)", () => {
+    let organizations: TestOrganizationPair;
+    let staffOfA: NeonDashboardStaffWorld;
+    let staffOfB: NeonDashboardStaffWorld;
+
+    beforeAll(async () => {
+      organizations = await createTestOrganizations(
+        liveTestDatabaseUrl,
+        SAVED_MARKER,
+      );
+      staffOfA = createNeonDashboardStaffWorld(
+        liveTestDatabaseUrl,
+        organizations.a,
+      );
+      staffOfB = createNeonDashboardStaffWorld(
+        liveTestDatabaseUrl,
+        organizations.b,
+      );
+      await plantSingletonRows(liveTestDatabaseUrl, organizations.a);
+      await plantSingletonRows(liveTestDatabaseUrl, organizations.b);
+    });
+
+    afterAll(async () => {
+      await staffOfA.removeTheRowsItMinted();
+      await staffOfB.removeTheRowsItMinted();
+      await removeMarkedOrganizations(liveTestDatabaseUrl, SAVED_MARKER);
+    });
+
+    /** What an organization holds in its three singleton tables, as text: equal exactly when no statement changed it. */
+    async function singletonRowsOf(organization: OrganizationId) {
+      const tables = [
+        "price_book_draft",
+        "catalogue_availability_head",
+        "kitchen_defaults",
+      ] as const;
+      return Promise.all(
+        tables.map((table) =>
+          rowsOfOrganizationAsJson(liveTestDatabaseUrl, table, organization),
+        ),
+      );
+    }
+
+    it("switches an item off for A at A's own head, moves A's head and log alone, and leaves B's three singleton rows and Lemnaria's byte-identical", async () => {
+      const member = await staffOfA.world.aStaffMember();
+      const storeOfA = storeOf(organizations.a);
+      const item = aNewItem("material");
+      const [rowsOfB, rowsOfLemnaria] = [
+        await singletonRowsOf(organizations.b),
+        await singletonRowsOf(LEMNARIA_ORGANIZATION),
+      ];
+      expect(rowsOfB.every((rows) => rows !== "[]")).toBe(true);
+
+      const result = await storeOfA.setActive({
+        item,
+        active: false,
+        expectedRevision: (await storeOfA.readCurrent()).revision,
+        audit: auditRecordOf(member, activationEntryFor(item, false)),
+      });
+
+      expect(result).toMatchObject({ kind: "ok", revision: "1" });
+      expect((await storeOfA.readCurrent()).disabled).toEqual([item]);
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "catalogue_availability_changes",
+          organizations.a,
+        ),
+      ).toBe(1);
+      expect(
+        await rowCountOfOrganization(
+          liveTestDatabaseUrl,
+          "catalogue_availability_changes",
+          organizations.b,
+        ),
+      ).toBe(0);
+      expect(await singletonRowsOf(organizations.b)).toEqual(rowsOfB);
+      expect(await singletonRowsOf(LEMNARIA_ORGANIZATION)).toEqual(
+        rowsOfLemnaria,
+      );
     });
   });
 });

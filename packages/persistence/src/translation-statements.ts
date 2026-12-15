@@ -23,13 +23,9 @@ import type { PreparedStaffAuditRecord } from "./staff-audit-store.js";
  */
 export const TRANSLATION_PUBLISH_RACED = "2201F";
 
-/** The unique constraint of `0034` that two publishes at one sequence number meet. */
-export const TRANSLATION_SEQUENCE_NUMBER_IS_UNIQUE =
-  "translation_versions_sequence_number_is_unique";
-
 /**
- * The unique index of `0047` that two publishes of one organization at one sequence number meet. Both this and the old
- * constraint are named while the old key is global: Postgres names whichever it checks first (ADR 0197).
+ * The unique index of `0047` that two publishes of one organization at one sequence number meet: the only key on the
+ * sequence number since `0050` dropped `0034`'s global constraint, so no other name is a taken sequence number.
  */
 export const TRANSLATION_ORGANIZATION_SEQUENCE_NUMBER_IS_UNIQUE =
   "translation_versions_organization_sequence_number_unique";

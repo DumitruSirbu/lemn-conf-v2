@@ -1426,8 +1426,8 @@ async function snapshotOf(world: OrganizationChangeWorld): Promise<string> {
 
 /**
  * The two-organization arm of the contract (M18 W5 plan, F-1 and F-8): one database, two organizations, each with its
- * own store. It holds what is true of both backends in the expand window. What differs (the fake keys a round by
- * organization and day where the real table has the old global day key until `0052`) lives in each backend's own file.
+ * own store. It holds what is true of both backends: a round is keyed by organization and day, so one day is claimed
+ * once per organization (F-8.3). What only a backend can show lives in its own file.
  */
 export function describeKitchenChangeStoreTwoOrganizationContract(
   suiteName: string,
@@ -1523,6 +1523,21 @@ export function describeKitchenChangeStoreTwoOrganizationContract(
         "invalid-request",
       );
       expect(await snapshotOf(b)).toBe(beforeOfB);
+    });
+
+    it("claims a day once per organization: A's second claim is already-claimed, and B's first claim of the same day is claimed (F-8.3)", async () => {
+      const { a, b } = await newWorlds();
+      const dayKey = aDayNobodyClaimed();
+
+      const firstOfA = await a.store.claimDigestDay(dayKey);
+      const secondOfA = await a.store.claimDigestDay(dayKey);
+      const firstOfB = await b.store.claimDigestDay(dayKey);
+      const secondOfB = await b.store.claimDigestDay(dayKey);
+
+      expect(firstOfA).toEqual({ kind: "claimed", roundId: dayKey });
+      expect(secondOfA).toBe(ALREADY_CLAIMED);
+      expect(firstOfB).toEqual({ kind: "claimed", roundId: dayKey });
+      expect(secondOfB).toBe(ALREADY_CLAIMED);
     });
 
     it("answers not-found for a mark whose seen row another organization holds under the design id, and changes neither that row nor any audit row (F-8.1)", async () => {

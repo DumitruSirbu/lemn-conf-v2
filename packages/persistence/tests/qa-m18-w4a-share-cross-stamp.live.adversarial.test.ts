@@ -17,7 +17,7 @@ import {
   isLiveTestDatabaseConfigured,
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
-import { describeCrossStampedShareLinks } from "./support/qa-m18-w4a-share-cross-stamp-contract.js";
+import { describeCrossStampedShareLinksRefused } from "./support/qa-m18-w4a-share-cross-stamp-contract.js";
 import type {
   DesignOfA,
   RawLinkRow,
@@ -46,7 +46,8 @@ const ORGANIZATION_TABLES = [
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /**
- * A-10 over the database: the owner credential plants a link stamped with organization B under a design A minted. Every
+ * A-10 over the database: the owner credential tries to plant a link stamped with organization B under a design A
+ * minted, and the database refuses it (R6, `0051`). Every
  * row names a design id this file minted and one of two organizations it creates (ids from 3, never organization 2);
  * `afterAll` removes the designs by id (the links go with them), then every row of its two organizations, then them
  * (ADR 0151).
@@ -134,5 +135,5 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       rawLinks,
     });
 
-  describeCrossStampedShareLinks("NeonShareLinkRepository", newWorld);
+  describeCrossStampedShareLinksRefused("NeonShareLinkRepository", newWorld);
 });

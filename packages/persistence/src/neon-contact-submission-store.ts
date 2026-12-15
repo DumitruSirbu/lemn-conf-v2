@@ -27,9 +27,9 @@ import {
 import type { ProposedRecord } from "./contact-submission-statements.js";
 import { reducedCauseOptionsOf } from "./executor-failure-cause.js";
 import { generateSubmissionReference } from "./generate-submission-reference.js";
-import type { ReducedCause } from "./migration-errors.js";
 import type { Row } from "./neon-row-guards.js";
 import { ScopedExecutorError } from "./scoped-executor.js";
+import { isUniqueViolationOf } from "./scoped-failure-facts.js";
 import type {
   NeonStatement,
   StatementBuilder,
@@ -63,43 +63,19 @@ const LOOKUP_ROW_KEYS = ["is_notified", "is_same_payload", "reference"];
 const SENT_REFERENCE_ROW_KEYS = ["reference"];
 const RECORD_ROW_KEYS = ["is_new", ...LOOKUP_ROW_KEYS];
 
-const UNIQUE_VIOLATION = "23505";
-
-/** The two unique indexes over a reference: the global one stays until `0052` drops it, and `0045`'s per-organization
- *  one is what holds afterwards. Either one met is another request's reference, so the draw is made again. */
-const REFERENCE_UNIQUENESS_NAMES: readonly string[] = [
-  "contact_submissions_reference_is_unique",
-  "contact_submissions_organization_reference_unique",
-];
-
-/**
- * `0045`'s per-organization unique index over `(organization_id, client_request_id)`. It exists in this module only for
- * the expand window: until `0052` the upsert's conflict target is the old primary key, so this index is not the
- * arbiter, and a concurrent record of the same id in the same organization meets it as a plain 23505 instead of the
- * do-update. The upsert is idempotent per (organization, id), so one send again answers the replay. W8a's `0052`
- * removes this constant and its use, and switches the statement's target back to
- * `(organization_id, client_request_id)`.
- */
-const EXPAND_WINDOW_NON_ARBITER_NAME =
-  "contact_submissions_organization_client_request_id_unique";
-
-/** What a send that lost a same-id race to a concurrent record answers, so `record` sends it once more. */
-const LOST_SAME_ID_RACE = Symbol("lost same-id race");
+/** `0045`'s per-organization unique index over a reference, the only one left once `0052` dropped the global one: it
+ *  is met by another request's reference of the same organization, so the draw is made again. */
+const REFERENCE_UNIQUENESS_NAME =
+  "contact_submissions_organization_reference_unique";
 
 /** What a draw that met another request's reference answers, so the loop draws again. */
 const REFERENCE_COLLISION = Symbol("reference collision");
 
-/** What the upsert answers: its rows, or one of its two expected failures as a value. */
-type UpsertOutcome =
-  | object[]
-  | typeof REFERENCE_COLLISION
-  | typeof LOST_SAME_ID_RACE;
+/** What the upsert answers: its rows, or the reference's collision as a value. */
+type UpsertOutcome = object[] | typeof REFERENCE_COLLISION;
 
-/** What one send of a proposal comes to: the recording, or one of the upsert's expected failures. */
-type RecordingOutcome =
-  | SubmissionRecording
-  | typeof REFERENCE_COLLISION
-  | typeof LOST_SAME_ID_RACE;
+/** What one send of a proposal comes to: the recording, or the reference's collision. */
+type RecordingOutcome = SubmissionRecording | typeof REFERENCE_COLLISION;
 
 /**
  * `ContactSubmissionStore` on Neon Postgres, storing in `contact_submissions` (migration `0008`), for the one
@@ -148,17 +124,14 @@ export class NeonContactSubmissionStore
     submission: ContactSubmissionToRecord,
   ): Promise<SubmissionRecording> {
     const { snapshotJson } = judgeSubmission(submission);
-    let hasResentAfterRace = false;
     for (let proposal = 0; proposal < MAX_REFERENCE_PROPOSALS; proposal += 1) {
       const reference = this.proposeReference();
       requireValidReference(reference);
-      const proposed = { submission, snapshotJson, reference };
-      let outcome = await this.recordProposing(proposed);
-      if (outcome === LOST_SAME_ID_RACE && !hasResentAfterRace) {
-        hasResentAfterRace = true;
-        outcome = await this.recordProposing(proposed);
-      }
-      if (outcome === LOST_SAME_ID_RACE) break;
+      const outcome = await this.recordProposing({
+        submission,
+        snapshotJson,
+        reference,
+      });
       if (outcome !== REFERENCE_COLLISION) return outcome;
     }
     throw new ContactSubmissionStoreError("record a request");
@@ -214,8 +187,8 @@ export class NeonContactSubmissionStore
     return rowsOf(reply, operation);
   }
 
-  /** {@link queryRows} for the upsert, whose two expected failures are answered as values for `record` to act on: the
-   *  reference's collision (draw again) and a lost same-id race (send once more). */
+  /** {@link queryRows} for the upsert, whose one expected failure is answered as a value for `record` to act on: the
+   *  reference's collision (draw again). */
   private async queryUpsertOutcome(
     operation: ContactSubmissionOperation,
     build: StatementBuilder<NeonStatement>,
@@ -225,7 +198,6 @@ export class NeonContactSubmissionStore
       reply = await this.executor.queryOne(build);
     } catch (failure) {
       if (isReferenceCollision(failure)) return REFERENCE_COLLISION;
-      if (isLostSameIdRace(failure)) return LOST_SAME_ID_RACE;
       throw storeErrorFrom(operation, failure);
     }
     return rowsOf(reply, operation);
@@ -236,24 +208,9 @@ export class NeonContactSubmissionStore
  *  index's name beside it, both plain values. */
 function isReferenceCollision(failure: unknown): boolean {
   return (
-    isUniqueViolation(failure) &&
-    REFERENCE_UNIQUENESS_NAMES.includes(failure.constraint ?? "")
-  );
-}
-
-/** Whether a failure is the non-arbiter per-organization index met by a concurrent record of the same id. */
-function isLostSameIdRace(failure: unknown): boolean {
-  return (
-    isUniqueViolation(failure) &&
-    failure.constraint === EXPAND_WINDOW_NON_ARBITER_NAME
-  );
-}
-
-function isUniqueViolation(failure: unknown): failure is ScopedExecutorError {
-  return (
     failure instanceof ScopedExecutorError &&
     failure.failure === "database" &&
-    (failure.cause as ReducedCause | undefined)?.code === UNIQUE_VIOLATION
+    isUniqueViolationOf(failure, REFERENCE_UNIQUENESS_NAME)
   );
 }
 

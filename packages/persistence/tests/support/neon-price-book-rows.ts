@@ -7,16 +7,16 @@ import type { OrganizationId } from "../../src/organization-directory.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 
 /**
- * Owner-credential reads and plantings for the live suites of the price book and the usage reader, in the expand window
- * of M18 (plan W6a section 5.9): a test organization cannot hold a draft or a head before `0049`, so what such a suite
- * shows of the isolation is what a test organization's statements do against Lemnaria's rows and against the versions
- * and designs a second test organization holds. Every table name here is a constant of this file.
+ * Owner-credential reads and plantings for the live suites of the price book and the usage reader. Since `0049` a test
+ * organization numbers its versions from its own sequence, so a plant may sit at any number; `plantVersions` still
+ * puts them far above Lemnaria's newest, where a read that ignored the organization would show them as Lemnaria's
+ * newest, and `plantVersionsFromOne` puts them at 1, 2, 3 where they meet the numbers another organization holds.
+ * Every table name here is a constant of this file.
  */
 
 /**
- * How far above Lemnaria's newest version a planted version sits. Lemnaria's publish and `appendPriceVersionForTests`
- * take the whole-table `max + 1` while the old key is global, so a planted version at its newest + 1 would take its
- * next number for good; a version this far above, and never adjacent to another, cannot.
+ * How far above Lemnaria's newest version a planted version sits. The distance is what a whole-table maximum would
+ * betray: a read of Lemnaria's newest that returned B's would answer a number no version of Lemnaria's holds.
  */
 const PLANTED_OFFSET = 1_000_000_000;
 const PLANTED_STRIDE = 1_000;
@@ -59,6 +59,30 @@ export async function plantVersions(
     sequenceNumbers.push(sequenceNumber);
   }
   return { ids, sequenceNumbers };
+}
+
+/**
+ * `count` versions of `organizationId`, planted as the owner at sequence numbers 1 to `count`: the numbers another
+ * organization holds too, which the per-organization key (`0049`) allows. The ids they were given, in number order.
+ */
+export async function plantVersionsFromOne(
+  connectionUrl: string,
+  organizationId: OrganizationId,
+  count: number,
+  publishedByAccountId: string,
+): Promise<string[]> {
+  const ids: string[] = [];
+  for (let sequenceNumber = 1; sequenceNumber <= count; sequenceNumber += 1) {
+    const id = nanoid();
+    await neon(connectionUrl)`
+      insert into price_book_versions
+        (organization_id, id, sequence_number, label, note, book, change_summary, change_count, published_by_account_id)
+      values (${organizationId}::bigint, ${id}, ${sequenceNumber}, 'planted', '', '{"planted": true}'::jsonb,
+        '[]'::jsonb, 0, ${publishedByAccountId})
+    `;
+    ids.push(id);
+  }
+  return ids;
 }
 
 /** What `insertStoredDesigns` writes: `count` designs, each with `document` as its stored text. */
@@ -140,7 +164,7 @@ export async function slugOfOrganization(
   return row.slug;
 }
 
-/** Whether Lemnaria holds sequence number 1: the number the seed writes, taken for good under the old global key. */
+/** Whether Lemnaria holds sequence number 1: the number the seed writes, which no longer stops another organization's. */
 export async function lemnariaHoldsSequenceNumberOne(
   connectionUrl: string,
 ): Promise<boolean> {

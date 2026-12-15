@@ -11,9 +11,9 @@ import { aBareRow, aFullRow } from "./csp-report-fixtures.js";
 import { rejectionOf } from "./rejection-of.js";
 
 export interface CspReportStoreContractSubject {
-  /** A store for an organization that owns a cursor row: organization 2 on Neon until `0053`. */
+  /** A store for an organization that owns a cursor row: Lemnaria (organization 2) on Neon. */
   readonly createStore: () => CspReportStore;
-  /** A store for an organization that owns no cursor row: any test organization on Neon before `0053`. */
+  /** A store for an organization that owns no cursor row: a test organization the owner has not planted one for. */
   readonly createStoreWithoutCursor: () => CspReportStore;
   /** Every cursor and every ring row the other organizations hold, as one text two readings compare byte for byte. */
   readonly readRingsAndCursors: () => Promise<string>;

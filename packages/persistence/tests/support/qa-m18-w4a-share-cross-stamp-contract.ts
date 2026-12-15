@@ -8,6 +8,7 @@ import type {
   ShareCredential,
   ShareLinkRepository,
 } from "../../src/share-link-repository.js";
+import { expectPlantRefusedBy } from "./refused-plant.js";
 
 /** A design of organization A, with both credentials its owner holds: each is its own statement, so each is tried. */
 export interface DesignOfA {
@@ -29,8 +30,7 @@ export interface ShareCrossStampWorld {
   readonly repositoryOfA: ShareLinkRepository;
   readonly repositoryOfB: ShareLinkRepository;
   readonly aDesignOfA: () => Promise<DesignOfA>;
-  /** An active link stamped with organization B's id under a design of A's: the state a global `design_id` permits
-   *  before migration `0051`. */
+  /** An active link stamped with organization B's id under a design of A's: the state migration `0051` forbids. */
   readonly plantLinkOfBUnder: (
     designId: DesignId,
     tokenHash: string,
@@ -44,74 +44,83 @@ function newTokenHash(): string {
   return randomBytes(32).toString("hex");
 }
 
+const SHARE_LINK_DESIGN_KEY = "design_share_links_organization_design_fkey";
+
 /**
- * M18 W4a A-10 (plan R6), the state the two-organization cases of `share-link-repository.test.ts` do not plant: a
- * `design_share_links` row stamped with organization B under a design id that organization A's `designs` row holds.
- * `design_id` is a global key until `0051`, so the state can exist before it, and a statement that trusts either table
- * alone would open the link, report it active, or revoke it. The link opens on neither organization, A's status
- * reports no link, and A's revoke leaves the row byte-identical. Mirrors W3 ruling (e) for the thumbnail store.
+ * M18 W4a A-10 (plan R6) after `0051`: a `design_share_links` row stamped with organization B under a design id that
+ * organization A's `designs` row holds is a state the database refuses (D12). `design_share_links` references the
+ * design by `(organization_id, design_id)`, so the plant fails with 23503 on that key and no row is written. The
+ * statements' joins that named both organizations are pinned by their text; what this arm keeps live is the refusal,
+ * and that A's own link on the design still opens for A and for nobody else. Mirrors W3 ruling (e) for the thumbnail
+ * store, whose fake arm keeps the plant. No fake arm exists here: the fake share store holds no cross-stamped link.
  */
-export function describeCrossStampedShareLinks(
+export function describeCrossStampedShareLinksRefused(
   arm: string,
   newWorld: () => Promise<ShareCrossStampWorld>,
 ): void {
-  describe(`${arm}: a link stamped B under A's design (before 0051)`, () => {
-    async function aDesignOfAWithBsLink() {
+  describe(`${arm}: a link stamped B under A's design (refused since 0051)`, () => {
+    it("refuses the plant with 23503 on the composite design key, and holds no link of B's under the design", async () => {
       const world = await newWorld();
       const design = await world.aDesignOfA();
-      const tokenHash = newTokenHash();
-      await world.plantLinkOfBUnder(design.designId, tokenHash);
-      const linksBefore = await world.rawLinks(design.designId);
-      expect(linksBefore, "the planted link is held").toHaveLength(1);
-      expect(linksBefore[0]?.organizationId, "and is B's").toBe(
-        world.organizationOfB,
+      const [credential] = design.credentials;
+      if (credential === undefined)
+        throw new Error("the design has no credential");
+      await world.repositoryOfA.issue({
+        designId: design.designId,
+        credential,
+        tokenHash: newTokenHash(),
+      });
+      // Revoked, so that the refusal below is the foreign key's and not `0006`'s one-active-link index (23505).
+      await world.repositoryOfA.revoke({
+        designId: design.designId,
+        credential,
+      });
+      expect(
+        await world.rawLinks(design.designId),
+        "A's own, revoked link is held",
+      ).toHaveLength(1);
+
+      await expectPlantRefusedBy(
+        world.plantLinkOfBUnder(design.designId, newTokenHash()),
+        SHARE_LINK_DESIGN_KEY,
       );
-      expect(linksBefore[0]?.isActive, "and is active").toBe(true);
-      return { world, design, tokenHash, linksBefore };
-    }
 
-    it("opens on neither organization: A's read is none, because the join names A on both tables", async () => {
-      const { world, tokenHash } = await aDesignOfAWithBsLink();
-
-      expect(await world.repositoryOfA.loadShared(tokenHash)).toEqual({
-        kind: "none",
-      });
+      const links = await world.rawLinks(design.designId);
+      expect(links.map((link) => link.organizationId)).toEqual([
+        world.organizationOfA,
+      ]);
     });
 
-    it("opens on neither organization: B's read is none, because the design it joins is A's", async () => {
-      const { world, tokenHash } = await aDesignOfAWithBsLink();
-
-      expect(await world.repositoryOfB.loadShared(tokenHash)).toEqual({
-        kind: "none",
-      });
-    });
-
-    it("reports A no active link, by either credential: A's status is authorised and inactive", async () => {
-      const { world, design } = await aDesignOfAWithBsLink();
+    it("still opens A's own link for A alone, once the plant of B's was refused, by either credential", async () => {
+      const world = await newWorld();
+      const design = await world.aDesignOfA();
       expect(design.credentials).toHaveLength(2);
+      await expectPlantRefusedBy(
+        world.plantLinkOfBUnder(design.designId, newTokenHash()),
+        SHARE_LINK_DESIGN_KEY,
+      );
 
       for (const credential of design.credentials) {
-        const status = await world.repositoryOfA.status({
-          designId: design.designId,
-          credential,
+        const tokenHash = newTokenHash();
+        expect(
+          await world.repositoryOfA.issue({
+            designId: design.designId,
+            credential,
+            tokenHash,
+          }),
+        ).toBe("issued");
+
+        expect(await world.repositoryOfA.loadShared(tokenHash)).toMatchObject({
+          kind: "found",
         });
-
-        expect(status).toEqual({ active: false });
-      }
-    });
-
-    it("leaves the link byte-identical under A's revoke by either credential, which still answers revoked for A's own design", async () => {
-      const { world, design, linksBefore } = await aDesignOfAWithBsLink();
-      expect(design.credentials).toHaveLength(2);
-
-      for (const credential of design.credentials) {
-        const outcome = await world.repositoryOfA.revoke({
-          designId: design.designId,
-          credential,
+        expect(await world.repositoryOfB.loadShared(tokenHash)).toEqual({
+          kind: "none",
         });
-
-        expect(outcome).toBe("revoked");
-        expect(await world.rawLinks(design.designId)).toEqual(linksBefore);
+        const links = await world.rawLinks(design.designId);
+        expect(links.filter((link) => link.isActive)).toHaveLength(1);
+        expect(
+          links.every((link) => link.organizationId === world.organizationOfA),
+        ).toBe(true);
       }
     });
   });

@@ -29,7 +29,6 @@ import {
   revokeSessionsOfUsedTokenStatement,
 } from "./account-email-change-statements.js";
 import type { TokenSubject } from "./account-email-change-statements.js";
-import type { ReducedCause } from "./migration-errors.js";
 import { causeOptionsOf, isDone } from "./neon-account-rows.js";
 import type { Row } from "./neon-row-guards.js";
 import { ScopedExecutorError } from "./scoped-executor.js";
@@ -38,19 +37,17 @@ import type {
   StatementBuilder,
   StatementListBuilder,
 } from "./scoped-executor.js";
-
-const UNIQUE_VIOLATION = "23505";
+import { isUniqueViolationOf } from "./scoped-failure-facts.js";
 
 /**
- * The two keys that make an address unique, either of which a taken address violates: `0012`'s constraint on
- * `email_normal_form` alone, and `0044`'s index on `(organization_id, email_normal_form)`, which is the only one left
- * once the contract drops the first (ADR 0197 decision 10). The old one fires first while both exist. No other
- * unique violation is an address that was taken: a revert hash that is already held is a violation of the token key.
+ * The one key that makes an address unique: `0044`'s index on `(organization_id, email_normal_form)`, which `0048`
+ * left as the only unique key on the address (ADR 0197 decision 10). A taken address violates it and nothing else.
+ * `0012`'s constraint on `email_normal_form` alone is gone, so its name is no address: Postgres can no longer report
+ * it, and a store that accepted it would be matching a name no database can answer with. No other unique violation is
+ * an address that was taken: a revert hash that is already held is a violation of the token key.
  */
-const ADDRESS_UNIQUENESS_CONSTRAINTS: readonly string[] = [
-  "accounts_email_normal_form_is_unique",
-  "accounts_organization_email_normal_form_unique",
-];
+const ADDRESS_UNIQUENESS_CONSTRAINT =
+  "accounts_organization_email_normal_form_unique";
 
 const CONFIRM_SUBJECT = "email-change";
 const REVERT_SUBJECT = "email-change-revert";
@@ -126,8 +123,8 @@ export async function retireEmailChangeTokens<Statement>(
  * clicked again) would write a row that reserves the account's current address. A rolled-back confirmation leaves no
  * row either. The value is minted by the caller once, outside the retry, so every attempt names the same hash.
  *
- * A new address another account took after statement 2's snapshot raises the unique violation of one of the two address
- * keys (see `ADDRESS_UNIQUENESS_CONSTRAINTS`); the transaction rolls back, the token stays whole, and the answer is
+ * A new address another account took after statement 2's snapshot raises the unique violation of the address key
+ * (`ADDRESS_UNIQUENESS_CONSTRAINT`); the transaction rolls back, the token stays whole, and the answer is
  * `invalid`, the same as for an expired link. Any other failure propagates, a revert hash already held included.
  *
  * The old address and language are read from the locked row, for the notice to the old address. On a retry only, a
@@ -171,22 +168,14 @@ const REVERT_ADDRESS_TAKEN_ROWS: readonly Row[] = Object.freeze([
 
 /**
  * Whether a failure is the unique violation of an address another account took after the predicate's snapshot: the
- * executor's error, with a cause whose code is `23505` and the name of one of the two address keys. A violation of any
- * other key, and any other code, is no taken address.
+ * executor's error, with a cause whose code is `23505` and the name of the address key. A violation of any other key
+ * (the dropped global address key included), and any other code, is no taken address.
  */
 function isAddressTakenViolation(failure: unknown): boolean {
-  if (!(failure instanceof ScopedExecutorError)) return false;
-  const { constraint } = failure;
   return (
-    constraint !== undefined &&
-    causeCodeOf(failure) === UNIQUE_VIOLATION &&
-    ADDRESS_UNIQUENESS_CONSTRAINTS.includes(constraint)
+    failure instanceof ScopedExecutorError &&
+    isUniqueViolationOf(failure, ADDRESS_UNIQUENESS_CONSTRAINT)
   );
-}
-
-function causeCodeOf(failure: ScopedExecutorError): string | undefined {
-  const cause = failure.cause as ReducedCause | undefined;
-  return cause?.code;
 }
 
 /** The old address and language arrive together or not at all: both null is the retry arm. */

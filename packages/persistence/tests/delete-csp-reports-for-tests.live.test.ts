@@ -20,7 +20,7 @@ import { holdSharedTestSchemaLock } from "./support/test-schema-lock.js";
 // the cursor forward by a handful of reports and asserts on no whole-table figure.
 holdSharedTestSchemaLock();
 
-/** The one organization that owns a cursor row until `0053`. */
+/** Lemnaria, whose cursor the migrations seeded: the ring these files plant into. */
 const ORGANIZATION_WITH_CURSOR = parseOrganizationId(2);
 const SUITE_NAME = "deleteCspReportsForTests (live test database)";
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);

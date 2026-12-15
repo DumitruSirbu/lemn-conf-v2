@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   CHANGED_MEANWHILE,
+  TRANSLATION_AUDIT_ACTIONS,
+  TRANSLATION_VERSION_ONE_ID,
   TranslationStoreError,
 } from "../src/translation-store.js";
 import type { DashboardStaffMember } from "./support/dashboard-contract-support.js";
@@ -23,10 +25,9 @@ import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 import { describeTranslationCrossOrganizationContract } from "./support/translation-cross-organization-contract.js";
 import type { TranslationOrganizationWorld } from "./support/translation-cross-organization-contract.js";
 import { translationAuditOf } from "./support/translation-store-contract.js";
-import { FIRST_PLANTED_SEQUENCE_NUMBER } from "./support/translation-planted-numbers.js";
 
-// Exclusive: it plants versions at numbers it chooses under the still-global `translation_versions_sequence_number_is_unique`,
-// and reads organization 2's draft and newest version to assert they are unchanged, so no publish may run meanwhile.
+// Exclusive: it reads organization 2's draft and newest version to assert they are unchanged, so no publish of
+// organization 2 may run meanwhile.
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME =
@@ -39,9 +40,10 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
  * application role is granted. Every row names one of two organizations this file creates (ids from 3, never
  * organization 2), and each case's world deletes what it planted, by the ids it made, before the case ends; `afterAll`
  * asserts no row of the suite's tables names either organization before they go, because a row naming a removed
- * organization would fail `0051`'s foreign key. A draft is one row per organization in the expand window, and only
- * organization 2 holds one (`translation_draft`'s key is still the singleton), so W6b-8 asks what an organization with no
- * draft can do to organization 2's.
+ * organization would fail `0051`'s foreign key. A draft is one row per organization (`0050`), and an organization holds
+ * one only when the owner planted it, as onboarding will seed it: W6b-8 asks what an organization with no draft can do
+ * to organization 2's, and W8a-18 and W8a-19 plant a seed version and a draft for each of the two and ask what one's
+ * writes do to the other's.
  */
 const SLUG_MARKER = "w6b-translations-live-";
 const LIVE_TEST_TIMEOUT_MS = 180_000;
@@ -72,7 +74,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         SLUG_MARKER,
       ),
     };
-    await expectNumbersBelowThePlantedBand();
   }, LIVE_TEST_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -82,19 +83,144 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     expect(leftOver).toBe(0);
   }, LIVE_TEST_TIMEOUT_MS);
 
-  /** The planted band lies above everything organization 2 holds, or a plant would meet its numbers on the old key. */
-  async function expectNumbersBelowThePlantedBand(): Promise<void> {
-    const [row] = await sql()`
-      select coalesce(max(sequence_number), 0)::text as newest
-      from translation_versions where organization_id = ${LEMNARIA_ORGANIZATION}::bigint
-    `;
-    expect(Number(row?.["newest"])).toBeLessThan(FIRST_PLANTED_SEQUENCE_NUMBER);
-  }
-
   describeTranslationCrossOrganizationContract(
     "NeonTranslationStore",
     newWorld,
   );
+
+  describe("each organization holds its own seed version and its own draft (W8a-18, W8a-19)", () => {
+    const suiteOrganizations = () => [
+      rows.organizations.a,
+      rows.organizations.b,
+    ];
+
+    async function plantSeedVersionAndDraft(
+      organization: number,
+    ): Promise<void> {
+      await sql()`
+        insert into translation_versions
+          (organization_id, id, sequence_number, texts, reviews, change_count, published_by_account_id)
+        values (${organization}::bigint, ${TRANSLATION_VERSION_ONE_ID}, 1, '{}'::jsonb, '{}'::jsonb, 0, null)
+      `;
+      await sql()`
+        insert into translation_draft (organization_id, singleton, revision, changes)
+        values (${organization}::bigint, true, 0, '{}'::jsonb)
+      `;
+    }
+
+    async function removeSeedVersionsAndDrafts(): Promise<void> {
+      const organizations = suiteOrganizations();
+      await sql()`delete from translation_versions where organization_id = any(${organizations}::bigint[])`;
+      await sql()`delete from translation_draft where organization_id = any(${organizations}::bigint[])`;
+    }
+
+    /** Every column of an organization's versions and of its draft, as one text two readings compare byte for byte. */
+    async function overlayOf(organization: number): Promise<string> {
+      const [versions] = await sql()`
+        select coalesce(string_agg(row_to_json(v)::text, '|' order by v.sequence_number), '') as text
+        from translation_versions v where v.organization_id = ${organization}::bigint
+      `;
+      const [draft] = await sql()`
+        select coalesce(string_agg(row_to_json(d)::text, '|'), '') as text
+        from translation_draft d where d.organization_id = ${organization}::bigint
+      `;
+      return `${versions?.["text"] as string}#${draft?.["text"] as string}`;
+    }
+
+    async function countOf(
+      table: "translation_versions" | "translation_draft",
+      organizations: readonly number[],
+    ): Promise<number> {
+      const [row] = await sql().query(
+        `select count(*)::int as total from ${table} where organization_id = any($1::bigint[])`,
+        [organizations],
+      );
+      return row?.["total"] as number;
+    }
+
+    async function writeAndPublishOnce(
+      world: TranslationOrganizationWorld,
+    ): Promise<number> {
+      const staffMember = await world.aStaffMember();
+      const draft = await world.store.readDraft();
+      const written = await world.store.writeDraft({
+        expectedDraftRevision: draft.draftRevision,
+        changes: {},
+        audit: translationAuditOf(
+          staffMember,
+          TRANSLATION_AUDIT_ACTIONS.draftChanged,
+          { locale: "ro", kind: "set", key: "contract.labelled.key" },
+        ),
+      });
+      expect(written.kind).toBe("ok");
+      const published = await world.store.publish({
+        expectedDraftRevision:
+          written.kind === "ok" ? written.draftRevision : "",
+        expectedSequenceNumber: 1,
+        texts: {},
+        reviews: {},
+        changeCount: 1,
+        audit: translationAuditOf(
+          staffMember,
+          TRANSLATION_AUDIT_ACTIONS.published,
+          { sequenceNumber: 2, changeCount: 1 },
+        ),
+      });
+      if (published.kind !== "ok") throw new Error("the publish was refused");
+      return published.sequenceNumber;
+    }
+
+    it(
+      "holds sequence 1 and the seed id in both, and what one writes and publishes leaves the other's and organization 2's rows byte-identical",
+      async () => {
+        const own = await newWorld();
+        const rival = own.rival();
+        try {
+          await plantSeedVersionAndDraft(rows.organizations.a);
+          await plantSeedVersionAndDraft(rows.organizations.b);
+          expect(
+            await countOf("translation_versions", suiteOrganizations()),
+          ).toBe(2);
+          expect(await countOf("translation_draft", suiteOrganizations())).toBe(
+            2,
+          );
+          const [ownVersionOne, rivalVersionOne] = await Promise.all([
+            own.store.readNewestVersionId(),
+            rival.store.readNewestVersionId(),
+          ]);
+          expect(ownVersionOne).toEqual({
+            versionId: TRANSLATION_VERSION_ONE_ID,
+            sequenceNumber: 1,
+          });
+          expect(rivalVersionOne).toEqual(ownVersionOne);
+          const lemnariaBefore = await overlayOf(LEMNARIA_ORGANIZATION);
+          const rivalBefore = await overlayOf(rows.organizations.b);
+          expect(lemnariaBefore).not.toBe("#");
+          expect(rivalBefore).not.toBe("#");
+
+          const ownPublished = await writeAndPublishOnce(own);
+
+          expect(ownPublished).toBe(2);
+          expect(await overlayOf(rows.organizations.b)).toBe(rivalBefore);
+          expect(await overlayOf(LEMNARIA_ORGANIZATION)).toBe(lemnariaBefore);
+
+          const ownAfterItsPublish = await overlayOf(rows.organizations.a);
+          const rivalPublished = await writeAndPublishOnce(rival);
+
+          expect(rivalPublished).toBe(2);
+          expect(await overlayOf(rows.organizations.a)).toBe(
+            ownAfterItsPublish,
+          );
+          expect(await overlayOf(LEMNARIA_ORGANIZATION)).toBe(lemnariaBefore);
+        } finally {
+          await rival.dispose();
+          await own.dispose();
+          await removeSeedVersionsAndDrafts();
+        }
+      },
+      LIVE_TEST_TIMEOUT_MS,
+    );
+  });
 
   describe("organization 2's draft, which an organization without one cannot reach (W6b-8)", () => {
     interface LemnariaFacts {

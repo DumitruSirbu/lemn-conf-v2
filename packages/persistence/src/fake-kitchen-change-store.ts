@@ -104,9 +104,9 @@ interface OfOrganization<Held> {
  * `designs`, `design_staff_seen`, `staff_change_digest_rounds` and `staff_change_digest_entries` across every
  * organization. A design id is unique across organizations, as the table's key has it, and so is a seen mark's: its key
  * is `design_id` alone, permanently, so one map holds every organization's marks, each stamped with its own. A round
- * and an entry are unique within an organization, as `0045`'s per-organization keys have them. The old global keys of
- * the rounds and the entries stay in the real tables until `0052`, and a test does not rely on the fake to refuse
- * across organizations what they refuse. Stores over one instance share one database, each as its own organization.
+ * and an entry are unique within an organization only, as the primary keys `(organization_id, day_key)` and
+ * `(organization_id, day_key, design_id)` have them since `0052`. Stores over one instance share one database, each as
+ * its own organization.
  */
 export class FakeKitchenChangeTables {
   readonly kitchens = new Map<string, OfOrganization<HeldChangeKitchen>>();

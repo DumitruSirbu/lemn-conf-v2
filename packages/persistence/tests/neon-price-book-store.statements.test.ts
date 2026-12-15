@@ -846,7 +846,7 @@ describe("a publish", () => {
     resetQueryDriver();
     failQueryWith(
       aDriverError("23505", {
-        constraint: "price_book_versions_sequence_number_is_unique",
+        constraint: "price_book_versions_organization_sequence_number_unique",
       }),
     );
     expect(await newStore().publish(aPublishRequest())).toBe(CHANGED_MEANWHILE);

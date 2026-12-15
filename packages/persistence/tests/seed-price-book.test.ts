@@ -276,7 +276,7 @@ describe("what the seed makes of the reply", () => {
     failQueryWith(
       Object.assign(new NeonDbError("driver text SECRET-9c1"), {
         code: "23505",
-        constraint: "price_book_versions_sequence_number_is_unique",
+        constraint: "price_book_versions_organization_sequence_number_unique",
       }),
     );
 
@@ -285,7 +285,7 @@ describe("what the seed makes of the reply", () => {
     expect(failure).toBeInstanceOf(ScopedExecutorError);
     expect(failure).toMatchObject({
       failure: "database",
-      constraint: "price_book_versions_sequence_number_is_unique",
+      constraint: "price_book_versions_organization_sequence_number_unique",
     });
     expect(describeSeedFailure(failure)).not.toContain("SECRET-9c1");
   });

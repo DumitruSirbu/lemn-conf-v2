@@ -9,8 +9,9 @@ import type { OrganizationId } from "../../src/organization-directory.js";
  * What the account store does with two organizations in one database, stated once for the fake and for Neon (M18 F-1,
  * W4b-6). Organization B plants its rows through its own store; organization A is then handed B's real identifiers (B's
  * e-mail, account id and token hash) and must answer as it does for an unknown one, leave B's rows byte-identical, and
- * write every row of its own with its own id. A never registers B's e-mail and never plants a still-global key of its
- * own that B also holds: in the expand window such a case fails on the old key and proves nothing (M18 §7).
+ * write every row of its own with its own id. Since `0048` an address is unique per organization, so A may register the
+ * address B holds (F-3, W8a-14). The keys that stay global are an account id and a token hash: no case other than the
+ * one that shows the refusal plants a value of one that B also holds.
  */
 export interface AccountTwoOrganizationWorld {
   readonly a: AccountStore;
@@ -38,7 +39,7 @@ function aTokenHash(): string {
   return randomBytes(DIGEST_BYTES).toString("hex");
 }
 
-/** An address of its own: the same address in two organizations is W8a's, so no case here reuses one. */
+/** An address of its own: a case that wants one held in both organizations names it, as F-3's do. */
 function anAddress(label: string): string {
   return `${label}-${randomBytes(6).toString("hex")}@example.invalid`;
 }
@@ -57,7 +58,13 @@ async function plantUnverified(
   store: AccountStore,
   label: string,
 ): Promise<Planted> {
-  const email = anAddress(label);
+  return registerAddress(store, anAddress(label));
+}
+
+async function registerAddress(
+  store: AccountStore,
+  email: string,
+): Promise<Planted> {
   const passwordHash = aPasswordHash();
   const created = await store.createUnverified({
     email,
@@ -350,6 +357,81 @@ export function describeAccountTwoOrganizationContract(
       expect(rehash).toEqual({ kind: "stale" });
       expect(change).toEqual({ kind: "stale" });
       expect(await world.snapshotOfB()).toBe(before);
+    });
+
+    describe("the same address in two organizations (F-3, W8a-14)", () => {
+      it("registers one address in A and in B as two accounts, each with its own organization, and leaves B byte-identical", async () => {
+        const world = await makeWorld();
+        const inB = await plantUnverified(world.b, "twin");
+        const before = await world.snapshotOfB();
+
+        const inA = await registerAddress(world.a, inB.email);
+
+        expect(inA.accountId).not.toBe(inB.accountId);
+        expect(await world.organizationOfAccount(inA.accountId)).toBe(
+          world.organizationA,
+        );
+        expect(await world.organizationOfAccount(inB.accountId)).toBe(
+          world.organizationB,
+        );
+        expect(await world.snapshotOfB()).toBe(before);
+        expect(await world.a.findByNormalForm(inB.email)).toMatchObject({
+          kind: "found",
+          account: { id: inA.accountId },
+        });
+        expect(await world.b.findByNormalForm(inB.email)).toMatchObject({
+          kind: "found",
+          account: { id: inB.accountId },
+        });
+      });
+
+      it("answers address-taken to a second registration of the address in A, and leaves B byte-identical", async () => {
+        const world = await makeWorld();
+        const inB = await plantUnverified(world.b, "twice");
+        await registerAddress(world.a, inB.email);
+        const before = await world.snapshotOfB();
+
+        const second = await world.a.createUnverified({
+          email: inB.email,
+          emailNormalForm: inB.email,
+          phone: undefined,
+          locale: "ro",
+          privacyNoticeVersion: "2026-10-draft",
+          passwordHash: aPasswordHash(),
+        });
+
+        expect(second).toEqual({ kind: "address-taken" });
+        expect(await world.snapshotOfB()).toBe(before);
+      });
+
+      it("answers A for an address only B holds exactly as it answers for an address nobody holds", async () => {
+        const world = await makeWorld();
+        const inB = await plantUnverified(world.b, "held-by-b");
+        const nobody = anAddress("nobody");
+        const before = await world.snapshotOfB();
+        const replacement = (emailNormalForm: string) => ({
+          emailNormalForm,
+          phone: undefined,
+          locale: "ro" as const,
+          privacyNoticeVersion: "2026-10-draft",
+          passwordHash: aPasswordHash(),
+        });
+        const reservation = (emailNormalForm: string) => ({
+          emailNormalForm,
+          exceptAccountId: NOBODY,
+        });
+
+        const answersFor = async (address: string) => ({
+          lookup: await world.a.findByNormalForm(address),
+          replacement: await world.a.replaceUnverifiedRegistration(
+            replacement(address),
+          ),
+          reserved: await world.a.isAddressReserved(reservation(address)),
+        });
+
+        expect(await answersFor(inB.email)).toEqual(await answersFor(nobody));
+        expect(await world.snapshotOfB()).toBe(before);
+      });
     });
 
     it("B's own write still lands after A has been refused, so the refusals above are not a store that writes nothing", async () => {

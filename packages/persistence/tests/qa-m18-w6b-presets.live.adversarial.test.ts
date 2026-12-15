@@ -24,7 +24,7 @@ import { LIVE_TEST_TIMEOUT_MS } from "./support/staff-preset-live-world.js";
 import { createTestOrganizations } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
-// Exclusive: moves and deletes renumber positions 1..n under the still-global `presets_sort_position_unique`.
+// Exclusive: moves and deletes renumber positions 1..n, and the lock arm holds a lock on every live row of an organization.
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME =
@@ -34,8 +34,8 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 /**
  * Adversarial pass over W6b-1, W6b-2, W6b-3 and the lock (owner credential). It adds what the implementer's contract does
  * not plant: a session whose row and account name different organizations (a CTE scoped on one table alone passes the
- * implementer's pair), a still-global sort position the other organization already holds (the move must be refused and
- * roll back whole), a delete beside another organization's row lock, bindings that cross organizations, and a library
+ * implementer's pair), a sort position the other organization already holds (the key is per organization since `0050`, so the move and the
+ * delete settle and leave the other organization's rows byte-identical), a delete beside another organization's row lock, bindings that cross organizations, and a library
  * ceiling that is one organization's own. Every row it plants is removed by id before its organizations go.
  */
 const SLUG_MARKER = "w6b-qa-presets-live-";
@@ -110,19 +110,25 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     });
   }
 
-  async function plantSession(
+  /** The refusal the database gives a session row of one organization that names the other organization's account. */
+  async function refusalOfPlantedSession(
     sessionOrganization: number,
     accountId: string,
     tokenHash: string,
-  ): Promise<void> {
-    await neon(liveTestDatabaseUrl)`
-      insert into account_sessions (organization_id, token_hash, account_id, absolute_expires_at)
-      values (${sessionOrganization}::bigint, ${tokenHash}, ${accountId}, now() + interval '30 days')
-    `;
+  ): Promise<{ code?: string; constraint?: string }> {
+    try {
+      await neon(liveTestDatabaseUrl)`
+        insert into account_sessions (organization_id, token_hash, account_id, absolute_expires_at)
+        values (${sessionOrganization}::bigint, ${tokenHash}, ${accountId}, now() + interval '30 days')
+      `;
+    } catch (failure) {
+      return failure as { code?: string; constraint?: string };
+    }
+    throw new Error("the session row was expected to be refused and was not");
   }
 
   it(
-    "treats a session of one organization that names the other organization's account as no session under either, for every write",
+    "refuses a session row of one organization that names the other organization's account (23503, since 0051), and answers every write under those tokens as no session",
     async () => {
       await inTwoOrganizations(async (own, rival) => {
         const ownStaff = await own.aStaffMember();
@@ -144,16 +150,24 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
         const hybridOwnSession = "1".repeat(64);
         const hybridRivalSession = "2".repeat(64);
-        await plantSession(
-          own.organizationId,
-          rivalStaff.accountId,
-          hybridOwnSession,
-        );
-        await plantSession(
-          rival.organizationId,
-          ownStaff.accountId,
-          hybridRivalSession,
-        );
+        const refusals = [
+          await refusalOfPlantedSession(
+            own.organizationId,
+            rivalStaff.accountId,
+            hybridOwnSession,
+          ),
+          await refusalOfPlantedSession(
+            rival.organizationId,
+            ownStaff.accountId,
+            hybridRivalSession,
+          ),
+        ];
+        for (const refusal of refusals) {
+          expect(refusal).toMatchObject({
+            code: "23503",
+            constraint: "account_sessions_organization_account_fkey",
+          });
+        }
         const everyPreset = [...ownIds, ...rivalIds];
         const accounts = [ownStaff.accountId, rivalStaff.accountId];
         const before = [
@@ -259,13 +273,11 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     LIVE_TEST_TIMEOUT_MS,
   );
 
-  describe("a sort position the other organization already holds (the expand window)", () => {
+  describe("a sort position the other organization already holds (a per-organization key since 0050)", () => {
     async function worldsWhereTheRivalHoldsOneToThree(
       run: (own: NeonStaffWorld, rival: NeonStaffWorld) => Promise<void>,
     ): Promise<void> {
       await inTwoOrganizations(async (own, rival) => {
-        // The precondition is asserted, not assumed: Lemnaria's positions would collide with 1..n of anyone's.
-        expect(await own.lemnariaPositionedLiveCount()).toBe(0);
         const rivalStaff = await rival.aStaffMember();
         await rival.aPreset({ ageRank: 1 });
         await rival.aPreset({ ageRank: 2 });
@@ -285,82 +297,63 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       });
     }
 
+    async function rivalSnapshot(rival: NeonStaffWorld): Promise<string> {
+      return snapshotOf(
+        rival,
+        [...(await rival.storedPositions()).keys()],
+        [],
+        "x",
+      );
+    }
+
     it(
-      "refuses a move that would settle onto it, and leaves the mover's rows, positions and audit rows as they were",
+      "settles a move onto positions the other organization holds, and leaves that organization's rows byte-identical",
       async () => {
         await worldsWhereTheRivalHoldsOneToThree(async (own, rival) => {
           const staff = await own.aStaffMember();
-          const ids = [
-            await own.aPreset({ ageRank: 1 }),
-            await own.aPreset({ ageRank: 2 }),
-          ];
+          await own.aPreset({ ageRank: 1 });
+          await own.aPreset({ ageRank: 2 });
           const order = await liveOrder(own.store);
-          const ownBefore = await snapshotOf(own, ids, [staff.accountId], "x");
-          const rivalBefore = await snapshotOf(
-            rival,
-            [...(await rival.storedPositions()).keys()],
-            [],
-            "x",
-          );
+          const rivalBefore = await rivalSnapshot(rival);
 
-          const outcome = await own.store
-            .moveTo({
-              session: staff.session,
-              presetId: order[1] ?? "",
-              toPosition: 1,
-              expectedOrder: order,
-            })
-            .then(
-              (answer) => ({ answered: answer }),
-              (failure: unknown) => ({ refused: failure }),
-            );
+          const answer = await own.store.moveTo({
+            session: staff.session,
+            presetId: order[1] ?? "",
+            toPosition: 1,
+            expectedOrder: order,
+          });
 
-          expect(outcome).toHaveProperty("refused");
-          expect(await snapshotOf(own, ids, [staff.accountId], "x")).toEqual(
-            ownBefore,
-          );
-          expect(
-            await snapshotOf(
-              rival,
-              [...(await rival.storedPositions()).keys()],
-              [],
-              "x",
-            ),
-          ).toEqual(rivalBefore);
+          expect(answer.kind).toBe("moved");
+          expect([...(await own.storedPositions()).values()].sort()).toEqual([
+            1, 2,
+          ]);
+          expect(await rivalSnapshot(rival)).toEqual(rivalBefore);
         });
       },
       LIVE_TEST_TIMEOUT_MS,
     );
 
     it(
-      "refuses a delete whose settle would land on it, and the preset is still there afterwards",
+      "settles a delete onto positions the other organization holds, and leaves that organization's rows byte-identical",
       async () => {
-        await worldsWhereTheRivalHoldsOneToThree(async (own) => {
+        await worldsWhereTheRivalHoldsOneToThree(async (own, rival) => {
           const staff = await own.aStaffMember();
-          const ids = [
-            await own.aPreset({ ageRank: 1 }),
-            await own.aPreset({ ageRank: 2 }),
-            await own.aPreset({ ageRank: 3 }),
-          ];
+          for (const ageRank of [1, 2, 3]) await own.aPreset({ ageRank });
           const order = await liveOrder(own.store);
-          const before = await snapshotOf(own, ids, [staff.accountId], "x");
+          const rivalBefore = await rivalSnapshot(rival);
 
-          const outcome = await own.store
-            .deletePreset({
-              session: staff.session,
-              presetId: order[0] ?? "",
-              expectedOrder: order,
-            })
-            .then(
-              (answer) => ({ answered: answer }),
-              (failure: unknown) => ({ refused: failure }),
-            );
+          const answer = await own.store.deletePreset({
+            session: staff.session,
+            presetId: order[0] ?? "",
+            expectedOrder: order,
+          });
 
-          expect(outcome).toHaveProperty("refused");
-          expect(await snapshotOf(own, ids, [staff.accountId], "x")).toEqual(
-            before,
-          );
-          expect(await own.liveCount()).toBe(3);
+          expect(answer.kind).toBe("deleted");
+          expect(await own.liveCount()).toBe(2);
+          expect([...(await own.storedPositions()).values()].sort()).toEqual([
+            1, 2,
+          ]);
+          expect(await rivalSnapshot(rival)).toEqual(rivalBefore);
         });
       },
       LIVE_TEST_TIMEOUT_MS,

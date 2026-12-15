@@ -207,13 +207,11 @@ export interface RawViewRow {
 }
 
 /**
- * What a request of organization B does when A's repository names it. Until migration `0051` the Neon reference to the
- * request is global, so it accepts B's request and stores a row stamped A (R7); the fake refuses a request A does not
- * hold, as the repository error.
+ * What A's repository answers when it names a token hash B holds together with B's own request id (A-13). The Neon
+ * statement's arbiter skips the row before the reference to the request is checked, so it answers `taken`; the fake
+ * checks the request first and refuses it as the repository error.
  */
-export type CrossOrganizationRequest =
-  | "is-stored-as-a-view-of-a"
-  | "is-refused";
+export type HashOfBNamingBsRequest = "is-taken" | "is-refused";
 
 /** Two repositories, A's and B's, over one database. */
 export interface SentKitchenViewWorld {
@@ -227,9 +225,12 @@ export interface SentKitchenViewWorld {
   ) => Promise<string>;
   /** The row under `tokenHash`, whichever organization holds it. */
   readonly rawViewRow: (tokenHash: string) => Promise<RawViewRow | undefined>;
-  /** The request's whole row as the owner reads it; absent for the fake, which holds no requests. */
+  /** B's request's whole row as the owner reads it; absent for the fake, which holds no requests. */
   readonly rawRequestRow?: (clientRequestId: string) => Promise<unknown>;
-  readonly crossOrganizationRequest: CrossOrganizationRequest;
+  readonly hashOfBNamingBsRequest: HashOfBNamingBsRequest;
+  /** The SQLSTATE the repository error carries as its cause when A names B's request (R7): `"23503"` on Neon, none
+   *  for the fake, which refuses before it reaches a database. */
+  readonly refusedRequestCauseCode: string | undefined;
 }
 
 /** The row's own bytes: asserted held (never an empty set) and handed back for a later read to be compared with. */
@@ -244,9 +245,10 @@ async function heldRowOf(
 
 /**
  * F-1 and the F-8 analogue (M18 W4a plan R5, R7; criteria A-13 and A-14) for both repositories: a repository bound to A
- * never reads, answers from or changes a row stamped B. The token hash is a global key until `0051`, so B's row is
- * planted under a hash A then names (the case that fails only if the read-back drops its organization filter), and a
- * request id of B's is named from A (the case the global reference accepts on Neon).
+ * never reads, answers from or changes a row stamped B. The token hash is a global key (ADR 0197 decision 10), so B's
+ * row is planted under a hash A then names (the case that fails only if the read-back drops its organization filter),
+ * and a request id of B's is named from A: the reference to the request is `(organization, request id)` since `0052`,
+ * so both repositories refuse it and store nothing (R7).
  */
 export function describeSentKitchenViewRepositoryOfTwoOrganizations(
   newWorld: () => Promise<SentKitchenViewWorld>,
@@ -344,7 +346,7 @@ export function describeSentKitchenViewRepositoryOfTwoOrganizations(
         };
       }
 
-      it("answers taken for B's hash with B's exact request, or refuses the request, as the arm's reference does", async () => {
+      it("answers taken for B's hash with B's exact request where the arbiter fires before the reference, or refuses the request, as the arm does (A-13)", async () => {
         const { world, requestOfB, heldByB, viewBefore } =
           await aHashHeldByBUnderItsRequest();
 
@@ -355,7 +357,7 @@ export function describeSentKitchenViewRepositoryOfTwoOrganizations(
           }),
         );
 
-        if (world.crossOrganizationRequest === "is-stored-as-a-view-of-a") {
+        if (world.hashOfBNamingBsRequest === "is-taken") {
           expect(outcome).toBe("taken");
         } else {
           expect(outcome).toBeInstanceOf(SentKitchenViewRepositoryError);
@@ -366,7 +368,7 @@ export function describeSentKitchenViewRepositoryOfTwoOrganizations(
         expect(await world.rawViewRow(heldByB.tokenHash)).toEqual(viewBefore);
       });
 
-      it("stores a view stamped A for B's request where the reference accepts it, and leaves B's request and views as they were (R7)", async () => {
+      it("refuses a view stamped A for B's request as the repository error, stores nothing, and leaves B's request and views as they were (R7, A-14)", async () => {
         const { world, requestOfB, heldByB, viewBefore, requestBefore } =
           await aHashHeldByBUnderItsRequest();
         const ofA = aViewOf(requestOfB);
@@ -375,22 +377,17 @@ export function describeSentKitchenViewRepositoryOfTwoOrganizations(
           world.repositoryOfA.record(ofA),
         );
 
-        if (world.crossOrganizationRequest === "is-stored-as-a-view-of-a") {
-          expect(outcome).toBe("recorded");
-          expect((await heldRowOf(world, ofA.tokenHash)).organizationId).toBe(
-            world.organizationOfA,
-          );
-          expect(await world.repositoryOfA.load(ofA.tokenHash)).toEqual({
-            kind: "found",
-            design: KITCHEN_L_DESIGN,
+        expect(outcome).toBeInstanceOf(SentKitchenViewRepositoryError);
+        const { refusedRequestCauseCode } = world;
+        if (refusedRequestCauseCode !== undefined) {
+          expect((outcome as Error).cause).toMatchObject({
+            code: refusedRequestCauseCode,
           });
-          expect(await world.repositoryOfB.load(ofA.tokenHash)).toEqual({
-            kind: "none",
-          });
-        } else {
-          expect(outcome).toBeInstanceOf(SentKitchenViewRepositoryError);
-          expect(await world.rawViewRow(ofA.tokenHash)).toBeUndefined();
         }
+        expect(await world.rawViewRow(ofA.tokenHash)).toBeUndefined();
+        expect(await world.repositoryOfA.load(ofA.tokenHash)).toEqual({
+          kind: "none",
+        });
         expect(await world.rawViewRow(heldByB.tokenHash)).toEqual(viewBefore);
         if (world.rawRequestRow !== undefined) {
           expect(requestBefore, "B's request is held").toBeDefined();

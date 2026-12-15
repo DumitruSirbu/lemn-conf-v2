@@ -89,11 +89,8 @@ const SQL_WORDS_AFTER_A_TABLE = new Set([
   "and",
   "or",
 ]);
-/** The conflict targets of the expand window and of the keys that stay; a target never goes missing. */
+/** The conflict targets of the keys `0052` promoted and of the keys that stay; a target never goes missing. */
 const CONFLICT_TARGETS = [
-  "client_request_id",
-  "day_key",
-  "day_key, design_id",
   "design_id",
   "organization_id, client_request_id",
   "organization_id, day_key",
@@ -291,8 +288,9 @@ function readingOf(statement: RecordedStatement): Reading {
       target === undefined ? [] : [target.replace(/\s+/g, " ")],
     ),
     doUpdatesWithoutGuard: conflicts.filter(
-      ([, , action]) =>
+      ([, target = "", action]) =>
         action === "update" &&
+        !target.startsWith("organization_id") &&
         !/do update .*organization_id = excluded\.organization_id/.test(text),
     ).length,
     unscopedAliases,
@@ -538,7 +536,7 @@ describe("M18 W5 statement rule, over every statement the five stores build", ()
     }
   });
 
-  it("reads another organization's rows with <> in one place only: the digest's count of entries a skipped insert hid", async () => {
+  it("reads another organization's rows with <> nowhere: the digest's count of foreign entries went with the old keys", async () => {
     const foreign: string[] = [];
     for (const [name, statement] of await builtStatements()) {
       foreign.push(
@@ -546,12 +544,10 @@ describe("M18 W5 statement rule, over every statement the five stores build", ()
       );
     }
 
-    // `x` is the alias `recordDigestedStatement` gives `staff_change_digest_entries` in its `foreign_entries` count,
-    // which reads the entries of another organization that hold the requested day and design.
-    expect(foreign).toEqual(["change: record:x"]);
+    expect(foreign).toEqual([]);
   });
 
-  it("never sends an on conflict without its target, and guards every do update by the organization", async () => {
+  it("never sends an on conflict without its target, and scopes every do update by the organization: in the target or by a guard", async () => {
     const targets: string[] = [];
     for (const [name, statement] of await builtStatements()) {
       const reading = readingOf(statement);
@@ -588,6 +584,25 @@ describe("M18 W5 statement rule, over every statement the five stores build", ()
     expect(readingOf(claim).unscopedAliases).toEqual([]);
     expect(readingOf(weakened).unscopedAliases.length).toBeGreaterThan(0);
     expect(readingOf(targetless).conflictsWithoutTarget).toBe(1);
+  });
+
+  it("can fail: the same reading flags a foreign read, and a do update on a target without the organization and no guard", () => {
+    const foreignRead = {
+      text: "",
+      numberedText:
+        "select 1 from staff_change_digest_entries x where x.organization_id <> $1::bigint",
+      values: [ORGANIZATION],
+    };
+    const unguarded =
+      "insert into design_staff_seen (organization_id, design_id) select $1::bigint, 'a' on conflict (design_id) do update set seen_revision = 1";
+    const composite = unguarded.replace(
+      "on conflict (design_id)",
+      "on conflict (organization_id, design_id)",
+    );
+
+    expect(foreignReadsIn(foreignRead)).toEqual(["x"]);
+    expect(aStatementReading(unguarded).doUpdatesWithoutGuard).toBe(1);
+    expect(aStatementReading(composite).doUpdatesWithoutGuard).toBe(0);
   });
 
   it("can fail: two aliases correlated only to each other pass the count of conjuncts and are flagged by the chain to the organization", () => {

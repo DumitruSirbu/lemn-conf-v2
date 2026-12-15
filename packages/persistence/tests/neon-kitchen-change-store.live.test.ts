@@ -34,6 +34,7 @@ import type {
   ChangeKitchenSpec,
   OrganizationChangeWorld,
 } from "./support/kitchen-change-store-contract.js";
+import { rejectionOf } from "./support/rejection-of.js";
 import {
   createTestOrganizations,
   removeMarkedOrganizations,
@@ -42,8 +43,9 @@ import type { TestOrganizationPair } from "./support/test-organizations.js";
 import { holdExclusiveTestSchemaLock } from "./support/test-schema-lock.js";
 
 // Exclusive: the digest contract lists over the kitchens of its organization and writes about eighty of its own, and
-// the claim's day key is global until `0052`, so no other run may claim or read the digest tables meanwhile (plan S2,
-// recorded choice a, followed by S4).
+// the rounds it claims stay in the digest tables, so no other run may claim or read them meanwhile (plan S2, recorded
+// choice a, followed by S4). A round is keyed by organization and day since `0052`, so a day key is no longer shared
+// across organizations; the lock stays as the census records it.
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonKitchenChangeStore (live test database)";
@@ -94,8 +96,8 @@ const newReferenceSuffix = customAlphabet(
 /**
  * `NeonKitchenChangeStore` against the test database, with the contract the fake also passes, and what only a database
  * can show: the seen mark and its audit row committing or failing together, the greatest of racing marks kept by the row
- * lock, the round's count following its entries, an entry never changed, and what the expand window's old global keys
- * do to a second organization. The store runs over the test database's **owner** credential, which holds every
+ * lock, the round's count following its entries, an entry never changed, and what the per-organization day key does for
+ * a second organization. The store runs over the test database's **owner** credential, which holds every
  * privilege; the privilege test reads what the application role is granted from the catalog.
  *
  * Every row belongs to one of the organizations this file makes for itself (ids from 3, never organization 2) and
@@ -501,52 +503,72 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(await read()).toEqual(before);
     });
 
-    describe("the expand window's old global keys", () => {
-      it("fails the claim of a day another organization holds, loudly and never as already-claimed, and leaves the one round that was there", async () => {
+    describe("a day key per organization (0052)", () => {
+      const FOREIGN_KEY_VIOLATION = "23503";
+
+      /** The day's rounds as each organization's `sent_count`: two organizations are made in no fixed id order. */
+      async function roundsOfTheDay(dayKey: string) {
+        const rows = (await sql()`
+          select organization_id::text as organization_id, sent_count from staff_change_digest_rounds
+          where day_key = ${dayKey}
+        `) as { organization_id: string; sent_count: number }[];
+        return Object.fromEntries(
+          rows.map((row) => [row.organization_id, row.sent_count]),
+        );
+      }
+
+      it("lets each of two organizations claim and record a day nobody claimed, as two rounds of one day, each counting only its own entries", async () => {
         const pair = await aFreshPair();
         const [a, b] = [newWorld(pair.a), newWorld(pair.b)];
         const dayKey = aDayNobodyClaimed();
-        const roundsOfTheDay = () =>
-          sql()`
-            select organization_id::text as organization_id from staff_change_digest_rounds where day_key = ${dayKey}
-          `;
-        expect(await roundsOfTheDay()).toEqual([]);
-
-        const first = await a.store.claimDigestDay(dayKey);
-        await dashboardFailureOf(
-          b.store.claimDigestDay(dayKey),
-          "unexpected-answer",
+        const [kitchenOfA, secondOfA] = [
+          await a.aKitchen({ sentAt: SENT_LONG_AGO }),
+          await a.aKitchen({ sentAt: SENT_LONG_AGO }),
+        ];
+        const kitchenOfB = await b.aKitchen({ sentAt: SENT_LONG_AGO });
+        expect(await roundsOfTheDay(dayKey), "nobody holds the day").toEqual(
+          {},
         );
-        const again = await a.store.claimDigestDay(dayKey);
 
-        expect(first).toEqual({ kind: "claimed", roundId: dayKey });
-        expect(again.kind).toBe("already-claimed");
-        expect(await roundsOfTheDay()).toEqual([
-          { organization_id: String(pair.a) },
-        ]);
+        const claimOfA = await a.store.claimDigestDay(dayKey);
+        const claimOfB = await b.store.claimDigestDay(dayKey);
+        await a.store.recordDigested(dayKey, [kitchenOfA, secondOfA]);
+        await b.store.recordDigested(dayKey, [kitchenOfB]);
+
+        expect(claimOfA).toEqual({ kind: "claimed", roundId: dayKey });
+        expect(claimOfB).toEqual({ kind: "claimed", roundId: dayKey });
+        expect(await roundsOfTheDay(dayKey)).toEqual({
+          [String(pair.a)]: 2,
+          [String(pair.b)]: 1,
+        });
       });
 
-      it("does not take an entry another organization holds under the same day and design for recorded", async () => {
+      it("refuses an entry of one organization under a day only the other claimed (23503), and writes no entry", async () => {
         const pair = await aFreshPair();
         const b = newWorld(pair.b);
         const kitchen = await b.aKitchen({ sentAt: SENT_LONG_AGO });
         const dayKey = aDayNobodyClaimed();
         await b.store.claimDigestDay(dayKey);
-        await sql()`
-          insert into staff_change_digest_entries (day_key, design_id, revision, organization_id)
-          values (${dayKey}, ${kitchen.designId}, 1, ${pair.a}::bigint)
-        `;
 
-        await dashboardFailureOf(
-          b.store.recordDigested(dayKey, [kitchen]),
-          "unexpected-answer",
+        const refusal = await rejectionOf(
+          sql()`
+            insert into staff_change_digest_entries (day_key, design_id, revision, organization_id)
+            values (${dayKey}, ${kitchen.designId}, 1, ${pair.a}::bigint)
+          `,
         );
 
+        expect(refusal).toMatchObject({
+          code: FOREIGN_KEY_VIOLATION,
+          constraint: "staff_change_digest_entries_organization_day_fkey",
+        });
         const entries = await sql()`
           select organization_id::text as organization_id from staff_change_digest_entries
           where day_key = ${dayKey} and design_id = ${kitchen.designId}
         `;
-        expect(entries).toEqual([{ organization_id: String(pair.a) }]);
+        expect(entries).toEqual([]);
+        expect(await roundsOfTheDay(dayKey)).toEqual({
+          [String(pair.b)]: 0,
+        });
       });
     });
 

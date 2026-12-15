@@ -82,6 +82,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   describeDesignThumbnailStoreContract("NeonDesignThumbnailStore", newWorld, {
     propertyRuns: PROPERTY_RUNS,
+    pictureOfAnotherOrganization: "is-refused",
   });
 
   describe("the table refuses what the code refuses", () => {
@@ -164,7 +165,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
       expect(failure).toMatchObject({
         code: FOREIGN_KEY_VIOLATION,
-        constraint: "design_thumbnails_design_id_fkey",
+        constraint: "design_thumbnails_organization_design_fkey",
       });
     });
 

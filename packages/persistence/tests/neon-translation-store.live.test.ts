@@ -1,14 +1,19 @@
 import { nanoid } from "nanoid";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { appendTranslationVersionForTests } from "../src/append-translation-version-for-tests.js";
 import { readMigrationFiles } from "../src/migration-files.js";
 import { NeonTranslationStore } from "../src/neon-translation-store.js";
 import { createNeonPriceDashboardRowSource } from "../src/price-dashboard-row-source.js";
-import { openScopedExecutor } from "../src/scoped-executor.js";
+import {
+  openScopedExecutor,
+  ScopedExecutorError,
+} from "../src/scoped-executor.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
+  CHANGED_MEANWHILE,
   MAX_TRANSLATION_SEQUENCE_NUMBER,
+  TRANSLATION_AUDIT_ACTIONS,
   TRANSLATION_VERSION_ONE_ID,
 } from "../src/translation-store.js";
 import {
@@ -24,13 +29,19 @@ import {
 } from "./support/translation-store-contract.js";
 import type { TranslationWorld } from "./support/translation-store-contract.js";
 
-// Exclusive: the contract asserts over global singletons (the draft and the newest version), and every publish leaves a
+// Exclusive: the contract asserts over organization 2's singletons (its draft and its newest version), and every publish leaves a
 // version that no test can remove: versions are append-only, and the application role has no DELETE (M14 W2 item 4).
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonTranslationStore (live test database)";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
+
+const SEQUENCE_KEY = "translation_versions_organization_sequence_number_unique";
+// The owner's transaction holds a version uncommitted for this long; the publish starts after the head start, so its
+// snapshot cannot see that version and only the key stops it.
+const HOLD_SECONDS = 4;
+const HEAD_START_MS = 1_000;
 
 const INSERT_WITH_NO_AUDIT_ROW = `insert into translation_versions
   (id, sequence_number, texts, reviews, change_count, published_by_account_id)
@@ -46,12 +57,13 @@ const INSERT_WITH_NO_AUDIT_ROW = `insert into translation_versions
  * A Neon HTTP statement commits, so nothing here can be rolled back by the file. Every account names an id this file
  * minted at random and `afterAll` deletes by those ids only, on the test database alone (ADR 0151). Versions are append-only
  * and stay: `afterAll` appends an **empty** version, so the files are what a later reader renders, and empties the draft
- * through the store's own `writeDraft`. Version 1 is never touched.
+ * through the store's own `writeDraft`. Version 1 is never touched. The one sequence key is fired below (W8a-13), after
+ * `0050` dropped `0034`'s global one.
  */
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
   // Opened on first use: a skipped suite's `describe` body still runs, and an executor opens its connection when built.
-  // Lemnaria's own, organization 2: the only organization that holds a draft until `0050` (M18 W6b, D11).
+  // Lemnaria's own, organization 2: the organization whose draft and version 1 the migrations seeded (M18 W6b, D11).
   let openedStore: NeonTranslationStore | undefined;
   const theStore = () =>
     (openedStore ??= new NeonTranslationStore(
@@ -167,7 +179,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         ]),
       ).toMatchObject({
         code: "23505",
-        constraint: "translation_versions_sequence_number_is_unique",
+        constraint: SEQUENCE_KEY,
       });
       expect(
         await refusalOf(INSERT_WITH_NO_AUDIT_ROW, [
@@ -223,6 +235,62 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       if (published.kind === "ok") {
         expect(unaudited).not.toContain(String(published.sequenceNumber));
       }
+    });
+  });
+  describe("a publish that meets a version another writer of the same organization took first (W8a-13)", () => {
+    it("is stopped by the database on the one per-organization key, and answers changed-meanwhile with nothing written", async () => {
+      const member = await staff.world.aStaffMember();
+      const [before, draftBefore] = await Promise.all([
+        theStore().readNewestVersionId(),
+        theStore().readDraft(),
+      ]);
+      const contested = before.sequenceNumber + 1;
+      const executor = openScopedExecutor(
+        LEMNARIA_ORGANIZATION,
+        liveTestDatabaseUrl,
+      );
+      const sent = vi.spyOn(executor, "queryAll");
+      const owner = staff.sql();
+
+      const taking = owner.transaction([
+        owner`insert into translation_versions
+          (organization_id, id, sequence_number, texts, reviews, change_count, published_by_account_id)
+          values (${LEMNARIA_ORGANIZATION}::bigint, ${nanoid()}, ${contested}::bigint, '{}'::jsonb, '{}'::jsonb, 0,
+            ${member.accountId})`,
+        owner`select pg_sleep(${HOLD_SECONDS})`,
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, HEAD_START_MS));
+      const answer = await new NeonTranslationStore(executor).publish({
+        expectedDraftRevision: draftBefore.draftRevision,
+        expectedSequenceNumber: before.sequenceNumber,
+        texts: {},
+        reviews: {},
+        changeCount: 1,
+        audit: translationAuditOf(member, TRANSLATION_AUDIT_ACTIONS.published, {
+          sequenceNumber: contested,
+          changeCount: 1,
+        }),
+      });
+      await taking;
+
+      const raised = await (
+        sent.mock.results[0]?.value as Promise<unknown>
+      ).then(
+        () => undefined,
+        (failure: unknown) => failure,
+      );
+      const audited = (
+        await staff.world.auditEventsOf(member.accountId)
+      ).filter((event) => event.action === TRANSLATION_AUDIT_ACTIONS.published);
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(raised).toBeInstanceOf(ScopedExecutorError);
+      expect(raised).toMatchObject({ constraint: SEQUENCE_KEY });
+      expect(answer).toBe(CHANGED_MEANWHILE);
+      expect(await theStore().readDraft()).toEqual(draftBefore);
+      expect((await theStore().readNewestVersionId()).sequenceNumber).toBe(
+        contested,
+      );
+      expect(audited).toEqual([]);
     });
   });
 });

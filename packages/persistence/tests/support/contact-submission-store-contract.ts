@@ -513,11 +513,11 @@ export interface TwoOrganizationContactStores {
 
 /**
  * The two-organization arm of the contract (M18 W5 plan, F-1 and F-5): one database, two organizations, each with its
- * own store. A request id is unique across organizations until `0052` drops the old primary key, and the real table
- * then refuses a second organization's use of an id the first holds, where a store keyed by `(organization, id)`
- * accepts it. So no case here records one id in both organizations; each asserts what both stores answer alike: another
- * organization's request is not found, not marked and not sent, and a retry in one organization creates or updates only
- * that organization's row.
+ * own store. A request id and a reference are unique within an organization only, so both stores accept one id in both
+ * organizations, each as a new request of its own row. Each case asserts what both stores answer alike: another
+ * organization's request is not found, not marked and not sent, a retry in one organization creates or updates only
+ * that organization's row, and one request id recorded in both organizations makes two requests. What only the real
+ * table can show (a forced reference, a row compared byte for byte) lives in the Neon file.
  */
 export function describeContactSubmissionStoreTwoOrganizationContract(
   suiteName: string,
@@ -608,6 +608,59 @@ export function describeContactSubmissionStoreTwoOrganizationContract(
       ]);
       expect(lookedUpInB).toMatchObject({ kind: "stored", isNotified: false });
       expect(foreignRetry).toEqual({ kind: "absent" });
+    });
+
+    it("stores one request id in both organizations, each as a new request of its own, and answers each one's repeat as not new (F-5)", async () => {
+      const { a, b } = await newStores();
+      const id = newClientRequestId();
+
+      const firstInA = await a.record(aDesignSubmission(id));
+      const firstInB = await b.record(aDesignSubmission(id));
+      const repeatInA = await a.record(aDesignSubmission(id));
+      const repeatInB = await b.record(aDesignSubmission(id));
+
+      expectStored(firstInA);
+      expectStored(firstInB);
+      expectStored(repeatInA);
+      expectStored(repeatInB);
+      expect([firstInA.isNew, firstInB.isNew]).toEqual([true, true]);
+      expect([repeatInA.isNew, repeatInB.isNew]).toEqual([false, false]);
+      expect(repeatInA.reference).toBe(firstInA.reference);
+      expect(repeatInB.reference).toBe(firstInB.reference);
+    });
+
+    it("stores A's record of an id B holds as A's own request, and leaves B's request unnotified, unconflicted and under its own reference (F-5)", async () => {
+      const { a, b } = await newStores();
+      const id = newClientRequestId();
+      const inB = await b.record(aDesignSubmission(id, DIGEST_B));
+
+      const inA = await a.record(aDesignSubmission(id, DIGEST_A));
+      await a.markNotified(id);
+      const lookedUpInB = await b.lookUp({
+        clientRequestId: id,
+        payloadDigest: DIGEST_B,
+      });
+      const lookedUpInA = await a.lookUp({
+        clientRequestId: id,
+        payloadDigest: DIGEST_A,
+      });
+
+      expectStored(inB);
+      expectStored(inA);
+      expect(inA.isNew).toBe(true);
+      expect(lookedUpInB).toEqual({
+        kind: "stored",
+        reference: inB.reference,
+        isNotified: false,
+      });
+      expect(lookedUpInA).toEqual({
+        kind: "stored",
+        reference: inA.reference,
+        isNotified: true,
+      });
+      expect(
+        await b.lookUp({ clientRequestId: id, payloadDigest: DIGEST_A }),
+      ).toEqual({ kind: "conflict" });
     });
   });
 }

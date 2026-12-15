@@ -39,7 +39,7 @@ vi.mock("@neondatabase/serverless", async (importOriginal) =>
 /**
  * Every statement the store sends: the text is read as the driver receives it. The columns the
  * role may not read appear in the insert's column list and nowhere else, so none is read, returned, filtered on, sorted
- * by or set; every `on conflict` names its target, the old request id key until 0052; every statement names
+ * by or set; every `on conflict` names its target, the per-organization request id key of 0052; every statement names
  * the organization of its executor; and nothing is computed from a column. Each call is one executor transaction, sent
  * with no isolation level (the store never asked for one) and the executor's default repeat policy.
  */
@@ -226,7 +226,7 @@ describe("every statement the contact submission store sends", () => {
     }
   });
 
-  it("writes every `on conflict` with its target, the old request id key (expand window), updating nothing but the mark and only a row of the organization", async () => {
+  it("writes every `on conflict` with its target `(organization_id, client_request_id)`, updating nothing but the mark and with no guard", async () => {
     const { all, designInsert } = await everyStatementTheStoreSends();
 
     for (const statement of all) {
@@ -234,13 +234,21 @@ describe("every statement the contact submission store sends", () => {
       const conflicts = text.match(/on conflict/g) ?? [];
       const targeted =
         text.match(
-          /on conflict \(client_request_id\) do update set notified_at = submission\.notified_at where submission\.organization_id = excluded\.organization_id returning /g,
+          /on conflict \(organization_id, client_request_id\) do update set notified_at = submission\.notified_at returning /g,
         ) ?? [];
       expect(targeted).toHaveLength(conflicts.length);
     }
     expect(normalised(designInsert)).toContain(
-      "on conflict (client_request_id)",
+      "on conflict (organization_id, client_request_id) do update set notified_at = submission.notified_at returning submission.reference,",
     );
+  });
+
+  it("carries no `where` guard on the upsert's `do update` and never names `excluded`: the composite target is the arbiter", async () => {
+    const { all } = await everyStatementTheStoreSends();
+
+    for (const statement of all) {
+      expect(normalised(statement)).not.toContain("excluded");
+    }
   });
 
   it("names the organization in every statement, as a value of its own and in the text, and sends it once", async () => {

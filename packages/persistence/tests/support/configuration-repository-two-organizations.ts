@@ -21,7 +21,7 @@ import { rejectionOf } from "./rejection-of.js";
 export type Organization = "a" | "b";
 
 /** What a planted design holds. Visitor hash, write-token hash and account id are not keys, so one value of each is
- *  legal on a row of each organization until `0052`; the design's id is the key, and is always drawn here. */
+ *  legal on a row of each organization; the design's id is the key, and is always drawn here. */
 export interface PlantedDesignSpec {
   readonly visitorHash: string;
   readonly writeTokenHash?: string;

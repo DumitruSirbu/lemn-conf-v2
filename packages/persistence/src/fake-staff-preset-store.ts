@@ -130,9 +130,8 @@ export interface RawPresetAuditEvent extends HeldPresetAuditEvent {
 }
 
 /**
- * `presets`, `preset_working_copies` and the audit rows the staff screen wrote, one row per global `id`, `design_id` and
- * `sort_position`: stores over one instance share one database (the keys are still global until the contract migration,
- * as on Neon).
+ * `presets`, `preset_working_copies` and the audit rows the staff screen wrote, one row per global `id` and `design_id`
+ * and one per organization and `sort_position`: stores over one instance share one database (as on Neon after `0050`).
  */
 export class FakeStaffPresetTables {
   readonly rows = new Map<string, RawStaffPresetRow>();
@@ -557,7 +556,8 @@ export class FakeStaffPresetStore implements StaffPresetStore {
     ) {
       throw new Error(`sort_position ${String(position)} is refused`);
     }
-    if (isPositionHeld(this.tables.rows, id, position)) {
+    const candidate = { organizationId: this.organizationId, id };
+    if (isPositionHeld(this.tables.rows, candidate, position)) {
       throw new Error(`sort_position ${String(position)} is already held`);
     }
   }
@@ -601,7 +601,7 @@ function renumberedRows(
   order.forEach((id, index) => {
     const held = renumbered.get(id);
     if (held === undefined) return;
-    if (isPositionHeld(renumbered, id, index + 1)) {
+    if (isPositionHeld(renumbered, held, index + 1)) {
       throw new StaffPresetStoreError(operation, "database");
     }
     renumbered.set(id, { ...held, sortPosition: index + 1 });
@@ -609,14 +609,17 @@ function renumberedRows(
   return renumbered;
 }
 
-/** The unique index on `sort_position`: another row already holds the position. */
+/** The unique index on `(organization_id, sort_position)`: another row of the candidate's organization holds it. */
 function isPositionHeld(
-  rows: ReadonlyMap<string, HeldStaffPreset>,
-  id: string,
+  rows: ReadonlyMap<string, RawStaffPresetRow>,
+  candidate: Pick<RawStaffPresetRow, "organizationId" | "id">,
   position: number,
 ): boolean {
   return [...rows.values()].some(
-    (other) => other.id !== id && other.sortPosition === position,
+    (other) =>
+      other.organizationId === candidate.organizationId &&
+      other.id !== candidate.id &&
+      other.sortPosition === position,
   );
 }
 

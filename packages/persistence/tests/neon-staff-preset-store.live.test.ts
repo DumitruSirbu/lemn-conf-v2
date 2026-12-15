@@ -224,7 +224,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
 
     it(
-      "holds no foreign key, so a binding is accepted for a preset and a design that have no row",
+      "holds one foreign key, to the owning organization, so a binding is still accepted for a preset and a design that have no row",
       async () => {
         await insertBinding({
           designId: DESIGN_ID,
@@ -236,12 +236,18 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
           select count(*)::int as bindings from preset_working_copies where design_id = ${DESIGN_ID}
         `;
         const keys = await sql()`
-          select count(*)::int as foreign_keys from pg_constraint
+          select conname, pg_get_constraintdef(oid) as definition from pg_constraint
           where conrelid = 'public.preset_working_copies'::regclass and contype = 'f'
         `;
 
         expect(rows[0]?.["bindings"]).toBe(1);
-        expect(keys[0]?.["foreign_keys"]).toBe(0);
+        expect(keys).toEqual([
+          {
+            conname: "preset_working_copies_organization_id_fkey",
+            definition:
+              "FOREIGN KEY (organization_id) REFERENCES organizations(id)",
+          },
+        ]);
       },
       LIVE_TEST_TIMEOUT_MS,
     );

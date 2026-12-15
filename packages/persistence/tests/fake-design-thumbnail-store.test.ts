@@ -22,7 +22,7 @@ function aTokenHash(): string {
 describeDesignThumbnailStoreContract(
   "FakeDesignThumbnailStore",
   () => Promise.resolve(newFakeThumbnailWorld()),
-  { propertyRuns: PROPERTY_RUNS },
+  { propertyRuns: PROPERTY_RUNS, pictureOfAnotherOrganization: "is-kept" },
 );
 
 describe("FakeAccountKitchenStore deletes a kitchen's thumbnail with the kitchen, through the hook the Neon statement stands for", () => {

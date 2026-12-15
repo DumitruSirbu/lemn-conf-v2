@@ -1290,8 +1290,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
     refusedInsertTail: "(day_key, claimed_at) values ('2000-01-01', now())",
     notUpdatable: "day_key",
     updateTail: "set sent_count = 1 where day_key = '2000-01-01'",
-    insertTail:
-      "(day_key) values ('2000-01-01') on conflict (day_key) do nothing",
+    insertTail: `(day_key, organization_id) values ('2000-01-01', ${String(LEMNARIA_ORGANIZATION)}) on conflict (organization_id, day_key) do nothing`,
   },
   {
     table: "public.staff_change_digest_entries",
@@ -1303,7 +1302,7 @@ const STAFF_TABLE_GRANTS: readonly StaffTableGrant[] = [
     refusedInsertTail: null,
     notUpdatable: "revision",
     updateTail: null,
-    insertTail: `(day_key, design_id, revision) values ('2000-01-01', '${A_PROBE_ID}', 1) on conflict (day_key, design_id) do nothing`,
+    insertTail: `(day_key, design_id, revision, organization_id) values ('2000-01-01', '${A_PROBE_ID}', 1, ${String(LEMNARIA_ORGANIZATION)}) on conflict (organization_id, day_key, design_id) do nothing`,
   },
   {
     table: "public.design_price_notices",
@@ -2397,7 +2396,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         ).resolves.toBeDefined();
       }
 
-      // Lemnaria's own executor: a test organization holds no translation draft before `0049`, and the source asks for one row.
+      // Lemnaria's own executor: only organization 2 holds a seeded translation draft (`0050` keys the draft per organization), and the source asks for one row.
       const exportSource = createNeonPriceDashboardRowSource(
         openScopedExecutor(LEMNARIA_ORGANIZATION),
       );

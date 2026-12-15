@@ -6,6 +6,7 @@ import {
   executableStatementsOf,
   unattendedMigrationRefusals,
 } from "../src/migration-safety.js";
+import { POSTGRES_NAME_LIMIT } from "./support/m18-contract-migrations.js";
 
 /**
  * Migrations `0043` to `0047` read as text, with no database: the expand indexes of each key family, why each is
@@ -14,7 +15,6 @@ import {
  */
 const migrations = readMigrationFiles();
 
-const POSTGRES_NAME_LIMIT = 63;
 const PRESETS_PREDICATE = "where sort_position is not null";
 
 interface OldKey {
@@ -223,7 +223,9 @@ describe("migrations 0043 to 0047 follow 0042 without a gap", () => {
   it("are the next five versions, under the names of the key families they expand", () => {
     expect(
       migrations
-        .filter((migration) => migration.version >= 43)
+        .filter(
+          (migration) => migration.version >= 43 && migration.version <= 47,
+        )
         .map((migration) => [migration.version, migration.fileName]),
     ).toEqual(
       EXPECTED_EXPANDS.map(({ fileName }, position) => [

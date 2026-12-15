@@ -104,6 +104,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "exclusive",
     reason: "drops the ledger, forgets rows and synthesises versions",
   },
+  "migration-0048-0053-rehearsal.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M18 W8a S2a: applies 0001 to 0053 to a scratch schema inside one transaction it always rolls back, reads the whole catalogue, calls no runner and never touches public.schema_migrations",
+  },
   "neon-configuration-repository.test.ts": {
     gate: "live test database",
     lock: "shared",
@@ -416,13 +422,13 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "moves and deletes renumber positions 1..n under the still-global presets_sort_position_unique until 0050, so no other file may write a positioned preset while it runs; writes presets, accounts, sessions, audit rows and working-copy bindings under two organizations it creates (ids from 3), deletes them by the ids it made and removes the organizations, and holds a row lock on every live preset of one organization from a second connection in one test (M18 wave W6b)",
+      "moves and deletes renumber positions 1..n within one organization under presets_organization_sort_position_unique, a partial per-organization index; writes presets, accounts, sessions, audit rows and working-copy bindings under two organizations it creates (ids from 3), deletes them by the ids it made and removes the organizations, and holds a row lock on the live presets of one of those organizations from a second connection in one test. No concrete reason for exclusive remains: the statements written in this file are each filtered by an organization it created, and none reads a whole table or touches organization 2. Kept exclusive conservatively; the test audit decides whether shared is enough",
   },
   "qa-m18-w6b-presets.live.adversarial.test.ts": {
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "adversarial QA of M18 W6b: moves and deletes renumber positions 1..n under the still-global presets_sort_position_unique until 0050, so no other file may write a positioned preset while it runs; writes presets (up to 251 in one case), accounts, sessions, bindings and audit rows under two organizations it creates (ids from 3, marker w6b-qa-presets-live-), deletes them by the ids it made and removes the organizations, and holds a row lock on another organization's live presets from a second connection in one test",
+      "moves and deletes renumber positions 1..n within one organization under presets_organization_sort_position_unique, a partial per-organization index; writes presets (up to 251 in one case), accounts, sessions, bindings and audit rows under two organizations it creates (ids from 3, marker w6b-qa-presets-live-), deletes them by the ids it made and removes the organizations, and holds a row lock on the live presets of one of those organizations from a second connection in one test. No concrete reason for exclusive remains: the statements written in this file are each filtered by an organization it created, and none reads a whole table or touches organization 2. Kept exclusive conservatively; the test audit decides whether shared is enough",
   },
   "qa-m13-w1b-neon-staff-preset-store.live.test.ts": {
     gate: "live test database",
@@ -543,6 +549,36 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "shared",
     reason:
       "interleaves writes on fresh per-test designs with lost replies and needs the schema intact (M7C CE S4 QA)",
+  },
+  "test-organization-cleanup.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M18 W8a S2b, QA1.6: compares ORGANIZATION_CLEANUP_TABLES with the catalogue, plants and removes two test organizations of its own markers with a row in every one of the 28 listed tables (the five singletons copied from organization 2's seeded row, a host of its own in organization_domains), and counts every organization's rows per table (organization 2's included), so another file's writes would move its counts",
+  },
+  "migration-0051-0052-foreign-keys.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M18 W8a S2b: reads public's catalogue after 0053; every insert is in a rolled-back transaction; calls no runner",
+  },
+  "migration-0051-0052-foreign-keys.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W8a S2b, QA1.1: as the application role, one insert into each of the 22 tenant tables it can insert into, naming an organization that does not exist, is refused 23503 on its organization key, and six inserts stamped organization 2 naming a parent that does not exist are refused 23503 on their composite; every statement is refused and sent in one transaction forced to fail after it, so nothing is written even if a key regressed, and the file reads the role's INSERT grants, the organizations table and four parent keys, and nothing else",
+  },
+  "qa-m18-w8a-digest-job-counts.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M18 W8a S5: runs the staff-change digest's claim, listing and record over the job executor for two manufacturers it creates under its own markers (ids from 3, never organization 2), claims one shared day_key for both and compares each job's counts with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure; shared because 0052 keyed a round by its organization",
+  },
+  "qa-m18-w8a-price-dashboard-job-counts.live.test.ts": {
+    gate: "live test database",
+    lock: "shared",
+    reason:
+      "M18 W8a S5: walks the price-dashboard backup's six-table read path over the job executor for two manufacturers it creates under its own marker (ids from 3, never organization 2), compares each table's count with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure",
   },
   "application-role-privileges.test.ts": {
     gate: "DATABASE_URL",
@@ -716,7 +752,7 @@ describe("the live-suite census (T-J7)", () => {
     expect(setupFilesThatConnect(tree, setupFiles)).toEqual([]);
   });
 
-  it("gates every test-database file through live-test-database.ts, and only two on DATABASE_URL", () => {
+  it("gates every test-database file through live-test-database.ts, and only the three the table names on DATABASE_URL", () => {
     const observed = Object.fromEntries(
       databaseReaching.map((name) => [name, gateOf(sourceOf(tree, name))]),
     );

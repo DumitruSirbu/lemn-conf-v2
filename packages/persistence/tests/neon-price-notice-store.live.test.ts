@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { appendPriceVersionForTests } from "../src/append-price-version-for-tests.js";
 import { NEVER_RECORDED, UNKNOWN_VERSION } from "../src/m10-ports.js";
 import { runMigrations } from "../src/migrate.js";
 import { NeonCatalogueAvailabilityStore } from "../src/neon-catalogue-availability-store.js";
@@ -10,6 +11,7 @@ import type { OrganizationId } from "../src/organization-directory.js";
 import { openScopedExecutor } from "../src/scoped-executor.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
 import {
+  A_BOOK,
   dashboardFailureOf,
   publishNextVersion,
 } from "./support/dashboard-contract-support.js";
@@ -19,6 +21,8 @@ import {
   liveTestDatabaseUrl,
 } from "./support/live-test-database.js";
 import { createNeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import type { NeonDashboardStaffWorld } from "./support/neon-dashboard-world.js";
+import { plantSingletonRows } from "./support/neon-singleton-rows.js";
 import { describePriceNoticeStoreContract } from "./support/price-notice-store-contract.js";
 import type { NoticeWorld } from "./support/price-notice-store-contract.js";
 import {
@@ -34,6 +38,9 @@ import { removeEveryW6aVersionPlant } from "./support/w6a-version-plants.js";
 holdExclusiveTestSchemaLock();
 
 const SUITE_NAME = "NeonPriceNoticeStore (live test database)";
+// The markers differ and none is a prefix of another: a marker removes every organization whose slug starts with it.
+const RIVAL_MARKER = "w8a-notice-rival-";
+const ACKNOWLEDGED_MARKER = "w8a-notice-acknowledged-";
 
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
@@ -51,17 +58,33 @@ if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   const staff = createNeonDashboardStaffWorld(liveTestDatabaseUrl);
   const designIds: string[] = [];
+  let rival: { organization: OrganizationId; staff: NeonDashboardStaffWorld };
 
-  // The table of 0028 must exist: nothing else in a run of this file migrates the test database first.
+  // The table of 0028 must exist: nothing else in a run of this file migrates the test database first. The rival of the
+  // contract's F-1 cases is a test organization that holds its own draft, head and defaults for the whole of the file
+  // (W8a-18).
   beforeAll(async () => {
     await runMigrations(liveTestDatabaseUrl);
     await removeEveryW6aVersionPlant(liveTestDatabaseUrl);
+    const { a: organization } = await createTestOrganizations(
+      liveTestDatabaseUrl,
+      RIVAL_MARKER,
+    );
+    await plantSingletonRows(liveTestDatabaseUrl, organization);
+    rival = {
+      organization,
+      staff: createNeonDashboardStaffWorld(liveTestDatabaseUrl, organization),
+    };
   });
 
   afterAll(async () => {
     if (!isLiveTestDatabaseConfigured) return;
     await staff.sql()`delete from design_price_notices where design_id = any(${designIds})`;
     await staff.removeTheRowsItMinted();
+    await rival.staff.removeTheRowsItMinted();
+    await removeMarkedOrganizations(liveTestDatabaseUrl, RIVAL_MARKER, [
+      "design_price_notices",
+    ]);
   });
 
   function noticeStoreOf(organization: OrganizationId) {
@@ -76,17 +99,29 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     return Promise.resolve(designId);
   }
 
-  function newWorld(): Promise<NoticeWorld> {
-    return Promise.resolve({
-      ...staff.world,
-      store: noticeStoreOf(LEMNARIA_ORGANIZATION),
+  function worldOver(
+    organization: OrganizationId,
+    members: NeonDashboardStaffWorld,
+  ): NoticeWorld {
+    return {
+      ...members.world,
+      store: noticeStoreOf(organization),
       priceBook: new NeonPriceBookStore(
-        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+        openScopedExecutor(organization, liveTestDatabaseUrl),
       ),
       availability: new NeonCatalogueAvailabilityStore(
-        openScopedExecutor(LEMNARIA_ORGANIZATION, liveTestDatabaseUrl),
+        openScopedExecutor(organization, liveTestDatabaseUrl),
       ),
       aDesignId,
+    };
+  }
+
+  // The Lemnaria arm: the contract keeps running as organization 2, and its F-1 and F-8 cases meet a rival that holds its
+  // own rows.
+  function newWorld(): Promise<NoticeWorld> {
+    return Promise.resolve({
+      ...worldOver(LEMNARIA_ORGANIZATION, staff),
+      rival: () => Promise.resolve(worldOver(rival.organization, rival.staff)),
     });
   }
 
@@ -225,8 +260,9 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     let organizations: TestOrganizationPair;
 
     // Organization B's marker is planted as the owner under a design id this file minted, so that A's statements meet it
-    // on the table's one unique key, which is still global. A test organization holds no version and no head before
-    // 0049, so the acknowledgement that reaches the conflict is Lemnaria's (the Lemnaria arm, plan section 5.9).
+    // on the table's one unique key, which stays global (`design_id`). These organizations hold no version and no head,
+    // so A's acknowledgement stops at an unknown version; the acknowledgement that reaches the conflict is Lemnaria's,
+    // and a test organization's own is the next block's.
     beforeAll(async () => {
       await removeMarkedOrganizations(liveTestDatabaseUrl, SLUG_MARKER, [
         NOTICES,
@@ -367,7 +403,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(await store.readAcknowledged(designId)).toBe(NEVER_RECORDED);
     });
 
-    it("refuses a test organization's acknowledgement of B's design id as an unknown version, before the conflict, and writes nothing (a success is W8a's)", async () => {
+    it("refuses a test organization's acknowledgement of B's design id as an unknown version, before the conflict, and writes nothing", async () => {
       const { designId, before } = await plantedMarkerOfB();
       const pair = await lemnariasCurrentPair();
 
@@ -376,6 +412,116 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       ).toBe(UNKNOWN_VERSION);
 
       expect(await rowsAsJson(designId)).toEqual(before);
+    });
+  });
+
+  describe("a test organization that holds a version and a head acknowledges under its own organization (W8a-17)", () => {
+    const NOTICES = "design_price_notices";
+    const PLANTED_VERSION = "B".repeat(21);
+    let organizations: TestOrganizationPair;
+    let staffOfA: NeonDashboardStaffWorld;
+    let versionsOfA: string[];
+
+    beforeAll(async () => {
+      await removeMarkedOrganizations(
+        liveTestDatabaseUrl,
+        ACKNOWLEDGED_MARKER,
+        [NOTICES],
+      );
+      organizations = await createTestOrganizations(
+        liveTestDatabaseUrl,
+        ACKNOWLEDGED_MARKER,
+      );
+      staffOfA = createNeonDashboardStaffWorld(
+        liveTestDatabaseUrl,
+        organizations.a,
+      );
+      await plantSingletonRows(liveTestDatabaseUrl, organizations.a);
+      const ownerOfA = await staffOfA.world.aStaffMember();
+      versionsOfA = [];
+      for (let appended = 0; appended < 2; appended += 1) {
+        const { versionId } = await appendPriceVersionForTests(
+          organizations.a,
+          A_BOOK,
+          ownerOfA.accountId,
+        );
+        versionsOfA.push(versionId);
+      }
+    });
+
+    afterAll(async () => {
+      if (!isLiveTestDatabaseConfigured) return;
+      await staffOfA.removeTheRowsItMinted();
+      await removeMarkedOrganizations(
+        liveTestDatabaseUrl,
+        ACKNOWLEDGED_MARKER,
+        [NOTICES],
+      );
+    });
+
+    /** Every row the design id has, as `row_to_json` writes it: equal exactly when no statement changed it. */
+    async function rowsAsJson(designId: string): Promise<string[]> {
+      const rows = (await staff.sql()`
+        select row_to_json(t)::text as row from design_price_notices t where design_id = ${designId} order by organization_id
+      `) as { row: string }[];
+      return rows.map(({ row }) => row);
+    }
+
+    it("answers ok to A's acknowledgement of A's own design, and the row it keeps is A's, naming A's second version", async () => {
+      expect(versionsOfA).toHaveLength(2);
+      const designId = await aDesignId();
+      const store = noticeStoreOf(organizations.a);
+      const first = {
+        versionId: versionsOfA[0] ?? "",
+        availabilityRevision: "0",
+      };
+      const second = {
+        versionId: versionsOfA[1] ?? "",
+        availabilityRevision: "0",
+      };
+      await store.recordIfAbsent(designId, first);
+
+      const result = await store.recordAcknowledged(designId, second);
+
+      expect(result).toEqual({ kind: "ok" });
+      expect(await rowsAsJson(designId)).toEqual([
+        expect.stringContaining(`"organization_id":${String(organizations.a)}`),
+      ]);
+      expect(await rowsAsJson(designId)).toEqual([
+        expect.stringContaining(
+          `"acknowledged_version_id":"${second.versionId}"`,
+        ),
+      ]);
+      expect(await store.readAcknowledged(designId)).toEqual({
+        kind: "recorded",
+        acknowledged: second,
+      });
+      expect(
+        await noticeStoreOf(LEMNARIA_ORGANIZATION).readAcknowledged(designId),
+      ).toBe(NEVER_RECORDED);
+    });
+
+    it("leaves B's marker byte-identical when A, holding a version and a head, acknowledges B's design id with a pair of its own, and answers the unexpected-answer of a write that landed no row (the do update guard; pending W6a Q8)", async () => {
+      const designId = await aDesignId();
+      await staff.sql()`
+        insert into design_price_notices
+          (organization_id, design_id, acknowledged_version_id, acknowledged_availability_revision)
+        values (${organizations.b}::bigint, ${designId}, ${PLANTED_VERSION}, 0::bigint)
+      `;
+      const before = await rowsAsJson(designId);
+      expect(before).toHaveLength(1);
+      const store = noticeStoreOf(organizations.a);
+
+      await dashboardFailureOf(
+        store.recordAcknowledged(designId, {
+          versionId: versionsOfA[0] ?? "",
+          availabilityRevision: "0",
+        }),
+        "unexpected-answer",
+      );
+
+      expect(await rowsAsJson(designId)).toEqual(before);
+      expect(await store.readAcknowledged(designId)).toBe(NEVER_RECORDED);
     });
   });
 });

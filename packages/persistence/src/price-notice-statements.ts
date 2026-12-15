@@ -6,10 +6,10 @@ import type { StatementScope } from "./scoped-executor.js";
  * None of them writes an audit row, because a customer's marker has no staff actor. Every builder takes its
  * organization from the scope alone (ADR 0197 decision 7).
  *
- * **Both conflict clauses are owed to W8a.** `design_id` is the table's only unique key until `0049` (ADR 0197
- * decision 10: a server-generated random id, global), so a design id another organization already holds is a conflict
- * whatever the organization of the writer. `recordIfAbsent` therefore names no target and `recordAcknowledged` names
- * the key that exists, and each leaves the other organization's row untouched.
+ * **Both conflict clauses are permanent.** `design_id` is the table's only unique key, and no migration of M18 changes
+ * it (ADR 0197 decision 10: a server-generated random id, global), so a design id another organization already holds
+ * is a conflict whatever the organization of the writer. `recordIfAbsent` therefore names no target and
+ * `recordAcknowledged` names the key that exists, and each leaves the other organization's row untouched.
  */
 
 export interface PriceNoticePairInput {

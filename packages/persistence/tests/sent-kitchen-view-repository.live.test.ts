@@ -163,8 +163,13 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         newStoredClientRequestIdOf(organizations[organization]),
       rawViewRow,
       rawRequestRow: (clientRequestId) =>
-        readContactParentRow(liveTestDatabaseUrl, clientRequestId),
-      crossOrganizationRequest: "is-stored-as-a-view-of-a",
+        readContactParentRow(
+          liveTestDatabaseUrl,
+          organizations.b,
+          clientRequestId,
+        ),
+      hashOfBNamingBsRequest: "is-taken",
+      refusedRequestCauseCode: FOREIGN_KEY_VIOLATION,
     });
   }
 
