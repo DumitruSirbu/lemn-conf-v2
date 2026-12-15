@@ -5,9 +5,11 @@
 // nonce, and loading it makes no violation of either disposition, seen by all three observers (S0 M2's recipe).
 //
 // Controls that can fail the claim: (a) the same cookies against the suite's server answer `200`, so the 500 is the
-// unreachable database's and not the cookies'; (b) without the cookies the second server answers `200` too (the page
-// never reaches the database), which is why the cookies are needed; (c) the 500 document is not the prerendered global
-// error page; (d) the document has scripts, so "every script is nonced" is not vacuous.
+// unreachable database's and not the cookies'; (b) without the cookies the second server answers `500` too, and its own
+// log names the organization directory's failure: since M18 W4a every page resolves the request's organization before
+// it asks for a design (ADR 0197 decision 6), so the first database read is the directory's and the cookies no longer
+// decide it; (c) the 500 document is not the prerendered global error page; (d) the document has scripts, so "every
+// script is nonced" is not vacuous.
 // THIS FILE IS A `CI=1` SPEC. Run it with:
 //   CI=1 pnpm exec playwright test tests/e2e/qa-8q-failed-render.adversarial.e2e.spec.ts --project=mobile
 // Writes: one design (removed). Nothing the second server counts is kept: its counter rows are removed.
@@ -82,6 +84,7 @@ test.describe("the failed server render, under the live policy", () => {
     ownerState = minted.state;
     server = await startProductionPolicyServer(FAILED_RENDER_SERVER_PORT, {
       unreachableDatabaseUrl: UNREACHABLE_DATABASE_URL,
+      captureOutput: true,
     });
   });
 
@@ -141,7 +144,7 @@ test.describe("the failed server render, under the live policy", () => {
     });
   }
 
-  test("three loads carry three nonces; and the controls: the same cookies on the suite's own server answer 200, and without them the unreachable server answers 200 having read nothing", async ({
+  test("three loads carry three nonces; and the controls: the same cookies on the suite's own server answer 200, and without them the unreachable server answers 500 too, from the organization directory's failure", async ({
     browser,
   }, testInfo) => {
     const live = requireServer(server);
@@ -175,9 +178,13 @@ test.describe("the failed server render, under the live policy", () => {
       (
         await withoutCookies.request.get(`${live.origin}/ro/d/${designId}`)
       ).status(),
-      "control (b): the page reaches no database without the cookies",
-    ).toBe(200);
+      "control (b): the page asks the directory first, so cookies or none it answers 500",
+    ).toBe(500);
     await withoutCookies.close();
+    expect(
+      live.output(),
+      "control (b): the failure is the organization directory's",
+    ).toContain("OrganizationDirectoryError");
   });
 });
 
