@@ -604,12 +604,6 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M18 W8b QA1: plants policy drifts, an extra table and a half-forced table, and runs the break-glass disable and 0054's re-enable, every write in a transaction it rolls back; reads the whole catalogue, so another file's DDL would move it",
   },
-  "qa-m18-w8b-application-role-harness.adversarial.test.ts": {
-    gate: "none",
-    lock: "none",
-    reason:
-      "M18 W8b QA1.3: drives the application-role probe harness against a mocked driver, so it imports the live support module but opens no connection",
-  },
   "qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",

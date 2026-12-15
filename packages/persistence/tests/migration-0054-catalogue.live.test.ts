@@ -13,6 +13,7 @@ import {
   migration0054Sql,
   tablesForcedBy0054,
 } from "./support/migration-0054-tables.js";
+import { refuseUnlessMigration0054IsApplied } from "./support/migration-0054-ledger-guard.js";
 import {
   MEASURED_POLICY_TEXT,
   POLICY_NAME,
@@ -61,6 +62,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     );
     console.info(
       `[migration-0054-catalogue] reached database "${String(whereTheRunIs?.["database_name"])}" as role "${String(whereTheRunIs?.["role_name"])}"`,
+    );
+    await refuseUnlessMigration0054IsApplied(
+      (statement) => rowsOf(catalogue, statement),
+      "migration-0054-catalogue",
     );
     found = await readRowSecurityCatalogue(catalogue);
     foundPolicies = await readPolicyIdentities(catalogue);

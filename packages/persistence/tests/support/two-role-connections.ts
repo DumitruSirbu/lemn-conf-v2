@@ -11,6 +11,7 @@ import {
   reasonsTheConnectionIsNotTheApplicationRole,
 } from "./connection-facts.js";
 import type { ConnectionFacts } from "./connection-facts.js";
+import { refuseUnlessMigration0054IsApplied } from "./migration-0054-ledger-guard.js";
 
 type Sql = NeonQueryFunction<false, false>;
 
@@ -30,8 +31,9 @@ let established: Promise<TwoRoleConnections> | undefined;
  * Shows, before anything is written, that the two connections are the two roles of one test database: the application
  * connection is the application role (not a superuser, no inherited role, owns nothing, holds no `BYPASSRLS`), the
  * owner connection holds `BYPASSRLS` (so the plants can be made under forced row security and the control arm can see
- * every row), and both reach one database that this repository lists as a test database (ADR 0006). A file that cannot
- * show it fails every test with what was found and nothing more is sent; it never skips.
+ * every row), and both reach one database that this repository lists as a test database (ADR 0006) whose ledger
+ * already holds 0054. A file that cannot show it fails every test with what was found and nothing more is sent; it
+ * never skips.
  *
  * `assertSafeTestDatabaseUrl` cannot be used here: it refuses a test URL that names the database `DATABASE_URL`
  * names, which is exactly this pairing. The names are the server's own (`current_database()`), never text from a URL.
@@ -79,6 +81,11 @@ async function establishTwoRoleConnections(
       `Refusing to run ${label}: ${reasons.join("; ")}. Nothing was written.`,
     );
   }
+  await refuseUnlessMigration0054IsApplied(
+    async (statement) =>
+      (await neon(ownerUrl).query(statement)) as Record<string, unknown>[],
+    label,
+  );
   return { applicationUrl, ownerUrl };
 }
 

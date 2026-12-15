@@ -1,65 +1,43 @@
 import { neon } from "@neondatabase/serverless";
+import type { NeonQueryPromise } from "@neondatabase/serverless";
 
-/**
- * What an application-role probe sends as `app.org_id` (ADR 0197 decision 7): a number's text, the empty string, or
- * `undefined` for a transaction that sets nothing, which is how a request that lost its context would arrive.
- */
-export type OrganizationContext = string | undefined;
+import { refusalVia, rowsVia } from "./application-role-probe.js";
+import type {
+  FullRefusal,
+  OrganizationContext,
+  RunTransaction,
+} from "./application-role-probe.js";
 
-/** One statement the database refused, as a test reads it: the SQLSTATE, the constraint it names and its text. */
-export interface FullRefusal {
-  readonly code: string | undefined;
-  readonly constraint: string | undefined;
-  readonly message: string;
-}
+export {
+  INSUFFICIENT_PRIVILEGE,
+  ROW_SECURITY_MESSAGE,
+} from "./application-role-probe.js";
+export type {
+  FullRefusal,
+  OrganizationContext,
+} from "./application-role-probe.js";
 
-const FORCED_FAILURE_STATEMENT = "select 1/0";
-const SET_CONTEXT_STATEMENT = "select set_config('app.org_id', $1, true)";
-
-/** PostgreSQL's SQLSTATE for a missing grant and for a row-level security refusal: the same code for both. */
-export const INSUFFICIENT_PRIVILEGE = "42501";
-/** What a row-security refusal says and a missing grant does not (`permission denied for table`). */
-export const ROW_SECURITY_MESSAGE = /row-level security/;
-
-/**
- * Sends `statement` as the connection's role in one transaction whose element 0 sets the context (when there is
- * one), and whose last statement divides by zero. A refused statement reports its own refusal; one that was accepted
- * is rolled back and reports 22012, so a regression turns a test red and commits nothing.
- */
-export async function refusalUnderContext(
+/** Sends `statement` as the connection's role: see `refusalVia` for the transaction it builds. */
+export function refusalUnderContext(
   connectionUrl: string,
   context: OrganizationContext,
   statement: string,
 ): Promise<FullRefusal> {
-  try {
-    await neon(connectionUrl).transaction((transaction) => [
-      ...(context === undefined
-        ? []
-        : [transaction.query(SET_CONTEXT_STATEMENT, [context])]),
-      transaction.query(statement),
-      transaction.query(FORCED_FAILURE_STATEMENT),
-    ]);
-  } catch (failure) {
-    const { code, constraint, message } = failure as FullRefusal;
-    return { code, constraint, message };
-  }
-  throw new Error(
-    `the transaction of ${statement} did not fail, though it ends in a division by zero`,
-  );
+  return refusalVia(transactionsOf(connectionUrl), context, statement);
 }
 
-/** The rows of a read sent under `context`, in the same transaction as the context statement. */
-export async function rowsUnderContext(
+/** The rows of a read sent under `context`: see `rowsVia`. */
+export function rowsUnderContext(
   connectionUrl: string,
   context: OrganizationContext,
   query: string,
 ): Promise<Record<string, unknown>[]> {
-  const replies = await neon(connectionUrl).transaction((transaction) => [
-    ...(context === undefined
-      ? []
-      : [transaction.query(SET_CONTEXT_STATEMENT, [context])]),
-    transaction.query(query),
-  ]);
-  const rows = replies[replies.length - 1];
-  return rows as Record<string, unknown>[];
+  return rowsVia(transactionsOf(connectionUrl), context, query);
+}
+
+function transactionsOf(
+  connectionUrl: string,
+): RunTransaction<NeonQueryPromise<false, false>> {
+  const sql = neon(connectionUrl);
+  return (build) => sql.transaction((transaction) => build(transaction));
 }
