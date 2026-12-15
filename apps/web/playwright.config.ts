@@ -28,6 +28,10 @@ import {
   requireNoMailVariable,
   withholdMailVariables,
 } from "./tests/e2e/support/fake-mail-environment";
+import {
+  E2E_SERVER_DATABASE_URL_VARIABLE,
+  serverDatabaseUrlOf,
+} from "./tests/e2e/support/e2e-server-database-url";
 import { publicOriginEnvironmentOf } from "./tests/e2e/support/public-origin-environment";
 
 // The application's own `DATABASE_URL` must be readable here, or `assertSafeTestDatabaseUrl` has
@@ -114,7 +118,10 @@ export default defineConfig({
     // one started against `.env.local`, the application's own database (ADR 0006).
     reuseExistingServer: false,
     env: {
-      DATABASE_URL: exportTestDatabaseUrl(),
+      DATABASE_URL: serverDatabaseUrlOf(
+        exportTestDatabaseUrl(),
+        process.env[E2E_SERVER_DATABASE_URL_VARIABLE],
+      ),
       // `SelectionDebug` is off in any build that does not ask for it. Set here, not in an env file,
       // so no deployed environment inherits the flag.
       [SELECTION_DEBUG_FLAG]: SELECTION_DEBUG_FLAG_ENABLED,
@@ -149,7 +156,9 @@ export default defineConfig({
 /**
  * The database the e2e server may write to (ADR 0006): `TEST_DATABASE_URL`, from `.env.test.local`.
  * Passed to the server as `DATABASE_URL`, the only variable the application reads, and inherited by
- * the test workers so they can delete the rows a spec minted.
+ * the test workers so they can delete the rows a spec minted. The server may connect as a different
+ * role on the same database (`E2E_SERVER_DATABASE_URL`, same host and database name); the fixtures and
+ * the teardown always keep this owner connection.
  */
 function exportTestDatabaseUrl(): string {
   const url = readTestDatabaseUrl();
