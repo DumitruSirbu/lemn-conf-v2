@@ -598,6 +598,24 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M18 W8b S3, W8b-9: as the application role, each guarded upsert of another organization's id under the scoped executor is measured, and the other organization's row is compared before and after; commits control writes on two test organizations of its own and removes them",
   },
+  "qa-m18-w8b-guard-drift-and-break-glass.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M18 W8b QA1: plants policy drifts, an extra table and a half-forced table, and runs the break-glass disable and 0054's re-enable, every write in a transaction it rolls back; reads the whole catalogue, so another file's DDL would move it",
+  },
+  "qa-m18-w8b-application-role-harness.adversarial.test.ts": {
+    gate: "none",
+    lock: "none",
+    reason:
+      "M18 W8b QA1.3: drives the application-role probe harness against a mocked driver, so it imports the live support module but opens no connection",
+  },
+  "qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W8b QA1.4: as the application role, the presets restore's on conflict do nothing over another organization's id, and no-context and wrong-context inserts; plants and removes two test organizations of its own as the owner, so it is run alone",
+  },
   "application-role-privileges.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",
