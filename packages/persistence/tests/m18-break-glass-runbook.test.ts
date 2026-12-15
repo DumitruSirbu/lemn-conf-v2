@@ -45,6 +45,20 @@ function generatorOf(form: "before-0055" | "after-0055"): string {
   );
 }
 
+/** The `### Entries` section: every entry, to the end of the file. */
+function entriesOf(record: string): string {
+  return record.slice(record.indexOf("### Entries") + "### Entries".length);
+}
+
+/** What an entry must never hold: an e-mail character, a single-line quoted literal, a URL separator. */
+function forbiddenInEntry(entries: string): string[] {
+  const found: string[] = [];
+  if (entries.includes("@")) found.push("@");
+  if (/'[^'\n]*'/.test(entries)) found.push("a quoted literal");
+  if (entries.includes("://")) found.push("://");
+  return found;
+}
+
 function sqlBlocksHolding(fragment: string): string[] {
   return fencedBlocksOf(runbook).filter((block) => block.includes(fragment));
 }
@@ -185,10 +199,24 @@ describe("the disable covers no force, disable and set default (W8b-15)", () => 
     );
   });
 
-  it("is marked as not run, awaiting the coordinator's S3 run", () => {
-    expect(flatRunbook).toContain(
-      "**NOT RUN — the coordinator session runs it at S3**",
+  it("quotes the coordinator's live runs in place of a not-run mark", () => {
+    const measured = collapseWhitespace(
+      textBetween(
+        runbook,
+        "#### Measured output of the generator",
+        "### Run the emitted",
+      ),
     );
+
+    expect(flatRunbook).not.toContain("NOT RUN");
+    expect(measured).toContain(
+      "Measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session",
+    );
+    expect(measured).toContain("`rolbypassrls` true");
+    expect(measured).toContain(
+      "it emitted 54 lines (27 `no force`, 27 `disable`) and no `STOP:` line",
+    );
+    expect(measured).toContain("passed 21 of 21");
   });
 });
 
@@ -233,6 +261,75 @@ describe("every session is one explicit transaction (D9, Q5)", () => {
   });
 });
 
+describe("procedure (a): a bypassing role is not confined by set_config, and (a2) fails loudly (S1.2, S1.3)", () => {
+  const branchA1 = collapseWhitespace(
+    textBetween(runbook, "### (a1)", "### (a2)"),
+  );
+  const branchA2Text = textBetween(runbook, "### (a2)", "### (a) After");
+  const statementsOf = (block: string): string[] =>
+    block
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("--"));
+
+  it("(a1) says plainly that with a BYPASSRLS credential set_config confines nothing", () => {
+    expect(branchA1).toContain(
+      "**With a `BYPASSRLS` credential, `set_config` confines nothing**",
+    );
+  });
+
+  it("(a1) requires organization_id = $org in every where, or in the insert column list, after the identity row", () => {
+    expect(branchA1).toContain("read the identity row first");
+    expect(branchA1).toContain(
+      "**every (a1) statement names `organization_id = $org` in its `where`, or `organization_id` in its insert column list**",
+    );
+    expect(branchA1).toContain(
+      "-- each statement: organization_id = $org in its where, or organization_id in its insert column list",
+    );
+  });
+
+  it("(a2) sets row_security off right after the application name, and in no other block", () => {
+    const withRowSecurityOff = sqlBlocksHolding(
+      "set local row_security = off;",
+    );
+    const a2Block = fencedBlocksOf(branchA2Text)[0] ?? "";
+
+    expect(withRowSecurityOff).toHaveLength(1);
+    expect(statementsOf(a2Block)).toEqual([
+      "begin;",
+      "set local application_name = 'break-glass:<ticket>';",
+      "set local row_security = off;",
+      "commit;",
+    ]);
+  });
+
+  it("(a2) explains that PostgreSQL then raises instead of filtering when the role does not bypass", () => {
+    expect(collapseWhitespace(branchA2Text)).toContain(
+      "PostgreSQL then raises an error, instead of filtering to nothing, when the role does not bypass row security",
+    );
+  });
+});
+
+describe("after 0055 the re-enable checks that organization_id has no default again (R1.5)", () => {
+  const reEnable = textBetween(
+    runbook,
+    "### Re-enable:",
+    "## Break-glass record",
+  );
+  const noDefaultQuery = collapseWhitespace(
+    fencedBlocksOf(reEnable).at(-1) ?? "",
+  );
+
+  it("runs the catalogue query of pg_attrdef and expects no rows", () => {
+    expect(collapseWhitespace(reEnable)).toContain(
+      "also run this read-only post-check. It must return **no rows**: every tenant `organization_id` column has no default again.",
+    );
+    expect(noDefaultQuery).toBe(
+      "select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null",
+    );
+  });
+});
+
 describe("the Break-glass record (D9, Q5)", () => {
   const record = runbook.slice(runbook.indexOf("## Break-glass record"));
   const template = fencedBlocksOf(
@@ -254,6 +351,62 @@ describe("the Break-glass record (D9, Q5)", () => {
       "**Never put row data, personal data, a URL or a connection string in an entry.**",
     );
   });
+
+  it("holds statements with $n placeholders and no literal value, naming ids by kind and count (S1.1)", () => {
+    const flatRecord = collapseWhitespace(record);
+
+    expect(flatRecord).toContain("`$n` placeholders and **no literal value**");
+    expect(flatRecord).toContain(
+      "an id is named only by its kind and count, for example 1 accounts row by id",
+    );
+    expect(collapseWhitespace(template)).toContain(
+      "with `$n` placeholders and no literal value; ids named by kind and count only",
+    );
+  });
+
+  it("holds the W8b-16 drill as its first entry, in the template's fields, with its timings", () => {
+    const entries = entriesOf(record);
+    const firstEntry = collapseWhitespace(entries);
+
+    expect(firstEntry).toMatch(/^### 2026-12-15: W8b-16-drill /);
+    expect(firstEntry).toContain("- **Ticket:** W8b-16-drill");
+    expect(firstEntry).toContain("- **Operator:** M18 W8b coordinator session");
+    expect(firstEntry).toContain("W8-5 drill on the W8b development database");
+    expect(firstEntry).toContain("54 statements in one transaction, 211 ms");
+    expect(firstEntry).toContain(
+      "the application role with no context counted 1320 `price_book_versions` and 83 `translation_versions` (0 before)",
+    );
+    expect(firstEntry).toContain("8 files, 94 of 94");
+    expect(firstEntry).toContain("441 ms");
+    expect(firstEntry).toContain("27 of 27 tables were enabled and forced");
+    expect(firstEntry).toContain("821b91108848b98a");
+    expect(firstEntry).toContain("9 of 9");
+    expect(firstEntry).toContain("86 of 86");
+    expect(
+      [...entries.matchAll(/^- \*\*(.+?):\*\*/gm)].map((match) => match[1]),
+    ).toEqual(RECORD_ENTRY_FIELDS);
+  });
+
+  it("keeps every entry free of an e-mail address, a quoted literal and a URL (S1.1)", () => {
+    expect(forbiddenInEntry(entriesOf(record))).toEqual([]);
+  });
+
+  it.each([
+    ["an e-mail address", "- **Reason:** asked by a@b.example", "@"],
+    [
+      "a quoted literal",
+      "- **Statements:** `update accounts set phone = 'x' where id = $1`",
+      "a quoted literal",
+    ],
+    ["a URL", "- **Reason:** see the console at https://host/path", "://"],
+  ] as const)(
+    "the entry scan flags %s planted in an entry",
+    (_name, planted, expectedHit) => {
+      const entries = `### Entries\n\n### 2026-01-01: t\n\n${planted}\n`;
+
+      expect(forbiddenInEntry(entries)).toContain(expectedHit);
+    },
+  );
 
   it("sits after procedure (b), so a session is recorded last", () => {
     expect(runbook.indexOf("## Procedure (b)")).toBeLessThan(

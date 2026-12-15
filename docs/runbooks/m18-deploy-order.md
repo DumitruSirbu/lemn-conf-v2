@@ -63,11 +63,94 @@ section expect it to be level.
 
 1. Record the instant for Neon's instant restore (UTC): `docs/runbooks/design-db-restore.md`, Path 1.
 2. Run the three backup exports (ADR 0012) and quote their names and counts.
-3. Read M-3's before-counts: the row count of every tenant table, in this session, as a role whose `rolbypassrls` is true
-   (the identity row first). Write them in the session record.
+3. Take M-3's before-counts, in this session, as a role whose `rolbypassrls` is true (the identity row first), by the
+   rule in **M-3: what the counts must show** below. Write T0 and every count in the session record.
 
-**Stop** before step 1 unless step 0's instant, the three exports' names and counts, and the before-counts are written in
-the session record. The backup is what makes steps 3 to 5 recoverable in data.
+**Stop** before step 1 unless step 0's instant, the three exports' names and counts, and the before-counts with T0 are
+written in the session record. The backup is what makes steps 3 to 5 recoverable in data.
+
+### M-3: what the counts must show
+
+**Amendment of the parent plan's M-3 rule: coordinator ruling 2026-12-15; the equality rule cannot hold on a live site.**
+M-3 asked that every after-count equal its before-count. A live site takes new rows between step 0 and the After
+section, and the application deletes some rows on a normal path, so the rule is now: **nothing that existed at step 0
+was lost or moved**, except where the application itself deletes. New rows are expected and are never a stop condition.
+
+**Three classes, from the code.** Each of the 27 tenant tables is in exactly one. A table is **pruned** when the code in
+`packages/persistence/src` or `apps/web/src` runs a `delete from` that table on a normal path (a test-only helper is
+not one, and a soft delete such as `deleted_by_client_at` or `revoked_at` is not a row delete); else it is **exact** if
+it has a creation timestamp written once, else **weaker**. The table below is the classification, with the file and line
+of each delete. A new tenant table, or a new delete, fails the test until it is classified here.
+
+<!-- begin m3-classes -->
+
+| Table | Class | Age column | Ordered id | Delete at |
+| --- | --- | --- | --- | --- |
+| `designs` | exact | `created_at` | none | none |
+| `design_share_links` | exact | `created_at` | none | none |
+| `design_notes` | exact | `created_at` | none | none |
+| `accounts` | exact | `created_at` | none | none |
+| `account_sessions` | exact | `created_at` | none | none |
+| `account_email_tokens` | exact | `created_at` | none | none |
+| `contact_submissions` | exact | `created_at` | none | none |
+| `contact_submission_views` | exact | `created_at` | none | none |
+| `staff_audit_events` | exact | `occurred_at` | none | none |
+| `staff_change_digest_rounds` | exact | `claimed_at` | none | none |
+| `price_book_versions` | exact | `published_at` | `sequence_number` | none |
+| `catalogue_availability_changes` | exact | `changed_at` | `revision` | none |
+| `preset_working_copies` | exact | `created_at` | none | none |
+| `translation_versions` | exact | `published_at` | `sequence_number` | none |
+| `design_request_states` | weaker | none | none | none |
+| `design_staff_seen` | weaker | none | none | none |
+| `design_price_notices` | weaker | none | none | none |
+| `price_book_draft` | weaker | none | none | none |
+| `catalogue_availability_head` | weaker | none | none | none |
+| `kitchen_defaults` | weaker | none | none | none |
+| `translation_draft` | weaker | none | none | none |
+| `staff_change_digest_entries` | weaker | none | none | none |
+| `csp_reports` | weaker | none | none | none |
+| `csp_report_cursor` | weaker | none | none | none |
+| `presets` | pruned | `created_at` | none | `packages/persistence/src/staff-preset-statements.ts:592` |
+| `design_thumbnails` | pruned | `captured_at` | none | `packages/persistence/src/account-kitchen-statements.ts:270` |
+| `rate_limit_counters` | pruned | none | none | `packages/persistence/src/rate-limit-statements.ts:57` |
+
+<!-- end m3-classes -->
+
+Why each **pruned** table is one:
+
+- `presets`: the owner's console deletes a preset (`staff-preset-statements.ts`).
+- `design_thumbnails`: a client removing their own kitchen deletes its picture, while the `designs` row is only marked
+  deleted (`account-kitchen-statements.ts`). `designs` itself is never hard-deleted by the application, so it stays exact.
+- `rate_limit_counters`: the nightly prune removes expired windows (`rate-limit-statements.ts`).
+
+The code deletes from no other tenant table. In particular it never deletes a session, an e-mail token or a share link
+(each is marked with `revoked_at` or `used_at`), and the CSP report ring (`csp_reports`) overwrites a slot by upsert, so
+its count only rises to the ring's capacity: it stays weaker. A **weaker** table has no creation timestamp written once
+(its timestamps, `changed_at`, `seen_at`, `acknowledged_at`, `updated_at`, `saved_at`, `received_at`, are rewritten with
+the row) and no ordered id to pin. The age column of a pruned table only dates a row (`captured_at` is rewritten on
+each capture, so a row it dates at or before T0 certainly existed at T0; a later row is simply not examined).
+
+**Cascades.** A delete of a pruned table's row must not delete rows of an exact table: `m18-deploy-order-runbook.test.ts` reads every `on delete cascade` key from the migrations and fails if any child of a pruned table is classed exact. Today none is.
+
+**At step 0**, run one `begin read only;` ... `commit;` script, so that `now()` is one value for every table. That value
+is **T0**, the database's own `now()`: write it in the session record, in UTC and at full precision, and confirm every row
+of the script shows the same T0. Per tenant table, in the same statement as the count, record:
+
+- the count of rows created at or before T0, by the table's own creation timestamp column;
+- where the table has an ordered id, the max of it over those same rows.
+
+The column `organization_id` does not exist at step 0 (the ledger ends at `0035`), so "per organization" is one group
+here: every row that exists now becomes organization `2` at `0037` to `0042`.
+
+For a table with an age column (every exact and two pruned tables), with the table, column and ordered id (only where
+the table has one) taken from the list above:
+
+```sql
+select now() as t0, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id
+from <table> where <age column> <= now()
+```
+
+For a weaker table, and for `rate_limit_counters`, which has no age column: `select now() as t0, count(*) as row_count from <table>`.
 
 ## Step 1: expand, from the tag, before the merge lands (merging deploys production)
 
@@ -232,9 +315,47 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
    Expect 27 rows, each with `is_listed`, `relrowsecurity`, `relforcerowsecurity` and `is_as_expected` all true and
    `policy_count` 1. Any other row is a table that has row security or a policy and is not in `0054`'s list.
 
-   Output: **NOT RUN — the coordinator session runs it at S3**, on `lemn_conf_m18_w8a`, read-only, and quotes it here.
-3. M-3's after-counts: the row count of every tenant table `where organization_id = 2`, read by a role whose
-   `rolbypassrls` is true (the identity row first). Each must equal step 0's before-count.
+   Output, measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session, as the role `staging-boss`
+   (`rolbypassrls` true) [coordinator-run, relayed]: 27 rows, every one with `is_listed` true, `relrowsecurity` true,
+   `relforcerowsecurity` true, `policy_count` 1 and `is_as_expected` true, and no unlisted row.
+3. M-3's recount, by the amendment under step 0, as a role whose `rolbypassrls` is true (the identity row first),
+   per table and per organization, by the class of the table. Three checks:
+
+   1. **The class's recount.** With T0 as step 0 recorded it:
+      - **Exact** (14 tables): **the recount of the rows created at or before T0 equals step 0's count.** Only those
+        rows are recounted:
+
+        ```sql
+        select organization_id, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id
+        from <table> where <age column> <= '<T0>' group by organization_id
+        ```
+
+        Expect one row per table, organization `2`, with step 0's count and, where the table has an ordered id, step 0's
+        max id. A row grouped under any other organization is a row that moved.
+      - **Weaker** (10 tables): `select count(*) from <table> where organization_id = 2` must be **at least** step 0's
+        count.
+      - **Pruned** (3 tables): **the count may drop**, and the exact-recount rule does not apply. The only check is that
+        every surviving row created at or before T0 still has its step-0 `organization_id`, which is `2`:
+
+        ```sql
+        select count(*) as moved_rows from <table> where <age column> <= '<T0>' and organization_id <> 2
+        ```
+
+        It must be 0. `rate_limit_counters` has no age column, so it has only the orphan check below.
+   2. **No row has an `organization_id` that is not in `organizations`.** For every tenant table, the count must be 0:
+
+      ```sql
+      select count(*) as orphan_rows from <table> t
+      where not exists (select 1 from organizations o where o.id = t.organization_id)
+      ```
+   3. **The pre-flight's violation counts are still 0.** Run the second statement of
+      `docs/runbooks/m18-contract-preflight.sql`, from the merge commit; every `violation_count` must be 0. Its first
+      statement, the name check, describes the schema before `0048` to `0053` and is not asked again.
+
+   **Stop** if any recount differs from step 0's count or max id, if a weaker table's count is below step 0's, if a
+   pruned table has a surviving row of T0 or earlier outside organization `2`, if any orphan count is above 0, or if any
+   violation count is above 0: delete nothing, write down what you saw, and the owner decides. A count above step 0's is
+   not a stop: new rows are expected. A pruned table's count below step 0's is not a stop either.
 
 ## If M18 code misbehaves under the policies
 

@@ -44,14 +44,18 @@ Choose the narrowest branch that does the work.
 ### (a1) Work inside one organization
 
 Act in that organization's context, set in the same transaction as the statements (ADR 0197 decision 5, its first path).
-A role that does not bypass row security is then confined to that organization by the policy. A bypassing role is not
-confined, so name `organization_id` in every predicate regardless.
+A role that does not bypass row security is then confined to that organization by the policy.
+
+**With a `BYPASSRLS` credential, `set_config` confines nothing**: row security is not applied to that role at all, and
+the owner on staging is one. Nothing but the statements themselves then keeps them inside the organization. So read the
+identity row first, and **every (a1) statement names `organization_id = $org` in its `where`, or `organization_id` in
+its insert column list**, whichever role runs it.
 
 ```sql
 begin;
 set local application_name = 'break-glass:<ticket>';
 select set_config('app.org_id', '<organization id>', true);
--- each statement names organization_id in its own predicate
+-- each statement: organization_id = $org in its where, or organization_id in its insert column list
 commit;
 ```
 
@@ -63,9 +67,13 @@ staging and is **unmeasured on preview and production** (open gate S0.1). Create
 Run the identity row first. **Stop** if `rolbypassrls` is false: the owner is then bound by `FORCE` like any other role,
 every read would be empty and every write refused, and no result from it counts. Tell the owner.
 
+`set local row_security = off;` follows the application name: PostgreSQL then raises an error, instead of filtering to
+nothing, when the role does not bypass row security, so a read that would have come back silently empty fails loudly.
+
 ```sql
 begin;
 set local application_name = 'break-glass:<ticket>';
+set local row_security = off;
 -- the statements
 commit;
 ```
@@ -76,8 +84,8 @@ owning organization.
 ### (a) After the session
 
 Append an entry to the **Break-glass record** below and commit it to git. The entry holds the ticket, date, operator,
-reason and statements only: no row data, no personal data, no URL, and literal ids only where they are not personal
-data.
+reason and statements only: the statements with `$n` placeholders and no literal value, no row data, no personal data
+and no URL.
 
 ## Procedure (b): the emergency disable
 
@@ -247,8 +255,11 @@ order by table_name, sort_group
 
 #### Measured output of the generator
 
-**NOT RUN — the coordinator session runs it at S3**, read-only, on `lemn_conf_m18_w8a`, and quotes here that it emits
-27 tables' statements and no `STOP:` line.
+Measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session, as the role `staging-boss`
+(`rolbypassrls` true), read-only, with the form before `0055` [coordinator-run, relayed]: it emitted 54 lines (27
+`no force`, 27 `disable`) and no `STOP:` line. The live proof `qa-m18-w8b-guard-drift-and-break-glass.live.test.ts`
+passed 21 of 21: it runs the generator in both forms against a planted extra table, a half-forced table, and the full
+disable then re-enable, all rolled back [coordinator-run, relayed].
 
 ### Run the emitted statements, in one timed transaction
 
@@ -315,13 +326,27 @@ defaults are dropped again. Never insert into `schema_migrations`, and never run
 Then run the W8-2 post-check: the catalogue query in the **After** section of `docs/runbooks/m18-deploy-order.md`. Expect
 27 rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced.
 
+**After `0055`**, also run this read-only post-check. It must return **no rows**: every tenant `organization_id` column
+has no default again. A row means the paste of `0055`'s text did not take effect, so **stop** and tell the owner.
+
+```sql
+select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default
+from pg_attribute a
+join pg_class c on c.oid = a.attrelid
+join pg_namespace n on n.oid = c.relnamespace
+left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped
+  and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null
+```
+
 ## Break-glass record
 
 One dated entry per session, appended below and committed to git, whichever procedure ran. Copy the template.
 
 Fields, and nothing else: the ticket, the date, the operator, the reason, and the statements. **Never put row data,
-personal data, a URL or a connection string in an entry.** A literal id may appear only where it is not personal data.
-The timing of a procedure (b) session goes in the reason.
+personal data, a URL or a connection string in an entry.** The statements hold `$n` placeholders and **no literal
+value**: an id is named only by its kind and count, for example 1 accounts row by id, because an id can be personal data
+and git history cannot be edited. The timing of a procedure (b) session goes in the reason.
 
 ### Entry template
 
@@ -334,9 +359,34 @@ The timing of a procedure (b) session goes in the reason.
 - **Reason:** <why, in a sentence or two; for procedure (b), the time from the first statement to commit>
 - **Statements:**
 
-  (the statements run, as text, with no result rows)
+  (the statements run, as text, with `$n` placeholders and no literal value; ids named by kind and count only, for
+  example 1 accounts row by id; no result rows)
 ```
 
 ### Entries
 
-None yet. The first entry is the W8-5 drill's timings (W8b-16), recorded by the scribe.
+### 2026-12-15: W8b-16-drill
+
+- **Ticket:** W8b-16-drill
+- **Date:** 2026-12-15
+- **Operator:** M18 W8b coordinator session
+- **Reason:** W8-5 drill on the W8b development database (`lemn_conf_m18_w8a`), as the role `staging-boss` with
+  `rolbypassrls` true. Disable: 54 statements in one transaction, 211 ms; afterwards 0 tables had row security and 0
+  were forced, and the application role with no context counted 1320 `price_book_versions` and 83
+  `translation_versions` (0 before). The F-1 two-organization contract files run as the owner passed: 8 files, 94 of
+  94. Re-enable: the text of `0054` in one transaction, 441 ms; afterwards 27 of 27 tables were enabled and forced and
+  the policy oid digest was unchanged (821b91108848b98a); the catalogue test passed 9 of 9, the isolation test as the
+  application role 86 of 86, and `migrate:status` reported level.
+- **Statements:**
+
+  Each inside the session wrapper of this runbook, with the ticket as the application name.
+
+  1. The identity row of the preconditions, read-only.
+  2. The generator, form before `0055`, read-only: it emitted 54 lines.
+  3. In one transaction, every emitted line unedited and in order: 27 of
+     `alter table public.<table> no force row level security;` then 27 of
+     `alter table public.<table> disable row level security;`, one of each per table of the list of `0054`.
+  4. As the application role with no organization context, before and after step 3, read-only:
+     `select count(*) from price_book_versions;` and `select count(*) from translation_versions;`.
+  5. In one transaction, the file text of `0054`, unedited.
+  6. The W8-2 catalogue query of the deploy-order runbook, read-only.

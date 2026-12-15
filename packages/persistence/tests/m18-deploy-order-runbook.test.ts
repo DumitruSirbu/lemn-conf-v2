@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { readdirSync, readFileSync } from "node:fs";
+
 import {
   collapseWhitespace,
   fencedBlocksOf,
@@ -64,6 +66,7 @@ const STOP_SENTENCES: readonly string[] = [
   "**Stop** before steps 3 to 5 unless the ledger ends at `0047` and the files pending are exactly `0048` to `0054`",
   "**Stop** if it names any other file, or none",
   "**Stop** on any other answer",
+  "**Stop** if any recount differs from step 0's count or max id",
 ];
 
 const STEP_HEADINGS: readonly string[] = [
@@ -71,6 +74,7 @@ const STEP_HEADINGS: readonly string[] = [
   "## The identity row",
   "## Pre-check A",
   "## Step 0: the restore point",
+  "### M-3: what the counts must show",
   "## Step 1: expand",
   "## Step 1b: the column grants",
   "## Step 2: merge",
@@ -207,9 +211,476 @@ describe("the catalogue query of the After section (W8-2)", () => {
     expect(occurrences).toBe(2);
   });
 
-  it("is marked as not run, awaiting the coordinator's S3 run", () => {
-    expect(flatRunbook).toContain(
-      "**NOT RUN — the coordinator session runs it at S3**",
+  it("quotes the coordinator's live run of the query in place of a not-run mark", () => {
+    const afterSection = collapseWhitespace(
+      runbook.slice(positionOf(runbook, "## After")),
     );
+
+    expect(flatRunbook).not.toContain("NOT RUN");
+    expect(afterSection).toContain(
+      "measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session",
+    );
+    expect(afterSection).toContain("`rolbypassrls` true");
+    expect(afterSection).toContain(
+      "27 rows, every one with `is_listed` true, `relrowsecurity` true, `relforcerowsecurity` true, `policy_count` 1 and `is_as_expected` true, and no unlisted row",
+    );
+  });
+});
+
+const MIGRATIONS_DIRECTORY = new URL("../src/migrations/", import.meta.url);
+const MIGRATIONS_BEFORE_M18 = readdirSync(MIGRATIONS_DIRECTORY)
+  .filter((file) => file.endsWith(".sql") && file < "0036")
+  .sort();
+const PRE_M18_SQL = MIGRATIONS_BEFORE_M18.map((file) =>
+  readRepositoryFile(`packages/persistence/src/migrations/${file}`),
+).join("\n");
+
+/** The `timestamptz` columns a table has after migrations 0001 to 0035: its create statement, and its alter statements. */
+function timestampColumnsOf(table: string): string[] {
+  const create = new RegExp(
+    `create table if not exists ${table} \\(([\\s\\S]*?)\\n\\);`,
+  ).exec(PRE_M18_SQL)?.[1];
+  if (create === undefined) throw new Error(`no create table for ${table}`);
+  const alters = [
+    ...PRE_M18_SQL.matchAll(
+      new RegExp(`alter table (?:if exists )?${table}\\b([^;]*);`, "g"),
+    ),
+  ].map((match) => match[1] ?? "");
+  return [create, ...alters].flatMap((text) =>
+    [
+      ...text.matchAll(
+        /^\s*(?:add column (?:if not exists )?)?(\w+) timestamptz\b/gm,
+      ),
+    ].map((match) => match[1] ?? ""),
+  );
+}
+
+/** One `delete from <table>` the application's source runs: where, and on which table. */
+interface SourceDelete {
+  readonly table: string;
+  readonly location: string;
+}
+
+const SOURCE_DIRECTORIES = ["packages/persistence/src", "apps/web/src"];
+const DELETE_FROM = /\bdelete\s+from\s+(?:public\.)?(\w+)/i;
+
+function isNormalPathSource(relativePath: string): boolean {
+  return (
+    /\.tsx?$/.test(relativePath) &&
+    !relativePath.includes("/migrations/") &&
+    !relativePath.endsWith("-for-tests.ts") &&
+    !/\.test\.tsx?$/.test(relativePath)
+  );
+}
+
+function isCommentLine(line: string): boolean {
+  return /^\s*(\*|\/\/|\/\*)/.test(line);
+}
+
+/** Every `delete from <table>` in the normal-path source of both packages, test helpers and comments excluded. */
+function sourceDeletes(): SourceDelete[] {
+  const repositoryRoot = new URL("../../../", import.meta.url);
+  return SOURCE_DIRECTORIES.flatMap((directory) =>
+    readdirSync(new URL(`${directory}/`, repositoryRoot), { recursive: true })
+      .map((entry) => `${directory}/${String(entry).replaceAll("\\", "/")}`)
+      .filter(isNormalPathSource)
+      .flatMap((relativePath) =>
+        readFileSync(new URL(relativePath, repositoryRoot), "utf8")
+          .split("\n")
+          .flatMap((line, index) => {
+            const table = isCommentLine(line)
+              ? undefined
+              : DELETE_FROM.exec(line)?.[1];
+            return table === undefined
+              ? []
+              : [{ table, location: `${relativePath}:${String(index + 1)}` }];
+          }),
+      ),
+  );
+}
+
+function lineOf(location: string): string {
+  const [relativePath = "", lineNumber = "0"] = location.split(":");
+  return (
+    readRepositoryFile(relativePath).split("\n")[Number(lineNumber) - 1] ?? ""
+  );
+}
+
+/** Names that mean "this row was born now": a weaker table may hold none of them. */
+const BIRTH_COLUMN_NAMES = [
+  "created_at",
+  "occurred_at",
+  "published_at",
+  "claimed_at",
+];
+/** Names of a timestamp that is rewritten with the row, or a window bound: the only ones a weaker table may hold. */
+const REWRITTEN_COLUMN_NAMES = [
+  "captured_at",
+  "changed_at",
+  "seen_at",
+  "acknowledged_at",
+  "updated_at",
+  "saved_at",
+  "received_at",
+  "window_start",
+  "window_end",
+];
+
+function markedBlock(name: string): string {
+  return textBetween(runbook, `<!-- begin ${name} -->`, `<!-- end ${name} -->`);
+}
+
+type TableClass = "exact" | "weaker" | "pruned";
+
+interface ClassRow {
+  readonly table: string;
+  readonly tableClass: TableClass;
+  readonly ageColumn: string | undefined;
+  readonly orderedId: string | undefined;
+  readonly deleteAt: string | undefined;
+}
+
+const CLASS_ROWS: ClassRow[] = [
+  ...markedBlock("m3-classes").matchAll(
+    /^\| `(\w+)` \| (exact|weaker|pruned) \| (?:`(\w+)`|none) \| (?:`(\w+)`|none) \| (?:`([^`]+)`|none) \|$/gm,
+  ),
+].map((match) => ({
+  table: match[1] ?? "",
+  tableClass: (match[2] ?? "exact") as TableClass,
+  ageColumn: match[3],
+  orderedId: match[4],
+  deleteAt: match[5],
+}));
+
+function rowsOfClass(tableClass: TableClass): ClassRow[] {
+  return CLASS_ROWS.filter((row) => row.tableClass === tableClass);
+}
+
+function tablesOfClass(tableClass: TableClass): string[] {
+  return rowsOfClass(tableClass).map((row) => row.table);
+}
+
+describe("M-3 after the 2026-12-15 amendment: nothing that existed at step 0 was lost or moved (R1.7)", () => {
+  const step0 = collapseWhitespace(
+    textBetween(runbook, "## Step 0: the restore point", "## Step 1: expand"),
+  );
+  const after = collapseWhitespace(
+    textBetween(runbook, "## After", "## If M18 code misbehaves"),
+  );
+
+  it("is marked as a dated amendment of the parent plan's M-3 rule, with the coordinator's reason", () => {
+    expect(step0).toContain(
+      "Amendment of the parent plan's M-3 rule: coordinator ruling 2026-12-15; the equality rule cannot hold on a live site.",
+    );
+    expect(step0).toContain(
+      "**nothing that existed at step 0 was lost or moved**, except where the application itself deletes. New rows are expected and are never a stop condition",
+    );
+  });
+
+  it("names T0 as the database's now(), taken in one transaction, with the count of the rows created at or before it", () => {
+    expect(step0).toContain("**T0**, the database's own `now()`");
+    expect(step0).toContain("one `begin read only;` ... `commit;` script");
+    expect(step0).toContain(
+      "the count of rows created at or before T0, by the table's own creation timestamp column",
+    );
+    expect(step0).toContain("max of it over those same rows");
+    expect(step0).toContain(
+      "select now() as t0, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id from <table> where <age column> <= now()",
+    );
+  });
+
+  it("recounts only the rows created at or before T0, per organization, and compares with step 0's count and max id", () => {
+    expect(after).toContain(
+      "**the recount of the rows created at or before T0 equals step 0's count.**",
+    );
+    expect(after).toContain(
+      "select organization_id, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id from <table> where <age column> <= '<T0>' group by organization_id",
+    );
+    expect(after).toContain(
+      "A row grouped under any other organization is a row that moved.",
+    );
+  });
+
+  it("checks that no row has an organization_id outside organizations", () => {
+    expect(after).toContain(
+      "No row has an `organization_id` that is not in `organizations`.",
+    );
+    expect(after).toContain(
+      "select count(*) as orphan_rows from <table> t where not exists (select 1 from organizations o where o.id = t.organization_id)",
+    );
+  });
+
+  it("asks again for the pre-flight's violation counts, being 0, and stops on any difference", () => {
+    expect(after).toContain(
+      "The pre-flight's violation counts are still 0.** Run the second statement of `docs/runbooks/m18-contract-preflight.sql`",
+    );
+    expect(after).toContain(
+      "**Stop** if any recount differs from step 0's count or max id, if a weaker table's count is below step 0's, if a pruned table has a surviving row of T0 or earlier outside organization `2`, if any orphan count is above 0, or if any violation count is above 0",
+    );
+    expect(after).toContain(
+      "A count above step 0's is not a stop: new rows are expected.",
+    );
+  });
+
+  it("states the weaker check as count at least step 0's", () => {
+    expect(after).toContain(
+      "**Weaker** (10 tables): `select count(*) from <table> where organization_id = 2` must be **at least** step 0's count.",
+    );
+  });
+
+  it("states the pruned check: the count may drop, the exact rule does not apply, and only organization and orphans are checked", () => {
+    expect(after).toContain(
+      "**Pruned** (3 tables): **the count may drop**, and the exact-recount rule does not apply.",
+    );
+    expect(after).toContain(
+      "every surviving row created at or before T0 still has its step-0 `organization_id`, which is `2`",
+    );
+    expect(after).toContain(
+      "select count(*) as moved_rows from <table> where <age column> <= '<T0>' and organization_id <> 2",
+    );
+    expect(after).toContain(
+      "A pruned table's count below step 0's is not a stop either.",
+    );
+  });
+});
+
+describe("the three classes of tenant table, read from the runbook and held to the source (R1.7)", () => {
+  const deletes = sourceDeletes();
+  const tablesWithDelete = [...new Set(deletes.map((found) => found.table))];
+
+  it("puts each of 0054's 27 tables in exactly one class, so a new tenant table fails until it is classified", () => {
+    const classified = CLASS_ROWS.map((row) => row.table);
+
+    expect(sorted(classified)).toEqual(sorted(tablesForcedBy0054()));
+    expect(sorted(classified)).toEqual(sorted(TENANT_TABLES));
+    expect(new Set(classified).size).toBe(classified.length);
+    expect(tablesOfClass("exact")).toHaveLength(14);
+    expect(tablesOfClass("weaker")).toHaveLength(10);
+    expect(tablesOfClass("pruned")).toHaveLength(3);
+  });
+
+  it("finds the application's deletes: the scan reads real source, so a vacuous scan cannot pass", () => {
+    expect(deletes.length).toBeGreaterThanOrEqual(3);
+    expect(sorted(tablesWithDelete)).toContain("rate_limit_counters");
+  });
+
+  it("classes as pruned exactly the tenant tables the normal-path source deletes from", () => {
+    const deletedTenantTables = tablesWithDelete.filter((table) =>
+      TENANT_TABLES.includes(table),
+    );
+
+    expect(sorted(tablesOfClass("pruned"))).toEqual(
+      sorted(deletedTenantTables),
+    );
+  });
+
+  it.each(rowsOfClass("pruned").map((row) => [row.table, row] as const))(
+    "%s (pruned): cites the file and line of a delete from it, and the line is one",
+    (table, row) => {
+      const cited = row.deleteAt ?? "";
+
+      expect(deletes.map((found) => found.location)).toContain(cited);
+      expect(lineOf(cited).toLowerCase()).toMatch(
+        new RegExp(`delete\\s+from\\s+(public\\.)?${table}\\b`),
+      );
+    },
+  );
+
+  it.each(
+    [...rowsOfClass("exact"), ...rowsOfClass("weaker")].map(
+      (row) => [row.table, row] as const,
+    ),
+  )(
+    "%s (exact or weaker): the source has no delete from it, and the runbook cites none",
+    (table, row) => {
+      expect(tablesWithDelete).not.toContain(table);
+      expect(row.deleteAt).toBeUndefined();
+    },
+  );
+
+  it.each(rowsOfClass("exact").map((row) => [row.table, row] as const))(
+    "%s (exact): its creation timestamp exists in the migrations as a timestamptz",
+    (table, row) => {
+      expect(row.ageColumn).toBeDefined();
+      expect(timestampColumnsOf(table)).toContain(row.ageColumn);
+    },
+  );
+
+  it.each(
+    rowsOfClass("pruned")
+      .filter((row) => row.ageColumn !== undefined)
+      .map((row) => [row.table, row] as const),
+  )(
+    "%s (pruned): its age column exists in the migrations as a timestamptz",
+    (table, row) => {
+      expect(timestampColumnsOf(table)).toContain(row.ageColumn);
+    },
+  );
+
+  it("names an ordered id only for the three exact tables whose id is a per-organization counter", () => {
+    const withOrderedId = CLASS_ROWS.flatMap((row) =>
+      row.orderedId === undefined ? [] : [`${row.table}.${row.orderedId}`],
+    );
+
+    expect(sorted(withOrderedId)).toEqual([
+      "catalogue_availability_changes.revision",
+      "price_book_versions.sequence_number",
+      "translation_versions.sequence_number",
+    ]);
+    expect(
+      rowsOfClass("exact").flatMap((row) =>
+        row.orderedId === undefined ? [] : [row.table],
+      ),
+    ).toHaveLength(3);
+  });
+
+  it.each(tablesOfClass("weaker").map((table) => [table] as const))(
+    "%s (weaker): the migrations give it no write-once creation timestamp, only the rewritten kinds the runbook names",
+    (table) => {
+      const step0 = collapseWhitespace(
+        textBetween(runbook, "### M-3:", "## Step 1: expand"),
+      );
+
+      for (const column of timestampColumnsOf(table)) {
+        expect(BIRTH_COLUMN_NAMES).not.toContain(column);
+        expect(REWRITTEN_COLUMN_NAMES).toContain(column);
+        expect(step0).toContain(`\`${column}\``);
+      }
+    },
+  );
+
+  it("finds the timestamp columns it claims about: rate_limit_counters has only window columns", () => {
+    expect(sorted(timestampColumnsOf("rate_limit_counters"))).toEqual([
+      "window_end",
+      "window_start",
+    ]);
+    expect(timestampColumnsOf("csp_report_cursor")).toEqual([]);
+  });
+});
+
+/** One foreign key declared `on delete cascade`: deleting a row of `parent` deletes rows of `child`. */
+interface CascadeKey {
+  readonly child: string;
+  readonly parent: string;
+}
+
+const CREATE_TABLE_ANCHOR = /create table (?:if not exists )?(\w+) \(/g;
+const ALTER_TABLE_ANCHOR = /alter table (?:if exists )?(\w+)\s+add constraint/g;
+const CASCADE_REFERENCE =
+  /references\s+(\w+)\s*\([^)]*\)\s+on\s+delete\s+cascade/gi;
+
+function lastAnchorBefore(
+  sql: string,
+  anchor: RegExp,
+  position: number,
+): { readonly table: string; readonly at: number } | undefined {
+  const found = [...sql.matchAll(anchor)].filter(
+    (match) => match.index < position,
+  );
+  const last = found.at(-1);
+  return last === undefined
+    ? undefined
+    : { table: last[1] ?? "", at: last.index };
+}
+
+/**
+ * Every `on delete cascade` key of one migration's text, comments removed. The child is the table of the nearest
+ * `create table` (an inline key) or `alter table ... add constraint` (a composite key of 0051 or 0052) before it.
+ */
+function cascadeKeysOf(migrationSql: string): CascadeKey[] {
+  const sql = migrationSql.replace(/--[^\n]*/g, "");
+  return [...sql.matchAll(CASCADE_REFERENCE)].flatMap((match) => {
+    const create = lastAnchorBefore(sql, CREATE_TABLE_ANCHOR, match.index);
+    const alter = lastAnchorBefore(sql, ALTER_TABLE_ANCHOR, match.index);
+    const nearest = [create, alter]
+      .filter((anchor) => anchor !== undefined)
+      .sort((a, b) => b.at - a.at)[0];
+    return nearest === undefined
+      ? []
+      : [{ child: nearest.table, parent: match[1] ?? "" }];
+  });
+}
+
+function allCascadeKeys(): CascadeKey[] {
+  return readdirSync(MIGRATIONS_DIRECTORY)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .flatMap((file) =>
+      cascadeKeysOf(
+        readRepositoryFile(`packages/persistence/src/migrations/${file}`),
+      ),
+    );
+}
+
+/** The children a delete can reach that the pruned class does not account for: each is a table whose exact recount fails. */
+function cascadeChildrenOutsideTheClass(
+  keys: readonly CascadeKey[],
+  classes: readonly ClassRow[],
+): string[] {
+  const classOf = (table: string): TableClass | undefined =>
+    classes.find((row) => row.table === table)?.tableClass;
+  return keys
+    .filter(
+      (key) =>
+        classOf(key.parent) === "pruned" && classOf(key.child) === "exact",
+    )
+    .map((key) => `${key.child} (cascade from ${key.parent})`);
+}
+
+describe("a delete of a pruned table cannot cascade into an exact one (R1.7, the cascade limit)", () => {
+  const keys = allCascadeKeys();
+  const named = [
+    ...new Set(keys.map((key) => `${key.child} -> ${key.parent}`)),
+  ].sort();
+
+  it("parses the cascade foreign keys of every migration, inline and composite, and names them", () => {
+    expect(keys.length).toBeGreaterThan(0);
+    expect(named).toEqual([
+      "account_email_tokens -> accounts",
+      "account_sessions -> accounts",
+      "contact_submission_views -> contact_submissions",
+      "design_share_links -> designs",
+      "design_thumbnails -> designs",
+    ]);
+  });
+
+  it("finds the composite keys of 0051 and 0052 as well as the inline ones", () => {
+    const composite = cascadeKeysOf(
+      readRepositoryFile(
+        "packages/persistence/src/migrations/0052_contact_and_digest_keys_contract.sql",
+      ),
+    );
+    const inline = cascadeKeysOf(
+      readRepositoryFile(
+        "packages/persistence/src/migrations/0030_create_design_thumbnails.sql",
+      ),
+    );
+
+    expect(composite).toEqual([
+      { child: "contact_submission_views", parent: "contact_submissions" },
+    ]);
+    expect(inline).toEqual([{ child: "design_thumbnails", parent: "designs" }]);
+  });
+
+  it("classes every child of a pruned table as pruned or weaker, today none being exact", () => {
+    expect(cascadeChildrenOutsideTheClass(keys, CLASS_ROWS)).toEqual([]);
+  });
+
+  it("is pointed at by the runbook's note on cascades", () => {
+    expect(flatRunbook).toContain(
+      "**Cascades.** A delete of a pruned table's row must not delete rows of an exact table: `m18-deploy-order-runbook.test.ts` reads every `on delete cascade` key from the migrations",
+    );
+  });
+
+  it("goes red when a cascade from presets into an exact table is planted", () => {
+    const planted = cascadeKeysOf(
+      `alter table design_notes add constraint design_notes_preset_fkey
+         foreign key (organization_id, id) references presets (organization_id, id) on delete cascade;`,
+    );
+
+    expect(planted).toEqual([{ child: "design_notes", parent: "presets" }]);
+    expect(
+      cascadeChildrenOutsideTheClass([...keys, ...planted], CLASS_ROWS),
+    ).toEqual(["design_notes (cascade from presets)"]);
   });
 });
