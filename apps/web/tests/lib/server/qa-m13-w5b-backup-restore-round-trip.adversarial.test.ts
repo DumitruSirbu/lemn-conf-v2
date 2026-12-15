@@ -121,7 +121,7 @@ function restoreInsertOfRunbook(): {
   const start = RUNBOOK.indexOf("## Restoring the `presets` table");
   expect(start).toBeGreaterThan(-1);
   const section = RUNBOOK.slice(start);
-  const opening = "const inserted = await sql`";
+  const opening = "const insertStatement = sql`";
   const from = section.indexOf(opening);
   expect(from).toBeGreaterThan(-1);
   const body = section.slice(

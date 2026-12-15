@@ -348,17 +348,14 @@ async function main(): Promise<void> {
   let restored = 0;
   let failed = unreadableLineNumbers.length;
 
-  for (const { lineNumber, row: parsed } of rows) {
-    // Each row fails on its own — a single corrupt or stale line must not abort the whole restore.
-    try {
-      const row = parsed as BackupRow;
-      const design = migrateDesign(row.schema_version, row.document);
-      DesignSchema.parse(design); // belt-and-braces: migrateDesign already validates internally.
-
-      // `organization_id` is the argument, checked above against the line, and is never in the `set` list: a re-run
-      // cannot move a row between organizations. The `where` makes a row that already exists under another organization
-      // update nothing, so `returning` is empty for it and the loop counts it as skipped.
-      const written = await sql`
+  // Writes one row. It is one transaction, and its first statement sets the row-level-security context to the
+  // organization argument (ADR 0197 decision 7): a `set_config` sent as a call of its own is its own HTTP transaction and
+  // scopes nothing, so a role that does not bypass row security would be refused by the policy's `with check`.
+  // `organization_id` is the argument, checked above against the line, and is never in the `set` list: a re-run cannot
+  // move a row between organizations. The `where` makes a row that already exists under another organization update
+  // nothing, so `returning` is empty for it and the loop counts it as skipped.
+  async function insertDesign(row: BackupRow, design: unknown): Promise<void> {
+    const insertStatement = sql`
         insert into designs (organization_id, id, schema_version, document, created_at, updated_at, write_token_hash,
                               visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name)
         values (${organization}::bigint, ${row.id}, ${CURRENT_SCHEMA_VERSION}, ${design}, ${row.created_at},
@@ -378,7 +375,20 @@ async function main(): Promise<void> {
           where designs.organization_id = excluded.organization_id
         returning id
       `;
-      if (written.length === 0) throw new Error("the id already belongs to another organization in the target");
+    const [, written] = await sql.transaction([
+      sql`select set_config('app.org_id', ${organization}::text, true)`,
+      insertStatement,
+    ]);
+    if (written.length === 0) throw new Error("the id already belongs to another organization in the target");
+  }
+
+  for (const { lineNumber, row: parsed } of rows) {
+    // Each row fails on its own — a single corrupt or stale line must not abort the whole restore.
+    try {
+      const row = parsed as BackupRow;
+      const design = migrateDesign(row.schema_version, row.document);
+      DesignSchema.parse(design); // belt-and-braces: migrateDesign already validates internally.
+      await insertDesign(row, design);
       restored += 1;
     } catch (error) {
       failed += 1;
@@ -415,6 +425,12 @@ RESTORE_DATABASE_URL="<restore-drill connection string>" \
 Use the workspace's own `tsx` rather than `npx tsx`: `npx` may resolve a globally installed copy
 running under a different Node version than the one `.nvmrc` pins.
 
+**The write sets the row-level-security context itself.** `insertDesign` sends `select set_config('app.org_id', …, true)`
+as the first element of the **same** `sql.transaction([...])` as the insert, so a role that does not bypass row security
+passes the policy for the organization argument. The context is never a separate `await sql\`select set_config…\``: that
+is its own HTTP transaction and scopes nothing (ADR 0197, W0 note). A test evaluates this function as written and checks
+the shape.
+
 **The organization argument is a check, not a label.** The script compares it with every line before it opens the
 database. It refuses the whole file, with nothing written and a message that names line numbers and counts but never
 row content, when:
@@ -429,7 +445,11 @@ A line that is not JSON at all is counted as skipped, like any corrupt row: it c
 nothing. A file of a single newline (a real snapshot of an empty table) restores nothing, correctly. An id that already
 exists in the target under **another** organization is skipped and counted: the `on conflict` branch is guarded by
 `where designs.organization_id = excluded.organization_id`, so restoring organization 3's file can never overwrite a row
-of organization 2 that happens to share an id.
+of organization 2 that happens to share an id. **Run as a role that does not bypass row security** (the application role,
+or an owner bound by `FORCE`; nobody has measured production's owner), that conflict **errors** instead of returning no row
+(PostgreSQL does not skip the update path under a policy; the error was not measured on this script). The script counts
+it as skipped all the same, because the per-row `catch` counts any failed row, and prints only the error's name and
+SQLSTATE.
 
 **The client's marks (`0016`), the owner link (`0015`) and the kitchen's name (`0016`) travel with the row.** The
 export carries `sent_at`, `hidden_by_client_at`, `deleted_by_client_at`, `account_id` and `name` (owner ruling O21,
@@ -776,11 +796,15 @@ async function main(): Promise<void> {
 
   // `true` when the row was inserted, `false` when its id was already there under this organization. An id that is
   // already there under another organization is an error: the row is skipped and counted, never read as present.
+  // Each statement goes out as the second element of a transaction whose first sets the row-level-security context to
+  // the organization argument (ADR 0197 decision 7): a `set_config` sent as a call of its own is its own HTTP transaction
+  // and scopes nothing. The holder lookup needs it too: under the policy a role that does not bypass sees only this
+  // organization's rows, so another organization's holder reads as no row, which refuses the same.
   async function insertPreset(row: PresetBackupRow): Promise<boolean> {
     // `do nothing`, never `do update`: an update would put back the `status` the export held and so
     // re-publish a preset the owner hid after the export was taken. `organization_id` is the argument, checked above
     // against the line.
-    const inserted = await sql`
+    const insertStatement = sql`
       insert into presets (
         id, organization_id, shape, wall_a_mm, wall_b_mm, wall_c_mm, height_mm, schema_version, design_document,
         typed_name, thumbnail, thumbnail_type, status, created_at, sort_position, content_revision, finish
@@ -796,10 +820,18 @@ async function main(): Promise<void> {
       on conflict (id) do nothing
       returning id
     `;
+    const [, inserted] = await sql.transaction([
+      sql`select set_config('app.org_id', ${organization}::text, true)`,
+      insertStatement,
+    ]);
     if (inserted.length === 1) return true;
     // The conflict guard: `do nothing` wrote nothing, so say whose row it is. Only this organization's own row is
     // "already present".
-    const holder = await sql`select organization_id::text as organization_id from presets where id = ${row.id}`;
+    const holderStatement = sql`select organization_id::text as organization_id from presets where id = ${row.id}`;
+    const [, holder] = await sql.transaction([
+      sql`select set_config('app.org_id', ${organization}::text, true)`,
+      holderStatement,
+    ]);
     if (holder[0]?.["organization_id"] !== organization) {
       throw new PresetOfAnotherOrganizationError();
     }
@@ -807,10 +839,12 @@ async function main(): Promise<void> {
   }
 
   // The unique indexes on `sort_position` refuse a position another preset holds, and `on conflict (id)` does not
-  // cover them: `presets_sort_position_unique` (`0031`, one preset per position across the whole table) and
-  // `presets_organization_sort_position_unique` (`0047`, one per position within an organization). The export is read in
-  // pages by `id`, so it can straddle a reorder and hold the same position twice: even a restore into an empty table can
-  // reach this.
+  // cover them. A target that holds `0050` has one, `presets_organization_sort_position_unique` (`0047`, one preset per
+  // position within an organization). `presets_sort_position_unique` (`0031`, one per position across the whole table)
+  // exists only on a target that has not applied `0050`, which drops it: a restore point from before M18's contract
+  // step, or the drill database at `0047`. The list keeps both names so that a restore into either kind of target still
+  // places the row unplaced instead of skipping it. The export is read in pages by `id`, so it can straddle a reorder and
+  // hold the same position twice: even a restore into an empty table can reach this.
   const POSITION_INDEXES = ["presets_sort_position_unique", "presets_organization_sort_position_unique"];
   function isPositionTaken(error: unknown): boolean {
     const failure = error as { code?: string; constraint?: string };
@@ -867,6 +901,12 @@ The same two notes as the `designs` script apply: save it as `.mts`, and run it 
 workspace's own `tsx`. The script prints an exception's class name, not its message, because a driver message can carry
 a connection value.
 
+**Both statements of `insertPreset` set the row-level-security context themselves.** The insert and the holder lookup each
+go out as the second element of a `sql.transaction([...])` whose first element sets the context with
+`set_config('app.org_id', …, true)`, so the restore is correct for a role that does not bypass row security (ADR 0197, W0 note: a separate call
+scopes nothing). Under the policy such a role cannot see another organization's row, so the lookup finds no holder and
+the row is refused the same way.
+
 **The organization argument is a check, not a label.** It is the same check as the `designs` script's: the block between
 `begin file-refusal` and `end file-refusal` is the same text, and a test runs both as written and compares them. The
 script compares the argument with every line before it opens the database, and refuses the whole file, with nothing
@@ -922,11 +962,14 @@ field, which is expected. Into a table that already held rows, expect `diff` to 
 - **A Path 1 (PITR) restore moves the whole database back**, so a preset hidden after the restore point is published
   again. Re-check the hidden presets afterwards (the hiding statement is in the runbook for applying a table migration,
   *For `0011`*, the owner's hand steps) and hide them again.
-- **A restored position can collide, even into an empty table.** `presets_sort_position_unique` (`0031`, one preset per
-  position across the table) and `presets_organization_sort_position_unique` (`0047`, one per position within an
-  organization) allow one preset per position, and `on conflict (id) do nothing` does not cover either. A row whose
-  position a *different* preset holds is refused with SQLSTATE 23505 on one of those two indexes. The script catches exactly that, inserts the row again with a
-  null `sort_position`, counts it as *restored unplaced* and logs its id. The export is read in pages by `id`, so a
+- **A restored position can collide, even into an empty table.** A target that holds `0050` allows one preset per
+  position within an organization (`presets_organization_sort_position_unique`, `0047`), and
+  `on conflict (id) do nothing` does not cover it. A target from before `0050` (a Path 1 restore point taken before M18's contract step, or a
+  database at `0047`) also holds `presets_sort_position_unique` (`0031`, one preset per position across the whole table),
+  which `0050` drops, so only that kind of target can report the `0031` name. A row whose position a *different* preset
+  holds is refused with SQLSTATE 23505 on one of those two indexes, and the script lists both names for that reason. The
+  script catches exactly that, inserts the row again with a null `sort_position`, counts it as *restored unplaced* and
+  logs its id. The export is read in pages by `id`, so a
   reorder between two pages can put the same position in two lines: this can happen with no live row involved. Place
   each logged preset again from the staff screen.
 - **The row-level restore above keeps whatever is in the live table** (`on conflict do nothing`), so a preset the owner
@@ -938,6 +981,8 @@ field, which is expected. Into a table that already held rows, expect `diff` to 
 criterion C5.3 of the W7 plan. ADR 0013 requires the drill to be repeated whenever the export format, the restore script
 or the migration path changes, and M18 changed all three: the rows now carry `organization_id`, the script takes the
 organization as an argument and refuses a foreign file, and the migrations add the organization tables.
+
+**The scripts changed in M18 W8b** (each tenant statement now runs in one transaction behind the row-level-security context, and the counts script checks its role first), so ADR 0013's re-drill is owed again. The owner owes it at M18's close, as this section already says.
 
 **What it proves, and what it does not.** It proves that organization 2's designs, exported through the production row
 source under organization 2's context, restore into a fresh database as organization 2 and nobody else's, and that the
@@ -1020,7 +1065,9 @@ await main().catch((failure: unknown) => {
 // Usage: MIGRATION_DATABASE_URL=<owner of the drill database> tsx drill-counts.mts <table|counts|presets-table|presets-counts>
 // `table` answers whether the designs table exists; `counts` prints the designs per organization, then the whole
 // table's count, so that the first cannot be right by listing too little. `presets-table` and `presets-counts` do the
-// same for `presets`. Prints counts only, never a row's content.
+// same for `presets`. Prints counts only, never a row's content. The two counting modes count across every organization,
+// so they first check that the role bypasses row security (a role that does not would count only the rows of the
+// organization its context names, and a context-free read counts nothing) and print its name and that answer.
 import { neon } from "@neondatabase/serverless";
 
 const QUERIES = {
@@ -1036,7 +1083,27 @@ const QUERIES = {
   ],
 } as const;
 
+const COUNTING_MODES: readonly string[] = ["counts", "presets-counts"];
+
+// The same row as `m18-deploy-order.md`'s identity row: the role, whether it bypasses row security, and how many tables
+// of `public` have it enabled.
+const IDENTITY_QUERY =
+  "select current_user as role_name, r.rolbypassrls as bypasses_row_security, " +
+  "(select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace " +
+  "where n.nspname = 'public' and c.relrowsecurity) as tables_with_row_security " +
+  "from pg_roles r where r.rolname = current_user";
+
 type Mode = keyof typeof QUERIES;
+
+interface Identity {
+  role_name: string;
+  bypasses_row_security: boolean;
+  tables_with_row_security: number;
+}
+
+interface QueryDriver {
+  query(statement: string): Promise<unknown>;
+}
 
 function isMode(text: string | undefined): text is Mode {
   return text !== undefined && Object.hasOwn(QUERIES, text);
@@ -1051,9 +1118,27 @@ async function main(): Promise<void> {
   const connectionUrl = process.env["MIGRATION_DATABASE_URL"];
   if (!connectionUrl) throw new DrillRefusal("Set MIGRATION_DATABASE_URL: run this through the wrapper in drill mode.");
 
-  const sql = neon(connectionUrl);
+  await printResultsOf(neon(connectionUrl), mode);
+}
+
+/** Runs the mode's queries. A counting mode first reads the role's identity and refuses, printing no count, if row
+ *  security binds the role. */
+async function printResultsOf(sql: QueryDriver, mode: Mode): Promise<void> {
+  if (COUNTING_MODES.includes(mode)) await refuseUnlessRoleBypassesRowSecurity(sql);
   for (const statement of QUERIES[mode]) {
     console.table(await sql.query(statement));
+  }
+}
+
+async function refuseUnlessRoleBypassesRowSecurity(sql: QueryDriver): Promise<void> {
+  const [identity] = (await sql.query(IDENTITY_QUERY)) as Identity[];
+  if (identity === undefined) throw new DrillRefusal("The identity check returned no row: the counts were not run.");
+  console.table([identity]);
+  if (!identity.bypasses_row_security && identity.tables_with_row_security > 0) {
+    throw new DrillRefusal(
+      "This role does not bypass row security and tables have it enabled: its counts would cover one organization at most. " +
+        "Run this as the database owner. No count was run.",
+    );
   }
 }
 
@@ -1172,6 +1257,8 @@ next. Quote D2 to D7's output, and the three counts tables, in the W7 close repo
 above, and uses the same wrapper, the same database and the same conventions: read *Drill: the per-organization restore
 into `lemn_conf_m18_drill`* first, including its stated deviation (the export is produced locally from the code the cron
 runs, not downloaded from Blob). Run every command from the repository root, in one terminal session.
+
+**The scripts changed in M18 W8b** (each tenant statement now runs in one transaction behind the row-level-security context, and the counts script checks its role first), so ADR 0013's re-drill is owed again. The owner owes it at M18's close, as this section already says.
 
 **What it proves.** Organization 2's presets, exported through the production row source under organization 2's context,
 are refused whole when the file says another organization (every row edited, or a single row edited among valid ones),

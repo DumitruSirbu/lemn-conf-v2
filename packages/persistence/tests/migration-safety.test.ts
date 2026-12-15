@@ -1,30 +1,24 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
+import { ATTENDED_MIGRATIONS } from "../src/attended-migrations.js";
 import { readMigrationFiles } from "../src/migration-files.js";
 import type { MigrationFile } from "../src/migration-files.js";
 import {
   executableStatementsOf,
   unattendedMigrationRefusals,
+  unattendedPipelineRefusals,
 } from "../src/migration-safety.js";
+import { spawnPersistenceCli } from "./support/spawn-persistence-cli.js";
 
 /**
  * ADR 0096 decision 5, enforced rather than documented: additive and idempotent migrations may run
  * unattended in the pipeline, and everything that can destroy or rewrite data stays a deliberate
  * operator action with the owner's authorisation.
  */
-
-/**
- * Each of these drops a key, which the screen refuses (ADR 0096 decision 5), so the owner applies it by hand. Written out
- * and not derived from the screen's output, which would agree with itself. A later attended file is appended here.
- */
-const ATTENDED_MIGRATIONS: readonly string[] = [
-  "0048_accounts_keys_contract.sql",
-  "0049_price_dashboard_keys_contract.sql",
-  "0050_presets_and_translations_keys_contract.sql",
-  "0051_organization_foreign_keys.sql",
-  "0052_contact_and_digest_keys_contract.sql",
-  "0053_csp_keys_contract.sql",
-];
 
 function shippedFileNamed(fileName: string): MigrationFile {
   const found = readMigrationFiles().find((file) => file.fileName === fileName);
@@ -43,6 +37,17 @@ function fileContaining(sql: string): MigrationFile {
 
 function refusalsFor(sql: string): string[] {
   return unattendedMigrationRefusals([fileContaining(sql)]);
+}
+
+const DESTRUCTIVE_SQL = "alter table designs drop column revision;";
+const ADDITIVE_SQL = "create table if not exists t (id text);";
+
+function namedFile(
+  fileName: string,
+  sql: string,
+  version: number,
+): MigrationFile {
+  return { version, fileName, sql, checksum: `checksum-of-${fileName}` };
 }
 
 describe("unattendedMigrationRefusals", () => {
@@ -215,6 +220,136 @@ describe("unattendedMigrationRefusals", () => {
 
       expect(refusals[0]).toContain("rewrites existing rows");
     });
+  });
+});
+
+describe("unattendedPipelineRefusals, the static rule of migrate:unattended-check", () => {
+  const refusedAndListed = namedFile("0001_listed.sql", DESTRUCTIVE_SQL, 1);
+  const refusedAndUnlisted = namedFile("0002_unlisted.sql", DESTRUCTIVE_SQL, 2);
+  const clearAndUnlisted = namedFile("0003_clear.sql", ADDITIVE_SQL, 3);
+  const attended = [refusedAndListed.fileName];
+
+  it("passes the checkout this repository ships, with the attended list as written", () => {
+    expect(
+      unattendedPipelineRefusals(readMigrationFiles(), ATTENDED_MIGRATIONS),
+    ).toEqual([]);
+  });
+
+  it("passes a refused file that is on the list, and a clear file that is not", () => {
+    expect(
+      unattendedPipelineRefusals(
+        [refusedAndListed, clearAndUnlisted],
+        attended,
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses a refused file that is not on the list, naming it", () => {
+    const refusals = unattendedPipelineRefusals([refusedAndUnlisted], attended);
+
+    expect(refusals.some((r) => r.startsWith(`"0002_unlisted.sql" `))).toBe(
+      true,
+    );
+    expect(refusals.join("\n")).toContain("not on the attended list");
+  });
+
+  it("refuses an unlisted refused file even when another refused file is listed beside it", () => {
+    const refusals = unattendedPipelineRefusals(
+      [refusedAndListed, refusedAndUnlisted],
+      attended,
+    );
+
+    expect(refusals.length).toBeGreaterThan(0);
+    for (const refusal of refusals)
+      expect(refusal).toContain("0002_unlisted.sql");
+    expect(refusals.join("\n")).not.toContain("0001_listed.sql");
+  });
+
+  it("refuses a listed file the screen clears, naming it", () => {
+    const refusals = unattendedPipelineRefusals(
+      [clearAndUnlisted],
+      [clearAndUnlisted.fileName],
+    );
+
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).toContain(`"0003_clear.sql"`);
+    expect(refusals[0]).toContain("screen clears it");
+  });
+
+  it("refuses a listed name that has no file, naming it", () => {
+    const refusals = unattendedPipelineRefusals(
+      [clearAndUnlisted],
+      ["0099_renamed_or_mistyped.sql"],
+    );
+
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).toContain(`"0099_renamed_or_mistyped.sql"`);
+    expect(refusals[0]).toContain("not in the migrations directory");
+  });
+
+  it("refuses the checkout when one real attended name is dropped from the list", () => {
+    const [dropped, ...rest] = ATTENDED_MIGRATIONS;
+
+    const refusals = unattendedPipelineRefusals(readMigrationFiles(), rest);
+
+    expect(refusals.length).toBeGreaterThan(0);
+    expect(refusals.every((r) => r.includes(dropped ?? "unreachable"))).toBe(
+      true,
+    );
+  });
+
+  it("refuses the checkout when the list carries one name too many", () => {
+    const refusals = unattendedPipelineRefusals(readMigrationFiles(), [
+      ...ATTENDED_MIGRATIONS,
+      "0099_one_too_many.sql",
+    ]);
+
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).toContain("0099_one_too_many.sql");
+  });
+
+  it("lists exactly the seven attended files, 0048 to 0054, each of which ships", () => {
+    const shipped = readMigrationFiles().map((file) => file.fileName);
+
+    expect(ATTENDED_MIGRATIONS).toHaveLength(7);
+    expect(ATTENDED_MIGRATIONS.map((name) => name.slice(0, 4))).toEqual([
+      "0048",
+      "0049",
+      "0050",
+      "0051",
+      "0052",
+      "0053",
+      "0054",
+    ]);
+    for (const name of ATTENDED_MIGRATIONS) expect(shipped).toContain(name);
+  });
+});
+
+describe("migrate:unattended-check, the CLI", () => {
+  it("exits 0 on this checkout and says the attended files were recognised by name", async () => {
+    const result = await spawnPersistenceCli("src/migration-safety.ts", [], {});
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("7 attended files recognised by name");
+  });
+
+  it("is wired to the list rule and exits 1 on any refusal (pinned by text: the CLI reads the shipped directory)", () => {
+    const source = readFileSync(
+      resolve(
+        dirname(fileURLToPath(import.meta.url)),
+        "../src/migration-safety.ts",
+      ),
+      "utf8",
+    );
+    const cli = source.slice(
+      source.indexOf("function refuseMigrationsThatNeedAnOperator"),
+    );
+
+    expect(cli).toContain(
+      "unattendedPipelineRefusals(\n      readMigrationFiles(),\n      ATTENDED_MIGRATIONS,\n    )",
+    );
+    expect(cli).toMatch(/if \(refusals\.length > 0\) process\.exitCode = 1;/);
   });
 });
 

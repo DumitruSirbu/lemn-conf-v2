@@ -74,6 +74,8 @@ const CONNECTION_OPENERS: ReadonlySet<string> = new Set([
   "applyMigrations",
   "createNeonDesignRowSource",
   "openScopedExecutor",
+  "openDatabase",
+  "openDatabaseSession",
 ]);
 const LOCK_HELPER_MODULE = /(?:^|\/)support\/test-schema-lock\.js$/;
 const LIVE_GATE_MODULE = /(?:^|\/)support\/live-test-database\.js$/;

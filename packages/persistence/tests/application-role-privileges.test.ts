@@ -183,6 +183,7 @@ import {
   saveByWriteTokenStatement,
 } from "../src/configuration-statements.js";
 import { designPageStatement } from "../src/design-row-statements.js";
+import { openDatabase } from "../src/open-database.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import {
   issueStatementsByAccount,
@@ -204,6 +205,10 @@ import {
   staffKitchenNotesStatement,
   staffKitchenStatement,
 } from "../src/staff-kitchen-statements.js";
+import {
+  ROW_SECURITY_MESSAGE,
+  refusalUnderContext,
+} from "./support/application-role-transactions.js";
 import { builtOnAttempt } from "./support/built-statements.js";
 import { columnsHolding, columnsOf } from "./support/column-privileges.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
@@ -1408,20 +1413,79 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
     },
   );
 
+  // `rolbypassrls` is the attribute that decides whether the row-security policies of 0054 bind this role at all (W8b-7):
+  // a role that held it would pass every isolation proof while being bound by none.
   guardedTest(
-    "holds no superuser, createdb or createrole attribute",
+    "holds no superuser, createdb, createrole or bypassrls attribute",
     async () => {
       const sql = neon(readDatabaseUrl());
 
       const [attributes] = (await sql`
-      select rolsuper, rolcreatedb, rolcreaterole from pg_roles where rolname = current_user
-    `) as { rolsuper: boolean; rolcreatedb: boolean; rolcreaterole: boolean }[];
+      select rolsuper, rolcreatedb, rolcreaterole, rolbypassrls from pg_roles where rolname = current_user
+    `) as {
+        rolsuper: boolean;
+        rolcreatedb: boolean;
+        rolcreaterole: boolean;
+        rolbypassrls: boolean;
+      }[];
 
       expect(attributes).toEqual({
         rolsuper: false,
         rolcreatedb: false,
         rolcreaterole: false,
+        rolbypassrls: false,
       });
+    },
+  );
+
+  // `FORCE ROW LEVEL SECURITY` binds a table's owner, but an owner can still disable it or drop the policy (W8b-7).
+  guardedTest("owns no relation in any schema", async () => {
+    const sql = openDatabase(readDatabaseUrl(), "DATABASE_URL");
+
+    const owned = (await sql`
+      select n.nspname || '.' || c.relname as relation
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where c.relowner = (select oid from pg_roles where rolname = current_user)
+      order by 1
+    `) as { relation: string }[];
+
+    expect(owned.map((row) => row.relation)).toEqual([]);
+  });
+
+  // The schemas the catalogue lists besides `public`, system ones excluded by their reserved names, are printed in the
+  // failure, so a schema the host manages shows up named and not as an unexplained count (W8b-7).
+  guardedTest(
+    "holds no privilege on any schema other than public, nor on a table or column in one",
+    async () => {
+      const sql = openDatabase(readDatabaseUrl(), "DATABASE_URL");
+
+      const schemas = (await sql`
+        select nspname,
+          has_schema_privilege(current_user, oid, 'USAGE') as can_use,
+          has_schema_privilege(current_user, oid, 'CREATE') as can_create
+        from pg_namespace
+        where nspname <> 'public' and nspname <> 'information_schema' and nspname !~ '^pg_'
+        order by nspname
+      `) as { nspname: string; can_use: boolean; can_create: boolean }[];
+      const tables = (await sql`
+        select n.nspname || '.' || c.relname as relation
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname <> 'public' and n.nspname <> 'information_schema' and n.nspname !~ '^pg_'
+          and c.relkind in ('r', 'p', 'v', 'm', 'f')
+          and (has_table_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+            or has_any_column_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES'))
+        order by 1
+      `) as { relation: string }[];
+
+      expect(
+        schemas
+          .filter((schema) => schema.can_use || schema.can_create)
+          .map((schema) => schema.nspname),
+        `schemas other than public: ${schemas.map((schema) => schema.nspname).join(", ") || "none"}`,
+      ).toEqual([]);
+      expect(tables.map((table) => table.relation)).toEqual([]);
     },
   );
 
@@ -1824,12 +1888,17 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
         "the table holds no cascading reference to contact_submissions, so the probe was not sent",
       ).toEqual([{ on_delete: "c" }]);
 
-      expect(
-        await failureOf(
-          `insert into ${CONTACT_SUBMISSION_VIEWS} (token_hash, client_request_id, schema_version, design_document) ` +
-            `values ('${"0".repeat(64)}', '${NO_SUCH_REQUEST_ID}', ${String(CURRENT_SCHEMA_VERSION)}, '{}'::jsonb)`,
-        ),
-      ).toMatchObject({ code: FOREIGN_KEY_VIOLATION });
+      // Since 0054 an insert with no `app.org_id` is refused 42501 by the row-security policy before the reference is
+      // checked, so the probe names Lemnaria and sets Lemnaria's context in the same transaction (W8b D17); only the
+      // reference can refuse it, and a policy refusal would fail the code and the message below.
+      const refusal = await refusalUnderContext(
+        readDatabaseUrl(),
+        String(LEMNARIA_ORGANIZATION),
+        `insert into ${CONTACT_SUBMISSION_VIEWS} (token_hash, client_request_id, schema_version, design_document, organization_id) ` +
+          `values ('${"0".repeat(64)}', '${NO_SUCH_REQUEST_ID}', ${String(CURRENT_SCHEMA_VERSION)}, '{}'::jsonb, ${String(LEMNARIA_ORGANIZATION)})`,
+      );
+      expect(refusal).toMatchObject({ code: FOREIGN_KEY_VIOLATION });
+      expect(refusal.message).not.toMatch(ROW_SECURITY_MESSAGE);
     },
   );
 

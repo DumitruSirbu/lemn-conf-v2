@@ -137,3 +137,11 @@ privilege set from the test database. **Passed:**
 2. Only published presets. The hidden status's round trip is covered by
    `packages/persistence/tests/qa-m18-w7-presets-restore-round-trip.live.test.ts`, not by this drill.
 3. No policies and no dropped default yet.
+
+## Note, 2026-12-15: the restore scripts changed (M18 W8b, D11)
+
+W8b changed the scripts in `docs/runbooks/design-db-restore.md` so that each one sets the organization context. The
+`set_config('app.org_id', …)` call is now the first statement of the same transaction as each insert and lookup. Under
+`0054`'s row-level security, the application role sees and writes nothing without that context. Offline tests pin the
+scripts' shape (`restore-scripts-set-context.test.ts`). No drill has run the changed scripts yet. The drills recorded
+above are therefore owed again, against a database with `0054` applied. The owner owes them at M18's close.

@@ -81,6 +81,9 @@ interface ExpectedClassification {
   readonly gate: Gate;
   readonly lock: LockDeclaration;
   readonly reason: string;
+  /** Set only on a "none" file that calls a connection opener and still reaches nothing, for
+   *  example by constructing a handle on a `.invalid` host and never querying it. Says why. */
+  readonly constructsWithoutConnecting?: string;
 }
 
 /** The literal table (T-J7): three exclusive, four shared, two application-database files, and the
@@ -580,6 +583,36 @@ const EXPECTED_CLASSIFICATION: Readonly<
     reason:
       "M18 W8a S5: walks the price-dashboard backup's six-table read path over the job executor for two manufacturers it creates under its own marker (ids from 3, never organization 2), compares each table's count with the owner's count of that organization's rows only, removes its rows and organizations, asserts no whole-table figure",
   },
+  "migration-0054-catalogue.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M18 W8b S3: reads public's row-security catalogue after 0054 and re-runs 0054's text, a drifted policy and a stray policy, each in a transaction it always rolls back; compares the catalogue with its start-of-file snapshot, so another file's DDL would move it",
+  },
+  "rls-organization-isolation.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W8b S3: as the application role, each tenant table's no-context insert is refused 42501 and reads, updates and deletes see only their own organization; plants and removes two test organizations of its own (ids from 3) as the owner through MIGRATION_DATABASE_URL, so it is run alone",
+  },
+  "rls-on-conflict.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W8b S3, W8b-9: as the application role, each guarded upsert of another organization's id under the scoped executor is measured, and the other organization's row is compared before and after; commits control writes on two test organizations of its own and removes them",
+  },
+  "qa-m18-w8b-guard-drift-and-break-glass.live.test.ts": {
+    gate: "live test database",
+    lock: "exclusive",
+    reason:
+      "M18 W8b QA1: plants policy drifts, an extra table and a half-forced table, and runs the break-glass disable and 0054's re-enable, every write in a transaction it rolls back; reads the whole catalogue, so another file's DDL would move it",
+  },
+  "qa-m18-w8b-on-conflict-do-nothing.application-role.test.ts": {
+    gate: "DATABASE_URL",
+    lock: "none",
+    reason:
+      "M18 W8b QA1.4: as the application role, the presets restore's on conflict do nothing over another organization's id, and no-context and wrong-context inserts; plants and removes two test organizations of its own as the owner, so it is run alone",
+  },
   "application-role-privileges.test.ts": {
     gate: "DATABASE_URL",
     lock: "none",
@@ -678,6 +711,8 @@ const EXPECTED_CLASSIFICATION: Readonly<
     lock: "none",
     reason:
       "fake values only, every host ends in .invalid: no database is reachable",
+    constructsWithoutConnecting:
+      "calls openDatabase and openDatabaseSession on .invalid hosts only to show they construct without throwing; the driver connects lazily and no query is ever sent (M18 W8b census ruling, 2026-12-15)",
   },
   "qa-8b-test-database-guard.adversarial.test.ts": {
     gate: "none",
@@ -711,6 +746,12 @@ const EXPECTED_CLASSIFICATION: Readonly<
   },
 };
 
+/** The only files allowed to call a connection opener while connecting nowhere. A new one needs a
+ *  ruling, not just a table edit, so the set is pinned here as well as in the table. */
+const EXPECTED_CONSTRUCTS_WITHOUT_CONNECTING: readonly string[] = [
+  "test-database-connection-errors.test.ts",
+];
+
 /** Every module `vitest.config.ts` lists in `setupFiles`, as written there. Vitest runs each before
  *  every test file, so one that connects would reach the database outside any file's lock. */
 const EXPECTED_SETUP_FILES: readonly string[] = [];
@@ -735,13 +776,48 @@ describe("the live-suite census (T-J7)", () => {
   it("finds no connection in a file the table says connects nowhere", () => {
     const connectingNowhere = Object.entries(EXPECTED_CLASSIFICATION)
       .filter(
-        ([, expected]) => expected.gate === "none" && expected.lock === "none",
+        ([, expected]) =>
+          expected.gate === "none" &&
+          expected.lock === "none" &&
+          expected.constructsWithoutConnecting === undefined,
       )
       .map(([name]) => name);
 
     expect(connectingNowhere.length).toBeGreaterThan(0);
     expect(
       connectingNowhere.filter((name) => opensConnection(tree, name)),
+    ).toEqual([]);
+  });
+
+  it("exempts exactly the pinned files that construct without connecting, each with a reason", () => {
+    const exempt = Object.entries(EXPECTED_CLASSIFICATION).filter(
+      ([, expected]) => expected.constructsWithoutConnecting !== undefined,
+    );
+
+    expect(exempt.map(([name]) => name).sort()).toEqual(
+      [...EXPECTED_CONSTRUCTS_WITHOUT_CONNECTING].sort(),
+    );
+    expect(
+      exempt.filter(
+        ([, expected]) => expected.constructsWithoutConnecting?.trim() === "",
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds an opener in every exempt file, and each is a file that connects nowhere", () => {
+    const exempt = Object.entries(EXPECTED_CLASSIFICATION).filter(
+      ([, expected]) => expected.constructsWithoutConnecting !== undefined,
+    );
+
+    expect(
+      exempt
+        .filter(
+          ([name, expected]) =>
+            !opensConnection(tree, name) ||
+            expected.gate !== "none" ||
+            expected.lock !== "none",
+        )
+        .map(([name]) => name),
     ).toEqual([]);
   });
 
@@ -752,7 +828,7 @@ describe("the live-suite census (T-J7)", () => {
     expect(setupFilesThatConnect(tree, setupFiles)).toEqual([]);
   });
 
-  it("gates every test-database file through live-test-database.ts, and only the three the table names on DATABASE_URL", () => {
+  it("gates every test-database file through live-test-database.ts, and only the files the table names on DATABASE_URL", () => {
     const observed = Object.fromEntries(
       databaseReaching.map((name) => [name, gateOf(sourceOf(tree, name))]),
     );

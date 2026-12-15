@@ -510,3 +510,23 @@ This is a note, not an amendment: decision 5's mechanism is unchanged today.
   pending attended file and runs normally once it is applied, which changes the mechanism of decision 5. **That change is
   an amendment to decision 5 and is owed when (c) ships.** If the owner picks another option, the amendment records that
   one. Until then this record stands as written.
+
+## Dated note — 2026-12-15, M18 wave W8b, on decision 5: option (c) ships on a coordinator ruling (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (D6, D7, §6, Q8, §16) on
+branch `m18-w8b-rls` at `e7f93f79`, **not merged**. This closes the amendment the W8a note above says is owed *"when (c)
+ships"*. Decision 5's text is unchanged; its **mechanism** is amended as follows.
+
+- **Authority, stated plainly.** Option (c) is accepted as decision 5's mechanism by a **coordinator ruling under the
+  owner's standing delegation (2026-12-15), not an explicit owner ruling** (Q8). It is to be surfaced to the owner, and the
+  owner may choose another option; this note then gives way to a further dated one.
+- **The static half.** `migrate:unattended-check` keeps its name and step. Every file in the checkout must clear the screen
+  or be on one exported list (`ATTENDED_MIGRATIONS`, `packages/persistence/src/attended-migrations.ts`). It refuses a file the
+  screen refuses that is unlisted, a listed file the screen clears, and a listed name with no file (plan §6, D6).
+- **The pending half.** A new `migrate:attended-pending-check <environment>`, run in `deploy.yml` before `Migrate`, refuses
+  while an attended file is **pending in the ledger** and names it (D7). Once the owner has applied the file by hand,
+  the pipeline runs normally.
+- **Live evidence.** On `lemn_conf_m18_w8a` before the apply, the check refused naming `0054`; after it, exit 0 (*"no attended
+  migration is pending"*) [coord, relayed].
+- **Still true, and recorded.** At §5.4 step 2 the ledger is at `0047` and `0048` to `0054` are pending and attended, so a
+  `deploy.yml` run cannot be the step-2 deploy path (D7's consequence). Harmless while the hook is absent.

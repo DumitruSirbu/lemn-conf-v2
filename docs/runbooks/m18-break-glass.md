@@ -1,0 +1,392 @@
+# Runbook — break-glass: a deliberate cross-organization act, and the emergency disable of row security (M18 wave W8b)
+
+Two procedures, both owner-run, both leaving a dated entry in the **Break-glass record** at the end of this file:
+
+- **(a)** a deliberate read or repair of tenant rows (ADR 0197 decision 5);
+- **(b)** the emergency disable of row security on every tenant table, and its re-enable (parent plan W8-5).
+
+Row security (`0054`) is a backstop under the primary layer: every statement names its organization. Procedure (b)
+returns M18 to that primary layer alone, the layer the F-1 cases proved. It is for a moment when the policies
+themselves are what is failing, not for a bug in a store.
+
+**Hygiene.** No URL or connection string appears here or in any record entry. `MIGRATION_DATABASE_URL` is set in your
+shell and never printed.
+
+## Preconditions (both procedures)
+
+1. **A ticket.** Its identifier is `<ticket>` below. No ticket, no session.
+2. **An operator.** Your name, for the record.
+3. **The identity row**, run first in the session you will use:
+
+   ```sql
+   select current_user, r.rolbypassrls, (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relrowsecurity) as tables_with_row_security from pg_roles r where r.rolname = current_user
+   ```
+
+## The session wrapper: every session is one explicit transaction
+
+Every session starts `begin;`, then `set local application_name = 'break-glass:<ticket>';` as its first statement, and ends
+`commit;`. **`set local` takes effect only inside a transaction**: outside one it is silently a no-op (PostgreSQL warns
+and changes nothing), so a session without the `begin;` leaves no mark in `pg_stat_activity` or the server log. Run the
+whole wrapper as one script in one session. A statement sent on its own is its own transaction, and everything `local`
+lapses at its end.
+
+```sql
+begin;
+set local application_name = 'break-glass:<ticket>';
+-- the session's statements, and nothing else
+commit;
+```
+
+## Procedure (a): a deliberate cross-organization read or repair
+
+Choose the narrowest branch that does the work.
+
+### (a1) Work inside one organization
+
+Act in that organization's context, set in the same transaction as the statements (ADR 0197 decision 5, its first path).
+A role that does not bypass row security is then confined to that organization by the policy.
+
+**With a `BYPASSRLS` credential, `set_config` confines nothing**: row security is not applied to that role at all, and
+the owner on staging is one. Nothing but the statements themselves then keeps them inside the organization. So read the
+identity row first, and **every (a1) statement names `organization_id = $org` in its `where`, or `organization_id` in
+its insert column list**, whichever role runs it.
+
+```sql
+begin;
+set local application_name = 'break-glass:<ticket>';
+select set_config('app.org_id', '<organization id>', true);
+-- each statement: organization_id = $org in its where, or organization_id in its insert column list
+commit;
+```
+
+### (a2) Work that must cross organizations
+
+Only for work that cannot be done one organization at a time. It runs as the **owner**, which holds `BYPASSRLS` on
+staging and is **unmeasured on preview and production** (open gate S0.1). Creates no role.
+
+Run the identity row first. **Stop** if `rolbypassrls` is false: the owner is then bound by `FORCE` like any other role,
+every read would be empty and every write refused, and no result from it counts. Tell the owner.
+
+`set local row_security = off;` follows the application name: PostgreSQL then raises an error, instead of filtering to
+nothing, when the role does not bypass row security, so a read that would have come back silently empty fails loudly.
+
+```sql
+begin;
+set local application_name = 'break-glass:<ticket>';
+set local row_security = off;
+-- the statements
+commit;
+```
+
+`staff_audit_events` is a tenant table and is **not** used for the audit trail: a cross-organization act has no single
+owning organization.
+
+### (a) After the session
+
+Append an entry to the **Break-glass record** below and commit it to git. The entry holds the ticket, date, operator,
+reason and statements only: the statements with `$n` placeholders and no literal value, no row data, no personal data
+and no URL.
+
+## Procedure (b): the emergency disable
+
+### The generator is read from the catalogue, and it stops on a surprise
+
+The statements are not typed by hand. A read-only `select` lists every `public` table that has `relrowsecurity` or
+`relforcerowsecurity`, together with whether it has an `organization_id` column, compares that set with the 27 tables of
+`0054`'s literal list in **both directions**, and emits the statements only when the two sets are equal.
+
+**Stop** if the generator emits any line beginning `STOP:`. A table with row security that `0054` does not list, or a
+listed table without it, means this runbook is out of date or the catalogue was changed by hand. Run nothing it emitted,
+and tell the owner.
+
+#### Before `0055` (the column still has its default)
+
+```sql
+-- begin break-glass-generator before-0055
+with expected(table_name) as (
+  values
+    ('designs'),
+    ('design_share_links'),
+    ('design_thumbnails'),
+    ('design_notes'),
+    ('design_request_states'),
+    ('design_staff_seen'),
+    ('design_price_notices'),
+    ('accounts'),
+    ('account_sessions'),
+    ('account_email_tokens'),
+    ('contact_submissions'),
+    ('contact_submission_views'),
+    ('staff_audit_events'),
+    ('staff_change_digest_rounds'),
+    ('staff_change_digest_entries'),
+    ('price_book_versions'),
+    ('price_book_draft'),
+    ('catalogue_availability_head'),
+    ('catalogue_availability_changes'),
+    ('kitchen_defaults'),
+    ('presets'),
+    ('preset_working_copies'),
+    ('translation_versions'),
+    ('translation_draft'),
+    ('rate_limit_counters'),
+    ('csp_reports'),
+    ('csp_report_cursor')
+),
+actual as (
+  select
+    c.relname::text as table_name,
+    exists (
+      select 1 from pg_attribute a
+      where a.attrelid = c.oid and a.attname = 'organization_id' and a.attnum > 0 and not a.attisdropped
+    ) as has_organization_id
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r', 'p') and (c.relrowsecurity or c.relforcerowsecurity)
+),
+mismatch as (
+  select 'STOP: ' || a.table_name || ' has row security and is not in 0054''s list' as line, a.table_name
+  from actual a
+  where a.table_name not in (select table_name from expected)
+  union all
+  select 'STOP: ' || e.table_name || ' is in 0054''s list and has no row security' as line, e.table_name
+  from expected e
+  where e.table_name not in (select table_name from actual)
+  union all
+  select 'STOP: ' || a.table_name || ' has no organization_id column' as line, a.table_name
+  from actual a
+  where not a.has_organization_id
+)
+select line
+from (
+  select 0 as sort_group, m.table_name, m.line from mismatch m
+  union all
+  select 1, a.table_name, format('alter table public.%I no force row level security;', a.table_name)
+  from actual a where not exists (select 1 from mismatch)
+  union all
+  select 2, a.table_name, format('alter table public.%I disable row level security;', a.table_name)
+  from actual a where not exists (select 1 from mismatch)
+) as emitted
+order by table_name, sort_group
+-- end break-glass-generator before-0055
+```
+
+Before `0055` the column default is still `2` (`0037` to `0042`), so nothing needs restoring: the generator emits two
+statements per table and the default is left alone.
+
+#### After `0055` (W9 drops the default)
+
+`0055` leaves the tenant columns with no default, so disabling row security alone would leave inserts that name no
+organization failing `not null`. This form emits the third statement per table. It is identical to the form above in
+everything but that statement.
+
+```sql
+-- begin break-glass-generator after-0055
+with expected(table_name) as (
+  values
+    ('designs'),
+    ('design_share_links'),
+    ('design_thumbnails'),
+    ('design_notes'),
+    ('design_request_states'),
+    ('design_staff_seen'),
+    ('design_price_notices'),
+    ('accounts'),
+    ('account_sessions'),
+    ('account_email_tokens'),
+    ('contact_submissions'),
+    ('contact_submission_views'),
+    ('staff_audit_events'),
+    ('staff_change_digest_rounds'),
+    ('staff_change_digest_entries'),
+    ('price_book_versions'),
+    ('price_book_draft'),
+    ('catalogue_availability_head'),
+    ('catalogue_availability_changes'),
+    ('kitchen_defaults'),
+    ('presets'),
+    ('preset_working_copies'),
+    ('translation_versions'),
+    ('translation_draft'),
+    ('rate_limit_counters'),
+    ('csp_reports'),
+    ('csp_report_cursor')
+),
+actual as (
+  select
+    c.relname::text as table_name,
+    exists (
+      select 1 from pg_attribute a
+      where a.attrelid = c.oid and a.attname = 'organization_id' and a.attnum > 0 and not a.attisdropped
+    ) as has_organization_id
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r', 'p') and (c.relrowsecurity or c.relforcerowsecurity)
+),
+mismatch as (
+  select 'STOP: ' || a.table_name || ' has row security and is not in 0054''s list' as line, a.table_name
+  from actual a
+  where a.table_name not in (select table_name from expected)
+  union all
+  select 'STOP: ' || e.table_name || ' is in 0054''s list and has no row security' as line, e.table_name
+  from expected e
+  where e.table_name not in (select table_name from actual)
+  union all
+  select 'STOP: ' || a.table_name || ' has no organization_id column' as line, a.table_name
+  from actual a
+  where not a.has_organization_id
+)
+select line
+from (
+  select 0 as sort_group, m.table_name, m.line from mismatch m
+  union all
+  select 1, a.table_name, format('alter table public.%I no force row level security;', a.table_name)
+  from actual a where not exists (select 1 from mismatch)
+  union all
+  select 2, a.table_name, format('alter table public.%I disable row level security;', a.table_name)
+  from actual a where not exists (select 1 from mismatch)
+  union all
+  select 3, a.table_name, format('alter table public.%I alter column organization_id set default 2;', a.table_name)
+  from actual a where not exists (select 1 from mismatch)
+) as emitted
+order by table_name, sort_group
+-- end break-glass-generator after-0055
+```
+
+#### Measured output of the generator
+
+Measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session, as the role `staging-boss`
+(`rolbypassrls` true), read-only, with the form before `0055` [coordinator-run, relayed]: it emitted 54 lines (27
+`no force`, 27 `disable`) and no `STOP:` line. The live proof `qa-m18-w8b-guard-drift-and-break-glass.live.test.ts`
+passed 21 of 21: it runs the generator in both forms against a planted extra table, a half-forced table, and the full
+disable then re-enable, all rolled back [coordinator-run, relayed].
+
+### Run the emitted statements, in one timed transaction
+
+1. Note the clock (or turn on `\timing` in `psql`). The time from the first statement to `commit;` goes in the record.
+2. Paste every emitted line, unedited and in the order emitted, between the wrapper's `set local` and `commit;`:
+
+   ```sql
+   begin;
+   set local application_name = 'break-glass:<ticket>';
+   -- the generator's output, every line
+   commit;
+   ```
+
+3. Policies are **left in place**. With row security disabled they are inert, and keeping them is what makes the
+   re-enable one step.
+
+### Post-check: nothing left enabled or forced
+
+Run this read-only. It must return **no rows**:
+
+```sql
+select c.relname, c.relrowsecurity, c.relforcerowsecurity
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind in ('r', 'p') and (c.relrowsecurity or c.relforcerowsecurity)
+```
+
+After `0055` also run this one. It must return **no rows**: every tenant column named `organization_id` holds the
+default `2`. (`organization_domains` is a platform table and is excluded.)
+
+```sql
+select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default
+from pg_attribute a
+join pg_class c on c.oid = a.attrelid
+join pg_namespace n on n.oid = c.relnamespace
+left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped
+  and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is distinct from '2'
+```
+
+### Re-enable: execute `0054`'s file text, and the ledger stays untouched
+
+**Direct execution is only for re-enabling once the ledger already holds `0054`.** The first apply of `0054` is always the
+migration runner, in one invocation, never this. The ledger holds `0054`, so the runner would apply nothing now, and the
+file is frozen (ADR 0042: no edit, no checksum change).
+
+**Wrap the file text as `begin;` then the text then `commit;`, in one session, with the default `search_path`** (set no
+`search_path`, and use no pooled or per-statement connection). The file has no transaction of its own: a guard that
+raises at table N would otherwise leave tables 1 to N-1 forced and the rest not. Inside the wrapper the raise rolls the
+whole file back. Run it as the owner, with the session wrapper's `set local` line first, and paste the file's text
+(`packages/persistence/src/migrations/0054_enable_row_level_security.sql`), unedited, where the comment stands:
+
+```sql
+begin;
+set local application_name = 'break-glass:<ticket>';
+-- 0054's file text, unedited
+commit;
+```
+
+The file's guard finds each policy still in place and unchanged, so the policy half does nothing and only `enable` and
+`force` act. **After `0055`**, also paste `0055`'s file text (the same directory) before the same `commit;`, so the
+defaults are dropped again. Never insert into `schema_migrations`, and never run the runner for this.
+
+Then run the W8-2 post-check: the catalogue query in the **After** section of `docs/runbooks/m18-deploy-order.md`. Expect
+27 rows, all `is_as_expected` true. **Stop** and tell the owner if any table is left unforced.
+
+**After `0055`**, also run this read-only post-check. It must return **no rows**: every tenant `organization_id` column
+has no default again. A row means the paste of `0055`'s text did not take effect, so **stop** and tell the owner.
+
+```sql
+select c.relname, pg_get_expr(d.adbin, d.adrelid) as column_default
+from pg_attribute a
+join pg_class c on c.oid = a.attrelid
+join pg_namespace n on n.oid = c.relnamespace
+left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attname = 'organization_id' and not a.attisdropped
+  and c.relname <> 'organization_domains' and pg_get_expr(d.adbin, d.adrelid) is not null
+```
+
+## Break-glass record
+
+One dated entry per session, appended below and committed to git, whichever procedure ran. Copy the template.
+
+Fields, and nothing else: the ticket, the date, the operator, the reason, and the statements. **Never put row data,
+personal data, a URL or a connection string in an entry.** The statements hold `$n` placeholders and **no literal
+value**: an id is named only by its kind and count, for example 1 accounts row by id, because an id can be personal data
+and git history cannot be edited. The timing of a procedure (b) session goes in the reason.
+
+### Entry template
+
+```markdown
+### <YYYY-MM-DD>: <ticket>
+
+- **Ticket:** <ticket>
+- **Date:** <YYYY-MM-DD>
+- **Operator:** <name>
+- **Reason:** <why, in a sentence or two; for procedure (b), the time from the first statement to commit>
+- **Statements:**
+
+  (the statements run, as text, with `$n` placeholders and no literal value; ids named by kind and count only, for
+  example 1 accounts row by id; no result rows)
+```
+
+### Entries
+
+### 2026-12-15: W8b-16-drill
+
+- **Ticket:** W8b-16-drill
+- **Date:** 2026-12-15
+- **Operator:** M18 W8b coordinator session
+- **Reason:** W8-5 drill on the W8b development database (`lemn_conf_m18_w8a`), as the role `staging-boss` with
+  `rolbypassrls` true. Disable: 54 statements in one transaction, 211 ms; afterwards 0 tables had row security and 0
+  were forced, and the application role with no context counted 1320 `price_book_versions` and 83
+  `translation_versions` (0 before). The F-1 two-organization contract files run as the owner passed: 8 files, 94 of
+  94. Re-enable: the text of `0054` in one transaction, 441 ms; afterwards 27 of 27 tables were enabled and forced and
+  the policy oid digest was unchanged (821b91108848b98a); the catalogue test passed 9 of 9, the isolation test as the
+  application role 86 of 86, and `migrate:status` reported level.
+- **Statements:**
+
+  Each inside the session wrapper of this runbook, with the ticket as the application name.
+
+  1. The identity row of the preconditions, read-only.
+  2. The generator, form before `0055`, read-only: it emitted 54 lines.
+  3. In one transaction, every emitted line unedited and in order: 27 of
+     `alter table public.<table> no force row level security;` then 27 of
+     `alter table public.<table> disable row level security;`, one of each per table of the list of `0054`.
+  4. As the application role with no organization context, before and after step 3, read-only:
+     `select count(*) from price_book_versions;` and `select count(*) from translation_versions;`.
+  5. In one transaction, the file text of `0054`, unedited.
+  6. The W8-2 catalogue query of the deploy-order runbook, read-only.

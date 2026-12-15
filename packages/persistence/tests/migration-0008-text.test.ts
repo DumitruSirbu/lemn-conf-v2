@@ -38,6 +38,7 @@ const LATER_MIGRATIONS_READ_AGAINST_THE_RULE: readonly string[] = [
   "0045_contact_and_digest_keys_expand.sql",
   "0051_organization_foreign_keys.sql",
   "0052_contact_and_digest_keys_contract.sql",
+  "0054_enable_row_level_security.sql",
 ];
 
 const ALLOWED_NAMES_BEFORE_A_PARENTHESIS = [
@@ -307,6 +308,32 @@ describe("migration 0008's text", () => {
       "alter table contact_submissions drop constraint if exists contact_submissions_pkey",
       "alter table contact_submissions drop constraint if exists contact_submissions_reference_is_unique",
       "do $$ begin if not exists (select 1 from pg_constraint where conname = 'contact_submissions_organization_client_request_id_unique' and conrelid = 'contact_submissions'::regclass) then alter table contact_submissions add primary key using index contact_submissions_organization_client_request_id_unique; end if; end $$",
+    ]);
+    expect(
+      [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>
+        wordsOf(namingTheTable.join(" ")).has(column),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is named by 0054 only in its guard block, `enable` and `force`, whose policy reads organization_id alone: no personal column and not notified_at", () => {
+    const rowSecurity = readMigrationFiles().find(
+      (migration) =>
+        migration.fileName === "0054_enable_row_level_security.sql",
+    );
+    const namingTheTable = executableStatementsOf(
+      rowSecurity?.sql ?? "",
+    ).filter((statement) => /\bcontact_submissions\b/.test(statement));
+    const [guard = "", ...rest] = namingTheTable;
+
+    expect(rowSecurity).toBeDefined();
+    expect(namingTheTable).toHaveLength(3);
+    expect(guard).toContain(
+      "create policy organization_isolation on contact_submissions as permissive for all to public using (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint)) with check (organization_id = (select nullif(current_setting('app.org_id', true), '')::bigint));",
+    );
+    expect(rest).toEqual([
+      "alter table contact_submissions enable row level security",
+      "alter table contact_submissions force row level security",
     ]);
     expect(
       [...PERSONAL_COLUMNS, ...UPDATABLE_COLUMNS].filter((column) =>

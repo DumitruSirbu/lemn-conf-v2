@@ -984,6 +984,8 @@ e-mail widened to reverts and registrations (Review 1).
 - `lemn_conf_m18_test`, read-only pre-flight through the owner: 73/0 on the name check. Four FKs had non-zero counts,
   32 orphan rows in all. The coordinator ran `docs/runbooks/m18-test-preflight-remediation.sql` with the owner's yes,
   and the pre-flight was then 73/0 and 33/0. `m18_test` is still at ledger 47.
+  *Correction 2026-12-15 (W8b close): `m18_test` is at ledger 53, not 47, and W8a was merged as `06f604ba` and pushed at
+  `ee0ca75e` [coord, relayed]. The line above is kept as written.*
 - W8a-22: `it.fails("sends no mail at all")` still fails as expected (it is spy-driven), so it stays (Q9) and goes to
   the test audit.
 - Not run: W8a-28's `origin/main` grep, which belongs to the merge. W8a-27's allowlist entry for `lemn_conf_m18_w8a`

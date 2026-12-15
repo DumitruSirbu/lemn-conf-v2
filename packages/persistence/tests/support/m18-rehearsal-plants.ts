@@ -9,7 +9,7 @@ import type { Client } from "@neondatabase/serverless";
 import { SINGLETON_TABLES } from "./m18-contract-catalogue.js";
 import { ORPHANS_ON_THE_TEST_DATABASE } from "./m18-test-database-orphans.js";
 import type { RecordedOrphan } from "./m18-test-database-orphans.js";
-import { rowsOf } from "./m18-rehearsal-session.js";
+import { rowsOf } from "./rows-of.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { PNG_BYTES } from "./png-probe-bytes.js";
 import { TENANT_TABLES } from "./tenant-tables.js";

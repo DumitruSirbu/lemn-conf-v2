@@ -591,3 +591,31 @@ deploy runbook's step notes.
 
 **Not shipped by this wave, so not recorded as done:** `0054` and `0055`; the runbook step notes; the per-organization
 cursor seed for a new organization (P2, backlog 343).
+
+## Dated note — 2026-12-15, M18 wave W8b, on decisions 2, 5, 8 and 12 and on the W0 note (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) (§3, §5, §13, §16) on branch
+`m18-w8b-rls` at `e7f93f79`. **The branch is not merged.** Tiers: **[coord]** measured by the coordinator on 2026-12-15 and
+relayed; **[pg]** the PostgreSQL 18 `CREATE POLICY` manual, as quoted to the plan; the scribe re-ran and re-fetched nothing.
+
+- **The owner bypasses row security; no owner-run result is RLS evidence (decisions 8 and 12).** The owner `staging-boss`
+  has `BYPASSRLS` and **owns all 30 tables** on `lemn_conf_m18_test` and `lemn_conf_m18_w8a` [coord, 2026-12-15]. `FORCE`
+  binds an owner, and `BYPASSRLS` exempts it, so every owner-run green is regression evidence only. Only `app_m18`
+  runs (wrapper mode `w8a-app`) count.
+- **A discrepancy with the W0 note above, recorded with both readings.** That note says the staging owner *"owns no table
+  in `public`"*. It was taken on a database this record **does not identify, so it is recorded as unknown** (Q11). The 2026-12-15 reading is on `m18_test` and `w8a`. The two are not reconciled. Both go to the **open
+  S0.1 gate**.
+- **The S0.1 gate moves (decision 5's context; the W0 note above).** That note made W8b's close the gate for the owner's
+  preview and production rows. W8b closes with it **open** (Q4): it is owed before §5.4 runs on preview or production,
+  and STATUS names it. This overrides the W0 note's *"before W8b closes"* by dated record, not by edit.
+- **`ON CONFLICT DO UPDATE` errors; it does not skip (decision 2).** [pg], and measured as `app_m18` after `0054`
+  [coord]: a conflict naming another organization's row answers 42501. The five guarded upserts answer fail-closed
+  (`unavailable`, 503, or a write refused with reads open, by site); `ON CONFLICT (id) DO NOTHING` on presets gives 0
+  rows and no error; staff `saveStatus` raises 22003. No site turns a normal-path input into a user-visible failure. The
+  per-site table is plan D5's amendment.
+- **Break-glass (decision 5, P1 creates no `BYPASSRLS` role).** Procedure (a), deliberate cross-organization work, uses
+  the **existing** bypassing owner and **creates no role**; within one organization it works inside that organization's
+  context. Procedure (b), the emergency disable, was drilled on `w8a`: 211 ms to disable, 441 ms to re-enable.
+- **The runbook's validity rule is stricter than the plan row's.** It keeps `rolbypassrls` true only; the plan's
+  *"or no table has row security"* was dropped (D8 amendment).
+- **The drill is on `w8a`, not `m18_test` (D16).** The coordinator drills `m18_test` at merge.

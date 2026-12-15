@@ -65,6 +65,7 @@ repo-root file. Neither tool touches the other's file.
 | **`apps/web/.env.local`** | `DATABASE_URL` | **`lemn-conf-v2-preview`** | What the dev server (and this checkout's e2e runs against a `next start`) actually reads. Has its own header comment explaining the split — read it before assuming "`.env.local`" means the repo-root file. |
 | `.env.migration.local` | `MIGRATION_DATABASE_URL` | **`lemn-conf-v2` — PRODUCTION**, owner role | The **only** migration credential in this checkout right now. Migrations only — the app role deliberately cannot run DDL. |
 | `.env.test.local` | `TEST_DATABASE_URL` | `lemn-conf-v2-staging`, owner role | The dedicated test database. Read first by `load-env.ts`, so it wins. Despite the name, not a staging *deployment* environment — see the file's own header. |
+| `E2E_SERVER_DATABASE_URL` (a variable, no file of its own) | An optional, local, e2e-only override of the e2e server's `DATABASE_URL` | The same host and database as `TEST_DATABASE_URL`; only the role may differ | Added in M18 W8b. Unset or empty changes nothing (the fixtures and the teardown keep `TEST_DATABASE_URL`). Its guard (`apps/web/tests/e2e/support/e2e-server-database-url.ts`) refuses it unless it passes the test-database allowlist **and** its parsed host and database equal `TEST_DATABASE_URL`'s; a refusal never shows the value. |
 | `.env.prod.local` | `OWNER_DATABASE_URL`/`APP_DATABASE_URL` (production), `PREVIEW_OWNER_DATABASE_URL`/`PREVIEW_DATABASE_URL` (preview) | production + preview | Operator reference only. Never read by any script. The only place an owner-role credential for `lemn-conf-v2-preview` exists — needed to migrate or grant on preview, since `.env.migration.local` can't reach it. |
 | `.env.example` | Key names only, no values | — | Tracked in git; the others are covered by `.gitignore`'s `.env*.local`. Its own comments are the fullest explanation of this split — read it first if any of the above is unclear. |
 
@@ -117,6 +118,14 @@ Added 2026-12-14 for M18 W7, all owner-approved and add-only:
 - `app_m18`'s privilege set mirrored onto `lemn_conf_m18_dev` from `lemn_conf_m18_test`.
 
 Retiring the drill database is the owner's decision, as above. The W7 plan records it under D9, C5.3 and C5.4.
+
+Used 2026-12-15 by M18 W8b, coordinator-approved, nothing created or removed:
+- `lemn_conf_m18_w8a` (W8a's database) was reused for W8b's live proofs (W8b plan Q1). `0054` was applied there,
+  and the break-glass drill ran there (Q2). Its name is on the test-URL allowlist only until W8b merges (`f8d9066a`,
+  reverted at merge).
+- E2E rows the app-role run left on it were deleted with the coordinator's yes. Only that run's rows were deleted,
+  one transaction per table with a count guard. The W8b plan §13 records the counts.
+- `lemn_conf_m18_test` was not touched by W8b. The coordinator applies `0054` there at merge.
 
 ## Test-database isolation
 

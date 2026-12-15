@@ -105,3 +105,18 @@ M7 wave 7E3c adds `design_share_links` (migration `0006`). By this record's *"gr
 ## Note — 2026-10-09: a column-scoped grant, and its narrowing (wave 8I)
 
 `contact_submissions` (migration `0008`) is the first table here granted by column: `INSERT` on the table, `SELECT` on seven non-personal columns, and `UPDATE (notified_at)` alone, and nothing on the personal columns. By *"grant it when a feature actually needs it"*, the architect narrowed the owner's Q14 (i) answer (`UPDATE` on the seven) to `notified_at`, open to the owner; widening it is gated on a probe, and no constraint may read a column the role can `UPDATE`. The three statements, the reasons and the limits: [ADR 0153](0153-a-contact-request-is-stored-once-apart-from-designs-the-application-role-reads-none-of-its-personal-columns-and-code-refuses-before-the-server-what-the-table-would-refuse.md) decision 1. The grant is not yet applied.
+
+## Note — 2026-12-15: M18 wave W8b, row-level security and the application role (the scribe; the earlier text is not edited)
+
+From [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) §11 and §16, branch `m18-w8b-rls` at `e7f93f79`, **not merged**. The scribe ran nothing; figures are [coord, relayed].
+
+- **What W8b asserts of the application role** (plan W8b-7): it holds no `BYPASSRLS`, owns no relation, and has no grant
+  outside `public`. All three are in `packages/persistence/tests/application-role-privileges.test.ts`: the role-attribute
+  test (`rolbypassrls` false), *owns no relation in any schema*, and *holds no privilege on any schema other than public*
+  [source-verified]. On 2026-12-15 they passed as `app_m18` on `lemn_conf_m18_w8a` (privilege + FK files 134/134)
+  [coord].
+- **The policy needs no grant** (W0 S0.4, ADR 0197's note of 2026-12-11): `0054`'s policy is an inline expression, with no
+  schema, function or grant. This record's grant list is unchanged by `0054`.
+- **The other side of the line.** Row security binds `app_m18`; it does not bind the owner, who holds `BYPASSRLS` on the
+  staging databases (ADR 0197's note of this date). Least privilege here is a property of the application role only.
+- As `app_m18` on `w8a`: privilege and foreign-key files 134/134, isolation 86/86 [coord, relayed].

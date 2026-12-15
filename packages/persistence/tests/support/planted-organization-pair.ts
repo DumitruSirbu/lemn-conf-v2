@@ -1,0 +1,109 @@
+import { openDatabase } from "../../src/open-database.js";
+
+import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
+import { plantStatementsFor } from "./m18-rehearsal-plants.js";
+import type {
+  PlantedOrganization,
+  PlantedOrganizations,
+} from "./m18-rehearsal-plants.js";
+import { SINGLETON_TABLES } from "./m18-contract-catalogue.js";
+import { clonedFromOrganizationTwo } from "./m18-singleton-clone.js";
+import {
+  FIRST_TEST_ORGANIZATION_ID,
+  createTestOrganizations,
+  removeMarkedOrganizations,
+} from "./test-organizations.js";
+import { TENANT_TABLES } from "./tenant-tables.js";
+
+/**
+ * Ordinals no other file keeps rows under: the rolled-back plants of the foreign-key file use 4, 5, 6 and 9 inside
+ * transactions that never commit, and the cleanup census keeps 7 and 8 only while it runs. Each application-role file
+ * takes its own pair (ids such as `designs.id` and `accounts.email` are global, so two files that planted the same
+ * ordinals would collide on a primary key if one's cleanup failed), and no ordinal may exceed 9 because the plants
+ * build day keys from it.
+ */
+export interface PlantOrdinals {
+  readonly a: number;
+  readonly b: number;
+}
+
+/** Two test organizations of one marker, each holding a row in every one of `TENANT_TABLES`. */
+export interface PlantedPair {
+  readonly a: PlantedOrganization;
+  readonly b: PlantedOrganization;
+}
+
+/**
+ * Makes two organizations (ids from 3, never organization 2: ADR 0151) after removing what an interrupted run of the
+ * same marker left, then plants each with the rows of the rehearsal in one owner transaction, the five singleton tables
+ * copied from organization 2's seeded row. Every table's count for each organization is read back and must be non-zero:
+ * a plant that did not land would make every "sees none of B's rows" proof vacuous.
+ */
+export async function plantPair(
+  ownerUrl: string,
+  slugMarker: string,
+  ordinals: PlantOrdinals,
+): Promise<PlantedPair> {
+  const created = await createTestOrganizations(ownerUrl, slugMarker);
+  const a = { id: Number(created.a), ordinal: ordinals.a };
+  const b = { id: Number(created.b), ordinal: ordinals.b };
+  for (const { id } of [a, b]) {
+    if (id < FIRST_TEST_ORGANIZATION_ID) {
+      throw new Error(`a test organization was made with the id ${String(id)}`);
+    }
+  }
+  const all: PlantedOrganizations = {
+    lemnaria: { id: LEMNARIA_ORGANIZATION, ordinal: 1 },
+    a,
+    b,
+  };
+  const statements = [a, b].flatMap((organization) => [
+    ...plantStatementsFor(organization, all),
+    ...SINGLETON_TABLES.map(({ table }) =>
+      clonedFromOrganizationTwo(table, organization.id),
+    ),
+  ]);
+  await openDatabase(ownerUrl).transaction((transaction) =>
+    statements.map((statement) => transaction.query(statement)),
+  );
+  await assertEveryTableIsPlanted(ownerUrl, [a, b]);
+  return { a, b };
+}
+
+/** Deletes the marked organizations and every row they hold, as the owner, and nothing of organization 2 or below. */
+export function removePair(
+  ownerUrl: string,
+  slugMarker: string,
+): Promise<void> {
+  return removeMarkedOrganizations(ownerUrl, slugMarker);
+}
+
+/** How many rows `organizationId` holds in `table`, read by the owner, which bypasses row security. */
+export async function ownerCountOf(
+  ownerUrl: string,
+  table: string,
+  organizationId: number,
+): Promise<number> {
+  const [row] = (await openDatabase(ownerUrl).query(
+    `select count(*)::int as n from ${table} where organization_id = $1`,
+    [organizationId],
+  )) as { n: number }[];
+  return Number(row?.n);
+}
+
+async function assertEveryTableIsPlanted(
+  ownerUrl: string,
+  organizations: readonly PlantedOrganization[],
+): Promise<void> {
+  const empty: string[] = [];
+  for (const table of TENANT_TABLES) {
+    for (const { id } of organizations) {
+      if ((await ownerCountOf(ownerUrl, table, id)) === 0) {
+        empty.push(`${table} holds no row of organization ${String(id)}`);
+      }
+    }
+  }
+  if (empty.length > 0) {
+    throw new Error(`the plants did not land: ${empty.join("; ")}`);
+  }
+}

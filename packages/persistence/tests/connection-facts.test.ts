@@ -47,6 +47,24 @@ describe("reasonsTheConnectionIsNotTheApplicationRole", () => {
     expect(reasons[0]).toMatch(wording);
   });
 
+  it("refuses the staging owner as measured on 2026-12-15: not a superuser, but a member of two roles and the owner of every table (W8b-7)", () => {
+    const stagingOwner: ConnectionFacts = {
+      ...THE_APPLICATION_ROLE,
+      roleName: "the-owner",
+      memberOf: ["app_m18", "neon_superuser"],
+      isDesignsOwnerOrMemberOfIt: true,
+      isSchemaOwnerOrMemberOfIt: true,
+      canCreateInSchema: true,
+    };
+
+    const reasons = reasonsTheConnectionIsNotTheApplicationRole(stagingOwner);
+
+    expect(reasons).toEqual([
+      "it is a member of app_m18, neon_superuser",
+      "it owns public.designs or is a member of the role that does",
+    ]);
+  });
+
   it("lists every reason at once", () => {
     const reasons = reasonsTheConnectionIsNotTheApplicationRole({
       ...THE_APPLICATION_ROLE,

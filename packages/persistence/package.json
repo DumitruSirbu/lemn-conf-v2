@@ -18,6 +18,7 @@
     "lint": "pnpm run build:deps && eslint . --max-warnings 0",
     "lint:fix": "pnpm run build:deps && eslint . --fix --max-warnings 0",
     "migrate": "tsx src/migrate.ts",
+    "migrate:attended-pending-check": "tsx src/attended-pending-check.ts",
     "migrate:status": "tsx src/migrate-status.ts",
     "migrate:unattended-check": "tsx src/migration-safety.ts",
     "seed-price-book": "tsx src/seed-price-book.ts",

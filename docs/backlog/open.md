@@ -26,6 +26,18 @@ recorded elsewhere" appendix closes the file, for items whose full record lives 
 
 ## Ruled or scheduled, awaiting a wave
 
+## 400. About 90 lines over 120 characters remain in W8b's touched test files — RECORDED 2026-12-15 (M18 W8b close)
+
+**What.** [coord, relayed] About 90 lines longer than 120 characters were left in the test files W8b touched. The scribe did not count them or list the files. **Why it matters.** The W8b clean-code reviewer flagged lines over 120 characters (no repository guide sets the limit; Prettier wraps code at its own width); it is a style debt, not a defect. **Fix direction.** Wrap them in the M18 test-audit pass, with the clean-code findings already handed to it (W8a plan §14).
+
+## 399. The census scanner's guarded-opener gap — RECORDED 2026-12-15 (M18 W8b close)
+
+**What.** [coord, relayed] W8b moved every raw-driver opener in its own nine files to the guarded opener and added a source test forbidding raw openers in those files. About 350 pre-existing raw calls remain, mostly in `application-role-privileges.test.ts`, plus `src/migrate-status.ts`. **Ruled 2026-12-15 (coordinator): option (a), done in `3f7952f6`** (`openDatabase` and `openDatabaseSession` added to `CONNECTION_OPENERS`; field `constructsWithoutConnecting` with a required reason; exempt set pinned to `test-database-connection-errors.test.ts`; mutation-proved, restored 45/45 [coord-run]). **What remains, for the M18 test audit (not W8b scope): option (d), enrolling any opener-calling file as database-reaching.** The runbook scripts in `docs/runbooks/design-db-restore.md` (lines 346, 790, 1121) use `neon(` by design and are not part of the gap. Plan: [`M18-W8b-rls-and-deploy-plan.md`](../milestones/M18-W8b-rls-and-deploy-plan.md) §13 and §16.
+
+## 398. The e2e leaves a contact submission and rate-limit counters behind in owner mode — RECORDED 2026-12-15 (M18 W8b close)
+
+**What.** [coord, relayed] Pre-existing behaviour, seen in W8a's and W8b's runs. In the split run on `lemn_conf_m18_w8a` (`w8a-e2e-split`), owner counts afterwards were back to 0 for test organizations, designs, share links, org-2 accounts and org-2 CSP reports, but contacts went 2 to 3 and rate-limit counters went 6 to 15. **Why it matters.** The counts do not return to baseline, so an owner-count check around an e2e run (plan D18) must expect this. **Fix direction (undecided).** Teach the teardown to remove its own contact submission and counters, or exempt them in D18's comparison.
+
 ## 397. Two runs of one live file sweep each other's test organizations: the marker sweep is not run-scoped — RECORDED 2026-12-15 (M18 W8a QA1.7)
 
 **What.** [source-verified] `removeMarkedOrganizations` (`packages/persistence/tests/support/test-organizations.ts`) deletes every organization whose slug starts with the file's marker and whose id is 3 or more, together with its rows in the 28 `ORGANIZATION_CLEANUP_TABLES`. A file sweeps its marker before it creates its pair and again when it ends. The marker is per file, not per run, so a second run of the same file, started while the first is live, deletes the first run's organizations and rows mid-test.

@@ -10,6 +10,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { ATTENDED_MIGRATIONS } from "./attended-migrations.js";
 import { MigrationSequenceError } from "./migration-errors.js";
 import { readMigrationFiles } from "./migration-files.js";
 import type { MigrationFile } from "./migration-files.js";
@@ -143,6 +144,65 @@ export function unattendedMigrationRefusals(
   files: readonly MigrationFile[],
 ): string[] {
   return files.flatMap(refusalsForFile);
+}
+
+/**
+ * The pipeline's static rule (ADR 0096 decision 5): every file either clears the screen or is on the attended list,
+ * and the list names nothing else. Per file and per name, so a listed file never excuses an unlisted one. A refused
+ * file that is listed passes here and is held back by `migrate:attended-pending-check` while it is pending.
+ */
+export function unattendedPipelineRefusals(
+  files: readonly MigrationFile[],
+  attendedFileNames: readonly string[],
+): string[] {
+  const attended = new Set(attendedFileNames);
+  const fileNames = new Set(files.map((file) => file.fileName));
+  return [
+    ...files.flatMap((file) => listRefusalsForFile(file, attended)),
+    ...attendedFileNames
+      .filter((attendedName) => !fileNames.has(attendedName))
+      .map(describeAttendedNameWithoutFile),
+  ];
+}
+
+function listRefusalsForFile(
+  file: MigrationFile,
+  attended: ReadonlySet<string>,
+): string[] {
+  const screenRefusals = unattendedMigrationRefusals([file]);
+  const isRefusedByScreen = screenRefusals.length > 0;
+  const isListed = attended.has(file.fileName);
+
+  if (isRefusedByScreen && !isListed) {
+    return [...screenRefusals, describeRefusedFileNotListed(file.fileName)];
+  }
+  if (!isRefusedByScreen && isListed) {
+    return [describeListedFileThatClears(file.fileName)];
+  }
+  return [];
+}
+
+function describeRefusedFileNotListed(fileName: string): string {
+  return (
+    `"${fileName}" is refused by the screen and is not on the attended list (src/attended-migrations.ts), so ` +
+    `the pipeline would reach it. If it needs an operator, list it there in the commit that adds it; ` +
+    `otherwise rewrite it as additive and idempotent.`
+  );
+}
+
+function describeListedFileThatClears(fileName: string): string {
+  return (
+    `"${fileName}" is on the attended list (src/attended-migrations.ts) but the screen clears it, so the ` +
+    `list is stale or names the wrong file. Remove it from the list: a pending file that needs no operator ` +
+    `must not stop the pipeline.`
+  );
+}
+
+function describeAttendedNameWithoutFile(fileName: string): string {
+  return (
+    `the attended list (src/attended-migrations.ts) names "${fileName}", which is not in the migrations ` +
+    `directory: a typo or a rename. An applied migration must not be renamed.`
+  );
 }
 
 function refusalsForFile(file: MigrationFile): string[] {
@@ -645,7 +705,10 @@ if (isDirectCliInvocation) {
 
 function refuseMigrationsThatNeedAnOperator(): void {
   try {
-    const refusals = unattendedMigrationRefusals(readMigrationFiles());
+    const refusals = unattendedPipelineRefusals(
+      readMigrationFiles(),
+      ATTENDED_MIGRATIONS,
+    );
     for (const refusal of refusals)
       console.error(`[migrate:unattended] ${refusal}`);
     console.log(describeScreenOutcome(refusals.length));
@@ -666,9 +729,13 @@ function describeUnreadableMigrationSet(error: unknown): string {
   return `[migrate:unattended] could not read the migration files: ${reason}`;
 }
 
-/** Says so on the clean path: a screen that prints nothing when it passes looks like one that never ran (ADR 0013). */
+/** Says so on the clean path: a screen that prints nothing when it passes looks like one that never ran (ADR 0013).
+ *  The clean line also says the attended files were recognised by name, not cleared, so a reader cannot take them for
+ *  additive. */
 function describeScreenOutcome(refusalCount: number): string {
   return refusalCount === 0
-    ? "[migrate:unattended] every migration file is additive and idempotent; safe to apply unattended."
+    ? `[migrate:unattended] every migration file is additive and idempotent, or is one of the ` +
+        `${String(ATTENDED_MIGRATIONS.length)} attended files recognised by name (src/attended-migrations.ts). ` +
+        `The attended files are not cleared: migrate:attended-pending-check holds the pipeline back while one is pending.`
     : `[migrate:unattended] refusing to run unattended: ${String(refusalCount)} reason(s) above.`;
 }
