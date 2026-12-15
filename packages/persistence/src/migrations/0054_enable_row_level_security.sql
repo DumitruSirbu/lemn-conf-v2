@@ -4,8 +4,11 @@
 -- is null, so a read sees no row and a write fails its check. It is written inline: no schema, function or grant.
 -- Each table's policy is guarded on its catalogue text: a policy of another name on a listed table aborts the file, and an
 -- `organization_isolation` whose text differs from the quoted one is dropped and re-created (ADR 0042 decision 4).
--- Attended (ADR 0096 decision 5): the unattended screen refuses it, so it is applied by hand, by the migration runner or
--- by executing this text directly. A role that bypasses row security is not bound by the policy.
+-- Attended (ADR 0096 decision 5): the unattended screen refuses it. The first apply is always the migration runner, in the
+-- one invocation of the W8b plan's section 5.4. Executing this text directly is only break-glass re-enable, once the ledger
+-- already holds 0054, wrapped as `begin; ... commit;` in one session with the default `search_path`: the file has no
+-- transaction of its own, and a guard raise mid-file would leave some tables forced and some not.
+-- A role that bypasses row security is not bound by the policy.
 -- Frozen once applied anywhere, comments included.
 do $$ begin
   if exists (select 1 from pg_policy where polrelid = 'designs'::regclass and polname <> 'organization_isolation') then

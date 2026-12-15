@@ -274,6 +274,9 @@ describe(FILE_NAME, () => {
       rawSql.startsWith("-- M18 wave W8b, ADR 0197 decisions 2 and 11."),
     ).toBe(true);
     expect(header).toContain("Attended (ADR 0096 decision 5)");
+    expect(header).toContain("The first apply is always the migration runner");
+    expect(header).toContain("only break-glass re-enable");
+    expect(header).toContain("wrapped as `begin; ... commit;`");
     expect(
       header
         .trimEnd()

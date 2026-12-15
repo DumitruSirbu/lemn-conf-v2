@@ -32,6 +32,17 @@ const MISMATCHING_URL = `postgres://${PROBE_USER}:${PROBE_SECRET}@${PROBE_HOST}/
 const SECRETS = [PROBE_USER, PROBE_SECRET, PROBE_HOST, "://"];
 
 const DEPLOY_ORDER_RUNBOOK = "docs/runbooks/m18-deploy-order.md";
+
+/** The seven attended files, written out so that dropping one from `ATTENDED_MIGRATIONS` turns a test red. */
+const EXPECTED_ATTENDED_FILE_NAMES = [
+  "0048_accounts_keys_contract.sql",
+  "0049_price_dashboard_keys_contract.sql",
+  "0050_presets_and_translations_keys_contract.sql",
+  "0051_organization_foreign_keys.sql",
+  "0052_contact_and_digest_keys_contract.sql",
+  "0053_csp_keys_contract.sql",
+  "0054_enable_row_level_security.sql",
+];
 const FIRST_ATTENDED_VERSION = 48;
 const LAST_ATTENDED_VERSION = 54;
 
@@ -72,7 +83,7 @@ describe("pendingAttendedMigrations", () => {
       ATTENDED_MIGRATIONS,
     );
 
-    expect(namesOf(pending)).toEqual([...ATTENDED_MIGRATIONS]);
+    expect(namesOf(pending)).toEqual(EXPECTED_ATTENDED_FILE_NAMES);
   });
 
   it("returns only 0054 for a ledger at 0053", () => {
@@ -102,7 +113,7 @@ describe("pendingAttendedMigrations", () => {
       ATTENDED_MIGRATIONS,
     );
 
-    expect(namesOf(pending)).toEqual([...ATTENDED_MIGRATIONS]);
+    expect(namesOf(pending)).toEqual(EXPECTED_ATTENDED_FILE_NAMES);
   });
 
   it("ignores a pending file that is not attended", () => {
@@ -112,7 +123,7 @@ describe("pendingAttendedMigrations", () => {
       ATTENDED_MIGRATIONS,
     );
 
-    expect(namesOf(pending)).toEqual([...ATTENDED_MIGRATIONS]);
+    expect(namesOf(pending)).toEqual(EXPECTED_ATTENDED_FILE_NAMES);
     expect(files.filter((file) => file.version > 40).length).toBeGreaterThan(
       pending.length,
     );
@@ -191,7 +202,7 @@ describe("checkAttendedMigrationsPending, in this process with the ledger handed
     );
 
     expect(verdict.exitCode).toBe(1);
-    for (const name of ATTENDED_MIGRATIONS)
+    for (const name of EXPECTED_ATTENDED_FILE_NAMES)
       expect(verdict.output).toContain(name);
     expect(verdict.output).toContain(DEPLOY_ORDER_RUNBOOK);
     expect(verdict.output).toContain("ADR 0096 decision 5");
@@ -221,7 +232,7 @@ describe("checkAttendedMigrationsPending, in this process with the ledger handed
     );
 
     expect(verdict.exitCode).toBe(1);
-    for (const name of ATTENDED_MIGRATIONS)
+    for (const name of EXPECTED_ATTENDED_FILE_NAMES)
       expect(verdict.output).toContain(name);
   });
 
@@ -255,6 +266,25 @@ describe("checkAttendedMigrationsPending, in this process with the ledger handed
     expect(verdict.output).toContain(
       "This checkout is older than the database",
     );
+    expect(verdict.output).not.toContain("no attended migration is pending");
+  });
+
+  it("is exit 1 with no clean line when the ledger has a gap before an applied file", async () => {
+    vi.stubEnv("MIGRATION_DATABASE_URL", PROBE_URL);
+    const withGap: MigrationLedgerReading = {
+      kind: "present",
+      applied: ledgerThrough(LAST_ATTENDED_VERSION).applied.filter(
+        (row) => row.version !== FIRST_ATTENDED_VERSION,
+      ),
+    };
+
+    const verdict = await runDeclaring(
+      PROBE_DATABASE,
+      readerReturning(withGap),
+    );
+
+    expect(verdict.exitCode).toBe(1);
+    expect(verdict.output).toContain("MigrationSequenceError");
     expect(verdict.output).not.toContain("no attended migration is pending");
   });
 

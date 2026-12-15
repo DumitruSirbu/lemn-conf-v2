@@ -5,13 +5,52 @@ import {
   tenantTableDisagreements,
 } from "./support/tenant-table-agreement.js";
 import type { CatalogueTableRow } from "./support/tenant-table-agreement.js";
-import { PLATFORM_TABLES, TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
  * The W8b-3 comparison between the tenant table list and the catalogue, over synthetic rows, so it is shown to fail
  * without a database. The live file feeds it the real catalogue after `0054` is applied (S3).
  */
 const WITH_COLUMN = { dataType: "bigint", isNullable: false } as const;
+
+/**
+ * The clean catalogue, written out here and built from neither `TENANT_TABLES` nor `PLATFORM_TABLES`: a catalogue
+ * derived from the lists would agree with them whatever they held, and the clean control could not fail on their content.
+ */
+const CLEAN_TENANT_TABLES = [
+  "designs",
+  "design_share_links",
+  "design_thumbnails",
+  "design_notes",
+  "design_request_states",
+  "design_staff_seen",
+  "design_price_notices",
+  "accounts",
+  "account_sessions",
+  "account_email_tokens",
+  "contact_submissions",
+  "contact_submission_views",
+  "staff_audit_events",
+  "staff_change_digest_rounds",
+  "staff_change_digest_entries",
+  "price_book_versions",
+  "price_book_draft",
+  "catalogue_availability_head",
+  "catalogue_availability_changes",
+  "kitchen_defaults",
+  "presets",
+  "preset_working_copies",
+  "translation_versions",
+  "translation_draft",
+  "rate_limit_counters",
+  "csp_reports",
+  "csp_report_cursor",
+];
+
+const CLEAN_PLATFORM_TABLES = [
+  "organizations",
+  "organization_domains",
+  "schema_migrations",
+];
 
 function tenantRow(tableName: string): CatalogueTableRow {
   return { tableName, organizationId: WITH_COLUMN };
@@ -26,7 +65,10 @@ function platformRow(tableName: string): CatalogueTableRow {
 }
 
 function cleanCatalogue(): CatalogueTableRow[] {
-  return [...TENANT_TABLES.map(tenantRow), ...PLATFORM_TABLES.map(platformRow)];
+  return [
+    ...CLEAN_TENANT_TABLES.map(tenantRow),
+    ...CLEAN_PLATFORM_TABLES.map(platformRow),
+  ];
 }
 
 function without(
@@ -49,6 +91,43 @@ describe("tenantTableDisagreements", () => {
 
     expect(tenantTableDisagreements(rows)).toEqual([
       "planted_28th has an organization_id column and is not a listed tenant table",
+    ]);
+  });
+
+  it("reports a planted base table that is in neither list, whether or not it has an organization_id column", () => {
+    const withoutColumn = {
+      tableName: "planted_unclassified",
+      organizationId: null,
+    };
+
+    expect(
+      tenantTableDisagreements([...cleanCatalogue(), withoutColumn]),
+    ).toEqual([
+      "planted_unclassified is a base table in neither the tenant list nor the platform list",
+    ]);
+    expect(
+      tenantTableDisagreements([
+        ...cleanCatalogue(),
+        tenantRow("planted_unclassified"),
+      ]),
+    ).toEqual([
+      "planted_unclassified has an organization_id column and is not a listed tenant table",
+    ]);
+  });
+
+  it("compares unclassified tables with the platform list it is given", () => {
+    const shortPlatformList = CLEAN_PLATFORM_TABLES.filter(
+      (table) => table !== "schema_migrations",
+    );
+
+    expect(
+      tenantTableDisagreements(
+        cleanCatalogue(),
+        CLEAN_TENANT_TABLES,
+        shortPlatformList,
+      ),
+    ).toEqual([
+      "schema_migrations is a base table in neither the tenant list nor the platform list",
     ]);
   });
 
@@ -98,7 +177,9 @@ describe("tenantTableDisagreements", () => {
   });
 
   it("compares with the list it is given, not with the catalogue it is reading", () => {
-    const shortList = TENANT_TABLES.filter((table) => table !== "design_notes");
+    const shortList = CLEAN_TENANT_TABLES.filter(
+      (table) => table !== "design_notes",
+    );
 
     expect(tenantTableDisagreements(cleanCatalogue(), shortList)).toEqual([
       "design_notes has an organization_id column and is not a listed tenant table",

@@ -148,6 +148,27 @@ const PROBE_TABLES = [ROLLBACK_PROBE_TABLE, LEDGER_ATOMICITY_PROBE_TABLE];
  *  already there. It is deleted again by the test that inserts it. */
 const PROBE_DOCUMENT = { probe: "db004-adoption" };
 
+/**
+ * Once `0054` is applied, re-running files 0002 to 0053 seeds tenant tables with no `app.org_id` (0009, 0024, 0025,
+ * 0029, 0034 and 0035 do), which row security refuses to any role it binds. The re-run stays green only because the
+ * migration owner bypasses row security, so an arm that re-applies files asserts that first (ADR 0042 decision 4; the
+ * M18 W8b plan, section 3.1) and fails here, naming the dependency, rather than inside a seed insert.
+ */
+async function assertOwnerBypassesRowSecurity(): Promise<void> {
+  const sql = neon(testDatabaseUrl);
+  const [role] = (await sql`
+    select current_user as role_name, (rolbypassrls or rolsuper) as bypasses_row_security
+    from pg_roles where rolname = current_user
+  `) as { role_name: string; bypasses_row_security: boolean }[];
+
+  expect(
+    role?.bypasses_row_security,
+    `${role?.role_name ?? "the test role"} neither bypasses row security nor is a superuser: the re-run of ` +
+      `0002 to 0053 (ADR 0042 decision 4) seeds tenant tables with no app.org_id and needs a bypassing owner ` +
+      `once 0054 is applied (plan section 3.1)`,
+  ).toBe(true);
+}
+
 // Obviously fictional, and shaped like the real thing so the credential-redaction assertion has
 // something to fail on. Nothing here connects anywhere.
 const EXAMPLE_CONNECTION =
@@ -200,6 +221,7 @@ describe("runMigrations against the live test database", () => {
       `;
 
       try {
+        await assertOwnerBypassesRowSecurity();
         await dropMigrationLedger(testDatabaseUrl);
 
         const summary = await runMigrations(testDatabaseUrl);
@@ -263,6 +285,7 @@ describe("runMigrations against the live test database", () => {
   it.skipIf(!hasLiveDatabase)(
     "refuses to migrate when the ledger has a gap, and migrates again once the gap is closed",
     async () => {
+      await assertOwnerBypassesRowSecurity();
       await forgetAppliedMigrations(testDatabaseUrl, [2]);
 
       await expect(runMigrations(testDatabaseUrl)).rejects.toThrow(
@@ -281,6 +304,7 @@ describe("runMigrations against the live test database", () => {
   it.skipIf(!hasLiveDatabase)(
     "lets two concurrent runners apply each migration exactly once, the loser finding nothing to do",
     async () => {
+      await assertOwnerBypassesRowSecurity();
       await forgetAppliedMigrations(testDatabaseUrl, VERSIONS_AFTER_THE_FIRST);
 
       const [first, second] = await Promise.all([
