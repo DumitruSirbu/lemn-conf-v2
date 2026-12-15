@@ -105,8 +105,10 @@ describe(SUITE_NAME, () => {
    * it runs on one file: the whole file is checked against the organization argument first (`fileRefusalOf` is the
    * runbook's own code), and only then is any row written. Not verbatim in two respects: the runbook script migrates
    * each row with `migrateDesign` and stores `CURRENT_SCHEMA_VERSION`, where this stores the dump's document at version 1
-   * as the earlier copy did; and it runs inside the script's own loop. The row is stamped with the **argument**, never
-   * with the line's own field and never with a column default. A line with no `organization_id` is organization 2's
+   * as the earlier copy did; and it runs inside the script's own loop. Like the script's `insertDesign`, it sends the
+   * insert as the second element of a transaction whose first element sets the organization argument's context (D11);
+   * the owner bypasses the policy, so that changes no answer here (`restore-scripts-set-context.test.ts` proves the
+   * shape). The row is stamped with the **argument**, never with the line's own field and never with a column default. A line with no `organization_id` is organization 2's
    * alone, and this suite never writes there, so no test here restores one: the offline
    * `design-restore-file-refusal.test.ts` covers it. The statement text, columns and conflict clause, is the runbook's, and
    * `design-row-source.statements.test.ts` pins that the runbook's text restores every column the backup exports.
@@ -137,7 +139,7 @@ describe(SUITE_NAME, () => {
         account_id?: string | null;
         name?: string | null;
       };
-      const returned = await sql`
+      const insertStatement = sql`
         insert into designs (organization_id, id, schema_version, document, created_at, updated_at, write_token_hash,
                               visitor_hash, sent_at, hidden_by_client_at, deleted_by_client_at, account_id, name)
         values (${organizationArgument}::bigint, ${row.id}, 1, ${row.document as Design}, ${row.created_at}, ${row.updated_at},
@@ -157,7 +159,11 @@ describe(SUITE_NAME, () => {
           where designs.organization_id = excluded.organization_id
         returning id
       `;
-      written += returned.length;
+      const [, returned] = await sql.transaction([
+        sql`select set_config('app.org_id', ${organizationArgument}::text, true)`,
+        insertStatement,
+      ]);
+      written += returned?.length ?? 0;
     }
     return written;
   }
