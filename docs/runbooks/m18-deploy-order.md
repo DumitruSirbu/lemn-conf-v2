@@ -63,11 +63,82 @@ section expect it to be level.
 
 1. Record the instant for Neon's instant restore (UTC): `docs/runbooks/design-db-restore.md`, Path 1.
 2. Run the three backup exports (ADR 0012) and quote their names and counts.
-3. Read M-3's before-counts: the row count of every tenant table, in this session, as a role whose `rolbypassrls` is true
-   (the identity row first). Write them in the session record.
+3. Take M-3's before-counts, in this session, as a role whose `rolbypassrls` is true (the identity row first), by the
+   rule in **M-3: what the counts must show** below. Write T0 and every count in the session record.
 
-**Stop** before step 1 unless step 0's instant, the three exports' names and counts, and the before-counts are written in
-the session record. The backup is what makes steps 3 to 5 recoverable in data.
+**Stop** before step 1 unless step 0's instant, the three exports' names and counts, and the before-counts with T0 are
+written in the session record. The backup is what makes steps 3 to 5 recoverable in data.
+
+### M-3: what the counts must show
+
+**Amendment of the parent plan's M-3 rule: coordinator ruling 2026-12-15; the equality rule cannot hold on a live site.**
+M-3 asked that every after-count equal its before-count. A live site takes new rows between step 0 and the After
+section, so the rule is now: **nothing that existed at step 0 was lost or moved.** New rows are expected and are never a
+stop condition.
+
+**At step 0**, run one `begin read only;` ... `commit;` script, so that `now()` is one value for every table. That value
+is **T0**, the database's own `now()`: write it in the session record, in UTC and at full precision, and confirm every row
+of the script shows the same T0. Per tenant table, in the same statement as the count, record:
+
+- the count of rows created at or before T0, by the table's own creation timestamp column;
+- where the table has an ordered id, the max of it over those same rows.
+
+The column `organization_id` does not exist at step 0 (the ledger ends at `0035`), so "per organization" is one group
+here: every row that exists now becomes organization `2` at `0037` to `0042`.
+
+Fifteen tables have a creation timestamp that is written once, and so can be recounted by it. Their statement, with the
+table, its column, and its ordered id (only where it has one) taken from the list below:
+
+```sql
+select now() as t0, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id
+from <table> where <creation timestamp column> <= now()
+```
+
+<!-- begin m3-recount-tables -->
+
+| Table | Creation timestamp | Ordered id |
+| --- | --- | --- |
+| `designs` | `created_at` | none |
+| `design_share_links` | `created_at` | none |
+| `design_notes` | `created_at` | none |
+| `accounts` | `created_at` | none |
+| `account_sessions` | `created_at` | none |
+| `account_email_tokens` | `created_at` | none |
+| `contact_submissions` | `created_at` | none |
+| `contact_submission_views` | `created_at` | none |
+| `staff_audit_events` | `occurred_at` | none |
+| `staff_change_digest_rounds` | `claimed_at` | none |
+| `price_book_versions` | `published_at` | `sequence_number` |
+| `catalogue_availability_changes` | `changed_at` | `revision` |
+| `presets` | `created_at` | none |
+| `preset_working_copies` | `created_at` | none |
+| `translation_versions` | `published_at` | `sequence_number` |
+
+<!-- end m3-recount-tables -->
+
+**The weaker check.** Twelve tables have no creation timestamp that is written once, and no ordered id to pin. Their
+timestamps (`captured_at`, `changed_at`, `seen_at`, `acknowledged_at`, `updated_at`, `saved_at`, `received_at`, the
+window columns) are rewritten when the row is, and a singleton's counter only moves forward. For these the check is only
+**count at least step 0's**. The list, worked out from the migrations:
+
+<!-- begin m3-weaker-tables -->
+
+- `design_thumbnails`
+- `design_request_states`
+- `design_staff_seen`
+- `design_price_notices`
+- `price_book_draft`
+- `catalogue_availability_head`
+- `kitchen_defaults`
+- `translation_draft`
+- `staff_change_digest_entries`
+- `rate_limit_counters`
+- `csp_reports`
+- `csp_report_cursor`
+
+<!-- end m3-weaker-tables -->
+
+Their statement, in the same script: `select now() as t0, count(*) as row_count from <table>`.
 
 ## Step 1: expand, from the tag, before the merge lands (merging deploys production)
 
@@ -232,9 +303,36 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
    Expect 27 rows, each with `is_listed`, `relrowsecurity`, `relforcerowsecurity` and `is_as_expected` all true and
    `policy_count` 1. Any other row is a table that has row security or a policy and is not in `0054`'s list.
 
-   Output: **NOT RUN — the coordinator session runs it at S3**, on `lemn_conf_m18_w8a`, read-only, and quotes it here.
-3. M-3's after-counts: the row count of every tenant table `where organization_id = 2`, read by a role whose
-   `rolbypassrls` is true (the identity row first). Each must equal step 0's before-count.
+   Output, measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session, as the role `staging-boss`
+   (`rolbypassrls` true) [coordinator-run, relayed]: 27 rows, every one with `is_listed` true, `relrowsecurity` true,
+   `relforcerowsecurity` true, `policy_count` 1 and `is_as_expected` true, and no unlisted row.
+3. M-3's recount, by the amendment under step 0: recount **only the rows that existed at step 0**, per table and per
+   organization, as a role whose `rolbypassrls` is true (the identity row first). Three checks:
+
+   1. **The recount of the rows created at or before T0 equals step 0's count.** For each of the fifteen tables of
+      `m3-recount-tables`, with T0 as step 0 recorded it:
+
+      ```sql
+      select organization_id, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id
+      from <table> where <creation timestamp column> <= '<T0>' group by organization_id
+      ```
+
+      Expect one row per table, organization `2`, with step 0's count and, where the table has an ordered id, step 0's
+      max id. A row grouped under any other organization is a row that moved. For each of the twelve weaker tables,
+      `select count(*) from <table> where organization_id = 2` must be **at least** step 0's count.
+   2. **No row has an `organization_id` that is not in `organizations`.** For every tenant table, the count must be 0:
+
+      ```sql
+      select count(*) as orphan_rows from <table> t
+      where not exists (select 1 from organizations o where o.id = t.organization_id)
+      ```
+   3. **The pre-flight's violation counts are still 0.** Run the second statement of
+      `docs/runbooks/m18-contract-preflight.sql`, from the merge commit; every `violation_count` must be 0. Its first
+      statement, the name check, describes the schema before `0048` to `0053` and is not asked again.
+
+   **Stop** if any recount differs from step 0's count or max id, if any orphan count is above 0, or if any violation
+   count is above 0: delete nothing, write down what you saw, and the owner decides. A count above step 0's is not a
+   stop: new rows are expected.
 
 ## If M18 code misbehaves under the policies
 

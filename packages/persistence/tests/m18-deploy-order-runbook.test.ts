@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { readdirSync } from "node:fs";
+
 import {
   collapseWhitespace,
   fencedBlocksOf,
@@ -64,6 +66,7 @@ const STOP_SENTENCES: readonly string[] = [
   "**Stop** before steps 3 to 5 unless the ledger ends at `0047` and the files pending are exactly `0048` to `0054`",
   "**Stop** if it names any other file, or none",
   "**Stop** on any other answer",
+  "**Stop** if any recount differs from step 0's count or max id",
 ];
 
 const STEP_HEADINGS: readonly string[] = [
@@ -71,6 +74,7 @@ const STEP_HEADINGS: readonly string[] = [
   "## The identity row",
   "## Pre-check A",
   "## Step 0: the restore point",
+  "### M-3: what the counts must show",
   "## Step 1: expand",
   "## Step 1b: the column grants",
   "## Step 2: merge",
@@ -207,9 +211,212 @@ describe("the catalogue query of the After section (W8-2)", () => {
     expect(occurrences).toBe(2);
   });
 
-  it("is marked as not run, awaiting the coordinator's S3 run", () => {
-    expect(flatRunbook).toContain(
-      "**NOT RUN — the coordinator session runs it at S3**",
+  it("quotes the coordinator's live run of the query in place of a not-run mark", () => {
+    const afterSection = collapseWhitespace(
+      runbook.slice(positionOf(runbook, "## After")),
     );
+
+    expect(flatRunbook).not.toContain("NOT RUN");
+    expect(afterSection).toContain(
+      "measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session",
+    );
+    expect(afterSection).toContain("`rolbypassrls` true");
+    expect(afterSection).toContain(
+      "27 rows, every one with `is_listed` true, `relrowsecurity` true, `relforcerowsecurity` true, `policy_count` 1 and `is_as_expected` true, and no unlisted row",
+    );
+  });
+});
+
+const MIGRATIONS_DIRECTORY = new URL("../src/migrations/", import.meta.url);
+const MIGRATIONS_BEFORE_M18 = readdirSync(MIGRATIONS_DIRECTORY)
+  .filter((file) => file.endsWith(".sql") && file < "0036")
+  .sort();
+const PRE_M18_SQL = MIGRATIONS_BEFORE_M18.map((file) =>
+  readRepositoryFile(`packages/persistence/src/migrations/${file}`),
+).join("\n");
+
+/** The `timestamptz` columns a table has after migrations 0001 to 0035: its create statement, and its alter statements. */
+function timestampColumnsOf(table: string): string[] {
+  const create = new RegExp(
+    `create table if not exists ${table} \\(([\\s\\S]*?)\\n\\);`,
+  ).exec(PRE_M18_SQL)?.[1];
+  if (create === undefined) throw new Error(`no create table for ${table}`);
+  const alters = [
+    ...PRE_M18_SQL.matchAll(
+      new RegExp(`alter table (?:if exists )?${table}\\b([^;]*);`, "g"),
+    ),
+  ].map((match) => match[1] ?? "");
+  return [create, ...alters].flatMap((text) =>
+    [
+      ...text.matchAll(
+        /^\s*(?:add column (?:if not exists )?)?(\w+) timestamptz\b/gm,
+      ),
+    ].map((match) => match[1] ?? ""),
+  );
+}
+
+function markedBlock(name: string): string {
+  return textBetween(runbook, `<!-- begin ${name} -->`, `<!-- end ${name} -->`);
+}
+
+/** Names that mean "this row was born now": a weaker table may hold none of them. */
+const BIRTH_COLUMN_NAMES = [
+  "created_at",
+  "occurred_at",
+  "published_at",
+  "claimed_at",
+];
+/** Names of a timestamp that is rewritten with the row, or a window bound: the only ones a weaker table may hold. */
+const REWRITTEN_COLUMN_NAMES = [
+  "captured_at",
+  "changed_at",
+  "seen_at",
+  "acknowledged_at",
+  "updated_at",
+  "saved_at",
+  "received_at",
+  "window_start",
+  "window_end",
+];
+
+function step0Text(): string {
+  return collapseWhitespace(
+    textBetween(runbook, "## Step 0: the restore point", "## Step 1: expand"),
+  );
+}
+
+const RECOUNT_ROWS = [
+  ...markedBlock("m3-recount-tables").matchAll(
+    /^\| `(\w+)` \| `(\w+)` \| (?:`(\w+)`|none) \|$/gm,
+  ),
+].map((match) => ({
+  table: match[1] ?? "",
+  creationColumn: match[2] ?? "",
+  orderedId: match[3],
+}));
+const WEAKER_TABLES = [
+  ...markedBlock("m3-weaker-tables").matchAll(/^- `(\w+)`$/gm),
+].map((match) => match[1] ?? "");
+
+describe("M-3 after the 2026-12-15 amendment: nothing that existed at step 0 was lost or moved (R1.7)", () => {
+  const step0 = collapseWhitespace(
+    textBetween(runbook, "## Step 0: the restore point", "## Step 1: expand"),
+  );
+  const after = collapseWhitespace(
+    textBetween(runbook, "## After", "## If M18 code misbehaves"),
+  );
+
+  it("is marked as a dated amendment of the parent plan's M-3 rule, with the coordinator's reason", () => {
+    expect(step0).toContain(
+      "Amendment of the parent plan's M-3 rule: coordinator ruling 2026-12-15; the equality rule cannot hold on a live site.",
+    );
+    expect(step0).toContain(
+      "nothing that existed at step 0 was lost or moved.** New rows are expected and are never a stop condition",
+    );
+  });
+
+  it("names T0 as the database's now(), taken in one transaction, with the count of the rows created at or before it", () => {
+    expect(step0).toContain("**T0**, the database's own `now()`");
+    expect(step0).toContain("one `begin read only;` ... `commit;` script");
+    expect(step0).toContain(
+      "the count of rows created at or before T0, by the table's own creation timestamp column",
+    );
+    expect(step0).toContain("max of it over those same rows");
+    expect(step0).toContain(
+      "select now() as t0, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id from <table> where <creation timestamp column> <= now()",
+    );
+  });
+
+  it("recounts only the rows created at or before T0, per organization, and compares with step 0's count and max id", () => {
+    expect(after).toContain(
+      "The recount of the rows created at or before T0 equals step 0's count.",
+    );
+    expect(after).toContain(
+      "select organization_id, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id from <table> where <creation timestamp column> <= '<T0>' group by organization_id",
+    );
+    expect(after).toContain(
+      "A row grouped under any other organization is a row that moved.",
+    );
+  });
+
+  it("checks that no row has an organization_id outside organizations", () => {
+    expect(after).toContain(
+      "No row has an `organization_id` that is not in `organizations`.",
+    );
+    expect(after).toContain(
+      "select count(*) as orphan_rows from <table> t where not exists (select 1 from organizations o where o.id = t.organization_id)",
+    );
+  });
+
+  it("asks again for the pre-flight's violation counts, being 0, and stops on any difference", () => {
+    expect(after).toContain(
+      "The pre-flight's violation counts are still 0.** Run the second statement of `docs/runbooks/m18-contract-preflight.sql`",
+    );
+    expect(after).toContain(
+      "**Stop** if any recount differs from step 0's count or max id, if any orphan count is above 0, or if any violation count is above 0",
+    );
+    expect(after).toContain(
+      "A count above step 0's is not a stop: new rows are expected.",
+    );
+  });
+
+  it("splits the 27 tenant tables into the recount list and the weaker list, with no table in both", () => {
+    const recounted = RECOUNT_ROWS.map((row) => row.table);
+
+    expect(recounted).toHaveLength(15);
+    expect(WEAKER_TABLES).toHaveLength(12);
+    expect(sorted([...recounted, ...WEAKER_TABLES])).toEqual(
+      sorted(TENANT_TABLES),
+    );
+    expect(recounted.filter((table) => WEAKER_TABLES.includes(table))).toEqual(
+      [],
+    );
+  });
+
+  it("states the weaker check as count at least step 0's", () => {
+    expect(step0).toContain(
+      "For these the check is only **count at least step 0's**.",
+    );
+    expect(after).toContain("must be **at least** step 0's count");
+  });
+
+  it.each(RECOUNT_ROWS.map((row) => [row.table, row] as const))(
+    "%s: its creation timestamp column exists in the migrations as a timestamptz",
+    (table, row) => {
+      expect(timestampColumnsOf(table)).toContain(row.creationColumn);
+    },
+  );
+
+  it("names an ordered id only for the three tables whose id is a per-organization counter", () => {
+    const withOrderedId = RECOUNT_ROWS.flatMap((row) =>
+      row.orderedId === undefined ? [] : [`${row.table}.${row.orderedId}`],
+    );
+
+    expect(sorted(withOrderedId)).toEqual([
+      "catalogue_availability_changes.revision",
+      "price_book_versions.sequence_number",
+      "translation_versions.sequence_number",
+    ]);
+  });
+
+  it.each(WEAKER_TABLES.map((table) => [table] as const))(
+    "%s: the migrations give it no write-once creation timestamp, only the rewritten kinds the runbook names",
+    (table) => {
+      for (const column of timestampColumnsOf(table)) {
+        expect(BIRTH_COLUMN_NAMES).not.toContain(column);
+        expect(REWRITTEN_COLUMN_NAMES).toContain(column);
+        expect(step0Text()).toContain(
+          column.startsWith("window_") ? "the window columns" : `\`${column}\``,
+        );
+      }
+    },
+  );
+
+  it("finds the timestamp columns it claims about: rate_limit_counters has only window columns", () => {
+    expect(sorted(timestampColumnsOf("rate_limit_counters"))).toEqual([
+      "window_end",
+      "window_start",
+    ]);
+    expect(timestampColumnsOf("csp_report_cursor")).toEqual([]);
   });
 });
