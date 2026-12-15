@@ -27,6 +27,7 @@ import type {
   PolicyIdentity,
   RowSecurityCatalogue,
 } from "./support/row-security-catalogue.js";
+import { EXPECTED_CASCADE_KEYS } from "./support/cascade-keys.js";
 import { rowsOf } from "./support/rows-of.js";
 import { tenantTableDisagreements } from "./support/tenant-table-agreement.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
@@ -83,6 +84,20 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   afterAll(async () => {
     await catalogue.end().catch(() => undefined);
+  });
+
+  it("has exactly the on-delete-cascade foreign keys the offline test names, read from pg_constraint", async () => {
+    const rows = await rowsOf(
+      catalogue,
+      `select distinct c.conrelid::regclass::text || ' -> ' || c.confrelid::regclass::text as cascade_key
+       from pg_constraint c join pg_namespace n on n.oid = c.connamespace
+       where n.nspname = 'public' and c.contype = 'f' and c.confdeltype = 'c'
+       order by 1`,
+    );
+
+    expect(rows.map((row) => String(row["cascade_key"]))).toEqual([
+      ...EXPECTED_CASCADE_KEYS,
+    ]);
   });
 
   describe("W8b-3: the table lists and the catalogue agree", () => {

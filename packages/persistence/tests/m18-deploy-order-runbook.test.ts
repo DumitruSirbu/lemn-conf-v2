@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EXPECTED_CASCADE_KEYS } from "./support/cascade-keys.js";
 
 import { readdirSync, readFileSync } from "node:fs";
 
@@ -635,13 +636,7 @@ describe("a delete of a pruned table cannot cascade into an exact one (R1.7, the
 
   it("parses the cascade foreign keys of every migration, inline and composite, and names them", () => {
     expect(keys.length).toBeGreaterThan(0);
-    expect(named).toEqual([
-      "account_email_tokens -> accounts",
-      "account_sessions -> accounts",
-      "contact_submission_views -> contact_submissions",
-      "design_share_links -> designs",
-      "design_thumbnails -> designs",
-    ]);
+    expect(named).toEqual([...EXPECTED_CASCADE_KEYS]);
   });
 
   it("finds the composite keys of 0051 and 0052 as well as the inline ones", () => {
