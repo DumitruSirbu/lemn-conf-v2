@@ -701,6 +701,7 @@ export type {
 export type { RepeatPolicy } from "./repeat-policy.js";
 export { loadEnvLocal } from "./load-env.js";
 export {
+  ALLOWED_TEST_DATABASE_NAMES,
   assertSafeTestDatabaseUrl,
   resolveTestDatabaseUrl,
 } from "./test-database-url.js";
