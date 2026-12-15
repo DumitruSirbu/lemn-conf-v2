@@ -130,6 +130,8 @@ its count only rises to the ring's capacity: it stays weaker. A **weaker** table
 the row) and no ordered id to pin. The age column of a pruned table only dates a row (`captured_at` is rewritten on
 each capture, so a row it dates at or before T0 certainly existed at T0; a later row is simply not examined).
 
+**Cascades.** A delete of a pruned table's row must not delete rows of an exact table: `m18-deploy-order-runbook.test.ts` reads every `on delete cascade` key from the migrations and fails if any child of a pruned table is classed exact. Today none is.
+
 **At step 0**, run one `begin read only;` ... `commit;` script, so that `now()` is one value for every table. That value
 is **T0**, the database's own `now()`: write it in the session record, in UTC and at full precision, and confirm every row
 of the script shows the same T0. Per tenant table, in the same statement as the count, record:

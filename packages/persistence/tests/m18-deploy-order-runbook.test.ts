@@ -557,3 +557,130 @@ describe("the three classes of tenant table, read from the runbook and held to t
     expect(timestampColumnsOf("csp_report_cursor")).toEqual([]);
   });
 });
+
+/** One foreign key declared `on delete cascade`: deleting a row of `parent` deletes rows of `child`. */
+interface CascadeKey {
+  readonly child: string;
+  readonly parent: string;
+}
+
+const CREATE_TABLE_ANCHOR = /create table (?:if not exists )?(\w+) \(/g;
+const ALTER_TABLE_ANCHOR = /alter table (?:if exists )?(\w+)\s+add constraint/g;
+const CASCADE_REFERENCE =
+  /references\s+(\w+)\s*\([^)]*\)\s+on\s+delete\s+cascade/gi;
+
+function lastAnchorBefore(
+  sql: string,
+  anchor: RegExp,
+  position: number,
+): { readonly table: string; readonly at: number } | undefined {
+  const found = [...sql.matchAll(anchor)].filter(
+    (match) => match.index < position,
+  );
+  const last = found.at(-1);
+  return last === undefined
+    ? undefined
+    : { table: last[1] ?? "", at: last.index };
+}
+
+/**
+ * Every `on delete cascade` key of one migration's text, comments removed. The child is the table of the nearest
+ * `create table` (an inline key) or `alter table ... add constraint` (a composite key of 0051 or 0052) before it.
+ */
+function cascadeKeysOf(migrationSql: string): CascadeKey[] {
+  const sql = migrationSql.replace(/--[^\n]*/g, "");
+  return [...sql.matchAll(CASCADE_REFERENCE)].flatMap((match) => {
+    const create = lastAnchorBefore(sql, CREATE_TABLE_ANCHOR, match.index);
+    const alter = lastAnchorBefore(sql, ALTER_TABLE_ANCHOR, match.index);
+    const nearest = [create, alter]
+      .filter((anchor) => anchor !== undefined)
+      .sort((a, b) => b.at - a.at)[0];
+    return nearest === undefined
+      ? []
+      : [{ child: nearest.table, parent: match[1] ?? "" }];
+  });
+}
+
+function allCascadeKeys(): CascadeKey[] {
+  return readdirSync(MIGRATIONS_DIRECTORY)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .flatMap((file) =>
+      cascadeKeysOf(
+        readRepositoryFile(`packages/persistence/src/migrations/${file}`),
+      ),
+    );
+}
+
+/** The children a delete can reach that the pruned class does not account for: each is a table whose exact recount fails. */
+function cascadeChildrenOutsideTheClass(
+  keys: readonly CascadeKey[],
+  classes: readonly ClassRow[],
+): string[] {
+  const classOf = (table: string): TableClass | undefined =>
+    classes.find((row) => row.table === table)?.tableClass;
+  return keys
+    .filter(
+      (key) =>
+        classOf(key.parent) === "pruned" && classOf(key.child) === "exact",
+    )
+    .map((key) => `${key.child} (cascade from ${key.parent})`);
+}
+
+describe("a delete of a pruned table cannot cascade into an exact one (R1.7, the cascade limit)", () => {
+  const keys = allCascadeKeys();
+  const named = [
+    ...new Set(keys.map((key) => `${key.child} -> ${key.parent}`)),
+  ].sort();
+
+  it("parses the cascade foreign keys of every migration, inline and composite, and names them", () => {
+    expect(keys.length).toBeGreaterThan(0);
+    expect(named).toEqual([
+      "account_email_tokens -> accounts",
+      "account_sessions -> accounts",
+      "contact_submission_views -> contact_submissions",
+      "design_share_links -> designs",
+      "design_thumbnails -> designs",
+    ]);
+  });
+
+  it("finds the composite keys of 0051 and 0052 as well as the inline ones", () => {
+    const composite = cascadeKeysOf(
+      readRepositoryFile(
+        "packages/persistence/src/migrations/0052_contact_and_digest_keys_contract.sql",
+      ),
+    );
+    const inline = cascadeKeysOf(
+      readRepositoryFile(
+        "packages/persistence/src/migrations/0030_create_design_thumbnails.sql",
+      ),
+    );
+
+    expect(composite).toEqual([
+      { child: "contact_submission_views", parent: "contact_submissions" },
+    ]);
+    expect(inline).toEqual([{ child: "design_thumbnails", parent: "designs" }]);
+  });
+
+  it("classes every child of a pruned table as pruned or weaker, today none being exact", () => {
+    expect(cascadeChildrenOutsideTheClass(keys, CLASS_ROWS)).toEqual([]);
+  });
+
+  it("is pointed at by the runbook's note on cascades", () => {
+    expect(flatRunbook).toContain(
+      "**Cascades.** A delete of a pruned table's row must not delete rows of an exact table: `m18-deploy-order-runbook.test.ts` reads every `on delete cascade` key from the migrations",
+    );
+  });
+
+  it("goes red when a cascade from presets into an exact table is planted", () => {
+    const planted = cascadeKeysOf(
+      `alter table design_notes add constraint design_notes_preset_fkey
+         foreign key (organization_id, id) references presets (organization_id, id) on delete cascade;`,
+    );
+
+    expect(planted).toEqual([{ child: "design_notes", parent: "presets" }]);
+    expect(
+      cascadeChildrenOutsideTheClass([...keys, ...planted], CLASS_ROWS),
+    ).toEqual(["design_notes (cascade from presets)"]);
+  });
+});
