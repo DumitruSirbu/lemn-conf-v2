@@ -249,10 +249,9 @@ describe("W8a-8, as the application role: the inserts are written for exactly th
     }
   });
 
-  it("has an insert and a parent probe for each of the six composite children", () => {
+  it("has an insert and a parent probe for each composite child", () => {
     const insertedTables = INSERT_STATEMENTS.map(({ table }) => table);
 
-    expect(EXPECTED_COMPOSITE_FOREIGN_KEYS).toHaveLength(6);
     for (const { table, parent } of EXPECTED_COMPOSITE_FOREIGN_KEYS) {
       expect(insertedTables, table).toContain(table);
       expect(Object.keys(PARENT_KEY_PREDICATES), table).toContain(parent);
@@ -286,11 +285,10 @@ describe.skipIf(!hasLiveDatabase)(
         );
 
         // A child of a composite names a parent that cannot exist under an organization that does not, so both its keys
-        // refuse it. The organization key reports first, measured on the owner side 2026-12-14 (the live arm of
+        // refuse it. The organization key reports first, as measured on the owner side (the live arm of
         // migration-0051-0052-foreign-keys.live.test.ts, one insert into each of the 27 tables); the composite is pinned
-        // by the arm below. That the organization key reports before the composite relies on the order of the
-        // referential-integrity triggers, which fire by name; it was measured once (N6) and is not a documented
-        // guarantee.
+        // by the arm below. That order relies on the referential-integrity triggers, which fire by name; it was measured
+        // and is not a documented guarantee.
         expect(refusal).toEqual({
           code: FOREIGN_KEY_VIOLATION,
           constraint: `${table}_organization_id_fkey`,

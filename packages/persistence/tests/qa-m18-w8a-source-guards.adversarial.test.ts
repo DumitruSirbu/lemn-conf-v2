@@ -10,8 +10,8 @@ import {
 import { W6A_VERSION_PLANTING_MARKERS } from "./support/w6a-planting-markers.js";
 
 /**
- * M18 W8a, QA1, charges 4, 5, 6 and 9: four reads of the source tree, with no database. Each has a control that feeds the
- * detector a case it must flag, so a clean answer over the tree is an answer and not a detector that sees nothing.
+ * Reads of the source tree, with no database. Each has a control that feeds the detector a case it must flag, so a clean
+ * answer over the tree is an answer and not a detector that sees nothing.
  */
 
 const PERSISTENCE_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -24,10 +24,10 @@ const LIVE_DATABASE_WORDS = [
   ["is", "Live", "Test", "Database", "Configured"],
   ["live", "Test", "Database", "Url"],
 ].map((pieces) => pieces.join(""));
-/** Spelled in two pieces so this file, whose controls name the word, is not a hit of its own scan. */
 /** The one file whose statement is the defect on purpose, to show its interpreter can fail (its own test says so). */
 const DELIBERATE_TEXT_SORT =
   "price-dashboard-row-source.walk.adversarial.test.ts";
+/** Spelled in two pieces so this file, whose controls name the word, is not a hit of its own scan. */
 const KEPT_WORD = ['"is', 'kept"'].join("-");
 const REPOSITORY_ROOT = join(PERSISTENCE_ROOT, "..", "..");
 
@@ -89,7 +89,7 @@ function nameHitsIn(
   });
 }
 
-describe("charge 4: no source file names a key that 0048 to 0053 drop", () => {
+describe("no source file names a key that 0048 to 0053 drop", () => {
   it("has a hand-written list of 21 dropped constraints and the one dropped index, so the scan below is not over an empty list", () => {
     expect(DROPPED_CONSTRAINT_NAMES).toHaveLength(21);
     expect(DROPPED_INDEX_NAMES).toEqual(["presets_sort_position_unique"]);
@@ -145,11 +145,10 @@ function conflictClausesOf(path: string): string[] {
 }
 
 /**
- * Every `on conflict` in the persistence package's statements after W8a, written out by hand. A target names a key the
- * contracted catalogue still holds: a global key that stays (`token_hash`, `design_id`, the rate-limit window), or a
- * per-organization key `0049` to `0053` promoted. The eight targetless clauses are the coordinator's ruling for every
- * M18 wave (an insert-or-skip names no target, so a collision on any unique key reads as "nothing written"); the same
- * eight stood at `ab32b1f9`, so W8a introduced none.
+ * Every `on conflict` in the persistence package's statements, written out by hand. A target names a key the contracted
+ * catalogue still holds: a global key that stays (`token_hash`, `design_id`, the rate-limit window), or a per-organization
+ * key `0049` to `0053` promoted. The eight targetless clauses are insert-or-skip statements, where a collision on any
+ * unique key reads as "nothing written"; see ADR 0197 (targetless upsert rule).
  */
 const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "account-email-change-statements.ts: token_hash",
@@ -177,7 +176,7 @@ const EXPECTED_CONFLICT_CLAUSES: readonly string[] = [
   "staff-preset-statements.ts: (none)",
 ];
 
-describe("charge 5: no targetless `on conflict` beyond the eight the coordinator ruled", () => {
+describe("no targetless `on conflict` beyond the eight written out above", () => {
   it("reads a targetless and a targeted clause apart, and skips one in prose (control)", () => {
     expect(
       /\bon conflict\b\s*(\(([^)]*)\))?/i.exec(
@@ -191,20 +190,15 @@ describe("charge 5: no targetless `on conflict` beyond the eight the coordinator
     ).toBe("a, b");
   });
 
-  it("holds exactly the clauses written out above, file by file", () => {
+  it("holds, in the persistence package's production source, exactly the clauses written out above, file by file", () => {
     const found = persistenceSourceFiles().flatMap(conflictClausesOf).sort();
 
     expect(found).toEqual([...EXPECTED_CONFLICT_CLAUSES].sort());
   });
 
-  it("holds exactly eight targetless clauses", () => {
+  it("writes out exactly eight targetless clauses, so a ninth cannot be added to the source and the list together", () => {
     expect(
       EXPECTED_CONFLICT_CLAUSES.filter((clause) => clause.endsWith("(none)")),
-    ).toHaveLength(8);
-    expect(
-      persistenceSourceFiles()
-        .flatMap(conflictClausesOf)
-        .filter((clause) => clause.endsWith("(none)")),
     ).toHaveLength(8);
   });
 });
@@ -243,8 +237,8 @@ function statementTextsIn(source: string): string[] {
   return source.split("`").filter((_, index) => index % 2 === 1);
 }
 
-describe("charge 9: no statement sorts a text alias of a column by its bare name", () => {
-  it("flags `select id::text as id ... order by id`, the class fixed in 72960aa5, and not a qualified or aggregated order (control)", () => {
+describe("no statement sorts a text alias of a column by its bare name", () => {
+  it("flags `select id::text as id ... order by id`, and not a qualified or aggregated order (control)", () => {
     expect(
       textAliasOrderingsIn(
         "select id::text as id from organizations order by id",
@@ -302,7 +296,7 @@ function organizationMarkers(): { file: string; marker: string }[] {
   );
 }
 
-describe("charge 10: a marker names one suite, so a sweep by one cannot take another's organizations", () => {
+describe("a marker names one suite, so a sweep by one cannot take another's organizations", () => {
   const markers = [
     ...organizationMarkers(),
     ...W6A_VERSION_PLANTING_MARKERS.map((marker) => ({
@@ -336,7 +330,7 @@ describe("charge 10: a marker names one suite, so a sweep by one cannot take ano
   });
 });
 
-describe("charge 6: no live file plants a state the contract forbids and keeps it", () => {
+describe("no live file plants a state the contract forbids and keeps it", () => {
   it("passes `is-kept` to no file that opens the live test database", () => {
     const liveFiles = typescriptFilesUnder(join(PERSISTENCE_ROOT, "tests"))
       .filter((path) => !path.endsWith(THIS_FILE))

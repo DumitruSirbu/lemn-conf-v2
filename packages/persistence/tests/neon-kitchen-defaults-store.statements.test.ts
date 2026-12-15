@@ -545,7 +545,7 @@ describe("the organization every statement names", () => {
     ).toHaveLength(7);
   });
 
-  it("filters every reference to the singleton tables by the organization, because no singleton of another can be planted to show it before 0049", async () => {
+  it("filters every reference to the singleton tables by the organization", async () => {
     answerQueryWith([SAVED_ROW]);
     await save();
 

@@ -70,7 +70,7 @@ describe("the fake stores the setup provides", () => {
     );
   });
 
-  it("gives organization 2 the one CSP cursor, as the database before 0053 does, and any other organization none", () => {
+  it("gives organization 2 its seeded CSP cursor, and any other organization none until its cursor is seeded", () => {
     expect(cspReportTablesOfTest().lastNumberOf(LEMNARIA_ORGANIZATION_ID)).toBe(
       0,
     );

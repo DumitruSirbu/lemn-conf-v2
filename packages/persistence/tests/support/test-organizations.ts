@@ -50,11 +50,10 @@ async function insertOrganization(
 }
 
 /**
- * Every table that can hold a row of an organization, children before parents, written out by hand (M18 W8a S2b).
- * From `0051` each of these has a foreign key to `organizations`, so an organization deleted before its rows fails
- * with 23503; before it, the same delete left the rows behind as orphans, which is how `lemn_conf_m18_test` came to
- * hold 32. `test-organization-cleanup.live.test.ts` compares this list with the catalogue in both directions, so a
- * tenant table added without a line here turns that test red. `organization_domains` is the platform host map: it
+ * Every table that can hold a row of an organization, children before parents, written out by hand. Each of these has
+ * a foreign key to `organizations`, so an organization deleted before its rows fails with 23503.
+ * `test-organization-cleanup.live.test.ts` compares this list with the catalogue in both directions, so a tenant table
+ * added without a line here turns that test red. `organization_domains` is the platform host map: it
  * names an organization without stamping a tenant row.
  *
  * The one real dependency is `staff_change_digest_entries` before `staff_change_digest_rounds` (`no action`); the

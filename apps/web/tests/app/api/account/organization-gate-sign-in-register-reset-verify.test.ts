@@ -436,6 +436,7 @@ describe("W4b-11 (b): registration with the address of another organization's un
     expect(mail).toHaveLength(1);
   });
 
+  // 0048's per-organization e-mail key makes this premise unreachable on Neon; the test audit decides it (plan Q9).
   describe("on Neon in the expand window A's insert reads address-taken while A's lookups see nothing", () => {
     function answerAddressTakenWhileAHoldsNothing(): void {
       vi.spyOn(

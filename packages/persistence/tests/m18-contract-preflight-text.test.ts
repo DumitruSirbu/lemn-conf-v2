@@ -5,18 +5,20 @@ import { describe, expect, it } from "vitest";
 import { readMigrationFiles } from "../src/migration-files.js";
 import { executableStatementsOf } from "../src/migration-safety.js";
 import {
-  DROPPED_CONSTRAINT_COUNT,
-  DROPPED_INDEX_COUNT,
   FIRST_CONTRACT_VERSION,
   FOREIGN_KEY_COUNT,
   POSTGRES_NAME_LIMIT,
-  PROMOTION_COUNT,
   addedForeignKeyNamesOf,
   contractStatements,
   droppedConstraintsOf,
   droppedIndexNamesOf,
   promotionsOf,
 } from "./support/m18-contract-migrations.js";
+import {
+  DROPPED_CONSTRAINT_NAMES,
+  DROPPED_INDEX_NAMES,
+  PROMOTED_PRIMARY_KEYS,
+} from "./support/m18-contract-catalogue.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
@@ -531,9 +533,9 @@ describe("the name check", () => {
       .filter(({ kind }) => kind === "new constraint")
       .map(({ name }) => name);
 
-    expect(dropped).toHaveLength(DROPPED_CONSTRAINT_COUNT);
-    expect(droppedIndexes).toHaveLength(DROPPED_INDEX_COUNT);
-    expect(promoted).toHaveLength(PROMOTION_COUNT);
+    expect(dropped).toHaveLength(DROPPED_CONSTRAINT_NAMES.length);
+    expect(droppedIndexes).toHaveLength(DROPPED_INDEX_NAMES.length);
+    expect(promoted).toHaveLength(PROMOTED_PRIMARY_KEYS.length);
     expect(added).toHaveLength(FOREIGN_KEY_COUNT);
     for (const key of [...dropped, ...droppedIndexes, ...promoted]) {
       expect(checked.has(key), key).toBe(true);

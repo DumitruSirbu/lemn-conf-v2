@@ -36,9 +36,9 @@ export const PRESET_LIBRARY_BOUND = 200;
  * library. `not has_room` is in `is_library_full` so an id conflict while the library has room never reads as full.
  * Names `finish` (`0032`): apply that migration before deploying a build that sends this statement.
  *
- * The library bound counts this organization's live presets only (ADR 0186 d10). `id` is still a global key until the
- * contract migration, so an id another organization holds conflicts and reads as not recorded: `recorded` and
- * `is_library_full` look only at this organization's rows, which keeps a row of B's from ever reading as A's.
+ * The library bound counts this organization's live presets only (ADR 0186 d10). `id` is a global key, so an id another
+ * organization holds conflicts and reads as not recorded: `recorded` and `is_library_full` look only at this
+ * organization's rows, which keeps a row of B's from ever reading as A's.
  */
 export function insertUnlessHeldStatement<Statement>(
   scope: StatementScope<Statement>,

@@ -1,17 +1,11 @@
+// One scratch schema in one transaction that is always rolled back, for rehearsing migrations over real rows. It never
+// calls `runMigrations` and never reads or writes `public.schema_migrations`: files are applied by hand, in order.
 import { Client } from "@neondatabase/serverless";
 
 import { readMigrationFiles } from "../../src/migration-files.js";
 import type { MigrationFile } from "../../src/migration-files.js";
 import { liveTestDatabaseUrl } from "./live-test-database.js";
 
-/**
- * One scratch schema in one transaction that is always rolled back, for rehearsing migrations over real rows. It never
- * calls `runMigrations` and never reads or writes `public.schema_migrations`: files are applied by hand, in order.
- *
- * **The search path is the scratch schema alone** (plan W8a, R1.9). `0050`'s `drop index if exists` resolves through the
- * path, so with `public` after the scratch schema, a re-run would drop `public`'s index. `current_schemas(false)` is
- * asserted before every apply.
- */
 export const REHEARSAL_SCHEMA = "rehearsal_m18_w8a";
 
 export type Row = Record<string, unknown>;
@@ -25,7 +19,11 @@ export interface Refusal {
 const SAVEPOINT = "rehearsal_probe";
 const FILE_SAVEPOINT = "rehearsal_file";
 
-/** Opens the rehearsal for a suite that keeps it across tests; `close` rolls it back. */
+/**
+ * Opens the rehearsal for a suite that keeps it across tests; `close` rolls it back. The search path is the scratch
+ * schema alone: `0050`'s `drop index if exists` resolves through the path, so with `public` after the scratch schema, a
+ * re-run would drop `public`'s index. `assertSearchPathIsRehearsalSchemaAlone` is asserted before every apply.
+ */
 export async function openRehearsal(): Promise<{
   readonly client: Client;
   readonly close: () => Promise<void>;

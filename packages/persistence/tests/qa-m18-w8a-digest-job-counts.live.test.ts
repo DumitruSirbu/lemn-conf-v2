@@ -44,12 +44,12 @@ const SUITE_NAME =
 if (!isLiveTestDatabaseConfigured) announceSkippedLiveSuite(SUITE_NAME);
 
 /**
- * M18 W8a S5, the digest's Neon arm that W7 deferred to the contract (W7 plan 9.2; W8a-23). Each manufacturer's job is the
+ * The digest's Neon arm over two manufacturers. Each manufacturer's job is the
  * digest's own sequence of store calls (claim the day, list the eligible kitchens, record the entries) over a
  * `NeonKitchenChangeStore` built on `openJobScopedExecutor`, so the first statements of every transaction are the guard and
  * the `current_setting('app.org_id')` echo of ADR 0197 decision 11. Two test manufacturers (ids from 3, never organization 2)
- * hold different numbers of eligible kitchens and both claim **the same `day_key`**: before `0052` the second claim failed
- * on the still-global key, and here each one succeeds. For each organization and each table the job touched, the job's count
+ * hold different numbers of eligible kitchens and both claim **the same `day_key`**, which a round keyed by
+ * `(organization_id, day_key)` admits, so each succeeds. For each organization and each table the job touched, the job's count
  * is compared with the owner's count of that organization's rows, read inside a transaction that sets that organization's
  * context, and asserted greater than 0 first.
  *
@@ -313,7 +313,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 
   describe("two manufacturers claim the same day_key", () => {
     it.each(["a", "b"] as const)(
-      "answers claimed for manufacturer %s, which failed for the second one before 0052",
+      "answers claimed for manufacturer %s, though both claim one day_key",
       (which) => {
         expect(jobResults[which].claimKind).toBe("claimed");
       },

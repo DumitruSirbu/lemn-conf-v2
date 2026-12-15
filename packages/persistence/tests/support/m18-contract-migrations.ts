@@ -1,8 +1,6 @@
 import { readMigrationFiles } from "../../src/migration-files.js";
 import { executableStatementsOf } from "../../src/migration-safety.js";
 
-/** The statements of the six contract files, as the unattended screen reads them: lower-case, one space. */
-
 export const POSTGRES_NAME_LIMIT = 63;
 
 export const FIRST_CONTRACT_VERSION = 48;
@@ -17,11 +15,7 @@ export const CONTRACT_MIGRATION_FILE_NAMES: readonly string[] = [
   "0053_csp_keys_contract.sql",
 ];
 
-/** What the six files do, counted once: `drop constraint`, `drop index`, promotions to a primary key, and added foreign keys. */
-export const DROPPED_CONSTRAINT_COUNT = 21;
-export const DROPPED_INDEX_COUNT = 1;
-export const PROMOTION_COUNT = 11;
-/** 27 to the organizations, four composites in 0051, two in 0052. */
+/** The foreign keys the six files add: 27 to the organizations, four composites in 0051, two in 0052. */
 export const FOREIGN_KEY_COUNT = 33;
 
 /** An `on delete <action>` clause: referential, so not a row rewrite. Global: use it with `replace`, never `test`. */
@@ -33,6 +27,7 @@ const DROP_INDEX = /drop index if exists (\S+)/g;
 const PROMOTION = /alter table (\S+) add primary key using index (\S+);/g;
 const ADD_FOREIGN_KEY = /add constraint (\S+) foreign key/g;
 
+/** The statements of the six contract files, as the unattended screen reads them: lower-case, one space. */
 export function contractStatements(): string[] {
   const files = readMigrationFiles();
   return CONTRACT_MIGRATION_FILE_NAMES.flatMap((fileName) => {

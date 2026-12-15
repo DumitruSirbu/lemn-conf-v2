@@ -1,3 +1,7 @@
+// The rows the rehearsal plants at `0047`, so that `0048` to `0053` run over populated tables and never over empty ones:
+// organization 2 and two test organizations hold a row in every table the contract touches. At `0047` the old global
+// keys still bind, so every global key differs between the three; the five singleton tables hold only organization 2's
+// seeded row there, because their old keys admit no second row.
 import { createHash } from "node:crypto";
 
 import type { Client } from "@neondatabase/serverless";
@@ -9,13 +13,6 @@ import { rowsOf } from "./m18-rehearsal-session.js";
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { PNG_BYTES } from "./png-probe-bytes.js";
 import { TENANT_TABLES } from "./tenant-tables.js";
-
-/**
- * The rows the rehearsal plants at `0047`, so that `0048` to `0053` run over populated tables and never over empty ones
- * (plan W8a-2b; parent section 8): organization 2 and two test organizations hold a row in every table the contract
- * touches. At `0047` the old global keys still bind, so every global key below differs between the three; the five
- * singleton tables hold only organization 2's seeded row until the contract has run.
- */
 
 export interface PlantedOrganization {
   readonly id: number;
@@ -314,8 +311,8 @@ function isPlantedAt0047(
 
 /**
  * Plants every recorded orphan with its exact key and organization id. No `organizations` row exists for those ids in the
- * scratch schema, so each stays an orphan. A thumbnail's design and a token's account are planted if the list has no row
- * for them: a thumbnail's design is always a listed design, and a token is given a listed account.
+ * scratch schema, so each stays an orphan. Nothing is planted for a thumbnail's design or a token's account: a
+ * thumbnail's design is a listed design, and each token is given a listed account in turn.
  */
 export async function plantOrphansOfTheTestDatabase(
   client: Client,

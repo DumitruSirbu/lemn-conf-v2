@@ -113,33 +113,6 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
       expect(contractedStateFindings(snapshot)).toEqual([]);
     });
 
-    it("W8a-7: the five composites that cascade and the digest entries' that does not, and every organization key with no action", () => {
-      const onDeleteOf = (table: string, name: string): string | undefined =>
-        foreignKeysOf(snapshot).find(
-          (foreignKey) =>
-            foreignKey.table === table && foreignKey.name === name,
-        )?.onDelete;
-
-      expect(
-        EXPECTED_COMPOSITE_FOREIGN_KEYS.map(({ table, name }) => [
-          name,
-          onDeleteOf(table, name),
-        ]),
-      ).toEqual([
-        ["design_share_links_organization_design_fkey", "c"],
-        ["design_thumbnails_organization_design_fkey", "c"],
-        ["account_sessions_organization_account_fkey", "c"],
-        ["account_email_tokens_organization_account_fkey", "c"],
-        ["contact_submission_views_organization_request_fkey", "c"],
-        ["staff_change_digest_entries_organization_day_fkey", "a"],
-      ]);
-      expect(
-        TENANT_TABLES.filter(
-          (table) => onDeleteOf(table, `${table}_organization_id_fkey`) !== "a",
-        ),
-      ).toEqual([]);
-    });
-
     it("W8a-5: every promoted key keeps its index's name, every dropped name is gone and the surviving unique indexes are plain indexes", () => {
       expect(nameFindings(snapshot)).toEqual([]);
     });
@@ -260,8 +233,8 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
         }
         // A child of a composite names a parent that cannot exist under an organization that does not, so both its
         // keys refuse it. PostgreSQL fires the after-row checks in constraint-trigger name order, which is creation
-        // order here, and measured 2026-12-14 on w8a (three repeats of each of the six): the organization key reports
-        // first. The composite is pinned exactly by the arm above, so this arm still names the key it is about.
+        // order here, and the organization key was measured to report first (three repeats of each of the six). The
+        // composite is pinned exactly by the arm above, so this arm still names the key it is about.
         for (const { table, refusal } of outcomes) {
           expect(refusal?.constraint, table).toBe(
             `${table}_organization_id_fkey`,

@@ -41,9 +41,8 @@ import { ACME, BETA } from "./organization/directory-for-tests";
  * reads them (M18 W7 C1.5), so the newest version's id and its texts are two more job-executor transactions of each
  * organization, answered here with an empty overlay, and the statement list below holds them to the same checks.
  *
- * The two-test-manufacturer arm on Neon was deferred (plan §9.2) to W8a item (5), and is
- * `qa-m18-w8a-digest-job-counts.live.test.ts` in the persistence package: a round is keyed by organization and day
- * since `0052`, so both manufacturers claim one `day_key`. It is run again at the W8b dry run.
+ * The two-test-manufacturer arm on Neon is `qa-m18-w8a-digest-job-counts.live.test.ts` in the persistence package: a
+ * round is keyed by `(organization_id, day_key)`, so both manufacturers claim one `day_key`.
  */
 const edges = vi.hoisted(() => ({
   openScopedExecutor: vi.fn(),

@@ -303,7 +303,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(
     );
 
     it(
-      "D10 (QA1): a reference that organization 2's own request holds is refused at 0047 under 0008's global key, a name the trimmed C5 matcher does not accept, so a single unlucky draw answers a store error in the window",
+      "D10: a reference that organization 2's own request holds is refused at 0047 under 0008's global key, a name the trimmed C5 matcher does not accept, so a single unlucky draw answers a store error in the window",
       async () => {
         const refusal = await withinSavepoint(world.client, async () => {
           await rowsOf(

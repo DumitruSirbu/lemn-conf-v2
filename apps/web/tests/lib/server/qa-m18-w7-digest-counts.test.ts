@@ -28,9 +28,8 @@ import { ACME, BETA } from "./organization/directory-for-tests";
  * to the other organization, turns the comparison red; moving one planted kitchen from the first organization to the
  * second changes both counts and stays green.
  *
- * The two-test-manufacturer arm on Neon was deferred (plan §9.2) to W8a item (5), and is
- * `qa-m18-w8a-digest-job-counts.live.test.ts` in the persistence package. A round is keyed by organization and day
- * since `0052`, so two organizations can both claim one `day_key` on one database. It is run again at the W8b dry run.
+ * The two-test-manufacturer arm on Neon is `qa-m18-w8a-digest-job-counts.live.test.ts` in the persistence package: a
+ * round is keyed by `(organization_id, day_key)`, so two organizations can both claim one `day_key` on one database.
  */
 const controls = vi.hoisted(() => ({
   mail: { sender: undefined as unknown },

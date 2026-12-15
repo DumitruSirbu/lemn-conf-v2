@@ -15,7 +15,7 @@ import type { SqlFragment } from "./sql-fragment.js";
  * organization at every place a row of `accounts`, `account_email_tokens` or `account_sessions` is named (ADR 0197
  * decisions 4 and 10): each insert's column list, each `where`, each sub-select and each join of two tables. A
  * common table expression is scoped where it reads its table, and is not re-scoped when another reads it. The token hash
- * and the account id stay global keys until the contract, so a token hash is also compared with its organization.
+ * and the account id are global keys, so a token hash is also compared with its organization.
  *
  * Each `isRetry` arm binds the scope's flag as a boolean, so a first attempt never reads a row a repeat may.
  */

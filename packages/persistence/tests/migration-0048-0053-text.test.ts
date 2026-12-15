@@ -5,16 +5,18 @@ import type { MigrationFile } from "../src/migration-files.js";
 import { executableStatementsOf } from "../src/migration-safety.js";
 import {
   CONTRACT_MIGRATION_FILE_NAMES,
-  DROPPED_CONSTRAINT_COUNT,
   FIRST_CONTRACT_VERSION,
   FOREIGN_KEY_COUNT,
   POSTGRES_NAME_LIMIT,
-  PROMOTION_COUNT,
   REFERENTIAL_ACTION,
   contractStatements,
   droppedConstraintsOf,
   promotionsOf,
 } from "./support/m18-contract-migrations.js";
+import {
+  DROPPED_CONSTRAINT_NAMES,
+  PROMOTED_PRIMARY_KEYS,
+} from "./support/m18-contract-catalogue.js";
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
@@ -428,7 +430,7 @@ describe("every statement is re-runnable (ADR 0042 decision 4)", () => {
       statement.startsWith("do $$"),
     );
 
-    expect(adds).toHaveLength(FOREIGN_KEY_COUNT + PROMOTION_COUNT);
+    expect(adds).toHaveLength(FOREIGN_KEY_COUNT + PROMOTED_PRIMARY_KEYS.length);
     for (const statement of adds) {
       const match = GUARDED_ADD.exec(statement);
       expect(match, statement).not.toBeNull();
@@ -633,7 +635,7 @@ describe("every key the files drop or promote is one that an earlier migration m
   it("promotes only a plain unique index over its own table that 0042 to 0047 created, with no predicate, which Postgres would refuse", () => {
     const promoted = promotionsOf(ALL_STATEMENTS);
 
-    expect(promoted).toHaveLength(PROMOTION_COUNT);
+    expect(promoted).toHaveLength(PROMOTED_PRIMARY_KEYS.length);
     for (const { table, index } of promoted) {
       const creating = earlierStatements.filter(
         ({ version, statement }) =>
@@ -691,7 +693,7 @@ describe("every key the files drop or promote is one that an earlier migration m
       }
     }
 
-    expect(drops).toHaveLength(DROPPED_CONSTRAINT_COUNT);
+    expect(drops).toHaveLength(DROPPED_CONSTRAINT_NAMES.length);
     expect(unnamedKinds.named).toBe(explicitlyNamed.length);
     expect(unnamedKinds.primaryKey).toBeGreaterThan(0);
     expect(unnamedKinds.foreignKey).toBeGreaterThan(0);

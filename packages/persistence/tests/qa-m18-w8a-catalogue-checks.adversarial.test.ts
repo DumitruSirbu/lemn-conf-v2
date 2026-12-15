@@ -20,11 +20,11 @@ import type {
 import { TENANT_TABLES } from "./support/tenant-tables.js";
 
 /**
- * M18 W8a, QA1, charges 1 and 2: the findings functions behind W8a-5, -6, -7 and -10 are pure, so they can be run over
- * catalogues built in this file, with no database. A function that answers `[]` over a good catalogue proves nothing
- * until it also answers something over a bad one. Each case below damages one thing in a catalogue that is otherwise
- * clean and asserts the one finding that names it; the clean catalogue is built from hand-written tables here and from
- * no migration.
+ * The findings functions behind W8a-5, -6, -7 and -10 are pure, so they run over catalogues built in this file, with no
+ * database. A function that answers `[]` over a good catalogue proves nothing until it also answers something over a
+ * bad one. Each case below damages one thing in a catalogue that is otherwise clean and asserts the one finding that
+ * names it. The clean catalogue is built from the same lists the findings judge against, so the control shows that the
+ * builder and the findings agree; the literal pins of the lists below are what guard the lists themselves.
  */
 
 const COMMON = { isValidated: true, supportingIndex: null } as const;
@@ -207,6 +207,44 @@ describe("the control: the catalogue these checks are written for", () => {
     );
 
     expect(foreignKeys).toHaveLength(27 + 6 + 1);
+  });
+});
+
+describe("the lists the control is built from, pinned as literals", () => {
+  it("holds exactly the six composite foreign keys of ADR 0197 decision 10, with columns, parent and delete action", () => {
+    expect(
+      EXPECTED_COMPOSITE_FOREIGN_KEYS.map(
+        (key) =>
+          `${key.table}(${key.columns}) -> ${key.parent}(${key.parentColumns}) on delete ${key.onDelete} ${key.name}`,
+      ),
+    ).toEqual([
+      "design_share_links(organization_id,design_id) -> designs(organization_id,id) on delete c design_share_links_organization_design_fkey",
+      "design_thumbnails(organization_id,design_id) -> designs(organization_id,id) on delete c design_thumbnails_organization_design_fkey",
+      "account_sessions(organization_id,account_id) -> accounts(organization_id,id) on delete c account_sessions_organization_account_fkey",
+      "account_email_tokens(organization_id,account_id) -> accounts(organization_id,id) on delete c account_email_tokens_organization_account_fkey",
+      "contact_submission_views(organization_id,client_request_id) -> contact_submissions(organization_id,client_request_id) on delete c contact_submission_views_organization_request_fkey",
+      "staff_change_digest_entries(organization_id,day_key) -> staff_change_digest_rounds(organization_id,day_key) on delete a staff_change_digest_entries_organization_day_fkey",
+    ]);
+  });
+
+  it("holds exactly the eleven promoted primary keys, each over its columns and keeping its index's name", () => {
+    expect(
+      PROMOTED_PRIMARY_KEYS.map(
+        ({ table, name, columns }) => `${table}.${name}(${columns})`,
+      ),
+    ).toEqual([
+      "price_book_draft.price_book_draft_organization_unique(organization_id)",
+      "catalogue_availability_head.catalogue_availability_head_organization_unique(organization_id)",
+      "kitchen_defaults.kitchen_defaults_organization_unique(organization_id)",
+      "catalogue_availability_changes.catalogue_availability_changes_organization_revision_unique(organization_id,revision)",
+      "translation_versions.translation_versions_organization_id_unique(organization_id,id)",
+      "translation_draft.translation_draft_organization_unique(organization_id)",
+      "contact_submissions.contact_submissions_organization_client_request_id_unique(organization_id,client_request_id)",
+      "staff_change_digest_entries.staff_change_digest_entries_organization_day_design_unique(organization_id,day_key,design_id)",
+      "staff_change_digest_rounds.staff_change_digest_rounds_organization_day_key_unique(organization_id,day_key)",
+      "csp_reports.csp_reports_organization_slot_unique(organization_id,slot)",
+      "csp_report_cursor.csp_report_cursor_organization_unique(organization_id)",
+    ]);
   });
 });
 

@@ -422,13 +422,13 @@ const EXPECTED_CLASSIFICATION: Readonly<
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "moves and deletes renumber positions 1..n within one organization under presets_organization_sort_position_unique, the per-organization index 0050 left behind (it is partial, so it was not promoted); writes presets, accounts, sessions, audit rows and working-copy bindings under two organizations it creates (ids from 3), deletes them by the ids it made and removes the organizations, and holds a row lock on every live preset of one organization from a second connection in one test (M18 wave W6b)",
+      "moves and deletes renumber positions 1..n within one organization under presets_organization_sort_position_unique, a partial per-organization index; writes presets, accounts, sessions, audit rows and working-copy bindings under two organizations it creates (ids from 3), deletes them by the ids it made and removes the organizations, and holds a row lock on the live presets of one of those organizations from a second connection in one test. No concrete reason for exclusive remains: the statements written in this file are each filtered by an organization it created, and none reads a whole table or touches organization 2. Kept exclusive conservatively; the test audit decides whether shared is enough",
   },
   "qa-m18-w6b-presets.live.adversarial.test.ts": {
     gate: "live test database",
     lock: "exclusive",
     reason:
-      "adversarial QA of M18 W6b: moves and deletes renumber positions 1..n within one organization under presets_organization_sort_position_unique, the per-organization index 0050 left behind (it is partial, so it was not promoted); writes presets (up to 251 in one case), accounts, sessions, bindings and audit rows under two organizations it creates (ids from 3, marker w6b-qa-presets-live-), deletes them by the ids it made and removes the organizations, and holds a row lock on another organization's live presets from a second connection in one test",
+      "moves and deletes renumber positions 1..n within one organization under presets_organization_sort_position_unique, a partial per-organization index; writes presets (up to 251 in one case), accounts, sessions, bindings and audit rows under two organizations it creates (ids from 3, marker w6b-qa-presets-live-), deletes them by the ids it made and removes the organizations, and holds a row lock on the live presets of one of those organizations from a second connection in one test. No concrete reason for exclusive remains: the statements written in this file are each filtered by an organization it created, and none reads a whole table or touches organization 2. Kept exclusive conservatively; the test audit decides whether shared is enough",
   },
   "qa-m13-w1b-neon-staff-preset-store.live.test.ts": {
     gate: "live test database",
