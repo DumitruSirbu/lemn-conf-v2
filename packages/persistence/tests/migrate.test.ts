@@ -11,7 +11,7 @@ import {
   describeMigrationRun,
   runMigrations,
 } from "../src/migrate.js";
-import { databaseNameOf } from "../src/open-database.js";
+import { databaseNameOf, openDatabase } from "../src/open-database.js";
 import { checksumOfMigration } from "../src/migration-checksum.js";
 import {
   MigrationChecksumMismatchError,
@@ -155,7 +155,7 @@ const PROBE_DOCUMENT = { probe: "db004-adoption" };
  * M18 W8b plan, section 3.1) and fails here, naming the dependency, rather than inside a seed insert.
  */
 async function assertOwnerBypassesRowSecurity(): Promise<void> {
-  const sql = neon(testDatabaseUrl);
+  const sql = openDatabase(testDatabaseUrl, "TEST_DATABASE_URL");
   const [role] = (await sql`
     select current_user as role_name, (rolbypassrls or rolsuper) as bypasses_row_security
     from pg_roles where rolname = current_user

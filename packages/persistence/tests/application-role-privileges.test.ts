@@ -183,6 +183,7 @@ import {
   saveByWriteTokenStatement,
 } from "../src/configuration-statements.js";
 import { designPageStatement } from "../src/design-row-statements.js";
+import { openDatabase } from "../src/open-database.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import {
   issueStatementsByAccount,
@@ -1439,7 +1440,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
 
   // `FORCE ROW LEVEL SECURITY` binds a table's owner, but an owner can still disable it or drop the policy (W8b-7).
   guardedTest("owns no relation in any schema", async () => {
-    const sql = neon(readDatabaseUrl());
+    const sql = openDatabase(readDatabaseUrl(), "DATABASE_URL");
 
     const owned = (await sql`
       select n.nspname || '.' || c.relname as relation
@@ -1457,7 +1458,7 @@ describe.skipIf(!hasLiveDatabase)("the application's database role", () => {
   guardedTest(
     "holds no privilege on any schema other than public, nor on a table or column in one",
     async () => {
-      const sql = neon(readDatabaseUrl());
+      const sql = openDatabase(readDatabaseUrl(), "DATABASE_URL");
 
       const schemas = (await sql`
         select nspname,

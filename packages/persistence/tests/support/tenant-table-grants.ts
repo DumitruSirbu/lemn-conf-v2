@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { openDatabase } from "../../src/open-database.js";
 
 /**
  * What the connection's role may do on one tenant table, read from the catalogue (`has_*_privilege`, which counts
@@ -44,7 +44,9 @@ export async function tableGrantsOf(
   connectionUrl: string,
   tables: readonly string[],
 ): Promise<TableGrants[]> {
-  const rows = (await neon(connectionUrl).query(GRANTS_SQL, [[...tables]])) as {
+  const rows = (await openDatabase(connectionUrl).query(GRANTS_SQL, [
+    [...tables],
+  ])) as {
     table_name: string;
     can_select: boolean;
     can_select_organization: boolean;

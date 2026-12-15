@@ -1,6 +1,6 @@
-import { neon } from "@neondatabase/serverless";
 import type { NeonQueryPromise } from "@neondatabase/serverless";
 
+import { openDatabase } from "../../src/open-database.js";
 import { refusalVia, rowsVia } from "./application-role-probe.js";
 import type {
   FullRefusal,
@@ -38,6 +38,6 @@ export function rowsUnderContext(
 function transactionsOf(
   connectionUrl: string,
 ): RunTransaction<NeonQueryPromise<false, false>> {
-  const sql = neon(connectionUrl);
+  const sql = openDatabase(connectionUrl);
   return (build) => sql.transaction((transaction) => build(transaction));
 }

@@ -1,10 +1,10 @@
 // Against the application database, as the application role, after migration 0054 (M18 W8b-9, plan decision D5): what the five guarded upserts and the one targetless `on conflict do nothing` answer when organization A's statement names a key organization B holds. The statements are the stores' own builders, sent through the scoped executor (which sets A's context), against rows the owner planted for B. Under row-level security a conflict on a row A cannot see raises 42501 where the guard used to leave it alone, and the executor calls every 42501 `unavailable`. A site whose statement takes its rows from a `select` over A's own designs reaches no conflict for B's design id at all, so the proof for it is the absence of an error and an untouched B row. Every B row is read back by the owner as `row_to_json` before and after: a cross-organization write must not land.
-import { neon } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DashboardStoreError } from "../src/m10-ports.js";
 import { NeonPriceNoticeStore } from "../src/neon-price-notice-store.js";
 import { NeonRateLimitStore } from "../src/neon-rate-limit-store.js";
+import { openDatabase } from "../src/open-database.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import { RateLimitStoreError } from "../src/rate-limit-store.js";
 import { storeThumbnailStatement } from "../src/design-thumbnail-statements.js";
@@ -60,7 +60,7 @@ describe.skipIf(!hasLiveDatabase)(
       ownerUrlToClean = connections.ownerUrl;
       pair = await plantPair(connections.ownerUrl, SLUG_MARKER, { a: 6, b: 9 });
       counterKey = sha256Of(pair.b, "conflict-counter");
-      const owner = neon(connections.ownerUrl);
+      const owner = openDatabase(connections.ownerUrl);
       await owner.transaction((transaction) => [
         transaction.query(
           `update accounts set role = 'operator' where id = $1 and organization_id = $2`,
@@ -381,7 +381,7 @@ describe.skipIf(!hasLiveDatabase)(
       keyColumn: string,
       key: string,
     ): Promise<string> {
-      const rows = (await neon(connections.ownerUrl).query(
+      const rows = (await openDatabase(connections.ownerUrl).query(
         `select row_to_json(t)::text as row from ${table} t where ${keyColumn} = $1`,
         [key],
       )) as { row: string }[];

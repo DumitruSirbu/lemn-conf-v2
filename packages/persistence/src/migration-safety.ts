@@ -147,9 +147,9 @@ export function unattendedMigrationRefusals(
 }
 
 /**
- * The pipeline's static rule (ADR 0096 decision 5, M18 W8b option (c)): every file either clears the screen or is on the
- * attended list, and the list names nothing else. Per file and per name, so a listed file never excuses an unlisted one.
- * A refused file that is listed passes here and is held back by `migrate:attended-pending-check` while it is pending.
+ * The pipeline's static rule (ADR 0096 decision 5): every file either clears the screen or is on the attended list,
+ * and the list names nothing else. Per file and per name, so a listed file never excuses an unlisted one. A refused
+ * file that is listed passes here and is held back by `migrate:attended-pending-check` while it is pending.
  */
 export function unattendedPipelineRefusals(
   files: readonly MigrationFile[],

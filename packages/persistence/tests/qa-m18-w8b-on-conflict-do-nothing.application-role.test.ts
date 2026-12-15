@@ -1,12 +1,13 @@
 // Against the application database, as the application role, after migration 0054 (M18 W8b adversarial QA): the shape the presets restore sends, `insert into presets ... on conflict (id) do nothing returning id`, under a context, naming an id another organization holds; and the raw refusal, message included, of the guarded upserts the shipped on-conflict file judges by SQLSTATE alone. The probe inserts name only the columns the role holds INSERT on (the restore's own column list includes `sort_position`, which the role cannot insert, and would answer a missing-grant 42501 that this file must not mistake for a policy refusal). Every probe write is in a transaction that is rolled back; the planted organizations are removed by the owner at the end.
-import { Client, neon } from "@neondatabase/serverless";
-import type { NeonQueryFunction } from "@neondatabase/serverless";
+import type { Client, NeonQueryFunction } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { openDatabase, openDatabaseSession } from "../src/open-database.js";
 import { parseOrganizationId } from "../src/organization-directory.js";
 import { recordAcknowledgedStatement } from "../src/price-notice-statements.js";
 import { upsertHitsStatement } from "../src/rate-limit-statements.js";
 import { scopedExecutorOver } from "../src/scoped-executor.js";
+import { SET_CONTEXT_STATEMENT } from "./support/application-role-probe.js";
 import {
   INSUFFICIENT_PRIVILEGE,
   ROW_SECURITY_MESSAGE,
@@ -55,19 +56,18 @@ describe.skipIf(!hasLiveDatabase)(
 
     beforeAll(async () => {
       connections = await requireTwoRoleConnections(LABEL);
-      await refuseUnlessMigration0054IsApplied(connections.ownerUrl);
       ownerUrlToClean = connections.ownerUrl;
       // Ordinals 2 and 3 are also the rehearsal's (`plantOrganizations`, `m18-rehearsal-plants.ts:51-53`, used by
       // `migration-0048-0053-rehearsal.live.test.ts`), the only users of them; every ordinal from 1 to 9 is taken by some
       // file, and a leftover of either would fail this plant on a primary key and name it, never pass it silently.
       pair = await plantPair(connections.ownerUrl, SLUG_MARKER, { a: 2, b: 3 });
       counterKey = sha256Of(pair.b, "qa-counter");
-      await neon(connections.ownerUrl).query(
+      await openDatabase(connections.ownerUrl).query(
         `insert into rate_limit_counters (organization_id, bucket_key, window_start, window_end, hits)
          values ($1, $2, $3, $4, 7)`,
         [pair.b.id, counterKey, WINDOW_START, WINDOW_END],
       );
-      session = new Client(connections.applicationUrl);
+      session = openDatabaseSession(connections.applicationUrl);
       session.on("error", () => undefined);
       await session.connect();
     }, SETUP_TIMEOUT_MS);
@@ -284,9 +284,7 @@ describe.skipIf(!hasLiveDatabase)(
       await session.query("begin");
       try {
         if (context !== undefined) {
-          await session.query("select set_config('app.org_id', $1, true)", [
-            context,
-          ]);
+          await session.query(SET_CONTEXT_STATEMENT, [context]);
         }
         const reply = await session.query(statement);
         return {
@@ -307,7 +305,7 @@ describe.skipIf(!hasLiveDatabase)(
     }
 
     async function ownerPresetOf(id: string): Promise<string> {
-      const rows = (await neon(connections.ownerUrl).query(
+      const rows = (await openDatabase(connections.ownerUrl).query(
         `select row_to_json(t)::text as row from presets t where id = $1`,
         [id],
       )) as { row: string }[];
@@ -319,7 +317,7 @@ describe.skipIf(!hasLiveDatabase)(
       id: string,
       organizationId: number,
     ): Promise<number> {
-      const [row] = (await neon(connections.ownerUrl).query(
+      const [row] = (await openDatabase(connections.ownerUrl).query(
         `select count(*)::int as n from presets where id = $1 and organization_id = $2`,
         [id, organizationId],
       )) as { n: number }[];
@@ -328,7 +326,7 @@ describe.skipIf(!hasLiveDatabase)(
 
     /** The scoped executor over the application role, with the raw error of a failed transaction kept before it is reduced. */
     function capturingExecutorOf(organization: PlantedOrganization) {
-      const real = neon(connections.applicationUrl);
+      const real = openDatabase(connections.applicationUrl);
       const captured: { error?: unknown } = {};
       const sql = Object.assign(
         (strings: TemplateStringsArray, ...values: unknown[]) =>
@@ -361,18 +359,4 @@ function rawCodeOf(failure: unknown): unknown {
 
 function rawMessageOf(failure: unknown): string {
   return String((failure as { message?: unknown } | undefined)?.message);
-}
-
-/** The database must already hold 0054: this file applies nothing and commits plants that mean nothing without it. */
-async function refuseUnlessMigration0054IsApplied(
-  ownerUrl: string,
-): Promise<void> {
-  const [row] = (await neon(ownerUrl).query(
-    "select max(version)::int as latest from schema_migrations",
-  )) as { latest: number | null }[];
-  if (Number(row?.latest) < 54) {
-    throw new Error(
-      `Refusing to run ${LABEL}: the ledger of this database ends at ${String(row?.latest)}, below 54. Nothing was written.`,
-    );
-  }
 }

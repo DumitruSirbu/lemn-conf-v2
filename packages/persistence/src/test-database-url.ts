@@ -18,15 +18,11 @@ import { readDatabaseUrl } from "./read-database-url.js";
  * (ADR 0006). Exported so `migration-target.ts` lists `test`'s names as this same array, not a second copy.
  */
 export const ALLOWED_TEST_DATABASE_NAMES: readonly string[] = [
-  // Narrowed on M18's branch to M18's own destructive-test database, created inside the `lemn-conf-v2-staging` branch,
-  // so no run of M18's migrations from this branch can reach a shared database (docs/best-practices/
-  // environments-and-resources.md, "M18 databases"). `lemnaria_test` (ADR 0006's default) and `lemn-conf-v2-staging`
-  // (its amendment) return in M18's last commit before the merge (M18 plan, section 5.4). Its dev sibling is not
-  // listed: nothing destructive runs there.
+  // Narrowed on M18's branch to M18's own destructive-test database, so no run of M18's migrations from this branch
+  // can reach a shared database (docs/best-practices/environments-and-resources.md, "M18 databases"). `lemnaria_test`
+  // (ADR 0006's default) and `lemn-conf-v2-staging` (its amendment) return in M18's last commit before the merge.
   "lemn_conf_m18_test",
-  // M18 wave W8a's own database (owner-created in `lemn-conf-v2-staging`, 2026-12-14), reused by wave W8b for 0054 (the
-  // coordinator's Q1 ruling, 2026-12-15): applying the policies to the shared test database first would break every
-  // branch not yet rebased. Removed again when W8b merges.
+  // W8b's development database, removed at W8b's merge.
   "lemn_conf_m18_w8a",
 ];
 

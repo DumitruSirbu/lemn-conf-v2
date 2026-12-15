@@ -1,7 +1,8 @@
 // Live, as the database owner, after migration 0054 (M18 W8b adversarial QA): 0054's drift guard against the four policy drifts the shipped file proves nothing about (restrictive, role-scoped, `using` only, `for select`), the break-glass generator and the deploy-order catalogue query run as written against a planted extra table, a listed table that lost its row security and a table that is enabled but not forced, and the whole disable followed by the re-enable of 0054's text. The owner holds BYPASSRLS, so nothing here shows the policy working on rows: it shows what the catalogue says and what the runbooks' SQL does with it. Every write is in a transaction that is always rolled back, and the last test shows the catalogue as it was found.
-import { Client } from "@neondatabase/serverless";
+import type { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { openDatabaseSession } from "../src/open-database.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -12,6 +13,7 @@ import {
   readRepositoryFile,
   textBetween,
 } from "./support/m18-runbook-text.js";
+import { refuseUnlessMigration0054IsApplied } from "./support/migration-0054-ledger-guard.js";
 import { migration0054Sql } from "./support/migration-0054-tables.js";
 import {
   MEASURED_POLICY_TEXT,
@@ -135,7 +137,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let ownerName: string;
 
   beforeAll(async () => {
-    catalogue = new Client(liveTestDatabaseUrl);
+    catalogue = openDatabaseSession(liveTestDatabaseUrl, "TEST_DATABASE_URL");
     catalogue.on("error", () => undefined);
     await catalogue.connect();
     const [whereTheRunIs] = await rowsOf(
@@ -147,7 +149,10 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
     console.info(
       `[qa-m18-w8b-guard] reached database "${String(whereTheRunIs?.["database_name"])}" as role "${ownerName}", bypassrls ${String(whereTheRunIs?.["bypasses"])}`,
     );
-    await refuseUnlessMigration0054IsApplied(catalogue);
+    await refuseUnlessMigration0054IsApplied(
+      (statement) => rowsOf(catalogue, statement),
+      "qa-m18-w8b-guard",
+    );
     found = await readRowSecurityCatalogue(catalogue);
     foundPolicies = await readPolicyIdentities(catalogue);
   }, 60_000);
@@ -500,7 +505,7 @@ async function identityOf(
 async function inRolledBackTransaction<Result>(
   work: (client: Client) => Promise<Result>,
 ): Promise<Result> {
-  const client = new Client(liveTestDatabaseUrl);
+  const client = openDatabaseSession(liveTestDatabaseUrl, "TEST_DATABASE_URL");
   client.on("error", () => undefined);
   await client.connect();
   try {
@@ -519,25 +524,5 @@ async function inRolledBackTransaction<Result>(
   } finally {
     await client.query("rollback").catch(() => undefined);
     await client.end().catch(() => undefined);
-  }
-}
-
-/**
- * Nothing here applies 0054, so a database whose ledger stops short of it (`lemn_conf_m18_test` was at 53 on 2026-12-15, and
- * it is still on the allowlist) is refused before a single statement of the drift tests runs: 0054's text would otherwise
- * be executed there, rolled back, but holding exclusive locks on a database other branches share.
- */
-async function refuseUnlessMigration0054IsApplied(
-  client: Client,
-): Promise<void> {
-  const [row] = await rowsOf(
-    client,
-    "select max(version)::int as latest from schema_migrations",
-  );
-  if (Number(row?.["latest"]) < 54) {
-    throw new Error(
-      `Refusing to run: the ledger of this database ends at ${String(row?.["latest"])}, below 54. This file applies nothing; ` +
-        `it needs a database where the migration runner has already applied 0054.`,
-    );
   }
 }

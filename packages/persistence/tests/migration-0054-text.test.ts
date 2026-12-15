@@ -75,7 +75,7 @@ function organizationForeignKeyTablesOf0051(): string[] {
   });
 }
 
-/** The tables the file forces row security on, in file order. */
+/** In file order. `\S+`, not `tablesForcedBy`'s `\w+`: a qualified or quoted name must reach the comparison. */
 function forcedTablesOf(sql: string): string[] {
   return executableStatementsOf(sql).flatMap((statement) => {
     const [, table] =

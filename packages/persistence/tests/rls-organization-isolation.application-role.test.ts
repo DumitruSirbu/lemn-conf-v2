@@ -1,7 +1,8 @@
 // Against the application database, as the application role, after migration 0054 (M18 W8b-6): on each of the 27 tenant tables, with two test organizations' rows planted by the owner, a transaction with no context sees no row and writes none, one with A's context sees exactly A's rows and can neither read, change, delete nor insert B's, and B's is the mirror. Only runs as the application role prove this: the owner holds BYPASSRLS, and the owner control arm shows it. A probe is sent only where the catalogue says the role holds the grant, and every refusal asserts both SQLSTATE 42501 and a message naming row-level security, because a missing grant answers 42501 too. Every probe write is rolled back; the planted organizations and their rows are removed by the owner at the end.
-import { Client, neon } from "@neondatabase/serverless";
+import type { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { openDatabase, openDatabaseSession } from "../src/open-database.js";
 import {
   INSUFFICIENT_PRIVILEGE,
   ROW_SECURITY_MESSAGE,
@@ -63,7 +64,7 @@ describe.skipIf(!hasLiveDatabase)(
       ownerUrlToClean = connections.ownerUrl;
       pair = await plantPair(connections.ownerUrl, SLUG_MARKER, { a: 4, b: 5 });
       grants = await tableGrantsOf(connections.applicationUrl, TENANT_TABLES);
-      session = new Client(connections.applicationUrl);
+      session = openDatabaseSession(connections.applicationUrl);
       session.on("error", () => undefined);
       await session.connect();
     }, SETUP_TIMEOUT_MS);
@@ -77,7 +78,7 @@ describe.skipIf(!hasLiveDatabase)(
 
     describe("which tables are covered", () => {
       it("the catalogue's 27 tables with forced row security are the hand-written list and the tables 0054 forces, in both directions", async () => {
-        const rows = (await neon(connections.applicationUrl).query(`
+        const rows = (await openDatabase(connections.applicationUrl).query(`
           select c.relname::text as table_name
           from pg_class c join pg_namespace n on n.oid = c.relnamespace
           where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relrowsecurity and c.relforcerowsecurity
@@ -101,7 +102,7 @@ describe.skipIf(!hasLiveDatabase)(
       it.each(TENANT_TABLES)(
         "%s: the owner with no context counts both organizations' planted rows, and the application role with no context counts none of them",
         async (table) => {
-          const ownerRows = (await neon(connections.ownerUrl).query(
+          const ownerRows = (await openDatabase(connections.ownerUrl).query(
             `select count(*)::int as n from ${table} where organization_id in (${String(pair.a.id)}, ${String(pair.b.id)})`,
           )) as { n: number }[];
           const plantedByA = await ownerCountOf(
@@ -127,7 +128,7 @@ describe.skipIf(!hasLiveDatabase)(
     });
 
     describe("no context: an insert is refused by row-level security in every table the role may insert into", () => {
-      it.each(tablesForcedBy0054())(
+      it.each(TENANT_TABLES)(
         "%s: with no app.org_id, and with an empty one, an insert naming an existing organization is refused 42501 by row-level security, or the role holds no INSERT",
         async (table) => {
           const grant = grantsOf(table);
@@ -224,11 +225,11 @@ describe.skipIf(!hasLiveDatabase)(
       it("removes the planted organizations and every row of theirs, as the owner, and nothing of organization 2", async () => {
         await removePair(connections.ownerUrl, SLUG_MARKER);
 
-        const [left] = (await neon(connections.ownerUrl).query(
+        const [left] = (await openDatabase(connections.ownerUrl).query(
           `select count(*)::int as n from organizations where slug like $1`,
           [`${SLUG_MARKER}%`],
         )) as { n: number }[];
-        const [lemnaria] = (await neon(connections.ownerUrl).query(
+        const [lemnaria] = (await openDatabase(connections.ownerUrl).query(
           `select count(*)::int as n from organizations where id = 2`,
         )) as { n: number }[];
         expect(left?.n).toBe(0);

@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { openDatabase } from "../../src/open-database.js";
 
 import { LEMNARIA_ORGANIZATION } from "./lemnaria-organization.js";
 import { plantStatementsFor } from "./m18-rehearsal-plants.js";
@@ -27,7 +27,7 @@ export interface PlantOrdinals {
   readonly b: number;
 }
 
-/** Two test organizations of one marker, each holding a row in every one of the 27 tenant tables. */
+/** Two test organizations of one marker, each holding a row in every one of `TENANT_TABLES`. */
 export interface PlantedPair {
   readonly a: PlantedOrganization;
   readonly b: PlantedOrganization;
@@ -63,7 +63,7 @@ export async function plantPair(
       clonedFromOrganizationTwo(table, organization.id),
     ),
   ]);
-  await neon(ownerUrl).transaction((transaction) =>
+  await openDatabase(ownerUrl).transaction((transaction) =>
     statements.map((statement) => transaction.query(statement)),
   );
   await assertEveryTableIsPlanted(ownerUrl, [a, b]);
@@ -84,7 +84,7 @@ export async function ownerCountOf(
   table: string,
   organizationId: number,
 ): Promise<number> {
-  const [row] = (await neon(ownerUrl).query(
+  const [row] = (await openDatabase(ownerUrl).query(
     `select count(*)::int as n from ${table} where organization_id = $1`,
     [organizationId],
   )) as { n: number }[];

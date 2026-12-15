@@ -1,7 +1,7 @@
 /**
- * The migrations the pipeline must never apply, because each needs an operator (ADR 0096 decision 5, as amended by
- * M18 W8b option (c)): every one drops a key, rewrites a constraint or changes row security, which the unattended
- * screen refuses. The owner applies them by hand (`docs/runbooks/m18-deploy-order.md`).
+ * The migrations the pipeline must never apply, because each needs an operator (ADR 0096 decision 5): every one drops
+ * a key, rewrites a constraint or changes row security, which the unattended screen refuses. The owner applies them by
+ * hand (`docs/runbooks/m18-deploy-order.md`).
  *
  * Written out by hand and never derived from the screen's output, which would agree with itself. Two checks hold the
  * list honest in both directions: `migrate:unattended-check` refuses a listed file the screen clears and a refused file

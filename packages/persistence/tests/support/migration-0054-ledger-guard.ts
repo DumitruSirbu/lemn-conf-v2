@@ -1,5 +1,7 @@
+import { migration0054Version } from "./migration-0054-tables.js";
+
 /** The first migration the W8b live files need applied: the one that enables row-level security. */
-export const FIRST_REQUIRED_MIGRATION = 54;
+export const FIRST_REQUIRED_MIGRATION = migration0054Version();
 
 const LEDGER_SUMMARY_STATEMENT =
   "select current_database() as database_name, max(version)::int as latest from schema_migrations";
@@ -21,8 +23,7 @@ export function ledgerRefusal(
     return undefined;
   return (
     `the ledger of database ${databaseName} ends at ${String(latest)}, below ${String(FIRST_REQUIRED_MIGRATION)}. ` +
-    `This file applies no migration; it needs a database where the migration runner has already applied 0054 ` +
-    `(lemn_conf_m18_test was at 53 on 2026-12-15 and is still on the allowlist).`
+    `This file applies no migration; it needs a database where the migration runner has already applied 0054.`
   );
 }
 

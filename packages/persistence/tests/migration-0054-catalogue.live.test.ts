@@ -1,9 +1,10 @@
 // Live, as the database owner, after migration 0054 (M18 W8b-3, W8b-4, W8b-5): the catalogue judged against lists written out by hand, and 0054's text re-run, drifted and sabotaged. The owner holds BYPASSRLS, so nothing here shows the policy working: that is the application-role isolation file's. Every write is in a transaction that is always rolled back, and the last test reads the catalogue again to show the database is as this file found it.
 import { createHash } from "node:crypto";
 
-import { Client } from "@neondatabase/serverless";
+import type { Client } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { openDatabaseSession } from "../src/open-database.js";
 import {
   announceSkippedLiveSuite,
   isLiveTestDatabaseConfigured,
@@ -53,7 +54,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
   let foundPolicies: PolicyIdentity[];
 
   beforeAll(async () => {
-    catalogue = new Client(liveTestDatabaseUrl);
+    catalogue = openDatabaseSession(liveTestDatabaseUrl, "TEST_DATABASE_URL");
     catalogue.on("error", () => undefined);
     await catalogue.connect();
     const [whereTheRunIs] = await rowsOf(
@@ -219,7 +220,7 @@ describe.skipIf(!isLiveTestDatabaseConfigured)(SUITE_NAME, () => {
 async function inRolledBackTransaction<Result>(
   work: (client: Client) => Promise<Result>,
 ): Promise<Result> {
-  const client = new Client(liveTestDatabaseUrl);
+  const client = openDatabaseSession(liveTestDatabaseUrl, "TEST_DATABASE_URL");
   client.on("error", () => undefined);
   await client.connect();
   try {

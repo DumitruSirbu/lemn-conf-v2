@@ -1,8 +1,8 @@
 /**
  * `migrate:attended-pending-check`: the pipeline's refusal to run while a migration that needs an operator is still
- * pending (ADR 0096 decision 5, as amended by M18 W8b option (c)). Its static half, `migrate:unattended-check`, keeps
- * the attended list honest; this half reads the ledger and refuses while any listed file has not been applied by hand.
- * Once the owner has applied them, nothing is pending and the pipeline runs normally.
+ * pending (ADR 0096 decision 5). Its static half, `migrate:unattended-check`, keeps the attended list
+ * honest; this half reads the ledger and refuses while any listed file has not been applied by hand. Once the owner
+ * has applied them, nothing is pending and the pipeline runs normally.
  *
  * It reads the ledger through `readDeployedSchema`, as `migrate:status` does, so it opens no connection of its own
  * (`connection-opening-census.test.ts`). The environment is a required argument and the credential is

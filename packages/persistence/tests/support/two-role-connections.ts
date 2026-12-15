@@ -1,6 +1,7 @@
-import { neon } from "@neondatabase/serverless";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 
+import { openDatabase } from "../../src/open-database.js";
+import type { ConnectionVariableName } from "../../src/open-database.js";
 import {
   ALLOWED_TEST_DATABASE_NAMES,
   printListedName,
@@ -24,6 +25,11 @@ export interface TwoRoleConnections {
 const APPLICATION_URL_VARIABLE = "DATABASE_URL";
 /** The owner's credential, as the migration runner reads it: the one the application role deliberately lacks. */
 const OWNER_URL_VARIABLE = "MIGRATION_DATABASE_URL";
+
+interface OpenedRole {
+  readonly facts: ConnectionFacts;
+  readonly bypassesRowSecurity: boolean;
+}
 
 let established: Promise<TwoRoleConnections> | undefined;
 
@@ -50,12 +56,34 @@ async function establishTwoRoleConnections(
 ): Promise<TwoRoleConnections> {
   const applicationUrl = requiredVariable(APPLICATION_URL_VARIABLE);
   const ownerUrl = requiredVariable(OWNER_URL_VARIABLE);
-  const application = await readRole(neon(applicationUrl));
-  const owner = await readRole(neon(ownerUrl));
+  const applicationSql = openDatabase(applicationUrl, APPLICATION_URL_VARIABLE);
+  const ownerSql = openDatabase(ownerUrl, OWNER_URL_VARIABLE);
+  const application = await readRole(applicationSql);
+  const owner = await readRole(ownerSql);
   console.info(
-    `[${label}] application connection ${describeWhereTheRunIs(application.facts)}; owner connection ${describeWhereTheRunIs(owner.facts)}`,
+    `[${label}] application connection ${describeWhereTheRunIs(application.facts)}; ` +
+      `owner connection ${describeWhereTheRunIs(owner.facts)}`,
   );
-  const reasons = [
+  const reasons = reasonsTheConnectionsAreNotAPair(application, owner);
+  if (reasons.length > 0) {
+    throw new Error(
+      `Refusing to run ${label}: ${reasons.join("; ")}. Nothing was written.`,
+    );
+  }
+  await refuseUnlessMigration0054IsApplied(
+    async (statement) =>
+      (await ownerSql.query(statement)) as Record<string, unknown>[],
+    label,
+  );
+  return { applicationUrl, ownerUrl };
+}
+
+function reasonsTheConnectionsAreNotAPair(
+  application: OpenedRole,
+  owner: OpenedRole,
+): string[] {
+  const databaseName = application.facts.databaseName;
+  return [
     ...reasonsTheConnectionIsNotTheApplicationRole(application.facts).map(
       (reason) => `the application connection: ${reason}`,
     ),
@@ -67,29 +95,19 @@ async function establishTwoRoleConnections(
       : [
           "the owner connection does not hold BYPASSRLS, so it cannot plant under forced row security",
         ]),
-    ...(application.facts.databaseName === owner.facts.databaseName
+    ...(databaseName === owner.facts.databaseName
       ? []
       : ["the two connections reach different databases"]),
-    ...(ALLOWED_TEST_DATABASE_NAMES.includes(application.facts.databaseName)
+    ...(ALLOWED_TEST_DATABASE_NAMES.includes(databaseName)
       ? []
       : [
-          `the database is ${printListedName(application.facts.databaseName, ALLOWED_TEST_DATABASE_NAMES)}, not one of ${ALLOWED_TEST_DATABASE_NAMES.join(", ")}`,
+          `the database is ${printListedName(databaseName, ALLOWED_TEST_DATABASE_NAMES)}, ` +
+            `not one of ${ALLOWED_TEST_DATABASE_NAMES.join(", ")}`,
         ]),
   ];
-  if (reasons.length > 0) {
-    throw new Error(
-      `Refusing to run ${label}: ${reasons.join("; ")}. Nothing was written.`,
-    );
-  }
-  await refuseUnlessMigration0054IsApplied(
-    async (statement) =>
-      (await neon(ownerUrl).query(statement)) as Record<string, unknown>[],
-    label,
-  );
-  return { applicationUrl, ownerUrl };
 }
 
-function requiredVariable(name: string): string {
+function requiredVariable(name: ConnectionVariableName): string {
   const value = process.env[name]?.trim();
   if (value === undefined || value === "") {
     throw new Error(
@@ -101,9 +119,7 @@ function requiredVariable(name: string): string {
   return value;
 }
 
-async function readRole(
-  sql: Sql,
-): Promise<{ facts: ConnectionFacts; bypassesRowSecurity: boolean }> {
+async function readRole(sql: Sql): Promise<OpenedRole> {
   const facts = await readConnectionFacts(sql);
   const [row] = (await sql`
     select rolbypassrls from pg_roles where rolname = current_user

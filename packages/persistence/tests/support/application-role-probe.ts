@@ -22,7 +22,8 @@ export type RunTransaction<Query> = (
 ) => Promise<unknown[]>;
 
 const FORCED_FAILURE_STATEMENT = "select 1/0";
-const SET_CONTEXT_STATEMENT = "select set_config('app.org_id', $1, true)";
+export const SET_CONTEXT_STATEMENT =
+  "select set_config('app.org_id', $1, true)";
 
 /** PostgreSQL's SQLSTATE for a missing grant and for a row-level security refusal: the same code for both. */
 export const INSUFFICIENT_PRIVILEGE = "42501";

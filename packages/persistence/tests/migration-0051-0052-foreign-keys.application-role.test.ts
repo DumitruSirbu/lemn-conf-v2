@@ -2,6 +2,7 @@
 import { neon } from "@neondatabase/serverless";
 import { describe, expect, it } from "vitest";
 
+import { openDatabase } from "../src/open-database.js";
 import { readDatabaseUrl } from "../src/read-database-url.js";
 import { refusalUnderContext } from "./support/application-role-transactions.js";
 import { LEMNARIA_ORGANIZATION } from "./support/lemnaria-organization.js";
@@ -35,7 +36,10 @@ async function isHeldUnder(
   organizationId: string,
   query: string,
 ): Promise<boolean> {
-  const replies = await neon(readDatabaseUrl()).transaction((transaction) => [
+  const replies = await openDatabase(
+    readDatabaseUrl(),
+    "DATABASE_URL",
+  ).transaction((transaction) => [
     transaction.query("select set_config('app.org_id', $1, true)", [
       organizationId,
     ]),

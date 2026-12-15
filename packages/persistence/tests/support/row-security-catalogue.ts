@@ -1,5 +1,6 @@
 import type { Client } from "@neondatabase/serverless";
 
+import { rowsOf } from "./rows-of.js";
 import type { CatalogueTableRow } from "./tenant-table-agreement.js";
 
 /** The policy's name on every tenant table (ADR 0197 decision 2). */
@@ -74,12 +75,6 @@ const ORGANIZATION_TABLES_SQL = `
     on c.table_schema = t.table_schema and c.table_name = t.table_name and c.column_name = 'organization_id'
   where t.table_schema = 'public' and t.table_type = 'BASE TABLE'
   order by t.table_name`;
-
-type RawRow = Record<string, unknown>;
-
-async function rowsOf(client: Client, statement: string): Promise<RawRow[]> {
-  return (await client.query(statement)).rows as RawRow[];
-}
 
 export async function readRowSecurityCatalogue(
   client: Client,
