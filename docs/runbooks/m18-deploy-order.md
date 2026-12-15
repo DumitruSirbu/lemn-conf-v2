@@ -73,8 +73,62 @@ written in the session record. The backup is what makes steps 3 to 5 recoverable
 
 **Amendment of the parent plan's M-3 rule: coordinator ruling 2026-12-15; the equality rule cannot hold on a live site.**
 M-3 asked that every after-count equal its before-count. A live site takes new rows between step 0 and the After
-section, so the rule is now: **nothing that existed at step 0 was lost or moved.** New rows are expected and are never a
-stop condition.
+section, and the application deletes some rows on a normal path, so the rule is now: **nothing that existed at step 0
+was lost or moved**, except where the application itself deletes. New rows are expected and are never a stop condition.
+
+**Three classes, from the code.** Each of the 27 tenant tables is in exactly one. A table is **pruned** when the code in
+`packages/persistence/src` or `apps/web/src` runs a `delete from` that table on a normal path (a test-only helper is
+not one, and a soft delete such as `deleted_by_client_at` or `revoked_at` is not a row delete); else it is **exact** if
+it has a creation timestamp written once, else **weaker**. The table below is the classification, with the file and line
+of each delete. A new tenant table, or a new delete, fails the test until it is classified here.
+
+<!-- begin m3-classes -->
+
+| Table | Class | Age column | Ordered id | Delete at |
+| --- | --- | --- | --- | --- |
+| `designs` | exact | `created_at` | none | none |
+| `design_share_links` | exact | `created_at` | none | none |
+| `design_notes` | exact | `created_at` | none | none |
+| `accounts` | exact | `created_at` | none | none |
+| `account_sessions` | exact | `created_at` | none | none |
+| `account_email_tokens` | exact | `created_at` | none | none |
+| `contact_submissions` | exact | `created_at` | none | none |
+| `contact_submission_views` | exact | `created_at` | none | none |
+| `staff_audit_events` | exact | `occurred_at` | none | none |
+| `staff_change_digest_rounds` | exact | `claimed_at` | none | none |
+| `price_book_versions` | exact | `published_at` | `sequence_number` | none |
+| `catalogue_availability_changes` | exact | `changed_at` | `revision` | none |
+| `preset_working_copies` | exact | `created_at` | none | none |
+| `translation_versions` | exact | `published_at` | `sequence_number` | none |
+| `design_request_states` | weaker | none | none | none |
+| `design_staff_seen` | weaker | none | none | none |
+| `design_price_notices` | weaker | none | none | none |
+| `price_book_draft` | weaker | none | none | none |
+| `catalogue_availability_head` | weaker | none | none | none |
+| `kitchen_defaults` | weaker | none | none | none |
+| `translation_draft` | weaker | none | none | none |
+| `staff_change_digest_entries` | weaker | none | none | none |
+| `csp_reports` | weaker | none | none | none |
+| `csp_report_cursor` | weaker | none | none | none |
+| `presets` | pruned | `created_at` | none | `packages/persistence/src/staff-preset-statements.ts:592` |
+| `design_thumbnails` | pruned | `captured_at` | none | `packages/persistence/src/account-kitchen-statements.ts:270` |
+| `rate_limit_counters` | pruned | none | none | `packages/persistence/src/rate-limit-statements.ts:57` |
+
+<!-- end m3-classes -->
+
+Why each **pruned** table is one:
+
+- `presets`: the owner's console deletes a preset (`staff-preset-statements.ts`).
+- `design_thumbnails`: a client removing their own kitchen deletes its picture, while the `designs` row is only marked
+  deleted (`account-kitchen-statements.ts`). `designs` itself is never hard-deleted by the application, so it stays exact.
+- `rate_limit_counters`: the nightly prune removes expired windows (`rate-limit-statements.ts`).
+
+The code deletes from no other tenant table. In particular it never deletes a session, an e-mail token or a share link
+(each is marked with `revoked_at` or `used_at`), and the CSP report ring (`csp_reports`) overwrites a slot by upsert, so
+its count only rises to the ring's capacity: it stays weaker. A **weaker** table has no creation timestamp written once
+(its timestamps, `changed_at`, `seen_at`, `acknowledged_at`, `updated_at`, `saved_at`, `received_at`, are rewritten with
+the row) and no ordered id to pin. The age column of a pruned table only dates a row (`captured_at` is rewritten on
+each capture, so a row it dates at or before T0 certainly existed at T0; a later row is simply not examined).
 
 **At step 0**, run one `begin read only;` ... `commit;` script, so that `now()` is one value for every table. That value
 is **T0**, the database's own `now()`: write it in the session record, in UTC and at full precision, and confirm every row
@@ -86,59 +140,15 @@ of the script shows the same T0. Per tenant table, in the same statement as the 
 The column `organization_id` does not exist at step 0 (the ledger ends at `0035`), so "per organization" is one group
 here: every row that exists now becomes organization `2` at `0037` to `0042`.
 
-Fifteen tables have a creation timestamp that is written once, and so can be recounted by it. Their statement, with the
-table, its column, and its ordered id (only where it has one) taken from the list below:
+For a table with an age column (every exact and two pruned tables), with the table, column and ordered id (only where
+the table has one) taken from the list above:
 
 ```sql
 select now() as t0, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id
-from <table> where <creation timestamp column> <= now()
+from <table> where <age column> <= now()
 ```
 
-<!-- begin m3-recount-tables -->
-
-| Table | Creation timestamp | Ordered id |
-| --- | --- | --- |
-| `designs` | `created_at` | none |
-| `design_share_links` | `created_at` | none |
-| `design_notes` | `created_at` | none |
-| `accounts` | `created_at` | none |
-| `account_sessions` | `created_at` | none |
-| `account_email_tokens` | `created_at` | none |
-| `contact_submissions` | `created_at` | none |
-| `contact_submission_views` | `created_at` | none |
-| `staff_audit_events` | `occurred_at` | none |
-| `staff_change_digest_rounds` | `claimed_at` | none |
-| `price_book_versions` | `published_at` | `sequence_number` |
-| `catalogue_availability_changes` | `changed_at` | `revision` |
-| `presets` | `created_at` | none |
-| `preset_working_copies` | `created_at` | none |
-| `translation_versions` | `published_at` | `sequence_number` |
-
-<!-- end m3-recount-tables -->
-
-**The weaker check.** Twelve tables have no creation timestamp that is written once, and no ordered id to pin. Their
-timestamps (`captured_at`, `changed_at`, `seen_at`, `acknowledged_at`, `updated_at`, `saved_at`, `received_at`, the
-window columns) are rewritten when the row is, and a singleton's counter only moves forward. For these the check is only
-**count at least step 0's**. The list, worked out from the migrations:
-
-<!-- begin m3-weaker-tables -->
-
-- `design_thumbnails`
-- `design_request_states`
-- `design_staff_seen`
-- `design_price_notices`
-- `price_book_draft`
-- `catalogue_availability_head`
-- `kitchen_defaults`
-- `translation_draft`
-- `staff_change_digest_entries`
-- `rate_limit_counters`
-- `csp_reports`
-- `csp_report_cursor`
-
-<!-- end m3-weaker-tables -->
-
-Their statement, in the same script: `select now() as t0, count(*) as row_count from <table>`.
+For a weaker table, and for `rate_limit_counters`, which has no age column: `select now() as t0, count(*) as row_count from <table>`.
 
 ## Step 1: expand, from the tag, before the merge lands (merging deploys production)
 
@@ -306,20 +316,30 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
    Output, measured on `lemn_conf_m18_w8a` on 2026-12-15 by the W8b coordinator session, as the role `staging-boss`
    (`rolbypassrls` true) [coordinator-run, relayed]: 27 rows, every one with `is_listed` true, `relrowsecurity` true,
    `relforcerowsecurity` true, `policy_count` 1 and `is_as_expected` true, and no unlisted row.
-3. M-3's recount, by the amendment under step 0: recount **only the rows that existed at step 0**, per table and per
-   organization, as a role whose `rolbypassrls` is true (the identity row first). Three checks:
+3. M-3's recount, by the amendment under step 0, as a role whose `rolbypassrls` is true (the identity row first),
+   per table and per organization, by the class of the table. Three checks:
 
-   1. **The recount of the rows created at or before T0 equals step 0's count.** For each of the fifteen tables of
-      `m3-recount-tables`, with T0 as step 0 recorded it:
+   1. **The class's recount.** With T0 as step 0 recorded it:
+      - **Exact** (14 tables): **the recount of the rows created at or before T0 equals step 0's count.** Only those
+        rows are recounted:
 
-      ```sql
-      select organization_id, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id
-      from <table> where <creation timestamp column> <= '<T0>' group by organization_id
-      ```
+        ```sql
+        select organization_id, count(*) as rows_at_or_before_t0, max(<ordered id>) as max_id
+        from <table> where <age column> <= '<T0>' group by organization_id
+        ```
 
-      Expect one row per table, organization `2`, with step 0's count and, where the table has an ordered id, step 0's
-      max id. A row grouped under any other organization is a row that moved. For each of the twelve weaker tables,
-      `select count(*) from <table> where organization_id = 2` must be **at least** step 0's count.
+        Expect one row per table, organization `2`, with step 0's count and, where the table has an ordered id, step 0's
+        max id. A row grouped under any other organization is a row that moved.
+      - **Weaker** (10 tables): `select count(*) from <table> where organization_id = 2` must be **at least** step 0's
+        count.
+      - **Pruned** (3 tables): **the count may drop**, and the exact-recount rule does not apply. The only check is that
+        every surviving row created at or before T0 still has its step-0 `organization_id`, which is `2`:
+
+        ```sql
+        select count(*) as moved_rows from <table> where <age column> <= '<T0>' and organization_id <> 2
+        ```
+
+        It must be 0. `rate_limit_counters` has no age column, so it has only the orphan check below.
    2. **No row has an `organization_id` that is not in `organizations`.** For every tenant table, the count must be 0:
 
       ```sql
@@ -330,9 +350,10 @@ transaction. Quote its output and its duration. Do not run it twice in parts.
       `docs/runbooks/m18-contract-preflight.sql`, from the merge commit; every `violation_count` must be 0. Its first
       statement, the name check, describes the schema before `0048` to `0053` and is not asked again.
 
-   **Stop** if any recount differs from step 0's count or max id, if any orphan count is above 0, or if any violation
-   count is above 0: delete nothing, write down what you saw, and the owner decides. A count above step 0's is not a
-   stop: new rows are expected.
+   **Stop** if any recount differs from step 0's count or max id, if a weaker table's count is below step 0's, if a
+   pruned table has a surviving row of T0 or earlier outside organization `2`, if any orphan count is above 0, or if any
+   violation count is above 0: delete nothing, write down what you saw, and the owner decides. A count above step 0's is
+   not a stop: new rows are expected. A pruned table's count below step 0's is not a stop either.
 
 ## If M18 code misbehaves under the policies
 
