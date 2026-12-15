@@ -548,3 +548,46 @@ builds when it runs [src: `scanModuleState` header comment]. The census
 finding as **keyed by organization** (a named test that must exist, be live and name the module), **holds no tenant data**
 (a reason), or **owed**; an unclassified finding is red and so is an entry that matches nothing. **No entry is owed at HEAD**
 (test `has no entry owed to a wave, so the census is closed`). Planted fixtures prove each form is seen.
+
+## Dated note — 2026-12-15, M18 wave W8a, on decisions 10 and 11 (the scribe; the earlier text is not edited)
+
+Recorded from [`M18-W8a-contract-plan.md`](../milestones/M18-W8a-contract-plan.md) (D1 to D12, §5.2, §13, §14) and its
+*W8a close* section, on branch `claude/m18-w8a-contract-fks-02c6ac` at `2a3a0a9d`. **The branch is not merged**; the close
+gates and the dev e2e (W8a-29) have not run. Tiers: **[doc]** quoted from the plan or the coordinator's close brief;
+**[src]** read by the scribe in `packages/persistence/src/migrations/` at this commit; **[inf]** reasoning. The scribe ran
+no test. The counts live in the plan's close section.
+
+**Decision 10, as shipped.** Migrations `0048` to `0053` exist and are the contract [src]. The foreign-key inventory is
+**27 foreign keys to `organizations` plus six composites**; no foreign key was added among the six shape-checked tables
+this decision names, which stay as the decision left them [doc: plan D4, W8a-7]. The six composites are four in `0051`
+(share links and thumbnails to `designs (organization_id, id)`, sessions and e-mail tokens to `accounts (organization_id,
+id)`, each added beside and then replacing the old foreign key) and two in `0052` (views to `contact_submissions
+(organization_id, client_request_id)`, entries to `staff_change_digest_rounds (organization_id, day_key)`) [doc: plan
+§3.6, §3.7]. `designs.id` and `accounts.id` stay global (the decision's own text; plan W8a-11).
+
+**Decision 11, as shipped.**
+- **D2, naming.** Every promotion is `add primary key using index <index>` with **no `CONSTRAINT` clause**, so each new
+  primary key keeps its expand index's name [src: `0052:25,40,47`, `0053:14,22`]. No `<table>_pkey` is reused, so a
+  re-run's `drop constraint if exists <table>_pkey` cannot hit a new key. Each matcher accepts one name.
+- **D3, re-runnable.** Every drop is `if exists`; every add and promotion is a `DO` block guarded on `conname` **and**
+  `conrelid` [src: `0052:12-49`, `0053:10-24`]. Decision 4 of ADR 0042 depends on this; its two limits are on that record.
+- **D5, order.** In `0052` the composite foreign key is added valid beside the old one, the old foreign key is dropped, the
+  old key is dropped, then the index is promoted [src: `0052:12-27`, `:28-42`]. That is the **primary order**, not the
+  plan's fallback (§3.7), which applied only if PostgreSQL refused to promote an index that a foreign key references.
+- **`not null` on the `singleton` columns** whose primary key is dropped (`0049`, `0050`, `0053`) is explicit, because a
+  `check (singleton)` passes a null [src: `0053:18`; doc: plan D7].
+- **Attended.** `0048` to `0053` are the repository's first attended files, named in `migration-safety.test.ts` (D1). The
+  screen reads every file in the checkout, so `deploy.yml` refuses every run from `0048`; see the note on ADR 0096.
+
+**D10's consequence, and one correction.** M18 code deploys at step 2 onto `0036`-`0047`; until step 3 a
+same-organization **race** answers a store error, not its normal answer: four were planned [doc: plan D10]. **A fifth
+case, a single request, is not a race.** A contact request whose freshly drawn reference is already held is refused under
+`0008`'s global `contact_submissions_reference_is_unique`, and the matcher accepts only `0045`'s name, so it answers a
+store error. The odds are about one in 10¹² per stored request (40 random bits) [doc: plan D10 amendment 2026-12-15 and §5.2,
+from the coordinator-run QA1.2 probe at `0047`]. The plan's claim that the single-request paths are unchanged in the window
+is therefore **false for this one path and an inference for every other**: the dev e2e that was to evidence it now runs at
+`0053`, so no run executes W8a's code against `0047` [doc: plan §13, W8a-29]. The five rows are W8b's to carry into the
+deploy runbook's step notes.
+
+**Not shipped by this wave, so not recorded as done:** `0054` and `0055`; the runbook step notes; the per-organization
+cursor seed for a new organization (P2, backlog 343).

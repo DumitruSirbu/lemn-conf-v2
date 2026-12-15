@@ -305,6 +305,22 @@ soon as the deploy is verified live. The split between steps 3, 4 and 5 no longe
 | 4. Policies | 0054 (same invocation) | **No**: no context → every read empty, every insert refused | Yes |
 | 5. No default | 0055 (same invocation) | **No**: inserts without `organization_id` fail | Yes |
 
+*Amended 2026-12-15 (scribe, W8a close; the table above is not edited).* Source: [`M18-W8a-contract-plan.md`](M18-W8a-contract-plan.md)
+D10, §5.2 and W8a-28. The W8a branch is not merged and W8a-28's `origin/main` grep is not among the evidence the scribe
+holds, so these are footnotes, not re-measured claims.
+- **Step 3's "yes" for `0048`, `0049` and `0050` carries D10's footnote.** The M1 review found matchers on the dropped
+  names on `origin/main` (`neon-account-email-change.ts:34`, `price-book-statements.ts:30`, `translation-statements.ts:25`,
+  `neon-contact-submission-store.ts:56`) [doc-quoted: plan W8a-28, R1.3]. Pre-M18 code therefore tolerates those files only
+  with the degraded same-organization race answers D10 describes, and `0052` and `0053` stay the intolerable ones.
+- **Steps 2 to 3: the window's five rows.** Between step 2 and step 3, four same-organization races answer a store error,
+  and one single request does too (a drawn contact reference that is already held, about one chance in 10¹²). The
+  text is plan §5.2, and it goes into W8b's deploy runbook step notes; W8a writes it into no runbook.
+- **Before step 3: the pre-flight.** `docs/runbooks/m18-contract-preflight.sql` is run **as the owner, before `0054`**,
+  because under forced row security a role that does not bypass it reads every count as 0 (plan D8, R1.8). W8b's section
+  embeds it.
+- **Step 3 and the pipeline.** `deploy.yml`'s unattended check refuses every run from `0048`; this is an M18 deploy blocker
+  that W8b closes with option (c) (plan §5.1), and ADR 0096 d5's amendment is owed when it ships.
+
 **Step 0, the restore point (owner-run, per environment, before step 1).** Record the instant for Neon's instant
 restore (`runbooks/design-db-restore.md`, Path 1) and run the three backup exports (ADR 0012), quoting their names and
 counts; M-3's before-counts are read in the same session. Kept despite Q6 because it is cheap and the data on these

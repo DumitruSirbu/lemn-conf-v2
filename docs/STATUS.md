@@ -44,6 +44,21 @@ scribe; no test counts are restated.
   merged: no merge commit exists yet. Plan and as-shipped deviations: [`milestones/M18-W4a-designs-plan.md`](milestones/M18-W4a-designs-plan.md);
   ADR amendments dated 2026-12-13 on 0002, 0012, 0114, 0145 and 0197. The coordinator records the merge and its gate
   numbers.
+- **M18 W8a (contract and foreign keys; migrations `0048` to `0053`) is implemented, QA'd and reviewed on branch
+  `claude/m18-w8a-contract-fks-02c6ac` (HEAD `2a3a0a9d`) and is NOT merged** [coord, relayed]. Merge waits on the close
+  gates (not yet run), the dev e2e W8a-29 (not yet run, needs `lemn_conf_m18_dev` at `0053`) and the coordinator (W7 merged,
+  `lemn_conf_m18_test` pre-flight clean; W8a never pushes). Counts and deviations: the plan's
+  [section 15](milestones/M18-W8a-contract-plan.md). Open handoffs:
+  - **W8b:** the `deploy.yml` unattended check refuses every run from `0048`: an **M18 deploy blocker**. Option (c)
+    ships in W8b, plan section 5.1 is its spec.
+  - **W8b:** section 5.2's runbook step notes (four races plus one single-request case). Embed
+    `docs/runbooks/m18-contract-preflight.sql`, run as owner before `0054`.
+  - **W9:** the `0055` seed-reapply limit (ADR 0042, note of 2026-12-15).
+  - **Backlog 397:** the test-organization marker sweep is not run-scoped.
+  - **W7's runbook:** `docs/runbooks/design-db-restore.md:809-814, :925-927` still name `presets_sort_position_unique`
+    (coordinator to assign).
+  - **The M18 test audit:** clean-code 3, 7 and 10; the Q9 `it.fails`; whether the two preset files' census lock can
+    be `shared`.
 - **Owner ruling 2026-12-11: launch first, payments mocked** ([roadmap §0](PLATFORM_ROADMAP.md)). After M18: organization
   sign-up with language choice (L2), the organization admin (L3), consumer organization 1 with free limits and premium
   cabinet types behind one entitlement check (L4), payments built behind the port with a mock provider (L5), then a
@@ -80,7 +95,7 @@ Read column: **No** = do not open. Every shipped row is archived in `milestones/
 | M9 Delivery preparation | Proposed stub; no plan, no waves; inherits 8R, 8S and the launch gate | doc-quoted; [`milestones/M9-delivery-preparation.md`](milestones/M9-delivery-preparation.md) |
 | M8B login back-off | Planned, nothing built (no back-off code) | source-verified (coordinator); [`milestones/M8B-login-backoff-design.md`](milestones/M8B-login-backoff-design.md) |
 | M8B `@lemnaria.md` mail sender | Planned, nothing built (the only SMTP sender is Gmail) | source-verified (coordinator); [`milestones/M8B-mail-sender-lemnaria-md.md`](milestones/M8B-mail-sender-lemnaria-md.md) |
-| M18 Multi-tenant foundation (platform P1) | **In progress** on branch `m18-multi-tenant-foundation`: **W0 done** 2026-12-11 (the executor keeps the Neon HTTP `sql.transaction`; [report](research/2026-12-platform/m18-w0/REPORT.md), ADR 0197 note of that date; preview and production S0.1 owner-run, owed before W8b closes); **W1 in progress**; **W3 closed** 2026-12-12; **W1b closed** 2026-12-12, commit `cd7fffb1` (QA's one red fixed, logic and clean-code reviews no blockers, security nothing exploitable in P1, fix round done; apps/web vitest 1528 files / 38403 tests exit 0, persistence 1041 + 9152 + 81 app role, coordinator-run) [git; see the plan's §7 W1b status]. Planned 2026-12-11, revised after review and for the owner's rulings on Q1, Q5 and Q6 (13 waves); entry gates: E1 ADR 0197 accepted (met 2026-12-11); E2 M17 merged (met, PR #26) and the branch cut (the branch contains `494aa893` [git, 2026-12-11]); E3 databases in the staging branch (met 2026-12-11); E4 CI secrets added (met 2026-12-11; wiring is W1's); E5 retired | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) |
+| M18 Multi-tenant foundation (platform P1) | **In progress** on branch `m18-multi-tenant-foundation`: **W0 done** 2026-12-11 (the executor keeps the Neon HTTP `sql.transaction`; [report](research/2026-12-platform/m18-w0/REPORT.md), ADR 0197 note of that date; preview and production S0.1 owner-run, owed before W8b closes); **W1 in progress**; **W3 closed** 2026-12-12; **W8a implemented, QA'd and reviewed, not merged** (branch `claude/m18-w8a-contract-fks-02c6ac`, `2a3a0a9d`; see section 1); **W1b closed** 2026-12-12, commit `cd7fffb1` (QA's one red fixed, logic and clean-code reviews no blockers, security nothing exploitable in P1, fix round done; apps/web vitest 1528 files / 38403 tests exit 0, persistence 1041 + 9152 + 81 app role, coordinator-run) [git; see the plan's §7 W1b status]. Planned 2026-12-11, revised after review and for the owner's rulings on Q1, Q5 and Q6 (13 waves); entry gates: E1 ADR 0197 accepted (met 2026-12-11); E2 M17 merged (met, PR #26) and the branch cut (the branch contains `494aa893` [git, 2026-12-11]); E3 databases in the staging branch (met 2026-12-11); E4 CI secrets added (met 2026-12-11; wiring is W1's); E5 retired | doc-quoted; [`milestones/M18-multi-tenant-foundation.md`](milestones/M18-multi-tenant-foundation.md) |
 | M19 Organization sign-up (launch L2) | **Planned** 2026-12-12, nothing built, no branch; 7 waves; waits on M18 merged and its §5.4 applied; proposes amending ADR 0197 d5 and ADR 0172 d7 (a provisioning role); owner questions Q1 to Q10 recorded with recommendations | doc-quoted; [`milestones/M19-organization-sign-up.md`](milestones/M19-organization-sign-up.md) |
 | M20 Organization admin (launch L3) | **Planned** 2026-12-12, nothing built, no branch; 7 waves; waits on M19; translations move to the platform organization (owner questions Q1, Q2) | doc-quoted; [`milestones/M20-organization-admin.md`](milestones/M20-organization-admin.md) |
 | M21 Consumer organization 1: free limits and premium cabinet types (roadmap L4) | **Planned** 2026-12-12; W1 domain-only, **implemented**, commit `b5f2d9fc`, merged into `m18-multi-tenant-foundation` 2026-12-12; later waves wait on M18 (W3, W1b, W4a, W4b; its migrations through `0055`) | W1: commit [git], verification in the Open list below (coordinator-run, relayed); plan doc-quoted, [`milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md`](milestones/M21-consumer-organization-free-limits-and-premium-cabinet-types.md) |
@@ -100,6 +115,8 @@ One line each; the pointer carries the detail. This list is not a to-do order.
   consent text version (backlog 155) and privacy-notice wording; the shop's real number (`pnpm gate:launch-placeholders`
   stays red by design); replace the ungated save-as-preset policy with `preset.create` (backlog 334); the hosting
   migration off Vercel must re-home the 5 crons (backlog 306). M9 owns the gate and is a stub.
+- **M18 W8a, unmerged:** close gates and W8a-29 not run; the seven handoffs (W8b deploy blocker, runbook notes and
+  pre-flight; W9; backlog 397; W7's restore runbook; the test audit) are listed in section 1.
 - **M17 follow-ups:** backlog 378 (phone refusal text clamped to one line, an owner decision) and 379 (seeded-L reload
   float noise); the M17 audit's near-duplicates D1 to D4 are deferred.
 - **Docs on branches:** 3 on `feat/login-register` (backlog 341), 1 on `claude/m14-translations` (backlog 337).

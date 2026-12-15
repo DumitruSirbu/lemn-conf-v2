@@ -233,6 +233,10 @@ This mirrors W3 ruling (e) and `qa-m18-w3-cross-stamp-contract.ts`. W8a's `0051`
   `isRequestStored` is per organization. On Neon, the cross-organization row is stored and stamped A. B's row and B's
   request are byte-identical, and B's `load` of A's token is `none`.
 - **Closure.** W8a's composite foreign key closes it.
+- *Amended 2026-12-15 (scribe, W8a close):* the closing migration is **`0052`**, not `0051`. `0052` adds
+  `contact_submission_views_organization_request_fkey` over `(organization_id, client_request_id)` and drops the global
+  one [source-verified: `packages/persistence/src/migrations/0052_contact_and_digest_keys_contract.sql:12-19`; doc-quoted:
+  W8a plan §4.3]. The W8a branch is not merged. Thumbnails and share links (R6) are `0051`'s, as stated.
 - **Alternative rejected:** wait for W5's grant. That would serialise W4a behind W5, against the parallel-waves
   amendment (parent §6, 2026-12-12).
 

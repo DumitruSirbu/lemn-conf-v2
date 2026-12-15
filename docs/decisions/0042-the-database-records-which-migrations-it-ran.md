@@ -260,3 +260,30 @@ every migration added (backlog 307).
 - Evidence: `packages/persistence/tests/migrate.already-applied.test.ts` (21 tests, with six mutations of the fast path
   each failing some of them), and the live `tests/migrate.test.ts`, 27 of 27.
 
+## Dated note — 2026-12-15, M18 wave W8a, on decision 4: two limits on "re-running is safe for this file set" (the scribe; the earlier text is not edited)
+
+Decision 4's claim is about the file set, and the set grew. The attended files `0048` to `0053` were written re-runnable
+(drops are `if exists`; each add and promotion is a `DO` block guarded on `conname` and `conrelid`) so that
+`migrate.test.ts`, which forgets versions 2..N and re-applies every file, keeps working [doc-quoted: W8a plan D3, §3.2;
+source-verified: `0052:12-49`, `0053:10-24`, read at `2a3a0a9d`]. Two limits remain. The branch
+`claude/m18-w8a-contract-fks-02c6ac` is not merged.
+
+1. **Re-running `0031` after `0050`.** `0031` re-creates the global `presets_sort_position_unique`, which `0050` drops.
+   The re-create fails if two organizations hold the same positioned `sort_position`, which `0050` makes legal.
+   - **Measured, as asserted:** the rehearsal test "D3's known limit: two organizations holding one sort position make the
+     re-run fail at 0031 (measured)" plants one shared position for two organizations, re-applies `0001` to `0053` and
+     asserts that the first refusal is file `0031_*` with SQLSTATE 23505
+     (`packages/persistence/tests/migration-0048-0053-rehearsal.live.test.ts:906-922`) [source-verified]. The rehearsal
+     file passed 31 of 31 on `lemn_conf_m18_w8a` [doc-quoted: coordinator-run, relayed]. The scribe did not see the
+     logged output line, so the claim is "the assertion passes", not a quoted message.
+   - On the shared test database the exposure is a leftover test organization's positioned preset: the plan's
+     mitigation is that test organizations are removed after each file, and a cleanup that fails leaves them
+     [doc-quoted: plan §9, R1.5].
+2. **After `0055` drops the default (W9, not yet written).** The seed inserts in `0009`, `0024`, `0025`, `0029`, `0034`
+   and `0035` name no `organization_id`, so a forget-and-reapply fails `not null` at `0009` once the default is gone
+   [doc-quoted: plan §10, R1.10, an M1 review finding]. This is a forward-looking limit, **not measured**, and is handed to
+   W9: it must decide how decision 4's re-run and `migrate.test.ts`'s reapply arm survive `0055` before `0055` lands.
+
+Decision 4's invariant ("every file adopted by re-running is idempotent") is not weakened; its *"no drops"* premise,
+which described the first three files, no longer describes the set.
+

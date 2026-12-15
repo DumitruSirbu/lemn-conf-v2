@@ -1,6 +1,8 @@
 # M18 W8a — Contract and foreign keys (wave plan)
 
-> **STATUS: PLANNED 2026-12-14, nothing built.** Wave plan for M18 wave W8a (`docs/WORKFLOW.md` step 1). The parent
+> **STATUS (amended 2026-12-15): implemented, QA'd and reviewed on branch `claude/m18-w8a-contract-fks-02c6ac` at
+> `2a3a0a9d`; NOT MERGED. The close gates and W8a-29 have not run; see §15.** *(Original banner, kept:)*
+> **PLANNED 2026-12-14, nothing built.** Wave plan for M18 wave W8a (`docs/WORKFLOW.md` step 1). The parent
 > plan is [`M18-multi-tenant-foundation.md`](M18-multi-tenant-foundation.md): §5.1 (rows `0048`–`0053`), §5.4, §6 (the
 > W8a row and *ADR amendments owed*), §7 (F-1, F-3, F-5 to F-8, *The expand window*, *Column grants*, T-5, W7-1, W7-2,
 > W8-1) and §8 (*W8a–W9*). Governing records: ADR 0197 (d10, d11), ADR 0096 (d5, d8), ADR 0042 (d4), ADR 0008, ADR 0162.
@@ -775,6 +777,13 @@ QA's specific charge:
 
 ## 10. ADR amendments and notes owed (scribe, at W8a's close)
 
+*Checklist marked 2026-12-15 (scribe).* **[x]** = written and dated 2026-12-15 in the named file. **[ ]** = still owed.
+- **[x]** ADR 0096 note. **[x]** ADR 0162 amendment. **[x]** ADR 0197 note. **[x]** ADR 0042 note.
+- **[x]** Parent plan §5.4 amendment, and the W4a plan's R7 line (`0052`).
+- **[ ] ADR 0096 amendment to decision 5:** owed when option (c) ships in W8b, not before (§5.1).
+- **ADR 0136:** this section owes nothing. The scribe read the record; it exempts migration SQL comments, so no note.
+- **[ ]** W9's decision on how ADR 0042 d4's re-run survives `0055` (the second limit, R1.10), recorded on that note.
+
 - **ADR 0096, dated note** (parent §6):
   - the step-ordered numbering (`0036`–`0047` expand, `0048`–`0053` contract, `0054`, `0055`) and the single
     `m18-expand` tag of §5.4;
@@ -900,3 +909,79 @@ Logic review and clean-code review at `ec0f8c45` found no blockers. Fix rounds A
   - a per-table valid-row builder to replace the hand-copied inserts in five files;
   - moving W7/W8a's job-count scaffolding into one support module;
   - splitting the rehearsal file into a suite and support, with table-driven remediation arms.
+
+## 15. W8a close (2026-12-15, scribe)
+
+**State: implemented, QA'd and reviewed on `claude/m18-w8a-contract-fks-02c6ac` at `2a3a0a9d`. Not merged.** Merge waits
+on the close gates and on the coordinator (Q7: W7 merged and the pre-flight on `lemn_conf_m18_test` clean first; W8a never
+pushes). Tiers: **[doc]** the coordinating session's close brief, every run on `lemn_conf_m18_w8a` and none re-run by the
+scribe; **[src]** read by the scribe at `2a3a0a9d`; **[inf]**.
+
+**Shipped** (what exists in the tree, not what was run):
+- `0048` to `0053` exist in `packages/persistence/src/migrations/` [src: `0052` and `0053` read in full; the other four
+  were not opened by the scribe]. Each promotion in `0052` and `0053` has no `CONSTRAINT` clause (D2). Every drop is
+  `if exists` and every add is guarded on `conname` and `conrelid` (D3). `0052` adds the composite foreign key before it
+  drops the old one, so the plan's fallback order (§3.7) was not needed in `0052` [src].
+- The text test `migration-0048-0053-text.test.ts` and the rehearsal `migration-0048-0053-rehearsal.live.test.ts` exist
+  [src: glob]. `docs/runbooks/m18-contract-preflight.sql` and `docs/runbooks/m18-test-preflight-remediation.sql` exist
+  [src: glob; their contents were not read, so whether the second was needed is **not in the evidence**].
+- Everything else the slices S1 to S4c list is reported by the coordinator as done through QA1 and Review 1; the scribe
+  verified none of it individually.
+
+**Verification run** [doc: coordinating session, on `lemn_conf_m18_w8a`; quoted as given]:
+
+| Run | Result |
+| --- | --- |
+| Migrations `0048`-`0053`, one runner invocation | "applied 0048…0053 … (47 already applied)"; status level [1…53] |
+| Pre-flight on w8a | 73/0 not-as-expected; 33 FKs, 0 violations |
+| Rehearsal (`migration-0048-0053-rehearsal.live.test.ts`) | 31/31 |
+| FK live file | 13/13 |
+| App-role FK file | 32/32 (22 tables, six composites; probes sent in a transaction forced to fail) |
+| Privilege test, application role | 100/100 |
+| Cleanup | 8/8, 0 orphans |
+
+- **QA1.2** [doc]: at `0047`, a held C5 reference is refused under `0008`'s `contact_submissions_reference_is_unique`.
+  That falsifies D10's "single requests are unaffected" for C5 and is recorded as §5.2's fifth row. About 1 in 10¹² per
+  stored request.
+- **Review 1** [doc]: logic and clean code, no blockers. Fixes landed in `597069ec`, `6c11c9de` and `2a3a0a9d`. Findings
+  not fixed are §14.
+- D3's known limit is **asserted** in the rehearsal (first refusal at `0031`, SQLSTATE 23505;
+  `migration-0048-0053-rehearsal.live.test.ts:906-922` [src]); it is part of the 31/31. The logged output was not seen.
+
+**Deviations, with rationale** (all dated in the body): (1) D10's single-request claim falsified for C5 (QA1.2); (2) W8a-25
+reads "no expectation edited" with one exception, the C4 and K4 `insertTail`s name `organization_id` because the
+composite conflict target needs it in the row (Review 1, N3); (3) W8a-29 moved to dev at `0053` (Q8), so D10's
+single-request claim on a `0047` schema has no run behind it and stays [inf] apart from the C5 case; (4) the §5.2 row for
+e-mail widened to reverts and registrations (Review 1).
+
+**Pending: not run.**
+- **W8a-29**, the M-1 e2e against `lemn_conf_m18_dev` at `0053`. The coordinator migrates dev first.
+- **The close gates** (`pnpm check`, `pnpm ci:local`, `pnpm format:check`).
+
+**Further runs** [doc: coordinating session, `lemn_conf_m18_w8a` unless named; added after the scribe's pass]:
+- S5 / W8a-23, the digest and price-dashboard job-count files: 29/29.
+- S3 and S4 arms, re-run by the coordinating session after each slice: S4b's 11 files gave 393/393. S4a's 6 files gave
+  417/418; the one red was an assumption that A's id is below B's, fixed in `b3e214b0`, and the price-book file then
+  gave 130/130 three times. S4c's 17 files gave 511/511 on a quiet database. The FK and cleanup files gave 21/21.
+- `lemn_conf_m18_test`, read-only pre-flight through the owner: 73/0 on the name check. Four FKs had non-zero counts,
+  32 orphan rows in all. The coordinator ran `docs/runbooks/m18-test-preflight-remediation.sql` with the owner's yes,
+  and the pre-flight was then 73/0 and 33/0. `m18_test` is still at ledger 47.
+- W8a-22: `it.fails("sends no mail at all")` still fails as expected (it is spy-driven), so it stays (Q9) and goes to
+  the test audit.
+- Not run: W8a-28's `origin/main` grep, which belongs to the merge. W8a-27's allowlist entry for `lemn_conf_m18_w8a`
+  stays on the branch until the merge removes it.
+
+**Handed on.**
+- **W8b:** (1) the `deploy.yml` unattended check refuses every run from `0048`: an **M18 deploy blocker**; option (c)
+  ships in W8b, §5.1 as its spec. (2) §5.2's step notes. (3) Embed `docs/runbooks/m18-contract-preflight.sql`, run **as
+  owner before `0054`**.
+- **W9:** the `0055` seed-reapply limit (ADR 0042 note, limit 2; §10 R1.10).
+- **Backlog 397:** the test-organization marker sweep is not run-scoped (BACKLOG records the live repro).
+- **W7's runbook:** `docs/runbooks/design-db-restore.md:809-814, :925-927` still name `presets_sort_position_unique`
+  (§14 S1; coordinator to assign).
+- **The M18 test audit:** clean-code 3, 7 and 10 (§14); the Q9 `it.fails`; whether the two preset files' census lock can be
+  `shared`.
+
+**Documentation updated 2026-12-15:** ADR 0042, 0096, 0162 and 0197 (dated notes or amendment); the parent plan's §5.4
+amendment; the W4a plan's R7; this file's banner and §10; `docs/STATUS.md`. Not touched: `docs/archive`,
+`docs/milestones/done`, any code, test or SQL.
