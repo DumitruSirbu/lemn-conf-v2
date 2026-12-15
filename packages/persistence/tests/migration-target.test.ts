@@ -144,7 +144,10 @@ describe("assertDeclaredEnvironmentReaches — an unlisted label", () => {
   });
 
   it("lists only M18's test databases on this branch (W8a's own beside the shared one): neither the shared test databases nor M18's dev database", () => {
-    expect(ALLOWED_TEST_DATABASE_NAMES).toEqual(["lemn_conf_m18_test", "lemn_conf_m18_w8a"]);
+    expect(ALLOWED_TEST_DATABASE_NAMES).toEqual([
+      "lemn_conf_m18_test",
+      "lemn_conf_m18_w8a",
+    ]);
   });
 
   it("refuses Production, case-sensitively, reaching lemn-conf-v2", () => {
