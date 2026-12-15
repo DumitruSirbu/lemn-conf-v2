@@ -24,9 +24,6 @@ export const ALLOWED_TEST_DATABASE_NAMES: readonly string[] = [
   // (its amendment) return in M18's last commit before the merge (M18 plan, section 5.4). Its dev sibling is not
   // listed: nothing destructive runs there.
   "lemn_conf_m18_test",
-  // M18 wave W8a's own database (owner-created in `lemn-conf-v2-staging`, 2026-12-14): the contracts 0048–0053 are
-  // developed there because applying them to the shared test database breaks every pre-W8a branch. Removed when W8a merges.
-  "lemn_conf_m18_w8a",
 ];
 
 /** The name a test URL derives to when none is supplied. Not allowlisted on M18's branch, so the derived path is refused. */
