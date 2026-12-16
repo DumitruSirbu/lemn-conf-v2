@@ -422,3 +422,38 @@ and git history cannot be edited. The timing of a procedure (b) session goes in 
      `select count(*) from price_book_versions;` and `select count(*) from translation_versions;`.
   5. In one transaction, the file text of `0054`, unedited.
   6. The W8-2 catalogue query of the deploy-order runbook, read-only.
+
+### 2026-12-16: W9-7-drill
+
+- **Ticket:** W9-7-drill
+- **Date:** 2026-12-16
+- **Operator:** M18 W9 coordinator session
+- **Reason:** W8-5's repetition after `0055` (M18 W9 plan, D15), on `lemn_conf_m18_w8a` at ledger 55, as the role
+  `staging-boss` with `rolbypassrls` true (identity row: 27 tables with row security). The generator, form after
+  `0055`, emitted 81 lines and no `STOP:` line. Disable: 81 statements in one transaction, 4121 ms, sent one statement
+  per round trip from a script over one WebSocket session (W8b's 211 ms was 54 statements). Afterwards the
+  enabled-or-forced post-check returned 0 rows and all 27 tenant `organization_id` columns had the default `2`; the
+  application role with no context counted 1436 `price_book_versions` and 96 `translation_versions` (0 before), and
+  its insert into `designs` not naming the organization, in a transaction forced to fail, reached 22012 (the default
+  was live; 42501 before). The F-1 two-organization contract files run as the owner passed: 5 files, 298 of 298.
+  Re-enable: the text of `0054` then the text of `0055` in one transaction, 293 ms; afterwards the W8-2 catalogue
+  query returned 27 rows, all `is_as_expected` true, the defaults post-check returned 0 rows, the policy oid digest
+  was unchanged (ecaac46d0cfbc920), the application role with no context counted 0 again and its insert was refused
+  42501. The catalogue, no-default and break-glass test files as the owner passed 61 of 61, the isolation and
+  no-default files as the application role 89 of 89, and `migrate:status` reported level at 55.
+- **Statements:**
+
+  Each inside the session wrapper of this runbook, with the ticket as the application name.
+
+  1. The identity row of the preconditions, read-only.
+  2. The generator, form after `0055`, read-only: it emitted 81 lines.
+  3. In one transaction, every emitted line unedited and in order: per table of the list of `0054`, one each of
+     `alter table public.<table> no force row level security;`,
+     `alter table public.<table> disable row level security;` and
+     `alter table public.<table> alter column organization_id set default 2;`.
+  4. Both post-checks of the disable, read-only.
+  5. As the application role with no organization context, before step 3, after it and after step 6, read-only:
+     `select count(*) from price_book_versions;` and `select count(*) from translation_versions;`; and, in a
+     transaction forced to fail, one insert into `designs` naming no organization.
+  6. In one transaction, the file text of `0054`, then the file text of `0055`, unedited.
+  7. The W8-2 catalogue query of the deploy-order runbook and the defaults post-check, read-only.
